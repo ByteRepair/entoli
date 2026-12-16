@@ -302,13 +302,28 @@ does not turn up among the chat models. A starred model whose provider has gone
 is simply not listed; the pair stays until it is unstarred, should the provider
 come back.
 
-A model setting is Off only where the user chose Off or no provider offers a
-model of its kind. One whose provider is removed, or whose provider no longer
-lists its model, moves to a provider's suggested model for the role, its own
-provider's first, and for voice to the system's engine only where no provider
-suggests one. A short ask goes to the device's own small model ahead of them all
-(`ModelRoleKeeper`, `app/settings/model_roles.dart`). The picker's reset lands
-in the same place.
+**Every model setting is answered in one order** (`ModelRoles`,
+`app/settings/model_roles.dart`):
+
+1. What the user picked, Off included.
+2. The default chat model's provider, where it suggests a model for the role.
+   Where it suggests none, a role a chat model answers takes the chat model
+   itself, and a chat on this device keeps the role on this device.
+3. The other providers, as Settings lists them.
+4. This device: a downloaded model, the catalog's first, else the system's own
+   (its voice engines, Apple's model for titles, suggestions and verdicts).
+5. Nothing, which is off.
+
+Steps 2 to 5 are **Automatic**, which is what a setting holding nothing is, and
+they are worked out when the settings are read (`resolvedSettingsProvider`)
+rather than written down, so adding or removing a provider takes effect at once.
+`appSettingsProvider` holds what the user picked and is what a picker shows and
+a save writes; anything that runs a model reads the resolved one. Off is stored
+as `modelOff`. A role a provider cannot answer on this device (listening, where
+nothing cuts the microphone into utterances) skips to step 4 whatever is picked.
+
+A picker's reset goes back to Automatic, and so does a pick whose provider is
+removed, whose provider no longer lists the model, or whose download is deleted.
 "No longer lists" is read off models.dev's catalog alone, once fetched, and
 only for providers that list from it: an endpoint's own list can name just
 what is loaded, and a model added by hand is in the catalog's listing. A voice

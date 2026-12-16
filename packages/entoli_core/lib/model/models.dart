@@ -963,6 +963,13 @@ abstract class ModelOption with _$ModelOption {
 /// pair or it is nothing — never one half.
 typedef ModelChoice = ({String? providerId, String? modelId});
 
+/// Nothing picked, which a model setting reads as Automatic.
+const ModelChoice noModel = (providerId: null, modelId: null);
+
+/// A model setting the user turned off, as it is stored. See "The model catalog" in
+/// `packages/entoli_app/lib/ui/widgets/AGENTS.md`.
+const ModelChoice modelOff = (providerId: "off", modelId: null);
+
 /// What a message can address, the character that starts one, and the
 /// directory the files defining them live in — the app's own are embedded in
 /// code (generated from `assets/prompts/` at build time), the user's are under

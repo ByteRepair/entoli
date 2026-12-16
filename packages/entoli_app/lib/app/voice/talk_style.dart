@@ -45,7 +45,7 @@ sealed class _HearsAndSpeaks extends TalkStyle {
 
   /// What opens the two. Null where either is missing.
   Future<VoiceSession> Function()? _opening(Ref ref) {
-    final settings = ref.read(appSettingsProvider);
+    final settings = ref.read(resolvedSettingsProvider);
     final (:hearing, :speaking) = voicePicks(
       settings,
       ref.read(agentBackendProvider),
@@ -56,7 +56,7 @@ sealed class _HearsAndSpeaks extends TalkStyle {
         .start(
           hearing: hearing,
           speaking: speaking,
-          speaker: settings.voiceSpeaker,
+          speaker: speakerOf(speaking, settings),
           language: settings.voiceLanguage,
         );
   }
@@ -93,7 +93,7 @@ class ConversationStyle extends _HearsAndSpeaks {
 
   @override
   VoiceDialogue? dialogue(Ref ref, VoiceStage stage) {
-    final talker = voiceTalkerSlot.pick(ref.read(appSettingsProvider));
+    final talker = voiceTalkerSlot.pick(ref.read(resolvedSettingsProvider));
     final open = _opening(ref);
     if (talker == null || open == null) return null;
     final model = ref
@@ -117,7 +117,7 @@ class RealtimeStyle extends TalkStyle {
 
   @override
   VoiceDialogue? dialogue(Ref ref, VoiceStage stage) {
-    final settings = ref.read(appSettingsProvider);
+    final settings = ref.read(resolvedSettingsProvider);
     final pick = voiceLiveSlot.pick(settings);
     if (pick == null) return null;
     final model = ref

@@ -1386,21 +1386,20 @@ agent's browser, on screen" in `packages/entoli_app/lib/ui/chat/AGENTS.md`.
 
 Offered only when Settings > Image Generation names an image model (its "Off"
 entry is the switch) and that model's provider answers `imageGenerator`;
-Anthropic makes no images, so it is not offered there. A new provider fills
-the role where its preset suggests an image model, as it fills the others:
-each preset suggests the cheapest of its own that draws (OpenAI's
-`gpt-image-2.6-flare`, Gemini 3.1 Flash Lite Image at Google and OpenRouter),
-since a picture asked for without the role being chosen is still a paid one.
-`OpenAiClient.generateImage` asks `gpt-image*`/`dall-e*` through the Images API,
-any model on Gemini's host through Gemini's native
-`models/<model>:generateContent`, and anything else (OpenRouter) through
-`/chat/completions` with `modalities: ["image", "text"]`. Gemini is native
-because neither compat route takes all its image models: chat 400s on the image
-it made, `/images/generations` 404s on a model it does not list. The quality
-setting reaches only the Images API (DALL·E's two grades mapped from it). A chat
-model that streams `images` back unasked is read too. Either way the bytes go to
-the chat's `resources/` and an `ImageEvent` records a `FilePart` on the reply,
-which the bubble draws where it was made.
+Anthropic makes no images, so it is not offered there. On Automatic the role
+follows the providers' suggestions, as the others do, and each preset suggests
+the cheapest of its own that draws (OpenAI's `gpt-image-2.6-flare`, Gemini 3.1
+Flash Lite Image at Google and OpenRouter), since a picture asked for without
+the role being chosen is still a paid one. `OpenAiClient.generateImage` asks
+`gpt-image*`/`dall-e*` through the Images API, any model on Gemini's host
+through Gemini's native `models/<model>:generateContent`, and anything else
+(OpenRouter) through `/chat/completions` with `modalities: ["image", "text"]`.
+Gemini is native because neither compat route takes all its image models: chat
+400s on the image it made, `/images/generations` 404s on a model it does not
+list. The quality setting reaches only the Images API (DALL·E's two grades
+mapped from it). A chat model that streams `images` back unasked is read too.
+Either way the bytes go to the chat's `resources/` and an `ImageEvent` records a
+`FilePart` on the reply, which the bubble draws where it was made.
 
 Each layer does one thing with the image. The log holds the `FilePart`; the
 projection puts a tool's images on that tool's result (the bytes read back on a
@@ -2006,21 +2005,20 @@ label's drawer says what was read and whence, never what the files said; a
 The instruction files have no gate: they are read into every turn, and a
 built-in project that ships a note reads its note instead. What the settings
 page gates is the auto-memory subsystem, and `ChatRepository._resolveMemory`
-resolves a `MemorySettings` per turn from it: the value is always built — a
-turn with the subsystem off still carries the imports, nested and excludes
-answers, since the files it reads do not ride on the store — and it is `off`
-where a built-in project or the chat's own say so. The subsystem hangs off
-`autoMemory`, which is on by default and owns the store; the sub-gates —
-recall, extraction, the agent tools — default on and mean nothing while it is
-off, which is how the settings page draws them dead under a dead master.
-Which project's store answers is the project's own question, its `memory`
-tristate: `off` has none, as a chat's `memoryOff` does; `on` keeps a store of
-its own; `inherit`, the default, shares the default project's, so a named
-project's chats share those memories until the user says otherwise. The Memory
-LLM — the half of extraction that writes — travels with its provider or not at
-all, and until one is picked nothing in the subsystem writes. It is a model
-role like the title's: a new provider fills it with its light model where it
-was unset and no other provider suggests one.
+resolves a `MemorySettings` per turn from it: the value is always built — a turn
+with the subsystem off still carries the imports, nested and excludes answers,
+since the files it reads do not ride on the store — and it is `off` where a
+built-in project or the chat's own say so. The subsystem hangs off `autoMemory`,
+which is on by default and owns the store; the sub-gates — recall, extraction,
+the agent tools — default on and mean nothing while it is off, which is how the
+settings page draws them dead under a dead master. Which project's store answers
+is the project's own question, its `memory` tristate: `off` has none, as a
+chat's `memoryOff` does; `on` keeps a store of its own; `inherit`, the default,
+shares the default project's, so a named project's chats share those memories
+until the user says otherwise. The Memory LLM — the half of extraction that
+writes — travels with its provider or not at all, and with none nothing in the
+subsystem writes. It is a model role like the title's, Automatic until one is
+picked.
 
 A single chat can keep out of it too: its `meta.json` carries a `memoryOff`,
 and where it is set `_turnSettings` resolves `off` for that chat alone, before

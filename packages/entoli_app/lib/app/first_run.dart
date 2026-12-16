@@ -35,7 +35,7 @@ final modelReadyProvider = Provider<bool>((ref) {
     availableModelsProvider.select((m) => agentModels(m.value) > 0),
   );
   final chosen = ref.watch(
-    appSettingsProvider.select((s) => s.defaultProviderId != null),
+    resolvedSettingsProvider.select((s) => s.defaultProviderId != null),
   );
   return reachable && chosen;
 });

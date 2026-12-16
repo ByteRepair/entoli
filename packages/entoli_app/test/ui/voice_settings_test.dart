@@ -3,7 +3,7 @@ import "dart:convert";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/model_registry.dart";
-import "package:entoli_core/model/models.dart" show ModelChoice;
+import "package:entoli_core/model/models.dart" show modelOff;
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/voice_style.dart";
@@ -242,6 +242,7 @@ void main() {
         modelId: null,
       )),
     );
+    await io(tester, () => settings.setVoiceModel(voiceSpeechSlot, modelOff));
     await pumpVoice(tester);
     await tester.tap(find.text("Realtime"));
     await tester.pumpAndSettle();
@@ -431,13 +432,13 @@ void main() {
       await pumpVoice(tester);
     }
 
-    testWidgets("the system engines are picked, beside what is downloaded", (
+    testWidgets("the system engines answer, beside what is downloaded", (
       tester,
     ) async {
       await pumpAndroid(tester);
 
-      // Defaulted into both picks.
-      expect(find.text("Android system"), findsNWidgets(2));
+      expect(find.text("Automatic (On-device)"), findsNWidgets(2));
+      expect(find.text("Using Android system"), findsNWidgets(2));
       expect(
         await offered(tester, "Recognition model"),
         contains("On-device · android-recognition"),
@@ -446,33 +447,19 @@ void main() {
       expect(find.textContaining("This device has nothing to"), findsNothing);
     });
 
-    testWidgets("a picker's reset goes back to the system engine", (
-      tester,
-    ) async {
+    testWidgets("a picker's reset goes back to Automatic", (tester) async {
       await pumpAndroid(tester);
       final settings = app.container.read(appSettingsProvider.notifier);
-      ModelChoice speech() =>
-          voiceSpeechSlot.of(app.container.read(appSettingsProvider));
-      final own = speech();
-      await io(
-        tester,
-        () => settings.setVoiceModel(
-          voiceSpeechSlot,
-          onDevice("piper-en_US-amy"),
-        ),
-      );
+      await io(tester, () => settings.setVoiceModel(voiceSpeechSlot, modelOff));
       await tester.pumpAndSettle();
 
-      await tester.tap(
-        find.descendant(
-          of: find.widgetWithText(LabelledField, "Speech model"),
-          matching: find.byIcon(Icons.settings_backup_restore),
-        ),
-      );
+      await tester.tap(find.byTooltip("Reset to Automatic (On-device)"));
       await settleIo(tester);
 
-      expect(own.modelId, isNotNull);
-      expect(speech(), own);
+      expect(voiceSpeechSlot.of(app.container.read(appSettingsProvider)), (
+        providerId: null,
+        modelId: null,
+      ));
     });
 
     testWidgets("an unset recognizer is named as the setting it is", (

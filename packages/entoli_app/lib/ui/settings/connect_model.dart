@@ -71,7 +71,7 @@ class ModelSlide extends ConsumerWidget {
     final tr = context.tr;
     final count = agentModels(ref.watch(availableModelsProvider).value);
     final unanswered = ref.watch(
-      appSettingsProvider.select((s) => s.defaultProviderId == null),
+      resolvedSettingsProvider.select((s) => s.defaultProviderId == null),
     );
     return Slide(
       title: tr.devices.connectAModel,

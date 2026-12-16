@@ -1,3 +1,4 @@
+import "package:entoli_core/model/app_settings.dart";
 import "dart:async";
 
 import "package:collection/collection.dart";
@@ -474,14 +475,15 @@ void main() {
   ) async {
     app = TestApp.create(localRuntime: FakeLocalRuntime());
     await pumpOnDevice(tester);
-    expect(app.container.read(appSettingsProvider).defaultProviderId, isNull);
+    AppSettings resolved() => app.container.read(resolvedSettingsProvider);
+    expect(resolved().defaultProviderId, isNull);
 
     await tester.tap(find.byTooltip("Download").first);
     await pumpUntil(tester, find.byTooltip("Delete"));
     await tester.pump();
 
     final landed = app.container.read(installedLocalModelsProvider).single;
-    final s = app.container.read(appSettingsProvider);
+    final s = resolved();
     expect(
       [s.defaultProviderId, s.titleProviderId, s.classifierProviderId],
       [localProviderId, localProviderId, localProviderId],
