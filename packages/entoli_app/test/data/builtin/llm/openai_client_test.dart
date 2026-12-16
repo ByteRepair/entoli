@@ -1146,6 +1146,8 @@ void main() {
       );
     });
 
+    final samples = Uint8List(2000)..fillRange(0, 2000, 0x10);
+
     GeminiClient geminiAnswering(List<Map<String, dynamic>> parts) {
       requests = [];
       return GeminiClient(
@@ -1243,10 +1245,23 @@ void main() {
       expect(sample(6000), 0x4040);
     });
 
+    test("what a WAV carries after its samples is not played", () {
+      final signed = BytesBuilder()
+        ..add(wavOfPcm16(samples, 24000))
+        ..add(ascii.encode("C2PA"))
+        ..add([4, 0, 0, 0, 1, 2, 3, 4]);
+      expect(samplesOf(signed.takeBytes()), samples);
+    });
+
+    test("a WAV streamed before its length was known keeps its samples", () {
+      final wav = wavOfPcm16(samples, 24000);
+      ByteData.sublistView(wav).setUint32(40, 0xFFFFFFFF, Endian.little);
+      expect(samplesOf(wav), samples);
+    });
+
     test(
       "audio sent as a WAV of its own is not given a second header",
       () async {
-        final samples = Uint8List(2000)..fillRange(0, 2000, 0x10);
         final wav = await geminiAnswering([
           {
             "inlineData": {

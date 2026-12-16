@@ -168,8 +168,9 @@ listen through one.
 `/audio/speech` or `/audio/transcriptions` (both 404), so `GeminiClient`
 calls native `generateContent` for both: speech asks for the `AUDIO` modality
 and wraps the raw 16-bit PCM it returns as a WAV, its rate read off the MIME
-type; transcription sends the WAV inline with an instruction to write it
-down. What listens is not what models.dev says transcribes either — its one
+type. Some models answer with a WAV of their own, whose samples alone are taken
+(`samplesOf`). Transcription sends the WAV inline with an instruction to write
+it down. What listens is not what models.dev says transcribes either — its one
 audio-to-text Gemini is a Live API translator, which a request cannot reach —
 so `GoogleProvider` offers its Gemini text models for listening, which hear
 audio in an ordinary request, and nothing Live.
