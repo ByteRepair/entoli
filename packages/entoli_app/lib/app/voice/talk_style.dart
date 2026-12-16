@@ -6,6 +6,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
+import "../settings/model_roles.dart" show ModelSlot;
 import "live_dialogue.dart";
 import "turns_dialogue.dart";
 import "voice_dialogue.dart";
@@ -26,6 +27,9 @@ sealed class TalkStyle {
   String name(Translations tr);
   String about(Translations tr);
 
+  /// What its user is heard by.
+  ModelSlot get hearsWith;
+
   /// Whether every model it needs is picked, and served on this platform.
   bool ready(Ref ref);
 
@@ -37,6 +41,9 @@ sealed class TalkStyle {
 /// A style that hears with one model and speaks with another.
 sealed class _HearsAndSpeaks extends TalkStyle {
   const _HearsAndSpeaks();
+
+  @override
+  ModelSlot get hearsWith => voiceRecognitionSlot;
 
   @override
   bool ready(Ref ref) =>
@@ -111,6 +118,9 @@ class RealtimeStyle extends TalkStyle {
 
   @override
   String about(Translations tr) => tr.settings.oneModelHearsYou;
+
+  @override
+  ModelSlot get hearsWith => voiceLiveSlot;
 
   @override
   bool ready(Ref ref) => ref.watch(pickedLiveModelProvider) != null;

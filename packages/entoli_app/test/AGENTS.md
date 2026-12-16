@@ -57,7 +57,8 @@ do by hand. `TestApp.pickVoiceModels` picks them, and wants a real clock:
 what the voice reports and `reports` what it was told. `FakeLiveCall` is a
 realtime call's device half, for `RealtimeSession` over a `MockClient`, and
 `FakeLiveAudio` the microphone and speaker as samples, for
-`GeminiLiveSession` over the `FakeSocket` its test holds.
+`GeminiLiveSession` and the streaming transcriptions over a `FakeSocket`
+(`test/data/builtin/llm/fake_socket.dart`).
 
 A voice session is the seat's: `voice_test.dart` opens one through
 `voiceSeatProvider`, whose `open` completes once the session is on or has said

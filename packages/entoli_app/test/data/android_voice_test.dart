@@ -237,6 +237,20 @@ void main() {
     expect(signals, [const SpeechSilent()]);
   });
 
+  testWidgets("shut with nothing said, it has no more to hand over", (
+    tester,
+  ) async {
+    final listener = NativeSpeechRecognizer();
+    addTearDown(listener.dispose);
+    final events = <VoiceEvent>[];
+    listener.events.listen(events.add);
+    await listener.setListening(true);
+    await listener.setListening(false, finish: true);
+    await incoming("heardOut");
+    await tester.pump();
+    expect(events.single, isA<VoiceHeardOut>());
+  });
+
   testWidgets("one dropped utterance is not a broken engine", (tester) async {
     final tts = NativeTextToSpeech();
     addTearDown(tts.dispose);

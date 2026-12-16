@@ -89,10 +89,11 @@ void main() {
       VoiceStyle.realtime,
     );
     expect(find.text("Hears and answers you"), findsOneWidget);
-    expect(find.text("Recognition model"), findsNothing);
-    // Still there for reading a message out, under a heading of its own.
+    // Still there for reading a message out. What hears is the same model,
+    // dictation's included.
     expect(find.text("Read aloud"), findsOneWidget);
     expect(find.text("Speech model"), findsOneWidget);
+    expect(find.text("Recognition model"), findsNothing);
   });
 
   testWidgets(
@@ -550,6 +551,38 @@ void main() {
       await pumpNative(tester);
 
       expect(find.text("Language"), findsNothing);
+    });
+
+    testWidgets("Realtime has a language only where the system reads aloud", (
+      tester,
+    ) async {
+      app = TestApp.create(
+        voice: FakeVoice()
+          ..languages = const [VoiceLanguage(tag: "el-GR", name: "Greek")],
+        voiceModels: voiceModelIds,
+        nativeVoice: const NativeVoiceEngines(recognition: true, speech: true),
+      );
+      await pick(
+        tester,
+        recognition: nativeRecognition.id,
+        speech: nativeSpeech.id,
+      );
+      await pumpVoice(tester);
+      await tester.tap(find.text("Realtime"));
+      await settleIo(tester);
+      expect(find.text("Language"), findsOneWidget);
+
+      await pick(tester, speech: speechModels.first.id);
+      await settleIo(tester);
+      expect(find.text("Language"), findsNothing);
+
+      // The system's recognizer is what hears here, so the field is its own
+      // and not the downloaded voice's.
+      await tester.tap(find.text("Taking turns"));
+      await settleIo(tester);
+      double top(String label) => tester.getTopLeft(find.text(label)).dy;
+      expect(top("Language"), greaterThan(top("Recognition model")));
+      expect(top("Language"), lessThan(top("Speech model")));
     });
 
     testWidgets("a language this device has no entry for is kept", (

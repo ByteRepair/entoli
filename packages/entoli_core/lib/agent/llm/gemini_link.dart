@@ -1,11 +1,8 @@
 import "dart:async";
-import "dart:convert";
+import "dart:typed_data";
 
-import "package:web_socket_channel/web_socket_channel.dart";
-
-import "../../model/formatting.dart" show nonBlank;
 import "../../model/live_voice.dart";
-import "../../model/log.dart";
+import "gemini_live_socket.dart";
 
 /// The connection of a Gemini Live conversation: one after another, the
 /// sockets it is held over. The service ends each after some minutes, and the
@@ -31,12 +28,10 @@ class GeminiLink {
   /// The conversation is over, and not by [close].
   final void Function(String why) _onEnded;
 
-  static const _connectWithin = Duration(seconds: 15);
-
   /// Null while there is none to send on, when what is sent waits in
   /// [_unsent] for the next.
-  WebSocketChannel? _socket;
-  final _unsent = <String>[];
+  GeminiLiveSocket? _socket;
+  final _unsent = <void Function(GeminiLiveSocket socket)>[];
 
   /// What the next socket resumes under. Spent by the socket it opens, so one
   /// that will not open is not tried twice.
@@ -50,67 +45,45 @@ class GeminiLink {
   /// Opens a socket and sets the conversation up on it, returning once the
   /// service has taken that.
   Future<void> connect() async {
-    final taken = Completer<void>();
-    final WebSocketChannel socket;
-    try {
-      socket = await _dial(_endpoint);
-    } catch (e) {
-      logFailure("voice", "the live socket did not open", e.runtimeType);
-      throw LiveFailure.notConnected;
-    }
-    socket.stream.listen(
-      (frame) {
-        final message = _decoded(frame);
-        if (message == null) return;
-        if (!taken.isCompleted && message.containsKey("setupComplete")) {
-          return taken.complete();
-        }
-        if (socket == _socket) _read(message);
-      },
-      onError: (Object e) {
-        // Its kind alone, since the address it may quote holds the key.
-        logFailure("voice", "the live socket failed", e.runtimeType);
-        _dropped(socket, taken);
-      },
-      onDone: () => _dropped(socket, taken),
-      cancelOnError: true,
-    );
     final setup = {
       ..._setup,
       "sessionResumption": {"handle": ?_resumeWith},
     };
     _resumeWith = null;
-    socket.sink.add(jsonEncode({"setup": setup}));
-    await taken.future.timeout(
-      _connectWithin,
-      onTimeout: () {
-        unawaited(socket.sink.close());
-        throw LiveFailure.notConnected;
-      },
+    final socket = await GeminiLiveSocket.connect(
+      _endpoint,
+      setup: setup,
+      dial: _dial,
     );
     // Closed while it connected: nothing else would close this one.
     if (_closed) {
-      unawaited(socket.sink.close());
+      socket.close();
       throw LiveFailure.over;
     }
     final last = _socket;
     _socket = socket;
     _unsent
-      ..forEach(socket.sink.add)
+      ..forEach((say) => say(socket))
       ..clear();
-    unawaited(last?.sink.close());
+    last?.close();
+    socket.messages.listen((message) {
+      if (socket == _socket) _read(message);
+    }, onDone: () => _dropped(socket));
   }
 
-  void send(Map<String, dynamic> message) {
+  void hear(Uint8List samples) => _say((socket) => socket.hear(samples));
+  void endAudio() => _say((socket) => socket.endAudio());
+  void send(Map<String, dynamic> message) =>
+      _say((socket) => socket.send(message));
+
+  void _say(void Function(GeminiLiveSocket socket) say) {
     if (_closed) return;
-    final frame = jsonEncode(message);
-    _socket == null ? _unsent.add(frame) : _socket!.sink.add(frame);
+    _socket == null ? _unsent.add(say) : say(_socket!);
   }
 
-  /// Not waited on: the service may never answer the goodbye.
   void close() {
     _closed = true;
-    unawaited(_socket?.sink.close());
+    _socket?.close();
   }
 
   void _read(Map<String, dynamic> message) {
@@ -125,34 +98,15 @@ class GeminiLink {
     }
   }
 
-  /// The service sends its JSON as text or as bytes.
-  Map<String, dynamic>? _decoded(Object? frame) {
-    try {
-      final json = jsonDecode(
-        frame is List<int> ? utf8.decode(frame) : "$frame",
-      );
-      if (json is Map<String, dynamic>) return json;
-    } on FormatException {
-      // Falls through to the line below.
-    }
-    logFailure("voice", "a live message was not JSON");
-    return null;
-  }
-
   /// A socket that closed: the conversation's own is taken up again where
   /// the service said how, and ends it otherwise.
-  void _dropped(WebSocketChannel socket, Completer<void> taken) {
-    // Empty where the service gave none.
-    final why = nonBlank(socket.closeReason ?? "");
-    if (!taken.isCompleted) {
-      return taken.completeError(
-        why == null ? LiveFailure.notConnected : LiveFailure(why),
-      );
-    }
+  void _dropped(GeminiLiveSocket socket) {
     if (socket != _socket || _closed) return;
     _socket = null;
     if (_resuming) return;
-    if (_resumeWith == null) return _onEnded(why ?? "The call dropped.");
+    if (_resumeWith == null) {
+      return _onEnded(socket.closeReason ?? "The call dropped.");
+    }
     unawaited(_resume());
   }
 

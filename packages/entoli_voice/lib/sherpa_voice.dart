@@ -45,12 +45,13 @@ class SherpaVoice extends Voice {
   @override
   Future<VoiceSession> start({
     Hearing? hearing,
-    required Speaking speaking,
+    Speaking? speaking,
     int speaker = 0,
     String? language,
   }) async => composeSession(
     hearing == null ? null : await sherpaListener(hearing),
     switch (speaking) {
+      null => Future.value(),
       SpeakOnDevice(:final model) => sherpaSpeaker(model, speaker),
       SpeakThrough(:final synthesize) => Future.value(
         RemoteSpeaker(synthesize),
@@ -136,6 +137,10 @@ class SherpaListener extends MicrophoneListener {
   /// what keeps them in the order they were said.
   Future<void> _sent = Future.value();
 
+  /// Flushes the worker has not answered. Only the last one's answer is the end
+  /// of what was said: the microphone may have been reopened in between.
+  int _flushes = 0;
+
   StreamSubscription<Uint8List>? _mic;
 
   /// Whole VAD windows only: what the microphone hands over is however much it
@@ -158,7 +163,10 @@ class SherpaListener extends MicrophoneListener {
       // The detector is holding whatever has not fallen silent yet, and no more
       // audio is coming to end it. Flushed rather than dropped where the
       // microphone closed because the sentence was over.
-      if (finish) _worker.send(["flush"]);
+      if (finish) {
+        _flushes++;
+        _worker.send(["flush"]);
+      }
       await _mic?.cancel();
       _mic = null;
       await _recorder.stop();
@@ -215,6 +223,12 @@ class SherpaListener extends MicrophoneListener {
         heard(text);
       case ["segment", final Uint8List wav]:
         _send(wav);
+      case ["flushed"]:
+        _flushes--;
+        // Behind whatever is still with the provider.
+        _sent = _sent.then((_) {
+          if (_flushes == 0) heardOut();
+        });
       case ["failed", final String message]:
         fail(message);
     }
@@ -377,6 +391,7 @@ void _listenWorker((SendPort, List<Object?>) init) async {
     else if (message case ["flush"]) {
       vad.flush();
       drain(vad, recognizer);
+      reply.send(["flushed"]);
     }
   }
   vad?.free();

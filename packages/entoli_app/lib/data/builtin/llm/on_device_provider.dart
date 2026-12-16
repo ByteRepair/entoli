@@ -95,7 +95,7 @@ class OnDeviceTranscriptionModel implements TranscriptionModel {
   );
 
   @override
-  Hearing get hearing => HearOnDevice(model);
+  Hearing hearing({String? Function()? context}) => HearOnDevice(model);
 
   @override
   bool get systemEngine => model.isNative;

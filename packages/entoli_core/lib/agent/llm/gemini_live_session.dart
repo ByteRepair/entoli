@@ -23,10 +23,6 @@ class GeminiLiveSession implements LiveSession {
     this._voice,
   });
 
-  static const path =
-      "/ws/google.ai.generativelanguage.v1beta.GenerativeService"
-      ".BidiGenerateContent";
-
   final LiveAudio _audio;
   final String _model;
   final Uri _endpoint;
@@ -78,14 +74,7 @@ class GeminiLiveSession implements LiveSession {
     );
     await link.connect();
     _hearing = _audio.heard.listen(
-      (samples) => _send({
-        "realtimeInput": {
-          "audio": {
-            "data": base64Encode(samples),
-            "mimeType": "audio/pcm;rate=${LiveAudio.heardRate}",
-          },
-        },
-      }),
+      link.hear,
       onError: (Object e) => _end("$e"),
     );
     _playing = _audio.speaking.listen(
@@ -125,13 +114,7 @@ class GeminiLiveSession implements LiveSession {
     if (on == _microphone) return;
     _microphone = on;
     _audio.setMicrophone(on);
-    // Told the audio stopped, the service answers what it has heard without
-    // waiting for a silence that is not coming.
-    if (!on) {
-      _send({
-        "realtimeInput": {"audioStreamEnd": true},
-      });
-    }
+    if (!on) _link?.endAudio();
   }
 
   @override

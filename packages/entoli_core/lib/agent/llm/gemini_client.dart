@@ -2,9 +2,14 @@ import "dart:convert";
 import "dart:typed_data";
 
 import "../../model/live_voice.dart";
+import "../../model/log.dart";
+import "../../model/voice.dart";
 import "../../model/wav.dart";
 import "gemini_live_session.dart";
+import "gemini_live_socket.dart";
+import "gemini_transcription.dart";
 import "http_stream.dart";
+import "live_socket.dart";
 import "llm_client.dart";
 import "openai_client.dart";
 
@@ -16,10 +21,14 @@ class GeminiClient extends OpenAiClient {
   static const retired =
       "Google has retired this model, please select a newer model.";
 
-  /// By status alone: the wording is Google's to change.
+  /// By status alone: the wording is Google's to change. It is logged, since a
+  /// key without access to a model is answered with a 404 too.
   @override
-  LlmException refused(LlmException e) =>
-      e.statusCode == 404 ? const LlmException(retired) : e;
+  LlmException refused(LlmException e) {
+    if (e.statusCode != 404) return e;
+    logFailure("gemini", "model refused: ${e.message}");
+    return const LlmException(retired);
+  }
 
   /// Gemini signs the first call of a reply and refuses the reply back
   /// unsigned. One with none — logged before signatures were kept, or made by
@@ -41,12 +50,27 @@ class GeminiClient extends OpenAiClient {
     dial: devices.dial,
     model: model,
     voice: voice,
-    endpoint: baseUrl.replace(
-      scheme: baseUrl.isScheme("http") ? "ws" : "wss",
-      path: GeminiLiveSession.path,
-      // The one place the Live API takes a key.
-      queryParameters: {"key": ?apiKey},
-    ),
+    endpoint: _liveEndpoint,
+  );
+
+  @override
+  StreamingSession listen(
+    LiveDevices devices, {
+    required String model,
+    String? context,
+  }) => GeminiTranscription(
+    devices.audio(),
+    dial: devices.dial,
+    model: model,
+    context: context,
+    endpoint: _liveEndpoint,
+  );
+
+  Uri get _liveEndpoint => baseUrl.replace(
+    scheme: LiveSocket.schemeAt(baseUrl),
+    path: GeminiLiveSocket.path,
+    // The one place the Live API takes a key.
+    queryParameters: {"key": ?apiKey},
   );
 
   /// Native, because neither compat route takes every Gemini image model.
@@ -88,12 +112,17 @@ class GeminiClient extends OpenAiClient {
   /// Native: the compat surface has no `/audio/transcriptions`. Gemini hears
   /// audio in an ordinary request, so the model is asked to write it down.
   @override
-  Future<String> transcribe(Uint8List wav, {required String model}) async {
+  Future<String> transcribe(
+    Uint8List wav, {
+    required String model,
+    String? context,
+  }) async {
     final parts = await _generate(model, {
       "contents": [
         {
           "parts": [
             {"text": transcribeInstruction},
+            if (context != null) {"text": "$contextInstruction\n\n$context"},
             {
               "inlineData": {
                 "mimeType": "audio/wav",
@@ -114,6 +143,10 @@ class GeminiClient extends OpenAiClient {
   static const transcribeInstruction =
       "Transcribe this recording verbatim, in the language it is spoken in. "
       "Reply with the transcript alone, or with nothing if no one speaks.";
+
+  static const contextInstruction =
+      "The recording carries on from the text below. It is there for the sense "
+      "and the spelling of names, and is no part of the transcript.";
 
   /// Native: the compat surface has no `/audio/speech`. What comes back is raw
   /// 16-bit PCM, its rate in the MIME type, so it is wrapped as a WAV here.

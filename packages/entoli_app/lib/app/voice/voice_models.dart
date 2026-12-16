@@ -9,13 +9,14 @@ import "package:entoli_core/model/voice.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../providers.dart";
+import "../settings/model_roles.dart" show ModelSlot;
 import "voice_slots.dart";
 
-/// [choice] as the [T] some provider serves on this platform, or null. A
-/// system-engine pick is served only where the device has the engine, so a
-/// settings file carried off a phone does not light up voice on a machine
+/// What [setting] picks as the [T] some provider serves on this platform, or
+/// null. A system-engine pick is served only where the device has the engine,
+/// so a settings file carried off a phone does not light up voice on a machine
 /// that cannot use it.
-T? _resolved<T extends Model>(
+T? servedPick<T extends Model>(
   Ref ref,
   ModelRef? Function(AppSettings) setting,
 ) {
@@ -31,11 +32,21 @@ T? _resolved<T extends Model>(
 /// which kind of model each is. Resolved to look at, not to run: a session
 /// gets its own from the backend.
 final pickedRecognitionProvider = Provider<TranscriptionModel?>(
-  (ref) => _resolved<TranscriptionModel>(ref, voiceRecognitionSlot.pick),
+  (ref) => servedPick<TranscriptionModel>(ref, voiceRecognitionSlot.pick),
 );
 
 final pickedSpeechProvider = Provider<SynthesisModel?>(
-  (ref) => _resolved<SynthesisModel>(ref, voiceSpeechSlot.pick),
+  (ref) => servedPick<SynthesisModel>(ref, voiceSpeechSlot.pick),
+);
+
+/// Whether the pick in a slot is the system's own engine, which is asked for a
+/// language where a model has those it was trained on.
+final systemEngineProvider = Provider.family<bool, ModelSlot>(
+  (ref, slot) => switch (servedPick<Model>(ref, slot.pick)) {
+    TranscriptionModel(:final systemEngine) ||
+    SynthesisModel(:final systemEngine) => systemEngine,
+    _ => false,
+  },
 );
 
 /// Whether a message can be read out: a speech model picked that a provider
@@ -46,11 +57,11 @@ final speechReadyProvider = Provider<bool>(
 );
 
 final pickedLiveModelProvider = Provider<SpeechToSpeechModel?>(
-  (ref) => _resolved<SpeechToSpeechModel>(ref, voiceLiveSlot.pick),
+  (ref) => servedPick<SpeechToSpeechModel>(ref, voiceLiveSlot.pick),
 );
 
 final pickedTalkerProvider = Provider<ChatModel?>(
-  (ref) => _resolved<ChatModel>(ref, voiceTalkerSlot.pick),
+  (ref) => servedPick<ChatModel>(ref, voiceTalkerSlot.pick),
 );
 
 /// A voice picked by a provider's name for it: the setting that holds it, the
@@ -94,6 +105,21 @@ Speaking? speakingOf(VoicePick? pick, AgentBackend backend) => pick == null
           .resolveModel<SynthesisModel>(pick.model)
           ?.speaking(voice: pick.voice);
 
+/// The recognition pick as what listens, or null where no provider serves it.
+/// [context] is what is written ahead of each utterance.
+Hearing? hearingOf(
+  AppSettings settings,
+  AgentBackend backend, {
+  String? Function()? context,
+}) {
+  final pick = voiceRecognitionSlot.pick(settings);
+  return pick == null
+      ? null
+      : backend
+            .resolveModel<TranscriptionModel>(pick)
+            ?.hearing(context: context);
+}
+
 /// Which of [speaking]'s speakers is used.
 int speakerOf(Speaking speaking, AppSettings settings) => switch (speaking) {
   SpeakOnDevice(:final model) => speakerAmong(
@@ -108,12 +134,7 @@ int speakerOf(Speaking speaking, AppSettings settings) => switch (speaking) {
 ({Hearing? hearing, Speaking? speaking}) voicePicks(
   AppSettings settings,
   AgentBackend backend,
-) {
-  final hears = voiceRecognitionSlot.pick(settings);
-  return (
-    hearing: hears == null
-        ? null
-        : backend.resolveModel<TranscriptionModel>(hears)?.hearing,
-    speaking: speakingOf(readingPick(settings), backend),
-  );
-}
+) => (
+  hearing: hearingOf(settings, backend),
+  speaking: speakingOf(readingPick(settings), backend),
+);

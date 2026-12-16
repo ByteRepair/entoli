@@ -917,6 +917,19 @@ void main() {
     });
 
     test(
+      "what is written before the speech goes with it as a prompt",
+      () async {
+        await clientAnswering({"text": "hello"}).transcribe(
+          Uint8List(2),
+          model: "whisper-x",
+          context: "Ask Nikolaos about",
+        );
+        final sent = requests.single as http.MultipartRequest;
+        expect(sent.fields["prompt"], "Ask Nikolaos about");
+      },
+    );
+
+    test(
       "a sentence is spoken as WAV, with the voice only where named",
       () async {
         final client = clientAnswering({});
@@ -1177,6 +1190,14 @@ void main() {
         "data": base64Encode([1, 2]),
       });
       expect(text, "hello there");
+    });
+
+    test("what is written before the speech goes beside the audio", () async {
+      await geminiAnswering([
+        {"text": "hello"},
+      ]).transcribe(Uint8List(2), model: "g", context: "Ask Nikolaos about");
+      final parts = sentBody()["contents"][0]["parts"] as List;
+      expect(parts[1]["text"], endsWith("Ask Nikolaos about"));
     });
 
     test(

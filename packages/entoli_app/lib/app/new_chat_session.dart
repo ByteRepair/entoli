@@ -1,17 +1,16 @@
 import "package:flutter/foundation.dart" show ChangeNotifier, ValueNotifier;
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/chat_meta.dart";
-import "package:entoli_core/model/attachment_picker.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
-import "../providers.dart";
 import "composer.dart";
 import "devices/project.dart";
 import "selection.dart";
+import "session_composer.dart";
 
 /// The new-chat screen apart from how it is drawn: its composer, the
 /// settings the chat it makes will run under, whether one is being made, and
@@ -19,11 +18,7 @@ import "selection.dart";
 class NewChatSession {
   NewChatSession(this._ref) {
     text = _ref.read(composerTextProvider)();
-    composer = ComposerModel(
-      text,
-      pick: (kind) => pickAttachments(_ref.read(filePickerProvider), kind),
-      camera: _ref.read(filePickerProvider).canTakePhoto,
-    );
+    composer = sessionComposer(_ref, text);
     _ref.listen(newChatPromptProvider, (_, prompt) {
       if (prompt == null) return;
       text.edit(prompt, prompt.length);

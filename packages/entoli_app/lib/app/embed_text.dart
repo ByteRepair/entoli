@@ -28,6 +28,10 @@ class EmbedText<E extends Embed> {
   final Map<int, E> _embeds = {};
 
   static const _firstCode = 0xE000;
+  static final _codes = RegExp("[\uE000-\uF8FF]");
+
+  /// [text] with a space for each embed, for what reads the words alone.
+  static String without(String text) => text.replaceAll(_codes, " ");
 
   bool get isEmpty => _embeds.isEmpty;
 

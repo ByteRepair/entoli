@@ -13,14 +13,36 @@ import "../voice_look.dart";
 /// shut.
 ///
 /// It reports and nothing more: what there is to do is `VoiceControls`.
-class Voiceprint extends StatefulWidget {
+class Voiceprint extends StatelessWidget {
   const Voiceprint({super.key, required this.state, this.size = 132});
 
   final VoiceViewState state;
   final double size;
 
   @override
-  State<Voiceprint> createState() => _VoiceprintState();
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      width: size,
+      height: size,
+      padding: EdgeInsets.symmetric(
+        horizontal: size * 0.186,
+        vertical: size * 0.27,
+      ),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: scheme.surface,
+        border: Border.all(color: scheme.outlineVariant),
+        boxShadow: Edition.of(context).shadow,
+      ),
+      child: VoiceBars(
+        motion: VoiceprintMotion.of(state),
+        level: state.level,
+        colour: voiceColour(state, theme),
+      ),
+    );
+  }
 }
 
 /// What the bars are doing, which is fewer things than the session is.
@@ -47,7 +69,27 @@ enum VoiceprintMotion {
   };
 }
 
-class _VoiceprintState extends State<Voiceprint>
+/// A voice as a row of bars, filling whatever it is put in: the voiceprint's
+/// disc, and the box beside the composer's microphone.
+class VoiceBars extends StatefulWidget {
+  const VoiceBars({
+    super.key,
+    required this.motion,
+    required this.level,
+    required this.colour,
+  });
+
+  final VoiceprintMotion motion;
+
+  /// How loud the microphone is, 0 to 1. Null is one that is not open.
+  final ValueListenable<double>? level;
+  final Color colour;
+
+  @override
+  State<VoiceBars> createState() => _VoiceBarsState();
+}
+
+class _VoiceBarsState extends State<VoiceBars>
     with SingleTickerProviderStateMixin {
   late final AnimationController _cycle = AnimationController(vsync: this);
 
@@ -58,17 +100,15 @@ class _VoiceprintState extends State<Voiceprint>
   }
 
   @override
-  void didUpdateWidget(Voiceprint old) {
+  void didUpdateWidget(VoiceBars old) {
     super.didUpdateWidget(old);
     _run();
   }
 
-  VoiceprintMotion get _motion => VoiceprintMotion.of(widget.state);
-
   /// Only what this motion has moving: left running, a shut microphone is
   /// repainted sixty times a second to draw the same frame.
   void _run() {
-    final period = _motion.period;
+    final period = widget.motion.period;
     if (period == null) {
       _cycle.stop();
     } else if (!_cycle.isAnimating || _cycle.duration != period) {
@@ -83,33 +123,19 @@ class _VoiceprintState extends State<Voiceprint>
     super.dispose();
   }
 
+  // The bars move every frame; the page around them does not.
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final level = widget.state.level ?? const AlwaysStoppedAnimation<double>(0);
-    return Container(
-      width: widget.size,
-      height: widget.size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: scheme.surface,
-        border: Border.all(color: scheme.outlineVariant),
-        boxShadow: Edition.of(context).shadow,
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      size: Size.infinite,
+      painter: VoiceprintPainter(
+        motion: widget.motion,
+        cycle: _cycle,
+        level: widget.level ?? const AlwaysStoppedAnimation<double>(0),
+        colour: widget.colour,
       ),
-      // The bars move every frame; the page around them does not.
-      child: RepaintBoundary(
-        child: CustomPaint(
-          painter: VoiceprintPainter(
-            motion: _motion,
-            cycle: _cycle,
-            level: level,
-            colour: voiceColour(widget.state, theme),
-          ),
-        ),
-      ),
-    );
-  }
+    ),
+  );
 }
 
 class VoiceprintPainter extends CustomPainter {
@@ -147,15 +173,14 @@ class VoiceprintPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..color = colour;
-    final width = size.width * 0.028;
-    final step = size.width * 0.6 / (bars - 1);
-    final tallest = size.height * 0.46;
+    final width = size.width * 0.045;
+    final step = (size.width - width) / (bars - 1);
     for (var i = 0; i < bars; i++) {
-      final tall = width + (tallest - width) * height(i).clamp(0.0, 1.0);
+      final tall = width + (size.height - width) * height(i).clamp(0.0, 1.0);
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromCenter(
-            center: Offset(size.width * 0.2 + step * i, size.height / 2),
+            center: Offset(width / 2 + step * i, size.height / 2),
             width: width,
             height: tall,
           ),

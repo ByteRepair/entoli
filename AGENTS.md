@@ -45,7 +45,7 @@ named in a cross-reference is findable from this list.
   the classes, sub-integrations, one source per device, switched on and
   granted, settings, External Files, per agent
 - `packages/entoli_core/lib/agent/llm/AGENTS.md` — Reaching a provider, A live
-  conversation, How long a reply may be, How much of an allowance is spent, Errors, and how long
+  conversation, Streaming transcription, How long a reply may be, How much of an allowance is spent, Errors, and how long
   the UI waits
 - `packages/entoli_app/lib/data/builtin/llm/AGENTS.md` — A program in the
   model's place (the CLI providers)
@@ -118,8 +118,9 @@ named in a cross-reference is findable from this list.
   devices pair and dial each other through: the CloudKit zone, pushes
 - `packages/entoli_paths/lib/AGENTS.md` — Where the app's data lives: the
   data and cache directories on each platform, iOS's App Group
-- `packages/entoli_app/lib/ui/voice/AGENTS.md` — Reading one message out, The
-  dock, Touch to speak, Taking turns, How a session talks
+- `packages/entoli_app/lib/ui/voice/AGENTS.md` — Reading one message out,
+  Dictating into the composer, The dock, Touch to speak, Taking turns, How a
+  session talks
 - `packages/entoli_core/lib/view/workspace/AGENTS.md` — The workspace explorer
 - `packages/entoli_app/lib/ui/share/AGENTS.md` — Sharing to Entoli
 - `packages/entoli_app/lib/ui/AGENTS.md` — Opening a link, Links into Entoli,

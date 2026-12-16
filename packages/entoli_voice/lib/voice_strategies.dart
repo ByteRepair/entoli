@@ -118,6 +118,11 @@ abstract class MicrophoneListener implements Listener {
     _events.add(VoiceHeard(words));
   }
 
+  /// Nothing said before a `finish` is still on its way.
+  void heardOut() {
+    if (!closed) _events.add(const VoiceHeardOut());
+  }
+
   void fail(String message) {
     if (closed) return;
     voiceFailed("listening failed: $message");
@@ -192,17 +197,17 @@ class SpeechFailures {
 class ComposedVoiceSession implements VoiceSession {
   ComposedVoiceSession(this._listener, this._speaker) {
     _listener?.events.listen(_onListener);
-    _speaker.signals.listen(_onSpeaker);
+    _speaker?.signals.listen(_onSpeaker);
   }
 
   final Listener? _listener;
-  final Speaker _speaker;
+  final Speaker? _speaker;
 
   final _events = StreamController<VoiceEvent>.broadcast();
   final _levelOf = ValueNotifier(0.0);
 
-  /// What [setListening] was last told, and whether one more utterance is still
-  /// wanted after it was shut.
+  /// What [setListening] was last told, and whether what was said before it was
+  /// shut is still wanted.
   bool _listening = false;
   bool _finishing = false;
 
@@ -213,14 +218,18 @@ class ComposedVoiceSession implements VoiceSession {
   /// off, landing in the middle of somebody else's turn.
   ///
   /// The exception is the utterance a `finish` asked for, the user muting: the
-  /// microphone closed because the sentence was over, not to throw it away.
+  /// microphone closed because the sentence was over, not to throw it away. One
+  /// utterance in a conversation, where it starts a turn a second would
+  /// interrupt; a session that only listens has no turns, and keeps everything
+  /// said until the listener is [VoiceHeardOut].
   bool _wanted(VoiceEvent event) {
-    if (_listening) return true;
-    if (event is! VoiceHeard || !_finishing) {
+    // Reopened since the `finish` this answers.
+    if (_listening) return event is! VoiceHeardOut;
+    if (!_finishing) {
       voiceLog(() => "dropped ${event.runtimeType}: the microphone is shut");
       return false;
     }
-    _finishing = false;
+    _finishing = _speaker == null && event is! VoiceHeardOut;
     return true;
   }
 
@@ -262,15 +271,15 @@ class ComposedVoiceSession implements VoiceSession {
   }
 
   @override
-  Future<void> speak(String text) => _speaker.speak(text);
+  Future<void> speak(String text) async => _speaker?.speak(text);
 
   @override
-  Future<void> stopSpeaking() => _speaker.stop();
+  Future<void> stopSpeaking() async => _speaker?.stop();
 
   @override
   Future<void> dispose() async {
     await _listener?.dispose();
-    await _speaker.dispose();
+    await _speaker?.dispose();
     await _events.close();
     _levelOf.dispose();
   }
@@ -280,7 +289,7 @@ class ComposedVoiceSession implements VoiceSession {
 /// the listener, which holds a recorder, an isolate or a subscription.
 Future<VoiceSession> composeSession(
   Listener? listener,
-  Future<Speaker> speaker,
+  Future<Speaker?> speaker,
 ) async {
   try {
     return ComposedVoiceSession(listener, await speaker);

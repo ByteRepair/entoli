@@ -9,10 +9,9 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "../../app/devices/chat.dart";
 import "../../app/voice/voice_seat.dart";
 import "../../core/l10n/translation.dart";
-import "../../app/voice/talk_style.dart" show voiceReadyProvider;
 import "../selection.dart";
-import "../settings/settings_category.dart";
 import "voice_look.dart";
+import "voice_setup.dart";
 import "widgets/voice_controls.dart";
 import "widgets/voiceprint.dart";
 
@@ -28,7 +27,7 @@ Future<void> openVoice(
     say(context, context.tr.chat.anImportedChatRunsNothing);
     return;
   }
-  if (!await _haveModels(context, ref) || !context.mounted) return;
+  if (!await haveVoiceModels(context, ref) || !context.mounted) return;
   await ref.read(voiceSeatProvider.notifier).open(chatId);
 }
 
@@ -41,27 +40,13 @@ Future<void> startVoiceChat(
   WidgetRef ref, {
   ChatMeta? meta,
 }) async {
-  if (!await _haveModels(context, ref) || !context.mounted) return;
+  if (!await haveVoiceModels(context, ref) || !context.mounted) return;
   closeNavDrawer(context);
   // Before the chat on screen is left, which would end a session over it as
   // the user's doing rather than as this one taking its place.
   final opened = ref.read(voiceSeatProvider.notifier).open(null, meta: meta);
   ref.read(selectedChatIdProvider.notifier).select(null);
   await opened;
-}
-
-Future<bool> _haveModels(BuildContext context, WidgetRef ref) async {
-  if (ref.read(voiceReadyProvider)) return true;
-  final go = await confirm(
-    context,
-    title: context.tr.chat.voiceModeIsNotSetUp,
-    message: context.tr.chat.pickHowYouTalkAnd,
-    confirmLabel: context.tr.chat.openSettings,
-  );
-  if (go && context.mounted) {
-    await openSettings(context, category: SettingsCategory.voice);
-  }
-  return false;
 }
 
 /// Voice mode, in the composer's place: the conversation stays the page's, as

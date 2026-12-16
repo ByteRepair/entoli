@@ -115,6 +115,7 @@ class CompletionField extends ConsumerStatefulWidget {
     this.minLines,
     this.maxLines = 1,
     this.autofocus = false,
+    this.enabled = true,
     this.focusNode,
     this.shortcuts = const <ShortcutActivator, Intent>{},
     this.actions = const <Type, Action<Intent>>{},
@@ -138,6 +139,9 @@ class CompletionField extends ConsumerStatefulWidget {
   final int? minLines;
   final int? maxLines;
   final bool autofocus;
+
+  /// Whether the user can edit it; what the [controller] is given still shows.
+  final bool enabled;
 
   /// The field's, where the caller has to put the caret in it.
   final FocusNode? focusNode;
@@ -222,7 +226,8 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
 
   @override
   Widget build(BuildContext context) {
-    final token = _token;
+    // A disabled field offers nothing that would write in it.
+    final token = widget.enabled ? _token : null;
     final ProjectRef project = (device: widget.device, project: widget.project);
     // Held while the field is up, so a paired device's menu is there by the
     // time a `/` is typed.
@@ -272,6 +277,7 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
           minLines: widget.minLines,
           maxLines: widget.maxLines,
           autofocus: widget.autofocus,
+          enabled: widget.enabled,
           focusNode: widget.focusNode,
           style: widget.style,
           strutStyle: widget.strutStyle,

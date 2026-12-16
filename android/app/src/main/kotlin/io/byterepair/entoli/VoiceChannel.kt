@@ -393,8 +393,11 @@ object VoiceChannel {
         send("recognitionError", message)
     }
 
+    // Shut, and everything said before that has been handed over.
+    private fun heardOut() = send("heardOut", null)
+
     private fun listen() {
-        if (!wantListening) return
+        if (!wantListening) return heardOut()
         main.removeCallbacks(relisten)
         disarmEndpoint()
         val recognizer = ensureRecognizer() ?: return
@@ -467,7 +470,7 @@ object VoiceChannel {
     private val relisten: Runnable = Runnable { listen() }
 
     private fun restart(after: Long = 0) {
-        if (!wantListening) return
+        if (!wantListening) return heardOut()
         main.removeCallbacks(relisten)
         main.postDelayed(relisten, after)
     }

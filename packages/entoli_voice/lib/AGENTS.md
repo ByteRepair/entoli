@@ -148,8 +148,8 @@ Every provider is in one list, `modelProvidersProvider`: the readiness gates and
 pickers resolve picks against it as it changes, and the backend's registry runs
 models from the same list.
 
-**The port knows no HTTP.** `Voice.start` takes one `Hearing` and one
-`Speaking`, each a model on the device or a provider's call (`Transcribe`,
+**The port knows no HTTP.** `Voice.start` takes a `Hearing`, a
+`Speaking` or both, each a model on the device or a provider's call (`Transcribe`,
 `Synthesize`), which the resolved model hands over; `voicePicks` resolves the
 settings through the backend's registry, so a provider's call runs over its
 cached client. A provider's
@@ -452,6 +452,8 @@ are built separately and land in the same object, and a language each would be
 two answers to a question the user was asked once. Null is not a special case
 below that field either: `asked()` resolves it to the device's locale in one
 place, and the recogniser and the synthesiser both read it from there.
+The settings page asks it once too: beneath the recognition model where the
+system's engine hears, else beneath the speech model where it speaks.
 
 **The list is the synthesiser's.** `getAvailableLanguages` is a plain getter on
 a ready `TextToSpeech`, and every phone that can speak at all answers it. Naming
@@ -588,6 +590,11 @@ away left the turn unsaid and voice mode looking broken.
 That is `setListening(false, finish: true)`: `stopListening` rather than `cancel`, so the service delivers
 what it has. Sherpa honours it too — the detector is holding a segment that no
 further audio is coming to end, so the worker is told to flush it.
+
+In a conversation that is one utterance, since it starts a turn a second would
+interrupt. A session that only listens (dictation) keeps everything said before
+the shut, which may be several sentences behind a slow provider, until the
+listener says `VoiceHeardOut`.
 
 **Everything else a shut microphone flushes is dropped**, and that rule is
 `ComposedVoiceSession`'s. Neither engine stops on the instant it is asked to: a

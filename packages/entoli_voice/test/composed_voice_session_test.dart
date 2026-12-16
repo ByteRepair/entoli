@@ -31,6 +31,7 @@ class _FakeListener implements Listener {
     await _events.close();
   }
 
+  void hearOut() => _events.add(const VoiceHeardOut());
   void hear(String text) => _events.add(VoiceHeard(text));
   void fail(String m) => _events.add(VoiceFailed(m));
 }
@@ -133,6 +134,24 @@ void main() {
       listener.hear("and whatever came after");
       await Future.delayed(Duration.zero);
       expect(events.whereType<VoiceHeard>().length, 1);
+      await session.dispose();
+    });
+
+    test("with nothing to speak, a finish keeps all that was said", () async {
+      final listener = _FakeListener();
+      final session = ComposedVoiceSession(listener, null);
+      final events = collectEvents(session);
+      await session.setListening(true);
+      await session.setListening(false, finish: true);
+
+      listener
+        ..hear("one")
+        ..hear("two")
+        ..hearOut()
+        ..hear("and whatever came after");
+      await Future.delayed(Duration.zero);
+      expect(events.whereType<VoiceHeard>().map((e) => e.text), ["one", "two"]);
+      expect(events.last, isA<VoiceHeardOut>());
       await session.dispose();
     });
 

@@ -396,8 +396,11 @@ final ModelProcess _modelProcess = Platform.isMacOS && HelperProcess.canLaunch
     : const InAppModelProcess();
 
 LiveDevices createLiveDevices() => PlatformLiveDevices(
-  dial: (uri) =>
-      tlsWebSocketChannel(uri, readyTimeout: const Duration(seconds: 15)),
+  dial: (endpoint, {protocols}) => tlsWebSocketChannel(
+    endpoint,
+    protocols: protocols,
+    readyTimeout: const Duration(seconds: 15),
+  ),
 );
 
 Voice createVoice(VoiceModelStore store, String cacheDir) =>

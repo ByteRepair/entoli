@@ -398,6 +398,7 @@ class ScopedModel extends ConsumerWidget {
     this.offLabel,
     this.description,
     this.inherited,
+    this.write,
   });
 
   final ({Setting<String> provider, Setting<String> model}) keys;
@@ -411,6 +412,9 @@ class ScopedModel extends ConsumerWidget {
   /// What nothing picked here falls back to, where a level above picks; at
   /// the app's level it is Automatic.
   final ModelChoice? inherited;
+
+  /// The write where a change sets off more than the keys.
+  final Future<void> Function(ModelChoice choice)? write;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -446,10 +450,12 @@ class ScopedModel extends ConsumerWidget {
         helperOffText: description,
         onChanged: (choice) => guarded(
           context,
-          () => scope.writeAll({
-            keys.provider: choice.providerId,
-            keys.model: choice.modelId,
-          }),
+          () =>
+              write?.call(choice) ??
+              scope.writeAll({
+                keys.provider: choice.providerId,
+                keys.model: choice.modelId,
+              }),
         ),
       ),
     );

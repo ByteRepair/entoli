@@ -5,54 +5,9 @@ import "package:entoli_core/agent/llm/gemini_live_session.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:fake_async/fake_async.dart";
 import "package:flutter_test/flutter_test.dart";
-import "package:web_socket_channel/web_socket_channel.dart";
 
 import "../../../fakes.dart";
-
-/// The service's end of a live socket: [receive] is what it sends, and [sent]
-/// what it was sent.
-class FakeSocket implements WebSocketChannel {
-  final sent = <Map<String, dynamic>>[];
-  final _frames = StreamController<Object?>();
-  var closed = false;
-
-  void receive(Map<String, dynamic> message) =>
-      _frames.add(jsonEncode(message));
-
-  /// The service ending the socket.
-  Future<void> drop([String? reason]) {
-    closeReason = reason;
-    return _frames.close();
-  }
-
-  @override
-  Stream<Object?> get stream => _frames.stream;
-
-  @override
-  late final WebSocketSink sink = _FakeSink(this);
-
-  @override
-  String? closeReason;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _FakeSink implements WebSocketSink {
-  _FakeSink(this._socket);
-  final FakeSocket _socket;
-
-  @override
-  void add(Object? data) =>
-      _socket.sent.add(jsonDecode(data! as String) as Map<String, dynamic>);
-
-  @override
-  Future<void> close([int? closeCode, String? closeReason]) async =>
-      _socket.closed = true;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+import "fake_socket.dart";
 
 void main() {
   late List<FakeSocket> sockets;
@@ -64,7 +19,7 @@ void main() {
   late List<LiveEvent> events;
 
   /// Dials, and has the service take the setup of each socket as it is sent.
-  Future<FakeSocket> dial(Uri _) async {
+  Future<FakeSocket> dial(Uri _, {List<String>? protocols}) async {
     final socket = FakeSocket();
     sockets.add(socket);
     if (answers) scheduleMicrotask(() => socket.receive({"setupComplete": {}}));
@@ -183,8 +138,8 @@ void main() {
 
     expect(audio.played.single, [5, 6]);
     expect(events, hasLength(2));
-    expect((events.first as VoiceSpeaking).speaking, isTrue);
-    final answered = events.last as Answered;
+    expect(events.whereType<VoiceSpeaking>().single.speaking, isTrue);
+    final answered = events.whereType<Answered>().single;
     expect(answered.heard, "How are you?");
     expect(answered.said, "Well, thanks.");
   });

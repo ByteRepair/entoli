@@ -37,6 +37,36 @@ tool call, not the "let me look" narration between calls. Voice mode reads the
 narration, and has to: it speaks as the reply streams, and which text is last
 is not known until the turn ends.
 
+## Dictating into the composer
+
+The microphone button left of the voice button writes what is said into the
+field, and it is **not voice mode** either: nothing is sent and nothing is
+answered.
+
+**It streams where the provider can** (`app/voice/dictation_models.dart`): with
+the streaming model of whichever provider hears voice mode in the picked style
+(`TalkStyle.hearsWith`), the realtime one under Realtime, which is why dictation
+has no setting of its own.
+Without one it is `Voice.start` with `speaking` null, so no speech model is
+loaded, and each utterance is transcribed once said.
+
+`Dictation` (`app/voice/dictation.dart`) is the session, its states and when it
+ends, and writes to a `DictationPad`. The composer's is `DictatedWords`: the
+utterance being said stands at the caret as a draft, replaced as more of it is
+heard, and what is written before it is the provider's context. The field is
+disabled while it is on, so the two never edit it at once; a draft the user
+edits after the X is theirs, and what comes for it is dropped. The X shuts the
+microphone at once and keeps the session until what was said before it has been
+transcribed (`VoiceHeardOut`), or ten seconds pass with nothing new. Sending
+ends it and drops what is still being transcribed, whose message has gone. It
+ends with the composer: a question taking its place, or another chat.
+
+Each session, this one's or voice mode's, takes the one `Microphone`
+(`app/voice/microphone.dart`), so each ends the one before it, and opens once
+everything before it has let go. A message read aloud stops it, since the
+microphone would take the reading down. Its waves are `VoiceBars`, which the
+voiceprint's disc draws too.
+
 ## The dock
 
 **Voice mode has no screen of its own.** The conversation stays on the chat
@@ -152,10 +182,10 @@ session nobody spoke in leaves nothing behind.
 
 **`VoiceSeat` owns the session, and is the only thing that does.** A
 `VoiceController` is a plain object the seat makes, starts and ends, once each;
-it tells the seat what changed, and the seat publishes it. There is no registry
-of what is running beside it: the device has one microphone, so there is one
-session, and it is the seat's. `_cleared` is every session that ended having let
-go of the devices, and the next waits for all of them: the last may never have
+it tells the seat what changed, and the seat publishes it. There is one session,
+and it is the seat's: the device has one microphone, which only dictation also
+takes. `Microphone` keeps every session that had it having let go of the
+devices, and the next waits for all of them: the last may never have
 opened while an earlier one is still closing. `BackgroundWork.listening` is a
 flag rather than a count, so one ending late would drop the next one's hold.
 

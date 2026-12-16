@@ -84,6 +84,10 @@ abstract class LlmProvider {
   String? get speechModel => null;
   String? get liveModel => null;
 
+  /// The model that writes speech down as it is said, which dictation uses
+  /// over [transcriptionModel]. Null where it has none.
+  String? get streamingTranscriptionModel => null;
+
   /// Its names for the voices its speech models read in and its live models
   /// answer in, the one used unasked first. Empty where it lists none.
   List<String> get speechVoices => const [];
@@ -312,7 +316,15 @@ class OpenAiCompatibleProvider extends LlmProvider {
         HostedTranscriptionModel(
           ref,
           known,
-          (wav) => client().transcribe(wav, model: id),
+          (wav, {context}) =>
+              client().transcribe(wav, model: id, context: context),
+        ),
+      if (id == streamingTranscriptionModel)
+        HostedStreamingTranscriptionModel(
+          ref,
+          known,
+          (devices, {context}) =>
+              client().listen(devices, model: id, context: context),
         ),
       if (info?.speaks ?? true)
         HostedSynthesisModel(
@@ -343,8 +355,10 @@ class OpenAiCompatibleProvider extends LlmProvider {
   }
 
   /// Whether [id] answers transcription here: what models.dev says, and for
-  /// one it does not describe, yes — it was picked for that.
-  bool transcribes(String id, ModelInfo? info) => info?.transcribes ?? true;
+  /// one it does not describe, yes — it was picked for that. One that streams
+  /// takes no recording.
+  bool transcribes(String id, ModelInfo? info) =>
+      id != streamingTranscriptionModel && (info?.transcribes ?? true);
 
   /// Whether [id] holds a live conversation here. Not by its description
   /// alone: an audio chat model has the same one, and the call is a surface

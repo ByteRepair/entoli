@@ -32,11 +32,20 @@ abstract interface class ChatModel implements Model {
 
 /// Hears speech, for voice mode.
 abstract interface class TranscriptionModel implements Model {
-  Hearing get hearing;
+  /// [context] is read before each utterance for what is written ahead of it,
+  /// where the model takes any.
+  Hearing hearing({String? Function()? context});
 
   /// The device's own engine, which is asked for a language rather than
   /// being one.
   bool get systemEngine;
+}
+
+/// Writes speech down as it is being said, for dictation.
+abstract interface class StreamingTranscriptionModel implements Model {
+  /// A session through [devices], not yet open. [context] is what is written
+  /// before the speech, where the service takes any.
+  StreamingSession listen(LiveDevices devices, {String? context});
 }
 
 /// Speaks text, for voice mode and reading a reply out. [voice] is a hosted

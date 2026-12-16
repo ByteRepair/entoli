@@ -19,7 +19,8 @@ abstract interface class LiveDevices {
 
 /// Opens the socket a service is reached over, under the trust the app's
 /// other calls are made with.
-typedef LiveDial = Future<WebSocketChannel> Function(Uri);
+typedef LiveDial =
+    Future<WebSocketChannel> Function(Uri endpoint, {List<String>? protocols});
 
 /// Why a conversation could not be opened, or went no further, in words for
 /// the user.
@@ -47,8 +48,9 @@ abstract interface class LiveAudio {
   static const heardRate = 16000;
   static const spokenRate = 24000;
 
-  /// Opens the speaker, and the microphone shut.
-  Future<void> open();
+  /// Opens the microphone, shut, and the [speaker] where anything is to be
+  /// played.
+  Future<void> open({bool speaker = true});
 
   /// What the open microphone hears, at [heardRate], in whole samples. An
   /// error is the microphone lost, a [LiveFailure].

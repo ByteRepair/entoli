@@ -1,3 +1,5 @@
+import "dart:typed_data";
+
 import "../../model/live_voice.dart";
 import "../../model/model_capability.dart";
 import "../../model/model_info.dart";
@@ -66,13 +68,29 @@ class HostedTranscriptionModel implements TranscriptionModel {
   final ModelRef ref;
   @override
   final ModelInfo info;
-  final Transcribe _transcribe;
+  final Future<String> Function(Uint8List wav, {String? context}) _transcribe;
 
   @override
-  Hearing get hearing => HearThrough(_transcribe);
+  Hearing hearing({String? Function()? context}) =>
+      HearThrough((wav) => _transcribe(wav, context: context?.call()));
 
   @override
   bool get systemEngine => false;
+}
+
+class HostedStreamingTranscriptionModel implements StreamingTranscriptionModel {
+  const HostedStreamingTranscriptionModel(this.ref, this.info, this._listen);
+
+  @override
+  final ModelRef ref;
+  @override
+  final ModelInfo info;
+  final StreamingSession Function(LiveDevices devices, {String? context})
+  _listen;
+
+  @override
+  StreamingSession listen(LiveDevices devices, {String? context}) =>
+      _listen(devices, context: context);
 }
 
 class HostedSynthesisModel implements SynthesisModel {

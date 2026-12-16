@@ -90,6 +90,15 @@ void main() {
         ),
         isNotNull,
       );
+      for (final preset in [
+        OpenAiProvider.preset,
+        GoogleProvider.preset,
+        MistralProvider.preset,
+      ]) {
+        final streams = providerOf(preset).streamingTranscriptionModel;
+        expect(served<StreamingTranscriptionModel>(preset, streams), isNotNull);
+        expect(served<TranscriptionModel>(preset, streams), isNull);
+      }
       // Nothing is suggested where nothing is offered.
       expect(providerOf(OpenRouterProvider.preset).liveModel, isNull);
       expect(providerOf(OpenRouterProvider.preset).speechModel, isNull);

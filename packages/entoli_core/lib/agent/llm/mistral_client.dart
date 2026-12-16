@@ -1,4 +1,10 @@
+import "package:http/http.dart" as http;
+
+import "../../model/live_voice.dart";
+import "../../model/voice.dart";
+import "mistral_transcription.dart";
 import "openai_client.dart";
+import "vocabulary.dart";
 
 /// Mistral's `/chat/completions`, OpenAI's shape held strictly: a field it
 /// does not know is refused with a 422 rather than ignored, and a tool
@@ -10,6 +16,29 @@ class MistralClient extends OpenAiClient {
   static final _ownId = RegExp(r"^[A-Za-z0-9]{9}$");
   static const _digits =
       "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+
+  /// As terms, each a part of its own: it takes no prompt.
+  @override
+  void addContext(http.MultipartRequest request, String context) =>
+      request.files.addAll([
+        for (final word in vocabularyOf(context))
+          http.MultipartFile.fromString("context_bias", word),
+      ]);
+
+  @override
+  StreamingSession listen(
+    LiveDevices devices, {
+    required String model,
+    String? context,
+  }) => MistralTranscription(
+    devices.audio(),
+    dial: devices.dial,
+    model: model,
+    context: context,
+    client: httpClient,
+    baseUrl: baseUrl,
+    headers: OpenAiClient.authOf(apiKey),
+  );
 
   /// An id of Mistral's own as it is; any other as nine characters of its
   /// FNV-1a hash, so a call and its result still pair.

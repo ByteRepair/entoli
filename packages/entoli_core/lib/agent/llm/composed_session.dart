@@ -116,6 +116,8 @@ class ComposedSession implements LiveSession {
         if (text.trim().isEmpty) return;
         _heard.add(text.trim());
         _answer();
+      case VoiceHearing() || VoiceHeardOut():
+        break;
       case VoiceFellSilent():
         _spoke(false);
       case VoiceFailed(:final message):

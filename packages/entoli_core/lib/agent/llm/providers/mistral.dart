@@ -35,6 +35,10 @@ class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
   String get transcriptionModel => "voxtral-mini-latest";
 
   @override
+  String get streamingTranscriptionModel =>
+      "voxtral-mini-transcribe-realtime-2602";
+
+  @override
   String get serviceName => "Mistral Le Chat";
 
   @override

@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:flutter/foundation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/file_tools.dart" show guestWorkspacePath;
@@ -6,6 +8,7 @@ import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/wired_skill.dart";
 
 import "completion.dart";
+import "voice/dictation.dart";
 
 typedef SendCallback = void Function(String text, List<Attachment> attachments);
 
@@ -159,12 +162,18 @@ class ComposerBinding {
 /// whether Queue is on offer, and every [ComposerAction]. The `Composer`
 /// widget runs on it.
 ///
-/// It notifies when the mode, the callback, the embeds or the attachments
-/// change. [canSend] and [queues] are notifiers of their own, since they flip
-/// on keystrokes and only the buttons draw them.
+/// It notifies when the mode, the callback, the embeds, the attachments or the
+/// dictation change. [canSend], [queues] and [offersVoice] are notifiers of
+/// their own, since they flip on keystrokes and only the buttons draw them.
 class ComposerModel extends ChangeNotifier {
-  ComposerModel(this.field, {required this.pick, this.camera = false}) {
+  ComposerModel(
+    this.field, {
+    required this.pick,
+    this.camera = false,
+    this.dictation,
+  }) {
     field.addListener(_sync);
+    dictation?.addListener(_changed);
     _sync();
   }
 
@@ -173,6 +182,10 @@ class ComposerModel extends ChangeNotifier {
 
   /// Whether [ComposerAction.takePhoto] has a camera to open.
   final bool camera;
+
+  /// What is spoken into [field] rather than typed, null for none. This
+  /// model's own, and disposed with it.
+  final Dictation? dictation;
 
   final ComposerText field;
 
@@ -222,11 +235,24 @@ class ComposerModel extends ChangeNotifier {
   /// is on offer beside Send.
   final ValueNotifier<bool> queues = ValueNotifier(false);
 
+  /// Whether the voice button is drawn: over an empty field with no turn
+  /// running. Held as it was while [dictating], since words landing would take
+  /// it away and slide the X beside it out from under the pointer.
+  final ValueNotifier<bool> offersVoice = ValueNotifier(false);
+
+  /// The field is the microphone's: nothing else edits it meanwhile.
+  bool get dictating => dictation?.isOn ?? false;
+
+  /// Whether the dictation button is drawn.
+  bool get offersDictation => dictation != null && (dictating || !speaking);
+
   @override
   void dispose() {
     field.removeListener(_sync);
+    dictation?.dispose();
     canSend.dispose();
     queues.dispose();
+    offersVoice.dispose();
     super.dispose();
   }
 
@@ -286,6 +312,7 @@ class ComposerModel extends ChangeNotifier {
   void _refresh() {
     final worth = worthSending;
     canSend.value = worth;
+    if (!dictating) offersVoice.value = voice && !speaking && !worth;
     // Only asked with something typed: the room composes a message to answer,
     // and a streaming reply rebuilds the page every frame.
     queues.value =
@@ -327,6 +354,8 @@ class ComposerModel extends ChangeNotifier {
   /// button.
   void submit({bool queue = false}) {
     if (!worthSending) return;
+    // What is still being transcribed belonged to the message that has gone.
+    unawaited(dictation?.cancel());
     final send = queue && queues.value ? _turn.onQueue! : _turn.onSend;
     send(field.message.trim(), List.of(_attachments));
     field.clear();
@@ -385,6 +414,12 @@ int triggerPosition(String text, int? caret, CompletionKind kind) =>
     text: text.replaceRange(token.start, caret, typed),
     caret: token.start + typed.length,
   );
+}
+
+/// [text] with [words] put [at] a caret, spaced off what is either side.
+({String text, int caret}) wordsInserted(String text, int at, String words) {
+  final runsOn = at < text.length && !isCompletionSpace(text.codeUnitAt(at));
+  return _typedAt(text, at, runsOn ? "$words " : words);
 }
 
 /// [typed] inserted at [at], spaced off a word it would otherwise run into.

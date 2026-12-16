@@ -121,6 +121,8 @@ abstract class Voice {
   /// **With no [hearing] there is nothing to listen with**: no
   /// microphone is opened and the session only speaks. That is the button
   /// under a message, which reads one message out and is not voice mode.
+  /// **With no [speaking] there is nothing to speak with**, which is dictation:
+  /// the session only listens, and no speech model is loaded for it.
   ///
   /// **A session opens with the microphone shut**, whatever it was built with,
   /// and something has to ask for it — which is the whole of the turn-taking
@@ -132,7 +134,7 @@ abstract class Voice {
   /// in, null being whatever the device is set to. See [systemLanguages].
   Future<VoiceSession> start({
     Hearing? hearing,
-    required Speaking speaking,
+    Speaking? speaking,
     int speaker = 0,
     String? language,
   });
@@ -168,10 +170,9 @@ class NativeVoiceEngines {
   static const none = NativeVoiceEngines(recognition: false, speech: false);
 }
 
-/// A session: a microphone that is open, models that are loaded, and whatever
-/// is queued to be said. One at a time, and it holds a worker isolate, so
-/// whoever starts one has to [VoiceSession.dispose] it.
-abstract class VoiceSession {
+/// A microphone, and what puts the words spoken into it in writing. Whoever
+/// starts one has to [dispose] it.
+abstract class ListeningSession {
   Stream<VoiceEvent> get events;
 
   /// How loud the microphone is, 0 to 1, for the voiceprint to follow. A
@@ -192,9 +193,26 @@ abstract class VoiceSession {
   /// Shutting it drops whatever was being said into it, which is right where
   /// the microphone is closing because it is no longer the user's turn to
   /// speak. [finish] keeps that last utterance instead, and is what the user
-  /// saying they have finished talking asks for, by muting.
+  /// saying they have finished talking asks for, by muting. A session started
+  /// with nothing to speak keeps every one said before the shut, ending in
+  /// [VoiceHeardOut]. One that streams drops nothing, [finish] or not: the
+  /// words are with the service already.
   Future<void> setListening(bool on, {bool finish = false});
 
+  Future<void> dispose();
+}
+
+/// A [ListeningSession] with a service, which may be long in answering. It can
+/// be disposed of meanwhile, letting the microphone go at once.
+abstract class StreamingSession implements ListeningSession {
+  /// Opens the microphone, shut, and the way to the service. Throws where
+  /// something refused, having let go of it all, or where [dispose] came first.
+  Future<void> open();
+}
+
+/// A session: a microphone that is open, models that are loaded, and whatever
+/// is queued to be said. One at a time, and it holds a worker isolate.
+abstract class VoiceSession implements ListeningSession {
   /// Say [text], after anything already queued. Sentence-sized chunks: the
   /// first is being read while the rest of the reply is still being written.
   Future<void> speak(String text);
@@ -202,12 +220,23 @@ abstract class VoiceSession {
   /// Drop what is queued and stop what is playing. What the user talking over
   /// the reply amounts to, and what leaving the screen does.
   Future<void> stopSpeaking();
-
-  Future<void> dispose();
 }
 
 sealed class VoiceEvent {
   const VoiceEvent();
+
+  /// What an utterance came to: its words, or nothing after all.
+  factory VoiceEvent.settled(String text) =>
+      text.trim().isEmpty ? const VoiceHearing("") : VoiceHeard(text.trim());
+}
+
+/// The utterance being said, as far as it has been heard. Each replaces the
+/// one before, and the [VoiceHeard] it ends in replaces them all. Only from
+/// what transcribes as it listens.
+class VoiceHearing extends VoiceEvent {
+  const VoiceHearing(this.text);
+
+  final String text;
 }
 
 /// An utterance, transcribed. Empty transcriptions never reach here — a cough
@@ -216,6 +245,12 @@ class VoiceHeard extends VoiceEvent {
   const VoiceHeard(this.text);
 
   final String text;
+}
+
+/// Every utterance said before a `finish` has been handed over: there are no
+/// late words left to wait for. Not promised, since a service may never answer.
+class VoiceHeardOut extends VoiceEvent {
+  const VoiceHeardOut();
 }
 
 /// Everything queued has been said.

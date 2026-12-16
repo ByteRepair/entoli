@@ -1,6 +1,5 @@
 import "package:flutter/foundation.dart" show ChangeNotifier;
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/attachment_picker.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/transcript/reader.dart" show SettingReader;
@@ -10,17 +9,14 @@ import "../providers.dart";
 import "composer.dart";
 import "devices/chat.dart";
 import "mirror_controller.dart" show Undelivered;
+import "session_composer.dart";
 
 /// One chat's composer apart from how it is drawn: the words, and what they
 /// are sent with. Kept while something reads it.
 class ChatSession {
   ChatSession(this._ref, this.chatId) {
     text = _ref.read(composerTextProvider)();
-    composer = ComposerModel(
-      text,
-      pick: (kind) => pickAttachments(_ref.read(filePickerProvider), kind),
-      camera: _ref.read(filePickerProvider).canTakePhoto,
-    );
+    composer = sessionComposer(_ref, text);
   }
 
   final Ref _ref;

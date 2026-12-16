@@ -47,14 +47,14 @@ class DeviceLiveAudio implements LiveAudio {
   bool get cancelsEcho => Platform.isAndroid || Platform.isIOS;
 
   @override
-  Future<void> open() async {
+  Future<void> open({bool speaker = true}) async {
     final recorder = await openMicrophone();
     if (_closed) {
       unawaited(recorder.dispose());
       throw LiveFailure.over;
     }
     _recorder = recorder;
-    if (!_player.isInitialized) {
+    if (speaker && !_player.isInitialized) {
       await _player.init(
         sampleRate: LiveAudio.spokenRate,
         channels: Channels.mono,
@@ -62,6 +62,7 @@ class DeviceLiveAudio implements LiveAudio {
     }
     // Closed while it opened, having found nothing to let go.
     if (_closed) throw LiveFailure.over;
+    if (!speaker) return;
     final voice = _voice = _player.setBufferStream(
       maxBufferSizeDuration: _queue,
       // Each sample is let go once played: a conversation has no end to

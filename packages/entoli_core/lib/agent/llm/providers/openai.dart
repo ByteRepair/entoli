@@ -42,6 +42,9 @@ class OpenAiProvider extends OpenAiCompatibleProvider {
   String get transcriptionModel => "gpt-transcribe";
 
   @override
+  String get streamingTranscriptionModel => "gpt-live-transcribe";
+
+  @override
   String get liveModel => "gpt-realtime-2.1";
 
   // No speech model: those its speech endpoint serves are being retired.

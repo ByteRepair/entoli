@@ -92,6 +92,8 @@ class TurnsDialogue implements VoiceDialogue {
     switch (event) {
       case VoiceHeard(:final text):
         unawaited(_say(text));
+      case VoiceHearing() || VoiceHeardOut():
+        break;
       case VoiceFellSilent():
         if (_stage.status == VoiceStatus.speaking) {
           _stage.show(VoiceStatus.listening);

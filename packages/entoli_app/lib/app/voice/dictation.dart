@@ -1,0 +1,253 @@
+import "dart:async";
+
+import "package:entoli_core/model/background_work.dart";
+import "package:entoli_core/model/live_voice.dart" show LiveFailure;
+import "package:entoli_core/model/voice.dart";
+import "package:entoli_core/transcript/translation.dart";
+import "package:flutter/foundation.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
+
+import "../../core/l10n/translation.dart";
+import "../../providers.dart";
+import "../read_aloud.dart";
+import "dictation_models.dart";
+import "microphone.dart";
+
+/// What a composer's [Dictation] is doing.
+sealed class DictationState {
+  const DictationState();
+
+  /// The user is dictating, as far as they can see.
+  bool get isOn => this is! DictationOff;
+}
+
+final class DictationOff extends DictationState {
+  const DictationOff({this.error});
+
+  /// Why it ended, where the user did not end it.
+  final String? error;
+}
+
+/// Loading the model and opening the microphone.
+final class DictationStarting extends DictationState {
+  const DictationStarting();
+}
+
+final class DictationListening extends DictationState {
+  const DictationListening(this.level);
+
+  /// How loud the microphone is, 0 to 1.
+  final ValueListenable<double> level;
+}
+
+/// Where a [Dictation] writes.
+abstract interface class DictationPad {
+  /// What is written ahead of the words to come, null for nothing: it says
+  /// what they are about and how a name in them is spelled.
+  String? get context;
+
+  /// The utterance being said, as far as it has been heard: in place of what
+  /// it was before.
+  void hearing(String words);
+
+  /// The utterance as it ended up, which nothing replaces.
+  void heard(String words);
+
+  /// No more is coming: what is written stays as it is.
+  void settle();
+}
+
+/// Speaking a message into the composer rather than typing it: a session that
+/// only listens, writing to a [DictationPad].
+///
+/// **Not voice mode**: nothing is sent and nothing is answered. It shares the
+/// microphone with it, through [Microphone], so starting either ends the
+/// other.
+class Dictation extends ChangeNotifier {
+  Dictation(this._ref, this._pad);
+
+  /// How long what was said last has to come back once the user has stopped.
+  static const _lastWordsWithin = Duration(seconds: 10);
+
+  final Ref _ref;
+  final DictationPad _pad;
+
+  DictationState _state = const DictationOff();
+
+  /// Outlives [isOn] by the last words, and is replaced by a later start.
+  _DictationSession? _session;
+  Timer? _lastWordsDue;
+  bool _disposed = false;
+
+  DictationState get state => _state;
+  bool get isOn => _state.isOn;
+
+  Future<void> toggle() => isOn ? stop() : start();
+
+  Future<void> start() async {
+    if (_disposed || isOn) return;
+    _lastWordsDue?.cancel();
+    _show(const DictationStarting());
+    // Stopped a moment ago, it may still be waiting on its last words.
+    final session = _session ??= _DictationSession(_ref, this);
+    try {
+      final level = await session.open();
+      if (level == null || !identical(session, _session)) return;
+      _show(DictationListening(level));
+    } catch (e) {
+      // Closed while it opened, which is no failure.
+      if (!identical(session, _session)) return;
+      voiceFailed("dictation did not start: $e");
+      await _end(DictationOff(error: "$e"));
+    }
+  }
+
+  /// The user has finished talking. The microphone shuts at once; what they
+  /// said before that still lands when it is transcribed.
+  Future<void> stop() async {
+    switch (_state) {
+      case DictationOff():
+        return;
+      case DictationStarting():
+        return cancel();
+      case DictationListening():
+        _show(const DictationOff());
+        _awaitLastWords();
+        await _session?.finish();
+    }
+  }
+
+  /// End it now, dropping whatever has not been transcribed.
+  Future<void> cancel() => _end(const DictationOff());
+
+  @override
+  void dispose() {
+    _disposed = true;
+    unawaited(cancel());
+    super.dispose();
+  }
+
+  void _onVoice(VoiceEvent event) {
+    switch (event) {
+      case VoiceHearing(:final text):
+        _pad.hearing(text);
+        if (!isOn) _awaitLastWords();
+      case VoiceHeard(:final text):
+        _pad.heard(text);
+        if (!isOn) _awaitLastWords();
+      case VoiceHeardOut():
+        if (!isOn) unawaited(cancel());
+      case VoiceFailed(:final message):
+        unawaited(_end(DictationOff(error: message)));
+      case VoiceFellSilent():
+        break;
+    }
+  }
+
+  void _awaitLastWords() {
+    _lastWordsDue?.cancel();
+    _lastWordsDue = Timer(_lastWordsWithin, cancel);
+  }
+
+  Future<void> _end(DictationOff state) async {
+    _lastWordsDue?.cancel();
+    _pad.settle();
+    final session = _session;
+    _session = null;
+    if (isOn || state.error != null) _show(state);
+    await session?.close();
+  }
+
+  void _show(DictationState state) {
+    _state = state;
+    if (!_disposed) notifyListeners();
+  }
+}
+
+/// One [ListeningSession] being dictated into, and everything held for as long
+/// as it is open. It is what claims the microphone, rather than its
+/// [Dictation], so one abandoned while loading is waited for like any other.
+class _DictationSession implements MicrophoneHolder {
+  _DictationSession(this._ref, this._dictation)
+    : _work = _ref.read(backgroundWorkProvider);
+
+  final Ref _ref;
+  final Dictation _dictation;
+  final BackgroundWork _work;
+
+  ListeningSession? _voice;
+  StreamSubscription<VoiceEvent>? _events;
+  StreamSubscription<BackgroundJob>? _stops;
+  ProviderSubscription<String?>? _readAloud;
+  bool _listening = false;
+  Future<void>? _closing;
+
+  bool get _closed => _closing != null;
+
+  /// Open the microphone, loading the model the first time. Gives its level,
+  /// or null where this was closed meanwhile.
+  Future<ValueListenable<double>?> open() async {
+    final voice = _voice ?? await _load();
+    if (voice == null || _closed) return null;
+    _listening = true;
+    unawaited(_work.listening(true));
+    unawaited(voice.setListening(true));
+    return voice.level;
+  }
+
+  /// Shut the microphone, keeping what was said into it.
+  Future<void> finish() async {
+    _listening = false;
+    unawaited(_work.listening(false));
+    await _voice?.setListening(false, finish: true);
+  }
+
+  Future<ListeningSession?> _load() async {
+    final start = dictationStart(_ref, context: () => _dictation._pad.context);
+    if (start == null) {
+      throw LiveFailure(_ref.read(translationProvider).chat.pickHowYouTalkAnd);
+    }
+    final taken = _ref.read(microphoneProvider).take(this);
+    await _ref.read(readAloudProvider.notifier).stop();
+    await taken;
+    if (_closed) return null;
+    final voice = await start();
+    if (_closed) {
+      await voice.dispose();
+      return null;
+    }
+    _voice = voice;
+    if (voice is StreamingSession) await voice.open();
+    if (_closed) return null;
+    _events = voice.events.listen(_dictation._onVoice);
+    // Stop, in the notification that says the microphone is open.
+    _stops = _work.stopRequests
+        .where((job) => job == BackgroundJob.voice)
+        .listen((_) => _dictation.stop());
+    // It would write down what is being read out.
+    _readAloud = _ref.listen(readAloudProvider, (_, reading) {
+      if (reading != null) unawaited(_dictation.stop());
+    });
+    return voice;
+  }
+
+  @override
+  Future<void> handOver() =>
+      identical(_dictation._session, this) ? _dictation.cancel() : close();
+
+  /// Done once the microphone is let go, however many ask.
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
+    if (_listening) unawaited(_work.listening(false));
+    _listening = false;
+    _readAloud?.close();
+    await _events?.cancel();
+    await _stops?.cancel();
+    try {
+      await _voice?.dispose();
+    } catch (e) {
+      voiceFailed("dictation did not close cleanly: $e");
+    }
+  }
+}
