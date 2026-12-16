@@ -2074,29 +2074,8 @@ class _Device {
   final AppConfig config;
 }
 
-/// A store whose next look at a chat can be held up.
-class _HoldableStore extends FakeChatStore {
-  Completer<void>? _held;
-
-  /// Holds the next one until what this returns is called, or the test ends.
-  void Function() holdNext() {
-    final held = _held = Completer();
-    void release() {
-      if (!held.isCompleted) held.complete();
-    }
-
-    addTearDown(release);
-    return release;
-  }
-
-  @override
-  Future<ChatState?> loadState(String id) async {
-    final held = _held;
-    _held = null;
-    await held?.future;
-    return super.loadState(id);
-  }
-
+/// A store whose next look at a chat, or listing of them, can be held up.
+class _HoldableStore extends FakeChatStore with HeldStateReads {
   Completer<void>? _heldList;
 
   /// Holds the next listing once it has been read, so that it answers with

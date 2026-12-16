@@ -17,7 +17,7 @@ import "package:entoli_app/ui/widgets/model_catalog_page.dart"
 import "package:entoli_app/ui/widgets/model_picker.dart";
 import "package:entoli_app/ui/widgets/search_field.dart";
 import "package:entoli_app/ui/widgets/resettable_field.dart"
-    show defaultOptionLabel, noneOptionLabel;
+    show noneOptionLabel;
 
 import "../fakes.dart";
 import "../harness.dart";
@@ -116,15 +116,15 @@ void main() {
   Future<void> pump(
     WidgetTester tester, {
     ModelChoice choice = (providerId: null, modelId: null),
-    ModelChoice? inherited,
-    bool inherits = false,
+    ModelChoice standsFor = (providerId: null, modelId: null),
     String? Function(LlmProviderConfig)? defaultOf,
-    String? nullLabel,
+    String? offLabel = "None",
     ModelRole role = ModelRole.agent,
     List<LlmProviderConfig> providers = const [testProvider],
     List<ModelOption>? listed,
   }) async {
     reported = null;
+    useWindow(tester, const Size(800, 1400));
     app.backend.modelList = listed ?? testProviderModels;
     await io(tester, () => app.seedProviders(providers));
     await app.pump(
@@ -132,10 +132,9 @@ void main() {
       Scaffold(
         body: ModelPicker(
           choice: choice,
-          nullLabel: nullLabel ?? noneOptionLabel.english,
+          offLabel: offLabel,
+          standsFor: standsFor,
           defaultOf: defaultOf ?? (config) => config.defaultModelId,
-          inherited: inherited,
-          inherits: inherits,
           role: role,
           onChanged: (c) => reported = c,
         ),
@@ -219,7 +218,7 @@ void main() {
     await pump(
       tester,
       defaultOf: LlmProviderConfig.lightDefaultOf,
-      nullLabel: "Off",
+      offLabel: "Off",
     );
 
     await openModelCatalog(tester);
@@ -301,12 +300,7 @@ void main() {
     tester,
   ) async {
     seedKinds();
-    await pump(
-      tester,
-      role: ModelRole.text,
-      nullLabel: "Off",
-      listed: const [],
-    );
+    await pump(tester, role: ModelRole.text, offLabel: "Off", listed: const []);
     await openModelCatalog(tester);
     expect(cards(tester), ["Test · agentic", "Test · chatty"]);
   });
@@ -433,7 +427,7 @@ void main() {
     expect(reported, (providerId: testProviderId, modelId: null));
   });
 
-  testWidgets("picking None clears both halves", (tester) async {
+  testWidgets("picking None stores Off", (tester) async {
     await pump(
       tester,
       choice: (providerId: testProviderId, modelId: "claude-sonnet-4"),
@@ -441,7 +435,7 @@ void main() {
 
     await pickModel(tester, noneOptionLabel.english);
 
-    expect(reported, (providerId: null, modelId: null));
+    expect(reported, modelOff);
   });
 
   testWidgets("a stored Default choice reads as its provider's Default", (
@@ -617,48 +611,28 @@ void main() {
     });
   });
 
-  testWidgets("reset puts a pick back on the provider default", (tester) async {
-    await pump(
-      tester,
-      choice: (providerId: testProviderId, modelId: "claude-sonnet-4"),
-    );
+  testWidgets("Automatic says who it goes to, and with what", (tester) async {
+    await pump(tester, standsFor: (providerId: testProviderId, modelId: null));
 
-    await tester.tap(find.byTooltip("Reset to Test - Default (glm-5.3-flash)"));
-    await settleIo(tester);
-
-    expect(reported, (providerId: testProviderId, modelId: null));
+    expect(fieldText(tester), "Automatic (Test)");
+    expect(find.text("Using glm-5.3-flash"), findsOneWidget);
   });
 
-  testWidgets(
-    "a light picker resets to the first provider naming a light default",
-    (tester) async {
-      const chatOnly = LlmProviderConfig(
-        id: "chat",
-        name: "Chat",
-        api: LlmApi.openai,
-        baseUrl: "https://c.example/v1",
-        defaultModelId: "big",
-      );
-      await pump(
-        tester,
-        providers: [chatOnly, testProvider],
-        defaultOf: LlmProviderConfig.lightDefaultOf,
-      );
-      await tester.tap(
-        find.byTooltip("Reset to Test - Default (nemotron-3-nano:30b)"),
-      );
-      expect(reported, (providerId: testProviderId, modelId: null));
-    },
-  );
+  testWidgets("Automatic with nothing to pick says it is off", (tester) async {
+    await pump(tester, providers: const []);
 
-  testWidgets("with no provider, reset is to the null entry", (tester) async {
+    expect(fieldText(tester), "Automatic (None)");
+  });
+
+  testWidgets("Off reads as off, and resets to Automatic", (tester) async {
     await pump(
       tester,
-      providers: const [],
-      choice: (providerId: testProviderId, modelId: "gone-1"),
+      choice: modelOff,
+      standsFor: (providerId: testProviderId, modelId: null),
     );
 
-    await tester.tap(find.byTooltip("Reset to ${noneOptionLabel.english}"));
+    expect(fieldText(tester), "None");
+    await tester.tap(find.byTooltip("Reset to Automatic (Test)"));
     await settleIo(tester);
     expect(reported, (providerId: null, modelId: null));
   });
@@ -668,9 +642,8 @@ void main() {
   ) async {
     await pump(
       tester,
-      nullLabel: defaultOptionLabel.english,
-      inherited: (providerId: testProviderId, modelId: "qwen-2.5"),
-      inherits: true,
+      offLabel: null,
+      standsFor: (providerId: testProviderId, modelId: "qwen-2.5"),
       choice: (providerId: testProviderId, modelId: "claude-sonnet-4"),
     );
 
@@ -683,8 +656,8 @@ void main() {
   testWidgets("the chat-level Default names what it inherits", (tester) async {
     await pump(
       tester,
-      nullLabel: defaultOptionLabel.english,
-      inherited: (providerId: testProviderId, modelId: "qwen-2.5"),
+      offLabel: null,
+      standsFor: (providerId: testProviderId, modelId: "qwen-2.5"),
     );
 
     expect(find.text("Using Test · qwen-2.5"), findsOneWidget);

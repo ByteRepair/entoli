@@ -1233,3 +1233,5 @@ models.chooseASpeechToSpeechModel,"Επιλογή μοντέλου ομιλία�
 models.noSpeechToSpeechModels,"Κανένα μοντέλο ομιλίας σε ομιλία"
 models.noneOfYourProvidersConverses,"Κανένας πάροχός σας δεν έχει μοντέλο που ακούει και απαντά με ομιλία. Τα μοντέλα realtime του OpenAI και τα live του Gemini το κάνουν: προσθέστε έναν από τους δύο στις Ρυθμίσεις > Πάροχοι."
 models.forRealtimeConversation,"Για τη συνομιλία πραγματικού χρόνου της φωνητικής λειτουργίας, μέσω του live API του παρόχου."
+models.automatic,"Αυτόματα"
+models.automaticOrder,"Πρώτα ο πάροχος του LLM σας, μετά οι υπόλοιποι, μετά αυτή η συσκευή."

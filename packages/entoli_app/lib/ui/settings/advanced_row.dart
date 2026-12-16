@@ -107,7 +107,7 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
   Reset _resetOf(SettingsScope scope) {
     final held = {
       for (final value in widget.values)
-        for (final key in value.defaultAt(scope).keys) key: scope.own(key),
+        for (final key in value.settings) key: scope.own(key),
     };
     return Reset(
       title: widget.title,
@@ -171,7 +171,8 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
   Future<void> _reset(SettingsScope scope) =>
       widget.reset?.call() ??
       scope.writeAll({
-        for (final value in widget.values) ...value.defaultAt(scope),
+        for (final value in widget.values)
+          for (final key in value.settings) key: null,
       });
 
   /// Says why the row went, with the Undo of the reset that took it. The

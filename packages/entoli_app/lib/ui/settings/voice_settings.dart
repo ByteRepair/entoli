@@ -1,7 +1,8 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/assistant_view.dart";
-import "package:entoli_core/model/model_capability.dart" show voiceAmong;
+import "package:entoli_core/model/model_capability.dart"
+    show speakerAmong, voiceAmong;
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/voice_style.dart";
@@ -18,7 +19,6 @@ import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../voice/read_aloud.dart";
 import "../widgets/catalog.dart";
-import "../widgets/model_picker.dart";
 import "../widgets/project_dropdown.dart";
 import "../widgets/prompted_row.dart";
 import "../widgets/resettable_field.dart";
@@ -71,7 +71,6 @@ class _VoiceSection extends ConsumerWidget {
       if (voice.hasModelCatalog)
         _VoiceModelField(
           label: tr.recognitionModel,
-          role: ModelRole.transcription,
           off: tr.nothingToListenWithVoice,
           slot: voiceRecognitionSlot,
         )
@@ -80,7 +79,6 @@ class _VoiceSection extends ConsumerWidget {
     ];
     final speech = _VoiceModelField(
       label: tr.speechModel,
-      role: ModelRole.speech,
       off: tr.nothingToSpeakWithReplies,
       slot: voiceSpeechSlot,
       voices: [const _SpeakerField(), _VoiceField(readingVoiceProvider)],
@@ -95,8 +93,6 @@ class _VoiceSection extends ConsumerWidget {
         fields: [
           _VoiceModelField(
             label: tr.talksWithYou,
-            // It hands work over through a tool.
-            role: ModelRole.agent,
             off: tr.nothingToTalkWithVoice,
             slot: voiceTalkerSlot,
           ),
@@ -110,7 +106,6 @@ class _VoiceSection extends ConsumerWidget {
         fields: [
           _VoiceModelField(
             label: tr.hearsAndAnswersYou,
-            role: ModelRole.speechToSpeech,
             off: tr.nothingToTalkWithVoice,
             slot: voiceLiveSlot,
             voices: [_VoiceField(answeringVoiceProvider)],
@@ -212,7 +207,6 @@ class _VoiceModelField extends ConsumerWidget {
   const _VoiceModelField({
     required this.slot,
     required this.label,
-    required this.role,
     required this.off,
     this.voices = const [],
     this.asksLanguage = true,
@@ -220,7 +214,6 @@ class _VoiceModelField extends ConsumerWidget {
 
   final ModelSlot slot;
   final String label;
-  final ModelRole role;
   final String off;
 
   /// The fields picking its voice, each drawn only for a model it is about.
@@ -239,11 +232,8 @@ class _VoiceModelField extends ConsumerWidget {
           keys: slot.keys,
           at: _app,
           title: label,
-          nullLabel: context.tr.common.none,
-          role: role,
-          defaultOf: slot.suggested,
+          offLabel: context.tr.common.none,
           description: off,
-          resetsToRole: true,
           write: (choice) => settings.setVoiceModel(slot, choice),
         ),
         ...voices,
@@ -368,9 +358,10 @@ class _SpeakerField extends ConsumerWidget {
     // Otherwise drawn even where the model has one voice: a field that came
     // and went with the model above would make picking one change the page.
     final scope = scopeOf(ref, _app);
-    final value = scope
-        .resolve(SettingKeys.voiceSpeaker)!
-        .clamp(0, speakers - 1);
+    final value = speakerAmong(
+      speakers,
+      scope.resolve(SettingKeys.voiceSpeaker)!,
+    );
     String named(int speaker) => context.tr.settings.voiceN(n: speaker + 1);
     void write(int? speaker) =>
         guarded(context, () => scope.write(SettingKeys.voiceSpeaker, speaker));
@@ -389,7 +380,7 @@ class _SpeakerField extends ConsumerWidget {
       ),
       trailing: _PreviewButton(
         id: SettingKeys.voiceSpeaker.key,
-        sample: ref.watch(appSettingsProvider.select(readingPick)),
+        sample: ref.watch(resolvedSettingsProvider.select(readingPick)),
       ),
     );
   }

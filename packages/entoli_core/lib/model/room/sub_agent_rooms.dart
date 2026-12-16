@@ -164,19 +164,23 @@ class SubAgentRooms {
     if (!to.isChat || report.notification == null) {
       return _repo.inboxOf(to).post(report);
     }
-    unawaited(
-      _repo
-          .loadState(to.chatId)
-          .then((chat) {
-            if (chat == null || _closedTo(to)) return;
-            // Opened first, so the room is listening as the report lands.
-            openChat(to.chatId);
-            _repo.inboxOf(to).post(report);
-          })
-          .catchError((Object e) {
-            logFailure("subagents", "no report to ${to.chatId}", e);
-          }),
-    );
+    _reporting = _reporting.then((_) => _wake(to, report));
+  }
+
+  /// The reports that wake a chat, one at a time: each reads the disk first,
+  /// and a later one must not get there before it.
+  Future<void> _reporting = Future.value();
+
+  Future<void> _wake(ConversationRef to, BackgroundReport report) async {
+    try {
+      final chat = await _repo.loadState(to.chatId);
+      if (chat == null || _closedTo(to)) return;
+      // Opened first, so the room is listening as the report lands.
+      openChat(to.chatId);
+      _repo.inboxOf(to).post(report);
+    } catch (e) {
+      logFailure("subagents", "no report to ${to.chatId}", e);
+    }
   }
 
   bool _closedTo(ConversationRef to) => _leaving || _repo.inboxOf(to).closed;

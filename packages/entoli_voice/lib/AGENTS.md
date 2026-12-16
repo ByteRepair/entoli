@@ -94,8 +94,7 @@ entry is a line there and a case in `sherpa_voice.dart`.
 Recognition models are fetched **file by file** from HuggingFace — two to four
 each — which skips the fp32 copies the release tarballs carry beside the int8
 ones: the SenseVoice tarball is 999 MB for a 228 MB model. Speech models arrive
-as the official `.tar.bz2` and are unpacked, because each carries
-`espeak-ng-data`, some 360 files that are not worth fetching one at a time. bz2
+as the official `.tar.bz2` and are unpacked, the way they are published. bz2
 in Dart runs at about 8 MB/s, so Kokoro spends a visible minute unpacking and
 the progress bar has an "Unpacking" phase of its own; the work is in an isolate
 so the bar can keep moving. `dart:io`'s native gzip would be twenty times
@@ -117,11 +116,13 @@ than an app that is slightly bigger. Every model sherpa takes it takes as a
 path, so it is copied out of the bundle on first use. Its MIT licence is an
 asset too, read into `LicenseRegistry` the way the font's OFL is.
 
-**sherpa-onnx vendors espeak-ng, which is GPL-3.0.** Entoli is AGPL-3.0, so that
-is fine — it would not be for a permissively licensed app, and it is the sort of
-thing that is invisible until it is a problem. Upstream is removing espeak in
-2.0, which will want lexicon-based models instead; the constraint is pinned at
-`^1.13.6` until then.
+**A word is pronounced from a dictionary.** sherpa-onnx dropped espeak-ng, which
+was GPL, in 2.0, and has no rules of its own to sound a word out with: one that
+is in none of a model's `lexicons` is skipped, silently. Digits are in none of
+them, so `rules` spells numbers, times and money out first. Kokoro's archive
+carries its dictionaries; Piper's and Kitten's is sherpa's own English one,
+fetched beside the model. `FileVoiceModelStore` does not count a voice without
+them as installed, which is one downloaded for an earlier engine.
 
 ## A provider's models
 
@@ -203,16 +204,15 @@ picks that name a downloaded model.
 **Why the system engines went first, and why sherpa came back beside them.**
 sherpa ran on the CPU, and there was no way to change that: the
 `libonnxruntime.so` in the pub package exports exactly two execution-provider
-factories, `..._CPU` and `..._Nnapi` (checked with `nm -D`), XNNPACK and QNN
-are named in its strings but have no code in the build, and ONNX Runtime has no
-Vulkan, OpenCL or GPU provider for Android at all. NNAPI is the only
-accelerator route and it is a bad one — deprecated in Android 15, frequently
-*slower* than ORT's own kernels because unsupported ops fall back to
-`nnapi-reference`, and it crashes outright on VITS TTS
-(k2-fsa/sherpa-onnx#2443). So the system engines are the default: nothing to
-download, and they run on whatever silicon the phone has. They stay default
-even now that sherpa is packaged — a phone whose recognizer works has no
-reason to spend 140 MB of flash on Whisper.
+factories, `..._CPU` and `..._Nnapi` (checked with `nm -D`), XNNPACK and QNN are
+named in its strings but have no code in the build, and ONNX Runtime has no
+Vulkan, OpenCL or GPU provider for Android at all. NNAPI is the only accelerator
+route and it is a bad one — deprecated in Android 15, frequently *slower* than
+ORT's own kernels because unsupported ops fall back to `nnapi-reference`, and it
+crashes outright on VITS TTS (k2-fsa/sherpa-onnx#2443). So the system engines
+answer where no provider does and nothing is downloaded: they run on whatever
+silicon the phone has, and a phone whose recognizer works has no reason to spend
+140 MB of flash on Whisper.
 
 **What brought sherpa back is a phone where the system recognizer is not
 merely absent but unusable, and app code cannot tell the difference.** The

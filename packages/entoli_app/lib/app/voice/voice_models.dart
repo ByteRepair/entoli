@@ -20,7 +20,7 @@ T? servedPick<T extends Model>(
   Ref ref,
   ModelRef? Function(AppSettings) setting,
 ) {
-  final pick = ref.watch(appSettingsProvider.select(setting));
+  final pick = ref.watch(resolvedSettingsProvider.select(setting));
   if (pick == null) return null;
   final host = ModelHost.resolving(
     cutsUtterances: ref.watch(voiceProvider).hasModelCatalog,
@@ -79,7 +79,7 @@ final readingVoiceProvider = Provider<NamedVoice?>((ref) {
   return (
     setting: SettingKeys.voiceSpeechVoice,
     voices: speech.voices,
-    sample: ref.watch(appSettingsProvider.select(readingPick)),
+    sample: ref.watch(resolvedSettingsProvider.select(readingPick)),
   );
 });
 
@@ -119,6 +119,15 @@ Hearing? hearingOf(
             .resolveModel<TranscriptionModel>(pick)
             ?.hearing(context: context);
 }
+
+/// Which of [speaking]'s speakers is used.
+int speakerOf(Speaking speaking, AppSettings settings) => switch (speaking) {
+  SpeakOnDevice(:final model) => speakerAmong(
+    model.speakers,
+    settings.voiceSpeaker,
+  ),
+  _ => settings.voiceSpeaker,
+};
 
 /// What a voice session is started with. Null halves are nothing usable: no
 /// pick, or one no provider serves as that kind on this platform.

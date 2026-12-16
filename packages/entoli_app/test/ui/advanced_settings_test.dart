@@ -1,4 +1,6 @@
 import "package:flutter/material.dart";
+import "package:entoli_app/app/settings/model_roles.dart";
+import "package:entoli_core/model/models.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/rootfs.dart";
@@ -153,13 +155,9 @@ void main() {
     await pumpSettings(tester, app, SettingsCategory.llms);
     expect(find.text("Title LLM"), findsNothing);
 
-    // Off, while a provider suggests one, is the user's.
     await io(
       tester,
-      () => notifier().putAll({
-        SettingKeys.titleProviderId: null,
-        SettingKeys.titleModelId: null,
-      }),
+      () => notifier().edit((s) => assignRole(s, titleRole, modelOff)),
     );
     await settleIo(tester);
     expect(find.text("Title LLM"), findsOneWidget);

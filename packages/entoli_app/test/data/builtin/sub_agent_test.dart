@@ -83,6 +83,8 @@ class _RoomChats implements SessionChats {
   }
 }
 
+class _HeldStore = FileChatStore with HeldStateReads;
+
 /// Sub-agents and sub-sessions as the app runs them: the real backend,
 /// repository and rooms over a chat on disk, with only the model and the
 /// shell faked. A sub-agent runs in a `ChatRoom` of its own over
@@ -94,6 +96,7 @@ void main() {
   late FakeLlmClient client;
   late FakeShell shell;
   late BuiltinBackend backend;
+  late _HeldStore store;
   late ChatRepository repo;
   late SubAgentRooms rooms;
   late List<String> opened;
@@ -128,7 +131,7 @@ void main() {
     opened = [];
     chats = {};
     sessionStates = StreamController.broadcast(sync: true);
-    final store = FileChatStore(config);
+    store = _HeldStore(config);
     final library = PromptLibrary([
       for (final name in ["athena", "general"])
         PromptDocument.parse(CompletionKind.agent, name, "You help."),
@@ -878,6 +881,24 @@ void main() {
       expect(message.id, started.id);
       expect(message.from, 'Sub-session ${started.id} ("docs")');
       expect(message.notification, contains("which branch?"));
+    });
+
+    test("reports reach a chat in the order they were sent, though the first "
+        "waits longer on the disk", () async {
+      await wire([]);
+      final reported = reports(2);
+      final release = store.holdNext();
+
+      for (final text in ["which branch?", "done"]) {
+        rooms.report(chat, ParentMessage(from: "docs", id: "s1", text: text));
+      }
+      await TrackedDisk.atRest();
+      release();
+
+      expect(
+        [for (final report in await reported) (report as ParentMessage).text],
+        ["which branch?", "done"],
+      );
     });
 
     test("`stop` stops a sub-agent or a sub-session at work, and neither "

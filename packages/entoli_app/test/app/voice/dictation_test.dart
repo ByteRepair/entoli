@@ -190,6 +190,15 @@ void main() {
       });
     }
 
+    test("is dictated to on Automatic, with nothing picked", () async {
+      final config = GoogleProvider.preset.copyWith(id: "google");
+      google = _Streaming(config);
+      await app.seedSettings(AppSettings(llmProviders: [config]));
+      app.backend.providers = () => [google];
+      await model.dictation!.start();
+      expect(google.session.listening, isTrue);
+    });
+
     test("lets the microphone go at once, stopped while it opens", () async {
       await pick(VoiceStyle.realtime);
       final opening = google.session.opening = Completer();
