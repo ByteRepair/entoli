@@ -100,12 +100,6 @@ class _VoiceSection extends ConsumerWidget {
             ),
           },
         ),
-        SectionHeader(
-          tr.whatItUses,
-          description: style == VoiceStyle.realtime
-              ? tr.theConversationIsSentTo
-              : tr.whatListensAndWhatSpeaks,
-        ),
         if (style == VoiceStyle.realtime) ...[
           _VoicePicker(
             label: tr.hearsAndAnswersYou,
