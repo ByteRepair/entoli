@@ -3,6 +3,8 @@ import "dart:typed_data";
 import "package:flutter/foundation.dart" show ValueListenable;
 import "package:web_socket_channel/web_socket_channel.dart";
 
+import "l10n/translation.dart";
+
 /// Two-way audio with a service that hears and speaks, where this platform
 /// can hold one, in the two shapes a service takes it. Each is one
 /// conversation's.
@@ -28,18 +30,25 @@ final class LiveFailure implements Exception {
   const LiveFailure(this.message);
 
   /// It was closed while it opened.
-  static const over = LiveFailure("The call is over.");
+  static final over = LiveFailure(Phrase((tr) => tr.model.theCallIsOver));
 
-  static const notConnected = LiveFailure("The call did not connect.");
-
-  static const microphoneRefused = LiveFailure(
-    "Entoli was not allowed to use the microphone.",
+  static final notConnected = LiveFailure(
+    Phrase((tr) => tr.model.theCallDidNotConnect),
   );
 
-  final String message;
+  static final microphoneRefused = LiveFailure(
+    Phrase((tr) => tr.model.theMicrophoneWasRefused),
+  );
+
+  /// What the user is told of [error]: its own words where it is one of
+  /// these, and its text as it is otherwise.
+  static Phrase wordsOf(Object error) =>
+      error is LiveFailure ? error.message : Verbatim("$error");
+
+  final Phrase message;
 
   @override
-  String toString() => message;
+  String toString() => message.english;
 }
 
 /// The device's half of a live conversation held in raw samples: 16-bit mono,
@@ -53,7 +62,7 @@ abstract interface class LiveAudio {
   Future<void> open({bool speaker = true});
 
   /// What the open microphone hears, at [heardRate], in whole samples. An
-  /// error is the microphone lost, a [LiveFailure].
+  /// error is the microphone lost.
   Stream<Uint8List> get heard;
 
   /// Plays [samples], at [spokenRate], after what is already queued.
@@ -171,7 +180,7 @@ final class HandedOff extends LiveEvent {
 /// closed.
 final class LiveEnded extends LiveEvent {
   const LiveEnded([this.error]);
-  final String? error;
+  final Phrase? error;
 }
 
 /// The one tool every [LiveSession] gives its model: what the user asked for

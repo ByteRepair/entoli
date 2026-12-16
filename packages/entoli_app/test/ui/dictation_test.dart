@@ -4,6 +4,7 @@ import "package:entoli_app/app/voice/voice_slots.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
 import "package:entoli_app/ui/widgets/completion_field.dart";
+import "package:entoli_core/model/l10n/translation.dart" show Verbatim;
 import "package:entoli_core/model/models.dart" show modelOff;
 import "package:entoli_core/view/widgets/unfold.dart";
 import "package:flutter/material.dart";
@@ -121,7 +122,7 @@ void main() {
   ) async {
     await pump(tester);
     await press(tester, "Dictate");
-    app.voice.session!.fail("The microphone was taken.");
+    app.voice.session!.fail(const Verbatim("The microphone was taken."));
     await settleIo(tester);
     expect(find.text("The microphone was taken."), findsOneWidget);
     expect(editable(tester), isTrue);

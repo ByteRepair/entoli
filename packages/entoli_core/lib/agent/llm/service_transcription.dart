@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:flutter/foundation.dart" show protected;
 
+import "../../model/l10n/translation.dart";
 import "../../model/live_voice.dart";
 import "../../model/voice.dart";
 
@@ -31,7 +32,11 @@ abstract class ServiceTranscription implements StreamingSession {
   @protected
   void dropped([String? reason]) => report(
     listening
-        ? VoiceFailed(reason ?? "The transcription dropped.")
+        ? VoiceFailed(
+            reason == null
+                ? Phrase((tr) => tr.model.theTranscriptionDropped)
+                : Verbatim(reason),
+          )
         : const VoiceHeardOut(),
   );
 

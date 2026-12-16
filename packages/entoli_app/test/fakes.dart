@@ -1599,7 +1599,8 @@ class FakeLiveAudio implements LiveAudio {
 
   void hear(List<int> samples) => _heard.add(Uint8List.fromList(samples));
 
-  void loseMicrophone(String why) => _heard.addError(LiveFailure(why));
+  void loseMicrophone(String why) =>
+      _heard.addError(LiveFailure(Verbatim(why)));
 
   @override
   final cancelsEcho = true;
@@ -1740,7 +1741,7 @@ class FakeVoiceSession implements VoiceSession {
   void hearing(String text) => _events.add(VoiceHearing(text));
   void hearOut() => _events.add(const VoiceHeardOut());
   void fallSilent() => _events.add(const VoiceFellSilent());
-  void fail(String message) => _events.add(VoiceFailed(message));
+  void fail(Phrase message) => _events.add(VoiceFailed(message));
 }
 
 /// A Linux or two, without one on disk.

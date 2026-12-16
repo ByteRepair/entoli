@@ -28,6 +28,24 @@ T? servedPick<T extends Model>(
   return resolveIn<T>(ref.watch(modelProvidersProvider), pick, (_) => host);
 }
 
+/// What finds the model a slot's setting comes to, as the kind asked for.
+/// Null where nothing is picked, or no provider serves it on this platform.
+typedef SlotModels = T? Function<T extends Model>(ModelSlot slot);
+
+/// [SlotModels] to look at, as the settings and the providers change.
+SlotModels watchedModels(Ref ref) =>
+    <T extends Model>(slot) => servedPick<T>(ref, slot.pick);
+
+/// [SlotModels] to run, each over its provider's client.
+SlotModels runnableModels(Ref ref) {
+  final settings = ref.read(resolvedSettingsProvider);
+  final backend = ref.read(agentBackendProvider);
+  return <T extends Model>(slot) => switch (slot.pick(settings)) {
+    final pick? => backend.resolveModel<T>(pick),
+    null => null,
+  };
+}
+
 /// The voice picks as what they resolve to, for the settings that depend on
 /// which kind of model each is. Resolved to look at, not to run: a session
 /// gets its own from the backend.
@@ -58,10 +76,6 @@ final speechReadyProvider = Provider<bool>(
 
 final pickedLiveModelProvider = Provider<SpeechToSpeechModel?>(
   (ref) => servedPick<SpeechToSpeechModel>(ref, voiceLiveSlot.pick),
-);
-
-final pickedTalkerProvider = Provider<ChatModel?>(
-  (ref) => servedPick<ChatModel>(ref, voiceTalkerSlot.pick),
 );
 
 /// A voice picked by a provider's name for it: the setting that holds it, the
@@ -128,13 +142,3 @@ int speakerOf(Speaking speaking, AppSettings settings) => switch (speaking) {
   ),
   _ => settings.voiceSpeaker,
 };
-
-/// What a voice session is started with. Null halves are nothing usable: no
-/// pick, or one no provider serves as that kind on this platform.
-({Hearing? hearing, Speaking? speaking}) voicePicks(
-  AppSettings settings,
-  AgentBackend backend,
-) => (
-  hearing: hearingOf(settings, backend),
-  speaking: speakingOf(readingPick(settings), backend),
-);

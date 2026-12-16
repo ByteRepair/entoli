@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:io";
 import "dart:typed_data";
 
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:audioplayers/audioplayers.dart";
 import "package:path/path.dart" as p;
 
@@ -92,7 +93,7 @@ abstract class PlayingSpeaker implements Speaker {
   /// Named by the batch it was queued under, so one arriving after a stop is
   /// not counted against the batch that replaced it. [why] is what is said if
   /// this is the loss that makes it the engine.
-  void lost(int generation, [String? why]) {
+  void lost(int generation, [Phrase? why]) {
     if (!usable || generation != _generation) return;
     _dropped(why);
   }
@@ -101,7 +102,7 @@ abstract class PlayingSpeaker implements Speaker {
   /// session would never say it had finished. Everything held or playing is
   /// dead, and what arrives later belongs to an engine this side will never
   /// see.
-  void broke(String message) {
+  void broke(Phrase message) {
     if (!usable) return;
     _failed = true;
     _pending = 0;
@@ -116,10 +117,10 @@ abstract class PlayingSpeaker implements Speaker {
 
   /// One sentence will not be heard. The session still has to be told when the
   /// rest of the reply has been.
-  void _dropped([String? why]) {
+  void _dropped([Phrase? why]) {
     if (_pending > 0) _pending--;
     if (_failures.dropped()) {
-      broke(why ?? "Speech playback keeps failing.");
+      broke(why ?? Phrase((tr) => tr.model.speechPlaybackKeepsFailing));
     } else if (_silent) {
       _signals.add(const SpeechSilent());
     }

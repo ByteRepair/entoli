@@ -77,7 +77,7 @@ void main() {
         recorder.startStream("test", config()),
         throwsA(
           isA<LiveFailure>().having(
-            (e) => e.message,
+            (e) => "${e.message}",
             "message",
             contains("pw-record (pipewire-utils)"),
           ),

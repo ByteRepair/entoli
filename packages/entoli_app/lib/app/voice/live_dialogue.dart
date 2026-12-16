@@ -47,19 +47,11 @@ class LiveDialogue implements VoiceDialogue {
     await _session.close();
   }
 
-  bool get _working => _stage.view?.isRunning ?? false;
-
   void _onLive(LiveEvent event) {
     if (!_stage.isOn) return;
     switch (event) {
       case VoiceSpeaking(:final speaking):
-        _stage.show(
-          speaking
-              ? VoiceStatus.speaking
-              : _working
-              ? VoiceStatus.thinking
-              : VoiceStatus.listening,
-        );
+        _stage.show(speaking ? VoiceStatus.speaking : _stage.unspoken);
       case Answered(:final heard, :final said):
         // With nothing heard it was telling what the agent did, which the
         // chat already holds as the agent's reply.
@@ -83,7 +75,7 @@ class LiveDialogue implements VoiceDialogue {
     }
     final chat = await _stage.chat();
     if (chat == null) return;
-    final steered = _working;
+    final steered = _stage.isWorking;
     if (_stage.isOn && _stage.status != VoiceStatus.speaking) {
       _stage.show(VoiceStatus.thinking);
     }

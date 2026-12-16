@@ -156,7 +156,7 @@ void main() {
     await start();
     await sockets.single.drop("quota");
     await pumpEventQueue();
-    expect((events.single as VoiceFailed).message, "quota");
+    expect("${(events.single as VoiceFailed).message}", "quota");
   });
 
   test("a microphone that is lost ends it, saying why", () async {
@@ -164,7 +164,7 @@ void main() {
     audio.loseMicrophone("Something else has the microphone.");
     await pumpEventQueue();
     expect(
-      (events.single as VoiceFailed).message,
+      "${(events.single as VoiceFailed).message}",
       "Something else has the microphone.",
     );
   });
@@ -174,7 +174,11 @@ void main() {
     await expectLater(
       start(),
       throwsA(
-        isA<LiveFailure>().having((e) => e.message, "why", "no such model"),
+        isA<LiveFailure>().having(
+          (e) => "${e.message}",
+          "why",
+          "no such model",
+        ),
       ),
     );
     expect(audio.closed, isTrue);

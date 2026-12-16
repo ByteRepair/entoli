@@ -1,3 +1,4 @@
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_app/app/voice/voice_models.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
@@ -367,7 +368,7 @@ void main() {
 
     test("ending by itself says why", () async {
       await startLive();
-      live.say(const LiveEnded("The call dropped."));
+      live.say(const LiveEnded(Verbatim("The call dropped.")));
       await waitFor(
         () => voiceState().status == VoiceStatus.failed,
         what: "the failure",
@@ -708,6 +709,77 @@ void main() {
     },
   );
 
+  test(
+    "a reply silent in the middle of its turn keeps the microphone shut",
+    () async {
+      final held = Completer<void>();
+      app.backend
+        ..scriptedEvents = [const TextDelta("Let me look. ")]
+        ..hold = held;
+      final id = await startVoice();
+      final session = app.voice.session!;
+      session.hear("what is in the folder");
+      await waitFor(
+        () => session.spoken.isNotEmpty,
+        what: "the first sentence",
+      );
+
+      // It is off running a tool, and anything heard now would end its turn.
+      session.fallSilent();
+      await waitFor(
+        () => voiceState().status != VoiceStatus.speaking,
+        what: "the silence",
+      );
+      expect(voiceState().status, VoiceStatus.thinking);
+      expect(session.listening, isFalse);
+
+      held.complete();
+      await waitFor(() => session.listening, what: "the microphone to open");
+      expect(app.container.read(chatControllerProvider(id)).isRunning, isFalse);
+    },
+  );
+
+  test("hushed in the middle of its turn, it opens the microphone", () async {
+    final held = Completer<void>();
+    app.backend
+      ..scriptedEvents = [const TextDelta("Let me look. ")]
+      ..hold = held;
+    final id = await startVoice();
+    final session = app.voice.session!;
+    session.hear("what is in the folder");
+    await waitFor(() => session.spoken.isNotEmpty, what: "the first sentence");
+
+    await voice().hush();
+    expect(session.listening, isTrue);
+
+    held.complete();
+    await waitFor(() => _finished(app, id), what: "the turn");
+  });
+
+  test("opened over a turn still running, it waits for it to end", () async {
+    final held = Completer<void>();
+    app.backend
+      ..scriptedEvents = [const TextDelta("Let me look. ")]
+      ..hold = held;
+    final id = await startVoice();
+    app.voice.session!.hear("what is in the folder");
+    await waitFor(
+      () => app.voice.session!.spoken.isNotEmpty,
+      what: "the first sentence",
+    );
+    await leaveVoice();
+
+    await seat().open(id);
+    expect(voiceState().status, VoiceStatus.thinking);
+    expect(app.voice.session!.listening, isFalse);
+
+    held.complete();
+    await waitFor(
+      () => app.voice.session!.listening,
+      what: "the microphone to open",
+    );
+  });
+
   test("a turn that says nothing out loud still hands the turn back", () async {
     // Nothing to read out, so silence is never reported — and without an
     // answer to that the microphone would never open again.
@@ -794,7 +866,7 @@ void main() {
 
   test("a failure mid-session says what it was", () async {
     await startVoice();
-    app.voice.session!.fail("the microphone was taken");
+    app.voice.session!.fail(const Verbatim("the microphone was taken"));
     await waitFor(
       () => voiceState().status == VoiceStatus.failed,
       what: "the failure",
@@ -802,6 +874,23 @@ void main() {
 
     expect(voiceState().error, contains("microphone was taken"));
     expect(app.voice.session!.disposed, isTrue);
+  });
+
+  test("a failure is said in the app's language", () async {
+    await app.container
+        .read(appSettingsProvider.notifier)
+        .edit((s) => s.language = AppLanguage.greek);
+    await startVoice();
+    app.voice.session!.fail(LiveFailure.microphoneRefused.message);
+    await waitFor(
+      () => voiceState().status == VoiceStatus.failed,
+      what: "the failure",
+    );
+
+    expect(
+      voiceState().error,
+      AppLanguage.greek.translations.model.theMicrophoneWasRefused,
+    );
   });
 
   test("leaving voice mode closes the session", () async {

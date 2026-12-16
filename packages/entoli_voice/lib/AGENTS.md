@@ -150,7 +150,7 @@ models from the same list.
 
 **The port knows no HTTP.** `Voice.start` takes a `Hearing`, a
 `Speaking` or both, each a model on the device or a provider's call (`Transcribe`,
-`Synthesize`), which the resolved model hands over; `voicePicks` resolves the
+`Synthesize`), which the resolved model hands over; `runnableModels` resolves the
 settings through the backend's registry, so a provider's call runs over its
 cached client. A provider's
 speaker is `RemoteSpeaker`: a request per sentence, one at a time — so they

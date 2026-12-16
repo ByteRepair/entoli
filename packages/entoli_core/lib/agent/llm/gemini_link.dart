@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:typed_data";
 
+import "../../model/l10n/translation.dart";
 import "../../model/live_voice.dart";
 import "gemini_live_socket.dart";
 
@@ -26,7 +27,7 @@ class GeminiLink {
   final void Function(Map<String, dynamic> message) _onMessage;
 
   /// The conversation is over, and not by [close].
-  final void Function(String why) _onEnded;
+  final void Function(Phrase why) _onEnded;
 
   /// Null while there is none to send on, when what is sent waits in
   /// [_unsent] for the next.
@@ -105,7 +106,10 @@ class GeminiLink {
     _socket = null;
     if (_resuming) return;
     if (_resumeWith == null) {
-      return _onEnded(socket.closeReason ?? "The call dropped.");
+      final why = socket.closeReason;
+      return _onEnded(
+        why == null ? Phrase((tr) => tr.model.theCallDropped) : Verbatim(why),
+      );
     }
     unawaited(_resume());
   }
@@ -116,7 +120,7 @@ class GeminiLink {
     try {
       await connect();
     } catch (e) {
-      if (!_closed) _onEnded("$e");
+      if (!_closed) _onEnded(LiveFailure.wordsOf(e));
     } finally {
       _resuming = false;
     }

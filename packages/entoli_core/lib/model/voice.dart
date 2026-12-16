@@ -3,6 +3,7 @@ import "dart:typed_data";
 import "package:flutter/foundation.dart"
     show ValueListenable, debugPrint, kDebugMode;
 
+import "l10n/translation.dart";
 import "voice_model.dart";
 
 /// A voice-mode failure, or a decision that silently stops one from answering.
@@ -263,5 +264,5 @@ class VoiceFellSilent extends VoiceEvent {
 class VoiceFailed extends VoiceEvent {
   const VoiceFailed(this.message);
 
-  final String message;
+  final Phrase message;
 }
