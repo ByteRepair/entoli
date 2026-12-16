@@ -42,7 +42,7 @@ class GeminiTranscription extends SocketTranscription<GeminiLiveSocket> {
   @override
   void read(GeminiLiveSocket socket, Map<String, dynamic> message) {
     // The service ends a socket after ten minutes, saying so first.
-    if (message.containsKey("goAway") && listening) unawaited(renew());
+    if (message.containsKey("goAway")) unawaited(renew());
     final content = message["serverContent"];
     if (content case {"interimInputTranscription": {"text": final String t}}) {
       report(VoiceHearing(t.trim()));

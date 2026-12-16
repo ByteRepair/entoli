@@ -60,6 +60,8 @@ class DictatedWords implements DictationPad {
       _ when caret > end => caret + longer,
       _ => written.caret,
     });
-    _draft = (start: start, text: written.text.substring(start, written.caret));
+    _draft = words.isEmpty
+        ? null
+        : (start: start, text: written.text.substring(start, written.caret));
   }
 }

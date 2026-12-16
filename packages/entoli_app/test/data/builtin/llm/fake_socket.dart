@@ -20,7 +20,7 @@ class FakeSocket implements WebSocketChannel {
   }
 
   @override
-  Future<void> get ready async {}
+  Future<void> ready = Future.value();
 
   @override
   Stream<Object?> get stream => _frames.stream;

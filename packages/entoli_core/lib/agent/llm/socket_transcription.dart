@@ -5,8 +5,8 @@ import "package:flutter/foundation.dart" show ValueListenable, protected;
 
 import "../../model/live_voice.dart";
 import "../../model/voice.dart";
-import "service_transcription.dart";
 import "live_socket.dart";
+import "service_transcription.dart";
 
 /// A [ServiceTranscription] over a socket, which is sent the samples. How to
 /// open one and what it answers is the subclass's.
@@ -37,9 +37,10 @@ abstract class SocketTranscription<S extends LiveSocket>
   ValueListenable<double> get level => _audio.level;
 
   @override
-  Future<void> open() async {
+  Future<void> begin() async {
     await _audio.open(speaker: false);
     await _take();
+    if (closed) return;
     _hearing = _audio.heard.listen(_hear);
   }
 
@@ -66,6 +67,11 @@ abstract class SocketTranscription<S extends LiveSocket>
   @protected
   Future<void> renew() async {
     if (_connecting) return;
+    // Nothing is being said: the next is opened once something is.
+    if (!listening) {
+      _socket = null;
+      return;
+    }
     _connecting = true;
     try {
       await _take();

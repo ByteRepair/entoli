@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:convert";
 
 import "package:entoli_core/agent/llm/openai_client.dart";
@@ -13,7 +14,10 @@ void main() {
   late FakeLiveDevices devices;
   late List<http.Request> requests;
 
-  Future<ListeningSession> start({int status = 201}) {
+  /// What the service waits for before it answers.
+  Future<void>? answering;
+
+  StreamingSession listen({int status = 201}) {
     devices = FakeLiveDevices();
     requests = [];
     return OpenAiClient(
@@ -21,12 +25,21 @@ void main() {
       apiKey: "sk-test",
       httpClient: MockClient((request) async {
         requests.add(request);
+        await answering;
         return request.url.path.endsWith("client_secrets")
             ? http.Response(jsonEncode({"value": "ek_1"}), 200)
             : http.Response("answer", status);
       }),
     ).listen(devices, model: "gpt-live-transcribe", context: "Ask Nikolaos");
   }
+
+  Future<StreamingSession> start() async {
+    final session = listen();
+    await session.open();
+    return session;
+  }
+
+  setUp(() => answering = null);
 
   test("the call is made with a secret for a transcription", () async {
     final session = await start();
@@ -51,8 +64,69 @@ void main() {
   });
 
   test("a call refused lets the microphone go", () async {
-    await expectLater(start(status: 500), throwsA(anything));
+    await expectLater(listen(status: 500).open(), throwsA(anything));
     expect(devices.calls.single.closed, isTrue);
+  });
+
+  test("let go of while it connects, it lets the microphone go", () async {
+    final answer = Completer<void>();
+    answering = answer.future;
+    final session = listen();
+    final opened = expectLater(session.open(), throwsA(anything));
+    await pumpEventQueue();
+    await session.dispose();
+    expect(devices.calls.single.closed, isTrue);
+    answer.complete();
+    await opened;
+  });
+
+  test("an utterance said before the last was written is waited for", () {
+    fakeAsync((async) {
+      late ListeningSession session;
+      final events = <VoiceEvent>[];
+      start().then((started) => session = started..events.listen(events.add));
+      async.flushMicrotasks();
+      final call = devices.calls.single;
+      void written(String item, String said) {
+        call.receive({
+          "type": "conversation.item.input_audio_transcription.completed",
+          "item_id": item,
+          "transcript": said,
+        });
+        async.flushMicrotasks();
+      }
+
+      for (var said = 0; said < 2; said++) {
+        session.setListening(true);
+        session.setListening(false, finish: true);
+        async.elapse(const Duration(seconds: 1));
+      }
+      written("a", "Fix the build.");
+      expect((events.single as VoiceHeard).text, "Fix the build.");
+      written("b", "Then push.");
+      expect(events.last, isA<VoiceHeardOut>());
+
+      session.dispose();
+      async.flushMicrotasks();
+    });
+  });
+
+  test("a commit of nothing said is not waited on", () {
+    fakeAsync((async) {
+      late ListeningSession session;
+      final events = <VoiceEvent>[];
+      start().then((started) => session = started..events.listen(events.add));
+      async.flushMicrotasks();
+      session.setListening(true);
+      session.setListening(false, finish: true);
+      async.elapse(const Duration(seconds: 1));
+      devices.calls.single.receive({"type": "error", "error": {}});
+      async.flushMicrotasks();
+      expect(events.single, isA<VoiceHeardOut>());
+
+      session.dispose();
+      async.flushMicrotasks();
+    });
   });
 
   test("what is said is one utterance, until the microphone shuts", () {

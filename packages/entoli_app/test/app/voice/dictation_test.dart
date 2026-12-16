@@ -24,7 +24,7 @@ import "../../harness.dart";
 class _Streaming extends GoogleProvider implements StreamingTranscriptionModel {
   _Streaming(super._config);
 
-  final session = FakeVoiceSession();
+  final session = _StreamingSession();
   String? context;
 
   @override
@@ -38,13 +38,18 @@ class _Streaming extends GoogleProvider implements StreamingTranscriptionModel {
   ModelInfo get info => ModelInfo(id: streamingTranscriptionModel);
 
   @override
-  Future<ListeningSession> listen(
-    LiveDevices devices, {
-    String? context,
-  }) async {
+  StreamingSession listen(LiveDevices devices, {String? context}) {
     this.context = context;
     return session;
   }
+}
+
+class _StreamingSession extends FakeVoiceSession implements StreamingSession {
+  /// Until the service answers, where it takes its time.
+  Completer<void>? opening;
+
+  @override
+  Future<void> open() async => opening?.future;
 }
 
 class _Holder implements MicrophoneHolder {
@@ -138,7 +143,7 @@ void main() {
   group("a provider that streams", () {
     late _Streaming google;
 
-    Future<void> dictate(VoiceStyle style) async {
+    Future<void> pick(VoiceStyle style) async {
       final config = GoogleProvider.preset.copyWith(id: "google");
       google = _Streaming(config);
       final realtime = style == VoiceStyle.realtime;
@@ -151,6 +156,10 @@ void main() {
         ),
       );
       app.backend.providers = () => [google];
+    }
+
+    Future<void> dictate(VoiceStyle style) async {
+      await pick(style);
       await model.dictation!.start();
     }
 
@@ -164,6 +173,18 @@ void main() {
         expect(app.voice.session, isNull);
       });
     }
+
+    test("lets the microphone go at once, stopped while it opens", () async {
+      await pick(VoiceStyle.realtime);
+      final opening = google.session.opening = Completer();
+      final starting = model.dictation!.start();
+      await pumpEventQueue();
+      await model.dictation!.stop();
+      expect(google.session.disposed, isTrue);
+      opening.complete();
+      await starting;
+      expect(google.session.listening, isFalse);
+    });
 
     test("has its words in the field as they are said", () async {
       model.field.edit("Please push.", 6);
@@ -209,6 +230,11 @@ void main() {
       words.hearing("uh");
       words.hearing("");
       expect(model.field.text, "Hi");
+
+      // The next go where the user is by then.
+      model.field.edit("", 0);
+      words.heard("Fix it.");
+      expect(model.field.text, "Fix it.");
     });
 
     test("are told what is written before them, the last of it", () {

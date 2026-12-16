@@ -94,8 +94,9 @@ class Dictation extends ChangeNotifier {
       if (level == null || !identical(session, _session)) return;
       _show(DictationListening(level));
     } catch (e) {
-      voiceFailed("dictation did not start: $e");
+      // Closed while it opened, which is no failure.
       if (!identical(session, _session)) return;
+      voiceFailed("dictation did not start: $e");
       await _end(DictationOff(error: voiceErrorText(e)));
     }
   }
@@ -209,12 +210,10 @@ class _DictationSession implements MicrophoneHolder {
       context: () => _dictation._pad.context,
     );
     if (listen == null) {
-      throw StateError(
-        _ref.read(translationProvider).chat.pickATranscriptionModel,
-      );
+      throw StateError(_ref.read(translationProvider).chat.pickHowYouTalkAnd);
     }
     if (!await _running.take(this) || _closed) return null;
-    final voice = await listen();
+    final voice = await listen((opening) => _voice = opening);
     if (_closed) {
       await voice.dispose();
       return null;

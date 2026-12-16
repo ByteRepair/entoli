@@ -26,7 +26,7 @@ class MistralClient extends OpenAiClient {
       ]);
 
   @override
-  Future<ListeningSession> listen(
+  StreamingSession listen(
     LiveDevices devices, {
     required String model,
     String? context,
@@ -37,7 +37,7 @@ class MistralClient extends OpenAiClient {
     client: httpClient,
     baseUrl: baseUrl,
     headers: OpenAiClient.authOf(apiKey),
-  ).start();
+  );
 
   /// An id of Mistral's own as it is; any other as nine characters of its
   /// FNV-1a hash, so a call and its result still pair.

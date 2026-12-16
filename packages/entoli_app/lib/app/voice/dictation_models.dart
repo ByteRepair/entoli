@@ -18,9 +18,16 @@ final dictationReadyProvider = Provider<bool>(
       ref.watch(pickedRecognitionProvider) != null,
 );
 
+/// Opens a session, its microphone shut. One that can be let go of before it
+/// is open is handed to [opening] first.
+typedef DictationOpening =
+    Future<ListeningSession> Function(
+      void Function(ListeningSession session) opening,
+    );
+
 /// What opens the microphone, [context] being what is written ahead of the
 /// words to come. Null where there is nothing to dictate with.
-Future<ListeningSession> Function()? dictationOpening(
+DictationOpening? dictationOpening(
   Ref ref, {
   required String? Function() context,
 }) {
@@ -30,13 +37,18 @@ Future<ListeningSession> Function()? dictationOpening(
     final model = backend.resolveModel<StreamingTranscriptionModel>(pick);
     if (model != null) {
       final devices = ref.read(liveDevicesProvider);
-      return () => model.listen(devices, context: context());
+      return (opening) async {
+        final session = model.listen(devices, context: context());
+        opening(session);
+        await session.open();
+        return session;
+      };
     }
   }
   final hearing = voicePicks(settings, backend).hearing;
   if (hearing == null) return null;
   final port = ref.read(voiceProvider);
-  return () => port.start(
+  return (_) => port.start(
     hearing: hearing.withContext(context),
     language: settings.voiceLanguage,
   );

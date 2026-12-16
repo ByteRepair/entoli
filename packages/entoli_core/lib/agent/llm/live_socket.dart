@@ -38,6 +38,8 @@ abstract class LiveSocket {
     try {
       await _channel.ready.timeout(_openWithin);
     } catch (e) {
+      // It may open yet.
+      if (e is TimeoutException) close();
       logFailure("voice", "the live socket did not open", e.runtimeType);
       throw LiveFailure.notConnected;
     }

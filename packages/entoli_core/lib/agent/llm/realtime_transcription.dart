@@ -35,8 +35,8 @@ class RealtimeTranscription extends ServiceTranscription {
   /// Each utterance so far, by the service's id for it.
   final _said = <String, String>{};
 
-  /// The last utterance, once the service has taken it as finished.
-  String? _last;
+  /// Utterances the service was told are finished and has not written down.
+  var _owed = 0;
 
   /// The end of the speech is still on its way when the microphone shuts.
   static const _underWay = Duration(milliseconds: 300);
@@ -46,7 +46,7 @@ class RealtimeTranscription extends ServiceTranscription {
   ValueListenable<double> get level => _call.level;
 
   @override
-  Future<void> open() async {
+  Future<void> begin() async {
     final offer = await _call.offer("oai-events");
     final answer = await sendChecked(
       _client,
@@ -97,8 +97,6 @@ class RealtimeTranscription extends ServiceTranscription {
       }:
         final said = _said[item] = "${_said[item] ?? ""}$more";
         report(VoiceHearing(said.trim()));
-      case {"type": "input_audio_buffer.committed", "item_id": final String id}:
-        _last = id;
       case {
         "type": "conversation.item.input_audio_transcription.completed",
         "item_id": final String item,
@@ -114,12 +112,20 @@ class RealtimeTranscription extends ServiceTranscription {
         _heardOut(item);
       case {"type": "error", "error": final Map error}:
         logFailure("voice", "a live event was refused", error["code"]);
+        // A commit is all it is sent: one of nothing said is refused.
+        _answered();
     }
   }
 
   void _heardOut(String item) {
     _said.remove(item);
-    if (item == _last && !listening) report(const VoiceHeardOut());
+    _answered();
+  }
+
+  void _answered() {
+    if (_owed > 0) _owed--;
+    final finishing = _finishing?.isActive ?? false;
+    if (!listening && !finishing && _owed == 0) report(const VoiceHeardOut());
   }
 
   @override
@@ -127,10 +133,10 @@ class RealtimeTranscription extends ServiceTranscription {
     _call.setMicrophone(on);
     _finishing?.cancel();
     if (on) return;
-    _finishing = Timer(
-      _underWay,
-      () => _call.send(jsonEncode({"type": "input_audio_buffer.commit"})),
-    );
+    _finishing = Timer(_underWay, () {
+      _owed++;
+      _call.send(jsonEncode({"type": "input_audio_buffer.commit"}));
+    });
   }
 
   @override

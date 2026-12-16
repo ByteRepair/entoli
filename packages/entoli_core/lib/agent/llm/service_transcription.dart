@@ -2,12 +2,13 @@ import "dart:async";
 
 import "package:flutter/foundation.dart" show protected;
 
+import "../../model/live_voice.dart";
 import "../../model/voice.dart";
 
 /// A service that writes down what it hears and answers nothing. How it is
 /// reached is the subclass's; when its microphone is open, and how it ends, is
 /// here.
-abstract class ServiceTranscription implements ListeningSession {
+abstract class ServiceTranscription implements StreamingSession {
   final _events = StreamController<VoiceEvent>();
   var _listening = false;
 
@@ -36,20 +37,20 @@ abstract class ServiceTranscription implements ListeningSession {
 
   /// Opens the microphone, shut, and the way to the service.
   @protected
-  Future<void> open();
+  Future<void> begin();
 
   @protected
   void setMicrophone(bool on);
 
-  /// Lets go of what [open] opened, however far it got.
+  /// Lets go of what [begin] opened, however far it got.
   @protected
   Future<void> release();
 
-  /// Opens it, and answers this. Lets go of it all where something refused.
-  Future<ListeningSession> start() async {
+  @override
+  Future<void> open() async {
     try {
-      await open();
-      return this;
+      await begin();
+      if (closed) throw LiveFailure.over;
     } catch (_) {
       await dispose();
       rethrow;

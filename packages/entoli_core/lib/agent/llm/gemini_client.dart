@@ -53,7 +53,7 @@ class GeminiClient extends OpenAiClient {
   );
 
   @override
-  Future<ListeningSession> listen(
+  StreamingSession listen(
     LiveDevices devices, {
     required String model,
     String? context,
@@ -62,7 +62,7 @@ class GeminiClient extends OpenAiClient {
     model: model,
     context: context,
     endpoint: _liveEndpoint,
-  ).start();
+  );
 
   Uri get _liveEndpoint => baseUrl.replace(
     scheme: LiveSocket.schemeAt(baseUrl),

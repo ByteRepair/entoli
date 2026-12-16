@@ -76,14 +76,11 @@ class HostedStreamingTranscriptionModel implements StreamingTranscriptionModel {
   final ModelRef ref;
   @override
   final ModelInfo info;
-  final Future<ListeningSession> Function(
-    LiveDevices devices, {
-    String? context,
-  })
+  final StreamingSession Function(LiveDevices devices, {String? context})
   _listen;
 
   @override
-  Future<ListeningSession> listen(LiveDevices devices, {String? context}) =>
+  StreamingSession listen(LiveDevices devices, {String? context}) =>
       _listen(devices, context: context);
 }
 

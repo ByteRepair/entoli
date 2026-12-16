@@ -1,7 +1,9 @@
+import "dart:async";
 import "dart:convert";
 
 import "package:entoli_core/agent/llm/gemini_transcription.dart";
 import "package:entoli_core/model/voice.dart";
+import "package:fake_async/fake_async.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../../../fakes.dart";
@@ -16,8 +18,12 @@ void main() {
   /// What the service closes a socket with before taking its setup, if it does.
   String? refusal;
 
+  /// Until the service lets a socket connect, where it takes its time.
+  Completer<void>? connecting;
+
   FakeSocket dial(Uri _) {
     final socket = FakeSocket();
+    if (connecting case final waiting?) socket.ready = waiting.future;
     sockets.add(socket);
     if (refusal == null) {
       socket.receive({"setupComplete": {}});
@@ -37,13 +43,14 @@ void main() {
     );
     events = [];
     session.events.listen(events.add);
-    await session.start();
+    await session.open();
     await session.setListening(true);
   }
 
   setUp(() {
     sockets = [];
     refusal = null;
+    connecting = null;
     audio = FakeLiveAudio();
   });
   tearDown(() => session.dispose());
@@ -126,6 +133,31 @@ void main() {
     await pumpEventQueue();
     expect((events.single as VoiceHeard).text, "Fix the build.");
     expect(sockets.last.sent.last, contains("realtimeInput"));
+  });
+
+  test("a socket to end while nobody talks is not talked into again", () async {
+    await start();
+    await session.setListening(false, finish: true);
+    sockets.single.receive({"goAway": {}});
+    await pumpEventQueue();
+    expect(sockets, hasLength(1));
+
+    await session.setListening(true);
+    await sockets.first.drop();
+    await pumpEventQueue();
+    expect(sockets, hasLength(2));
+    expect(events, isEmpty);
+  });
+
+  test("a socket too slow to connect is given up on", () {
+    fakeAsync((async) {
+      connecting = Completer();
+      Object? error;
+      start().catchError((Object e) => error = e);
+      async.elapse(const Duration(seconds: 15));
+      expect(error, isNotNull);
+      expect(sockets.single.closed, isTrue);
+    });
   });
 
   test("a socket lost while listening says why", () async {

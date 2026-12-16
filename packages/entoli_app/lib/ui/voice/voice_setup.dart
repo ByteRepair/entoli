@@ -12,31 +12,19 @@ import "../settings/settings_category.dart";
 /// where it does not.
 Future<bool> haveVoiceModels(BuildContext context, WidgetRef ref) async =>
     ref.read(voiceReadyProvider) ||
-    await _offerSettings(
-      context,
-      title: context.tr.chat.voiceModeIsNotSetUp,
-      message: context.tr.chat.pickHowYouTalkAnd,
-    );
+    await _offerSettings(context, context.tr.chat.voiceModeIsNotSetUp);
 
 /// [haveVoiceModels], for dictation.
 Future<bool> haveDictationModel(BuildContext context, WidgetRef ref) async =>
     ref.read(dictationReadyProvider) ||
-    await _offerSettings(
-      context,
-      title: context.tr.chat.dictationIsNotSetUp,
-      message: context.tr.chat.pickATranscriptionModel,
-    );
+    await _offerSettings(context, context.tr.chat.dictationIsNotSetUp);
 
 /// Never ready, whatever was answered: picking is done on the page it opens.
-Future<bool> _offerSettings(
-  BuildContext context, {
-  required String title,
-  required String message,
-}) async {
+Future<bool> _offerSettings(BuildContext context, String title) async {
   final go = await confirm(
     context,
     title: title,
-    message: message,
+    message: context.tr.chat.pickHowYouTalkAnd,
     confirmLabel: context.tr.chat.openSettings,
   );
   if (go && context.mounted) {

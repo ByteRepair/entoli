@@ -45,8 +45,8 @@ typedef Synthesize = Future<Uint8List> Function(String text);
 sealed class Hearing {
   const Hearing();
 
-  /// This, told before each utterance the context [read] finds for it. No model on
-  /// the device takes one.
+  /// This, told before each utterance the context [read] finds for it. No
+  /// model on the device takes one.
   Hearing withContext(String? Function() read) => this;
 }
 
@@ -213,6 +213,14 @@ abstract class ListeningSession {
   Future<void> setListening(bool on, {bool finish = false});
 
   Future<void> dispose();
+}
+
+/// A [ListeningSession] with a service, which may be long in answering. It can
+/// be disposed of meanwhile, letting the microphone go at once.
+abstract class StreamingSession implements ListeningSession {
+  /// Opens the microphone, shut, and the way to the service. Throws where
+  /// something refused, having let go of it all, or where [dispose] came first.
+  Future<void> open();
 }
 
 /// A session: a microphone that is open, models that are loaded, and whatever

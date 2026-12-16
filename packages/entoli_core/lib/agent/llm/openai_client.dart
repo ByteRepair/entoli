@@ -402,7 +402,7 @@ class OpenAiClient implements LlmClient {
 
   /// [model] writing down what it hears through [devices] as it is said.
   /// [context] as for [transcribe].
-  Future<ListeningSession> listen(
+  StreamingSession listen(
     LiveDevices devices, {
     required String model,
     String? context,
@@ -413,7 +413,7 @@ class OpenAiClient implements LlmClient {
     client: _http,
     baseUrl: baseUrl,
     headers: _auth,
-  ).start();
+  );
 
   /// [text] spoken, through `/audio/speech`. WAV is asked for, since every
   /// player here takes it; what comes back is whatever the server sent.

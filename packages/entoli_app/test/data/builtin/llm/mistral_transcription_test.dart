@@ -45,7 +45,7 @@ void main() {
     );
     events = [];
     session.events.listen(events.add);
-    await session.start();
+    await session.open();
     await session.setListening(true);
   });
   tearDown(() => session.dispose());
