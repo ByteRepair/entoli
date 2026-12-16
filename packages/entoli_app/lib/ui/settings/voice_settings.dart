@@ -64,6 +64,19 @@ class _VoiceSection extends ConsumerWidget {
     final notifier = ref.read(appSettingsProvider.notifier);
     final tr = context.tr.settings;
     final style = settings.voiceStyle;
+    final speech = [
+      _VoicePicker(
+        label: tr.speechModel,
+        role: ModelRole.speech,
+        suggested: suggestedSpeech,
+        off: tr.nothingToSpeakWithReplies,
+        choice: voiceSpeechChoice(settings),
+        onChanged: notifier.setVoiceSpeech,
+      ),
+      const _SpeakerField(),
+      const _VoiceNameField(),
+      const _LanguageField(),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -125,21 +138,7 @@ class _VoiceSection extends ConsumerWidget {
             choice: voiceRecognitionChoice(settings),
             onChanged: notifier.setVoiceRecognition,
           ),
-        // Realtime answers in a voice of its own; this one reads messages
-        // out, there as everywhere.
-        _VoicePicker(
-          label: style == VoiceStyle.realtime
-              ? tr.readsMessagesOut
-              : tr.speechModel,
-          role: ModelRole.speech,
-          suggested: suggestedSpeech,
-          off: tr.nothingToSpeakWithReplies,
-          choice: voiceSpeechChoice(settings),
-          onChanged: notifier.setVoiceSpeech,
-        ),
-        const _SpeakerField(),
-        const _VoiceNameField(),
-        const _LanguageField(),
+        if (style != VoiceStyle.realtime) ...speech,
         // For a room where listening the whole time does not work. It
         // replaces Mute with Talk: the same promise about the microphone,
         // made the other way round.
@@ -156,6 +155,12 @@ class _VoiceSection extends ConsumerWidget {
             subtitle: tr.openTheMicrophoneOnlyWhile,
           ),
         ),
+        // Realtime answers in a voice of its own, so what reads a message
+        // out is no part of the conversation there, and is set apart.
+        if (style == VoiceStyle.realtime) ...[
+          SectionHeader(tr.readAloud, description: tr.whatReadsAMessageOut),
+          ...speech,
+        ],
         if (voice.hasEngineInstalls) const _MissingEngines(),
       ],
     );
