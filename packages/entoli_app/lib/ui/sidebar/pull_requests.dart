@@ -104,8 +104,15 @@ class PullRequestMenuItem<T> extends PopupMenuItem<T> {
          child: _PullRequestRow(pullRequest),
        );
 
-  /// Wider than a menu's own: a repository's name and a diff are on one line.
-  static const menuConstraints = BoxConstraints(minWidth: 112, maxWidth: 360);
+  /// One for each of [pullRequests], ruled off from what the menu has below;
+  /// nothing where there are none.
+  static List<PopupMenuEntry<T>> section<T>(
+    List<PullRequest> pullRequests, {
+    required void Function(Uri page) onOpen,
+  }) => [
+    for (final pr in pullRequests) PullRequestMenuItem(pr, onOpen: onOpen),
+    if (pullRequests.isNotEmpty) const PopupMenuDivider(),
+  ];
 }
 
 /// The title, over the state, repository and number, with the size of the

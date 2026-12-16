@@ -4,6 +4,7 @@ import "dart:io";
 import "package:entoli_app/data/pull_requests/pull_request_finder.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/shell.dart"
     show ShellResult, UnavailableShell;
 import "package:entoli_shell/host_project_folders.dart";
@@ -107,6 +108,16 @@ void main() {
       unanswered,
     ]);
     expect(shell.ran, hasLength(2));
+  });
+
+  test("under the project's own environment", () async {
+    final settings = ProjectSettings.load(config)
+      ..environment = {"GH_TOKEN": "work"};
+    await settings.save(config);
+
+    await find([_pr(1, PullRequestState.open)]);
+
+    expect(shell.environments.single, containsPair("GH_TOKEN", "work"));
   });
 
   test(

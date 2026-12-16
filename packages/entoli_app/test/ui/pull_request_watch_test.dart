@@ -1,8 +1,17 @@
+import "dart:async";
+import "dart:convert";
+
 import "package:entoli_app/app/pull_request_watch.dart";
 import "package:entoli_app/data/pull_requests/pull_request_finder.dart";
+import "package:entoli_app/providers.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/shell.dart"
+    show ShellResult, UnavailableShell;
+import "package:entoli_shell/host_project_folders.dart";
+import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 
+import "../data/builtin/builtin_fakes.dart" show FakeShell;
 import "../harness.dart";
 
 const _open = PullRequest(
@@ -27,6 +36,7 @@ void main() {
       app.repo,
       finder,
       app.backend.runningTurns,
+      chats: app.repo.listChats,
       onChanged: () => changes++,
     );
   });
@@ -65,7 +75,34 @@ void main() {
     expect(finder.asked, [open]);
     expect(await saved(open), [_merged]);
   });
+
+  test("a merge shows in the list on coming back to the app", () async {
+    final app = TestApp.create(shell: _mergedShell());
+    addTearDown(app.dispose);
+    final id = (await app.repo.createChat()).state.id;
+    await app.repo.setPullRequests(id, [_open]);
+    final shown = Completer<void>();
+    app.container
+      ..read(pullRequestWatchProvider)
+      ..listen(chatListProvider, (_, chats) {
+        final listed = chats.value?.single.pullRequests;
+        if (listed?.single == _merged && !shown.isCompleted) shown.complete();
+      });
+
+    app.container.read(appResumesProvider.notifier).resumed();
+
+    await shown.future;
+  });
 }
+
+/// Commands on the host, where `gh` says every pull request is merged.
+FakeShell _mergedShell() => FakeShell(
+  (_) => ShellResult(
+    returnCode: 0,
+    output: jsonEncode({..._merged.toJson(), "state": "MERGED"}),
+  ),
+  folders: const HostProjectFolders(UnavailableShell(), LocalFileSystem()),
+);
 
 class _Finder implements PullRequestFinder {
   List<PullRequest> found = const [_open];

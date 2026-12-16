@@ -31,9 +31,8 @@ Future<T?> showAnchoredMenu<T>(
 Future<T?> showMenuAt<T>(
   BuildContext context,
   Offset global,
-  List<PopupMenuEntry<T>> items, {
-  BoxConstraints? constraints,
-}) {
+  List<PopupMenuEntry<T>> items,
+) {
   final overlay =
       Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
   return showMenu<T>(
@@ -43,7 +42,8 @@ Future<T?> showMenuAt<T>(
       Offset.zero & overlay.size,
     ),
     items: items,
-    constraints: constraints,
+    // Material's, but for the width: its 280 cuts a pull request's line off.
+    constraints: const BoxConstraints(minWidth: 112, maxWidth: 360),
   );
 }
 

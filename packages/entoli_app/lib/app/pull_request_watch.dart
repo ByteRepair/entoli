@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
+import "package:entoli_core/model/models.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
@@ -16,26 +17,31 @@ class PullRequestWatch {
     this._repo,
     this._finder,
     this._turns, {
+    required this._chats,
     required this._onChanged,
-  }) : _running = {..._turns.value} {
+  }) : _running = _turns.value {
     _turns.addListener(_turnsChanged);
   }
 
   final ChatRepository _repo;
   final PullRequestFinder _finder;
   final ValueListenable<Set<String>> _turns;
+
+  /// Every chat, as the sidebar lists them; [_onChanged] is that list no
+  /// longer being right.
+  final Future<List<ChatState>> Function() _chats;
   final VoidCallback _onChanged;
 
   Set<String> _running;
   bool _disposed = false;
 
-  /// The lookups run one at a time, however many chats ask: [_lastLookup] is
+  /// One chat is looked up at a time, however many ask: [_lastLookup] is
   /// the end of the line, and [_waiting] who is in it.
   Future<void> _lastLookup = Future.value();
   final _waiting = <String>{};
 
   void _turnsChanged() {
-    final now = {..._turns.value};
+    final now = _turns.value;
     _running.difference(now).forEach(refresh);
     _running = now;
   }
@@ -43,7 +49,7 @@ class PullRequestWatch {
   /// Looks every chat with an open one up again.
   Future<void> refreshOpen() async {
     try {
-      for (final chat in await _repo.listChats()) {
+      for (final chat in await _chats()) {
         if (chat.pullRequests.any((pr) => pr.isOpen)) refresh(chat.id);
       }
     } on Object catch (e) {
@@ -89,6 +95,7 @@ final pullRequestWatchProvider = Provider<PullRequestWatch>((ref) {
     ref.watch(chatRepositoryProvider),
     PullRequestFinder(ref.watch(appConfigProvider), ref.watch(shellProvider)),
     ref.watch(agentBackendProvider).runningTurns,
+    chats: () => ref.read(chatListProvider.future),
     onChanged: () => ref.invalidate(chatListProvider),
   );
   ref.listen(appResumesProvider, (_, _) => unawaited(watch.refreshOpen()));

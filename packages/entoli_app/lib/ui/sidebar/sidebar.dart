@@ -450,21 +450,7 @@ class _ChatTile extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: ContextMenuRegion<AppAction>(
-        items: mutable
-            ? [
-                for (final pr in chat.pullRequests)
-                  PullRequestMenuItem(
-                    pr,
-                    onOpen: (page) =>
-                        ref.read(linkOpenerProvider).open(context, page),
-                  ),
-                if (chat.pullRequests.isNotEmpty) const PopupMenuDivider(),
-                ..._items(context),
-              ]
-            : null,
-        constraints: chat.pullRequests.isEmpty
-            ? null
-            : PullRequestMenuItem.menuConstraints,
+        items: mutable ? _items(context, ref) : null,
         onSelected: (command) => runOnChat(context, ref, chat, command),
         child: PaperSlip(
           raised: selected,
@@ -520,23 +506,29 @@ class _ChatTile extends ConsumerWidget {
         : Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: badges);
   }
 
-  /// The row's menu: the chat commands, in the row's own shorter words, less
-  /// what a mirror cannot have here ([onPairedChat]).
-  List<PopupMenuEntry<AppAction>> _items(BuildContext context) => [
-    for (final command in chatCommands)
-      if (!remote || onPairedChat(command).isAvailable)
-        PopupMenuItem(
-          value: command,
-          child: Text(switch (command) {
-            AppAction.pinChat =>
-              chat.pinned ? context.tr.shell.unpin : context.tr.shell.pin,
-            AppAction.renameChat => context.tr.common.rename,
-            AppAction.moveChat => context.tr.shell.moveToProject,
-            AppAction.shareChat => context.tr.view.share,
-            _ => context.tr.common.delete,
-          }),
+  /// The row's menu: the chat's pull requests, then the chat commands, in the
+  /// row's own shorter words, less what a mirror cannot have here
+  /// ([onPairedChat]).
+  List<PopupMenuEntry<AppAction>> _items(BuildContext context, WidgetRef ref) =>
+      [
+        ...PullRequestMenuItem.section(
+          chat.pullRequests,
+          onOpen: (page) => ref.read(linkOpenerProvider).open(context, page),
         ),
-  ];
+        for (final command in chatCommands)
+          if (!remote || onPairedChat(command).isAvailable)
+            PopupMenuItem(
+              value: command,
+              child: Text(switch (command) {
+                AppAction.pinChat =>
+                  chat.pinned ? context.tr.shell.unpin : context.tr.shell.pin,
+                AppAction.renameChat => context.tr.common.rename,
+                AppAction.moveChat => context.tr.shell.moveToProject,
+                AppAction.shareChat => context.tr.view.share,
+                _ => context.tr.common.delete,
+              }),
+            ),
+      ];
 }
 
 /// The project being shown, and the way to the palette that changes it.
