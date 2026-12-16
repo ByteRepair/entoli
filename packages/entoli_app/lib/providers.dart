@@ -767,11 +767,15 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     final defaulted = loaded.copy();
     final system = ref.read(installedVoiceModelsProvider.notifier).system;
     if (ref.read(voiceProvider).nativePicks case final picks?) {
-      if (system.contains(picks.recognition)) {
-        defaulted.voiceRecognitionModelId ??= picks.recognition;
+      // Only where no provider is picked either: a provider's Default is a
+      // provider with no model, and the engine's name is no model of its.
+      bool unpicked(ModelSlot slot) => slot.of(loaded).providerId == null;
+      if (system.contains(picks.recognition) &&
+          unpicked(_voiceRecognitionSlot)) {
+        defaulted.voiceRecognitionModelId = picks.recognition;
       }
-      if (system.contains(picks.speech)) {
-        defaulted.voiceSpeechModelId ??= picks.speech;
+      if (system.contains(picks.speech) && unpicked(_voiceSpeechSlot)) {
+        defaulted.voiceSpeechModelId = picks.speech;
       }
     }
     // Apple's model names chats and checks commands where the device has it,
