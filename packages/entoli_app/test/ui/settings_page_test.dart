@@ -4,6 +4,7 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/foundation.dart"
     show debugDefaultTargetPlatformOverride, TargetPlatform;
 import "package:flutter/material.dart";
+import "package:entoli_core/model/models.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/builtin_project.dart" show ByteRepairProject;
@@ -379,14 +380,10 @@ void main() {
       expect(find.textContaining("We recommend Ollama Cloud"), findsNothing);
 
       // The first provider becomes what every role resolves to, until the
-      // user picks something themselves. Adding the card unmounts it on the
-      // next frame — the adoption has to survive that, or the pickers stay
-      // on None/Off.
-      final settings = app.container.read(appSettingsProvider);
+      // user picks something themselves.
+      final settings = app.container.read(resolvedSettingsProvider);
       expect(settings.defaultProviderId, added.id);
-      expect(settings.defaultModelId, isNull);
       expect(settings.titleProviderId, added.id);
-      expect(settings.titleModelId, isNull);
       expect(settings.memoryProviderId, added.id);
       expect(settings.classifierProviderId, added.id);
     });
@@ -559,7 +556,7 @@ void main() {
       expect(AppSettings.load(app.config).titleModelId, "claude-haiku-3");
     });
 
-    testWidgets("turning it off drops both halves", (tester) async {
+    testWidgets("turning it off stores Off", (tester) async {
       app.seedSettings(
         AppSettings(titleProviderId: otherProvider, titleModelId: "qwen-2.5"),
       );
@@ -571,7 +568,7 @@ void main() {
       await settleIo(tester);
 
       final settings = app.container.read(appSettingsProvider);
-      expect(settings.titleProviderId, isNull);
+      expect(settings.titleProviderId, modelOff.providerId);
       expect(settings.titleModelId, isNull);
     });
 
@@ -657,18 +654,15 @@ void main() {
     expect(find.text("Delete all"), findsNothing);
   });
 
-  testWidgets("the reset button puts a pinned model back on Default", (
+  testWidgets("the reset button puts a pinned model back on Automatic", (
     tester,
   ) async {
     seedSettings(otherProvider, "qwen-2.5");
     await pumpSettings(tester, app, SettingsCategory.llms);
     expect(find.text("Qwen 2.5"), findsOneWidget);
 
-    // No provider is configured in this fixture, so no Default entry exists
-    // to name and reset lands on None.
-    await tester.tap(
-      find.byTooltip("Reset to ${noneOptionLabel.english}").last,
-    );
+    // No provider is configured in this fixture, so it comes to nothing.
+    await tester.tap(find.byTooltip("Reset to Automatic (None)"));
     await settleIo(tester);
 
     expect(app.container.read(appSettingsProvider).defaultProviderId, isNull);

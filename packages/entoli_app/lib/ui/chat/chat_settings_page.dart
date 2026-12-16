@@ -2,6 +2,7 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
+import "../../app/settings/model_roles.dart" show defaultRole;
 import "../../app/chat_settings_draft.dart";
 import "../../app/settings/scope.dart" show SettingsScope;
 import "package:entoli_core/model/log.dart";
@@ -346,11 +347,9 @@ class ChatSettingsFields extends ConsumerWidget {
             keys: (provider: SettingKeys.provider, model: SettingKeys.model),
             at: at,
             title: tr.chat.llm,
-            nullLabel: defaultOptionLabel.said(tr),
-            inherited: (
-              providerId: scope.root.resolve(SettingKeys.defaultProviderId),
-              modelId: scope.root.resolve(SettingKeys.defaultModelId),
-            ),
+            inherited: modelRoles
+                .slotOf(defaultRole)
+                .of(ref.watch(resolvedSettingsProvider)),
           ),
           ScopedLevels(
             setting: SettingKeys.reasoningEffort,

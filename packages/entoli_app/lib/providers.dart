@@ -66,6 +66,8 @@ import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/model/turn_keep_alive.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
+import "package:entoli_core/model/voice_model.dart"
+    show recognitionModels, speechModels;
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
@@ -394,7 +396,7 @@ final localPrefillTriggerProvider = Provider<void>((ref) {
   if (prefill == null) return;
   void sync() {
     final target = _prefillTarget(
-      ref.read(appSettingsProvider),
+      ref.read(resolvedSettingsProvider),
       ref.read(installedLocalModelsProvider),
     );
     if (target != null) {
@@ -404,7 +406,7 @@ final localPrefillTriggerProvider = Provider<void>((ref) {
     }
   }
 
-  ref.listen(appSettingsProvider, (_, _) => sync());
+  ref.listen(resolvedSettingsProvider, (_, _) => sync());
   ref.listen(installedLocalModelsProvider, (_, _) => sync());
   sync();
 });
@@ -596,39 +598,12 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     void catalogChanged() => unawaited(_keepModelsListed());
     ModelCatalog.notifier.addListener(catalogChanged);
     ref.onDispose(() => ModelCatalog.notifier.removeListener(catalogChanged));
-    // What the device answers by itself is the default where nothing is
-    // picked, a side at a time: voice mode works the moment the app is
-    // installed, and a phone with a synthesiser and no recognition gets the
-    // half it can do. Not saved, so the file stays as it was until the user
-    // picks something, and one carried to a machine without the engines
-    // means "no pick" again. This `build` may only run once, since `_config`
-    // is initialised in it: the engines are read, not watched.
-    final defaulted = loaded.copy();
-    _modelRoles.fillFromDevice(defaulted, _device);
-    // The presets' current default models, unsaved too: the next save writes
-    // them.
-    if (loaded.llmProviders.isNotEmpty) {
-      defaulted.llmProviders = [
+    if (loaded.llmProviders.isEmpty) return loaded;
+    // The presets' current default models, unsaved: the next save writes them.
+    return loaded.copy()
+      ..llmProviders = [
         for (final p in loaded.llmProviders) withPresetDefaults(p),
       ];
-    }
-    return defaulted;
-  }
-
-  /// What this device answers by itself: its small model for the short
-  /// asks, and its own engines for voice where it has them.
-  DeviceModels get _device {
-    final system = ref.read(installedVoiceModelsProvider.notifier).system;
-    final voices = ref.read(voiceProvider).nativePicks;
-    ModelChoice? engine(String? id) => id != null && system.contains(id)
-        ? (providerId: localProviderId, modelId: id)
-        : null;
-    return {
-      if (ref.read(appleFmProvider)?.shortAsks case final apple?)
-        for (final role in _shortAskRoles) role: apple,
-      voiceRecognitionSlot.keys: ?engine(voices?.recognition),
-      voiceSpeechSlot.keys: ?engine(voices?.speech),
-    };
   }
 
   /// Stars [model], or takes its star back.
@@ -832,17 +807,8 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   /// the stored key, `""` clears it, a string stores it — written before the
   /// state change whose rebuild reads the store.
   ///
-  /// A new provider becomes what every still-unset role it suggests a model
-  /// for resolves to — the same `_update` as the save, so it cannot land half
-  /// done — until the user picks something themselves. A role the user has already picked is left
-  /// where it is; importing a backup and other bulk writes stay on
-  /// [setProviders], which adopts nothing.
-  ///
-  /// [adopt] goes further, and is what choosing a service by name means: it
-  /// answers new chats whatever was picked before, and titles and the command
-  /// classifier too where the device has no model of its own for them, each
-  /// at the provider's own default for the role — the model ids are cleared,
-  /// which is how a role names that default.
+  /// [adopt] is what choosing a service by name means: it answers new chats at
+  /// its own default, whatever did before.
   Future<void> upsertProvider(
     LlmProviderConfig provider, {
     String? setKey,
@@ -862,49 +828,17 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     final existing = state.llmProviders;
     final isNew = existing.every((p) => p.id != provider.id);
     await _update((s) {
+      // An edited one keeps its place, which Automatic goes by.
       s.llmProviders = List.unmodifiable([
-        ...existing.where((p) => p.id != provider.id),
-        provider,
+        for (final p in existing) p.id == provider.id ? provider : p,
+        if (isNew) provider,
       ]);
-      if (isNew) {
-        _modelRoles.fillFromProvider(s, provider, others: existing);
+      if (adopt) {
+        assignRole(s, defaultRole, (providerId: provider.id, modelId: null));
       }
-      if (adopt) _answerWith(s, provider.id);
     });
     ref.invalidate(availableModelsProvider);
   }
-
-  /// [modelId] of [providerId] answering new chats, as [upsertProvider]'s
-  /// `adopt` does, unless something already answers them: what a model the
-  /// user fetched rather than picked fills, so the first one is used with
-  /// nothing more asked.
-  Future<void> adoptIfUnset(String providerId, String modelId) async {
-    if (state.defaultProviderId != null) return;
-    await _update((s) => _answerWith(s, providerId, modelId));
-  }
-
-  /// Where the device has its own model for the short asks (titles,
-  /// suggestions, verdicts), those stay on it: [providerId] takes new chats
-  /// alone. Otherwise they take [modelId], or the provider's suggestion where
-  /// it has one.
-  void _answerWith(AppSettings s, String providerId, [String? modelId]) {
-    final choice = (providerId: providerId, modelId: modelId);
-    assignRole(s, defaultRole, choice);
-    final provider = s.llmProviders.firstWhereOrNull((p) => p.id == providerId);
-    final device = _device;
-    for (final slot in _modelRoles.slots.where((slot) => slot.shortAsk)) {
-      if (device[slot.keys] case final own?) {
-        slot.assign(s, own);
-      } else if (modelId != null ||
-          (provider != null && slot.suggestedBy(provider))) {
-        slot.assign(s, choice);
-      }
-    }
-  }
-
-  /// What the role held at [keys] would be had the app picked it itself.
-  ModelChoice roleDefault(ModelRoleKeys keys) =>
-      _modelRoles.defaultOf(state, _modelRoles.slotOf(keys), device: _device);
 
   /// The endpoints the agent can call, written as given. The model list is
   /// rebuilt from them, so it is invalidated here rather than left showing
@@ -939,24 +873,38 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
       if (replacedBy.isNotEmpty) {
         s.providerAliases = {...s.providerAliases, ...replacedBy};
       }
-      for (final role in _modelRoles.slots) {
+      for (final role in modelRoles.slots) {
         final choice = role.of(s);
         if (replacedBy[choice.providerId] case final standIn?) {
           role.assign(s, (providerId: standIn, modelId: choice.modelId));
         }
       }
-      _modelRoles.keep(s, gone: gone, device: _device);
+      modelRoles.drop(s, (_, held) => gone.contains(held.providerId));
     });
     ref.invalidate(availableModelsProvider);
   }
 
-  /// Moves a setting off a model its provider no longer lists, as the
-  /// catalog changes.
+  /// Puts a setting naming [model] back to Automatic, as it is deleted.
+  Future<void> forgetModel(ModelRef model) => _update(
+    (s) => modelRoles.drop(
+      s,
+      (_, held) =>
+          held == (providerId: model.providerId, modelId: model.modelId),
+    ),
+  );
+
+  /// Puts a setting naming a model its provider no longer lists back to
+  /// Automatic, as the catalog changes.
   Future<void> _keepModelsListed() async {
     final listed = _listed(state);
-    bool keep(AppSettings s) =>
-        _modelRoles.keep(s, listed: listed, device: _device);
-    if (listed.isNotEmpty && keep(state.copy())) await _update(keep);
+    bool drop(AppSettings s) => modelRoles.drop(
+      s,
+      (slot, held) =>
+          slot.listed &&
+          held.modelId != null &&
+          listed[held.providerId]?.contains(held.modelId) == false,
+    );
+    if (listed.isNotEmpty && drop(state.copy())) await _update(drop);
   }
 
   /// The whole of what each provider offers, for those that list from
@@ -1023,24 +971,74 @@ const List<ModelRoleKeys> _shortAskRoles = [
   classifierRole,
 ];
 
-/// Every setting that names a model, with what a provider suggests for it. A
-/// new provider fills each one still unset that it suggests a model for, so
-/// a role is off only where no provider suggests one.
-final _modelRoles = ModelRoleKeeper([
+/// Every setting that names a model, with what a provider suggests for it.
+final modelRoles = ModelRoles([
   const ModelSlot(defaultRole, suggested: LlmProviderConfig.chatDefaultOf),
-  for (final role in _shortAskRoles)
-    ModelSlot(
-      role,
-      suggested: LlmProviderConfig.lightDefaultOf,
-      shortAsk: true,
-    ),
-  const ModelSlot(memoryRole, suggested: LlmProviderConfig.lightDefaultOf),
+  for (final role in [..._shortAskRoles, memoryRole])
+    ModelSlot(role, suggested: LlmProviderConfig.lightDefaultOf, chats: true),
   ModelSlot(imageRole, suggested: (config) => providerOf(config).imageModel),
   voiceRecognitionSlot,
   voiceSpeechSlot,
   voiceLiveSlot,
   voiceTalkerSlot,
 ]);
+
+/// What this device has for each model setting: a downloaded model, the
+/// catalog's first of them, else the system's own.
+final deviceModelsProvider = Provider<DeviceModels>((ref) {
+  final texts = ref.watch(installedLocalModelsProvider);
+  final voices = ref.watch(installedVoiceModelsProvider);
+  final voice = ref.watch(voiceProvider);
+  final engine = ref.watch(localEngineProvider);
+  final apple = ref.watch(appleFmProvider)?.shortAsks;
+  ModelChoice? first(Iterable<String> ids, Set<String> installed) =>
+      switch (ids.firstWhereOrNull(installed.contains)) {
+        final id? => (providerId: localProviderId, modelId: id),
+        null => null,
+      };
+  // One added by link is in no catalog.
+  final text = first([
+    for (final m in engine.catalog) m.id,
+    ...texts.sorted((a, b) => a.compareTo(b)),
+  ], texts);
+  final native = voice.nativePicks;
+  return DeviceModels(
+    own: {
+      for (final role in [defaultRole, memoryRole, voiceTalkerSlot.keys])
+        role: ?text,
+      for (final role in _shortAskRoles) role: ?(text ?? apple),
+      voiceRecognitionSlot.keys: ?first([
+        for (final m in recognitionModels) m.id,
+        ?native?.recognition,
+      ], voices),
+      voiceSpeechSlot.keys: ?first([
+        for (final m in speechModels) m.id,
+        ?native?.speech,
+      ], voices),
+    },
+    // A provider transcribes whole utterances, which a device that cannot cut
+    // the microphone into them has none of.
+    ownOnly: {if (!voice.hasModelCatalog) voiceRecognitionSlot.keys},
+  );
+});
+
+/// The settings with every model as what answers it now, which is what runs a
+/// turn or a voice session. [appSettingsProvider] holds what the user picked.
+final resolvedSettingsProvider = Provider<AppSettings>(
+  (ref) => modelRoles.resolve(
+    ref.watch(appSettingsProvider),
+    ref.watch(deviceModelsProvider),
+  ),
+);
+
+/// What Automatic comes to for the setting at these keys.
+final automaticModelProvider = Provider.family<ModelChoice, ModelRoleKeys>(
+  (ref, keys) => modelRoles.automatic(
+    ref.watch(appSettingsProvider),
+    modelRoles.slotOf(keys),
+    ref.watch(deviceModelsProvider),
+  ),
+);
 
 final appSettingsProvider = NotifierProvider<AppSettingsNotifier, AppSettings>(
   AppSettingsNotifier.new,
@@ -1585,7 +1583,7 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   final repo = ChatRepository(
     ref.watch(chatStoreProvider),
     ref.watch(agentBackendProvider),
-    () => ref.read(appSettingsProvider),
+    () => ref.read(resolvedSettingsProvider),
     ref.watch(appConfigProvider),
     // The library is resolved per project at compose time: the message is
     // composed against the project's library, not an app-wide one — see
@@ -1688,7 +1686,7 @@ final contextWindowProvider = FutureProvider.autoDispose.family<int, String>((
 ) async {
   final repo = ref.watch(chatRepositoryProvider);
   // Rebuilt for Total Context, which the window is held to.
-  ref.watch(appSettingsProvider);
+  ref.watch(resolvedSettingsProvider);
   final sub = repo.changes.listen((event) {
     if (event is MetaChanged && event.chatId == chatId) ref.invalidateSelf();
   });

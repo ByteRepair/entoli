@@ -24,7 +24,7 @@ void main() {
     test("the picks default to the Android-system sentinels", () async {
       final app = TestApp.create(nativeVoice: bothEngines);
       addTearDown(app.dispose);
-      final settings = app.container.read(appSettingsProvider);
+      final settings = app.container.read(resolvedSettingsProvider);
       expect(voiceRecognitionSlot.of(settings).modelId, nativeRecognition.id);
       expect(voiceSpeechSlot.of(settings).modelId, nativeSpeech.id);
     });
@@ -42,7 +42,7 @@ void main() {
       // filled. The recognition half stays null (the settings file did not
       // name one), the speech half stays as seeded.
       app.container.invalidate(appSettingsProvider);
-      final settings = app.container.read(appSettingsProvider);
+      final settings = app.container.read(resolvedSettingsProvider);
       expect(voiceSpeechSlot.of(settings).modelId, "piper-en_US-amy");
       expect(voiceRecognitionSlot.of(settings).modelId, nativeRecognition.id);
     });
@@ -52,7 +52,7 @@ void main() {
       addTearDown(app.dispose);
       await app.seedSettings(AppSettings(voiceSpeechProviderId: "google"));
       app.container.invalidate(appSettingsProvider);
-      final settings = app.container.read(appSettingsProvider);
+      final settings = app.container.read(resolvedSettingsProvider);
       // The engine's name is no model of the provider's.
       expect(voiceSpeechSlot.of(settings).providerId, "google");
       expect(voiceSpeechSlot.of(settings).modelId, isNull);
@@ -74,7 +74,7 @@ void main() {
         nativeVoice: const NativeVoiceEngines(recognition: false, speech: true),
       );
       addTearDown(app.dispose);
-      final settings = app.container.read(appSettingsProvider);
+      final settings = app.container.read(resolvedSettingsProvider);
       expect(voiceSpeechSlot.of(settings).modelId, nativeSpeech.id);
       // No recognition service installed — a phone with no Google apps on it.
       // Defaulting it to the sentinel would be a pick that fails when pressed.
@@ -99,7 +99,7 @@ void main() {
     test("with neither, nothing is picked and nothing is offered", () async {
       final app = TestApp.create(nativeVoice: NativeVoiceEngines.none);
       addTearDown(app.dispose);
-      final settings = app.container.read(appSettingsProvider);
+      final settings = app.container.read(resolvedSettingsProvider);
       expect(voiceRecognitionSlot.of(settings).modelId, isNull);
       expect(voiceSpeechSlot.of(settings).modelId, isNull);
       expect(app.container.read(speechReadyProvider), isFalse);

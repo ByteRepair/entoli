@@ -171,7 +171,7 @@ class _AutoMemorySection extends ConsumerWidget {
                 keys: memoryRole,
                 at: _app,
                 title: tr.settings.memoryLlm,
-                nullLabel: tr.common.off,
+                offLabel: tr.common.off,
                 defaultOf: LlmProviderConfig.lightDefaultOf,
                 role: ModelRole.text,
                 description: tr.settings.whatWritesMemoriesInThe,

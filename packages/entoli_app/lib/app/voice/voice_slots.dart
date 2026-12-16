@@ -37,10 +37,14 @@ const voiceLiveSlot = ModelSlot(
 );
 
 /// The chat model that talks between the two.
-const voiceTalkerSlot = ModelSlot((
-  provider: SettingKeys.voiceTalkerProviderId,
-  model: SettingKeys.voiceTalkerModelId,
-), suggested: LlmProviderConfig.lightDefaultOf);
+const voiceTalkerSlot = ModelSlot(
+  (
+    provider: SettingKeys.voiceTalkerProviderId,
+    model: SettingKeys.voiceTalkerModelId,
+  ),
+  suggested: LlmProviderConfig.lightDefaultOf,
+  chats: true,
+);
 
 /// The model each provider suggests for one of voice mode's pickers, which is
 /// what its Default entry there resolves to.
@@ -56,7 +60,8 @@ String? _suggestedLive(LlmProviderConfig config) =>
 /// A speech model and which of its voices, by its provider's name for one.
 typedef VoicePick = ({ModelRef model, String? voice});
 
-/// What reads a message out, or null with no speech model picked.
+/// What reads a message out in [s], settings as they resolve, or null with
+/// nothing to read it.
 VoicePick? readingPick(AppSettings s) => switch (voiceSpeechSlot.pick(s)) {
   final model? => (model: model, voice: s.voiceSpeechVoice),
   null => null,

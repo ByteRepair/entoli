@@ -116,7 +116,8 @@ CatalogEntry _listedEntry(ModelOption o) {
   );
 }
 
-/// What a model pick's field reads as. A voice model is named by what its
+/// What a model pick's field reads as, [nullLabel] where it comes to nothing.
+/// A voice model is named by what its
 /// provider says of it, since no endpoint lists one, and nothing serving it
 /// is as good as nothing chosen. A Default that names no model has nothing
 /// to resolve to and reads as the null entry; a model is named by what the
@@ -186,8 +187,8 @@ String modelName(
       model;
 }
 
-/// An entry above the models that stores less than one: the null entry, or
-/// a provider's Default and the model it resolves to.
+/// An entry above the models that stores less than one: the null entry, Off,
+/// or a provider's Default and the model it resolves to.
 typedef QuickPick = ({
   String? providerId,
   String title,
@@ -213,6 +214,7 @@ pickerView({
   required ModelChoice choice,
   required ModelRole role,
   required String nullLabel,
+  String? offLabel,
   required String? Function(LlmProviderConfig) defaultOf,
   required Translations tr,
   bool searching = false,
@@ -226,9 +228,16 @@ pickerView({
       (
         providerId: null,
         title: nullLabel,
-        subtitle: null,
+        subtitle: offLabel == null ? null : tr.models.automaticOrder,
         selected: picked(null, null),
       ),
+      if (offLabel != null)
+        (
+          providerId: modelOff.providerId,
+          title: offLabel,
+          subtitle: null,
+          selected: choice == modelOff,
+        ),
       for (final p in providers)
         if (defaultOf(p) case final model?)
           (
@@ -264,7 +273,7 @@ String? modelFieldError({
   required Translations tr,
 }) {
   final id = choice.providerId;
-  if (role.voice || !loaded || id == null) return null;
+  if (role.voice || !loaded || id == null || choice == modelOff) return null;
   if (serving.any((p) => p.id == id) || listed.any((m) => m.providerId == id)) {
     return null;
   }
@@ -287,15 +296,17 @@ class ModelField {
   });
 
   /// [choice] as the app's providers and models stand, watched through
-  /// [reader]. [inherited] is what storing nothing resolves to above.
+  /// [reader]. [standsFor] is what storing nothing comes to: what Automatic
+  /// picks where the setting can be turned off, [offLabel] naming that, else
+  /// the level above's.
   factory ModelField.watch(
     SettingReader reader, {
     required ModelChoice choice,
     required ModelRole role,
-    required String nullLabel,
+    required ModelChoice standsFor,
+    String? offLabel,
     String? Function(LlmProviderConfig) defaultOf =
         LlmProviderConfig.chatDefaultOf,
-    ModelChoice? inherited,
   }) {
     final tr = reader.tr;
     final providers = reader.watch(
@@ -312,32 +323,48 @@ class ModelField {
       serving: serving,
       tr: tr,
     );
-    final standsFor = inherited == null
-        ? null
-        : modelName(providers, listed, inherited, tr);
+    String said(ModelChoice choice, String nothing) => modelFieldLabel(
+      choice: choice,
+      role: role,
+      nullLabel: nothing,
+      defaultOf: defaultOf,
+      providers: providers,
+      listed: listed,
+      serving: serving,
+      tr: tr,
+    );
+    final answers = standsFor.providerId != null || standsFor.modelId != null;
+    final provider = serving.firstWhereOrNull(
+      (p) => p.id == standsFor.providerId,
+    );
+    // The model itself, not its provider's Default entry.
+    final model = said((
+      providerId: standsFor.providerId,
+      modelId:
+          standsFor.modelId ??
+          (provider == null ? null : defaultOf(provider.config)),
+    ), tr.models.theAppDefault);
+    final nullEntry = offLabel == null
+        ? tr.models.nameDefault(name: tr.common.defaultLabel, fallback: model)
+        // Who it goes to, which the user did not pick.
+        : tr.models.nameDefault(
+            name: tr.models.automatic,
+            fallback: answers ? provider?.displayName ?? model : offLabel,
+          );
     final unset = choice.providerId == null && choice.modelId == null;
     return ModelField._(
       label: error != null
           ? missingModelLabel.said(tr)
-          : modelFieldLabel(
-              choice: choice,
-              role: role,
-              nullLabel: nullLabel,
-              defaultOf: defaultOf,
-              providers: providers,
-              listed: listed,
-              serving: serving,
-              tr: tr,
-            ),
+          : unset
+          ? nullEntry
+          : said(choice == modelOff ? _nothing : choice, offLabel ?? nullEntry),
       error: error,
-      nullEntry: standsFor == null
-          ? nullLabel
-          : tr.models.nameDefault(name: nullLabel, fallback: standsFor),
-      using: unset && standsFor != null
-          ? tr.models.usingName(name: standsFor)
-          : null,
+      nullEntry: nullEntry,
+      using: unset && answers ? tr.models.usingName(name: model) : null,
     );
   }
+
+  static const ModelChoice _nothing = (providerId: null, modelId: null);
 
   final String label;
   final String? error;

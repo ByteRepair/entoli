@@ -272,28 +272,27 @@ Retry alone, and the page is not left until it is done. A step subclass says
 what it is called, when it is done, how it is started, and where it has got; a
 `DownloadSetupStep` reads the last from the download catalog it installs
 through, and its line under the bar is "Downloading" or "Unpacking" and that
-name. The tour is three pages,
-and a page is added only when what it says cannot ride one already there. The
-intro says what the app is, a short list under the name rather than a slide per
-point. The model page holds Next until some model is reachable and a default is
-picked, and picks nothing itself: its rows are the services a plan someone pays
-for answers through (`welcomeProviders`), then Local Model and Advanced. A
-service is connected as its kind is — a CLI by `connectCli`, installed if Entoli
-has no copy of it, which is the one place a program is installed (no first-run
-step does it ahead of time), and signed in if it is not (`showCliSignIn`: a
-`CliSignInDialog` over a `CliAccount` of its own, the program's own sign-in run,
-the page it prints opened from a link on it, a code the page shows pasted back)
-— `connectCli` itself lives in `app/settings/cli_account.dart` and is handed the
-sign-in to run, so it is tested with no dialog — an API on its preset's provider
-page, alone (`connectProvider`) — and adopted, answering new chats, titles and
-the classifier at its own defaults; connecting one already configured adopts
-that entry rather than adding a second. The first on-device model downloaded
-fills those roles where nothing answers yet (`ModelDownloads.landed`), so Local
-Model needs no picking either. The provider page is the way to sign in outside
-the tour: a CLI's page shows `CliAccountSection`: whether the account in the
-entry's own folder is signed in, Sign in where it is not, and Sign in again
-where it is, which signs the program out first so the sign-in is a new one,
-perhaps another account. The steps are `CliAccount`
+name. The tour is three pages, and a page is added only when what it says cannot
+ride one already there. The intro says what the app is, a short list under the
+name rather than a slide per point. The model page holds Next until some model
+is reachable and a default is picked, and picks nothing itself: its rows are the
+services a plan someone pays for answers through (`welcomeProviders`), then
+Local Model and Advanced. A service is connected as its kind is — a CLI by
+`connectCli`, installed if Entoli has no copy of it, which is the one place a
+program is installed (no first-run step does it ahead of time), and signed in if
+it is not (`showCliSignIn`: a `CliSignInDialog` over a `CliAccount` of its own,
+the program's own sign-in run, the page it prints opened from a link on it, a
+code the page shows pasted back) — `connectCli` itself lives in
+`app/settings/cli_account.dart` and is handed the sign-in to run, so it is
+tested with no dialog — an API on its preset's provider page, alone
+(`connectProvider`) — and adopted, answering new chats at its own default, which
+the settings on Automatic follow; connecting one already configured adopts that
+entry rather than adding a second. A downloaded model answers where no provider
+does, so Local Model needs no picking either. The provider page is the way to
+sign in outside the tour: a CLI's page shows `CliAccountSection`: whether the
+account in the entry's own folder is signed in, Sign in where it is not, and
+Sign in again where it is, which signs the program out first so the sign-in is a
+new one, perhaps another account. The steps are `CliAccount`
 (`app/settings/cli_account.dart`), which every place that signs a program in
 draws through `CliSignInDialog`, which keeps the app alive while it is open and
 closes when the program exits. The default and title model pickers are drawn
@@ -351,70 +350,71 @@ runs on, and the catalog it is downloaded from; beside Terminal rather than
 under LLMs, since it is a machine question rather than a question about models,
 and a model loaded there appears under LLMs like any other. **Voice** asks how
 you talk first (`VoiceStyle`, `ScopedRadios`): taking turns, a conversation, or
-realtime, each with a line on what it does, and then shows only the models
-that way uses. **The way is picked, never read off the models**: pickers whose
-combination decided it left nobody able to say what the page would do, and a
-way missing a model is not ready rather than another way. Realtime answers in
-a voice of its own, so its speech model is labelled for what it still does,
+realtime, each with a line on what it does, and then shows only the models that
+way uses. **The way is picked, never read off the models**: pickers whose
+combination decided it left nobody able to say what the page would do, and a way
+missing a model is not ready rather than another way. Realtime answers in a
+voice of its own, so its speech model is labelled for what it still does,
 reading messages out. **Each picker has a provider's Default**, the model it
 suggests for that half (`transcriptionModel`, `speechModel`, `liveModel` on
 `LlmProvider`, the light default for what talks), resolved when voice mode
-starts (`voiceRecognitionSlot` and its kin in `app/voice/voice_slots.dart`) and adopted
-when a provider is added, like every other role's. A suggestion need not be
-on models.dev, which lists few voice models. **A provider's voice is picked
-from its list** (`speechVoices`, `liveVoices`, the first used until one is
-picked, and in place of a pick made for another provider's model:
-`voiceAmong`), since a request naming none is one some refuse; it is typed
-only where the provider lists none. Under the pickers are
-two fields that never appear together, because each belongs to a kind of engine:
-which voice, for a downloaded model, and which language, for the device's own —
-see "Which language it is asked in". Where Android's assistant gesture lands is
-a section under the same category rather than a category of its own: what the
-gesture opens is voice mode, so it is the same feature approached from the other
-end, and its two questions were a category with two lines in it. Both the
-pickers and the downloads and that section are drawn only where the ports say
-there is something to configure or to fetch — `Voice.hasModelCatalog` and
-`AssistantLaunch.hasGesture` — which is why iOS draws the mode and the language
-and nothing else. It keeps a file of its own all the same, since every other
-file here is one subject; see "Being the assistant". **Triggers** is drawn where
-the port is available — Android fires a schedule with the app closed, macOS
-wakes it through launchd (both answer `schedules` yes; see "Waking for a
-trigger" in `macos/AGENTS.md`), iOS delivers the moment a notification whose
-turn runs at the next open (`schedules` yes too; see "Triggers" in
-`ios/AGENTS.md`), Linux notifies what a trigger did but cannot wake the process,
-and the page's description says which (`ReminderAlarms.schedules` is the
-question) — and where the port is unavailable it says so and offers nothing, the
-way a row for a missing device would. The permission rows re-read on the way
-back to the app, since their answers can only change while it is behind in the
-system settings the rows open. The editor page is a route of its own; see "The
-trigger editor" below, and "Waking for a reminder" in `android/AGENTS.md`.
-**Skills** is the list of what the agent can be told to do by name — the bundled
-ones, which ship with the app, and the user's own, made, imported from a
-`.skill` file or removed with their files. The user's skills live in their own
-directory beside the extracted presets, so a bundled one is not deletable and a
-user's is; making, import and delete are what change it, and they reload the
-library the moment they are done, the one way a change to it lands without a
-restart, where a skill dropped into the directory by hand still waits for one.
-**New skill**, **Import skill** and **every row** open the skill page, Import's
-with Import and a row's with Edit where the skill is the project's own; see
-`packages/entoli_app/lib/ui/skills/AGENTS.md`. The page's scan validates every
-folder in the project's own directory, each time the page is shown, so a skipped
-skill is a row of its own (`Not loaded`, a warning mark, removable) rather than
-an absence with only a log line behind it, and a loaded row with a badged folder
-carries the warning mark too; what is wrong is the skill page's to say. **Export
-rides every row** — bundled and inherited included, since what the library
-serves is what the user is reading — through `prompt_export.dart`, which
-resolves the bytes the way the library does (the page's own directory, then a
-bundled preset, then the default project's) and zips a skill under its own
-folder, because that folder is what a `.skill` import names a skill by. The file
-leaves through `BackupHandoff`, the ungated port the backup rides, so a save
-dialog on the desktops and the share sheet on Android are the same call. Beside
-Export each row has **Copy install link**, the entry as an `entoli://` link (see
-"Links into Entoli" in `packages/entoli_app/lib/ui/AGENTS.md`). New skill, the
-import and the install-to choice are the footer, a new skill landing where an
-import would, pinned under the list so they do not scroll with it. Both pages
-are widgets (`skills_settings.dart`, `agents_settings.dart`) taking the level
-they show: the app's page is the default project's, and `openProjectPrompts`
+starts (`voiceRecognitionSlot` and its kin in `app/voice/voice_slots.dart`) and
+Automatic goes by it, like every other role's (see "The model catalog" in
+`packages/entoli_app/lib/ui/widgets/AGENTS.md`). A suggestion need not be on
+models.dev, which lists few voice models. **A provider's voice is picked from
+its list** (`speechVoices`, `liveVoices`, the first used until one is picked,
+and in place of a pick made for another provider's model: `voiceAmong`), since a
+request naming none is one some refuse; it is typed only where the provider
+lists none. Under the pickers are two fields that never appear together, because
+each belongs to a kind of engine: which voice, for a downloaded model, and which
+language, for the device's own — see "Which language it is asked in". Where
+Android's assistant gesture lands is a section under the same category rather
+than a category of its own: what the gesture opens is voice mode, so it is the
+same feature approached from the other end, and its two questions were a
+category with two lines in it. Both the pickers and the downloads and that
+section are drawn only where the ports say there is something to configure or to
+fetch — `Voice.hasModelCatalog` and `AssistantLaunch.hasGesture` — which is why
+iOS draws the mode and the language and nothing else. It keeps a file of its own
+all the same, since every other file here is one subject; see "Being the
+assistant". **Triggers** is drawn where the port is available — Android fires a
+schedule with the app closed, macOS wakes it through launchd (both answer
+`schedules` yes; see "Waking for a trigger" in `macos/AGENTS.md`), iOS delivers
+the moment a notification whose turn runs at the next open (`schedules` yes too;
+see "Triggers" in `ios/AGENTS.md`), Linux notifies what a trigger did but cannot
+wake the process, and the page's description says which
+(`ReminderAlarms.schedules` is the question) — and where the port is unavailable
+it says so and offers nothing, the way a row for a missing device would. The
+permission rows re-read on the way back to the app, since their answers can only
+change while it is behind in the system settings the rows open. The editor page
+is a route of its own; see "The trigger editor" below, and "Waking for a
+reminder" in `android/AGENTS.md`. **Skills** is the list of what the agent can
+be told to do by name — the bundled ones, which ship with the app, and the
+user's own, made, imported from a `.skill` file or removed with their files. The
+user's skills live in their own directory beside the extracted presets, so a
+bundled one is not deletable and a user's is; making, import and delete are what
+change it, and they reload the library the moment they are done, the one way a
+change to it lands without a restart, where a skill dropped into the directory
+by hand still waits for one. **New skill**, **Import skill** and **every row**
+open the skill page, Import's with Import and a row's with Edit where the skill
+is the project's own; see `packages/entoli_app/lib/ui/skills/AGENTS.md`. The
+page's scan validates every folder in the project's own directory, each time the
+page is shown, so a skipped skill is a row of its own (`Not loaded`, a warning
+mark, removable) rather than an absence with only a log line behind it, and a
+loaded row with a badged folder carries the warning mark too; what is wrong is
+the skill page's to say. **Export rides every row** — bundled and inherited
+included, since what the library serves is what the user is reading — through
+`prompt_export.dart`, which resolves the bytes the way the library does (the
+page's own directory, then a bundled preset, then the default project's) and
+zips a skill under its own folder, because that folder is what a `.skill` import
+names a skill by. The file leaves through `BackupHandoff`, the ungated port the
+backup rides, so a save dialog on the desktops and the share sheet on Android
+are the same call. Beside Export each row has **Copy install link**, the entry
+as an `entoli://` link (see "Links into Entoli" in
+`packages/entoli_app/lib/ui/AGENTS.md`). New skill, the import and the
+install-to choice are the footer, a new skill landing where an import would,
+pinned under the list so they do not scroll with it. Both pages are widgets
+(`skills_settings.dart`, `agents_settings.dart`) taking the level they show: the
+app's page is the default project's, and `openProjectPrompts`
 (`project_prompts_page.dart`) pushes either at a project's `ProjectAddress`, a
 paired device's included, whose entries are shown and not changed. A project's
 page reads that project's library and scans that project's directory, so an
@@ -541,23 +541,22 @@ every one picked required, so Free and Private shows nothing; the `ModelTrait`s
 (`app/model_trait.dart`: Reasoning, Sees images, Makes images, Transcribes,
 Speaks, Speech to speech), every one picked required of some model of the
 provider's; and the companies, any one picked allowed, since an offer has one
-(`ProviderFilter`,
-`packages/entoli_app/lib/app/settings/provider_filter.dart`). **A provider's
-traits are what it serves, not what models.dev lists** (`ModelTrait.of`): the
-voice ones go by the kinds its class serves a model as and the model it
-suggests for each, so an audio chat model is not Speech to speech, while
-Reasoning and Sees images are models.dev's word on its chat models and so
-appear once that catalog has landed. A card shows its traits as tags. A provider's tags
-are read off its `terms`, which also name its company (`maker`). Private is no
-setting that could have it trained on; one that trains only once the account
-turns it on (Anthropic's and OpenAI's APIs, OpenRouter's routing) is Opt-in data
-collection; one that trains until the account turns it off or pays (a plan's
-program, a free tier) is Opt-out. A model run here is Private alone. Custom is a
-card only while nothing is picked, having no tags. A free tier is agreed to in a
-dialog before anything else is asked. Then the providers editor opens over the
-picker on the new entry ("Connect X" for a preset), and the picker stays until
-that entry is saved, so backing out of a sign-in is back to the choice. Its page
-is over a `ProviderEdit`
+(`ProviderFilter`, `packages/entoli_app/lib/app/settings/provider_filter.dart`).
+**A provider's traits are what it serves, not what models.dev lists**
+(`ModelTrait.of`): the voice ones go by the kinds its class serves a model as
+and the model it suggests for each, so an audio chat model is not Speech to
+speech, while Reasoning and Sees images are models.dev's word on its chat models
+and so appear once that catalog has landed. A card shows its traits as tags. A
+provider's tags are read off its `terms`, which also name its company (`maker`).
+Private is no setting that could have it trained on; one that trains only once
+the account turns it on (Anthropic's and OpenAI's APIs, OpenRouter's routing) is
+Opt-in data collection; one that trains until the account turns it off or pays
+(a plan's program, a free tier) is Opt-out. A model run here is Private alone.
+Custom is a card only while nothing is picked, having no tags. A free tier is
+agreed to in a dialog before anything else is asked. Then the providers editor
+opens over the picker on the new entry ("Connect X" for a preset), and the
+picker stays until that entry is saved, so backing out of a sign-in is back to
+the choice. Its page is over a `ProviderEdit`
 (`packages/entoli_app/lib/app/settings/provider_edit.dart`), which holds the
 entry being edited and builds what is saved: an empty base URL or models.dev id
 falls back to the preset's, and an empty name to the preset's name, numbered

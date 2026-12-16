@@ -1,20 +1,24 @@
 import "package:entoli_app/app/settings/model_roles.dart";
+import "package:entoli_app/app/voice/voice_slots.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart"
-    show GoogleProvider, OpenAiProvider;
+    show AnthropicProvider, GoogleProvider, OpenAiProvider;
 import "package:entoli_app/data/local/apple_fm.dart";
+import "package:entoli_app/providers.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
-import "package:entoli_core/model/local_model.dart" show localProviderId;
+import "package:entoli_core/model/local_model.dart"
+    show appleProviderId, localProviderId;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_app/providers.dart";
-import "package:entoli_app/app/voice/voice_slots.dart";
+import "package:entoli_core/model/voice_model.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../fakes.dart";
 import "../harness.dart";
 
+/// Which model answers each setting, and what is stored of it.
 void main() {
+  const none = (providerId: null, modelId: null);
   const other = LlmProviderConfig(
     id: "other",
     name: "Other",
@@ -23,337 +27,251 @@ void main() {
     defaultModelId: "big",
     defaultLightModelId: "small",
   );
+  final anthropic = AnthropicProvider.preset.copyWith(id: "anthropic");
+  final google = GoogleProvider.preset.copyWith(id: "google");
+  final openAi = OpenAiProvider.preset.copyWith(id: "openai");
 
-  test(
-    "on an Apple device, titles and verdicts stay on its own model",
-    () async {
-      final app = TestApp.create(appleFm: const AppleFm(AppleFmProbe("ok")));
-      addTearDown(app.dispose);
-      final notifier = app.container.read(appSettingsProvider.notifier);
-      AppSettings settings() => app.container.read(appSettingsProvider);
-
-      expect(settings().titleProviderId, appleProviderId);
-      expect(settings().classifierProviderId, appleProviderId);
-
-      await notifier.upsertProvider(testProvider, adopt: true);
-      expect(settings().defaultProviderId, testProviderId);
-      expect(settings().titleProviderId, appleProviderId);
-      expect(settings().classifierProviderId, appleProviderId);
-    },
-  );
-
-  test("a new provider fills only the roles it suggests a model for", () async {
-    final app = TestApp.create(config: memoryConfig());
-    addTearDown(app.dispose);
-    final notifier = app.container.read(appSettingsProvider.notifier);
-    AppSettings settings() => app.container.read(appSettingsProvider);
-    const chatOnly = LlmProviderConfig(
-      id: "chat-only",
-      name: "Chat only",
-      api: LlmApi.openai,
-      baseUrl: "https://c.example/v1",
-      defaultModelId: "big",
-    );
-
-    await notifier.upsertProvider(chatOnly);
-    expect(settings().defaultProviderId, chatOnly.id);
-    expect(settings().titleProviderId, isNull);
-    expect(settings().classifierProviderId, isNull);
-    expect(settings().imageProviderId, isNull);
-
-    const openAi = OpenAiProvider.preset;
-    await notifier.upsertProvider(openAi.copyWith(id: "openai"));
-    expect(settings().defaultProviderId, chatOnly.id);
-    expect(settings().classifierProviderId, "openai");
-    expect(settings().titleProviderId, "openai");
-    expect(settings().imageProviderId, "openai");
-    expect(settings().imageModelId, isNull);
-  });
-
-  test("a new provider's voice models are picked where none were", () async {
-    final app = TestApp.create(config: memoryConfig());
-    addTearDown(app.dispose);
-    final notifier = app.container.read(appSettingsProvider.notifier);
-    AppSettings settings() => app.container.read(appSettingsProvider);
-
-    await notifier.upsertProvider(GoogleProvider.preset.copyWith(id: "google"));
-    expect(voiceRecognitionSlot.pick(settings()), (
-      providerId: "google",
-      modelId: "gemini-flash-lite-latest",
-    ));
-    expect(voiceSpeechSlot.pick(settings())?.providerId, "google");
-    expect(voiceLiveSlot.pick(settings()), (
-      providerId: "google",
-      modelId: "gemini-4-live",
-    ));
-
-    // What was picked stays where it was.
-    await notifier.upsertProvider(OpenAiProvider.preset.copyWith(id: "openai"));
-    expect(voiceLiveSlot.pick(settings())?.providerId, "google");
-    expect(voiceRecognitionSlot.pick(settings())?.providerId, "google");
-  });
-
-  test("a new provider leaves an on-device voice pick alone", () async {
-    final app = TestApp.create(config: memoryConfig());
-    addTearDown(app.dispose);
-    final notifier = app.container.read(appSettingsProvider.notifier);
-    await notifier.setVoiceModel(
-      voiceRecognitionSlot,
-      onDevice("whisper-tiny"),
-    );
-
-    await notifier.upsertProvider(GoogleProvider.preset.copyWith(id: "google"));
-    expect(voiceRecognitionSlot.pick(app.container.read(appSettingsProvider)), (
-      providerId: localProviderId,
-      modelId: "whisper-tiny",
-    ));
-  });
-
-  test("a role turned off stays off when another provider is added", () async {
-    final app = TestApp.create(config: memoryConfig());
-    addTearDown(app.dispose);
-    final notifier = app.container.read(appSettingsProvider.notifier);
-    await notifier.upsertProvider(OpenAiProvider.preset.copyWith(id: "openai"));
-    await notifier.putAll({
-      SettingKeys.imageProviderId: null,
-      SettingKeys.imageModelId: null,
-    });
-
-    await notifier.upsertProvider(
-      OpenAiProvider.preset.copyWith(id: "openai-2"),
-    );
-    expect(app.container.read(appSettingsProvider).imageProviderId, isNull);
-  });
-
-  test(
-    "a short ask no provider suggests for follows the adopted model",
-    () async {
-      final app = TestApp.create(config: memoryConfig());
-      addTearDown(app.dispose);
-      final notifier = app.container.read(appSettingsProvider.notifier);
-      await notifier.putAll({
-        SettingKeys.defaultProviderId: "local",
-        SettingKeys.defaultModelId: "tiny",
-      });
-      expect(notifier.roleDefault(titleRole), (
-        providerId: "local",
-        modelId: "tiny",
-      ));
-    },
-  );
-
-  test("a role's default is the first suggesting provider's pick", () async {
-    final app = TestApp.create(config: memoryConfig());
-    addTearDown(app.dispose);
-    final notifier = app.container.read(appSettingsProvider.notifier);
-    const classifier = classifierRole;
-    expect(notifier.roleDefault(classifier), (providerId: null, modelId: null));
-
-    await notifier.upsertProvider(testProvider);
-    await notifier.upsertProvider(other);
-    await notifier.putAll({
-      SettingKeys.classifierProviderId: other.id,
-      SettingKeys.classifierModelId: "small",
-    });
-    expect(notifier.roleDefault(classifier), (
-      providerId: testProviderId,
-      modelId: null,
-    ));
-  });
-
-  test("a removed provider's roles are filled by the next one added", () async {
-    final app = TestApp.create(config: memoryConfig());
-    addTearDown(app.dispose);
-    final notifier = app.container.read(appSettingsProvider.notifier);
-    AppSettings settings() => app.container.read(appSettingsProvider);
-
-    await notifier.upsertProvider(testProvider);
-    expect(settings().classifierProviderId, testProviderId);
-
-    await notifier.setProviders(const []);
-    expect(settings().classifierProviderId, isNull);
-    expect(settings().titleProviderId, isNull);
-
-    await notifier.upsertProvider(other);
-    expect(settings().defaultProviderId, other.id);
-    expect(settings().titleProviderId, other.id);
-    expect(settings().memoryProviderId, other.id);
-    expect(settings().classifierProviderId, other.id);
-  });
-
-  test("a provider a sync replaced hands its roles and chats over", () async {
-    final app = TestApp.create(config: memoryConfig());
-    addTearDown(app.dispose);
-    final notifier = app.container.read(appSettingsProvider.notifier);
-    AppSettings settings() => app.container.read(appSettingsProvider);
-
-    await notifier.upsertProvider(testProvider);
-    expect(settings().defaultProviderId, testProviderId);
-    final model = settings().defaultModelId;
-
-    await notifier.setProviders([other], replacedBy: {testProviderId: "other"});
-    expect(settings().defaultProviderId, "other");
-    expect(settings().defaultModelId, model);
-    expect(settings().providerNow(testProviderId), "other");
-    expect(settings().providerNow("other"), "other");
-  });
-
-  test(
-    "a removed provider's roles move to the one left's suggestions",
-    () async {
-      final app = TestApp.create(config: memoryConfig());
-      addTearDown(app.dispose);
-      final notifier = app.container.read(appSettingsProvider.notifier);
-      AppSettings settings() => app.container.read(appSettingsProvider);
-      await notifier.upsertProvider(testProvider);
-      await notifier.upsertProvider(other);
-      await notifier.put(SettingKeys.defaultModelId, "claude-sonnet-4");
-      await notifier.put(SettingKeys.imageProviderId, testProviderId);
-      expect(settings().defaultProviderId, testProviderId);
-
-      await notifier.setProviders([other]);
-
-      for (final role in [
-        settings().defaultProviderId,
-        settings().titleProviderId,
-        settings().classifierProviderId,
-        settings().memoryProviderId,
-      ]) {
-        expect(role, other.id);
-      }
-      expect(settings().defaultModelId, isNull);
-      // Nothing left suggests an image model, so that role alone is Off.
-      expect(settings().imageProviderId, isNull);
-    },
-  );
-
-  test("a model its provider stops listing moves to its suggestion", () async {
-    final app = TestApp.create(config: memoryConfig());
-    addTearDown(app.dispose);
-    final notifier = app.container.read(appSettingsProvider.notifier);
-    AppSettings settings() => app.container.read(appSettingsProvider);
-    await notifier.upsertProvider(testProvider);
-    await notifier.put(SettingKeys.defaultModelId, "llama-3");
-
-    // models.dev drops llama-3.
-    seedCatalog([
-      for (final m in testProviderModels)
-        if (m.modelId != "llama-3") m,
-    ]);
-    await pumpEventQueue();
-
-    expect(settings().defaultProviderId, testProviderId);
-    expect(settings().defaultModelId, isNull);
-  });
-
-  test("a model only an endpoint's own list could name is left", () async {
-    final app = TestApp.create(config: memoryConfig());
-    addTearDown(app.dispose);
-    final notifier = app.container.read(appSettingsProvider.notifier);
-    AppSettings settings() => app.container.read(appSettingsProvider);
-    await notifier.upsertProvider(
-      testProvider.copyWith(modelsEndpoint: "https://test.example/v1/models"),
-    );
-    await notifier.put(SettingKeys.defaultModelId, "loaded-elsewhere");
-
-    seedCatalog(testProviderModels);
-    await pumpEventQueue();
-
-    expect(settings().defaultModelId, "loaded-elsewhere");
-  });
-
-  group("ModelRoleKeeper", () {
-    const chat = ModelSlot((
-      provider: SettingKeys.defaultProviderId,
-      model: SettingKeys.defaultModelId,
-    ), suggested: LlmProviderConfig.chatDefaultOf);
-    const keeper = ModelRoleKeeper([chat]);
-
-    AppSettings named(ModelChoice choice) {
-      final s = AppSettings(llmProviders: const [testProvider, other]);
-      chat.assign(s, choice);
+  group("what Automatic comes to", () {
+    AppSettings settings(
+      List<LlmProviderConfig> providers, [
+      ModelChoice chat = none,
+    ]) {
+      final s = AppSettings(llmProviders: providers);
+      assignRole(s, defaultRole, chat);
       return s;
     }
 
-    test("a provider with no list in hand drops nothing", () {
-      final s = named((providerId: testProviderId, modelId: "anything"));
-      expect(keeper.keep(s), isFalse);
-      expect(chat.of(s).modelId, "anything");
+    ModelChoice automatic(
+      AppSettings s,
+      ModelRoleKeys keys, [
+      DeviceModels device = const DeviceModels(),
+    ]) => modelRoles.automatic(s, modelRoles.slotOf(keys), device);
+
+    const system = (providerId: localProviderId, modelId: "system");
+    final speaks = DeviceModels(own: {voiceSpeechSlot.keys: system});
+
+    test("the chat model's provider comes before those listed ahead", () {
+      final s = settings(
+        [google, openAi],
+        (providerId: openAi.id, modelId: "gpt-x"),
+      );
+      for (final keys in [titleRole, memoryRole, imageRole]) {
+        expect(automatic(s, keys), (providerId: openAi.id, modelId: null));
+      }
     });
 
-    test("an Off the user chose stays Off", () {
-      final s = named((providerId: null, modelId: null));
-      expect(keeper.keep(s, gone: {testProviderId}), isFalse);
+    test("then the others, as they are listed", () {
+      final s = settings(
+        [anthropic, google, openAi],
+        (providerId: anthropic.id, modelId: null),
+      );
+      expect(automatic(s, titleRole).providerId, anthropic.id);
+      expect(automatic(s, imageRole).providerId, google.id);
+      expect(automatic(s, voiceLiveSlot.keys).providerId, google.id);
     });
 
-    test("a listed model stays; a dropped one goes to its provider's", () {
-      final s = named((providerId: other.id, modelId: "kept"));
+    test("this device comes after every provider", () {
       expect(
-        keeper.keep(
-          s,
-          listed: {
-            other.id: {"kept"},
-          },
-        ),
-        isFalse,
+        automatic(settings([google]), voiceSpeechSlot.keys, speaks).providerId,
+        google.id,
       );
-      keeper.keep(
-        s,
-        listed: {
-          other.id: {"something-else"},
-        },
+      expect(
+        automatic(settings([anthropic]), voiceSpeechSlot.keys, speaks),
+        system,
       );
-      expect(chat.of(s), (providerId: other.id, modelId: null));
     });
 
-    test("a short ask goes to the device's own model first", () {
-      const title = ModelSlot(
-        (
-          provider: SettingKeys.titleProviderId,
-          model: SettingKeys.titleModelId,
-        ),
-        suggested: LlmProviderConfig.lightDefaultOf,
-        shortAsk: true,
-      );
-      final s = AppSettings(llmProviders: const [testProvider, other]);
-      title.assign(s, (providerId: testProviderId, modelId: null));
-      const device = (providerId: "device", modelId: "small");
-
-      const ModelRoleKeeper([
-        title,
-      ]).keep(s, gone: {testProviderId}, device: {title.keys: device});
-
-      expect(title.of(s), device);
+    test("a chat on this device keeps what it can here", () {
+      const local = (providerId: localProviderId, modelId: "tiny");
+      final s = settings([google], local);
+      expect(automatic(s, titleRole), local);
+      expect(automatic(s, voiceSpeechSlot.keys, speaks), system);
+      // Nothing here makes images.
+      expect(automatic(s, imageRole).providerId, google.id);
     });
 
-    test("a voice goes to the system's engine only with no provider", () {
-      const voice = ModelSlot((
-        provider: SettingKeys.voiceSpeechProviderId,
-        model: SettingKeys.voiceSpeechModelId,
-      ), suggested: LlmProviderConfig.lightDefaultOf);
-      const keeper = ModelRoleKeeper([voice]);
-      const system = (providerId: "device", modelId: "system-speech");
-      final device = {voice.keys: system};
-      final s = AppSettings(llmProviders: const [testProvider, other]);
-      voice.assign(s, (providerId: testProviderId, modelId: null));
+    test("the chat's own model answers where its provider suggests none", () {
+      const bare = LlmProviderConfig(
+        id: "bare",
+        api: LlmApi.openai,
+        baseUrl: "https://b.example/v1",
+      );
+      const chat = (providerId: "bare", modelId: "mine");
+      final s = settings([google, bare], chat);
+      expect(automatic(s, titleRole), chat);
+      expect(automatic(s, voiceSpeechSlot.keys).providerId, google.id);
+    });
 
-      expect(keeper.defaultOf(s, voice, device: device), (
-        providerId: testProviderId,
-        modelId: null,
+    test("a role only the device can answer passes the providers by", () {
+      final device = DeviceModels(
+        own: {voiceRecognitionSlot.keys: system},
+        ownOnly: {voiceRecognitionSlot.keys},
+      );
+      final s = settings([google]);
+      expect(automatic(s, voiceRecognitionSlot.keys, device), system);
+      // Nor is a pick carried from another device followed.
+      voiceRecognitionSlot.assign(s, (providerId: google.id, modelId: null));
+      expect(voiceRecognitionSlot.of(modelRoles.resolve(s, device)), system);
+    });
+
+    test("nothing to answer is nothing", () {
+      expect(automatic(settings([anthropic]), imageRole), none);
+      expect(automatic(settings(const []), defaultRole), none);
+    });
+  });
+
+  group("settings", () {
+    late TestApp app;
+    late AppSettingsNotifier notifier;
+    ModelChoice held(ModelRoleKeys keys) =>
+        modelRoles.slotOf(keys).of(app.container.read(appSettingsProvider));
+    ModelChoice answers(ModelRoleKeys keys) => modelRoles
+        .slotOf(keys)
+        .of(app.container.read(resolvedSettingsProvider));
+
+    void start({AppleFm? appleFm, Set<String> voiceModels = const {}}) {
+      app = TestApp.create(
+        config: memoryConfig(),
+        appleFm: appleFm,
+        voiceModels: voiceModels,
+      );
+      addTearDown(app.dispose);
+      notifier = app.container.read(appSettingsProvider.notifier);
+    }
+
+    test("a provider is used at once, and none of it is written", () async {
+      start();
+      await notifier.upsertProvider(google);
+      for (final slot in modelRoles.slots) {
+        expect(slot.of(app.container.read(appSettingsProvider)), none);
+        expect(answers(slot.keys).providerId, google.id);
+      }
+
+      await notifier.setProviders(const []);
+      expect(answers(defaultRole), none);
+    });
+
+    test("a pick and an Off stand while providers come and go", () async {
+      start();
+      await notifier.upsertProvider(google);
+      await notifier.setVoiceModel(voiceSpeechSlot, onDevice("amy"));
+      await notifier.setVoiceModel(voiceLiveSlot, modelOff);
+
+      await notifier.upsertProvider(openAi);
+      await notifier.setProviders([openAi]);
+
+      expect(answers(voiceSpeechSlot.keys), onDevice("amy"));
+      expect(held(voiceLiveSlot.keys), modelOff);
+      expect(answers(voiceLiveSlot.keys), none);
+    });
+
+    test("an Apple device's model titles chats until a provider can", () async {
+      start(appleFm: const AppleFm(AppleFmProbe("ok")));
+      expect(answers(titleRole).providerId, appleProviderId);
+      // It answers nothing longer.
+      expect(answers(defaultRole), none);
+      expect(answers(memoryRole), none);
+
+      await notifier.upsertProvider(testProvider);
+      expect(answers(titleRole).providerId, testProviderId);
+    });
+
+    test("a downloaded voice comes before the system's", () {
+      start(voiceModels: {speechModels.first.id});
+      expect(answers(voiceSpeechSlot.keys), onDevice(speechModels.first.id));
+    });
+
+    test("editing a provider leaves it where it is listed", () async {
+      start();
+      await notifier.upsertProvider(testProvider);
+      await notifier.upsertProvider(other);
+      await notifier.upsertProvider(testProvider.copyWith(name: "Renamed"));
+      expect(answers(defaultRole).providerId, testProviderId);
+    });
+
+    test("adopting a provider moves the rest along with the chat", () async {
+      start();
+      await notifier.upsertProvider(testProvider);
+      await notifier.upsertProvider(other, adopt: true);
+      expect(held(defaultRole), (providerId: other.id, modelId: null));
+      expect(answers(titleRole).providerId, other.id);
+    });
+
+    test("a provider a sync replaced hands its picks over", () async {
+      start();
+      await notifier.upsertProvider(testProvider);
+      const pick = (providerId: testProviderId, modelId: "claude-sonnet-4");
+      await notifier.edit((s) => assignRole(s, defaultRole, pick));
+
+      await notifier.setProviders(
+        [other],
+        replacedBy: {testProviderId: other.id},
+      );
+      expect(held(defaultRole), (
+        providerId: other.id,
+        modelId: "claude-sonnet-4",
       ));
-      keeper.keep(s, gone: {testProviderId}, device: device);
-      expect(voice.of(s), (providerId: other.id, modelId: null));
-      keeper.keep(s, gone: {testProviderId, other.id}, device: device);
-      expect(voice.of(s), system);
-
-      s.llmProviders = const [];
-      expect(keeper.defaultOf(s, voice, device: device), system);
+      expect(
+        app.container.read(appSettingsProvider).providerNow(testProviderId),
+        other.id,
+      );
     });
 
-    test("with no provider suggesting one, it is Off", () {
-      final s = named((providerId: testProviderId, modelId: null));
-      keeper.keep(s, gone: {testProviderId, other.id});
-      expect(chat.of(s), (providerId: null, modelId: null));
+    test("a removed provider's picks go back to Automatic", () async {
+      start();
+      await notifier.upsertProvider(testProvider);
+      await notifier.upsertProvider(other);
+      await notifier.edit(
+        (s) => assignRole(s, defaultRole, (
+          providerId: testProviderId,
+          modelId: "claude-sonnet-4",
+        )),
+      );
+
+      await notifier.setProviders([other]);
+      expect(held(defaultRole), none);
+      expect(answers(defaultRole).providerId, other.id);
+    });
+
+    test("a deleted model's picks go back to Automatic", () async {
+      start();
+      await notifier.setVoiceModel(voiceSpeechSlot, onDevice("amy"));
+      await notifier.forgetModel((providerId: localProviderId, modelId: "amy"));
+      expect(held(voiceSpeechSlot.keys), none);
+    });
+
+    test("a model its provider stops listing goes back too", () async {
+      start();
+      await notifier.upsertProvider(testProvider);
+      await notifier.edit(
+        (s) => assignRole(s, defaultRole, (
+          providerId: testProviderId,
+          modelId: "llama-3",
+        )),
+      );
+
+      // models.dev drops llama-3.
+      seedCatalog([
+        for (final m in testProviderModels)
+          if (m.modelId != "llama-3") m,
+      ]);
+      await pumpEventQueue();
+
+      expect(held(defaultRole), none);
+    });
+
+    test("a model only an endpoint's own list could name is left", () async {
+      start();
+      await notifier.upsertProvider(
+        testProvider.copyWith(modelsEndpoint: "https://test.example/v1/models"),
+      );
+      await notifier.put(SettingKeys.defaultProviderId, testProviderId);
+      await notifier.put(SettingKeys.defaultModelId, "loaded-elsewhere");
+
+      seedCatalog(testProviderModels);
+      await pumpEventQueue();
+
+      expect(held(defaultRole).modelId, "loaded-elsewhere");
     });
   });
 }

@@ -1,13 +1,9 @@
-import "package:collection/collection.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/transcript/reader.dart" show WidgetReader;
-import "package:entoli_core/view/translation.dart";
 
-import "../../core/l10n/translation.dart";
-import "../../providers.dart";
 import "../../app/model_picker.dart" show ModelField;
 import "enabled_rows.dart";
 import "model_catalog_page.dart";
@@ -17,109 +13,73 @@ export "model_catalog_page.dart" show ModelRole;
 /// One model out of every configured provider, or the null entry above them,
 /// picked on the [ModelCatalogPage] the field opens.
 ///
-/// Three states, spelled by the stored [ModelChoice]:
+/// What it holds is spelled by the stored [ModelChoice]:
 ///
-/// - **None/Off** — `(null, null)`: no provider, or the feature explicitly
-///   off. [nullLabel] names what that means on the field this picker serves.
+/// - **Nothing** — what [standsFor] answers: Automatic at the app's level, or
+///   the level above's pick.
+/// - **Off** — [modelOff], offered where [offLabel] names it.
 /// - **Default** — `(providerId, null)`: the provider's recommended model,
 ///   resolved at turn time so a preset's default can change without anything
 ///   stored. One entry per provider, named `<provider> - Default (<model>)`
 ///   so it is obvious what picking it means.
-/// - **Specific** — both halves set: one model, as before.
+/// - **Specific** — both halves set: one model.
 ///
-/// [defaultOf] says which provider field the Default entries resolve to — the
-/// chat default for the LLM field, the light one for title, memory and
-/// classifier. [inherited] is what the null entry resolves to at the level
-/// above (the chat override's "Default (app default)"); where it is null the
-/// null entry is what [nullLabel] says and resolves to nothing. [inherits]
-/// says a level above exists, so reset goes back to it. [role] is what the
-/// model is for, which decides what the catalog offers.
+/// Reset goes back to nothing. [defaultOf] says which provider field the
+/// Default entries resolve to — the chat default for the LLM field, the light
+/// one for title, memory and classifier. [role] is what the model is for,
+/// which decides what the catalog offers.
 class ModelPicker extends ConsumerWidget {
   const ModelPicker({
     super.key,
     required this.choice,
     required this.onChanged,
-    required this.nullLabel,
+    required this.standsFor,
+    this.offLabel,
     this.defaultOf = LlmProviderConfig.chatDefaultOf,
-    this.inherited,
-    this.inherits = false,
     this.helperOffText,
     this.role = ModelRole.agent,
-    this.resetTo,
     this.title,
   });
 
   final ModelChoice choice;
   final ValueChanged<ModelChoice> onChanged;
 
-  /// What the entry storing nothing is called. "None" where nothing exists,
-  /// "Off" where a feature is optional, "Default" where it inherits.
-  final String nullLabel;
+  final ModelChoice standsFor;
 
-  /// Which provider field the Default entries resolve to — the chat default
-  /// for the LLM field, the light one for title, memory and classifier.
+  /// What turning it off is called: "None" where nothing is left to answer,
+  /// "Off" where a feature is optional. Null where it inherits.
+  final String? offLabel;
+
   final String? Function(LlmProviderConfig) defaultOf;
 
-  final ModelChoice? inherited;
-
-  /// Whether storing nothing here inherits a level above, which is then
-  /// where reset goes.
-  final bool inherits;
-
-  /// Shown under the field while the null entry is picked, saying what the
-  /// feature this picker serves does with nothing chosen. The optional
-  /// pickers' "Off, ..." lines.
+  /// Shown under the field while nothing answers it, saying what the feature
+  /// this picker serves does then.
   final String? helperOffText;
 
   final ModelRole role;
-
-  /// What the reset writes in place of its usual target: an advanced role's
-  /// own default, which may be the device's model.
-  final ModelChoice Function()? resetTo;
 
   /// The setting's name, for the reset's notice.
   final String? title;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final providers = ref.watch(
-      appSettingsProvider.select((s) => s.llmProviders),
-    );
     final field = ModelField.watch(
       WidgetReader(ref),
       choice: choice,
       role: role,
-      nullLabel: nullLabel,
+      standsFor: standsFor,
+      offLabel: offLabel,
       defaultOf: defaultOf,
-      inherited: inherited,
     );
-    final none = choice.providerId == null && choice.modelId == null;
+    final unset = choice.providerId == null && choice.modelId == null;
     final enabled = EnabledRows.of(context);
-    // Back to the level above where there is one, else the first provider's
-    // Default, else nothing.
-    final ({String label, ModelChoice Function() target}) reset =
-        switch (resetTo) {
-          final to? => (label: context.tr.common.defaultLabel, target: to),
-          _ when inherits => (label: field.nullEntry, target: () => _nothing),
-          _ => switch (_defaultEntry(providers, defaultOf)) {
-            final entry? => (
-              label: context.tr.models.providerDefaultModel(
-                model: defaultOf(entry)!,
-                provider: entry.displayName,
-              ),
-              target: () => (providerId: entry.id, modelId: null),
-            ),
-            null => (label: field.nullEntry, target: () => _nothing),
-          },
-        };
-    final target = reset.target();
     return ResettableField(
-      reset: choice == target
+      reset: unset
           ? null
           : Reset(
               title: title,
-              to: NamedTarget(reset.label),
-              restore: () => onChanged(target),
+              to: NamedTarget(field.nullEntry),
+              restore: () => onChanged((providerId: null, modelId: null)),
               undo: () => onChanged(choice),
             ),
       child: InkWell(
@@ -132,6 +92,7 @@ class ModelPicker extends ConsumerWidget {
                     builder: (_) => ModelCatalogPage(
                       choice: choice,
                       nullEntry: field.nullEntry,
+                      offLabel: offLabel,
                       defaultOf: defaultOf,
                       role: role,
                     ),
@@ -142,7 +103,9 @@ class ModelPicker extends ConsumerWidget {
         child: InputDecorator(
           decoration: InputDecoration(
             enabled: enabled,
-            helperText: none ? helperOffText ?? field.using : null,
+            helperText: unset || choice == modelOff
+                ? field.using ?? helperOffText
+                : null,
             helperMaxLines: 3,
             errorText: field.error,
             errorMaxLines: 2,
@@ -158,13 +121,3 @@ class ModelPicker extends ConsumerWidget {
     );
   }
 }
-
-const ModelChoice _nothing = (providerId: null, modelId: null);
-
-/// The first provider whose Default entry the catalog shows, or null when
-/// none of them names one. Reset anchors here rather than on the first
-/// provider, since only providers naming one have an entry to land on.
-LlmProviderConfig? _defaultEntry(
-  List<LlmProviderConfig> providers,
-  String? Function(LlmProviderConfig) defaultOf,
-) => providers.firstWhereOrNull((p) => defaultOf(p) != null);

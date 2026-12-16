@@ -203,16 +203,15 @@ picks that name a downloaded model.
 **Why the system engines went first, and why sherpa came back beside them.**
 sherpa ran on the CPU, and there was no way to change that: the
 `libonnxruntime.so` in the pub package exports exactly two execution-provider
-factories, `..._CPU` and `..._Nnapi` (checked with `nm -D`), XNNPACK and QNN
-are named in its strings but have no code in the build, and ONNX Runtime has no
-Vulkan, OpenCL or GPU provider for Android at all. NNAPI is the only
-accelerator route and it is a bad one — deprecated in Android 15, frequently
-*slower* than ORT's own kernels because unsupported ops fall back to
-`nnapi-reference`, and it crashes outright on VITS TTS
-(k2-fsa/sherpa-onnx#2443). So the system engines are the default: nothing to
-download, and they run on whatever silicon the phone has. They stay default
-even now that sherpa is packaged — a phone whose recognizer works has no
-reason to spend 140 MB of flash on Whisper.
+factories, `..._CPU` and `..._Nnapi` (checked with `nm -D`), XNNPACK and QNN are
+named in its strings but have no code in the build, and ONNX Runtime has no
+Vulkan, OpenCL or GPU provider for Android at all. NNAPI is the only accelerator
+route and it is a bad one — deprecated in Android 15, frequently *slower* than
+ORT's own kernels because unsupported ops fall back to `nnapi-reference`, and it
+crashes outright on VITS TTS (k2-fsa/sherpa-onnx#2443). So the system engines
+answer where no provider does and nothing is downloaded: they run on whatever
+silicon the phone has, and a phone whose recognizer works has no reason to spend
+140 MB of flash on Whisper.
 
 **What brought sherpa back is a phone where the system recognizer is not
 merely absent but unusable, and app code cannot tell the difference.** The

@@ -198,9 +198,9 @@ abstract final class SettingKeys {
     StringCodec(),
   );
 
-  /// What names a chat after its first message. Both halves or neither: with
-  /// nothing here the feature is off and a chat keeps the name it was made
-  /// with.
+  /// What names a chat after its first message. Off, a chat keeps the name it
+  /// was made with. As for every model setting at the app's level, nothing
+  /// here is Automatic and Off is `modelOff`.
   static const titleModelId = Setting<String>(
     "titleModelId",
     StringCodec(),
@@ -213,7 +213,6 @@ abstract final class SettingKeys {
   );
 
   /// What suggests the replies a user might send next, under an answer.
-  /// Both halves or neither: with nothing here no replies are suggested.
   static const suggestModelId = Setting<String>(
     "suggestModelId",
     StringCodec(),
@@ -235,8 +234,8 @@ abstract final class SettingKeys {
   static const suggestCountStops = [1, 2, 3, 4, 5];
 
   /// What classifies a command as safe enough to run without asking, when
-  /// [approveMode] is [ApproveMode.auto]. Both halves or neither: with nothing
-  /// here auto mode falls back to asking for every command.
+  /// [approveMode] is [ApproveMode.auto]. Off, auto mode falls back to asking
+  /// for every command.
   static const classifierModelId = Setting<String>(
     "classifierModelId",
     StringCodec(),
@@ -249,9 +248,7 @@ abstract final class SettingKeys {
   );
 
   /// What answers `image_generation`, and whether the agent is offered it at
-  /// all: no provider is off. A new provider fills it where it suggests an
-  /// image model, as it fills the other roles. Both halves or neither, as the
-  /// title's.
+  /// all.
   static const imageModelId = Setting<String>("imageModelId", StringCodec());
 
   static const imageProviderId = Setting<String>(
@@ -326,8 +323,8 @@ abstract final class SettingKeys {
 
   /// Whether the auto-memory subsystem runs: a per-project store of markdown
   /// memories the agent reads, recalls and writes with a background model.
-  /// On by default; extraction is inert beside it until [memoryModelId] is
-  /// set, which a new provider fills with its light model.
+  /// On by default; extraction is inert beside it while nothing answers
+  /// [memoryModelId].
   static const autoMemory = DefaultedSetting<bool>(
     "autoMemory",
     BoolCodec(),
@@ -335,9 +332,7 @@ abstract final class SettingKeys {
   );
 
   /// What writes memories in the background (extraction after a turn,
-  /// consolidation between chats). Both halves or neither: with nothing here
-  /// auto-memory stays read-only. A new provider fills it with its light
-  /// model, as it fills the title's.
+  /// consolidation between chats). Off, auto-memory stays read-only.
   static const memoryModelId = Setting<String>(
     "memoryModelId",
     StringCodec(),
@@ -508,8 +503,7 @@ abstract final class SettingKeys {
   /// speakers is used. A model id is the on-device catalog's where its provider
   /// is [localProviderId], and that provider's own otherwise. App-level only,
   /// like the icon and the theme: a voice is the app's, not a conversation's.
-  /// Either being null is voice mode not set up yet, which is what takes the
-  /// button off the composer.
+  /// With nothing to answer either, the button is off the composer.
   static const voiceRecognitionModelId = Setting<String>(
     "voiceRecognitionModelId",
     StringCodec(),

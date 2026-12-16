@@ -17,6 +17,7 @@ import "../../app/settings/model_roles.dart" show classifierRole, suggestRole;
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
 import "../../data/builtin/llm/providers/presets.dart" show providerOf;
+import "../../providers.dart" show resolvedSettingsProvider;
 import "../widgets/enabled_rows.dart";
 import "../widgets/prompted_row.dart";
 import "../widgets/resettable_field.dart";
@@ -37,7 +38,7 @@ ScopedModel newChatModelField(Translations tr) => ScopedModel(
   ),
   at: _app,
   title: tr.chat.llm,
-  nullLabel: noneOptionLabel.said(tr),
+  offLabel: noneOptionLabel.said(tr),
 );
 
 /// What names a new chat.
@@ -48,7 +49,7 @@ ScopedModel titleModelField(Translations tr) => ScopedModel(
   ),
   at: _app,
   title: tr.settings.titleLlm,
-  nullLabel: tr.common.off,
+  offLabel: tr.common.off,
   defaultOf: LlmProviderConfig.lightDefaultOf,
   role: ModelRole.shortAsk,
   description: tr.settings.namesAChatFromIts,
@@ -117,8 +118,7 @@ class _SuggestRows extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tr = context.tr;
-    final on =
-        scopeOf(ref, _app).resolve(SettingKeys.suggestProviderId) != null;
+    final on = ref.watch(resolvedSettingsProvider).suggestProviderId != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -126,7 +126,7 @@ class _SuggestRows extends ConsumerWidget {
           keys: suggestRole,
           at: _app,
           title: tr.settings.suggestReplies,
-          nullLabel: tr.common.off,
+          offLabel: tr.common.off,
           defaultOf: LlmProviderConfig.lightDefaultOf,
           role: ModelRole.shortAsk,
           description: tr.settings.suggestsRepliesYouMightSend,
@@ -164,8 +164,7 @@ class _ImageSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final picked =
-        scopeOf(ref, _app).resolve(SettingKeys.imageProviderId) != null;
+    final picked = ref.watch(resolvedSettingsProvider).imageProviderId != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -177,7 +176,7 @@ class _ImageSection extends ConsumerWidget {
           ),
           at: _app,
           title: context.tr.settings.imageLlm,
-          nullLabel: context.tr.common.off,
+          offLabel: context.tr.common.off,
           defaultOf: (config) => providerOf(config).imageModel,
           role: ModelRole.image,
           description: context.tr.settings.letsTheAgentMakeImages,
@@ -215,7 +214,7 @@ class _ClassifierRow extends SettingsRowWidget {
     keys: classifierRole,
     at: at,
     title: context.tr.settings.classifierLlm,
-    nullLabel: context.tr.common.off,
+    offLabel: context.tr.common.off,
     defaultOf: LlmProviderConfig.lightDefaultOf,
     role: ModelRole.shortAsk,
     description: context.tr.settings.classifiesCommandsAsSafeDangerous,
@@ -237,7 +236,7 @@ class ApproveModeChoice extends OneSettingRow<ApproveMode> {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     final noClassifier =
-        scope.resolve(SettingKeys.classifierProviderId) == null;
+        ref.watch(resolvedSettingsProvider).classifierProviderId == null;
     final auto = scope.resolve(SettingKeys.approveMode) == ApproveMode.auto;
     return ScopedChoice(
       setting: setting,

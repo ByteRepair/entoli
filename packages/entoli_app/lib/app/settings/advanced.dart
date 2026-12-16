@@ -43,9 +43,7 @@ final class AdvancedSetting extends AdvancedValue {
 }
 
 /// A model role, whose two keys are written together and whose model key
-/// carries the flag. Its default is what the app picks itself, which a new
-/// provider fills in: so a role is changed where the user picked a model, or
-/// picked Off while a provider suggests one.
+/// carries the flag. Its default is Automatic, which holds neither.
 final class AdvancedModel extends AdvancedValue {
   const AdvancedModel(this.keys);
 
@@ -60,14 +58,13 @@ final class AdvancedModel extends AdvancedValue {
 
   @override
   bool isDefaultAt(SettingsScope scope) =>
-      (providerId: scope.own(keys.provider), modelId: scope.own(keys.model)) ==
-      scope.roleDefault(keys);
+      scope.own(keys.provider) == null && scope.own(keys.model) == null;
 
   @override
-  Map<Setting, Object?> defaultAt(SettingsScope scope) {
-    final suggested = scope.roleDefault(keys);
-    return {keys.provider: suggested.providerId, keys.model: suggested.modelId};
-  }
+  Map<Setting, Object?> defaultAt(SettingsScope scope) => {
+    keys.provider: null,
+    keys.model: null,
+  };
 }
 
 /// A control that opens something rather than holding a value, such as a

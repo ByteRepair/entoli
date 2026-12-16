@@ -226,11 +226,11 @@ class _VoicePicker extends ConsumerWidget {
       child: ModelPicker(
         title: label,
         role: role,
-        nullLabel: context.tr.common.none,
+        offLabel: context.tr.common.none,
+        standsFor: ref.watch(automaticModelProvider(slot.keys)),
         defaultOf: slot.suggested,
         helperOffText: off,
         choice: slot.of(ref.watch(appSettingsProvider)),
-        resetTo: () => settings.roleDefault(slot.keys),
         onChanged: (choice) =>
             guarded(context, () => settings.setVoiceModel(slot, choice)),
       ),
@@ -373,7 +373,7 @@ class _SpeakerField extends ConsumerWidget {
       ),
       trailing: _PreviewButton(
         id: SettingKeys.voiceSpeaker.key,
-        sample: ref.watch(appSettingsProvider.select(readingPick)),
+        sample: ref.watch(resolvedSettingsProvider.select(readingPick)),
       ),
     );
   }

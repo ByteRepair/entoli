@@ -42,7 +42,7 @@ class ReadAloud extends Notifier<String?> {
     await stop();
     if (reading == id) return null;
 
-    final settings = ref.read(appSettingsProvider);
+    final settings = ref.read(resolvedSettingsProvider);
     final speaking = speakingOf(
       sample ?? readingPick(settings),
       ref.read(agentBackendProvider),
@@ -61,7 +61,7 @@ class ReadAloud extends Notifier<String?> {
           .read(voiceProvider)
           .start(
             speaking: speaking,
-            speaker: settings.voiceSpeaker,
+            speaker: speakerOf(speaking, settings),
             language: settings.voiceLanguage,
           );
       // Tapped again while it loaded, or the app was left. The session is the
