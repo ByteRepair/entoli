@@ -383,7 +383,7 @@ class ComposerState extends ConsumerState<Composer> {
                             const SizedBox(width: 4),
                             IconButton(
                               onPressed: () => _run(ComposerAction.voice),
-                              icon: const Icon(Icons.circle_outlined),
+                              icon: const Icon(Icons.graphic_eq),
                               tooltip: context.tr.chat.voiceMode,
                             ),
                           ],

@@ -1,3 +1,4 @@
+import "live_voice.dart";
 import "model_info.dart";
 import "voice.dart";
 
@@ -23,7 +24,11 @@ abstract class Model {
 
 /// Answers turns and background completions. Run through the provider's
 /// client, which the registry keys by [Model.ref]'s provider.
-abstract interface class ChatModel implements Model {}
+abstract interface class ChatModel implements Model {
+  /// A live conversation it holds, hearing and speaking through the session
+  /// [voice] opens.
+  LiveSession converse(Future<VoiceSession> Function() voice);
+}
 
 /// Hears speech, for voice mode.
 abstract interface class TranscriptionModel implements Model {
@@ -46,7 +51,32 @@ abstract interface class SynthesisModel implements Model {
   /// Whether a voice is picked by the provider's name for one.
   bool get namesVoices;
 
+  /// Those names, where the provider lists them: the first is the voice used
+  /// with none picked.
+  List<String> get voices;
+
   /// How many voices it has to pick between by number, none where a voice is
   /// named or the OS picks it.
   int get speakers;
 }
+
+/// Speech in, speech out: holds a live conversation by itself.
+abstract interface class SpeechToSpeechModel implements Model {
+  /// The conversation it holds through [devices], which nothing has been
+  /// asked of yet. [voice] is the provider's name for one; null takes its
+  /// default.
+  LiveSession converse(LiveDevices devices, {String? voice});
+
+  /// See [SynthesisModel.voices].
+  List<String> get voices;
+
+  /// The speech model with the same voices, which reads a sample of one: this
+  /// model speaks only in a call. Null where its provider has none.
+  ModelRef? get sampler;
+}
+
+/// The voice a model is asked for: [picked] where it is one of [voices], else
+/// the first of them, a pick made for another provider's model being nobody
+/// here. As picked where none are listed.
+String? voiceAmong(List<String> voices, String? picked) =>
+    voices.isEmpty || voices.contains(picked) ? picked : voices.first;

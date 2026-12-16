@@ -250,7 +250,10 @@ cannot tell which store filled it in.
 Every model picker is a field that opens `ModelCatalogPage`: a search over every
 model the configured providers offer, with what each costs and can do, under the
 entries that store less than a model — the null entry and each provider's
-Default. What a picker is offered is its `ModelRole`'s: the chat LLM only models
+Default. Under the search is a row of chips, one per `ModelTrait`
+(`app/model_trait.dart`, the Add provider page's too) that tells the listed
+models apart: one every model has, or none, filters nothing and is not drawn.
+What a picker is offered is its `ModelRole`'s: the chat LLM only models
 that talk (text in, text out) and call tools, since the agent works through
 tools; title, classifier and memory any model that talks, being plain
 completions; the image model only models that make images; the transcription and
@@ -301,13 +304,15 @@ come back.
 
 A model setting is Off only where the user chose Off or no provider offers a
 model of its kind. One whose provider is removed, or whose provider no longer
-lists its model, moves to the device's own model where the role takes one
-(titles, command checks), else a provider's suggested model for the role, its
-own provider's first (`ModelRoleKeeper`, `app/settings/model_roles.dart`).
+lists its model, moves to a provider's suggested model for the role, its own
+provider's first, and for voice to the system's engine only where no provider
+suggests one. A short ask goes to the device's own small model ahead of them all
+(`ModelRoleKeeper`, `app/settings/model_roles.dart`). The picker's reset lands
+in the same place.
 "No longer lists" is read off models.dev's catalog alone, once fetched, and
 only for providers that list from it: an endpoint's own list can name just
-what is loaded, and a model added by hand is in the catalog's listing. Voice
-settings have no suggestion and are cleared with their provider.
+what is loaded, and a model added by hand is in the catalog's listing. A voice
+model is never read that way, no endpoint listing them all.
 
 A model the catalog does not list is added through `ModelForm`, the core's form,
 onto the provider it is reached through (`LlmProviderConfig.customModels`, in

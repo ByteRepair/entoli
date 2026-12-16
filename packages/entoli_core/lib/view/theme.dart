@@ -5,28 +5,11 @@ import "../model/app_theme.dart";
 import "edition.dart";
 import "fonts.dart";
 
-/// The indigo the icon sits on. The copies in
-/// `packages/entoli_app/assets/icons/` and the Android drawable are this colour
-/// written again — there is no generator, so changing it here does not move
-/// them.
-const entoliIndigo = Color(0xFF4F46E5);
-
 /// The app's name, wherever it is shown from Dart. It has to agree with
 /// `@string/app_name`, which `src/debug/` overrides: `MaterialApp.title` is the
 /// Android recents entry and *replaces* the launcher label there, so without
 /// this a debug build would name itself twice and differently.
 const appTitle = appBrand;
-
-/// The two voices on the voice screen, and the only colours in the app not
-/// taken from the scheme. A scheme's tones are picked to be *read on* a
-/// surface, which makes a pale smudge of something meant to be lit. Both are
-/// deeper in light mode, where an orb has to be a colour rather than a glow.
-Color heardColour(Brightness brightness) =>
-    brightness == Brightness.dark ? const Color(0xFF6C63FF) : entoliIndigo;
-
-Color spokenColour(Brightness brightness) => brightness == Brightness.dark
-    ? const Color(0xFF2DD4BF)
-    : const Color(0xFF0E9384);
 
 /// Morning Edition in the brightness asked for: its scheme, its faces, and
 /// the shape of every component the theme reaches. A widget wanting the desk

@@ -1,7 +1,9 @@
 import "dart:convert";
 import "dart:typed_data";
 
+import "../../model/live_voice.dart";
 import "../../model/wav.dart";
+import "gemini_live_session.dart";
 import "http_stream.dart";
 import "llm_client.dart";
 import "openai_client.dart";
@@ -26,6 +28,26 @@ class GeminiClient extends OpenAiClient {
   // if Google documents one or stops taking it.
   @override
   String? get unsignedCallSignature => "skip_thought_signature_validator";
+
+  /// Over the Live API, which writes down what it hears by itself.
+  @override
+  LiveSession converse(
+    LiveDevices devices, {
+    required String model,
+    String? transcriber,
+    String? voice,
+  }) => GeminiLiveSession(
+    devices.audio(),
+    dial: devices.dial,
+    model: model,
+    voice: voice,
+    endpoint: baseUrl.replace(
+      scheme: baseUrl.isScheme("http") ? "ws" : "wss",
+      path: GeminiLiveSession.path,
+      // The one place the Live API takes a key.
+      queryParameters: {"key": ?apiKey},
+    ),
+  );
 
   /// Native, because neither compat route takes every Gemini image model.
   @override
@@ -127,10 +149,12 @@ class GeminiClient extends OpenAiClient {
       final mime = data["mimeType"];
       final declared = mime is String ? _rate.firstMatch(mime) : null;
       if (declared != null) rate = int.parse(declared.group(1)!);
-      pcm.add(base64Decode(data["data"] as String));
+      // Raw samples, or a WAV of its own, by the model.
+      pcm.add(samplesOf(base64Decode(data["data"] as String)));
     }
     if (pcm.isEmpty) throw const LlmException("Gemini returned no audio.");
-    return wavOfPcm16(pcm.takeBytes(), rate);
+    // A sentence is played by itself.
+    return wavOfPcm16(easedPcm16(pcm.takeBytes(), rate), rate);
   }
 
   static final _rate = RegExp(r"rate=(\d+)");

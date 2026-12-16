@@ -299,6 +299,29 @@ class ChatRoom {
     return answer;
   }
 
+  /// What the user [said] aloud and what the voice of a live conversation
+  /// [answered] aloud by itself: both on the log as said, with no turn. The
+  /// reply is whoever would have answered's.
+  ///
+  /// Nothing while a turn runs: its reply is the end of the thread, and what
+  /// matters of what is said meanwhile steers it.
+  Future<void> exchange(String said, String answered) async {
+    await _loading.done;
+    final chat = state.chat;
+    if (chat == null || _view.isRunning) return;
+    final say = _floor.stamped(_compose(chat, said, const [], spoken: true));
+    await _floor.landAnswered(
+      say,
+      Message(
+        id: _uuid.v4(),
+        role: MessageRole.assistant,
+        createdAt: DateTime.now(),
+        author: say.addressees.firstOrNull,
+        parts: [MessagePart.text(text: answered)],
+      ),
+    );
+  }
+
   /// See [Withdrawals.beforeItsTurn].
   Future<void> withdraw(Message say) => _withdrawals.beforeItsTurn(say);
 

@@ -7,6 +7,7 @@ import "package:entoli_core/model/local_model_store.dart"
     show InstallableLocalModel;
 
 import "../../providers.dart";
+import "../voice/voice_slots.dart";
 import "downloads.dart";
 
 /// Every on-device model's half of [Downloads], text and voice alike: each
@@ -64,11 +65,9 @@ class ModelDownloads extends Downloads<Installable> {
   Future<void> unpick(Installable model) async {
     final settings = ref.read(appSettingsProvider.notifier);
     final picked = (providerId: localProviderId, modelId: model.id);
-    if (voiceRecognitionChoice(ref.read(appSettingsProvider)) == picked) {
-      await settings.setVoiceRecognitionModel(null);
-    }
-    if (voiceSpeechChoice(ref.read(appSettingsProvider)) == picked) {
-      await settings.setVoiceSpeechModel(null);
+    for (final slot in const [voiceRecognitionSlot, voiceSpeechSlot]) {
+      if (slot.of(ref.read(appSettingsProvider)) != picked) continue;
+      await settings.setVoiceModel(slot, (providerId: null, modelId: null));
     }
     final engine = ref.read(localEngineProvider);
     if (engine.running.value.any((each) => each.modelId == model.id)) {

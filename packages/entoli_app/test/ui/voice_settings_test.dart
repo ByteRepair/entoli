@@ -3,9 +3,17 @@ import "dart:convert";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/model_registry.dart";
+import "package:entoli_core/model/models.dart" show ModelChoice;
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
+import "package:entoli_core/model/voice_style.dart";
+import "package:entoli_app/data/builtin/llm/providers/presets.dart"
+    show GoogleProvider;
 import "package:entoli_app/providers.dart";
+import "package:entoli_app/app/voice/talk_style.dart";
+import "package:entoli_app/app/voice/voice_models.dart";
+import "package:entoli_app/app/voice/voice_slots.dart";
+import "package:entoli_core/agent/llm/providers/openai.dart";
 import "package:entoli_app/ui/widgets/catalog.dart";
 import "package:entoli_app/ui/settings/voice_settings.dart";
 import "package:entoli_app/ui/widgets/resettable_field.dart";
@@ -26,9 +34,11 @@ void main() {
   }) => io(tester, () async {
     final settings = app.container.read(appSettingsProvider.notifier);
     if (recognition != null) {
-      await settings.setVoiceRecognitionModel(recognition);
+      await settings.setVoiceModel(voiceRecognitionSlot, onDevice(recognition));
     }
-    if (speech != null) await settings.setVoiceSpeechModel(speech);
+    if (speech != null) {
+      await settings.setVoiceModel(voiceSpeechSlot, onDevice(speech));
+    }
   });
 
   Future<void> pumpVoice(WidgetTester tester) async {
@@ -53,6 +63,37 @@ void main() {
     await tester.pumpAndSettle();
     return labels;
   }
+
+  testWidgets("the page shows only the models the picked way uses", (
+    tester,
+  ) async {
+    app = TestApp.create();
+    await pumpVoice(tester);
+
+    // Taking turns, until another way is picked.
+    expect(find.text("Recognition model"), findsOneWidget);
+    expect(find.text("Talks with you"), findsNothing);
+    expect(find.text("Hears and answers you"), findsNothing);
+
+    await tester.tap(find.text("A conversation"));
+    await tester.pumpAndSettle();
+    await settleIo(tester);
+    expect(find.text("Talks with you"), findsOneWidget);
+    expect(find.text("Recognition model"), findsOneWidget);
+
+    await tester.tap(find.text("Realtime"));
+    await tester.pumpAndSettle();
+    await settleIo(tester);
+    expect(
+      app.container.read(appSettingsProvider).voiceStyle,
+      VoiceStyle.realtime,
+    );
+    expect(find.text("Hears and answers you"), findsOneWidget);
+    expect(find.text("Recognition model"), findsNothing);
+    // Still there for reading a message out, under a heading of its own.
+    expect(find.text("Read aloud"), findsOneWidget);
+    expect(find.text("Speech model"), findsOneWidget);
+  });
 
   testWidgets(
     "a multilingual model wears the badge and an English one does not",
@@ -166,10 +207,10 @@ void main() {
       );
 
       final settings = app.container.read(appSettingsProvider);
-      expect(
-        (settings.voiceSpeechProviderId, settings.voiceSpeechModelId),
-        (testProviderId, "tts-x"),
-      );
+      expect(voiceSpeechSlot.of(settings), (
+        providerId: testProviderId,
+        modelId: "tts-x",
+      ));
       expect(app.container.read(speechReadyProvider), isTrue);
       // A provider's voice is named, not numbered.
       expect(find.text("Voice 1"), findsNothing);
@@ -178,8 +219,106 @@ void main() {
       await tester.tap(find.byIcon(Icons.play_circle_outline));
       await tester.pumpAndSettle();
       expect(app.voice.speakingWith, isA<SpeakThrough>());
+      // The backend's model, which can run; the settings' own only looks.
+      expect(app.backend.resolved, [
+        (providerId: testProviderId, modelId: "tts-x"),
+      ]);
     },
   );
+
+  testWidgets("Realtime's voice has a preview, read by its provider", (
+    tester,
+  ) async {
+    app = TestApp.create();
+    await io(
+      tester,
+      () => app.seedProviders([GoogleProvider.preset.copyWith(id: "google")]),
+    );
+    final settings = app.container.read(appSettingsProvider.notifier);
+    await io(
+      tester,
+      () => settings.setVoiceModel(voiceLiveSlot, (
+        providerId: "google",
+        modelId: null,
+      )),
+    );
+    await pumpVoice(tester);
+    await tester.tap(find.text("Realtime"));
+    await tester.pumpAndSettle();
+    await settleIo(tester);
+
+    // The voice it answers in, with no speech model picked for read aloud.
+    await tester.tap(find.byIcon(Icons.play_circle_outline));
+    await tester.pumpAndSettle();
+    expect(app.voice.speakingWith, isA<SpeakThrough>());
+    expect(app.backend.resolved.single.providerId, "google");
+  });
+
+  testWidgets("a voice its provider cannot sample says so", (tester) async {
+    app = TestApp.create();
+    await io(
+      tester,
+      () => app.seedProviders([OpenAiProvider.preset.copyWith(id: "openai")]),
+    );
+    final settings = app.container.read(appSettingsProvider.notifier);
+    await io(
+      tester,
+      () => settings.setVoiceModel(voiceLiveSlot, (
+        providerId: "openai",
+        modelId: null,
+      )),
+    );
+    await pumpVoice(tester);
+    await tester.tap(find.text("Realtime"));
+    await tester.pumpAndSettle();
+    await settleIo(tester);
+
+    expect(
+      find.byTooltip("This provider has no speech model to read a sample with"),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets("a provider's voices are a list, the first picked until one is", (
+    tester,
+  ) async {
+    app = TestApp.create();
+    await io(
+      tester,
+      () => app.seedProviders([GoogleProvider.preset.copyWith(id: "google")]),
+    );
+    await io(
+      tester,
+      () => app.container.read(appSettingsProvider.notifier).setVoiceModel(
+        voiceSpeechSlot,
+        (providerId: "google", modelId: null),
+      ),
+    );
+    await pumpVoice(tester);
+
+    // Its Default is the model it suggests, and reads as one.
+    expect(
+      find.textContaining("Default (gemini-3.8-flash-lite-tts)"),
+      findsOneWidget,
+    );
+    expect(app.container.read(speechReadyProvider), isTrue);
+    expect(find.text("None sent"), findsNothing);
+    final voices = find.descendant(
+      of: find.widgetWithText(LabelledField, "Voice"),
+      matching: find.byType(DropdownButtonFormField<String?>),
+    );
+    expect(
+      find.descendant(of: voices, matching: find.text("Kore")),
+      findsOneWidget,
+    );
+
+    await tester.tap(voices);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Puck").last);
+    await tester.pumpAndSettle();
+    await settleIo(tester);
+    expect(app.container.read(appSettingsProvider).voiceSpeechVoice, "Puck");
+  });
 
   testWidgets("deleting the model that was picked unpicks it", (tester) async {
     app = TestApp.create(voiceModels: const {"whisper-tiny"});
@@ -210,7 +349,7 @@ void main() {
     // Left picked it would be voice mode failing to start with nothing on
     // screen to say why.
     expect(
-      app.container.read(appSettingsProvider).voiceRecognitionModelId,
+      voiceRecognitionSlot.of(app.container.read(appSettingsProvider)).modelId,
       isNull,
     );
     expect(app.voiceModels.deleted, ["whisper-tiny"]);
@@ -235,17 +374,6 @@ void main() {
     expect(find.text("Voice 2"), findsNothing);
   });
 
-  testWidgets("touch to speak is dead with nothing to listen with", (
-    tester,
-  ) async {
-    app = TestApp.create();
-    await pumpVoice(tester);
-
-    final toggle = settingSwitch("Touch to speak");
-    await scrollTo(tester, toggle);
-    expect(switchOn(tester, toggle).onChanged, isNull);
-  });
-
   testWidgets("touch to speak is offered, and off until it is asked for", (
     tester,
   ) async {
@@ -255,11 +383,11 @@ void main() {
 
     final toggle = settingSwitch("Touch to speak");
     await scrollTo(tester, toggle);
-    expect(app.container.read(appSettingsProvider).voicePushToTalk, isFalse);
+    expect(app.container.read(appSettingsProvider).voiceTouchToSpeak, isFalse);
 
     await tester.tap(toggle);
     await settleIo(tester);
-    expect(app.container.read(appSettingsProvider).voicePushToTalk, isTrue);
+    expect(app.container.read(appSettingsProvider).voiceTouchToSpeak, isTrue);
   });
 
   testWidgets("the preview reads one line in the voice picked", (tester) async {
@@ -316,6 +444,35 @@ void main() {
       );
       // With both engines there is nothing to explain above them.
       expect(find.textContaining("This device has nothing to"), findsNothing);
+    });
+
+    testWidgets("a picker's reset goes back to the system engine", (
+      tester,
+    ) async {
+      await pumpAndroid(tester);
+      final settings = app.container.read(appSettingsProvider.notifier);
+      ModelChoice speech() =>
+          voiceSpeechSlot.of(app.container.read(appSettingsProvider));
+      final own = speech();
+      await io(
+        tester,
+        () => settings.setVoiceModel(
+          voiceSpeechSlot,
+          onDevice("piper-en_US-amy"),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.widgetWithText(LabelledField, "Speech model"),
+          matching: find.byIcon(Icons.settings_backup_restore),
+        ),
+      );
+      await settleIo(tester);
+
+      expect(own.modelId, isNotNull);
+      expect(speech(), own);
     });
 
     testWidgets("an unset recognizer is named as the setting it is", (
@@ -483,11 +640,11 @@ void main() {
         await io(tester, () async {
           await app.seedProviders(const [testProvider]);
           final settings = app.container.read(appSettingsProvider.notifier);
-          await settings.setVoiceRecognition((
+          await settings.setVoiceModel(voiceRecognitionSlot, (
             providerId: testProviderId,
             modelId: "stt",
           ));
-          await settings.setVoiceSpeech((
+          await settings.setVoiceModel(voiceSpeechSlot, (
             providerId: testProviderId,
             modelId: "tts",
           ));

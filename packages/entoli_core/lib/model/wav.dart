@@ -17,9 +17,51 @@ Uint8List wavOf(Float32List samples, int sampleRate) {
 
 /// A mono WAV of [pcm], 16-bit little-endian samples already: what a provider
 /// that answers in raw PCM sends.
-Uint8List wavOfPcm16(Uint8List pcm, int sampleRate) =>
-    _withHeader(pcm.length, sampleRate).buffer.asUint8List()
-      ..setRange(_headerBytes, _headerBytes + pcm.length, pcm);
+Uint8List wavOfPcm16(Uint8List pcm, int sampleRate) {
+  // A whole number of samples: an odd byte would shift every one after it.
+  final bytes = pcm.length & ~1;
+  final data = _withHeader(bytes, sampleRate);
+  return data.buffer.asUint8List()
+    ..setRange(_headerBytes, _headerBytes + bytes, pcm);
+}
+
+/// [pcm] with its ends eased to silence, for a clip played by itself: one
+/// cut where the signal is not at rest is a click at each end of it.
+Uint8List easedPcm16(Uint8List pcm, int sampleRate) {
+  final eased = Uint8List.fromList(pcm);
+  final data = ByteData.sublistView(eased);
+  final samples = pcm.length ~/ 2;
+  final ramp = (sampleRate * _easeSeconds).round().clamp(0, samples ~/ 2);
+  for (var i = 0; i < ramp; i++) {
+    for (final at in [i, samples - 1 - i]) {
+      final value = data.getInt16(at * 2, Endian.little) * i / ramp;
+      data.setInt16(at * 2, value.round(), Endian.little);
+    }
+  }
+  return eased;
+}
+
+const _easeSeconds = 0.005;
+
+/// The samples of [audio]: what follows a WAV's header where it has one, and
+/// [audio] itself where it is raw. A header played as samples is a click.
+Uint8List samplesOf(Uint8List audio) {
+  if (audio.length < _headerBytes ||
+      String.fromCharCodes(audio, 0, 4) != "RIFF") {
+    return audio;
+  }
+  // The chunks after "WAVE", up to the one holding the samples.
+  final data = ByteData.sublistView(audio);
+  var at = 12;
+  while (at + 8 <= audio.length) {
+    final size = data.getUint32(at + 4, Endian.little);
+    if (String.fromCharCodes(audio, at, at + 4) == "data") {
+      return Uint8List.sublistView(audio, at + 8);
+    }
+    at += 8 + size + (size & 1);
+  }
+  return Uint8List.sublistView(audio, _headerBytes);
+}
 
 const _headerBytes = 44;
 

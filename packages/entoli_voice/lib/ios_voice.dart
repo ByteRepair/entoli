@@ -1,3 +1,4 @@
+import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
 
@@ -62,12 +63,12 @@ class IosVoice extends Voice {
       SpeakThrough() => true,
     };
     if (!hears || !speaks) {
-      throw StateError("iOS has no downloaded voice models.");
+      throw LiveFailure("iOS has no downloaded voice models.");
     }
     // The grants are asked on the first listening turn, the way Android's
     // microphone grant is: a permission sheet nobody was pressing a button
-    // for is worse than one at the Talk button. A refusal arrives over the
-    // channel as a recognition error, which is the voice screen's to show.
+    // for is worse than one at the microphone button. A refusal arrives over the
+    // channel as a recognition error, which is voice mode's to show.
     // `speaker` has no meaning on the system voice and `language` is the
     // picker the settings page draws instead — the same shapes Android's
     // native halves take.

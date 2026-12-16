@@ -7,6 +7,8 @@ import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
 import "../providers.dart";
+import "voice/voice_models.dart";
+import "voice/voice_slots.dart";
 
 /// Reading one thing out loud: a message, from the button under it, or the
 /// preview line, from the button beside the voice picker. The state is what is
@@ -34,16 +36,17 @@ class ReadAloud extends Notifier<String?> {
   /// Read [said] out under [id], or stop if [id] is what is already being read.
   /// Returns what went wrong, or null — a snack bar belongs to the page that
   /// has a `Scaffold`, not to a notifier.
-  Future<String?> toggle(String id, String said) async {
+  /// [sample] is the voice to read it in, in place of the one picked for it.
+  Future<String?> toggle(String id, String said, {VoicePick? sample}) async {
     final reading = state;
     await stop();
     if (reading == id) return null;
 
     final settings = ref.read(appSettingsProvider);
-    final speaking = voicePicks(
-      settings,
+    final speaking = speakingOf(
+      sample ?? readingPick(settings),
       ref.read(agentBackendProvider),
-    ).speaking;
+    );
     if (speaking == null) {
       return ref.read(translationProvider).chat.noSpeechModelIsPicked;
     }
@@ -105,10 +108,8 @@ class ReadAloud extends Notifier<String?> {
   }
 }
 
-/// What the preview in settings says, and the id it is read under. A question
-/// and an answer's worth: enough to hear a voice's rhythm rather than one word
-/// of it.
+/// What the preview in settings says. A question and an answer's worth:
+/// enough to hear a voice's rhythm rather than one word of it.
 const previewSpeech = "Hi, how are you? What can I do for you?";
-const previewId = "preview";
 
 final readAloudProvider = NotifierProvider<ReadAloud, String?>(ReadAloud.new);

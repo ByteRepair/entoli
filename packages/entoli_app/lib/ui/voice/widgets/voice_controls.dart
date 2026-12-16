@@ -8,16 +8,14 @@ import "../voice_look.dart";
 /// The three things there are to do to a voice session: shut the microphone,
 /// stop the reply being read out, and go back to typing.
 ///
-/// One button each, because they are three different promises. All three were
-/// the orb at first — which one a tap meant depended on the status, so the same
-/// gesture stopped a reply, shut a microphone or did nothing at all, and
-/// nothing on screen said any of it could be tapped.
+/// One button each, because they are three different promises. One
+/// target for all three would mean a different thing at each status, with
+/// nothing on screen to say which.
 class VoiceControls extends StatelessWidget {
   const VoiceControls({
     super.key,
     required this.state,
     required this.onMute,
-    required this.onTalk,
     required this.onStop,
     required this.onDone,
   });
@@ -26,13 +24,6 @@ class VoiceControls extends StatelessWidget {
 
   /// Shut the microphone, or open it again.
   final VoidCallback onMute;
-
-  /// Hold the microphone open, and let it go. Takes the microphone button's
-  /// place under [VoiceViewState.pushToTalk] rather than standing beside it:
-  /// both are the same promise about the microphone, made the other way round,
-  /// and two of them would leave a muted session with a Talk button that could
-  /// not be answered.
-  final ValueChanged<bool> onTalk;
 
   /// Stop the reply. Dead unless there is one being read out.
   final VoidCallback onStop;
@@ -48,24 +39,15 @@ class VoiceControls extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       spacing: 28,
       children: [
-        if (state.pushToTalk)
-          _Key(
-            icon: state.paused ? Icons.mic_none : Icons.mic,
-            label: tr.chat.talk,
-            tooltip: tr.chat.holdToTalk,
-            held: !state.paused,
-            onHold: state.isOn ? onTalk : null,
-          )
-        else
-          _Key(
-            icon: state.paused ? Icons.mic_off_outlined : Icons.mic_none,
-            label: state.paused ? tr.chat.listen : tr.chat.mute,
-            tooltip: state.paused
-                ? tr.chat.openTheMicrophone
-                : tr.chat.shutTheMicrophone,
-            held: state.paused,
-            onPressed: state.isOn ? onMute : null,
-          ),
+        _Key(
+          icon: state.paused ? Icons.mic_off_outlined : Icons.mic_none,
+          label: state.paused ? tr.chat.listen : tr.chat.mute,
+          tooltip: state.paused
+              ? tr.chat.openTheMicrophone
+              : tr.chat.shutTheMicrophone,
+          held: state.paused,
+          onPressed: state.isOn ? onMute : null,
+        ),
         _Key(
           icon: Icons.stop_rounded,
           label: tr.common.stop,
@@ -94,7 +76,6 @@ class _Key extends StatelessWidget {
     this.accent,
     this.held = false,
     this.onPressed,
-    this.onHold,
   });
 
   final IconData icon;
@@ -106,29 +87,19 @@ class _Key extends StatelessWidget {
   final Color? accent;
 
   /// Whether this is the button that is currently engaged: the muted
-  /// microphone, and the Talk button while it is down.
+  /// microphone.
   final bool held;
 
   final VoidCallback? onPressed;
-
-  /// Pressed and released, for the one button that does its work while it is
-  /// down. Pointer events rather than a long press: a gesture that has to be
-  /// recognised before it fires is a gesture the microphone opens late for, and
-  /// what is said in that half second is the half nobody hears.
-  final ValueChanged<bool>? onHold;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final hold = onHold;
-    // Held down rather than tapped, and an `IconButton` with nothing on
-    // `onPressed` is a dead one — greyed, and no ink under the finger.
-    final press = onPressed ?? (hold == null ? null : () {});
-    final dead = press == null;
+    final dead = onPressed == null;
     final colour = accent ?? scheme.onSurface;
-    Widget button = IconButton(
-      onPressed: press,
+    final button = IconButton(
+      onPressed: onPressed,
       tooltip: tooltip,
       icon: Icon(icon),
       style: IconButton.styleFrom(
@@ -146,14 +117,6 @@ class _Key extends StatelessWidget {
         ),
       ),
     );
-    if (hold != null) {
-      button = Listener(
-        onPointerDown: (_) => hold(true),
-        onPointerUp: (_) => hold(false),
-        onPointerCancel: (_) => hold(false),
-        child: button,
-      );
-    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [

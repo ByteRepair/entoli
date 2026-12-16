@@ -1,7 +1,6 @@
 # Voice mode
 
-A circle for what the microphone hears and five scrolling lines of what has been
-said, over a chat that was already open. It runs on the device unless the user
+A dock in the composer's place, over a chat that was already open. It runs on the device unless the user
 picks a provider's model for a half (see "A provider's models"), and which
 device decides how: **the desktops run `sherpa_onnx`** — speech recognition,
 speech synthesis and voice activity detection from one dependency, with the
@@ -14,25 +13,25 @@ sherpa catalog beside them (see `macos/AGENTS.md` for the Mac's). See "The
 system engines", which is also where the reasoning for that split is.
 
 **A voice turn is an ordinary turn, and that is the constraint the rest is
-written to keep.** `VoiceController` hands what it heard to
-`ChatController.send` and reads the reply back out of the chat: same
+written to keep.** Taking turns, `VoiceController` hands what it heard to
+`ChatController.send` and reads the reply back out of the chat; in a live
+conversation the voice hands the agent the user's own words the same way (see
+"How a session talks" in `packages/entoli_app/lib/ui/voice/AGENTS.md`): same
 `TurnSettings`, same model, same approve mode, same tools — `bash`, `task`,
 `ask_user`, the lot — and the same records in `conv.jsonl`, so threads, resume
 and rewind all work on a conversation that was spoken. Nothing in the backend
 knows voice mode exists. Leaving it leaves a chat to read, and a chat being read
 can be carried on out loud.
 
-So `VoicePage` is a *view*, and its job is surfacing what a turn already does in
-a shape you can use without looking. The approval banner, the question panel and
-the sub-agent strip are **the same widgets** drawn here too, rather than reduced
-voice-only versions: a turn waiting on an answer nobody can see is a hung turn,
-and a second copy of either is a second thing to keep right.
+So voice mode is a *view* of the chat page rather than a screen: the approval
+banner, the question panel and the sub-agent strip are the page's own, with
+`VoiceDock` where the composer is.
 
 The port is `Voice`, in the core's `model/voice.dart`; this package is its
 implementations, behind `entoli_voice.dart`: `registerVoice`, which the app's
 `main` calls once, and `platformVoice` and `openVoiceModelStore`, which the
 app's `core/platform/` binds to its model process and its downloads. Every
-platform has one, so the composer's circle is always drawn.
+platform has one, so the composer's voice button is always drawn.
 
 **Android ships the libraries and downloads the models, like the desktops.**
 sherpa's native code is in the APK again — it was excluded once, when Android's
@@ -57,6 +56,32 @@ app does, and cannot be fixed from here: which service the framework trusts
 is the user's setting, not the app's. So the catalog is on Android as it is on
 the desktops, and a phone whose system recognizer is unusable picks a
 downloaded model instead.
+
+## Live calls
+
+`PlatformLiveDevices` (`live_call.dart`) is the core's `LiveDevices`, in the two
+shapes a service takes audio. A `LiveCall` (`WebRtcCall`) is one per realtime
+conversation over WebRTC: a peer connection carrying the microphone's track out,
+the service's voice in, and a data channel for the session's JSON. It is the
+whole of the audio for such a conversation: nothing of sherpa or the system
+engines runs, **WebRTC cancels its own echo on every platform**, which is why
+that session can be spoken over, and the platform plays the incoming track by
+itself. A muted microphone is a disabled track, which goes on being sent as
+silence. The level is read out of the connection's statistics (`media-source`),
+ten times a second and only while the microphone is open. `flutter_webrtc` is
+held below 1.6.2 as in `entoli_sync_transport`, which says why; Android needs
+`MODIFY_AUDIO_SETTINGS` to pick the speaker over the earpiece.
+
+A `LiveAudio` (`DeviceLiveAudio`, `live_audio.dart`) is the microphone and the
+speaker as samples, for a service that takes those over a socket. The
+microphone is `record`'s PCM stream, passed on in whole samples; the speaker
+is `flutter_soloud`, the one player here that takes samples as they arrive: a
+buffer stream of the `released` kind, played once and fed for the length of
+the conversation, reset to hush it. **SoLoud does not say when it has played
+what it was given**, so `speaking` is reckoned by the clock from the samples
+handed over (`_PlayedOut`). Echo is cancelled on the phones alone, by the
+recorder; on macOS that is Apple's voice processing, which `record` reads as
+silence, so a desktop's microphone is shut while the voice speaks.
 
 ## What listens and what speaks
 
@@ -111,8 +136,7 @@ each.
 
 A pick is a provider id beside the model id it always was, `localProviderId`
 being the on-device provider, as every picker already names it —
-`voiceRecognitionProviderId`, `voiceSpeechProviderId`, absent from a file that
-predates them and so read as on-device. A pick resolves to a
+`voiceRecognitionProviderId`, `voiceSpeechProviderId`. A pick resolves to a
 `TranscriptionModel` or a `SynthesisModel` (see "What a model can do is its
 type" in `packages/entoli_core/lib/agent/llm/AGENTS.md`): `OnDeviceProvider`
 serves the installed voice models as those, beside the downloaded text models,
@@ -467,7 +491,7 @@ extras is documented to be. What actually ends it is in `VoiceChannel.kt`:
 **what says the person has stopped is the transcription, not the sound.**
 Partial results stop changing while the room goes on making noise, so a partial
 that has not moved for `QUIET_MS` is answered with `stopListening`, which is
-the same call the Talk button's release makes and asks the service for what it
+the same call a mute makes and asks the service for what it
 has.
 
 The timer is armed only once there is a transcription to judge — on a partial
@@ -526,7 +550,7 @@ move it and no amount of talking will. That is also why nothing tells the gate
 where speech began any more — it does not need protecting from it.
 
 The same measurement is what `level` follows, against the loudest anything has
-been rather than against a scale, so the orb moves the same amount in a quiet
+been rather than against a scale, so the voiceprint moves the same amount in a quiet
 room and a noisy one.
 
 ### One listener, two engines
@@ -561,8 +585,7 @@ rather than dropped. Somebody who speaks and then mutes is saying they have
 finished talking and is waiting for an answer; a mute that threw that sentence
 away left the turn unsaid and voice mode looking broken.
 
-That is `setListening(false, finish: true)`, the same call letting go of the
-Talk button makes: `stopListening` rather than `cancel`, so the service delivers
+That is `setListening(false, finish: true)`: `stopListening` rather than `cancel`, so the service delivers
 what it has. Sherpa honours it too — the detector is holding a segment that no
 further audio is coming to end, so the worker is told to flush it.
 
@@ -779,10 +802,10 @@ out of the regex, since every run length has to agree at every prefix.
 A sentence is generated ahead of being heard, so **the queue running dry is not
 the end** — the session only says it has fallen silent once nothing is still in
 the worker. Without that count a fast model reports silence between every two
-sentences, which in voice mode flickers the circle and in a message being read
-out would stop it after the first sentence. The WAV of what is playing is kept
-until something else is: `play` returns when playback *starts*.
+sentences, which in voice mode flickers the voiceprint and in a message being
+read out would stop it after the first sentence. The WAV of what is playing is
+kept until something else is: `play` returns when playback *starts*.
 
 **Nothing here has to tell the reply from the room**, because the microphone is
 shut while one is being read out — see "Taking turns" for what that replaced and
-what it costs. Stop, under the orb, is how a reply is cut off.
+what it costs. Stop, in the dock, is how a reply is cut off.

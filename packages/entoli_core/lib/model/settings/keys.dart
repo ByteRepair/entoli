@@ -11,6 +11,7 @@ import "../model_options.dart";
 import "../omada_ordering.dart";
 import "../permission.dart";
 import "../profile.dart";
+import "../voice_style.dart";
 import "../temp_chat_ttl.dart";
 import "../tone.dart";
 import "../tristate.dart";
@@ -504,12 +505,11 @@ abstract final class SettingKeys {
   );
 
   /// Which voice models listen and speak, and which of a multi-voice model's
-  /// speakers is used. A model id is the on-device catalog's where its
-  /// provider is [localProviderId], as a picker offers it, and that
-  /// provider's own otherwise. App-level only, like the icon and
-  /// the theme: a voice is the app's, not a conversation's. Either being null
-  /// is voice mode not set up yet, which is what takes the button off the
-  /// composer.
+  /// speakers is used. A model id is the on-device catalog's where its provider
+  /// is [localProviderId], and that provider's own otherwise. App-level only,
+  /// like the icon and the theme: a voice is the app's, not a conversation's.
+  /// Either being null is voice mode not set up yet, which is what takes the
+  /// button off the composer.
   static const voiceRecognitionModelId = Setting<String>(
     "voiceRecognitionModelId",
     StringCodec(),
@@ -526,16 +526,14 @@ abstract final class SettingKeys {
     fallback: 0,
   );
 
-  static const voiceRecognitionProviderId = DefaultedSetting<String>(
+  static const voiceRecognitionProviderId = Setting<String>(
     "voiceRecognitionProviderId",
     StringCodec(),
-    fallback: localProviderId,
   );
 
-  static const voiceSpeechProviderId = DefaultedSetting<String>(
+  static const voiceSpeechProviderId = Setting<String>(
     "voiceSpeechProviderId",
     StringCodec(),
-    fallback: localProviderId,
   );
 
   /// The provider's own name for the voice its speech model reads in, sent as
@@ -545,17 +543,52 @@ abstract final class SettingKeys {
     StringCodec(),
   );
 
+  /// How voice mode is held.
+  static const voiceStyle = DefaultedSetting<VoiceStyle>(
+    "voiceStyle",
+    EnumCodec(VoiceStyle.values),
+    fallback: VoiceStyle.turns,
+  );
+
+  /// The chat model that talks in [VoiceStyle.conversation].
+  static const voiceTalkerProviderId = Setting<String>(
+    "voiceTalkerProviderId",
+    StringCodec(),
+  );
+
+  static const voiceTalkerModelId = Setting<String>(
+    "voiceTalkerModelId",
+    StringCodec(),
+  );
+
+  /// The speech-to-speech model a live conversation is held by, and the
+  /// provider's own name for the voice it answers in, null taking its default.
+  static const voiceLiveProviderId = Setting<String>(
+    "voiceLiveProviderId",
+    StringCodec(),
+  );
+
+  static const voiceLiveModelId = Setting<String>(
+    "voiceLiveModelId",
+    StringCodec(),
+  );
+
+  static const voiceLiveVoice = Setting<String>(
+    "voiceLiveVoice",
+    StringCodec(),
+  );
+
   /// Which language the device's own engines are asked to hear and speak in,
   /// as a BCP-47 tag. Null is the device's own — see `Voice.systemLanguages`.
   static const voiceLanguage = Setting<String>("voiceLanguage", StringCodec());
 
-  /// Whether the microphone is open only while a button is held. Off is voice
-  /// mode listening for as long as it is on screen, which is what it is for;
-  /// on is for a room where that does not work — a recogniser transcribes
-  /// whatever is loud enough, and somewhere noisy enough the only reliable
-  /// answer is for the user to say when.
-  static const voicePushToTalk = DefaultedSetting<bool>(
-    "voicePushToTalk",
+  /// Whether voice mode opens muted, its microphone button opening and
+  /// shutting it. Off is voice mode listening for as long as it is on screen,
+  /// which is what it is for; on is for a room where that does not work — a
+  /// recogniser transcribes whatever is loud enough, and somewhere noisy
+  /// enough the only reliable answer is for the user to say when.
+  static const voiceTouchToSpeak = DefaultedSetting<bool>(
+    "voiceTouchToSpeak",
     BoolCodec(),
     fallback: false,
     advancedAt: _advancedInApp,

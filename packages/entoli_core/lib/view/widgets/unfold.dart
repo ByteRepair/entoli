@@ -12,6 +12,7 @@ class Unfold extends StatefulWidget {
     required this.open,
     required this.builder,
     this.anchor = UnfoldAnchor.top,
+    this.rises = false,
   });
 
   final bool open;
@@ -20,15 +21,19 @@ class Unfold extends StatefulWidget {
   /// The edge that stays put while the rest grows away from it.
   final UnfoldAnchor anchor;
 
+  /// Whether it fades in and slides up as it unfolds, taking longer over it:
+  /// for what takes another's place rather than opening under it.
+  final bool rises;
+
   @override
   State<Unfold> createState() => _UnfoldState();
 }
 
 /// None where the platform asks for no animation.
-Duration _durationOf(BuildContext context) =>
+Duration _durationOf(BuildContext context, {bool rises = false}) =>
     MediaQuery.maybeDisableAnimationsOf(context) ?? false
     ? Duration.zero
-    : const Duration(milliseconds: 200);
+    : Duration(milliseconds: rises ? 280 : 200);
 
 /// A chevron beside an [Unfold], turning [turns] as it opens, in step.
 class UnfoldTurn extends StatelessWidget {
@@ -95,12 +100,14 @@ class _UnfoldState extends State<Unfold> with SingleTickerProviderStateMixin {
     reverseCurve: Curves.easeInCubic,
   );
 
+  static final _rise = Tween(begin: const Offset(0, 0.12), end: Offset.zero);
+
   Widget? _last;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _unfold.duration = _durationOf(context);
+    _unfold.duration = _durationOf(context, rises: widget.rises);
   }
 
   @override
@@ -127,13 +134,22 @@ class _UnfoldState extends State<Unfold> with SingleTickerProviderStateMixin {
       return const SizedBox.shrink();
     }
     if (widget.open) _last = widget.builder(context);
+    final shown = IgnorePointer(
+      ignoring: !widget.open,
+      child: ExcludeSemantics(excluding: !widget.open, child: _last),
+    );
     return SizeTransition(
       sizeFactor: _height,
       axisAlignment: widget.anchor.axisAlignment,
-      child: IgnorePointer(
-        ignoring: !widget.open,
-        child: ExcludeSemantics(excluding: !widget.open, child: _last),
-      ),
+      child: widget.rises
+          ? FadeTransition(
+              opacity: _height,
+              child: SlideTransition(
+                position: _rise.animate(_height),
+                child: shown,
+              ),
+            )
+          : shown,
     );
   }
 }

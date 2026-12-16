@@ -51,6 +51,59 @@ class GoogleProvider extends OpenAiCompatibleProvider {
               id.startsWith("gemini-") &&
               !id.contains("embedding"));
 
+  /// A chat model, asked to write down what it hears.
+  @override
+  String get transcriptionModel => "gemini-flash-lite-latest";
+
+  @override
+  String get speechModel => "gemini-3.8-flash-lite-tts";
+
+  @override
+  List<String> get speechVoices => const [
+    "Kore",
+    "Zephyr",
+    "Puck",
+    "Charon",
+    "Fenrir",
+    "Leda",
+    "Orus",
+    "Aoede",
+    "Callirrhoe",
+    "Autonoe",
+    "Enceladus",
+    "Iapetus",
+    "Umbriel",
+    "Algieba",
+    "Despina",
+    "Erinome",
+    "Algenib",
+    "Rasalgethi",
+    "Laomedeia",
+    "Achernar",
+    "Alnilam",
+    "Schedar",
+    "Gacrux",
+    "Pulcherrima",
+    "Achird",
+    "Zubenelgenubi",
+    "Vindemiatrix",
+    "Sadachbia",
+    "Sadaltager",
+    "Sulafat",
+  ];
+
+  /// The Live API's models that answer aloud, which [GeminiClient] holds a
+  /// conversation with: one that translates is Live too, and writes.
+  @override
+  bool converses(String id, ModelInfo? info) =>
+      id.contains("-live") && (info?.converses ?? true);
+
+  @override
+  String get liveModel => "gemini-4-live";
+
+  @override
+  List<String> get liveVoices => speechVoices;
+
   /// Google answers a key it does not know with 400, not 401.
   @override
   Set<int> get refusingStatuses => const {400, 401, 403};

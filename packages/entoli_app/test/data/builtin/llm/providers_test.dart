@@ -14,6 +14,103 @@ import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/voice.dart";
 
 void main() {
+  group("a speech-to-speech model", () {
+    const speech = ModelInfo(id: "m", converses: true);
+
+    test("is OpenAI's only where it is a realtime one", () {
+      final openai = providerOf(OpenAiProvider.preset) as OpenAiProvider;
+      expect(openai.converses("gpt-realtime", speech), isTrue);
+      // The same modalities, over chat completions.
+      expect(openai.converses("gpt-audio", speech), isFalse);
+    });
+
+    test("is Google's only where it is a Live one", () {
+      final google = providerOf(GoogleProvider.preset) as GoogleProvider;
+      expect(google.converses("gemini-3.1-flash-live-preview", speech), isTrue);
+      expect(google.converses("gemini-flash-latest", speech), isFalse);
+    });
+
+    test("is not an audio chat model, which takes no call", () {
+      for (final preset in [GoogleProvider.preset, OpenRouterProvider.preset]) {
+        final provider = providerOf(preset) as OpenAiCompatibleProvider;
+        expect(provider.converses("gpt-audio", speech), isFalse);
+      }
+    });
+
+    test("is any added by hand as one, whatever its name", () {
+      const mine = ModelInfo(id: "my-voice", converses: true, talks: false);
+      final provider = providerOf(
+        OpenRouterProvider.preset.copyWith(id: "p", customModels: const [mine]),
+      );
+      final served = resolveIn<SpeechToSpeechModel>(
+        [provider],
+        (providerId: "p", modelId: "my-voice"),
+        (_) => ModelHost.resolving(),
+      );
+      expect(served, isNotNull);
+    });
+  });
+
+  group("what a provider suggests for voice", () {
+    T? served<T extends Model>(LlmProviderConfig preset, String? id) =>
+        id == null
+        ? null
+        : resolveIn<T>(
+            [providerOf(preset.copyWith(id: "p"))],
+            (providerId: "p", modelId: id),
+            (_) => ModelHost.resolving(),
+          );
+
+    test("is a model it serves as that kind", () {
+      final openai = providerOf(OpenAiProvider.preset);
+      final google = providerOf(GoogleProvider.preset);
+      expect(
+        served<SpeechToSpeechModel>(OpenAiProvider.preset, openai.liveModel),
+        isNotNull,
+      );
+      expect(
+        served<TranscriptionModel>(
+          OpenAiProvider.preset,
+          openai.transcriptionModel,
+        ),
+        isNotNull,
+      );
+      expect(
+        served<SpeechToSpeechModel>(GoogleProvider.preset, google.liveModel),
+        isNotNull,
+      );
+      expect(
+        served<SynthesisModel>(GoogleProvider.preset, google.speechModel),
+        isNotNull,
+      );
+      expect(
+        served<TranscriptionModel>(
+          GoogleProvider.preset,
+          google.transcriptionModel,
+        ),
+        isNotNull,
+      );
+      // Nothing is suggested where nothing is offered.
+      expect(providerOf(OpenRouterProvider.preset).liveModel, isNull);
+      expect(providerOf(OpenRouterProvider.preset).speechModel, isNull);
+    });
+
+    test("a model's voices are its provider's, the first used unasked", () {
+      final speech = served<SynthesisModel>(
+        GoogleProvider.preset,
+        "gemini-3.8-flash-lite-tts",
+      )!;
+      expect(speech.voices.first, "Kore");
+      expect(voiceAmong(speech.voices, null), "Kore");
+      expect(voiceAmong(speech.voices, "Puck"), "Puck");
+      // A voice picked for another provider's model is nobody here.
+      expect(voiceAmong(speech.voices, "alloy"), "Kore");
+      // Where none are listed, what was typed is what is sent.
+      expect(voiceAmong(const [], "narrator"), "narrator");
+      expect(voiceAmong(const [], null), isNull);
+    });
+  });
+
   group("providerOf", () {
     test("reads a renamed entry by its host", () {
       final provider = providerOf(GoogleProvider.preset.copyWith(id: "gemini"));

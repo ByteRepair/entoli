@@ -1,15 +1,15 @@
 import "dart:async";
 
 import "package:flutter/material.dart";
-import "package:flutter/rendering.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/background_work.dart";
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show localProject;
 import "package:entoli_app/providers.dart";
+import "package:entoli_app/app/voice/talk_style.dart";
 import "package:entoli_app/app/chat_controller.dart";
 import "package:entoli_app/app/composer.dart"
     show ComposerBinding, ComposerModel;
@@ -17,15 +17,16 @@ import "package:entoli_app/ui/chat/widgets/composer.dart";
 import "package:entoli_app/ui/chat/widgets/composer_controller.dart";
 import "package:entoli_app/ui/selection.dart";
 import "package:entoli_app/ui/voice/read_aloud.dart";
-import "package:entoli_app/ui/voice/transcript.dart";
 import "package:entoli_app/app/voice_controller.dart";
-import "package:entoli_app/ui/voice/voice_look.dart";
-import "package:entoli_app/ui/voice/voice_page.dart";
-import "package:entoli_app/ui/voice/widgets/transcript_window.dart";
-import "package:entoli_app/ui/chat/widgets/resume_bar.dart";
-import "package:entoli_app/ui/voice/widgets/voice_bloom.dart";
+import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/live_voice.dart";
+import "package:entoli_core/model/voice_style.dart";
+import "package:entoli_app/app/voice/voice_seat.dart";
+import "package:entoli_app/ui/voice/voice_dock.dart";
+import "package:entoli_app/ui/voice/widgets/voiceprint.dart";
 import "package:entoli_app/ui/voice/widgets/voice_controls.dart";
 
+import "../fakes.dart";
 import "../harness.dart";
 
 /// A turn that has both said something and stopped. `isRunning` alone is false
@@ -35,55 +36,41 @@ bool _finished(TestApp app, String id) {
   return !view.isRunning && (view.chat?.messages.length ?? 0) >= 2;
 }
 
-/// What the orb is drawn from, which is where everything it is told ends up.
-BloomPainter _bloom(WidgetTester tester) =>
+/// What the voiceprint is drawn from, which is where everything it is told ends up.
+VoiceprintPainter _print(WidgetTester tester) =>
     tester
             .widget<CustomPaint>(
               find.byWidgetPredicate(
                 (widget) =>
-                    widget is CustomPaint && widget.painter is BloomPainter,
+                    widget is CustomPaint &&
+                    widget.painter is VoiceprintPainter,
               ),
             )
             .painter!
-        as BloomPainter;
+        as VoiceprintPainter;
+
+double _tallest(VoiceprintPainter painter) => [
+  for (var i = 0; i < VoiceprintPainter.bars; i++) painter.height(i),
+].reduce((a, b) => a > b ? a : b);
 
 void main() {
   late TestApp app;
 
-  /// One listener per session, standing in for the page that would be watching
-  /// it. `voiceControllerProvider` is auto-disposed, so a bare `read` in a test
-  /// is gone before the next line runs — a mounted page holds it by watching,
-  /// and nothing here is mounted. Dropped with the container in `tearDown`.
-  final sessions = <String?, ProviderSubscription<VoiceViewState>>{};
-
   setUp(() {
-    sessions.clear();
     app = TestApp.create(voiceModels: voiceModelIds);
   });
   tearDown(() => app.dispose());
 
-  /// The session for [chat], held. Every test reaches one through here.
-  ProviderSubscription<VoiceViewState> hold(String? chat) =>
-      sessions.putIfAbsent(
-        chat,
-        () => app.container.listen(voiceControllerProvider(chat), (_, _) {}),
-      );
+  VoiceSeat seat() => app.container.read(voiceSeatProvider.notifier);
+  SeatedVoice? seated() => app.container.read(voiceSeatProvider);
 
-  VoiceController voiceOf(String? chat) {
-    hold(chat);
-    return app.container.read(voiceControllerProvider(chat).notifier);
-  }
+  /// The session that is on, and what it shows.
+  VoiceController voice() => seated()!.session;
+  VoiceViewState voiceState() => seated()!.state;
 
-  /// What that session is showing, read through the subscription so it is
-  /// flushed first — these are read after async hops.
-  VoiceViewState voiceState(String? chat) => hold(chat).read();
-
-  /// Leave the page — which is the last watcher going, and so what disposes the
-  /// session. `pumpEventQueue` because riverpod schedules the disposal rather
-  /// than doing it on the spot, and a single microtask is the weakest thing
-  /// that could work.
+  /// Leave the page, which is what ends the session.
   Future<void> leaveVoice() async {
-    sessions.remove(null)?.close();
+    seat().close();
     await pumpEventQueue();
   }
 
@@ -99,22 +86,20 @@ void main() {
       () => app.container.read(chatControllerProvider(id)).chat != null,
       what: "the chat to load",
     );
-    await voiceOf(id).start();
+    await seat().open(id);
     return id;
   }
 
   /// Voice mode with nothing to speak into, which is what the new-chat screen's
-  /// circle opens. The session is keyed on null, and stays that way until it
+  /// voice button opens. Its opening names no chat, and stays that way until it
   /// hears something.
-  Future<VoiceController> startNewVoiceChat() async {
+  Future<void> startNewVoiceChat() async {
     await app.pickVoiceModels();
-    final voice = voiceOf(null);
-    await voice.start();
-    return voice;
+    await seat().open(null);
   }
 
   /// Which chat the session ended up speaking into.
-  String? spokenInto() => voiceState(null).chatId;
+  String? spokenInto() => voiceState().chatId;
 
   /// Say [text] into a session with no chat and wait for the turn it starts to
   /// be over. The turn rather than the chat, because a test that ends under a
@@ -125,6 +110,23 @@ void main() {
     final id = spokenInto()!;
     await waitFor(() => _finished(app, id), what: "the turn");
     return id;
+  }
+
+  /// Voice mode seated over [chat], drawn as the page holding that
+  /// conversation would draw it.
+  Future<void> pumpDock(WidgetTester tester, String chat) async {
+    app.container.read(selectedChatIdProvider.notifier).select(chat);
+    unawaited(seat().open(chat));
+    await app.pump(
+      tester,
+      Scaffold(
+        body: Consumer(
+          builder: (_, ref, _) =>
+              VoiceDock(seated: ref.watch(voiceSeatProvider)!),
+        ),
+      ),
+      settle: false,
+    );
   }
 
   group("a session with no chat yet", () {
@@ -167,8 +169,6 @@ void main() {
       },
     );
 
-    // The null key is shared by every new voice chat, so what keeps one out of
-    // another's conversation is that the session does not outlive its page.
     test(
       "a second session does not go on speaking into the first chat",
       () async {
@@ -219,19 +219,289 @@ void main() {
     });
   });
 
+  group("a live conversation", () {
+    late FakeLiveSession live;
+
+    /// Voice mode held by a voice of its own over a chat that exists.
+    Future<void> pickLive({bool spokenOver = true}) async {
+      live = app.backend.composed = FakeLiveSession(
+        canBeSpokenOver: spokenOver,
+      );
+      // Before anything reads the settings, and in one write.
+      await app.seedSettings(
+        AppSettings(
+          voiceStyle: VoiceStyle.conversation,
+          voiceTalkerProviderId: "anthropic",
+          voiceTalkerModelId: "quick",
+        ),
+      );
+    }
+
+    Future<String> startLive({bool spokenOver = true}) async {
+      await pickLive(spokenOver: spokenOver);
+      return startVoice();
+    }
+
+    test("ended while it connects, it lets the devices go at once", () async {
+      await pickLive();
+      await app.pickVoiceModels();
+      final connecting = live.connecting = Completer<void>();
+      final starting = seat().open(null);
+      final session = voice();
+      await waitFor(() => live.instructions != null, what: "it to open");
+      expect(live.microphone, isFalse);
+
+      seat().close();
+      await session.stop();
+      expect(live.closed, isTrue);
+
+      connecting.complete();
+      await starting;
+      expect(session.status, VoiceStatus.off);
+      expect(session.state.error, isNull);
+    });
+
+    test("a realtime model holds it by itself, in the voice picked", () async {
+      live = FakeLiveSession();
+      final model = app.backend.speechToSpeech = FakeSpeechToSpeech(live);
+      await app.seedSettings(
+        AppSettings(
+          voiceStyle: VoiceStyle.realtime,
+          voiceLiveProviderId: "fake",
+          voiceLiveModelId: "live",
+          voiceLiveVoice: "marin",
+        ),
+      );
+      final chat = await app.seedChat();
+      await seat().open(chat.state.id);
+
+      expect(voiceState().status, VoiceStatus.listening);
+      expect(model.voice, "marin");
+      expect(live.microphone, isTrue);
+      expect(app.voice.session, isNull, reason: "nothing else hears");
+    });
+
+    test("what the voice answers is the user's message and a reply", () async {
+      final id = await startLive();
+      live.say(const Answered(heard: "how are you", said: "Well, thanks."));
+      await waitFor(
+        () =>
+            (app.container
+                    .read(chatControllerProvider(id))
+                    .chat
+                    ?.messages
+                    .length ??
+                0) ==
+            2,
+        what: "the exchange",
+      );
+
+      final chat = await app.store.load(id);
+      expect(chat.messages.map((m) => (m.role, m.plainText)), [
+        (MessageRole.user, "how are you"),
+        (MessageRole.assistant, "Well, thanks."),
+      ]);
+      expect(chat.messages.first.spoken, isTrue);
+      expect(chat.messages.last.author, isNotNull);
+      // No turn made it, and a reload does not offer to continue one.
+      expect(chat.unfinished, isFalse);
+      expect(app.backend.prompts, isEmpty);
+    });
+
+    test("a hand-off is the user's own words as a turn, told back", () async {
+      app.backend.scriptedEvents = [
+        const TextDelta("Sunny, 24 degrees."),
+        const DoneEvent(),
+      ];
+      final id = await startLive();
+      live.say(const HandedOff("call_1", heard: "what is the weather"));
+      await waitFor(() => _finished(app, id), what: "the turn");
+      await waitFor(() => live.reports.length == 2, what: "the result");
+
+      final chat = await app.store.load(id);
+      expect(chat.messages.map((m) => (m.role, m.plainText)), [
+        (MessageRole.user, "what is the weather"),
+        (MessageRole.assistant, "Sunny, 24 degrees."),
+      ]);
+      expect(chat.messages.first.spoken, isTrue);
+      // Answered at once, so the voice is not left waiting on the work.
+      expect(live.reports.first.handOff, "call_1");
+      expect(live.reports.last.handOff, isNull);
+      expect(live.reports.last.result, contains("Sunny, 24 degrees."));
+    });
+
+    test("what its report says aloud is not a second reply", () async {
+      final id = await startLive();
+      live.say(const Answered(heard: "", said: "It is sunny, 24 degrees."));
+      await pumpEventQueue();
+
+      expect(
+        app.container.read(chatControllerProvider(id)).chat?.messages,
+        isEmpty,
+      );
+    });
+
+    test("the microphone stays open under a voice that cancels echo", () async {
+      await startLive();
+      live.say(const VoiceSpeaking(true));
+      await waitFor(
+        () => voiceState().status == VoiceStatus.speaking,
+        what: "the voice to speak",
+      );
+      expect(live.microphone, isTrue);
+    });
+
+    test("and shuts under one that would hear itself", () async {
+      await startLive(spokenOver: false);
+      live.say(const VoiceSpeaking(true));
+      await waitFor(() => !live.microphone, what: "the microphone to shut");
+
+      live.say(const VoiceSpeaking(false));
+      await waitFor(() => live.microphone, what: "the microphone to open");
+      expect(voiceState().status, VoiceStatus.listening);
+    });
+
+    test("ending by itself says why", () async {
+      await startLive();
+      live.say(const LiveEnded("The call dropped."));
+      await waitFor(
+        () => voiceState().status == VoiceStatus.failed,
+        what: "the failure",
+      );
+      expect(voiceState().error, "The call dropped.");
+      // With nothing left to hear, the devices are let go without waiting
+      // for the dock to be dismissed.
+      await waitFor(() => live.closed, what: "the session closing");
+    });
+  });
+
+  group("the seat", () {
+    test("follows a new chat's session into the chat it makes", () async {
+      await app.pickVoiceModels();
+      unawaited(seat().open(null));
+      await waitFor(() => app.voice.session != null, what: "the session");
+      app.voice.session!.hear("hello");
+      await waitFor(() => seated()?.state.chatId != null, what: "the chat");
+
+      expect(
+        app.container.read(selectedChatIdProvider),
+        seated()!.state.chatId,
+      );
+    });
+
+    test("a new chat after one that was made is another session", () async {
+      await app.pickVoiceModels();
+      unawaited(seat().open(null));
+      await waitFor(() => app.voice.session != null, what: "the session");
+      final first = app.voice.session!..hear("hello");
+      await waitFor(() => seated()?.state.chatId != null, what: "the chat");
+
+      // Back to back, as the assistant gesture does it.
+      app.container.read(selectedChatIdProvider.notifier).select(null);
+      unawaited(seat().open(null));
+      expect(seated()!.state.chatId, isNull);
+      await waitFor(() => app.voice.session != first, what: "another session");
+      expect(first.disposed, isTrue);
+    });
+
+    test("another waits for the last to let the microphone go", () async {
+      await app.pickVoiceModels();
+      unawaited(seat().open(null));
+      await waitFor(() => app.voice.session != null, what: "the session");
+      final first = app.voice.session!;
+      final letGo = first.disposing = Completer<void>();
+      addTearDown(() {
+        if (!letGo.isCompleted) letGo.complete();
+      });
+
+      seat().close();
+      unawaited(seat().open(null));
+      await pumpEventQueue();
+      expect(app.voice.session, same(first));
+
+      letGo.complete();
+      await waitFor(() => app.voice.session != first, what: "the next one");
+    });
+
+    test("asked for again over its chat, the session goes on", () async {
+      await app.pickVoiceModels();
+      unawaited(seat().open(null));
+      await waitFor(() => app.voice.session != null, what: "the session");
+      final session = app.voice.session!..hear("hello");
+      await waitFor(() => seated()?.state.chatId != null, what: "the chat");
+
+      unawaited(seat().open(seated()!.state.chatId));
+      await pumpEventQueue();
+      expect(session.disposed, isFalse);
+    });
+
+    test("ends the session when the user leaves its chat", () async {
+      await app.pickVoiceModels();
+      final chat = await app.seedChat();
+      final selection = app.container.read(selectedChatIdProvider.notifier);
+      selection.select(chat.state.id);
+      unawaited(seat().open(chat.state.id));
+      await waitFor(() => app.voice.session != null, what: "the session");
+
+      selection.select(null);
+      await waitFor(() => app.voice.session!.disposed, what: "it to end");
+      expect(seated(), isNull);
+    });
+  });
+
   // A `VoiceSession` is the microphone and a worker isolate, and the device has
   // one of each — so a second session starting has to take them off the first.
-  // Two voice pages is not hypothetical: the assistant gesture pushes one over
-  // whatever is on screen, a running session included.
   test("starting a session shuts whichever one was already running", () async {
-    final first = await startVoice();
+    await startVoice();
+    final first = voice();
     final firstSession = app.voice.session!;
 
     await startNewVoiceChat();
 
     expect(firstSession.disposed, isTrue);
-    expect(voiceState(first).status, VoiceStatus.off);
+    expect(first.status, VoiceStatus.off);
     expect(app.voice.session, isNot(firstSession));
+  });
+
+  test("starting a session ends one still loading", () async {
+    await app.pickVoiceModels();
+    final loading = app.voice.loading = Completer<void>();
+    addTearDown(() {
+      if (!loading.isCompleted) loading.complete();
+    });
+    final chat = await app.seedChat();
+    final starting = seat().open(chat.state.id);
+    final first = voice();
+    await app.voice.asked.future;
+
+    app.voice.loading = null;
+    await startNewVoiceChat();
+    final running = app.voice.session!;
+    expect(first.status, VoiceStatus.off);
+
+    loading.complete();
+    await starting;
+    expect(first.status, VoiceStatus.off);
+    expect(app.voice.session, isNot(running), reason: "it did load, late");
+    await waitFor(
+      () => app.voice.session!.disposed,
+      what: "the late session to be let go",
+    );
+    expect(running.disposed, isFalse);
+    expect(running.listening, isTrue);
+  });
+
+  test("a message read aloud is not heard by the session", () async {
+    await startVoice();
+    final session = app.voice.session!;
+    final reader = app.container.read(readAloudProvider.notifier);
+
+    await reader.toggle("m1", "Hello.");
+    expect(session.listening, isFalse);
+    expect(voiceState().paused, isFalse, reason: "nobody muted it");
+
+    await reader.stop();
+    expect(session.listening, isTrue);
   });
 
   group("a turn still running when the device is taken away", () {
@@ -261,9 +531,80 @@ void main() {
 
       await startNewVoiceChat();
 
-      expect(app.container.read(chatControllerProvider(id)).isRunning, isFalse);
+      await waitFor(
+        () => !app.container.read(chatControllerProvider(id)).isRunning,
+        what: "the turn to be interrupted",
+      );
       // Out of the backend's list, which is what takes the notification away.
       expect(app.backend.runningTurns.value, isNot(contains(id)));
+    });
+
+    test("goes on where the user ended the session", () async {
+      final id = await startVoiceMidTurn();
+
+      // However soon another is opened after it, over this chat or not.
+      seat().close();
+      await startNewVoiceChat();
+
+      expect(app.container.read(chatControllerProvider(id)).isRunning, isTrue);
+    });
+
+    test("talked over, the turn after it is what the session shows", () async {
+      final id = await startVoiceMidTurn();
+      app.voice.session!.hear("never mind, the second question");
+      await waitFor(
+        () =>
+            app.container
+                .read(chatControllerProvider(id))
+                .chat!
+                .messages
+                .where((m) => m.role == MessageRole.user)
+                .length ==
+            2,
+        what: "the second question",
+      );
+      await waitFor(
+        () => app.container.read(chatControllerProvider(id)).isRunning,
+        what: "its turn",
+      );
+
+      expect(voiceState().status, VoiceStatus.thinking);
+      expect(app.voice.session!.listening, isFalse);
+    });
+
+    test("is let go of before the session after the next opens", () async {
+      await app.pickVoiceModels();
+      final ids = [for (var i = 0; i < 3; i++) (await app.seedChat()).state.id];
+      unawaited(seat().open(ids[0]));
+      await waitFor(() => app.voice.session != null, what: "the session");
+      final first = app.voice.session!;
+      final letGo = first.disposing = Completer<void>();
+      addTearDown(() {
+        if (!letGo.isCompleted) letGo.complete();
+      });
+
+      unawaited(seat().open(ids[1]));
+      await pumpEventQueue();
+      unawaited(seat().open(ids[2]));
+      await pumpEventQueue();
+      expect(app.voice.session, same(first));
+
+      letGo.complete();
+      await waitFor(() => app.voice.session != first, what: "the last session");
+    });
+
+    test("is interrupted however slow its device is to close", () async {
+      final id = await startVoiceMidTurn();
+      final letGo = app.voice.session!.disposing = Completer<void>();
+      addTearDown(() {
+        if (!letGo.isCompleted) letGo.complete();
+      });
+
+      unawaited(seat().open(null));
+      await waitFor(
+        () => !app.container.read(chatControllerProvider(id)).isRunning,
+        what: "the turn to be interrupted",
+      );
     });
   });
 
@@ -378,7 +719,7 @@ void main() {
       () => app.voice.session!.listening,
       what: "the microphone to open again",
     );
-    expect(voiceState(id).status, VoiceStatus.listening);
+    expect(voiceState().status, VoiceStatus.listening);
   });
 
   test(
@@ -412,7 +753,7 @@ void main() {
         () => app.container.read(chatControllerProvider(id)).chat != null,
         what: "the chat to load",
       );
-      await voiceOf(id).start();
+      await seat().open(id);
       await pumpEventQueue();
 
       // Entering voice mode over a finished reply, or carrying on an interrupted
@@ -422,233 +763,72 @@ void main() {
   );
 
   test("the process is held open while listening, and let go after", () async {
-    final id = await startVoice();
+    await startVoice();
     expect(app.work.listened, [true]);
 
-    await voiceOf(id).stop();
+    await voice().stop();
     // Released, not merely abandoned: a hold nobody lets go of leaves the
     // notification up and the cached engine never evicted again.
     expect(app.work.listened, [true, false]);
   });
 
   test("the notification's Stop leaves voice mode and nothing else", () async {
-    final id = await startVoice();
+    await startVoice();
 
     app.work.stop(BackgroundJob.voice);
-    await waitFor(
-      () => voiceState(id).status == VoiceStatus.off,
-      what: "voice mode to stop",
-    );
+    await waitFor(() => seated() == null, what: "voice mode to stop");
     expect(app.voice.session!.disposed, isTrue);
   });
 
   test("hushing stops the speech without leaving voice mode", () async {
-    final id = await startVoice();
-    final voice = voiceOf(id);
-
-    await voice.hush();
+    await startVoice();
+    await voice().hush();
 
     expect(app.voice.session!.hushed, 1);
-    expect(voiceState(id).status, isNot(VoiceStatus.off));
+    expect(voiceState().status, isNot(VoiceStatus.off));
   });
 
   test("a failure mid-session says what it was", () async {
-    final id = await startVoice();
+    await startVoice();
     app.voice.session!.fail("the microphone was taken");
     await waitFor(
-      () => voiceState(id).status == VoiceStatus.failed,
+      () => voiceState().status == VoiceStatus.failed,
       what: "the failure",
     );
 
-    expect(voiceState(id).error, contains("microphone was taken"));
+    expect(voiceState().error, contains("microphone was taken"));
+    expect(app.voice.session!.disposed, isTrue);
   });
 
   test("leaving voice mode closes the session", () async {
-    final id = await startVoice();
+    await startVoice();
     final session = app.voice.session!;
     expect(session.disposed, isFalse);
 
-    await voiceOf(id).stop();
+    await voice().stop();
     expect(session.disposed, isTrue);
-    expect(voiceState(id).status, VoiceStatus.off);
+    expect(seated(), isNull);
   });
 
   test(
     "a model that will not load says so rather than opening silent",
     () async {
       app.voice.refusal = "Entoli was not allowed to use the microphone.";
-      final id = await startVoice();
+      await startVoice();
 
-      final state = voiceState(id);
+      final state = voiceState();
       expect(state.status, VoiceStatus.failed);
       expect(state.error, contains("microphone"));
     },
   );
 
-  group("the transcript", () {
-    testWidgets("fades into the orb above it", (tester) async {
-      final lines = [
-        for (var i = 0; i < 5; i++)
-          const VoiceLine(VoiceLineKind.replied, "wwwwwwwwww"),
-      ];
-      await app.pump(
-        tester,
-        Center(
-          child: RepaintBoundary(
-            key: const ValueKey("window"),
-            child: SizedBox(width: 200, child: TranscriptWindow(lines: lines)),
-          ),
-        ),
-      );
-
-      // Painted rather than asserted about: what the mask is for is the top of
-      // the *view* being faint, and a blend mode on its own would pass with
-      // the gradient upside down.
-      final painted = await tester.runAsync(() async {
-        final boundary = tester.renderObject<RenderRepaintBoundary>(
-          find.byKey(const ValueKey("window")),
-        );
-        final image = await boundary.toImage();
-        return image.toByteData();
-      });
-      const width = 200;
-      const line = TranscriptWindow.lineHeight;
-      int densest(double from, double to) {
-        var most = 0;
-        for (var y = from.round(); y < to.round(); y++) {
-          for (var x = 0; x < width; x++) {
-            final alpha = painted!.getUint8((y * width + x) * 4 + 3);
-            if (alpha > most) most = alpha;
-          }
-        }
-        return most;
-      }
-
-      final top = densest(2, line - 2);
-      final bottom = densest(line * 4 + 2, line * 5 - 2);
-      expect(
-        bottom,
-        greaterThan(200),
-        reason: "the newest line is the one being read",
-      );
-      expect(
-        top,
-        lessThan(bottom ~/ 2),
-        reason: "the oldest fades out of the window",
-      );
-    });
-
-    testWidgets("follows a reply that grows in place", (tester) async {
-      Widget window(String last) => Scaffold(
-        body: SizedBox(
-          width: 200,
-          child: TranscriptWindow(
-            lines: [
-              for (var i = 0; i < 3; i++)
-                VoiceLine(VoiceLineKind.said, "line $i"),
-              VoiceLine(VoiceLineKind.replied, last),
-            ],
-          ),
-        ),
-      );
-      await app.pump(tester, window("short"));
-      await app.pump(tester, window("a reply that keeps going " * 6));
-
-      final position = tester
-          .state<ScrollableState>(
-            find.descendant(
-              of: find.byType(TranscriptWindow),
-              matching: find.byType(Scrollable),
-            ),
-          )
-          .position;
-      expect(position.maxScrollExtent, greaterThan(0));
-      expect(position.pixels, position.maxScrollExtent);
-    });
-
-    testWidgets("scrolls back to what was said at the start", (tester) async {
-      final lines = [
-        for (var i = 0; i < 20; i++) VoiceLine(VoiceLineKind.said, "line $i"),
-      ];
-      await app.pump(tester, Scaffold(body: TranscriptWindow(lines: lines)));
-
-      final scrollable = find.descendant(
-        of: find.byType(TranscriptWindow),
-        matching: find.byType(Scrollable),
-      );
-      await tester.drag(scrollable, const Offset(0, 800));
-      await tester.pumpAndSettle();
-      expect(find.text("line 0"), findsOneWidget);
-    });
-
-    testWidgets("says who said what", (tester) async {
-      final lines = Transcript().of([
-        Message(
-          id: "u",
-          role: MessageRole.user,
-          createdAt: DateTime(2026),
-          parts: const [MessagePart.text(text: "what is here")],
-        ),
-        Message(
-          id: "a",
-          role: MessageRole.assistant,
-          createdAt: DateTime(2026),
-          parts: const [
-            MessagePart.reasoning(text: "not this"),
-            MessagePart.toolCall(
-              toolCall: ToolCall(id: "1", name: "bash", argumentsText: "ls"),
-            ),
-            MessagePart.text(text: "Two files."),
-          ],
-        ),
-      ], AppLanguage.english.translations);
-      expect(lines.map((l) => (l.kind, l.text)), [
-        (VoiceLineKind.said, "what is here"),
-        (VoiceLineKind.activity, "Ran a command"),
-        (VoiceLineKind.replied, "Two files."),
-      ]);
-    });
-  });
-
-  testWidgets("an interrupted turn is offered to be carried on here too", (
-    tester,
-  ) async {
-    final chat = await io(tester, () async {
-      final made = await app.repo.createChat();
-      final full = made.copyWith(
-        messages: [
-          Message(
-            id: "u",
-            role: MessageRole.user,
-            createdAt: DateTime(2026),
-            parts: const [MessagePart.text(text: "go on")],
-          ),
-          Message(
-            id: "a",
-            role: MessageRole.assistant,
-            createdAt: DateTime(2026),
-            parts: const [MessagePart.text(text: "Half a")],
-          ),
-        ],
-      );
-      await app.writeChat(full, finished: false);
-      return full;
-    });
-    await app.pump(tester, VoicePage(chatId: chat.state.id), settle: false);
-    await pumpUntil(tester, find.byType(ResumeBar));
-
-    // The screen where a turn is most likely to be cut off, since talking over
-    // a reply aborts it.
-    expect(find.byType(ResumeBar), findsOneWidget);
-  });
-
-  testWidgets("the orb follows a live level", (tester) async {
+  testWidgets("the voiceprint follows a live level", (tester) async {
     final level = ValueNotifier(0.0);
     addTearDown(level.dispose);
     await app.pump(
       tester,
       Scaffold(
-        body: VoiceBloom(
+        body: Voiceprint(
           state: VoiceViewState(status: VoiceStatus.listening, level: level),
         ),
       ),
@@ -656,11 +836,11 @@ void main() {
     );
 
     await tester.pump();
-    expect(_bloom(tester).level, 0);
+    expect(_tallest(_print(tester)), 0);
 
     level.value = 1;
     await tester.pump();
-    expect(_bloom(tester).level, 1);
+    expect(_tallest(_print(tester)), greaterThan(0.5));
   });
 
   group("the controls", () {
@@ -668,14 +848,12 @@ void main() {
       WidgetTester tester,
       VoiceViewState state, {
       VoidCallback? onDone,
-      ValueChanged<bool>? onTalk,
     }) => app.pump(
       tester,
       Scaffold(
         body: VoiceControls(
           state: state,
           onMute: () {},
-          onTalk: onTalk ?? (_) {},
           onStop: () {},
           onDone: onDone ?? () {},
         ),
@@ -712,35 +890,6 @@ void main() {
       expect(find.byIcon(Icons.mic_off_outlined), findsOneWidget);
     });
 
-    testWidgets("touch to speak puts Talk where the microphone button was", (
-      tester,
-    ) async {
-      final held = <bool>[];
-      await pumpControls(
-        tester,
-        const VoiceViewState(
-          status: VoiceStatus.listening,
-          paused: true,
-          pushToTalk: true,
-        ),
-        onTalk: held.add,
-      );
-      expect(find.text("Mute"), findsNothing);
-      expect(find.text("Talk"), findsOneWidget);
-
-      // Down and up rather than a tap: the microphone is open for as long as
-      // the finger is on it.
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.byTooltip("Hold to talk")),
-      );
-      await tester.pump();
-      expect(held, [true]);
-
-      await gesture.up();
-      await tester.pump();
-      expect(held, [true, false]);
-    });
-
     testWidgets("done is offered whatever the session is doing", (
       tester,
     ) async {
@@ -759,146 +908,95 @@ void main() {
   testWidgets("Mute shuts the microphone from the screen", (tester) async {
     await io(tester, app.pickVoiceModels);
     final chat = await io(tester, app.seedChat);
-    await app.pump(tester, VoicePage(chatId: chat.state.id), settle: false);
-    await pumpUntil(tester, find.text("LISTENING"));
+    await pumpDock(tester, chat.state.id);
+    await pumpUntil(tester, find.text("Listening"));
 
     await tester.tap(find.byIcon(Icons.mic_none));
     await pumpUntil(tester, find.text("Listen"));
 
     expect(app.voice.session!.listening, isFalse);
-    expect(find.text("PAUSED"), findsOneWidget);
+    expect(find.text("Paused"), findsOneWidget);
   });
 
   group("pausing", () {
     test("shuts the microphone, and opens it again", () async {
-      final id = await startVoice();
-      final voice = voiceOf(id);
-
-      await voice.setPaused(true);
+      await startVoice();
+      voice().setPaused(true);
       expect(
         app.voice.session!.listening,
         isFalse,
         reason: "paused has to mean the device has stopped recording",
       );
-      expect(voiceState(id).paused, isTrue);
+      expect(voiceState().paused, isTrue);
 
-      await voice.setPaused(false);
+      voice().setPaused(false);
       expect(app.voice.session!.listening, isTrue);
-      expect(voiceState(id).paused, isFalse);
+      expect(voiceState().paused, isFalse);
     });
-
-    test(
-      "a fresh session is listening, whatever the last one was doing",
-      () async {
-        final id = await startVoice();
-        final voice = voiceOf(id);
-        await voice.setPaused(true);
-        await voice.stop();
-
-        await voice.start();
-        expect(voiceState(id).paused, isFalse);
-      },
-    );
 
     test("shuts the microphone and nothing else: the reply goes on", () async {
       app.backend.scriptedEvents = [
         const TextDelta("A whole sentence. "),
         const DoneEvent(),
       ];
-      final id = await startVoice();
+      await startVoice();
       app.voice.session!.hear("say something");
       await waitFor(
         () => app.voice.session!.spoken.isNotEmpty,
         what: "the reply to start being read",
       );
 
-      await voiceOf(id).setPaused(true);
+      voice().setPaused(true);
 
       expect(
         app.voice.session!.hushed,
         0,
         reason: "mute is about what the phone hears, not what it is saying",
       );
-      expect(voiceState(id).status, VoiceStatus.speaking);
+      expect(voiceState().status, VoiceStatus.speaking);
     });
   });
 
   group("touch to speak", () {
     Future<void> turnOn() => app.container
         .read(appSettingsProvider.notifier)
-        .setVoicePushToTalk(true);
+        .put(SettingKeys.voiceTouchToSpeak, true);
 
-    test("a session opens with the microphone shut", () async {
-      await turnOn();
-      final id = await startVoice();
-
-      expect(app.voice.session!.listening, isFalse);
-      final view = voiceState(id);
-      expect(view.paused, isTrue);
-      expect(view.pushToTalk, isTrue);
-      expect(view.word.english, "Ready", reason: "nobody paused it");
-    });
-
-    test("holding opens the microphone and stops the reply", () async {
+    test("a session opens muted, and is otherwise any other", () async {
       app.backend.scriptedEvents = [
         const TextDelta("A long answer. "),
         const DoneEvent(),
       ];
       await turnOn();
-      final id = await startVoice();
-      final voice = voiceOf(id);
+      await startVoice();
+      final session = app.voice.session!;
+      expect(voiceState().paused, isTrue);
+      expect(session.listening, isFalse);
 
-      // Held once to say something, which is the only way in with the
-      // microphone shut.
-      await voice.talk(true);
-      app.voice.session!.hear("go on then");
+      voice().togglePaused();
+      expect(session.listening, isTrue);
+
+      session.hear("go on then");
       await waitFor(
-        () => app.voice.session!.spoken.isNotEmpty,
+        () => session.spoken.isNotEmpty,
         what: "the reply to start being read",
       );
-
-      await voice.talk(true);
-      expect(
-        app.voice.session!.hushed,
-        greaterThan(0),
-        reason: "whoever holds the button down is about to talk over it",
-      );
-      expect(app.voice.session!.listening, isTrue);
+      expect(voiceState().paused, isFalse);
+      expect(session.listening, isFalse, reason: "it is the reply's turn");
+      expect(session.hushed, 0);
     });
 
-    test("releasing keeps the sentence it was held for", () async {
+    test("muting keeps the sentence being said", () async {
       await turnOn();
-      final id = await startVoice();
-      final voice = voiceOf(id);
+      await startVoice();
 
-      await voice.talk(true);
-      await voice.talk(false);
+      voice()
+        ..togglePaused()
+        ..togglePaused();
 
       expect(app.voice.session!.listening, isFalse);
       expect(app.voice.session!.finished, 1);
-      expect(voiceState(id).paused, isTrue);
     });
-
-    test(
-      "turning it off under a running session opens the microphone",
-      () async {
-        await turnOn();
-        final id = await startVoice();
-        expect(app.voice.session!.listening, isFalse);
-
-        await app.container
-            .read(appSettingsProvider.notifier)
-            .setVoicePushToTalk(false);
-        await waitFor(
-          () => app.voice.session!.listening,
-          what: "the microphone to open",
-        );
-
-        final view = voiceState(id);
-        expect(view.pushToTalk, isFalse);
-        expect(view.paused, isFalse);
-      },
-    );
   });
 
   group("reading one message out", () {
@@ -951,7 +1049,7 @@ void main() {
     );
   });
 
-  testWidgets("a paused orb is the microphone shut, and does not follow it", (
+  testWidgets("a paused voiceprint lies flat, and does not follow it", (
     tester,
   ) async {
     final level = ValueNotifier(0.0);
@@ -959,7 +1057,7 @@ void main() {
     await app.pump(
       tester,
       Scaffold(
-        body: VoiceBloom(
+        body: Voiceprint(
           state: VoiceViewState(
             status: VoiceStatus.listening,
             level: level,
@@ -969,11 +1067,10 @@ void main() {
       ),
     );
 
-    expect(find.text("PAUSED"), findsOneWidget);
     level.value = 1;
     await tester.pump();
     expect(
-      _bloom(tester).level,
+      _tallest(_print(tester)),
       0,
       reason: "a shut microphone is not something to draw a voice from",
     );
@@ -1031,10 +1128,10 @@ void main() {
   });
 
   testWidgets(
-    "with no models picked the page says so rather than opening silent",
+    "with no models picked the dock says so rather than opening silent",
     (tester) async {
       final chat = await io(tester, app.seedChat);
-      await app.pump(tester, VoicePage(chatId: chat.state.id), settle: false);
+      await pumpDock(tester, chat.state.id);
       await tester.pump();
 
       expect(find.textContaining("Settings"), findsOneWidget);

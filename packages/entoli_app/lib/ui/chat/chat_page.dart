@@ -10,6 +10,7 @@ import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/project.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
+import "../../app/voice/voice_models.dart" show speechReadyProvider;
 import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/view/theme.dart";
 import "../selection.dart";
@@ -52,7 +53,9 @@ import "widgets/needs_setup_bar.dart";
 import "widgets/sync_indicator.dart";
 import "widgets/chat_strip.dart";
 import "widgets/view_only_bar.dart";
-import "../voice/voice_page.dart" show openVoice, startVoiceChat;
+import "../../app/voice/voice_seat.dart";
+import "../voice/voice_dock.dart";
+import "../voice/widgets/dock_rise.dart";
 import "package:entoli_core/view/widgets/edge_drawer.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show notify, sayLater;
 import "package:entoli_core/transcript/turn_driver.dart";
@@ -114,19 +117,30 @@ class _NewChatState extends ConsumerState<_NewChat> {
       },
     );
     if (slot is ComposerStarting) return const SizedBox.shrink();
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const _CommandHint(),
-        switch (slot) {
-          ComposerReady(:final binding) => Composer(
-            model: _model,
-            binding: binding,
-          ),
-          ComposerViewOnly() => const ViewOnlyBar(),
-          _ => const NeedsSetupBar(),
-        },
-      ],
+    // Voice mode over no chat yet: its first words make one, and the dock
+    // goes with it.
+    final seat = ref.watch(voiceSeatProvider);
+    return DockRise(
+      dock: switch (seat) {
+        final seated? when seated.state.chatId == null => VoiceDock(
+          seated: seated,
+        ),
+        _ => null,
+      },
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const _CommandHint(),
+          switch (slot) {
+            ComposerReady(:final binding) => Composer(
+              model: _model,
+              binding: binding,
+            ),
+            ComposerViewOnly() => const ViewOnlyBar(),
+            _ => const NeedsSetupBar(),
+          },
+        ],
+      ),
     );
   }
 
@@ -721,14 +735,30 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
         below,
       ],
     );
+    // Voice mode stands where the composer does, and under a question, which
+    // is answered on screen either way. Whatever else stands there, a session
+    // that is on can be ended.
+    final seat = ref.watch(voiceSeatProvider);
+    final dock = seat != null && seat.state.chatId == widget.chatId
+        ? VoiceDock(seated: seat, compact: slot is ComposerAnswering)
+        : null;
+    Widget docked(Widget child) => DockRise(dock: dock, child: child);
     return switch (slot) {
       ComposerReady(:final binding) => over(
-        Composer(key: _composer, model: _model, binding: binding),
+        docked(Composer(key: _composer, model: _model, binding: binding)),
       ),
-      ComposerAnswering() => over(TurnQuestions(view: view, notifier: driver!)),
-      ComposerNeedsSetup() => const NeedsSetupBar(),
-      ComposerImported() => ImportedBar(chat: view.chat!.state),
-      ComposerViewOnly() || ComposerStarting() => const ViewOnlyBar(),
+      ComposerAnswering() => over(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TurnQuestions(view: view, notifier: driver!),
+            docked(const SizedBox.shrink()),
+          ],
+        ),
+      ),
+      ComposerNeedsSetup() => docked(const NeedsSetupBar()),
+      ComposerImported() => docked(ImportedBar(chat: view.chat!.state)),
+      ComposerViewOnly() || ComposerStarting() => docked(const ViewOnlyBar()),
     };
   }
 

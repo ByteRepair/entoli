@@ -19,7 +19,7 @@ import Speech
 ///
 /// The grants are asked at the first listening turn, never at the probe: a
 /// permission sheet nobody was pressing a button for is worse than one at the
-/// Talk button. A refusal arrives as a recognition error, which the voice
+/// microphone button. A refusal arrives as a recognition error, which the voice
 /// screen shows; it is not remembered here, and the next launch re-probes.
 ///
 /// The input is tapped as it comes, never through voice processing: on a Mac

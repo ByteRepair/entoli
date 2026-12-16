@@ -9,7 +9,7 @@ import "../activity.dart";
 import "../translation.dart";
 
 /// How one tool's calls are shown: an [Activity] like any other in a reply,
-/// plus what voice mode says of a call and what the approval banner asks.
+/// plus what the approval banner asks.
 /// One class per tool that shows anything of its own; every other tool gets
 /// the defaults. A call is matched by the name the log recorded, so a
 /// mirrored chat, or an old one, shows whatever this device offers.
@@ -18,9 +18,6 @@ abstract class ToolActivity extends Activity {
 
   /// The tool's name, as the log records it.
   String get tool;
-
-  /// What voice mode says the call did, or null to say nothing.
-  String? spoken(Translations tr) => tr.transcript.usedTool(tool: tool);
 
   /// The approval banner's icon and question for a call of this tool.
   (TranscriptGlyph, String) approval(Translations tr) =>

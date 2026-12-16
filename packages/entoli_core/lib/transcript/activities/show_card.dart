@@ -1,5 +1,4 @@
 import "../../model/cards/layout.dart" show showCardToolName;
-import "../../model/l10n/translation.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
 import "../translation.dart";
@@ -12,9 +11,6 @@ final class ShowCardActivity extends ToolActivity {
 
   @override
   String get tool => showCardToolName;
-
-  @override
-  String spoken(Translations tr) => tr.transcript.showedACard;
 
   @override
   ActivityNode node(SettingReader reader, Run run) {

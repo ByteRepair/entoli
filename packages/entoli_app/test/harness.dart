@@ -4,6 +4,7 @@ import "dart:io";
 import "package:file/memory.dart";
 
 import "package:file/local.dart";
+import "package:entoli_app/app/voice/voice_slots.dart";
 import "package:entoli_app/app/app_menus.dart";
 import "package:entoli_app/app/first_run.dart"
     show SetupSource, builtInSetupSources, setupSourcesProvider;
@@ -29,6 +30,7 @@ import "package:entoli_app/data/local/byte_repair_store.dart";
 import "package:entoli_app/data/sync/peers.dart" show PeerState, PeerStatus;
 import "package:entoli_app/data/sync/sync_hub.dart"
     show FileSettingsLedger, RemoteChatEntry, RemoteProject, SyncHub;
+import "package:entoli_core/model/local_model.dart" show localProviderId;
 import "package:entoli_core/model/model_budget.dart";
 import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/sync/devices.dart";
@@ -132,6 +134,7 @@ class TestApp {
     required this.store,
     required this.linkOpener,
     required this.voice,
+    required this.liveDevices,
     required this.voiceModels,
     required this.rootfs,
     required this.localModels,
@@ -256,6 +259,7 @@ class TestApp {
     final chats = store ?? FileChatStore(config);
     final linkOpener = FakeLinkOpener();
     final speech = voice ?? FakeVoice();
+    final liveDevices = FakeLiveDevices();
     final models = FakeVoiceModelStore(installed: voiceModels);
     final linux = FakeRootfsStore(installed: linuxes);
     final onDevice = FakeLocalModelStore(installed: localModels);
@@ -305,6 +309,7 @@ class TestApp {
       store: chats,
       linkOpener: linkOpener,
       voice: speech,
+      liveDevices: liveDevices,
       voiceModels: models,
       rootfs: linux,
       localModels: onDevice,
@@ -377,6 +382,7 @@ class TestApp {
           if (showAdvanced != null)
             showAdvancedProvider.overrideWithValue(showAdvanced),
           voiceProvider.overrideWithValue(speech),
+          liveDevicesProvider.overrideWithValue(liveDevices),
           voiceModelStoreProvider.overrideWithValue(models),
           // Seeded the way the app seeds it, before the first frame: see
           // [InstalledVoiceModels].
@@ -483,6 +489,9 @@ class TestApp {
   final ChatStore store;
   final FakeLinkOpener linkOpener;
   final FakeVoice voice;
+
+  /// What a realtime conversation's calls are made on.
+  final FakeLiveDevices liveDevices;
   final FakeVoiceModelStore voiceModels;
   final FakeRootfsStore rootfs;
   final FakeLocalModelStore localModels;
@@ -536,8 +545,14 @@ class TestApp {
   /// a `testWidgets` body this wants a real clock: `io(tester, app.pickVoiceModels)`.
   Future<void> pickVoiceModels() async {
     final settings = container.read(appSettingsProvider.notifier);
-    await settings.setVoiceRecognitionModel(voiceModelPair.recognition);
-    await settings.setVoiceSpeechModel(voiceModelPair.speech);
+    await settings.setVoiceModel(
+      voiceRecognitionSlot,
+      onDevice(voiceModelPair.recognition),
+    );
+    await settings.setVoiceModel(
+      voiceSpeechSlot,
+      onDevice(voiceModelPair.speech),
+    );
   }
 
   /// A chat that is already in the sidebar, which creating one now is.
@@ -1445,3 +1460,6 @@ Future<void> openRowMenu(WidgetTester tester, String title) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
 }
+
+/// An on-device voice model, by its catalog id, as a pick.
+ModelChoice onDevice(String id) => (providerId: localProviderId, modelId: id);

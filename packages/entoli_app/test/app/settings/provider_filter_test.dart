@@ -1,12 +1,46 @@
+import "dart:convert";
+
+import "package:entoli_app/app/model_trait.dart";
 import "package:entoli_app/app/settings/provider_filter.dart";
+import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
   final offers = providerOffers();
+
+  // What models.dev would say of two of them.
+  final catalog = ModelCatalog.parse(
+    jsonEncode({
+      "anthropic": {
+        "models": {
+          "claude-thinker": {
+            "reasoning": true,
+            "tool_call": true,
+            "modalities": {
+              "input": ["text", "image"],
+              "output": ["text"],
+            },
+          },
+        },
+      },
+      "groq": {
+        "models": {
+          "plain": {
+            "tool_call": true,
+            "modalities": {
+              "input": ["text"],
+              "output": ["text"],
+            },
+          },
+        },
+      },
+    }),
+  );
   List<String> shown(ProviderFilter filter) => [
     for (final offer in offers)
-      if (filter.admits(offer)) offer.displayName,
+      if (filter.admits(offer, ModelTrait.of(offer, catalog)))
+        offer.displayName,
   ];
 
   test("nothing picked shows every offer", () {
@@ -61,6 +95,32 @@ void main() {
     expect(shown(ollama), ["Ollama Cloud", "Ollama (local)"]);
     expect(shown(ollama.toggleMaker("Groq")), hasLength(3));
     expect(ollama.toggleMaker("Ollama").isEmpty, isTrue);
+  });
+
+  test("a trait asks for a provider with such a model", () {
+    List<String> having(ModelTrait trait) =>
+        shown(const ProviderFilter().toggleTrait(trait));
+
+    // Served over a call, which only these two hold.
+    expect(having(ModelTrait.converses), ["OpenAI", "Google Gemini"]);
+    expect(having(ModelTrait.speaks), contains("Google Gemini"));
+    expect(having(ModelTrait.transcribes), containsAll(["Groq", "Mistral"]));
+    // What models.dev says of the models a provider lists.
+    for (final trait in [ModelTrait.reasoning, ModelTrait.seesImages]) {
+      expect(having(trait), contains("Anthropic"));
+      expect(having(trait), isNot(contains("Groq")));
+    }
+  });
+
+  test("traits narrow together, and with the tags", () {
+    final talks = const ProviderFilter().toggleTrait(ModelTrait.converses);
+    expect(shown(talks.toggleTag(ProviderTag.free)), ["Google Gemini"]);
+    expect(shown(talks.toggleTrait(ModelTrait.makesImages)), [
+      "OpenAI",
+      "Google Gemini",
+    ]);
+    expect(shown(talks.toggleMaker("Anthropic")), isEmpty);
+    expect(talks.toggleTrait(ModelTrait.converses).isEmpty, isTrue);
   });
 
   test("a company's offers sit side by side", () {

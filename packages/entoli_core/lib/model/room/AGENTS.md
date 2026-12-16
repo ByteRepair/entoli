@@ -291,8 +291,6 @@ is not speaking is queued from the start. The strip's buttons are `queueSteer`
 (send it after the turn instead) and `withdrawSteer` (take it back into the
 composer, its files read back from the chat's `resources/` where sending saved
 them and deleted there, ahead of anything typed since; a resend saves its own).
-The voice screen has no composer to take a say back into, so its strip offers
-only the first.
 
 A mirror sends the queue flag with the prompt (`SyncPromptSend.queue`); an
 older home device ignores it and queues everything. The strip is the home
@@ -329,6 +327,14 @@ the spinner stays up, editing stays refused — but what it wants is the user.
 the turn itself (the spinner, editability, the `ResumeBar`'s `unfinished`)
 keep reading `isRunning`. Approvals are not a phase — they overlay an open
 composer, and stay their own list.
+
+**A spoken exchange is the one reply no turn makes.** `ChatRoom.exchange`
+lands what the user said aloud and what a live conversation's voice answered
+by itself (`Floor.landAnswered`): a `spoken` user message and a reply by
+whoever would have answered, closed with a `turnEnd` so a reload does not
+offer to continue it. Nothing while a turn runs, its reply being the end of
+the thread. See "How a session talks" in
+`packages/entoli_app/lib/ui/voice/AGENTS.md`.
 
 ## When a turn is over
 

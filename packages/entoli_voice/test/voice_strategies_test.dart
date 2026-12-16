@@ -166,7 +166,7 @@ void main() {
         engine.measured(decibels(0.2));
         expect(engine.level.value, 1);
 
-        // The circle follows a voice instead of flickering with it.
+        // The voiceprint follows a voice instead of flickering with it.
         engine.measured(decibels(0.003));
         expect(engine.level.value, closeTo(0.8, 0.01));
 
@@ -196,7 +196,7 @@ void main() {
           .where((e) => e is VoiceHeard)
           .listen((e) => heard.add((e as VoiceHeard).text));
 
-      // Said while a touch-to-speak button was held, or just before a mute.
+      // Said just before a mute.
       // Shutting the microphone is what ends the measuring, so the gate has
       // nothing left to refuse it on — which is the right answer for a sentence
       // somebody deliberately spoke. Whether anyone asked for it at all is

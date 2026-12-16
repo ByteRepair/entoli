@@ -1,8 +1,12 @@
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/model/local_model.dart" show localProviderId;
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_app/providers.dart";
+import "package:entoli_app/app/voice/talk_style.dart";
+import "package:entoli_app/app/voice/voice_models.dart";
+import "package:entoli_app/app/voice/voice_slots.dart";
 
 import "../harness.dart";
 
@@ -21,23 +25,37 @@ void main() {
       final app = TestApp.create(nativeVoice: bothEngines);
       addTearDown(app.dispose);
       final settings = app.container.read(appSettingsProvider);
-      expect(settings.voiceRecognitionModelId, nativeRecognition.id);
-      expect(settings.voiceSpeechModelId, nativeSpeech.id);
+      expect(voiceRecognitionSlot.of(settings).modelId, nativeRecognition.id);
+      expect(voiceSpeechSlot.of(settings).modelId, nativeSpeech.id);
     });
 
     test("a settings file naming a sherpa model is left as it is", () async {
       final app = TestApp.create(nativeVoice: bothEngines);
       addTearDown(app.dispose);
       await app.seedSettings(
-        AppSettings(voiceSpeechModelId: "piper-en_US-amy"),
+        AppSettings(
+          voiceSpeechProviderId: localProviderId,
+          voiceSpeechModelId: "piper-en_US-amy",
+        ),
       );
       // Reloading the notifier re-runs `build`, which is where the default is
       // filled. The recognition half stays null (the settings file did not
       // name one), the speech half stays as seeded.
       app.container.invalidate(appSettingsProvider);
       final settings = app.container.read(appSettingsProvider);
-      expect(settings.voiceSpeechModelId, "piper-en_US-amy");
-      expect(settings.voiceRecognitionModelId, nativeRecognition.id);
+      expect(voiceSpeechSlot.of(settings).modelId, "piper-en_US-amy");
+      expect(voiceRecognitionSlot.of(settings).modelId, nativeRecognition.id);
+    });
+
+    test("a provider's Default is left as it is", () async {
+      final app = TestApp.create(nativeVoice: bothEngines);
+      addTearDown(app.dispose);
+      await app.seedSettings(AppSettings(voiceSpeechProviderId: "google"));
+      app.container.invalidate(appSettingsProvider);
+      final settings = app.container.read(appSettingsProvider);
+      // The engine's name is no model of the provider's.
+      expect(voiceSpeechSlot.of(settings).providerId, "google");
+      expect(voiceSpeechSlot.of(settings).modelId, isNull);
     });
 
     test("the default is not written to disk", () async {
@@ -57,10 +75,10 @@ void main() {
       );
       addTearDown(app.dispose);
       final settings = app.container.read(appSettingsProvider);
-      expect(settings.voiceSpeechModelId, nativeSpeech.id);
+      expect(voiceSpeechSlot.of(settings).modelId, nativeSpeech.id);
       // No recognition service installed — a phone with no Google apps on it.
       // Defaulting it to the sentinel would be a pick that fails when pressed.
-      expect(settings.voiceRecognitionModelId, isNull);
+      expect(voiceRecognitionSlot.of(settings).modelId, isNull);
     });
 
     test(
@@ -82,8 +100,8 @@ void main() {
       final app = TestApp.create(nativeVoice: NativeVoiceEngines.none);
       addTearDown(app.dispose);
       final settings = app.container.read(appSettingsProvider);
-      expect(settings.voiceRecognitionModelId, isNull);
-      expect(settings.voiceSpeechModelId, isNull);
+      expect(voiceRecognitionSlot.of(settings).modelId, isNull);
+      expect(voiceSpeechSlot.of(settings).modelId, isNull);
       expect(app.container.read(speechReadyProvider), isFalse);
       // The default nativeVoice is none too: off Android, voice mode is not
       // ready with nothing downloaded.
@@ -104,7 +122,10 @@ void main() {
         );
         addTearDown(app.dispose);
         await app.seedSettings(
-          AppSettings(voiceSpeechModelId: nativeSpeech.id),
+          AppSettings(
+            voiceSpeechProviderId: localProviderId,
+            voiceSpeechModelId: nativeSpeech.id,
+          ),
         );
         app.container.invalidate(appSettingsProvider);
         // Pinned by hand, or carried from a phone that had a synthesiser. Either
@@ -115,7 +136,10 @@ void main() {
         final desktop = TestApp.create();
         addTearDown(desktop.dispose);
         await desktop.seedSettings(
-          AppSettings(voiceSpeechModelId: nativeSpeech.id),
+          AppSettings(
+            voiceSpeechProviderId: localProviderId,
+            voiceSpeechModelId: nativeSpeech.id,
+          ),
         );
         desktop.container.invalidate(appSettingsProvider);
         expect(desktop.container.read(speechReadyProvider), isFalse);

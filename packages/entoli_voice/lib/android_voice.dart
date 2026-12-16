@@ -56,7 +56,7 @@ class AndroidVoice extends Voice {
     Listener? listener;
     if (hearing case HearOnDevice(:final model) when model.isNative) {
       // Asked for even where nothing is about to listen: the grant is what
-      // makes the Talk button work, and a permission sheet on the first press
+      // makes the microphone button work, and a permission sheet on its first press
       // is one nobody expected.
       (await openMicrophone()).dispose();
       listener = NativeSpeechRecognizer(language: language);

@@ -1,12 +1,14 @@
 import "package:entoli_app/app/settings/model_roles.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart"
-    show OpenAiProvider;
+    show GoogleProvider, OpenAiProvider;
 import "package:entoli_app/data/local/apple_fm.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/model/local_model.dart" show localProviderId;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_app/providers.dart";
+import "package:entoli_app/app/voice/voice_slots.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../fakes.dart";
@@ -66,6 +68,45 @@ void main() {
     expect(settings().titleProviderId, "openai");
     expect(settings().imageProviderId, "openai");
     expect(settings().imageModelId, isNull);
+  });
+
+  test("a new provider's voice models are picked where none were", () async {
+    final app = TestApp.create(config: memoryConfig());
+    addTearDown(app.dispose);
+    final notifier = app.container.read(appSettingsProvider.notifier);
+    AppSettings settings() => app.container.read(appSettingsProvider);
+
+    await notifier.upsertProvider(GoogleProvider.preset.copyWith(id: "google"));
+    expect(voiceRecognitionSlot.pick(settings()), (
+      providerId: "google",
+      modelId: "gemini-flash-lite-latest",
+    ));
+    expect(voiceSpeechSlot.pick(settings())?.providerId, "google");
+    expect(voiceLiveSlot.pick(settings()), (
+      providerId: "google",
+      modelId: "gemini-4-live",
+    ));
+
+    // What was picked stays where it was.
+    await notifier.upsertProvider(OpenAiProvider.preset.copyWith(id: "openai"));
+    expect(voiceLiveSlot.pick(settings())?.providerId, "google");
+    expect(voiceRecognitionSlot.pick(settings())?.providerId, "google");
+  });
+
+  test("a new provider leaves an on-device voice pick alone", () async {
+    final app = TestApp.create(config: memoryConfig());
+    addTearDown(app.dispose);
+    final notifier = app.container.read(appSettingsProvider.notifier);
+    await notifier.setVoiceModel(
+      voiceRecognitionSlot,
+      onDevice("whisper-tiny"),
+    );
+
+    await notifier.upsertProvider(GoogleProvider.preset.copyWith(id: "google"));
+    expect(voiceRecognitionSlot.pick(app.container.read(appSettingsProvider)), (
+      providerId: localProviderId,
+      modelId: "whisper-tiny",
+    ));
   });
 
   test("a role turned off stays off when another provider is added", () async {
@@ -280,9 +321,33 @@ void main() {
 
       const ModelRoleKeeper([
         title,
-      ]).keep(s, gone: {testProviderId}, shortAsks: device);
+      ]).keep(s, gone: {testProviderId}, device: {title.keys: device});
 
       expect(title.of(s), device);
+    });
+
+    test("a voice goes to the system's engine only with no provider", () {
+      const voice = ModelSlot((
+        provider: SettingKeys.voiceSpeechProviderId,
+        model: SettingKeys.voiceSpeechModelId,
+      ), suggested: LlmProviderConfig.lightDefaultOf);
+      const keeper = ModelRoleKeeper([voice]);
+      const system = (providerId: "device", modelId: "system-speech");
+      final device = {voice.keys: system};
+      final s = AppSettings(llmProviders: const [testProvider, other]);
+      voice.assign(s, (providerId: testProviderId, modelId: null));
+
+      expect(keeper.defaultOf(s, voice, device: device), (
+        providerId: testProviderId,
+        modelId: null,
+      ));
+      keeper.keep(s, gone: {testProviderId}, device: device);
+      expect(voice.of(s), (providerId: other.id, modelId: null));
+      keeper.keep(s, gone: {testProviderId, other.id}, device: device);
+      expect(voice.of(s), system);
+
+      s.llmProviders = const [];
+      expect(keeper.defaultOf(s, voice, device: device), system);
     });
 
     test("with no provider suggesting one, it is Off", () {

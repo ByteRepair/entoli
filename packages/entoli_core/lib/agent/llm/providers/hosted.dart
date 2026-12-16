@@ -30,6 +30,9 @@ class GroqProvider extends OpenAiCompatibleProvider {
     keyUrl: "https://console.groq.com/keys",
   );
 
+  @override
+  String get transcriptionModel => "whisper-large-v3-turbo";
+
   /// One that keeps what its replies say of the allowance: Groq says it on
   /// nothing else.
   @override

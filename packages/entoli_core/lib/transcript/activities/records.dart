@@ -2,8 +2,6 @@ import "package:path/path.dart" as p;
 
 import "../../agent/integrations/catalog.dart" show integrationLabel;
 import "../../model/config.dart" show instructionFileName;
-import "../../model/artifact.dart";
-import "../../model/integration_request.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/models.dart";
 import "../../model/permission.dart";
@@ -222,28 +220,6 @@ final class IntegrationRequestActivity extends Activity {
       opens: (handOff) => handOff.enableIntegration(run.chatId, request),
     );
   }
-}
-
-/// The `integration_enable` call itself; its card is the part's.
-final class IntegrationEnableToolActivity extends ToolActivity {
-  const IntegrationEnableToolActivity();
-
-  @override
-  String get tool => integrationEnableName;
-
-  @override
-  String spoken(Translations tr) => tr.transcript.askedToSwitchOnAn;
-}
-
-/// The `artifact` call itself; its card is the part's.
-final class ArtifactToolActivity extends ToolActivity {
-  const ArtifactToolActivity();
-
-  @override
-  String get tool => artifactToolName;
-
-  @override
-  String spoken(Translations tr) => tr.transcript.madeAnArtifact;
 }
 
 /// The directory grant: its banner is the whole grant.

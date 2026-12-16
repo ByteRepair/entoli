@@ -68,9 +68,6 @@ final class WebSearchActivity extends WebActivity {
   String get tool => websearchToolName;
 
   @override
-  String spoken(Translations tr) => tr.transcript.searchedTheWeb;
-
-  @override
   String get targetArg => "query";
 
   @override
@@ -93,9 +90,6 @@ final class WebFetchActivity extends WebActivity {
 
   @override
   String get tool => webfetchToolName;
-
-  @override
-  String spoken(Translations tr) => tr.transcript.readAPage;
 
   @override
   (TranscriptGlyph, String) approval(Translations tr) =>

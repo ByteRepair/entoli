@@ -16,6 +16,7 @@ import "settings/keys.dart";
 import "settings/setting.dart";
 import "temp_chat_ttl.dart";
 import "tone.dart";
+import "voice_style.dart";
 export "model_options.dart";
 
 /// The app's own settings, : a typed view of its document.
@@ -66,7 +67,13 @@ class AppSettings {
     String? voiceSpeechProviderId,
     String? voiceSpeechVoice,
     String? voiceLanguage,
-    bool? voicePushToTalk,
+    VoiceStyle? voiceStyle,
+    String? voiceLiveProviderId,
+    String? voiceLiveModelId,
+    String? voiceLiveVoice,
+    String? voiceTalkerProviderId,
+    String? voiceTalkerModelId,
+    bool? voiceTouchToSpeak,
     String? assistantProject,
     AssistantView? assistantView,
     String? rootfsId,
@@ -147,7 +154,13 @@ class AppSettings {
       ..set(SettingKeys.voiceSpeechProviderId, voiceSpeechProviderId)
       ..set(SettingKeys.voiceSpeechVoice, voiceSpeechVoice)
       ..set(SettingKeys.voiceLanguage, voiceLanguage)
-      ..set(SettingKeys.voicePushToTalk, voicePushToTalk)
+      ..set(SettingKeys.voiceStyle, voiceStyle)
+      ..set(SettingKeys.voiceLiveProviderId, voiceLiveProviderId)
+      ..set(SettingKeys.voiceLiveModelId, voiceLiveModelId)
+      ..set(SettingKeys.voiceLiveVoice, voiceLiveVoice)
+      ..set(SettingKeys.voiceTalkerProviderId, voiceTalkerProviderId)
+      ..set(SettingKeys.voiceTalkerModelId, voiceTalkerModelId)
+      ..set(SettingKeys.voiceTouchToSpeak, voiceTouchToSpeak)
       ..set(SettingKeys.assistantProject, assistantProject)
       ..set(SettingKeys.assistantView, assistantView)
       ..set(SettingKeys.rootfsId, rootfsId)
@@ -330,26 +343,8 @@ class AppSettings {
   TempChatTtl get tempChatTtl => doc.of(SettingKeys.tempChatTtl);
   set tempChatTtl(TempChatTtl value) => doc.set(SettingKeys.tempChatTtl, value);
 
-  String? get voiceRecognitionModelId =>
-      doc.read(SettingKeys.voiceRecognitionModelId);
-  set voiceRecognitionModelId(String? value) =>
-      doc.set(SettingKeys.voiceRecognitionModelId, value);
-
-  String? get voiceSpeechModelId => doc.read(SettingKeys.voiceSpeechModelId);
-  set voiceSpeechModelId(String? value) =>
-      doc.set(SettingKeys.voiceSpeechModelId, value);
-
   int get voiceSpeaker => doc.of(SettingKeys.voiceSpeaker);
   set voiceSpeaker(int value) => doc.set(SettingKeys.voiceSpeaker, value);
-
-  String get voiceRecognitionProviderId =>
-      doc.of(SettingKeys.voiceRecognitionProviderId);
-  set voiceRecognitionProviderId(String value) =>
-      doc.set(SettingKeys.voiceRecognitionProviderId, value);
-
-  String get voiceSpeechProviderId => doc.of(SettingKeys.voiceSpeechProviderId);
-  set voiceSpeechProviderId(String value) =>
-      doc.set(SettingKeys.voiceSpeechProviderId, value);
 
   String? get voiceSpeechVoice => doc.read(SettingKeys.voiceSpeechVoice);
   set voiceSpeechVoice(String? value) =>
@@ -358,9 +353,16 @@ class AppSettings {
   String? get voiceLanguage => doc.read(SettingKeys.voiceLanguage);
   set voiceLanguage(String? value) => doc.set(SettingKeys.voiceLanguage, value);
 
-  bool get voicePushToTalk => doc.of(SettingKeys.voicePushToTalk);
-  set voicePushToTalk(bool value) =>
-      doc.set(SettingKeys.voicePushToTalk, value);
+  VoiceStyle get voiceStyle => doc.of(SettingKeys.voiceStyle);
+  set voiceStyle(VoiceStyle value) => doc.set(SettingKeys.voiceStyle, value);
+
+  String? get voiceLiveVoice => doc.read(SettingKeys.voiceLiveVoice);
+  set voiceLiveVoice(String? value) =>
+      doc.set(SettingKeys.voiceLiveVoice, value);
+
+  bool get voiceTouchToSpeak => doc.of(SettingKeys.voiceTouchToSpeak);
+  set voiceTouchToSpeak(bool value) =>
+      doc.set(SettingKeys.voiceTouchToSpeak, value);
 
   String? get assistantProject => doc.read(SettingKeys.assistantProject);
   set assistantProject(String? value) =>

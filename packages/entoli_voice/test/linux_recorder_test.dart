@@ -1,5 +1,6 @@
 import "dart:io";
 
+import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:flutter_test/flutter_test.dart";
 import "package:record/record.dart"
     show AudioEncoder, InputDevice, RecordConfig;
@@ -75,7 +76,7 @@ void main() {
       await expectLater(
         recorder.startStream("test", config()),
         throwsA(
-          isA<StateError>().having(
+          isA<LiveFailure>().having(
             (e) => e.message,
             "message",
             contains("pw-record (pipewire-utils)"),

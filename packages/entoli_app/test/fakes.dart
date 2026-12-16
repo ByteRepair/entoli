@@ -62,6 +62,7 @@ import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/model/trigger.dart";
 import "package:entoli_core/model/trigger_runner.dart";
 import "package:entoli_core/model/turn_sender.dart";
+import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/download.dart";
@@ -1149,12 +1150,28 @@ class FakeBackend implements AgentBackend {
   List<LlmProvider> Function() providers = () => const [];
   bool cutsUtterances = true;
 
+  /// Every model asked for to run, rather than to look at.
+  final resolved = <ModelRef>[];
+
   @override
-  T? resolveModel<T extends Model>(ModelRef ref) => resolveIn<T>(
-    providers(),
-    ref,
-    (_) => ModelHost.resolving(cutsUtterances: cutsUtterances),
-  );
+  T? resolveModel<T extends Model>(ModelRef ref) {
+    resolved.add(ref);
+    if (speechToSpeech case final T model) return model;
+    if (composed case final session?) {
+      if (FakeTalker(ref, session) case final T model) return model;
+    }
+    return resolveIn<T>(
+      providers(),
+      ref,
+      (_) => ModelHost.resolving(cutsUtterances: cutsUtterances),
+    );
+  }
+
+  /// The speech-to-speech model every pick of one comes to.
+  SpeechToSpeechModel? speechToSpeech;
+
+  /// What every chat model's live conversation comes to.
+  LiveSession? composed;
 }
 
 /// A `ChatStore` that keeps everything in memory, for the tests whose subject
@@ -1439,6 +1456,10 @@ class FakeVoice extends Voice {
   /// microphone the user said no to.
   String? refusal;
 
+  /// Holds [start] open, as a model loading does, once [asked] says it began.
+  Completer<void>? loading;
+  final asked = Completer<void>();
+
   FakeVoiceSession? session;
 
   /// What the last [start] was asked to listen with. Null is a session that
@@ -1469,7 +1490,200 @@ class FakeVoice extends Voice {
     listeningWith = hearing is HearOnDevice ? hearing.model : null;
     speakingWith = speaking;
     startedIn = language;
+    if (!asked.isCompleted) asked.complete();
+    await loading?.future;
     return session = FakeVoiceSession();
+  }
+}
+
+/// A live conversation with nobody at the other end: [say] is what the voice
+/// reports, and [reports] what it was told, each with the hand-off it
+/// answered.
+class FakeLiveSession implements LiveSession {
+  FakeLiveSession({this.canBeSpokenOver = true});
+
+  @override
+  final bool canBeSpokenOver;
+
+  /// Set to make [open] throw.
+  String? refusal;
+
+  /// What it was opened under. Null until it is.
+  String? instructions;
+
+  final reports = <({String result, String? handOff})>[];
+  var microphone = false;
+  var hushed = 0;
+  var closed = false;
+
+  /// Holds [open], as a service slow to answer does.
+  Completer<void>? connecting;
+
+  final _events = StreamController<LiveEvent>();
+
+  void say(LiveEvent event) => _events.add(event);
+
+  @override
+  Stream<LiveEvent> get events => _events.stream;
+
+  @override
+  final ValueNotifier<double> level = ValueNotifier(0);
+
+  @override
+  Future<void> open(String instructions) async {
+    if (refusal != null) throw StateError(refusal!);
+    this.instructions = instructions;
+    await connecting?.future;
+    if (closed) throw LiveFailure.over;
+  }
+
+  @override
+  void setMicrophone(bool on, {bool finish = false}) => microphone = on;
+
+  @override
+  void report(String result, {String? handOff}) =>
+      reports.add((result: result, handOff: handOff));
+
+  @override
+  void hush() => hushed++;
+
+  @override
+  Future<void> close() async => closed = true;
+}
+
+/// A call's device half, with no device: [messages] is fed by [receive], and
+/// [sent] is what went out on the channel.
+class FakeLiveCall implements LiveCall {
+  final sent = <String>[];
+  final _messages = StreamController<String>();
+  String? answer;
+  var microphone = false;
+  var closed = false;
+
+  void receive(Map<String, dynamic> event) => _messages.add(jsonEncode(event));
+
+  @override
+  Future<String> offer(String channel) async => "offer over $channel";
+
+  @override
+  Future<void> accept(String answer) async => this.answer = answer;
+
+  @override
+  Stream<String> get messages => _messages.stream;
+
+  @override
+  void send(String message) => sent.add(message);
+
+  @override
+  final ValueNotifier<double> level = ValueNotifier(0);
+
+  @override
+  void setMicrophone(bool on) => microphone = on;
+
+  @override
+  Future<void> close() async {
+    closed = true;
+    await _messages.close();
+  }
+}
+
+/// The microphone and the speaker, with neither: [hear] is the microphone,
+/// and [played] what was handed to the speaker.
+class FakeLiveAudio implements LiveAudio {
+  final played = <Uint8List>[];
+  final _heard = StreamController<Uint8List>();
+  final _speaking = StreamController<bool>();
+  var microphone = false;
+  var hushed = 0;
+  var closed = false;
+
+  void hear(List<int> samples) => _heard.add(Uint8List.fromList(samples));
+
+  void loseMicrophone(String why) => _heard.addError(LiveFailure(why));
+
+  @override
+  final cancelsEcho = true;
+
+  @override
+  Future<void> open() async {}
+
+  @override
+  Stream<Uint8List> get heard => _heard.stream;
+
+  @override
+  Stream<bool> get speaking => _speaking.stream;
+
+  @override
+  void play(Uint8List samples) {
+    if (played.isEmpty) _speaking.add(true);
+    played.add(samples);
+  }
+
+  @override
+  void hush() => hushed++;
+
+  @override
+  final ValueNotifier<double> level = ValueNotifier(0);
+
+  @override
+  void setMicrophone(bool on) => microphone = on;
+
+  @override
+  Future<void> close() async => closed = true;
+}
+
+/// A speech-to-speech model holding [session].
+class FakeSpeechToSpeech implements SpeechToSpeechModel {
+  FakeSpeechToSpeech(this.session);
+
+  final FakeLiveSession session;
+
+  /// The voice it was last asked for.
+  String? voice;
+
+  @override
+  final ref = (providerId: "fake", modelId: "live");
+  @override
+  final info = const ModelInfo(id: "live", converses: true);
+  @override
+  final voices = const <String>[];
+  @override
+  final sampler = null;
+
+  @override
+  LiveSession converse(LiveDevices devices, {String? voice}) {
+    this.voice = voice;
+    return session;
+  }
+}
+
+class FakeTalker implements ChatModel {
+  FakeTalker(this.ref, this._session);
+
+  @override
+  final ModelRef ref;
+  @override
+  ModelInfo get info => ModelInfo(id: ref.modelId);
+  final LiveSession _session;
+
+  @override
+  LiveSession converse(Future<VoiceSession> Function() voice) => _session;
+}
+
+class FakeLiveDevices implements LiveDevices {
+  final calls = <FakeLiveCall>[];
+
+  @override
+  LiveAudio audio() => FakeLiveAudio();
+
+  @override
+  LiveDial get dial => throw UnimplementedError();
+
+  @override
+  LiveCall call() {
+    final call = FakeLiveCall();
+    calls.add(call);
+    return call;
   }
 }
 
@@ -1480,12 +1694,15 @@ class FakeVoiceSession implements VoiceSession {
   var hushed = 0;
   var disposed = false;
 
+  /// Holds [dispose], as a device slow to let go does.
+  Completer<void>? disposing;
+
   /// Whether the microphone is open. A session opens shut and the controller
   /// asks for it, which is what taking turns is.
   var listening = false;
 
   /// How many times it was shut on the utterance in progress rather than over
-  /// it, which is what releasing the Talk button asks for.
+  /// it, which is what muting asks for.
   var finished = 0;
 
   @override
@@ -1512,6 +1729,7 @@ class FakeVoiceSession implements VoiceSession {
   @override
   Future<void> dispose() async {
     disposed = true;
+    await disposing?.future;
     await _events.close();
   }
 

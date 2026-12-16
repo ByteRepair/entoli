@@ -1,22 +1,15 @@
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
-import "package:entoli_core/view/theme.dart";
 
 import "../../app/voice_controller.dart";
 import "../../core/l10n/translation.dart";
 
 /// How voice mode's state is said and coloured.
 
-/// What the screen says this is. The two words for a shut microphone are the
-/// state's rather than the status's, which is why it is not all on the enum —
-/// and they are two because a microphone waiting to be asked was never
-/// paused.
+/// What the screen says this is. The word for a shut microphone is the state's
+/// rather than the status's, which is why it is not all on the enum.
 extension VoiceWord on VoiceViewState {
-  Phrase get word => hushed
-      ? (pushToTalk
-            ? Phrase((tr) => tr.chat.ready)
-            : Phrase((tr) => tr.chat.paused))
-      : status.word;
+  Phrase get word => hushed ? Phrase((tr) => tr.chat.paused) : status.word;
 }
 
 extension VoiceStatusWord on VoiceStatus {
@@ -31,13 +24,13 @@ extension VoiceStatusWord on VoiceStatus {
 }
 
 /// What voice mode is drawn in, asked once by everything that draws it: the
-/// orb, the dot beside the word, and the button that stops a reply.
+/// voiceprint and the button that stops a reply.
 Color voiceColour(VoiceViewState state, ThemeData theme) =>
     switch (state.status) {
       VoiceStatus.failed => theme.colorScheme.error,
       // Paused reads as off rather than as a state of listening, since that is
       // what it is: the device has stopped recording.
       _ when state.hushed => theme.colorScheme.onSurfaceVariant,
-      VoiceStatus.speaking => spokenColour(theme.brightness),
-      _ => heardColour(theme.brightness),
+      // The edition's one accent: ink, whoever is talking.
+      _ => theme.colorScheme.primary,
     };

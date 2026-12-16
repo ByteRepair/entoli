@@ -9,18 +9,6 @@ import "../host.dart";
 import "../translation.dart";
 import "tool_run.dart";
 
-/// The plan's own steps — `plan_add`, `plan_next`, `plan_done` — are not
-/// worth saying aloud: the plan presented is.
-final class QuietPlanActivity extends ToolActivity {
-  const QuietPlanActivity(this.tool);
-
-  @override
-  final String tool;
-
-  @override
-  String? spoken(Translations tr) => null;
-}
-
 /// The plan put to the user is what the turn stopped to show, not activity on
 /// the way to a reply: shown as the plan itself, read off the file, until the
 /// call fails.
@@ -29,9 +17,6 @@ final class PresentPlanActivity extends ToolActivity {
 
   @override
   String get tool => presentPlanToolName;
-
-  @override
-  String spoken(Translations tr) => tr.transcript.presentedThePlan;
 
   @override
   bool important(Run run) => !run.failed;

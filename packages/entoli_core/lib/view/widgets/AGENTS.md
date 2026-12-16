@@ -28,7 +28,8 @@ changes height in place without opening, a card above all, is an
 take no time where the platform asks for no animation. Closing, it keeps what it last built
 open, ignoring taps: the menu has no matches left to build from the moment it
 shuts, and a tap on a row folding away would take an option that no longer
-matches. `anchor` is the edge that stays put: the top for a folder's
+matches. `rises` fades and slides it in as well, for what takes another's place:
+voice mode's dock over the composer. `anchor` is the edge that stays put: the top for a folder's
 contents, the bottom for the composer's menu, which rises off the field and so
 pushes the conversation up rather than covering it.
 
@@ -58,8 +59,8 @@ transcript disagree about how close that is. `ScrollFollow` is whether a list
 keeps itself at the end while new content lands on it, and the answer is the
 user's, not the position's: a gesture toward the older messages detaches,
 reaching the end again by any means attaches, and the caller's
-`NotificationListener` is what tells it which happened. The chat page and the
-voice transcript window both run one; the chat page's jump button and the
+`NotificationListener` is what tells it which happened. The chat page runs
+one; its jump button and the
 `_settleAtBottom` that lands a chat at its end are its callers' halves, not
 parts of the class.
 

@@ -1,0 +1,255 @@
+import "dart:async";
+import "dart:convert";
+import "dart:typed_data";
+
+import "package:flutter/foundation.dart" show ValueListenable;
+
+import "../../model/live_voice.dart";
+import "../../model/log.dart";
+import "gemini_link.dart";
+import "live_events.dart";
+
+/// A speech-to-speech model over Gemini's Live API: one socket of JSON, the
+/// audio inside it as samples both ways.
+///
+/// The service hears where an utterance ends, answers it, writes down both
+/// sides, and stops answering where the user speaks over it.
+class GeminiLiveSession implements LiveSession {
+  GeminiLiveSession(
+    this._audio, {
+    required this._model,
+    required this._endpoint,
+    required this._dial,
+    this._voice,
+  });
+
+  static const path =
+      "/ws/google.ai.generativelanguage.v1beta.GenerativeService"
+      ".BidiGenerateContent";
+
+  final LiveAudio _audio;
+  final String _model;
+  final Uri _endpoint;
+  final String? _voice;
+  final LiveDial _dial;
+
+  final _events = LiveEvents();
+  GeminiLink? _link;
+  StreamSubscription<Uint8List>? _hearing;
+  StreamSubscription<bool>? _playing;
+
+  /// A hand-off held for the user's words, which the service writes down in
+  /// pieces, some or all of them after the call they led to.
+  String? _handingOff;
+  Timer? _wordsDue;
+  static const _wordsWithin = Duration(seconds: 5);
+  static const _wordsSettle = Duration(milliseconds: 500);
+
+  /// Both sides of the turn being held, as the service writes them down.
+  final _heard = StringBuffer();
+  final _said = StringBuffer();
+
+  /// The service is answering, and whether that answer was stopped here: the
+  /// rest of it still arrives, and is neither played nor kept.
+  var _answering = false;
+  var _stopped = false;
+  var _microphone = false;
+  var _closed = false;
+
+  @override
+  Stream<LiveEvent> get events => _events.stream;
+
+  @override
+  ValueListenable<double> get level => _audio.level;
+
+  @override
+  bool get canBeSpokenOver => _audio.cancelsEcho;
+
+  @override
+  Future<void> open(String instructions) async {
+    await _audio.open();
+    if (_closed) throw LiveFailure.over;
+    final link = _link = GeminiLink(
+      _endpoint,
+      setup: _setup(instructions),
+      onMessage: _read,
+      onEnded: _end,
+      dial: _dial,
+    );
+    await link.connect();
+    _hearing = _audio.heard.listen(
+      (samples) => _send({
+        "realtimeInput": {
+          "audio": {
+            "data": base64Encode(samples),
+            "mimeType": "audio/pcm;rate=${LiveAudio.heardRate}",
+          },
+        },
+      }),
+      onError: (Object e) => _end("$e"),
+    );
+    _playing = _audio.speaking.listen(
+      (speaking) => _events.add(VoiceSpeaking(speaking)),
+    );
+  }
+
+  Map<String, dynamic> _setup(String instructions) => {
+    "model": "models/$_model",
+    "generationConfig": {
+      "responseModalities": ["AUDIO"],
+      if (_voice case final voice?)
+        "speechConfig": {
+          "voiceConfig": {
+            "prebuiltVoiceConfig": {"voiceName": voice},
+          },
+        },
+    },
+    "systemInstruction": {
+      "parts": [
+        {"text": instructions},
+      ],
+    },
+    "tools": [
+      {
+        "functionDeclarations": [
+          {"name": HandOffTool.name, "description": HandOffTool.description},
+        ],
+      },
+    ],
+    "inputAudioTranscription": <String, dynamic>{},
+    "outputAudioTranscription": <String, dynamic>{},
+  };
+
+  @override
+  void setMicrophone(bool on, {bool finish = false}) {
+    if (on == _microphone) return;
+    _microphone = on;
+    _audio.setMicrophone(on);
+    // Told the audio stopped, the service answers what it has heard without
+    // waiting for a silence that is not coming.
+    if (!on) {
+      _send({
+        "realtimeInput": {"audioStreamEnd": true},
+      });
+    }
+  }
+
+  @override
+  void report(String result, {String? handOff}) => _send(
+    handOff == null
+        ? {
+            "realtimeInput": {"text": result},
+          }
+        : {
+            "toolResponse": {
+              "functionResponses": [
+                {
+                  "id": handOff,
+                  "name": HandOffTool.name,
+                  "response": {"result": result},
+                },
+              ],
+            },
+          },
+  );
+
+  @override
+  void hush() {
+    _audio.hush();
+    if (_answering) _stopped = true;
+  }
+
+  @override
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    _wordsDue?.cancel();
+    await _hearing?.cancel();
+    await _playing?.cancel();
+    _link?.close();
+    await _audio.close();
+    _end();
+  }
+
+  void _send(Map<String, dynamic> message) => _link?.send(message);
+
+  void _read(Map<String, dynamic> message) {
+    switch (message) {
+      case {"serverContent": final Map content}:
+        _readContent(content);
+      case {"toolCall": {"functionCalls": final List calls}}:
+        for (final call in calls) {
+          if (call case {"id": final String id, "name": HandOffTool.name}) {
+            _handOff();
+            _handingOff = id;
+            _awaitWords();
+          }
+        }
+    }
+  }
+
+  /// Holds the hand-off until its words have stopped coming, or were never
+  /// going to.
+  void _awaitWords() {
+    _wordsDue?.cancel();
+    _wordsDue = Timer(_heard.isEmpty ? _wordsWithin : _wordsSettle, _handOff);
+  }
+
+  /// Hands off what is held, with the words there are.
+  void _handOff() {
+    _wordsDue?.cancel();
+    _wordsDue = null;
+    final id = _handingOff;
+    _handingOff = null;
+    if (id == null) return;
+    if (_heard.isEmpty) logFailure("voice", "an utterance's words never came");
+    _events.add(HandedOff(id, heard: _taken(_heard)));
+  }
+
+  /// A piece of the service's turn: what it heard, what it says and the
+  /// sound of that, and how the turn ended.
+  void _readContent(Map content) {
+    if (content case {"inputTranscription": {"text": final String text}}) {
+      _heard.write(text);
+      if (_handingOff != null) _awaitWords();
+    }
+    if (content case {"outputTranscription": {"text": final String text}}) {
+      _answering = true;
+      _said.write(text);
+    }
+    if (content case {"modelTurn": {"parts": final List parts}}) {
+      _answering = true;
+      for (final part in parts) {
+        if (part case {"inlineData": {"data": final String samples}}) {
+          if (!_stopped) _audio.play(base64Decode(samples));
+        }
+      }
+    }
+    // Spoken over: what it had not got to saying is not said.
+    if (content["interrupted"] == true) {
+      _audio.hush();
+      _stopped = true;
+    }
+    if (content["turnComplete"] != true) return;
+    final said = _taken(_said);
+    final stopped = _stopped;
+    _answering = _stopped = false;
+    // One cut short answered nothing: what the user said stays for the
+    // answer that follows.
+    if (stopped || said.isEmpty) return;
+    // What was heard is the agent's, held until the last of it is here.
+    if (_handingOff != null) return;
+    _events.add(Answered(heard: _taken(_heard), said: said));
+  }
+
+  String _taken(StringBuffer words) {
+    final said = "$words".trim();
+    words.clear();
+    return said;
+  }
+
+  void _end([String? error]) {
+    _wordsDue?.cancel();
+    _events.end(error);
+  }
+}

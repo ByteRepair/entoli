@@ -186,6 +186,10 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
                   value: ModelRole.speech,
                   label: Text(tr.models.speaks),
                 ),
+                ButtonSegment(
+                  value: ModelRole.speechToSpeech,
+                  label: Text(tr.models.converses),
+                ),
               ],
               selected: {d.kind},
               onSelectionChanged: (picked) =>
@@ -193,12 +197,12 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
             ),
             gap,
             if (!d.chat)
-              Text(
-                d.kind == ModelRole.transcription
-                    ? tr.models.calledAtAudioTranscriptionsFor
-                    : tr.models.calledAtAudioSpeechFor,
-                style: theme.textTheme.bodyMedium,
-              )
+              Text(switch (d.kind) {
+                ModelRole.transcription =>
+                  tr.models.calledAtAudioTranscriptionsFor,
+                ModelRole.speechToSpeech => tr.models.forRealtimeConversation,
+                _ => tr.models.calledAtAudioSpeechFor,
+              }, style: theme.textTheme.bodyMedium)
             else ...[
               Text(tr.models.whatItCanDo, style: theme.textTheme.titleSmall),
               for (final MapEntry(key: cap, value: (label, help))

@@ -3,6 +3,7 @@ import "dart:math" as math;
 
 import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 import "package:record/record.dart";
+import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:entoli_core/model/loudness.dart";
 import "package:entoli_core/model/voice.dart";
 
@@ -16,7 +17,7 @@ Future<AudioRecorder> openMicrophone() async {
   final recorder = AudioRecorder();
   if (await recorder.hasPermission()) return recorder;
   recorder.dispose();
-  throw StateError("Entoli was not allowed to use the microphone.");
+  throw LiveFailure.microphoneRefused;
 }
 
 /// The listening half of a voice session: a microphone, voice activity, and
@@ -25,7 +26,7 @@ Future<AudioRecorder> openMicrophone() async {
 abstract class Listener {
   Stream<VoiceEvent> get events;
 
-  /// How loud the microphone is, 0 to 1, for the circle to follow.
+  /// How loud the microphone is, 0 to 1, for the voiceprint to follow.
   ValueListenable<double> get level;
 
   /// Open or shut the microphone. Nothing to listen with makes it a no-op.
@@ -73,11 +74,11 @@ abstract class MicrophoneListener implements Listener {
   ///
   /// **The utterance is over whichever way this went**, and that is also what a
   /// `finish` needs. Nothing more is measured with the microphone shut, so the
-  /// result that arrives after one — the sentence a touch-to-speak button was
-  /// held for — is one the gate has nothing to judge on and lets through, which
-  /// is the right answer for a sentence somebody deliberately spoke. Whether
-  /// anyone asked for it at all is a different question, and
-  /// [ComposedVoiceSession] is where it is answered.
+  /// result that arrives after one, the sentence just before a mute, is one the
+  /// gate has nothing to judge on and lets through, which is the right answer
+  /// for a sentence somebody deliberately spoke. Whether anyone asked for it at
+  /// all is a different question, and [ComposedVoiceSession] is where it is
+  /// answered.
   void asked(bool on) {
     listening = on;
     gate.quiet();
@@ -90,9 +91,9 @@ abstract class MicrophoneListener implements Listener {
   void measured(double loudness) {
     if (closed || !listening) return;
     gate.measure(loudness);
-    // Falls rather than drops, so the circle follows a voice instead of
+    // Falls rather than drops, so the voiceprint follows a voice instead of
     // flickering with it — and rounded, so a floor creeping by a hundredth does
-    // not wake the orb at all: a `ValueNotifier` drops a write of what it
+    // not wake the voiceprint at all: a `ValueNotifier` drops a write of what it
     // already holds, and this is on the audio path.
     final level = math.max(gate.level, _levelOf.value * _levelFall);
     _levelOf.value = (level * 100).round() / 100;
@@ -211,9 +212,8 @@ class ComposedVoiceSession implements VoiceSession {
   /// released. Forwarded, that is words nobody spoke into a microphone that is
   /// off, landing in the middle of somebody else's turn.
   ///
-  /// The exception is the utterance a `finish` asked for — mute, and letting go
-  /// of the Talk button: the microphone closed because the sentence was over,
-  /// not to throw it away.
+  /// The exception is the utterance a `finish` asked for, the user muting: the
+  /// microphone closed because the sentence was over, not to throw it away.
   bool _wanted(VoiceEvent event) {
     if (_listening) return true;
     if (event is! VoiceHeard || !_finishing) {

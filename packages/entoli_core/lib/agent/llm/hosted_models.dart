@@ -1,6 +1,8 @@
+import "../../model/live_voice.dart";
 import "../../model/model_capability.dart";
 import "../../model/model_info.dart";
 import "../../model/voice.dart";
+import "composed_session.dart";
 import "llm_client.dart";
 
 typedef ImageGenerator = Future<List<LlmAttachment>> Function(String prompt);
@@ -31,12 +33,17 @@ class ModelHost {
 /// A hosted provider's model, each kind a call over the provider's client.
 /// The calls are handed in rather than the provider, which builds these.
 class HostedChatModel implements ChatModel {
-  const HostedChatModel(this.ref, this.info);
+  const HostedChatModel(this.ref, this.info, this._client);
 
   @override
   final ModelRef ref;
   @override
   final ModelInfo info;
+  final LlmClient Function() _client;
+
+  @override
+  LiveSession converse(Future<VoiceSession> Function() voice) =>
+      ComposedSession(_client(), ref.modelId, voice);
 }
 
 class HostedImageModel implements ImageModel {
@@ -69,7 +76,12 @@ class HostedTranscriptionModel implements TranscriptionModel {
 }
 
 class HostedSynthesisModel implements SynthesisModel {
-  const HostedSynthesisModel(this.ref, this.info, this._synthesizer);
+  const HostedSynthesisModel(
+    this.ref,
+    this.info,
+    this._synthesizer, {
+    this.voices = const [],
+  });
 
   @override
   final ModelRef ref;
@@ -78,8 +90,11 @@ class HostedSynthesisModel implements SynthesisModel {
   final Synthesize Function({String? voice}) _synthesizer;
 
   @override
+  final List<String> voices;
+
+  @override
   Speaking speaking({String? voice}) =>
-      SpeakThrough(_synthesizer(voice: voice));
+      SpeakThrough(_synthesizer(voice: voiceAmong(voices, voice)));
 
   @override
   bool get systemEngine => false;
@@ -89,4 +104,30 @@ class HostedSynthesisModel implements SynthesisModel {
 
   @override
   int get speakers => 0;
+}
+
+class HostedSpeechToSpeechModel implements SpeechToSpeechModel {
+  const HostedSpeechToSpeechModel(
+    this.ref,
+    this.info,
+    this._converse, {
+    this.voices = const [],
+    this.sampler,
+  });
+
+  @override
+  final ModelRef ref;
+  @override
+  final ModelInfo info;
+  final LiveSession Function(LiveDevices devices, {String? voice}) _converse;
+
+  @override
+  final List<String> voices;
+
+  @override
+  final ModelRef? sampler;
+
+  @override
+  LiveSession converse(LiveDevices devices, {String? voice}) =>
+      _converse(devices, voice: voiceAmong(voices, voice));
 }

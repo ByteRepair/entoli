@@ -1,6 +1,7 @@
 import "dart:convert";
 import "dart:typed_data";
 
+import "package:entoli_core/model/wav.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:http/http.dart" as http;
 import "package:http/testing.dart";
@@ -1202,7 +1203,40 @@ void main() {
         );
         expect(ascii.decode(wav.sublist(0, 4)), "RIFF");
         expect(ByteData.sublistView(wav).getUint32(24, Endian.little), 22050);
-        expect(wav.sublist(44), [1, 2, 3, 4]);
+        // Two samples, each end eased to rest.
+        expect(wav.sublist(44), [0, 0, 0, 0]);
+      },
+    );
+
+    test("a sentence keeps its samples, its ends eased to silence", () {
+      // Half a second at full scale.
+      final pcm = Uint8List(24000)..fillRange(0, 24000, 0x40);
+      final wav = ByteData.sublistView(easedPcm16(pcm, 24000));
+      int sample(int at) => wav.getInt16(at * 2, Endian.little);
+
+      expect(sample(0), 0);
+      expect(sample(11999), 0);
+      expect(sample(60), closeTo(0x4040 / 2, 1));
+      // Untouched past the five milliseconds at each end.
+      expect(sample(120), 0x4040);
+      expect(sample(6000), 0x4040);
+    });
+
+    test(
+      "audio sent as a WAV of its own is not given a second header",
+      () async {
+        final samples = Uint8List(2000)..fillRange(0, 2000, 0x10);
+        final wav = await geminiAnswering([
+          {
+            "inlineData": {
+              "mimeType": "audio/wav",
+              "data": base64Encode(wavOfPcm16(samples, 24000)),
+            },
+          },
+        ]).speak("hi", model: "gemini-tts", voice: "Kore");
+
+        expect(wav.length, 44 + 2000);
+        expect(ascii.decode(wav.sublist(44, 48)), isNot("RIFF"));
       },
     );
 

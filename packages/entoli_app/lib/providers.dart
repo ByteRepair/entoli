@@ -64,21 +64,21 @@ import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/model/tone.dart";
 import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/model/turn_keep_alive.dart";
+import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
-import "package:entoli_core/agent/llm/hosted_models.dart" show ModelHost;
 import "package:entoli_core/model/room/turn.dart"
     show Backoff, exponentialBackoff;
-import "package:entoli_core/agent/llm/providers/provider.dart"
-    show LlmProvider, resolveIn;
+import "package:entoli_core/agent/llm/providers/provider.dart" show LlmProvider;
 import "package:entoli_core/agent/builtin_backend.dart";
 import "package:entoli_core/store/linked_instructions_store.dart";
 import "package:entoli_core/store/prompts/prompt_sources.dart" show promptTiers;
 
 import "app/app_menus.dart";
 import "app/settings/model_roles.dart";
+import "app/voice/voice_slots.dart";
 import "../core/platform/platform.dart"
     show createFileWatches, createPromptSources, processEnv, setupComplete;
 import "data/builtin/llm/on_device_provider.dart" show OnDeviceProvider;
@@ -151,6 +151,11 @@ final appRestartProvider = Provider<AppRestart>(
   (ref) => throw UnimplementedError(),
 );
 final voiceProvider = Provider<Voice>((ref) => throw UnimplementedError());
+
+/// What a live conversation's audio runs over.
+final liveDevicesProvider = Provider<LiveDevices>(
+  (ref) => throw UnimplementedError(),
+);
 final assistantLaunchProvider = Provider<AssistantLaunch>(
   (ref) => throw UnimplementedError(),
 );
@@ -476,20 +481,6 @@ final busyChatsProvider = Provider<ValueListenable<Set<String>>>((ref) {
   return busy;
 });
 
-/// What voice mode listens and speaks with, as the catalog page offers it:
-/// an on-device model under [localProviderId], a provider's under its id.
-ModelChoice voiceRecognitionChoice(AppSettings s) => (
-  providerId: s.voiceRecognitionModelId == null
-      ? null
-      : s.voiceRecognitionProviderId,
-  modelId: s.voiceRecognitionModelId,
-);
-
-ModelChoice voiceSpeechChoice(AppSettings s) => (
-  providerId: s.voiceSpeechModelId == null ? null : s.voiceSpeechProviderId,
-  modelId: s.voiceSpeechModelId,
-);
-
 /// [choice] as a ref, where it names a model.
 ModelRef? refOf(ModelChoice choice) => switch (choice) {
   (providerId: final String providerId, modelId: final String modelId) => (
@@ -498,26 +489,6 @@ ModelRef? refOf(ModelChoice choice) => switch (choice) {
   ),
   _ => null,
 };
-
-/// What a voice session is started with. Null halves are nothing usable: no
-/// pick, or one no provider serves as that kind on this platform.
-({Hearing? hearing, Speaking? speaking}) voicePicks(
-  AppSettings settings,
-  AgentBackend backend,
-) {
-  final hears = refOf(voiceRecognitionChoice(settings));
-  final speaks = refOf(voiceSpeechChoice(settings));
-  return (
-    hearing: hears == null
-        ? null
-        : backend.resolveModel<TranscriptionModel>(hears)?.hearing,
-    speaking: speaks == null
-        ? null
-        : backend
-              .resolveModel<SynthesisModel>(speaks)
-              ?.speaking(voice: settings.voiceSpeechVoice),
-  );
-}
 
 /// Every provider the app can reach, and the one list of them: the backend's
 /// registry runs models from it, and the pickers and gates resolve picks
@@ -544,52 +515,6 @@ final modelProvidersProvider = Provider<List<LlmProvider>>((ref) {
       providerOf(config),
   ];
 });
-
-/// [choice] as the [T] some provider serves on this platform, or null. A
-/// system-engine pick is served only where the device has the engine, so a
-/// settings file carried off a phone does not light up voice on a machine
-/// that cannot use it.
-T? _resolved<T extends Model>(Ref ref, ModelChoice choice) {
-  final pick = refOf(choice);
-  if (pick == null) return null;
-  final host = ModelHost.resolving(
-    cutsUtterances: ref.watch(voiceProvider).hasModelCatalog,
-  );
-  return resolveIn<T>(ref.watch(modelProvidersProvider), pick, (_) => host);
-}
-
-/// The voice picks as what they resolve to, for the settings that depend on
-/// which kind of model each is. Resolved to look at, not to run: a session
-/// gets its own from the backend.
-final pickedRecognitionProvider = Provider<TranscriptionModel?>(
-  (ref) => _resolved<TranscriptionModel>(
-    ref,
-    ref.watch(appSettingsProvider.select(voiceRecognitionChoice)),
-  ),
-);
-
-final pickedSpeechProvider = Provider<SynthesisModel?>(
-  (ref) => _resolved<SynthesisModel>(
-    ref,
-    ref.watch(appSettingsProvider.select(voiceSpeechChoice)),
-  ),
-);
-
-/// Whether a message can be read out: a speech model picked that a provider
-/// serves. Half of [voiceReadyProvider], because reading a message out needs
-/// nothing to hear with.
-final speechReadyProvider = Provider<bool>(
-  (ref) => ref.watch(pickedSpeechProvider) != null,
-);
-
-/// Whether the composer draws its voice button: two models picked and
-/// usable. Anything less and pressing it could only
-/// lead to an apology.
-final voiceReadyProvider = Provider<bool>(
-  (ref) =>
-      ref.watch(speechReadyProvider) &&
-      ref.watch(pickedRecognitionProvider) != null,
-);
 
 /// The languages the device's own engines offer. A future rather than
 /// something seeded at startup like [installedVoiceModelsProvider]: only the
@@ -671,41 +596,15 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     void catalogChanged() => unawaited(_keepModelsListed());
     ModelCatalog.notifier.addListener(catalogChanged);
     ref.onDispose(() => ModelCatalog.notifier.removeListener(catalogChanged));
-    // The device's own engines are the default where it has them — voice mode
-    // works the moment the app is installed, with nothing to download. Each
-    // side is defaulted on its own, so a phone with a synthesiser and no
-    // recognition pick gets the half it can do and leaves the other
-    // unpicked, rather than a pick that fails when it is pressed.
-    //
-    // A settings file that already names a model, sherpa or native, is left as
-    // it is: this only fills a null, the way "no pick" used to read. Not saved
-    // either, so the file stays as it was until the user picks something and
-    // one carried to a machine without the engines means "no pick" again.
-    // The device's engines rather than the whole usable set: what a download
-    // adds is never a sentinel, so watching the set would rebuild these
-    // settings every time a model was fetched or deleted — and this `build`
-    // may only run once, since `_config` is initialised in it.
+    // What the device answers by itself is the default where nothing is
+    // picked, a side at a time: voice mode works the moment the app is
+    // installed, and a phone with a synthesiser and no recognition gets the
+    // half it can do. Not saved, so the file stays as it was until the user
+    // picks something, and one carried to a machine without the engines
+    // means "no pick" again. This `build` may only run once, since `_config`
+    // is initialised in it: the engines are read, not watched.
     final defaulted = loaded.copy();
-    final system = ref.read(installedVoiceModelsProvider.notifier).system;
-    if (ref.read(voiceProvider).nativePicks case final picks?) {
-      if (system.contains(picks.recognition)) {
-        defaulted.voiceRecognitionModelId ??= picks.recognition;
-      }
-      if (system.contains(picks.speech)) {
-        defaulted.voiceSpeechModelId ??= picks.speech;
-      }
-    }
-    // Apple's model names chats and checks commands where the device has it,
-    // the same fill-a-null, unsaved default as the voice engines. Only while
-    // no provider is configured: once one is, every save has carried this
-    // into the file, so a null after that is the user's Off.
-    if (_shortAsks case final apple? when loaded.llmProviders.isEmpty) {
-      for (final role in _shortAskRoles) {
-        if (defaulted.doc.read(role.provider) == null) {
-          assignRole(defaulted, role, apple);
-        }
-      }
-    }
+    _modelRoles.fillFromDevice(defaulted, _device);
     // The presets' current default models, unsaved too: the next save writes
     // them.
     if (loaded.llmProviders.isNotEmpty) {
@@ -716,9 +615,21 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     return defaulted;
   }
 
-  /// What names chats and checks commands by default on this device, where
-  /// it has a model for exactly that.
-  ModelChoice? get _shortAsks => ref.read(appleFmProvider)?.shortAsks;
+  /// What this device answers by itself: its small model for the short
+  /// asks, and its own engines for voice where it has them.
+  DeviceModels get _device {
+    final system = ref.read(installedVoiceModelsProvider.notifier).system;
+    final voices = ref.read(voiceProvider).nativePicks;
+    ModelChoice? engine(String? id) => id != null && system.contains(id)
+        ? (providerId: localProviderId, modelId: id)
+        : null;
+    return {
+      if (ref.read(appleFmProvider)?.shortAsks case final apple?)
+        for (final role in _shortAskRoles) role: apple,
+      voiceRecognitionSlot.keys: ?engine(voices?.recognition),
+      voiceSpeechSlot.keys: ?engine(voices?.speech),
+    };
+  }
 
   /// Stars [model], or takes its star back.
   Future<void> toggleFavourite(ModelRef model) => _update((s) {
@@ -833,28 +744,14 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setAssistantProject(String? project) =>
       _update((s) => s.assistantProject = project);
 
-  /// A pick from the model catalog; nothing picked is the device's.
-  Future<void> setVoiceRecognition(ModelChoice choice) => _update(
-    (s) => s
-      ..voiceRecognitionProviderId = choice.providerId ?? localProviderId
-      ..voiceRecognitionModelId = choice.modelId,
-  );
-
-  /// Picking a different voice resets which of its speakers is used: speaker 40
-  /// of Kokoro is nobody in a model with eight.
-  Future<void> setVoiceSpeech(ModelChoice choice) => _update(
-    (s) => s
-      ..voiceSpeechProviderId = choice.providerId ?? localProviderId
-      ..voiceSpeechModelId = choice.modelId
-      ..voiceSpeaker = 0,
-  );
-
-  /// An on-device model, by catalog id.
-  Future<void> setVoiceRecognitionModel(String? id) =>
-      setVoiceRecognition((providerId: localProviderId, modelId: id));
-
-  Future<void> setVoiceSpeechModel(String? id) =>
-      setVoiceSpeech((providerId: localProviderId, modelId: id));
+  /// What voice mode uses [slot] for. Picking a different voice resets which
+  /// of its speakers is used: speaker 40 of Kokoro is nobody in a model with
+  /// eight.
+  Future<void> setVoiceModel(ModelSlot slot, ModelChoice choice) =>
+      _update((s) {
+        slot.assign(s, choice);
+        if (slot == voiceSpeechSlot) s.voiceSpeaker = 0;
+      });
 
   /// Which language the system engines are asked for, or null for the
   /// device's. It reaches the next session rather than the one running: the
@@ -862,11 +759,6 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   /// synthesiser's own state, both settled when a session is built.
   Future<void> setVoiceLanguage(String? tag) =>
       _update((s) => s.voiceLanguage = tag);
-
-  /// Whether the microphone waits for a button to be held. Reaches a session
-  /// already running: the controller listens for it.
-  Future<void> setVoicePushToTalk(bool on) =>
-      _update((s) => s.voicePushToTalk = on);
 
   /// Which Linux the agent's commands run inside, or null for Android itself.
   /// It reaches the next command rather than the next turn: the shell resolves
@@ -970,14 +862,7 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
         provider,
       ]);
       if (isNew) {
-        // Unset while a provider already suggests one is the user's Off.
-        for (final slot in _modelRoles.slots) {
-          if (slot.of(s).providerId == null &&
-              slot.suggestedBy(provider) &&
-              !existing.any(slot.suggestedBy)) {
-            slot.assign(s, (providerId: provider.id, modelId: null));
-          }
-        }
+        _modelRoles.fillFromProvider(s, provider, others: existing);
       }
       if (adopt) _answerWith(s, provider.id);
     });
@@ -1000,27 +885,21 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   void _answerWith(AppSettings s, String providerId, [String? modelId]) {
     final choice = (providerId: providerId, modelId: modelId);
     assignRole(s, defaultRole, choice);
-    final shortAsks = _modelRoles.slots.where((slot) => slot.shortAsk);
-    if (_shortAsks case final own?) {
-      for (final slot in shortAsks) {
-        slot.assign(s, own);
-      }
-      return;
-    }
     final provider = s.llmProviders.firstWhereOrNull((p) => p.id == providerId);
-    for (final slot in shortAsks) {
-      if (modelId != null || (provider != null && slot.suggestedBy(provider))) {
+    final device = _device;
+    for (final slot in _modelRoles.slots.where((slot) => slot.shortAsk)) {
+      if (device[slot.keys] case final own?) {
+        slot.assign(s, own);
+      } else if (modelId != null ||
+          (provider != null && slot.suggestedBy(provider))) {
         slot.assign(s, choice);
       }
     }
   }
 
   /// What the role held at [keys] would be had the app picked it itself.
-  ModelChoice roleDefault(ModelRoleKeys keys) => _modelRoles.defaultOf(
-    state,
-    _modelRoles.slotOf(keys),
-    shortAsks: _shortAsks,
-  );
+  ModelChoice roleDefault(ModelRoleKeys keys) =>
+      _modelRoles.defaultOf(state, _modelRoles.slotOf(keys), device: _device);
 
   /// The endpoints the agent can call, written as given. The model list is
   /// rebuilt from them, so it is invalidated here rather than left showing
@@ -1061,7 +940,7 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
           role.assign(s, (providerId: standIn, modelId: choice.modelId));
         }
       }
-      _modelRoles.keep(s, gone: gone, shortAsks: _shortAsks);
+      _modelRoles.keep(s, gone: gone, device: _device);
     });
     ref.invalidate(availableModelsProvider);
   }
@@ -1071,7 +950,7 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> _keepModelsListed() async {
     final listed = _listed(state);
     bool keep(AppSettings s) =>
-        _modelRoles.keep(s, listed: listed, shortAsks: _shortAsks);
+        _modelRoles.keep(s, listed: listed, device: _device);
     if (listed.isNotEmpty && keep(state.copy())) await _update(keep);
   }
 
@@ -1152,14 +1031,10 @@ final _modelRoles = ModelRoleKeeper([
     ),
   const ModelSlot(memoryRole, suggested: LlmProviderConfig.lightDefaultOf),
   ModelSlot(imageRole, suggested: (config) => providerOf(config).imageModel),
-  const ModelSlot((
-    provider: SettingKeys.voiceRecognitionProviderId,
-    model: SettingKeys.voiceRecognitionModelId,
-  )),
-  const ModelSlot((
-    provider: SettingKeys.voiceSpeechProviderId,
-    model: SettingKeys.voiceSpeechModelId,
-  )),
+  voiceRecognitionSlot,
+  voiceSpeechSlot,
+  voiceLiveSlot,
+  voiceTalkerSlot,
 ]);
 
 final appSettingsProvider = NotifierProvider<AppSettingsNotifier, AppSettings>(

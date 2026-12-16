@@ -16,6 +16,7 @@ class ModelInfo {
     this.talks = true,
     this.transcribes = false,
     this.speaks = false,
+    this.converses = false,
     this.inputCost,
     this.outputCost,
   });
@@ -52,6 +53,7 @@ class ModelInfo {
           has("output", "audio") &&
           !has("output", "text") &&
           has("input", "text"),
+      converses: has("input", "audio") && has("output", "audio"),
       context: positive(limit["context"]),
       output: positive(limit["output"]),
       reasoning: json["reasoning"] == true,
@@ -98,6 +100,9 @@ class ModelInfo {
   /// Answers `/audio/speech`: text in, speech out.
   final bool speaks;
 
+  /// Holds a spoken conversation: speech in, speech out.
+  final bool converses;
+
   /// US dollars per million tokens.
   final double? inputCost;
   final double? outputCost;
@@ -117,13 +122,13 @@ class ModelInfo {
     "modalities": {
       "input": [
         if (talks || speaks) "text",
-        if (transcribes) "audio",
+        if (transcribes || converses) "audio",
         if (readsImages) "image",
         if (readsPdfs) "pdf",
       ],
       "output": [
         if (talks || transcribes) "text",
-        if (speaks) "audio",
+        if (speaks || converses) "audio",
         if (makesImages) "image",
       ],
     },

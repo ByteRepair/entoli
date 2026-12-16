@@ -41,7 +41,14 @@ class SelectedChatId extends Notifier<String?> {
   /// [meta] is the settings it should run its first turn under, for a screen
   /// that offered them before there was a chat to write them on. Null is a
   /// chat that could not be made, which is already logged.
-  Future<String?> create(ProjectRef at, {ChatMeta? meta}) async {
+  ///
+  /// With [select] off it is the caller's to select, once it is ready to be
+  /// asked about the chat on screen.
+  Future<String?> create(
+    ProjectRef at, {
+    ChatMeta? meta,
+    bool select = true,
+  }) async {
     try {
       // A paired device's project is not a directory here: `Project.startChat`
       // starts a chat there.
@@ -51,7 +58,7 @@ class SelectedChatId extends Notifier<String?> {
       final chat = await ref
           .read(chatRepositoryProvider)
           .createChat(project: at.project, meta: meta);
-      state = chat.state.id;
+      if (select) state = chat.state.id;
       ref.invalidate(chatListProvider);
       return chat.state.id;
     } catch (e) {

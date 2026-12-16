@@ -349,10 +349,23 @@ the same at its own, where each switch inherits the default project's until set.
 **On-device** is the model that answers without a network — the pick, what it
 runs on, and the catalog it is downloaded from; beside Terminal rather than
 under LLMs, since it is a machine question rather than a question about models,
-and a model loaded there appears under LLMs like any other. **Voice** is what
-listens and what speaks, over the catalog they are downloaded from — its own
-category rather than a section under General because the two pickers are two
-lines and the catalog under them is the rest of the page. Under the pickers are
+and a model loaded there appears under LLMs like any other. **Voice** asks how
+you talk first (`VoiceStyle`, `ScopedRadios`): taking turns, a conversation, or
+realtime, each with a line on what it does, and then shows only the models
+that way uses. **The way is picked, never read off the models**: pickers whose
+combination decided it left nobody able to say what the page would do, and a
+way missing a model is not ready rather than another way. Realtime answers in
+a voice of its own, so its speech model is labelled for what it still does,
+reading messages out. **Each picker has a provider's Default**, the model it
+suggests for that half (`transcriptionModel`, `speechModel`, `liveModel` on
+`LlmProvider`, the light default for what talks), resolved when voice mode
+starts (`voiceRecognitionSlot` and its kin in `app/voice/voice_slots.dart`) and adopted
+when a provider is added, like every other role's. A suggestion need not be
+on models.dev, which lists few voice models. **A provider's voice is picked
+from its list** (`speechVoices`, `liveVoices`, the first used until one is
+picked, and in place of a pick made for another provider's model:
+`voiceAmong`), since a request naming none is one some refuse; it is typed
+only where the provider lists none. Under the pickers are
 two fields that never appear together, because each belongs to a kind of engine:
 which voice, for a downloaded model, and which language, for the device's own —
 see "Which language it is asked in". Where Android's assistant gesture lands is
@@ -520,13 +533,21 @@ platform runs, as a card under its company's `ProviderMark` (an initial, the
 model catalog's too, not a logo: Anthropic's trademark terms allow its marks
 only in material it approves and forbid recolouring them), with no grouping,
 every card one size in a centred grid (`_CardGrid`), its tags scrolling inside
-it rather than growing it. Above the cards are two rows of `ToggleChip`s: the
+it rather than growing it. Above the cards are three rows of `ToggleChip`s: the
 `ProviderTag`s (Private, Opt-in data collection, Opt-out data collection, Paid,
 Free), in two groups of which one each may be picked (`TagGroup`: what is done
 with the prompts, and what it costs; picking one unpicks the rest of its group),
-every one picked required, so Free and Private shows nothing; and the companies,
-any one picked allowed, since an offer has one (`ProviderFilter`,
-`packages/entoli_app/lib/app/settings/provider_filter.dart`). A provider's tags
+every one picked required, so Free and Private shows nothing; the `ModelTrait`s
+(`app/model_trait.dart`: Reasoning, Sees images, Makes images, Transcribes,
+Speaks, Speech to speech), every one picked required of some model of the
+provider's; and the companies, any one picked allowed, since an offer has one
+(`ProviderFilter`,
+`packages/entoli_app/lib/app/settings/provider_filter.dart`). **A provider's
+traits are what it serves, not what models.dev lists** (`ModelTrait.of`): the
+voice ones go by the kinds its class serves a model as and the model it
+suggests for each, so an audio chat model is not Speech to speech, while
+Reasoning and Sees images are models.dev's word on its chat models and so
+appear once that catalog has landed. A card shows its traits as tags. A provider's tags
 are read off its `terms`, which also name its company (`maker`). Private is no
 setting that could have it trained on; one that trains only once the account
 turns it on (Anthropic's and OpenAI's APIs, OpenRouter's routing) is Opt-in data

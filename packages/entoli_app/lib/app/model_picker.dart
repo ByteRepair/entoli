@@ -20,6 +20,7 @@ import "../providers.dart"
         refOf,
         sortedModelsProvider;
 import "model_role.dart";
+import "model_trait.dart";
 
 /// One model a picker can offer, with the provider it is reached through.
 class CatalogEntry {
@@ -28,7 +29,11 @@ class CatalogEntry {
     this.providerName,
     this.info, {
     this.custom = false,
+    this.traits = const {},
   });
+
+  /// What the model does, as its provider serves it.
+  final Set<ModelTrait> traits;
 
   final String providerId;
   final String providerName;
@@ -63,9 +68,10 @@ List<CatalogEntry> catalogEntries(
     for (final p in providers)
       for (final m in p.offered(catalog, host)) (provider: p, model: m),
   ];
-  // Every model a provider describes, whatever this role makes of it: what
-  // the catalog says of one wins over the endpoint naming it.
-  final known = {for (final d in described) (d.provider.id, d.model.info.id)};
+  // Every model a provider describes, whatever this role makes of it, as each
+  // kind it is served as: what the catalog says of one wins over the endpoint
+  // naming it.
+  final known = described.groupListsBy((d) => (d.provider.id, d.model.info.id));
   final shown = <(String, String)>{};
   return [
     for (final (:provider, :model) in described)
@@ -77,12 +83,15 @@ List<CatalogEntry> catalogEntries(
           custom: provider.config.customModels.any(
             (c) => c.id == model.info.id,
           ),
+          traits: ModelTrait.among(
+            known[(provider.id, model.info.id)]!.map((d) => d.model),
+          ),
         ),
     // Named by their own listing — `<endpoint> · <model>` — and taken to be
     // chat models, since nothing says otherwise: no image model is guessed.
     if (role.chat)
       for (final o in listed)
-        if (!known.contains((o.providerId, o.modelId)) &&
+        if (!known.containsKey((o.providerId, o.modelId)) &&
             (role == ModelRole.shortAsk ||
                 !isShortAskModel(o.providerId, o.modelId)))
           _listedEntry(o),
@@ -124,7 +133,8 @@ String modelFieldLabel({
   required List<LlmProvider> serving,
   required Translations tr,
 }) {
-  if (role.voice) {
+  // A provider's Default reads as one, below, whatever the role.
+  if (role.voice && choice.modelId != null) {
     final pick = refOf(choice);
     return (pick == null
                 ? null

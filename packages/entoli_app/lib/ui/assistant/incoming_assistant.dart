@@ -7,7 +7,7 @@ import "package:entoli_core/model/project.dart";
 
 import "../../providers.dart";
 import "../selection.dart";
-import "../voice/voice_page.dart";
+import "../voice/voice_dock.dart";
 
 /// Wraps the app so the system's assistant gesture opens a new chat over
 /// whatever is on screen. Android's, and only Android's: everywhere else

@@ -38,12 +38,13 @@ allowances the Providers section draws.
 routes a launch takes: `pending` is one Kotlin noticed before Dart was
 listening, which is the gesture that started the app, and `launch()` is one
 arriving while it is already up. A launch into voice mode wants
-`pump(settle: false)` and `pumpUntil`, since the orb never comes to rest.
+`pump(settle: false)` and `pumpUntil`, since a starting voiceprint never comes
+to rest.
 
 `FakeVoice` is voice mode with neither a microphone nor a model: `hear` is the
 user saying something and `spoken` is what the reply came out as, which is the
 pair every voice test is written against. `TestApp.create(voiceModels: …)` is
-what is downloaded, and the default is nothing — which is what takes the circle
+what is downloaded, and the default is nothing — which is what takes the voice button
 off the composer. `voiceModelIds` is the pair to install and `voiceModelPair`
 the same two with their halves named, so that installing one id and picking
 another — which leaves voice mode reading "not ready" and every assertion under
@@ -51,11 +52,16 @@ it taking the settings branch rather than failing — is not something a test ca
 do by hand. `TestApp.pickVoiceModels` picks them, and wants a real clock:
 `io(tester, app.pickVoiceModels)`.
 
-`voiceControllerProvider` is auto-disposed — a voice session lives as long as
-its page — so a test that only `read`s it gets a controller that is gone by the
-next line. `voice_test.dart` holds one `container.listen` per session to stand
-in for the page that would be watching, and `leaveVoice` closing that hold is
-how a test leaves the page. Anything else auto-disposed wants the same shape.
+`FakeLiveSession` is a live conversation with nobody at the other end, which
+`FakeBackend.composed` hands a session in `VoiceStyle.conversation`: `say` is
+what the voice reports and `reports` what it was told. `FakeLiveCall` is a
+realtime call's device half, for `RealtimeSession` over a `MockClient`, and
+`FakeLiveAudio` the microphone and speaker as samples, for
+`GeminiLiveSession` over the `FakeSocket` its test holds.
+
+A voice session is the seat's: `voice_test.dart` opens one through
+`voiceSeatProvider`, whose `open` completes once the session is on or has said
+why it is not, and ends it with `close`.
 
 **The turn-level voice tests are `test`, not `testWidgets`**, for the reason
 `chat_controller_test.dart` is: a turn is driven by real futures, and
