@@ -16,12 +16,6 @@ import "../../fakes.dart";
 import "../../harness.dart" show tempConfig;
 import "builtin_fakes.dart";
 
-PromptDocument _skill(String name) => PromptDocument.parse(
-  CompletionKind.skill,
-  name,
-  "---\nname: $name\ndescription: d\n---\nBody",
-);
-
 ToolOffer _offer({bool browser = true, Set<String> loaded = const {}}) =>
     ToolOffer(
       caps: AgentCapabilities.forTurn(
@@ -35,18 +29,14 @@ ToolOffer _offer({bool browser = true, Set<String> loaded = const {}}) =>
       loadedSkills: loaded,
     );
 
-Set<String> _handed(ToolOffer offer) => {
-  for (final tool in offeredTools(offer)) tool.name,
-};
-
 void main() {
   for (final scope in toolScopes) {
     group("the ${scope.skill} scope", () {
       test("hides its tools until its skill is loaded", () {
         final names = {for (final tool in scope.tools(_offer())) tool.name};
-        final before = _handed(_offer());
+        final before = offered(_offer());
         expect(before.intersection(names), isEmpty);
-        expect(_handed(_offer(loaded: {scope.skill})), {...before, ...names});
+        expect(offered(_offer(loaded: {scope.skill})), {...before, ...names});
       });
 
       test(
@@ -62,12 +52,24 @@ void main() {
     });
   }
 
+  test("a call to a hidden tool is answered with the skill to load", () {
+    final skill = const BrowserScope().skill;
+    expect(
+      notHanded(browserGotoToolName, _offer()),
+      contains("comes with the `$skill` skill"),
+    );
+    expect(
+      notHanded(browserGotoToolName, _offer(browser: false)),
+      contains("There is no tool called"),
+    );
+  });
+
   test("a skill whose tools the turn cannot have is not listed", () {
     final skill = const BrowserScope().skill;
     String? listed({required bool browser}) => SkillTool(
       ToolOffer(
         caps: _offer(browser: browser).caps,
-        skills: [_skill(skill), _skill("notes")],
+        skills: [skillDoc(skill), skillDoc("notes")],
       ),
     ).section;
     expect(listed(browser: true), contains("- $skill:"));
@@ -78,7 +80,9 @@ void main() {
   });
 
   test("a skill the user sends as /name opens its scope", () async {
-    final library = PromptLibrary([_skill(const SkillAuthoringScope().skill)]);
+    final library = PromptLibrary([
+      skillDoc(const SkillAuthoringScope().skill),
+    ]);
     final text = "/${const SkillAuthoringScope().skill} one for my notes";
     final client = FakeLlmClient([
       [saidOnly("done")],

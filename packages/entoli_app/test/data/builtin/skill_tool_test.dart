@@ -15,20 +15,6 @@ import "package:entoli_core/agent/builtin_options.dart";
 import "../../fakes.dart";
 import "builtin_fakes.dart";
 
-/// A skill as the library holds one: a body the model is handed whole.
-PromptDocument skillDoc(
-  String name, {
-  String description = "a description",
-  bool modelInvocable = true,
-  String body = r"Do $ARGUMENTS.",
-}) => PromptDocument(
-  kind: CompletionKind.skill,
-  name: name,
-  frontmatter: {"description": description},
-  metadata: {if (!modelInvocable) "disable-model-invocation": "true"},
-  body: body,
-);
-
 void main() {
   late BuiltinSession session;
 

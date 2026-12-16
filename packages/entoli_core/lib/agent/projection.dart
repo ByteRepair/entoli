@@ -274,7 +274,7 @@ Message unloggedMessage(
 ) => Message(id: "", role: role, createdAt: at, parts: parts);
 
 String? _sentSkill(Message message, PromptLibrary? library) =>
-    sentSkill(message.plainText, message.references, library)?.name;
+    sentSkill(message.plainText, message.references, library)?.document.name;
 
 /// Expanded first, decorated second. The other order hands `$ARGUMENTS` the
 /// `(attached: …)` note, so `/review` with a file attached would substitute the

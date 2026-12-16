@@ -38,21 +38,26 @@ const _profileFields = {
   "profession": "The user's profession.",
 };
 
-/// Set fields of the user's profile.
-class SetProfileTool extends AgentTool {
-  SetProfileTool(super.offer);
+/// The tools that write the app's settings.
+abstract class _SettingsTool extends AgentTool {
+  _SettingsTool(super.offer);
 
   @override
   ToolGroup get group => ToolGroup.settings;
-
-  @override
-  String get name => setProfileName;
 
   @override
   ToolScope get scope => const CustomizationScope();
 
   @override
   bool get offered => offer.editsSettings;
+}
+
+/// Set fields of the user's profile.
+class SetProfileTool extends _SettingsTool {
+  SetProfileTool(super.offer);
+
+  @override
+  String get name => setProfileName;
 
   @override
   String get description =>
@@ -84,20 +89,11 @@ class SetProfileTool extends AgentTool {
 }
 
 /// Set the tone replies are written in.
-class SetToneTool extends AgentTool {
+class SetToneTool extends _SettingsTool {
   SetToneTool(super.offer);
 
   @override
-  ToolGroup get group => ToolGroup.settings;
-
-  @override
   String get name => setToneName;
-
-  @override
-  ToolScope get scope => const CustomizationScope();
-
-  @override
-  bool get offered => offer.editsSettings;
 
   @override
   String get description => "Set the tone Entoli's replies are written in.";

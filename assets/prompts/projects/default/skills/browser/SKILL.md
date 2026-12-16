@@ -18,7 +18,8 @@ the browser, signing in when it asks. Do not make a local stand-in instead (a
 `.pptx`, a script, a file to upload by hand) unless the user agrees to one or
 the site cannot be driven at all; being slower or fiddlier than a file is not
 that. Editors that draw their own text, as Google's do, have no field to
-number: click into the text, then type at the caret.
+number: click into the text, then type at the caret. Never click into a file
+dialog.
 
 Never ask the user for a password, a code or any other sign-in detail in
 chat, and never type one yourself. What the user types into a sign-in is shown

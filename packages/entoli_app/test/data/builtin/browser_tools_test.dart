@@ -270,7 +270,6 @@ void main() {
 
   BuiltinAgent agentOver(
     FakeLlmClient client, {
-    bool opened = true,
     BrowserTab? tab,
     bool browser = true,
     bool seesImages = true,
@@ -292,7 +291,7 @@ void main() {
     inWorkspace?.call(chat);
     return BuiltinAgent(
       fs: const LocalFileSystem(),
-      session: opened ? sessionOpening(const BrowserScope()) : BuiltinSession(),
+      session: sessionOpening(const BrowserScope()),
       client: client,
       shell: FakeShell((_) => ok(""), canRunCommands: true),
       workspace: chat,
@@ -1014,7 +1013,6 @@ void main() {
     Future<ToolResult> fetched(
       ShellResult result, {
       required bool browser,
-      bool opened = true,
     }) async {
       final events = await agentOver(
         FakeLlmClient([
@@ -1023,7 +1021,6 @@ void main() {
         ]),
         tab: browser ? FakeBrowserTab() : null,
         browser: browser,
-        opened: opened,
         webSearch: FakeWebSearch(fetchResult: (_) => result),
       ).run(userMessage("fetch")).toList();
       return events.whereType<ToolResultEvent>().first.result;
@@ -1033,14 +1030,7 @@ void main() {
       const refused = ShellResult.failed("Fetch returned HTTP 403.");
       expect(
         (await fetched(refused, browser: true)).notes.single,
-        contains(browserGotoToolName),
-      );
-      expect(
-        (await fetched(refused, browser: true, opened: false)).notes.single,
-        allOf(
-          contains("`${const BrowserScope().skill}` skill"),
-          isNot(contains(browserGotoToolName)),
-        ),
+        contains("`${const BrowserScope().skill}` skill"),
       );
       expect((await fetched(refused, browser: false)).notes, isEmpty);
     });

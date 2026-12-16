@@ -135,7 +135,9 @@ names it back as its `scope`. `tool_scopes.dart` lists them, and `handed` is the
 one place that asks whether one is open. It answers from
 `BuiltinSession.loadedSkills`, read off the messages, so it holds after a
 restart: a `skill` call, or a `/name` the projection stamped on the message
-(`LlmMessage.skill`). The tools arrive on the step after. How to use them is the
+(`LlmMessage.skill`). The tools arrive on the step after. A call
+to one still hidden is answered with the skill to load (`notHanded`), since a
+compaction can take the skill out of the conversation. How to use them is the
 skill's to say rather than a `fragment` or `section`, which would reach the
 model a turn late and change the prompt under a warm prefix; the skill's text is
 not resolved, so it names only tools every turn with the scope has, and the rest
@@ -1292,8 +1294,7 @@ picker and launched once to prove it answers before it is saved. Firefox is not
 offered: it speaks WebDriver BiDi, not this protocol.
 
 The tools are `BrowserScope`'s (see "Tools"), opened by the `browser` skill. A
-`webfetch` that met a wall names the skill while the scope is closed, and
-`browser_goto_url` once it is open.
+`webfetch` that met a wall names the skill.
 
 `browser_screenshot` is offered only where the model reads images
 (`ModelInfo.readsImages`, unknown counting as yes, as the client does); its

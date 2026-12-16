@@ -2,18 +2,21 @@ import "dart:async";
 import "dart:convert";
 
 import "package:entoli_core/model/delegation.dart";
-import "package:entoli_core/model/models.dart" show ChatState;
+import "package:entoli_core/model/models.dart" show ChatState, CompletionKind;
 import "package:entoli_core/agent/builtin_agent.dart" show BuiltinSession;
 import "package:entoli_core/agent/goal_reviewer.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart";
-import "package:entoli_core/agent/tools/agent_tool.dart" show ToolScope;
+import "package:entoli_core/agent/tools/agent_tool.dart"
+    show ToolOffer, ToolScope;
+import "package:entoli_core/agent/tools/registry.dart" show offeredTools;
 import "package:entoli_shell/sandbox_grants.dart" show MachineSandboxFolders;
 import "package:entoli_core/model/artifact.dart";
 import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/goal.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/project_folder.dart" show ProjectFolders;
+import "package:entoli_core/model/prompt_library.dart" show PromptDocument;
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/web_search.dart";
@@ -38,6 +41,25 @@ class FakeProvider extends LlmProvider {
   @override
   Future<bool> checkKey(String apiKey, {http.Client? httpClient}) async => true;
 }
+
+/// The names of the tools [offer] hands.
+Set<String> offered(ToolOffer offer) => {
+  for (final tool in offeredTools(offer)) tool.name,
+};
+
+/// A skill as the library holds one: a body the model is handed whole.
+PromptDocument skillDoc(
+  String name, {
+  String description = "a description",
+  bool modelInvocable = true,
+  String body = r"Do $ARGUMENTS.",
+}) => PromptDocument(
+  kind: CompletionKind.skill,
+  name: name,
+  frontmatter: {"description": description},
+  metadata: {if (!modelInvocable) "disable-model-invocation": "true"},
+  body: body,
+);
 
 /// A session whose user already sent the skill that opens [scope].
 BuiltinSession sessionOpening(ToolScope scope) => BuiltinSession()

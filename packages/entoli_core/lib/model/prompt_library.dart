@@ -208,26 +208,26 @@ String expandedPrompt(
   List<String> references,
   PromptLibrary? library,
 ) {
-  final document = sentSkill(text, references, library);
-  if (document == null) return text;
-  final arguments = skillReference.firstMatch(text.trim())?.group(2);
-  return withArguments(document.body, arguments ?? "");
+  final sent = sentSkill(text, references, library);
+  return sent == null
+      ? text
+      : withArguments(sent.document.body, sent.arguments);
 }
 
-/// The skill [text] sends as `/name`, where [references] recorded it and
-/// [library] still holds it.
-PromptDocument? sentSkill(
+/// The skill [text] sends as `/name` and what it was given, where
+/// [references] recorded it and [library] still holds it.
+({PromptDocument document, String arguments})? sentSkill(
   String text,
   List<String> references,
   PromptLibrary? library,
 ) {
-  final name = skillReference.firstMatch(text.trim())?.group(1);
-  if (name == null ||
-      !references.contains("${CompletionKind.skill.trigger}$name")) {
-    return null;
-  }
+  final match = skillReference.firstMatch(text.trim());
+  if (match == null) return null;
+  final name = match.group(1)!;
+  if (!references.contains("${CompletionKind.skill.trigger}$name")) return null;
   final document = library?.find(CompletionKind.skill, name);
-  return document == null || document.isCallback ? null : document;
+  if (document == null || document.isCallback) return null;
+  return (document: document, arguments: match.group(2) ?? "");
 }
 
 /// A template with the user's arguments in it: substituted where the template

@@ -30,21 +30,33 @@ class SkillTool extends AgentTool {
       : null;
 
   /// The skills worth loading: not one whose tools this turn cannot have.
-  late final List<PromptDocument> _usable = [
-    for (final skill in offer.skills)
-      if (skill.modelLoadable &&
-          !toolScopes.any((s) => s.skill == skill.name && !s.opensAny(offer)))
-        skill,
-  ];
+  late final List<PromptDocument> _usable = () {
+    final empty = emptyScopes(offer);
+    return [
+      for (final skill in offer.skills)
+        if (skill.modelLoadable && !empty.contains(skill.name)) skill,
+    ];
+  }();
 
   @override
   bool get offered => _usable.isNotEmpty;
 
-  /// The skills the model may load itself, listed. Absent rather than empty
-  /// where there are none, so a device with no skills keeps its prompt — and
-  /// the warmed prefix over it — exactly as it was.
   @override
-  String get section => skillsSection(_usable);
+  String get section {
+    final listed = [
+      for (final skill in _usable)
+        "- ${skill.name}: ${skill.description ?? "(no description)"}",
+    ];
+    return """## Skills
+
+Skills are named procedures, packaged as instructions with whatever files they
+need. Available to you:
+
+${listed.join("\n")}
+
+Load one with the `$skillToolName` tool when the task suits it. The result
+carries its instructions and the base directory its files are in.""";
+  }
 
   @override
   String get description =>
@@ -82,15 +94,17 @@ class SkillTool extends AgentTool {
     final arguments = stringArg(call.argumentsJson, "args") ?? "";
     yield toolCalled(call, arguments.isEmpty ? name : "$name $arguments");
 
-    final document = offer.skills.where((s) => s.name == name).firstOrNull;
+    final document = _usable.where((s) => s.name == name).firstOrNull;
     if (document == null) {
-      yield toolFailed(call, skillUnknown(name, _usable.map((s) => s.name)));
-      return;
-    }
-    // A callback's body is the user-facing note, never a procedure for the
-    // model to read — the same reason composition refuses to expand it.
-    if (!document.modelLoadable) {
-      yield toolFailed(call, skillReserved(name));
+      final reserved = offer.skills.any(
+        (s) => s.name == name && !s.modelLoadable,
+      );
+      yield toolFailed(
+        call,
+        reserved
+            ? skillReserved(name)
+            : skillUnknown(name, _usable.map((s) => s.name)),
+      );
       return;
     }
     // The base directory translated to the guest's paths, where the shell
@@ -101,24 +115,6 @@ class SkillTool extends AgentTool {
     }
     yield toolOk(call, body);
   }
-}
-
-/// [skills] as the system prompt lists them. Empty produces nothing.
-String skillsSection(List<PromptDocument> skills) {
-  if (skills.isEmpty) return "";
-  final listed = [
-    for (final skill in skills)
-      "- ${skill.name}: ${skill.description ?? "(no description)"}",
-  ];
-  return """## Skills
-
-Skills are named procedures, packaged as instructions with whatever files they
-need. Available to you:
-
-${listed.join("\n")}
-
-Load one with the `$skillToolName` tool when the task suits it. The result
-carries its instructions and the base directory its files are in.""";
 }
 
 const skillToolName = "skill";

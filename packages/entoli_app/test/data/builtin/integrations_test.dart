@@ -11,7 +11,6 @@ import "package:entoli_core/agent/integrations/location/ip_location.dart";
 import "package:entoli_core/agent/integrations/location/location_integration.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
-import "package:entoli_core/agent/tools/registry.dart";
 import "package:entoli_core/agent/tools/turn.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/agent_definition.dart";
@@ -39,10 +38,6 @@ AgentDefinition agentWith(String tools) => AgentDefinition.of(
 Future<Set<String>> switchedOn(DeviceIntegrations device) async => {
   for (final state in await device.states())
     if (state.switched) state.integration.kind.id,
-};
-
-Set<String> offered(ToolOffer offer) => {
-  for (final tool in offeredTools(offer)) tool.name,
 };
 
 /// A location tool needs nothing of its turn.

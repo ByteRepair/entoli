@@ -213,8 +213,7 @@ abstract class ToolScope implements ToolSource {
   bool isOpen(ToolOffer offer) => offer.loadedSkills.contains(skill);
 
   /// Whether opening it would hand this turn any tool.
-  bool opensAny(ToolOffer offer) =>
-      tools(offer).any((tool) => tool.offered && tool.granted);
+  bool opensAny(ToolOffer offer) => tools(offer).any((tool) => tool.available);
 }
 
 /// The headings the agent editor groups the grantable tools under, in its
@@ -299,15 +298,16 @@ abstract class AgentTool {
   /// shown from the start.
   ToolScope? get scope => null;
 
-  /// Whether the agent may have it: always, where it is not an agent's to be
-  /// granted.
-  bool get granted =>
-      group == null || offer.agent.offers(id, byDefault: onByDefault);
+  /// Whether this turn may have it, its [scope] open or not: [offered], and
+  /// among the agent's tools where it is one an agent's list grants.
+  bool get available =>
+      offered &&
+      (group == null || offer.agent.offers(id, byDefault: onByDefault));
 
-  /// Whether this turn is handed it: [offered], [granted], and its [scope]
-  /// open. What the tool list is built from, and what a tool naming another
-  /// to the model checks first.
-  bool get handed => offered && granted && (scope?.isOpen(offer) ?? true);
+  /// Whether this turn is handed it: [available], and its [scope] open. What
+  /// the tool list is built from, and what a tool naming another to the model
+  /// checks first.
+  bool get handed => available && (scope?.isOpen(offer) ?? true);
 
   /// What the spinner says while it runs, or null for the ones that finish
   /// too fast to be worth naming: a label that flashes is worse than none.

@@ -1,5 +1,7 @@
+import "package:collection/collection.dart";
+
 import "../llm/llm_client.dart";
-import "../templates.dart" show whereHanded;
+import "../templates.dart" show hiddenTool, unknownTool, whereHanded;
 import "agent_tool.dart";
 import "artifact_tool.dart";
 import "ask_tool.dart";
@@ -67,6 +69,19 @@ List<AgentTool> offeredTools(ToolOffer offer) {
     for (final tool in agentTools(offer))
       if (tool.handed && names.add(tool.name)) tool,
   ];
+}
+
+/// Why a call to [name], which [offer] does not hand, was not run: the skill
+/// to load where its scope is only closed, since an earlier turn may have had
+/// it, and that there is no such tool otherwise.
+String notHanded(String name, ToolOffer offer) {
+  final tool = agentTools(
+    offer,
+  ).firstWhereOrNull((tool) => tool.name == name && tool.available);
+  return switch (tool?.scope) {
+    final scope? => hiddenTool(name, scope.skill),
+    null => unknownTool(name, offeredTools(offer).map((tool) => tool.name)),
+  };
 }
 
 /// Resolves prose's `{{#tool}}` blocks for [offer], whose offered tools are

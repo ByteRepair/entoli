@@ -11,3 +11,9 @@ const toolScopes = <ToolScope>[
   CustomizationScope(),
   BrowserScope(),
 ];
+
+/// The skills that would open nothing for [offer]'s turn.
+Set<String> emptyScopes(ToolOffer offer) => {
+  for (final scope in toolScopes)
+    if (!scope.opensAny(offer)) scope.skill,
+};

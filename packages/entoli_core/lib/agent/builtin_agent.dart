@@ -1369,7 +1369,7 @@ class BuiltinAgent implements Turn {
         yield StatusEvent(label.english);
       }
       final ran = tool == null
-          ? toolRejected(call, unknownTool(call.name, tools.keys))
+          ? toolRejected(call, notHanded(call.name, offer))
           : tool.run(call, this);
       final saved = _savingLarge(tool?.inlineLimit, {call.id}, ran);
       final pathNote = _pathNote(call);

@@ -154,6 +154,7 @@ LocalPrefill? createLocalPrefill(
         caps: AgentCapabilities.forTurn(
           commands: shell.canRunCommands,
           disabled: const {},
+          browser: backend.browser.configured,
         ),
         // The same skills a turn's prompt lists, off the same library the
         // backend holds — a warm-up built without them caches a prefix no

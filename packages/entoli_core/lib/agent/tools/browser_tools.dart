@@ -933,12 +933,11 @@ class BrowserUploadTool extends BrowserTool {
       ? "Ask the user to upload a file through the page: give the number of "
             "the upload button or file field. The user chooses the file in the "
             "app, which you cannot do here; the call waits for them, and says "
-            "what they chose or that they cancelled. Never click into a file "
-            "dialog instead."
+            "what they chose or that they cancelled."
       : "Upload files from your workspace through the page: give the number "
             "of the upload button or file field, and the files' paths. The "
-            "page's file chooser is filled in for you, with no dialog: never "
-            "click into one. Only upload what the task needs.";
+            "page's file chooser is filled in for you, with no dialog. Only "
+            "upload what the task needs.";
 
   @override
   Map<String, dynamic> get schema => {
