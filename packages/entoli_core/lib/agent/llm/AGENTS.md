@@ -227,7 +227,7 @@ nothing above them knows which.
   voice, and it runs on the device's own engines. It does not cancel echo
   (`canBeSpokenOver` false), so its microphone is shut while it speaks.
   Nothing is asked of the model while a hand-off is unanswered: a provider
-  refuses a call left open. The backend makes it (`AgentBackend.converse`),
+  refuses a call left open. The chat model makes it (`ChatModel.converse`),
   the client being the registry's.
 
 What the voice is told as it starts and as a turn ends is `live_prompt.dart`.

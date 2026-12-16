@@ -26,9 +26,6 @@ class FakeSocket implements WebSocketChannel {
   }
 
   @override
-  Future<void> get ready async {}
-
-  @override
   Stream<Object?> get stream => _frames.stream;
 
   @override
@@ -67,7 +64,7 @@ void main() {
   late List<LiveEvent> events;
 
   /// Dials, and has the service take the setup of each socket as it is sent.
-  FakeSocket dial(Uri _) {
+  Future<FakeSocket> dial(Uri _) async {
     final socket = FakeSocket();
     sockets.add(socket);
     if (answers) scheduleMicrotask(() => socket.receive({"setupComplete": {}}));

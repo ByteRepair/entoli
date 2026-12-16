@@ -196,7 +196,7 @@ turn that parks on an approval or a question has nobody left to answer it — so
 it ran on with the "running a turn" notification up and never ended, which is
 exactly what was reported.
 
-So `handOver` interrupts it, and the chat offers to carry it on rather than
+So `handOver` interrupts it, unless the next session is over the same chat, and the chat offers to carry it on rather than
 recording it as something the user stopped — see "Carrying on an interrupted
 turn" for what that means and how it is done. The session is shut *before* the
 turn is, and that order is load-bearing: interrupting writes `isRunning: false`
@@ -207,7 +207,9 @@ disposed of as its seat lets go.
 
 A session takes the device **before its models load** (`RunningVoice.take`), so
 one started over another still loading ends it, rather than leaving two
-microphones open. One still loading has no turn to interrupt.
+microphones open. One still loading has no turn to interrupt. It waits for
+every session before it to let go, not the last alone: that one may never have
+opened while an earlier one is still closing.
 
 **One chat per session, however fast the words come.** The microphone is open
 for as long as the chat is being written down, so a second utterance arrives to

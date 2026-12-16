@@ -17,11 +17,11 @@ class GeminiLink {
     required this._setup,
     required this._onMessage,
     required this._onEnded,
-    this._dial = WebSocketChannel.connect,
+    required this._dial,
   });
 
   final Uri _endpoint;
-  final WebSocketChannel Function(Uri) _dial;
+  final LiveDial _dial;
 
   /// What a socket is opened with, before the handle it resumes under.
   final Map<String, dynamic> _setup;
@@ -50,10 +50,10 @@ class GeminiLink {
   /// Opens a socket and sets the conversation up on it, returning once the
   /// service has taken that.
   Future<void> connect() async {
-    final socket = _dial(_endpoint);
     final taken = Completer<void>();
+    final WebSocketChannel socket;
     try {
-      await socket.ready.timeout(_connectWithin);
+      socket = await _dial(_endpoint);
     } catch (e) {
       logFailure("voice", "the live socket did not open", e.runtimeType);
       throw LiveFailure.notConnected;

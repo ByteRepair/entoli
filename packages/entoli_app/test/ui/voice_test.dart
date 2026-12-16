@@ -598,6 +598,27 @@ void main() {
       expect(app.voice.session!.listening, isFalse);
     });
 
+    test("is let go of before the session after the next opens", () async {
+      await app.pickVoiceModels();
+      final ids = [for (var i = 0; i < 3; i++) (await app.seedChat()).state.id];
+      final seat = app.container.read(voiceSeatProvider.notifier)..open(ids[0]);
+      await waitFor(() => app.voice.session != null, what: "the session");
+      final first = app.voice.session!;
+      final letGo = first.disposing = Completer<void>();
+      addTearDown(() {
+        if (!letGo.isCompleted) letGo.complete();
+      });
+
+      seat.open(ids[1]);
+      await pumpEventQueue();
+      seat.open(ids[2]);
+      await pumpEventQueue();
+      expect(app.voice.session, same(first));
+
+      letGo.complete();
+      await waitFor(() => app.voice.session != first, what: "the last session");
+    });
+
     test("is interrupted with nothing left holding its session", () async {
       app.backend
         ..scriptedEvents = [const TextDelta("Half an ans")]

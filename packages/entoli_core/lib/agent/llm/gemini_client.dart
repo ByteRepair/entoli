@@ -38,6 +38,7 @@ class GeminiClient extends OpenAiClient {
     String? voice,
   }) => GeminiLiveSession(
     devices.audio(),
+    dial: devices.dial,
     model: model,
     voice: voice,
     endpoint: baseUrl.replace(

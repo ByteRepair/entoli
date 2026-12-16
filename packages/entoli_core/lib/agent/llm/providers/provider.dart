@@ -154,10 +154,11 @@ abstract class LlmProvider {
   /// taken to be anything the API answers, since it was picked for that.
   List<Model> serve(String id, ModelInfo? info, ModelHost host) => [
     if (info?.talks ?? true)
-      HostedChatModel((
-        providerId: this.id,
-        modelId: id,
-      ), info ?? ModelInfo(id: id)),
+      HostedChatModel(
+        (providerId: this.id, modelId: id),
+        info ?? ModelInfo(id: id),
+        host.client,
+      ),
   ];
 
   /// Every model it describes, as what each can do.

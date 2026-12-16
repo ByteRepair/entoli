@@ -28,7 +28,8 @@ changes height in place without opening, a card above all, is an
 take no time where the platform asks for no animation. Closing, it keeps what it last built
 open, ignoring taps: the menu has no matches left to build from the moment it
 shuts, and a tap on a row folding away would take an option that no longer
-matches. `anchor` is the edge that stays put: the top for a folder's
+matches. `rises` fades and slides it in as well, for what takes another's place:
+voice mode's dock over the composer. `anchor` is the edge that stays put: the top for a folder's
 contents, the bottom for the composer's menu, which rises off the field and so
 pushes the conversation up rather than covering it.
 

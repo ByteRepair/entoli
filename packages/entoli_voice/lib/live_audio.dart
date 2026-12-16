@@ -8,10 +8,14 @@ import "package:flutter/foundation.dart";
 import "package:flutter_soloud/flutter_soloud.dart";
 import "package:record/record.dart";
 
+import "pcm.dart";
+import "voice_strategies.dart" show openMicrophone;
+
 /// The microphone through `record` and the speaker through SoLoud, which
 /// plays samples as they are handed to it.
 class DeviceLiveAudio implements LiveAudio {
-  final _recorder = AudioRecorder();
+  /// Null until [open].
+  AudioRecorder? _recorder;
   final _player = SoLoud.instance;
   final _heard = StreamController<Uint8List>();
   final _speaking = StreamController<bool>();
@@ -20,9 +24,7 @@ class DeviceLiveAudio implements LiveAudio {
 
   AudioSource? _voice;
   StreamSubscription<Uint8List>? _microphone;
-
-  /// The low byte of a sample the last chunk ended part-way through.
-  int? _carry;
+  final _whole = WholeSamples();
   var _open = false;
   var _closed = false;
 
@@ -46,9 +48,12 @@ class DeviceLiveAudio implements LiveAudio {
 
   @override
   Future<void> open() async {
-    if (!await _recorder.hasPermission()) {
-      throw LiveFailure.microphoneRefused;
+    final recorder = await openMicrophone();
+    if (_closed) {
+      unawaited(recorder.dispose());
+      throw LiveFailure.over;
     }
+    _recorder = recorder;
     if (!_player.isInitialized) {
       await _player.init(
         sampleRate: LiveAudio.spokenRate,
@@ -114,8 +119,10 @@ class DeviceLiveAudio implements LiveAudio {
   Future<void> _settling = Future.value();
 
   Future<void> _listen() async {
+    final recorder = _recorder;
+    if (recorder == null) return;
     try {
-      final stream = await _recorder.startStream(
+      final stream = await recorder.startStream(
         RecordConfig(
           encoder: AudioEncoder.pcm16bits,
           sampleRate: LiveAudio.heardRate,
@@ -124,7 +131,7 @@ class DeviceLiveAudio implements LiveAudio {
           noiseSuppress: true,
         ),
       );
-      _carry = null;
+      _whole.reset();
       _microphone = stream.listen(_onHeard, onError: _lost);
     } catch (e) {
       _lost(e);
@@ -134,14 +141,14 @@ class DeviceLiveAudio implements LiveAudio {
   void _lost(Object e) {
     logFailure("voice", "the microphone was lost", e);
     if (_closed) return;
-    _heard.addError(LiveFailure(e is StateError ? e.message : "$e"));
+    _heard.addError(e is LiveFailure ? e : LiveFailure("$e"));
   }
 
   Future<void> _shut() async {
     await _microphone?.cancel();
     _microphone = null;
     try {
-      await _recorder.stop();
+      await _recorder?.stop();
     } catch (e) {
       logFailure("voice", "the microphone did not close", e);
     }
@@ -150,17 +157,9 @@ class DeviceLiveAudio implements LiveAudio {
   /// Passed on in whole samples, which a chunk does not have to end on, with
   /// how loud they were.
   void _onHeard(Uint8List chunk) {
-    if (_closed || !_open || chunk.isEmpty) return;
-    final carry = _carry;
-    final bytes = carry == null
-        ? chunk
-        : (Uint8List(chunk.length + 1)
-            ..[0] = carry
-            ..setRange(1, chunk.length + 1, chunk));
-    final whole = bytes.length & ~1;
-    _carry = whole < bytes.length ? bytes[whole] : null;
-    if (whole == 0) return;
-    final samples = Uint8List.sublistView(bytes, 0, whole);
+    if (_closed || !_open) return;
+    final samples = _whole.of(chunk);
+    if (samples.isEmpty) return;
     _level.value = _loudness(samples);
     _heard.add(samples);
   }
@@ -184,7 +183,7 @@ class DeviceLiveAudio implements LiveAudio {
     _level.value = 0;
     // The microphone first: it is what the user sees still open.
     await _settle();
-    await _recorder.dispose();
+    await _recorder?.dispose();
     try {
       if (_voice case final voice?) await _player.disposeSource(voice);
     } catch (e) {
@@ -234,5 +233,6 @@ class _PlayedOut {
 }
 
 /// How loud the microphone is drawn for a linear [amplitude], which speech
-/// sits low in.
-double speechLevel(double amplitude) => (amplitude * 4).clamp(0.0, 1.0);
+/// sits low in. Rounded, so a quiet room repaints nothing.
+double speechLevel(double amplitude) =>
+    ((amplitude * 4).clamp(0.0, 1.0) * 100).round() / 100;

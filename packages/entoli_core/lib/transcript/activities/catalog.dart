@@ -1,5 +1,4 @@
 import "../../model/models.dart";
-import "../../model/plan.dart";
 import "../activity.dart";
 import "ask.dart";
 import "command.dart";
@@ -27,11 +26,6 @@ const toolActivities = <ToolActivity>[
   TaskActivity(),
   SendMessageActivity(),
   AskActivity(),
-  ArtifactToolActivity(),
-  IntegrationEnableToolActivity(),
-  QuietPlanActivity(planAddToolName),
-  QuietPlanActivity(planNextToolName),
-  QuietPlanActivity(planDoneToolName),
   PresentPlanActivity(),
   TodoActivity(),
   AddDirectoryActivity(),

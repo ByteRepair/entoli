@@ -118,7 +118,7 @@ class VoiceprintPainter extends CustomPainter {
     required this.cycle,
     required this.level,
     required this.colour,
-  }) : super(repaint: Listenable.merge([cycle, level]));
+  }) : super(repaint: motion == VoiceprintMotion.heard ? level : cycle);
 
   final VoiceprintMotion motion;
   final Animation<double> cycle;

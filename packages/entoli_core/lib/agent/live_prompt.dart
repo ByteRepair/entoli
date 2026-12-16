@@ -67,16 +67,20 @@ String liveReport(Message? reply) {
 const _maxReport = 4000;
 const _maxTalk = 4000;
 
-String _talkOf(List<Message> soFar) => safeTail(
-  [
-    for (final message in soFar)
-      if (speakable(message.plainText).trim() case final said
-          when said.isNotEmpty)
-        switch (message.role) {
-          MessageRole.user => "User: $said",
-          MessageRole.assistant => "Assistant: $said",
-          _ => null,
-        },
-  ].nonNulls.join("\n"),
-  _maxTalk,
-);
+/// Read from the end, so a long chat costs no more than its last words.
+String _talkOf(List<Message> soFar) {
+  var talk = "";
+  for (final message in soFar.reversed) {
+    if (talk.length >= _maxTalk) break;
+    final who = switch (message.role) {
+      MessageRole.user => "User",
+      MessageRole.assistant => "Assistant",
+      _ => null,
+    };
+    if (who == null) continue;
+    final said = speakable(message.plainText).trim();
+    if (said.isEmpty) continue;
+    talk = talk.isEmpty ? "$who: $said" : "$who: $said\n$talk";
+  }
+  return safeTail(talk, _maxTalk);
+}

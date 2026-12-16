@@ -41,9 +41,6 @@ import "compact_prompt.dart";
 import "templates.dart" show summarizedTurnText;
 import "memory/instructions.dart";
 import "memory/store.dart";
-import "../model/live_voice.dart";
-import "../model/voice.dart";
-import "llm/composed_session.dart";
 import "llm/gated_client.dart";
 import "llm/llm_client.dart";
 import "llm/hosted_models.dart";
@@ -1927,18 +1924,6 @@ class BuiltinBackend implements AgentBackend {
 
   @override
   T? resolveModel<T extends Model>(ModelRef ref) => registry.resolve<T>(ref);
-
-  @override
-  LiveSession? converse(
-    ModelRef talker,
-    Future<VoiceSession> Function() voice,
-  ) {
-    if (resolveModel<ChatModel>(talker) == null) return null;
-    final client = registry.clientFor(talker.providerId);
-    return client == null
-        ? null
-        : ComposedSession(client, talker.modelId, voice);
-  }
 }
 
 /// The turns in flight, and which chats they belong to as that changes. One

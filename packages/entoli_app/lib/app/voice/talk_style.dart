@@ -96,8 +96,10 @@ class ConversationStyle extends _HearsAndSpeaks {
     final talker = voiceTalkerSlot.pick(ref.read(appSettingsProvider));
     final open = _opening(ref);
     if (talker == null || open == null) return null;
-    final live = ref.read(agentBackendProvider).converse(talker, open);
-    return live == null ? null : LiveDialogue(stage, live);
+    final model = ref
+        .read(agentBackendProvider)
+        .resolveModel<ChatModel>(talker);
+    return model == null ? null : LiveDialogue(stage, model.converse(open));
   }
 }
 

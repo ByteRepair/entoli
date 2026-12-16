@@ -1,3 +1,4 @@
+import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
 
@@ -62,7 +63,7 @@ class IosVoice extends Voice {
       SpeakThrough() => true,
     };
     if (!hears || !speaks) {
-      throw StateError("iOS has no downloaded voice models.");
+      throw LiveFailure("iOS has no downloaded voice models.");
     }
     // The grants are asked on the first listening turn, the way Android's
     // microphone grant is: a permission sheet nobody was pressing a button

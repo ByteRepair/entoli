@@ -37,7 +37,7 @@ class VoiceSeat extends Notifier<VoiceSeatState?> {
     final session = voiceControllerProvider(opening);
     state = (opening: opening, chatId: chatId);
     _session = ref.listen(session, (was, now) {
-      // Stopped from outside: the notification, or another session's start.
+      // Stopped from outside: the notification.
       if (now.status == VoiceStatus.off && (was?.isOn ?? false)) {
         return close();
       }

@@ -1157,6 +1157,9 @@ class FakeBackend implements AgentBackend {
   T? resolveModel<T extends Model>(ModelRef ref) {
     resolved.add(ref);
     if (speechToSpeech case final T model) return model;
+    if (composed case final session?) {
+      if (FakeTalker(ref, session) case final T model) return model;
+    }
     return resolveIn<T>(
       providers(),
       ref,
@@ -1167,14 +1170,8 @@ class FakeBackend implements AgentBackend {
   /// The speech-to-speech model every pick of one comes to.
   SpeechToSpeechModel? speechToSpeech;
 
-  /// What [converse] answers with.
+  /// What every chat model's live conversation comes to.
   LiveSession? composed;
-
-  @override
-  LiveSession? converse(
-    ModelRef talker,
-    Future<VoiceSession> Function() voice,
-  ) => composed;
 }
 
 /// A `ChatStore` that keeps everything in memory, for the tests whose subject
@@ -1660,11 +1657,27 @@ class FakeSpeechToSpeech implements SpeechToSpeechModel {
   }
 }
 
+class FakeTalker implements ChatModel {
+  FakeTalker(this.ref, this._session);
+
+  @override
+  final ModelRef ref;
+  @override
+  ModelInfo get info => ModelInfo(id: ref.modelId);
+  final LiveSession _session;
+
+  @override
+  LiveSession converse(Future<VoiceSession> Function() voice) => _session;
+}
+
 class FakeLiveDevices implements LiveDevices {
   final calls = <FakeLiveCall>[];
 
   @override
   LiveAudio audio() => FakeLiveAudio();
+
+  @override
+  LiveDial get dial => throw UnimplementedError();
 
   @override
   LiveCall call() {

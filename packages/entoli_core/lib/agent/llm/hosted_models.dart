@@ -2,6 +2,7 @@ import "../../model/live_voice.dart";
 import "../../model/model_capability.dart";
 import "../../model/model_info.dart";
 import "../../model/voice.dart";
+import "composed_session.dart";
 import "llm_client.dart";
 
 typedef ImageGenerator = Future<List<LlmAttachment>> Function(String prompt);
@@ -32,12 +33,17 @@ class ModelHost {
 /// A hosted provider's model, each kind a call over the provider's client.
 /// The calls are handed in rather than the provider, which builds these.
 class HostedChatModel implements ChatModel {
-  const HostedChatModel(this.ref, this.info);
+  const HostedChatModel(this.ref, this.info, this._client);
 
   @override
   final ModelRef ref;
   @override
   final ModelInfo info;
+  final LlmClient Function() _client;
+
+  @override
+  LiveSession converse(Future<VoiceSession> Function() voice) =>
+      ComposedSession(_client(), ref.modelId, voice);
 }
 
 class HostedImageModel implements ImageModel {

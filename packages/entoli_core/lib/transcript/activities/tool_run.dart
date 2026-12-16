@@ -9,7 +9,7 @@ import "../activity.dart";
 import "../translation.dart";
 
 /// How one tool's calls are shown: an [Activity] like any other in a reply,
-/// plus what voice mode says of a call and what the approval banner asks.
+/// plus what the approval banner asks.
 /// One class per tool that shows anything of its own; every other tool gets
 /// the defaults. A call is matched by the name the log recorded, so a
 /// mirrored chat, or an old one, shows whatever this device offers.

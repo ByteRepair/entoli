@@ -65,7 +65,7 @@ import "../../data/local/intent_channel.dart";
 import "../../data/local/io_file_watches.dart";
 import "../../data/local/linux_reminder_alarms.dart";
 import "../../data/local/macos_reminder_alarms.dart";
-import "../../data/tls.dart" show tlsClient;
+import "../../data/tls.dart" show tlsClient, tlsWebSocketChannel;
 import "../l10n/translation.dart";
 import "keyring_secret_store.dart";
 import "signaling_server.dart";
@@ -395,7 +395,10 @@ final ModelProcess _modelProcess = Platform.isMacOS && HelperProcess.canLaunch
     ? HelperModelProcess(HelperProcess.launch)
     : const InAppModelProcess();
 
-LiveDevices createLiveDevices() => const PlatformLiveDevices();
+LiveDevices createLiveDevices() => PlatformLiveDevices(
+  dial: (uri) =>
+      tlsWebSocketChannel(uri, readyTimeout: const Duration(seconds: 15)),
+);
 
 Voice createVoice(VoiceModelStore store, String cacheDir) =>
     platformVoice(store, cacheDir, _modelProcess);

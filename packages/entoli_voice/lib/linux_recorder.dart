@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:io";
 
+import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:flutter/foundation.dart" show Uint8List, visibleForTesting;
 import "package:record_linux/record_linux.dart" show RecordLinux;
 import "package:record/record.dart" show RecordConfig;
@@ -66,7 +67,7 @@ class LinuxRecorder extends RecordLinux {
     if (parecord != null) return super.startStream(recorderId, config);
     final pwRecord = locate("pw-record", environment);
     if (pwRecord == null) {
-      throw StateError(
+      throw LiveFailure(
         "voice capture needs parecord (pulseaudio-utils) "
         "or pw-record (pipewire-utils) on PATH.",
       );

@@ -12,7 +12,10 @@ import "live_audio.dart";
 /// microphone, speaker and echo cancellation on every platform, or the
 /// microphone and the speaker as samples.
 class PlatformLiveDevices implements LiveDevices {
-  const PlatformLiveDevices();
+  const PlatformLiveDevices({required this.dial});
+
+  @override
+  final LiveDial dial;
 
   @override
   LiveCall call() => WebRtcCall();

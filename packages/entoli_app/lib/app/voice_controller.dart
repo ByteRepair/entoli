@@ -194,8 +194,7 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
       // Closed while it opened, which is no failure.
       if (_dialogue != dialogue) return;
       voiceFailed("session did not start: $e");
-      // A StateError's own text is its message under a prefix.
-      fail(e is StateError ? e.message : "$e");
+      fail("$e");
     }
   }
 
@@ -336,17 +335,32 @@ class RunningVoice extends Notifier<VoiceController?> {
   @override
   VoiceController? build() => null;
 
+  /// Every session before the one running, each having let the device go.
+  Future<void> _cleared = Future.value();
+
   /// Give [voice] the device, quieting whatever it would collide with: the
   /// message being read out, whose speech model would talk over it, and the
-  /// session before it. Claimed first, so a session still loading is found by
+  /// sessions before it. Claimed first, so a session still loading is found by
   /// the next. False where another has taken it meanwhile.
   Future<bool> take(VoiceController voice) async {
     final before = state;
     state = voice;
-    final handedOver = before?.handOver(to: voice._chatId);
+    final cleared = _cleared = Future.wait([
+      _cleared,
+      if (before != null) _handOver(before, to: voice._chatId),
+    ]);
     await ref.read(readAloudProvider.notifier).stop();
-    await handedOver;
+    await cleared;
     return ref.mounted && identical(state, voice);
+  }
+
+  /// One that did not close cleanly is no reason to keep the next from opening.
+  Future<void> _handOver(VoiceController before, {required String? to}) async {
+    try {
+      await before.handOver(to: to);
+    } catch (e) {
+      voiceFailed("the last session did not hand over: $e");
+    }
   }
 
   /// Only its own claim: a session shutting down after another has taken over

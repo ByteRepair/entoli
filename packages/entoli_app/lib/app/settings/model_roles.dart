@@ -91,14 +91,10 @@ class ModelSlot {
 
   void assign(AppSettings s, ModelChoice choice) => assignRole(s, keys, choice);
 
-  /// What it comes to; see [resolve].
-  ModelRef? pick(AppSettings s) => resolve(s, of(s));
-
-  /// [choice] as the model it comes to in this role: the one it names, or for
-  /// a provider's Default entry the one that provider suggests. Null where it
-  /// comes to none.
-  ModelRef? resolve(AppSettings s, ModelChoice choice) {
-    final (:providerId, :modelId) = choice;
+  /// The model it comes to: the one it names, or for a provider's Default
+  /// entry the one that provider suggests. Null where it comes to none.
+  ModelRef? pick(AppSettings s) {
+    final (:providerId, :modelId) = of(s);
     if (providerId == null) return null;
     final provider = s.llmProviders.firstWhereOrNull((p) => p.id == providerId);
     final model = modelId ?? (provider == null ? null : suggested(provider));

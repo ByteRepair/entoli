@@ -303,7 +303,10 @@ void main() {
     );
     expect(app.container.read(speechReadyProvider), isTrue);
     expect(find.text("None sent"), findsNothing);
-    final voices = find.byType(DropdownButtonFormField<String>);
+    final voices = find.descendant(
+      of: find.widgetWithText(LabelledField, "Voice"),
+      matching: find.byType(DropdownButtonFormField<String?>),
+    );
     expect(
       find.descendant(of: voices, matching: find.text("Kore")),
       findsOneWidget,

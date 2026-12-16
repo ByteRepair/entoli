@@ -24,7 +24,11 @@ abstract class Model {
 
 /// Answers turns and background completions. Run through the provider's
 /// client, which the registry keys by [Model.ref]'s provider.
-abstract interface class ChatModel implements Model {}
+abstract interface class ChatModel implements Model {
+  /// A live conversation it holds, hearing and speaking through the session
+  /// [voice] opens.
+  LiveSession converse(Future<VoiceSession> Function() voice);
+}
 
 /// Hears speech, for voice mode.
 abstract interface class TranscriptionModel implements Model {
