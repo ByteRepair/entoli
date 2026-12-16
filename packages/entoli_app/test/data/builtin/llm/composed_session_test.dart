@@ -147,6 +147,23 @@ void main() {
     expect(model.sent.last.last.text, contains("Reading the log."));
   });
 
+  test("told something while answering, it finishes first", () async {
+    await open([
+      [const LlmTextChunk("Ten minutes. "), said("Ten minutes. Or so.")],
+      [said("")],
+    ]);
+    voice.hear("how long");
+    await Future<void>.value();
+    session.report("Running the tests.");
+    await pumpEventQueue();
+
+    expect(model.dropped, 0);
+    expect(voice.spoken, ["Ten minutes.", "Or so."]);
+    expect(events.whereType<Answered>().single.heard, "how long");
+    expect(model.sent, hasLength(2));
+    expect(model.sent.last.last.text, contains("Running the tests."));
+  });
+
   test("silence says nothing, and its call is answered", () async {
     const silence = LlmToolCall(
       id: "call_2",

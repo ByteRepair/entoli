@@ -408,6 +408,26 @@ void main() {
       );
     });
 
+    test("what the user types into a turn is told, not the app's", () async {
+      final hold = Completer<void>();
+      await startWork(hold);
+      app.backend
+        ..push(
+          SteerEvent(
+            userMessage(
+              "a job ended",
+            ).copyWith(id: "s1", sender: MessageSender.app),
+          ),
+        )
+        ..push(SteerEvent(userMessage("skip the tests").copyWith(id: "s2")));
+      await waitFor(() => live.reports.length == 3, what: "what was typed");
+      expect(live.reports.last.result, contains("skip the tests"));
+      expect(
+        live.reports.where((r) => r.result.contains("a job ended")),
+        isEmpty,
+      );
+    });
+
     test("what the voice answers during a turn is kept after it", () async {
       final hold = Completer<void>();
       final id = await startWork(hold);
@@ -448,8 +468,7 @@ void main() {
         final id = await startWork(hold);
         live.say(const Answered(heard: "how long", said: "Not long."));
         await pumpEventQueue();
-        seat().close();
-        await pumpEventQueue();
+        await leaveVoice();
         expect((await app.store.load(id)).messages, hasLength(2));
 
         app.backend.push(const DoneEvent());

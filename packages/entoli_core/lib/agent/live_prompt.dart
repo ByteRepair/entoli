@@ -31,8 +31,8 @@ const _voice =
     "heard, do not hand it off: ask them to repeat it, or whether they said "
     "what you think they did. This is for unclear words only. Where the words "
     "are clear and the request is not, hand it off.\n"
-    "- Otherwise answer by yourself only greetings, small talk, and requests to repeat "
-    "or explain what was just said, in a sentence or two.\n"
+    "- Otherwise answer by yourself only greetings, small talk, and requests "
+    "to repeat or explain what was just said, in a sentence or two.\n"
     "- Never say that you cannot do something, or lack a tool or access, "
     "unless the work came back saying so. Hand it off and find out, again "
     "where the user says something has changed.\n"
@@ -55,7 +55,8 @@ const _voice =
 
 /// What the voice is told back on handing off words that were never caught.
 const liveNothingHeard =
-    "Nothing the user said was caught. Ask them to say it again.";
+    "Nothing the user said was caught, so nothing was handed off. If they "
+    "spoke, ask them to say it again; if not, call `${SilenceTool.name}`.";
 
 const liveAgentStarted =
     "The work has started. You will be told what came of it.";

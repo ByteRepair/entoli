@@ -161,11 +161,10 @@ final class VoiceSpeaking extends LiveEvent {
 final class Answered extends LiveEvent {
   const Answered({required this.heard, required this.said});
 
-  /// It chose to say nothing.
-  const Answered.silently({required this.heard}) : said = "";
-
   /// The user's words, as heard.
   final String heard;
+
+  /// Empty where it chose to say nothing.
   final String said;
 }
 
@@ -217,3 +216,17 @@ abstract final class SilenceTool {
   static const schema = HandOffTool.schema;
   static const result = "Nothing was said.";
 }
+
+/// Every tool a [LiveSession] gives its model.
+const liveTools = [
+  (
+    name: HandOffTool.name,
+    description: HandOffTool.description,
+    schema: HandOffTool.schema,
+  ),
+  (
+    name: SilenceTool.name,
+    description: SilenceTool.description,
+    schema: SilenceTool.schema,
+  ),
+];

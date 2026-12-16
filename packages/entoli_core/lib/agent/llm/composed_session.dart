@@ -25,17 +25,9 @@ class ComposedSession implements LiveSession {
   final String _model;
   final Future<VoiceSession> Function() _openVoice;
 
-  static const _tools = [
-    LlmTool(
-      name: HandOffTool.name,
-      description: HandOffTool.description,
-      schema: HandOffTool.schema,
-    ),
-    LlmTool(
-      name: SilenceTool.name,
-      description: SilenceTool.description,
-      schema: SilenceTool.schema,
-    ),
+  static final _tools = [
+    for (final (:name, :description, :schema) in liveTools)
+      LlmTool(name: name, description: description, schema: schema),
   ];
 
   VoiceSession? _voice;
@@ -52,8 +44,8 @@ class ComposedSession implements LiveSession {
   /// it before then: a provider refuses a call left unanswered.
   String? _handedOff;
 
-  /// What it was told meanwhile, which may not come between the call and its
-  /// answer.
+  /// What it was told while a hand-off was unanswered, which may not come
+  /// between the call and its answer, or while it was answering.
   final _told = <LlmMessage>[];
 
   final _sentences = SentenceSplitter();
@@ -91,16 +83,16 @@ class ComposedSession implements LiveSession {
       _log.add(
         LlmMessage(role: LlmRole.tool, toolCallId: handOff, text: result),
       );
-      _log.addAll(_told);
-      _told.clear();
     } else {
       // As the user's, marked: a provider takes its instructions only first.
-      (_handedOff == null ? _log : _told).add(
+      _told.add(
         LlmMessage(
           role: LlmRole.user,
           text: "[About the work, not from the user] $result",
         ),
       );
+      // Left to finish what it is saying, it reads this after.
+      if (_answering != null) return;
     }
     _answer();
   }
@@ -145,6 +137,8 @@ class ComposedSession implements LiveSession {
   /// answer still being written: that one had not heard it all.
   void _answer() {
     if (_closing != null || _handedOff != null) return;
+    _log.addAll(_told);
+    _told.clear();
     unawaited(_answering?.cancel());
     _sentences.reset();
     final heard = _heard.join(" ");
@@ -178,6 +172,7 @@ class ComposedSession implements LiveSession {
   }
 
   void _answered(String heard, LlmMessage reply) {
+    _answering = null;
     _heard.clear();
     if (heard.isNotEmpty) {
       _log.add(LlmMessage(role: LlmRole.user, text: heard));
@@ -208,6 +203,7 @@ class ComposedSession implements LiveSession {
         reply.toolCalls.any((call) => call.name == SilenceTool.name)) {
       _events.add(Answered(heard: heard, said: reply.text.trim()));
     }
+    if (_told.isNotEmpty) _answer();
   }
 
   void _say(String sentence) {

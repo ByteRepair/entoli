@@ -105,8 +105,8 @@ class GeminiLiveSession implements LiveSession {
     "tools": [
       {
         "functionDeclarations": [
-          {"name": HandOffTool.name, "description": HandOffTool.description},
-          {"name": SilenceTool.name, "description": SilenceTool.description},
+          for (final tool in liveTools)
+            {"name": tool.name, "description": tool.description},
         ],
       },
     ],

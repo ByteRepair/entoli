@@ -6,6 +6,7 @@ import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/speech_text.dart";
+import "package:entoli_core/model/system_notification.dart";
 import "package:flutter/foundation.dart" show ValueListenable;
 
 import "voice_dialogue.dart";
@@ -58,8 +59,7 @@ class LiveDialogue implements VoiceDialogue {
 
   @override
   Future<void> close() async {
-    if (_meanwhile.isNotEmpty) unawaited(_keepOnceOver([..._meanwhile]));
-    _meanwhile.clear();
+    if (_meanwhile.isNotEmpty) unawaited(_keepOnceOver(_taken(_meanwhile)));
     await _events?.cancel();
     await _session.close();
   }
@@ -89,19 +89,18 @@ class LiveDialogue implements VoiceDialogue {
   /// heard it was telling what the agent did, which the chat already holds as
   /// the agent's reply.
   Future<void> _keep(List<VoiceExchange> exchanges) async {
-    final answered = exchanges.where(
-      (e) => e.heard.isNotEmpty && e.said.isNotEmpty,
-    );
-    if (answered.isEmpty) return;
-    final chat = await _stage.chat();
-    for (final VoiceExchange(:heard, :said) in answered.toList()) {
-      await chat?.exchange(heard, said);
+    for (final VoiceExchange(:heard, :said) in exchanges) {
+      if (heard.isEmpty || said.isEmpty) continue;
+      await _turnsOver();
+      // Asked for again each time: one nobody has open is let go of as its
+      // turn ends.
+      await (await _stage.chat())?.exchange(heard, said);
     }
   }
 
-  /// [_keep] for a session that ends before its turn does. Nothing where the
-  /// turn is left to carry on, which it is only as the chat's last message.
-  Future<void> _keepOnceOver(List<VoiceExchange> exchanges) async {
+  /// Completes once no turn runs, with how the last one ended. Null where none
+  /// was running, or it was interrupted.
+  Future<TurnEnd?> _turnsOver() async {
     final chat = await _stage.chat();
     TurnEnd? end;
     var running = chat?.turnDone;
@@ -109,8 +108,14 @@ class LiveDialogue implements VoiceDialogue {
       end = await running;
       running = chat?.turnDone;
     }
+    return end;
+  }
+
+  /// [_keep] for a session that ends before its turn does. Nothing where the
+  /// turn is left to carry on, which it is only as the chat's last message.
+  Future<void> _keepOnceOver(List<VoiceExchange> exchanges) async {
+    final end = await _turnsOver();
     if (end == null || end.resumable) return;
-    // Asks for the chat again: its turn over, one nobody has open is let go.
     await _keep(exchanges);
   }
 
@@ -121,8 +126,7 @@ class LiveDialogue implements VoiceDialogue {
     if (heard.isEmpty) {
       return _session.report(liveNothingHeard, handOff: id);
     }
-    final context = [..._meanwhile];
-    _meanwhile.clear();
+    final context = _taken(_meanwhile);
     final chat = await _stage.chat();
     if (chat == null) return;
     final steered = _stage.isWorking;
@@ -142,15 +146,14 @@ class LiveDialogue implements VoiceDialogue {
     if (was.isRunning && !now.isRunning) {
       // What came of it says it all.
       _progress.clear();
-      _session.report(liveReport(now.chat?.messages.lastOrNull));
+      _report([..._heldTyped(), liveReport(now.chat?.messages.lastOrNull)]);
       if (_stage.status == VoiceStatus.thinking) {
         _stage.show(VoiceStatus.listening);
       }
       // After a turn left to carry on they would take its place as the chat's
       // last message, so they wait for the next turn.
       if (!(now.chat?.unfinished ?? false)) {
-        unawaited(_keep([..._meanwhile]));
-        _meanwhile.clear();
+        unawaited(_keep(_taken(_meanwhile)));
       }
     } else if (now.roomPhase == RoomPhase.waitingOnYou &&
         was.roomPhase != RoomPhase.waitingOnYou) {
@@ -160,24 +163,47 @@ class LiveDialogue implements VoiceDialogue {
 
   void _tellHeld() {
     if (_stage.status == VoiceStatus.speaking) return;
-    if (_typed.isNotEmpty) _session.report(liveTyped(_typed.join("\n")));
-    _typed.clear();
-    if (_progress.isNotEmpty) {
-      _session.report(liveProgress(_progress.join("\n")));
-    }
-    _progress.clear();
+    _report([
+      ..._heldTyped(),
+      if (_progress.isNotEmpty) liveProgress(_taken(_progress).join("\n")),
+    ]);
   }
 
-  /// What the user wrote between [was] and [now]; what they said aloud came
-  /// from the voice.
+  List<String> _heldTyped() => [
+    if (_typed.isNotEmpty) liveTyped(_taken(_typed).join("\n")),
+  ];
+
+  /// All of [updates] at once, since each report costs a reply.
+  void _report(List<String> updates) {
+    if (updates.isNotEmpty) _session.report(updates.join("\n\n"));
+  }
+
+  /// What [held] holds, which it then holds no more.
+  static List<T> _taken<T>(List<T> held) {
+    final taken = [...held];
+    held.clear();
+    return taken;
+  }
+
+  /// What the user wrote between [was] and [now], into a running turn or
+  /// not; what they said aloud came from the voice.
   static Iterable<String> _newlyTyped(Chat? was, Chat? now) {
     if (was == null || now == null) return const [];
+    final steered = _steersOf(was).map((m) => m.id).toSet();
     return now.messages
         .skip(was.messages.length)
-        .where((m) => m.role == MessageRole.user && m.spoken != true)
+        .where((m) => m.role == MessageRole.user)
+        .followedBy(_steersOf(now).where((m) => !steered.contains(m.id)))
+        .where((m) => m.spoken != true && m.sender == null && !isNotice(m))
         .map((m) => m.plainText.trim())
         .where((typed) => typed.isNotEmpty);
   }
+
+  /// What was said into the turn [chat] ends with.
+  static Iterable<Message> _steersOf(Chat chat) =>
+      (chat.messages.lastOrNull?.parts ?? const []).whereType<SteerPart>().map(
+        (part) => part.message,
+      );
 
   /// What the agent said before a step it took between [was] and [now]. Its
   /// last words are not among them until a step follows: they may be its
