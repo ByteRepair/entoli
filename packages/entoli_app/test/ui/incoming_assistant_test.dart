@@ -128,7 +128,9 @@ void main() {
 
     // On the new-chat screen, where the composer would be.
     await pumpUntil(tester, find.byType(VoiceDock));
-    expect(app.container.read(voiceSeatProvider), (key: null, chatId: null));
+    final seat = app.container.read(voiceSeatProvider);
+    expect(seat, isNotNull);
+    expect(seat!.chatId, isNull);
     expect(openedChat(), isNull);
     // `runAsync` rather than `io`: a starting voiceprint never comes to rest, so the settle
     // `io` starts with would time out on it.

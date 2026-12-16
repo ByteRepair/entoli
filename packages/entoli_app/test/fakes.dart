@@ -1655,13 +1655,13 @@ class FakeSpeechToSpeech implements SpeechToSpeechModel {
   final sampler = null;
 
   @override
-  LiveSession converse(LiveVoice devices, {String? voice}) {
+  LiveSession converse(LiveDevices devices, {String? voice}) {
     this.voice = voice;
     return session;
   }
 }
 
-class FakeLiveVoice implements LiveVoice {
+class FakeLiveDevices implements LiveDevices {
   final calls = <FakeLiveCall>[];
 
   @override
@@ -1682,8 +1682,8 @@ class FakeVoiceSession implements VoiceSession {
   var hushed = 0;
   var disposed = false;
 
-  /// Holds [dispose] open, as a device letting go does.
-  Completer<void>? closing;
+  /// Holds [dispose], as a device slow to let go does.
+  Completer<void>? disposing;
 
   /// Whether the microphone is open. A session opens shut and the controller
   /// asks for it, which is what taking turns is.
@@ -1717,7 +1717,7 @@ class FakeVoiceSession implements VoiceSession {
   @override
   Future<void> dispose() async {
     disposed = true;
-    await closing?.future;
+    await disposing?.future;
     await _events.close();
   }
 

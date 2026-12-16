@@ -6,8 +6,8 @@ import "package:flutter/foundation.dart" show ValueListenable;
 import "package:web_socket_channel/web_socket_channel.dart";
 
 import "../../model/live_voice.dart";
-import "../../model/voice.dart";
-import "gemini_live_socket.dart";
+import "gemini_link.dart";
+import "gemini_live_socket.dart" show Dial;
 import "live_events.dart";
 
 /// A speech-to-speech model over Gemini's Live API: one socket of JSON, the
@@ -31,19 +31,9 @@ class GeminiLiveSession implements LiveSession {
   final Dial _dial;
 
   final _events = LiveEvents();
-  GeminiLiveSocket? _socket;
+  GeminiLink? _link;
   StreamSubscription<Uint8List>? _hearing;
   StreamSubscription<bool>? _playing;
-  late String _instructions;
-
-  /// What takes the conversation up on a new socket: the service ends each
-  /// one after some minutes. Spent by the socket it opens, so one that will
-  /// not open is not tried twice.
-  String? _resumeWith;
-
-  /// The next socket is being opened, the conversation still on the last:
-  /// that one closing meanwhile ends nothing.
-  var _resuming = false;
 
   /// A hand-off held for the user's words, which the service writes down in
   /// pieces, some or all of them after the call they led to.
@@ -74,39 +64,23 @@ class GeminiLiveSession implements LiveSession {
 
   @override
   Future<void> open(String instructions) async {
-    _instructions = instructions;
     await _audio.open();
     if (_closed) throw LiveFailure.over;
-    await _connect();
-    _hearing = _audio.heard.listen((samples) => _socket?.hear(samples));
+    final link = _link = GeminiLink(
+      _endpoint,
+      setup: _setup(instructions),
+      onMessage: _read,
+      onEnded: _end,
+      dial: _dial,
+    );
+    await link.connect();
+    _hearing = _audio.heard.listen(link.hear);
     _playing = _audio.speaking.listen(
       (speaking) => _events.add(VoiceSpeaking(speaking)),
     );
   }
 
-  /// Takes the conversation to a socket of its own, from any it was on.
-  Future<void> _connect() async {
-    final resumeWith = _resumeWith;
-    _resumeWith = null;
-    final socket = await GeminiLiveSocket.connect(
-      _endpoint,
-      setup: _setup(resumeWith),
-      dial: _dial,
-    );
-    // Closed while it connected: nothing else would close this one.
-    if (_closed) {
-      socket.close();
-      throw LiveFailure.over;
-    }
-    final last = _socket;
-    _socket = socket;
-    last?.close();
-    socket.messages.listen((message) {
-      if (socket == _socket) _read(message);
-    }, onDone: () => _dropped(socket));
-  }
-
-  Map<String, dynamic> _setup(String? resumeWith) => {
+  Map<String, dynamic> _setup(String instructions) => {
     "model": "models/$_model",
     "generationConfig": {
       "responseModalities": ["AUDIO"],
@@ -119,7 +93,7 @@ class GeminiLiveSession implements LiveSession {
     },
     "systemInstruction": {
       "parts": [
-        {"text": _instructions},
+        {"text": instructions},
       ],
     },
     "tools": [
@@ -131,37 +105,14 @@ class GeminiLiveSession implements LiveSession {
     ],
     "inputAudioTranscription": <String, dynamic>{},
     "outputAudioTranscription": <String, dynamic>{},
-    "sessionResumption": {"handle": ?resumeWith},
   };
-
-  /// A socket that closed: the conversation's own is taken up again where
-  /// the service said how, and ends it otherwise.
-  void _dropped(GeminiLiveSocket socket) {
-    if (socket != _socket || _closed || _resuming) return;
-    if (_resumeWith == null) {
-      return _end(socket.closeReason ?? "The call dropped.");
-    }
-    unawaited(_resume());
-  }
-
-  Future<void> _resume() async {
-    if (_resuming) return;
-    _resuming = true;
-    try {
-      await _connect();
-    } catch (e) {
-      _end(voiceErrorText(e));
-    } finally {
-      _resuming = false;
-    }
-  }
 
   @override
   void setMicrophone(bool on, {bool finish = false}) {
     if (on == _microphone) return;
     _microphone = on;
     _audio.setMicrophone(on);
-    if (!on) _socket?.endAudio();
+    if (!on) _link?.endAudio();
   }
 
   @override
@@ -196,14 +147,12 @@ class GeminiLiveSession implements LiveSession {
     _wordsDue?.cancel();
     await _hearing?.cancel();
     await _playing?.cancel();
-    _socket?.close();
+    _link?.close();
     await _audio.close();
     _end();
   }
 
-  void _send(Map<String, dynamic> message) {
-    if (!_closed) _socket?.send(message);
-  }
+  void _send(Map<String, dynamic> message) => _link?.send(message);
 
   void _read(Map<String, dynamic> message) {
     switch (message) {
@@ -217,11 +166,6 @@ class GeminiLiveSession implements LiveSession {
             _awaitWords();
           }
         }
-      case {"sessionResumptionUpdate": {"newHandle": final String handle}}:
-        if (handle.isNotEmpty) _resumeWith = handle;
-      // This socket is about to be closed: the next is opened under it.
-      case {"goAway": _}:
-        if (_resumeWith != null) unawaited(_resume());
     }
   }
 

@@ -11,12 +11,8 @@ abstract interface class MicrophoneHolder {
 
 /// Whichever session is running, and null where none is. **One at a time is a
 /// property of the device** — a `VoiceSession` is the microphone and a worker
-/// isolate, and there is one of each — so it is written down here rather than
-/// assumed from there being one page. Two are reachable: the assistant gesture
-/// opens voice mode over whatever is on screen, a running session included.
-///
-/// The holder itself rather than a key, because a key is how a voice session
-/// was opened and two can share one — see "How a session talks".
+/// isolate, and there is one of each. Two are reachable: the assistant gesture
+/// starts voice mode over whatever is on screen, a running session included.
 class RunningVoice extends Notifier<MicrophoneHolder?> {
   @override
   MicrophoneHolder? build() => null;

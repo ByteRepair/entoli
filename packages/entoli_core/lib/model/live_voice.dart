@@ -5,7 +5,7 @@ import "package:flutter/foundation.dart" show ValueListenable;
 /// Two-way audio with a service that hears and speaks, where this platform
 /// can hold one, in the two shapes a service takes it. Each is one
 /// conversation's.
-abstract interface class LiveVoice {
+abstract interface class LiveDevices {
   /// A call the platform carries the audio of.
   LiveCall call();
 

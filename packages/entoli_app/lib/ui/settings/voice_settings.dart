@@ -90,26 +90,26 @@ class _VoiceSection extends ConsumerWidget {
         !picksRecognition || voiceRecognitionSlot.pick(settings) != null;
     // What the style talks with, whether it has anything to hear with, and
     // what is no part of the conversation there and is set apart.
-    final (fields, hears, apart) = switch (settings.voiceStyle) {
-      VoiceStyle.turns => ([...recognition, ...speech], recognises, null),
-      VoiceStyle.conversation => (
-        [
-          _VoicePicker(
-            label: tr.talksWithYou,
-            // It hands work over through a tool.
-            role: ModelRole.agent,
-            off: tr.nothingToTalkWithVoice,
-            slot: voiceTalkerSlot,
-          ),
+    final (:fields, :hears, :apart) = switch (settings.voiceStyle) {
+      VoiceStyle.turns || VoiceStyle.conversation => (
+        fields: [
+          if (settings.voiceStyle == VoiceStyle.conversation)
+            _VoicePicker(
+              label: tr.talksWithYou,
+              // It hands work over through a tool.
+              role: ModelRole.agent,
+              off: tr.nothingToTalkWithVoice,
+              slot: voiceTalkerSlot,
+            ),
           ...recognition,
           ...speech,
         ],
-        recognises,
-        null,
+        hears: recognises,
+        apart: null,
       ),
       // It answers in a voice of its own.
       VoiceStyle.realtime => (
-        [
+        fields: [
           _VoicePicker(
             label: tr.hearsAndAnswersYou,
             role: ModelRole.speechToSpeech,
@@ -118,8 +118,8 @@ class _VoiceSection extends ConsumerWidget {
           ),
           _VoiceField(answeringVoiceProvider),
         ],
-        true,
-        [
+        hears: voiceLiveSlot.pick(settings) != null,
+        apart: [
           SectionHeader(tr.readAloud, description: tr.whatReadsAMessageOut),
           ...speech,
         ],
@@ -197,31 +197,54 @@ class _VoiceField extends ConsumerWidget {
       );
     }
     final value = voiceAmong(voices, name);
-    return LabelledField(
-      label: context.tr.chat.voice,
-      child: Row(
-        children: [
-          Expanded(
-            child: DropdownButtonFormField<String>(
-              key: ValueKey(value),
-              isExpanded: true,
-              initialValue: value,
-              items: [
-                for (final voice in voices)
-                  DropdownMenuItem(value: voice, child: Text(_titled(voice))),
-              ],
-              onChanged: (picked) => guarded(context, () => write(picked)),
-            ),
-          ),
-          preview,
-        ],
-      ),
+    return _VoiceDropdown<String>(
+      value: value,
+      options: {for (final voice in voices) voice: _titled(voice)},
+      onPicked: (picked) => guarded(context, () => write(picked)),
+      preview: preview,
     );
   }
 
   /// A provider's lower-case id for a voice, as a name.
   static String _titled(String voice) =>
       voice.isEmpty ? voice : voice[0].toUpperCase() + voice.substring(1);
+}
+
+/// A voice out of a list, and beside it a sample read in it.
+class _VoiceDropdown<T> extends StatelessWidget {
+  const _VoiceDropdown({
+    required this.value,
+    required this.options,
+    required this.onPicked,
+    required this.preview,
+  });
+
+  final T? value;
+  final Map<T, String> options;
+  final ValueChanged<T?> onPicked;
+  final Widget preview;
+
+  @override
+  Widget build(BuildContext context) => LabelledField(
+    label: context.tr.chat.voice,
+    child: Row(
+      children: [
+        Expanded(
+          child: DropdownButtonFormField<T>(
+            key: ValueKey(value),
+            isExpanded: true,
+            initialValue: value,
+            items: [
+              for (final MapEntry(:key, :value) in options.entries)
+                DropdownMenuItem(value: key, child: Text(value)),
+            ],
+            onChanged: onPicked,
+          ),
+        ),
+        preview,
+      ],
+    ),
+  );
 }
 
 /// The model in one of voice mode's [slot]s.
@@ -247,7 +270,7 @@ class _VoicePicker extends ConsumerWidget {
         title: label,
         role: role,
         nullLabel: context.tr.common.none,
-        defaultOf: slot.suggested!,
+        defaultOf: slot.suggested,
         helperOffText: off,
         choice: slot.of(ref.watch(appSettingsProvider)),
         resetTo: () => settings.roleDefault(slot.keys),
@@ -375,33 +398,19 @@ class _SpeakerField extends ConsumerWidget {
     final value = scope
         .resolve(SettingKeys.voiceSpeaker)!
         .clamp(0, speakers - 1);
-    return LabelledField(
-      label: context.tr.chat.voice,
-      child: Row(
-        children: [
-          Expanded(
-            child: DropdownButtonFormField<int>(
-              key: ValueKey(value),
-              isExpanded: true,
-              initialValue: value,
-              items: [
-                for (var i = 0; i < speakers; i++)
-                  DropdownMenuItem(
-                    value: i,
-                    child: Text(context.tr.settings.voiceN(n: i + 1)),
-                  ),
-              ],
-              onChanged: (picked) => guarded(
-                context,
-                () => scope.write(SettingKeys.voiceSpeaker, picked ?? 0),
-              ),
-            ),
-          ),
-          _PreviewButton(
-            id: SettingKeys.voiceSpeaker.key,
-            sample: ref.watch(appSettingsProvider.select(readingPick)),
-          ),
-        ],
+    return _VoiceDropdown<int>(
+      value: value,
+      options: {
+        for (var i = 0; i < speakers; i++)
+          i: context.tr.settings.voiceN(n: i + 1),
+      },
+      onPicked: (picked) => guarded(
+        context,
+        () => scope.write(SettingKeys.voiceSpeaker, picked ?? 0),
+      ),
+      preview: _PreviewButton(
+        id: SettingKeys.voiceSpeaker.key,
+        sample: ref.watch(appSettingsProvider.select(readingPick)),
       ),
     );
   }

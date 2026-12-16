@@ -72,8 +72,8 @@ class LoudnessGate {
   /// and what the bar is a share of.
   double _voice = 0;
 
-  /// The loudest anything has been, for the circle to be drawn against. Every
-  /// reading counts toward it, unlike [_voice], because the circle has to move
+  /// The loudest anything has been, for the voiceprint to be drawn against. Every
+  /// reading counts toward it, unlike [_voice], because the voiceprint has to move
   /// before anyone has said a word — and it fades, so one door slamming does
   /// not flatten it for the session.
   double _loudest = 0;
@@ -123,9 +123,9 @@ class LoudnessGate {
     return true;
   }
 
-  /// How loud it is now against the loudest it has been, 0 to 1 — what the orb
+  /// How loud it is now against the loudest it has been, 0 to 1 — what the voiceprint
   /// follows. Relative for the same reason the bar is: there is no scale here
-  /// to draw a circle against.
+  /// to draw one against.
   double get level => _level;
 
   /// The microphone has been shut. The utterance in progress goes with it; the

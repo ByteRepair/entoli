@@ -99,12 +99,7 @@ final class Floor {
   /// write, so what changed in flight is not reverted.
   Future<void> land(List<Message> says) async {
     await _log.append(recordsOf(says));
-    _view.updateChat(
-      (chat) => chat.copyWith(
-        messages: [...chat.messages, ...says],
-        state: chat.state.copyWith(updatedAt: DateTime.now()),
-      ),
-    );
+    _show(says);
   }
 
   /// Put [say] and the [reply] that answered it on the log and on screen, the
@@ -114,13 +109,15 @@ final class Floor {
       ...recordsOf([say, reply]),
       ChatRecord.turnEnd(messageId: reply.id, reason: TurnEnd.done),
     ]);
-    _view.updateChat(
-      (chat) => chat.copyWith(
-        messages: [...chat.messages, say, reply],
-        state: chat.state.copyWith(updatedAt: DateTime.now()),
-      ),
-    );
+    _show([say, reply]);
   }
+
+  void _show(List<Message> landed) => _view.updateChat(
+    (chat) => chat.copyWith(
+      messages: [...chat.messages, ...landed],
+      state: chat.state.copyWith(updatedAt: DateTime.now()),
+    ),
+  );
 
   /// Take the say [id] off the schedule; false where its turn has opened.
   bool drop(String id) => _schedule.dropPrompt(id);

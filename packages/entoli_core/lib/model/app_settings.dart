@@ -343,26 +343,8 @@ class AppSettings {
   TempChatTtl get tempChatTtl => doc.of(SettingKeys.tempChatTtl);
   set tempChatTtl(TempChatTtl value) => doc.set(SettingKeys.tempChatTtl, value);
 
-  String? get voiceRecognitionModelId =>
-      doc.read(SettingKeys.voiceRecognitionModelId);
-  set voiceRecognitionModelId(String? value) =>
-      doc.set(SettingKeys.voiceRecognitionModelId, value);
-
-  String? get voiceSpeechModelId => doc.read(SettingKeys.voiceSpeechModelId);
-  set voiceSpeechModelId(String? value) =>
-      doc.set(SettingKeys.voiceSpeechModelId, value);
-
   int get voiceSpeaker => doc.of(SettingKeys.voiceSpeaker);
   set voiceSpeaker(int value) => doc.set(SettingKeys.voiceSpeaker, value);
-
-  String get voiceRecognitionProviderId =>
-      doc.of(SettingKeys.voiceRecognitionProviderId);
-  set voiceRecognitionProviderId(String value) =>
-      doc.set(SettingKeys.voiceRecognitionProviderId, value);
-
-  String get voiceSpeechProviderId => doc.of(SettingKeys.voiceSpeechProviderId);
-  set voiceSpeechProviderId(String value) =>
-      doc.set(SettingKeys.voiceSpeechProviderId, value);
 
   String? get voiceSpeechVoice => doc.read(SettingKeys.voiceSpeechVoice);
   set voiceSpeechVoice(String? value) =>
@@ -374,26 +356,9 @@ class AppSettings {
   VoiceStyle get voiceStyle => doc.of(SettingKeys.voiceStyle);
   set voiceStyle(VoiceStyle value) => doc.set(SettingKeys.voiceStyle, value);
 
-  String? get voiceLiveProviderId => doc.read(SettingKeys.voiceLiveProviderId);
-  set voiceLiveProviderId(String? value) =>
-      doc.set(SettingKeys.voiceLiveProviderId, value);
-
-  String? get voiceLiveModelId => doc.read(SettingKeys.voiceLiveModelId);
-  set voiceLiveModelId(String? value) =>
-      doc.set(SettingKeys.voiceLiveModelId, value);
-
   String? get voiceLiveVoice => doc.read(SettingKeys.voiceLiveVoice);
   set voiceLiveVoice(String? value) =>
       doc.set(SettingKeys.voiceLiveVoice, value);
-
-  String? get voiceTalkerProviderId =>
-      doc.read(SettingKeys.voiceTalkerProviderId);
-  set voiceTalkerProviderId(String? value) =>
-      doc.set(SettingKeys.voiceTalkerProviderId, value);
-
-  String? get voiceTalkerModelId => doc.read(SettingKeys.voiceTalkerModelId);
-  set voiceTalkerModelId(String? value) =>
-      doc.set(SettingKeys.voiceTalkerModelId, value);
 
   bool get voicePushToTalk => doc.of(SettingKeys.voicePushToTalk);
   set voicePushToTalk(bool value) =>

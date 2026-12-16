@@ -27,7 +27,7 @@ class MistralClient extends OpenAiClient {
 
   @override
   Future<ListeningSession> listen(
-    LiveVoice devices, {
+    LiveDevices devices, {
     required String model,
     String? context,
   }) => MistralTranscription(

@@ -129,7 +129,7 @@ abstract class Voice {
 
   /// Load the models and open the microphone. Throws if a model is not
   /// installed or will not load, which the caller shows rather than swallows —
-  /// a voice screen that opens silent is worse than one that says why.
+  /// a session that opens silent is worse than one that says why.
   ///
   /// **With no [hearing] there is nothing to listen with**: no
   /// microphone is opened and the session only speaks. That is the button
@@ -188,9 +188,9 @@ class NativeVoiceEngines {
 abstract class ListeningSession {
   Stream<VoiceEvent> get events;
 
-  /// How loud the microphone is, 0 to 1, for the circle to follow. A listenable
-  /// rather than an event because it changes every audio frame, and the
-  /// transcript above the circle has no business rebuilding for it.
+  /// How loud the microphone is, 0 to 1, for the voiceprint to follow. A
+  /// listenable rather than an event because it changes every audio frame, and
+  /// only the voiceprint has business redrawing for it.
   ValueListenable<double> get level;
 
   /// Open or shut the microphone. A release rather than a stream left running

@@ -121,7 +121,7 @@ class RealtimeStyle extends TalkStyle {
   ModelSlot get hearsWith => voiceLiveSlot;
 
   @override
-  bool ready(Ref ref) => ref.watch(pickedLiveVoiceProvider) != null;
+  bool ready(Ref ref) => ref.watch(pickedLiveModelProvider) != null;
 
   @override
   VoiceDialogue? dialogue(Ref ref, VoiceStage stage) {
@@ -135,7 +135,7 @@ class RealtimeStyle extends TalkStyle {
     return LiveDialogue(
       stage,
       model.converse(
-        ref.read(liveVoiceProvider),
+        ref.read(liveDevicesProvider),
         voice: settings.voiceLiveVoice,
       ),
     );

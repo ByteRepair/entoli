@@ -162,7 +162,7 @@ class Commands {
       case Destination.showPlan:
         openPlan(context, chatId!);
       // Into the open chat, or a new one where none is open — the new-chat
-      // screen's circle.
+      // screen's button.
       case Destination.voiceMode:
         await (chatId == null
             ? startVoiceChat(context, ref)

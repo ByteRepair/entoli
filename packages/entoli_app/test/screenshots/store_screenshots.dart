@@ -563,7 +563,7 @@ Future<void> _pump(WidgetTester tester, TestApp app, Widget home) => app.pump(
 /// A shot taken before its screen is ready is a wrong image that passes, so
 /// one that never gets there fails instead. Bound by real time, since how long
 /// the marketplace's avatars take varies by run, and no settle after, since
-/// the voice orb never rests.
+/// the voiceprint never rests.
 Future<void> _waitFor(WidgetTester tester, Finder finder) async {
   final end = DateTime.now().add(const Duration(seconds: 20));
   while (finder.evaluate().isEmpty) {

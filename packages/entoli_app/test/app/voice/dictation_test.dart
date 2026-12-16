@@ -38,7 +38,10 @@ class _Streaming extends GoogleProvider implements StreamingTranscriptionModel {
   ModelInfo get info => ModelInfo(id: streamingTranscriptionModel);
 
   @override
-  Future<ListeningSession> listen(LiveVoice devices, {String? context}) async {
+  Future<ListeningSession> listen(
+    LiveDevices devices, {
+    String? context,
+  }) async {
     this.context = context;
     return session;
   }
@@ -107,7 +110,7 @@ void main() {
     final dictation = model.dictation!;
     await dictation.start();
     final session = app.voice.session!;
-    final closing = session.closing = Completer();
+    final closing = session.disposing = Completer();
     addTearDown(() => closing.isCompleted ? null : closing.complete());
 
     unawaited(dictation.cancel());

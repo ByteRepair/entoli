@@ -40,7 +40,7 @@ abstract interface class StreamingTranscriptionModel implements Model {
   /// Opens the microphone, shut, through [devices], which it lets go where
   /// something refused. [context] is what is written before the speech, where
   /// the service takes any.
-  Future<ListeningSession> listen(LiveVoice devices, {String? context});
+  Future<ListeningSession> listen(LiveDevices devices, {String? context});
 }
 
 /// Speaks text, for voice mode and reading a reply out. [voice] is a hosted
@@ -69,7 +69,7 @@ abstract interface class SpeechToSpeechModel implements Model {
   /// The conversation it holds through [devices], which nothing has been
   /// asked of yet. [voice] is the provider's name for one; null takes its
   /// default.
-  LiveSession converse(LiveVoice devices, {String? voice});
+  LiveSession converse(LiveDevices devices, {String? voice});
 
   /// See [SynthesisModel.voices].
   List<String> get voices;

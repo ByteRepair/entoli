@@ -48,7 +48,7 @@ export "host.dart"
         createReminderAlarms,
         createRootfsStore,
         createSecretStore,
-        createLiveVoice,
+        createLiveDevices,
         createVoice,
         createVoiceModelStore,
         dataDir,

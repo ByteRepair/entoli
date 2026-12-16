@@ -5,6 +5,7 @@ import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/app/voice/talk_style.dart";
 import "package:entoli_app/app/voice/voice_models.dart";
+import "package:entoli_app/app/voice/voice_slots.dart";
 
 import "../harness.dart";
 
@@ -23,8 +24,8 @@ void main() {
       final app = TestApp.create(nativeVoice: bothEngines);
       addTearDown(app.dispose);
       final settings = app.container.read(appSettingsProvider);
-      expect(settings.voiceRecognitionModelId, nativeRecognition.id);
-      expect(settings.voiceSpeechModelId, nativeSpeech.id);
+      expect(voiceRecognitionSlot.of(settings).modelId, nativeRecognition.id);
+      expect(voiceSpeechSlot.of(settings).modelId, nativeSpeech.id);
     });
 
     test("a settings file naming a sherpa model is left as it is", () async {
@@ -38,8 +39,8 @@ void main() {
       // name one), the speech half stays as seeded.
       app.container.invalidate(appSettingsProvider);
       final settings = app.container.read(appSettingsProvider);
-      expect(settings.voiceSpeechModelId, "piper-en_US-amy");
-      expect(settings.voiceRecognitionModelId, nativeRecognition.id);
+      expect(voiceSpeechSlot.of(settings).modelId, "piper-en_US-amy");
+      expect(voiceRecognitionSlot.of(settings).modelId, nativeRecognition.id);
     });
 
     test("a provider's Default is left as it is", () async {
@@ -49,8 +50,8 @@ void main() {
       app.container.invalidate(appSettingsProvider);
       final settings = app.container.read(appSettingsProvider);
       // The engine's name is no model of the provider's.
-      expect(settings.voiceSpeechProviderId, "google");
-      expect(settings.voiceSpeechModelId, isNull);
+      expect(voiceSpeechSlot.of(settings).providerId, "google");
+      expect(voiceSpeechSlot.of(settings).modelId, isNull);
     });
 
     test("the default is not written to disk", () async {
@@ -70,10 +71,10 @@ void main() {
       );
       addTearDown(app.dispose);
       final settings = app.container.read(appSettingsProvider);
-      expect(settings.voiceSpeechModelId, nativeSpeech.id);
+      expect(voiceSpeechSlot.of(settings).modelId, nativeSpeech.id);
       // No recognition service installed — a phone with no Google apps on it.
       // Defaulting it to the sentinel would be a pick that fails when pressed.
-      expect(settings.voiceRecognitionModelId, isNull);
+      expect(voiceRecognitionSlot.of(settings).modelId, isNull);
     });
 
     test(
@@ -95,8 +96,8 @@ void main() {
       final app = TestApp.create(nativeVoice: NativeVoiceEngines.none);
       addTearDown(app.dispose);
       final settings = app.container.read(appSettingsProvider);
-      expect(settings.voiceRecognitionModelId, isNull);
-      expect(settings.voiceSpeechModelId, isNull);
+      expect(voiceRecognitionSlot.of(settings).modelId, isNull);
+      expect(voiceSpeechSlot.of(settings).modelId, isNull);
       expect(app.container.read(speechReadyProvider), isFalse);
       // The default nativeVoice is none too: off Android, voice mode is not
       // ready with nothing downloaded.

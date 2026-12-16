@@ -16,8 +16,11 @@ Future<AudioRecorder> openMicrophone() async {
   final recorder = AudioRecorder();
   if (await recorder.hasPermission()) return recorder;
   recorder.dispose();
-  throw StateError("Entoli was not allowed to use the microphone.");
+  throw microphoneRefused;
 }
+
+StateError get microphoneRefused =>
+    StateError("Entoli was not allowed to use the microphone.");
 
 /// The listening half of a voice session: a microphone, voice activity, and
 /// recognition. Emits [VoiceHeard] for transcribed utterances and [VoiceFailed]
@@ -25,7 +28,7 @@ Future<AudioRecorder> openMicrophone() async {
 abstract class Listener {
   Stream<VoiceEvent> get events;
 
-  /// How loud the microphone is, 0 to 1, for the circle to follow.
+  /// How loud the microphone is, 0 to 1, for the voiceprint to follow.
   ValueListenable<double> get level;
 
   /// Open or shut the microphone. Nothing to listen with makes it a no-op.
@@ -90,9 +93,9 @@ abstract class MicrophoneListener implements Listener {
   void measured(double loudness) {
     if (closed || !listening) return;
     gate.measure(loudness);
-    // Falls rather than drops, so the circle follows a voice instead of
+    // Falls rather than drops, so the voiceprint follows a voice instead of
     // flickering with it — and rounded, so a floor creeping by a hundredth does
-    // not wake the orb at all: a `ValueNotifier` drops a write of what it
+    // not wake the voiceprint at all: a `ValueNotifier` drops a write of what it
     // already holds, and this is on the audio path.
     final level = math.max(gate.level, _levelOf.value * _levelFall);
     _levelOf.value = (level * 100).round() / 100;

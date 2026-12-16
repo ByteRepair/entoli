@@ -128,7 +128,7 @@ class ComposedSession implements LiveSession {
   /// Asks the model to answer the conversation as it stands, in place of any
   /// answer still being written: that one had not heard it all.
   void _answer() {
-    if (_handedOff != null) return;
+    if (_closing != null || _handedOff != null) return;
     unawaited(_answering?.cancel());
     _sentences.reset();
     final heard = _heard.join(" ");

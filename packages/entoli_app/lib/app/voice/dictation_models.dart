@@ -29,7 +29,7 @@ Future<ListeningSession> Function()? dictationOpening(
   if (_streamingPick(settings) case final pick?) {
     final model = backend.resolveModel<StreamingTranscriptionModel>(pick);
     if (model != null) {
-      final devices = ref.read(liveVoiceProvider);
+      final devices = ref.read(liveDevicesProvider);
       return () => model.listen(devices, context: context());
     }
   }

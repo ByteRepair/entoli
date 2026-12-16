@@ -409,6 +409,13 @@ void main() {
     expect(sockets, hasLength(1));
   });
 
+  test("and one that says nothing of why still says it dropped", () async {
+    await sockets.last.drop("");
+    await pumpEventQueue();
+
+    expect((events.single as LiveEnded).error, "The call dropped.");
+  });
+
   test("closing lets the devices and the socket go, and ends it", () async {
     await session.close();
     await pumpEventQueue();

@@ -195,28 +195,29 @@ nothing above them knows which.
   audio is JSON on the `oai-events` channel. The service detects where an
   utterance ends and stops its reply where the user speaks over it. **An
   outcome waits for the transcripts of the utterances before it**
-  (`_transcribing`, filled on `input_audio_buffer.committed`), so it is never
-  told apart from the words it answers; a reply cut short answers nothing and
-  its words join the next. `response.create` is refused while a reply is being
+  (`HeardWords`, told of each on `input_audio_buffer.committed`), so it is never
+  told apart from the words it answers, and outcomes are reported in order; a
+  reply cut short answers nothing and its words join the next. `response.create` is refused while a reply is being
   made, so a report made then is spoken after `response.done` (`_owed`).
   **Conversing is opt-in per provider** (`converses`, false unless
   overridden): an audio chat model has the same modalities and takes no
   call, so OpenAI offers only ids naming realtime and Google only its
-  `-live` ones. A reply asked for and refused leaves nothing to wait for (`_asked`),
+  `-live` ones. A reply asked for and refused leaves nothing to wait for (`_Reply.asked`),
   and an answer waits five seconds at most for words that never come.
 - **`GeminiLiveSession`** is the same kind of model over Gemini's Live API,
   which `GeminiClient.converse` makes: one WebSocket of JSON
   (`BidiGenerateContent`, the key in the query, the one place that API takes
   it), the audio inside it as base64 samples both ways through `LiveAudio` —
   16 kHz up, 24 kHz down. The service writes down both sides itself, so there
-  is no transcriber; its words for an utterance may land after the call they
-  led to, so a hand-off with none yet is held for them, five seconds at most. A
+  is no transcriber; its words for an utterance land in pieces, some after the
+  call they led to, so a hand-off is held until they have stopped coming for
+  half a second, or for five where none come. A
   hand-off is answered at once
   with a `toolResponse`, and what came of the work is told later as
   `realtimeInput.text`, since a call left open holds the model silent. **A
   socket lasts about ten minutes**: the service sends a resumption handle
   (`sessionResumptionUpdate`), and on `goAway` or a drop the session opens
-  the next socket under it, each handle spent by the socket it opens so one
+  the next socket under it (`GeminiLink`), each handle spent by the socket it opens so one
   that will not open ends the conversation. Its echo is the device's to
   cancel (`LiveAudio.cancelsEcho`), which the desktops do not, so there its
   microphone is shut while it speaks.

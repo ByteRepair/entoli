@@ -67,9 +67,7 @@ class LiveDialogue implements VoiceDialogue {
       case HandedOff(:final id, :final heard):
         unawaited(_handOff(id, heard));
       case LiveEnded(:final error):
-        _stage.show(VoiceStatus.failed, error: error);
-        // Nothing is left to hear or say, and the microphone is still held.
-        unawaited(_session.close());
+        _stage.fail(error);
     }
   }
 
@@ -81,25 +79,15 @@ class LiveDialogue implements VoiceDialogue {
   /// on work that may take minutes; what came of it follows in [chatChanged].
   Future<void> _handOff(String id, String heard) async {
     if (heard.isEmpty) {
-      return _session.report(
-        "Nothing the user said was caught. Ask them to say it again.",
-        handOff: id,
-      );
+      return _session.report(liveNothingHeard, handOff: id);
     }
     final chat = await _stage.chat();
-    if (chat == null) {
-      return _session.report("The agent could not be reached.", handOff: id);
-    }
+    if (chat == null) return;
     final steered = _working;
     if (_stage.isOn && _stage.status != VoiceStatus.speaking) {
       _stage.show(VoiceStatus.thinking);
     }
-    _session.report(
-      steered
-          ? "The agent has been told, and is carrying on with it in mind."
-          : "The agent has started on it. You will be told what came of it.",
-      handOff: id,
-    );
+    _session.report(steered ? liveAgentSteered : liveAgentStarted, handOff: id);
     await chat.send(heard, spoken: true);
   }
 
@@ -113,10 +101,7 @@ class LiveDialogue implements VoiceDialogue {
       }
     } else if (now.roomPhase == RoomPhase.waitingOnYou &&
         was.roomPhase != RoomPhase.waitingOnYou) {
-      _session.report(
-        "The agent has stopped to ask the user a question, which is on "
-        "screen. Tell them it needs their answer there.",
-      );
+      _session.report(liveAgentAsks);
     }
   }
 }

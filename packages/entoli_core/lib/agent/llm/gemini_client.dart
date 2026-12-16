@@ -41,7 +41,7 @@ class GeminiClient extends OpenAiClient {
   /// Over the Live API, which writes down what it hears by itself.
   @override
   LiveSession converse(
-    LiveVoice devices, {
+    LiveDevices devices, {
     required String model,
     String? transcriber,
     String? voice,
@@ -54,7 +54,7 @@ class GeminiClient extends OpenAiClient {
 
   @override
   Future<ListeningSession> listen(
-    LiveVoice devices, {
+    LiveDevices devices, {
     required String model,
     String? context,
   }) => GeminiTranscription(

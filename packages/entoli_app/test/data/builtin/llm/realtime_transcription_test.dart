@@ -10,11 +10,11 @@ import "package:http/testing.dart";
 import "../../../fakes.dart";
 
 void main() {
-  late FakeLiveVoice devices;
+  late FakeLiveDevices devices;
   late List<http.Request> requests;
 
   Future<ListeningSession> start({int status = 201}) {
-    devices = FakeLiveVoice();
+    devices = FakeLiveDevices();
     requests = [];
     return OpenAiClient(
       baseUrl: Uri.parse("https://example.test/v1"),

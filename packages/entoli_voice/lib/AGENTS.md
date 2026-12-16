@@ -31,7 +31,7 @@ The port is `Voice`, in the core's `model/voice.dart`; this package is its
 implementations, behind `entoli_voice.dart`: `registerVoice`, which the app's
 `main` calls once, and `platformVoice` and `openVoiceModelStore`, which the
 app's `core/platform/` binds to its model process and its downloads. Every
-platform has one, so the composer's circle is always drawn.
+platform has one, so the composer's voice button is always drawn.
 
 **Android ships the libraries and downloads the models, like the desktops.**
 sherpa's native code is in the APK again — it was excluded once, when Android's
@@ -59,7 +59,7 @@ downloaded model instead.
 
 ## Live calls
 
-`DeviceLiveVoice` (`live_call.dart`) is the core's `LiveVoice`, in the two
+`PlatformLiveDevices` (`live_call.dart`) is the core's `LiveDevices`, in the two
 shapes a service takes audio. A `LiveCall` (`WebRtcCall`) is one per
 realtime conversation over WebRTC: a peer connection carrying the microphone's track out,
 the service's voice in, and a data channel for the session's JSON. It is the
@@ -810,7 +810,7 @@ out of the regex, since every run length has to agree at every prefix.
 A sentence is generated ahead of being heard, so **the queue running dry is not
 the end** — the session only says it has fallen silent once nothing is still in
 the worker. Without that count a fast model reports silence between every two
-sentences, which in voice mode flickers the circle and in a message being read
+sentences, which in voice mode flickers the voiceprint and in a message being read
 out would stop it after the first sentence. The WAV of what is playing is kept
 until something else is: `play` returns when playback *starts*.
 

@@ -76,11 +76,14 @@ class HostedStreamingTranscriptionModel implements StreamingTranscriptionModel {
   final ModelRef ref;
   @override
   final ModelInfo info;
-  final Future<ListeningSession> Function(LiveVoice devices, {String? context})
+  final Future<ListeningSession> Function(
+    LiveDevices devices, {
+    String? context,
+  })
   _listen;
 
   @override
-  Future<ListeningSession> listen(LiveVoice devices, {String? context}) =>
+  Future<ListeningSession> listen(LiveDevices devices, {String? context}) =>
       _listen(devices, context: context);
 }
 
@@ -128,7 +131,7 @@ class HostedSpeechToSpeechModel implements SpeechToSpeechModel {
   final ModelRef ref;
   @override
   final ModelInfo info;
-  final LiveSession Function(LiveVoice devices, {String? voice}) _converse;
+  final LiveSession Function(LiveDevices devices, {String? voice}) _converse;
 
   @override
   final List<String> voices;
@@ -137,6 +140,6 @@ class HostedSpeechToSpeechModel implements SpeechToSpeechModel {
   final ModelRef? sampler;
 
   @override
-  LiveSession converse(LiveVoice devices, {String? voice}) =>
+  LiveSession converse(LiveDevices devices, {String? voice}) =>
       _converse(devices, voice: voiceAmong(voices, voice));
 }

@@ -20,13 +20,22 @@ import "voice/voice_state.dart";
 
 export "voice/voice_state.dart";
 
+/// One opening of voice mode, over [chatId] or over no chat yet. Told apart
+/// by identity: two opened on the new-chat screen are two sessions, however
+/// soon the second follows the first.
+final class VoiceOpening {
+  VoiceOpening(this.chatId);
+
+  final String? chatId;
+}
+
 /// Voice mode over one chat. **It has no conversation of its own**: what is
 /// said and answered is the chat's, so leaving voice mode leaves a chat to
 /// read. How the two talk is its [VoiceDialogue]'s, which the [TalkStyle] makes;
 /// this is the session every dialogue is held in.
 class VoiceController extends Notifier<VoiceViewState>
     implements VoiceStage, MicrophoneHolder {
-  VoiceController(String? openChatId) : _chatId = openChatId;
+  VoiceController(VoiceOpening opening) : _chatId = opening.chatId;
 
   /// The chat being spoken into: the one this session was opened over, or the
   /// one it made on the first word. Null only for a session that has not heard
@@ -73,7 +82,7 @@ class VoiceController extends Notifier<VoiceViewState>
   }
 
   /// Read the chat's replies out, where there is a chat and nothing is doing it
-  /// yet. [build] opens it and [start] re-opens what [_shutdown] closed.
+  /// yet.
   void _listenToChat() {
     final id = _chatId;
     if (_chatEvents != null || id == null) return;
@@ -105,19 +114,23 @@ class VoiceController extends Notifier<VoiceViewState>
   };
 
   @override
-  void show(VoiceStatus status, {String? error}) {
+  void show(VoiceStatus status) {
+    if (ref.mounted) _show(status);
+  }
+
+  /// The devices go at once, the dock still there to say why.
+  @override
+  void fail([String? why]) {
     if (!ref.mounted) return;
+    unawaited(_shutdown());
     _show(
-      status,
-      error: status == VoiceStatus.failed
-          ? error ?? ref.read(translationProvider).chat.theConversationEnded
-          : null,
+      VoiceStatus.failed,
+      error: why ?? ref.read(translationProvider).chat.theConversationEnded,
     );
   }
 
-  /// Every state write goes through here. Written out at each call site, the
-  /// two `failed` arms silently omitted the level, which is the sort of
-  /// difference nobody sees until the voiceprint stops moving.
+  /// Every state write goes through here. It
+  /// carries over what the caller did not name, the level included.
   void _show(
     VoiceStatus status, {
     String? error,
@@ -160,22 +173,14 @@ class VoiceController extends Notifier<VoiceViewState>
   void _holdMicrophone() =>
       _dialogue?.setMicrophone(_wantsMicrophone, finish: state.paused);
 
+  /// Once: a session that ended is not started again, another is opened.
   Future<void> start({ChatMeta? meta}) async {
-    if (state.isOn) return;
-    // One that failed holds its devices until it is tried again.
-    if (_dialogue != null) await handOver();
-    if (!ref.mounted || state.isOn) return;
     _meta = meta;
-    // Re-opens what a previous [stop] closed; a no-op on the way in.
-    _listenToChat();
     final settings = ref.read(appSettingsProvider);
     final dialogue = TalkStyle.of(settings.voiceStyle).dialogue(ref, this);
     if (dialogue == null) {
       voiceFailed("no models picked");
-      return _show(
-        VoiceStatus.failed,
-        error: ref.read(translationProvider).chat.pickHowYouTalkAnd,
-      );
+      return fail(ref.read(translationProvider).chat.pickHowYouTalkAnd);
     }
 
     // Held before it opens, so whatever ends the session meanwhile closes it
@@ -201,10 +206,7 @@ class VoiceController extends Notifier<VoiceViewState>
       // Closed while it opened, which is no failure.
       if (_dialogue != dialogue) return;
       voiceFailed("session did not start: $e");
-      _dialogue = null;
-      unawaited(dialogue.close());
-      _running.release(this);
-      _show(VoiceStatus.failed, error: voiceErrorText(e));
+      fail(voiceErrorText(e));
     }
   }
 
@@ -223,21 +225,17 @@ class VoiceController extends Notifier<VoiceViewState>
   Future<void> handOver() async {
     final id = _chatId;
     // One still loading has no turn of its own to take with it.
-    final loading = state.status == VoiceStatus.starting;
+    final loading = ref.mounted && state.status == VoiceStatus.starting;
     await stop();
     if (id == null || loading || !ref.mounted) return;
     await ref.read(heldChatProvider(id)).hosted.interrupt();
   }
 
   Future<void> stop() async {
-    // Mounted first: reading `state` on a disposed notifier throws, and the
-    // notification's Stop can arrive after the page has gone — where
-    // `onDispose` has already done the shutting down.
-    if (!ref.mounted || state.status == VoiceStatus.off) return;
     await _shutdown();
-    // The chat is left where it is, so the screen still shows what was said —
-    // the notification's Stop reaches this with the page still up.
-    if (ref.mounted) _show(VoiceStatus.off);
+    // Reading `state` on a disposed notifier throws, and the seat may have
+    // let this one go meanwhile.
+    if (ref.mounted && state.status != VoiceStatus.off) _show(VoiceStatus.off);
   }
 
   /// Mute, in `VoiceControls`.
@@ -283,7 +281,13 @@ class VoiceController extends Notifier<VoiceViewState>
     if (ref.mounted) await _dialogue?.hush();
   }
 
-  Future<void> _shutdown() async {
+  Future<void>? _closing;
+
+  /// Once, whoever asks, and every one of them waits for it: the next session
+  /// opens a microphone this one has to have let go of.
+  Future<void> _shutdown() => _closing ??= _close();
+
+  Future<void> _close() async {
     // A session that is off does not read replies out — see "How a session talks".
     _chatEvents?.close();
     _chatEvents = null;
@@ -294,8 +298,7 @@ class VoiceController extends Notifier<VoiceViewState>
     _stops = null;
     await dialogue?.close();
     _running.release(this);
-    // Only where one was taken. This runs on every close, and `listening` is
-    // a flag rather than a count — telling the platform to let go of a hold
+    // Only where one was taken: `listening` is a flag rather than a count — telling the platform to let go of a hold
     // nothing took drops the one another session is relying on.
     if (held) unawaited(_work.listening(false));
   }
@@ -319,10 +322,7 @@ class VoiceController extends Notifier<VoiceViewState>
     // is. Nothing to do but speak into it.
     if (_chatId != null) return true;
     if (id == null) {
-      _show(
-        VoiceStatus.failed,
-        error: ref.read(translationProvider).shell.couldNotStartAChat,
-      );
+      fail(ref.read(translationProvider).shell.couldNotStartAChat);
       return false;
     }
     // Published before it is selected: what draws the session follows the
@@ -334,15 +334,10 @@ class VoiceController extends Notifier<VoiceViewState>
   }
 }
 
-/// Keyed on the chat, or on null for a session with no chat yet.
-///
-/// **Auto-disposed, so a session lasts exactly as long as the seat watching
-/// it.** That is what makes the null key safe to reuse: the next new voice
-/// chat builds a controller that has never heard of the last one's chat, with
-/// nothing to put back and no window in which the old one could be read.
-///
-/// The opposite of `chatControllerProvider`, deliberately: a turn outlives the
-/// page that started it and must go on being written down, where a microphone
-/// held open after its screen has gone is the bug. See "How a session talks".
+/// Auto-disposed, so a session lasts no longer than the seat holding it and
+/// the dock drawing it. The opposite of `chatControllerProvider`,
+/// deliberately: a turn outlives the page that started it and must go on being
+/// written down, where a microphone held open after its screen has gone is the
+/// bug. See "How a session talks".
 final voiceControllerProvider = NotifierProvider.autoDispose
-    .family<VoiceController, VoiceViewState, String?>(VoiceController.new);
+    .family<VoiceController, VoiceViewState, VoiceOpening>(VoiceController.new);
