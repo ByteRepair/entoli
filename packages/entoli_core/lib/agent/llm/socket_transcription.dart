@@ -98,6 +98,8 @@ abstract class SocketTranscription<S extends LiveSocket>
   }
 
   void _dropped(S socket) {
+    // [release] closing it, which is going through them.
+    if (closed) return;
     if (socket != _socket) return heardOut(socket);
     _sockets.remove(socket);
     _socket = null;

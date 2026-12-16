@@ -243,7 +243,11 @@ class _DictationSession implements MicrophoneHolder {
     _readAloud?.close();
     await _events?.cancel();
     await _stops?.cancel();
-    await _voice?.dispose();
-    _running.release(this);
+    try {
+      await _voice?.dispose();
+    } finally {
+      // Kept, the claim would refuse every later session the microphone.
+      _running.release(this);
+    }
   }
 }

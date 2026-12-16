@@ -7,7 +7,7 @@ import "package:web_socket_channel/web_socket_channel.dart";
 /// what it was sent.
 class FakeSocket implements WebSocketChannel {
   final sent = <Map<String, dynamic>>[];
-  final _frames = StreamController<Object?>();
+  final _frames = StreamController<Object?>(sync: true);
   var closed = false;
 
   void receive(Map<String, dynamic> message) =>
@@ -44,8 +44,10 @@ class _FakeSink implements WebSocketSink {
       _socket.sent.add(jsonDecode(data! as String) as Map<String, dynamic>);
 
   @override
-  Future<void> close([int? closeCode, String? closeReason]) async =>
-      _socket.closed = true;
+  Future<void> close([int? closeCode, String? closeReason]) {
+    _socket.closed = true;
+    return _socket.drop(closeReason);
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

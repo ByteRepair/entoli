@@ -186,6 +186,19 @@ void main() {
       expect(google.session.listening, isFalse);
     });
 
+    test("failing to close does not keep the microphone", () async {
+      await dictate(VoiceStyle.realtime);
+      final closing = google.session.disposing = Completer();
+      final cancelled = expectLater(
+        model.dictation!.cancel(),
+        throwsA("stuck"),
+      );
+      await pumpEventQueue();
+      closing.completeError("stuck");
+      await cancelled;
+      expect(app.container.read(runningVoiceProvider), isNull);
+    });
+
     test("has its words in the field as they are said", () async {
       model.field.edit("Please push.", 6);
       await dictate(VoiceStyle.realtime);

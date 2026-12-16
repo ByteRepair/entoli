@@ -138,8 +138,8 @@ void main() {
 
     expect(audio.played.single, [5, 6]);
     expect(events, hasLength(2));
-    expect((events.first as VoiceSpeaking).speaking, isTrue);
-    final answered = events.last as Answered;
+    expect(events.whereType<VoiceSpeaking>().single.speaking, isTrue);
+    final answered = events.whereType<Answered>().single;
     expect(answered.heard, "How are you?");
     expect(answered.said, "Well, thanks.");
   });

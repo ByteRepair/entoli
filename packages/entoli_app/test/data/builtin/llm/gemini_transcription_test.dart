@@ -161,6 +161,15 @@ void main() {
     });
   });
 
+  test("let go of, it closes every socket and the microphone", () async {
+    await start();
+    sockets.first.receive({"goAway": {}});
+    await pumpEventQueue();
+    await session.dispose();
+    expect(sockets.map((socket) => socket.closed), [true, true]);
+    expect(audio.closed, isTrue);
+  });
+
   test("a socket lost while listening says why", () async {
     await start();
     await sockets.single.drop("quota");
