@@ -97,6 +97,9 @@ class LlmProviderConfig {
   /// a fine-tune, a private deployment. Ahead of the catalog's on a clash.
   final List<ModelInfo> customModels;
 
+  ModelInfo? customModel(String id) =>
+      customModels.where((m) => m.id == id).firstOrNull;
+
   /// The program a CLI provider runs: a path, or a bare name looked up on
   /// `PATH`. Null runs the provider's own default name. Unread by an HTTP one.
   final String? command;
