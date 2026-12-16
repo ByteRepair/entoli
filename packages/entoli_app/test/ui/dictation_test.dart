@@ -7,11 +7,45 @@ import "package:entoli_app/app/voice/dictation.dart";
 import "package:entoli_app/app/voice/running_voice.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
 import "package:entoli_app/ui/widgets/completion_field.dart";
+import "package:entoli_app/providers.dart";
+import "package:entoli_core/agent/llm/hosted_models.dart";
+import "package:entoli_core/agent/llm/providers/google.dart";
+import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/live_voice.dart";
+import "package:entoli_core/model/model_capability.dart";
+import "package:entoli_core/model/model_info.dart";
+import "package:entoli_core/model/voice.dart";
+import "package:entoli_core/model/voice_style.dart";
 import "package:entoli_core/view/widgets/unfold.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
+import "../fakes.dart";
 import "../harness.dart";
+
+/// Google, streaming to a session with nobody at the other end.
+class _Streaming extends GoogleProvider implements StreamingTranscriptionModel {
+  _Streaming(super._config);
+
+  final session = FakeVoiceSession();
+  String? context;
+
+  @override
+  List<Model> serve(String id, ModelInfo? info, ModelHost host) =>
+      id == streamingTranscriptionModel ? [this] : const [];
+
+  @override
+  ModelRef get ref => (providerId: id, modelId: streamingTranscriptionModel);
+
+  @override
+  ModelInfo get info => ModelInfo(id: streamingTranscriptionModel);
+
+  @override
+  Future<ListeningSession> listen(LiveVoice devices, {String? context}) async {
+    this.context = context;
+    return session;
+  }
+}
 
 class _Holder implements MicrophoneHolder {
   @override
@@ -200,6 +234,95 @@ void main() {
     await app.container.read(readAloudProvider.notifier).toggle("m", "Hi.");
     expect(dictation.isOn, isFalse);
     expect(session.listening, isFalse);
+  });
+
+  group("a provider that streams", () {
+    late _Streaming google;
+
+    Future<void> dictate(VoiceStyle style) async {
+      final config = GoogleProvider.preset.copyWith(id: "google");
+      google = _Streaming(config);
+      final realtime = style == VoiceStyle.realtime;
+      await app.seedSettings(
+        AppSettings(
+          llmProviders: [config],
+          voiceStyle: style,
+          voiceLiveProviderId: realtime ? "google" : null,
+          voiceRecognitionProviderId: realtime ? null : "google",
+        ),
+      );
+      app.backend.providers = () => [google];
+      await model.dictation!.start();
+    }
+
+    for (final style in VoiceStyle.values) {
+      test("is dictated to as ${style.name} has it picked", () async {
+        model.field.edit("Ask Nikolaos", 12);
+        await dictate(style);
+        expect(app.container.read(dictationReadyProvider), isTrue);
+        expect(google.session.listening, isTrue);
+        expect(google.context, "Ask Nikolaos");
+        expect(app.voice.session, isNull);
+      });
+    }
+
+    test("has its words in the field as they are said", () async {
+      model.field.edit("Please push.", 6);
+      await dictate(VoiceStyle.realtime);
+      google.session.hearing("fix the bill");
+      await pumpEventQueue();
+      expect(model.field.text, "Please fix the bill push.");
+      google.session.hearing("fix the build and");
+      google.session.hear("fix the build, then");
+      google.session.hearing("maybe");
+      await pumpEventQueue();
+      expect(model.field.text, "Please fix the build, then maybe push.");
+
+      // What was heard stays where nothing more comes.
+      await model.dictation!.cancel();
+      expect(model.field.text, "Please fix the build, then maybe push.");
+    });
+  });
+
+  group("dictated words", () {
+    late DictatedWords words;
+    setUp(() => words = DictatedWords(model.field));
+
+    test("settling leave a caret moved since where it is", () {
+      words.hearing("Fix the bill");
+      model.field.edit("Fix the bill now", 16);
+      words.heard("Fix the build.");
+      expect(model.field.text, "Fix the build. now");
+      expect(model.field.caret, 18);
+    });
+
+    test("edited since are the user's", () {
+      words.hearing("Fix the bill");
+      model.field.edit("Fix a bill", 10);
+      words.heard("Fix the build.");
+      expect(model.field.text, "Fix a bill");
+      words.heard("Thanks.");
+      expect(model.field.text, "Fix a bill Thanks.");
+    });
+
+    test("heard as nothing after all are taken out", () {
+      model.field.edit("Hi", 2);
+      words.hearing("uh");
+      words.hearing("");
+      expect(model.field.text, "Hi");
+    });
+
+    test("are told what is written before them, the last of it", () {
+      expect(words.before, isNull);
+      model.field.edit("Ask Nikolaos", 12);
+      words.hearing("about it");
+      expect(words.before, "Ask Nikolaos");
+
+      words.settle();
+      model.field.edit("word " * 200, 1000);
+      expect(words.before!.length, lessThanOrEqualTo(400));
+      expect(words.before, startsWith("word "));
+    });
   });
 
   testWidgets("a menu left open offers nothing while dictating", (

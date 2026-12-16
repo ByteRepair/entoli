@@ -57,6 +57,9 @@ class GoogleProvider extends OpenAiCompatibleProvider {
   String get transcriptionModel => "gemini-3.5-flash-lite";
 
   @override
+  String get streamingTranscriptionModel => "gemini-transcribe-live-1";
+
+  @override
   String get speechModel => "gemini-3.8-flash-lite-tts";
 
   @override

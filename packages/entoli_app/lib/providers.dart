@@ -579,6 +579,22 @@ SpeechToSpeechModel? liveVoiceModel(
   return pick == null ? null : backend.resolveModel<SpeechToSpeechModel>(pick);
 }
 
+/// What dictation writes words down with as they are said: the streaming model
+/// of the provider that hears voice mode in the picked style. Null where that
+/// provider has none, and each utterance is transcribed once said.
+ModelRef? streamingTranscriptionPick(AppSettings s) {
+  final hears = switch (s.voiceStyle) {
+    VoiceStyle.realtime => voiceLiveSlot,
+    VoiceStyle.turns || VoiceStyle.conversation => voiceRecognitionSlot,
+  }.pick(s);
+  for (final config in s.llmProviders) {
+    if (config.id != hears?.providerId) continue;
+    final model = providerOf(config).streamingTranscriptionModel;
+    return model == null ? null : (providerId: config.id, modelId: model);
+  }
+  return null;
+}
+
 /// Every provider the app can reach, and the one list of them: the backend's
 /// registry runs models from it, and the pickers and gates resolve picks
 /// against it. What the user configured, after the models on this device —
@@ -691,6 +707,14 @@ final voiceReadyProvider = Provider<bool>((ref) {
     VoiceStyle.realtime => ref.watch(pickedLiveVoiceProvider) != null,
   };
 });
+
+/// Whether there is anything to dictate with, streaming or not.
+final dictationReadyProvider = Provider<bool>(
+  (ref) =>
+      _resolved<StreamingTranscriptionModel>(ref, streamingTranscriptionPick) !=
+          null ||
+      ref.watch(pickedRecognitionProvider) != null,
+);
 
 /// The languages the device's own engines offer. A future rather than
 /// something seeded at startup like [installedVoiceModelsProvider]: only the

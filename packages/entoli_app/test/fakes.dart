@@ -1577,7 +1577,7 @@ class FakeLiveCall implements LiveCall {
   @override
   Future<void> close() async {
     closed = true;
-    await _messages.close();
+    unawaited(_messages.close());
   }
 }
 
@@ -1596,8 +1596,11 @@ class FakeLiveAudio implements LiveAudio {
   @override
   final cancelsEcho = true;
 
+  /// Whether it was opened to play anything. Null until it is opened.
+  bool? speaker;
+
   @override
-  Future<void> open() async {}
+  Future<void> open({bool speaker = true}) async => this.speaker = speaker;
 
   @override
   Stream<Uint8List> get heard => _heard.stream;
@@ -1681,6 +1684,7 @@ class FakeVoiceSession implements VoiceSession {
   }
 
   void hear(String text) => _events.add(VoiceHeard(text));
+  void hearing(String text) => _events.add(VoiceHearing(text));
   void hearOut() => _events.add(const VoiceHeardOut());
   void fallSilent() => _events.add(const VoiceFellSilent());
   void fail(String message) => _events.add(VoiceFailed(message));

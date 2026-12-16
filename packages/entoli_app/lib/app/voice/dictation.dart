@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:entoli_core/model/background_work.dart";
+import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/transcript/translation.dart";
 import "package:flutter/foundation.dart";
@@ -36,8 +37,25 @@ final class DictationListening extends DictationState {
   final ValueListenable<double> level;
 }
 
-/// Speaking a message into the composer rather than typing it: a voice
-/// session that only listens, each utterance handed to [onHeard].
+/// Where a [Dictation] writes.
+abstract interface class DictationPad {
+  /// What is written ahead of the words to come, null for nothing: it says
+  /// what they are about and how a name in them is spelled.
+  String? get before;
+
+  /// The utterance being said, as far as it has been heard: in place of what
+  /// it was before.
+  void hearing(String words);
+
+  /// The utterance as it ended up, which nothing replaces.
+  void heard(String words);
+
+  /// No more is coming: what is written stays as it is.
+  void settle();
+}
+
+/// Speaking a message into the composer rather than typing it: a session that
+/// only listens, writing to the [pad].
 ///
 /// **Not voice mode**: nothing is sent and nothing is answered. It shares the
 /// microphone with it, through [RunningVoice], so starting either ends the
@@ -50,8 +68,7 @@ class Dictation extends ChangeNotifier {
 
   final Ref _ref;
 
-  /// Given each utterance, as it is transcribed.
-  void Function(String words)? onHeard;
+  DictationPad? pad;
 
   DictationState _state = const DictationOff();
 
@@ -109,8 +126,11 @@ class Dictation extends ChangeNotifier {
 
   void _onVoice(VoiceEvent event) {
     switch (event) {
+      case VoiceHearing(:final text):
+        pad?.hearing(text);
+        if (!isOn) _awaitLastWords();
       case VoiceHeard(:final text):
-        onHeard?.call(text);
+        pad?.heard(text);
         if (!isOn) _awaitLastWords();
       case VoiceHeardOut():
         if (!isOn) unawaited(cancel());
@@ -128,6 +148,7 @@ class Dictation extends ChangeNotifier {
 
   Future<void> _end(DictationOff state) async {
     _closing?.cancel();
+    pad?.settle();
     final session = _session;
     _session = null;
     if (isOn || state.error != null) _show(state);
@@ -140,7 +161,7 @@ class Dictation extends ChangeNotifier {
   }
 }
 
-/// One [VoiceSession] being dictated into, and everything held for as long as
+/// One [ListeningSession] being dictated into, and everything held for as long as
 /// it is open. It is what claims the microphone, rather than its [Dictation],
 /// so one abandoned while loading cannot release a later one's claim.
 class _DictationSession implements MicrophoneHolder {
@@ -153,7 +174,7 @@ class _DictationSession implements MicrophoneHolder {
   final BackgroundWork _work;
   final RunningVoice _running;
 
-  VoiceSession? _voice;
+  ListeningSession? _voice;
   StreamSubscription<VoiceEvent>? _events;
   StreamSubscription<BackgroundJob>? _stops;
   ProviderSubscription<String?>? _readAloud;
@@ -178,23 +199,36 @@ class _DictationSession implements MicrophoneHolder {
     await _voice?.setListening(false, finish: true);
   }
 
-  Future<VoiceSession?> _load() async {
+  /// What listens under the picked models, or null where none can.
+  Future<ListeningSession> Function()? _listener() {
     final settings = _ref.read(appSettingsProvider);
-    final hearing = voicePicks(
-      settings,
-      _ref.read(agentBackendProvider),
-    ).hearing;
-    if (hearing == null) {
+    final backend = _ref.read(agentBackendProvider);
+    final pick = streamingTranscriptionPick(settings);
+    final streaming = pick == null
+        ? null
+        : backend.resolveModel<StreamingTranscriptionModel>(pick);
+    if (streaming != null) {
+      final devices = _ref.read(liveVoiceProvider);
+      return () => streaming.listen(devices, context: _dictation.pad?.before);
+    }
+    final hearing = voicePicks(settings, backend).hearing;
+    if (hearing == null) return null;
+    final port = _ref.read(voiceProvider);
+    return () => port.start(
+      hearing: hearing.after(() => _dictation.pad?.before),
+      language: settings.voiceLanguage,
+    );
+  }
+
+  Future<ListeningSession?> _load() async {
+    final listen = _listener();
+    if (listen == null) {
       throw StateError(
         _ref.read(translationProvider).chat.pickATranscriptionModel,
       );
     }
-    final port = _ref.read(voiceProvider);
     if (!await _running.take(this) || _closed) return null;
-    final voice = await port.start(
-      hearing: hearing,
-      language: settings.voiceLanguage,
-    );
+    final voice = await listen();
     if (_closed) {
       await voice.dispose();
       return null;

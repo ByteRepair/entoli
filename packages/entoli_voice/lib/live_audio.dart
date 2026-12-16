@@ -45,11 +45,11 @@ class DeviceLiveAudio implements LiveAudio {
   bool get cancelsEcho => Platform.isAndroid || Platform.isIOS;
 
   @override
-  Future<void> open() async {
+  Future<void> open({bool speaker = true}) async {
     if (!await _recorder.hasPermission()) {
       throw StateError("Entoli was not allowed to use the microphone.");
     }
-    if (!_player.isInitialized) {
+    if (speaker && !_player.isInitialized) {
       await _player.init(
         sampleRate: LiveAudio.spokenRate,
         channels: Channels.mono,
@@ -57,6 +57,7 @@ class DeviceLiveAudio implements LiveAudio {
     }
     // Closed while it opened, having found nothing to let go.
     if (_closed) throw StateError("The call is over.");
+    if (!speaker) return;
     final voice = _voice = _player.setBufferStream(
       maxBufferSizeDuration: _queue,
       // Each sample is let go once played: a conversation has no end to

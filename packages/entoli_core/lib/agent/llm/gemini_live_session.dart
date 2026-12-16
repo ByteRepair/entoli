@@ -6,7 +6,7 @@ import "package:flutter/foundation.dart" show ValueListenable;
 import "package:web_socket_channel/web_socket_channel.dart";
 
 import "../../model/live_voice.dart";
-import "../../model/log.dart";
+import "gemini_live_socket.dart";
 
 /// A speech-to-speech model over Gemini's Live API: one socket of JSON, the
 /// audio inside it as samples both ways.
@@ -22,20 +22,14 @@ class GeminiLiveSession implements LiveSession {
     this._dial = WebSocketChannel.connect,
   });
 
-  static const path =
-      "/ws/google.ai.generativelanguage.v1beta.GenerativeService"
-      ".BidiGenerateContent";
-
   final LiveAudio _audio;
   final String _model;
   final Uri _endpoint;
   final String? _voice;
-  final WebSocketChannel Function(Uri) _dial;
-
-  static const _connectWithin = Duration(seconds: 15);
+  final Dial _dial;
 
   final _events = StreamController<LiveEvent>();
-  WebSocketChannel? _socket;
+  GeminiLiveSocket? _socket;
   StreamSubscription<Uint8List>? _hearing;
   StreamSubscription<bool>? _playing;
   late String _instructions;
@@ -82,67 +76,35 @@ class GeminiLiveSession implements LiveSession {
     await _audio.open();
     if (_closed) throw _over;
     await _connect();
-    _hearing = _audio.heard.listen(
-      (samples) => _send({
-        "realtimeInput": {
-          "audio": {
-            "data": base64Encode(samples),
-            "mimeType": "audio/pcm;rate=${LiveAudio.heardRate}",
-          },
-        },
-      }),
-    );
+    _hearing = _audio.heard.listen((samples) => _socket?.hear(samples));
     _playing = _audio.speaking.listen(
       (speaking) => _events.add(VoiceSpeaking(speaking)),
     );
   }
 
-  /// Opens a socket and sets the conversation up on it, returning once the
-  /// service has taken that.
+  /// Takes the conversation to a socket of its own, from any it was on.
   Future<void> _connect() async {
-    final socket = _dial(_endpoint);
-    final taken = Completer<void>();
-    try {
-      await socket.ready.timeout(_connectWithin);
-    } catch (e) {
-      logFailure("voice", "the live socket did not open", e.runtimeType);
-      throw _refused;
-    }
-    socket.stream.listen(
-      (frame) {
-        final message = _decoded(frame);
-        if (message == null) return;
-        if (!taken.isCompleted && message.containsKey("setupComplete")) {
-          return taken.complete();
-        }
-        if (socket == _socket) _read(message);
-      },
-      onError: (Object e) => _dropped(socket, taken),
-      onDone: () => _dropped(socket, taken),
-      cancelOnError: true,
-    );
     final resumeWith = _resumeWith;
     _resumeWith = null;
-    socket.sink.add(jsonEncode({"setup": _setup(resumeWith)}));
-    await taken.future.timeout(
-      _connectWithin,
-      onTimeout: () {
-        unawaited(socket.sink.close());
-        throw _refused;
-      },
+    final socket = await GeminiLiveSocket.connect(
+      _endpoint,
+      setup: _setup(resumeWith),
+      dial: _dial,
     );
     // Closed while it connected: nothing else would close this one.
     if (_closed) {
-      unawaited(socket.sink.close());
+      socket.close();
       throw _over;
     }
     final last = _socket;
     _socket = socket;
-    unawaited(last?.sink.close());
+    last?.close();
+    socket.messages.listen((message) {
+      if (socket == _socket) _read(message);
+    }, onDone: () => _dropped(socket));
   }
 
   static StateError get _over => StateError("The call is over.");
-  static StateError get _refused => StateError("The call did not connect.");
 
   Map<String, dynamic> _setup(String? resumeWith) => {
     "model": "models/$_model",
@@ -172,31 +134,13 @@ class GeminiLiveSession implements LiveSession {
     "sessionResumption": {"handle": ?resumeWith},
   };
 
-  /// The service sends its JSON as text or as bytes.
-  Map<String, dynamic>? _decoded(Object? frame) {
-    try {
-      final json = jsonDecode(
-        frame is List<int> ? utf8.decode(frame) : "$frame",
-      );
-      if (json is Map<String, dynamic>) return json;
-    } on FormatException {
-      // Falls through to the line below.
-    }
-    logFailure("voice", "a live message was not JSON");
-    return null;
-  }
-
   /// A socket that closed: the conversation's own is taken up again where
   /// the service said how, and ends it otherwise.
-  void _dropped(WebSocketChannel socket, Completer<void> taken) {
-    final reason = socket.closeReason;
-    if (!taken.isCompleted) {
-      return taken.completeError(
-        reason == null || reason.isEmpty ? _refused : StateError(reason),
-      );
-    }
+  void _dropped(GeminiLiveSocket socket) {
     if (socket != _socket || _closed || _resuming) return;
-    if (_resumeWith == null) return _end(reason ?? "The call dropped.");
+    if (_resumeWith == null) {
+      return _end(socket.closeReason ?? "The call dropped.");
+    }
     unawaited(_resume());
   }
 
@@ -217,13 +161,7 @@ class GeminiLiveSession implements LiveSession {
     if (on == _microphone) return;
     _microphone = on;
     _audio.setMicrophone(on);
-    // Told the audio stopped, the service answers what it has heard without
-    // waiting for a silence that is not coming.
-    if (!on) {
-      _send({
-        "realtimeInput": {"audioStreamEnd": true},
-      });
-    }
+    if (!on) _socket?.endAudio();
   }
 
   @override
@@ -258,15 +196,13 @@ class GeminiLiveSession implements LiveSession {
     _wordsDue?.cancel();
     await _hearing?.cancel();
     await _playing?.cancel();
-    // Not waited on: the service may never answer the goodbye.
-    unawaited(_socket?.sink.close());
+    _socket?.close();
     await _audio.close();
     _end();
   }
 
   void _send(Map<String, dynamic> message) {
-    if (_closed) return;
-    _socket?.sink.add(jsonEncode(message));
+    if (!_closed) _socket?.send(message);
   }
 
   void _read(Map<String, dynamic> message) {

@@ -75,15 +75,6 @@ class _VoiceSection extends ConsumerWidget {
       _VoiceField(readingVoiceProvider),
       const _LanguageField(),
     ];
-    final recognition = _VoicePicker(
-      label: tr.recognitionModel,
-      role: ModelRole.transcription,
-      off: style == VoiceStyle.realtime
-          ? tr.nothingToDictateWith
-          : tr.nothingToListenWithVoice,
-      slot: voiceRecognitionSlot,
-      onChanged: notifier.setVoiceRecognition,
-    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -128,10 +119,15 @@ class _VoiceSection extends ConsumerWidget {
           ),
         // Where neither a download nor a provider can listen, the system's
         // engine is the only answer, and a picker of one says nothing.
-        if (style != VoiceStyle.realtime) ...[
-          if (voice.hasModelCatalog) recognition,
-          ...speech,
-        ],
+        if (style != VoiceStyle.realtime && voice.hasModelCatalog)
+          _VoicePicker(
+            label: tr.recognitionModel,
+            role: ModelRole.transcription,
+            off: tr.nothingToListenWithVoice,
+            slot: voiceRecognitionSlot,
+            onChanged: notifier.setVoiceRecognition,
+          ),
+        if (style != VoiceStyle.realtime) ...speech,
         // For a room where listening the whole time does not work. It
         // replaces Mute with Talk: the same promise about the microphone,
         // made the other way round.
@@ -148,19 +144,11 @@ class _VoiceSection extends ConsumerWidget {
             subtitle: tr.openTheMicrophoneOnlyWhile,
           ),
         ),
-        // Realtime hears and answers by itself, so what reads a message out
-        // and what dictation listens with are no part of the conversation
-        // there, and are set apart.
+        // Realtime answers in a voice of its own, so what reads a message
+        // out is no part of the conversation there, and is set apart.
         if (style == VoiceStyle.realtime) ...[
           SectionHeader(tr.readAloud, description: tr.whatReadsAMessageOut),
           ...speech,
-          if (voice.hasModelCatalog) ...[
-            SectionHeader(
-              tr.dictation,
-              description: tr.whatWritesDownYourWords,
-            ),
-            recognition,
-          ],
         ],
         if (voice.hasEngineInstalls) const _MissingEngines(),
       ],

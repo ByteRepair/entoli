@@ -61,7 +61,7 @@ Future<bool> _haveModels(BuildContext context, WidgetRef ref) async {
 /// Whether there is a model to dictate with, offering the settings that pick
 /// one where there is not.
 Future<bool> haveDictationModel(BuildContext context, WidgetRef ref) async {
-  if (ref.read(pickedRecognitionProvider) != null) return true;
+  if (ref.read(dictationReadyProvider)) return true;
   await _offerVoiceSettings(
     context,
     title: context.tr.chat.dictationIsNotSetUp,

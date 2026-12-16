@@ -7,9 +7,11 @@ import "package:http/http.dart" as http;
 
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
+import "../../model/voice.dart";
 import "http_stream.dart";
 import "llm_client.dart";
 import "realtime_session.dart";
+import "realtime_transcription.dart";
 
 /// `/chat/completions` — OpenAI's shape, and everything that copied it:
 /// OpenRouter, Groq, Together, ollama, LM Studio, vLLM. The base URL and the
@@ -354,8 +356,13 @@ class OpenAiClient implements LlmClient {
     return message is Map ? imagesIn(message["images"]) : const [];
   }
 
-  /// What [wav] says, through `/audio/transcriptions`.
-  Future<String> transcribe(Uint8List wav, {required String model}) async {
+  /// What [wav] says, through `/audio/transcriptions`. [context] is what was
+  /// written before it.
+  Future<String> transcribe(
+    Uint8List wav, {
+    required String model,
+    String? context,
+  }) async {
     final request =
         http.MultipartRequest("POST", under(baseUrl, "audio/transcriptions"))
           ..headers.addAll(_auth)
@@ -364,10 +371,16 @@ class OpenAiClient implements LlmClient {
           ..files.add(
             http.MultipartFile.fromBytes("file", wav, filename: "speech.wav"),
           );
+    if (context != null) addContext(request, context);
     final response = await sendChecked(_http, request);
     final json = jsonDecode(await response.stream.bytesToString());
     return json is Map && json["text"] is String ? json["text"] as String : "";
   }
+
+  /// Puts [context] on a transcription's [request], as this API takes it.
+  @protected
+  void addContext(http.MultipartRequest request, String context) =>
+      request.fields["prompt"] = context;
 
   /// A live conversation with [model] through [devices]. [transcriber] is
   /// what writes the user's words down where the service does not by itself.
@@ -381,6 +394,21 @@ class OpenAiClient implements LlmClient {
     model: model,
     transcriber: transcriber,
     voice: voice,
+    client: _http,
+    baseUrl: baseUrl,
+    headers: _auth,
+  );
+
+  /// [model] writing down what it hears through [devices] as it is said.
+  /// [context] as for [transcribe].
+  Future<ListeningSession> listen(
+    LiveVoice devices, {
+    required String model,
+    String? context,
+  }) => RealtimeTranscription.start(
+    devices.call(),
+    model: model,
+    context: context,
     client: _http,
     baseUrl: baseUrl,
     headers: _auth,

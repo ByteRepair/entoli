@@ -41,17 +41,24 @@ is not known until the turn ends.
 
 The microphone button left of the voice button writes what is said into the
 field, and it is **not voice mode** either: nothing is sent and nothing is
-answered. It is the other half of `Voice.start`, `speaking` being null, so no
-speech model is loaded.
+answered.
 
-`Dictation` (`app/voice/dictation.dart`) is the whole of it: the session, its
-states and when it ends. The composer's model owns one and puts each utterance
-at the caret; the field is disabled while it is on, so the two never edit it at
-once. The X shuts the microphone at once and keeps the session until what was
-said before it has been transcribed (`VoiceHeardOut`), or ten seconds pass with
-nothing new. Sending ends it and drops what is still being transcribed, whose
-message has gone. It ends with the composer: a question taking its place, or
-another chat.
+**It streams where the provider can**: `streamingTranscriptionPick` is the
+streaming model of whichever provider hears voice mode in the picked style, the
+realtime one under Realtime, which is why dictation has no setting of its own.
+Without one it is `Voice.start` with `speaking` null, so no speech model is
+loaded, and each utterance is transcribed once said.
+
+`Dictation` (`app/voice/dictation.dart`) is the session, its states and when it
+ends, and writes to a `DictationPad`. The composer's is `DictatedWords`: the
+utterance being said stands at the caret as a draft, replaced as more of it is
+heard, and what is written before it is the provider's context. The field is
+disabled while it is on, so the two never edit it at once; a draft the user
+edits after the X is theirs, and what comes for it is dropped. The X shuts the
+microphone at once and keeps the session until what was said before it has been
+transcribed (`VoiceHeardOut`), or ten seconds pass with nothing new. Sending
+ends it and drops what is still being transcribed, whose message has gone. It
+ends with the composer: a question taking its place, or another chat.
 
 It takes the microphone through `RunningVoice`, so it and voice mode end each
 other. A message read aloud stops it, since the microphone would take the

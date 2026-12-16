@@ -20,8 +20,9 @@ abstract interface class LiveAudio {
   static const heardRate = 16000;
   static const spokenRate = 24000;
 
-  /// Opens the speaker, and the microphone shut.
-  Future<void> open();
+  /// Opens the microphone, shut, and the [speaker] where anything is to be
+  /// played.
+  Future<void> open({bool speaker = true});
 
   /// What the open microphone hears, at [heardRate], in whole samples.
   Stream<Uint8List> get heard;

@@ -69,6 +69,21 @@ class HostedTranscriptionModel implements TranscriptionModel {
   bool get systemEngine => false;
 }
 
+class HostedStreamingTranscriptionModel implements StreamingTranscriptionModel {
+  const HostedStreamingTranscriptionModel(this.ref, this.info, this._listen);
+
+  @override
+  final ModelRef ref;
+  @override
+  final ModelInfo info;
+  final Future<ListeningSession> Function(LiveVoice devices, {String? context})
+  _listen;
+
+  @override
+  Future<ListeningSession> listen(LiveVoice devices, {String? context}) =>
+      _listen(devices, context: context);
+}
+
 class HostedSynthesisModel implements SynthesisModel {
   const HostedSynthesisModel(
     this.ref,

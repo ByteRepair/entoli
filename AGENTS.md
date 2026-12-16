@@ -45,7 +45,7 @@ named in a cross-reference is findable from this list.
   the classes, sub-integrations, one source per device, switched on and
   granted, settings, External Files, per agent
 - `packages/entoli_core/lib/agent/llm/AGENTS.md` — Reaching a provider, A live
-  conversation, How long a reply may be, How much of an allowance is spent, Errors, and how long
+  conversation, Streaming transcription, How long a reply may be, How much of an allowance is spent, Errors, and how long
   the UI waits
 - `packages/entoli_app/lib/data/builtin/llm/AGENTS.md` — A program in the
   model's place (the CLI providers)

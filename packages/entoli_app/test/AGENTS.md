@@ -57,7 +57,8 @@ do by hand. `TestApp.pickVoiceModels` picks them, and wants a real clock:
 what the voice reports and `reports` what it was told. `FakeLiveCall` is a
 realtime call's device half, for `RealtimeSession` over a `MockClient`, and
 `FakeLiveAudio` the microphone and speaker as samples, for
-`GeminiLiveSession` over the `FakeSocket` its test holds.
+`GeminiLiveSession` and the streaming transcriptions over a `FakeSocket`
+(`test/data/builtin/llm/fake_socket.dart`).
 
 `voiceControllerProvider` is auto-disposed — a voice session lives as long as
 its seat — so a test that only `read`s it gets a controller that is gone by the

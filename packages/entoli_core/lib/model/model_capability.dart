@@ -35,6 +35,14 @@ abstract interface class TranscriptionModel implements Model {
   bool get systemEngine;
 }
 
+/// Writes speech down as it is being said, for dictation.
+abstract interface class StreamingTranscriptionModel implements Model {
+  /// Opens the microphone, shut, through [devices], which it lets go where
+  /// something refused. [context] is what is written before the speech, where
+  /// the service takes any.
+  Future<ListeningSession> listen(LiveVoice devices, {String? context});
+}
+
 /// Speaks text, for voice mode and reading a reply out. [voice] is a hosted
 /// provider's name for one; an on-device model's speaker is picked apart.
 abstract interface class SynthesisModel implements Model {
