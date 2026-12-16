@@ -35,6 +35,9 @@ class Calendar {
   };
 }
 
+/// What the user has answered an invitation.
+enum InvitationResponse { unanswered, accepted, tentative, declined }
+
 /// One event, or one occurrence of a repeating one: [id] names the
 /// occurrence, which is what changing or deleting just it needs.
 class CalendarEvent {
@@ -48,6 +51,7 @@ class CalendarEvent {
     this.location,
     this.notes,
     this.repeats = false,
+    this.invitation,
   });
 
   final String id;
@@ -61,6 +65,10 @@ class CalendarEvent {
   final String? location;
   final String? notes;
   final bool repeats;
+
+  /// The user's answer where someone else invited them, null where nobody
+  /// did or the platform does not say.
+  final InvitationResponse? invitation;
 
   bool mentions(String text) {
     final needle = text.toLowerCase();
@@ -86,6 +94,7 @@ class CalendarEvent {
     "location": ?location,
     "notes": ?notes,
     if (repeats) "repeats": true,
+    "invitation": ?invitation?.name,
   };
 }
 
@@ -175,7 +184,29 @@ abstract class CalendarIntegration extends Integration {
     CalendarEventsTool(offer, this),
     CalendarSaveTool(offer, this),
     CalendarDeleteTool(offer, this),
+    if (this case final AnswersInvitations answers)
+      CalendarRespondTool(offer, this, answers),
+    if (this case final ShowsInvitations shows)
+      CalendarOpenInvitationTool(offer, this, shows),
   ];
+}
+
+/// A calendar an app may answer an invitation in: the account it syncs with
+/// tells the organizer.
+abstract interface class AnswersInvitations {
+  Future<CalendarEvent> respond(
+    String id,
+    InvitationResponse response,
+    EventSpan span,
+  );
+}
+
+/// A calendar where only the user may answer, on the system's own sheet:
+/// EventKit gives an app no way to set the response.
+abstract interface class ShowsInvitations {
+  /// Opens the event [id] names and answers once the user closes it: the
+  /// event as they left it, or null where they deleted it.
+  Future<CalendarEvent?> showInvitation(String id);
 }
 
 class CalendarListTool extends IntegrationReadTool {
@@ -342,7 +373,9 @@ class CalendarSaveTool extends IntegrationCallTool<EventSave> {
       "needs `title`, `start` and `end`; without `calendar` it goes in the "
       "default one. For an all-day event give dates, `end` being its last "
       "day. Changing a repeating event changes the one occurrence unless "
-      "`span` is `series`.";
+      "`span` is `series`. This does not answer an invitation: the organizer "
+      "is told nothing, so never mark an event as declined or accepted in its "
+      "title or notes unless the user asks for that wording.";
 
   @override
   Map<String, dynamic> get schema => {
@@ -481,6 +514,148 @@ class CalendarDeleteTool extends IntegrationCallTool<EventRemoval> {
     await integration.delete(request.id, request.span);
     return "Deleted.";
   }
+}
+
+typedef InvitationAnswer = ({
+  String id,
+  Future<CalendarEvent> existing,
+  InvitationResponse response,
+  EventSpan span,
+});
+
+class CalendarRespondTool extends IntegrationCallTool<InvitationAnswer> {
+  CalendarRespondTool(super.offer, this.integration, this._answers);
+
+  @override
+  final CalendarIntegration integration;
+
+  final AnswersInvitations _answers;
+
+  static final _responses = [
+    for (final response in InvitationResponse.values)
+      if (response != InvitationResponse.unanswered) response,
+  ];
+
+  @override
+  String get name => "calendar_respond";
+
+  @override
+  bool get changes => true;
+
+  @override
+  String get failure => "The invitation could not be answered";
+
+  @override
+  String get description =>
+      "Accept, tentatively accept or decline an invitation on the user's "
+      "calendar, by the event's `id` from `calendar_events`, where "
+      "`invitation` is the user's answer so far. The calendar's account "
+      "passes the answer to the organizer. Only for an answer the user gave "
+      "in this conversation. Of a repeating event it answers the one "
+      "occurrence unless `span` is `series`.";
+
+  @override
+  Map<String, dynamic> get schema => {
+    "type": "object",
+    "properties": {
+      "id": {"type": "string"},
+      "response": {
+        "type": "string",
+        "enum": [for (final response in _responses) response.name],
+      },
+      "span": {
+        "type": "string",
+        "enum": [for (final span in EventSpan.values) span.name],
+      },
+    },
+    "required": ["id", "response"],
+  };
+
+  @override
+  InvitationAnswer parse(ToolArgs args) {
+    final id = args.requireString("id");
+    final response = args.choice("response", _responses);
+    if (response == null) throw const ToolArgError("`response` is missing.");
+    final span = args.choice("span", EventSpan.values) ?? EventSpan.occurrence;
+    return (
+      id: id,
+      response: response,
+      span: span,
+      // Asked last, once nothing left to read can refuse the call.
+      existing: integration.event(id),
+    );
+  }
+
+  @override
+  Future<String> describe(InvitationAnswer request) async {
+    final verb = switch (request.response) {
+      InvitationResponse.accepted => "Accept",
+      InvitationResponse.tentative => "Tentatively accept",
+      _ => "Decline",
+    };
+    return "$verb ${_named(await request.existing, request.span)}";
+  }
+
+  @override
+  Future<Object?> perform(InvitationAnswer request) async {
+    if ((await request.existing).invitation == null) {
+      throw const ToolArgError(
+        "That event is not an invitation to the user, so there is nothing "
+        "to answer.",
+      );
+    }
+    final event = await _answers.respond(
+      request.id,
+      request.response,
+      request.span,
+    );
+    return event.toJson();
+  }
+}
+
+/// Not gated: it opens in front of the user, who answers or does not.
+class CalendarOpenInvitationTool extends IntegrationCallTool<String> {
+  CalendarOpenInvitationTool(super.offer, this.integration, this._shows);
+
+  @override
+  final CalendarIntegration integration;
+
+  final ShowsInvitations _shows;
+
+  @override
+  String get name => "calendar_open_invitation";
+
+  @override
+  String get failure => "The invitation could not be opened";
+
+  @override
+  String get description =>
+      "Open an invitation, by the event's `id` from `calendar_events`, for "
+      "the user to accept or decline it themselves: this device lets no app "
+      "answer for them. Use it when they ask to answer one. It returns once "
+      "they close it, with the event as they left it; `invitation` is their "
+      "answer, so do not say it was answered unless it says so.";
+
+  @override
+  Map<String, dynamic> get schema => const {
+    "type": "object",
+    "properties": {
+      "id": {"type": "string"},
+    },
+    "required": ["id"],
+  };
+
+  @override
+  String parse(ToolArgs args) => args.requireString("id");
+
+  @override
+  Future<String> describe(String request) async =>
+      "Open ${_named(await integration.event(request), EventSpan.occurrence)}";
+
+  @override
+  Future<Object?> perform(String request) async =>
+      (await _shows.showInvitation(request))?.toJson() ??
+      "The user deleted the event.";
 }
 
 /// An event as the approval banner names it: its title, when, and whether

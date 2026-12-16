@@ -71,6 +71,10 @@ class AppleCalendar extends CalendarIntegration {
     location: e.location,
     notes: e.notes,
     repeats: e.repeats,
+    invitation: switch (e.invitation) {
+      final answer? => InvitationResponse.values.byName(answer.name),
+      null => null,
+    },
   );
 
   static AppleEventFields _fields(EventFields f) => AppleEventFields(
@@ -83,6 +87,17 @@ class AppleCalendar extends CalendarIntegration {
     notes: f.notes,
     alertMinutes: f.alertMinutes,
   );
+}
+
+/// iOS has a sheet that shows an event, with the buttons that answer an
+/// invitation; macOS has none.
+class IosCalendar extends AppleCalendar implements ShowsInvitations {
+  @override
+  Future<CalendarEvent?> showInvitation(String id) async =>
+      switch (await _api.showInvitation(id)) {
+        final event? => AppleCalendar._event(event),
+        null => null,
+      };
 }
 
 /// EventKit's reminders: a permission of their own, under the calendar.

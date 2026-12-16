@@ -846,7 +846,9 @@ at the top level, and it reaches for whichever word its prompt left in its head
 one thing rejected, because the panel answers by clicking and there would be
 nothing to click. Every question comes back to the model whether or not it was
 answered: one that asked three and got two needs to know which one it is still
-missing.
+missing. A skip comes back as agreeing to none of the options: worded as "carry
+on with what you have", it had a model pick one itself and rename an event the
+user wanted declined.
 
 **Every question also takes a typed answer.** The panel ends each question's
 options with a field, and what is typed there is the answer, as text, the

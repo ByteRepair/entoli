@@ -33,6 +33,8 @@ class AppleCalendarInfo {
   bool writable;
 }
 
+enum AppleInvitation { unanswered, accepted, tentative, declined }
+
 /// Times are milliseconds since the epoch; an all-day event's end is the
 /// midnight after its last day.
 class AppleEvent {
@@ -46,6 +48,7 @@ class AppleEvent {
     this.location,
     this.notes,
     required this.repeats,
+    this.invitation,
   });
 
   String id;
@@ -57,6 +60,9 @@ class AppleEvent {
   String? location;
   String? notes;
   bool repeats;
+
+  /// The user's answer, null where nobody else invited them.
+  AppleInvitation? invitation;
 }
 
 /// A field left null is left as it is.
@@ -145,6 +151,11 @@ abstract class AppleCalendarApi {
   AppleEvent create(AppleEventFields fields);
 
   AppleEvent update(String id, AppleEventFields fields, bool series);
+
+  /// Shows the event on the system's sheet and answers when it closes, null
+  /// where the user deleted it. iOS only.
+  @async
+  AppleEvent? showInvitation(String id);
 
   void delete(String id, bool series);
 }

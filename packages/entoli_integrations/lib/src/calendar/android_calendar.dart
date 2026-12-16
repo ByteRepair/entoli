@@ -5,7 +5,8 @@ import "android_calendar.g.dart";
 
 /// The calendar from Android's `CalendarContract`. Android keeps no tasks,
 /// so it has no sub-integration.
-class AndroidCalendar extends CalendarIntegration {
+class AndroidCalendar extends CalendarIntegration
+    implements AnswersInvitations {
   final _api = AndroidCalendarApi();
 
   @override
@@ -54,6 +55,19 @@ class AndroidCalendar extends CalendarIntegration {
       _event(await _api.update(id, _fields(fields), span == EventSpan.series));
 
   @override
+  Future<CalendarEvent> respond(
+    String id,
+    InvitationResponse response,
+    EventSpan span,
+  ) async => _event(
+    await _api.respond(
+      id,
+      AndroidInvitation.values.byName(response.name),
+      span == EventSpan.series,
+    ),
+  );
+
+  @override
   Future<void> delete(String id, EventSpan span) =>
       _api.delete(id, span == EventSpan.series);
 
@@ -67,6 +81,10 @@ class AndroidCalendar extends CalendarIntegration {
     location: e.location,
     notes: e.notes,
     repeats: e.repeats,
+    invitation: switch (e.invitation) {
+      final answer? => InvitationResponse.values.byName(answer.name),
+      null => null,
+    },
   );
 
   static AndroidEventFields _fields(EventFields f) => AndroidEventFields(

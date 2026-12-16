@@ -96,8 +96,10 @@ String askAnswers(List<AskQuestion> questions, List<String?> answers) {
     "answers": pairs,
     if (pairs.every((pair) => pair["answer"] == null))
       "note":
-          "The user answered nothing. Carry on with what you already have, "
-          "or say what you still need and finish the turn — do not ask again.",
+          "The user answered nothing, which agrees to none of the options. "
+          "Do not pick one for them: carry on only with what does not depend "
+          "on the answer, or say what you still need and finish the turn. Do "
+          "not ask again.",
   });
 }
 

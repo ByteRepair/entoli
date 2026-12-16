@@ -27,7 +27,9 @@ mixin _Unbuilt {
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
-class _Calendar extends CalendarIntegration with _Unbuilt {}
+class _Calendar extends CalendarIntegration
+    with _Unbuilt
+    implements AnswersInvitations, ShowsInvitations {}
 
 class _Tasks extends TasksIntegration with _Unbuilt {}
 

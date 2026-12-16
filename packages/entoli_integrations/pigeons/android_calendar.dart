@@ -34,6 +34,8 @@ class AndroidCalendarInfo {
   bool writable;
 }
 
+enum AndroidInvitation { unanswered, accepted, tentative, declined }
+
 /// Times are milliseconds since the epoch; an all-day event's are the
 /// device's local midnights, the Kotlin side moving them to and from the UTC
 /// midnights the provider keeps.
@@ -48,6 +50,7 @@ class AndroidEvent {
     this.location,
     this.notes,
     required this.repeats,
+    this.invitation,
   });
 
   String id;
@@ -59,6 +62,9 @@ class AndroidEvent {
   String? location;
   String? notes;
   bool repeats;
+
+  /// The user's answer, null where nobody else invited them.
+  AndroidInvitation? invitation;
 }
 
 class AndroidEventFields {
@@ -106,6 +112,9 @@ abstract class AndroidCalendarApi {
 
   @async
   AndroidEvent update(String id, AndroidEventFields fields, bool series);
+
+  @async
+  AndroidEvent respond(String id, AndroidInvitation response, bool series);
 
   @async
   void delete(String id, bool series);

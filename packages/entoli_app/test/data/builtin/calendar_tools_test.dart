@@ -64,6 +64,57 @@ class _Calendar extends CalendarIntegration {
   Future<void> delete(String id, EventSpan span) => throw UnimplementedError();
 }
 
+/// A calendar an app can answer in, holding one invitation.
+class _Invited extends _Calendar implements AnswersInvitations {
+  _Invited({this.invitation = InvitationResponse.unanswered});
+
+  final InvitationResponse? invitation;
+  final answers = <(String, InvitationResponse, EventSpan)>[];
+
+  @override
+  Future<CalendarEvent> event(String id) async => _party(invitation);
+
+  @override
+  Future<CalendarEvent> respond(
+    String id,
+    InvitationResponse response,
+    EventSpan span,
+  ) async {
+    answers.add((id, response, span));
+    return _party(response);
+  }
+}
+
+/// A calendar only the user can answer in, who leaves the invitation [left].
+class _Shown extends _Calendar implements ShowsInvitations {
+  _Shown(this.left);
+
+  final CalendarEvent? left;
+
+  @override
+  Future<CalendarEvent?> showInvitation(String id) async => left;
+}
+
+CalendarEvent _party(InvitationResponse? invitation) => CalendarEvent(
+  id: "e2",
+  calendarId: "c1",
+  title: "Party",
+  start: DateTime(2026, 12, 16, 17),
+  end: DateTime(2026, 12, 16, 19),
+  allDay: false,
+  invitation: invitation,
+);
+
+Future<ToolResult> _result(
+  _Calendar calendar,
+  String tool,
+  Map<String, Object?> arguments,
+) async => (await _call(
+  calendar,
+  tool,
+  arguments,
+).toList()).whereType<ToolResultEvent>().single.result;
+
 Future<void> _save(_Calendar calendar, Map<String, Object?> arguments) =>
     _call(calendar, "calendar_save_event", arguments).drain<void>();
 
@@ -112,6 +163,47 @@ void main() {
         "all_day": false,
       });
       expect(calendar.updates.single.end, DateTime(2026, 12, 11, 10));
+    });
+  });
+
+  group("an invitation", () {
+    test("is declined through the calendar, its title untouched", () async {
+      final calendar = _Invited();
+      final result = await _result(calendar, "calendar_respond", {
+        "id": "e2",
+        "response": "declined",
+      });
+      expect(calendar.answers, [
+        ("e2", InvitationResponse.declined, EventSpan.occurrence),
+      ]);
+      expect(calendar.updates, isEmpty);
+      expect(result.output, contains('"invitation":"declined"'));
+    });
+
+    test("is not answered where nobody invited the user", () async {
+      final calendar = _Invited(invitation: null);
+      final result = await _result(calendar, "calendar_respond", {
+        "id": "e2",
+        "response": "declined",
+      });
+      expect(calendar.answers, isEmpty);
+      expect(result.returnCode, isNot(0));
+    });
+
+    test("the user closed unanswered is said to be", () async {
+      final result = await _result(
+        _Shown(_party(InvitationResponse.unanswered)),
+        "calendar_open_invitation",
+        {"id": "e2"},
+      );
+      expect(result.output, contains('"invitation":"unanswered"'));
+    });
+
+    test("the user deleted is said to be", () async {
+      final result = await _result(_Shown(null), "calendar_open_invitation", {
+        "id": "e2",
+      });
+      expect(result.output, contains("deleted"));
     });
   });
 
