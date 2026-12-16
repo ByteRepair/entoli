@@ -25,7 +25,7 @@ Future<ListeningSession> Function()? dictationStart(
   Ref ref, {
   required String? Function() context,
 }) {
-  final settings = ref.read(appSettingsProvider);
+  final settings = ref.read(resolvedSettingsProvider);
   final backend = ref.read(agentBackendProvider);
   final pick = _streamingPick(settings);
   final streaming = pick == null

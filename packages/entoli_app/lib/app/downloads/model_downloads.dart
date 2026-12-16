@@ -3,11 +3,8 @@ import "../../core/l10n/translation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/installable.dart";
 import "package:entoli_core/model/local_model.dart";
-import "package:entoli_core/model/local_model_store.dart"
-    show InstallableLocalModel;
 
 import "../../providers.dart";
-import "../voice/voice_slots.dart";
 import "downloads.dart";
 
 /// Every on-device model's half of [Downloads], text and voice alike: each
@@ -52,7 +49,7 @@ class ModelDownloads extends Downloads<Installable> {
   }
 
   /// Stop using it before it goes, which is the load-bearing half of a
-  /// delete: a voice pick left naming it resolves to nothing, so voice mode
+  /// delete: a pick left naming it resolves to nothing, so voice mode
   /// would stay off with no word of why; and the server has a text model's
   /// file open, so deleting under it leaves a model answering out of a file
   /// that is no longer there.
@@ -63,12 +60,10 @@ class ModelDownloads extends Downloads<Installable> {
   /// to drop one member by name is a second way to get the list wrong.
   @override
   Future<void> unpick(Installable model) async {
-    final settings = ref.read(appSettingsProvider.notifier);
-    final picked = (providerId: localProviderId, modelId: model.id);
-    for (final slot in const [voiceRecognitionSlot, voiceSpeechSlot]) {
-      if (slot.of(ref.read(appSettingsProvider)) != picked) continue;
-      await settings.setVoiceModel(slot, (providerId: null, modelId: null));
-    }
+    await ref.read(appSettingsProvider.notifier).forgetModel((
+      providerId: localProviderId,
+      modelId: model.id,
+    ));
     final engine = ref.read(localEngineProvider);
     if (engine.running.value.any((each) => each.modelId == model.id)) {
       await engine.stopAll();
@@ -77,16 +72,6 @@ class ModelDownloads extends Downloads<Installable> {
 
   @override
   Future<void> erase(Installable model) => model.delete();
-
-  /// A text model is the first thing that answers where nothing yet does, so
-  /// the Local Model way through the welcome tour asks for no picking.
-  @override
-  Future<void> landed(Installable model) async {
-    if (model is! InstallableLocalModel) return;
-    await ref
-        .read(appSettingsProvider.notifier)
-        .adoptIfUnset(localProviderId, model.id);
-  }
 }
 
 final modelDownloadsProvider = NotifierProvider<ModelDownloads, DownloadState>(

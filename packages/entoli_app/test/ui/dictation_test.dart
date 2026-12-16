@@ -1,7 +1,10 @@
 import "package:entoli_app/app/composer.dart";
 import "package:entoli_app/app/new_chat_session.dart";
+import "package:entoli_app/app/voice/voice_slots.dart";
+import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
 import "package:entoli_app/ui/widgets/completion_field.dart";
+import "package:entoli_core/model/models.dart" show modelOff;
 import "package:entoli_core/view/widgets/unfold.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -22,8 +25,8 @@ void main() {
   });
   tearDown(() => app.dispose());
 
-  Future<void> pump(WidgetTester tester, {bool picked = true}) async {
-    if (picked) await io(tester, app.pickVoiceModels);
+  Future<void> pump(WidgetTester tester) async {
+    await io(tester, app.pickVoiceModels);
     await app.pump(
       tester,
       Scaffold(
@@ -133,8 +136,15 @@ void main() {
     await io(tester, model.dictation!.cancel);
   });
 
-  testWidgets("with no model picked it offers the settings", (tester) async {
-    await pump(tester, picked: false);
+  testWidgets("with recognition off it offers the settings", (tester) async {
+    await pump(tester);
+    await io(
+      tester,
+      () => app.container
+          .read(appSettingsProvider.notifier)
+          .setVoiceModel(voiceRecognitionSlot, modelOff),
+    );
+    await tester.pump();
     await press(tester, "Dictate");
     expect(find.text("Dictation is not set up"), findsOneWidget);
     expect(app.voice.session, isNull);

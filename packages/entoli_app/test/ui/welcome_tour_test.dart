@@ -16,6 +16,7 @@ import "package:entoli_shell/entoli_shell.dart" show HostCliGuest;
 import "package:entoli_core/model/agent_browser.dart"
     show AgentBrowser, EmbeddedBrowser, embeddedBrowserId;
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/config.dart" show AppConfig;
 import "package:entoli_core/model/download.dart";
 import "package:entoli_core/model/l10n/translation.dart";
@@ -210,7 +211,7 @@ void main() {
 
     /// What answers new chats, titles and the classifier, in that order.
     List<String?> answering() {
-      final s = settings();
+      final s = app.container.read(resolvedSettingsProvider);
       return [s.defaultProviderId, s.titleProviderId, s.classifierProviderId];
     }
 
@@ -332,6 +333,7 @@ void main() {
     testWidgets("Next is held until a model answers new chats", (tester) async {
       app.dispose();
       app = TestApp.create();
+      useWindow(tester, const Size(800, 1400));
       await app.pump(tester, const WelcomePage());
       await next(tester);
 
@@ -465,9 +467,10 @@ void main() {
 
       await io(
         tester,
-        () => app.container
-            .read(appSettingsProvider.notifier)
-            .adoptIfUnset("anthropic", "claude-sonnet"),
+        () => app.container.read(appSettingsProvider.notifier).putAll({
+          SettingKeys.defaultProviderId: "anthropic",
+          SettingKeys.defaultModelId: "claude-sonnet",
+        }),
       );
       await tester.pumpAndSettle();
       await tester.tap(button("Done"));

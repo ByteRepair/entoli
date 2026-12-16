@@ -70,8 +70,7 @@ class ModelCatalog {
       _providers[_apis[_normalUrl(provider.baseUrl)]];
 
   ModelInfo? lookup(LlmProviderConfig provider, String model) =>
-      provider.customModels.where((m) => m.id == model).firstOrNull ??
-      entryOf(provider)?[model];
+      provider.customModel(model) ?? entryOf(provider)?[model];
 
   /// This catalog, as fetched from models.dev at [at].
   ModelCatalog fetchedAt(DateTime at) => ModelCatalog._(_providers, _apis, at);

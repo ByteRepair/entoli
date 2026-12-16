@@ -119,7 +119,8 @@ void main() {
         multilingual: false,
         model: "model.onnx",
         tokens: "tokens.txt",
-        dataDir: "espeak-ng-data",
+        lexicons: ["lexicon.txt"],
+        rules: "rules.fst",
         downloads: [VoiceArchive(url: url("/archive.tar.bz2"), bytes: 1)],
       );
 
@@ -128,13 +129,28 @@ void main() {
       final dir = await store.directoryOf(model);
       expect(dir, isNotNull);
       expect(File(p.join(dir!, "model.onnx")).readAsStringSync(), "weights");
-      expect(
-        File(p.join(dir, "espeak-ng-data", "phondata")).existsSync(),
-        isTrue,
-      );
+      expect(File(p.join(dir, "dict", "words")).existsSync(), isTrue);
       // The archive itself is not left beside what came out of it.
       expect(File(p.join(dir, "_archive.tar.bz2")).existsSync(), isFalse);
       expect(p.split(dir), containsAllInOrder(["models", "tts", "test-tts"]));
+    },
+  );
+
+  test(
+    "a voice from before the engine's dictionary is not installed",
+    () async {
+      final model = speechModels.first;
+      final dir = Directory(store.directoryFor(model))
+        ..createSync(recursive: true);
+      File(p.join(dir.path, ".complete")).writeAsStringSync("");
+      expect(await store.installed(), isEmpty);
+      expect(await store.directoryOf(model), isNull);
+
+      for (final name in [...model.lexicons, model.rules]) {
+        File(p.join(dir.path, name)).writeAsStringSync("");
+      }
+      expect(await store.installed(), {model.id});
+      expect(await store.directoryOf(model), dir.path);
     },
   );
 
@@ -166,8 +182,8 @@ List<int> _archive() {
   final archive = Archive()
     ..add(ArchiveFile.string("some-voice-model/model.onnx", "weights"))
     ..add(ArchiveFile.string("some-voice-model/tokens.txt", "a b c"))
-    ..add(
-      ArchiveFile.string("some-voice-model/espeak-ng-data/phondata", "data"),
-    );
+    ..add(ArchiveFile.string("some-voice-model/lexicon.txt", "a || a"))
+    ..add(ArchiveFile.string("some-voice-model/rules.fst", "rules"))
+    ..add(ArchiveFile.string("some-voice-model/dict/words", "data"));
   return BZip2Encoder().encodeBytes(TarEncoder().encodeBytes(archive));
 }

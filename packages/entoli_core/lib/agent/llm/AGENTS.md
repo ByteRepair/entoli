@@ -111,15 +111,14 @@ read.
 The welcome tour offers a few of them by the service's name rather than the
 API's — ChatGPT is Codex CLI, Claude Pro is Claude CLI — to someone who knows
 what they pay for and not what answers for it; no API key is asked for there,
-the APIs being Advanced's. A class offered there takes
-`OfferedByName`, whose `serviceName` and `connectHint` are its words on the
-tour, and `welcomeProviders` is which of them and in what order; one its
-`supported` says this build cannot reach (a CLI where there is no guest) is
-not drawn.
-Connecting one is its preset's ordinary provider page, alone, adopted
-(`upsertProvider`'s `adopt`): it answers new chats, titles and the classifier
-at the preset's defaults, whatever was picked before, and nothing on the tour
-asks for a model.
+the APIs being Advanced's. A class offered there takes `OfferedByName`, whose
+`serviceName` and `connectHint` are its words on the tour, and
+`welcomeProviders` is which of them and in what order; one its `supported` says
+this build cannot reach (a CLI where there is no guest) is not drawn. Connecting
+one is its preset's ordinary provider page, alone, adopted (`upsertProvider`'s
+`adopt`): it answers new chats at the preset's default, whatever was picked
+before, and the settings on Automatic follow it, so nothing on the tour asks for
+a model.
 
 `providerOf`, the presets and the tour's list are the app's
 (`packages/entoli_app/lib/data/builtin/llm/providers/presets.dart`), beside the

@@ -15,6 +15,7 @@ import "package:entoli_core/agent/llm/hosted_models.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart" show LlmProvider;
 import "package:entoli_core/view/translation.dart";
 
+import "../../app/settings/provider_filter.dart" show toggled;
 import "../../app/custom_model.dart" show customModelDraft, pickerProviders;
 import "../../core/l10n/translation.dart";
 import "custom_model_page.dart";
@@ -33,12 +34,13 @@ export "../../app/model_role.dart";
 
 /// Where a picker field goes when tapped: every model the role can use, to
 /// search and compare, above the entries that store less than a model — the
-/// null entry and each provider's Default. Pops with the [ModelChoice] picked.
+/// null entry, Off and each provider's Default. Pops with the [ModelChoice] picked.
 class ModelCatalogPage extends ConsumerStatefulWidget {
   const ModelCatalogPage({
     super.key,
     required this.choice,
     required this.nullEntry,
+    this.offLabel,
     required this.defaultOf,
     required this.role,
   });
@@ -47,6 +49,9 @@ class ModelCatalogPage extends ConsumerStatefulWidget {
 
   /// What the entry storing nothing reads as, inherited model included.
   final String nullEntry;
+
+  /// What turning the setting off is called, null where it cannot be.
+  final String? offLabel;
   final String? Function(LlmProviderConfig) defaultOf;
   final ModelRole role;
 
@@ -183,6 +188,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
           choice: widget.choice,
           role: widget.role,
           nullLabel: widget.nullEntry,
+          offLabel: widget.offLabel,
           defaultOf: widget.defaultOf,
           tr: tr,
           searching: searching,
@@ -228,10 +234,8 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
                                       trait.label.said(tr),
                                       trait.icon,
                                       _traits.contains(trait),
-                                      (v) => setState(
-                                        () => _traits = v
-                                            ? {..._traits, trait}
-                                            : ({..._traits}..remove(trait)),
+                                      (_) => setState(
+                                        () => _traits = toggled(_traits, trait),
                                       ),
                                     ),
                                 if (names.length > 1)
@@ -287,7 +291,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
                     children: [
                       for (final q in view.quick)
                         _QuickPick(
-                          icon: q.providerId == null
+                          icon: q.providerId == modelOff.providerId
                               ? Icons.block
                               : Icons.auto_awesome,
                           title: q.title,

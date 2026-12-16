@@ -1,8 +1,13 @@
+import "package:entoli_app/app/voice/voice_models.dart";
+import "package:entoli_core/model/voice.dart";
+import "package:entoli_core/model/voice_model.dart";
 import "dart:async";
 
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_app/app/voice/voice_slots.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/models.dart";
@@ -959,7 +964,7 @@ void main() {
   group("touch to speak", () {
     Future<void> turnOn() => app.container
         .read(appSettingsProvider.notifier)
-        .setVoiceTouchToSpeak(true);
+        .put(SettingKeys.voiceTouchToSpeak, true);
 
     test("a session opens muted, and is otherwise any other", () async {
       app.backend.scriptedEvents = [
@@ -1035,9 +1040,20 @@ void main() {
       expect(app.container.read(readAloudProvider), isNull);
     });
 
+    test("a speaker picked for another voice is not asked of this one", () {
+      final settings = AppSettings(voiceSpeaker: 40);
+      final amy = speechModels.firstWhere((m) => m.speakers == 1);
+      final many = speechModels.firstWhere((m) => m.speakers > 40);
+      expect(speakerOf(SpeakOnDevice(amy), settings), 0);
+      expect(speakerOf(SpeakOnDevice(many), settings), 40);
+    });
+
     test(
-      "with no speech model picked it says so rather than opening silent",
+      "with the speech model off it says so rather than opening silent",
       () async {
+        await app.container
+            .read(appSettingsProvider.notifier)
+            .setVoiceModel(voiceSpeechSlot, modelOff);
         final failed = await app.container
             .read(readAloudProvider.notifier)
             .toggle("m1", "One.");
@@ -1127,8 +1143,14 @@ void main() {
   });
 
   testWidgets(
-    "with no models picked the dock says so rather than opening silent",
+    "with the models off the dock says so rather than opening silent",
     (tester) async {
+      await io(
+        tester,
+        () => app.container
+            .read(appSettingsProvider.notifier)
+            .setVoiceModel(voiceSpeechSlot, modelOff),
+      );
       final chat = await io(tester, app.seedChat);
       await pumpDock(tester, chat.state.id);
       await tester.pump();

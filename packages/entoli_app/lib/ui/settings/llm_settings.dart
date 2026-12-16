@@ -2,7 +2,6 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/formatting.dart" show inK;
-import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_options.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/settings/keys.dart";
@@ -11,12 +10,12 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
-import "../../app/model_role.dart";
 import "../../app/settings/advanced.dart";
-import "../../app/settings/model_roles.dart" show classifierRole, suggestRole;
+import "../../app/settings/model_roles.dart"
+    show classifierRole, defaultRole, imageRole, suggestRole, titleRole;
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
-import "../../data/builtin/llm/providers/presets.dart" show providerOf;
+import "../../providers.dart" show resolvedSettingsProvider;
 import "../widgets/enabled_rows.dart";
 import "../widgets/prompted_row.dart";
 import "../widgets/resettable_field.dart";
@@ -31,26 +30,18 @@ const _app = AppAddress();
 /// What answers a new chat. A live reference, not a snapshot: retargeting it
 /// retargets every chat that pinned nothing.
 ScopedModel newChatModelField(Translations tr) => ScopedModel(
-  keys: (
-    provider: SettingKeys.defaultProviderId,
-    model: SettingKeys.defaultModelId,
-  ),
+  keys: defaultRole,
   at: _app,
   title: tr.chat.llm,
-  nullLabel: noneOptionLabel.said(tr),
+  offLabel: noneOptionLabel.said(tr),
 );
 
 /// What names a new chat.
 ScopedModel titleModelField(Translations tr) => ScopedModel(
-  keys: (
-    provider: SettingKeys.titleProviderId,
-    model: SettingKeys.titleModelId,
-  ),
+  keys: titleRole,
   at: _app,
   title: tr.settings.titleLlm,
-  nullLabel: tr.common.off,
-  defaultOf: LlmProviderConfig.lightDefaultOf,
-  role: ModelRole.shortAsk,
+  offLabel: tr.common.off,
   description: tr.settings.namesAChatFromIts,
 );
 
@@ -117,8 +108,7 @@ class _SuggestRows extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tr = context.tr;
-    final on =
-        scopeOf(ref, _app).resolve(SettingKeys.suggestProviderId) != null;
+    final on = ref.watch(resolvedSettingsProvider).suggestProviderId != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -126,9 +116,7 @@ class _SuggestRows extends ConsumerWidget {
           keys: suggestRole,
           at: _app,
           title: tr.settings.suggestReplies,
-          nullLabel: tr.common.off,
-          defaultOf: LlmProviderConfig.lightDefaultOf,
-          role: ModelRole.shortAsk,
+          offLabel: tr.common.off,
           description: tr.settings.suggestsRepliesYouMightSend,
         ),
         EnabledRows(
@@ -164,22 +152,16 @@ class _ImageSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final picked =
-        scopeOf(ref, _app).resolve(SettingKeys.imageProviderId) != null;
+    final picked = ref.watch(resolvedSettingsProvider).imageProviderId != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SectionHeader(context.tr.settings.imageGeneration),
         ScopedModel(
-          keys: (
-            provider: SettingKeys.imageProviderId,
-            model: SettingKeys.imageModelId,
-          ),
+          keys: imageRole,
           at: _app,
           title: context.tr.settings.imageLlm,
-          nullLabel: context.tr.common.off,
-          defaultOf: (config) => providerOf(config).imageModel,
-          role: ModelRole.image,
+          offLabel: context.tr.common.off,
           description: context.tr.settings.letsTheAgentMakeImages,
         ),
         EnabledRows(
@@ -215,9 +197,7 @@ class _ClassifierRow extends SettingsRowWidget {
     keys: classifierRole,
     at: at,
     title: context.tr.settings.classifierLlm,
-    nullLabel: context.tr.common.off,
-    defaultOf: LlmProviderConfig.lightDefaultOf,
-    role: ModelRole.shortAsk,
+    offLabel: context.tr.common.off,
     description: context.tr.settings.classifiesCommandsAsSafeDangerous,
   );
 }
@@ -237,7 +217,7 @@ class ApproveModeChoice extends OneSettingRow<ApproveMode> {
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     final noClassifier =
-        scope.resolve(SettingKeys.classifierProviderId) == null;
+        ref.watch(resolvedSettingsProvider).classifierProviderId == null;
     final auto = scope.resolve(SettingKeys.approveMode) == ApproveMode.auto;
     return ScopedChoice(
       setting: setting,

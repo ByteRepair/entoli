@@ -39,6 +39,7 @@ const List<Migration> migrations = [
   Migration("9.10.0", _suggestFromTitle),
   Migration("model-by-model-sync", _modelByModelBases),
   Migration("voice-on-device", _voiceSettings),
+  Migration("automatic-models", _automaticModels),
 ];
 
 /// 8.0.0: the main agent is Athena, a participant like any other. Every
@@ -496,3 +497,38 @@ Future<void> _onePalette(FileSystem fs, String dataDir) => _rewriteJson(
     return changed;
   },
 );
+
+/// A model setting holding nothing was Off once a provider that suggests a
+/// model for it was there, and is Automatic now, so one that was Off says so.
+/// Not the model for new chats, where nothing only ever meant not set up, nor
+/// voice's, which the system's engines stood in for.
+Future<void> _automaticModels(FileSystem fs, String dataDir) =>
+    _rewriteJson<Map<String, dynamic>>(fs, p.join(dataDir, "settings.json"), (
+      json,
+    ) {
+      final providers = [
+        if (json["llmProviders"] case final List<dynamic> all)
+          ...all.whereType<Map<dynamic, dynamic>>(),
+      ];
+      bool light(Map<dynamic, dynamic> p) => p["defaultLightModelId"] != null;
+      bool draws(Map<dynamic, dynamic> p) =>
+          const {
+            "api.openai.com",
+            "generativelanguage.googleapis.com",
+            "openrouter.ai",
+          }.contains(Uri.tryParse("${p["baseUrl"]}")?.host) ||
+          const {"openai", "google", "openrouter"}.contains(p["catalogId"]);
+      var changed = false;
+      for (final (key, suggests) in [
+        ("titleProviderId", light),
+        ("suggestProviderId", light),
+        ("classifierProviderId", light),
+        ("memoryProviderId", light),
+        ("imageProviderId", draws),
+      ]) {
+        if (json[key] != null || !providers.any(suggests)) continue;
+        json[key] = "off";
+        changed = true;
+      }
+      return changed;
+    });
