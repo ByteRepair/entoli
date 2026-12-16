@@ -7,7 +7,6 @@ import "package:entoli_core/model/log.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter_soloud/flutter_soloud.dart";
 import "package:record/record.dart";
-import "voice_strategies.dart" show microphoneRefused;
 
 /// The microphone through `record` and the speaker through SoLoud, which
 /// plays samples as they are handed to it.
@@ -48,7 +47,7 @@ class DeviceLiveAudio implements LiveAudio {
   @override
   Future<void> open() async {
     if (!await _recorder.hasPermission()) {
-      throw microphoneRefused;
+      throw LiveFailure.microphoneRefused;
     }
     if (!_player.isInitialized) {
       await _player.init(

@@ -64,7 +64,11 @@ class GeminiLink {
         }
         if (socket == _socket) _read(message);
       },
-      onError: (Object e) => _dropped(socket, taken),
+      onError: (Object e) {
+        // Its kind alone, since the address it may quote holds the key.
+        logFailure("voice", "the live socket failed", e.runtimeType);
+        _dropped(socket, taken);
+      },
       onDone: () => _dropped(socket, taken),
       cancelOnError: true,
     );
@@ -134,7 +138,7 @@ class GeminiLink {
     final why = nonBlank(socket.closeReason ?? "");
     if (!taken.isCompleted) {
       return taken.completeError(
-        why == null ? LiveFailure.notConnected : StateError(why),
+        why == null ? LiveFailure.notConnected : LiveFailure(why),
       );
     }
     if (socket != _socket || _closed || _resuming) return;
@@ -148,7 +152,7 @@ class GeminiLink {
     try {
       await connect();
     } catch (e) {
-      if (!_closed) _onEnded(e is StateError ? e.message : "$e");
+      if (!_closed) _onEnded("$e");
     } finally {
       _resuming = false;
     }

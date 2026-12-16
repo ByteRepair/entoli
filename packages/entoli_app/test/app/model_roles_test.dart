@@ -97,7 +97,10 @@ void main() {
     final app = TestApp.create(config: memoryConfig());
     addTearDown(app.dispose);
     final notifier = app.container.read(appSettingsProvider.notifier);
-    await notifier.setVoiceRecognitionModel("whisper-tiny");
+    await notifier.setVoiceModel(
+      voiceRecognitionSlot,
+      onDevice("whisper-tiny"),
+    );
 
     await notifier.upsertProvider(GoogleProvider.preset.copyWith(id: "google"));
     expect(voiceRecognitionSlot.pick(app.container.read(appSettingsProvider)), (

@@ -14,12 +14,24 @@ abstract interface class LiveDevices {
   LiveAudio audio();
 }
 
-/// What opening a live conversation fails with.
-abstract final class LiveFailure {
-  /// It was closed while it opened.
-  static StateError get over => StateError("The call is over.");
+/// Why a conversation could not be opened, or went no further, in words for
+/// the user.
+final class LiveFailure implements Exception {
+  const LiveFailure(this.message);
 
-  static StateError get notConnected => StateError("The call did not connect.");
+  /// It was closed while it opened.
+  static const over = LiveFailure("The call is over.");
+
+  static const notConnected = LiveFailure("The call did not connect.");
+
+  static const microphoneRefused = LiveFailure(
+    "Entoli was not allowed to use the microphone.",
+  );
+
+  final String message;
+
+  @override
+  String toString() => message;
 }
 
 /// The device's half of a live conversation held in raw samples: 16-bit mono,

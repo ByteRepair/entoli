@@ -166,7 +166,7 @@ void main() {
         engine.measured(decibels(0.2));
         expect(engine.level.value, 1);
 
-        // The circle follows a voice instead of flickering with it.
+        // The voiceprint follows a voice instead of flickering with it.
         engine.measured(decibels(0.003));
         expect(engine.level.value, closeTo(0.8, 0.01));
 

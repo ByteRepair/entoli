@@ -44,8 +44,7 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
   /// screen that offered them before there was anything to write them on.
   ChatMeta? _meta;
 
-  /// Only [_speakInto] and [_shutdown] touch it: there is nothing to listen to
-  /// until there is a chat, and nothing to listen for once the session is off.
+  /// Null until there is a chat to listen to, and once the session is off.
   ProviderSubscription<ChatViewState>? _chatEvents;
 
   /// The chat being made, while it is being made — see [_startChat].
@@ -90,15 +89,6 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
     );
   }
 
-  /// Point the session at the chat it has just made. Publishing is the
-  /// caller's. See "How a session talks".
-  void _speakInto(String id) {
-    _chatEvents?.close();
-    _chatEvents = null;
-    _chatId = id;
-    _listenToChat();
-  }
-
   @override
   VoiceStatus get status => state.status;
 
@@ -127,8 +117,8 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
     );
   }
 
-  /// Every state write goes through here. It
-  /// carries over what the caller did not name, the level included.
+  /// Every state write goes through here. It carries over what the caller did
+  /// not name, the level included.
   void _show(
     VoiceStatus status, {
     String? error,
@@ -223,10 +213,14 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
   Future<void> handOver() async {
     final id = _chatId;
     // One still loading has no turn of its own to take with it.
-    final loading = ref.mounted && state.status == VoiceStatus.starting;
+    final talking = ref.mounted && state.status != VoiceStatus.starting;
+    // Read first: the seat has let this session go, and it may be disposed of
+    // before its device is shut.
+    final chat = talking && id != null
+        ? ref.read(heldChatProvider(id)).hosted
+        : null;
     await stop();
-    if (id == null || loading || !ref.mounted) return;
-    await ref.read(heldChatProvider(id)).hosted.interrupt();
+    await chat?.interrupt();
   }
 
   Future<void> stop() async {
@@ -296,8 +290,8 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
     _stops = null;
     await dialogue?.close();
     _running.release(this);
-    // Only where one was taken: `listening` is a flag rather than a count — telling the platform to let go of a hold
-    // nothing took drops the one another session is relying on.
+    // Only where one was taken: `listening` is a flag rather than a count, so
+    // letting go of a hold nothing took drops another session's.
     if (held) unawaited(_work.listening(false));
   }
 
@@ -325,7 +319,8 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
     }
     // Published before it is selected: what draws the session follows the
     // chat it speaks into.
-    _speakInto(id);
+    _chatId = id;
+    _listenToChat();
     _show(state.status);
     ref.read(selectedChatIdProvider.notifier).select(id);
     return true;
@@ -347,8 +342,9 @@ class RunningVoice extends Notifier<VoiceController?> {
   Future<bool> take(VoiceController voice) async {
     final before = state;
     state = voice;
+    final handedOver = before?.handOver();
     await ref.read(readAloudProvider.notifier).stop();
-    await before?.handOver();
+    await handedOver;
     return ref.mounted && identical(state, voice);
   }
 

@@ -753,17 +753,6 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
         if (slot == voiceSpeechSlot) s.voiceSpeaker = 0;
       });
 
-  /// An on-device model, by catalog id.
-  Future<void> setVoiceRecognitionModel(String? id) => setVoiceModel(
-    voiceRecognitionSlot,
-    (providerId: localProviderId, modelId: id),
-  );
-
-  Future<void> setVoiceSpeechModel(String? id) => setVoiceModel(
-    voiceSpeechSlot,
-    (providerId: localProviderId, modelId: id),
-  );
-
   /// Which language the system engines are asked for, or null for the
   /// device's. It reaches the next session rather than the one running: the
   /// language is in the intent a recognition is started with and in the
