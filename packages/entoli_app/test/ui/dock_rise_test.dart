@@ -3,6 +3,9 @@ import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
+  // Keyed as the chat page keys its composer: two of them at once throws.
+  final composer = GlobalKey();
+
   Widget page({required bool voice, bool motion = true}) => MaterialApp(
     home: Builder(
       builder: (context) => MediaQuery(
@@ -10,10 +13,13 @@ void main() {
         child: Align(
           alignment: Alignment.bottomCenter,
           child: DockRise(
-            voice: voice,
+            dock: voice
+                ? const SizedBox(height: 100, child: Text("dock"))
+                : null,
             child: SizedBox(
+              key: composer,
               height: 100,
-              child: Text(voice ? "dock" : "composer"),
+              child: const Text("composer"),
             ),
           ),
         ),
@@ -38,6 +44,24 @@ void main() {
     expect(find.text("composer"), findsNothing);
     expect(find.text("dock"), findsOneWidget);
     expect(tester.getSize(find.byType(DockRise)).height, 100);
+  });
+
+  testWidgets("ended while it rises, the dock sinks from where it was", (
+    tester,
+  ) async {
+    await tester.pumpWidget(page(voice: false));
+    await tester.pumpWidget(page(voice: true));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    await tester.pumpWidget(page(voice: false));
+    await tester.pump();
+    expect(find.text("composer"), findsOneWidget);
+    expect(find.text("dock"), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    expect(find.text("composer"), findsOneWidget);
+    expect(find.text("dock"), findsNothing);
   });
 
   testWidgets("with motion off, one replaces the other at once", (

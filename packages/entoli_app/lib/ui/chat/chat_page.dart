@@ -120,24 +120,24 @@ class _NewChatState extends ConsumerState<_NewChat> {
     // goes with it.
     final seat = ref.watch(voiceSeatProvider);
     return DockRise(
-      voice: seat != null && seat.chatId == null,
-      child: switch (seat) {
+      dock: switch (seat) {
         (:final key, chatId: null) => VoiceDock(sessionKey: key),
-        _ => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const _CommandHint(),
-            switch (slot) {
-              ComposerReady(:final binding) => Composer(
-                model: _model,
-                binding: binding,
-              ),
-              ComposerViewOnly() => const ViewOnlyBar(),
-              _ => const NeedsSetupBar(),
-            },
-          ],
-        ),
+        _ => null,
       },
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const _CommandHint(),
+          switch (slot) {
+            ComposerReady(:final binding) => Composer(
+              model: _model,
+              binding: binding,
+            ),
+            ComposerViewOnly() => const ViewOnlyBar(),
+            _ => const NeedsSetupBar(),
+          },
+        ],
+      ),
     );
   }
 
@@ -733,33 +733,30 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
       ],
     );
     // Voice mode stands where the composer does, and under a question, which
-    // is answered on screen either way.
+    // is answered on screen either way. Whatever else stands there, a session
+    // that is on can be ended.
     final seat = ref.watch(voiceSeatProvider);
-    final voice = seat != null && seat.chatId == widget.chatId ? seat : null;
-    final standing = switch (slot) {
-      ComposerReady() when voice != null => over(
-        VoiceDock(sessionKey: voice.key),
+    final dock = seat != null && seat.chatId == widget.chatId
+        ? VoiceDock(sessionKey: seat.key, compact: slot is ComposerAnswering)
+        : null;
+    Widget docked(Widget child) => DockRise(dock: dock, child: child);
+    return switch (slot) {
+      ComposerReady(:final binding) => over(
+        docked(Composer(key: _composer, model: _model, binding: binding)),
       ),
-      ComposerAnswering() when voice != null => over(
+      ComposerAnswering() => over(
         Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TurnQuestions(view: view, notifier: driver!),
-            VoiceDock(sessionKey: voice.key, compact: true),
+            docked(const SizedBox.shrink()),
           ],
         ),
       ),
-      // Whatever else stands there, a session that is on can be ended.
-      _ when voice != null => VoiceDock(sessionKey: voice.key),
-      ComposerReady(:final binding) => over(
-        Composer(key: _composer, model: _model, binding: binding),
-      ),
-      ComposerAnswering() => over(TurnQuestions(view: view, notifier: driver!)),
-      ComposerNeedsSetup() => const NeedsSetupBar(),
-      ComposerImported() => ImportedBar(chat: view.chat!.state),
-      ComposerViewOnly() || ComposerStarting() => const ViewOnlyBar(),
+      ComposerNeedsSetup() => docked(const NeedsSetupBar()),
+      ComposerImported() => docked(ImportedBar(chat: view.chat!.state)),
+      ComposerViewOnly() || ComposerStarting() => docked(const ViewOnlyBar()),
     };
-    return DockRise(voice: voice != null, child: standing);
   }
 
   /// A passage being answered, into the composer — or, while a question
