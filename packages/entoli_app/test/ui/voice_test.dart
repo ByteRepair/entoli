@@ -3,6 +3,7 @@ import "dart:async";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/models.dart";
@@ -959,7 +960,7 @@ void main() {
   group("touch to speak", () {
     Future<void> turnOn() => app.container
         .read(appSettingsProvider.notifier)
-        .setVoiceTouchToSpeak(true);
+        .put(SettingKeys.voiceTouchToSpeak, true);
 
     test("a session opens muted, and is otherwise any other", () async {
       app.backend.scriptedEvents = [

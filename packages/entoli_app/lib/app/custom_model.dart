@@ -168,9 +168,7 @@ CustomModelDraft? customModelDraft(
       : providers
             .where((p) => p.id == providerId)
             .firstOrNull
-            ?.customModels
-            .where((m) => m.id == model)
-            .firstOrNull;
+            ?.customModel(model);
   if (model != null && info == null) return null;
   return CustomModelDraft(
     role: role,

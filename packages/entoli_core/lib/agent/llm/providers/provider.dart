@@ -323,7 +323,7 @@ class OpenAiCompatibleProvider extends LlmProvider {
           voices: speechVoices,
         ),
       // One added by hand is what the user says it is.
-      if (_own(id)?.converses ?? converses(id, info))
+      if (config.customModel(id)?.converses ?? converses(id, info))
         HostedSpeechToSpeechModel(
           ref,
           known,
@@ -345,9 +345,6 @@ class OpenAiCompatibleProvider extends LlmProvider {
   /// Whether [id] answers transcription here: what models.dev says, and for
   /// one it does not describe, yes — it was picked for that.
   bool transcribes(String id, ModelInfo? info) => info?.transcribes ?? true;
-
-  ModelInfo? _own(String id) =>
-      config.customModels.where((m) => m.id == id).firstOrNull;
 
   /// Whether [id] holds a live conversation here. Not by its description
   /// alone: an audio chat model has the same one, and the call is a surface

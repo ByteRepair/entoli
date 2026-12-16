@@ -760,11 +760,6 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setVoiceLanguage(String? tag) =>
       _update((s) => s.voiceLanguage = tag);
 
-  /// Whether the microphone waits for a button to be held. Reaches a session
-  /// already running: the controller listens for it.
-  Future<void> setVoiceTouchToSpeak(bool on) =>
-      _update((s) => s.voiceTouchToSpeak = on);
-
   /// Which Linux the agent's commands run inside, or null for Android itself.
   /// It reaches the next command rather than the next turn: the shell resolves
   /// this per command.
