@@ -163,8 +163,8 @@ class _DictationSession implements MicrophoneHolder {
   /// Open the microphone, loading the model the first time. Gives its level,
   /// or null where this was closed meanwhile.
   Future<ValueListenable<double>?> open() async {
-    final voice = _voice ??= await _load();
-    if (voice == null) return null;
+    final voice = _voice ?? await _load();
+    if (voice == null || _closed) return null;
     _listening = true;
     unawaited(_work.listening(true));
     unawaited(voice.setListening(true));
@@ -202,6 +202,7 @@ class _DictationSession implements MicrophoneHolder {
       await voice.dispose();
       return null;
     }
+    _voice = voice;
     _events = voice.events.listen(_dictation._onVoice);
     // Stop, in the notification that says the microphone is open.
     _stops = _work.stopRequests

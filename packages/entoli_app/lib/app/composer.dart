@@ -166,8 +166,8 @@ class ComposerBinding {
 /// widget runs on it.
 ///
 /// It notifies when the mode, the callback, the embeds, the attachments or the
-/// dictation change. [canSend], [queues] and [offersVoice] are notifiers of their own, since they flip
-/// on keystrokes and only the buttons draw them.
+/// dictation change. [canSend], [queues] and [offersVoice] are notifiers of
+/// their own, since they flip on keystrokes and only the buttons draw them.
 class ComposerModel extends ChangeNotifier {
   ComposerModel(
     this.field, {
