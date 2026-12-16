@@ -83,20 +83,7 @@ class _RoomChats implements SessionChats {
   }
 }
 
-/// Chats on disk, whose next state read a test can hold back.
-class _HeldStore extends FileChatStore {
-  _HeldStore(super.config);
-
-  Completer<void>? holdNext;
-
-  @override
-  Future<ChatState?> loadState(String id) async {
-    final hold = holdNext;
-    holdNext = null;
-    await hold?.future;
-    return super.loadState(id);
-  }
-}
+class _HeldStore = FileChatStore with HeldStateReads;
 
 /// Sub-agents and sub-sessions as the app runs them: the real backend,
 /// repository and rooms over a chat on disk, with only the model and the
@@ -900,16 +887,13 @@ void main() {
         "waits longer on the disk", () async {
       await wire([]);
       final reported = reports(2);
-      final hold = store.holdNext = Completer<void>();
-      addTearDown(() {
-        if (!hold.isCompleted) hold.complete();
-      });
+      final release = store.holdNext();
 
       for (final text in ["which branch?", "done"]) {
         rooms.report(chat, ParentMessage(from: "docs", id: "s1", text: text));
       }
       await TrackedDisk.atRest();
-      hold.complete();
+      release();
 
       expect(
         [for (final report in await reported) (report as ParentMessage).text],
