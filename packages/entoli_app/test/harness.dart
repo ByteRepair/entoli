@@ -1288,6 +1288,30 @@ Future<void> waitFor(
   }
 }
 
+/// A store whose next look at a chat can be held up.
+mixin HeldStateReads on ChatStore {
+  Completer<void>? _held;
+
+  /// Holds the next one until what this returns is called, or the test ends.
+  void Function() holdNext() {
+    final held = _held = Completer();
+    void release() {
+      if (!held.isCompleted) held.complete();
+    }
+
+    addTearDown(release);
+    return release;
+  }
+
+  @override
+  Future<ChatState?> loadState(String id) async {
+    final held = _held;
+    _held = null;
+    await held?.future;
+    return super.loadState(id);
+  }
+}
+
 /// A data directory that cleans itself up when the test ends. `forDirectory`
 /// deliberately creates nothing, and every caller needs the default project's
 /// directories — made with `dart:io` so this stays synchronous.
