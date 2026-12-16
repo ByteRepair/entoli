@@ -144,6 +144,7 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
   /// Whether the microphone should be open right now.
   bool get _wantsMicrophone {
     if (!state.isOn || state.paused) return false;
+    if (state.status == VoiceStatus.starting) return false;
     // It would take a message being read out for the user's words.
     if (ref.read(readAloudProvider) != null) return false;
     // Touch to speak: the button is the whole of it, and the turn it belongs to
@@ -217,19 +218,18 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
       );
     }
 
+    // Held before it opens, so whatever ends the session meanwhile closes it
+    // at once: its microphone is open long before its service answers.
+    _dialogue = dialogue;
     final pushToTalk = settings.voicePushToTalk;
     _show(VoiceStatus.starting, paused: pushToTalk, pushToTalk: pushToTalk);
     // Stopped meanwhile, or another session started after this one.
-    if (!await _running.take(this) || !_starting) return;
+    if (!await _running.take(this) || _dialogue != dialogue) return;
     try {
       // A dialogue opens shut, and [_holdMicrophone] lets it open on the
       // `listening` below like any other transition.
       await dialogue.open();
-      // Stopped while it opened — the notification's Stop, or a pop whose
-      // disposal has not landed yet. Without this the microphone opens with
-      // nothing left to answer it.
-      if (!_starting) return unawaited(dialogue.close());
-      _dialogue = dialogue;
+      if (_dialogue != dialogue) return;
       // Its own kind: the notification's Stop leaves voice mode and leaves a
       // running turn alone, which has a Stop of its own.
       _stops = _work.stopRequests
@@ -238,17 +238,16 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
       unawaited(_work.listening(true));
       _show(VoiceStatus.listening);
     } catch (e) {
+      // Closed while it opened, which is no failure.
+      if (_dialogue != dialogue) return;
       voiceFailed("session did not start: $e");
+      _dialogue = null;
       unawaited(dialogue.close());
-      if (_starting) {
-        _running.release(this);
-        // A StateError's own text is its message under a prefix.
-        _show(VoiceStatus.failed, error: e is StateError ? e.message : "$e");
-      }
+      _running.release(this);
+      // A StateError's own text is its message under a prefix.
+      _show(VoiceStatus.failed, error: e is StateError ? e.message : "$e");
     }
   }
-
-  bool get _starting => ref.mounted && state.status == VoiceStatus.starting;
 
   /// Give the device up to a session that is starting: the microphone goes,
   /// and so does the turn this one had running — **interrupted rather than
@@ -264,7 +263,7 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
   Future<void> handOver() async {
     final id = _chatId;
     // One still loading has no turn of its own to take with it.
-    final loading = _starting;
+    final loading = state.status == VoiceStatus.starting;
     await stop();
     if (id == null || loading || !ref.mounted) return;
     await ref.read(heldChatProvider(id)).hosted.interrupt();
@@ -330,14 +329,15 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
     _chatEvents = null;
     final dialogue = _dialogue;
     _dialogue = null;
-    await _stops?.cancel();
+    final held = _stops != null;
+    unawaited(_stops?.cancel());
     _stops = null;
     await dialogue?.close();
     _running.release(this);
     // Only where one was taken. This runs on every close, and `listening` is
     // a flag rather than a count — telling the platform to let go of a hold
     // nothing took drops the one another session is relying on.
-    if (dialogue != null) unawaited(_work.listening(false));
+    if (held) unawaited(_work.listening(false));
   }
 
   @override

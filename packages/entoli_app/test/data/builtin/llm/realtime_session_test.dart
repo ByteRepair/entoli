@@ -128,6 +128,43 @@ void main() {
     expect(events.whereType<Answered>().single.heard, "how are you");
   });
 
+  test("a hand-off waiting for its words outlives the next answer", () async {
+    await open();
+    call.receive({"type": "input_audio_buffer.committed", "item_id": "item_1"});
+    reply([handOff]);
+    hear("item_2", "and thanks");
+    reply([spoken("You are welcome.")]);
+    await pumpEventQueue();
+    expect(events, isEmpty);
+
+    call.receive({
+      "type": "conversation.item.input_audio_transcription.completed",
+      "item_id": "item_1",
+      "transcript": "what is the weather",
+    });
+    await pumpEventQueue();
+    expect(events.map((e) => e.runtimeType), [HandedOff, Answered]);
+    expect((events.first as HandedOff).heard, "what is the weather");
+    expect((events.last as Answered).heard, "and thanks");
+  });
+
+  test("what the service says after the end is not reported", () async {
+    await open();
+    call.receive({
+      "type": "response.done",
+      "response": {
+        "status": "failed",
+        "status_details": {
+          "error": {"message": "You are out of credit."},
+        },
+      },
+    });
+    call.receive({"type": "output_audio_buffer.started"});
+    await pumpEventQueue();
+
+    expect(events.map((e) => e.runtimeType), [LiveEnded]);
+  });
+
   test("an answer stops waiting for words that never come", () {
     fakeAsync((async) {
       open();

@@ -56,7 +56,7 @@ class DeviceLiveAudio implements LiveAudio {
       );
     }
     // Closed while it opened, having found nothing to let go.
-    if (_closed) throw StateError("The call is over.");
+    if (_closed) throw LiveFailure.over;
     final voice = _voice = _player.setBufferStream(
       maxBufferSizeDuration: _queue,
       // Each sample is let go once played: a conversation has no end to

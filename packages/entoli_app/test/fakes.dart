@@ -1515,6 +1515,9 @@ class FakeLiveSession implements LiveSession {
   var hushed = 0;
   var closed = false;
 
+  /// Holds [open], as a service slow to answer does.
+  Completer<void>? connecting;
+
   final _events = StreamController<LiveEvent>();
 
   void say(LiveEvent event) => _events.add(event);
@@ -1529,6 +1532,8 @@ class FakeLiveSession implements LiveSession {
   Future<void> open(String instructions) async {
     if (refusal != null) throw StateError(refusal!);
     this.instructions = instructions;
+    await connecting?.future;
+    if (closed) throw LiveFailure.over;
   }
 
   @override

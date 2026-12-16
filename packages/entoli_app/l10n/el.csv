@@ -1231,5 +1231,5 @@ settings.nothingToTalkWithVoice,"Τίποτα για να συζητήσει: η
 models.converses,"Ομιλία σε ομιλία"
 models.chooseASpeechToSpeechModel,"Επιλογή μοντέλου ομιλίας σε ομιλία"
 models.noSpeechToSpeechModels,"Κανένα μοντέλο ομιλίας σε ομιλία"
-models.noneOfYourProvidersConverses,"Κανένας πάροχός σας δεν έχει μοντέλο που ακούει και απαντά με ομιλία. Τα μοντέλα realtime του OpenAI το κάνουν: προσθέστε το OpenAI στις Ρυθμίσεις > Πάροχοι."
-models.calledAtRealtimeCallsFor,"Καλείται στο /realtime/calls, για τη συνομιλία πραγματικού χρόνου της φωνητικής λειτουργίας."
+models.noneOfYourProvidersConverses,"Κανένας πάροχός σας δεν έχει μοντέλο που ακούει και απαντά με ομιλία. Τα μοντέλα realtime του OpenAI και τα live του Gemini το κάνουν: προσθέστε έναν από τους δύο στις Ρυθμίσεις > Πάροχοι."
+models.forRealtimeConversation,"Για τη συνομιλία πραγματικού χρόνου της φωνητικής λειτουργίας, μέσω του live API του παρόχου."

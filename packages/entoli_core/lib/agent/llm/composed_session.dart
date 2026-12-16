@@ -7,6 +7,7 @@ import "../../model/live_voice.dart";
 import "../../model/log.dart";
 import "../../model/speech_text.dart";
 import "../../model/voice.dart";
+import "live_events.dart";
 import "llm_client.dart";
 
 /// A live conversation put together out of three models: one hears, a chat
@@ -33,7 +34,7 @@ class ComposedSession implements LiveSession {
   VoiceSession? _voice;
   StreamSubscription<VoiceEvent>? _hearing;
   StreamSubscription<LlmChunk>? _answering;
-  final _events = StreamController<LiveEvent>();
+  final _events = LiveEvents();
 
   /// The conversation as the chat model reads it, and what the user has said
   /// since its last answer, which joins it with that answer.
@@ -59,7 +60,12 @@ class ComposedSession implements LiveSession {
   @override
   Future<void> open(String instructions) async {
     _log.add(LlmMessage(role: LlmRole.system, text: instructions));
-    final voice = _voice = await _openVoice();
+    final voice = await _openVoice();
+    if (_closing != null) {
+      await voice.dispose();
+      throw LiveFailure.over;
+    }
+    _voice = voice;
     _hearing = voice.events.listen(_onVoice);
   }
 
@@ -101,7 +107,7 @@ class ComposedSession implements LiveSession {
     await _answering?.cancel();
     await _hearing?.cancel();
     await _voice?.dispose();
-    _end();
+    _events.end();
   }
 
   void _onVoice(VoiceEvent event) {
@@ -113,7 +119,7 @@ class ComposedSession implements LiveSession {
       case VoiceFellSilent():
         _spoke(false);
       case VoiceFailed(:final message):
-        _end(message);
+        _events.end(message);
     }
   }
 
@@ -148,7 +154,7 @@ class ComposedSession implements LiveSession {
           },
           onError: (Object e) {
             logFailure("voice", "the conversation's model did not answer", e);
-            _end("$e");
+            _events.end("$e");
           },
         );
   }
@@ -190,14 +196,8 @@ class ComposedSession implements LiveSession {
   }
 
   void _spoke(bool speaking) {
-    if (_speaking == speaking || _events.isClosed) return;
+    if (_speaking == speaking) return;
     _speaking = speaking;
     _events.add(VoiceSpeaking(speaking));
-  }
-
-  void _end([String? error]) {
-    if (_events.isClosed) return;
-    _events.add(LiveEnded(error));
-    unawaited(_events.close());
   }
 }

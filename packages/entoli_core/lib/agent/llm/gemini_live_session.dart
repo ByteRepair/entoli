@@ -7,6 +7,7 @@ import "package:web_socket_channel/web_socket_channel.dart";
 
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
+import "live_events.dart";
 
 /// A speech-to-speech model over Gemini's Live API: one socket of JSON, the
 /// audio inside it as samples both ways.
@@ -34,7 +35,7 @@ class GeminiLiveSession implements LiveSession {
 
   static const _connectWithin = Duration(seconds: 15);
 
-  final _events = StreamController<LiveEvent>();
+  final _events = LiveEvents();
   WebSocketChannel? _socket;
   StreamSubscription<Uint8List>? _hearing;
   StreamSubscription<bool>? _playing;
@@ -80,7 +81,7 @@ class GeminiLiveSession implements LiveSession {
   Future<void> open(String instructions) async {
     _instructions = instructions;
     await _audio.open();
-    if (_closed) throw _over;
+    if (_closed) throw LiveFailure.over;
     await _connect();
     _hearing = _audio.heard.listen(
       (samples) => _send({
@@ -106,7 +107,7 @@ class GeminiLiveSession implements LiveSession {
       await socket.ready.timeout(_connectWithin);
     } catch (e) {
       logFailure("voice", "the live socket did not open", e.runtimeType);
-      throw _refused;
+      throw LiveFailure.notConnected;
     }
     socket.stream.listen(
       (frame) {
@@ -128,21 +129,18 @@ class GeminiLiveSession implements LiveSession {
       _connectWithin,
       onTimeout: () {
         unawaited(socket.sink.close());
-        throw _refused;
+        throw LiveFailure.notConnected;
       },
     );
     // Closed while it connected: nothing else would close this one.
     if (_closed) {
       unawaited(socket.sink.close());
-      throw _over;
+      throw LiveFailure.over;
     }
     final last = _socket;
     _socket = socket;
     unawaited(last?.sink.close());
   }
-
-  static StateError get _over => StateError("The call is over.");
-  static StateError get _refused => StateError("The call did not connect.");
 
   Map<String, dynamic> _setup(String? resumeWith) => {
     "model": "models/$_model",
@@ -192,7 +190,9 @@ class GeminiLiveSession implements LiveSession {
     final reason = socket.closeReason;
     if (!taken.isCompleted) {
       return taken.completeError(
-        reason == null || reason.isEmpty ? _refused : StateError(reason),
+        reason == null || reason.isEmpty
+            ? LiveFailure.notConnected
+            : StateError(reason),
       );
     }
     if (socket != _socket || _closed || _resuming) return;
@@ -302,9 +302,7 @@ class GeminiLiveSession implements LiveSession {
     _wordsDue = null;
     final id = _handingOff;
     _handingOff = null;
-    if (id != null && !_events.isClosed) {
-      _events.add(HandedOff(id, heard: _taken(_heard)));
-    }
+    if (id != null) _events.add(HandedOff(id, heard: _taken(_heard)));
   }
 
   /// A piece of the service's turn: what it heard, what it says and the
@@ -351,8 +349,6 @@ class GeminiLiveSession implements LiveSession {
 
   void _end([String? error]) {
     _wordsDue?.cancel();
-    if (_events.isClosed) return;
-    _events.add(LiveEnded(error));
-    unawaited(_events.close());
+    _events.end(error);
   }
 }
