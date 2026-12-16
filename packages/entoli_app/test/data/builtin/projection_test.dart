@@ -6,6 +6,7 @@ import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/projection.dart";
 import "package:entoli_core/agent/templates.dart";
 import "package:entoli_core/model/ask.dart";
+import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/end_turn.dart";
 import "package:entoli_core/model/goal.dart";
 import "package:entoli_core/model/models.dart";
@@ -508,6 +509,28 @@ void main() {
       userTurnText("what time is it\n\n$spokenNote", at: at, first: true),
     );
     expect(projected.last.text, isNot(contains(spokenNote)));
+  });
+
+  test("what was said around a hand-off is read before it", () async {
+    final say = asked("the second").copyWith(
+      spoken: true,
+      voiceContext: const [
+        VoiceExchange(heard: "stop the uh", said: "Which one?"),
+        VoiceExchange(heard: "hm"),
+      ],
+    );
+    final read = (await project([say])).single.text;
+
+    expect(
+      read,
+      contains("User: stop the uh\nYou, aloud: Which one?\nUser: hm\n"),
+    );
+    expect(read.indexOf("User: hm"), lessThan(read.indexOf("the second")));
+    // The log keeps it, so a reload reads the same.
+    final kept = ChatRecord.fromJson(
+      jsonDecode(jsonEncode(recordsOf([say]).first)) as Map<String, dynamic>,
+    );
+    expect((kept as MessageRecord).voiceContext, say.voiceContext);
   });
 
   test("what the user attached is named and sent", () async {

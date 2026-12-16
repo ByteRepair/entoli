@@ -335,6 +335,236 @@ void main() {
       expect(live.reports.last.result, contains("Sunny, 24 degrees."));
     });
 
+    /// A turn that has said "Running the tests." and is at its first step.
+    Future<String> startWork(Completer<void> hold) async {
+      addTearDown(() {
+        if (!hold.isCompleted) hold.complete();
+      });
+      app.backend
+        ..hold = hold
+        ..scriptedEvents = const [
+          TextDelta("Running the tests."),
+          ToolCallEvent(ToolCall(id: "c1", name: "bash")),
+        ];
+      final id = await startLive();
+      live.say(const HandedOff("call_1", heard: "fix the build"));
+      await waitFor(() => live.reports.length == 2, what: "the progress");
+      return id;
+    }
+
+    test("what the agent says between its steps is told as it works", () async {
+      final hold = Completer<void>();
+      final id = await startWork(hold);
+      expect(live.reports.last.handOff, isNull);
+      expect(live.reports.last.result, contains("Running the tests."));
+
+      // Said while the voice speaks, it is held, and told together.
+      live.say(const VoiceSpeaking(true));
+      await waitFor(
+        () => voiceState().status == VoiceStatus.speaking,
+        what: "the voice to speak",
+      );
+      app.backend
+        ..push(const TextDelta("Two fail."))
+        ..push(const ToolCallEvent(ToolCall(id: "c2", name: "bash")))
+        ..push(const TextDelta("Fixing both."))
+        ..push(const ToolCallEvent(ToolCall(id: "c3", name: "bash")));
+      await waitFor(
+        () =>
+            app.container
+                .read(chatControllerProvider(id))
+                .chat!
+                .messages
+                .last
+                .parts
+                .whereType<ToolCallPart>()
+                .length ==
+            3,
+        what: "the steps",
+      );
+      expect(live.reports, hasLength(2));
+
+      live.say(const VoiceSpeaking(false));
+      await waitFor(() => live.reports.length == 3, what: "the rest");
+      expect(live.reports.last.result, contains("Two fail.\nFixing both."));
+      expect(live.reports.last.result, isNot(contains("Running the tests.")));
+    });
+
+    test("what the user types is told, and what they say is not", () async {
+      app.backend.scriptedEvents = const [TextDelta("Done."), DoneEvent()];
+      final id = await startLive();
+      await app.container
+          .read(chatControllerProvider(id).notifier)
+          .send("rename the file");
+      await waitFor(() => live.reports.length == 2, what: "the result");
+      expect(live.reports.first.result, contains("rename the file"));
+      expect(live.reports.last.result, contains("Done."));
+
+      live.say(const HandedOff("call_1", heard: "now delete it"));
+      await waitFor(() => live.reports.length == 4, what: "the next result");
+      expect(
+        live.reports.where((r) => r.result.contains("now delete it")),
+        isEmpty,
+      );
+    });
+
+    test("what the user types into a turn is told, not the app's", () async {
+      final hold = Completer<void>();
+      await startWork(hold);
+      app.backend
+        ..push(
+          SteerEvent(
+            userMessage(
+              "a job ended",
+            ).copyWith(id: "s1", sender: MessageSender.app),
+          ),
+        )
+        ..push(SteerEvent(userMessage("skip the tests").copyWith(id: "s2")));
+      await waitFor(() => live.reports.length == 3, what: "what was typed");
+      expect(live.reports.last.result, contains("skip the tests"));
+      expect(
+        live.reports.where((r) => r.result.contains("a job ended")),
+        isEmpty,
+      );
+    });
+
+    test("what the voice answers during a turn is kept after it", () async {
+      final hold = Completer<void>();
+      final id = await startWork(hold);
+      live
+        ..say(const Answered(heard: "how long", said: "Not long."))
+        ..say(const Answered(heard: "hm", said: ""));
+      await pumpEventQueue();
+      expect(
+        app.container.read(chatControllerProvider(id)).chat!.messages,
+        hasLength(2),
+      );
+
+      app.backend.push(const TextDelta("All fixed."));
+      app.backend.push(const DoneEvent());
+      hold.complete();
+      await waitFor(
+        () =>
+            app.container
+                .read(chatControllerProvider(id))
+                .chat!
+                .messages
+                .length ==
+            4,
+        what: "the exchange",
+      );
+      final chat = await app.store.load(id);
+      expect(chat.messages.skip(2).map((m) => m.plainText), [
+        "how long",
+        "Not long.",
+      ]);
+      expect(live.reports.last.result, contains("All fixed."));
+    });
+
+    test(
+      "what the voice answered is kept where the session ends first",
+      () async {
+        final hold = Completer<void>();
+        final id = await startWork(hold);
+        live.say(const Answered(heard: "how long", said: "Not long."));
+        await pumpEventQueue();
+        await leaveVoice();
+        expect((await app.store.load(id)).messages, hasLength(2));
+
+        app.backend.push(const DoneEvent());
+        hold.complete();
+        await waitFor(
+          () =>
+              app.container
+                  .read(chatControllerProvider(id))
+                  .chat
+                  ?.messages
+                  .length ==
+              4,
+          what: "the exchange",
+        );
+        final chat = await app.store.load(id);
+        expect(chat.messages.skip(2).map((m) => m.plainText), [
+          "how long",
+          "Not long.",
+        ]);
+      },
+    );
+
+    test("a turn left to carry on stays the chat's last message", () async {
+      final hold = Completer<void>();
+      final id = await startWork(hold);
+      live.say(const Answered(heard: "how long", said: "Not long."));
+      await pumpEventQueue();
+      app.backend.push(const StepLimitEvent(50));
+      hold.complete();
+      await waitFor(
+        () => !app.container.read(chatControllerProvider(id)).isRunning,
+        what: "the turn to give up",
+      );
+      await pumpEventQueue();
+
+      final chat = await app.store.load(id);
+      expect(chat.messages, hasLength(2));
+      expect(chat.unfinished, isTrue);
+    });
+
+    test("a turn cut off with its session is still offered", () async {
+      final hold = Completer<void>();
+      final id = await startWork(hold);
+      live.say(const Answered(heard: "how long", said: "Not long."));
+      await pumpEventQueue();
+      await startNewVoiceChat();
+      await waitFor(
+        () => !app.container.read(chatControllerProvider(id)).isRunning,
+        what: "the turn to be interrupted",
+      );
+      await pumpEventQueue();
+
+      final chat = await app.store.load(id);
+      expect(chat.messages, hasLength(2));
+      expect(chat.unfinished, isTrue);
+    });
+
+    test("what was said around a hand-off goes to the agent with it", () async {
+      final hold = Completer<void>();
+      final id = await startWork(hold);
+      live
+        ..say(const Answered(heard: "stop the uh", said: "Stop which one?"))
+        ..say(const Answered(heard: "", said: ""))
+        ..say(const HandedOff("call_2", heard: "the second test"));
+      await waitFor(
+        () => live.reports.any((r) => r.handOff == "call_2"),
+        what: "the hand-off",
+      );
+      app.backend.push(const DoneEvent());
+      hold.complete();
+
+      // Nothing read it before the turn ended, so it is a turn of its own.
+      Message? say;
+      await waitFor(() {
+        say = app.container
+            .read(chatControllerProvider(id))
+            .chat!
+            .messages
+            .where((m) => m.plainText == "the second test")
+            .firstOrNull;
+        return say != null;
+      }, what: "the say");
+      expect(say!.voiceContext, const [
+        VoiceExchange(heard: "stop the uh", said: "Stop which one?"),
+      ]);
+      // It went with the say, so it is not kept a second time.
+      expect(
+        app.container
+            .read(chatControllerProvider(id))
+            .chat!
+            .messages
+            .where((m) => m.plainText == "stop the uh"),
+        isEmpty,
+      );
+    });
+
     test("what its report says aloud is not a second reply", () async {
       final id = await startLive();
       live.say(const Answered(heard: "", said: "It is sunny, 24 degrees."));

@@ -17,6 +17,7 @@ enum TranscriptGlyph {
   edit,
   search,
   web,
+  voice,
 
   /// A page about to be fetched, asked about before it is.
   globe,
@@ -49,6 +50,9 @@ abstract interface class ActivityCatalog {
   /// The kind [part] is, or null for a part that is not one — text, an
   /// error, a file, a command the user ran.
   Activity? of(MessagePart part);
+
+  /// The kind [context] is, what the agent was given with a spoken say.
+  Activity ofVoiceContext(List<VoiceExchange> context);
 }
 
 final activityCatalogProvider = Provider<ActivityCatalog>(

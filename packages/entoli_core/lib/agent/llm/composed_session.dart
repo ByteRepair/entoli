@@ -25,11 +25,10 @@ class ComposedSession implements LiveSession {
   final String _model;
   final Future<VoiceSession> Function() _openVoice;
 
-  static const _handOff = LlmTool(
-    name: HandOffTool.name,
-    description: HandOffTool.description,
-    schema: HandOffTool.schema,
-  );
+  static final _tools = [
+    for (final (:name, :description, :schema) in liveTools)
+      LlmTool(name: name, description: description, schema: schema),
+  ];
 
   VoiceSession? _voice;
   StreamSubscription<VoiceEvent>? _hearing;
@@ -44,6 +43,10 @@ class ComposedSession implements LiveSession {
   /// The hand-off the model is waiting to hear back on. Nothing is asked of
   /// it before then: a provider refuses a call left unanswered.
   String? _handedOff;
+
+  /// What it was told while a hand-off was unanswered, which may not come
+  /// between the call and its answer, or while it was answering.
+  final _told = <LlmMessage>[];
 
   final _sentences = SentenceSplitter();
   var _speaking = false;
@@ -82,9 +85,14 @@ class ComposedSession implements LiveSession {
       );
     } else {
       // As the user's, marked: a provider takes its instructions only first.
-      _log.add(
-        LlmMessage(role: LlmRole.user, text: "[From the agent] $result"),
+      _told.add(
+        LlmMessage(
+          role: LlmRole.user,
+          text: "[About the work, not from the user] $result",
+        ),
       );
+      // Left to finish what it is saying, it reads this after.
+      if (_answering != null) return;
     }
     _answer();
   }
@@ -129,6 +137,8 @@ class ComposedSession implements LiveSession {
   /// answer still being written: that one had not heard it all.
   void _answer() {
     if (_closing != null || _handedOff != null) return;
+    _log.addAll(_told);
+    _told.clear();
     unawaited(_answering?.cancel());
     _sentences.reset();
     final heard = _heard.join(" ");
@@ -141,7 +151,7 @@ class ComposedSession implements LiveSession {
             if (heard.isNotEmpty) LlmMessage(role: LlmRole.user, text: heard),
           ],
           model: _model,
-          tools: const [_handOff],
+          tools: _tools,
         )
         .listen(
           (chunk) {
@@ -162,6 +172,7 @@ class ComposedSession implements LiveSession {
   }
 
   void _answered(String heard, LlmMessage reply) {
+    _answering = null;
     _heard.clear();
     if (heard.isNotEmpty) {
       _log.add(LlmMessage(role: LlmRole.user, text: heard));
@@ -179,16 +190,20 @@ class ComposedSession implements LiveSession {
         LlmMessage(
           role: LlmRole.tool,
           toolCallId: call.id,
-          text: "Not done: one hand-off at a time, and no other tool.",
+          text: call.name == SilenceTool.name
+              ? SilenceTool.result
+              : "Not done: one hand-off at a time, and no other tool.",
         ),
       );
     }
     if (handOff != null) {
       _handedOff = handOff.id;
       _events.add(HandedOff(handOff.id, heard: heard));
-    } else if (reply.text.trim().isNotEmpty) {
+    } else if (reply.text.trim().isNotEmpty ||
+        reply.toolCalls.any((call) => call.name == SilenceTool.name)) {
       _events.add(Answered(heard: heard, said: reply.text.trim()));
     }
+    if (_told.isNotEmpty) _answer();
   }
 
   void _say(String sentence) {

@@ -848,6 +848,52 @@ void main() {
     },
   );
 
+  testWidgets("a hand-off's transcript folds with the activities after it", (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      _message(MessageRole.assistant, [
+        MessagePart.steer(
+          message:
+              _message(MessageRole.user, const [
+                TextPart(text: "the second"),
+              ]).copyWith(
+                voiceContext: const [
+                  VoiceExchange(heard: "stop the uh", said: "Which one?"),
+                ],
+              ),
+        ),
+        const ReasoningPart(text: "stopping it", durationMs: 1000),
+        const TextPart(text: "done"),
+      ]),
+    );
+    expect(find.text("the second"), findsOneWidget);
+    expect(find.text("Transcript context"), findsNothing);
+
+    await tester.tap(find.text("Expand activities"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Transcript context"));
+    await tester.pumpAndSettle();
+    expect(find.text("stop the uh"), findsOneWidget);
+    expect(find.text("Which one?"), findsOneWidget);
+  });
+
+  testWidgets("a hand-off's transcript alone stands under what was said", (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      _message(MessageRole.user, const [
+        TextPart(text: "the second"),
+      ]).copyWith(voiceContext: const [VoiceExchange(heard: "stop the uh")]),
+    );
+    expect(
+      tester.getTopLeft(find.text("Transcript context")).dy,
+      greaterThan(tester.getBottomLeft(find.text("the second")).dy - 1),
+    );
+  });
+
   group("instructions label", () {
     testWidgets("one file reads by its name, several by a count", (
       tester,

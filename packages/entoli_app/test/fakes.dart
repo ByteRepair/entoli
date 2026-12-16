@@ -990,6 +990,9 @@ class FakeBackend implements AgentBackend {
     }
   }
 
+  /// Have a turn held open by [hold] go on with [event].
+  void push(AgentEvent event) => _pushed.add(event);
+
   /// Fail a turn held open by [hold], which ends it once the hold is let go.
   void failHeld(String message) => _pushed.add(ErrorEvent(message));
 

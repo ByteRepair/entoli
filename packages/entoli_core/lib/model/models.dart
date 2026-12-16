@@ -545,6 +545,12 @@ abstract class Message with _$Message {
     /// the projection tells the model so. Null on everything else.
     bool? spoken,
 
+    /// On a [spoken] say handed on by the voice of a live conversation: what
+    /// the two said that the agent had not been given, which the projection
+    /// puts before it. A field rather than a part, which a paired device on
+    /// an older build could not read.
+    @JsonKey(includeIfNull: false) List<VoiceExchange>? voiceContext,
+
     /// Who said a user's message where the user did not. Null on the user's
     /// own and on replies.
     MessageSender? sender,
@@ -573,6 +579,19 @@ abstract class Message with _$Message {
 
   factory Message.fromJson(Map<String, dynamic> json) =>
       _$MessageFromJson(json);
+}
+
+/// What the user said to the voice of a live conversation, and what it said
+/// aloud to that. Either is empty where that side said nothing.
+@freezed
+abstract class VoiceExchange with _$VoiceExchange {
+  const factory VoiceExchange({
+    @Default("") String heard,
+    @Default("") String said,
+  }) = _VoiceExchange;
+
+  factory VoiceExchange.fromJson(Map<String, dynamic> json) =>
+      _$VoiceExchangeFromJson(json);
 }
 
 /// Who said a message in the user's place.

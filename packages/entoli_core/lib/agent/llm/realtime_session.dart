@@ -92,12 +92,13 @@ class RealtimeSession implements LiveSession {
       "output": {"voice": ?_voice},
     },
     "tools": [
-      {
-        "type": "function",
-        "name": HandOffTool.name,
-        "description": HandOffTool.description,
-        "parameters": HandOffTool.schema,
-      },
+      for (final (:name, :description, :schema) in liveTools)
+        {
+          "type": "function",
+          "name": name,
+          "description": description,
+          "parameters": schema,
+        },
     ],
     "tool_choice": "auto",
   };
@@ -117,14 +118,16 @@ class RealtimeSession implements LiveSession {
                 {"type": "input_text", "text": result},
               ],
             }
-          : {
-              "type": "function_call_output",
-              "call_id": handOff,
-              "output": result,
-            },
+          : _outputOf(handOff, result),
     });
     _askToSpeak();
   }
+
+  Map<String, dynamic> _outputOf(String call, String result) => {
+    "type": "function_call_output",
+    "call_id": call,
+    "output": result,
+  };
 
   /// A user mid-sentence is answered once they finish, by a reply that has
   /// read what was reported.
@@ -216,14 +219,31 @@ class RealtimeSession implements LiveSession {
     if (response["status"] != "completed") return;
     final output = response["output"];
     if (output is! List) return;
+    String? handOff;
+    var silent = false;
     for (final item in output) {
-      if (item case {
-        "type": "function_call",
-        "name": HandOffTool.name,
-        "call_id": final String id,
-      }) {
-        return _heard.answered((heard) => HandedOff(id, heard: heard));
+      switch (item) {
+        case {
+          "type": "function_call",
+          "name": HandOffTool.name,
+          "call_id": final String id,
+        }:
+          handOff ??= id;
+        case {
+          "type": "function_call",
+          "name": SilenceTool.name,
+          "call_id": final String id,
+        }:
+          silent = true;
+          // Answered and no reply asked for, which would have it speak.
+          _send({
+            "type": "conversation.item.create",
+            "item": _outputOf(id, SilenceTool.result),
+          });
       }
+    }
+    if (handOff case final id?) {
+      return _heard.answered((heard) => HandedOff(id, heard: heard));
     }
     final said = [
       for (final item in output)
@@ -231,7 +251,7 @@ class RealtimeSession implements LiveSession {
           for (final part in content)
             if (part case {"transcript": final String text}) text.trim(),
     ].where((text) => text.isNotEmpty).join(" ");
-    if (said.isEmpty) return;
+    if (said.isEmpty && !silent) return;
     _heard.answered((heard) => Answered(heard: heard, said: said));
   }
 

@@ -52,6 +52,37 @@ final class InstructionsActivity extends Activity {
   );
 }
 
+/// What the user and the voice said that went to the agent with a spoken say.
+/// It holds what it is drawn from, being about a message and no part of one.
+final class VoiceContextActivity extends Activity {
+  const VoiceContextActivity(this.context);
+
+  final List<VoiceExchange> context;
+
+  @override
+  ActivityNode node(SettingReader reader, Run run) => LabelNode(
+    this,
+    run,
+    glyph: TranscriptGlyph.voice,
+    text: reader.tr.transcript.transcriptContext,
+  );
+
+  @override
+  ActivityDetail detail(SettingReader reader, Run run) {
+    final tr = reader.tr.transcript;
+    return ActivityDetail(
+      title: tr.transcriptContext,
+      glyph: TranscriptGlyph.voice,
+      sections: [
+        for (final VoiceExchange(:heard, :said) in context) ...[
+          if (heard.isNotEmpty) DetailSection(label: tr.you, body: heard),
+          if (said.isNotEmpty) DetailSection(label: tr.voice, body: said),
+        ],
+      ],
+    );
+  }
+}
+
 /// The bare name where it is an instruction file proper, the path when it
 /// is anything else — a nested one is clearer as where it sits.
 String _basenameOf(String path) =>

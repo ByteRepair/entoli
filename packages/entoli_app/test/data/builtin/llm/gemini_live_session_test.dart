@@ -52,7 +52,7 @@ void main() {
   };
 
   test("the conversation is set up with the model, the voice, the "
-      "instructions and the one tool", () {
+      "instructions and the tools", () {
     final setup = sockets.last.sent.single["setup"] as Map;
     expect(setup["model"], "models/gemini-live");
     expect(setup["generationConfig"], {
@@ -70,6 +70,7 @@ void main() {
     });
     expect(((setup["tools"] as List).single as Map)["functionDeclarations"], [
       {"name": HandOffTool.name, "description": HandOffTool.description},
+      {"name": SilenceTool.name, "description": SilenceTool.description},
     ]);
     expect(setup["inputAudioTranscription"], isEmpty);
     expect(setup["outputAudioTranscription"], isEmpty);
@@ -157,6 +158,38 @@ void main() {
         ],
       },
     });
+  });
+
+  test("silence is answered with a mark not to speak on it", () async {
+    sockets.last
+      ..receive(
+        turn({
+          "inputTranscription": {"text": "Just thinking aloud."},
+        }),
+      )
+      ..receive({
+        "toolCall": {
+          "functionCalls": [
+            {"id": "call-2", "name": SilenceTool.name, "args": {}},
+          ],
+        },
+      })
+      ..receive(turn({"turnComplete": true}));
+    await pumpEventQueue();
+
+    expect(said().single, {
+      "toolResponse": {
+        "functionResponses": [
+          {
+            "id": "call-2",
+            "name": SilenceTool.name,
+            "response": {"result": SilenceTool.result, "scheduling": "SILENT"},
+          },
+        ],
+      },
+    });
+    final answered = events.whereType<Answered>().single;
+    expect((answered.heard, answered.said), ("Just thinking aloud.", ""));
   });
 
   test("what came of the agent's work is told as text", () {

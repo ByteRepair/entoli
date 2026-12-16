@@ -53,7 +53,10 @@ void main() {
     final answered = events.whereType<Answered>().single;
     expect(answered.heard, "how are you");
     expect(answered.said, "Well, thanks. And you?");
-    expect(model.calls.single.tools.single.name, "hand_off");
+    expect(model.calls.single.tools.map((tool) => tool.name), [
+      "hand_off",
+      "remain_silent",
+    ]);
     expect(model.sent.single.map((m) => (m.role, m.text)), [
       (LlmRole.system, "Be brief."),
       (LlmRole.user, "how are you"),
@@ -120,6 +123,70 @@ void main() {
       expect(model.sent.last.last.text, "and run the tests");
     },
   );
+
+  test("what it is told before a hand-off is answered follows it", () async {
+    await open([
+      [
+        said("", const [handOff]),
+      ],
+      [said("On it.")],
+    ]);
+    voice.hear("fix the build");
+    await pumpEventQueue();
+    session.report("Reading the log.");
+    session.report("The work has started.", handOff: "call_1");
+    await pumpEventQueue();
+
+    expect(model.sent.last.map((m) => m.role), [
+      LlmRole.system,
+      LlmRole.user,
+      LlmRole.assistant,
+      LlmRole.tool,
+      LlmRole.user,
+    ]);
+    expect(model.sent.last.last.text, contains("Reading the log."));
+  });
+
+  test("told something while answering, it finishes first", () async {
+    await open([
+      [const LlmTextChunk("Ten minutes. "), said("Ten minutes. Or so.")],
+      [said("")],
+    ]);
+    voice.hear("how long");
+    await Future<void>.value();
+    session.report("Running the tests.");
+    await pumpEventQueue();
+
+    expect(model.dropped, 0);
+    expect(voice.spoken, ["Ten minutes.", "Or so."]);
+    expect(events.whereType<Answered>().single.heard, "how long");
+    expect(model.sent, hasLength(2));
+    expect(model.sent.last.last.text, contains("Running the tests."));
+  });
+
+  test("silence says nothing, and its call is answered", () async {
+    const silence = LlmToolCall(
+      id: "call_2",
+      name: SilenceTool.name,
+      argumentsJson: "{}",
+    );
+    await open([
+      [
+        said("", const [silence]),
+      ],
+      [said("Nearly there.")],
+    ]);
+    session.report("Running the tests.");
+    await pumpEventQueue();
+    expect(voice.spoken, isEmpty);
+    expect(model.sent, hasLength(1));
+
+    voice.hear("how is it going");
+    await pumpEventQueue();
+    final answer = model.sent.last.singleWhere((m) => m.role == LlmRole.tool);
+    expect((answer.toolCallId, answer.text), ("call_2", SilenceTool.result));
+    expect(voice.spoken, ["Nearly there."]);
+  });
 
   test("hushing stops the speech and the answer being written", () async {
     await open([<LlmChunk>[]]);

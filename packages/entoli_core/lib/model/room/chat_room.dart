@@ -252,12 +252,14 @@ class ChatRoom {
   /// A `/skill` flagged `invocation: callback` is a [RoomCommand], and is
   /// asked before any of that.
   ///
-  /// [spoken] is a say from voice mode, whose reply is read aloud.
+  /// [spoken] is a say from voice mode, whose reply is read aloud, and
+  /// [voiceContext] what was said around it that the agent has not been given.
   Future<void> send(
     String text, {
     List<Attachment> attachments = const [],
     bool queue = false,
     bool spoken = false,
+    List<VoiceExchange> voiceContext = const [],
   }) async {
     await _loading.done;
     if (state.chat == null) return;
@@ -269,7 +271,7 @@ class ChatRoom {
     if (chat == null) return;
     await _say(
       chat,
-      _compose(chat, text, files, spoken: spoken),
+      _compose(chat, text, files, spoken: spoken, voiceContext: voiceContext),
       steer: !queue,
     );
   }
@@ -303,8 +305,8 @@ class ChatRoom {
   /// [answered] aloud by itself: both on the log as said, with no turn. The
   /// reply is whoever would have answered's.
   ///
-  /// Nothing while a turn runs: its reply is the end of the thread, and what
-  /// matters of what is said meanwhile steers it.
+  /// Nothing while a turn runs: its reply is the end of the thread. What is
+  /// said meanwhile goes with the next say, or is kept once the turn is over.
   Future<void> exchange(String said, String answered) async {
     await _loading.done;
     final chat = state.chat;
@@ -533,12 +535,14 @@ class ChatRoom {
     String text,
     List<MessagePart> files, {
     bool spoken = false,
+    List<VoiceExchange> voiceContext = const [],
     MessageSender? sender,
   }) => _repo.composeUserPrompt(
     text,
     project: chat.state.project,
     files: files,
     spoken: spoken,
+    voiceContext: voiceContext,
     sender: sender,
   );
 

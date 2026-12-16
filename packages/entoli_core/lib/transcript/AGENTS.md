@@ -26,7 +26,10 @@ knowing only the one below:
   `to` is a sub-agent of the chat (the exchange it asked for); the web tools
   show the query or URL.
   `JobActivity` and `SubAgentActivity` hold what they are drawn from, so a
-  running pill opens the same detail with no call in hand. A call is matched by
+  running pill opens the same detail with no call in hand, and so does
+  `VoiceContextActivity`, which is about a message (`Message.voiceContext`)
+  rather than a part of one: it follows the say or steer it went with, in the
+  run of what comes next. A call is matched by
   the name the log recorded, never by what this device offers; a test checks
   every `ToolActivity` names a tool the registry has.
 - **The nodes** (`activity.dart`). A sealed set, each a kind of *drawing* rather

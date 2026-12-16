@@ -290,7 +290,11 @@ String _userText(
   final said =
       _goalText(message.plainText) ??
       expandedPrompt(message.plainText, message.references, library).trim();
-  final text = message.spoken == true ? "$said\n\n$spokenNote" : said;
+  final text = [
+    if (message.voiceContext case final context?) voiceContextText(context),
+    said,
+    if (message.spoken == true) spokenNote,
+  ].join("\n\n");
   if (message.files.isEmpty) return text;
   final files = message.files
       .map(
