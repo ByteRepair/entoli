@@ -326,6 +326,30 @@ void main() {
       expect(title.of(s), device);
     });
 
+    test("a voice goes to the system's engine only with no provider", () {
+      const voice = ModelSlot((
+        provider: SettingKeys.voiceSpeechProviderId,
+        model: SettingKeys.voiceSpeechModelId,
+      ), suggested: LlmProviderConfig.lightDefaultOf);
+      const keeper = ModelRoleKeeper([voice]);
+      const system = (providerId: "device", modelId: "system-speech");
+      final device = {voice.keys: system};
+      final s = AppSettings(llmProviders: const [testProvider, other]);
+      voice.assign(s, (providerId: testProviderId, modelId: null));
+
+      expect(keeper.defaultOf(s, voice, device: device), (
+        providerId: testProviderId,
+        modelId: null,
+      ));
+      keeper.keep(s, gone: {testProviderId}, device: device);
+      expect(voice.of(s), (providerId: other.id, modelId: null));
+      keeper.keep(s, gone: {testProviderId, other.id}, device: device);
+      expect(voice.of(s), system);
+
+      s.llmProviders = const [];
+      expect(keeper.defaultOf(s, voice, device: device), system);
+    });
+
     test("with no provider suggesting one, it is Off", () {
       final s = named((providerId: testProviderId, modelId: null));
       keeper.keep(s, gone: {testProviderId, other.id});

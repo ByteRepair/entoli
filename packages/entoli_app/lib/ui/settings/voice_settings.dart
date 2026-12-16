@@ -18,7 +18,6 @@ import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../voice/read_aloud.dart";
 import "../widgets/catalog.dart";
-import "../widgets/enabled_rows.dart";
 import "../widgets/model_picker.dart";
 import "../widgets/project_dropdown.dart";
 import "../widgets/prompted_row.dart";
@@ -86,16 +85,10 @@ class _VoiceSection extends ConsumerWidget {
       _VoiceField(readingVoiceProvider),
       const _LanguageField(),
     ];
-    final recognises =
-        !picksRecognition || voiceRecognitionSlot.pick(settings) != null;
-    // What the style talks with, whether it has anything to hear with, and
-    // what is no part of the conversation there and is set apart.
-    final (:fields, :hears, :apart) = switch (settings.voiceStyle) {
-      VoiceStyle.turns => (
-        fields: [...recognition, ...speech],
-        hears: recognises,
-        apart: null,
-      ),
+    // What the style talks with, and what is no part of the conversation
+    // there and is set apart.
+    final (:fields, :apart) = switch (settings.voiceStyle) {
+      VoiceStyle.turns => (fields: [...recognition, ...speech], apart: null),
       VoiceStyle.conversation => (
         fields: [
           _VoicePicker(
@@ -108,7 +101,6 @@ class _VoiceSection extends ConsumerWidget {
           ...recognition,
           ...speech,
         ],
-        hears: recognises && voiceTalkerSlot.pick(settings) != null,
         apart: null,
       ),
       // It answers in a voice of its own.
@@ -122,7 +114,6 @@ class _VoiceSection extends ConsumerWidget {
           ),
           _VoiceField(answeringVoiceProvider),
         ],
-        hears: voiceLiveSlot.pick(settings) != null,
         apart: [
           SectionHeader(tr.readAloud, description: tr.whatReadsAMessageOut),
           ...speech,
@@ -146,17 +137,12 @@ class _VoiceSection extends ConsumerWidget {
           },
         ),
         ...fields,
-        // For a room where listening the whole time does not work. It
-        // replaces Mute with Talk: the same promise about the microphone,
-        // made the other way round.
-        EnabledRows(
-          enabled: hears,
-          child: ScopedSwitch(
-            setting: SettingKeys.voicePushToTalk,
-            at: _app,
-            title: tr.touchToSpeak,
-            subtitle: tr.openTheMicrophoneOnlyWhile,
-          ),
+        // For a room where listening the whole time does not work.
+        ScopedSwitch(
+          setting: SettingKeys.voiceTouchToSpeak,
+          at: _app,
+          title: tr.touchToSpeak,
+          subtitle: tr.voiceModeStartsMuted,
         ),
         ...?apart,
         if (voice.hasEngineInstalls) const _MissingEngines(),
@@ -183,6 +169,11 @@ class _VoiceField extends ConsumerWidget {
     final name = scope.resolve(setting);
     Future<void> write(String? name) => scope.write(setting, name);
     final preview = _PreviewButton(id: setting.key, sample: sample);
+    final reset = scope.resetOf(
+      setting,
+      title: context.tr.chat.voice,
+      write: (name) => guarded(context, () => write(name)),
+    );
     if (voices.isEmpty) {
       return PromptedRow(
         label: context.tr.chat.voice,
@@ -191,64 +182,26 @@ class _VoiceField extends ConsumerWidget {
         initial: name ?? "",
         hint: context.tr.settings.asTheProviderNamesIt,
         allowBlank: true,
-        reset: scope.resetOf(
-          setting,
-          title: context.tr.chat.voice,
-          write: (name) => guarded(context, () => write(name)),
-        ),
+        reset: reset,
         onSaved: (text) => write(text.trim().isEmpty ? null : text.trim()),
         trailing: preview,
       );
     }
-    final value = voiceAmong(voices, name);
-    return _VoiceDropdown<String>(
-      value: value,
+    return ResettableDropdown<String>(
+      label: context.tr.chat.voice,
+      value: voiceAmong(voices, name),
+      offersUnset: false,
+      standard: voices.first,
       options: {for (final voice in voices) voice: _titled(voice)},
-      onPicked: (picked) => guarded(context, () => write(picked)),
-      preview: preview,
+      onChanged: (picked) => guarded(context, () => write(picked)),
+      reset: reset,
+      trailing: preview,
     );
   }
 
   /// A provider's lower-case id for a voice, as a name.
   static String _titled(String voice) =>
       voice.isEmpty ? voice : voice[0].toUpperCase() + voice.substring(1);
-}
-
-/// A voice out of a list, and beside it a sample read in it.
-class _VoiceDropdown<T> extends StatelessWidget {
-  const _VoiceDropdown({
-    required this.value,
-    required this.options,
-    required this.onPicked,
-    required this.preview,
-  });
-
-  final T? value;
-  final Map<T, String> options;
-  final ValueChanged<T?> onPicked;
-  final Widget preview;
-
-  @override
-  Widget build(BuildContext context) => LabelledField(
-    label: context.tr.chat.voice,
-    child: Row(
-      children: [
-        Expanded(
-          child: DropdownButtonFormField<T>(
-            key: ValueKey(value),
-            isExpanded: true,
-            initialValue: value,
-            items: [
-              for (final MapEntry(:key, :value) in options.entries)
-                DropdownMenuItem(value: key, child: Text(value)),
-            ],
-            onChanged: onPicked,
-          ),
-        ),
-        preview,
-      ],
-    ),
-  );
 }
 
 /// The model in one of voice mode's [slot]s.
@@ -402,17 +355,23 @@ class _SpeakerField extends ConsumerWidget {
     final value = scope
         .resolve(SettingKeys.voiceSpeaker)!
         .clamp(0, speakers - 1);
-    return _VoiceDropdown<int>(
+    String named(int speaker) => context.tr.settings.voiceN(n: speaker + 1);
+    void write(int? speaker) =>
+        guarded(context, () => scope.write(SettingKeys.voiceSpeaker, speaker));
+    return ResettableDropdown<int>(
+      label: context.tr.chat.voice,
       value: value,
-      options: {
-        for (var i = 0; i < speakers; i++)
-          i: context.tr.settings.voiceN(n: i + 1),
-      },
-      onPicked: (picked) => guarded(
-        context,
-        () => scope.write(SettingKeys.voiceSpeaker, picked ?? 0),
+      offersUnset: false,
+      standard: 0,
+      options: {for (var i = 0; i < speakers; i++) i: named(i)},
+      onChanged: write,
+      reset: scope.resetOf(
+        SettingKeys.voiceSpeaker,
+        title: context.tr.chat.voice,
+        write: write,
+        describe: named,
       ),
-      preview: _PreviewButton(
+      trailing: _PreviewButton(
         id: SettingKeys.voiceSpeaker.key,
         sample: ref.watch(appSettingsProvider.select(readingPick)),
       ),

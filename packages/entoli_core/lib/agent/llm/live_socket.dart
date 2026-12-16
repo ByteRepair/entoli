@@ -27,20 +27,25 @@ abstract class LiveSocket {
   /// Why the service closed it, where it said.
   String? get closeReason => nonBlank(_channel.closeReason ?? "");
 
-  /// Connects, says [hello], and returns once the service answered with the
+  /// The channel being [dialled], or why there is none in words for the user.
+  static Future<WebSocketChannel> connected(
+    Future<WebSocketChannel> dialled,
+  ) async {
+    try {
+      return await dialled;
+    } catch (e) {
+      // Its kind alone, since the address it may quote holds the key.
+      logFailure("voice", "the live socket did not open", e.runtimeType);
+      throw LiveFailure.notConnected;
+    }
+  }
+
+  /// Says [hello], and returns once the service answered with the
   /// message [taken] knows.
   Future<void> open({
     Map<String, dynamic>? hello,
     required bool Function(Map<String, dynamic> message) taken,
   }) async {
-    try {
-      await _channel.ready.timeout(_openWithin);
-    } catch (e) {
-      // It may open yet.
-      if (e is TimeoutException) close();
-      logFailure("voice", "the live socket did not open", e.runtimeType);
-      throw LiveFailure.notConnected;
-    }
     _channel.stream.listen(
       (frame) {
         final message = liveMessage(frame);

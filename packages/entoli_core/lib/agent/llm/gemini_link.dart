@@ -1,8 +1,6 @@
 import "dart:async";
 import "dart:typed_data";
 
-import "package:web_socket_channel/web_socket_channel.dart";
-
 import "../../model/live_voice.dart";
 import "gemini_live_socket.dart";
 
@@ -16,11 +14,11 @@ class GeminiLink {
     required this._setup,
     required this._onMessage,
     required this._onEnded,
-    this._dial = WebSocketChannel.connect,
+    required this._dial,
   });
 
   final Uri _endpoint;
-  final Dial _dial;
+  final LiveDial _dial;
 
   /// What a socket is opened with, before the handle it resumes under.
   final Map<String, dynamic> _setup;
@@ -30,7 +28,10 @@ class GeminiLink {
   /// The conversation is over, and not by [close].
   final void Function(String why) _onEnded;
 
+  /// Null while there is none to send on, when what is sent waits in
+  /// [_unsent] for the next.
   GeminiLiveSocket? _socket;
+  final _unsent = <void Function(GeminiLiveSocket socket)>[];
 
   /// What the next socket resumes under. Spent by the socket it opens, so one
   /// that will not open is not tried twice.
@@ -61,17 +62,24 @@ class GeminiLink {
     }
     final last = _socket;
     _socket = socket;
+    _unsent
+      ..forEach((say) => say(socket))
+      ..clear();
     last?.close();
     socket.messages.listen((message) {
       if (socket == _socket) _read(message);
     }, onDone: () => _dropped(socket));
   }
 
-  void hear(Uint8List samples) => _open?.hear(samples);
-  void endAudio() => _open?.endAudio();
-  void send(Map<String, dynamic> message) => _open?.send(message);
+  void hear(Uint8List samples) => _say((socket) => socket.hear(samples));
+  void endAudio() => _say((socket) => socket.endAudio());
+  void send(Map<String, dynamic> message) =>
+      _say((socket) => socket.send(message));
 
-  GeminiLiveSocket? get _open => _closed ? null : _socket;
+  void _say(void Function(GeminiLiveSocket socket) say) {
+    if (_closed) return;
+    _socket == null ? _unsent.add(say) : say(_socket!);
+  }
 
   void close() {
     _closed = true;
@@ -93,7 +101,9 @@ class GeminiLink {
   /// A socket that closed: the conversation's own is taken up again where
   /// the service said how, and ends it otherwise.
   void _dropped(GeminiLiveSocket socket) {
-    if (socket != _socket || _closed || _resuming) return;
+    if (socket != _socket || _closed) return;
+    _socket = null;
+    if (_resuming) return;
     if (_resumeWith == null) {
       return _onEnded(socket.closeReason ?? "The call dropped.");
     }

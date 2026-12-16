@@ -19,10 +19,6 @@ import "voice_model.dart";
 /// pasted into an issue unread.
 void voiceFailed(String what) => debugPrint("voice: $what");
 
-/// What to tell the user of a session that would not start. A [StateError]'s
-/// own text is its message under a prefix.
-String voiceErrorText(Object e) => e is StateError ? e.message : "$e";
-
 /// What voice mode is doing, in debug builds only. A log of every transition is
 /// unreadable and nobody sends it; what earns a line above is the arm nothing
 /// draws.
@@ -197,10 +193,10 @@ abstract class ListeningSession {
   /// Shutting it drops whatever was being said into it, which is right where
   /// the microphone is closing because it is no longer the user's turn to
   /// speak. [finish] keeps that last utterance instead, and is what the user
-  /// saying they have finished talking asks for — mute, and letting go of the
-  /// Talk button. A session started with nothing to speak keeps every one said
-  /// before the shut, ending in [VoiceHeardOut]. One that streams drops
-  /// nothing, [finish] or not: the words are with the service already.
+  /// saying they have finished talking asks for, by muting. A session started
+  /// with nothing to speak keeps every one said before the shut, ending in
+  /// [VoiceHeardOut]. One that streams drops nothing, [finish] or not: the
+  /// words are with the service already.
   Future<void> setListening(bool on, {bool finish = false});
 
   Future<void> dispose();

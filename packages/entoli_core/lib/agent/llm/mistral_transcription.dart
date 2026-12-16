@@ -20,8 +20,8 @@ class MistralTranscription extends SocketTranscription<MistralSocket> {
     required this._client,
     required this._baseUrl,
     required this._headers,
+    required this._dial,
     this._context,
-    this._dial = _connect,
   });
 
   final String _model;
@@ -29,10 +29,7 @@ class MistralTranscription extends SocketTranscription<MistralSocket> {
   final Uri _baseUrl;
   final Map<String, String> _headers;
   final String? _context;
-  final WebSocketChannel Function(Uri endpoint, List<String> protocols) _dial;
-
-  static WebSocketChannel _connect(Uri endpoint, List<String> protocols) =>
-      WebSocketChannel.connect(endpoint, protocols: protocols);
+  final LiveDial _dial;
 
   /// By a token made for it, which a socket can carry without a header: the
   /// core's cannot send one.
@@ -49,7 +46,12 @@ class MistralTranscription extends SocketTranscription<MistralSocket> {
       queryParameters: {"model": _model},
     );
     return MistralSocket.connect(
-      _dial(endpoint, ["realtime", session["client_secret"]["value"]]),
+      await LiveSocket.connected(
+        _dial(
+          endpoint,
+          protocols: ["realtime", session["client_secret"]["value"]],
+        ),
+      ),
       context: _context,
     );
   }

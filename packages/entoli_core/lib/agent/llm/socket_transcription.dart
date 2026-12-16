@@ -41,7 +41,10 @@ abstract class SocketTranscription<S extends LiveSocket>
     await _audio.open(speaker: false);
     await _take();
     if (closed) return;
-    _hearing = _audio.heard.listen(_hear);
+    _hearing = _audio.heard.listen(
+      _hear,
+      onError: (Object e) => report(VoiceFailed("$e")),
+    );
   }
 
   void _hear(Uint8List samples) {

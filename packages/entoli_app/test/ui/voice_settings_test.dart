@@ -304,7 +304,10 @@ void main() {
     );
     expect(app.container.read(speechReadyProvider), isTrue);
     expect(find.text("None sent"), findsNothing);
-    final voices = find.byType(DropdownButtonFormField<String>);
+    final voices = find.descendant(
+      of: find.widgetWithText(LabelledField, "Voice"),
+      matching: find.byType(DropdownButtonFormField<String?>),
+    );
     expect(
       find.descendant(of: voices, matching: find.text("Kore")),
       findsOneWidget,
@@ -372,17 +375,6 @@ void main() {
     expect(find.text("Voice 2"), findsNothing);
   });
 
-  testWidgets("touch to speak is dead with nothing to listen with", (
-    tester,
-  ) async {
-    app = TestApp.create();
-    await pumpVoice(tester);
-
-    final toggle = settingSwitch("Touch to speak");
-    await scrollTo(tester, toggle);
-    expect(switchOn(tester, toggle).onChanged, isNull);
-  });
-
   testWidgets("touch to speak is offered, and off until it is asked for", (
     tester,
   ) async {
@@ -392,11 +384,11 @@ void main() {
 
     final toggle = settingSwitch("Touch to speak");
     await scrollTo(tester, toggle);
-    expect(app.container.read(appSettingsProvider).voicePushToTalk, isFalse);
+    expect(app.container.read(appSettingsProvider).voiceTouchToSpeak, isFalse);
 
     await tester.tap(toggle);
     await settleIo(tester);
-    expect(app.container.read(appSettingsProvider).voicePushToTalk, isTrue);
+    expect(app.container.read(appSettingsProvider).voiceTouchToSpeak, isTrue);
   });
 
   testWidgets("the preview reads one line in the voice picked", (tester) async {

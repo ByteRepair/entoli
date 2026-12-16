@@ -3,12 +3,10 @@ import "dart:convert";
 import "dart:typed_data";
 
 import "package:flutter/foundation.dart" show ValueListenable;
-import "package:web_socket_channel/web_socket_channel.dart";
 
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
 import "gemini_link.dart";
-import "gemini_live_socket.dart" show Dial;
 import "live_events.dart";
 
 /// A speech-to-speech model over Gemini's Live API: one socket of JSON, the
@@ -21,15 +19,15 @@ class GeminiLiveSession implements LiveSession {
     this._audio, {
     required this._model,
     required this._endpoint,
+    required this._dial,
     this._voice,
-    this._dial = WebSocketChannel.connect,
   });
 
   final LiveAudio _audio;
   final String _model;
   final Uri _endpoint;
   final String? _voice;
-  final Dial _dial;
+  final LiveDial _dial;
 
   final _events = LiveEvents();
   GeminiLink? _link;
@@ -75,7 +73,10 @@ class GeminiLiveSession implements LiveSession {
       dial: _dial,
     );
     await link.connect();
-    _hearing = _audio.heard.listen(link.hear);
+    _hearing = _audio.heard.listen(
+      link.hear,
+      onError: (Object e) => _end("$e"),
+    );
     _playing = _audio.speaking.listen(
       (speaking) => _events.add(VoiceSpeaking(speaking)),
     );

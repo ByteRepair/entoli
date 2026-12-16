@@ -60,11 +60,9 @@ realtime call's device half, for `RealtimeSession` over a `MockClient`, and
 `GeminiLiveSession` and the streaming transcriptions over a `FakeSocket`
 (`test/data/builtin/llm/fake_socket.dart`).
 
-`voiceControllerProvider` is auto-disposed — a voice session lives as long as
-its seat — so a test that only `read`s it gets a controller that is gone by the
-next line. `voice_test.dart` holds one `container.listen` per session to stand
-in for the seat that would be holding it, and `leaveVoice` closing that hold
-is how a test ends the session. Anything else auto-disposed wants the same shape.
+A voice session is the seat's: `voice_test.dart` opens one through
+`voiceSeatProvider`, whose `open` completes once the session is on or has said
+why it is not, and ends it with `close`.
 
 **The turn-level voice tests are `test`, not `testWidgets`**, for the reason
 `chat_controller_test.dart` is: a turn is driven by real futures, and

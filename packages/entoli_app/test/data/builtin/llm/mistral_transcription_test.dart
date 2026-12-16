@@ -36,8 +36,8 @@ void main() {
       }),
       baseUrl: Uri.parse("https://example.test/v1"),
       headers: {"authorization": "Bearer k"},
-      dial: (endpoint, protocols) {
-        dialled = ["$endpoint", ...protocols];
+      dial: (endpoint, {protocols}) async {
+        dialled = ["$endpoint", ...?protocols];
         final socket = FakeSocket()..receive({"type": "session.created"});
         sockets.add(socket);
         return socket;

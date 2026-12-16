@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:entoli_core/model/background_work.dart";
+import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/transcript/translation.dart";
 import "package:flutter/foundation.dart";
@@ -10,7 +11,7 @@ import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../read_aloud.dart";
 import "dictation_models.dart";
-import "running_voice.dart";
+import "microphone.dart";
 
 /// What a composer's [Dictation] is doing.
 sealed class DictationState {
@@ -60,7 +61,7 @@ abstract interface class DictationPad {
 /// only listens, writing to a [DictationPad].
 ///
 /// **Not voice mode**: nothing is sent and nothing is answered. It shares the
-/// microphone with it, through [RunningVoice], so starting either ends the
+/// microphone with it, through [Microphone], so starting either ends the
 /// other.
 class Dictation extends ChangeNotifier {
   Dictation(this._ref, this._pad);
@@ -97,7 +98,7 @@ class Dictation extends ChangeNotifier {
       // Closed while it opened, which is no failure.
       if (!identical(session, _session)) return;
       voiceFailed("dictation did not start: $e");
-      await _end(DictationOff(error: voiceErrorText(e)));
+      await _end(DictationOff(error: "$e"));
     }
   }
 
@@ -170,12 +171,12 @@ class Dictation extends ChangeNotifier {
 class _DictationSession implements MicrophoneHolder {
   _DictationSession(this._ref, this._dictation)
     : _work = _ref.read(backgroundWorkProvider),
-      _running = _ref.read(runningVoiceProvider.notifier);
+      _microphone = _ref.read(microphoneProvider);
 
   final Ref _ref;
   final Dictation _dictation;
   final BackgroundWork _work;
-  final RunningVoice _running;
+  final Microphone _microphone;
 
   ListeningSession? _voice;
   StreamSubscription<VoiceEvent>? _events;
@@ -207,9 +208,11 @@ class _DictationSession implements MicrophoneHolder {
   Future<ListeningSession?> _load() async {
     final start = dictationStart(_ref, context: () => _dictation._pad.context);
     if (start == null) {
-      throw StateError(_ref.read(translationProvider).chat.pickHowYouTalkAnd);
+      throw LiveFailure(_ref.read(translationProvider).chat.pickHowYouTalkAnd);
     }
-    if (!await _running.take(this) || _closed) return null;
+    final taken = _microphone.take(this);
+    await _ref.read(readAloudProvider.notifier).stop();
+    if (!await taken || _closed) return null;
     final voice = await start();
     if (_closed) {
       await voice.dispose();
@@ -245,9 +248,9 @@ class _DictationSession implements MicrophoneHolder {
     await _stops?.cancel();
     try {
       await _voice?.dispose();
-    } finally {
-      // Kept, the claim would refuse every later session the microphone.
-      _running.release(this);
+    } catch (e) {
+      voiceFailed("dictation did not close cleanly: $e");
     }
+    _microphone.release(this);
   }
 }

@@ -32,6 +32,7 @@ class MistralClient extends OpenAiClient {
     String? context,
   }) => MistralTranscription(
     devices.audio(),
+    dial: devices.dial,
     model: model,
     context: context,
     client: httpClient,

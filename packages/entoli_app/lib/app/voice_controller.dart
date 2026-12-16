@@ -11,43 +11,46 @@ import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "devices/chat.dart";
 import "hosted_chat.dart";
-import "read_aloud.dart";
 import "selection.dart";
-import "voice/running_voice.dart";
+import "read_aloud.dart";
 import "voice/talk_style.dart";
 import "voice/voice_dialogue.dart";
 import "voice/voice_state.dart";
 
 export "voice/voice_state.dart";
 
-/// One opening of voice mode, over [chatId] or over no chat yet. Told apart
-/// by identity: two opened on the new-chat screen are two sessions, however
-/// soon the second follows the first.
-final class VoiceOpening {
-  VoiceOpening(this.chatId);
+/// One session of voice mode over one chat, from [start] to [stop]; the
+/// `VoiceSeat` makes it and ends it. **It has no conversation of its own**:
+/// what is said and answered is the chat's, so leaving voice mode leaves a
+/// chat to read. How the two talk is its [VoiceDialogue]'s, which the
+/// [TalkStyle] makes; this is the session every dialogue is held in.
+class VoiceController implements VoiceStage {
+  VoiceController(
+    this._ref, {
+    required String? chatId,
+    required this._meta,
+    required this._onChanged,
+  }) : _state = VoiceViewState(chatId: chatId);
 
-  final String? chatId;
-}
+  final Ref _ref;
 
-/// Voice mode over one chat. **It has no conversation of its own**: what is
-/// said and answered is the chat's, so leaving voice mode leaves a chat to
-/// read. How the two talk is its [VoiceDialogue]'s, which the [TalkStyle] makes;
-/// this is the session every dialogue is held in.
-class VoiceController extends Notifier<VoiceViewState>
-    implements VoiceStage, MicrophoneHolder {
-  VoiceController(VoiceOpening opening) : _chatId = opening.chatId;
+  /// Told of every change of [state].
+  final void Function(VoiceController session) _onChanged;
+
+  /// The settings a chat made on the first words is made with, from the screen
+  /// that offered them before there was anything to write them on.
+  final ChatMeta? _meta;
+
+  VoiceViewState _state;
+  VoiceViewState get state => _state;
 
   /// The chat being spoken into: the one this session was opened over, or the
   /// one it made on the first word. Null only for a session that has not heard
   /// anything yet.
-  String? _chatId;
+  String? get _chatId => _state.chatId;
 
-  /// The settings that chat will be made with, handed over by [start] from the
-  /// screen that offered them before there was anything to write them on.
-  ChatMeta? _meta;
-
-  /// Null until there is a chat to listen to, and once the session is off.
-  ProviderSubscription<ChatViewState>? _chatEvents;
+  /// What it follows while it is on: its chat, and a message read aloud.
+  final _following = <ProviderSubscription<Object?>>[];
 
   /// The chat being made, while it is being made — see [_startChat].
   Future<String?>? _creating;
@@ -55,67 +58,46 @@ class VoiceController extends Notifier<VoiceViewState>
   VoiceDialogue? _dialogue;
   StreamSubscription<BackgroundJob>? _stops;
 
-  /// Held rather than read when they are needed: [_shutdown] runs from
-  /// `ref.onDispose`, where the ref is already gone.
-  late BackgroundWork _work;
-  late RunningVoice _running;
+  /// Held rather than read when it is needed: the app closing ends a session
+  /// after the ref has gone.
+  late final BackgroundWork _work = _ref.read(backgroundWorkProvider);
 
-  @override
-  VoiceViewState build() {
-    _work = ref.watch(backgroundWorkProvider);
-    _running = ref.read(runningVoiceProvider.notifier);
-    // Read rather than watched, and listened to for changes: watching it would
-    // rebuild this notifier, and a rebuild resets the state a running session
-    // is being held in.
-    ref.listen(
-      appSettingsProvider.select((s) => s.voicePushToTalk),
-      (_, on) => unawaited(_setPushToTalk(on)),
-    );
-    ref.listen(readAloudProvider, (_, _) => _holdMicrophone());
-    _listenToChat();
-    ref.onDispose(() => unawaited(_shutdown()));
-    return VoiceViewState(
-      chatId: _chatId,
-      pushToTalk: ref.read(appSettingsProvider).voicePushToTalk,
-    );
-  }
-
-  /// Read the chat's replies out, where there is a chat and nothing is doing it
-  /// yet.
-  void _listenToChat() {
-    final id = _chatId;
-    if (_chatEvents != null || id == null) return;
-    _chatEvents = ref.listen(
-      ref.read(heldChatProvider(id)).view,
+  /// Read the chat's replies out.
+  void _listenToChat(String id) => _following.add(
+    _ref.listen<ChatViewState>(
+      _ref.read(heldChatProvider(id)).view,
       (was, now) => _dialogue?.chatChanged(was, now),
-    );
-  }
+    ),
+  );
 
   @override
-  VoiceStatus get status => state.status;
+  VoiceStatus get status => _state.status;
 
   @override
-  bool get isOn => ref.mounted && state.isOn;
+  bool get isOn => _ref.mounted && _state.isOn;
 
   @override
   ChatViewState? get view => switch (_chatId) {
-    final id? when ref.mounted => ref.read(ref.read(heldChatProvider(id)).view),
+    final id? when _ref.mounted => _ref.read(
+      _ref.read(heldChatProvider(id)).view,
+    ),
     _ => null,
   };
 
+  /// Nothing once the session has ended.
   @override
   void show(VoiceStatus status) {
-    if (ref.mounted) _show(status);
+    if (isOn) _show(status);
   }
 
   /// The devices go at once, the dock still there to say why.
   @override
   void fail([String? why]) {
-    if (!ref.mounted) return;
+    if (!isOn) return;
     unawaited(_shutdown());
     _show(
       VoiceStatus.failed,
-      error: why ?? ref.read(translationProvider).chat.theConversationEnded,
+      error: why ?? _ref.read(translationProvider).chat.theConversationEnded,
     );
   }
 
@@ -125,61 +107,61 @@ class VoiceController extends Notifier<VoiceViewState>
     VoiceStatus status, {
     String? error,
     bool? paused,
-    bool? pushToTalk,
+    String? chatId,
   }) {
-    final was = state.status;
-    state = VoiceViewState(
+    final was = _state.status;
+    _state = VoiceViewState(
       status: status,
       error: error,
       level: _dialogue?.level,
-      paused: paused ?? state.paused,
-      pushToTalk: pushToTalk ?? state.pushToTalk,
-      chatId: _chatId,
+      paused: paused ?? _state.paused,
+      chatId: chatId ?? _chatId,
     );
-    if (state.status != was) {
-      voiceLog(() => "${was.name} -> ${state.status.name}");
-    }
+    if (status != was) voiceLog(() => "${was.name} -> ${status.name}");
     _holdMicrophone();
+    _onChanged(this);
   }
 
   /// Whether the microphone should be open right now.
-  bool get _wantsMicrophone {
-    if (!state.isOn || state.paused) return false;
-    if (state.status == VoiceStatus.starting) return false;
-    // It would take a message being read out for the user's words.
-    if (ref.read(readAloudProvider) != null) return false;
-    // Touch to speak: the button is the whole of it, and the turn it belongs to
-    // is whichever one the user pressed it during.
-    if (state.pushToTalk) return true;
-    return _dialogue?.hearsDuring(state.status) ?? false;
-  }
+  bool get _wantsMicrophone =>
+      _state.isOn &&
+      !_state.paused &&
+      _state.status != VoiceStatus.starting &&
+      // It would take a message being read out for the user's words.
+      _ref.read(readAloudProvider) == null &&
+      (_dialogue?.hearsDuring(_state.status) ?? false);
 
   /// Called after every state write, so who may speak is a consequence of the
   /// status rather than something each transition has to remember.
   ///
   /// A close while [VoiceViewState.paused] is the user saying they have
-  /// finished talking — mute, or letting the Talk button go — and the sentence
-  /// in flight is the point of it. A close because the turn moved on is not.
+  /// finished talking, and the sentence in flight is the point of it. A close
+  /// because the turn moved on is not.
   void _holdMicrophone() =>
-      _dialogue?.setMicrophone(_wantsMicrophone, finish: state.paused);
+      _dialogue?.setMicrophone(_wantsMicrophone, finish: _state.paused);
 
   /// Once: a session that ended is not started again, another is opened.
-  Future<void> start({ChatMeta? meta}) async {
-    _meta = meta;
-    final settings = ref.read(appSettingsProvider);
-    final dialogue = TalkStyle.of(settings.voiceStyle).dialogue(ref, this);
+  /// [cleared] is every session before it having let go of the devices, of
+  /// which there is one of each.
+  Future<void> start({required Future<void> cleared}) async {
+    final settings = _ref.read(appSettingsProvider);
+    _show(VoiceStatus.starting, paused: settings.voiceTouchToSpeak);
+    final dialogue = TalkStyle.of(settings.voiceStyle).dialogue(_ref, this);
     if (dialogue == null) {
       voiceFailed("no models picked");
-      return fail(ref.read(translationProvider).chat.pickHowYouTalkAnd);
+      return fail(_ref.read(translationProvider).chat.pickHowYouTalkAnd);
     }
 
     // Held before it opens, so whatever ends the session meanwhile closes it
     // at once: its microphone is open long before its service answers.
     _dialogue = dialogue;
-    final pushToTalk = settings.voicePushToTalk;
-    _show(VoiceStatus.starting, paused: pushToTalk, pushToTalk: pushToTalk);
-    // Stopped meanwhile, or another session started after this one.
-    if (!await _running.take(this) || _dialogue != dialogue) return;
+    _following.add(_ref.listen(readAloudProvider, (_, _) => _holdMicrophone()));
+    if (_chatId case final id?) _listenToChat(id);
+    // A message being read out would be a second speech model, talking over
+    // this one.
+    await _ref.read(readAloudProvider.notifier).stop();
+    await cleared;
+    if (_dialogue != dialogue) return;
     try {
       // A dialogue opens shut, and [_holdMicrophone] lets it open on the
       // `listening` below like any other transition.
@@ -196,57 +178,36 @@ class VoiceController extends Notifier<VoiceViewState>
       // Closed while it opened, which is no failure.
       if (_dialogue != dialogue) return;
       voiceFailed("session did not start: $e");
-      fail(voiceErrorText(e));
+      fail("$e");
     }
   }
 
-  /// Give the device up to a session that is starting: the microphone goes,
-  /// and so does the turn this one had running — **interrupted rather than
-  /// aborted**, since nobody chose to stop it. See "How a session talks".
-  ///
-  /// The session goes first, and that order is the whole of it. Interrupting
-  /// writes `isRunning: false` into the chat, which this session is still
-  /// listening to until it is shut — and its end-of-turn arm speaks the last
-  /// sentence and puts the status back to `listening`, which **opens the
-  /// microphone** on the way out, on the one path where another session is
-  /// trying to take it. It also keeps the log write off the device's critical
-  /// path: the caller is waiting to open a microphone this has already let go.
-  @override
-  Future<void> handOver() async {
-    final id = _chatId;
-    // One still loading has no turn of its own to take with it.
-    final talking = ref.mounted && state.status != VoiceStatus.starting;
-    // Read first: the seat has let this session go, and it may be disposed of
-    // before its device is shut.
-    final chat = talking && id != null
-        ? ref.read(heldChatProvider(id)).hosted
-        : null;
-    await stop();
-    await chat?.interrupt();
+  /// Off at once, and done once the devices are let go. The chat's turn goes
+  /// on: its reply is still worth reading, and the user only asked for the
+  /// microphone back.
+  Future<void> stop() async {
+    final closing = _shutdown();
+    if (_state.status != VoiceStatus.off) _show(VoiceStatus.off);
+    await closing;
   }
 
-  Future<void> stop() async {
-    await _shutdown();
-    // Reading `state` on a disposed notifier throws, and the seat may have
-    // let this one go meanwhile.
-    if (ref.mounted && state.status != VoiceStatus.off) _show(VoiceStatus.off);
+  /// [stop], for a session starting over another conversation: the turn this
+  /// one had running goes too, its approvals and questions having nobody left
+  /// to answer them. **Interrupted rather than aborted**, since nobody chose to
+  /// stop it. See "How a session talks".
+  Future<void> giveWay() {
+    final id = _chatId;
+    // One still loading has no turn of its own to take with it.
+    final spoke = _state.isOn && _state.status != VoiceStatus.starting;
+    final stopped = stop();
+    if (spoke && id != null) {
+      unawaited(_ref.read(heldChatProvider(id)).hosted.interrupt());
+    }
+    return stopped;
   }
 
   /// Mute, in `VoiceControls`.
-  Future<void> togglePaused() => setPaused(!state.paused);
-
-  /// The Talk button, pressed and released. Pressing it stops the reply, since
-  /// somebody holding a button down to speak is not waiting for the rest of the
-  /// answer.
-  Future<void> talk(bool on) async {
-    if (!ref.mounted || !state.isOn) return;
-    // The reply's silence is not waited for: stopping speech is a platform call
-    // of its own, and the whole reason this is on pointer-down is that the
-    // first half second is the half nobody hears.
-    if (on && state.status == VoiceStatus.speaking) unawaited(hush());
-    if (on) unawaited(ref.read(readAloudProvider.notifier).stop());
-    await setPaused(!on);
-  }
+  void togglePaused() => setPaused(!_state.paused);
 
   /// Mute the microphone, or open it again.
   ///
@@ -255,25 +216,12 @@ class VoiceController extends Notifier<VoiceViewState>
   /// still runs, and what was already being said into the microphone is handed
   /// over rather than dropped: someone who speaks and then mutes is saying they
   /// have finished talking, and expects an answer.
-  Future<void> setPaused(bool paused) async {
-    if (!ref.mounted || !state.isOn || paused == state.paused) return;
-    _show(state.status, paused: paused);
-  }
-
-  /// The setting changed under a session. Turning it on shuts the microphone
-  /// until it is asked for; turning it off opens it, which is what voice mode
-  /// without a button is.
-  Future<void> _setPushToTalk(bool on) async {
-    if (!ref.mounted || !state.isOn) return;
-    // Both at once: the setting and the microphone it decides move together,
-    // and two writes would rebuild the screen twice for one toggle.
-    _show(state.status, paused: on, pushToTalk: on);
+  void setPaused(bool paused) {
+    if (isOn && paused != _state.paused) _show(_state.status, paused: paused);
   }
 
   /// Shut the reply up without leaving voice mode: Stop, in the dock.
-  Future<void> hush() async {
-    if (ref.mounted) await _dialogue?.hush();
-  }
+  Future<void> hush() async => _dialogue?.hush();
 
   Future<void>? _closing;
 
@@ -282,16 +230,22 @@ class VoiceController extends Notifier<VoiceViewState>
   Future<void> _shutdown() => _closing ??= _close();
 
   Future<void> _close() async {
-    // A session that is off does not read replies out — see "How a session talks".
-    _chatEvents?.close();
-    _chatEvents = null;
+    // A session that is off does not read replies out — see "How a session
+    // talks".
+    for (final followed in _following) {
+      followed.close();
+    }
+    _following.clear();
     final dialogue = _dialogue;
     _dialogue = null;
     final held = _stops != null;
     unawaited(_stops?.cancel());
     _stops = null;
-    await dialogue?.close();
-    _running.release(this);
+    try {
+      await dialogue?.close();
+    } catch (e) {
+      voiceFailed("the session did not close cleanly: $e");
+    }
     // Only where one was taken: `listening` is a flag rather than a count, so
     // letting go of a hold nothing took drops another session's.
     if (held) unawaited(_work.listening(false));
@@ -299,40 +253,37 @@ class VoiceController extends Notifier<VoiceViewState>
 
   @override
   Future<HostedChat?> chat() async {
-    if (_chatId == null && !await _startChat()) return null;
-    return ref.mounted ? ref.read(heldChatProvider(_chatId!)).hosted : null;
+    final id = _chatId ?? await _startChat();
+    return id != null && _ref.mounted
+        ? _ref.read(heldChatProvider(id)).hosted
+        : null;
   }
 
   /// The first word of a session started with nothing to speak into, and one
   /// at a time — a second utterance arrives while this is still writing. See
   /// "How a session talks".
-  Future<bool> _startChat() async {
-    final id = await (_creating ??= ref
+  Future<String?> _startChat() async {
+    final id = await (_creating ??= _ref
         .read(selectedChatIdProvider.notifier)
-        .create(ref.read(selectedProjectProvider), meta: _meta, select: false));
-    _creating = null;
-    if (!ref.mounted) return false;
-    // Won by the utterance that asked first, which is the one whose chat this
-    // is. Nothing to do but speak into it.
-    if (_chatId != null) return true;
+        .create(
+          _ref.read(selectedProjectProvider),
+          meta: _meta,
+          select: false,
+        ));
+    // Made by the utterance that asked first, and its chat is this one's too.
+    if (_chatId != null || !_ref.mounted) return id;
     if (id == null) {
-      fail(ref.read(translationProvider).shell.couldNotStartAChat);
-      return false;
+      _creating = null;
+      fail(_ref.read(translationProvider).shell.couldNotStartAChat);
+      return null;
     }
-    // Published before it is selected: what draws the session follows the
-    // chat it speaks into.
-    _chatId = id;
-    _listenToChat();
-    _show(state.status);
-    ref.read(selectedChatIdProvider.notifier).select(id);
-    return true;
+    // Over meanwhile: what was heard is still said, into a chat the user has
+    // moved on from.
+    if (!_state.isOn) return id;
+    _listenToChat(id);
+    // Published before it is selected: the seat closes over any other chat.
+    _show(_state.status, chatId: id);
+    _ref.read(selectedChatIdProvider.notifier).select(id);
+    return id;
   }
 }
-
-/// Auto-disposed, so a session lasts no longer than the seat holding it and
-/// the dock drawing it. The opposite of `chatControllerProvider`,
-/// deliberately: a turn outlives the page that started it and must go on being
-/// written down, where a microphone held open after its screen has gone is the
-/// bug. See "How a session talks".
-final voiceControllerProvider = NotifierProvider.autoDispose
-    .family<VoiceController, VoiceViewState, VoiceOpening>(VoiceController.new);

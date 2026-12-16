@@ -81,7 +81,7 @@ final answeringVoiceProvider = Provider<NamedVoice?>((ref) {
     setting: SettingKeys.voiceLiveVoice,
     voices: live.voices,
     sample: switch (live.sampler) {
-      final reader? => (model: reader, voice: voiceAmong(live.voices, voice)),
+      final reader? => (model: reader, voice: voice),
       null => null,
     },
   );

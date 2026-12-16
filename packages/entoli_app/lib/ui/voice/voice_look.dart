@@ -6,16 +6,10 @@ import "../../core/l10n/translation.dart";
 
 /// How voice mode's state is said and coloured.
 
-/// What the screen says this is. The two words for a shut microphone are the
-/// state's rather than the status's, which is why it is not all on the enum —
-/// and they are two because a microphone waiting to be asked was never
-/// paused.
+/// What the screen says this is. The word for a shut microphone is the state's
+/// rather than the status's, which is why it is not all on the enum.
 extension VoiceWord on VoiceViewState {
-  Phrase get word => hushed
-      ? (pushToTalk
-            ? Phrase((tr) => tr.chat.ready)
-            : Phrase((tr) => tr.chat.paused))
-      : status.word;
+  Phrase get word => hushed ? Phrase((tr) => tr.chat.paused) : status.word;
 }
 
 extension VoiceStatusWord on VoiceStatus {

@@ -24,7 +24,6 @@ class VoiceViewState {
     this.error,
     this.level,
     this.paused = false,
-    this.pushToTalk = false,
     this.chatId,
   });
 
@@ -39,13 +38,6 @@ class VoiceViewState {
   /// running and its reply being read out while the microphone is off, and
   /// those are what the status is for.
   final bool paused;
-
-  /// The microphone is only open while the Talk button is held, which is the
-  /// setting rather than anything the session decided. Here because it changes
-  /// what [paused] *means* — a shut microphone waiting to be asked rather than
-  /// one the user muted — and the controls and the word beside them both
-  /// have to say the right one.
-  final bool pushToTalk;
 
   /// How loud the microphone is. Held here rather than folded into [status] so
   /// the voiceprint can follow it without the dock rebuilding for every audio

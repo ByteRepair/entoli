@@ -1,7 +1,6 @@
 import "dart:async";
 
-import "package:web_socket_channel/web_socket_channel.dart";
-
+import "../../model/live_voice.dart";
 import "../../model/voice.dart";
 import "gemini_live_socket.dart";
 import "socket_transcription.dart";
@@ -13,14 +12,14 @@ class GeminiTranscription extends SocketTranscription<GeminiLiveSocket> {
     super._audio, {
     required this._model,
     required this._endpoint,
+    required this._dial,
     this._context,
-    this._dial = WebSocketChannel.connect,
   });
 
   final String _model;
   final Uri _endpoint;
   final String? _context;
-  final Dial _dial;
+  final LiveDial _dial;
 
   @override
   Future<GeminiLiveSocket> connect() => GeminiLiveSocket.connect(

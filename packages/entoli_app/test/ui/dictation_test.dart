@@ -1,6 +1,6 @@
 import "package:entoli_app/app/composer.dart";
 import "package:entoli_app/app/new_chat_session.dart";
-import "package:entoli_app/app/voice/running_voice.dart";
+import "package:entoli_app/app/voice/microphone.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
 import "package:entoli_app/ui/widgets/completion_field.dart";
 import "package:entoli_core/view/widgets/unfold.dart";
@@ -76,7 +76,7 @@ void main() {
     await settleIo(tester);
     expect(model.field.text, "Fix the build. Then push it. Thanks. Bye.");
     expect(session.disposed, isTrue);
-    expect(app.container.read(runningVoiceProvider), isNull);
+    expect(app.container.read(microphoneProvider).holder, isNull);
   });
 
   testWidgets("the X stays where the microphone was as words land", (

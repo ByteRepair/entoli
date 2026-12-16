@@ -144,6 +144,7 @@ class ResettableDropdown<T> extends StatelessWidget {
     this.standard,
     this.description,
     this.disabled = const {},
+    this.trailing,
   });
 
   final String label;
@@ -164,6 +165,18 @@ class ResettableDropdown<T> extends StatelessWidget {
   /// out, so the user knows it exists and what they need to enable it.
   final Set<T> disabled;
 
+  /// What acts on the pick, between the field and its reset.
+  final Widget? trailing;
+
+  static Widget _beside(Widget? trailing, Widget field) => trailing == null
+      ? field
+      : Row(
+          children: [
+            Expanded(child: field),
+            trailing,
+          ],
+        );
+
   String _unsetLabel(Translations tr) => switch (inherited) {
     null => defaultOptionLabel.said(tr),
     final inherited => tr.settings.defaultInherited(inherited: inherited),
@@ -177,40 +190,43 @@ class ResettableDropdown<T> extends StatelessWidget {
       label: label,
       child: ResettableField(
         reset: reset,
-        child: DropdownButtonFormField<T?>(
-          key: ValueKey(value),
-          initialValue: value,
-          isExpanded: true,
-          decoration: InputDecoration(
-            helperText: description,
-            helperMaxLines: 3,
-          ),
-          selectedItemBuilder: (_) => [
-            for (final text in shown)
-              Text(text, overflow: TextOverflow.ellipsis),
-          ],
-          items: [
-            if (offersUnset)
-              DropdownMenuItem<T?>(
-                value: null,
-                child: Text(_unsetLabel(context.tr)),
-              ),
-            for (final MapEntry(key: option, value: text) in options.entries)
-              DropdownMenuItem<T?>(
-                value: option,
-                enabled: !disabled.contains(option),
-                child: Text(
-                  !offersUnset && option == standard
-                      ? context.tr.settings.optionDefault(option: text)
-                      : text,
+        child: _beside(
+          trailing,
+          DropdownButtonFormField<T?>(
+            key: ValueKey(value),
+            initialValue: value,
+            isExpanded: true,
+            decoration: InputDecoration(
+              helperText: description,
+              helperMaxLines: 3,
+            ),
+            selectedItemBuilder: (_) => [
+              for (final text in shown)
+                Text(text, overflow: TextOverflow.ellipsis),
+            ],
+            items: [
+              if (offersUnset)
+                DropdownMenuItem<T?>(
+                  value: null,
+                  child: Text(_unsetLabel(context.tr)),
                 ),
-              ),
-          ],
-          onChanged: !EnabledRows.of(context)
-              ? null
-              : (picked) {
-                  if (offersUnset || picked != null) onChanged(picked);
-                },
+              for (final MapEntry(key: option, value: text) in options.entries)
+                DropdownMenuItem<T?>(
+                  value: option,
+                  enabled: !disabled.contains(option),
+                  child: Text(
+                    !offersUnset && option == standard
+                        ? context.tr.settings.optionDefault(option: text)
+                        : text,
+                  ),
+                ),
+            ],
+            onChanged: !EnabledRows.of(context)
+                ? null
+                : (picked) {
+                    if (offersUnset || picked != null) onChanged(picked);
+                  },
+          ),
         ),
       ),
     );

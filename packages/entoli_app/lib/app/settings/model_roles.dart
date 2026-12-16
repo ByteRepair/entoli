@@ -74,31 +74,15 @@ class ModelSlot {
   /// Whether [provider] suggests a model for this role.
   bool suggestedBy(LlmProviderConfig provider) => suggested(provider) != null;
 
-  /// A model named with no provider is on the provider the key falls back
-  /// to, which is never written down: an on-device voice model.
-  ModelChoice of(AppSettings s) {
-    final modelId = s.doc.read(keys.model);
-    return (
-      providerId:
-          s.doc.read(keys.provider) ??
-          switch (keys.provider) {
-            DefaultedSetting(:final fallback) when modelId != null => fallback,
-            _ => null,
-          },
-      modelId: modelId,
-    );
-  }
+  ModelChoice of(AppSettings s) =>
+      (providerId: s.doc.read(keys.provider), modelId: s.doc.read(keys.model));
 
   void assign(AppSettings s, ModelChoice choice) => assignRole(s, keys, choice);
 
-  /// What it comes to; see [resolve].
-  ModelRef? pick(AppSettings s) => resolve(s, of(s));
-
-  /// [choice] as the model it comes to in this role: the one it names, or for
-  /// a provider's Default entry the one that provider suggests. Null where it
-  /// comes to none.
-  ModelRef? resolve(AppSettings s, ModelChoice choice) {
-    final (:providerId, :modelId) = choice;
+  /// The model it comes to: the one it names, or for a provider's Default
+  /// entry the one that provider suggests. Null where it comes to none.
+  ModelRef? pick(AppSettings s) {
+    final (:providerId, :modelId) = of(s);
     if (providerId == null) return null;
     final provider = s.llmProviders.firstWhereOrNull((p) => p.id == providerId);
     final model = modelId ?? (provider == null ? null : suggested(provider));
@@ -106,8 +90,9 @@ class ModelSlot {
   }
 }
 
-/// What this device answers a role with by itself, ahead of any provider:
-/// its small model for the short asks, its own engines for voice.
+/// What this device answers a role with by itself: its small model for the
+/// short asks, ahead of any provider, and its own engines for voice, where no
+/// provider suggests a model.
 typedef DeviceModels = Map<ModelRoleKeys, ModelChoice>;
 
 /// Keeps every model setting on a model that is there; see "The model
@@ -122,8 +107,9 @@ class ModelRoleKeeper {
       slots.firstWhere((s) => s.keys == keys);
 
   /// What [slot] holds when the app picked it, where the picker's reset
-  /// lands: the [device]'s own model for it, else the suggestion of the first
-  /// provider that has one, else nothing.
+  /// lands: the suggestion of the first provider that has one, else the
+  /// [device]'s own model for it, else nothing. A short ask is the device's
+  /// first.
   ModelChoice defaultOf(
     AppSettings s,
     ModelSlot slot, {
@@ -198,7 +184,8 @@ class ModelRoleKeeper {
     Set<String> gone,
     DeviceModels device,
   ) {
-    if (device[slot.keys] case final onDevice?) return onDevice;
+    final onDevice = device[slot.keys];
+    if (slot.shortAsk && onDevice != null) return onDevice;
     final candidates = [
       ...s.llmProviders.where((p) => p.id == own),
       ...s.llmProviders.where((p) => p.id != own),
@@ -209,6 +196,6 @@ class ModelRoleKeeper {
         return (providerId: p.id, modelId: null);
       }
     }
-    return (providerId: null, modelId: null);
+    return onDevice ?? (providerId: null, modelId: null);
   }
 }

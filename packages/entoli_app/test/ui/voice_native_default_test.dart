@@ -1,4 +1,5 @@
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/model/local_model.dart" show localProviderId;
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
@@ -32,7 +33,10 @@ void main() {
       final app = TestApp.create(nativeVoice: bothEngines);
       addTearDown(app.dispose);
       await app.seedSettings(
-        AppSettings(voiceSpeechModelId: "piper-en_US-amy"),
+        AppSettings(
+          voiceSpeechProviderId: localProviderId,
+          voiceSpeechModelId: "piper-en_US-amy",
+        ),
       );
       // Reloading the notifier re-runs `build`, which is where the default is
       // filled. The recognition half stays null (the settings file did not
@@ -118,7 +122,10 @@ void main() {
         );
         addTearDown(app.dispose);
         await app.seedSettings(
-          AppSettings(voiceSpeechModelId: nativeSpeech.id),
+          AppSettings(
+            voiceSpeechProviderId: localProviderId,
+            voiceSpeechModelId: nativeSpeech.id,
+          ),
         );
         app.container.invalidate(appSettingsProvider);
         // Pinned by hand, or carried from a phone that had a synthesiser. Either
@@ -129,7 +136,10 @@ void main() {
         final desktop = TestApp.create();
         addTearDown(desktop.dispose);
         await desktop.seedSettings(
-          AppSettings(voiceSpeechModelId: nativeSpeech.id),
+          AppSettings(
+            voiceSpeechProviderId: localProviderId,
+            voiceSpeechModelId: nativeSpeech.id,
+          ),
         );
         desktop.container.invalidate(appSettingsProvider);
         expect(desktop.container.read(speechReadyProvider), isFalse);

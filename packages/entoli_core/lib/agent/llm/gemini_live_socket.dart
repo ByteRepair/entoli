@@ -1,12 +1,8 @@
 import "dart:convert";
 import "dart:typed_data";
 
-import "package:web_socket_channel/web_socket_channel.dart";
-
 import "../../model/live_voice.dart";
 import "live_socket.dart";
-
-typedef Dial = WebSocketChannel Function(Uri endpoint);
 
 /// A socket to Gemini's Live API, the audio inside its JSON.
 class GeminiLiveSocket extends LiveSocket {
@@ -20,9 +16,11 @@ class GeminiLiveSocket extends LiveSocket {
   static Future<GeminiLiveSocket> connect(
     Uri endpoint, {
     required Map<String, dynamic> setup,
-    required Dial dial,
+    required LiveDial dial,
   }) async {
-    final socket = GeminiLiveSocket._(dial(endpoint));
+    final socket = GeminiLiveSocket._(
+      await LiveSocket.connected(dial(endpoint)),
+    );
     await socket.open(
       hello: {"setup": setup},
       taken: (message) => message.containsKey("setupComplete"),

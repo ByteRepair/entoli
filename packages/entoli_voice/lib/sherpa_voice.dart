@@ -3,6 +3,7 @@ import "dart:io";
 import "dart:isolate";
 import "dart:math" as math;
 
+import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:flutter/foundation.dart";
 import "package:flutter/services.dart" show rootBundle;
 import "package:path/path.dart" as p;
@@ -68,7 +69,7 @@ class SherpaVoice extends Voice {
     if (hearing case HearOnDevice(model: final recognition)) {
       final dir = await _store.directoryOf(recognition);
       if (dir == null) {
-        throw StateError("${recognition.name} is not downloaded.");
+        throw LiveFailure("${recognition.name} is not downloaded.");
       }
       model.addAll([recognition.id, dir]);
     }
@@ -86,7 +87,9 @@ class SherpaVoice extends Voice {
   /// [sherpaListener].
   Future<SherpaSpeaker> sherpaSpeaker(SpeechModel speech, int speaker) async {
     final speakDir = await _store.directoryOf(speech);
-    if (speakDir == null) throw StateError("${speech.name} is not downloaded.");
+    if (speakDir == null) {
+      throw LiveFailure("${speech.name} is not downloaded.");
+    }
     final worker = await _process.spawn(speakWorker, [
       speech.id,
       speakDir,
@@ -186,7 +189,7 @@ class SherpaListener extends MicrophoneListener {
           noiseSuppress: true,
         ),
       );
-      // Shut while this was opening, which is a Talk button let go inside the
+      // Shut while this was opening, which is a mute inside the
       // platform's own latency. What was asked for last wins.
       if (closed || !listening) {
         await _recorder.stop();

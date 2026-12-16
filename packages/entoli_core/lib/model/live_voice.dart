@@ -1,6 +1,7 @@
 import "dart:typed_data";
 
 import "package:flutter/foundation.dart" show ValueListenable;
+import "package:web_socket_channel/web_socket_channel.dart";
 
 /// Two-way audio with a service that hears and speaks, where this platform
 /// can hold one, in the two shapes a service takes it. Each is one
@@ -12,7 +13,14 @@ abstract interface class LiveDevices {
   /// The microphone and the speaker as samples, for a service that takes and
   /// sends those.
   LiveAudio audio();
+
+  LiveDial get dial;
 }
+
+/// Opens the socket a service is reached over, under the trust the app's
+/// other calls are made with.
+typedef LiveDial =
+    Future<WebSocketChannel> Function(Uri endpoint, {List<String>? protocols});
 
 /// Why a conversation could not be opened, or went no further, in words for
 /// the user.
@@ -44,7 +52,8 @@ abstract interface class LiveAudio {
   /// played.
   Future<void> open({bool speaker = true});
 
-  /// What the open microphone hears, at [heardRate], in whole samples.
+  /// What the open microphone hears, at [heardRate], in whole samples. An
+  /// error is the microphone lost, a [LiveFailure].
   Stream<Uint8List> get heard;
 
   /// Plays [samples], at [spokenRate], after what is already queued.

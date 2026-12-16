@@ -9,9 +9,7 @@ import "shell_job.dart";
 import "builtin_project.dart";
 import "chat_log.dart";
 import "goal.dart";
-import "live_voice.dart";
 import "model_capability.dart";
-import "voice.dart";
 import "models.dart";
 import "permission.dart";
 import "provider_usage.dart";
@@ -783,11 +781,6 @@ abstract class AgentBackend {
   /// [ref] as a [T], ready to run, where a provider serves one: voice mode's
   /// models, on the device or a provider's.
   T? resolveModel<T extends Model>(ModelRef ref);
-
-  /// A live conversation the chat model [talker] holds, hearing and speaking
-  /// through the session [voice] opens. Null where no provider is configured
-  /// for it.
-  LiveSession? converse(ModelRef talker, Future<VoiceSession> Function() voice);
 }
 
 /// What a compaction came back with: the marker to land, or why there is

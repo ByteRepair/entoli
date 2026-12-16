@@ -6,7 +6,8 @@ import "package:entoli_app/app/read_aloud.dart";
 import "package:entoli_app/app/voice/dictated_words.dart";
 import "package:entoli_app/app/voice/dictation.dart";
 import "package:entoli_app/app/voice/dictation_models.dart";
-import "package:entoli_app/app/voice/running_voice.dart";
+import "package:entoli_app/app/voice/microphone.dart";
+import "package:entoli_app/app/voice/voice_seat.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart";
 import "package:entoli_core/agent/llm/providers/google.dart";
 import "package:entoli_core/model/app_settings.dart";
@@ -75,7 +76,7 @@ void main() {
     await dictation.start();
     expect(dictation.state, isA<DictationListening>());
 
-    await app.container.read(runningVoiceProvider.notifier).take(_Holder());
+    await app.container.read(microphoneProvider).take(_Holder());
     expect(dictation.state, isA<DictationOff>());
     expect(app.voice.session!.disposed, isTrue);
   });
@@ -91,7 +92,7 @@ void main() {
     await starting;
     expect(app.voice.session!.listening, isFalse);
     expect(app.voice.session!.disposed, isTrue);
-    expect(app.container.read(runningVoiceProvider), isNull);
+    expect(app.container.read(microphoneProvider).holder, isNull);
   });
 
   test("another session takes the microphone while it opens", () async {
@@ -102,12 +103,30 @@ void main() {
     await app.voice.asked.future;
 
     final other = _Holder();
-    await app.container.read(runningVoiceProvider.notifier).take(other);
+    await app.container.read(microphoneProvider).take(other);
     loading.complete();
     await starting;
     expect(dictation.isOn, isFalse);
     expect(app.voice.session!.disposed, isTrue);
-    expect(app.container.read(runningVoiceProvider), other);
+    expect(app.container.read(microphoneProvider).holder, other);
+  });
+
+  test("voice mode and it end each other", () async {
+    await app.pickVoiceModels();
+    final dictation = model.dictation!;
+    final seat = app.container.read(voiceSeatProvider.notifier);
+    await dictation.start();
+    final dictated = app.voice.session!;
+    await seat.open(null);
+    expect(dictation.isOn, isFalse);
+    expect(dictated.disposed, isTrue);
+    expect(app.voice.session!.listening, isTrue);
+
+    final talked = app.voice.session!;
+    await dictation.start();
+    expect(app.container.read(voiceSeatProvider), isNull);
+    expect(talked.disposed, isTrue);
+    expect(dictation.state, isA<DictationListening>());
   });
 
   test("the microphone is handed over once it is let go", () async {
@@ -121,7 +140,7 @@ void main() {
     unawaited(dictation.cancel());
     var taken = false;
     final taking = app.container
-        .read(runningVoiceProvider.notifier)
+        .read(microphoneProvider)
         .take(_Holder())
         .then((_) => taken = true);
     await pumpEventQueue();
@@ -189,14 +208,11 @@ void main() {
     test("failing to close does not keep the microphone", () async {
       await dictate(VoiceStyle.realtime);
       final closing = google.session.disposing = Completer();
-      final cancelled = expectLater(
-        model.dictation!.cancel(),
-        throwsA("stuck"),
-      );
+      final cancelled = model.dictation!.cancel();
       await pumpEventQueue();
       closing.completeError("stuck");
       await cancelled;
-      expect(app.container.read(runningVoiceProvider), isNull);
+      expect(app.container.read(microphoneProvider).holder, isNull);
     });
 
     test("has its words in the field as they are said", () async {

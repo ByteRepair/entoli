@@ -1,10 +1,8 @@
-import "dart:async";
 import "dart:convert";
 
 import "package:entoli_core/agent/llm/gemini_transcription.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
-import "package:fake_async/fake_async.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../../../fakes.dart";
@@ -19,12 +17,8 @@ void main() {
   /// What the service closes a socket with before taking its setup, if it does.
   String? refusal;
 
-  /// Until the service lets a socket connect, where it takes its time.
-  Completer<void>? connecting;
-
-  FakeSocket dial(Uri _) {
+  Future<FakeSocket> dial(Uri _, {List<String>? protocols}) async {
     final socket = FakeSocket();
-    if (connecting case final waiting?) socket.ready = waiting.future;
     sockets.add(socket);
     if (refusal == null) {
       socket.receive({"setupComplete": {}});
@@ -51,7 +45,6 @@ void main() {
   setUp(() {
     sockets = [];
     refusal = null;
-    connecting = null;
     audio = FakeLiveAudio();
   });
   tearDown(() => session.dispose());
@@ -150,17 +143,6 @@ void main() {
     expect(events, isEmpty);
   });
 
-  test("a socket too slow to connect is given up on", () {
-    fakeAsync((async) {
-      connecting = Completer();
-      Object? error;
-      start().catchError((Object e) => error = e);
-      async.elapse(const Duration(seconds: 15));
-      expect(error, isNotNull);
-      expect(sockets.single.closed, isTrue);
-    });
-  });
-
   test("let go of, it closes every socket and the microphone", () async {
     await start();
     sockets.first.receive({"goAway": {}});
@@ -175,6 +157,16 @@ void main() {
     await sockets.single.drop("quota");
     await pumpEventQueue();
     expect((events.single as VoiceFailed).message, "quota");
+  });
+
+  test("a microphone that is lost ends it, saying why", () async {
+    await start();
+    audio.loseMicrophone("Something else has the microphone.");
+    await pumpEventQueue();
+    expect(
+      (events.single as VoiceFailed).message,
+      "Something else has the microphone.",
+    );
   });
 
   test("a service that refuses has its microphone let go", () async {

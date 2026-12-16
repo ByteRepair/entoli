@@ -6,7 +6,7 @@ import "voice_state.dart";
 
 /// How a voice session talks with its chat, chosen as it starts by the style
 /// the user picked. What every session has whichever way it is held — the one
-/// microphone claim, the chat it makes, mute and Talk — is the controller's.
+/// microphone, the chat it makes, mute — is the controller's.
 abstract interface class VoiceDialogue {
   /// Opens the devices, the microphone shut. Throws where it cannot, or
   /// where [close] came first.

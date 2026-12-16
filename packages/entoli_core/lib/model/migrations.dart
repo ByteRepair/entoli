@@ -38,6 +38,7 @@ const List<Migration> migrations = [
   Migration("arm64-linux", _arm64Linux),
   Migration("9.10.0", _suggestFromTitle),
   Migration("model-by-model-sync", _modelByModelBases),
+  Migration("voice-on-device", _voiceSettings),
 ];
 
 /// 8.0.0: the main agent is Athena, a participant like any other. Every
@@ -205,6 +206,29 @@ Future<void> _modelByModelBases(FileSystem fs, String dataDir) async {
     });
   }
 }
+
+/// A voice model on the device names the on-device provider, as every other
+/// pick names its own, where a file naming none used to mean it. And holding a
+/// button to talk is gone: voice mode opens muted instead.
+Future<void> _voiceSettings(FileSystem fs, String dataDir) =>
+    _rewriteJson<Map<String, dynamic>>(fs, p.join(dataDir, "settings.json"), (
+      json,
+    ) {
+      var changed = false;
+      for (final role in const ["voiceRecognition", "voiceSpeech"]) {
+        if (json["${role}ModelId"] == null ||
+            json["${role}ProviderId"] != null) {
+          continue;
+        }
+        json["${role}ProviderId"] = "on-device";
+        changed = true;
+      }
+      if (json.remove("voicePushToTalk") case final held?) {
+        json["voiceTouchToSpeak"] = held;
+        changed = true;
+      }
+      return changed;
+    });
 
 /// Each setting under the key it had before, moved under today's: kept where
 /// today's key is already set, since that is the newer word. And a command

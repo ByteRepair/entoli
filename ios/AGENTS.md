@@ -260,7 +260,7 @@ simulator cannot run the recognizer on the iOS 26 line at all — no dictation
 "Assistant" assets exist there in any mode, and the task dies with
 `kLSRErrorDomain Code=300 "Failed to initialize recognizer"` — so voice's
 hand-run was always a real device's, the same hardware run the commands want;
-the grants, a spoken turn, push-to-talk and read-aloud are its recipe.
+the grants, a spoken turn, mute and read-aloud are its recipe.
 
 ## The Apple model
 

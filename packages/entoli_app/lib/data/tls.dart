@@ -22,6 +22,7 @@
 // for — a dart:io handshake never triggering the store's population — and
 // once that is fixed, discard assets/certs/cacert.pem and the fallback here
 // with it; tracked on our end by #294.
+import "dart:async";
 import "dart:io";
 
 import "package:flutter/services.dart" show rootBundle;
@@ -45,19 +46,26 @@ http.Client tlsClient() => TlsFallbackClient(IOClient());
 /// caller's patience and the second's its own.
 Future<WebSocketChannel> tlsWebSocketChannel(
   Uri uri, {
+  List<String>? protocols,
   Duration? readyTimeout,
 }) async {
-  final channel = WebSocketChannel.connect(uri);
+  final channel = WebSocketChannel.connect(uri, protocols: protocols);
   try {
     final ready = readyTimeout == null
         ? channel.ready
         : channel.ready.timeout(readyTimeout);
     await ready;
   } catch (e) {
+    // It may open yet.
+    if (e is TimeoutException) unawaited(channel.sink.close());
     if (!Platform.isWindows || !_isCertificateVerify(e)) rethrow;
     final client = HttpClient(context: await _mozillaRootContext());
     try {
-      final connect = WebSocket.connect(uri.toString(), customClient: client);
+      final connect = WebSocket.connect(
+        uri.toString(),
+        protocols: protocols,
+        customClient: client,
+      );
       final socket = readyTimeout == null
           ? await connect
           : await connect.timeout(readyTimeout);

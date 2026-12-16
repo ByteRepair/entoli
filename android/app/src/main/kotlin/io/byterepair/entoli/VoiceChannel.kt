@@ -356,8 +356,7 @@ object VoiceChannel {
     // says the person has stopped is the *transcription* rather than the sound:
     // partial results stop changing while the room goes on making noise. After
     // [QUIET_MS] of a partial that has not moved, `stopListening` asks the
-    // service for what it has, which is the same call the Talk button's release
-    // makes.
+    // service for what it has, which is the same call a mute makes.
     private const val QUIET_MS = 1500L
 
     // The partial transcription as it was last seen to move.

@@ -51,4 +51,10 @@ void main() {
       [-1234],
     );
   });
+
+  test("a chunk after a reset follows on from nothing", () {
+    final whole = WholeSamples()..of(Uint8List.fromList([1, 2, 3]));
+    whole.reset();
+    expect(whole.of(Uint8List.fromList([4, 5])), [4, 5]);
+  });
 }

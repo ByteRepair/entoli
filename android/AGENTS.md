@@ -332,8 +332,7 @@ monochrome layers are shared as they are, being a single colour already — so o
 a launcher with themed icons on, the two installs are the same silhouette again
 and only the name tells them apart. That is the one case this does not fix.
 
-`appTitle` in `view/theme.dart` is the Dart half, beside `entoliIndigo` for the
-same reason: it is the app's identity written where the platform's copy cannot
+`appTitle` in `view/theme.dart` is the Dart half: the app's identity written where the platform's copy cannot
 be read. It is not a second signal — `MaterialApp.title` *replaces* the launcher
 label in Android's recents, so without it a debug build would name itself
 "Entoli" there whatever `@string/app_name` said. `_AppBrand` reads it too, so
