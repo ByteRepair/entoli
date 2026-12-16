@@ -101,6 +101,7 @@ void main() {
     session.setMicrophone(false, finish: true);
 
     expect(audio.microphone, isFalse);
+    expect(audio.released, isFalse, reason: "the voice plays beside it");
     expect(said().single, {
       "realtimeInput": {"audioStreamEnd": true},
     });

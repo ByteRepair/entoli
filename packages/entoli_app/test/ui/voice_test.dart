@@ -1483,6 +1483,29 @@ void main() {
     });
   });
 
+  testWidgets("muted while the agent works, the dock says it works", (
+    tester,
+  ) async {
+    await io(tester, app.pickVoiceModels);
+    final chat = await io(tester, app.seedChat);
+    final hold = app.backend.hold = Completer<void>();
+    addTearDown(() {
+      if (!hold.isCompleted) hold.complete();
+    });
+    await pumpDock(tester, chat.state.id);
+    await pumpUntil(tester, find.text("Listening"));
+    app.voice.session!.hear("say something");
+    await pumpUntil(tester, find.text("Thinking"));
+
+    await tester.tap(find.byIcon(Icons.mic_none));
+    await pumpUntil(tester, find.text("Listen"));
+    expect(find.text("Thinking"), findsOneWidget);
+    expect(find.text("Paused"), findsNothing);
+
+    hold.complete();
+    await pumpUntil(tester, find.text("Paused"));
+  });
+
   group("touch to speak", () {
     Future<void> turnOn() => app.container
         .read(appSettingsProvider.notifier)

@@ -80,7 +80,12 @@ abstract interface class LiveAudio {
   /// Whether what it plays is taken out of what it hears.
   bool get cancelsEcho;
 
+  /// Whether the user is heard. Off, the device is kept, so a mute does not
+  /// disturb what is being played.
   void setMicrophone(bool on);
+
+  /// Off, and the device let go. [setMicrophone] opens it again.
+  void releaseMicrophone();
 
   Future<void> close();
 }
@@ -106,7 +111,11 @@ abstract interface class LiveCall {
   /// How loud the microphone is, 0 to 1.
   ValueListenable<double> get level;
 
+  /// See [LiveAudio.setMicrophone].
   void setMicrophone(bool on);
+
+  /// See [LiveAudio.releaseMicrophone].
+  void releaseMicrophone();
 
   Future<void> close();
 }

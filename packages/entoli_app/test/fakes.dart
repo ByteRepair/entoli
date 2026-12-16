@@ -1517,6 +1517,9 @@ class FakeLiveSession implements LiveSession {
   /// What it was told, [call] being the id of the one that answered.
   final reports = <({String result, String? call})>[];
   var microphone = false;
+
+  /// Whether the device was let go rather than muted.
+  var released = false;
   var hushed = 0;
   var closed = false;
 
@@ -1562,6 +1565,9 @@ class FakeLiveCall implements LiveCall {
   final _messages = StreamController<String>();
   String? answer;
   var microphone = false;
+
+  /// Whether the device was let go rather than muted.
+  var released = false;
   var closed = false;
 
   void receive(Map<String, dynamic> event) => _messages.add(jsonEncode(event));
@@ -1582,7 +1588,16 @@ class FakeLiveCall implements LiveCall {
   final ValueNotifier<double> level = ValueNotifier(0);
 
   @override
-  void setMicrophone(bool on) => microphone = on;
+  void setMicrophone(bool on) {
+    microphone = on;
+    if (on) released = false;
+  }
+
+  @override
+  void releaseMicrophone() {
+    microphone = false;
+    released = true;
+  }
 
   @override
   Future<void> close() async {
@@ -1598,6 +1613,9 @@ class FakeLiveAudio implements LiveAudio {
   final _heard = StreamController<Uint8List>();
   final _speaking = StreamController<bool>();
   var microphone = false;
+
+  /// Whether the device was let go rather than muted.
+  var released = false;
   var hushed = 0;
   var closed = false;
 
@@ -1634,7 +1652,16 @@ class FakeLiveAudio implements LiveAudio {
   final ValueNotifier<double> level = ValueNotifier(0);
 
   @override
-  void setMicrophone(bool on) => microphone = on;
+  void setMicrophone(bool on) {
+    microphone = on;
+    if (on) released = false;
+  }
+
+  @override
+  void releaseMicrophone() {
+    microphone = false;
+    released = true;
+  }
 
   @override
   Future<void> close() async => closed = true;

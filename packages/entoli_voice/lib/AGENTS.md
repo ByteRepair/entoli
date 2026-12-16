@@ -67,7 +67,9 @@ whole of the audio for such a conversation: nothing of sherpa or the system
 engines runs, **WebRTC cancels its own echo on every platform**, which is why
 that session can be spoken over, and the platform plays the incoming track by
 itself. A muted microphone is a disabled track, which goes on being sent as
-silence. The level is read out of the connection's statistics (`media-source`),
+silence and keeps the device. **Only an inactive encoding lets the device go**
+(`releaseMicrophone`), short of closing the call: WebRTC records for as long as
+a sender is active, its track muted, stopped or removed. The level is read out of the connection's statistics (`media-source`),
 ten times a second and only while the microphone is open. `flutter_webrtc` is
 held below 1.6.2 as in `entoli_sync_transport`, which says why; Android needs
 `MODIFY_AUDIO_SETTINGS` to pick the speaker over the earpiece.
@@ -82,6 +84,11 @@ what it was given**, so `speaking` is reckoned by the clock from the samples
 handed over (`_PlayedOut`). Echo is cancelled on the phones alone, by the
 recorder; on macOS that is Apple's voice processing, which `record` reads as
 silence, so a desktop's microphone is shut while the voice speaks.
+
+**A mute keeps the device, and a dictation that stops lets it go**:
+`setMicrophone` against `releaseMicrophone`, on both. Stopping the recorder
+under a conversation takes down the phones' voice processing and audio focus,
+which the voice being played shares.
 
 ## What listens and what speaks
 

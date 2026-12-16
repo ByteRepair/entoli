@@ -38,6 +38,10 @@ class WebRtcCall implements LiveCall {
   final _level = ValueNotifier(0.0);
 
   var _open = false;
+
+  /// Whether the device is wanted, which a mute leaves open.
+  var _held = true;
+  var _sending = true;
   var _closed = false;
 
   static const _joinWithin = Duration(seconds: 15);
@@ -144,8 +148,46 @@ class WebRtcCall implements LiveCall {
     for (final track in _microphone?.getAudioTracks() ?? const []) {
       track.enabled = on;
     }
-    if (!on) _level.value = 0;
+    if (!on) {
+      _level.value = 0;
+    } else if (!_held) {
+      _held = true;
+      unawaited(_settle());
+    }
   }
+
+  @override
+  void releaseMicrophone() {
+    setMicrophone(false);
+    _held = false;
+    unawaited(_settle());
+  }
+
+  /// Brings the device to what was asked for last, one change after another.
+  ///
+  /// By the sender's encodings: the platform records for as long as one of
+  /// them is active, whether or not its track is muted, stopped or gone.
+  Future<void> _settle() => _settling = _settling.then((_) async {
+    final connection = _connection;
+    if (_closed || connection == null || _held == _sending) return;
+    final sending = _sending = _held;
+    try {
+      // Asked for each time: they change as the call is agreed.
+      for (final sender in await connection.getSenders()) {
+        final parameters = sender.parameters;
+        for (final encoding in parameters.encodings ?? const []) {
+          encoding.active = sending;
+        }
+        await sender.setParameters(parameters);
+      }
+    } catch (e) {
+      if (_closed) return;
+      logFailure("voice", "a call's microphone did not change", e);
+      if (sending) _messages.addError(e);
+    }
+  });
+
+  Future<void> _settling = Future.value();
 
   var _reading = false;
 
