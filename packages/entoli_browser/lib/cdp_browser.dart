@@ -2046,9 +2046,8 @@ class _CdpTab implements BrowserTab {
       ...page.frames,
       ...foreign,
     ])) {
-      out
-        ..writeln()
-        ..writeln(trustedInput ? challengeNote : challengeNoteUntrusted);
+      // A note, since the page's text is marked untrusted.
+      _note(trustedInput ? challengeNote : challengeNoteUntrusted);
     }
     return _scrub(out.toString().trimRight());
   }
@@ -2101,8 +2100,8 @@ bool looksLikeChallenge(String title, String text, List<String> frames) {
 
 const challengeNote =
     "This looks like a human-verification check. Its "
-    "widget is usually a frame listed above, which has no numbered elements "
-    "of its own: where you can take a screenshot, do, then click or drag "
+    "widget is usually a frame listed with the page, which has no numbered "
+    "elements of its own: where you can take a screenshot, do, then click or drag "
     "where it shows by x and y, checking with a last_click screenshot that "
     "the click hit it. If it will not pass after a few tries, ask the user to "
     "complete it from the chat's browser card, then carry on.";

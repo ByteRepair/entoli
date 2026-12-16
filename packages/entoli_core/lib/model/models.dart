@@ -845,6 +845,10 @@ abstract class ToolResult with _$ToolResult {
     /// [output], which for some tools is data a reader parses back.
     @Default([]) List<String> notes,
 
+    /// Whether someone other than the user may have written [output], as a
+    /// web page or an email: the projection words it between tags.
+    @Default(false) bool untrusted,
+
     /// What decided this call's fate before it ran, and the tiers that
     /// spoke — a compound covered from two tiers carries both. Null on a
     /// result from before the field existed, and null where nothing stood

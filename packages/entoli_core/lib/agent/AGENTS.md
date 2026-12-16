@@ -1202,6 +1202,19 @@ bound in
 `AppSession`, since only the app holds the chats' controllers. A sub-agent has
 no `start_session`.
 
+## Untrusted text
+
+A web page, a search's results, what the browser shows and what an integration
+reads can be written by anyone, and so can carry a prompt injection. Such a
+result has `ToolResult.untrusted` set, a fact like the rest of it, and the
+projection words its output between `<untrusted-text>` tags, which the system
+prompt (`untrusted-text.md`) says to take no instructions from. The same tag
+inside the text is defused (`untrustedText`), or a page could close it and go on
+as the app. So what the app itself has to say of a result goes in its `notes`,
+outside the tags: the browser hint, what the user did in the browser, a
+human-verification check. Not marked: what a command prints, `curl` included,
+and a file once it is in the workspace.
+
 ## Web search (the `websearch` / `webfetch` tools)
 
 `websearch` queries DuckDuckGo Lite — no API key — and returns titles, URLs,

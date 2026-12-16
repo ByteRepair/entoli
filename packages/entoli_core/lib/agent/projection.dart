@@ -620,13 +620,22 @@ String _toolResultText(String tool, ToolResult result) {
 /// Only this branch is memoised, and that is deliberate: it is the expensive
 /// one, and it is the one that does not depend on which tool was called, so
 /// the result alone is the whole of the key.
-String _observed(ToolResult result) => _observations[result] ??= observation(
-  returnCode: result.returnCode,
-  output: result.output,
-  exceptionInfo: result.exceptionInfo,
-  violations: result.violations,
-  outputFile: result.outputFile,
-);
+String _observed(ToolResult result) =>
+    _observations[result] ??= _worded(result);
+
+String _worded(ToolResult result) {
+  final text = observation(
+    returnCode: result.returnCode,
+    output: result.output,
+    exceptionInfo: result.exceptionInfo,
+    violations: result.violations,
+    outputFile: result.outputFile,
+  );
+  // A failure's reason is the app's own words.
+  return result.untrusted && result.returnCode == 0
+      ? untrustedText(text)
+      : text;
+}
 
 final _observations = Expando<String>("observation");
 

@@ -69,7 +69,7 @@ abstract class Integration implements ToolSource {
   Future<bool> available() async => true;
 
   /// Whether all this holds is the user's own or the device's, as their
-  /// location is. What is not reaches the model as [ToolAnswer.untrusted].
+  /// location is. What is not reaches the model marked untrusted.
   bool get trusted => false;
 
   Future<IntegrationAccess> access();

@@ -2,6 +2,7 @@ import "../../model/l10n/translation.dart";
 import "../../model/log.dart";
 import "../../model/agent_backend.dart";
 import "../../model/cards/search_results.dart";
+import "../../model/models.dart" show ToolResult;
 import "../../model/shell.dart";
 import "../../model/tool_arg.dart";
 import "../../model/web_search.dart";
@@ -9,7 +10,8 @@ import "../approval_gate.dart";
 import "../llm/llm_client.dart";
 import "../templates.dart" show systemProse;
 import "agent_tool.dart";
-import "browser_tools.dart" show BrowserGotoTool, browserGotoToolName;
+import "browser_tools.dart"
+    show BrowserGotoTool, BrowserTool, browserGotoToolName;
 import "turn.dart";
 import "../tool_outcome.dart";
 
@@ -72,14 +74,15 @@ class WebSearchTool extends AgentTool {
     yield toolCalled(call, query);
     final found = await turn.webSearch!.search(query);
     if (found.failed) {
-      final result = await _inBrowser(turn, query, found.worded);
-      yield ToolResultEvent(toolRan(call, result));
+      yield ToolResultEvent(await _inBrowser(call, turn, query, found.worded));
       return;
     }
     final card = found.hits.isEmpty
         ? null
         : SearchResults(query: query, hits: found.hits).card;
-    yield ToolResultEvent(toolRan(call, found.worded, card: card));
+    yield ToolResultEvent(
+      toolRan(call, found.worded, card: card).copyWith(untrusted: true),
+    );
   }
 
   /// The same search run in the agent's browser, where a direct request was
@@ -89,33 +92,33 @@ class WebSearchTool extends AgentTool {
   /// and the search is the one the model asked for, so it is not gated as a
   /// navigation of its own would be. Where there is no browser to try, or it
   /// fails too, the direct request's failure stands.
-  Future<ShellResult> _inBrowser(
+  Future<ToolResult> _inBrowser(
+    LlmToolCall call,
     Turn turn,
     String query,
     ShellResult failed,
   ) async {
+    final refused = toolRan(call, failed);
     final tab = turn.browser;
     final page = turn.webSearch!.searchPageUrl(query);
     if (!offer.caps.browser ||
         tab == null ||
         tab.hold.value != null ||
         page == null) {
-      return failed;
+      return refused;
     }
     try {
       await tab.goto(page.toString());
       final text = await tab.pageText();
-      if (text.trim().isEmpty) return failed;
-      return ShellResult(
-        returnCode: 0,
-        output:
-            "(${failed.exceptionInfo ?? "The search was refused"} It was run "
-            "in your browser instead, which is now on the results page.)\n\n"
-            "$text",
-      );
+      if (text.trim().isEmpty) return refused;
+      final ran = toolRan(call, ShellResult(returnCode: 0, output: text));
+      final note =
+          "${failed.exceptionInfo ?? "The search was refused."} It was run in "
+          "your browser instead, which is now on the results page.";
+      return BrowserTool.page(turn, ran.copyWith(notes: [note])).result;
     } on Object catch (e) {
       logFailure("websearch", "the browser fallback failed", e);
-      return failed;
+      return refused;
     }
   }
 }
@@ -179,15 +182,17 @@ class WebFetchTool extends AgentTool {
       argumentsText: url,
       ruleSubject: url,
     );
-    outcome.result = _withBrowserHint(outcome.result!);
-    yield ToolResultEvent(outcome.resultOf(call));
+    final result = outcome.resultOf(call);
+    yield ToolResultEvent(
+      result.copyWith(untrusted: true, notes: [?_browserHint(result)]),
+    );
   }
 
   /// A fetch that met a wall a browser gets past: a refusal, a challenge, or
   /// a page that is nothing until its script runs. Pointed at the browser
   /// where this turn has one.
-  ShellResult _withBrowserHint(ShellResult result) {
-    if (!BrowserGotoTool(offer).handed) return result;
+  String? _browserHint(ToolResult result) {
+    if (!BrowserGotoTool(offer).handed) return null;
     final text = "${result.output}\n${result.exceptionInfo ?? ""}";
     final walled =
         RegExp(r"HTTP (401|403|429|503)\b").hasMatch(text) ||
@@ -196,12 +201,9 @@ class WebFetchTool extends AgentTool {
           r"enable javascript|just a moment|verify you are human|captcha",
           caseSensitive: false,
         ).hasMatch(text.length > 3000 ? text.substring(0, 3000) : text);
-    if (!walled) return result;
-    const hint =
-        "\n\nThis page may need a real browser: try "
-        "`$browserGotoToolName` with the same URL.";
-    return result.returnCode == 0
-        ? ShellResult(returnCode: 0, output: "${result.output}$hint")
-        : ShellResult.failed("${result.exceptionInfo ?? result.output}$hint");
+    return walled
+        ? "This page may need a real browser: try `$browserGotoToolName` with "
+              "the same URL."
+        : null;
   }
 }
