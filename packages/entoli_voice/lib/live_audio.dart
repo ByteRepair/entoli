@@ -1,0 +1,223 @@
+import "dart:async";
+import "dart:io";
+import "dart:math" as math;
+
+import "package:entoli_core/model/live_voice.dart";
+import "package:entoli_core/model/log.dart";
+import "package:flutter/foundation.dart";
+import "package:flutter_soloud/flutter_soloud.dart";
+import "package:record/record.dart";
+
+/// The microphone through `record` and the speaker through SoLoud, which
+/// plays samples as they are handed to it.
+class DeviceLiveAudio implements LiveAudio {
+  final _recorder = AudioRecorder();
+  final _player = SoLoud.instance;
+  final _heard = StreamController<Uint8List>();
+  final _speaking = StreamController<bool>();
+  final _level = ValueNotifier(0.0);
+  final _spoken = _PlayedOut();
+
+  AudioSource? _voice;
+  StreamSubscription<Uint8List>? _microphone;
+
+  /// The low byte of a sample the last chunk ended part-way through.
+  int? _carry;
+  var _open = false;
+  var _closed = false;
+
+  /// What is queued before the speaker refuses more: far past any answer.
+  static const _queue = Duration(minutes: 2);
+
+  @override
+  Stream<Uint8List> get heard => _heard.stream;
+
+  @override
+  Stream<bool> get speaking => _speaking.stream;
+
+  @override
+  ValueListenable<double> get level => _level;
+
+  /// The phones' own, asked of the recorder. On macOS that is Apple's voice
+  /// processing, which `record` reads as silence, and the other desktops
+  /// have none to ask for.
+  @override
+  bool get cancelsEcho => Platform.isAndroid || Platform.isIOS;
+
+  @override
+  Future<void> open() async {
+    if (!await _recorder.hasPermission()) {
+      throw StateError("Entoli was not allowed to use the microphone.");
+    }
+    if (!_player.isInitialized) {
+      await _player.init(
+        sampleRate: LiveAudio.spokenRate,
+        channels: Channels.mono,
+      );
+    }
+    final voice = _voice = _player.setBufferStream(
+      maxBufferSizeDuration: _queue,
+      // Each sample is let go once played: a conversation has no end to
+      // keep them until.
+      bufferingType: BufferingType.released,
+      bufferingTimeNeeds: 0.1,
+      sampleRate: LiveAudio.spokenRate,
+      channels: Channels.mono,
+      format: BufferType.s16le,
+    );
+    _player.play(voice);
+  }
+
+  @override
+  void play(Uint8List samples) {
+    final voice = _voice;
+    if (_closed || voice == null || samples.isEmpty) return;
+    try {
+      _player.addAudioDataStream(voice, samples);
+    } catch (e) {
+      return logFailure("voice", "a live voice was not played", e);
+    }
+    if (!_spoken.playing) _speaking.add(true);
+    _spoken.add(samples.length, then: () => _speaking.add(false));
+  }
+
+  @override
+  void hush() {
+    final voice = _voice;
+    if (_closed || voice == null || !_spoken.playing) return;
+    try {
+      _player.resetBufferStream(voice);
+    } catch (e) {
+      logFailure("voice", "a live voice was not stopped", e);
+    }
+    _spoken.stop();
+    _speaking.add(false);
+  }
+
+  @override
+  void setMicrophone(bool on) {
+    if (_closed || on == _open) return;
+    _open = on;
+    unawaited(on ? _listen() : _shut());
+  }
+
+  Future<void> _listen() async {
+    try {
+      final stream = await _recorder.startStream(
+        RecordConfig(
+          encoder: AudioEncoder.pcm16bits,
+          sampleRate: LiveAudio.heardRate,
+          numChannels: 1,
+          echoCancel: cancelsEcho,
+          noiseSuppress: true,
+        ),
+      );
+      // Shut while it was opening: what was asked for last wins.
+      if (_closed || !_open) {
+        await _recorder.stop();
+        return;
+      }
+      _carry = null;
+      _microphone = stream.listen(
+        _onHeard,
+        onError: (Object e) => logFailure("voice", "the microphone stopped", e),
+      );
+    } catch (e) {
+      logFailure("voice", "the microphone did not open", e);
+    }
+  }
+
+  Future<void> _shut() async {
+    _level.value = 0;
+    await _microphone?.cancel();
+    _microphone = null;
+    try {
+      await _recorder.stop();
+    } catch (e) {
+      logFailure("voice", "the microphone did not close", e);
+    }
+  }
+
+  /// Passed on in whole samples, which a chunk does not have to end on, with
+  /// how loud they were.
+  void _onHeard(Uint8List chunk) {
+    if (_closed || !_open || chunk.isEmpty) return;
+    final carry = _carry;
+    final bytes = carry == null
+        ? chunk
+        : (Uint8List(chunk.length + 1)
+            ..[0] = carry
+            ..setRange(1, chunk.length + 1, chunk));
+    final whole = bytes.length & ~1;
+    _carry = whole < bytes.length ? bytes[whole] : null;
+    if (whole == 0) return;
+    final samples = Uint8List.sublistView(bytes, 0, whole);
+    _level.value = _loudness(samples);
+    _heard.add(samples);
+  }
+
+  /// Linear, and speech sits low in it.
+  static double _loudness(Uint8List samples) {
+    final data = ByteData.sublistView(samples);
+    var square = 0.0;
+    for (var at = 0; at < data.lengthInBytes; at += 2) {
+      final sample = data.getInt16(at, Endian.little) / 32768;
+      square += sample * sample;
+    }
+    final rms = math.sqrt(square / (data.lengthInBytes / 2));
+    return (rms * 4).clamp(0.0, 1.0);
+  }
+
+  @override
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    _spoken.stop();
+    // The microphone first: it is what the user sees still open.
+    await _shut();
+    await _recorder.dispose();
+    try {
+      if (_voice case final voice?) await _player.disposeSource(voice);
+    } catch (e) {
+      logFailure("voice", "a live voice did not close cleanly", e);
+    }
+    unawaited(_heard.close());
+    unawaited(_speaking.close());
+  }
+}
+
+/// When what was handed to the speaker will have been played, by the clock:
+/// the speaker itself does not say.
+class _PlayedOut {
+  DateTime _until = DateTime.now();
+  Timer? _done;
+
+  /// Past the end, for what the speaker holds back before it starts.
+  static const _tail = Duration(milliseconds: 250);
+
+  bool get playing => _done != null;
+
+  /// [bytes] more of samples were queued; [then] runs once all of it has
+  /// played, unless more is added first.
+  void add(int bytes, {required void Function() then}) {
+    final now = DateTime.now();
+    final from = _until.isAfter(now) ? _until : now;
+    _until = from.add(
+      Duration(
+        microseconds:
+            bytes ~/ 2 * Duration.microsecondsPerSecond ~/ LiveAudio.spokenRate,
+      ),
+    );
+    _done?.cancel();
+    _done = Timer(_until.difference(now) + _tail, () {
+      _done = null;
+      then();
+    });
+  }
+
+  void stop() {
+    _done?.cancel();
+    _done = null;
+    _until = DateTime.now();
+  }
+}

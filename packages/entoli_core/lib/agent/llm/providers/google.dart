@@ -92,6 +92,18 @@ class GoogleProvider extends OpenAiCompatibleProvider {
     "Sulafat",
   ];
 
+  /// The Live API's models that answer aloud, which [GeminiClient] holds a
+  /// conversation with: one that translates is Live too, and writes.
+  @override
+  bool converses(String id, ModelInfo? info) =>
+      id.contains("-live") && (info?.converses ?? true);
+
+  @override
+  String get liveModel => "gemini-4-live";
+
+  @override
+  List<String> get liveVoices => speechVoices;
+
   /// Google answers a key it does not know with 400, not 401.
   @override
   Set<int> get refusingStatuses => const {400, 401, 403};

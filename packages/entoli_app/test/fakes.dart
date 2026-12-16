@@ -1569,8 +1569,60 @@ class FakeLiveCall implements LiveCall {
   }
 }
 
+/// The microphone and the speaker, with neither: [hear] is the microphone,
+/// and [played] what was handed to the speaker.
+class FakeLiveAudio implements LiveAudio {
+  final played = <Uint8List>[];
+  final _heard = StreamController<Uint8List>();
+  final _speaking = StreamController<bool>();
+  var microphone = false;
+  var hushed = 0;
+  var closed = false;
+
+  void hear(List<int> samples) => _heard.add(Uint8List.fromList(samples));
+
+  @override
+  bool cancelsEcho = true;
+
+  @override
+  Future<void> open() async {}
+
+  @override
+  Stream<Uint8List> get heard => _heard.stream;
+
+  @override
+  Stream<bool> get speaking => _speaking.stream;
+
+  @override
+  void play(Uint8List samples) {
+    if (played.isEmpty) _speaking.add(true);
+    played.add(samples);
+  }
+
+  @override
+  void hush() => hushed++;
+
+  @override
+  final ValueNotifier<double> level = ValueNotifier(0);
+
+  @override
+  void setMicrophone(bool on) => microphone = on;
+
+  @override
+  Future<void> close() async => closed = true;
+}
+
 class FakeLiveVoice implements LiveVoice {
   final calls = <FakeLiveCall>[];
+
+  final audios = <FakeLiveAudio>[];
+
+  @override
+  LiveAudio audio() {
+    final audio = FakeLiveAudio();
+    audios.add(audio);
+    return audio;
+  }
 
   @override
   LiveCall call() {

@@ -59,10 +59,11 @@ downloaded model instead.
 
 ## Live calls
 
-`WebRtcVoice` (`live_call.dart`) is the core's `LiveVoice`: one `LiveCall` per
-realtime conversation, a peer connection carrying the microphone's track out,
+`DeviceLiveVoice` (`live_call.dart`) is the core's `LiveVoice`, in the two
+shapes a service takes audio. A `LiveCall` (`WebRtcCall`) is one per
+realtime conversation over WebRTC: a peer connection carrying the microphone's track out,
 the service's voice in, and a data channel for the session's JSON. It is the
-whole of the audio for `VoiceStyle.realtime`: nothing of sherpa or the system
+whole of the audio for such a conversation: nothing of sherpa or the system
 engines runs, **WebRTC cancels its own echo on every platform**, which is why
 that session can be spoken over, and the platform plays the incoming track by
 itself. A muted microphone is a disabled track, which goes on being sent as
@@ -71,6 +72,17 @@ silence. The level is read out of the connection's statistics
 `flutter_webrtc` is held below 1.6.2 as in `entoli_sync_transport`, which
 says why; Android needs `MODIFY_AUDIO_SETTINGS` to pick the speaker over the
 earpiece.
+
+A `LiveAudio` (`DeviceLiveAudio`, `live_audio.dart`) is the microphone and the
+speaker as samples, for a service that takes those over a socket. The
+microphone is `record`'s PCM stream, passed on in whole samples; the speaker
+is `flutter_soloud`, the one player here that takes samples as they arrive: a
+buffer stream of the `released` kind, played once and fed for the length of
+the conversation, reset to hush it. **SoLoud does not say when it has played
+what it was given**, so `speaking` is reckoned by the clock from the samples
+handed over (`_PlayedOut`). Echo is cancelled on the phones alone, by the
+recorder; on macOS that is Apple's voice processing, which `record` reads as
+silence, so a desktop's microphone is shut while the voice speaks.
 
 ## What listens and what speaks
 

@@ -1,7 +1,9 @@
 import "dart:convert";
 import "dart:typed_data";
 
+import "../../model/live_voice.dart";
 import "../../model/wav.dart";
+import "gemini_live_session.dart";
 import "http_stream.dart";
 import "llm_client.dart";
 import "openai_client.dart";
@@ -26,6 +28,26 @@ class GeminiClient extends OpenAiClient {
   // if Google documents one or stops taking it.
   @override
   String? get unsignedCallSignature => "skip_thought_signature_validator";
+
+  /// Over the Live API, which writes down what it hears by itself.
+  @override
+  LiveSession converse(
+    LiveVoice devices, {
+    required String model,
+    required String transcriber,
+    String? voice,
+  }) => GeminiLiveSession(
+    devices.audio(),
+    model: model,
+    voice: voice,
+    endpoint: Uri(
+      scheme: "wss",
+      host: baseUrl.host,
+      path: GeminiLiveSession.path,
+      // The one place the Live API takes a key.
+      queryParameters: {"key": ?apiKey},
+    ),
+  );
 
   /// Native, because neither compat route takes every Gemini image model.
   @override

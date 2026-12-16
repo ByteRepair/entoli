@@ -327,8 +327,8 @@ class OpenAiCompatibleProvider extends LlmProvider {
         HostedSpeechToSpeechModel(
           ref,
           known,
-          (call, {voice}) => client().converse(
-            call,
+          (devices, {voice}) => client().converse(
+            devices,
             model: id,
             transcriber: transcriber,
             voice: voice,

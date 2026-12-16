@@ -81,15 +81,14 @@ void main() {
       modelId: "gemini-flash-lite-latest",
     ));
     expect(voiceSpeechPick(settings())?.providerId, "google");
-    // It holds no conversation by itself.
-    expect(voiceLivePick(settings()), isNull);
-
-    await notifier.upsertProvider(OpenAiProvider.preset.copyWith(id: "openai"));
     expect(voiceLivePick(settings()), (
-      providerId: "openai",
-      modelId: "gpt-realtime-2.1",
+      providerId: "google",
+      modelId: "gemini-4-live",
     ));
+
     // What was picked stays where it was.
+    await notifier.upsertProvider(OpenAiProvider.preset.copyWith(id: "openai"));
+    expect(voiceLivePick(settings())?.providerId, "google");
     expect(voiceRecognitionPick(settings())?.providerId, "google");
   });
 

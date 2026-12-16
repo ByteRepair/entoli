@@ -1,9 +1,49 @@
+import "dart:typed_data";
+
 import "package:flutter/foundation.dart" show ValueListenable;
 
 /// Two-way audio with a service that hears and speaks, where this platform
-/// can hold one. Each [call] is one conversation's.
+/// can hold one, in the two shapes a service takes it. Each is one
+/// conversation's.
 abstract interface class LiveVoice {
+  /// A call the platform carries the audio of.
   LiveCall call();
+
+  /// The microphone and the speaker as samples, for a service that takes and
+  /// sends those.
+  LiveAudio audio();
+}
+
+/// The device's half of a live conversation held in raw samples: 16-bit mono,
+/// little-endian, both ways.
+abstract interface class LiveAudio {
+  static const heardRate = 16000;
+  static const spokenRate = 24000;
+
+  /// Opens the speaker, and the microphone shut.
+  Future<void> open();
+
+  /// What the open microphone hears, at [heardRate], in whole samples.
+  Stream<Uint8List> get heard;
+
+  /// Plays [samples], at [spokenRate], after what is already queued.
+  void play(Uint8List samples);
+
+  /// Drops what is queued and not yet played.
+  void hush();
+
+  /// Whether anything is being played, as that changes.
+  Stream<bool> get speaking;
+
+  /// How loud the microphone is, 0 to 1.
+  ValueListenable<double> get level;
+
+  /// Whether what it plays is taken out of what it hears.
+  bool get cancelsEcho;
+
+  void setMicrophone(bool on);
+
+  Future<void> close();
 }
 
 /// The device's half of a live conversation: the microphone going out, the

@@ -58,9 +58,10 @@ abstract interface class SynthesisModel implements Model {
 
 /// Speech in, speech out: holds a live conversation by itself.
 abstract interface class SpeechToSpeechModel implements Model {
-  /// The conversation it holds over [call], which nothing has been asked of
-  /// yet. [voice] is the provider's name for one; null takes its default.
-  LiveSession converse(LiveCall call, {String? voice});
+  /// The conversation it holds through [devices], which nothing has been
+  /// asked of yet. [voice] is the provider's name for one; null takes its
+  /// default.
+  LiveSession converse(LiveVoice devices, {String? voice});
 
   /// See [SynthesisModel.voices].
   List<String> get voices;

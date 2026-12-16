@@ -30,6 +30,8 @@ dependencies:
   # The model calls and web search: HTTP, which a browser has too.
   html: ^0.15.6
   http: ^1.6.0
+  # The socket a live voice in raw samples is on.
+  web_socket_channel: ^3.0.0
   mime: ^2.0.0
   json_annotation: ^4.12.0
   markdown: ^7.3.1

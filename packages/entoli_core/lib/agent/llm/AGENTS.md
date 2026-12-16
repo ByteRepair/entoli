@@ -185,8 +185,8 @@ built against a raw client (tests), where the per-agent retry path governs.
 itself: it hears the user, answers aloud what it can, and hands the agent the
 rest through one tool, `hand_off`, which **takes no argument** — the agent is
 given the user's own words, which the session reports with every outcome
-(`Answered(heard, said)`, `HandedOff(id, heard)`). There are two, and nothing
-above them knows which.
+(`Answered(heard, said)`, `HandedOff(id, heard)`). There are three, and
+nothing above them knows which.
 
 - **`RealtimeSession`** is a speech-to-speech model (`SpeechToSpeechModel`,
   models.dev's audio in and audio out) over OpenAI's Realtime API: this end's
@@ -201,9 +201,23 @@ above them knows which.
   made, so a report made then is spoken after `response.done` (`_owed`).
   **Conversing is opt-in per provider** (`converses`, false unless
   overridden): an audio chat model has the same modalities and takes no
-  call, so OpenAI offers only ids naming realtime and nobody else offers
-  any. A reply asked for and refused leaves nothing to wait for (`_asked`),
+  call, so OpenAI offers only ids naming realtime and Google only its
+  `-live` ones. A reply asked for and refused leaves nothing to wait for (`_asked`),
   and an answer waits five seconds at most for words that never come.
+- **`GeminiLiveSession`** is the same kind of model over Gemini's Live API,
+  which `GeminiClient.converse` makes: one WebSocket of JSON
+  (`BidiGenerateContent`, the key in the query, the one place that API takes
+  it), the audio inside it as base64 samples both ways through `LiveAudio` —
+  16 kHz up, 24 kHz down. The service writes down both sides itself, so there
+  is no transcriber and no waiting on one. A hand-off is answered at once
+  with a `toolResponse`, and what came of the work is told later as
+  `realtimeInput.text`, since a call left open holds the model silent. **A
+  socket lasts about ten minutes**: the service sends a resumption handle
+  (`sessionResumptionUpdate`), and on `goAway` or a drop the session opens
+  the next socket under it, each handle spent by the socket it opens so one
+  that will not open ends the conversation. Its echo is the device's to
+  cancel (`LiveAudio.cancelsEcho`), which the desktops do not, so there its
+  microphone is shut while it speaks.
 - **`ComposedSession`** puts one together from a `VoiceSession` and a chat
   model: an utterance is answered by one streamed completion with the tool,
   read out a sentence at a time. Slower to the first sound and flatter of

@@ -55,7 +55,9 @@ do by hand. `TestApp.pickVoiceModels` picks them, and wants a real clock:
 `FakeLiveSession` is a live conversation with nobody at the other end, which
 `FakeBackend.composed` hands a session in `VoiceStyle.conversation`: `say` is
 what the voice reports and `reports` what it was told. `FakeLiveCall` is a
-realtime call's device half, for `RealtimeSession` over a `MockClient`.
+realtime call's device half, for `RealtimeSession` over a `MockClient`, and
+`FakeLiveAudio` the microphone and speaker as samples, for
+`GeminiLiveSession` over the `FakeSocket` its test holds.
 
 `voiceControllerProvider` is auto-disposed — a voice session lives as long as
 its seat — so a test that only `read`s it gets a controller that is gone by the

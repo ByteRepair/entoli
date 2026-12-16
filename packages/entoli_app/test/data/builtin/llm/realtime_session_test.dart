@@ -17,7 +17,7 @@ void main() {
 
   /// A session opened against a service that answers the call.
   Future<void> open({int status = 201}) async {
-    call = FakeLiveCall();
+    final devices = FakeLiveVoice();
     session =
         OpenAiClient(
           baseUrl: Uri.parse("https://example.test/v1"),
@@ -30,11 +30,12 @@ void main() {
             );
           }),
         ).converse(
-          call,
+          devices,
           model: "gpt-realtime",
           transcriber: "gpt-transcribe",
           voice: "marin",
         );
+    call = devices.calls.single;
     events = [];
     session.events.listen(events.add);
     await session.open("Be brief.");

@@ -6,13 +6,19 @@ import "package:entoli_core/model/log.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter_webrtc/flutter_webrtc.dart" as webrtc;
 
-/// Live calls over WebRTC, which brings its own microphone, speaker and echo
-/// cancellation on every platform.
-class WebRtcVoice implements LiveVoice {
-  const WebRtcVoice();
+import "live_audio.dart";
+
+/// A live voice on this device: a call over WebRTC, which brings its own
+/// microphone, speaker and echo cancellation on every platform, or the
+/// microphone and the speaker as samples.
+class DeviceLiveVoice implements LiveVoice {
+  const DeviceLiveVoice();
 
   @override
   LiveCall call() => WebRtcCall();
+
+  @override
+  LiveAudio audio() => DeviceLiveAudio();
 }
 
 /// One peer connection: the microphone's track out, the service's voice in,

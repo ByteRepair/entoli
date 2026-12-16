@@ -112,12 +112,12 @@ class HostedSpeechToSpeechModel implements SpeechToSpeechModel {
   final ModelRef ref;
   @override
   final ModelInfo info;
-  final LiveSession Function(LiveCall call, {String? voice}) _converse;
+  final LiveSession Function(LiveVoice devices, {String? voice}) _converse;
 
   @override
   final List<String> voices;
 
   @override
-  LiveSession converse(LiveCall call, {String? voice}) =>
-      _converse(call, voice: voiceAmong(voices, voice));
+  LiveSession converse(LiveVoice devices, {String? voice}) =>
+      _converse(devices, voice: voiceAmong(voices, voice));
 }

@@ -369,14 +369,15 @@ class OpenAiClient implements LlmClient {
     return json is Map && json["text"] is String ? json["text"] as String : "";
   }
 
-  /// A live conversation with [model] over [call].
+  /// A live conversation with [model] through [devices], the user's words
+  /// written down by [transcriber].
   LiveSession converse(
-    LiveCall call, {
+    LiveVoice devices, {
     required String model,
     required String transcriber,
     String? voice,
   }) => RealtimeSession(
-    call,
+    devices.call(),
     model: model,
     transcriber: transcriber,
     voice: voice,

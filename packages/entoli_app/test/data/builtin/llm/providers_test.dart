@@ -24,7 +24,13 @@ void main() {
       expect(openai.converses("gpt-audio", speech), isFalse);
     });
 
-    test("is no other provider's, whose audio chat models take no call", () {
+    test("is Google's only where it is a Live one", () {
+      final google = providerOf(GoogleProvider.preset) as GoogleProvider;
+      expect(google.converses("gemini-3.1-flash-live-preview", speech), isTrue);
+      expect(google.converses("gemini-flash-latest", speech), isFalse);
+    });
+
+    test("is not an audio chat model, which takes no call", () {
       for (final preset in [GoogleProvider.preset, OpenRouterProvider.preset]) {
         final provider = providerOf(preset) as OpenAiCompatibleProvider;
         expect(provider.converses("gpt-audio", speech), isFalse);
@@ -57,6 +63,10 @@ void main() {
         isNotNull,
       );
       expect(
+        served<SpeechToSpeechModel>(GoogleProvider.preset, google.liveModel),
+        isNotNull,
+      );
+      expect(
         served<SynthesisModel>(GoogleProvider.preset, google.speechModel),
         isNotNull,
       );
@@ -68,7 +78,7 @@ void main() {
         isNotNull,
       );
       // Nothing is suggested where nothing is offered.
-      expect(google.liveModel, isNull);
+      expect(providerOf(OpenRouterProvider.preset).liveModel, isNull);
       expect(providerOf(OpenRouterProvider.preset).speechModel, isNull);
     });
 

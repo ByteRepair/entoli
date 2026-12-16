@@ -27,6 +27,8 @@ dependencies:
   record_platform_interface: ^2.1.0
   record_linux: ^2.1.1
   audioplayers: ^6.8.1
+  # A live voice that arrives as raw samples, played as they come.
+  flutter_soloud: ^5.6.0
   # Live calls. Held below 1.6.2 as in entoli_sync_transport, which says why.
   flutter_webrtc: ">=1.6.0 <1.6.2"
 
