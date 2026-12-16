@@ -303,6 +303,31 @@ void main() {
     },
   );
 
+  test("what is said between two sockets waits for the next", () async {
+    sockets.last.receive({
+      "sessionResumptionUpdate": {"newHandle": "handle-1"},
+    });
+    await pumpEventQueue();
+    answers = false;
+    await sockets.last.drop();
+    await pumpEventQueue();
+    session.report("It is done.");
+
+    sockets.last.receive({"setupComplete": {}});
+    await pumpEventQueue();
+    expect(said().single, {
+      "realtimeInput": {"text": "It is done."},
+    });
+  });
+
+  test("a microphone that is lost ends it, saying why", () async {
+    audio.loseMicrophone("Something else has the microphone.");
+    await pumpEventQueue();
+
+    final ended = events.single as LiveEnded;
+    expect(ended.error, "Something else has the microphone.");
+  });
+
   test("the last socket closing while the next opens ends nothing", () async {
     sockets.last.receive({
       "sessionResumptionUpdate": {"newHandle": "handle-1"},

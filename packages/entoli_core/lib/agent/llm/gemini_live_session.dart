@@ -87,6 +87,7 @@ class GeminiLiveSession implements LiveSession {
           },
         },
       }),
+      onError: (Object e) => _end("$e"),
     );
     _playing = _audio.speaking.listen(
       (speaking) => _events.add(VoiceSpeaking(speaking)),

@@ -90,7 +90,7 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
   }
 
   @override
-  VoiceStatus get status => state.status;
+  VoiceStatus get status => ref.mounted ? state.status : VoiceStatus.off;
 
   @override
   bool get isOn => ref.mounted && state.isOn;
@@ -201,7 +201,8 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
 
   /// Give the device up to a session that is starting: the microphone goes,
   /// and so does the turn this one had running — **interrupted rather than
-  /// aborted**, since nobody chose to stop it. See "How a session talks".
+  /// aborted**, since nobody chose to stop it. Not where the next speaks into
+  /// this chat too, [to], which is still on screen. See "How a session talks".
   ///
   /// The session goes first, and that order is the whole of it. Interrupting
   /// writes `isRunning: false` into the chat, which this session is still
@@ -210,13 +211,13 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
   /// microphone** on the way out, on the one path where another session is
   /// trying to take it. It also keeps the log write off the device's critical
   /// path: the caller is waiting to open a microphone this has already let go.
-  Future<void> handOver() async {
+  Future<void> handOver({required String? to}) async {
     final id = _chatId;
     // One still loading has no turn of its own to take with it.
     final talking = ref.mounted && state.status != VoiceStatus.starting;
     // Read first: the seat has let this session go, and it may be disposed of
     // before its device is shut.
-    final chat = talking && id != null
+    final chat = talking && id != null && id != to
         ? ref.read(heldChatProvider(id)).hosted
         : null;
     await stop();
@@ -342,7 +343,7 @@ class RunningVoice extends Notifier<VoiceController?> {
   Future<bool> take(VoiceController voice) async {
     final before = state;
     state = voice;
-    final handedOver = before?.handOver();
+    final handedOver = before?.handOver(to: voice._chatId);
     await ref.read(readAloudProvider.notifier).stop();
     await handedOver;
     return ref.mounted && identical(state, voice);

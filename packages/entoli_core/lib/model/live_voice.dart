@@ -43,7 +43,8 @@ abstract interface class LiveAudio {
   /// Opens the speaker, and the microphone shut.
   Future<void> open();
 
-  /// What the open microphone hears, at [heardRate], in whole samples.
+  /// What the open microphone hears, at [heardRate], in whole samples. An
+  /// error is the microphone lost, a [LiveFailure].
   Stream<Uint8List> get heard;
 
   /// Plays [samples], at [spokenRate], after what is already queued.

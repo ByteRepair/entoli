@@ -564,6 +564,40 @@ void main() {
       expect(app.backend.runningTurns.value, isNot(contains(id)));
     });
 
+    test("goes on where the next session is over the same chat", () async {
+      final id = await startVoiceMidTurn();
+      app.container.read(selectedChatIdProvider.notifier).select(id);
+
+      app.container.read(voiceSeatProvider.notifier).open(id);
+      final first = app.voice.session;
+      await waitFor(() => app.voice.session != first, what: "the next session");
+
+      expect(app.container.read(chatControllerProvider(id)).isRunning, isTrue);
+    });
+
+    test("talked over, the turn after it is what the session shows", () async {
+      final id = await startVoiceMidTurn();
+      app.voice.session!.hear("never mind, the second question");
+      await waitFor(
+        () =>
+            app.container
+                .read(chatControllerProvider(id))
+                .chat!
+                .messages
+                .where((m) => m.role == MessageRole.user)
+                .length ==
+            2,
+        what: "the second question",
+      );
+      await waitFor(
+        () => app.container.read(chatControllerProvider(id)).isRunning,
+        what: "its turn",
+      );
+
+      expect(voiceState(id).status, VoiceStatus.thinking);
+      expect(app.voice.session!.listening, isFalse);
+    });
+
     test("is interrupted with nothing left holding its session", () async {
       app.backend
         ..scriptedEvents = [const TextDelta("Half an ans")]

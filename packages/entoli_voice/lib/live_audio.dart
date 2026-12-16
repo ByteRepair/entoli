@@ -125,13 +125,16 @@ class DeviceLiveAudio implements LiveAudio {
         ),
       );
       _carry = null;
-      _microphone = stream.listen(
-        _onHeard,
-        onError: (Object e) => logFailure("voice", "the microphone stopped", e),
-      );
+      _microphone = stream.listen(_onHeard, onError: _lost);
     } catch (e) {
-      logFailure("voice", "the microphone did not open", e);
+      _lost(e);
     }
+  }
+
+  void _lost(Object e) {
+    logFailure("voice", "the microphone was lost", e);
+    if (_closed) return;
+    _heard.addError(LiveFailure(e is StateError ? e.message : "$e"));
   }
 
   Future<void> _shut() async {

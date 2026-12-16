@@ -110,7 +110,11 @@ class TurnsDialogue implements VoiceDialogue {
     // A turn still running here is one whose utterance arrived late: the
     // microphone is shut for as long as one runs. Aborting waits for the turn
     // to be written and closed, so what is said next lands after it.
-    if (_stage.view?.isRunning ?? false) await chat.abort();
+    if (_stage.view?.isRunning ?? false) {
+      await chat.abort();
+      // That turn ending gave the microphone back.
+      if (_stage.isOn) _stage.show(VoiceStatus.thinking);
+    }
     // Sent whether or not the session is still on: these words were heard
     // while it was.
     await chat.send(text, spoken: true);

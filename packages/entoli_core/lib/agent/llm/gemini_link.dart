@@ -33,7 +33,10 @@ class GeminiLink {
 
   static const _connectWithin = Duration(seconds: 15);
 
+  /// Null while there is none to send on, when what is sent waits in
+  /// [_unsent] for the next.
   WebSocketChannel? _socket;
+  final _unsent = <String>[];
 
   /// What the next socket resumes under. Spent by the socket it opens, so one
   /// that will not open is not tried twice.
@@ -92,11 +95,16 @@ class GeminiLink {
     }
     final last = _socket;
     _socket = socket;
+    _unsent
+      ..forEach(socket.sink.add)
+      ..clear();
     unawaited(last?.sink.close());
   }
 
   void send(Map<String, dynamic> message) {
-    if (!_closed) _socket?.sink.add(jsonEncode(message));
+    if (_closed) return;
+    final frame = jsonEncode(message);
+    _socket == null ? _unsent.add(frame) : _socket!.sink.add(frame);
   }
 
   /// Not waited on: the service may never answer the goodbye.
@@ -141,7 +149,9 @@ class GeminiLink {
         why == null ? LiveFailure.notConnected : LiveFailure(why),
       );
     }
-    if (socket != _socket || _closed || _resuming) return;
+    if (socket != _socket || _closed) return;
+    _socket = null;
+    if (_resuming) return;
     if (_resumeWith == null) return _onEnded(why ?? "The call dropped.");
     unawaited(_resume());
   }

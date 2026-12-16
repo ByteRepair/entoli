@@ -1602,6 +1602,8 @@ class FakeLiveAudio implements LiveAudio {
 
   void hear(List<int> samples) => _heard.add(Uint8List.fromList(samples));
 
+  void loseMicrophone(String why) => _heard.addError(LiveFailure(why));
+
   @override
   final cancelsEcho = true;
 
