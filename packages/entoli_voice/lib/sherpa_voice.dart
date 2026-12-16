@@ -474,17 +474,13 @@ sherpa.OfflineRecognizerConfig _recognizerConfig(
 }
 
 sherpa.OfflineTtsConfig _ttsConfig(SpeechModel model, String dir) {
-  final lexicon = model.lexicons
-      .map((name) => p.join(dir, name))
-      .where((path) => File(path).existsSync())
-      .join(",");
+  final lexicon = model.lexicons.map((name) => p.join(dir, name)).join(",");
   return sherpa.OfflineTtsConfig(
     model: sherpa.OfflineTtsModelConfig(
       vits: model.engine == VoiceEngine.vits
           ? sherpa.OfflineTtsVitsModelConfig(
               model: p.join(dir, model.model),
               tokens: p.join(dir, model.tokens),
-              dataDir: _at(dir, model.dataDir),
               lexicon: lexicon,
             )
           : const sherpa.OfflineTtsVitsModelConfig(),
@@ -493,8 +489,6 @@ sherpa.OfflineTtsConfig _ttsConfig(SpeechModel model, String dir) {
               model: p.join(dir, model.model),
               voices: _at(dir, model.voices),
               tokens: p.join(dir, model.tokens),
-              dataDir: _at(dir, model.dataDir),
-              dictDir: _at(dir, model.dictDir),
               lexicon: lexicon,
             )
           : const sherpa.OfflineTtsKokoroModelConfig(),
@@ -503,7 +497,7 @@ sherpa.OfflineTtsConfig _ttsConfig(SpeechModel model, String dir) {
               model: p.join(dir, model.model),
               voices: _at(dir, model.voices),
               tokens: p.join(dir, model.tokens),
-              dataDir: _at(dir, model.dataDir),
+              lexicon: lexicon,
             )
           : const sherpa.OfflineTtsKittenModelConfig(),
       numThreads: 2,
@@ -511,6 +505,7 @@ sherpa.OfflineTtsConfig _ttsConfig(SpeechModel model, String dir) {
     ),
     // One sentence at a time is what it is already given: the splitting is the
     // controller's, so that the first thing said starts before the reply ends.
-    maxNumSenetences: 1,
+    maxNumSentences: 1,
+    ruleFsts: p.join(dir, model.rules),
   );
 }
