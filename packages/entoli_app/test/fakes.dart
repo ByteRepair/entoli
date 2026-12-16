@@ -1156,12 +1156,16 @@ class FakeBackend implements AgentBackend {
   @override
   T? resolveModel<T extends Model>(ModelRef ref) {
     resolved.add(ref);
+    if (speechToSpeech case final T model) return model;
     return resolveIn<T>(
       providers(),
       ref,
       (_) => ModelHost.resolving(cutsUtterances: cutsUtterances),
     );
   }
+
+  /// The speech-to-speech model every pick of one comes to.
+  SpeechToSpeechModel? speechToSpeech;
 
   /// What [converse] answers with.
   LiveSession? composed;
@@ -1515,6 +1519,9 @@ class FakeLiveSession implements LiveSession {
   var hushed = 0;
   var closed = false;
 
+  /// Holds [open], as a service slow to answer does.
+  Completer<void>? connecting;
+
   final _events = StreamController<LiveEvent>();
 
   void say(LiveEvent event) => _events.add(event);
@@ -1529,6 +1536,8 @@ class FakeLiveSession implements LiveSession {
   Future<void> open(String instructions) async {
     if (refusal != null) throw StateError(refusal!);
     this.instructions = instructions;
+    await connecting?.future;
+    if (closed) throw LiveFailure.over;
   }
 
   @override
@@ -1625,6 +1634,31 @@ class FakeLiveAudio implements LiveAudio {
 
   @override
   Future<void> close() async => closed = true;
+}
+
+/// A speech-to-speech model holding [session].
+class FakeSpeechToSpeech implements SpeechToSpeechModel {
+  FakeSpeechToSpeech(this.session);
+
+  final FakeLiveSession session;
+
+  /// The voice it was last asked for.
+  String? voice;
+
+  @override
+  final ref = (providerId: "fake", modelId: "live");
+  @override
+  final info = const ModelInfo(id: "live", converses: true);
+  @override
+  final voices = const <String>[];
+  @override
+  final sampler = null;
+
+  @override
+  LiveSession converse(LiveVoice devices, {String? voice}) {
+    this.voice = voice;
+    return session;
+  }
 }
 
 class FakeLiveVoice implements LiveVoice {

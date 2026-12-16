@@ -3,6 +3,7 @@ import "dart:convert";
 
 import "package:web_socket_channel/web_socket_channel.dart";
 
+import "../../model/live_voice.dart";
 import "../../model/log.dart";
 
 /// One socket of JSON to a live service, which says once it has taken it.
@@ -35,7 +36,7 @@ class LiveSocket {
       await _channel.ready.timeout(_openWithin);
     } catch (e) {
       logFailure("voice", "the live socket did not open", e.runtimeType);
-      throw _refused;
+      throw LiveFailure.notConnected;
     }
     _channel.stream.listen(
       (frame) {
@@ -53,7 +54,7 @@ class LiveSocket {
       _openWithin,
       onTimeout: () {
         close();
-        throw _refused;
+        throw LiveFailure.notConnected;
       },
     );
   }
@@ -66,8 +67,6 @@ class LiveSocket {
 
   /// The scheme of a socket at [server], which is reached over HTTP.
   static String schemeAt(Uri server) => server.isScheme("http") ? "ws" : "wss";
-
-  static StateError get _refused => StateError("The call did not connect.");
 
   /// The service sends its JSON as text or as bytes.
   static Map<String, dynamic>? _decoded(Object? frame) {
@@ -87,7 +86,7 @@ class LiveSocket {
     if (!_taken.isCompleted) {
       _taken.completeError(switch (closeReason) {
         final reason? => StateError(reason),
-        null => _refused,
+        null => LiveFailure.notConnected,
       });
     }
     unawaited(_messages.close());

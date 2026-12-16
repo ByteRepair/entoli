@@ -19,7 +19,7 @@ import "../../../providers.dart";
 import "../../widgets/completion_field.dart";
 import "../../../app/composer.dart";
 import "../../../app/voice/dictation.dart";
-import "../../voice/voice_dock.dart" show haveDictationModel;
+import "../../voice/voice_setup.dart";
 import "composer_controller.dart";
 import "composer_embed.dart";
 import "composer_words.dart";

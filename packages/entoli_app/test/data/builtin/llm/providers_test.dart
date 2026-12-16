@@ -36,6 +36,19 @@ void main() {
         expect(provider.converses("gpt-audio", speech), isFalse);
       }
     });
+
+    test("is any added by hand as one, whatever its name", () {
+      const mine = ModelInfo(id: "my-voice", converses: true, talks: false);
+      final provider = providerOf(
+        OpenRouterProvider.preset.copyWith(id: "p", customModels: const [mine]),
+      );
+      final served = resolveIn<SpeechToSpeechModel>(
+        [provider],
+        (providerId: "p", modelId: "my-voice"),
+        (_) => ModelHost.resolving(),
+      );
+      expect(served, isNotNull);
+    });
   });
 
   group("what a provider suggests for voice", () {

@@ -5,7 +5,7 @@ import "package:web_socket_channel/web_socket_channel.dart";
 import "../../model/voice.dart";
 import "gemini_live_socket.dart";
 import "socket_transcription.dart";
-import "transcription_context.dart";
+import "vocabulary.dart";
 
 /// Gemini's Live API writing down what it hears and answering nothing.
 class GeminiTranscription extends SocketTranscription<GeminiLiveSocket> {
@@ -32,7 +32,8 @@ class GeminiTranscription extends SocketTranscription<GeminiLiveSocket> {
       },
       // It takes text only to rewrite it, so the context is its words.
       "inputAudioTranscription": {
-        if (_context case final context?) "customVocabulary": wordsOf(context),
+        if (_context case final context?)
+          "customVocabulary": vocabularyOf(context),
       },
     },
     dial: _dial,

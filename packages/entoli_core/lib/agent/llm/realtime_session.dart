@@ -6,6 +6,7 @@ import "package:http/http.dart" as http;
 
 import "../../model/live_voice.dart";
 import "../../model/log.dart";
+import "live_events.dart";
 import "http_stream.dart";
 
 /// A speech-to-speech model over OpenAI's Realtime API: the call is made by
@@ -37,14 +38,10 @@ class RealtimeSession implements LiveSession {
 
   static const _alreadyReplying = "conversation_already_has_active_response";
 
-  final _events = StreamController<LiveEvent>();
+  final _events = LiveEvents();
 
-  /// What the user has said that nothing has answered yet, and the utterances
-  /// still being put into words. An answer waits for the second to empty, so
-  /// it is never told apart from the words it answers.
-  final _heard = <String>[];
-  final _transcribing = <String>{};
-  LiveEvent Function(String heard)? _answer;
+  /// Which reply answered which of the user's words.
+  late final _heard = HeardWords(_events.add);
 
   /// The service is making a reply, during which it refuses to be asked for
   /// another; [_owed] is the one to ask for after it.
@@ -54,10 +51,6 @@ class RealtimeSession implements LiveSession {
   /// A reply was asked for and the service has not said it started.
   var _asked = false;
 
-  /// An answer does not wait on words for ever: an utterance the service
-  /// never puts into words would hold every answer after it.
-  Timer? _waiting;
-  static const _wordsWithin = Duration(seconds: 5);
   var _userSpeaking = false;
   var _playing = false;
 
@@ -155,7 +148,7 @@ class RealtimeSession implements LiveSession {
 
   @override
   Future<void> close() {
-    _waiting?.cancel();
+    _heard.close();
     return _call.close();
   }
 
@@ -177,19 +170,19 @@ class RealtimeSession implements LiveSession {
         "item_id": final String item,
       }:
         _userSpeaking = false;
-        if (_transcriber != null) _transcribing.add(item);
+        if (_transcriber != null) _heard.spoken(item);
       case {
         "type": "conversation.item.input_audio_transcription.completed",
         "item_id": final String item,
         "transcript": final String said,
       }:
-        _transcribed(item, said);
+        _heard.written(item, said);
       case {
         "type": "conversation.item.input_audio_transcription.failed",
         "item_id": final String item,
       }:
         logFailure("voice", "an utterance was not put into words");
-        _transcribed(item, "");
+        _heard.written(item, "");
       case {"type": "response.created"}:
         _userSpeaking = false;
         _replying = true;
@@ -224,12 +217,6 @@ class RealtimeSession implements LiveSession {
     }
   }
 
-  void _transcribed(String item, String said) {
-    if (!_transcribing.remove(item)) return;
-    if (said.trim().isNotEmpty) _heard.add(said.trim());
-    _settle();
-  }
-
   /// What the reply came to. One cut short answered nothing: what the user
   /// said stays for the reply that follows.
   void _replied(Map response) {
@@ -248,8 +235,7 @@ class RealtimeSession implements LiveSession {
         "name": HandOffTool.name,
         "call_id": final String id,
       }) {
-        _answer = (heard) => HandedOff(id, heard: heard);
-        return _settle();
+        return _heard.answered((heard) => HandedOff(id, heard: heard));
       }
     }
     final said = [
@@ -259,34 +245,11 @@ class RealtimeSession implements LiveSession {
             if (part case {"transcript": final String text}) text.trim(),
     ].where((text) => text.isNotEmpty).join(" ");
     if (said.isEmpty) return;
-    _answer = (heard) => Answered(heard: heard, said: said);
-    _settle();
-  }
-
-  /// Reports the answer once every utterance before it is in words.
-  void _settle() {
-    final answer = _answer;
-    if (answer == null) return;
-    if (_transcribing.isNotEmpty) {
-      _waiting ??= Timer(_wordsWithin, () {
-        logFailure("voice", "an utterance was never put into words");
-        _transcribing.clear();
-        _settle();
-      });
-      return;
-    }
-    _waiting?.cancel();
-    _waiting = null;
-    _answer = null;
-    final heard = _heard.join(" ");
-    _heard.clear();
-    _events.add(answer(heard));
+    _heard.answered((heard) => Answered(heard: heard, said: said));
   }
 
   void _end([String? error]) {
-    _waiting?.cancel();
-    if (_events.isClosed) return;
-    _events.add(LiveEnded(error));
-    unawaited(_events.close());
+    _heard.close();
+    _events.end(error);
   }
 }

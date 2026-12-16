@@ -405,14 +405,14 @@ class OpenAiClient implements LlmClient {
     LiveVoice devices, {
     required String model,
     String? context,
-  }) => RealtimeTranscription.start(
+  }) => RealtimeTranscription(
     devices.call(),
     model: model,
     context: context,
     client: _http,
     baseUrl: baseUrl,
     headers: _auth,
-  );
+  ).start();
 
   /// [text] spoken, through `/audio/speech`. WAV is asked for, since every
   /// player here takes it; what comes back is whatever the server sent.

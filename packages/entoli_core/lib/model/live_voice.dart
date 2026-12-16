@@ -14,6 +14,14 @@ abstract interface class LiveVoice {
   LiveAudio audio();
 }
 
+/// What opening a live conversation fails with.
+abstract final class LiveFailure {
+  /// It was closed while it opened.
+  static StateError get over => StateError("The call is over.");
+
+  static StateError get notConnected => StateError("The call did not connect.");
+}
+
 /// The device's half of a live conversation held in raw samples: 16-bit mono,
 /// little-endian, both ways.
 abstract interface class LiveAudio {
@@ -78,8 +86,8 @@ abstract interface class LiveCall {
 /// does it all, or several put together; nothing above knows which.
 abstract interface class LiveSession {
   /// Opens the devices, the microphone shut, and starts the conversation
-  /// under [instructions]. Throws where something refused; [close] is the
-  /// caller's either way.
+  /// under [instructions]. Throws where something refused, or [close] came
+  /// first; closing is the caller's either way.
   Future<void> open(String instructions);
 
   /// Done after the one [LiveEnded], where it ends by itself.

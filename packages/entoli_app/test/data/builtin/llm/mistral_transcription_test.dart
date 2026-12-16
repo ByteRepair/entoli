@@ -96,4 +96,20 @@ void main() {
     expect(sockets.first.sent.last["type"], "input_audio.end");
     expect(sockets.last.sent.last["audio"], base64Encode([3, 4]));
   });
+
+  test("shut before the next socket opened, what was said is ended", () async {
+    await session.setListening(false, finish: true);
+    await session.setListening(true);
+    audio.hear([3, 4]);
+    await session.setListening(false, finish: true);
+    await pumpEventQueue();
+    expect(sockets.last.sent.skip(1), [
+      {
+        "type": "input_audio.append",
+        "audio": base64Encode([3, 4]),
+      },
+      {"type": "input_audio.flush"},
+      {"type": "input_audio.end"},
+    ]);
+  });
 }

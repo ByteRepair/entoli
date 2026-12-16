@@ -8,72 +8,31 @@ import "../../model/live_voice.dart";
 import "../../model/log.dart";
 import "../../model/voice.dart";
 import "http_stream.dart";
+import "service_transcription.dart";
 
 /// OpenAI's Realtime API writing down what it hears and answering nothing.
 ///
 /// The service does not cut the speech up: everything said until the
 /// microphone shuts is one utterance, heard as it goes.
-class RealtimeTranscription implements ListeningSession {
-  RealtimeTranscription._(this._call);
-
-  /// Opens the microphone, shut, and the call. `/realtime/calls` takes a
-  /// transcription session only by a secret made for one.
-  static Future<RealtimeTranscription> start(
-    LiveCall call, {
-    required String model,
-    String? context,
-    required http.Client client,
-    required Uri baseUrl,
-    required Map<String, String> headers,
-  }) async {
-    final session = RealtimeTranscription._(call);
-    try {
-      final offer = await call.offer("oai-events");
-      final made = await postStream(
-        client,
-        under(baseUrl, "realtime/client_secrets"),
-        headers: {"content-type": "application/json", ...headers},
-        body: {
-          "session": {
-            "type": "transcription",
-            "audio": {
-              "input": {
-                "transcription": {"model": model, "prompt": ?context},
-              },
-            },
-          },
-        },
-      );
-      final secret = jsonDecode(await made.stream.bytesToString())["value"];
-      final answer = await sendChecked(
-        client,
-        http.Request("POST", under(baseUrl, "realtime/calls"))
-          ..headers.addAll({
-            "authorization": "Bearer $secret",
-            "content-type": "application/sdp",
-          })
-          // As bytes: a string body has a charset added to its type.
-          ..bodyBytes = utf8.encode(offer),
-      );
-      await call.accept(await answer.stream.bytesToString());
-    } catch (_) {
-      await session.dispose();
-      rethrow;
-    }
-    call.messages.listen(
-      session._read,
-      onError: (Object _) => session._dropped(),
-      onDone: session._dropped,
-      cancelOnError: true,
-    );
-    return session;
-  }
+class RealtimeTranscription extends ServiceTranscription {
+  RealtimeTranscription(
+    this._call, {
+    required this._model,
+    required this._client,
+    required this._baseUrl,
+    required this._headers,
+    this._context,
+  });
 
   final LiveCall _call;
-  final _events = StreamController<VoiceEvent>();
+  final String _model;
+  final http.Client _client;
+  final Uri _baseUrl;
+  final Map<String, String> _headers;
+  final String? _context;
 
   /// Each utterance so far, by the service's id for it.
-  final _hearing = <String, String>{};
+  final _said = <String, String>{};
 
   /// The last utterance, once the service has taken it as finished.
   String? _last;
@@ -81,17 +40,54 @@ class RealtimeTranscription implements ListeningSession {
   /// The end of the speech is still on its way when the microphone shuts.
   static const _underWay = Duration(milliseconds: 300);
   Timer? _finishing;
-  var _listening = false;
-  var _closed = false;
-
-  @override
-  Stream<VoiceEvent> get events => _events.stream;
 
   @override
   ValueListenable<double> get level => _call.level;
 
+  @override
+  Future<void> open() async {
+    final offer = await _call.offer("oai-events");
+    final answer = await sendChecked(
+      _client,
+      http.Request("POST", under(_baseUrl, "realtime/calls"))
+        ..headers.addAll({
+          "authorization": "Bearer ${await _secret()}",
+          "content-type": "application/sdp",
+        })
+        // As bytes: a string body has a charset added to its type.
+        ..bodyBytes = utf8.encode(offer),
+    );
+    await _call.accept(await answer.stream.bytesToString());
+    _call.messages.listen(
+      _read,
+      onError: (Object _) => dropped(),
+      onDone: dropped,
+      cancelOnError: true,
+    );
+  }
+
+  /// `/realtime/calls` takes a transcription only by a secret made for one.
+  Future<String> _secret() async {
+    final made = await postStream(
+      _client,
+      under(_baseUrl, "realtime/client_secrets"),
+      headers: {"content-type": "application/json", ..._headers},
+      body: {
+        "session": {
+          "type": "transcription",
+          "audio": {
+            "input": {
+              "transcription": {"model": _model, "prompt": ?_context},
+            },
+          },
+        },
+      },
+    );
+    return jsonDecode(await made.stream.bytesToString())["value"];
+  }
+
   void _read(String message) {
-    if (_closed) return;
+    if (closed) return;
     final Object? event;
     try {
       event = jsonDecode(message);
@@ -104,8 +100,8 @@ class RealtimeTranscription implements ListeningSession {
         "item_id": final String item,
         "delta": final String more,
       }:
-        final said = _hearing[item] = "${_hearing[item] ?? ""}$more";
-        _events.add(VoiceHearing(said.trim()));
+        final said = _said[item] = "${_said[item] ?? ""}$more";
+        report(VoiceHearing(said.trim()));
       case {"type": "input_audio_buffer.committed", "item_id": final String id}:
         _last = id;
       case {
@@ -113,7 +109,7 @@ class RealtimeTranscription implements ListeningSession {
         "item_id": final String item,
         "transcript": final String said,
       }:
-        _events.add(VoiceEvent.settled(said));
+        report(VoiceEvent.settled(said));
         _heardOut(item);
       case {
         "type": "conversation.item.input_audio_transcription.failed",
@@ -127,23 +123,12 @@ class RealtimeTranscription implements ListeningSession {
   }
 
   void _heardOut(String item) {
-    _hearing.remove(item);
-    if (item == _last && !_listening) _events.add(const VoiceHeardOut());
-  }
-
-  void _dropped() {
-    if (_closed) return;
-    _events.add(
-      _listening
-          ? const VoiceFailed("The transcription dropped.")
-          : const VoiceHeardOut(),
-    );
+    _said.remove(item);
+    if (item == _last && !listening) report(const VoiceHeardOut());
   }
 
   @override
-  Future<void> setListening(bool on, {bool finish = false}) async {
-    if (_closed || on == _listening) return;
-    _listening = on;
+  void setMicrophone(bool on) {
     _call.setMicrophone(on);
     _finishing?.cancel();
     if (on) return;
@@ -154,11 +139,8 @@ class RealtimeTranscription implements ListeningSession {
   }
 
   @override
-  Future<void> dispose() async {
-    if (_closed) return;
-    _closed = true;
+  Future<void> release() {
     _finishing?.cancel();
-    await _call.close();
-    unawaited(_events.close());
+    return _call.close();
   }
 }

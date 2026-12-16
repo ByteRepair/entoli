@@ -32,7 +32,7 @@ class VoiceViewState {
   final String? error;
 
   /// The chat this session is speaking into, or null before the first word has
-  /// made one. What the title and the transcript are drawn from, since a
+  /// made one. What the dock finds its chat by, since a
   /// session started from the new-chat screen has no chat to be keyed on.
   final String? chatId;
 
@@ -44,12 +44,12 @@ class VoiceViewState {
   /// The microphone is only open while the Talk button is held, which is the
   /// setting rather than anything the session decided. Here because it changes
   /// what [paused] *means* — a shut microphone waiting to be asked rather than
-  /// one the user muted — and the controls and the word under the orb both
+  /// one the user muted — and the controls and the word beside them both
   /// have to say the right one.
   final bool pushToTalk;
 
   /// How loud the microphone is. Held here rather than folded into [status] so
-  /// the orb can follow it without the transcript rebuilding for every audio
+  /// the voiceprint can follow it without the dock rebuilding for every audio
   /// frame.
   final ValueListenable<double>? level;
 

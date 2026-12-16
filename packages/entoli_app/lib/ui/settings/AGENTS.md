@@ -359,7 +359,7 @@ a voice of its own, so its speech model is labelled for what it still does,
 reading messages out. **Each picker has a provider's Default**, the model it
 suggests for that half (`transcriptionModel`, `speechModel`, `liveModel` on
 `LlmProvider`, the light default for what talks), resolved when voice mode
-starts (`voiceRecognitionSlot` and its kin in `providers.dart`) and adopted
+starts (`voiceRecognitionSlot` and its kin in `app/voice/voice_slots.dart`) and adopted
 when a provider is added, like every other role's. A suggestion need not be
 on models.dev, which lists few voice models. **A provider's voice is picked
 from its list** (`speechVoices`, `liveVoices`, the first used until one is

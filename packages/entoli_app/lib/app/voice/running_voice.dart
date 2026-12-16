@@ -16,7 +16,7 @@ abstract interface class MicrophoneHolder {
 /// opens voice mode over whatever is on screen, a running session included.
 ///
 /// The holder itself rather than a key, because a key is how a voice session
-/// was opened and two can share one — see "Taking turns".
+/// was opened and two can share one — see "How a session talks".
 class RunningVoice extends Notifier<MicrophoneHolder?> {
   @override
   MicrophoneHolder? build() => null;

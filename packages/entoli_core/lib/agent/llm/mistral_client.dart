@@ -4,7 +4,7 @@ import "../../model/live_voice.dart";
 import "../../model/voice.dart";
 import "mistral_transcription.dart";
 import "openai_client.dart";
-import "transcription_context.dart";
+import "vocabulary.dart";
 
 /// Mistral's `/chat/completions`, OpenAI's shape held strictly: a field it
 /// does not know is refused with a 422 rather than ignored, and a tool
@@ -21,7 +21,7 @@ class MistralClient extends OpenAiClient {
   @override
   void addContext(http.MultipartRequest request, String context) =>
       request.files.addAll([
-        for (final word in wordsOf(context))
+        for (final word in vocabularyOf(context))
           http.MultipartFile.fromString("context_bias", word),
       ]);
 

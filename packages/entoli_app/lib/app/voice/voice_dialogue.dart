@@ -8,7 +8,8 @@ import "voice_state.dart";
 /// the user picked. What every session has whichever way it is held — the one
 /// microphone claim, the chat it makes, mute and Talk — is the controller's.
 abstract interface class VoiceDialogue {
-  /// Opens the devices, the microphone shut. Throws where it cannot.
+  /// Opens the devices, the microphone shut. Throws where it cannot, or
+  /// where [close] came first.
   Future<void> open();
 
   /// How loud the microphone is. Null until [open] is done.

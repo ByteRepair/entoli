@@ -43,9 +43,10 @@ The microphone button left of the voice button writes what is said into the
 field, and it is **not voice mode** either: nothing is sent and nothing is
 answered.
 
-**It streams where the provider can**: `streamingTranscriptionPick` is the
-streaming model of whichever provider hears voice mode in the picked style, the
-realtime one under Realtime, which is why dictation has no setting of its own.
+**It streams where the provider can** (`app/voice/dictation_models.dart`): with
+the streaming model of whichever provider hears voice mode in the picked style
+(`TalkStyle.hearsWith`), the realtime one under Realtime, which is why dictation
+has no setting of its own.
 Without one it is `Voice.start` with `speaking` null, so no speech model is
 loaded, and each utterance is transcribed once said.
 
@@ -165,8 +166,11 @@ spoken say is typed, and is not marked.
 
 `VoiceController` is the session: the one microphone claim, the chat it makes,
 mute and Talk, and the state the dock draws. **How it talks with the chat is a
-`VoiceDialogue`** (`app/voice/`), picked in one place, `_dialogueOf`, by the
-style the user set (`VoiceStyle`, never read off which models are picked):
+`VoiceDialogue`** (`app/voice/`), made by the style the user set (`VoiceStyle`,
+never read off which models are picked). A style is one class, `TalkStyle`: its
+name, whether the models it needs are there (`voiceReadyProvider`) and the
+dialogue over them. The dialogue is held before it opens, so ending a session
+that is still connecting lets its microphone go at once:
 
 - **`TurnsDialogue`**, taking turns. What is heard is `HostedChat.send(spoken:
   true)`, an ordinary turn, and the reply is read back out of the chat a
@@ -257,7 +261,6 @@ waits for it rather than making a chat of its own for its words to be lost in.
 And what was heard is said **even if the session stops while it is being
 written**. Those words were spoken while it was on, and dropping them there
 would leave the empty chat this whole path exists not to make.
-
 
 **Taking turns, the microphone is open only when it is the user's turn to
 speak** — not while a turn runs, not while the reply is read out.

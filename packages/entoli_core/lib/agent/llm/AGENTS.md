@@ -251,10 +251,13 @@ session of its own rather than the live conversation's.
   which is how `/realtime/calls` is documented to take a transcription. It and
   Mistral's are one utterance until the microphone shuts.
 
+When the microphone is open and how the session ends is the same for all three,
+in `ServiceTranscription`.
+
 **What is written before the speech goes with it** (`context`), here and with a
 recording: a prompt to OpenAI's shape, a text beside the audio to Gemini, and
 to what takes only terms, Gemini's Live API and Mistral, its longer words
-(`wordsOf`).
+(`vocabularyOf`).
 
 ## How long a reply may be
 

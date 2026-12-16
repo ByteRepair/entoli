@@ -57,7 +57,7 @@ class DictatedWords implements DictationPad {
     final rest = text.replaceRange(start, end, "");
     final written = words.isEmpty
         ? (text: rest, caret: start)
-        : dictationInserted(rest, start, words);
+        : wordsInserted(rest, start, words);
     _field.edit(written.text, switch (caret) {
       _ when caret < start => caret,
       _ when caret > end => caret + written.caret - end,

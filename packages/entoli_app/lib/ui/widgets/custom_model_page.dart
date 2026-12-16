@@ -200,7 +200,7 @@ class _CustomModelPageState extends ConsumerState<CustomModelPage> {
               Text(switch (d.kind) {
                 ModelRole.transcription =>
                   tr.models.calledAtAudioTranscriptionsFor,
-                ModelRole.speechToSpeech => tr.models.calledAtRealtimeCallsFor,
+                ModelRole.speechToSpeech => tr.models.forRealtimeConversation,
                 _ => tr.models.calledAtAudioSpeechFor,
               }, style: theme.textTheme.bodyMedium)
             else ...[

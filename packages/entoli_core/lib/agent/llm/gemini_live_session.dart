@@ -6,7 +6,9 @@ import "package:flutter/foundation.dart" show ValueListenable;
 import "package:web_socket_channel/web_socket_channel.dart";
 
 import "../../model/live_voice.dart";
+import "../../model/voice.dart";
 import "gemini_live_socket.dart";
+import "live_events.dart";
 
 /// A speech-to-speech model over Gemini's Live API: one socket of JSON, the
 /// audio inside it as samples both ways.
@@ -28,7 +30,7 @@ class GeminiLiveSession implements LiveSession {
   final String? _voice;
   final Dial _dial;
 
-  final _events = StreamController<LiveEvent>();
+  final _events = LiveEvents();
   GeminiLiveSocket? _socket;
   StreamSubscription<Uint8List>? _hearing;
   StreamSubscription<bool>? _playing;
@@ -74,7 +76,7 @@ class GeminiLiveSession implements LiveSession {
   Future<void> open(String instructions) async {
     _instructions = instructions;
     await _audio.open();
-    if (_closed) throw _over;
+    if (_closed) throw LiveFailure.over;
     await _connect();
     _hearing = _audio.heard.listen((samples) => _socket?.hear(samples));
     _playing = _audio.speaking.listen(
@@ -94,7 +96,7 @@ class GeminiLiveSession implements LiveSession {
     // Closed while it connected: nothing else would close this one.
     if (_closed) {
       socket.close();
-      throw _over;
+      throw LiveFailure.over;
     }
     final last = _socket;
     _socket = socket;
@@ -103,8 +105,6 @@ class GeminiLiveSession implements LiveSession {
       if (socket == _socket) _read(message);
     }, onDone: () => _dropped(socket));
   }
-
-  static StateError get _over => StateError("The call is over.");
 
   Map<String, dynamic> _setup(String? resumeWith) => {
     "model": "models/$_model",
@@ -150,7 +150,7 @@ class GeminiLiveSession implements LiveSession {
     try {
       await _connect();
     } catch (e) {
-      _end(e is StateError ? e.message : "$e");
+      _end(voiceErrorText(e));
     } finally {
       _resuming = false;
     }
@@ -238,9 +238,7 @@ class GeminiLiveSession implements LiveSession {
     _wordsDue = null;
     final id = _handingOff;
     _handingOff = null;
-    if (id != null && !_events.isClosed) {
-      _events.add(HandedOff(id, heard: _taken(_heard)));
-    }
+    if (id != null) _events.add(HandedOff(id, heard: _taken(_heard)));
   }
 
   /// A piece of the service's turn: what it heard, what it says and the
@@ -287,8 +285,6 @@ class GeminiLiveSession implements LiveSession {
 
   void _end([String? error]) {
     _wordsDue?.cancel();
-    if (_events.isClosed) return;
-    _events.add(LiveEnded(error));
-    unawaited(_events.close());
+    _events.end(error);
   }
 }

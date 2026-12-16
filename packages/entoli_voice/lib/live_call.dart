@@ -86,7 +86,7 @@ class WebRtcCall implements LiveCall {
     // close having found nothing to.
     if (_closed) {
       await _letGo();
-      throw _over;
+      throw LiveFailure.over;
     }
     return offer.sdp!;
   }
@@ -110,19 +110,17 @@ class WebRtcCall implements LiveCall {
   @override
   Future<void> accept(String answer) async {
     final connection = _connection;
-    if (_closed || connection == null) throw _over;
+    if (_closed || connection == null) throw LiveFailure.over;
     await connection.setRemoteDescription(
       webrtc.RTCSessionDescription(answer, "answer"),
     );
     await _joined.future.timeout(
       _joinWithin,
-      onTimeout: () => throw StateError("The call did not connect."),
+      onTimeout: () => throw LiveFailure.notConnected,
     );
-    if (_closed) throw _over;
+    if (_closed) throw LiveFailure.over;
     _metering = Timer.periodic(_meterEvery, (_) => unawaited(_meter()));
   }
-
-  static StateError get _over => StateError("The call is over.");
 
   @override
   void send(String message) {

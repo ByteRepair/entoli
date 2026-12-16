@@ -8,6 +8,7 @@ import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show localProject;
 import "package:entoli_app/providers.dart";
+import "package:entoli_app/app/voice/talk_style.dart";
 import "package:entoli_app/app/chat_controller.dart";
 import "package:entoli_app/app/composer.dart"
     show ComposerBinding, ComposerModel;
@@ -236,15 +237,11 @@ void main() {
     });
   });
 
-  // A `VoiceSession` is the microphone and a worker isolate, and the device has
-  // one of each — so a second session starting has to take them off the first.
-  // Two voice pages is not hypothetical: the assistant gesture pushes one over
-  // whatever is on screen, a running session included.
   group("a live conversation", () {
     late FakeLiveSession live;
 
     /// Voice mode held by a voice of its own over a chat that exists.
-    Future<String> startLive({bool spokenOver = true}) async {
+    Future<void> pickLive({bool spokenOver = true}) async {
       live = app.backend.composed = FakeLiveSession(
         canBeSpokenOver: spokenOver,
       );
@@ -256,8 +253,50 @@ void main() {
           voiceTalkerModelId: "quick",
         ),
       );
+    }
+
+    Future<String> startLive({bool spokenOver = true}) async {
+      await pickLive(spokenOver: spokenOver);
       return startVoice();
     }
+
+    test("ended while it connects, it lets the devices go at once", () async {
+      await pickLive();
+      await app.pickVoiceModels();
+      final connecting = live.connecting = Completer<void>();
+      const key = "connecting";
+      final starting = voiceOf(key).start();
+      await waitFor(() => live.instructions != null, what: "it to open");
+      expect(live.microphone, isFalse);
+
+      await voiceOf(key).stop();
+      expect(live.closed, isTrue);
+
+      connecting.complete();
+      await starting;
+      expect(voiceState(key).status, VoiceStatus.off);
+      expect(voiceState(key).error, isNull);
+    });
+
+    test("a realtime model holds it by itself, in the voice picked", () async {
+      live = FakeLiveSession();
+      final model = app.backend.speechToSpeech = FakeSpeechToSpeech(live);
+      await app.seedSettings(
+        AppSettings(
+          voiceStyle: VoiceStyle.realtime,
+          voiceLiveProviderId: "fake",
+          voiceLiveModelId: "live",
+          voiceLiveVoice: "marin",
+        ),
+      );
+      final chat = await app.seedChat();
+      await voiceOf(chat.state.id).start();
+
+      expect(voiceState(chat.state.id).status, VoiceStatus.listening);
+      expect(model.voice, "marin");
+      expect(live.microphone, isTrue);
+      expect(app.voice.session, isNull, reason: "nothing else hears");
+    });
 
     test("what the voice answers is the user's message and a reply", () async {
       final id = await startLive();
@@ -381,6 +420,8 @@ void main() {
     });
   });
 
+  // A `VoiceSession` is the microphone and a worker isolate, and the device has
+  // one of each — so a second session starting has to take them off the first.
   test("starting a session shuts whichever one was already running", () async {
     final first = await startVoice();
     final firstSession = app.voice.session!;

@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/speech_text.dart";
@@ -20,6 +21,7 @@ class TurnsDialogue implements VoiceDialogue {
 
   VoiceSession? _session;
   StreamSubscription<VoiceEvent>? _events;
+  var _closed = false;
 
   final _sentences = SentenceSplitter();
 
@@ -44,7 +46,12 @@ class TurnsDialogue implements VoiceDialogue {
 
   @override
   Future<void> open() async {
-    final session = _session = await _start();
+    final session = await _start();
+    if (_closed) {
+      await session.dispose();
+      throw LiveFailure.over;
+    }
+    _session = session;
     _events = session.events.listen(_onVoice);
   }
 
@@ -73,6 +80,7 @@ class TurnsDialogue implements VoiceDialogue {
 
   @override
   Future<void> close() async {
+    _closed = true;
     _due?.cancel();
     _due = null;
     await _events?.cancel();

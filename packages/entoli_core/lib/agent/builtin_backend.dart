@@ -1932,10 +1932,13 @@ class BuiltinBackend implements AgentBackend {
   LiveSession? converse(
     ModelRef talker,
     Future<VoiceSession> Function() voice,
-  ) => switch (registry.clientFor(talker.providerId)) {
-    final client? => ComposedSession(client, talker.modelId, voice),
-    null => null,
-  };
+  ) {
+    if (resolveModel<ChatModel>(talker) == null) return null;
+    final client = registry.clientFor(talker.providerId);
+    return client == null
+        ? null
+        : ComposedSession(client, talker.modelId, voice);
+  }
 }
 
 /// The turns in flight, and which chats they belong to as that changes. One

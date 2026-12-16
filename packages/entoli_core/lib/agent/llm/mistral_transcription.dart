@@ -10,7 +10,7 @@ import "http_stream.dart";
 import "live_socket.dart";
 import "socket_transcription.dart";
 import "speech_socket.dart";
-import "transcription_context.dart";
+import "vocabulary.dart";
 
 /// Mistral's realtime transcription. Everything said until the microphone
 /// shuts is one utterance, heard as it goes, and a socket takes one.
@@ -50,21 +50,10 @@ class MistralTranscription extends SocketTranscription<MistralSocket> {
       scheme: LiveSocket.schemeAt(_baseUrl),
       queryParameters: {"model": _model},
     );
-    final socket = MistralSocket(
+    return MistralSocket.connect(
       _dial(endpoint, ["realtime", session["client_secret"]["value"]]),
+      context: _context,
     );
-    await socket.open(taken: (message) => message["type"] == "session.created");
-    socket.send({
-      "type": "session.update",
-      "session": {
-        "audio_format": {
-          "encoding": "pcm_s16le",
-          "sample_rate": LiveAudio.heardRate,
-        },
-        if (_context case final context?) "context_bias": wordsOf(context),
-      },
-    });
-    return socket;
   }
 
   @override
@@ -84,7 +73,27 @@ class MistralTranscription extends SocketTranscription<MistralSocket> {
 
 /// One utterance to Mistral, the audio inside its JSON.
 class MistralSocket extends SpeechSocket {
-  MistralSocket(super._channel);
+  MistralSocket._(super._channel);
+
+  /// Opens one over [channel], returning once the service has taken it.
+  static Future<MistralSocket> connect(
+    WebSocketChannel channel, {
+    String? context,
+  }) async {
+    final socket = MistralSocket._(channel);
+    await socket.open(taken: (message) => message["type"] == "session.created");
+    socket.send({
+      "type": "session.update",
+      "session": {
+        "audio_format": {
+          "encoding": "pcm_s16le",
+          "sample_rate": LiveAudio.heardRate,
+        },
+        if (context != null) "context_bias": vocabularyOf(context),
+      },
+    });
+    return socket;
+  }
 
   /// The utterance so far.
   var said = "";

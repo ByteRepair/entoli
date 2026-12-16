@@ -5,10 +5,10 @@ import "package:entoli_app/app/new_chat_session.dart";
 import "package:entoli_app/app/read_aloud.dart";
 import "package:entoli_app/app/voice/dictated_words.dart";
 import "package:entoli_app/app/voice/dictation.dart";
+import "package:entoli_app/app/voice/dictation_models.dart";
 import "package:entoli_app/app/voice/running_voice.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
 import "package:entoli_app/ui/widgets/completion_field.dart";
-import "package:entoli_app/providers.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart";
 import "package:entoli_core/agent/llm/providers/google.dart";
 import "package:entoli_core/model/app_settings.dart";
@@ -33,14 +33,13 @@ class _Streaming extends GoogleProvider implements StreamingTranscriptionModel {
 
   @override
   List<Model> serve(String id, ModelInfo? info, ModelHost host) =>
-      id == this.streamingTranscriptionModel ? [this] : const [];
+      id == streamingTranscriptionModel ? [this] : const [];
 
   @override
-  ModelRef get ref =>
-      (providerId: id, modelId: this.streamingTranscriptionModel);
+  ModelRef get ref => (providerId: id, modelId: streamingTranscriptionModel);
 
   @override
-  ModelInfo get info => ModelInfo(id: this.streamingTranscriptionModel);
+  ModelInfo get info => ModelInfo(id: streamingTranscriptionModel);
 
   @override
   Future<ListeningSession> listen(LiveVoice devices, {String? context}) async {
@@ -367,8 +366,8 @@ void main() {
   });
 
   test("dictated words are spaced off what is either side", () {
-    expect(dictationInserted("", 0, "Hi."), (text: "Hi.", caret: 3));
-    expect(dictationInserted("ab", 1, "Hi."), (text: "a Hi. b", caret: 6));
-    expect(dictationInserted("a b", 1, "Hi."), (text: "a Hi. b", caret: 5));
+    expect(wordsInserted("", 0, "Hi."), (text: "Hi.", caret: 3));
+    expect(wordsInserted("ab", 1, "Hi."), (text: "a Hi. b", caret: 6));
+    expect(wordsInserted("a b", 1, "Hi."), (text: "a Hi. b", caret: 5));
   });
 }

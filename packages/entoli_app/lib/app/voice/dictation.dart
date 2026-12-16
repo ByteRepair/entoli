@@ -9,6 +9,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../read_aloud.dart";
+import "dictation_models.dart";
 import "running_voice.dart";
 
 /// What a composer's [Dictation] is doing.
@@ -63,7 +64,7 @@ class Dictation extends ChangeNotifier {
   Dictation(this._ref, this._pad);
 
   /// How long what was said last has to come back once the user has stopped.
-  static const _lastWords = Duration(seconds: 10);
+  static const _lastWordsWithin = Duration(seconds: 10);
 
   final Ref _ref;
   final DictationPad _pad;
@@ -72,7 +73,7 @@ class Dictation extends ChangeNotifier {
 
   /// Outlives [isOn] by the last words, and is replaced by a later start.
   _DictationSession? _session;
-  Timer? _closing;
+  Timer? _lastWordsDue;
   bool _disposed = false;
 
   DictationState get state => _state;
@@ -82,7 +83,7 @@ class Dictation extends ChangeNotifier {
 
   Future<void> start() async {
     if (_disposed || isOn) return;
-    _closing?.cancel();
+    _lastWordsDue?.cancel();
     _show(DictationStarting());
     // Stopped a moment ago, it may still be waiting on its last words.
     final session = _session ??= _DictationSession(_ref, this);
@@ -140,12 +141,12 @@ class Dictation extends ChangeNotifier {
   }
 
   void _awaitLastWords() {
-    _closing?.cancel();
-    _closing = Timer(_lastWords, cancel);
+    _lastWordsDue?.cancel();
+    _lastWordsDue = Timer(_lastWordsWithin, cancel);
   }
 
   Future<void> _end(DictationOff state) async {
-    _closing?.cancel();
+    _lastWordsDue?.cancel();
     _pad.settle();
     final session = _session;
     _session = null;
@@ -199,29 +200,16 @@ class _DictationSession implements MicrophoneHolder {
     await _voice?.setListening(false, finish: true);
   }
 
-  /// What listens under the picked models. Throws where none can.
-  Future<ListeningSession> Function() _listener() {
-    final settings = _ref.read(appSettingsProvider);
-    final backend = _ref.read(agentBackendProvider);
-    if (streamingTranscriptionModel(settings, backend) case final streaming?) {
-      final devices = _ref.read(liveVoiceProvider);
-      return () => streaming.listen(devices, context: _dictation._pad.before);
-    }
-    final hearing = voicePicks(settings, backend).hearing;
-    if (hearing == null) {
+  Future<ListeningSession?> _load() async {
+    final listen = dictationOpening(
+      _ref,
+      written: () => _dictation._pad.before,
+    );
+    if (listen == null) {
       throw StateError(
         _ref.read(translationProvider).chat.pickATranscriptionModel,
       );
     }
-    final port = _ref.read(voiceProvider);
-    return () => port.start(
-      hearing: hearing.after(() => _dictation._pad.before),
-      language: settings.voiceLanguage,
-    );
-  }
-
-  Future<ListeningSession?> _load() async {
-    final listen = _listener();
     if (!await _running.take(this) || _closed) return null;
     final voice = await listen();
     if (_closed) {

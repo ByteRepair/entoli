@@ -421,12 +421,8 @@ int triggerPosition(String text, int? caret, CompletionKind kind) =>
   );
 }
 
-/// [text] with [words] said [at] a caret, spaced off what is either side.
-({String text, int caret}) dictationInserted(
-  String text,
-  int at,
-  String words,
-) {
+/// [text] with [words] put [at] a caret, spaced off what is either side.
+({String text, int caret}) wordsInserted(String text, int at, String words) {
   final runsOn = at < text.length && !isCompletionSpace(text.codeUnitAt(at));
   return _typedAt(text, at, runsOn ? "$words " : words);
 }

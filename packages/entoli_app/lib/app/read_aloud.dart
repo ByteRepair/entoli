@@ -7,6 +7,8 @@ import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
 import "../providers.dart";
+import "voice/voice_models.dart";
+import "voice/voice_slots.dart";
 
 /// Reading one thing out loud: a message, from the button under it, or the
 /// preview line, from the button beside the voice picker. The state is what is

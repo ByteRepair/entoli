@@ -5,25 +5,27 @@ import "package:flutter/foundation.dart" show ValueListenable, protected;
 
 import "../../model/live_voice.dart";
 import "../../model/voice.dart";
+import "service_transcription.dart";
 import "speech_socket.dart";
 
-/// A service that writes down, over a socket, the samples it is sent. How to
+/// A [ServiceTranscription] over a socket, which is sent the samples. How to
 /// open one and what it answers is the subclass's.
 abstract class SocketTranscription<S extends SpeechSocket>
-    implements ListeningSession {
+    extends ServiceTranscription {
   SocketTranscription(this._audio);
 
   final LiveAudio _audio;
-  final _events = StreamController<VoiceEvent>();
   StreamSubscription<Uint8List>? _hearing;
 
   /// The one being spoken into, null where the next has to be opened.
   /// [_sockets] also holds those whose last words are still to come.
   S? _socket;
   final _sockets = <S>{};
+
   var _connecting = false;
-  var _listening = false;
-  var _closed = false;
+
+  /// What was said while there was no socket to take it.
+  final _held = <Uint8List>[];
 
   @protected
   Future<S> connect();
@@ -32,59 +34,49 @@ abstract class SocketTranscription<S extends SpeechSocket>
   void read(S socket, Map<String, dynamic> message);
 
   @override
-  Stream<VoiceEvent> get events => _events.stream;
-
-  @override
   ValueListenable<double> get level => _audio.level;
 
-  @protected
-  bool get listening => _listening;
-
-  @protected
-  void report(VoiceEvent event) {
-    if (!_closed) _events.add(event);
+  @override
+  Future<void> open() async {
+    await _audio.open(speaker: false);
+    await _take();
+    _hearing = _audio.heard.listen(_hear);
   }
 
-  /// Opens the microphone, shut, and the socket, and answers this. Lets go of
-  /// both where either refused.
-  Future<ListeningSession> start() async {
-    try {
-      await _audio.open(speaker: false);
-      await _take();
-    } catch (_) {
-      await dispose();
-      rethrow;
+  void _hear(Uint8List samples) {
+    if (_socket case final socket?) {
+      socket.hear(samples);
+    } else if (_connecting) {
+      _held.add(samples);
     }
-    _hearing = _audio.heard.listen((samples) => _socket?.hear(samples));
-    return this;
   }
 
   Future<void> _take() async {
     final socket = await connect();
-    if (_closed) return socket.close();
+    if (closed) return socket.close();
     _socket?.endAudio();
     _socket = socket;
     _sockets.add(socket);
     socket.messages.listen((message) {
-      if (!_closed) read(socket, message);
+      if (!closed) read(socket, message);
     }, onDone: () => _dropped(socket));
   }
 
-  /// Goes on in a socket of its own, what is said meanwhile held for it where
-  /// there is none to take it.
+  /// Goes on in a socket of its own.
   @protected
   Future<void> renew() async {
     if (_connecting) return;
     _connecting = true;
-    final held = _socket == null;
-    if (held) _hearing?.pause();
     try {
       await _take();
+      _held.forEach(_hear);
+      // Shut while it connected, with nothing to say so to.
+      if (!listening) _endAudio();
     } catch (e) {
       report(VoiceFailed(voiceErrorText(e)));
     } finally {
       _connecting = false;
-      if (held) _hearing?.resume();
+      _held.clear();
     }
   }
 
@@ -92,37 +84,32 @@ abstract class SocketTranscription<S extends SpeechSocket>
     _sockets.remove(socket);
     if (socket != _socket) return;
     _socket = null;
-    if (_connecting) return;
-    report(
-      _listening
-          ? VoiceFailed(socket.closeReason ?? "The transcription dropped.")
-          : const VoiceHeardOut(),
-    );
+    if (!_connecting) dropped(socket.closeReason);
+  }
+
+  void _endAudio() {
+    final socket = _socket;
+    if (socket == null) return;
+    socket.endAudio();
+    if (!socket.reusable) _socket = null;
   }
 
   @override
-  Future<void> setListening(bool on, {bool finish = false}) async {
-    if (_closed || on == _listening) return;
-    _listening = on;
+  void setMicrophone(bool on) {
     _audio.setMicrophone(on);
-    final socket = _socket;
-    if (on) {
-      if (socket == null) unawaited(renew());
-    } else if (socket != null) {
-      socket.endAudio();
-      if (!socket.reusable) _socket = null;
+    if (!on) {
+      _endAudio();
+    } else if (_socket == null) {
+      unawaited(renew());
     }
   }
 
   @override
-  Future<void> dispose() async {
-    if (_closed) return;
-    _closed = true;
+  Future<void> release() async {
     await _hearing?.cancel();
     for (final socket in _sockets) {
       socket.close();
     }
     await _audio.close();
-    unawaited(_events.close());
   }
 }
