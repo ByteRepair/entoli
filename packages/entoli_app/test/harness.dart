@@ -4,6 +4,7 @@ import "dart:io";
 import "package:file/memory.dart";
 
 import "package:file/local.dart";
+import "package:entoli_app/app/voice/voice_slots.dart";
 import "package:entoli_app/app/app_menus.dart";
 import "package:entoli_app/app/first_run.dart"
     show SetupSource, builtInSetupSources, setupSourcesProvider;
@@ -29,6 +30,7 @@ import "package:entoli_app/data/local/byte_repair_store.dart";
 import "package:entoli_app/data/sync/peers.dart" show PeerState, PeerStatus;
 import "package:entoli_app/data/sync/sync_hub.dart"
     show FileSettingsLedger, RemoteChatEntry, RemoteProject, SyncHub;
+import "package:entoli_core/model/local_model.dart" show localProviderId;
 import "package:entoli_core/model/model_budget.dart";
 import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/sync/devices.dart";
@@ -543,8 +545,14 @@ class TestApp {
   /// a `testWidgets` body this wants a real clock: `io(tester, app.pickVoiceModels)`.
   Future<void> pickVoiceModels() async {
     final settings = container.read(appSettingsProvider.notifier);
-    await settings.setVoiceRecognitionModel(voiceModelPair.recognition);
-    await settings.setVoiceSpeechModel(voiceModelPair.speech);
+    await settings.setVoiceModel(
+      voiceRecognitionSlot,
+      onDevice(voiceModelPair.recognition),
+    );
+    await settings.setVoiceModel(
+      voiceSpeechSlot,
+      onDevice(voiceModelPair.speech),
+    );
   }
 
   /// A chat that is already in the sidebar, which creating one now is.
@@ -1452,3 +1460,6 @@ Future<void> openRowMenu(WidgetTester tester, String title) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 400));
 }
+
+/// An on-device voice model, by its catalog id, as a pick.
+ModelChoice onDevice(String id) => (providerId: localProviderId, modelId: id);

@@ -120,7 +120,7 @@ void main() {
   }
 
   /// Voice mode with nothing to speak into, which is what the new-chat screen's
-  /// circle opens. The session is keyed on null, and stays that way until it
+  /// voice button opens. Its opening names no chat, and stays that way until it
   /// hears something.
   Future<VoiceController> startNewVoiceChat() async {
     await app.pickVoiceModels();
@@ -562,6 +562,40 @@ void main() {
       expect(app.container.read(chatControllerProvider(id)).isRunning, isFalse);
       // Out of the backend's list, which is what takes the notification away.
       expect(app.backend.runningTurns.value, isNot(contains(id)));
+    });
+
+    test("is interrupted with nothing left holding its session", () async {
+      app.backend
+        ..scriptedEvents = [const TextDelta("Half an ans")]
+        ..hold = Completer<void>();
+      await app.pickVoiceModels();
+      final chat = await app.seedChat();
+      final id = chat.state.id;
+      app.container.read(selectedChatIdProvider.notifier).select(id);
+      final seat = app.container.read(voiceSeatProvider.notifier)..open(id);
+      await waitFor(() => app.voice.session != null, what: "the session");
+      await waitFor(() => app.voice.session!.listening, what: "the microphone");
+      final first = app.voice.session!..hear("the first question");
+      await waitFor(
+        () => app.container.read(chatControllerProvider(id)).isRunning,
+        what: "the turn",
+      );
+      final letGo = first.disposing = Completer<void>();
+      addTearDown(() {
+        app.backend.hold?.complete();
+        if (!letGo.isCompleted) letGo.complete();
+      });
+
+      app.container.read(selectedChatIdProvider.notifier).select(null);
+      seat.open(null);
+      // Its device slow to close, the session is disposed of first.
+      await pumpEventQueue();
+      letGo.complete();
+
+      await waitFor(
+        () => !app.container.read(chatControllerProvider(id)).isRunning,
+        what: "the turn to be interrupted",
+      );
     });
   });
 

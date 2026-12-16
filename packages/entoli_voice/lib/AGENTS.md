@@ -60,18 +60,17 @@ downloaded model instead.
 ## Live calls
 
 `PlatformLiveDevices` (`live_call.dart`) is the core's `LiveDevices`, in the two
-shapes a service takes audio. A `LiveCall` (`WebRtcCall`) is one per
-realtime conversation over WebRTC: a peer connection carrying the microphone's track out,
+shapes a service takes audio. A `LiveCall` (`WebRtcCall`) is one per realtime
+conversation over WebRTC: a peer connection carrying the microphone's track out,
 the service's voice in, and a data channel for the session's JSON. It is the
 whole of the audio for such a conversation: nothing of sherpa or the system
 engines runs, **WebRTC cancels its own echo on every platform**, which is why
 that session can be spoken over, and the platform plays the incoming track by
 itself. A muted microphone is a disabled track, which goes on being sent as
-silence. The level is read out of the connection's statistics
-(`media-source`), ten times a second and only while the microphone is open.
-`flutter_webrtc` is held below 1.6.2 as in `entoli_sync_transport`, which
-says why; Android needs `MODIFY_AUDIO_SETTINGS` to pick the speaker over the
-earpiece.
+silence. The level is read out of the connection's statistics (`media-source`),
+ten times a second and only while the microphone is open. `flutter_webrtc` is
+held below 1.6.2 as in `entoli_sync_transport`, which says why; Android needs
+`MODIFY_AUDIO_SETTINGS` to pick the speaker over the earpiece.
 
 A `LiveAudio` (`DeviceLiveAudio`, `live_audio.dart`) is the microphone and the
 speaker as samples, for a service that takes those over a socket. The
@@ -810,9 +809,9 @@ out of the regex, since every run length has to agree at every prefix.
 A sentence is generated ahead of being heard, so **the queue running dry is not
 the end** — the session only says it has fallen silent once nothing is still in
 the worker. Without that count a fast model reports silence between every two
-sentences, which in voice mode flickers the voiceprint and in a message being read
-out would stop it after the first sentence. The WAV of what is playing is kept
-until something else is: `play` returns when playback *starts*.
+sentences, which in voice mode flickers the voiceprint and in a message being
+read out would stop it after the first sentence. The WAV of what is playing is
+kept until something else is: `play` returns when playback *starts*.
 
 **Nothing here has to tell the reply from the room**, because the microphone is
 shut while one is being read out — see "Taking turns" for what that replaced and

@@ -50,7 +50,11 @@ abstract class LiveSocket {
         if (_taken.isCompleted) return _messages.add(message);
         if (taken(message)) _taken.complete();
       },
-      onError: (Object _) => _dropped(),
+      onError: (Object e) {
+        // Its kind alone, since the address it may quote holds the key.
+        logFailure("voice", "the live socket failed", e.runtimeType);
+        _dropped();
+      },
       onDone: _dropped,
       cancelOnError: true,
     );
@@ -86,7 +90,7 @@ abstract class LiveSocket {
   void _dropped() {
     if (!_taken.isCompleted) {
       _taken.completeError(switch (closeReason) {
-        final reason? => StateError(reason),
+        final reason? => LiveFailure(reason),
         null => LiveFailure.notConnected,
       });
     }

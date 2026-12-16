@@ -197,10 +197,9 @@ class RealtimeSession implements LiveSession {
         // Refused for a reply already being made, it is asked again after
         // that one; refused otherwise, there is no reply to wait for.
         if (_reply != _Reply.asked) return;
-        _owed = _owed || error["code"] == _alreadyReplying;
-        _reply = error["code"] == _alreadyReplying
-            ? _Reply.making
-            : _Reply.none;
+        final making = error["code"] == _alreadyReplying;
+        _owed |= making;
+        _reply = making ? _Reply.making : _Reply.none;
     }
   }
 

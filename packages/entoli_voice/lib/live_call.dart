@@ -7,7 +7,6 @@ import "package:flutter/foundation.dart";
 import "package:flutter_webrtc/flutter_webrtc.dart" as webrtc;
 
 import "live_audio.dart";
-import "voice_strategies.dart" show microphoneRefused;
 
 /// A live voice on this device: a call over WebRTC, which brings its own
 /// microphone, speaker and echo cancellation on every platform, or the
@@ -104,7 +103,7 @@ class WebRtcCall implements LiveCall {
       });
     } catch (e) {
       logFailure("voice", "the microphone did not open for a call", e);
-      throw microphoneRefused;
+      throw LiveFailure.microphoneRefused;
     }
   }
 

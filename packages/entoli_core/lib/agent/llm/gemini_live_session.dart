@@ -6,6 +6,7 @@ import "package:flutter/foundation.dart" show ValueListenable;
 import "package:web_socket_channel/web_socket_channel.dart";
 
 import "../../model/live_voice.dart";
+import "../../model/log.dart";
 import "gemini_link.dart";
 import "gemini_live_socket.dart" show Dial;
 import "live_events.dart";
@@ -157,7 +158,7 @@ class GeminiLiveSession implements LiveSession {
   void _read(Map<String, dynamic> message) {
     switch (message) {
       case {"serverContent": final Map content}:
-        _answered(content);
+        _readContent(content);
       case {"toolCall": {"functionCalls": final List calls}}:
         for (final call in calls) {
           if (call case {"id": final String id, "name": HandOffTool.name}) {
@@ -182,12 +183,14 @@ class GeminiLiveSession implements LiveSession {
     _wordsDue = null;
     final id = _handingOff;
     _handingOff = null;
-    if (id != null) _events.add(HandedOff(id, heard: _taken(_heard)));
+    if (id == null) return;
+    if (_heard.isEmpty) logFailure("voice", "an utterance's words never came");
+    _events.add(HandedOff(id, heard: _taken(_heard)));
   }
 
   /// A piece of the service's turn: what it heard, what it says and the
   /// sound of that, and how the turn ended.
-  void _answered(Map content) {
+  void _readContent(Map content) {
     if (content case {"inputTranscription": {"text": final String text}}) {
       _heard.write(text);
       if (_handingOff != null) _awaitWords();

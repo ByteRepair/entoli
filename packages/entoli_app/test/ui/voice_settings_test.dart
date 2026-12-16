@@ -34,9 +34,11 @@ void main() {
   }) => io(tester, () async {
     final settings = app.container.read(appSettingsProvider.notifier);
     if (recognition != null) {
-      await settings.setVoiceRecognitionModel(recognition);
+      await settings.setVoiceModel(voiceRecognitionSlot, onDevice(recognition));
     }
-    if (speech != null) await settings.setVoiceSpeechModel(speech);
+    if (speech != null) {
+      await settings.setVoiceModel(voiceSpeechSlot, onDevice(speech));
+    }
   });
 
   Future<void> pumpVoice(WidgetTester tester) async {
@@ -461,7 +463,13 @@ void main() {
       ModelChoice speech() =>
           voiceSpeechSlot.of(app.container.read(appSettingsProvider));
       final own = speech();
-      await io(tester, () => settings.setVoiceSpeechModel("piper-en_US-amy"));
+      await io(
+        tester,
+        () => settings.setVoiceModel(
+          voiceSpeechSlot,
+          onDevice("piper-en_US-amy"),
+        ),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(

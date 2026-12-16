@@ -24,8 +24,9 @@ class RunningVoice extends Notifier<MicrophoneHolder?> {
   Future<bool> take(MicrophoneHolder holder) async {
     final before = state;
     state = holder;
+    final handedOver = before?.handOver();
     await ref.read(readAloudProvider.notifier).stop();
-    await before?.handOver();
+    await handedOver;
     return ref.mounted && identical(state, holder);
   }
 

@@ -4,7 +4,6 @@ import "dart:typed_data";
 import "package:web_socket_channel/web_socket_channel.dart";
 
 import "../../model/live_voice.dart";
-import "../../model/voice.dart";
 import "gemini_live_socket.dart";
 
 /// The connection of a Gemini Live conversation: one after another, the
@@ -107,7 +106,7 @@ class GeminiLink {
     try {
       await connect();
     } catch (e) {
-      if (!_closed) _onEnded(voiceErrorText(e));
+      if (!_closed) _onEnded("$e");
     } finally {
       _resuming = false;
     }

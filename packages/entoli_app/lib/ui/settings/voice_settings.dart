@@ -91,20 +91,24 @@ class _VoiceSection extends ConsumerWidget {
     // What the style talks with, whether it has anything to hear with, and
     // what is no part of the conversation there and is set apart.
     final (:fields, :hears, :apart) = switch (settings.voiceStyle) {
-      VoiceStyle.turns || VoiceStyle.conversation => (
+      VoiceStyle.turns => (
+        fields: [...recognition, ...speech],
+        hears: recognises,
+        apart: null,
+      ),
+      VoiceStyle.conversation => (
         fields: [
-          if (settings.voiceStyle == VoiceStyle.conversation)
-            _VoicePicker(
-              label: tr.talksWithYou,
-              // It hands work over through a tool.
-              role: ModelRole.agent,
-              off: tr.nothingToTalkWithVoice,
-              slot: voiceTalkerSlot,
-            ),
+          _VoicePicker(
+            label: tr.talksWithYou,
+            // It hands work over through a tool.
+            role: ModelRole.agent,
+            off: tr.nothingToTalkWithVoice,
+            slot: voiceTalkerSlot,
+          ),
           ...recognition,
           ...speech,
         ],
-        hears: recognises,
+        hears: recognises && voiceTalkerSlot.pick(settings) != null,
         apart: null,
       ),
       // It answers in a voice of its own.
@@ -165,19 +169,19 @@ class _VoiceSection extends ConsumerWidget {
 /// a list where the provider names its voices, the first of them until one
 /// is, and typed where it names none. Beside it, a sample read in it.
 class _VoiceField extends ConsumerWidget {
-  const _VoiceField(this.voice);
+  const _VoiceField(this.source);
 
   /// The voice it sets, null while no model that names its voices is picked.
-  final Provider<NamedVoice?> voice;
+  final Provider<NamedVoice?> source;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final voice = ref.watch(this.voice);
-    if (voice == null) return const SizedBox.shrink();
-    final (:setting, :voices, :sample) = voice;
+    final named = ref.watch(source);
+    if (named == null) return const SizedBox.shrink();
+    final (:setting, :voices, :sample) = named;
     final scope = scopeOf(ref, _app);
     final name = scope.resolve(setting);
-    Future<void> write(String? voice) => scope.write(setting, voice);
+    Future<void> write(String? name) => scope.write(setting, name);
     final preview = _PreviewButton(id: setting.key, sample: sample);
     if (voices.isEmpty) {
       return PromptedRow(
@@ -190,7 +194,7 @@ class _VoiceField extends ConsumerWidget {
         reset: scope.resetOf(
           setting,
           title: context.tr.chat.voice,
-          write: (voice) => guarded(context, () => write(voice)),
+          write: (name) => guarded(context, () => write(name)),
         ),
         onSaved: (text) => write(text.trim().isEmpty ? null : text.trim()),
         trailing: preview,

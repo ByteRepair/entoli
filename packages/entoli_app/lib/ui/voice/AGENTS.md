@@ -74,16 +74,16 @@ voiceprint, the word for what the session is doing, and three buttons. What is
 said and what is answered are the chat's own messages, so there is nothing
 else to show them in.
 
-`VoiceSeat` (`app/voice/voice_seat.dart`) is which conversation it has taken
-the composer's place in, and **it is what holds the session**: a
-session lasts from `open` to `close` whichever page draws the dock, and `close`
-stops it at once, the dock still watching it as it sinks. The
-new-chat screen draws it while the seat's `chatId` is null and the chat page
-once the first words made one; the controller publishes the chat before it
-selects it (`create(select: false)`), so the seat is never over a chat other
-than the selected one. Selecting another conversation closes it: a microphone
-open over a chat nobody is looking at is the bug. A question still takes the
-composer's place, with the dock, smaller, under it.
+`VoiceSeat` (`app/voice/voice_seat.dart`) is which conversation it has taken the
+composer's place in, and **it is what holds the session**: a session lasts from
+`open` to `close` whichever page draws the dock, and `close` stops it at once,
+the dock still watching it as it sinks. The new-chat screen draws it while the
+seat's `chatId` is null and the chat page once the first words made one; the
+controller publishes the chat before it selects it (`create(select: false)`), so
+the seat is never over a chat other than the selected one. Selecting another
+conversation closes it: a microphone open over a chat nobody is looking at is
+the bug. A question still takes the composer's place, with the dock, smaller,
+under it.
 
 `Voiceprint` is a disc of paper holding a row of ink bars, and
 `VoiceprintMotion` the four things they do: rise with the microphone, roll
@@ -95,10 +95,9 @@ starting or working **never falls still**, so a test pumping one uses
 
 **The word is there because motion cannot say `starting` or `failed`**, and a
 failure's own text takes its place. What a state looks like is said once:
-`hushed` on `VoiceViewState`, and `word` and `voiceColour` in
-`voice_look.dart`, which the voiceprint and the Stop button both read. The bars are the
-edition's one accent whoever is talking; what tells the two apart is how they
-move.
+`hushed` on `VoiceViewState`, and `word` and `voiceColour` in `voice_look.dart`,
+which the voiceprint and the Stop button both read. The bars are the edition's
+one accent whoever is talking; what tells the two apart is how they move.
 
 **Three buttons, one promise each**: Mute shuts the microphone, Stop shuts the
 reply up and is dead unless one is being spoken, and Done goes back to typing,
@@ -106,21 +105,20 @@ which is the seat closing. Pausing is a flag beside the status rather than one
 of its values, because a turn can be running and its reply spoken while the
 microphone is shut. **It is the microphone and nothing else.**
 
-The way in is a waveform button left of the composer's send button, drawn wherever the
-platform can listen; with nothing picked it leads to Settings > Voice.
-`openVoice` is that rule, and `startVoiceChat` beside it is that button on the
-new-chat screen and the assistant gesture's voice view, which **makes
+The way in is a waveform button left of the composer's send button, drawn
+wherever the platform can listen; with nothing picked it leads to Settings >
+Voice. `openVoice` is that rule, and `startVoiceChat` beside it is that button
+on the new-chat screen and the assistant gesture's voice view, which **makes
 nothing**: the first words create the chat. Both read `voiceReadyProvider`
-themselves, which they can because which models are installed is read before
-the app is built (`AppSession.start` seeds `InstalledVoiceModels`); asked
-lazily, the first press would have offered settings to someone with both
-models. The button gives the field its width back the moment there is a
-message in it.
+themselves, which they can because which models are installed is read before the
+app is built (`AppSession.start` seeds `InstalledVoiceModels`); asked lazily,
+the first press would have offered settings to someone with both models. The
+button gives the field its width back the moment there is a message in it.
 
 ## Touch to speak
 
 Voice mode listens for as long as it is on screen, which is the point of it. The
-setting in `VoiceSection` is the answer for a room where that does not work: the
+setting in `_VoiceSection` is the answer for a room where that does not work: the
 microphone is open only while a Talk button is held. It is what a noisy room
 leaves once the loudness gate has done what it can — a recogniser transcribes
 whatever is loud enough, and past some amount of room the only reliable way to
@@ -138,19 +136,15 @@ The button works on pointer down and up rather than on a long press: a gesture
 that has to be recognised before it fires is a gesture the microphone opens late
 for, and what is said in that half second is the half nobody hears. Pressing it
 stops the reply: whoever holds a button down to speak is not waiting for the
-rest of the answer. Releasing it keeps the sentence it was held for, which is
-`setListening(false, finish: true)`.
+rest of the answer, nor does the press wait for it to fall quiet. Releasing it
+keeps the sentence it was held for, which is `setListening(false, finish:
+true)`.
 
 The setting reaches a session that is already running, through a `ref.listen`
 rather than a `ref.watch`: watching it rebuilds the notifier, and a rebuild
 resets the state the session is being held in. A session started with it on
 never opens the microphone at all, which falls out of the rule below rather than
 being arranged: every session opens shut and `_holdMicrophone` is what asks.
-
-Pressing it stops the reply without waiting for it to be quiet, and the press
-does not wait either: stopping speech is a platform call of its own, and the
-whole reason the button is on pointer-down is that the first half second is the
-half nobody hears.
 
 ## Taking turns
 
@@ -197,13 +191,11 @@ Whether the microphone stays open under the voice is the session's to say
 (`canBeSpokenOver`): a realtime call cancels its own echo, the composed one
 does not and shuts while it speaks, opening again while the agent works.
 
-**A session can exist before the chat does.** `voiceControllerProvider` is
-keyed on a `VoiceOpening`, told apart by identity, whose chat is null for a
-session started from the new-chat screen; the controller makes the chat on the first words (`VoiceStage.chat`), one at a
-time however fast they come (`_creating`). The opening is how the session
-began; `_chatId` is what is spoken into, moved once by `_speakInto`, which
-closes the old subscription before opening the new one. A session nobody
-spoke in leaves nothing behind.
+**A session can exist before the chat does.** `voiceControllerProvider` is keyed
+on a `VoiceOpening`, told apart by identity, whose chat is null for a session
+started from the new-chat screen; the controller makes the chat on the first
+words (`VoiceStage.chat`). The opening is how the session began; `_chatId` is
+what is spoken into, set once. A session nobody spoke in leaves nothing behind.
 
 A session is started once. `stop`, the seat's or the notification's, ends it,
 and the seat closes on a session going off.
@@ -224,11 +216,11 @@ that runs after the registry has gone itself. What it does not make impossible
 is a stale claim outliving its session, which the seat closing prevents.
 
 **Handing over interrupts the turn the outgoing session had running.** Shutting
-the microphone does not end a turn, and that is right where the conversation
-is still on screen: `stop` from the notification leaves it running, because the reply is still
-worth reading out and the user only asked for the microphone back. It is wrong
-here. Its conversation is no longer the one on screen, and a turn that parks
-on an approval or a question has nobody left to answer it — so
+the microphone does not end a turn, and that is right where the conversation is
+still on screen: `stop` from the notification leaves it running, because the
+reply is still worth reading out and the user only asked for the microphone
+back. It is wrong here. Its conversation is no longer the one on screen, and a
+turn that parks on an approval or a question has nobody left to answer it — so
 it ran on with the "running a turn" notification up and never ended, which is
 exactly what was reported.
 
@@ -238,7 +230,8 @@ turn" for what that means and how it is done. The session is shut *before* the
 turn is, and that order is load-bearing: interrupting writes `isRunning: false`
 into the chat, this session is listening to that until it is shut, and its
 end-of-turn arm opens the microphone again — on the one path where another
-session is trying to take it.
+session is trying to take it. The chat is read before either, the session being
+disposed of as its seat lets go.
 
 A session takes the device **before its models load** (`RunningVoice.take`), so
 one started over another still loading ends it, rather than leaving two

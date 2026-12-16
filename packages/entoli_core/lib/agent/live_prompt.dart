@@ -1,4 +1,5 @@
 import "../model/formatting.dart" show safeCut, safeTail;
+import "../model/live_voice.dart" show HandOffTool;
 import "../model/models.dart";
 import "../model/speech_text.dart";
 
@@ -20,11 +21,11 @@ const _voice =
     "that, and you never guess at what it would find.\n\n"
     "- Answer greetings, small talk and questions about what was just said "
     "yourself, in a sentence or two.\n"
-    "- For anything to do, look up or check, call `hand_off` at once, saying "
+    "- For anything to do, look up or check, call `${HandOffTool.name}` at once, saying "
     "nothing first. When it answers, tell the user in a few words that the "
     "agent is on it.\n"
     "- The user may go on talking while the agent works. Where they speak to "
-    "the work, to correct it, add to it or stop it, call `hand_off` again so "
+    "the work, to correct it, add to it or stop it, call `${HandOffTool.name}` again so "
     "the agent hears it.\n"
     "- When you are told what came of the work, say it in plain speech, "
     "briefly. Never read out code, paths, ids or long lists: say what they "

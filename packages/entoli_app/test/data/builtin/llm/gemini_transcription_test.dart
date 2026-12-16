@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:convert";
 
 import "package:entoli_core/agent/llm/gemini_transcription.dart";
+import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:fake_async/fake_async.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -172,7 +173,7 @@ void main() {
     await expectLater(
       start(),
       throwsA(
-        isA<StateError>().having((e) => e.message, "why", "no such model"),
+        isA<LiveFailure>().having((e) => e.message, "why", "no such model"),
       ),
     );
     expect(audio.closed, isTrue);

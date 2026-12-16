@@ -294,7 +294,7 @@ void main() {
     await late.close();
     sockets.last.receive({"setupComplete": {}});
 
-    await expectLater(opening, throwsStateError);
+    await expectLater(opening, throwsA(LiveFailure.over));
     expect(sockets.last.closed, isTrue);
   });
 

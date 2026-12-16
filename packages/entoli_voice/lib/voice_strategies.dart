@@ -3,6 +3,7 @@ import "dart:math" as math;
 
 import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 import "package:record/record.dart";
+import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:entoli_core/model/loudness.dart";
 import "package:entoli_core/model/voice.dart";
 
@@ -16,11 +17,8 @@ Future<AudioRecorder> openMicrophone() async {
   final recorder = AudioRecorder();
   if (await recorder.hasPermission()) return recorder;
   recorder.dispose();
-  throw microphoneRefused;
+  throw LiveFailure.microphoneRefused;
 }
-
-StateError get microphoneRefused =>
-    StateError("Entoli was not allowed to use the microphone.");
 
 /// The listening half of a voice session: a microphone, voice activity, and
 /// recognition. Emits [VoiceHeard] for transcribed utterances and [VoiceFailed]
