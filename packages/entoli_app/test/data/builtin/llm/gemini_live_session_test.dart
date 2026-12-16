@@ -192,27 +192,7 @@ void main() {
     expect(answered.said, "Well, thanks.");
   });
 
-  test("work for the agent is handed off with the user's words, and its "
-      "report answers the call", () async {
-    sockets.last
-      ..receive(
-        turn({
-          "inputTranscription": {"text": "Fix the build."},
-        }),
-      )
-      ..receive({
-        "toolCall": {
-          "functionCalls": [
-            {"id": "call-1", "name": HandOffTool.name, "args": {}},
-          ],
-        },
-      });
-    await pumpEventQueue();
-
-    final handed = events.single as HandedOff;
-    expect(handed.id, "call-1");
-    expect(handed.heard, "Fix the build.");
-
+  test("a hand-off's report answers the call", () {
     session.report("The agent has started on it.", handOff: "call-1");
     expect(said().single, {
       "toolResponse": {
@@ -366,7 +346,7 @@ void main() {
     expect(sockets.last.closed, isTrue);
   });
 
-  group("a hand-off made before its words were written down", () {
+  group("a hand-off goes with the user's words", () {
     const call = {
       "toolCall": {
         "functionCalls": [
@@ -374,6 +354,9 @@ void main() {
         ],
       },
     };
+    Map<String, dynamic> heard(String text) => turn({
+      "inputTranscription": {"text": text},
+    });
 
     /// A session of the fake clock's own, so its waiting is that clock's.
     (GeminiLiveSession, List<LiveEvent>) opened(FakeAsync async) {
@@ -390,7 +373,45 @@ void main() {
       return (held, events);
     }
 
-    test("waits for the last of them", () {
+    test("written down after it", () {
+      fakeAsync((async) {
+        final (held, events) = opened(async);
+        sockets.last.receive(call);
+        async.flushMicrotasks();
+        expect(events, isEmpty);
+
+        sockets.last.receive(heard("Fix the "));
+        sockets.last.receive(heard("build."));
+        async.elapse(const Duration(milliseconds: 500));
+        final handed = events.single as HandedOff;
+        expect(handed.id, "call-1");
+        expect(handed.heard, "Fix the build.");
+
+        unawaited(held.close());
+        async.flushMicrotasks();
+      });
+    });
+
+    test("written down around it", () {
+      fakeAsync((async) {
+        final (held, events) = opened(async);
+        sockets.last.receive(heard("Fix the "));
+        sockets.last.receive(call);
+        async.flushMicrotasks();
+        expect(events, isEmpty);
+
+        sockets.last.receive(heard("build."));
+        async.elapse(const Duration(milliseconds: 500));
+        final handed = events.single as HandedOff;
+        expect(handed.id, "call-1");
+        expect(handed.heard, "Fix the build.");
+
+        unawaited(held.close());
+        async.flushMicrotasks();
+      });
+    });
+
+    test("whatever the voice said beside it", () {
       fakeAsync((async) {
         final (held, events) = opened(async);
         sockets.last.receive(call);
@@ -398,25 +419,24 @@ void main() {
         expect(events, isEmpty);
 
         sockets.last
+          ..receive(heard("Fix the build."))
           ..receive(
             turn({
-              "inputTranscription": {"text": "Fix the "},
-            }),
-          )
-          ..receive(
-            turn({
-              "inputTranscription": {"text": "build."},
+              "outputTranscription": {"text": "Sure."},
+              "turnComplete": true,
             }),
           );
         async.elapse(const Duration(milliseconds: 500));
-        expect((events.single as HandedOff).heard, "Fix the build.");
+        final handed = events.single as HandedOff;
+        expect(handed.id, "call-1");
+        expect(handed.heard, "Fix the build.");
 
         unawaited(held.close());
         async.flushMicrotasks();
       });
     });
 
-    test("goes with none where they never come", () {
+    test("or with none where they never come", () {
       fakeAsync((async) {
         final (held, events) = opened(async);
         sockets.last.receive(call);

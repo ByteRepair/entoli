@@ -3,9 +3,9 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/assistant_view.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_capability.dart" show voiceAmong;
-import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/model/models.dart" show ModelChoice;
 import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/voice.dart" show Speaking;
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/voice_style.dart";
 import "package:entoli_core/transcript/reader.dart" show SettingReader;
@@ -74,7 +74,7 @@ class _VoiceSection extends ConsumerWidget {
         onChanged: notifier.setVoiceSpeech,
       ),
       const _SpeakerField(),
-      const _VoiceNameField(),
+      _VoiceField(readingVoiceProvider),
       const _LanguageField(),
     ];
     final recognition = _VoicePicker(
@@ -110,12 +110,6 @@ class _VoiceSection extends ConsumerWidget {
             ),
           },
         ),
-        SectionHeader(
-          tr.whatItUses,
-          description: style == VoiceStyle.realtime
-              ? tr.theConversationIsSentTo
-              : tr.whatListensAndWhatSpeaks,
-        ),
         if (style == VoiceStyle.realtime) ...[
           _VoicePicker(
             label: tr.hearsAndAnswersYou,
@@ -125,7 +119,7 @@ class _VoiceSection extends ConsumerWidget {
             choice: voiceLiveChoice(settings),
             onChanged: notifier.setVoiceLive,
           ),
-          const _LiveVoiceField(),
+          _VoiceField(answeringVoiceProvider),
         ],
         if (style == VoiceStyle.conversation)
           _VoicePicker(
@@ -179,40 +173,24 @@ class _VoiceSection extends ConsumerWidget {
   }
 }
 
-/// The voice a speech-to-speech model answers in.
-class _LiveVoiceField extends ConsumerWidget {
-  const _LiveVoiceField();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final live = ref.watch(pickedLiveVoiceProvider);
-    if (live == null) return const SizedBox.shrink();
-    return _NamedVoiceField(
-      setting: SettingKeys.voiceLiveVoice,
-      voices: live.voices,
-    );
-  }
-}
-
 /// Which of a provider's voices is used, by its own name for one: picked from
 /// a list where the provider names its voices, the first of them until one
-/// is, and typed where it names none.
-class _NamedVoiceField extends ConsumerWidget {
-  const _NamedVoiceField({
-    required this.setting,
-    required this.voices,
-    this.trailing,
-  });
+/// is, and typed where it names none. Beside it, a sample read in it.
+class _VoiceField extends ConsumerWidget {
+  const _VoiceField(this.voice);
 
-  final Setting<String> setting;
-  final List<String> voices;
-  final Widget? trailing;
+  /// The voice it sets, null while no model that names its voices is picked.
+  final Provider<NamedVoice?> voice;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final voice = ref.watch(this.voice);
+    if (voice == null) return const SizedBox.shrink();
+    final (:setting, :voices, :sample) = voice;
     final scope = scopeOf(ref, _app);
     final name = scope.resolve(setting);
     Future<void> write(String? voice) => scope.write(setting, voice);
+    final preview = _PreviewButton(id: setting.key, through: sample);
     if (voices.isEmpty) {
       return PromptedRow(
         label: context.tr.chat.voice,
@@ -227,7 +205,7 @@ class _NamedVoiceField extends ConsumerWidget {
           write: (voice) => guarded(context, () => write(voice)),
         ),
         onSaved: (text) => write(text.trim().isEmpty ? null : text.trim()),
-        trailing: trailing,
+        trailing: preview,
       );
     }
     final value = voiceAmong(voices, name);
@@ -247,7 +225,7 @@ class _NamedVoiceField extends ConsumerWidget {
               onChanged: (picked) => guarded(context, () => write(picked)),
             ),
           ),
-          ?trailing,
+          preview,
         ],
       ),
     );
@@ -291,41 +269,28 @@ class _VoicePicker extends StatelessWidget {
   );
 }
 
-/// Reading a sample out in the picked voice, or stopping it.
+/// Reading a sample out [through] a voice, or stopping it. Off with nothing
+/// to read it.
 class _PreviewButton extends ConsumerWidget {
-  const _PreviewButton({this.enabled = true});
+  const _PreviewButton({required this.id, required this.through});
 
-  final bool enabled;
+  /// What the sample is read under, so each button knows its own playing.
+  final String id;
+  final Speaking? through;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final playing = ref.watch(readAloudProvider) == previewId;
+    final playing = ref.watch(readAloudProvider) == id;
     return IconButton(
-      onPressed: enabled
-          ? () => readAloud(context, ref, previewId, previewSpeech)
-          : null,
+      onPressed: through == null
+          ? null
+          : () => readAloud(context, ref, id, previewSpeech, through: through),
       icon: Icon(
         playing ? Icons.stop_circle_outlined : Icons.play_circle_outline,
       ),
       tooltip: playing
           ? context.tr.common.stop
           : context.tr.settings.hearThisVoice,
-    );
-  }
-}
-
-/// The voice a provider's speech model reads in.
-class _VoiceNameField extends ConsumerWidget {
-  const _VoiceNameField();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final speech = ref.watch(pickedSpeechProvider);
-    if (speech == null || !speech.namesVoices) return const SizedBox.shrink();
-    return _NamedVoiceField(
-      setting: SettingKeys.voiceSpeechVoice,
-      voices: speech.voices,
-      trailing: _PreviewButton(enabled: ref.watch(speechReadyProvider)),
     );
   }
 }
@@ -441,7 +406,10 @@ class _SpeakerField extends ConsumerWidget {
               ),
             ),
           ),
-          const _PreviewButton(),
+          _PreviewButton(
+            id: SettingKeys.voiceSpeaker.key,
+            through: ref.watch(pickedSpeechProvider)?.speaking(),
+          ),
         ],
       ),
     );

@@ -655,6 +655,50 @@ final pickedLiveVoiceProvider = Provider<SpeechToSpeechModel?>(
   (ref) => _resolved<SpeechToSpeechModel>(ref, voiceLivePick),
 );
 
+/// A voice picked by a provider's name for it: the setting that holds it, the
+/// names to pick from, and what speaks a sample in it, null where nothing
+/// can.
+typedef NamedVoice = ({
+  Setting<String> setting,
+  List<String> voices,
+  Speaking? sample,
+});
+
+/// The voice the speech model reads in, where it names its voices.
+final readingVoiceProvider = Provider<NamedVoice?>((ref) {
+  final speech = ref.watch(pickedSpeechProvider);
+  if (speech == null || !speech.namesVoices) return null;
+  final voice = ref.watch(
+    appSettingsProvider.select((s) => s.voiceSpeechVoice),
+  );
+  return (
+    setting: SettingKeys.voiceSpeechVoice,
+    voices: speech.voices,
+    sample: speech.speaking(voice: voice),
+  );
+});
+
+/// The voice the speech-to-speech model answers in. Its sample is read by
+/// its provider's speech model, which has the same voices by the same names:
+/// a call opened to say one sentence would be the other way to hear it.
+final answeringVoiceProvider = Provider<NamedVoice?>((ref) {
+  final live = ref.watch(pickedLiveVoiceProvider);
+  if (live == null) return null;
+  final voice = ref.watch(appSettingsProvider.select((s) => s.voiceLiveVoice));
+  final reader = _resolved<SynthesisModel>(
+    ref,
+    (s) => _pickOf(s, (
+      providerId: live.ref.providerId,
+      modelId: null,
+    ), suggestedSpeech),
+  );
+  return (
+    setting: SettingKeys.voiceLiveVoice,
+    voices: live.voices,
+    sample: reader?.speaking(voice: voiceAmong(live.voices, voice)),
+  );
+});
+
 /// Whether the composer draws its voice button: the models of the style the
 /// user picked are picked and usable. Anything less and pressing it could
 /// only lead to an apology.

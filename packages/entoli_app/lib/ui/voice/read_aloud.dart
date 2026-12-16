@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/model/voice.dart" show Speaking;
 import "package:entoli_core/view/widgets/dialogs.dart" show notify;
 
 import "../../app/read_aloud.dart";
@@ -16,9 +17,12 @@ Future<void> readAloud(
   BuildContext context,
   WidgetRef ref,
   String id,
-  String said,
-) async {
-  final failed = await ref.read(readAloudProvider.notifier).toggle(id, said);
+  String said, {
+  Speaking? through,
+}) async {
+  final failed = await ref
+      .read(readAloudProvider.notifier)
+      .toggle(id, said, through: through);
   if (failed == null || !context.mounted) return;
   notify(context, failed);
 }

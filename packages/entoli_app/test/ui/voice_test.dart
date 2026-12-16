@@ -392,6 +392,46 @@ void main() {
     expect(app.voice.session, isNot(firstSession));
   });
 
+  test("starting a session ends one still loading", () async {
+    await app.pickVoiceModels();
+    final loading = app.voice.loading = Completer<void>();
+    addTearDown(() {
+      if (!loading.isCompleted) loading.complete();
+    });
+    const key = "loading";
+    final first = voiceOf(key).start();
+    await app.voice.asked.future;
+
+    app.voice.loading = null;
+    await startNewVoiceChat();
+    final running = app.voice.session!;
+    expect(voiceState(key).status, VoiceStatus.off);
+
+    loading.complete();
+    await first;
+    expect(voiceState(key).status, VoiceStatus.off);
+    expect(app.voice.session, isNot(running), reason: "it did load, late");
+    await waitFor(
+      () => app.voice.session!.disposed,
+      what: "the late session to be let go",
+    );
+    expect(running.disposed, isFalse);
+    expect(running.listening, isTrue);
+  });
+
+  test("a message read aloud is not heard by the session", () async {
+    final id = await startVoice();
+    final session = app.voice.session!;
+    final reader = app.container.read(readAloudProvider.notifier);
+
+    await reader.toggle("m1", "Hello.");
+    expect(session.listening, isFalse);
+    expect(voiceState(id).paused, isFalse, reason: "nobody muted it");
+
+    await reader.stop();
+    expect(session.listening, isTrue);
+  });
+
   group("a turn still running when the device is taken away", () {
     /// A session over a chat with a turn open on it — the backend is holding,
     /// the way a real one does while the model is still thinking.
@@ -865,6 +905,17 @@ void main() {
         reason: "whoever holds the button down is about to talk over it",
       );
       expect(app.voice.session!.listening, isTrue);
+    });
+
+    test("holding stops a message being read aloud", () async {
+      await turnOn();
+      final id = await startVoice();
+      final session = app.voice.session!;
+      await app.container.read(readAloudProvider.notifier).toggle("m1", "Hi.");
+
+      await voiceOf(id).talk(true);
+      expect(app.container.read(readAloudProvider), isNull);
+      expect(session.listening, isTrue);
     });
 
     test("releasing keeps the sentence it was held for", () async {

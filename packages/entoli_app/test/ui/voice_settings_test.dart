@@ -217,6 +217,30 @@ void main() {
     },
   );
 
+  testWidgets("Realtime's voice has a preview, read by its provider", (
+    tester,
+  ) async {
+    app = TestApp.create();
+    await io(
+      tester,
+      () => app.seedProviders([GoogleProvider.preset.copyWith(id: "google")]),
+    );
+    final settings = app.container.read(appSettingsProvider.notifier);
+    await io(
+      tester,
+      () => settings.setVoiceLive((providerId: "google", modelId: null)),
+    );
+    await pumpVoice(tester);
+    await tester.tap(find.text("Realtime"));
+    await tester.pumpAndSettle();
+    await settleIo(tester);
+
+    // The voice it answers in, with no speech model picked for read aloud.
+    await tester.tap(find.byIcon(Icons.play_circle_outline));
+    await tester.pumpAndSettle();
+    expect(app.voice.speakingWith, isA<SpeakThrough>());
+  });
+
   testWidgets("a provider's voices are a list, the first picked until one is", (
     tester,
   ) async {

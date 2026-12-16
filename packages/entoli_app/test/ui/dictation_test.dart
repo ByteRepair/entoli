@@ -157,7 +157,7 @@ void main() {
     await dictation.start();
     expect(dictation.state, isA<DictationListening>());
 
-    await app.container.read(runningVoiceProvider.notifier).clear();
+    await app.container.read(runningVoiceProvider.notifier).take(_Holder());
     expect(dictation.state, isA<DictationOff>());
     expect(app.voice.session!.disposed, isTrue);
   });
@@ -183,10 +183,8 @@ void main() {
     final starting = dictation.start();
     await app.voice.asked.future;
 
-    final running = app.container.read(runningVoiceProvider.notifier);
-    await running.clear();
     final other = _Holder();
-    running.claim(other);
+    await app.container.read(runningVoiceProvider.notifier).take(other);
     loading.complete();
     await starting;
     expect(dictation.isOn, isFalse);

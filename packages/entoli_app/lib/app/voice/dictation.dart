@@ -190,10 +190,7 @@ class _DictationSession implements MicrophoneHolder {
       );
     }
     final port = _ref.read(voiceProvider);
-    await _running.clear();
-    if (_closed) return null;
-    // Before loading, so voice mode opened meanwhile finds it to end.
-    _running.claim(this);
+    if (!await _running.take(this) || _closed) return null;
     final voice = await port.start(
       hearing: hearing,
       language: settings.voiceLanguage,

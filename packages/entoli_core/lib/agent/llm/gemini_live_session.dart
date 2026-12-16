@@ -49,8 +49,8 @@ class GeminiLiveSession implements LiveSession {
   /// one closing meanwhile ends nothing.
   Future<void>? _resuming;
 
-  /// A hand-off held for the user's words, which the service may write down
-  /// after the call they led to, and what flushes it if they never come.
+  /// A hand-off held for the user's words, which the service writes down in
+  /// pieces, some or all of them after the call they led to.
   String? _handingOff;
   Timer? _wordsDue;
   static const _wordsWithin = Duration(seconds: 5);
@@ -279,11 +279,7 @@ class GeminiLiveSession implements LiveSession {
           if (call case {"id": final String id, "name": HandOffTool.name}) {
             _handOff();
             _handingOff = id;
-            if (_heard.isNotEmpty) {
-              _handOff();
-            } else {
-              _wordsDue = Timer(_wordsWithin, _handOff);
-            }
+            _awaitWords();
           }
         }
       case {"sessionResumptionUpdate": {"newHandle": final String handle}}:
@@ -292,6 +288,13 @@ class GeminiLiveSession implements LiveSession {
       case {"goAway": _}:
         if (_resumeWith != null) _resume();
     }
+  }
+
+  /// Holds the hand-off until its words have stopped coming, or were never
+  /// going to.
+  void _awaitWords() {
+    _wordsDue?.cancel();
+    _wordsDue = Timer(_heard.isEmpty ? _wordsWithin : _wordsSettle, _handOff);
   }
 
   /// Hands off what is held, with the words there are.
@@ -310,11 +313,7 @@ class GeminiLiveSession implements LiveSession {
   void _answered(Map content) {
     if (content case {"inputTranscription": {"text": final String text}}) {
       _heard.write(text);
-      // They come in pieces: the hand-off waits for the last of them.
-      if (_handingOff != null) {
-        _wordsDue?.cancel();
-        _wordsDue = Timer(_wordsSettle, _handOff);
-      }
+      if (_handingOff != null) _awaitWords();
     }
     if (content case {"outputTranscription": {"text": final String text}}) {
       _answering = true;
@@ -340,6 +339,8 @@ class GeminiLiveSession implements LiveSession {
     // One cut short answered nothing: what the user said stays for the
     // answer that follows.
     if (stopped || said.isEmpty) return;
+    // What was heard is the agent's, held until the last of it is here.
+    if (_handingOff != null) return;
     _events.add(Answered(heard: _taken(_heard), said: said));
   }
 

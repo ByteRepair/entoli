@@ -21,15 +21,17 @@ class RunningVoice extends Notifier<MicrophoneHolder?> {
   @override
   MicrophoneHolder? build() => null;
 
-  /// Quiet everything a session that is starting would collide with: the
-  /// message being read out, whose speech model would talk over it, and
-  /// whoever has the microphone.
-  Future<void> clear() async {
+  /// Give [holder] the device, quieting whatever it would collide with: the
+  /// message being read out, whose speech model would talk over it, and the
+  /// session before it. Claimed first, so a session still loading is found by
+  /// the next. False where another has taken it meanwhile.
+  Future<bool> take(MicrophoneHolder holder) async {
+    final before = state;
+    state = holder;
     await ref.read(readAloudProvider.notifier).stop();
-    if (ref.mounted) await state?.handOver();
+    await before?.handOver();
+    return ref.mounted && identical(state, holder);
   }
-
-  void claim(MicrophoneHolder holder) => state = holder;
 
   /// Only its own claim: a session shutting down after another has taken over
   /// must not take the new one's microphone away with it. And only while there
