@@ -138,9 +138,10 @@ class AndroidCalendar(private val context: Context) : AndroidCalendarApi {
             AndroidInvitation.DECLINED -> Attendees.ATTENDEE_STATUS_DECLINED
             AndroidInvitation.UNANSWERED -> fail("An answer cannot be taken back.")
         }
-        if (series || row(eventId).rule == null) {
+        val row = row(eventId)
+        if (series || row.rule == null) {
             val changed = resolver.update(
-                ContentUris.withAppendedId(Attendees.CONTENT_URI, ownAttendee(eventId)),
+                ContentUris.withAppendedId(Attendees.CONTENT_URI, ownAttendee(eventId, row.owner)),
                 ContentValues().apply { put(Attendees.ATTENDEE_STATUS, status) },
                 null,
                 null,
@@ -161,19 +162,13 @@ class AndroidCalendar(private val context: Context) : AndroidCalendarApi {
         }
     }
 
-    private fun ownAttendee(eventId: Long): Long {
-        val owner = query(
-            ContentUris.withAppendedId(Events.CONTENT_URI, eventId),
-            arrayOf(Events.OWNER_ACCOUNT),
-        ) { c -> c.getString(0) }.firstOrNull()
-        return query(
-            Attendees.CONTENT_URI,
-            arrayOf(Attendees._ID, Attendees.ATTENDEE_EMAIL),
-            "${Attendees.EVENT_ID} = $eventId",
-        ) { c -> c.getLong(0) to c.getString(1) }
-            .firstOrNull { owner != null && owner.equals(it.second, ignoreCase = true) }?.first
-            ?: fail("The user is not among that event's guests.")
-    }
+    private fun ownAttendee(eventId: Long, owner: String?): Long = query(
+        Attendees.CONTENT_URI,
+        arrayOf(Attendees._ID, Attendees.ATTENDEE_EMAIL),
+        "${Attendees.EVENT_ID} = $eventId",
+    ) { c -> c.getLong(0) to c.getString(1) }
+        .firstOrNull { owner != null && owner.equals(it.second, ignoreCase = true) }?.first
+        ?: fail("The user is not among that event's guests.")
 
     override fun delete(id: String, series: Boolean, callback: (Result<Unit>) -> Unit) = work(callback) {
         val (eventId, begin) = parse(id)
@@ -238,12 +233,12 @@ class AndroidCalendar(private val context: Context) : AndroidCalendarApi {
             ?: fail("There is no event with the id $id.")
     }
 
-    private data class Row(val start: Long, val allDay: Boolean, val rule: String?)
+    private data class Row(val start: Long, val allDay: Boolean, val rule: String?, val owner: String?)
 
     private fun row(eventId: Long): Row = query(
         ContentUris.withAppendedId(Events.CONTENT_URI, eventId),
-        arrayOf(Events.DTSTART, Events.ALL_DAY, Events.RRULE),
-    ) { c -> Row(c.getLong(0), c.getInt(1) != 0, c.getString(2)) }.firstOrNull()
+        arrayOf(Events.DTSTART, Events.ALL_DAY, Events.RRULE, Events.OWNER_ACCOUNT),
+    ) { c -> Row(c.getLong(0), c.getInt(1) != 0, c.getString(2), c.getString(3)) }.firstOrNull()
         ?: fail("There is no event with the id $eventId.")
 
     // The fields given, as provider columns. A repeating event's length is a

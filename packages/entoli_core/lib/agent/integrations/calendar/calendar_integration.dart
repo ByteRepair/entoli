@@ -205,7 +205,7 @@ abstract interface class AnswersInvitations {
 /// EventKit gives an app no way to set the response.
 abstract interface class ShowsInvitations {
   /// Opens the event [id] names and answers once the user closes it: the
-  /// event as they left it, or null where they deleted it.
+  /// event as they left it, or null where it is no longer on the calendar.
   Future<CalendarEvent?> showInvitation(String id);
 }
 
@@ -374,18 +374,14 @@ class CalendarSaveTool extends IntegrationCallTool<EventSave> {
       "default one. For an all-day event give dates, `end` being its last "
       "day. Changing a repeating event changes the one occurrence unless "
       "`span` is `series`. This does not answer an invitation: the organizer "
-      "is told nothing, so never mark an event as declined or accepted in its "
-      "title or notes unless the user asks for that wording.";
+      "is told nothing.";
 
   @override
   Map<String, dynamic> get schema => {
     "type": "object",
     "properties": {
       "id": {"type": "string", "description": "The event to change."},
-      "span": {
-        "type": "string",
-        "enum": [for (final span in EventSpan.values) span.name],
-      },
+      "span": _spanSchema,
       "title": {"type": "string"},
       "start": {"type": "string", "description": "ISO 8601."},
       "end": {"type": "string", "description": "ISO 8601."},
@@ -427,7 +423,7 @@ class CalendarSaveTool extends IntegrationCallTool<EventSave> {
       notes: args.string("notes"),
       alertMinutes: args.has("alerts") ? args.integers("alerts") : null,
     );
-    final span = args.choice("span", EventSpan.values) ?? EventSpan.occurrence;
+    final span = _spanOf(args);
     return (
       id: id,
       // Asked last, once nothing left to read can refuse the call.
@@ -490,19 +486,14 @@ class CalendarDeleteTool extends IntegrationCallTool<EventRemoval> {
     "type": "object",
     "properties": {
       "id": {"type": "string"},
-      "span": {
-        "type": "string",
-        "enum": [for (final span in EventSpan.values) span.name],
-      },
+      "span": _spanSchema,
     },
     "required": ["id"],
   };
 
   @override
-  EventRemoval parse(ToolArgs args) => (
-    id: args.requireString("id"),
-    span: args.choice("span", EventSpan.values) ?? EventSpan.occurrence,
-  );
+  EventRemoval parse(ToolArgs args) =>
+      (id: args.requireString("id"), span: _spanOf(args));
 
   @override
   Future<String> describe(EventRemoval request) async {
@@ -531,9 +522,10 @@ class CalendarRespondTool extends IntegrationCallTool<InvitationAnswer> {
 
   final AnswersInvitations _answers;
 
-  static final _responses = [
-    for (final response in InvitationResponse.values)
-      if (response != InvitationResponse.unanswered) response,
+  static const _responses = [
+    InvitationResponse.accepted,
+    InvitationResponse.tentative,
+    InvitationResponse.declined,
   ];
 
   @override
@@ -563,10 +555,7 @@ class CalendarRespondTool extends IntegrationCallTool<InvitationAnswer> {
         "type": "string",
         "enum": [for (final response in _responses) response.name],
       },
-      "span": {
-        "type": "string",
-        "enum": [for (final span in EventSpan.values) span.name],
-      },
+      "span": _spanSchema,
     },
     "required": ["id", "response"],
   };
@@ -576,7 +565,7 @@ class CalendarRespondTool extends IntegrationCallTool<InvitationAnswer> {
     final id = args.requireString("id");
     final response = args.choice("response", _responses);
     if (response == null) throw const ToolArgError("`response` is missing.");
-    final span = args.choice("span", EventSpan.values) ?? EventSpan.occurrence;
+    final span = _spanOf(args);
     return (
       id: id,
       response: response,
@@ -655,8 +644,17 @@ class CalendarOpenInvitationTool extends IntegrationCallTool<String> {
   @override
   Future<Object?> perform(String request) async =>
       (await _shows.showInvitation(request))?.toJson() ??
-      "The user deleted the event.";
+      "The event is no longer on the calendar: the user declined it or "
+          "deleted it.";
 }
+
+final _spanSchema = {
+  "type": "string",
+  "enum": [for (final span in EventSpan.values) span.name],
+};
+
+EventSpan _spanOf(ToolArgs args) =>
+    args.choice("span", EventSpan.values) ?? EventSpan.occurrence;
 
 /// An event as the approval banner names it: its title, when, and whether
 /// the change reaches every occurrence.

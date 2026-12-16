@@ -199,11 +199,11 @@ void main() {
       expect(result.output, contains('"invitation":"unanswered"'));
     });
 
-    test("the user deleted is said to be", () async {
+    test("gone from the calendar may have been declined", () async {
       final result = await _result(_Shown(null), "calendar_open_invitation", {
         "id": "e2",
       });
-      expect(result.output, contains("deleted"));
+      expect(result.output, contains("declined it or deleted it"));
     });
   });
 

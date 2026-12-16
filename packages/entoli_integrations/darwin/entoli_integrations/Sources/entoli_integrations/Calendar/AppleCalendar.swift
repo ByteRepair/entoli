@@ -141,15 +141,25 @@ final class AppleCalendar: AppleCalendarApi {
     #if os(iOS)
       let event: EKEvent
       do { event = try find(id) } catch { return completion(.failure(error)) }
+      // Not `invitation`: an account need not say which attendee the user is.
+      guard event.hasAttendees else {
+        return completion(.failure(EventStore.failure("That event has no invitation to answer.")))
+      }
       let view = EKEventViewController()
       view.event = event
       view.allowsEditing = false
-      let delegate = EventSheetDelegate { deleted in
-        if deleted { return completion(.success(nil)) }
-        event.refresh()
-        completion(.success(Self.wire(event)))
+      // An account may take a declined event off the calendar, so refresh
+      // rather than the sheet's action says whether it is still there.
+      let delegate = EventSheetDelegate {
+        completion(.success(event.refresh() ? Self.wire(event) : nil))
       }
       view.delegate = delegate
+      // EventKitUI promises a Done of its own only in a popover.
+      view.navigationItem.leftBarButtonItem = UIBarButtonItem(
+        systemItem: .close,
+        primaryAction: UIAction { [weak delegate, weak view] _ in
+          if let view { delegate?.close(view) }
+        })
       let sheet = UINavigationController(rootViewController: view)
       sheet.presentationController?.delegate = delegate
       if !ComposeSheet.present(sheet, delegate: delegate) {
@@ -237,7 +247,7 @@ final class AppleCalendar: AppleCalendarApi {
   }
 
   private static func invitation(_ event: EKEvent) -> AppleInvitation? {
-    guard event.organizer?.isCurrentUser != true,
+    guard event.hasAttendees, event.organizer?.isCurrentUser != true,
       let user = event.attendees?.first(where: \.isCurrentUser)
     else { return nil }
     return switch user.participantStatus {
@@ -363,25 +373,29 @@ final class AppleTasks: AppleTasksApi {
 }
 
 #if os(iOS)
-  /// Answers once, when the event's sheet closes, by a button or a swipe:
-  /// whether the user deleted the event.
+  /// Answers once, when the event's sheet closes, by a button or a swipe.
   private final class EventSheetDelegate: NSObject, EKEventViewDelegate,
     UIAdaptivePresentationControllerDelegate
   {
-    private let completion: (Bool) -> Void
+    private var completion: (() -> Void)?
 
-    init(_ completion: @escaping (Bool) -> Void) { self.completion = completion }
+    init(_ completion: @escaping () -> Void) { self.completion = completion }
+
+    func close(_ sheet: UIViewController) {
+      guard let completion else { return }
+      self.completion = nil
+      ComposeSheet.finished(self, sheet)
+      completion()
+    }
 
     func eventViewController(
       _ controller: EKEventViewController, didCompleteWith action: EKEventViewAction
     ) {
-      ComposeSheet.finished(self, controller)
-      completion(action == .deleted)
+      close(controller)
     }
 
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-      ComposeSheet.finished(self, presentationController.presentedViewController)
-      completion(false)
+      close(presentationController.presentedViewController)
     }
   }
 #endif

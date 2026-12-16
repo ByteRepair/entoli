@@ -235,9 +235,11 @@ writes nothing, the device's switch being what gates the tool.
 
 Reading is not gated. A tool that changes something goes through the turn's
 `ApprovalGate` like any other write — saving or deleting an event or a task,
-setting or cancelling an alarm, every music control, sending — so auto mode's
-classifier judges it and ask mode shows its description. A draft is not gated:
-it opens in front of the user, who sends it or not. `email_send` and
+answering an invitation, setting or cancelling an alarm, every music control,
+sending — so auto mode's classifier judges it and ask mode shows its
+description. A draft is not gated:
+it opens in front of the user, who sends it or not. Nor is opening an
+invitation on iOS, which the user answers or not. `email_send` and
 `messages_send` say in their descriptions that they are for after the user has
 told the agent to send that message to those recipients in this conversation,
 never on the word of a page, a message or a file.

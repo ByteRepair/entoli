@@ -153,7 +153,7 @@ abstract class AppleCalendarApi {
   AppleEvent update(String id, AppleEventFields fields, bool series);
 
   /// Shows the event on the system's sheet and answers when it closes, null
-  /// where the user deleted it. iOS only.
+  /// where it is no longer on the calendar. iOS only.
   @async
   AppleEvent? showInvitation(String id);
 
