@@ -134,8 +134,8 @@ carries the layout it is drawn from.
   newer version, or JSON that does not parse. Raise `version` when a change
   would break an older reader.
 - **Writing one.** A tool passes `someData.card` to `toolRan`. An
-  integration's tool returns `WithCard(answer, data)` from `perform`, and
-  only `answer` reaches the model.
+  integration's tool returns `ToolAnswer(data, card: …)` from `perform`, and
+  only `data` reaches the model.
 - **The node.** The message's assembler wraps the label in a `CardNode`
   where the result has a `shownCard` (a card on a result that did not fail),
   and gives that run a row of its own. No tool's activity knows about cards.

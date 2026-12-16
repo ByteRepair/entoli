@@ -98,7 +98,13 @@ final class AppleCalendar: AppleCalendarApi {
     return store.events(matching: predicate).map(Self.wire)
   }
 
-  func event(id: String) throws -> AppleEvent { Self.wire(try find(id)) }
+  /// Read from a store opened for it: `store` can answer from memory with
+  /// what it was last told, where the calendar holds something else.
+  func event(id: String) throws -> AppleEvent {
+    // Held to the end of the call: an event outliving its store is invalid.
+    let fresh = EKEventStore()
+    return try withExtendedLifetime(fresh) { Self.wire(try find(id, in: fresh)) }
+  }
 
   func create(fields: AppleEventFields) throws -> AppleEvent {
     let event = EKEvent(eventStore: store)
@@ -116,7 +122,7 @@ final class AppleCalendar: AppleCalendarApi {
   }
 
   func update(id: String, fields: AppleEventFields, series: Bool) throws -> AppleEvent {
-    var event = try find(id)
+    var event = try find(id, in: store)
     // The series is changed through its first occurrence: from there,
     // "future events" is every one.
     if series, event.hasRecurrenceRules,
@@ -140,7 +146,7 @@ final class AppleCalendar: AppleCalendarApi {
   ) {
     #if os(iOS)
       let event: EKEvent
-      do { event = try find(id) } catch { return completion(.failure(error)) }
+      do { event = try find(id, in: store) } catch { return completion(.failure(error)) }
       // Not `invitation`: an account need not say which attendee the user is.
       guard event.hasAttendees else {
         return completion(.failure(EventStore.failure("That event has no invitation to answer.")))
@@ -172,7 +178,7 @@ final class AppleCalendar: AppleCalendarApi {
   }
 
   func delete(id: String, series: Bool) throws {
-    var event = try find(id)
+    var event = try find(id, in: store)
     if series, event.hasRecurrenceRules,
       let first = store.event(withIdentifier: event.eventIdentifier)
     {
@@ -183,7 +189,7 @@ final class AppleCalendar: AppleCalendarApi {
 
   /// The occurrence [id] names: its series, then the occurrence starting
   /// when the id says.
-  private func find(_ id: String) throws -> EKEvent {
+  private func find(_ id: String, in store: EKEventStore) throws -> EKEvent {
     let parts = id.split(separator: "|", maxSplits: 1).map(String.init)
     guard let series = store.event(withIdentifier: parts[0]) else {
       throw EventStore.failure("There is no event with the id \(id).")

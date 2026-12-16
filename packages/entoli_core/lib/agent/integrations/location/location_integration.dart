@@ -70,6 +70,9 @@ abstract class LocationIntegration extends Integration {
   @override
   IntegrationKind get kind => locationKind;
 
+  @override
+  bool get trusted => true;
+
   /// How long one reading stands. A person moves less often than a turn
   /// asks, and a fix and its place name each cost a request.
   Duration get freshFor => const Duration(minutes: 2);

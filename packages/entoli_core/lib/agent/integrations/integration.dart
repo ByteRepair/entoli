@@ -1,9 +1,9 @@
 import "dart:convert";
 
 import "../../model/agent_backend.dart";
-import "../../model/cards/card_data.dart";
+import "../../model/formatting.dart" show safeCut;
 import "../../model/l10n/translation.dart";
-import "../../model/models.dart" show ToolCard;
+import "../../model/models.dart" show ToolResult;
 import "../../model/shell.dart" show ShellResult;
 import "../../model/tool_arg.dart" show decodeArgs;
 import "../approval_gate.dart" show GateOutcome;
@@ -13,6 +13,7 @@ import "../tools/agent_tool.dart";
 import "../tools/turn.dart";
 import "integration_kind.dart";
 import "integration_settings.dart";
+import "tool_answer.dart";
 import "tool_args.dart";
 
 export "integration_kind.dart";
@@ -66,6 +67,10 @@ abstract class Integration implements ToolSource {
   /// to draft from, Evolution's calendar server. One that has not is not
   /// listed, rather than offered and failing.
   Future<bool> available() async => true;
+
+  /// Whether all this holds is the user's own or the device's, as their
+  /// location is. What is not reaches the model as [ToolAnswer.untrusted].
+  bool get trusted => false;
 
   Future<IntegrationAccess> access();
 
@@ -140,8 +145,8 @@ abstract class IntegrationTool extends AgentTool {
 /// first, the banner showing [describe]'s words; reading is not gated,
 /// switching the integration on having been the consent.
 ///
-/// An answer worth showing returns [WithCard], whose card the chat draws
-/// beside the call.
+/// An answer with more to it than its data, such as a card the chat draws
+/// beside the call, is an [ToolAnswer].
 ///
 /// Most tools need nothing of the turn and are an [IntegrationCallTool];
 /// one that copies a file into the workspace needs its paths.
@@ -180,18 +185,11 @@ abstract class IntegrationTurnTool<R> extends IntegrationTool {
       return;
     }
     yield toolCalled(call, described);
-    ToolCard? card;
+    ToolAnswer? answer;
     Future<ShellResult> act() async {
       try {
-        var answer = await performIn(turn, request);
-        if (answer is WithCard) {
-          card = answer.card;
-          answer = answer.answer;
-        }
-        return ShellResult(
-          returnCode: 0,
-          output: answer is String ? answer : jsonEncode(answer),
-        );
+        final given = answer = ToolAnswer.of(await performIn(turn, request));
+        return ShellResult(returnCode: 0, output: given.output);
       } on ToolArgError catch (e) {
         return ShellResult.failed(e.message);
       } catch (e) {
@@ -199,23 +197,36 @@ abstract class IntegrationTurnTool<R> extends IntegrationTool {
       }
     }
 
+    ToolResultEvent resultEvent(ToolResult result) => ToolResultEvent(
+      answer?.beside(result, trusted: integration.trusted) ?? result,
+    );
+
     if (!changes) {
-      yield ToolResultEvent(toolRan(call, await act(), card: card));
+      yield resultEvent(toolRan(call, await act()));
       return;
     }
     final outcome = GateOutcome();
-    yield* turn.gate.decide(call, name, act, outcome, argumentsText: described);
-    yield ToolResultEvent(outcome.resultOf(call).copyWith(card: card));
+    yield* turn.gate.decide(
+      described == null ? call : _judged(call, described),
+      name,
+      act,
+      outcome,
+      argumentsText: described,
+    );
+    yield resultEvent(outcome.resultOf(call));
   }
-}
 
-/// An integration tool's [answer] with a [card] for the user beside it. Only
-/// [answer] reaches the model.
-class WithCard {
-  WithCard(this.answer, CardData card) : card = card.card;
-
-  final Object? answer;
-  final ToolCard card;
+  /// [call] as the classifier reads it: [described] first, since an id says
+  /// nothing of what it names. Other people's titles are quoted in it, so it
+  /// is named untrusted, and cut so a long one cannot crowd the rest out.
+  static LlmToolCall _judged(LlmToolCall call, String described) => LlmToolCall(
+    id: call.id,
+    name: call.name,
+    argumentsJson: jsonEncode({
+      "untrusted_description": safeCut(described, 300),
+      "arguments": decodeArgs(call.argumentsJson),
+    }),
+  );
 }
 
 /// An integration's tool whose work needs nothing of the turn it runs in.

@@ -7,6 +7,7 @@ import "../../../model/shell.dart" show pathInside, realPath;
 import "../../tools/agent_tool.dart";
 import "../../tools/turn.dart";
 import "../integration.dart";
+import "../tool_answer.dart";
 
 final externalFilesKind = IntegrationKind(
   id: "external_files",
@@ -345,7 +346,7 @@ class _SearchTool extends _ExternalTool<_Search> {
     );
     return found.isEmpty
         ? "No name holds \"${request.query}\"."
-        : found.join("\n");
+        : ToolAnswer.quoting(found.join("\n"));
   }
 }
 
@@ -395,7 +396,7 @@ class _ReadTool extends _ExternalTool<String> {
       return copy.readAsBytes();
     });
     try {
-      return utf8.decode(bytes);
+      return ToolAnswer.quoting(utf8.decode(bytes));
     } on FormatException {
       throw ToolArgError(
         "$request is not text: `external_files_fetch` copies it into your "
