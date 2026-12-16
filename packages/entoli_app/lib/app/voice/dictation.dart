@@ -166,17 +166,14 @@ class Dictation extends ChangeNotifier {
 
 /// One [ListeningSession] being dictated into, and everything held for as long
 /// as it is open. It is what claims the microphone, rather than its
-/// [Dictation], so one abandoned while loading cannot release a later one's
-/// claim.
+/// [Dictation], so one abandoned while loading is waited for like any other.
 class _DictationSession implements MicrophoneHolder {
   _DictationSession(this._ref, this._dictation)
-    : _work = _ref.read(backgroundWorkProvider),
-      _microphone = _ref.read(microphoneProvider);
+    : _work = _ref.read(backgroundWorkProvider);
 
   final Ref _ref;
   final Dictation _dictation;
   final BackgroundWork _work;
-  final Microphone _microphone;
 
   ListeningSession? _voice;
   StreamSubscription<VoiceEvent>? _events;
@@ -210,9 +207,10 @@ class _DictationSession implements MicrophoneHolder {
     if (start == null) {
       throw LiveFailure(_ref.read(translationProvider).chat.pickHowYouTalkAnd);
     }
-    final taken = _microphone.take(this);
+    final taken = _ref.read(microphoneProvider).take(this);
     await _ref.read(readAloudProvider.notifier).stop();
-    if (!await taken || _closed) return null;
+    await taken;
+    if (_closed) return null;
     final voice = await start();
     if (_closed) {
       await voice.dispose();
@@ -251,6 +249,5 @@ class _DictationSession implements MicrophoneHolder {
     } catch (e) {
       voiceFailed("dictation did not close cleanly: $e");
     }
-    _microphone.release(this);
   }
 }

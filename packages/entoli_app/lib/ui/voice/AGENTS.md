@@ -61,9 +61,11 @@ transcribed (`VoiceHeardOut`), or ten seconds pass with nothing new. Sending
 ends it and drops what is still being transcribed, whose message has gone. It
 ends with the composer: a question taking its place, or another chat.
 
-It and `VoiceSeat` take the one `Microphone` (`app/voice/microphone.dart`), so
-each ends the other, and opens once everything before it has let go. A message read aloud stops it, since the microphone would take the
-reading down. Its waves are `VoiceBars`, which the voiceprint's disc draws too.
+Each session, this one's or voice mode's, takes the one `Microphone`
+(`app/voice/microphone.dart`), so each ends the one before it, and opens once
+everything before it has let go. A message read aloud stops it, since the
+microphone would take the reading down. Its waves are `VoiceBars`, which the
+voiceprint's disc draws too.
 
 ## The dock
 
@@ -182,8 +184,8 @@ session nobody spoke in leaves nothing behind.
 `VoiceController` is a plain object the seat makes, starts and ends, once each;
 it tells the seat what changed, and the seat publishes it. There is one session,
 and it is the seat's: the device has one microphone, which only dictation also
-takes. `_cleared` is every session that ended having let
-go of the devices, and the next waits for all of them: the last may never have
+takes. `Microphone` keeps every session that had it having let go of the
+devices, and the next waits for all of them: the last may never have
 opened while an earlier one is still closing. `BackgroundWork.listening` is a
 flag rather than a count, so one ending late would drop the next one's hold.
 

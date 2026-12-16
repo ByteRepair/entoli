@@ -13,6 +13,7 @@ import "devices/chat.dart";
 import "hosted_chat.dart";
 import "selection.dart";
 import "read_aloud.dart";
+import "voice/microphone.dart";
 import "voice/talk_style.dart";
 import "voice/voice_dialogue.dart";
 import "voice/voice_state.dart";
@@ -24,7 +25,7 @@ export "voice/voice_state.dart";
 /// what is said and answered is the chat's, so leaving voice mode leaves a
 /// chat to read. How the two talk is its [VoiceDialogue]'s, which the
 /// [TalkStyle] makes; this is the session every dialogue is held in.
-class VoiceController implements VoiceStage {
+class VoiceController implements VoiceStage, MicrophoneHolder {
   VoiceController(
     this._ref, {
     required String? chatId,
@@ -141,9 +142,8 @@ class VoiceController implements VoiceStage {
       _dialogue?.setMicrophone(_wantsMicrophone, finish: _state.paused);
 
   /// Once: a session that ended is not started again, another is opened.
-  /// [cleared] is every session before it having let go of the devices, of
-  /// which there is one of each.
-  Future<void> start({required Future<void> cleared}) async {
+  Future<void> start() async {
+    final taken = _ref.read(microphoneProvider).take(this);
     final settings = _ref.read(appSettingsProvider);
     _show(VoiceStatus.starting, paused: settings.voiceTouchToSpeak);
     final dialogue = TalkStyle.of(settings.voiceStyle).dialogue(_ref, this);
@@ -160,7 +160,7 @@ class VoiceController implements VoiceStage {
     // A message being read out would be a second speech model, talking over
     // this one.
     await _ref.read(readAloudProvider.notifier).stop();
-    await cleared;
+    await taken;
     if (_dialogue != dialogue) return;
     try {
       // A dialogue opens shut, and [_holdMicrophone] lets it open on the
@@ -190,6 +190,9 @@ class VoiceController implements VoiceStage {
     if (_state.status != VoiceStatus.off) _show(VoiceStatus.off);
     await closing;
   }
+
+  @override
+  Future<void> handOver() => stop();
 
   /// [stop], for a session starting over another conversation: the turn this
   /// one had running goes too, its approvals and questions having nobody left

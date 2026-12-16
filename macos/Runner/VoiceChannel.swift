@@ -311,9 +311,12 @@ class VoiceChannel: NSObject {
           // inside its own callback is the shape Android's
           // ERROR_RECOGNIZER_BUSY came from.
           let language = recognizer?.locale.identifier
-          DispatchQueue.main.async { self.recognize(language: language) }
+          DispatchQueue.main.async {
+            // Shut in between, there is no request left to answer the finish.
+            if self.wantListening { self.recognize(language: language) } else { self.heardOut() }
+          }
         } else {
-          stopRecognizing()
+          heardOut()
         }
       }
       return
@@ -322,13 +325,15 @@ class VoiceChannel: NSObject {
     log("recognition task failed: \(error.localizedDescription)")
     // Shut on an utterance nobody had begun, the one opened as the last ended:
     // the recognizer calls that an error, and it is only nothing heard.
-    let nothingSaid = !wantListening && !hasPartial
+    if !wantListening && !hasPartial { return heardOut() }
     stopRecognizing()
-    if nothingSaid {
-      send("heard", "")
-    } else {
-      send("recognitionError", error.localizedDescription)
-    }
+    send("recognitionError", error.localizedDescription)
+  }
+
+  /// Shut, and everything said before that has been handed over.
+  private func heardOut() {
+    stopRecognizing()
+    send("heardOut")
   }
 
   private func tapped(_ buffer: AVAudioPCMBuffer) {

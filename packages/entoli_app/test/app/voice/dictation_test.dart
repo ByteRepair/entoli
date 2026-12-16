@@ -92,7 +92,6 @@ void main() {
     await starting;
     expect(app.voice.session!.listening, isFalse);
     expect(app.voice.session!.disposed, isTrue);
-    expect(app.container.read(microphoneProvider).holder, isNull);
   });
 
   test("another session takes the microphone while it opens", () async {
@@ -102,13 +101,11 @@ void main() {
     final starting = dictation.start();
     await app.voice.asked.future;
 
-    final other = _Holder();
-    await app.container.read(microphoneProvider).take(other);
+    await app.container.read(microphoneProvider).take(_Holder());
     loading.complete();
     await starting;
     expect(dictation.isOn, isFalse);
     expect(app.voice.session!.disposed, isTrue);
-    expect(app.container.read(microphoneProvider).holder, other);
   });
 
   test("voice mode and it end each other", () async {
@@ -212,7 +209,7 @@ void main() {
       await pumpEventQueue();
       closing.completeError("stuck");
       await cancelled;
-      expect(app.container.read(microphoneProvider).holder, isNull);
+      await app.container.read(microphoneProvider).take(_Holder());
     });
 
     test("has its words in the field as they are said", () async {

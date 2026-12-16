@@ -246,7 +246,7 @@ void main() {
     listener.events.listen(events.add);
     await listener.setListening(true);
     await listener.setListening(false, finish: true);
-    await incoming("heard", "");
+    await incoming("heardOut");
     await tester.pump();
     expect(events.single, isA<VoiceHeardOut>());
   });

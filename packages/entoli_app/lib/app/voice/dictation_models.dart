@@ -8,7 +8,6 @@ import "../../data/builtin/llm/providers/presets.dart" show providerOf;
 import "../../providers.dart";
 import "talk_style.dart";
 import "voice_models.dart";
-import "voice_slots.dart";
 
 /// Whether there is anything to dictate with, which [dictationStart] starts:
 /// a streaming model where the provider that hears voice mode has one, the
@@ -28,23 +27,18 @@ Future<ListeningSession> Function()? dictationStart(
 }) {
   final settings = ref.read(appSettingsProvider);
   final backend = ref.read(agentBackendProvider);
-  T? picked<T extends Model>(ModelRef? pick) =>
-      pick == null ? null : backend.resolveModel<T>(pick);
-
-  final streaming = picked<StreamingTranscriptionModel>(
-    _streamingPick(settings),
-  );
+  final pick = _streamingPick(settings);
+  final streaming = pick == null
+      ? null
+      : backend.resolveModel<StreamingTranscriptionModel>(pick);
   if (streaming != null) {
     final devices = ref.read(liveDevicesProvider);
     return () async => streaming.listen(devices, context: context());
   }
-  final model = picked<TranscriptionModel>(voiceRecognitionSlot.pick(settings));
-  if (model == null) return null;
+  final hearing = hearingOf(settings, backend, context: context);
+  if (hearing == null) return null;
   final port = ref.read(voiceProvider);
-  return () => port.start(
-    hearing: model.hearing(context: context),
-    language: settings.voiceLanguage,
-  );
+  return () => port.start(hearing: hearing, language: settings.voiceLanguage);
 }
 
 ModelRef? _streamingPick(AppSettings s) {

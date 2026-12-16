@@ -5,24 +5,19 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../selection.dart";
 import "../voice_controller.dart";
-import "microphone.dart";
 
 /// Voice mode, where it is on: the session, and what it shows.
 typedef SeatedVoice = ({VoiceController session, VoiceViewState state});
 
 /// Voice mode in the composer's place, and **the one owner of its session**:
 /// a session is made by [open] and ended here, whichever page draws its dock.
-/// One at a time, the device having one microphone, so each opens once every
-/// one before it, and a dictation, has let go.
+/// One at a time, the device having one microphone.
 ///
 /// It ends when the user leaves its conversation: a microphone open over a
 /// chat nobody is looking at is the bug.
-class VoiceSeat extends Notifier<SeatedVoice?> implements MicrophoneHolder {
+class VoiceSeat extends Notifier<SeatedVoice?> {
   /// The last session, which the app closing ends when the state is gone.
   VoiceController? _session;
-
-  /// Every session that ended, having let go of the devices.
-  Future<void> _cleared = Future.value();
 
   @override
   SeatedVoice? build() {
@@ -51,30 +46,23 @@ class VoiceSeat extends Notifier<SeatedVoice?> implements MicrophoneHolder {
       meta: meta,
       onChanged: _changed,
     );
-    final taken = ref.read(microphoneProvider).take(this);
-    await session.start(cleared: Future.wait([_cleared, taken]));
+    await session.start();
   }
 
   /// Back to typing.
   void close() => _end((session) => session.stop());
-
-  @override
-  Future<void> handOver() {
-    close();
-    return _cleared;
-  }
 
   void _end(Future<void> Function(VoiceController session) ending) {
     final session = _session;
     if (session == null) return;
     _session = null;
     state = null;
-    _cleared = Future.wait([_cleared, ending(session)]);
+    unawaited(ending(session));
   }
 
   void _changed(VoiceController session) {
     if (!ref.mounted || session != _session) return;
-    // Stopped from outside: the notification.
+    // Stopped from outside: the notification, or a dictation.
     if (session.status == VoiceStatus.off) return close();
     state = (session: session, state: session.state);
   }

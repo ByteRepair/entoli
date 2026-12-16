@@ -7,33 +7,22 @@ abstract interface class MicrophoneHolder {
   Future<void> handOver();
 }
 
-/// The device's one microphone, and which of voice mode and dictation has it:
-/// each takes it off the other.
+/// The device's one microphone, and the session that has it: each takes it off
+/// the one before, whether that was voice mode or dictation.
 class Microphone {
   MicrophoneHolder? _holder;
-  MicrophoneHolder? get holder => _holder;
 
   /// Every holder before this one having let go. The last may never have
   /// opened it while an earlier one is still closing.
   Future<void> _cleared = Future.value();
 
   /// Give it to [holder], at once as far as any other is concerned and done
-  /// once those before it have let go. False where another has taken it
-  /// meanwhile.
-  Future<bool> take(MicrophoneHolder holder) async {
+  /// once those before it have let go. By then it may have been told to hand
+  /// over itself.
+  Future<void> take(MicrophoneHolder holder) {
     final before = _holder;
     _holder = holder;
-    if (before != null && before != holder) {
-      _cleared = Future.wait([_cleared, before.handOver()]);
-    }
-    await _cleared;
-    return _holder == holder;
-  }
-
-  /// Only its own claim: one shutting down after another has taken over must
-  /// not take the new one's microphone away with it.
-  void release(MicrophoneHolder holder) {
-    if (_holder == holder) _holder = null;
+    return _cleared = Future.wait([_cleared, ?before?.handOver()]);
   }
 }
 

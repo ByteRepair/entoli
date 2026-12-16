@@ -94,17 +94,27 @@ Speaking? speakingOf(VoicePick? pick, AgentBackend backend) => pick == null
           .resolveModel<SynthesisModel>(pick.model)
           ?.speaking(voice: pick.voice);
 
+/// The recognition pick as what listens, or null where no provider serves it.
+/// [context] is what is written ahead of each utterance.
+Hearing? hearingOf(
+  AppSettings settings,
+  AgentBackend backend, {
+  String? Function()? context,
+}) {
+  final pick = voiceRecognitionSlot.pick(settings);
+  return pick == null
+      ? null
+      : backend
+            .resolveModel<TranscriptionModel>(pick)
+            ?.hearing(context: context);
+}
+
 /// What a voice session is started with. Null halves are nothing usable: no
 /// pick, or one no provider serves as that kind on this platform.
 ({Hearing? hearing, Speaking? speaking}) voicePicks(
   AppSettings settings,
   AgentBackend backend,
-) {
-  final hears = voiceRecognitionSlot.pick(settings);
-  return (
-    hearing: hears == null
-        ? null
-        : backend.resolveModel<TranscriptionModel>(hears)?.hearing(),
-    speaking: speakingOf(readingPick(settings), backend),
-  );
-}
+) => (
+  hearing: hearingOf(settings, backend),
+  speaking: speakingOf(readingPick(settings), backend),
+);

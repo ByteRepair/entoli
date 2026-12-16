@@ -248,8 +248,7 @@ class VoiceHeard extends VoiceEvent {
 }
 
 /// Every utterance said before a `finish` has been handed over: there are no
-/// late words left to wait for. Not promised, since a system recognizer that
-/// heard nothing may not say so.
+/// late words left to wait for. Not promised, since a service may never answer.
 class VoiceHeardOut extends VoiceEvent {
   const VoiceHeardOut();
 }
