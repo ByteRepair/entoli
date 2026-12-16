@@ -539,8 +539,9 @@ abstract final class SettingKeys {
     fallback: localProviderId,
   );
 
-  /// The provider's own name for the voice its speech model reads in, sent as
-  /// is. Null sends none, which some providers refuse.
+  /// The voice, by a provider's own name for it, sent as is: the one a
+  /// speech model reads in and a speech-to-speech model answers in, each
+  /// where it has a voice of that name and in its own first otherwise.
   static const voiceSpeechVoice = Setting<String>(
     "voiceSpeechVoice",
     StringCodec(),
@@ -573,11 +574,6 @@ abstract final class SettingKeys {
 
   static const voiceLiveModelId = Setting<String>(
     "voiceLiveModelId",
-    StringCodec(),
-  );
-
-  static const voiceLiveVoice = Setting<String>(
-    "voiceLiveVoice",
     StringCodec(),
   );
 

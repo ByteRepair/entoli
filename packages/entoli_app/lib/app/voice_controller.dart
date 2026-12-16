@@ -190,7 +190,7 @@ class VoiceController extends Notifier<VoiceViewState> implements VoiceStage {
       case VoiceStyle.realtime:
         live = liveVoiceModel(settings, backend)?.converse(
           ref.read(liveVoiceProvider),
-          voice: settings.voiceLiveVoice,
+          voice: settings.voiceSpeechVoice,
         );
     }
     return live == null ? null : LiveDialogue(this, live);

@@ -74,7 +74,8 @@ class _VoiceSection extends ConsumerWidget {
         onChanged: notifier.setVoiceSpeech,
       ),
       const _SpeakerField(),
-      const _VoiceNameField(),
+      // Realtime's voice is the one voice: asked for once, above.
+      if (style != VoiceStyle.realtime) const _VoiceNameField(),
       const _LanguageField(),
     ];
     return Column(
@@ -167,7 +168,8 @@ class _VoiceSection extends ConsumerWidget {
   }
 }
 
-/// The voice a speech-to-speech model answers in.
+/// The voice a speech-to-speech model answers in, which is what reads a
+/// message out too where its model has a voice of that name.
 class _LiveVoiceField extends ConsumerWidget {
   const _LiveVoiceField();
 
@@ -176,7 +178,7 @@ class _LiveVoiceField extends ConsumerWidget {
     final live = ref.watch(pickedLiveVoiceProvider);
     if (live == null) return const SizedBox.shrink();
     return _NamedVoiceField(
-      setting: SettingKeys.voiceLiveVoice,
+      setting: SettingKeys.voiceSpeechVoice,
       voices: live.voices,
     );
   }
