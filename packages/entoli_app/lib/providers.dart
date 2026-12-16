@@ -483,14 +483,9 @@ final busyChatsProvider = Provider<ValueListenable<Set<String>>>((ref) {
   return busy;
 });
 
-/// What voice mode listens and speaks with, as the catalog page offers it:
-/// an on-device model under [localProviderId], a provider's under its id.
-ModelChoice voiceRecognitionChoice(AppSettings s) =>
-    _voiceRecognitionSlot.of(s);
-
-ModelChoice voiceSpeechChoice(AppSettings s) => _voiceSpeechSlot.of(s);
-
-const _voiceRecognitionSlot = ModelSlot(
+/// What voice mode listens and speaks with: an on-device model under
+/// [localProviderId], a provider's under its id.
+const voiceRecognitionSlot = ModelSlot(
   (
     provider: SettingKeys.voiceRecognitionProviderId,
     model: SettingKeys.voiceRecognitionModelId,
@@ -499,7 +494,7 @@ const _voiceRecognitionSlot = ModelSlot(
   listed: false,
 );
 
-const _voiceSpeechSlot = ModelSlot(
+const voiceSpeechSlot = ModelSlot(
   (
     provider: SettingKeys.voiceSpeechProviderId,
     model: SettingKeys.voiceSpeechModelId,
@@ -508,11 +503,21 @@ const _voiceSpeechSlot = ModelSlot(
   listed: false,
 );
 
-ModelChoice voiceLiveChoice(AppSettings s) =>
-    (providerId: s.voiceLiveProviderId, modelId: s.voiceLiveModelId);
+/// What holds a realtime conversation by itself.
+const voiceLiveSlot = ModelSlot(
+  (
+    provider: SettingKeys.voiceLiveProviderId,
+    model: SettingKeys.voiceLiveModelId,
+  ),
+  suggested: suggestedLive,
+  listed: false,
+);
 
-ModelChoice voiceTalkerChoice(AppSettings s) =>
-    (providerId: s.voiceTalkerProviderId, modelId: s.voiceTalkerModelId);
+/// The chat model that talks between the two.
+const voiceTalkerSlot = ModelSlot((
+  provider: SettingKeys.voiceTalkerProviderId,
+  model: SettingKeys.voiceTalkerModelId,
+), suggested: LlmProviderConfig.lightDefaultOf);
 
 /// [choice] as a ref, where it names a model.
 ModelRef? refOf(ModelChoice choice) => switch (choice) {
@@ -533,33 +538,21 @@ String? suggestedSpeech(LlmProviderConfig config) =>
 
 String? suggestedLive(LlmProviderConfig config) => providerOf(config).liveModel;
 
-/// [choice] as the model it comes to: the one it names, or for a provider's
-/// Default entry the one that provider [suggested]. Null where it comes to
-/// none.
-ModelRef? _pickOf(
-  AppSettings s,
-  ModelChoice choice,
-  String? Function(LlmProviderConfig) suggested,
-) {
-  final (:providerId, :modelId) = choice;
-  if (providerId == null) return null;
-  final provider = s.llmProviders.firstWhereOrNull((p) => p.id == providerId);
-  final model = modelId ?? (provider == null ? null : suggested(provider));
-  return model == null ? null : (providerId: providerId, modelId: model);
-}
+/// A speech model and which of its voices, by its provider's name for one.
+typedef VoicePick = ({ModelRef model, String? voice});
 
-/// What each of voice mode's settings comes to.
-ModelRef? voiceRecognitionPick(AppSettings s) =>
-    _pickOf(s, voiceRecognitionChoice(s), suggestedRecognition);
+/// What reads a message out, or null with no speech model picked.
+VoicePick? readingPick(AppSettings s) => switch (voiceSpeechSlot.pick(s)) {
+  final model? => (model: model, voice: s.voiceSpeechVoice),
+  null => null,
+};
 
-ModelRef? voiceSpeechPick(AppSettings s) =>
-    _pickOf(s, voiceSpeechChoice(s), suggestedSpeech);
-
-ModelRef? voiceLivePick(AppSettings s) =>
-    _pickOf(s, voiceLiveChoice(s), suggestedLive);
-
-ModelRef? voiceTalkerPick(AppSettings s) =>
-    _pickOf(s, voiceTalkerChoice(s), LlmProviderConfig.lightDefaultOf);
+/// [pick] as what speaks, or null where no provider serves it.
+Speaking? speakingOf(VoicePick? pick, AgentBackend backend) => pick == null
+    ? null
+    : backend
+          .resolveModel<SynthesisModel>(pick.model)
+          ?.speaking(voice: pick.voice);
 
 /// What a voice session is started with. Null halves are nothing usable: no
 /// pick, or one no provider serves as that kind on this platform.
@@ -567,17 +560,12 @@ ModelRef? voiceTalkerPick(AppSettings s) =>
   AppSettings settings,
   AgentBackend backend,
 ) {
-  final hears = voiceRecognitionPick(settings);
-  final speaks = voiceSpeechPick(settings);
+  final hears = voiceRecognitionSlot.pick(settings);
   return (
     hearing: hears == null
         ? null
         : backend.resolveModel<TranscriptionModel>(hears)?.hearing,
-    speaking: speaks == null
-        ? null
-        : backend
-              .resolveModel<SynthesisModel>(speaks)
-              ?.speaking(voice: settings.voiceSpeechVoice),
+    speaking: speakingOf(readingPick(settings), backend),
   );
 }
 
@@ -587,7 +575,7 @@ SpeechToSpeechModel? liveVoiceModel(
   AppSettings settings,
   AgentBackend backend,
 ) {
-  final pick = voiceLivePick(settings);
+  final pick = voiceLiveSlot.pick(settings);
   return pick == null ? null : backend.resolveModel<SpeechToSpeechModel>(pick);
 }
 
@@ -637,11 +625,11 @@ T? _resolved<T extends Model>(
 /// which kind of model each is. Resolved to look at, not to run: a session
 /// gets its own from the backend.
 final pickedRecognitionProvider = Provider<TranscriptionModel?>(
-  (ref) => _resolved<TranscriptionModel>(ref, voiceRecognitionPick),
+  (ref) => _resolved<TranscriptionModel>(ref, voiceRecognitionSlot.pick),
 );
 
 final pickedSpeechProvider = Provider<SynthesisModel?>(
-  (ref) => _resolved<SynthesisModel>(ref, voiceSpeechPick),
+  (ref) => _resolved<SynthesisModel>(ref, voiceSpeechSlot.pick),
 );
 
 /// Whether a message can be read out: a speech model picked that a provider
@@ -652,50 +640,40 @@ final speechReadyProvider = Provider<bool>(
 );
 
 final pickedLiveVoiceProvider = Provider<SpeechToSpeechModel?>(
-  (ref) => _resolved<SpeechToSpeechModel>(ref, voiceLivePick),
+  (ref) => _resolved<SpeechToSpeechModel>(ref, voiceLiveSlot.pick),
 );
 
 /// A voice picked by a provider's name for it: the setting that holds it, the
-/// names to pick from, and what speaks a sample in it, null where nothing
-/// can.
+/// names to pick from, and what reads a sample in it, null where nothing can.
 typedef NamedVoice = ({
   Setting<String> setting,
   List<String> voices,
-  Speaking? sample,
+  VoicePick? sample,
 });
 
 /// The voice the speech model reads in, where it names its voices.
 final readingVoiceProvider = Provider<NamedVoice?>((ref) {
   final speech = ref.watch(pickedSpeechProvider);
   if (speech == null || !speech.namesVoices) return null;
-  final voice = ref.watch(
-    appSettingsProvider.select((s) => s.voiceSpeechVoice),
-  );
   return (
     setting: SettingKeys.voiceSpeechVoice,
     voices: speech.voices,
-    sample: speech.speaking(voice: voice),
+    sample: ref.watch(appSettingsProvider.select(readingPick)),
   );
 });
 
-/// The voice the speech-to-speech model answers in. Its sample is read by
-/// its provider's speech model, which has the same voices by the same names:
-/// a call opened to say one sentence would be the other way to hear it.
+/// The voice the speech-to-speech model answers in.
 final answeringVoiceProvider = Provider<NamedVoice?>((ref) {
   final live = ref.watch(pickedLiveVoiceProvider);
   if (live == null) return null;
   final voice = ref.watch(appSettingsProvider.select((s) => s.voiceLiveVoice));
-  final reader = _resolved<SynthesisModel>(
-    ref,
-    (s) => _pickOf(s, (
-      providerId: live.ref.providerId,
-      modelId: null,
-    ), suggestedSpeech),
-  );
   return (
     setting: SettingKeys.voiceLiveVoice,
     voices: live.voices,
-    sample: reader?.speaking(voice: voiceAmong(live.voices, voice)),
+    sample: switch (live.sampler) {
+      final reader? => (model: reader, voice: voiceAmong(live.voices, voice)),
+      null => null,
+    },
   );
 });
 
@@ -709,7 +687,7 @@ final voiceReadyProvider = Provider<bool>((ref) {
   return switch (ref.watch(appSettingsProvider.select((s) => s.voiceStyle))) {
     VoiceStyle.turns => hearsAndSpeaks,
     VoiceStyle.conversation =>
-      hearsAndSpeaks && _resolved<ChatModel>(ref, voiceTalkerPick) != null,
+      hearsAndSpeaks && _resolved<ChatModel>(ref, voiceTalkerSlot.pick) != null,
     VoiceStyle.realtime => ref.watch(pickedLiveVoiceProvider) != null,
   };
 });
@@ -802,15 +780,7 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     // means "no pick" again. This `build` may only run once, since `_config`
     // is initialised in it: the engines are read, not watched.
     final defaulted = loaded.copy();
-    for (final MapEntry(key: role, value: own) in _device.entries) {
-      final slot = _modelRoles.slotOf(role);
-      // A short ask only while no provider is configured: once one is,
-      // every save has carried this into the file, so a null after that is
-      // the user's Off.
-      if (slot.shortAsk && loaded.llmProviders.isNotEmpty) continue;
-      // A provider picked with no model is its Default, not nothing.
-      if (slot.of(loaded).providerId == null) slot.assign(defaulted, own);
-    }
+    _modelRoles.fillFromDevice(defaulted, _device);
     // The presets' current default models, unsaved too: the next save writes
     // them.
     if (loaded.llmProviders.isNotEmpty) {
@@ -832,8 +802,8 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     return {
       if (ref.read(appleFmProvider)?.shortAsks case final apple?)
         for (final role in _shortAskRoles) role: apple,
-      _voiceRecognitionSlot.keys: ?engine(voices?.recognition),
-      _voiceSpeechSlot.keys: ?engine(voices?.speech),
+      voiceRecognitionSlot.keys: ?engine(voices?.recognition),
+      voiceSpeechSlot.keys: ?engine(voices?.speech),
     };
   }
 
@@ -951,32 +921,21 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
       _update((s) => s.assistantProject = project);
 
   /// A pick from the model catalog; nothing picked is the device's.
-  Future<void> setVoiceRecognition(ModelChoice choice) => _update(
-    (s) => s
-      ..voiceRecognitionProviderId = choice.providerId ?? localProviderId
-      ..voiceRecognitionModelId = choice.modelId,
-  );
+  Future<void> setVoiceRecognition(ModelChoice choice) =>
+      _update((s) => voiceRecognitionSlot.assign(s, choice));
 
-  Future<void> setVoiceLive(ModelChoice choice) => _update(
-    (s) => s
-      ..voiceLiveProviderId = choice.providerId
-      ..voiceLiveModelId = choice.modelId,
-  );
+  Future<void> setVoiceLive(ModelChoice choice) =>
+      _update((s) => voiceLiveSlot.assign(s, choice));
 
-  Future<void> setVoiceTalker(ModelChoice choice) => _update(
-    (s) => s
-      ..voiceTalkerProviderId = choice.providerId
-      ..voiceTalkerModelId = choice.modelId,
-  );
+  Future<void> setVoiceTalker(ModelChoice choice) =>
+      _update((s) => voiceTalkerSlot.assign(s, choice));
 
   /// Picking a different voice resets which of its speakers is used: speaker 40
   /// of Kokoro is nobody in a model with eight.
-  Future<void> setVoiceSpeech(ModelChoice choice) => _update(
-    (s) => s
-      ..voiceSpeechProviderId = choice.providerId ?? localProviderId
-      ..voiceSpeechModelId = choice.modelId
-      ..voiceSpeaker = 0,
-  );
+  Future<void> setVoiceSpeech(ModelChoice choice) => _update((s) {
+    voiceSpeechSlot.assign(s, choice);
+    s.voiceSpeaker = 0;
+  });
 
   /// An on-device model, by catalog id.
   Future<void> setVoiceRecognitionModel(String? id) =>
@@ -1099,14 +1058,7 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
         provider,
       ]);
       if (isNew) {
-        // Unset while a provider already suggests one is the user's Off.
-        for (final slot in _modelRoles.slots) {
-          if (slot.of(s).providerId == null &&
-              slot.suggestedBy(provider) &&
-              !existing.any(slot.suggestedBy)) {
-            slot.assign(s, (providerId: provider.id, modelId: null));
-          }
-        }
+        _modelRoles.fillFromProvider(s, provider, others: existing);
       }
       if (adopt) _answerWith(s, provider.id);
     });
@@ -1129,17 +1081,13 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   void _answerWith(AppSettings s, String providerId, [String? modelId]) {
     final choice = (providerId: providerId, modelId: modelId);
     assignRole(s, defaultRole, choice);
-    final shortAsks = _modelRoles.slots.where((slot) => slot.shortAsk);
-    final device = _device;
-    if (shortAsks.any((slot) => device.containsKey(slot.keys))) {
-      for (final slot in shortAsks) {
-        if (device[slot.keys] case final own?) slot.assign(s, own);
-      }
-      return;
-    }
     final provider = s.llmProviders.firstWhereOrNull((p) => p.id == providerId);
-    for (final slot in shortAsks) {
-      if (modelId != null || (provider != null && slot.suggestedBy(provider))) {
+    final device = _device;
+    for (final slot in _modelRoles.slots.where((slot) => slot.shortAsk)) {
+      if (device[slot.keys] case final own?) {
+        slot.assign(s, own);
+      } else if (modelId != null ||
+          (provider != null && slot.suggestedBy(provider))) {
         slot.assign(s, choice);
       }
     }
@@ -1279,20 +1227,10 @@ final _modelRoles = ModelRoleKeeper([
     ),
   const ModelSlot(memoryRole, suggested: LlmProviderConfig.lightDefaultOf),
   ModelSlot(imageRole, suggested: (config) => providerOf(config).imageModel),
-  _voiceRecognitionSlot,
-  _voiceSpeechSlot,
-  const ModelSlot(
-    (
-      provider: SettingKeys.voiceLiveProviderId,
-      model: SettingKeys.voiceLiveModelId,
-    ),
-    suggested: suggestedLive,
-    listed: false,
-  ),
-  const ModelSlot((
-    provider: SettingKeys.voiceTalkerProviderId,
-    model: SettingKeys.voiceTalkerModelId,
-  ), suggested: LlmProviderConfig.lightDefaultOf),
+  voiceRecognitionSlot,
+  voiceSpeechSlot,
+  voiceLiveSlot,
+  voiceTalkerSlot,
 ]);
 
 final appSettingsProvider = NotifierProvider<AppSettingsNotifier, AppSettings>(

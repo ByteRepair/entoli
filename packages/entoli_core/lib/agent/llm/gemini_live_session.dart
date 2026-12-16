@@ -45,9 +45,9 @@ class GeminiLiveSession implements LiveSession {
   /// not open is not tried twice.
   String? _resumeWith;
 
-  /// The next socket being opened, the conversation still on the last: that
-  /// one closing meanwhile ends nothing.
-  Future<void>? _resuming;
+  /// The next socket is being opened, the conversation still on the last:
+  /// that one closing meanwhile ends nothing.
+  var _resuming = false;
 
   /// A hand-off held for the user's words, which the service writes down in
   /// pieces, some or all of them after the call they led to.
@@ -192,25 +192,24 @@ class GeminiLiveSession implements LiveSession {
     final reason = socket.closeReason;
     if (!taken.isCompleted) {
       return taken.completeError(
-        StateError(
-          reason == null || reason.isEmpty
-              ? "The call did not connect."
-              : reason,
-        ),
+        reason == null || reason.isEmpty ? _refused : StateError(reason),
       );
     }
-    if (socket != _socket || _closed || _resuming != null) return;
+    if (socket != _socket || _closed || _resuming) return;
     if (_resumeWith == null) return _end(reason ?? "The call dropped.");
-    _resume();
+    unawaited(_resume());
   }
 
-  void _resume() {
-    _resuming ??= _connect()
-        .then(
-          (_) {},
-          onError: (Object e) => _end(e is StateError ? e.message : "$e"),
-        )
-        .whenComplete(() => _resuming = null);
+  Future<void> _resume() async {
+    if (_resuming) return;
+    _resuming = true;
+    try {
+      await _connect();
+    } catch (e) {
+      _end(e is StateError ? e.message : "$e");
+    } finally {
+      _resuming = false;
+    }
   }
 
   @override
@@ -286,7 +285,7 @@ class GeminiLiveSession implements LiveSession {
         if (handle.isNotEmpty) _resumeWith = handle;
       // This socket is about to be closed: the next is opened under it.
       case {"goAway": _}:
-        if (_resumeWith != null) _resume();
+        if (_resumeWith != null) unawaited(_resume());
     }
   }
 

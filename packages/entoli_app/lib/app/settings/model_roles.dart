@@ -1,5 +1,7 @@
+import "package:collection/collection.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/model/model_capability.dart" show ModelRef;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
@@ -66,7 +68,8 @@ class ModelSlot {
   /// this role. Not a voice model, which no endpoint lists.
   final bool listed;
 
-  /// Whether the device's own small model answers it before any provider.
+  /// Whether it is a quick question beside the chat, which follows the chat's
+  /// provider unless the device has a model of its own for them.
   final bool shortAsk;
 
   /// Whether [provider] suggests a model for this role.
@@ -89,6 +92,21 @@ class ModelSlot {
   }
 
   void assign(AppSettings s, ModelChoice choice) => assignRole(s, keys, choice);
+
+  /// What it comes to; see [resolve].
+  ModelRef? pick(AppSettings s) => resolve(s, of(s));
+
+  /// [choice] as the model it comes to in this role: the one it names, or for
+  /// a provider's Default entry the one that provider suggests. Null where it
+  /// comes to none.
+  ModelRef? resolve(AppSettings s, ModelChoice choice) {
+    final (:providerId, :modelId) = choice;
+    if (providerId == null) return null;
+    final provider = s.llmProviders.firstWhereOrNull((p) => p.id == providerId);
+    final model =
+        modelId ?? (provider == null ? null : suggested?.call(provider));
+    return model == null ? null : (providerId: providerId, modelId: model);
+  }
 }
 
 /// What this device answers a role with by itself, ahead of any provider:
@@ -106,9 +124,9 @@ class ModelRoleKeeper {
   ModelSlot slotOf(ModelRoleKeys keys) =>
       slots.firstWhere((s) => s.keys == keys);
 
-  /// What [slot] holds when the app picked it: the [device]'s own model
-  /// where it has one for it, else the suggestion of the first provider that has one, as
-  /// the picker's reset lands; nothing where none does.
+  /// What [slot] holds when the app picked it, where the picker's reset
+  /// lands: the [device]'s own model for it, else the suggestion of the first
+  /// provider that has one, else nothing.
   ModelChoice defaultOf(
     AppSettings s,
     ModelSlot slot, {
@@ -119,6 +137,36 @@ class ModelRoleKeeper {
     // Adopting a model no provider suggests from hands it the short asks too.
     final main = slotOf(defaultRole).of(s);
     return main.modelId != null ? main : pick;
+  }
+
+  /// Puts the [device]'s own models where nothing is picked.
+  void fillFromDevice(AppSettings s, DeviceModels device) {
+    for (final slot in slots) {
+      final own = device[slot.keys];
+      // A short ask only while no provider is configured: once one is, every
+      // save has carried this into the file, so a null after that is the
+      // user's Off.
+      if (own == null || slot.shortAsk && s.llmProviders.isNotEmpty) continue;
+      // A provider picked with no model is its Default, not nothing.
+      if (slot.of(s).providerId == null) slot.assign(s, own);
+    }
+  }
+
+  /// Puts a [provider] just added beside [others] where nothing is picked and
+  /// it is the first to suggest a model: unset while another already did is
+  /// the user's Off.
+  void fillFromProvider(
+    AppSettings s,
+    LlmProviderConfig provider, {
+    required List<LlmProviderConfig> others,
+  }) {
+    for (final slot in slots) {
+      if (slot.of(s).providerId == null &&
+          slot.suggestedBy(provider) &&
+          !others.any(slot.suggestedBy)) {
+        slot.assign(s, (providerId: provider.id, modelId: null));
+      }
+    }
   }
 
   /// Moves what in [s] names a provider in [gone], or a model [listed] (the

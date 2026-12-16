@@ -1150,12 +1150,18 @@ class FakeBackend implements AgentBackend {
   List<LlmProvider> Function() providers = () => const [];
   bool cutsUtterances = true;
 
+  /// Every model asked for to run, rather than to look at.
+  final resolved = <ModelRef>[];
+
   @override
-  T? resolveModel<T extends Model>(ModelRef ref) => resolveIn<T>(
-    providers(),
-    ref,
-    (_) => ModelHost.resolving(cutsUtterances: cutsUtterances),
-  );
+  T? resolveModel<T extends Model>(ModelRef ref) {
+    resolved.add(ref);
+    return resolveIn<T>(
+      providers(),
+      ref,
+      (_) => ModelHost.resolving(cutsUtterances: cutsUtterances),
+    );
+  }
 
   /// What [converse] answers with.
   LiveSession? composed;

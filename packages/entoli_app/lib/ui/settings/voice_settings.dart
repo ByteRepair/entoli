@@ -1,17 +1,16 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/assistant_view.dart";
-import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_capability.dart" show voiceAmong;
 import "package:entoli_core/model/models.dart" show ModelChoice;
 import "package:entoli_core/model/settings/keys.dart";
-import "package:entoli_core/model/voice.dart" show Speaking;
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/voice_style.dart";
 import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
+import "../../app/settings/model_roles.dart" show ModelSlot;
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
@@ -68,9 +67,8 @@ class _VoiceSection extends ConsumerWidget {
       _VoicePicker(
         label: tr.speechModel,
         role: ModelRole.speech,
-        suggested: suggestedSpeech,
         off: tr.nothingToSpeakWithReplies,
-        choice: voiceSpeechChoice(settings),
+        slot: voiceSpeechSlot,
         onChanged: notifier.setVoiceSpeech,
       ),
       const _SpeakerField(),
@@ -80,11 +78,10 @@ class _VoiceSection extends ConsumerWidget {
     final recognition = _VoicePicker(
       label: tr.recognitionModel,
       role: ModelRole.transcription,
-      suggested: suggestedRecognition,
       off: style == VoiceStyle.realtime
           ? tr.nothingToDictateWith
           : tr.nothingToListenWithVoice,
-      choice: voiceRecognitionChoice(settings),
+      slot: voiceRecognitionSlot,
       onChanged: notifier.setVoiceRecognition,
     );
     return Column(
@@ -114,9 +111,8 @@ class _VoiceSection extends ConsumerWidget {
           _VoicePicker(
             label: tr.hearsAndAnswersYou,
             role: ModelRole.speechToSpeech,
-            suggested: suggestedLive,
             off: tr.nothingToTalkWithVoice,
-            choice: voiceLiveChoice(settings),
+            slot: voiceLiveSlot,
             onChanged: notifier.setVoiceLive,
           ),
           _VoiceField(answeringVoiceProvider),
@@ -126,9 +122,8 @@ class _VoiceSection extends ConsumerWidget {
             label: tr.talksWithYou,
             // It hands work over through a tool.
             role: ModelRole.agent,
-            suggested: LlmProviderConfig.lightDefaultOf,
             off: tr.nothingToTalkWithVoice,
-            choice: voiceTalkerChoice(settings),
+            slot: voiceTalkerSlot,
             onChanged: notifier.setVoiceTalker,
           ),
         // Where neither a download nor a provider can listen, the system's
@@ -145,7 +140,7 @@ class _VoiceSection extends ConsumerWidget {
           enabled:
               style == VoiceStyle.realtime ||
               !voice.hasModelCatalog ||
-              voiceRecognitionPick(settings) != null,
+              voiceRecognitionSlot.pick(settings) != null,
           child: ScopedSwitch(
             setting: SettingKeys.voicePushToTalk,
             at: _app,
@@ -190,7 +185,7 @@ class _VoiceField extends ConsumerWidget {
     final scope = scopeOf(ref, _app);
     final name = scope.resolve(setting);
     Future<void> write(String? voice) => scope.write(setting, voice);
-    final preview = _PreviewButton(id: setting.key, through: sample);
+    final preview = _PreviewButton(id: setting.key, sample: sample);
     if (voices.isEmpty) {
       return PromptedRow(
         label: context.tr.chat.voice,
@@ -236,60 +231,62 @@ class _VoiceField extends ConsumerWidget {
       voice.isEmpty ? voice : voice[0].toUpperCase() + voice.substring(1);
 }
 
-/// One of voice mode's pickers. Its Default entries are the models each
-/// provider suggests for it.
-class _VoicePicker extends StatelessWidget {
+/// The model in one of voice mode's [slot]s.
+class _VoicePicker extends ConsumerWidget {
   const _VoicePicker({
+    required this.slot,
     required this.label,
     required this.role,
-    required this.suggested,
     required this.off,
-    required this.choice,
     required this.onChanged,
   });
 
+  final ModelSlot slot;
   final String label;
   final ModelRole role;
-  final String? Function(LlmProviderConfig) suggested;
   final String off;
-  final ModelChoice choice;
   final Future<void> Function(ModelChoice) onChanged;
 
   @override
-  Widget build(BuildContext context) => LabelledField(
+  Widget build(BuildContext context, WidgetRef ref) => LabelledField(
     label: label,
     child: ModelPicker(
+      title: label,
       role: role,
       nullLabel: context.tr.common.none,
-      defaultOf: suggested,
+      defaultOf: slot.suggested!,
       helperOffText: off,
-      choice: choice,
+      choice: slot.of(ref.watch(appSettingsProvider)),
+      resetTo: () =>
+          ref.read(appSettingsProvider.notifier).roleDefault(slot.keys),
       onChanged: (choice) => guarded(context, () => onChanged(choice)),
     ),
   );
 }
 
-/// Reading a sample out [through] a voice, or stopping it. Off with nothing
-/// to read it.
+/// Reading a sample out in a voice, or stopping it. Off with nothing to read
+/// it, and saying so.
 class _PreviewButton extends ConsumerWidget {
-  const _PreviewButton({required this.id, required this.through});
+  const _PreviewButton({required this.id, required this.sample});
 
   /// What the sample is read under, so each button knows its own playing.
   final String id;
-  final Speaking? through;
+  final VoicePick? sample;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final playing = ref.watch(readAloudProvider) == id;
     return IconButton(
-      onPressed: through == null
+      onPressed: sample == null && !playing
           ? null
-          : () => readAloud(context, ref, id, previewSpeech, through: through),
+          : () => readAloud(context, ref, id, previewSpeech, sample: sample),
       icon: Icon(
         playing ? Icons.stop_circle_outlined : Icons.play_circle_outline,
       ),
       tooltip: playing
           ? context.tr.common.stop
+          : sample == null
+          ? context.tr.settings.nothingReadsASample
           : context.tr.settings.hearThisVoice,
     );
   }
@@ -408,7 +405,7 @@ class _SpeakerField extends ConsumerWidget {
           ),
           _PreviewButton(
             id: SettingKeys.voiceSpeaker.key,
-            through: ref.watch(pickedSpeechProvider)?.speaking(),
+            sample: ref.watch(appSettingsProvider.select(readingPick)),
           ),
         ],
       ),

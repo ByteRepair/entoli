@@ -9,19 +9,21 @@ with — rather than a second port, since what it does is the half of a session
 that already existed.
 
 `ReadAloud` owns it, and owns exactly one thing being read at a time. The
-preview beside the voice picker in settings goes through the same notifier
-under the id `preview`, so the two can never talk over each other and a second
-copy of the model is never loaded to do it. Voice mode is the third thing that
-can speak and is *not* under it, so `RunningVoice.take` stops it first: a
-message still being read out when the composer's circle is pressed would be a
-second speech model in a second isolate, and two voices at once. Both buttons
-that read something out go through `readAloud`, which is `toggle` plus the
-snack bar its failure needs — the notifier has no `Scaffold` to say it in,
-which is why it answers with a string. The session is let go the moment
-the message has been read — a speech model is a hundred megabytes of a phone's
-memory to hold for a button nobody may press again — and what says it has been
-read is the session falling silent, since nothing above it can tell generating
-from playing.
+preview beside each voice picker in settings goes through the same notifier
+under an id of its own, so no two can talk over each other and a second copy of
+the model is never loaded to do it. It names the model and voice to read with
+(`VoicePick`) and the notifier has the backend resolve them: what the settings
+page resolves is only for looking at, and has no client to run. Voice mode is
+the third thing that can speak and is *not* under it, so `RunningVoice.take`
+stops it first: a message still being read out when the composer's voice button
+is pressed would be a second speech model in a second isolate, and two voices at
+once. Both buttons that read something out go through `readAloud`, which is
+`toggle` plus the snack bar its failure needs — the notifier has no `Scaffold`
+to say it in, which is why it answers with a string. The session is let go the
+moment the message has been read — a speech model is a hundred megabytes of a
+phone's memory to hold for a button nobody may press again — and what says it
+has been read is the session falling silent, since nothing above it can tell
+generating from playing.
 
 A message can be read out over a running session too, and the session's
 microphone is shut until it ends, since it would take the reading for the user's

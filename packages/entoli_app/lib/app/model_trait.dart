@@ -54,12 +54,9 @@ enum ModelTrait {
   };
 
   /// What [provider]'s models do between them, going by [catalog].
-  static Set<ModelTrait> of(LlmProvider provider, ModelCatalog catalog) {
-    final models = provider.offered(catalog, ModelHost.resolving()).toList();
-    return {
-      for (final trait in values)
-        if (trait._suggestedBy(provider) != null || models.any(trait.has))
-          trait,
-    };
-  }
+  static Set<ModelTrait> of(LlmProvider provider, ModelCatalog catalog) => {
+    ...among(provider.offered(catalog, ModelHost.resolving()).toList()),
+    for (final trait in values)
+      if (trait._suggestedBy(provider) != null) trait,
+  };
 }

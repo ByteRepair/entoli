@@ -34,16 +34,17 @@ class ReadAloud extends Notifier<String?> {
   /// Read [said] out under [id], or stop if [id] is what is already being read.
   /// Returns what went wrong, or null — a snack bar belongs to the page that
   /// has a `Scaffold`, not to a notifier.
-  /// [through] is what speaks it in place of the picked speech model.
-  Future<String?> toggle(String id, String said, {Speaking? through}) async {
+  /// [sample] is the voice to read it in, in place of the one picked for it.
+  Future<String?> toggle(String id, String said, {VoicePick? sample}) async {
     final reading = state;
     await stop();
     if (reading == id) return null;
 
     final settings = ref.read(appSettingsProvider);
-    final speaking =
-        through ??
-        voicePicks(settings, ref.read(agentBackendProvider)).speaking;
+    final speaking = speakingOf(
+      sample ?? readingPick(settings),
+      ref.read(agentBackendProvider),
+    );
     if (speaking == null) {
       return ref.read(translationProvider).chat.noSpeechModelIsPicked;
     }

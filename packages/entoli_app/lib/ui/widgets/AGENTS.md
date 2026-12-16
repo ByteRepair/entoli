@@ -304,13 +304,15 @@ come back.
 
 A model setting is Off only where the user chose Off or no provider offers a
 model of its kind. One whose provider is removed, or whose provider no longer
-lists its model, moves to the device's own model where the role takes one
-(titles, command checks), else a provider's suggested model for the role, its
-own provider's first (`ModelRoleKeeper`, `app/settings/model_roles.dart`).
+lists its model, moves to the device's own model where it has one for the role
+(Apple's small model for the short asks, the system's engines for voice), else a
+provider's suggested model for the role, its own provider's first
+(`ModelRoleKeeper`, `app/settings/model_roles.dart`). The picker's reset lands
+in the same place.
 "No longer lists" is read off models.dev's catalog alone, once fetched, and
 only for providers that list from it: an endpoint's own list can name just
-what is loaded, and a model added by hand is in the catalog's listing. Voice
-settings have no suggestion and are cleared with their provider.
+what is loaded, and a model added by hand is in the catalog's listing. A voice
+model is never read that way, no endpoint listing them all.
 
 A model the catalog does not list is added through `ModelForm`, the core's form,
 onto the provider it is reached through (`LlmProviderConfig.customModels`, in
