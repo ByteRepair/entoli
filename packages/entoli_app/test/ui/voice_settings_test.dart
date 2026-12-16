@@ -215,29 +215,28 @@ void main() {
     },
   );
 
-  testWidgets("Realtime asks for one voice, read aloud's too", (tester) async {
+  testWidgets("Realtime's voice has a preview, read by its provider", (
+    tester,
+  ) async {
     app = TestApp.create();
     await io(
       tester,
       () => app.seedProviders([GoogleProvider.preset.copyWith(id: "google")]),
     );
     final settings = app.container.read(appSettingsProvider.notifier);
-    const google = (providerId: "google", modelId: null);
-    await io(tester, () => settings.setVoiceSpeech(google));
-    await io(tester, () => settings.setVoiceLive(google));
+    await io(
+      tester,
+      () => settings.setVoiceLive((providerId: "google", modelId: null)),
+    );
     await pumpVoice(tester);
     await tester.tap(find.text("Realtime"));
     await tester.pumpAndSettle();
     await settleIo(tester);
 
-    final voices = find.byType(DropdownButtonFormField<String>);
-    expect(voices, findsOneWidget);
-    await tester.tap(voices);
+    // The voice it answers in, with no speech model picked for read aloud.
+    await tester.tap(find.byIcon(Icons.play_circle_outline));
     await tester.pumpAndSettle();
-    await tester.tap(find.text("Puck").last);
-    await tester.pumpAndSettle();
-    await settleIo(tester);
-    expect(app.container.read(appSettingsProvider).voiceSpeechVoice, "Puck");
+    expect(app.voice.speakingWith, isA<SpeakThrough>());
   });
 
   testWidgets("a provider's voices are a list, the first picked until one is", (

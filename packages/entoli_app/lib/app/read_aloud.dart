@@ -34,16 +34,16 @@ class ReadAloud extends Notifier<String?> {
   /// Read [said] out under [id], or stop if [id] is what is already being read.
   /// Returns what went wrong, or null — a snack bar belongs to the page that
   /// has a `Scaffold`, not to a notifier.
-  Future<String?> toggle(String id, String said) async {
+  /// [through] is what speaks it in place of the picked speech model.
+  Future<String?> toggle(String id, String said, {Speaking? through}) async {
     final reading = state;
     await stop();
     if (reading == id) return null;
 
     final settings = ref.read(appSettingsProvider);
-    final speaking = voicePicks(
-      settings,
-      ref.read(agentBackendProvider),
-    ).speaking;
+    final speaking =
+        through ??
+        voicePicks(settings, ref.read(agentBackendProvider)).speaking;
     if (speaking == null) {
       return ref.read(translationProvider).chat.noSpeechModelIsPicked;
     }
@@ -105,10 +105,8 @@ class ReadAloud extends Notifier<String?> {
   }
 }
 
-/// What the preview in settings says, and the id it is read under. A question
-/// and an answer's worth: enough to hear a voice's rhythm rather than one word
-/// of it.
+/// What the preview in settings says. A question and an answer's worth:
+/// enough to hear a voice's rhythm rather than one word of it.
 const previewSpeech = "Hi, how are you? What can I do for you?";
-const previewId = "preview";
 
 final readAloudProvider = NotifierProvider<ReadAloud, String?>(ReadAloud.new);

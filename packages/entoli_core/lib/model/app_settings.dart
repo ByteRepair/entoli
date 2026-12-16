@@ -70,6 +70,7 @@ class AppSettings {
     VoiceStyle? voiceStyle,
     String? voiceLiveProviderId,
     String? voiceLiveModelId,
+    String? voiceLiveVoice,
     String? voiceTalkerProviderId,
     String? voiceTalkerModelId,
     bool? voicePushToTalk,
@@ -156,6 +157,7 @@ class AppSettings {
       ..set(SettingKeys.voiceStyle, voiceStyle)
       ..set(SettingKeys.voiceLiveProviderId, voiceLiveProviderId)
       ..set(SettingKeys.voiceLiveModelId, voiceLiveModelId)
+      ..set(SettingKeys.voiceLiveVoice, voiceLiveVoice)
       ..set(SettingKeys.voiceTalkerProviderId, voiceTalkerProviderId)
       ..set(SettingKeys.voiceTalkerModelId, voiceTalkerModelId)
       ..set(SettingKeys.voicePushToTalk, voicePushToTalk)
@@ -379,6 +381,10 @@ class AppSettings {
   String? get voiceLiveModelId => doc.read(SettingKeys.voiceLiveModelId);
   set voiceLiveModelId(String? value) =>
       doc.set(SettingKeys.voiceLiveModelId, value);
+
+  String? get voiceLiveVoice => doc.read(SettingKeys.voiceLiveVoice);
+  set voiceLiveVoice(String? value) =>
+      doc.set(SettingKeys.voiceLiveVoice, value);
 
   String? get voiceTalkerProviderId =>
       doc.read(SettingKeys.voiceTalkerProviderId);
