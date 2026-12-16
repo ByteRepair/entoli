@@ -626,6 +626,15 @@ of that. It is reserved for a future optional feature, and reusing it would mean
 substituting Entoli's own view controller for the `currentTerminalViewController`
 iSH's shell expects as the picker's presenter.
 
+**A guest's file lock never reaches the host.** iOS kills an app suspended
+while it holds a lock on a file in an App Group's container (`0xdead10cc`),
+which is where the workspaces are, and a guest program may hold one for as long
+as it runs. The fork keeps `flock` in the guest's kernel, as `fcntl` locks
+already were; `tests/arm64/fs/run-flock.sh` there checks it from the host. The
+guest knows a file by its mount, so a lock taken under `/root` does not exclude
+one taken through the host path. The rootfs's own database does lock on the
+host, and may only because it is outside the App Group.
+
 **What the app keeps read-only stays read-only in the guest.** A chat's
 `resources/` and the skills and agents directories — `Shell.start`'s
 `readOnly`, the one
