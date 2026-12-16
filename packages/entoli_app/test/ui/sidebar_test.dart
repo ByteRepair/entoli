@@ -20,6 +20,7 @@ import "package:entoli_app/ui/sidebar/sidebar.dart";
 import "package:entoli_app/ui/chat/share_chat_dialog.dart";
 import "package:entoli_app/ui/selection.dart";
 import "package:entoli_app/ui/widgets/search_field.dart";
+import "package:entoli_core/view/edition.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 import "package:entoli_core/view/widgets/paper_slip.dart";
 
@@ -112,6 +113,54 @@ void main() {
     );
     await settleIo(tester);
   }
+
+  testWidgets("a chat's pull requests are counted on its row and open from "
+      "its menu", (tester) async {
+    PullRequest pr(int number, PullRequestState state) => PullRequest(
+      url: "https://github.com/me/app/pull/$number",
+      number: number,
+      title: "Change $number",
+      state: state,
+      additions: 120,
+      deletions: 34,
+    );
+    await io(
+      tester,
+      () => app.repo.saveState(
+        makeState("c1").copyWith(
+          pullRequests: [
+            pr(1, PullRequestState.merged),
+            pr(2, PullRequestState.open),
+          ],
+        ),
+      ),
+    );
+    await pumpBeside(tester);
+
+    expect(find.widgetWithText(Badge, "2"), findsOneWidget);
+    // One is still open, so the row is not merged yet.
+    expect(
+      tester.widget<Icon>(find.byIcon(Icons.fork_right)).color,
+      MorningEdition.light.edition.success,
+    );
+
+    await openMenu(tester);
+    for (final words in ["Change 1", "Merged", "#1", "Open", "#2"]) {
+      expect(find.text(words), findsOneWidget);
+    }
+    expect(find.text("me/app"), findsNWidgets(2));
+    expect(find.text("+120"), findsNWidgets(2));
+    expect(
+      tester.getTopLeft(find.text("Change 2")).dy,
+      lessThan(tester.getTopLeft(find.text("Pin")).dy),
+    );
+
+    await tester.tap(find.text("Change 2"));
+    await settleIo(tester);
+    expect(app.linkOpener.opened, [
+      Uri.parse("https://github.com/me/app/pull/2"),
+    ]);
+  });
 
   // The list is what the new-chat screen's first message reaches, and it only
   // reaches it because creating the chat invalidates it.

@@ -17,6 +17,7 @@ class ContextMenuRegion<T> extends StatelessWidget {
     required this.items,
     required this.onSelected,
     required this.child,
+    this.constraints,
   });
 
   /// Null for no menu.
@@ -26,6 +27,9 @@ class ContextMenuRegion<T> extends StatelessWidget {
   final FutureOr<void> Function(T) onSelected;
 
   final Widget child;
+
+  /// How wide the menu may be, where its items need more than the usual.
+  final BoxConstraints? constraints;
 
   @override
   Widget build(BuildContext context) {
@@ -70,7 +74,12 @@ class ContextMenuRegion<T> extends StatelessWidget {
     Offset? at,
   ) async {
     at ??= _middleOf(context);
-    final picked = await showMenuAt<T>(context, at, items);
+    final picked = await showMenuAt<T>(
+      context,
+      at,
+      items,
+      constraints: constraints,
+    );
     if (picked != null && context.mounted) await onSelected(picked);
   }
 

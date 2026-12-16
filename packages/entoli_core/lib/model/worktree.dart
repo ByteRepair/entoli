@@ -18,19 +18,25 @@ final class Worktree {
   String get repository => _link.commonDir;
 
   /// Every worktree at or below [dir]. Links, `.git` directories and the
-  /// worktrees' own checkouts are not looked in.
-  static Future<List<Worktree>> under(FileSystem fs, String dir) async {
+  /// worktrees' own checkouts are not looked in, nor is anything more than
+  /// [maxDepth] directories down, where one is given.
+  static Future<List<Worktree>> under(
+    FileSystem fs,
+    String dir, {
+    int? maxDepth,
+  }) async {
     final found = <Worktree>[];
-    Future<void> walk(Directory at) async {
+    Future<void> walk(Directory at, int depth) async {
       final link = GitLink.read(fs, p.join(at.path, ".git"));
       if (link != null && link.isWorktree) {
         found.add(Worktree._(fs, at.path, link));
         return;
       }
+      if (depth == maxDepth) return;
       try {
         await for (final entry in at.list(followLinks: false)) {
           if (entry is Directory && p.basename(entry.path) != ".git") {
-            await walk(entry);
+            await walk(entry, depth + 1);
           }
         }
       } on FileSystemException catch (e) {
@@ -39,7 +45,7 @@ final class Worktree {
     }
 
     final root = fs.directory(dir);
-    if (root.existsSync()) await walk(root);
+    if (root.existsSync()) await walk(root, 0);
     return found;
   }
 

@@ -31,8 +31,9 @@ Future<T?> showAnchoredMenu<T>(
 Future<T?> showMenuAt<T>(
   BuildContext context,
   Offset global,
-  List<PopupMenuEntry<T>> items,
-) {
+  List<PopupMenuEntry<T>> items, {
+  BoxConstraints? constraints,
+}) {
   final overlay =
       Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
   return showMenu<T>(
@@ -42,6 +43,7 @@ Future<T?> showMenuAt<T>(
       Offset.zero & overlay.size,
     ),
     items: items,
+    constraints: constraints,
   );
 }
 

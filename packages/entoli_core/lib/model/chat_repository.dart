@@ -395,10 +395,25 @@ class ChatRepository {
       project: project,
       tempTtlSince: since,
       tempTtlExpiresAt: expiresAt,
+      // [setPullRequests]' alone: a room and a paired device each hold a copy
+      // from before the last lookup.
+      pullRequests:
+          (await _store.loadState(state.id))?.pullRequests ??
+          state.pullRequests,
     );
     await _store.saveState(anchored);
     _changes.add(StateChanged(anchored));
     return anchored;
+  }
+
+  /// The one way a chat's pull requests are written. Onto what is on disk:
+  /// the chat may have been renamed, or deleted, while they were looked up.
+  Future<void> setPullRequests(String chatId, List<PullRequest> found) async {
+    final state = await _store.loadState(chatId);
+    if (state == null) return;
+    final written = state.copyWith(pullRequests: found);
+    await _store.saveState(written);
+    _changes.add(StateChanged(written));
   }
 
   /// Re-anchor one chat to now: what was written, null where it has no state.

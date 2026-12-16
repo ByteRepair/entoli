@@ -60,6 +60,7 @@ import "data/sync/offline_copy.dart";
 import "data/sync/sync_hub.dart";
 import "package:path/path.dart" as p;
 import "app/project_groups.dart" show placeSelectedProjectProvider;
+import "app/pull_request_watch.dart" show pullRequestWatchProvider;
 import "providers.dart";
 import "app/remote_turns.dart";
 import "app/settings_sync.dart";
@@ -494,6 +495,7 @@ class AppSession {
     container.read(remoteTurnDriverProvider);
     container.read(localPrefillTriggerProvider);
     container.read(chatDeletionRefreshProvider);
+    unawaited(container.read(pullRequestWatchProvider).refreshOpen());
     container.listen(placeSelectedProjectProvider, (_, _) {});
     // After every port it reaches is bound: an action can be waiting on the
     // platform side for this, having launched the app itself.

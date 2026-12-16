@@ -25,6 +25,7 @@ import "package:entoli_core/view/edition.dart" show Corners;
 import "package:entoli_core/view/widgets/paper.dart";
 import "package:entoli_core/view/widgets/paper_slip.dart";
 import "project_palette.dart";
+import "pull_requests.dart";
 
 /// The sidebar's width where it is docked beside the chat pane.
 const sidebarWidth = 300.0;
@@ -449,7 +450,21 @@ class _ChatTile extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: ContextMenuRegion<AppAction>(
-        items: mutable ? _items(context) : null,
+        items: mutable
+            ? [
+                for (final pr in chat.pullRequests)
+                  PullRequestMenuItem(
+                    pr,
+                    onOpen: (page) =>
+                        ref.read(linkOpenerProvider).open(context, page),
+                  ),
+                if (chat.pullRequests.isNotEmpty) const PopupMenuDivider(),
+                ..._items(context),
+              ]
+            : null,
+        constraints: chat.pullRequests.isEmpty
+            ? null
+            : PullRequestMenuItem.menuConstraints,
         onSelected: (command) => runOnChat(context, ref, chat, command),
         child: PaperSlip(
           raised: selected,
@@ -491,6 +506,7 @@ class _ChatTile extends ConsumerWidget {
       color: Theme.of(context).colorScheme.onSurfaceVariant,
     );
     final badges = [
+      if (chat.pullRequests.isNotEmpty) PullRequestsBadge(chat.pullRequests),
       if (kept)
         Tooltip(
           message: context.tr.shell.keptOffline,

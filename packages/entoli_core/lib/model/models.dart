@@ -4,8 +4,10 @@ import "package:freezed_annotation/freezed_annotation.dart";
 
 import "l10n/translation.dart";
 import "cards/card_states.dart";
+import "pull_request.dart";
 
 export "cards/card_states.dart" show CardStates;
+export "pull_request.dart";
 
 part "models.freezed.dart";
 part "models.g.dart";
@@ -156,6 +158,11 @@ abstract class ChatState with _$ChatState {
     /// the reason [pinned] is: the list reads it off every row. A parent no
     /// longer in the list leaves the chat standing on its own.
     String? parent,
+
+    /// The pull requests this chat's work is in. Written by
+    /// `ChatRepository.setPullRequests` alone: any other save keeps what is on
+    /// disk.
+    @Default(<PullRequest>[]) List<PullRequest> pullRequests,
   }) = _ChatState;
 
   factory ChatState.fromJson(Map<String, dynamic> json) =>
