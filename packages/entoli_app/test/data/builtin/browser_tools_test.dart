@@ -18,7 +18,6 @@ import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/web_search.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
-import "package:entoli_core/agent/system_prompt.dart";
 
 import "../../fakes.dart";
 import "builtin_fakes.dart";
@@ -271,6 +270,7 @@ void main() {
 
   BuiltinAgent agentOver(
     FakeLlmClient client, {
+    bool opened = true,
     BrowserTab? tab,
     bool browser = true,
     bool seesImages = true,
@@ -292,7 +292,7 @@ void main() {
     inWorkspace?.call(chat);
     return BuiltinAgent(
       fs: const LocalFileSystem(),
-      session: BuiltinSession(),
+      session: opened ? sessionOpening(const BrowserScope()) : BuiltinSession(),
       client: client,
       shell: FakeShell((_) => ok(""), canRunCommands: true),
       workspace: chat,
@@ -365,28 +365,6 @@ void main() {
       expect(offered(client), contains(browserClickToolName));
       expect(offered(client), isNot(contains(browserDragToolName)));
       expect(offered(client), isNot(contains(browserUploadToolName)));
-    });
-
-    test("the prompt says how to use it only where it is offered", () {
-      AgentCapabilities caps(bool browser) => AgentCapabilities.forTurn(
-        commands: true,
-        disabled: const {},
-        browser: browser,
-      );
-      expect(
-        systemPrompt(
-          platform: "linux",
-          offer: ToolOffer(caps: caps(true)),
-        ),
-        contains("## Using the browser"),
-      );
-      expect(
-        systemPrompt(
-          platform: "linux",
-          offer: ToolOffer(caps: caps(false)),
-        ),
-        isNot(contains("browser_")),
-      );
     });
 
     test("nothing without a browser, and nothing for a sub-agent", () async {
@@ -1036,6 +1014,7 @@ void main() {
     Future<ToolResult> fetched(
       ShellResult result, {
       required bool browser,
+      bool opened = true,
     }) async {
       final events = await agentOver(
         FakeLlmClient([
@@ -1044,6 +1023,7 @@ void main() {
         ]),
         tab: browser ? FakeBrowserTab() : null,
         browser: browser,
+        opened: opened,
         webSearch: FakeWebSearch(fetchResult: (_) => result),
       ).run(userMessage("fetch")).toList();
       return events.whereType<ToolResultEvent>().first.result;
@@ -1054,6 +1034,13 @@ void main() {
       expect(
         (await fetched(refused, browser: true)).notes.single,
         contains(browserGotoToolName),
+      );
+      expect(
+        (await fetched(refused, browser: true, opened: false)).notes.single,
+        allOf(
+          contains("`${const BrowserScope().skill}` skill"),
+          isNot(contains(browserGotoToolName)),
+        ),
       );
       expect((await fetched(refused, browser: false)).notes, isEmpty);
     });

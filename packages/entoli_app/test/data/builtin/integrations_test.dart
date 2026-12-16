@@ -6,7 +6,7 @@ import "package:entoli_app/app/prompts/agent_tools.dart";
 import "package:entoli_core/agent/builtin_agent.dart";
 import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
-import "package:entoli_core/agent/integrations/integration_enable_tool.dart";
+import "package:entoli_core/agent/tools/customization_tools.dart";
 import "package:entoli_core/agent/integrations/location/ip_location.dart";
 import "package:entoli_core/agent/integrations/location/location_integration.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
@@ -62,7 +62,12 @@ class _EndingTurn implements Turn {
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
-final _asking = ToolOffer(customizing: true, switchable: [locationKind]);
+final _customizing = {const CustomizationScope().skill};
+
+final _asking = ToolOffer(
+  loadedSkills: _customizing,
+  switchable: [locationKind],
+);
 
 Future<List<AgentEvent>> _ask(String args, _EndingTurn turn) =>
     IntegrationEnableTool(_asking)
@@ -133,13 +138,13 @@ void main() {
         isNot(contains(integrationEnableName)),
       );
       expect(
-        offered(const ToolOffer(customizing: true)),
+        offered(ToolOffer(loadedSkills: _customizing)),
         isNot(contains(integrationEnableName)),
       );
       expect(
         offered(
           ToolOffer(
-            customizing: true,
+            loadedSkills: _customizing,
             switchable: [locationKind],
             caps: AgentCapabilities.full.unattended(),
           ),
@@ -150,7 +155,7 @@ void main() {
       expect(
         offered(
           ToolOffer(
-            customizing: true,
+            loadedSkills: _customizing,
             switchable: [locationKind],
             agent: agentWith("read"),
           ),

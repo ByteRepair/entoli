@@ -192,7 +192,8 @@ class WebFetchTool extends AgentTool {
   /// a page that is nothing until its script runs. Pointed at the browser
   /// where this turn has one.
   String? _browserHint(ToolResult result) {
-    if (!BrowserGotoTool(offer).handed) return null;
+    final goto = BrowserGotoTool(offer);
+    if (!goto.offered || !goto.granted) return null;
     final text = "${result.output}\n${result.exceptionInfo ?? ""}";
     final walled =
         RegExp(r"HTTP (401|403|429|503)\b").hasMatch(text) ||
@@ -201,9 +202,11 @@ class WebFetchTool extends AgentTool {
           r"enable javascript|just a moment|verify you are human|captcha",
           caseSensitive: false,
         ).hasMatch(text.length > 3000 ? text.substring(0, 3000) : text);
-    return walled
+    if (!walled) return null;
+    return goto.handed
         ? "This page may need a real browser: try `$browserGotoToolName` with "
               "the same URL."
-        : null;
+        : "This page may need a real browser: load the `${goto.scope.skill}` "
+              "skill and open the same URL there.";
   }
 }

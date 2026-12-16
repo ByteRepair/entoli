@@ -273,7 +273,7 @@ the warmed prefix.
 
 An agent that needs an integration the device has but is off asks for it with
 `integration_enable`, which the `entoli-customization` skill hands it
-(`offer.customizing`), only where someone can answer (`caps.ask`, so never a
+(`CustomizationScope`), only where someone can answer (`caps.ask`, so never a
 sub-agent's or a headless turn's) and the device has one to switch on
 (`ToolOffer.switchable`, read at the turn's head beside the live ones: the
 `IntegrationState`s that are `switchable`, not live and not restricted, which

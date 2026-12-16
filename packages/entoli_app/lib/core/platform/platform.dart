@@ -165,6 +165,7 @@ LocalPrefill? createLocalPrefill(
         // cache serving a list no turn sends. Every top-level chat has a
         // `resources/` to copy out of.
         attachments: true,
+        editsSettings: backend.editSettings != null,
         background: shell.canRunInBackground,
       );
       return (

@@ -3,6 +3,7 @@ import "../../model/agent_backend.dart";
 import "../../model/tool_arg.dart";
 import "../llm/llm_client.dart";
 import "agent_tool.dart";
+import "tool_scopes.dart";
 import "turn.dart";
 
 /// The one tool that answers from the library rather than the machine: the
@@ -23,8 +24,18 @@ class SkillTool extends AgentTool {
   @override
   String get name => skillToolName;
 
-  Iterable<PromptDocument> get _usable =>
-      offer.skills.where((s) => s.modelLoadable);
+  /// The skill [call] loads, or null for a call to another tool.
+  static String? loadedBy(LlmToolCall call) => call.name == skillToolName
+      ? stringArg(call.argumentsJson, "skill")
+      : null;
+
+  /// The skills worth loading: not one whose tools this turn cannot have.
+  late final List<PromptDocument> _usable = [
+    for (final skill in offer.skills)
+      if (skill.modelLoadable &&
+          !toolScopes.any((s) => s.skill == skill.name && !s.opensAny(offer)))
+        skill,
+  ];
 
   @override
   bool get offered => _usable.isNotEmpty;
@@ -33,7 +44,7 @@ class SkillTool extends AgentTool {
   /// where there are none, so a device with no skills keeps its prompt — and
   /// the warmed prefix over it — exactly as it was.
   @override
-  String get section => skillsSection(offer.skills);
+  String get section => skillsSection(_usable);
 
   @override
   String get description =>
@@ -92,13 +103,11 @@ class SkillTool extends AgentTool {
   }
 }
 
-/// The skills the model may load itself, as the system prompt lists them.
-/// Empty produces nothing.
+/// [skills] as the system prompt lists them. Empty produces nothing.
 String skillsSection(List<PromptDocument> skills) {
-  final usable = skills.where((s) => s.modelLoadable).toList();
-  if (usable.isEmpty) return "";
+  if (skills.isEmpty) return "";
   final listed = [
-    for (final skill in usable)
+    for (final skill in skills)
       "- ${skill.name}: ${skill.description ?? "(no description)"}",
   ];
   return """## Skills

@@ -15,6 +15,20 @@ const triggerSetName = "trigger_set";
 const triggerRemoveName = "trigger_remove";
 const triggerListName = "trigger_list";
 
+class TriggerScope extends ToolScope {
+  const TriggerScope();
+
+  @override
+  String get skill => "triggers";
+
+  @override
+  List<AgentTool> tools(ToolOffer offer) => [
+    TriggerSetTool(offer),
+    TriggerRemoveTool(offer),
+    TriggerListTool(offer),
+  ];
+}
+
 /// The trigger tools: what sends a message into this chat later. Only a
 /// top-level turn is its own chat's, so only it may register, list or
 /// remove; a sub-agent, whose fire would send into a chat it is not, is
@@ -24,6 +38,9 @@ abstract class _TriggerTool extends AgentTool {
 
   @override
   ToolGroup get group => ToolGroup.triggers;
+
+  @override
+  ToolScope get scope => const TriggerScope();
 
   @override
   bool get offered => offer.caps.trigger && !offer.oneShot;
@@ -102,12 +119,6 @@ const _setSchema = {
   "required": ["source", "prompt"],
 };
 
-String? _triggerFragment(AgentTool tool) => sharedFragment(tool, [
-  TriggerSetTool(tool.offer),
-  TriggerListTool(tool.offer),
-  TriggerRemoveTool(tool.offer),
-], "to set what sends a message into this chat later");
-
 /// Register a trigger whose fire sends into this chat: a message this
 /// conversation sends itself at a time, after a countdown, or when a file
 /// changes. The prompt is worded for this conversation, since it is this
@@ -121,9 +132,6 @@ class TriggerSetTool extends _TriggerTool {
 
   @override
   Phrase get runningLabel => Phrase((tr) => tr.transcript.settingATrigger);
-
-  @override
-  String? get fragment => _triggerFragment(this);
 
   @override
   String get description =>

@@ -19,6 +19,8 @@ Set<String> offered(ToolOffer offer) => {
   for (final tool in offeredTools(offer)) tool.name,
 };
 
+final _customizing = {const CustomizationScope().skill};
+
 void main() {
   test("the read-only shell offers no way out of the sandbox", () {
     const offer = ToolOffer(sandboxed: true);
@@ -31,11 +33,17 @@ void main() {
 
   test("the settings tools are the agent's to be granted", () {
     expect(
-      offered(const ToolOffer(customizing: true)),
+      offered(ToolOffer(editsSettings: true, loadedSkills: _customizing)),
       containsAll([setProfileName, setToneName]),
     );
     expect(
-      offered(ToolOffer(customizing: true, agent: looker())),
+      offered(
+        ToolOffer(
+          editsSettings: true,
+          loadedSkills: _customizing,
+          agent: looker(),
+        ),
+      ),
       isNot(anyOf(contains(setProfileName), contains(setToneName))),
     );
   });

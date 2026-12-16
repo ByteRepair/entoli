@@ -3,9 +3,11 @@ import "dart:convert";
 
 import "package:entoli_core/model/delegation.dart";
 import "package:entoli_core/model/models.dart" show ChatState;
+import "package:entoli_core/agent/builtin_agent.dart" show BuiltinSession;
 import "package:entoli_core/agent/goal_reviewer.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart";
+import "package:entoli_core/agent/tools/agent_tool.dart" show ToolScope;
 import "package:entoli_shell/sandbox_grants.dart" show MachineSandboxFolders;
 import "package:entoli_core/model/artifact.dart";
 import "package:entoli_core/model/ask.dart";
@@ -36,6 +38,12 @@ class FakeProvider extends LlmProvider {
   @override
   Future<bool> checkKey(String apiKey, {http.Client? httpClient}) async => true;
 }
+
+/// A session whose user already sent the skill that opens [scope].
+BuiltinSession sessionOpening(ToolScope scope) => BuiltinSession()
+  ..messages.add(
+    LlmMessage(role: LlmRole.user, text: "Body", skill: scope.skill),
+  );
 
 /// A model that says whatever the test scripted, one list of chunks per call.
 class FakeLlmClient implements LlmClient {

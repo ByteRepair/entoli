@@ -105,7 +105,7 @@ void main() {
     Directory(workspace).createSync(recursive: true);
     return BuiltinAgent(
       fs: const LocalFileSystem(),
-      session: BuiltinSession(),
+      session: sessionOpening(const TriggerScope()),
       client: client,
       shell: FakeShell((_) => ok("")),
       workspace: workspace,
@@ -286,7 +286,7 @@ void main() {
     ]);
     final bare = BuiltinAgent(
       fs: const LocalFileSystem(),
-      session: BuiltinSession(),
+      session: sessionOpening(const TriggerScope()),
       client: client,
       shell: FakeShell((_) => ok("")),
       workspace: tempDir.path,

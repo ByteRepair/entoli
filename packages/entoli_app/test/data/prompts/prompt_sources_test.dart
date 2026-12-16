@@ -443,6 +443,7 @@ void main() {
     // skill is unscoped, so every project inherits the whole lot.
     const localSkills = {
       "artifact",
+      "browser",
       "code-review",
       "coding",
       "compact",
@@ -453,6 +454,7 @@ void main() {
       "refactor",
       "simplify",
       "skill-creator",
+      "triggers",
     };
 
     test(

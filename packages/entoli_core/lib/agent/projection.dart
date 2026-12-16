@@ -197,6 +197,7 @@ Future<List<LlmMessage>> projectionOf(
             role: LlmRole.user,
             text: wording,
             attachments: files[index].values.toList(),
+            skill: _sentSkill(message, library),
           ),
         );
       case MessageRole.assistant:
@@ -271,6 +272,9 @@ Message unloggedMessage(
   DateTime at,
   List<MessagePart> parts,
 ) => Message(id: "", role: role, createdAt: at, parts: parts);
+
+String? _sentSkill(Message message, PromptLibrary? library) =>
+    sentSkill(message.plainText, message.references, library)?.name;
 
 /// Expanded first, decorated second. The other order hands `$ARGUMENTS` the
 /// `(attached: …)` note, so `/review` with a file attached would substitute the
@@ -553,6 +557,7 @@ Iterable<LlmMessage> _steered(
       at: said.createdAt,
     ),
     attachments: [for (final file in said.files) ?files[file.resource]],
+    skill: _sentSkill(said, library),
   ),
 );
 

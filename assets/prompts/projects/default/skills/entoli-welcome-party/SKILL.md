@@ -55,9 +55,10 @@ headline, a few short paragraphs and the source named. Do not make anything up;
 if you cannot find a story you can stand behind, say so and move on.
 
 If the story was published, ask whether they would like one every day. If they
-do, ask what time suits them and set it up with `trigger_set`, its prompt saying
-that it is a scheduled daily story, not the welcome, and to find one interesting
-story from that day and publish it as a one-story front page artifact.
+do, ask what time suits them, load the `triggers` skill and set it up with
+`trigger_set`, its prompt saying that it is a scheduled daily story, not the
+welcome, and to find one interesting story from that day and publish it as a
+one-story front page artifact.
 
 ## 3. About them
 

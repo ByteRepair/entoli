@@ -62,7 +62,7 @@ void main() {
           );
       final client = FakeLlmClient([
         [
-          call(skillToolName, {"skill": customizationSkill}),
+          call(skillToolName, {"skill": const CustomizationScope().skill}),
         ],
         [
           call(setProfileName, {"name": "Ada"}),
@@ -87,7 +87,7 @@ void main() {
         library: PromptLibrary([
           PromptDocument(
             kind: CompletionKind.skill,
-            name: customizationSkill,
+            name: const CustomizationScope().skill,
             frontmatter: const {"description": "d"},
             body: "b",
           ),
