@@ -505,12 +505,11 @@ abstract final class SettingKeys {
   );
 
   /// Which voice models listen and speak, and which of a multi-voice model's
-  /// speakers is used. A model id is the on-device catalog's where its
-  /// provider is [localProviderId], as a picker offers it, and that
-  /// provider's own otherwise. App-level only, like the icon and
-  /// the theme: a voice is the app's, not a conversation's. Either being null
-  /// is voice mode not set up yet, which is what takes the button off the
-  /// composer.
+  /// speakers is used. A model id is the on-device catalog's where its provider
+  /// is [localProviderId], and that provider's own otherwise. App-level only,
+  /// like the icon and the theme: a voice is the app's, not a conversation's.
+  /// Either being null is voice mode not set up yet, which is what takes the
+  /// button off the composer.
   static const voiceRecognitionModelId = Setting<String>(
     "voiceRecognitionModelId",
     StringCodec(),
@@ -527,16 +526,14 @@ abstract final class SettingKeys {
     fallback: 0,
   );
 
-  static const voiceRecognitionProviderId = DefaultedSetting<String>(
+  static const voiceRecognitionProviderId = Setting<String>(
     "voiceRecognitionProviderId",
     StringCodec(),
-    fallback: localProviderId,
   );
 
-  static const voiceSpeechProviderId = DefaultedSetting<String>(
+  static const voiceSpeechProviderId = Setting<String>(
     "voiceSpeechProviderId",
     StringCodec(),
-    fallback: localProviderId,
   );
 
   /// The provider's own name for the voice its speech model reads in, sent as
@@ -585,13 +582,13 @@ abstract final class SettingKeys {
   /// as a BCP-47 tag. Null is the device's own — see `Voice.systemLanguages`.
   static const voiceLanguage = Setting<String>("voiceLanguage", StringCodec());
 
-  /// Whether the microphone is open only while a button is held. Off is voice
-  /// mode listening for as long as it is on screen, which is what it is for;
-  /// on is for a room where that does not work — a recogniser transcribes
-  /// whatever is loud enough, and somewhere noisy enough the only reliable
-  /// answer is for the user to say when.
-  static const voicePushToTalk = DefaultedSetting<bool>(
-    "voicePushToTalk",
+  /// Whether voice mode opens muted, its microphone button opening and
+  /// shutting it. Off is voice mode listening for as long as it is on screen,
+  /// which is what it is for; on is for a room where that does not work — a
+  /// recogniser transcribes whatever is loud enough, and somewhere noisy
+  /// enough the only reliable answer is for the user to say when.
+  static const voiceTouchToSpeak = DefaultedSetting<bool>(
+    "voiceTouchToSpeak",
     BoolCodec(),
     fallback: false,
     advancedAt: _advancedInApp,

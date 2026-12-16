@@ -8,7 +8,6 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/devices/chat.dart";
 import "../../app/voice/voice_seat.dart";
-import "../../app/voice_controller.dart";
 import "../../core/l10n/translation.dart";
 import "../../app/voice/talk_style.dart" show voiceReadyProvider;
 import "../selection.dart";
@@ -30,7 +29,7 @@ Future<void> openVoice(
     return;
   }
   if (!await _haveModels(context, ref) || !context.mounted) return;
-  ref.read(voiceSeatProvider.notifier).open(chatId);
+  await ref.read(voiceSeatProvider.notifier).open(chatId);
 }
 
 /// Voice mode with nothing to speak into yet: the new-chat screen's button,
@@ -44,8 +43,11 @@ Future<void> startVoiceChat(
 }) async {
   if (!await _haveModels(context, ref) || !context.mounted) return;
   closeNavDrawer(context);
+  // Before the chat on screen is left, which would end a session over it as
+  // the user's doing rather than as this one taking its place.
+  final opened = ref.read(voiceSeatProvider.notifier).open(null, meta: meta);
   ref.read(selectedChatIdProvider.notifier).select(null);
-  ref.read(voiceSeatProvider.notifier).open(null, meta: meta);
+  await opened;
 }
 
 Future<bool> _haveModels(BuildContext context, WidgetRef ref) async {
@@ -67,10 +69,11 @@ Future<bool> _haveModels(BuildContext context, WidgetRef ref) async {
 /// speaking into it. Drawn by whichever page holds the conversation the
 /// [VoiceSeat] is over; it starts and ends nothing itself but Done.
 class VoiceDock extends ConsumerWidget {
-  const VoiceDock({super.key, required this.opening, this.compact = false});
+  const VoiceDock({super.key, required this.seated, this.compact = false});
 
-  /// The session it draws, the seat's.
-  final VoiceOpening opening;
+  /// The session and what it shows, handed in rather than watched: a dock on
+  /// its way out goes on showing what it last did.
+  final SeatedVoice seated;
 
   /// Under something taller than a composer, which the voiceprint gives its
   /// room to.
@@ -78,8 +81,7 @@ class VoiceDock extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final voice = ref.watch(voiceControllerProvider(opening));
-    final session = ref.read(voiceControllerProvider(opening).notifier);
+    final (:session, state: voice) = seated;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Container(
@@ -110,7 +112,6 @@ class VoiceDock extends ConsumerWidget {
             VoiceControls(
               state: voice,
               onMute: session.togglePaused,
-              onTalk: session.talk,
               onStop: session.hush,
               onDone: ref.read(voiceSeatProvider.notifier).close,
             ),

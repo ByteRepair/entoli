@@ -762,8 +762,8 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
 
   /// Whether the microphone waits for a button to be held. Reaches a session
   /// already running: the controller listens for it.
-  Future<void> setVoicePushToTalk(bool on) =>
-      _update((s) => s.voicePushToTalk = on);
+  Future<void> setVoiceTouchToSpeak(bool on) =>
+      _update((s) => s.voiceTouchToSpeak = on);
 
   /// Which Linux the agent's commands run inside, or null for Android itself.
   /// It reaches the next command rather than the next turn: the shell resolves

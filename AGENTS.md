@@ -502,9 +502,11 @@ next launch asks for a provider (see "How Settings is built" in
 `packages/entoli_app/lib/ui/settings/AGENTS.md`). The x86 Alpine and the CLI
 programs are `deleteX86Leftovers`', beside the chain, which no launch waits on.
 9.10.0's gives an install with a title model the same model for suggested
-replies, unset being Off. The last, `model-by-model-sync`, drops the one hash a
-pair had agreed for all of a provider's hand-added models, which now sync one at
-a time.
+replies, unset being Off. `model-by-model-sync` drops the one hash a pair had
+agreed for all of a provider's hand-added models, which now sync one at a time.
+The last, `voice-on-device`, names the on-device provider on a voice model that
+was saved with none, and turns holding a button to talk into voice mode opening
+muted.
 Taking an old name out of a reader is safe against sync only because every build
 on the current `SyncIdentity.protocolVersion` already writes today's name: a
 peer sends `toJson`, never a file, so the day one does not, the protocol is

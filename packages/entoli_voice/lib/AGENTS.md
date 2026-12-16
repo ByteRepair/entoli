@@ -136,8 +136,7 @@ each.
 
 A pick is a provider id beside the model id it always was, `localProviderId`
 being the on-device provider, as every picker already names it —
-`voiceRecognitionProviderId`, `voiceSpeechProviderId`, absent from a file that
-predates them and so read as on-device. A pick resolves to a
+`voiceRecognitionProviderId`, `voiceSpeechProviderId`. A pick resolves to a
 `TranscriptionModel` or a `SynthesisModel` (see "What a model can do is its
 type" in `packages/entoli_core/lib/agent/llm/AGENTS.md`): `OnDeviceProvider`
 serves the installed voice models as those, beside the downloaded text models,
@@ -492,7 +491,7 @@ extras is documented to be. What actually ends it is in `VoiceChannel.kt`:
 **what says the person has stopped is the transcription, not the sound.**
 Partial results stop changing while the room goes on making noise, so a partial
 that has not moved for `QUIET_MS` is answered with `stopListening`, which is
-the same call the Talk button's release makes and asks the service for what it
+the same call a mute makes and asks the service for what it
 has.
 
 The timer is armed only once there is a transcription to judge — on a partial
@@ -586,8 +585,7 @@ rather than dropped. Somebody who speaks and then mutes is saying they have
 finished talking and is waiting for an answer; a mute that threw that sentence
 away left the turn unsaid and voice mode looking broken.
 
-That is `setListening(false, finish: true)`, the same call letting go of the
-Talk button makes: `stopListening` rather than `cancel`, so the service delivers
+That is `setListening(false, finish: true)`: `stopListening` rather than `cancel`, so the service delivers
 what it has. Sherpa honours it too — the detector is holding a segment that no
 further audio is coming to end, so the worker is told to flush it.
 

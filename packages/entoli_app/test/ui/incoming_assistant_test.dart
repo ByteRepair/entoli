@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/model/local_model.dart" show localProviderId;
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/assistant_view.dart";
 import "package:entoli_app/ui/assistant/incoming_assistant.dart";
@@ -118,7 +119,9 @@ void main() {
     await launchWith(
       tester,
       AppSettings(
+        voiceRecognitionProviderId: localProviderId,
         voiceRecognitionModelId: voiceModelPair.recognition,
+        voiceSpeechProviderId: localProviderId,
         voiceSpeechModelId: voiceModelPair.speech,
         assistantView: AssistantView.voice,
       ),
@@ -130,7 +133,7 @@ void main() {
     await pumpUntil(tester, find.byType(VoiceDock));
     final seat = app.container.read(voiceSeatProvider);
     expect(seat, isNotNull);
-    expect(seat!.chatId, isNull);
+    expect(seat!.state.chatId, isNull);
     expect(openedChat(), isNull);
     // `runAsync` rather than `io`: a starting voiceprint never comes to rest, so the settle
     // `io` starts with would time out on it.

@@ -192,8 +192,7 @@ abstract class VoiceSession {
   /// Shutting it drops whatever was being said into it, which is right where
   /// the microphone is closing because it is no longer the user's turn to
   /// speak. [finish] keeps that last utterance instead, and is what the user
-  /// saying they have finished talking asks for — mute, and letting go of the
-  /// Talk button.
+  /// saying they have finished talking asks for, by muting.
   Future<void> setListening(bool on, {bool finish = false});
 
   /// Say [text], after anything already queued. Sentence-sized chunks: the

@@ -74,20 +74,8 @@ class ModelSlot {
   /// Whether [provider] suggests a model for this role.
   bool suggestedBy(LlmProviderConfig provider) => suggested(provider) != null;
 
-  /// A model named with no provider is on the provider the key falls back
-  /// to, which is never written down: an on-device voice model.
-  ModelChoice of(AppSettings s) {
-    final modelId = s.doc.read(keys.model);
-    return (
-      providerId:
-          s.doc.read(keys.provider) ??
-          switch (keys.provider) {
-            DefaultedSetting(:final fallback) when modelId != null => fallback,
-            _ => null,
-          },
-      modelId: modelId,
-    );
-  }
+  ModelChoice of(AppSettings s) =>
+      (providerId: s.doc.read(keys.provider), modelId: s.doc.read(keys.model));
 
   void assign(AppSettings s, ModelChoice choice) => assignRole(s, keys, choice);
 

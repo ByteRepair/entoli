@@ -196,7 +196,7 @@ void main() {
           .where((e) => e is VoiceHeard)
           .listen((e) => heard.add((e as VoiceHeard).text));
 
-      // Said while a touch-to-speak button was held, or just before a mute.
+      // Said just before a mute.
       // Shutting the microphone is what ends the measuring, so the gate has
       // nothing left to refuse it on — which is the right answer for a sentence
       // somebody deliberately spoke. Whether anyone asked for it at all is

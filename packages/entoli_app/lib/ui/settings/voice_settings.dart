@@ -18,7 +18,6 @@ import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../voice/read_aloud.dart";
 import "../widgets/catalog.dart";
-import "../widgets/enabled_rows.dart";
 import "../widgets/model_picker.dart";
 import "../widgets/project_dropdown.dart";
 import "../widgets/prompted_row.dart";
@@ -86,16 +85,10 @@ class _VoiceSection extends ConsumerWidget {
       _VoiceField(readingVoiceProvider),
       const _LanguageField(),
     ];
-    final recognises =
-        !picksRecognition || voiceRecognitionSlot.pick(settings) != null;
-    // What the style talks with, whether it has anything to hear with, and
-    // what is no part of the conversation there and is set apart.
-    final (:fields, :hears, :apart) = switch (settings.voiceStyle) {
-      VoiceStyle.turns => (
-        fields: [...recognition, ...speech],
-        hears: recognises,
-        apart: null,
-      ),
+    // What the style talks with, and what is no part of the conversation
+    // there and is set apart.
+    final (:fields, :apart) = switch (settings.voiceStyle) {
+      VoiceStyle.turns => (fields: [...recognition, ...speech], apart: null),
       VoiceStyle.conversation => (
         fields: [
           _VoicePicker(
@@ -108,7 +101,6 @@ class _VoiceSection extends ConsumerWidget {
           ...recognition,
           ...speech,
         ],
-        hears: recognises && voiceTalkerSlot.pick(settings) != null,
         apart: null,
       ),
       // It answers in a voice of its own.
@@ -122,7 +114,6 @@ class _VoiceSection extends ConsumerWidget {
           ),
           _VoiceField(answeringVoiceProvider),
         ],
-        hears: voiceLiveSlot.pick(settings) != null,
         apart: [
           SectionHeader(tr.readAloud, description: tr.whatReadsAMessageOut),
           ...speech,
@@ -146,17 +137,12 @@ class _VoiceSection extends ConsumerWidget {
           },
         ),
         ...fields,
-        // For a room where listening the whole time does not work. It
-        // replaces Mute with Talk: the same promise about the microphone,
-        // made the other way round.
-        EnabledRows(
-          enabled: hears,
-          child: ScopedSwitch(
-            setting: SettingKeys.voicePushToTalk,
-            at: _app,
-            title: tr.touchToSpeak,
-            subtitle: tr.openTheMicrophoneOnlyWhile,
-          ),
+        // For a room where listening the whole time does not work.
+        ScopedSwitch(
+          setting: SettingKeys.voiceTouchToSpeak,
+          at: _app,
+          title: tr.touchToSpeak,
+          subtitle: tr.voiceModeStartsMuted,
         ),
         ...?apart,
         if (voice.hasEngineInstalls) const _MissingEngines(),

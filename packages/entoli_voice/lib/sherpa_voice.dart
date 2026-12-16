@@ -181,7 +181,7 @@ class SherpaListener extends MicrophoneListener {
           noiseSuppress: true,
         ),
       );
-      // Shut while this was opening, which is a Talk button let go inside the
+      // Shut while this was opening, which is a mute inside the
       // platform's own latency. What was asked for last wins.
       if (closed || !listening) {
         await _recorder.stop();

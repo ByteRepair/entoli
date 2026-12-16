@@ -67,7 +67,7 @@ class IosVoice extends Voice {
     }
     // The grants are asked on the first listening turn, the way Android's
     // microphone grant is: a permission sheet nobody was pressing a button
-    // for is worse than one at the Talk button. A refusal arrives over the
+    // for is worse than one at the microphone button. A refusal arrives over the
     // channel as a recognition error, which is voice mode's to show.
     // `speaker` has no meaning on the system voice and `language` is the
     // picker the settings page draws instead — the same shapes Android's

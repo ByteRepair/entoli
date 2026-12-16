@@ -1702,7 +1702,7 @@ class FakeVoiceSession implements VoiceSession {
   var listening = false;
 
   /// How many times it was shut on the utterance in progress rather than over
-  /// it, which is what releasing the Talk button asks for.
+  /// it, which is what muting asks for.
   var finished = 0;
 
   @override
