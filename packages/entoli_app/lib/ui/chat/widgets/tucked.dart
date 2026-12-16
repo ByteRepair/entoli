@@ -2,8 +2,7 @@ import "package:entoli_core/view/widgets/unfold.dart";
 import "package:flutter/material.dart";
 
 /// A part of the composer's row that comes and goes: while not [shown] it
-/// gives its width back to the field, animated. It grows toward the field, out
-/// of the edge [alignment] names: the right one, unless it stands left of it.
+/// gives its width back to the field, animated.
 class Tucked extends StatelessWidget {
   const Tucked({
     super.key,
@@ -13,6 +12,9 @@ class Tucked extends StatelessWidget {
   });
 
   final bool shown;
+
+  /// The edge it grows out of, toward the field: the left one for a part that
+  /// stands left of the field.
   final Alignment alignment;
   final Widget child;
 

@@ -330,6 +330,7 @@ class ComposerState extends ConsumerState<Composer> {
                     hintText: _model.dictating
                         ? context.tr.chat.listening
                         : context.tr.chat.messageSentence,
+                    hintMaxLines: 1,
                   ),
             shortcuts: const {
               SingleActivator(LogicalKeyboardKey.enter, control: true):
@@ -372,11 +373,11 @@ class ComposerState extends ConsumerState<Composer> {
                     ),
                   Row(
                     children: [
-                      // Each entry carries its action as its value, so it runs once
-                      // the menu has closed rather than under it.
                       Tucked(
                         shown: !_model.dictating,
                         alignment: Alignment.centerLeft,
+                        // Each entry carries its action as its value, so it
+                        // runs once the menu has closed rather than under it.
                         child: PopupMenuButton<ComposerAction>(
                           icon: const Icon(Icons.add),
                           tooltip: context.tr.chat.attachOrInsert,
