@@ -11,7 +11,7 @@ import "../../core/l10n/translation.dart";
 /// asked to do; Memory
 /// and Triggers are what a conversation does beyond the text; Agents,
 /// Skills and Integrations are the agents and what they may reach, by name
-/// or of the device; Terminal, Agent Browser and Byte Repair are where
+/// or of the device; Terminal and Agent Browser are where
 /// commands run and pages open; Sync and Data are the device and all of it at once —
 /// the chats, the settings and the workspaces as one file to keep; and
 /// Welcome, Shortcuts and About are the app rather than anything it does,

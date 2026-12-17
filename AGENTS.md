@@ -502,11 +502,11 @@ Linux became an arm64 one: it deletes every CLI provider, moves the roles they
 held to a provider that is left, and turns `providerSet` off, so the next launch
 asks for a provider (see "How Settings is built" in
 `packages/entoli_app/lib/ui/settings/AGENTS.md`). The x86 Alpine and the CLI
-programs are `deleteX86Leftovers`', beside the chain, which no launch waits on.
+programs are `deleteLeftovers`', beside the chain, which no launch waits on.
 Beside it too is `retireByteRepair`: Byte Repair was a built-in project, and
 what it leaves is an ordinary one with its chats and workspace, or nothing where
 it had none. Its bundled copies are read-only, which an entry cannot get past.
-The tools in its cache go with `deleteByteRepairCache`.
+The tools in its cache are `deleteLeftovers`' too.
 9.10.0's gives an install with a title model the same model for suggested
 replies, unset being Off. `model-by-model-sync` drops the one hash a pair had
 agreed for all of a provider's hand-added models, which now sync one at a time.

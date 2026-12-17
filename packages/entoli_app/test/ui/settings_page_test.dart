@@ -114,8 +114,8 @@ void main() {
       },
     );
 
-    // The same focus mode on a wide window: the tour's rows and the Byte
-    // Repair bar push settings for one category, and the panel has nothing to
+    // The same focus mode on a wide window: the tour's rows
+    // push settings for one category, and the panel has nothing to
     // do with how they got there.
     testWidgets("focus opens the category alone on a wide window", (
       tester,

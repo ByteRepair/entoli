@@ -23,7 +23,7 @@ import "../../../tls.dart";
 import "../../../download.dart";
 
 import "package:entoli_shell/entoli_shell.dart"
-    show CliGuest, CliProcess, HostCliGuest, makeExecutable;
+    show CliGuest, CliProcess, HostCliGuest;
 
 import "cli_release.dart";
 export "cli_release.dart";
@@ -182,16 +182,8 @@ abstract class CliProvider extends LlmProvider with KeyFree {
 
   String get _bin => p.join(workRoot.path, "bin");
 
-  /// [name] as a program's file where this provider's program runs. One rule
-  /// for where a release is put and where it is looked for.
-  String fileOf(String name) =>
-      const {
-        Abi.windowsArm64,
-        Abi.windowsIA32,
-        Abi.windowsX64,
-      }.contains(_runsIn.abi)
-      ? "$name.exe"
-      : name;
+  /// [name] as a program's file where this provider's program runs.
+  String fileOf(String name) => programFile(name, _runsIn.abi);
 
   /// Programs the CLI runs from beside itself, which a copy is not whole
   /// without. None unless a subclass knows of one.
@@ -238,31 +230,13 @@ abstract class CliProvider extends LlmProvider with KeyFree {
         final total = release.bytes;
         var done = 0;
         for (final file in release.files) {
-          final part = p.join(_bin, "${file.name}.part");
-          final digest = await run.fetchHashed(
-            url: "${file.url}",
-            to: part,
+          done = await file.stage(
+            run,
+            p.join(_bin, "${file.name}.new"),
             total: total,
             done: done,
-            algorithm: file.checksum.algorithm,
           );
           if (run.cancelled) return;
-          if (!file.checksum.matches(digest)) {
-            throw FormatException(
-              "${file.url} does not match the checksum its publisher states",
-            );
-          }
-          done += File(part).lengthSync();
-          run.report(
-            DownloadProgress(
-              received: done,
-              total: total ?? 0,
-              unpacking: true,
-            ),
-          );
-          final staged = p.join(_bin, "${file.name}.new");
-          await file.packing.place(File(part), staged);
-          makeExecutable(staged);
         }
         await packages;
         for (final file in release.files) {

@@ -22,7 +22,6 @@ import "package:entoli_core/model/file_watches.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/model/rootfs_store.dart";
 import "package:entoli_core/model/secret_store.dart";
-import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/sync/lan_signaling.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
@@ -32,7 +31,12 @@ import "package:entoli_paths/entoli_paths.dart" show appDirectories;
 import "package:entoli_voice/entoli_voice.dart"
     show PlatformLiveDevices, openVoiceModelStore, platformVoice;
 import "package:entoli_shell/entoli_shell.dart"
-    show BundledTools, LocalShell, environmentWithoutAppImage, openRootfsStore;
+    show
+        BundledTools,
+        LocalShell,
+        Terminal,
+        environmentWithoutAppImage,
+        openRootfsStore;
 import "package:entoli_browser/entoli_browser.dart"
     show CdpBrowser, HeliumDownload;
 export "package:entoli_shell/entoli_shell.dart"
@@ -117,24 +121,27 @@ String? toolsDir(String cacheDir) =>
 StartupTools createStartupTools(
   AppConfig config,
   String cacheDir, {
-  required Shell shell,
+  required Terminal terminal,
   required String? loginPath,
   required String? Function() linuxDir,
   required BackgroundWork background,
 }) {
   if (Platform.environment["ENTOLI_WAKE"] == "1") return const NoStartupTools();
-  final dir = toolsDir(cacheDir);
-  return dir != null
-      ? HostStartupTools(
-          dir,
-          path: loginPath ?? Platform.environment["PATH"] ?? "",
-        )
-      : GuestStartupTools(
-          shell: shell,
-          linuxDir: linuxDir,
-          workspace: config.projectWorkspaceDir(),
-          background: background,
-        );
+  if (toolsDir(cacheDir) case final dir?) {
+    return HostStartupTools(
+      dir,
+      path: loginPath ?? Platform.environment["PATH"] ?? "",
+    );
+  }
+  final guest = terminal.cliGuest;
+  if (guest == null) return const NoStartupTools();
+  return GuestStartupTools(
+    shell: terminal.shell,
+    guest: guest,
+    linuxDir: linuxDir,
+    workspace: config.projectWorkspaceDir(),
+    background: background,
+  );
 }
 
 /// What runs downloaded models here. Android and Linux run llama.cpp's server

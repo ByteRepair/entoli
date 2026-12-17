@@ -4,6 +4,7 @@ import "dart:io";
 import "package:entoli_app/data/local/startup_tools.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_shell/entoli_shell.dart" show makeExecutable;
+import "package:entoli_shell/ish_pipe.dart" show IshCliGuest;
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
@@ -152,6 +153,7 @@ void main() {
 
     GuestStartupTools over() => GuestStartupTools(
       shell: shell,
+      guest: IshCliGuest(rootfsDir: () => linux, dataDir: temp),
       linuxDir: () => linux,
       workspace: temp,
       background: FakeBackgroundWork(),
@@ -165,7 +167,7 @@ void main() {
       linux = (Directory(p.join(temp, "alpine"))..createSync()).path;
       await tools.install();
       await tools.install();
-      expect(shell.ran, [GuestStartupTools.command]);
+      expect(shell.ran, ["apk add --no-cache github-cli python3"]);
     });
 
     test("a Linux picked during an install gets them too", () async {

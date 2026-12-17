@@ -127,7 +127,7 @@ class HostTerminal extends TerminalEnvironment {
     linux: const NoLinux(),
     shell: LocalShell(
       environment: setup.environment,
-      driver: ({String? project}) => driverFor(setup, project: project),
+      driver: ({String? project}) => driverFor(setup),
     ),
     cliGuest: HostCliGuest(loginPath: setup.loginPath),
   );
@@ -135,7 +135,7 @@ class HostTerminal extends TerminalEnvironment {
   /// What the next command runs under. The app's tools go ahead of the login
   /// PATH; a user-set `PATH` in the command environment wins over both.
   /// `ENTOLI_TOOLS_DIR` is where a skill's setup script installs.
-  ShellDriver? driverFor(TerminalSetup setup, {String? project}) {
+  ShellDriver? driverFor(TerminalSetup setup) {
     final toolsDir = setup.toolsDir;
     return LocalShell.hostDriver(
       tools: setup.tools,
@@ -215,7 +215,7 @@ class ProotTerminal extends TerminalEnvironment {
     if (picked == null) return null;
     final config = setup.config;
     // proot refuses a binding whose host path is missing ("can't sanitize
-    // binding"), and a project's skill dirs exist only after a setup or a
+    // binding"), and a project's skill dirs exist only after a
     // first turn. The default project's two are always there.
     String? bindIfThere(String path) =>
         Directory(path).existsSync() ? path : null;

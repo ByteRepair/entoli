@@ -10,7 +10,7 @@ import "package:flutter_riverpod/misc.dart" show Override;
 import "package:entoli_core/store/chat_files.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/migrations.dart"
-    show deleteByteRepairCache, deleteX86Leftovers, retireByteRepair;
+    show deleteLeftovers, retireByteRepair;
 import "package:entoli_core/model/log.dart" show logFailure;
 import "package:entoli_core/model/app_restart.dart";
 import "package:entoli_core/model/app_secrets.dart";
@@ -213,16 +213,9 @@ class AppSession {
     final cache = await cacheDir;
     final rootfs = platform.createRootfsStore(cache);
     unawaited(
-      deleteX86Leftovers(
+      deleteLeftovers(
         const LocalFileSystem(),
         dataDir: dataDir,
-        cacheDir: cache,
-        deleteTree: platform.deleteTree,
-      ),
-    );
-    unawaited(
-      deleteByteRepairCache(
-        const LocalFileSystem(),
         cacheDir: cache,
         deleteTree: platform.deleteTree,
       ),
@@ -266,19 +259,18 @@ class AppSession {
         "${defaultTargetPlatform.name}.",
       ),
     );
-    final terminal = environment.open(
-      TerminalSetup(
-        config: config,
-        environment: () => AppSettings.load(config).environment,
-        rootfsId: () => AppSettings.load(config).rootfsId,
-        rootfsStore: rootfs,
-        tools: toolset,
-        abi: await abi,
-        loginPath: await loginPath,
-        toolsDir: platform.toolsDir(cache),
-        hostToolsDir: platform.hostToolsDirIn(cache),
-      ),
+    final setup = TerminalSetup(
+      config: config,
+      environment: () => AppSettings.load(config).environment,
+      rootfsId: () => AppSettings.load(config).rootfsId,
+      rootfsStore: rootfs,
+      tools: toolset,
+      abi: await abi,
+      loginPath: await loginPath,
+      toolsDir: platform.toolsDir(cache),
+      hostToolsDir: platform.hostToolsDirIn(cache),
     );
+    final terminal = environment.open(setup);
     final linux = terminal.linux;
     CliProvider.cacheRoot = environment.cliCacheRoot(
       cache: cache,
@@ -424,12 +416,9 @@ class AppSession {
           platform.createStartupTools(
             config,
             cache,
-            shell: terminal.shell,
+            terminal: terminal,
             loginPath: await loginPath,
-            linuxDir: () {
-              final id = linux.offered(AppSettings.load(config).rootfsId)?.id;
-              return id == null ? null : rootfs.directoryOfSync(id);
-            },
+            linuxDir: () => setup.installedOn(linux)?.dir,
             background: foreground,
           ),
         ),

@@ -1,9 +1,7 @@
 import "package:flutter/material.dart";
 
 /// A one-line warning strip under a settings section header: an icon beside a
-/// line of `bodySmall` text, both in the given colour. Shared out of the
-/// Terminal and Byte Repair categories, which had spelled the same layout out
-/// twice — and a tweak to the padding or typography had to land in both.
+/// line of `bodySmall` text, both in the given colour.
 class SettingsWarningBanner extends StatelessWidget {
   const SettingsWarningBanner({
     super.key,

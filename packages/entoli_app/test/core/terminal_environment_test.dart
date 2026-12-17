@@ -64,22 +64,16 @@ void main() {
     toolsDir: hostTools,
   );
 
-  ShellDriver? driverOf({
-    String? project,
-    String? tools = toolsDir,
-    String? loginPath,
-  }) => const HostTerminal().driverFor(
-    setupOf(hostTools: tools, loginPath: loginPath),
-    project: project,
-  );
+  ShellDriver? driverOf({String? tools = toolsDir, String? loginPath}) =>
+      const HostTerminal().driverFor(
+        setupOf(hostTools: tools, loginPath: loginPath),
+      );
 
-  test("every project's commands find the app's tools, ahead of the "
+  test("commands find the app's tools, ahead of the "
       "machine's own", () {
-    for (final project in [null, "some-project"]) {
-      final environment = driverOf(project: project)!.environment;
-      expect(environment["PATH"], startsWith("$toolsDir/bin:"));
-      expect(environment["ENTOLI_TOOLS_DIR"], toolsDir);
-    }
+    final environment = driverOf()!.environment;
+    expect(environment["PATH"], startsWith("$toolsDir/bin:"));
+    expect(environment["ENTOLI_TOOLS_DIR"], toolsDir);
     expect(driverOf(tools: null)!.environment["PATH"], isNull);
   });
 
@@ -222,21 +216,5 @@ void main() {
     final terminal = const HostTerminal().open(setupOf());
     expect(terminal.linux, isA<NoLinux>());
     expect(terminal.cliGuest, isA<HostCliGuest>());
-  });
-
-  test("a desktop runs commands with or without a Linux picked; a phone "
-      "only with one it offers", () {
-    expect(const NoLinux().runsCommandsWith(null), isTrue);
-    expect(const NoLinux().runsCommandsWith("alpine"), isTrue);
-    const phone = ProotLinux("arm64-v8a");
-    expect(phone.runsCommandsWith(null), isFalse);
-    // Picked on iOS, which this phone does not run.
-    expect(phone.runsCommandsWith("alpine-arm64"), isFalse);
-    expect(phone.runsCommandsWith("alpine"), isTrue);
-    // A build with no proot runs none of what it offers.
-    expect(
-      const MissingProotLinux("arm64-v8a").runsCommandsWith("alpine"),
-      isFalse,
-    );
   });
 }

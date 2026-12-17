@@ -332,7 +332,7 @@ Future<void> _arm64Linux(FileSystem fs, String dataDir) async {
     _withoutCliProviders,
   );
   // The programs, and the accounts signed in to them. Only moved, since the
-  // launch waits on this: [deleteX86Leftovers] deletes it.
+  // launch waits on this: [deleteLeftovers] deletes it.
   final programs = fs.directory(p.join(dataDir, "cli-cache"));
   if (!programs.existsSync()) return;
   try {
@@ -377,29 +377,32 @@ bool _withoutCliProviders(Map<String, dynamic> json) {
   return true;
 }
 
-/// Deletes what iOS ran before its Linux became an arm64 one: the Alpines,
-/// in [cacheDir], and the CLI programs the entry above moved aside. Beside
-/// the chain rather than in it: a launch does not wait on it, and the next
-/// one finishes what was cut short. [deleteTree] gets past what a guest made
-/// unwritable.
-Future<void> deleteX86Leftovers(
+/// Deletes what earlier releases left that nothing reads: the tools Byte
+/// Repair's setup put in [cacheDir] and, on iOS, what it ran before its Linux
+/// became an arm64 one, the Alpines and the CLI programs the entry above moved
+/// aside. Beside the chain rather than in it: a launch does not wait on it,
+/// and the next one finishes what was cut short. [deleteTree] gets past what a
+/// guest made unwritable.
+Future<void> deleteLeftovers(
   FileSystem fs, {
   required String dataDir,
   required String cacheDir,
   required Future<void> Function(String path) deleteTree,
 }) async {
-  // Android's Alpine is under one of these ids, and is the one it runs.
-  if (defaultTargetPlatform != TargetPlatform.iOS) return;
   for (final path in [
-    p.join(cacheDir, "rootfs", "alpine"),
-    p.join(cacheDir, "rootfs", "alpine64"),
-    _x86Programs(dataDir),
+    p.join(cacheDir, "byte-repair"),
+    // Android's Alpine is under one of these ids, and is the one it runs.
+    if (defaultTargetPlatform == TargetPlatform.iOS) ...[
+      p.join(cacheDir, "rootfs", "alpine"),
+      p.join(cacheDir, "rootfs", "alpine64"),
+      _x86Programs(dataDir),
+    ],
   ]) {
     if (!fs.directory(path).existsSync()) continue;
     try {
       await deleteTree(path);
     } on Exception catch (e) {
-      logFailure("migrations", "deleting the old Linux failed", e);
+      logFailure("migrations", "deleting $path failed", e);
     }
   }
 }
@@ -444,22 +447,6 @@ Future<bool> _untouched(FileSystem fs, String project) async {
     }
   }
   return true;
-}
-
-/// Deletes the tools Byte Repair's setup installed, in [cacheDir]. What
-/// Homebrew or a phone's Linux installed for it stays, being theirs.
-Future<void> deleteByteRepairCache(
-  FileSystem fs, {
-  required String cacheDir,
-  required Future<void> Function(String path) deleteTree,
-}) async {
-  final tools = p.join(cacheDir, "byte-repair");
-  if (!fs.directory(tools).existsSync()) return;
-  try {
-    await deleteTree(tools);
-  } on Exception catch (e) {
-    logFailure("migrations", "deleting Byte Repair's tools failed", e);
-  }
 }
 
 /// Bring [dataDir] to the end of [chain]. Called at launch and

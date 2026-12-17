@@ -5,7 +5,8 @@ import "dart:io";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/shell.dart";
-import "package:entoli_shell/entoli_shell.dart" show LocalShell, makeExecutable;
+import "package:entoli_shell/cli_guest.dart" show CliGuest;
+import "package:entoli_shell/entoli_shell.dart" show LocalShell;
 import "package:http/http.dart" as http;
 import "package:path/path.dart" as p;
 
@@ -71,9 +72,12 @@ class HostStartupTools extends StartupTools {
     await _sweep();
     await Future.wait([
       _ensure("gh", ghVersion, () => _fetch(ghReleases[abi])),
-      _ensure("uv", uvVersion, () => _fetch(uvReleases[abi])),
+      _ensurePython(),
     ]);
-    // After uv, which fetches it.
+  }
+
+  Future<void> _ensurePython() async {
+    await _ensure("uv", uvVersion, () => _fetch(uvReleases[abi]));
     await _ensure("python3", pythonVersion, _installPython);
     await _trimPython();
   }
@@ -111,7 +115,7 @@ class HostStartupTools extends StartupTools {
     }
   }
 
-  File _own(String name) => File(p.join(bin, _fileOf(name)));
+  File _own(String name) => File(p.join(bin, programFile(name, abi)));
 
   /// [install]s [name] where the machine has none that runs, and takes the
   /// app's copy away where it does, so it never shadows the user's own.
@@ -155,7 +159,7 @@ class HostStartupTools extends StartupTools {
 
   String? _onPath(String name) => _path
       .where((folder) => folder.isNotEmpty && !p.equals(folder, bin))
-      .map((folder) => p.join(folder, _fileOf(name)))
+      .map((folder) => p.join(folder, programFile(name, abi)))
       .where((path) => File(path).existsSync())
       .firstOrNull;
 
@@ -178,18 +182,8 @@ class HostStartupTools extends StartupTools {
       client: client?.call(),
       discard: discard,
       run: (run) async {
-        final part = p.join(scratch.path, "part");
-        final digest = await run.fetchHashed(
-          url: "${file.url}",
-          to: part,
-          algorithm: file.checksum.algorithm,
-        );
-        if (!file.checksum.matches(digest)) {
-          throw FormatException("${file.url} does not match its checksum");
-        }
         final staged = p.join(scratch.path, file.name);
-        await file.packing.place(File(part), staged);
-        makeExecutable(staged);
+        await file.stage(run, staged);
         await File(staged).rename(p.join(bin, file.name));
         await discard();
       },
@@ -198,8 +192,8 @@ class HostStartupTools extends StartupTools {
 
   /// uv checks what it fetches against the hashes it was built with.
   Future<void> _installPython() async {
-    final own = p.join(bin, _fileOf("uv"));
-    final uv = File(own).existsSync() ? own : _onPath("uv");
+    final own = _own("uv");
+    final uv = own.existsSync() ? own.path : _onPath("uv");
     if (uv == null) throw StateError("there is no uv to fetch it with");
     final result = await run(
       uv,
@@ -220,23 +214,23 @@ class HostStartupTools extends StartupTools {
       throw ProcessException(uv, const [], "${result.stderr}".trim());
     }
   }
-
-  String _fileOf(String name) => _windows.contains(abi) ? "$name.exe" : name;
 }
-
-const _windows = {Abi.windowsArm64, Abi.windowsX64};
 
 /// A phone's: installed by the picked Linux's own package manager, once per
 /// Linux.
 class GuestStartupTools extends StartupTools {
   GuestStartupTools({
     required this.shell,
+    required this.guest,
     required this.linuxDir,
     required this.workspace,
     required this.background,
   });
 
   final Shell shell;
+
+  /// What knows how the picked Linux installs a package.
+  final CliGuest guest;
 
   /// The host directory of the picked Linux, null while none is installed.
   final String? Function() linuxDir;
@@ -246,7 +240,7 @@ class GuestStartupTools extends StartupTools {
   /// iOS would otherwise suspend the install off screen.
   final BackgroundWork background;
 
-  static const command = "apk add --no-cache github-cli python3";
+  static const packages = ["github-cli", "python3"];
 
   /// In the Linux's own directory, so it goes when the Linux does. Asking the
   /// guest instead would boot iOS's on every launch.
@@ -274,9 +268,11 @@ class GuestStartupTools extends StartupTools {
     if (done.existsSync()) return;
     unawaited(background.settingUp(true));
     try {
+      final command = guest.install(packages);
+      if (command == null) return;
       final result = await shell
           .start(
-            command,
+            command.join(" "),
             cwd: workspace,
             home: workspace,
             timeout: const Duration(minutes: 10),

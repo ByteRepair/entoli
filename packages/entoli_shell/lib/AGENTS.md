@@ -80,7 +80,7 @@ the same.
 spawn `workingDirectory` that does not exist fails with an ENOENT that names
 neither the directory nor the reason, and the cwds the app hands the shell are
 its own laid-out paths that may legitimately be missing: a project workspace
-before its first chat — a built-in project's setup runs in one — or one a user
+before its first chat — the startup tools' install runs in one — or one a user
 deleted from the Files app. So `_spawnInGroup` makes it before `Process.start`,
 in the one place both the one-shot and the persistent paths spawn through.
 

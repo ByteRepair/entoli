@@ -86,8 +86,9 @@ void main() {
       p.join(cache, "byte-repair", "bin", "esbmc"),
     ).createSync(recursive: true);
 
-    await deleteByteRepairCache(
+    await deleteLeftovers(
       const LocalFileSystem(),
+      dataDir: config.dataDir,
       cacheDir: cache,
       deleteTree: deleteTree,
     );

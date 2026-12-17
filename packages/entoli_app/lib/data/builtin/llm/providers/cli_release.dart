@@ -1,3 +1,4 @@
+import "dart:ffi" show Abi;
 import "dart:io";
 import "dart:isolate";
 
@@ -6,6 +7,17 @@ import "package:crypto/crypto.dart";
 import "package:http/http.dart" as http;
 import "package:path/path.dart" as p;
 import "package:entoli_core/agent/llm/providers/provider.dart";
+import "package:entoli_core/model/download.dart";
+import "package:entoli_shell/entoli_shell.dart" show makeExecutable;
+
+import "../../../download.dart";
+
+/// [name] as a program's file on [abi]. One rule for where a release is put
+/// and where it is looked for.
+String programFile(String name, Abi abi) =>
+    const {Abi.windowsArm64, Abi.windowsIA32, Abi.windowsX64}.contains(abi)
+    ? "$name.exe"
+    : name;
 
 /// One release of a CLI for this machine: the program, and any program it
 /// runs beside itself, each a file of its own.
@@ -48,6 +60,38 @@ class CliFile {
   /// What the publisher says the file weighs; null leaves it to the
   /// response's own length.
   final int? bytes;
+
+  /// Fetched in [run], checked, unpacked and made runnable at [staged], for
+  /// the caller to rename into place. Returns [done] with this file's bytes
+  /// added. A cancelled [run] leaves nothing at [staged].
+  Future<int> stage(
+    DownloadRun run,
+    String staged, {
+    int? total,
+    int done = 0,
+  }) async {
+    final part = "$staged.part";
+    final digest = await run.fetchHashed(
+      url: "$url",
+      to: part,
+      total: total,
+      done: done,
+      algorithm: checksum.algorithm,
+    );
+    if (run.cancelled) return done;
+    if (!checksum.matches(digest)) {
+      throw FormatException(
+        "$url does not match the checksum its publisher states",
+      );
+    }
+    final fetched = done + File(part).lengthSync();
+    run.report(
+      DownloadProgress(received: fetched, total: total ?? 0, unpacking: true),
+    );
+    await packing.place(File(part), staged);
+    makeExecutable(staged);
+    return fetched;
+  }
 }
 
 /// A release on GitHub, by its API, which states each asset's SHA-256 as

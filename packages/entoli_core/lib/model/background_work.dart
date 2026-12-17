@@ -128,7 +128,7 @@ abstract interface class BackgroundWork {
   /// `localhost` callback unanswered and the page loading forever.
   Future<void> signingIn(String? plan);
 
-  /// Whether a project's setup is installing its tools. iOS holds the app
+  /// Whether the startup tools are being installed. iOS holds the app
   /// for it as for a turn: off screen it would suspend the guest's download.
   Future<void> settingUp(bool active);
 

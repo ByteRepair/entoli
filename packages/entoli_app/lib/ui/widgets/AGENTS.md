@@ -53,8 +53,8 @@ The settings rows, each the one of its look:
 - `SectionHeader` and `Footnote` — the caption over a section and the muted
   paragraph under a control, `mutedParagraph` being the text of both.
 
-`LogPanel` is a task's output folded under a Log row, hidden while empty: Byte
-Repair's setup and delete, and Data's export. The task writes to the `LiveLog`
+`LogPanel` is a task's output folded under a Log row, hidden while empty:
+Data's export. The task writes to the `LiveLog`
 (`packages/entoli_app/lib/app/live_log.dart`, a `StringSink`) its notifier owns,
 so the log outlives the page and a writer needs no widget to write.
 
