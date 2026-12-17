@@ -677,6 +677,56 @@ void main() {
     expect(find.byType(AttachmentChip), findsNothing);
   });
 
+  const phones = TargetPlatformVariant({
+    TargetPlatform.android,
+    TargetPlatform.iOS,
+  });
+
+  Future<void> openMenu(WidgetTester tester) async {
+    await tester.longPress(find.byType(EditableText));
+    await settleIo(tester);
+  }
+
+  testWidgets("the menu's Paste attaches a copied file, beside no text", (
+    tester,
+  ) async {
+    app.clipboard.files = [testAttachment("notes.txt")];
+    await pump(tester);
+    await type(tester, "look");
+    await openMenu(tester);
+
+    await tester.tap(find.text("Paste"));
+    await settleIo(tester);
+
+    expect(find.text("notes.txt"), findsOneWidget);
+    expect(controller.text, "look");
+    expect(find.text("Paste"), findsNothing);
+  }, variant: phones);
+
+  testWidgets("the menu's Paste still types text", (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async => switch (call.method) {
+        "Clipboard.getData" => {"text": "pasted"},
+        "Clipboard.hasStrings" => {"value": true},
+        _ => null,
+      },
+    );
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await pump(tester);
+    await type(tester, "look");
+    await openMenu(tester);
+
+    await tester.tap(find.text("Paste"));
+    await settleIo(tester);
+
+    expect(controller.text, contains("pasted"));
+    expect(find.byType(AttachmentChip), findsNothing);
+  }, variant: phones);
+
   testWidgets(
     "an attachment on its own is worth sending, nothing at all is not",
     (tester) async {

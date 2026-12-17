@@ -32,6 +32,15 @@ object ClipboardChannel {
                     clipboard.setPrimaryClip(ClipData.newHtmlText("Entoli", plain, html))
                     result.success(null)
                 }
+                // The description alone, since reading the clip shows the
+                // system's "pasted from" toast.
+                "hasFiles" -> {
+                    val clip = clipboard.primaryClipDescription
+                    result.success(
+                        clip != null && (0 until clip.mimeTypeCount)
+                            .any { !clip.getMimeType(it).startsWith("text/") }
+                    )
+                }
                 "readFiles" -> {
                     // A text clip has no URIs, so it answers nothing and the
                     // field pastes it.

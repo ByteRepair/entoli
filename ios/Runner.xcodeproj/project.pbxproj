@@ -31,6 +31,7 @@
 		F01CE0000000000000F00002 /* WorkspaceTree.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01CE0000000000000F00012 /* WorkspaceTree.swift */; };
 		F01CE0000000000000F00003 /* WorkspaceTree.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01CE0000000000000F00012 /* WorkspaceTree.swift */; };
 		F01CE0000000000000F00004 /* FilesChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01CE0000000000000F00014 /* FilesChannel.swift */; };
+		F01CE0000000000000C0000C /* PasteboardFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01CE0000000000000C00019 /* PasteboardFiles.swift */; };
 		F01CE0000000000000F00005 /* WorkspaceProvider.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F01CE0000000000000F00015 /* WorkspaceProvider.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F01CE0000000000000B00001 /* WorkHold.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01CE0000000000000B00011 /* WorkHold.swift */; };
 /* End PBXBuildFile section */
@@ -109,6 +110,7 @@
 		F01CE0000000000000F00012 /* WorkspaceTree.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceTree.swift; sourceTree = "<group>"; };
 		F01CE0000000000000F00013 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F01CE0000000000000F00014 /* FilesChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilesChannel.swift; sourceTree = "<group>"; };
+		F01CE0000000000000C00019 /* PasteboardFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteboardFiles.swift; sourceTree = "<group>"; };
 		F01CE0000000000000F00015 /* WorkspaceProvider.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WorkspaceProvider.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		F01CE0000000000000F00016 /* WorkspaceProvider.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WorkspaceProvider.entitlements; sourceTree = "<group>"; };
 		F01CE0000000000000F00017 /* WorkspaceProvider.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = WorkspaceProvider.xcconfig; sourceTree = "<group>"; };
@@ -197,6 +199,7 @@
 				F01CE0000000000000000A10 /* GenerationChannel.swift */,
 				F01CE00000000000000000E0 /* BrowserChannel.swift */,
 				F01CE0000000000000F00014 /* FilesChannel.swift */,
+				F01CE0000000000000C00019 /* PasteboardFiles.swift */,
 				F01CE0000000000000B00011 /* WorkHold.swift */,
 				E1D2B33A4C5D6E7F8A90B1C2 /* RemindersPlugin.swift */,
 				E1D2B33C4C5D6E7F8A90B1C2 /* RemindersShared.swift */,
@@ -405,6 +408,7 @@
 				E1D2B33D4C5D6E7F8A90B1C2 /* RemindersShared.swift in Sources */,
 				F01CE0000000000000F00003 /* WorkspaceTree.swift in Sources */,
 				F01CE0000000000000F00004 /* FilesChannel.swift in Sources */,
+				F01CE0000000000000C0000C /* PasteboardFiles.swift in Sources */,
 				F01CE0000000000000B00001 /* WorkHold.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
