@@ -463,6 +463,13 @@ entry this build has is a directory written by a newer build, and it is left
 exactly as it is. `AppConfig.load` runs the chain, and so does `restoreBackup` —
 a backup unpacks the layout of the build that made it, stamp included.
 
+**A change to the data directory is an entry in the chain**, never a function
+launch calls beside it: the stamp is what says it has run, and a restored backup
+gets it too. What an entry lacks is passed to every entry, as `deleteTree` is.
+Beside the chain are only `relocateDataDir`, which runs before there is a
+directory to stamp, and `deleteLeftovers`, which deletes what nothing reads and
+no launch should wait on.
+
 **Migration code lives in `migrations.dart` and nowhere else.** A reader
 knows today's shape and a later build's (an unknown name falls back), never
 an earlier one's: a file in an older shape is rewritten by an entry instead.

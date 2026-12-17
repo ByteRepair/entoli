@@ -95,7 +95,15 @@ class TerminalSetup {
   /// Where a desktop keeps the programs the app installs, in its `bin`.
   final String? toolsDir;
 
-  String? get toolsBin => toolsDir == null ? null : p.join(toolsDir!, "bin");
+  /// The PATH of everything a desktop runs: the app's own programs, which are
+  /// there only where the machine has none that work, then the login shell's.
+  /// Null leaves the inherited one.
+  String? get commandPath => toolsDir == null
+      ? loginPath
+      : [
+          p.join(toolsDir!, "bin"),
+          ?loginPath ?? Platform.environment["PATH"],
+        ].join(LocalShell.listSeparator());
 
   /// Where the tools an emulated guest hands the host live: `HostTools`.
   final String? hostToolsDir;
@@ -131,27 +139,17 @@ class HostTerminal extends TerminalEnvironment {
       environment: setup.environment,
       driver: ({String? project}) => driverFor(setup),
     ),
-    cliGuest: HostCliGuest(
-      loginPath: setup.loginPath,
-      toolsBin: setup.toolsBin,
-    ),
+    cliGuest: HostCliGuest(loginPath: setup.commandPath),
   );
 
-  /// What the next command runs under. The app's tools go ahead of the login
-  /// PATH; a user-set `PATH` in the command environment wins over both.
+  /// What the next command runs under. A user-set `PATH` in the command
+  /// environment wins over [TerminalSetup.commandPath].
   /// `ENTOLI_TOOLS_DIR` is where a skill's setup script installs.
   ShellDriver? driverFor(TerminalSetup setup) {
     final toolsDir = setup.toolsDir;
     return LocalShell.hostDriver(
       tools: setup.tools,
-      environment: toolsDir != null
-          ? {
-              "PATH":
-                  "${setup.toolsBin}${LocalShell.listSeparator()}"
-                  "${setup.loginPath ?? Platform.environment["PATH"] ?? ""}",
-              "ENTOLI_TOOLS_DIR": toolsDir,
-            }
-          : null,
+      environment: {"ENTOLI_TOOLS_DIR": ?toolsDir},
       sandboxHelper: switch (confinement) {
         // In the data directory rather than the OS cache, so a cache clear
         // does not cost the compile again.
@@ -163,7 +161,7 @@ class HostTerminal extends TerminalEnvironment {
       },
       // A desktop launch's inherited PATH misses what the user's profile adds
       // (`~/.local/bin`); null leaves the inherited one standing.
-      loginPath: setup.loginPath,
+      loginPath: setup.commandPath,
     );
   }
 }

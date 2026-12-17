@@ -12,10 +12,15 @@ failure is a log line and the next launch's to try again. A trigger's wake
 `ENTOLI_TOOLS_DIR`. A chroot was the other idea and is not possible: it needs
 root on Linux and macOS, Windows has none, and it would hide the user's own
 tools and logins. What the machine has and can run is used instead, and the
-app's copy goes once it does, since `bin` is first and would shadow it. A CLI
-provider's program gets `bin` too, after the machine's own PATH. On a
+app's copy goes once it does, since `bin` is first and would shadow it. On a
 Mac without the command line tools, `/usr/bin` holds stand-ins that open an
 installer window when run, so `xcode-select -p` is asked before one is.
+
+**The machine's copy if it works, else the app's, and one PATH for everything.**
+The app's tools come first on it, since they are there only where the machine has
+none that work: last, a stand-in or an unset pyenv shim would hide them.
+`TerminalSetup.commandPath` is the one place that order is written, and the
+agent's commands and a CLI provider's program both run under it.
 
 gh and uv are pinned releases checked by SHA-256, like every download the app
 decides on; uv then fetches Python, which is why it is there, and skills use it

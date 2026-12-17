@@ -9,8 +9,6 @@ import "package:entoli_core/model/shell.dart"
     show guestHome, guestPath, shellQuoted;
 import "package:entoli_core/agent/llm/llm_client.dart" show LlmException;
 
-import "local_shell.dart" show LocalShell;
-
 /// Where a CLI's program runs, and so everything about starting it that
 /// differs by platform: which build of it to fetch, what it starts with,
 /// how its packages go in, and how a process is made. This machine on a
@@ -106,18 +104,12 @@ abstract class CliGuest {
 class HostCliGuest extends CliGuest {
   /// [loginPath] is the login shell's `PATH`, which a desktop launch's
   /// inherited one misses what the user's profile adds to; null leaves the
-  /// inherited one. [toolsBin] is where the app keeps the programs it
-  /// installs. [abi] and [launch] are this machine's unless a test names
-  /// others.
-  const HostCliGuest({
-    this.loginPath,
-    this.toolsBin,
-    Abi? abi,
-    this.launch = launchProcess,
-  }) : _abi = abi; // ignore: prefer_initializing_formals
+  /// inherited one. [abi] and [launch] are this machine's unless a test
+  /// names others.
+  const HostCliGuest({this.loginPath, Abi? abi, this.launch = launchProcess})
+    : _abi = abi; // ignore: prefer_initializing_formals
 
   final String? loginPath;
-  final String? toolsBin;
   final Abi? _abi;
   final LaunchCli launch;
 
@@ -135,14 +127,7 @@ class HostCliGuest extends CliGuest {
   Map<String, String> environment({
     required Map<String, String> host,
     required Map<String, String> linux,
-  }) {
-    // Last, so the machine's own programs win.
-    final path = [?loginPath ?? host["PATH"], ?toolsBin];
-    return {
-      ...host,
-      if (path.isNotEmpty) "PATH": path.join(LocalShell.listSeparator()),
-    };
-  }
+  }) => {...host, "PATH": ?loginPath};
 
   @override
   List<String>? install(List<String> packages) => null;
