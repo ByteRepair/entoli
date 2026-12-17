@@ -6,6 +6,7 @@ import "package:clock/clock.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/agent/memory/store.dart";
+import "package:entoli_core/agent/word_index.dart";
 
 /// Runs [body] on a clock a second further on at every reading, so memories
 /// added one after another are dated one after another — "newest first" is

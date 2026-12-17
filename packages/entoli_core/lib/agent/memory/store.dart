@@ -6,6 +6,7 @@ import "package:path/path.dart" as p;
 import "package:uuid/uuid.dart";
 
 import "../../model/documents.dart" show RenameWriter;
+import "../word_index.dart";
 
 /// A project's auto-memory: small durable facts that accumulate as turns
 /// happen and are recalled into the turns they are relevant to. The store is
@@ -312,16 +313,7 @@ class MemoryStore implements Memories {
   }) async {
     final all = entries ?? await this.entries();
     if (all.isEmpty) return const [];
-    final index = await _index(all);
-    final scores = <String, double>{};
-    for (final term in {...tokenize(query)}) {
-      final ids = index[term];
-      if (ids == null || ids.isEmpty) continue;
-      final share = 1 / ids.length;
-      for (final id in ids) {
-        scores[id] = (scores[id] ?? 0) + share;
-      }
-    }
+    final scores = (await _index(all)).scores(query);
     final hits = <(MemoryEntry, double)>[
       for (final entry in all)
         if (scores[entry.id] != null) (entry, scores[entry.id]!),
@@ -421,7 +413,7 @@ class MemoryStore implements Memories {
 
   /// The index, rebuilt where it is missing or the log has moved on from the
   /// size it was built at.
-  Future<Map<String, List<String>>> _index(List<MemoryEntry> entries) async {
+  Future<WordIndex> _index(List<MemoryEntry> entries) async {
     final indexFile = _fs.file(_indexPath);
     final logFile = _fs.file(_logPath);
     final logSize = logFile.existsSync() ? logFile.lengthSync() : 0;
@@ -431,12 +423,12 @@ class MemoryStore implements Memories {
         if (json is Map && json["size"] == logSize) {
           final terms = json["terms"];
           if (terms is Map) {
-            return {
+            return WordIndex({
               for (final term in terms.entries)
                 term.key as String: [
                   for (final id in (term.value as List)) id as String,
                 ],
-            };
+            });
           }
         }
       } catch (_) {
@@ -455,33 +447,17 @@ class MemoryStore implements Memories {
     await _writeIndex(size, _indexFor(all));
   }
 
-  Future<void> _writeIndex(int size, Map<String, List<String>> terms) async {
+  Future<void> _writeIndex(int size, WordIndex index) async {
     // Through a rename: a torn index would cost a rebuild on the next read,
     // but a reader must never see an empty one under a non-empty log.
-    await _writer.write(_indexPath, jsonEncode({"size": size, "terms": terms}));
+    await _writer.write(
+      _indexPath,
+      jsonEncode({"size": size, "terms": index.terms}),
+    );
   }
 
-  static Map<String, List<String>> _indexFor(List<MemoryEntry> entries) {
-    final terms = <String, List<String>>{};
-    for (final entry in entries) {
-      for (final term in {...tokenize(entry.text)}) {
-        terms.putIfAbsent(term, () => []).add(entry.id);
-      }
-    }
-    return terms;
-  }
-}
-
-/// The words the index and the query share: lowercased runs of letters and
-/// digits, two or more long. Nothing fancier — the store is hundreds of
-/// entries, not a corpus.
-List<String> tokenize(String text) {
-  final words = <String>[];
-  for (final match in RegExp(r"[a-z0-9]+").allMatches(text.toLowerCase())) {
-    final word = match.group(0)!;
-    if (word.length >= 2) words.add(word);
-  }
-  return words;
+  static WordIndex _indexFor(List<MemoryEntry> entries) =>
+      WordIndex.of({for (final entry in entries) entry.id: entry.text});
 }
 
 /// What two memories are compared by when the store asks whether a new one

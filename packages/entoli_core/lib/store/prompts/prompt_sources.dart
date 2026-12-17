@@ -13,6 +13,7 @@ import "../../model/models.dart";
 import "../../model/project.dart" show defaultProjectDir, omadaFor;
 import "../../model/project_settings.dart";
 import "../../model/prompt_library.dart";
+import "../../model/skill_listing.dart";
 import "../../model/bundled_skill_data.dart";
 import "skill_validate.dart";
 
@@ -148,6 +149,7 @@ class BundledPrompts implements PromptSource {
             skillName,
             skillMd.content,
             p.join(baseDir, skillName),
+            bundled: true,
             cards: SkillCards.of({
               for (final file in entry.value) file.relativePath: file.content,
             }).byName,
@@ -290,6 +292,7 @@ PromptDocument _skillDocument(
   String folderName,
   String skillMd,
   String baseDir, {
+  bool bundled = false,
   Map<String, SkillCard> cards = const {},
 }) {
   final parsed = PromptDocument.parse(
@@ -304,5 +307,8 @@ PromptDocument _skillDocument(
     metadata: parsed.metadata,
     body: "Base directory for this skill: $baseDir\n\n${parsed.body}",
     cards: cards,
+    listing: bundled
+        ? SkillListing.bundled(parsed.metadata["listing"])
+        : SkillListing.installed,
   );
 }

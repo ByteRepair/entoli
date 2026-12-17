@@ -1,7 +1,10 @@
+import "package:collection/collection.dart";
+
 import "../../model/prompt_library.dart";
 import "../../model/agent_backend.dart";
 import "../../model/tool_arg.dart";
 import "../llm/llm_client.dart";
+import "../word_index.dart";
 import "agent_tool.dart";
 import "tool_scopes.dart";
 import "turn.dart";
@@ -30,7 +33,7 @@ class SkillTool extends AgentTool {
       : null;
 
   /// The skills worth loading: not one whose tools this turn cannot have.
-  late final List<PromptDocument> _usable = () {
+  late final List<PromptDocument> loadable = () {
     final empty = emptyScopes(offer);
     return [
       for (final skill in offer.skills)
@@ -39,20 +42,23 @@ class SkillTool extends AgentTool {
   }();
 
   @override
-  bool get offered => _usable.isNotEmpty;
+  bool get offered => loadable.isNotEmpty;
 
   /// Whether the model has [tool], or can load the skill that opens it.
   bool reaches(AgentTool tool) =>
       tool.handed ||
       (tool.available &&
           handed &&
-          _usable.any((s) => s.name == tool.scope?.skill));
+          loadable.any((s) => s.name == tool.scope?.skill));
 
   @override
   String get section {
     final listed = [
-      for (final skill in _usable)
-        "- ${skill.name}: ${skill.description ?? "(no description)"}",
+      for (final skill in loadable)
+        ?skill.listing.line(
+          skill.name,
+          skill.description ?? "(no description)",
+        ),
     ];
     return """## Skills
 
@@ -60,6 +66,10 @@ Skills are named procedures, packaged as instructions with whatever files they
 need. Available to you:
 
 ${listed.join("\n")}
+
+A line may say only part of what its skill is for, and some skills are not
+listed. Where one might suit the task, look with `$skillSearchToolName`, which
+answers with full descriptions.
 
 Load one with the `$skillToolName` tool when the task suits it. The result
 carries its instructions and the base directory its files are in.""";
@@ -101,7 +111,7 @@ carries its instructions and the base directory its files are in.""";
     final arguments = stringArg(call.argumentsJson, "args") ?? "";
     yield toolCalled(call, arguments.isEmpty ? name : "$name $arguments");
 
-    final document = _usable.where((s) => s.name == name).firstOrNull;
+    final document = loadable.where((s) => s.name == name).firstOrNull;
     if (document == null) {
       final reserved = offer.skills.any(
         (s) => s.name == name && !s.modelLoadable,
@@ -110,7 +120,7 @@ carries its instructions and the base directory its files are in.""";
         call,
         reserved
             ? skillReserved(name)
-            : skillUnknown(name, _usable.map((s) => s.name)),
+            : skillUnknown(name, loadable.map((s) => s.name)),
       );
       return;
     }
@@ -124,7 +134,82 @@ carries its instructions and the base directory its files are in.""";
   }
 }
 
+/// Finds skills by what they are for, since the prompt lists most in part.
+class SkillSearchTool extends AgentTool {
+  SkillSearchTool(super.offer);
+
+  static const _limit = 10;
+
+  /// Not granted on its own: it goes with [SkillTool], whose loading is what
+  /// finding one is for.
+  @override
+  ToolGroup? get group => null;
+
+  @override
+  String get name => skillSearchToolName;
+
+  @override
+  bool get offered => offer.agent.offers(skillToolName, byDefault: true);
+
+  @override
+  String get description =>
+      "Search the skills you can load, by what they are for. Returns up to "
+      "$_limit, the closest first, each with its full description. It matches "
+      "whole words, so give several keywords, and try others where nothing "
+      "fits.";
+
+  @override
+  Map<String, dynamic> get schema => const {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "What the skill should be for, as a few keywords.",
+      },
+    },
+    "required": ["query"],
+  };
+
+  @override
+  Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {
+    final query = stringArg(call.argumentsJson, "query");
+    if (query == null) {
+      yield* toolRejected(
+        call,
+        'The $skillSearchToolName tool takes {"query": "..."}; '
+        "that argument was missing.",
+      );
+      return;
+    }
+    yield toolCalled(call, query);
+    final found = _matching(query);
+    yield toolOk(
+      call,
+      found.isEmpty
+          ? "No skill matches. Try other keywords."
+          : [for (final skill in found) "- ${skill.name}: ${skill.description}"]
+                .join("\n"),
+    );
+  }
+
+  /// The skills sharing a word with [query], the closest first.
+  List<PromptDocument> _matching(String query) {
+    final skills = {
+      for (final skill in SkillTool(offer).loadable) skill.name: skill,
+    };
+    final scores = WordIndex.of({
+      for (final MapEntry(key: name, value: skill) in skills.entries)
+        name: [name, ?skill.tags, ?skill.description].join(" "),
+    }).scores(query);
+    final ranked = scores.keys.sorted(
+      (a, b) => scores[b]!.compareTo(scores[a]!),
+    );
+    return [for (final name in ranked.take(_limit)) skills[name]!];
+  }
+}
+
 const skillToolName = "skill";
+const skillSearchToolName = "skill_search";
 
 /// What the model is told when it called the tool with no skill named.
 const skillFormatError =

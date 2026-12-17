@@ -1529,6 +1529,16 @@ is the same fact read from the other side. A skill flagged
 user-facing note, never a procedure for the model to follow — the same reason
 composition refuses to expand it.
 
+`skill_search` finds skills by words of their names, tags and descriptions, ten
+at most, each with its whole description, since the prompt lists an installed
+one by its first sentence (see "Skills and agents" in
+`packages/entoli_core/lib/model/AGENTS.md`). It is a tool of its own so that a
+`skill` call always means a load, which is what opens a `ToolScope`. There is no
+search over tools: a hidden tool is behind a skill, so finding the skill finds
+it. It is always offered, and goes with `skill` in an agent's `tools:` rather
+than being granted apart, so a list from before it has both. `WordIndex` does
+the matching, the memory store's too.
+
 The system prompt lists the model-invocable skills under a Skills section, and
 an empty list produces nothing at all: a device with no skills keeps the prompt
 and the warmed prefix over it exactly as it was, which is why the section is

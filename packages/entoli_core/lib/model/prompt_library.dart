@@ -1,6 +1,7 @@
 import "cards/skill_card.dart";
 import "frontmatter.dart";
 import "models.dart";
+import "skill_listing.dart";
 
 /// One skill or agent, exactly as Entoli stores it: YAML frontmatter, then the
 /// template a skill expands to or the system prompt an agent runs under.
@@ -12,6 +13,7 @@ class PromptDocument {
     required this.body,
     this.metadata = const {},
     this.cards = const {},
+    this.listing = SkillListing.installed,
   });
 
   final CompletionKind kind;
@@ -27,7 +29,13 @@ class PromptDocument {
   /// A skill's cards by name. See `docs/cards/`.
   final Map<String, SkillCard> cards;
 
+  /// How much of a skill the system prompt carries.
+  final SkillListing listing;
+
   String? get description => frontmatter["description"];
+
+  /// What the marketplace files a skill under, comma-joined.
+  String? get tags => metadata["tags"];
 
   String? get argumentHint => metadata["argument-hint"];
 

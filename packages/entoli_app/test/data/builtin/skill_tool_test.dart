@@ -5,15 +5,24 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/agent/builtin_agent.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/tools/skill_tool.dart";
+import "package:entoli_core/agent/tools/turn.dart";
 import "package:entoli_core/model/agent_backend.dart";
+import "package:entoli_core/model/agent_definition.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/model/skill_listing.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/agent/builtin_options.dart";
 
 import "../../fakes.dart";
 import "builtin_fakes.dart";
+
+/// A search needs nothing of its turn.
+class _NoTurn implements Turn {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
 
 void main() {
   late BuiltinSession session;
@@ -256,6 +265,89 @@ void main() {
       expect(
         result.exceptionInfo,
         contains('the "skill" argument was missing'),
+      );
+    });
+  });
+
+  group("searching", () {
+    Future<String> search(String query, List<PromptDocument> skills) async {
+      final events = await SkillSearchTool(ToolOffer(skills: skills))
+          .run(
+            LlmToolCall(
+              id: "s1",
+              name: skillSearchToolName,
+              argumentsJson: jsonEncode({"query": query}),
+            ),
+            _NoTurn(),
+          )
+          .toList();
+      return events.whereType<ToolResultEvent>().single.result.output;
+    }
+
+    PromptDocument tagged(String name, String tags) => PromptDocument(
+      kind: CompletionKind.skill,
+      name: name,
+      frontmatter: const {"description": "Does one thing. Then another."},
+      metadata: {"tags": tags},
+      listing: SkillListing.hidden,
+      body: "Body",
+    );
+
+    test("answers with full descriptions, the closest first", () async {
+      expect(
+        await search("invoice reminder", [
+          skillDoc("notes", description: "Keeps notes."),
+          skillDoc("mail", description: "Writes mail. Sends a reminder."),
+          skillDoc("chaser", description: "Chases. An invoice reminder."),
+        ]),
+        "- chaser: Chases. An invoice reminder.\n"
+        "- mail: Writes mail. Sends a reminder.",
+      );
+    });
+
+    test("finds a skill the prompt hides, by its tags", () async {
+      final skills = [tagged("ledger", "finance, accounting")];
+      expect(
+        SkillTool(ToolOffer(skills: skills)).section,
+        isNot(contains("ledger")),
+      );
+      expect(
+        await search("accounting", skills),
+        "- ledger: Does one thing. Then another.",
+      );
+    });
+
+    test("answers with ten at most", () async {
+      final found = await search("report", [
+        for (var i = 0; i < 12; i++)
+          skillDoc("skill-$i", description: "Writes a report."),
+      ]);
+      expect(found.split("\n"), hasLength(10));
+    });
+
+    test("leaves out a skill the model may not load", () async {
+      expect(
+        await search("review", [skillDoc("review", modelInvocable: false)]),
+        contains("No skill matches"),
+      );
+    });
+
+    test("is always offered, but to an agent that cannot load skills", () {
+      AgentDefinition agentWith(String tools) => AgentDefinition.of(
+        PromptDocument.parse(
+          CompletionKind.agent,
+          "narrow",
+          "---\ntools: $tools\n---\nB",
+        ),
+      );
+      expect(offered(const ToolOffer()), contains(skillSearchToolName));
+      expect(
+        offered(ToolOffer(agent: agentWith("read, skill"))),
+        contains(skillSearchToolName),
+      );
+      expect(
+        offered(ToolOffer(agent: agentWith("read"))),
+        isNot(contains(skillSearchToolName)),
       );
     });
   });

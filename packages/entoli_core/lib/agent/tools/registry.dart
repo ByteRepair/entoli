@@ -38,6 +38,7 @@ List<AgentTool> agentTools(ToolOffer offer) => [
   WebFetchTool(offer),
   WeatherTool(offer),
   SkillTool(offer),
+  SkillSearchTool(offer),
   ShowCardTool(offer),
   ListParticipantsTool(offer),
   EndTurnTool(offer),

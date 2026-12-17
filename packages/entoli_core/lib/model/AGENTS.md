@@ -857,7 +857,7 @@ with. Its frontmatter is held to the [Agent Skills spec](https://agentskills.io)
 `description` of at most 1024 characters, and only the spec's keys
 (name, description, license, compatibility, metadata, allowed-tools) at the
 top level. Entoli's own keys (`argument-hint`, `user-invocable`,
-`disable-model-invocation`, `invocation`) live under the spec's `metadata:` map, which is
+`disable-model-invocation`, `invocation`, `listing`) live under the spec's `metadata:` map, which is
 its extension point for per-client settings — see "The conversation log" in
 this file's parent for what the flags do. `skillProblems`, in
 `packages/entoli_core/lib/store/prompts/skill_validate.dart`, is the one
@@ -898,6 +898,15 @@ model's alone, the user's alone, or both: `user-invocable: false` drops it from
 the `/` menu, and `disable-model-invocation: true` keeps it out of the tool and
 of the system-prompt listing, so the model reaches it only because the user sent
 it.
+
+**How much of a skill the prompt lists** is its `SkillListing`
+(`skill_listing.dart`), which words the line: `full`, `short` (the description's
+first sentence), `name-only` or `hidden`. A bundled skill picks with
+`metadata.listing`, `full` where it says nothing, since a model does not search
+for what it cannot see was cut. The key is ignored on every other skill, the
+user's and the marketplace's alike, and they get `SkillListing.installed`: each
+is a cost in every prompt, so none may claim more of it. The rest of a
+description is what `skill_search` answers with.
 
 `PromptDocument` reads only the top-level scalars and the `metadata:` map —
 `description` and the metadata keys are all the menu and the tool gates need.
