@@ -4,6 +4,7 @@ import "../integration.dart";
 
 final musicKind = IntegrationKind(
   id: "music",
+  skill: "device-music",
   label: Phrase((tr) => tr.catalog.music),
   description: Phrase((tr) => tr.catalog.letsTheAgentSeeWhat),
 );
@@ -194,10 +195,6 @@ class MusicNowPlayingTool extends IntegrationReadTool {
 
   @override
   String get failure => "The player could not be read";
-
-  @override
-  String get fragment =>
-      "`music_now_playing` and the music tools for the user's music";
 
   @override
   String get description =>

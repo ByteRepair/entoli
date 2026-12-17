@@ -154,9 +154,6 @@ class TasksGetTool extends IntegrationCallTool<TaskQuery> {
   String get failure => "The tasks could not be read";
 
   @override
-  String get fragment => "`tasks_get` and the task tools for the user's to-dos";
-
-  @override
   String get description =>
       "Read the user's to-do lists and the tasks on them; open tasks only "
       "unless `include_completed`.";

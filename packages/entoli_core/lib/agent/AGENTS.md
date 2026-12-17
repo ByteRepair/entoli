@@ -143,7 +143,9 @@ skill's to say rather than a `fragment` or `section`, which would reach the
 model a turn late and change the prompt under a warm prefix; the skill's text is
 not resolved, so it names only tools every turn with the scope has, and the rest
 say their own part in their descriptions. `SkillTool` leaves out a skill whose
-scope holds nothing this turn may have. To add one: the class, its line in
+scope holds nothing this turn may have. The integrations' scopes come from their
+kinds (see "Behind a skill" in
+`packages/entoli_core/lib/agent/integrations/AGENTS.md`). To add another: the class, its line in
 `tool_scopes.dart`, the `scope` getter on the tools' base, and a `SKILL.md`.
 
 **Prompt text names only tools the turn is handed.** A name the model reads and

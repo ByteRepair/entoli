@@ -142,7 +142,7 @@ Stream<AgentEvent> _call(
   PermissionClassifier? classifier,
 }) => BuiltinAgent(
   fs: const LocalFileSystem(),
-  session: BuiltinSession(),
+  session: sessionOpening(IntegrationScope(calendarKind.skill!)),
   client: FakeLlmClient([
     [fileCall(tool, arguments, id: "c1")],
     [saidOnly("done")],

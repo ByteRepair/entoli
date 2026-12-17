@@ -5,6 +5,7 @@ import "../integration.dart";
 
 final emailKind = IntegrationKind(
   id: "email",
+  skill: "device-email",
   label: Phrase((tr) => tr.catalog.email),
   description: Phrase((tr) => tr.catalog.letsTheAgentWriteDrafts),
 );
@@ -205,10 +206,6 @@ class EmailMailboxesTool extends IntegrationReadTool {
 
   @override
   String get failure => "The mailboxes could not be read";
-
-  @override
-  String get fragment =>
-      "`email_search` and the email tools for the user's mail";
 
   @override
   String get description =>

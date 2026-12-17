@@ -8,6 +8,7 @@ import "../tool_answer.dart";
 
 final clockKind = IntegrationKind(
   id: "clock",
+  skill: "device-clock",
   label: Phrase((tr) => tr.catalog.clock),
   description: Phrase((tr) => tr.catalog.letsTheAgentSetAlarms),
 );
@@ -121,11 +122,6 @@ class ClockSetAlarmTool extends IntegrationCallTool<AlarmRequest> {
 
   @override
   String get failure => "The alarm could not be set";
-
-  @override
-  String get fragment =>
-      "`clock_set_alarm` and `clock_set_timer` to wake or "
-      "remind the user on this device";
 
   @override
   String get description =>

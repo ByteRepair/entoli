@@ -112,6 +112,22 @@ mixin NeedsSettings on Integration {
   Future<void> openSystemSettings() async {}
 }
 
+/// The tools of the device's integrations that [skill] opens: an
+/// integration's and its sub-integrations'.
+class IntegrationScope extends ToolScope {
+  const IntegrationScope(this.skill);
+
+  @override
+  final String skill;
+
+  @override
+  List<AgentTool> tools(ToolOffer offer) => [
+    for (final integration in offer.integrations)
+      for (final tool in integration.tools(offer))
+        if (tool.scope?.skill == skill) tool,
+  ];
+}
+
 /// A tool of an integration. It is granted by the integration's id rather
 /// than its own, so an agent's editor has one switch per integration, and
 /// it is on for an agent with no `tools:` list: switching an integration on
@@ -132,7 +148,13 @@ abstract class IntegrationTool extends AgentTool {
   bool get offered => offer.caps.integrations;
 
   @override
-  bool get handed =>
+  ToolScope? get scope => switch (integration.kind.skill) {
+    final skill? => IntegrationScope(skill),
+    null => null,
+  };
+
+  @override
+  bool get available =>
       offered &&
       integration.kind.grantedBy(
         (id) => offer.agent.offers(id, byDefault: onByDefault),

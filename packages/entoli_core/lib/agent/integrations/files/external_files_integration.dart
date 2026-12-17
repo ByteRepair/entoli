@@ -11,6 +11,7 @@ import "../tool_answer.dart";
 
 final externalFilesKind = IntegrationKind(
   id: "external_files",
+  skill: "device-files",
   label: Phrase((tr) => tr.catalog.externalFiles),
   description: Phrase((tr) => tr.catalog.letsTheAgentReadTheFolders),
 );
@@ -251,11 +252,6 @@ class _ListTool extends _ExternalTool<String?> {
 
   @override
   String get failure => "The folder could not be listed";
-
-  @override
-  String get fragment =>
-      "`external_files_list` and the external files tools for the folders "
-      "the user shared from their files and cloud storage";
 
   @override
   String get description =>

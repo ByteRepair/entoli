@@ -49,7 +49,8 @@ String integrationAnswerNotification(String label, IntegrationAnswer answer) =>
     systemNotification([
       switch (answer) {
         IntegrationAnswer.allowed =>
-          "The user switched on $label. Its tools are offered from this turn.",
+          "The user switched on $label. You can use it from this turn: load "
+              "its skill for its tools, unless you have them already.",
         IntegrationAnswer.cancelled => "The user did not allow $label.",
         IntegrationAnswer.refused =>
           "The user allowed $label, but the system refused it. The user can "

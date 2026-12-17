@@ -1,14 +1,21 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:entoli_core/agent/integrations/calendar/calendar_integration.dart";
+import "package:entoli_core/agent/integrations/calendar/tasks_integration.dart";
+import "package:entoli_core/agent/integrations/clock/clock_integration.dart";
+import "package:entoli_core/agent/integrations/email/email_integration.dart";
+import "package:entoli_core/agent/integrations/files/external_files_integration.dart";
+import "package:entoli_core/agent/integrations/messages/message_history_integration.dart";
+import "package:entoli_core/agent/integrations/messages/messages_integration.dart";
+import "package:entoli_core/agent/integrations/music/music_integration.dart";
 import "package:entoli_core/model/delegation.dart";
 import "package:entoli_core/model/models.dart" show ChatState, CompletionKind;
 import "package:entoli_core/agent/builtin_agent.dart" show BuiltinSession;
 import "package:entoli_core/agent/goal_reviewer.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart";
-import "package:entoli_core/agent/tools/agent_tool.dart"
-    show ToolOffer, ToolScope;
+import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/agent/tools/registry.dart" show offeredTools;
 import "package:entoli_shell/sandbox_grants.dart" show MachineSandboxFolders;
 import "package:entoli_core/model/artifact.dart";
@@ -22,6 +29,8 @@ import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/web_search.dart";
 import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 import "package:http/http.dart" as http;
+
+import "../../fakes.dart";
 
 /// A provider whose client is whatever the test builds.
 class FakeProvider extends LlmProvider {
@@ -60,6 +69,43 @@ PromptDocument skillDoc(
   metadata: {if (!modelInvocable) "disable-model-invocation": "true"},
   body: body,
 );
+
+// Only their tools are built here, so nothing else of them is ever called.
+mixin _Unbuilt {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+class _Calendar extends CalendarIntegration
+    with _Unbuilt
+    implements AnswersInvitations, ShowsInvitations {}
+
+class _Tasks extends TasksIntegration with _Unbuilt {}
+
+class _Clock extends ClockIntegration with _Unbuilt {}
+
+class _Music extends MusicIntegration with _Unbuilt {}
+
+class _Email extends EmailIntegration with _Unbuilt {}
+
+class _Messages extends MessagesIntegration with _Unbuilt {}
+
+class _MessageHistory extends MessageHistoryIntegration with _Unbuilt {}
+
+class _Files extends ExternalFilesIntegration with _Unbuilt {}
+
+/// One of each integration, for what its tools say and when they are handed.
+final everyIntegration = <ToolSource>[
+  FakeLocation(),
+  _Calendar(),
+  _Tasks(),
+  _Clock(),
+  _Music(),
+  _Email(),
+  _Messages(),
+  _MessageHistory(),
+  _Files(),
+];
 
 /// A session whose user already sent the skill that opens [scope].
 BuiltinSession sessionOpening(ToolScope scope) => BuiltinSession()

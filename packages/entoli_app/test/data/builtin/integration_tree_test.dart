@@ -210,7 +210,11 @@ void main() {
     test("is handed to an agent whose list grants it and its parent", () {
       Set<String> offered(String tools) => {
         for (final tool in offeredTools(
-          ToolOffer(integrations: [_History()], agent: _agentWith(tools)),
+          ToolOffer(
+            integrations: [_History()],
+            loadedSkills: {?messagesKind.skill},
+            agent: _agentWith(tools),
+          ),
         ))
           tool.name,
       };
@@ -245,7 +249,7 @@ void main() {
       ApprovalResponse answer = ApprovalResponse.allow,
     }) => BuiltinAgent(
       fs: const LocalFileSystem(),
-      session: BuiltinSession(),
+      session: sessionOpening(IntegrationScope(clockKind.skill!)),
       client: FakeLlmClient([
         [fileCall(tool, arguments, id: "c1")],
         [finish],
