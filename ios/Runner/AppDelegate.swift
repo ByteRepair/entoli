@@ -150,8 +150,7 @@ enum DeviceChannel {
 
 /// The copy with formatting, which Flutter's own clipboard call cannot make:
 /// it writes plain text only. And the files a paste brings, which it cannot
-/// read. See rich_clipboard.dart and clipboard_files.dart. In this file rather
-/// than its own so the Xcode project needs no new entry.
+/// read. See rich_clipboard.dart and clipboard_files.dart.
 enum ClipboardChannel {
   private static var channel: FlutterMethodChannel?
 
@@ -179,7 +178,11 @@ enum ClipboardChannel {
         UIPasteboard.general.items = [item]
         result(nil)
       case "readFiles":
-        result(PasteboardFiles(.general).read())
+        // Off the main thread: a photo's HEIC is decoded and made a JPEG.
+        DispatchQueue.global(qos: .userInitiated).async {
+          let files = PasteboardFiles(.general).read()
+          DispatchQueue.main.async { result(files) }
+        }
       case "hasFiles":
         result(!PasteboardFiles(.general).isEmpty)
       default:

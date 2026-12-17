@@ -3,9 +3,9 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../../providers.dart";
 
-/// The composer's long-press or right-click menu: the field's own, whose Paste
-/// attaches copied files the way Ctrl/Cmd+V does, and is there for them where
-/// the field, which counts text alone, would leave it out.
+/// The composer's long-press or right-click menu: the field's own, except that
+/// with files copied its Paste attaches them the way Ctrl/Cmd+V does, and is
+/// there even where the field, which counts text alone, would leave it out.
 class ComposerMenu extends ConsumerStatefulWidget {
   const ComposerMenu({super.key, required this.field});
 
@@ -69,13 +69,14 @@ class _ComposerMenuState extends ConsumerState<ComposerMenu> {
   }
 
   List<ContextMenuButtonItem> _buttons({required bool files}) {
-    final paste = ContextMenuButtonItem(
-      type: ContextMenuButtonType.paste,
-      onPressed: _paste,
-    );
+    const paste = ContextMenuButtonType.paste;
     final items = _field.contextMenuButtonItems;
-    final at = items.indexWhere((i) => i.type == ContextMenuButtonType.paste);
-    if (at >= 0) return items..[at] = paste;
-    return files ? [paste, ...items] : items;
+    if (!files) return items;
+    return [
+      if (!items.any((i) => i.type == paste))
+        ContextMenuButtonItem(type: paste, onPressed: _paste),
+      for (final i in items)
+        i.type == paste ? i.copyWith(onPressed: _paste) : i,
+    ];
   }
 }

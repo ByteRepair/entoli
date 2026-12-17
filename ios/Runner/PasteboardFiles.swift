@@ -55,29 +55,26 @@ private struct PastedFile {
       NSLog("[clipboard] a pasted %@ was not read", type.identifier)
       return nil
     }
-    var type = type
+    var (type, name) = (type, filename(from: pasteboard))
     if type.conforms(to: .image), !Self.readable.contains(type),
       let jpeg = UIImage(data: bytes)?.jpegData(compressionQuality: 0.9)
     {
       (bytes, type) = (jpeg, .jpeg)
+      name = name.map {
+        URL(fileURLWithPath: $0).deletingPathExtension().appendingPathExtension(for: .jpeg)
+          .lastPathComponent
+      }
     }
     var file: [String: Any] = ["bytes": FlutterStandardTypedData(bytes: bytes)]
-    file["name"] = filename(type, from: pasteboard)
+    file["name"] = name
+    file["mime"] = type.preferredMIMEType
     return file
   }
 
-  private func filename(_ type: UTType, from pasteboard: UIPasteboard) -> String? {
-    let path = isOnDisk
-      ? data(.fileURL, from: pasteboard).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
-      : nil
-    guard let name = path?.lastPathComponent ?? name else { return nil }
-    let url = URL(fileURLWithPath: name)
-    // A converted photo's name says what it was.
-    if type == .jpeg, UTType(filenameExtension: url.pathExtension) != .jpeg {
-      return url.deletingPathExtension().appendingPathExtension(for: type).lastPathComponent
-    }
-    return url.pathExtension.isEmpty
-      ? url.appendingPathExtension(for: type).lastPathComponent : url.lastPathComponent
+  private func filename(from pasteboard: UIPasteboard) -> String? {
+    guard isOnDisk else { return name }
+    return data(.fileURL, from: pasteboard)
+      .flatMap { URL(dataRepresentation: $0, relativeTo: nil) }?.lastPathComponent ?? name
   }
 
   private func data(_ type: UTType, from pasteboard: UIPasteboard) -> Data? {

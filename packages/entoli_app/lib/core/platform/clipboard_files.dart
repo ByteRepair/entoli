@@ -25,7 +25,7 @@ class ChannelClipboardFiles implements ClipboardFiles {
   Future<bool> hasFiles() async {
     try {
       return await _channel.invokeMethod<bool>("hasFiles") ?? false;
-    } on MissingPluginException catch (_) {
+    } on MissingPluginException {
       return false;
     } on PlatformException catch (e) {
       logFailure("clipboard", "looking for copied files failed", e);
@@ -39,7 +39,7 @@ class ChannelClipboardFiles implements ClipboardFiles {
     try {
       entries =
           await _channel.invokeListMethod<Object?>("readFiles") ?? const [];
-    } on MissingPluginException catch (_) {
+    } on MissingPluginException {
       return const [];
     } on PlatformException catch (e) {
       logFailure("clipboard", "reading pasted files failed", e);

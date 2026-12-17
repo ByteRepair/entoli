@@ -92,8 +92,8 @@ class _QueueIntent extends Intent {
   const _QueueIntent();
 }
 
-/// Ctrl/Cmd+V, and the menu's Paste, over the field's own paste: files on the clipboard are
-/// attached, and anything else goes to the field. The field's action is
+/// Ctrl/Cmd+V, and the menu's Paste, over the field's own paste: files on the
+/// clipboard are attached, and anything else goes to the field. The field's action is
 /// captured before the await, since it is only set for the call.
 class _PasteAction extends Action<PasteTextIntent> {
   _PasteAction(this.attach);
