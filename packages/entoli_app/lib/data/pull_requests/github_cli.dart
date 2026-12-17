@@ -16,7 +16,6 @@ final class GitHubCli {
   final Map<String, String> _environment;
 
   static const _fields = "url,number,title,state,additions,deletions";
-  static const _timeout = Duration(seconds: 30);
 
   /// Neither may wait for an answer or add a line to the JSON.
   static const _quiet = {
@@ -33,26 +32,22 @@ final class GitHubCli {
       _view("gh pr view ${shellQuoted(url)} --json $_fields", from: from);
 
   Future<PullRequest?> _view(String command, {required String from}) async {
+    final result = await _shell.runOnce(
+      command,
+      cwd: from,
+      home: from,
+      environment: {..._environment, ..._quiet},
+      project: _project,
+    );
+    final failure = result.failure;
     try {
-      final result = await _shell
-          .start(
-            command,
-            cwd: from,
-            home: from,
-            timeout: _timeout,
-            environment: {..._environment, ..._quiet},
-            project: _project,
-            oneShot: true,
-          )
-          .result;
-      if (result.returnCode == 0) return _parse(result.output);
-      final why =
-          result.exceptionInfo ?? result.output.trim().split("\n").first;
-      if (!why.startsWith("no pull requests found")) {
+      if (failure == null) return _parse(result.output);
+      if (!failure.startsWith("no pull requests found")) {
+        final why = failure.split("\n").first;
         logFailure("pull requests", "gh could not answer: $why");
       }
     } on Object catch (e) {
-      logFailure("pull requests", "could not ask gh", e);
+      logFailure("pull requests", "could not read gh's answer", e);
     }
     return null;
   }

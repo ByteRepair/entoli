@@ -1,5 +1,4 @@
 import "dart:convert";
-import "dart:io";
 
 import "package:entoli_app/data/pull_requests/pull_request_finder.dart";
 import "package:entoli_core/model/config.dart";
@@ -12,6 +11,7 @@ import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
+import "../../git_repo.dart";
 import "../../harness.dart";
 import "../builtin/builtin_fakes.dart" show FakeShell;
 
@@ -28,23 +28,20 @@ PullRequest _pr(int number, PullRequestState state) => PullRequest(
 /// asked from and [atUrl] by address.
 void main() {
   late AppConfig config;
-  late String repo;
+  late GitRepo repo;
   late String workspace;
   final onBranch = <String, PullRequest>{};
   final atUrl = <String, PullRequest>{};
   late FakeShell shell;
 
-  String git(String directory, List<String> arguments) {
-    final result = Process.runSync("git", ["-C", directory, ...arguments]);
-    expect(result.exitCode, 0, reason: "${result.stderr}");
-    return "${result.stdout}".trim();
-  }
-
   ShellResult gh(String command) {
     final url = RegExp("https://[^ ']+").stringMatch(command);
     final found = url != null
         ? atUrl[url]
-        : onBranch[git(shell.cwds.last, ["branch", "--show-current"])];
+        : onBranch[repo.git([
+            "branch",
+            "--show-current",
+          ], from: shell.cwds.last)];
     if (found == null) {
       return const ShellResult(returnCode: 1, output: "no pull requests found");
     }
@@ -61,27 +58,15 @@ void main() {
     atUrl.clear();
     config = tempConfig();
     workspace = config.workspaceDir(chat.id);
-    repo = p.join(tempDir().path, "repo");
-    Directory(repo).createSync();
-    git(repo, ["init", "-q"]);
-    git(repo, [
-      ...["-c", "user.name=t", "-c", "user.email=t@t"],
-      ...["commit", "-q", "--allow-empty", "-m", "init"],
-    ]);
+    repo = GitRepo(p.join(tempDir().path, "repo"));
     shell = FakeShell(
       gh,
       folders: const HostProjectFolders(UnavailableShell(), LocalFileSystem()),
     );
   });
 
-  void addWorktree(String path, String branch) => git(repo, [
-    "worktree",
-    "add",
-    "-q",
-    p.join(workspace, path),
-    "-b",
-    branch,
-  ]);
+  void addWorktree(String path, String branch) =>
+      repo.addWorktree(p.join(workspace, path), branch);
 
   Future<List<PullRequest>> find([List<PullRequest> known = const []]) =>
       PullRequestFinder(config, shell).find(chat.copyWith(pullRequests: known));

@@ -2,22 +2,19 @@ import "dart:async";
 
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
-import "package:entoli_core/model/models.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../data/pull_requests/pull_request_finder.dart";
 import "../providers.dart";
 
-/// Keeps each chat's pull requests current: looked up as its turn ends, and
-/// again at launch and on coming back to the app while one is open, since it
-/// is merged on its host.
+/// Keeps each chat's pull requests current: looked up as its turn starts, for
+/// what was merged since the last one, and as it ends, for what it opened.
 class PullRequestWatch {
   PullRequestWatch(
     this._repo,
     this._finder,
     this._turns, {
-    required this._chats,
     required this._onChanged,
   }) : _running = _turns.value {
     _turns.addListener(_turnsChanged);
@@ -26,10 +23,6 @@ class PullRequestWatch {
   final ChatRepository _repo;
   final PullRequestFinder _finder;
   final ValueListenable<Set<String>> _turns;
-
-  /// Every chat, as the sidebar lists them; [_onChanged] is that list no
-  /// longer being right.
-  final Future<List<ChatState>> Function() _chats;
   final VoidCallback _onChanged;
 
   Set<String> _running;
@@ -42,20 +35,9 @@ class PullRequestWatch {
 
   void _turnsChanged() {
     final now = _turns.value;
+    now.difference(_running).forEach(refresh);
     _running.difference(now).forEach(refresh);
     _running = now;
-  }
-
-  /// Looks every chat with an open one up again.
-  Future<void> refreshOpen() async {
-    try {
-      for (final chat in await _chats()) {
-        if (chat.pullRequests.any((pr) => pr.isOpen)) refresh(chat.id);
-      }
-    } on Object catch (e) {
-      logFailure("pull requests", "could not list the chats", e);
-    }
-    await _lastLookup;
   }
 
   /// Looks [chatId]'s up, once those asked for before it are done.
@@ -95,10 +77,8 @@ final pullRequestWatchProvider = Provider<PullRequestWatch>((ref) {
     ref.watch(chatRepositoryProvider),
     PullRequestFinder(ref.watch(appConfigProvider), ref.watch(shellProvider)),
     ref.watch(agentBackendProvider).runningTurns,
-    chats: () => ref.read(chatListProvider.future),
     onChanged: () => ref.invalidate(chatListProvider),
   );
-  ref.listen(appResumesProvider, (_, _) => unawaited(watch.refreshOpen()));
   ref.onDispose(watch.dispose);
   return watch;
 });

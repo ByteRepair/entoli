@@ -36,7 +36,6 @@ void main() {
       app.repo,
       finder,
       app.backend.runningTurns,
-      chats: app.repo.listChats,
       onChanged: () => changes++,
     );
   });
@@ -50,33 +49,23 @@ void main() {
   Future<List<PullRequest>> saved(String id) async =>
       (await app.repo.loadState(id))!.pullRequests;
 
-  test("a chat's are looked up as its turn ends", () async {
+  test("a chat's are looked up as its turn starts and as it ends", () async {
     final id = await newChat();
 
     app.backend.runningTurns.value = {id};
-    expect(finder.asked, isEmpty);
+    await watch.refresh(id);
+    expect(await saved(id), [_open]);
+
+    finder.found = [_merged];
     app.backend.runningTurns.value = const {};
     await watch.refresh(id);
+    expect(await saved(id), [_merged]);
 
-    expect(await saved(id), [_open]);
-    expect(changes, 1);
+    expect(finder.asked, [id, id]);
+    expect(changes, 2);
   });
 
-  test("only a chat with an open one is asked about again", () async {
-    final open = await newChat();
-    final merged = await newChat();
-    await watch.refresh(open);
-    finder.found = [_merged];
-    await watch.refresh(merged);
-    finder.asked.clear();
-
-    await watch.refreshOpen();
-
-    expect(finder.asked, [open]);
-    expect(await saved(open), [_merged]);
-  });
-
-  test("a merge shows in the list on coming back to the app", () async {
+  test("a merge shows in the list as the chat's next turn starts", () async {
     final app = TestApp.create(shell: _mergedShell());
     addTearDown(app.dispose);
     final id = (await app.repo.createChat()).state.id;
@@ -89,7 +78,7 @@ void main() {
         if (listed?.single == _merged && !shown.isCompleted) shown.complete();
       });
 
-    app.container.read(appResumesProvider.notifier).resumed();
+    app.backend.runningTurns.value = {id};
 
     await shown.future;
   });

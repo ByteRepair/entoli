@@ -495,7 +495,7 @@ class AppSession {
     container.read(remoteTurnDriverProvider);
     container.read(localPrefillTriggerProvider);
     container.read(chatDeletionRefreshProvider);
-    unawaited(container.read(pullRequestWatchProvider).refreshOpen());
+    container.read(pullRequestWatchProvider);
     container.listen(placeSelectedProjectProvider, (_, _) {});
     // After every port it reaches is bound: an action can be waiting on the
     // platform side for this, having launched the app itself.
