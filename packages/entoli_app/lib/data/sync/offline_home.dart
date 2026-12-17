@@ -4,6 +4,7 @@ import "dart:typed_data";
 import "package:entoli_core/model/builtin_project.dart" show keepsOffline;
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_repository.dart";
+import "package:entoli_core/model/keyed_queue.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart" show ChatState;
 import "package:entoli_core/model/project_settings.dart";
@@ -11,7 +12,6 @@ import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
 import "package:file/file.dart" show FileSystemException;
 
-import "keyed_queue.dart";
 import "offline_link.dart";
 
 /// This device's chats, as its peers keep copies of them: what each copy
@@ -246,11 +246,11 @@ class OfflineHome {
       final ours = await _repo.loadMeta(chatId);
       if (ours.takeNewer(meta)) await _repo.saveMeta(chatId, ours);
     }
+    if (request.title case final title?) await _repo.retitle(chatId, title);
     final state = await _repo.loadState(chatId);
     if (state == null) return refused;
     await _repo.saveState(
       state.copyWith(
-        title: request.title ?? state.title,
         pinned: request.pinned ?? state.pinned,
         updatedAt: DateTime.now(),
       ),

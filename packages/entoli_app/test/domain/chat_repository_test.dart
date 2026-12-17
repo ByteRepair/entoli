@@ -689,6 +689,18 @@ void main() {
     expect(loaded.state.tempTtlExpiresAt, anchored.tempTtlExpiresAt);
   });
 
+  test("pinning from a copy made before a rename keeps the name", () async {
+    final repo = repoWith(AppSettings());
+    final before = (await repo.createChat()).state;
+    await repo.retitle(before.id, "Named");
+
+    final pinned = await repo.pinChat(before.id, before);
+
+    expect(pinned.title, "Named");
+    expect(pinned.pinned, isTrue);
+    expect((await repo.loadState(before.id))?.title, "Named");
+  });
+
   // An anonymous chat ships a 24h TTL rather than the app default, but a chat's
   // own override still wins, the way it does for any project.
   group("an anonymous chat's TTL", () {

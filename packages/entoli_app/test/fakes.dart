@@ -1212,9 +1212,13 @@ class FakeChatStore implements ChatStore {
       throw UnimplementedError();
 
   @override
-  Future<void> retitle(String chatId, String title) async {
-    final state = _states[chatId];
-    if (state != null) _states[chatId] = state.copyWith(title: title);
+  Future<ChatState?> updateState(
+    String chatId,
+    ChatState? Function(ChatState? saved) change,
+  ) async {
+    final changed = change(_states[chatId]);
+    if (changed != null) _states[chatId] = changed;
+    return changed;
   }
 
   @override
