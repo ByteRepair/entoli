@@ -20,7 +20,6 @@ class DestructiveButton extends StatelessWidget {
     required this.confirmMessage,
     this.confirmOf,
     required this.onConfirmed,
-    this.enabled = true,
   });
 
   final IconData icon;
@@ -32,7 +31,6 @@ class DestructiveButton extends StatelessWidget {
   /// pressed: a count read then rather than when the button was drawn.
   final Future<ConfirmWords> Function()? confirmOf;
   final Future<void> Function() onConfirmed;
-  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -45,30 +43,28 @@ class DestructiveButton extends StatelessWidget {
           backgroundColor: Theme.of(context).colorScheme.errorContainer,
           foregroundColor: Theme.of(context).colorScheme.onErrorContainer,
         ),
-        onPressed: !enabled
-            ? null
-            : () async {
-                ConfirmWords words = (
-                  message: confirmMessage,
-                  confirmLabel: context.tr.common.delete,
-                );
-                try {
-                  words = await confirmOf?.call() ?? words;
-                } catch (e) {
-                  // The plain wording still asks; only the count is lost.
-                  logFailure("ui", "could not word a confirmation", e);
-                }
-                if (!context.mounted) return;
-                final confirmed = await confirm(
-                  context,
-                  title: confirmTitle,
-                  message: words.message,
-                  confirmLabel: words.confirmLabel,
-                  destructive: true,
-                );
-                if (!confirmed) return;
-                if (context.mounted) await guarded(context, onConfirmed);
-              },
+        onPressed: () async {
+          ConfirmWords words = (
+            message: confirmMessage,
+            confirmLabel: context.tr.common.delete,
+          );
+          try {
+            words = await confirmOf?.call() ?? words;
+          } catch (e) {
+            // The plain wording still asks; only the count is lost.
+            logFailure("ui", "could not word a confirmation", e);
+          }
+          if (!context.mounted) return;
+          final confirmed = await confirm(
+            context,
+            title: confirmTitle,
+            message: words.message,
+            confirmLabel: words.confirmLabel,
+            destructive: true,
+          );
+          if (!confirmed) return;
+          if (context.mounted) await guarded(context, onConfirmed);
+        },
       ),
     );
   }

@@ -21,7 +21,7 @@ void main() {
   });
 
   Migration step(String version, {bool fails = false}) =>
-      Migration(version, (_, _) async {
+      Migration(version, (_, _, _) async {
         ran.add(version);
         if (fails) throw StateError("stopped in $version");
       });

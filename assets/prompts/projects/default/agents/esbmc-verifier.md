@@ -1,5 +1,5 @@
 ---
-description: ESBMC formal verification specialist. Writes a harness and runs verification for one C function. Use once per function to verify in a Byte Repair project; several can run at once.
+description: ESBMC formal verification specialist. Writes a harness and runs verification for one C function. Use only as the byte-repair-verify skill says to: once per function, several at once.
 tools: read, write, edit, bash
 ---
 

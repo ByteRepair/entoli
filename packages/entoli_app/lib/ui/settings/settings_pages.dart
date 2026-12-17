@@ -8,7 +8,6 @@ import "../profile/profile_page.dart";
 import "about_settings.dart";
 import "agents_settings.dart";
 import "browser_settings.dart";
-import "byte_repair_settings.dart";
 import "data_settings.dart";
 import "general_settings.dart";
 import "integrations_settings.dart";
@@ -41,7 +40,6 @@ SettingsCategoryPage settingsPageOf(SettingsCategory category, {Key? key}) =>
       SettingsCategory.integrations => IntegrationsSettings(key: key),
       SettingsCategory.terminal => TerminalSettings(key: key),
       SettingsCategory.agentBrowser => BrowserSettings(key: key),
-      SettingsCategory.byteRepair => ByteRepairSettings(key: key),
       SettingsCategory.sync => SyncSettings(key: key),
       SettingsCategory.data => DataSettings(key: key),
       SettingsCategory.welcome => _WelcomeSettings(key: key),

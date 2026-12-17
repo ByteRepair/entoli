@@ -128,7 +128,7 @@ pool thread they land on, so the bridge does its own guest work (the binds,
 the `cwd` open) as init and hands the thread back to init once a child is
 started: left on the child, `current` names a dead task after that shell
 exits, and the next session's bind faults on its freed `fs`. That was a
-device crash on the second command after Byte Repair's launch checks.
+device crash on the second command after a setup's launch checks.
 
 A CLI provider's program (`ish_pipe_init`) gets its stdio as host pipes typed
 `S_IFIFO` in the guest: an ad-hoc fd's stat is otherwise zero, and Node takes
@@ -565,7 +565,7 @@ under `EmulatedLinux.key`. Its id is its own too, so that an x86 Alpine a build
 on an earlier emulator installed (`alpine`, `alpine64`) is never run as this
 one; `EmulatedTerminal` answers that such a pick is no Linux at all, and the
 next launch's setup installs this one in its place (`AlpineSetup.repeats`) as
-`deleteX86Leftovers` deletes that one. `EmulatedLinux` is the `LinuxHost` that says so: what iOS is
+`deleteLeftovers` deletes that one. `EmulatedLinux` is the `LinuxHost` that says so: what iOS is
 offered and which image it fetches, where Android's is `ProotLinux` over its
 ABI. It is unpacked into
 iSH's fakefs, the SQLite-backed filesystem iSH models in-process, and the
@@ -594,7 +594,7 @@ working directory is opened; a bind that does not land is logged and the
 shell starts anyway. A realfs mount holds the directory it was made on, not
 its path, so the workspace bind is made again when the directory at the path
 is another one (its device and inode, not its name) — a workspace deleted
-and made again, as Byte Repair's delete does — and `IshShell` makes the
+and made again — and `IshShell` makes the
 workspace before each start, since there is nothing to bind otherwise.
 
 The guest has one mount table for every session, so `/root` names **one
@@ -753,26 +753,14 @@ With the app foreground instead the arm stays quiet — `willPresent` shows
 none of it, the app's own clock running that fire a moment behind the
 system's — and the completion banner answers.
 
-## Byte Repair in the guest
-
-What a setup can run in here is the guest alone — the "Host" env is no shell
-at all, which is the gate iOS's banner asks for — and it installs into the
-base Alpine the shell already runs: IshShell builds no per-project rootfs
-copy, so `apk`'s installs land in what every chat on the device shares, and
-the environment delete takes the workspace and marker but no host tree for
-the tools. Import is the one that has no answer at all: the guest's
-filesystem is the fakefs, which no host path reaches. The guest runs
-ESBMC's own arm64 Linux release; it is unpacked in the workspace, where the host
-does the unzip, and moved into `/usr/local/bin`.
-
 ## Tools the host runs
 
 The emulator interprets every instruction, so a CPU-bound tool is tens of
 times slower in it than on the device: unzipping ESBMC took six minutes in
 the guest, and a download is TLS decrypted the same way, 240 MB of ESBMC
-sitting on "Downloading" for minutes. `unzip`, `tar`, `wget`, `curl` and a
-recursive `grep` are therefore the host's where they can be, for the setup
-script and for an agent's own commands alike.
+taking minutes. `unzip`, `tar`, `wget`, `curl` and a
+recursive `grep` are therefore the host's where they can be. The
+`verifier-setup` skill unpacks ESBMC in the workspace for that reason.
 `HostTools` (`packages/entoli_shell/lib/host_tools.dart`) puts a shim for each in a host
 directory the bridge binds writable at `/run/entoli` (`ish_set_host_calls`,
 once, as the guest boots), first on the guest's `PATH`. A shim leaves its
@@ -845,10 +833,10 @@ written afresh at each launch, so one a command overwrote is back next time.
 **The mount table is only true where the bind landed**, and the bridge
 cannot bind a workspace that does not exist: `/root` would stay the
 fakefs's, and what the guest wrote there would not be the host's. A
-project's workspace does not exist before its first chat — the Byte Repair
-setup runs before any — so `IshWorker` makes it before every init.
+project's workspace does not exist before its first chat — the startup
+tools are installed before any — so `IshWorker` makes it before every init.
 
-A setup is held off screen as a turn is (see "Running off screen").
+The startup tools' install is held off screen as a turn is (see "Running off screen").
 
 ## Running off screen
 

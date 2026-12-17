@@ -121,21 +121,14 @@ void main() {
 
     testWidgets("a built-in has no description and cannot be deleted, and "
         "its Omada is its spec", (tester) async {
-      await open(tester, "byte-repair");
+      await open(tester, "my-team");
       expect(find.text("Description"), findsNothing);
       expect(find.text("Delete Project"), findsNothing);
       final omada = switchOn(tester, settingSwitch("Omada"));
-      expect(omada.onChanged, isNull);
-      expect(roundOrderLive(tester), isFalse);
-      // Its permissions are still its own.
-      expect(find.text("Add rule"), findsOneWidget);
-    });
-
-    testWidgets("My Team's Omada is on, shown and not offered", (tester) async {
-      await open(tester, "my-team");
-      final omada = switchOn(tester, settingSwitch("Omada"));
       expect((omada.value, omada.onChanged == null), (true, true));
       expect(find.text("Default round order"), findsOneWidget);
+      // Its permissions are still its own.
+      expect(find.text("Add rule"), findsOneWidget);
     });
 
     testWidgets("deleting asks, counting the chats, then takes the project", (

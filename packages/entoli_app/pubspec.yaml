@@ -140,9 +140,6 @@ flutter:
     - assets/bot_avatars/presets.json
     - assets/bot_avatars/open-bot-avatar/presets.json
     - assets/bot_avatars/open-bot-avatar/LICENSE.txt
-    # Byte Repair's install script, run through the configured terminal env to
-    # install make, github-cli and ESBMC.
-    - assets/scripts/byte-repair-setup.sh
     # The Mozilla root set the TLS fallback verifies against. Dart reads the
     # OS's own root store for its HTTPS trust, and on Windows the store's
     # population is schannel's, on demand, which a dart:io client never

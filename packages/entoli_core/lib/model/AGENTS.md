@@ -831,10 +831,9 @@ nothing new crosses the wire.
 `PromptLibrary` is the whole of what the composer's `/` and `@` menus offer,
 and it is **per project**: the default project's is the base set every other
 project inherits, and a project's own entry replaces a same-named default entry
-for that project alone. `byte-repair`'s `esbmc-verifier` agent is byte-repair's
-alone — the default project and any other see nothing of it — because the
-generator tagged it with the project it belongs to and the library it is served
-to filters by that tag. The library is built from two `PromptSource`s in
+for that project alone. A preset shipped for one
+project is that project's alone, the generator tagging each with the project it
+belongs to and the library filtering by that tag. The library is built from two `PromptSource`s in
 precedence order: the presets embedded in the binary (see the root notes,
 "On-disk layout", for why they are code rather than assets, and for the
 per-project tagging), then the user's own directory under the project. A skill

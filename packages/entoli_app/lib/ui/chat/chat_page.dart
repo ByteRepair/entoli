@@ -32,7 +32,6 @@ import "../../app/composer.dart"
         ComposerAnswering,
         ComposerImported,
         ComposerModel,
-        ComposerNeedsSetup,
         ComposerReady,
         ComposerStarting,
         ComposerViewOnly;
@@ -49,7 +48,6 @@ import "package:entoli_core/view/chat/widgets/message_bubble.dart";
 import "package:entoli_core/view/chat/widgets/conversation_view.dart";
 import "package:entoli_core/view/translation.dart";
 import "widgets/imported_bar.dart";
-import "widgets/needs_setup_bar.dart";
 import "widgets/sync_indicator.dart";
 import "widgets/chat_strip.dart";
 import "widgets/view_only_bar.dart";
@@ -136,8 +134,7 @@ class _NewChatState extends ConsumerState<_NewChat> {
               model: _model,
               binding: binding,
             ),
-            ComposerViewOnly() => const ViewOnlyBar(),
-            _ => const NeedsSetupBar(),
+            _ => const ViewOnlyBar(),
           },
         ],
       ),
@@ -756,7 +753,6 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
           ],
         ),
       ),
-      ComposerNeedsSetup() => docked(const NeedsSetupBar()),
       ComposerImported() => docked(ImportedBar(chat: view.chat!.state)),
       ComposerViewOnly() || ComposerStarting() => docked(const ViewOnlyBar()),
     };

@@ -32,14 +32,12 @@ import "host.dart";
 export "host.dart"
     show
         processEnv,
-        byteRepairBinDir,
         cacheDir,
         hostToolsDirIn,
         captureLoginPath,
         createAgentBrowser,
         createAppleFm,
         createAppUpdateHost,
-        createByteRepairStore,
         createAssistantLaunch,
         createCloudBoard,
         createFileWatches,
@@ -48,6 +46,7 @@ export "host.dart"
         createReminderAlarms,
         createRootfsStore,
         createSecretStore,
+        createStartupTools,
         createLiveDevices,
         createVoice,
         createVoiceModelStore,
@@ -58,7 +57,7 @@ export "host.dart"
         installBundledTools,
         listenForIntents,
         readOnlyDirs,
-        setupComplete;
+        toolsDir;
 
 // The app's platform seam: what the app builds per platform is resolved here
 // or in `host.dart`, re-exported. An adapter's own factories are called from

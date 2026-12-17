@@ -1,6 +1,6 @@
 ---
 name: byte-repair-spec
-description: Write or revise a Byte Repair project's spec.md, the specification its ESBMC contracts are derived from. Use first in a Byte Repair task, before any code or contract is written, and again when a counterexample shows the spec is wrong.
+description: Write or revise spec.md, the specification ESBMC contracts are derived from. A step of byte-repair-verify. Use only when that skill says to.
 ---
 
 This turns a request for C code into `<project>/spec.md`. You write the spec

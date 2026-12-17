@@ -61,8 +61,8 @@ class NewChatSession {
   }
 
   /// What stands where the composer goes at [at], what it depends on
-  /// watched through [reader]. A paired device's project has its setup and
-  /// its voice on that device. [say] is told what did not work, and
+  /// watched through [reader]. A paired device's project has its voice on
+  /// that device. [say] is told what did not work, and
   /// [startVoice] opens voice mode whose first word makes a chat under
   /// [meta].
   ComposerSlot slot(
@@ -75,7 +75,6 @@ class NewChatSession {
     void go(String said, List<Attachment> files) => send(said, files, say: say);
     final project = reader.watch(projectProvider(at));
     if (!reader.watch(project.device.online)) return const ComposerViewOnly();
-    if (!reader.watch(project.setUp)) return const ComposerNeedsSetup();
     return ComposerReady(
       ComposerBinding(
         agentSpeaking: false,

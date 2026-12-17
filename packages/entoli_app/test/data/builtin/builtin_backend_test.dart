@@ -567,31 +567,31 @@ void main() {
         [finish],
       ]);
       Directory(
-        config.projectWorkspaceDir(project: "byte-repair"),
+        config.projectWorkspaceDir(project: "my-team"),
       ).createSync(recursive: true);
       File(
-        p.join(config.projectWorkspaceDir(project: "byte-repair"), "AGENTS.md"),
+        p.join(config.projectWorkspaceDir(project: "my-team"), "AGENTS.md"),
       ).writeAsStringSync("project rules");
       File(config.globalInstructionsFile).writeAsStringSync("global rules");
 
       await send(
         backend,
         "hi",
-        project: "byte-repair",
-        bundledInstructions: "This is a Byte Repair project.",
+        project: "my-team",
+        bundledInstructions: "This is a team room.",
         includesUserInstructions: true,
       );
 
       final system = client.sent.first[1].text;
       // The bundled note is the base.
-      expect(system, contains("This is a Byte Repair project."));
+      expect(system, contains("This is a team room."));
       // The user's files are read on top of it, global then project.
       expect(system, contains("global rules"));
       expect(system, contains("project rules"));
       // The note renders before the files — the project file wins on conflict
       // because it is rendered last, the way it is for a user's project.
       expect(
-        system.indexOf("This is a Byte Repair project."),
+        system.indexOf("This is a team room."),
         lessThan(system.indexOf("project rules")),
       );
     });
@@ -1001,21 +1001,18 @@ void main() {
             [finish],
           ]);
           Directory(
-            config.projectWorkspaceDir(project: "byte-repair"),
+            config.projectWorkspaceDir(project: "my-team"),
           ).createSync(recursive: true);
           File(
-            p.join(
-              config.projectWorkspaceDir(project: "byte-repair"),
-              "AGENTS.md",
-            ),
+            p.join(config.projectWorkspaceDir(project: "my-team"), "AGENTS.md"),
           ).writeAsStringSync("project rules");
           File(config.globalInstructionsFile).writeAsStringSync("global rules");
 
           final events = await send(
             backend,
             "hi",
-            project: "byte-repair",
-            bundledInstructions: "This is a Byte Repair project.",
+            project: "my-team",
+            bundledInstructions: "This is a team room.",
             includesUserInstructions: true,
           );
 

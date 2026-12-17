@@ -27,9 +27,9 @@ void main() {
   setUp(() => app = TestApp.create());
   tearDown(() => app.dispose());
 
-  // The bundled agents the default project ships: athena, explore and general. The
-  // esbmc-verifier is byte-repair's alone, so it is not in the default library.
-  const bundledAgents = ["athena", "explore", "general"];
+  // The bundled agents the default project ships: athena,
+  // esbmc-verifier, explore and general.
+  const bundledAgents = ["athena", "esbmc-verifier", "explore", "general"];
 
   group("the agents settings page", () {
     testWidgets("lists the bundled agents and tags them Bundled", (

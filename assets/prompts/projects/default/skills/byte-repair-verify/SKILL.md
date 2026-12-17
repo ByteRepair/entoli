@@ -1,6 +1,6 @@
 ---
 name: byte-repair-verify
-description: Write C in a Byte Repair project and prove its core functions with ESBMC, from spec to verification report. Use for every request to write, change or fix code in a Byte Repair project, unless the user asks to skip verification.
+description: Write C and prove its core functions with ESBMC, from spec to verification report. Use only when the user asks for formal verification, a proof of their code, ESBMC or Byte Repair. A plain request to verify, check or test code means running or testing it, not this.
 ---
 
 This runs a verification task from the request to the report. You do the
@@ -9,13 +9,33 @@ step needs everything the one before it found. Only the checks go to
 sub-agents: one `esbmc-verifier` per function, run at once, since each is
 independent and its ESBMC runs and traces would crowd this conversation.
 
+The user's requests come first: if they ask you to skip a step, or to stop and
+show results, do that.
+
+## Before you start
+
+Run `esbmc --version`, `pf --version` and `make --version`. If one does not
+run, load the `verifier-setup` skill and follow it first. Without ESBMC
+nothing can be verified, so if the user does not want it installed, say so and
+stop. The other two are optional: without `pf` the report has no
+counterexamples, and without `make` the Makefile is written but not run.
+
 ## Inputs
 
-The user's request, and the project: new, cloned, or already in a workspace.
-Ask the system instructions' questions about where it lives and whether git
-keeps its records first, in one `ask_user` call. Where the spec step finds
-blocking questions, ask them in that same call if you can tell them from the
-request alone, so the user is asked once.
+The user's request, and the project: the directory of the code being verified,
+new, cloned or already there. It lives where your instructions say work goes.
+
+Its verification history is kept inside it, in `.entoli/byte-repair/`. If the
+project is a git repository, or will be one, and has no
+`.entoli/byte-repair/reports/` yet, ask the user with `ask_user` whether git
+should keep those records with the code or leave them out, and pass the answer
+to the `verification-report` skill on the first report. Where the spec step
+finds blocking questions, ask them in that same call if you can tell them from
+the request alone, so the user is asked once.
+
+Write files containing `__ESBMC_` text with the `write` or `edit` tool, not a
+heredoc in `bash`: the command safety check wrongly flags that text in a
+command.
 
 ## Layout
 
@@ -53,10 +73,10 @@ A new project gets its own kebab-case directory, for example `ini-parser/`:
    steps 4 and 5 uses the same one. Send one `task` call per core function,
    under `esbmc-verifier`, all in one message so they run at once. Each
    prompt names the project both ways, as the file tools take it
-   (`project:ini-parser` or `chat:ini-parser`) and as a command takes it
-   (`$ENTOLI_PROJECT_WORKSPACE/ini-parser` or
-   `$ENTOLI_CHAT_WORKSPACE/ini-parser`), the one function, the file that
-   holds it, and the run id.
+   (`chat:ini-parser`) and as a command takes it
+   (`$ENTOLI_CHAT_WORKSPACE/ini-parser`), or by its absolute path for both
+   where it is outside the workspaces, the one function, the file that holds
+   it, and the run id.
    A verifier sees nothing of this conversation; that is all it needs.
 5. **Fix.** For each FAIL, trace the counterexample through the code
    yourself; the verifier's blame is a lead, not a verdict. Decide what is

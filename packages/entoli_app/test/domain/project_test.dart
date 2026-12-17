@@ -106,14 +106,12 @@ void main() {
 
   group("the built-in projects", () {
     // The built-in projects, in the order the menus offer them: the anonymous
-    // one first, then My Team, then Byte Repair. Each is a directory under
+    // one first, then My Team. Each is a directory under
     // projects/ like any other, but named by the app rather than the user.
     final anon = builtinProjects[0];
     final myTeam = builtinProjects[1];
-    final byteRepair = builtinProjects[2];
     final anonDir = anon.dir;
     final myTeamDir = myTeam.dir;
-    final byteRepairDir = byteRepair.dir;
 
     // Path construction accepts them, a chat can be in one, and each name
     // finds its own spec.
@@ -135,9 +133,6 @@ void main() {
       expect(isProjectName(myTeamDir), isFalse);
       expect(projectNameFrom("my-team"), isNull);
       expect(projectNameFrom("My-Team"), isNull);
-      expect(isProjectName(byteRepairDir), isFalse);
-      expect(projectNameFrom("byte-repair"), isNull);
-      expect(projectNameFrom("Byte-Repair"), isNull);
     });
 
     // The one answer the sidebar's settings gear reads, regardless of project
@@ -148,7 +143,6 @@ void main() {
       expect(projectHasSettingsPage(defaultProjectDir), isFalse);
       expect(projectHasSettingsPage(anonDir), isFalse);
       expect(projectHasSettingsPage(myTeamDir), isTrue);
-      expect(projectHasSettingsPage(byteRepairDir), isTrue);
       expect(projectHasSettingsPage("work"), isTrue);
     });
 
@@ -157,17 +151,15 @@ void main() {
     test("are labelled and always resolve to themselves", () {
       expect(projectLabel(anonDir), anon.label.english);
       expect(projectLabel(myTeamDir), myTeam.label.english);
-      expect(projectLabel(byteRepairDir), byteRepair.label.english);
       for (final (kept, label) in [
         ("work", "work"),
-        (byteRepairDir, byteRepair.label.english),
+        (myTeamDir, myTeam.label.english),
         (defaultProjectDir, projectLabel(null)),
       ]) {
         expect(projectLabel(OfflineProject("desk", kept).name), label);
       }
       expect(projectOrDefault(anonDir, const []), anonDir);
       expect(projectOrDefault(myTeamDir, const []), myTeamDir);
-      expect(projectOrDefault(byteRepairDir, const []), byteRepairDir);
       expect(projectOrDefault("deleted", const []), isNull);
     });
 
@@ -194,10 +186,9 @@ void main() {
     // Offered after the default and before the user's projects, and not twice.
     test("are in everyProject once each, after the default", () {
       final all = everyProject(["work"]);
-      expect(all, [null, anonDir, myTeamDir, byteRepairDir, "work"]);
+      expect(all, [null, anonDir, myTeamDir, "work"]);
       expect(all.where((p) => p == anonDir), hasLength(1));
       expect(all.where((p) => p == myTeamDir), hasLength(1));
-      expect(all.where((p) => p == byteRepairDir), hasLength(1));
     });
   });
 }

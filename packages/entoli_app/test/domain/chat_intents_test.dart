@@ -64,7 +64,6 @@ void main() {
   late _Presenter presenter;
   late _Turns turns;
   late _Editor editor;
-  late Set<String?> notSetUp;
   late int listChanges;
   late IntentRegistry registry;
 
@@ -81,7 +80,6 @@ void main() {
     presenter = _Presenter();
     turns = _Turns();
     editor = _Editor();
-    notSetUp = {};
     listChanges = 0;
     registry = IntentRegistry(
       ChatIntentAction.over(
@@ -92,7 +90,6 @@ void main() {
           turns: turns,
           presenter: presenter,
           editor: editor,
-          isSetUp: (project) => !notSetUp.contains(project),
           onListChanged: () => listChanges++,
         ),
       ),
@@ -224,12 +221,6 @@ void main() {
 
     test("refuses an empty prompt", () async {
       expect(await refusal("ask", {"prompt": "  "}), contains("required"));
-    });
-
-    test("refuses a project still waiting on its setup", () async {
-      notSetUp.add(null);
-      expect(await refusal("ask", {"prompt": "p"}), contains("setting up"));
-      expect(driver.calls, isEmpty);
     });
   });
 

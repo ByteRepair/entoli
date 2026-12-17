@@ -1,8 +1,6 @@
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
-import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "../../app/byte_repair.dart" show byteRepairRunProvider;
 import "../../core/l10n/translation.dart";
 
 /// The page's categories, in the order they are offered and the groups they
@@ -13,7 +11,7 @@ import "../../core/l10n/translation.dart";
 /// asked to do; Memory
 /// and Triggers are what a conversation does beyond the text; Agents,
 /// Skills and Integrations are the agents and what they may reach, by name
-/// or of the device; Terminal, Agent Browser and Byte Repair are where
+/// or of the device; Terminal and Agent Browser are where
 /// commands run and pages open; Sync and Data are the device and all of it at once —
 /// the chats, the settings and the workspaces as one file to keep; and
 /// Welcome, Shortcuts and About are the app rather than anything it does,
@@ -33,7 +31,6 @@ enum SettingsCategory {
   integrations(Icons.hub_outlined),
   terminal(Icons.terminal, dividerAbove: true),
   agentBrowser(Icons.travel_explore),
-  byteRepair(Icons.verified_user),
   sync(Icons.sync, dividerAbove: true),
   data(Icons.inventory_2_outlined),
   welcome(Icons.waving_hand, dividerAbove: true),
@@ -58,7 +55,6 @@ enum SettingsCategory {
       integrations => tr.catalog.integrations,
       terminal => tr.settings.terminal,
       agentBrowser => tr.settings.agentBrowserTitle,
-      byteRepair => tr.settings.byteRepair,
       sync => tr.settings.sync,
       data => tr.settings.data,
       welcome => tr.settings.welcome,
@@ -71,12 +67,6 @@ enum SettingsCategory {
   /// A divider drawn above the category's tile, where one group of categories
   /// ends and another begins.
   final bool dividerAbove;
-
-  /// Whether the category may not be left now: Byte Repair while its setup
-  /// or an import runs.
-  bool held(WidgetRef ref) =>
-      this == byteRepair &&
-      ref.watch(byteRepairRunProvider.select((run) => run.running));
 }
 
 /// The route Settings is reached by, registered once with the app's

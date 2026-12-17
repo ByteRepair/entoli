@@ -461,7 +461,7 @@ void main() {
 
   // The cwd is a directory the app lays out, and it may not be there when a
   // command is first asked to stand in it: a project workspace before any chat
-  // exists (a built-in project's setup runs in one) or one deleted from the
+  // exists (the startup tools' install runs in one) or one deleted from the
   // Files app. The shell makes it rather than failing with an ENOENT that
   // names neither the directory nor the reason.
   group("a spawn cwd that is not there yet", () {
@@ -638,18 +638,18 @@ void main() {
         "host driver can point at a directory its tools sit in", () {
       final driver = LocalShell.hostDriver(
         shell: () => "/bin/sh",
-        environment: const {"PATH": "/cache/byte-repair/bin:/usr/bin"},
+        environment: const {"PATH": "/cache/tools/bin:/usr/bin"},
       );
 
-      expect(driver!.environment["PATH"], "/cache/byte-repair/bin:/usr/bin");
+      expect(driver!.environment["PATH"], "/cache/tools/bin:/usr/bin");
       // The toolset's own vars are still laid under it.
       final withTools = LocalShell.hostDriver(
         shell: () => "/bin/sh",
-        environment: const {"PATH": "/cache/byte-repair/bin"},
+        environment: const {"PATH": "/cache/tools/bin"},
         tools: const Toolset(environment: {"TMPDIR": "/tmp/app"}),
       );
       expect(withTools!.environment, {
-        "PATH": "/cache/byte-repair/bin",
+        "PATH": "/cache/tools/bin",
         "TMPDIR": "/tmp/app",
       });
     });
@@ -718,18 +718,18 @@ void main() {
 
     test("the app's variables win over the driver's, and the project's over "
         "the app's", () {
-      // The project layer is how a store's ENV_INSTALL_DIR beats a user's.
+      // The project layer is how a project's variable beats a user's.
       final env = LocalShell.composeEnvironment(
         defaults: const {},
         driver: host,
         home: "/home",
         cwd: "/home/chats/c1",
-        app: const {"PAGER": "most", "ENV_INSTALL_DIR": "/somewhere/else"},
-        project: const {"ENV_INSTALL_DIR": "/cache/byte-repair/bin"},
+        app: const {"PAGER": "most", "INSTALL_DIR": "/somewhere/else"},
+        project: const {"INSTALL_DIR": "/cache/tools/bin"},
       );
 
       expect(env["PAGER"], "most");
-      expect(env["ENV_INSTALL_DIR"], "/cache/byte-repair/bin");
+      expect(env["INSTALL_DIR"], "/cache/tools/bin");
     });
 
     test("HOME is the workspace where the driver takes one, and the machine's "

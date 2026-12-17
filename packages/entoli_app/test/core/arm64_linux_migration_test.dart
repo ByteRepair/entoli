@@ -118,7 +118,7 @@ void main() {
     };
 
     Future<Set<String>> linuxesLeft() async {
-      await deleteX86Leftovers(
+      await deleteLeftovers(
         const LocalFileSystem(),
         dataDir: dataDir,
         cacheDir: cache,

@@ -199,8 +199,8 @@ class IshShell extends Shell {
     _startHostTools();
     final busy = _claimHome(home);
     if (busy != null) return _IshUnavailableRun(busy);
-    // The bridge binds only a directory that is there, and a delete (Byte
-    // Repair's) takes the workspace away.
+    // The bridge binds only a directory that is there, and a
+    // project's workspace may not have been made yet.
     try {
       Directory(home).createSync(recursive: true);
     } on FileSystemException catch (e) {

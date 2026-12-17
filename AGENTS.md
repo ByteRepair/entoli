@@ -54,7 +54,7 @@ named in a cross-reference is findable from this list.
   connection, the SyncHub, mirroring a chat, keeping one offline, meeting
   through iCloud, driving a turn from the other end, what the Sync page can do
   about a peer, secrets at rest
-- `packages/entoli_app/lib/data/local/AGENTS.md` — Byte Repair's environment,
+- `packages/entoli_app/lib/data/local/AGENTS.md` — The startup tools,
   Running a model on the device
 - `android/AGENTS.md` — Staying alive off screen, The workspaces in the Files
   app, Being the assistant, Waking for a trigger, The app icon, The debug
@@ -318,8 +318,7 @@ skills. The bundled skills and agents live in the binary:
 `assets/prompts/projects/<project>/` — the locally written skills and agents —
 into `packages/entoli_core/lib/model/bundled_skill_data.dart`, tagged with the
 project they belong to, so the library the model reads cannot be poisoned from
-the skills directory and a project sees only what it is meant to (esbmc-verifier
-is byte-repair's alone).
+the skills directory and a project sees only what it is meant to.
 
 **The presets are the local skills; the fork's skills are the marketplace's.**
 The skills that used to be bundled from `ByteRepair/skills` releases move out
@@ -464,6 +463,13 @@ entry this build has is a directory written by a newer build, and it is left
 exactly as it is. `AppConfig.load` runs the chain, and so does `restoreBackup` —
 a backup unpacks the layout of the build that made it, stamp included.
 
+**A change to the data directory is an entry in the chain**, never a function
+launch calls beside it: the stamp is what says it has run, and a restored backup
+gets it too. What an entry lacks is passed to every entry, as `deleteTree` is.
+Beside the chain are only `relocateDataDir`, which runs before there is a
+directory to stamp, and `deleteLeftovers`, which deletes what nothing reads and
+no launch should wait on.
+
 **Migration code lives in `migrations.dart` and nowhere else.** A reader
 knows today's shape and a later build's (an unknown name falls back), never
 an earlier one's: a file in an older shape is rewritten by an entry instead.
@@ -475,8 +481,8 @@ App Group.
 Three rules for writing one. **An entry that has shipped is never edited**: an
 installed copy has already run it and will not run it again, so a change reaches
 only the directories that were behind. **An entry spells its paths out** — it is
-handed a filesystem and the data directory rather than an `AppConfig` for that
-reason, since `workspaceDir` answers for the layout this build has and an entry
+handed a filesystem, the data directory and a `deleteTree` that gets past
+read-only directories, rather than an `AppConfig`, for that reason, since `workspaceDir` answers for the layout this build has and an entry
 is about one that is gone. **An entry does nothing where what it moves is not
 there**, because it also runs over restored backups and over directories where
 the user deleted whatever it was looking for. Two things have changed the layout
@@ -503,15 +509,18 @@ Linux became an arm64 one: it deletes every CLI provider, moves the roles they
 held to a provider that is left, and turns `providerSet` off, so the next launch
 asks for a provider (see "How Settings is built" in
 `packages/entoli_app/lib/ui/settings/AGENTS.md`). The x86 Alpine and the CLI
-programs are `deleteX86Leftovers`', beside the chain, which no launch waits on.
+programs are `deleteLeftovers`', beside the chain, which no launch waits on.
+The tools Byte Repair's setup put in the cache are `deleteLeftovers`' too.
 9.10.0's gives an install with a title model the same model for suggested
 replies, unset being Off. `model-by-model-sync` drops the one hash a pair had
 agreed for all of a provider's hand-added models, which now sync one at a time.
 `voice-on-device` names the on-device provider on a voice model that was saved
 with none, and turns holding a button to talk into voice mode opening muted.
 `automatic-models` writes Off where a model setting holding nothing meant it,
-nothing being Automatic now. The last, `memory-without-index`, deletes the search
-index each project kept beside its memories. Taking an old name out of a reader is safe
+nothing being Automatic now. `memory-without-index` deletes the search index each
+project kept beside its memories. The last, `byte-repair-skills`, makes the
+built-in Byte Repair project an ordinary one with its chats and workspace, or
+removes it where it had none. Taking an old name out of a reader is safe
 against sync only because every build on the current
 `SyncIdentity.protocolVersion` already writes today's name: a peer sends
 `toJson`, never a file, so the day one does not, the protocol is bumped with the
@@ -555,16 +564,14 @@ reason: a second way to name it would be a second entry for it in every list.
 
 A **built-in project** is a directory the app ships rather than the user makes,
 declared in `builtin_project.dart` (`builtinProjects`, today `anonymous`,
-`my-team` and `byte-repair`).
+and `my-team`).
 It is a project in every respect that matters to the store — same layout, same
 movement, a chat can be in one — but its name is refused by `isProjectName`, so
 it cannot be created, renamed or deleted, and `everyProject` is where it is
 offered. What is special about it is what a *turn* in it may not have, and that
  is a `BuiltinProject` spec: which profile it runs under (`ProfilePolicy`),
  whether project memory runs (`MemoryPolicy`), whether its workspace is shared
- between its chats, which capabilities it takes away, whether it requires a
- setup step before turns can be sent,
- and, where it ships
+ between its chats, which capabilities it takes away, and, where it ships
  one, a note that stands in for the instruction files. `anonymous` turns all
  of the first four off and is the one that ships a note: no profile, no
  memory, a workspace it does not share, and its own account of what an

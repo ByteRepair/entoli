@@ -75,10 +75,8 @@ downloads; a
 `llama-server` for Windows is native work not started. **The shell is the
 machine's own.** No rootfs, no proot, no bundled git: commands run with what
 the machine has, and where a Linux command would be parsed, Windows commands
-are escalated, not parsed. Byte Repair's setup rides the bash that exists —
-Git-for-Windows' — and fetches `esbmc-windows.zip` into the app's cache
-there, its exec carried by `.exe` and the Expand-Archive fallback its
-extraction chain reaches for. **The data directory is
+are escalated, not parsed. The `verifier-setup` skill's script runs in the
+bash that exists, Git-for-Windows', and installs no make. **The data directory is
 `%USERPROFILE%\.config\entoli`**, the desktop default's shape — the
 cache's `%LOCALAPPDATA%\entoli\Cache`, and `$ENTOLI_CONFIG` over
 both. **Nothing signs it.** Like the DMG, the first run of both the installer

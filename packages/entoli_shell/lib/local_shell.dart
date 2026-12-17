@@ -73,8 +73,8 @@ class LocalShell extends Shell {
     bool includeParentEnvironment = true,
   }) async {
     // The cwd is a directory the app lays out, and it may not be there yet:
-    // a project workspace before its first chat (a built-in project's setup
-    // runs in one) or one a user deleted from the Files app. A missing
+    // a project workspace before its first chat (the startup tools'
+    // install runs in one) or one a user deleted from the Files app. A missing
     // workingDirectory fails with ENOENT that names neither, so make it.
     Directory(cwd).createSync(recursive: true);
     final argv = command.skip(1).toList();

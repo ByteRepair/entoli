@@ -83,7 +83,7 @@ import "app/model_role.dart";
 import "app/settings/model_roles.dart";
 import "app/voice/voice_slots.dart";
 import "../core/platform/platform.dart"
-    show createFileWatches, createPromptSources, processEnv, setupComplete;
+    show createFileWatches, createPromptSources, processEnv;
 import "data/builtin/llm/on_device_provider.dart" show OnDeviceProvider;
 import "data/builtin/llm/providers/presets.dart"
     show CliProvider, cliProviderPresets, providerOf, withPresetDefaults;
@@ -95,7 +95,7 @@ import "data/model_catalog.dart" show ModelCatalogRefresher;
 import "data/tls.dart" show tlsClient;
 import "data/prompts/agent_pictures.dart";
 import "data/local/local_prefill.dart";
-import "data/local/byte_repair_store.dart";
+import "data/local/startup_tools.dart";
 import "data/sync/sync_hub.dart";
 import "data/sync/auto_connect.dart";
 import "data/sync/cloud/cloud_sync.dart";
@@ -265,57 +265,19 @@ final installedRootfsProvider = NotifierProvider<InstalledRootfs, Set<String>>(
   () => InstalledRootfs(const {}),
 );
 
-/// The Byte Repair tooling store, overridden in `main` with one that knows the
-/// cache directory. Throws until then, the way `rootfsStoreProvider` does.
-final byteRepairStoreProvider = Provider<ByteRepairStore>(
+/// gh and Python for the commands, overridden in `main`.
+final startupToolsProvider = Provider<StartupTools>(
   (ref) => throw UnimplementedError(),
 );
 
-/// The version of each tool the setup installs (ESBMC, make, gh, Python), or null
-/// where one is not installed. Refreshed by the settings page after a setup run.
-///
-/// What is on the machine, asked of it whatever the setup marker says: the
-/// marker unlocks the project's chats, and follows from a setup, not the
-/// other way round. Only where there is nothing to ask — no Linux on a phone,
-/// nowhere to install on the host — is every row "Not installed" unasked.
-final byteRepairToolVersionsProvider = FutureProvider<Map<String, String?>>((
-  ref,
-) async {
-  // Asked again when another Linux is picked, which is where they would be.
-  ref.watch(appSettingsProvider.select((s) => s.rootfsId));
-  final store = ref.watch(byteRepairStoreProvider);
-  final shell = ref.watch(shellProvider);
-  if (store.capabilityBanner != null || !shell.canRunCommands) {
-    return {for (final tool in ByteRepairStore.tools.keys) tool: null};
-  }
-  return store.runToolVersions(shell);
+/// Installs [startupToolsProvider]'s at launch, and again when a phone's Linux
+/// is installed or another picked. Listened to for the session's life.
+final startupToolsInstallProvider = Provider<void>((ref) {
+  ref
+    ..watch(appSettingsProvider.select((s) => s.rootfsId))
+    ..watch(installedRootfsProvider);
+  unawaited(ref.watch(startupToolsProvider).install());
 });
-
-/// Whether a project requiring setup has been set up. True for projects that
-/// don't require setup (the common case); for one that does, asks the platform
-/// about the `.setup-complete` marker in the project's directory. Invalidated
-/// by the settings page after Run Setup or Delete.
-///
-/// The marker, the host's binary check and the guests' env question are the
-/// platform side's (`setupComplete`) — this watch is only for
-/// *rebuilds* on an env change, so switching the Terminal settings' pick
-/// moves the bar without a marker write.
-final setupCompleteProvider = Provider.family<bool, String?>((ref, project) {
-  final spec = builtinProjectOf(project);
-  if (spec?.requiresSetup != true) return true;
-  final rootfsId = ref.watch(appSettingsProvider.select((s) => s.rootfsId));
-  return setupComplete(
-    ref.watch(appConfigProvider),
-    project,
-    ref.watch(byteRepairBinDirProvider),
-    runsCommands: ref.watch(linuxHostProvider).runsCommandsWith(rootfsId),
-  );
-});
-
-/// Where Byte Repair's fetched tools land on the host — the directory both
-/// the turns' driver injects on PATH and `setupComplete` asks after. Resolved
-/// once in `main` beside the cache directory; null where there is none.
-final byteRepairBinDirProvider = Provider<String?>((ref) => null);
 
 /// Apple's on-device model: null where this device has none. Overridden in
 /// `main`.
@@ -1533,7 +1495,6 @@ final chatIntentsProvider = Provider<ChatIntents>(
     turns: ref.watch(turnControlProvider),
     presenter: ref.watch(chatPresenterProvider),
     editor: ref.watch(chatEditorProvider),
-    isSetUp: (project) => ref.read(setupCompleteProvider(project)),
     onListChanged: () => ref.invalidate(chatListProvider),
   ),
 );

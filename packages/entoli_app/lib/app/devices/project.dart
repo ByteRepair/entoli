@@ -54,9 +54,6 @@ abstract class Project {
   /// Whether Omada runs in it.
   ProviderListenable<bool> get omada;
 
-  /// Whether a chat can be started in it, its setup done.
-  ProviderListenable<bool> get setUp;
-
   /// Whether it is here to show.
   ProviderListenable<bool> get loaded;
 
@@ -129,9 +126,6 @@ class LocalProject extends Project {
 
   @override
   ProviderListenable<bool> get omada => omadaOnProvider(name);
-
-  @override
-  ProviderListenable<bool> get setUp => setupCompleteProvider(name);
 
   @override
   late final loaded = constant(true);
@@ -245,9 +239,6 @@ class PeerProject extends Project {
   ProviderListenable<bool> get omada => remoteChatsProvider.select(
     (chats) => chats.any((chat) => chat.project == at && chat.omada),
   );
-
-  @override
-  late final setUp = constant(true);
 
   @override
   ProviderListenable<bool> get loaded =>

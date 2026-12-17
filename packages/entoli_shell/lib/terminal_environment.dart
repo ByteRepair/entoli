@@ -1,6 +1,5 @@
 import "dart:io";
 
-import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/models.dart" show CompletionKind;
@@ -70,7 +69,7 @@ class TerminalSetup {
     this.tools,
     this.abi,
     this.loginPath,
-    this.byteRepairBinDir,
+    this.toolsDir,
     this.hostToolsDir,
   });
 
@@ -93,8 +92,18 @@ class TerminalSetup {
   /// The login shell's PATH, captured once per run (`captureLoginPath`).
   final String? loginPath;
 
-  /// Where a built-in project's fetched tools are, on a desktop.
-  final String? byteRepairBinDir;
+  /// Where a desktop keeps the programs the app installs, in its `bin`.
+  final String? toolsDir;
+
+  /// The PATH of everything a desktop runs: the app's own programs, which are
+  /// there only where the machine has none that work, then the login shell's.
+  /// Null leaves the inherited one.
+  String? get commandPath => toolsDir == null
+      ? loginPath
+      : [
+          p.join(toolsDir!, "bin"),
+          ?loginPath ?? Platform.environment["PATH"],
+        ].join(LocalShell.listSeparator());
 
   /// Where the tools an emulated guest hands the host live: `HostTools`.
   final String? hostToolsDir;
@@ -128,29 +137,19 @@ class HostTerminal extends TerminalEnvironment {
     linux: const NoLinux(),
     shell: LocalShell(
       environment: setup.environment,
-      driver: ({String? project}) => driverFor(setup, project: project),
+      driver: ({String? project}) => driverFor(setup),
     ),
-    cliGuest: HostCliGuest(loginPath: setup.loginPath),
+    cliGuest: HostCliGuest(loginPath: setup.commandPath),
   );
 
-  /// What the next command runs under. A built-in project's setup tools go
-  /// ahead of the login PATH for that project's turns alone; a user-set `PATH`
-  /// in the command environment still wins over both.
-  ShellDriver? driverFor(TerminalSetup setup, {String? project}) {
-    final bin = setup.byteRepairBinDir;
-    final ownsTools =
-        project != null &&
-        builtinProjectOf(project)?.requiresSetup == true &&
-        bin != null;
+  /// What the next command runs under. A user-set `PATH` in the command
+  /// environment wins over [TerminalSetup.commandPath].
+  /// `ENTOLI_TOOLS_DIR` is where a skill's setup script installs.
+  ShellDriver? driverFor(TerminalSetup setup) {
+    final toolsDir = setup.toolsDir;
     return LocalShell.hostDriver(
       tools: setup.tools,
-      environment: ownsTools
-          ? {
-              "PATH":
-                  "$bin${LocalShell.listSeparator()}"
-                  "${setup.loginPath ?? Platform.environment["PATH"] ?? ""}",
-            }
-          : null,
+      environment: {"ENTOLI_TOOLS_DIR": ?toolsDir},
       sandboxHelper: switch (confinement) {
         // In the data directory rather than the OS cache, so a cache clear
         // does not cost the compile again.
@@ -162,7 +161,7 @@ class HostTerminal extends TerminalEnvironment {
       },
       // A desktop launch's inherited PATH misses what the user's profile adds
       // (`~/.local/bin`); null leaves the inherited one standing.
-      loginPath: setup.loginPath,
+      loginPath: setup.commandPath,
     );
   }
 }
@@ -219,7 +218,7 @@ class ProotTerminal extends TerminalEnvironment {
     if (picked == null) return null;
     final config = setup.config;
     // proot refuses a binding whose host path is missing ("can't sanitize
-    // binding"), and a project's skill dirs exist only after a setup or a
+    // binding"), and a project's skill dirs exist only after a
     // first turn. The default project's two are always there.
     String? bindIfThere(String path) =>
         Directory(path).existsSync() ? path : null;

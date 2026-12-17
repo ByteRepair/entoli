@@ -9,7 +9,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show Override;
 import "package:entoli_core/store/chat_files.dart";
 import "package:entoli_core/model/config.dart";
-import "package:entoli_core/model/migrations.dart" show deleteX86Leftovers;
+import "package:entoli_core/model/migrations.dart" show deleteLeftovers;
 import "package:entoli_core/model/log.dart" show logFailure;
 import "package:entoli_core/model/app_restart.dart";
 import "package:entoli_core/model/app_secrets.dart";
@@ -154,7 +154,11 @@ class AppSession {
     // Before anything reads the data directory: a restore leaves its swap's
     // last step to the launch after it.
     await recoverRestore(dataDir, deleteTree: platform.deleteTree);
-    final config = await AppConfig.load(const LocalFileSystem(), dataDir);
+    final config = await AppConfig.load(
+      const LocalFileSystem(),
+      dataDir,
+      deleteTree: platform.deleteTree,
+    );
     // Started here and awaited before the identity load below: the keyring
     // probe is decided once, so the identity's own first read must not race
     // this one, and the mirror the registry reads keys through is filled by
@@ -207,7 +211,7 @@ class AppSession {
     final cache = await cacheDir;
     final rootfs = platform.createRootfsStore(cache);
     unawaited(
-      deleteX86Leftovers(
+      deleteLeftovers(
         const LocalFileSystem(),
         dataDir: dataDir,
         cacheDir: cache,
@@ -227,10 +231,6 @@ class AppSession {
     final appleFm = platform.createAppleFm();
     final toolset = await tools;
     final engine = await localEngine;
-    // Where Byte Repair's fetched tools land on the host, and the one
-    // directory both the store that fills it and the turns' driver that
-    // injects it on PATH are built from.
-    final byteRepairBin = platform.byteRepairBinDir(cache);
     final browser = platform.createAgentBrowser(config, cache);
     final integrations = DeviceIntegrations(
       config,
@@ -257,19 +257,18 @@ class AppSession {
         "${defaultTargetPlatform.name}.",
       ),
     );
-    final terminal = environment.open(
-      TerminalSetup(
-        config: config,
-        environment: () => AppSettings.load(config).environment,
-        rootfsId: () => AppSettings.load(config).rootfsId,
-        rootfsStore: rootfs,
-        tools: toolset,
-        abi: await abi,
-        loginPath: await loginPath,
-        byteRepairBinDir: byteRepairBin,
-        hostToolsDir: platform.hostToolsDirIn(cache),
-      ),
+    final setup = TerminalSetup(
+      config: config,
+      environment: () => AppSettings.load(config).environment,
+      rootfsId: () => AppSettings.load(config).rootfsId,
+      rootfsStore: rootfs,
+      tools: toolset,
+      abi: await abi,
+      loginPath: await loginPath,
+      toolsDir: platform.toolsDir(cache),
+      hostToolsDir: platform.hostToolsDirIn(cache),
     );
+    final terminal = environment.open(setup);
     final linux = terminal.linux;
     CliProvider.cacheRoot = environment.cliCacheRoot(
       cache: cache,
@@ -411,10 +410,16 @@ class AppSession {
           () => InstalledVoiceModels(installed, system: system),
         ),
         rootfsStoreProvider.overrideWithValue(rootfs),
-        byteRepairStoreProvider.overrideWithValue(
-          platform.createByteRepairStore(config, cache, rootfs),
+        startupToolsProvider.overrideWithValue(
+          platform.createStartupTools(
+            config,
+            cache,
+            terminal: terminal,
+            loginPath: await loginPath,
+            linuxDir: () => setup.installedOn(linux)?.dir,
+            background: foreground,
+          ),
         ),
-        byteRepairBinDirProvider.overrideWithValue(byteRepairBin),
         installedRootfsProvider.overrideWith(
           () => InstalledRootfs(scans.first),
         ),
@@ -497,6 +502,7 @@ class AppSession {
     container.read(chatDeletionRefreshProvider);
     container.read(pullRequestWatchProvider);
     container.listen(placeSelectedProjectProvider, (_, _) {});
+    container.listen(startupToolsInstallProvider, (_, _) {});
     // After every port it reaches is bound: an action can be waiting on the
     // platform side for this, having launched the app itself.
     platform.listenForIntents(

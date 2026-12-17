@@ -299,7 +299,7 @@ void main() {
       );
       // A mode-0000 stub, as proot leaves it on the host: the walker cannot list it.
       final rootfs = Directory(
-        "${config.projectDir(project: "byte-repair")}/rootfs/alpine/opt/skills-bundled",
+        "${config.projectDir(project: "my-team")}/rootfs/alpine/opt/skills-bundled",
       );
       rootfs.createSync(recursive: true);
       Process.runSync("chmod", ["0000", rootfs.path]);
@@ -319,9 +319,7 @@ void main() {
       }
       expect(zip.files.where((f) => f.name.startsWith("sync/")), isEmpty);
       expect(
-        zip.files.where(
-          (f) => f.name.startsWith("projects/byte-repair/rootfs"),
-        ),
+        zip.files.where((f) => f.name.startsWith("projects/my-team/rootfs")),
         isEmpty,
       );
       expect(
@@ -339,7 +337,7 @@ void main() {
     "a restore clears a rootfs with mode-0000 stubs via deleteTree",
     () async {
       final rootfs = Directory(
-        "${config.projectDir(project: "byte-repair")}/rootfs/alpine/opt/skills",
+        "${config.projectDir(project: "my-team")}/rootfs/alpine/opt/skills",
       );
       rootfs.createSync(recursive: true);
       File("${rootfs.path}/inside.txt").writeAsStringSync("guest file");

@@ -3,9 +3,6 @@ import "dart:io";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/config.dart";
-import "package:entoli_app/core/platform/host.dart"
-    show byteRepairBinDir, setupComplete;
-import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/models.dart" show CompletionKind;
 import "package:entoli_core/model/rootfs.dart";
 import "package:entoli_shell/entoli_shell.dart"
@@ -25,22 +22,20 @@ import "package:entoli_shell/proot.dart" show ProotCliGuest;
 import "../fakes.dart";
 import "../harness.dart";
 
-/// What a turn runs under on the machine itself, where the tools a built-in
-/// project's setup fetched have to reach its commands and no one else's. The
+/// What a turn runs under on the machine itself, where the
+/// app's own tools have to reach its commands. The
 /// driver is asked per command, so what is pinned here is the resolution,
 /// not a shell process.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late AppConfig config;
-  late AppConfig unmarked;
 
   setUp(() {
     config = tempConfig();
-    unmarked = tempConfig();
   });
 
-  const binDir = "/cache/entoli/byte-repair/bin";
+  const toolsDir = "/cache/entoli/tools";
 
   const proot = Proot(
     binary: "/data/app/pkg/lib/arm/libproot.so",
@@ -52,7 +47,7 @@ void main() {
   /// Alpine picked and installed by default, which the host's terminal
   /// ignores.
   TerminalSetup setupOf({
-    String? bin,
+    String? hostTools,
     String? loginPath,
     Proot? withProot = proot,
     String? abi = "x86_64",
@@ -66,49 +61,48 @@ void main() {
     tools: Toolset(environment: const {}, proot: withProot),
     abi: abi,
     loginPath: loginPath,
-    byteRepairBinDir: bin,
+    toolsDir: hostTools,
   );
 
-  ShellDriver? driverOf({
-    String? project,
-    String? bin = binDir,
-    String? loginPath,
-  }) => const HostTerminal().driverFor(
-    setupOf(bin: bin, loginPath: loginPath),
-    project: project,
-  );
+  ShellDriver? driverOf({String? tools = toolsDir, String? loginPath}) =>
+      const HostTerminal().driverFor(
+        setupOf(hostTools: tools, loginPath: loginPath),
+      );
 
-  test("PATH injection happens for setup projects with a bin", () {
-    final path = driverOf(project: "byte-repair")!.environment["PATH"];
-    // Ahead of the machine's own directories, so a fetched tool shadows a
-    // system one rather than the other way round.
-    expect(path, startsWith("$binDir:"));
-
-    // No other project's turns see the bin directory.
-    expect(driverOf(project: null)?.environment["PATH"], isNull);
-    expect(driverOf(project: "some-project")?.environment["PATH"], isNull);
-
-    // And no bin directory, no injection.
-    expect(
-      driverOf(bin: null, project: "byte-repair")?.environment["PATH"],
-      isNull,
-    );
-    expect(driverOf(bin: null, project: null)?.environment["PATH"], isNull);
+  test("commands find the app's tools, ahead of the "
+      "machine's own", () {
+    final environment = driverOf()!.environment;
+    expect(environment["PATH"], startsWith("$toolsDir/bin:"));
+    expect(environment["ENTOLI_TOOLS_DIR"], toolsDir);
+    expect(driverOf(tools: null)!.environment["PATH"], isNull);
   });
 
   test(
     "the bin directory goes ahead of the login PATH, not the inherited one",
     () {
-      final driver = driverOf(
-        project: "byte-repair",
-        loginPath: "/home/u/.local/bin:/usr/bin",
-      );
+      final driver = driverOf(loginPath: "/home/u/.local/bin:/usr/bin");
       expect(
         driver!.environment["PATH"],
-        "$binDir:/home/u/.local/bin:/usr/bin",
+        "$toolsDir/bin:/home/u/.local/bin:/usr/bin",
       );
     },
   );
+
+  test("a CLI provider's program finds the tools the commands do", () {
+    String? pathOf({String? loginPath}) => const HostTerminal()
+        .open(setupOf(hostTools: toolsDir, loginPath: loginPath))
+        .cliGuest!
+        .environment(
+          host: const {"PATH": "/inherited"},
+          linux: const {},
+        )["PATH"];
+
+    expect(
+      pathOf(loginPath: "/usr/bin"),
+      driverOf(loginPath: "/usr/bin")!.environment["PATH"],
+    );
+    expect(pathOf(), driverOf()!.environment["PATH"]);
+  });
 
   test("all proot projects run the same selected rootfs", () {
     ShellDriver? forProject(String project) =>
@@ -121,13 +115,13 @@ void main() {
       return args[args.indexOf("-r") + 1];
     }
 
-    expect(rootfs("byte-repair"), "/rootfs/alpine");
+    expect(rootfs("work"), "/rootfs/alpine");
     expect(rootfs("another-project"), "/rootfs/alpine");
   });
 
   test("the guest binds a project's skill directories only where they exist "
       "on disk", () {
-    final project = ByteRepairProject().dir;
+    final project = "work";
     final home = config.projectWorkspaceDir(project: project);
     final cwd = p.join(home, "chats", "abc-123");
     // The value of the argument after [flag], as in `proot_test.dart`.
@@ -139,18 +133,18 @@ void main() {
       ];
     }
 
-    // Neither directory is written yet: byte-repair ships agents alone, and
-    // a turn has not run to make the rest. proot refuses a binding to a
-    // path that is not there, so the driver binds none of byte-repair's.
+    // Neither directory is written yet: a turn
+    // has not run to make them. proot refuses a binding to a path that is
+    // not there, so the driver binds none of the project's.
     ShellDriver? guest() =>
         const ProotTerminal().driverFor(setupOf(), project: project);
 
     expect(
-      guest()!.hostToGuestPaths.keys.any((k) => k.contains("byte-repair")),
+      guest()!.hostToGuestPaths.keys.any((k) => k.contains("projects/work/")),
       isFalse,
     );
 
-    // The directories existing is the only difference: the setup or a first
+    // The directories existing is the only difference: a first
     // turn made them, and the next command binds and maps them.
     Directory(
       config.bundledSkillsDir(project: project),
@@ -178,35 +172,6 @@ void main() {
             "/opt/skills-project",
       ]),
     );
-  });
-
-  test("setup reads as done only where the marker names a binary that is "
-      "there, since the cache can be cleared between setups", () {
-    final project = ByteRepairProject().dir;
-    final real = byteRepairBinDir(config.dataDir);
-    // No marker: gated whatever else is true.
-    expect(setupComplete(config, project, real, runsCommands: true), isFalse);
-    // Marker without the binary: the gate stays up, honestly.
-    File(config.setupCompleteFile(project: project))
-      ..createSync(recursive: true)
-      ..writeAsStringSync("done");
-    expect(setupComplete(config, project, real, runsCommands: true), isFalse);
-    // Both: through.
-    Directory(real!).createSync(recursive: true);
-    File(p.join(real, "esbmc")).writeAsStringSync("");
-    expect(setupComplete(config, project, real, runsCommands: true), isTrue);
-    // The binary alone is nothing without the marker.
-    expect(setupComplete(unmarked, project, real, runsCommands: true), isFalse);
-  });
-
-  test("with nowhere to run commands, a marker alone is not done", () {
-    // A phone with no Linux picked has no shell to run a setup in, so a
-    // marker left from an earlier one under a rootfs is not "done".
-    final project = ByteRepairProject().dir;
-    File(config.setupCompleteFile(project: project))
-      ..createSync(recursive: true)
-      ..writeAsStringSync("done");
-    expect(setupComplete(config, project, null, runsCommands: false), isFalse);
   });
 
   test("an Android build with no proot in it says so, and runs nothing", () {
@@ -267,21 +232,5 @@ void main() {
     final terminal = const HostTerminal().open(setupOf());
     expect(terminal.linux, isA<NoLinux>());
     expect(terminal.cliGuest, isA<HostCliGuest>());
-  });
-
-  test("a desktop runs commands with or without a Linux picked; a phone "
-      "only with one it offers", () {
-    expect(const NoLinux().runsCommandsWith(null), isTrue);
-    expect(const NoLinux().runsCommandsWith("alpine"), isTrue);
-    const phone = ProotLinux("arm64-v8a");
-    expect(phone.runsCommandsWith(null), isFalse);
-    // Picked on iOS, which this phone does not run.
-    expect(phone.runsCommandsWith("alpine-arm64"), isFalse);
-    expect(phone.runsCommandsWith("alpine"), isTrue);
-    // A build with no proot runs none of what it offers.
-    expect(
-      const MissingProotLinux("arm64-v8a").runsCommandsWith("alpine"),
-      isFalse,
-    );
   });
 }

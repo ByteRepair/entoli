@@ -13,7 +13,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
-/// Byte Repair's report card, read from the skill as it ships: the layout
+/// The verification report's card, read from the skill as it ships: the layout
 /// draws the data report.py writes, and the script moves between its views.
 /// The activity under it is any; only the card is under test.
 void main() {
@@ -21,7 +21,7 @@ void main() {
     "assets",
     "prompts",
     "projects",
-    "byte-repair",
+    "default",
     "skills",
     "verification-report",
   );

@@ -26,7 +26,7 @@ import "package:entoli_shell/entoli_shell.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_app/data/local/llama_engine.dart";
 import "package:entoli_app/data/local/local_engine.dart";
-import "package:entoli_app/data/local/byte_repair_store.dart";
+import "package:entoli_app/data/local/startup_tools.dart";
 import "package:entoli_app/data/sync/peers.dart" show PeerState, PeerStatus;
 import "package:entoli_app/data/sync/sync_hub.dart"
     show FileSettingsLedger, RemoteChatEntry, RemoteProject, SyncHub;
@@ -44,7 +44,6 @@ import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/app_update.dart";
-import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_app/ui/widgets/prompt_field.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_meta.dart";
@@ -177,13 +176,6 @@ class TestApp {
   /// device would run one — the two halves the Terminal page turns on. The
   /// default is a desktop's, which runs none, and so what most of the suite
   /// should be pretending to be.
-  /// [byteRepairInstallDir] is the install destination the store is built
-  /// with: the guest's `/usr/local/bin` by default, the Android and iOS
-  /// answer, which is the one the gate excludes from every host read. A host
-  /// path — a desktop's — gates on that instead; null is a desktop with no
-  /// install destination. [byteRepairBrewPaths] is where the store looks for
-  /// `brew` on a mac target: none by default, so no test reads the machine's
-  /// own Homebrew.
   /// [hub] is for the one page that reads a [SyncHub] directly — the Sync
   /// settings category, which draws this device's identity and the paired
   /// list off it. Build one with [testSyncHub], which is asynchronous because
@@ -218,8 +210,6 @@ class TestApp {
     Set<String> linuxes = const {},
     LinuxHost linuxHost = const NoLinux(),
     Confinement hostConfinement = Confinement.none,
-    String? byteRepairInstallDir = guestEsbmcInstallDir,
-    List<String> byteRepairBrewPaths = const [],
     Set<String> localModels = const {},
     FakeLocalRuntime? localRuntime,
     ModelBudget localBudget = const ModelBudget.unknown(),
@@ -393,18 +383,7 @@ class TestApp {
             }, system: system),
           ),
           rootfsStoreProvider.overrideWithValue(linux),
-          byteRepairStoreProvider.overrideWithValue(
-            ByteRepairStore(
-              config: config,
-              project: ByteRepairProject().dir,
-              workspace: config.projectWorkspaceDir(
-                project: ByteRepairProject().dir,
-              ),
-              installDir: byteRepairInstallDir,
-              rootfsStore: linux,
-              brewPaths: byteRepairBrewPaths,
-            ),
-          ),
+          startupToolsProvider.overrideWithValue(const NoStartupTools()),
           installedRootfsProvider.overrideWith(() => InstalledRootfs(linuxes)),
           localEngineProvider.overrideWithValue(engine),
           localPrefillProvider.overrideWithValue(warmUp),

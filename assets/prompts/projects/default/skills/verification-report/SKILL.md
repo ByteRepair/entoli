@@ -1,6 +1,6 @@
 ---
 name: verification-report
-description: Record a Byte Repair verification run and publish its standard report, the results of every function, coverage over time and notes. Use at the end of every verification, as the final report to the user.
+description: Record an ESBMC verification run and publish its report. The last step of byte-repair-verify. Use only when that skill says to.
 metadata:
   cards:
     report: |
@@ -88,6 +88,12 @@ out (the script lists `.entoli/byte-repair/` in the clone's own
 `.git/info/exclude`, so the repository gains no file). The choice is remembered,
 so later runs leave the flag off unless the user changes their mind.
 
+Where the project is a git worktree, it is deleted with the conversation. With
+`--git keep`, commit `.entoli/byte-repair/` after each report. With
+`--git ignore`, copy it to
+`$ENTOLI_PROJECT_WORKSPACE/verification/<project's name>/` after each report,
+and copy it back from there before the first run of a later conversation.
+
 The script stores the run and prints the report: every result, each FAIL's
 counterexample as formal-lib read it from ESBMC's output, the coverage and
 the notes. That is yours to reason from, in this turn and the next. The full
@@ -96,7 +102,7 @@ names after "Full report". If it refuses the input, it says what to fix: fix
 your JSON, or for a verifier's file that is broken, run that verifier again,
 then run the script again. A refused run is not stored. If it says a
 counterexample was left out because `pf` did not run, the run is still
-stored; tell the user to run Byte Repair's setup again.
+stored; offer to install it with the `verifier-setup` skill.
 
 ## 3. Show, publish and report
 

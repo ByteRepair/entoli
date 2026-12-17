@@ -63,12 +63,10 @@ page's catalog. A macOS turn is a Linux-desktop-with-no-Linux-installed turn:
 PATH. The login-PATH capture covers it the same way (`$SHELL` as a login
 shell, macOS's zsh on the list).
 
-Byte Repair's setup is the one thing that installs onto this host rather than
-into the app: Homebrew's `esbmc` formula, and make and gh where missing,
-linked into `<cacheDir>/byte-repair/bin`. ESBMC's own mac release links
-Homebrew's libraries by absolute path and ships none of them, so nothing else
-starts here. Homebrew itself is the user's to install, its installer wanting
-sudo; see "Byte Repair's environment, in six variables" in
+The `verifier-setup` skill is the one thing that installs onto this host rather
+than into the app: Homebrew's `esbmc` and make, linked into
+`<cacheDir>/tools/bin`. Homebrew itself is the user's to install, its installer
+wanting sudo; see "The startup tools" in
 `packages/entoli_app/lib/data/local/AGENTS.md`.
 
 ## The menu bar
@@ -593,6 +591,4 @@ registration (`LinuxRecorder` is Linux's registration), the skills install's
 chmod acquire-and-release (the guard is off for macOS deliberately), and the
 whole persistent-shell session contract. They are the host's answer, not
 regressions, and CI on Linux is what gates the branch. Everything else, and
-everything the harness fakes, passes here — the Byte Repair bin directory
-and setup gate included: the bin directory is every desktop's now, where
-`Platform.isLinux` gated it before.
+everything the harness fakes, passes here.

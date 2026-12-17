@@ -1,9 +1,7 @@
 import "package:flutter/foundation.dart";
 
 /// What a running task has said so far, for a page to show while it runs and
-/// after. A [StringSink], so the task writes to it as it would to any stream;
-/// [replace] is for a writer that hands over the whole output each time, as a
-/// shell run's live tail does.
+/// after. A [StringSink], so the task writes to it as it would to any stream.
 class LiveLog extends ChangeNotifier implements StringSink {
   final _text = StringBuffer();
 
@@ -27,13 +25,8 @@ class LiveLog extends ChangeNotifier implements StringSink {
   @override
   void writeCharCode(int charCode) => write(String.fromCharCode(charCode));
 
-  /// The whole log becomes [text].
-  void replace(String text) {
-    _text
-      ..clear()
-      ..write(text);
+  void clear() {
+    _text.clear();
     notifyListeners();
   }
-
-  void clear() => replace("");
 }
