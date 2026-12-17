@@ -11,6 +11,7 @@ import "../llm/llm_client.dart";
 import "../templates.dart" show systemProse;
 import "agent_tool.dart";
 import "browser_tools.dart" show BrowserGotoTool, BrowserTool;
+import "skill_tool.dart";
 import "turn.dart";
 import "../tool_outcome.dart";
 
@@ -189,10 +190,10 @@ class WebFetchTool extends AgentTool {
 
   /// A fetch that met a wall a browser gets past: a refusal, a challenge, or
   /// a page that is nothing until its script runs. Pointed at the browser
-  /// where this turn has one.
+  /// where the turn has its tools, or can load the skill that opens them.
   String? _browserHint(ToolResult result) {
     final goto = BrowserGotoTool(offer);
-    if (!goto.available) return null;
+    if (!goto.handed && !SkillTool(offer).loads(goto.scope.skill)) return null;
     final text = "${result.output}\n${result.exceptionInfo ?? ""}";
     final walled =
         RegExp(r"HTTP (401|403|429|503)\b").hasMatch(text) ||

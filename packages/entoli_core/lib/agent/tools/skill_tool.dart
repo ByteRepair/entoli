@@ -41,6 +41,9 @@ class SkillTool extends AgentTool {
   @override
   bool get offered => _usable.isNotEmpty;
 
+  /// Whether the model can load [skill] this turn.
+  bool loads(String skill) => handed && _usable.any((s) => s.name == skill);
+
   @override
   String get section {
     final listed = [
