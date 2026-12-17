@@ -133,10 +133,10 @@ void main() {
     await settleUntil(tester, () => titles(tester).length == 1);
     expect(titles(tester), ["likes rust"]);
 
-    await tester.enterText(find.byType(TextField), "nothing like it");
+    await tester.enterText(find.byType(TextField), "opera tickets");
     await pumpUntil(tester, find.text("No memories match"));
     expect(find.text("No memories match"), findsOneWidget);
-    expect(find.textContaining("nothing like it"), findsWidgets);
+    expect(find.textContaining("opera tickets"), findsWidgets);
     expect(find.widgetWithText(FilledButton, "Add a memory"), findsNothing);
   });
 }

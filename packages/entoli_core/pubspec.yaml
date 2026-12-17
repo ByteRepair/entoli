@@ -48,6 +48,8 @@ dependencies:
   re_highlight: ^0.0.3
   slang: ^4.19.3
   super_sliver_list: ^0.4.1
+  # Splits an accent from its letter, which a search ignores.
+  unorm_dart: ^0.3.4
   uuid: ^4.6.0
   # A skill's card layouts.
   xml: ^7.0.1

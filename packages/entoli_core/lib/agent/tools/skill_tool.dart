@@ -1,10 +1,8 @@
-import "package:collection/collection.dart";
-
 import "../../model/prompt_library.dart";
 import "../../model/agent_backend.dart";
 import "../../model/tool_arg.dart";
 import "../llm/llm_client.dart";
-import "../word_index.dart";
+import "../text_search.dart";
 import "agent_tool.dart";
 import "tool_scopes.dart";
 import "turn.dart";
@@ -155,8 +153,8 @@ class SkillSearchTool extends AgentTool {
   String get description =>
       "Search the skills you can load, by what they are for. Returns up to "
       "$_limit, the closest first, each with its full description. It matches "
-      "whole words, so give several keywords, and try others where nothing "
-      "fits.";
+      "words rather than meanings, so give several keywords, and try others "
+      "where nothing fits.";
 
   @override
   Map<String, dynamic> get schema => const {
@@ -192,20 +190,14 @@ class SkillSearchTool extends AgentTool {
     );
   }
 
-  /// The skills sharing a word with [query], the closest first.
-  List<PromptDocument> _matching(String query) {
-    final skills = {
-      for (final skill in SkillTool(offer).loadable) skill.name: skill,
-    };
-    final scores = WordIndex.of({
-      for (final MapEntry(key: name, value: skill) in skills.entries)
-        name: [name, ?skill.tags, ?skill.description].join(" "),
-    }).scores(query);
-    final ranked = scores.keys.sorted(
-      (a, b) => scores[b]!.compareTo(scores[a]!),
-    );
-    return [for (final name in ranked.take(_limit)) skills[name]!];
-  }
+  List<PromptDocument> _matching(String query) => TextSearch(
+    SkillTool(offer).loadable,
+    (skill) => [
+      (text: skill.name, weight: 2),
+      (text: skill.tags ?? "", weight: 1.5),
+      (text: skill.description ?? "", weight: 1),
+    ],
+  ).closest(query, limit: _limit);
 }
 
 const skillToolName = "skill";

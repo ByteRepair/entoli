@@ -297,6 +297,7 @@ void main() {
       expect(
         await search("invoice reminder", [
           skillDoc("notes", description: "Keeps notes."),
+          skillDoc("brief", description: "Writes a brief."),
           skillDoc("mail", description: "Writes mail. Sends a reminder."),
           skillDoc("chaser", description: "Chases. An invoice reminder."),
         ]),
