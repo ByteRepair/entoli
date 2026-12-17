@@ -1,3 +1,5 @@
+import "speech_text.dart" show SentenceSplitter;
+
 /// How much of a skill the system prompt carries. `skill_search` answers with
 /// the whole description whichever it is.
 enum SkillListing {
@@ -31,11 +33,6 @@ enum SkillListing {
     hidden => null,
   };
 
-  /// A stop before a lowercase letter is an abbreviation's, as in "e.g. this".
-  static final _sentenceEnd = RegExp(r"[.!?](?=\s+\P{Ll})", unicode: true);
-
-  static String _firstSentence(String text) {
-    final end = _sentenceEnd.firstMatch(text)?.end;
-    return end == null ? text : text.substring(0, end);
-  }
+  static String _firstSentence(String text) =>
+      SentenceSplitter().add(text, ended: true).firstOrNull ?? text;
 }

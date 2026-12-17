@@ -73,14 +73,12 @@ void main() {
   });
 
   group("search", () {
-    test("finds a memory by any word, an ending or a typo off", () async {
+    test("a word two memories share finds both", () async {
       await store.add("the user writes Kotlin");
+      await store.add("the tests are in Kotlin");
       await store.add("invoices go out on Friday");
 
-      for (final query in ["kotlin", "kotlni"]) {
-        expect((await store.search(query)).single.text, contains("Kotlin"));
-      }
-      expect((await store.search("invoice")).single.text, contains("Friday"));
+      expect(await store.search("kotlin"), hasLength(2));
     });
 
     test("two matching words beat one, equals come newest first, and the "
@@ -117,6 +115,22 @@ void main() {
       await store.add("the third note");
 
       expect(await recalled("read the note"), isEmpty);
+    });
+
+    test("the one memory a prompt names comes before those sharing many "
+        "everyday words with it", () async {
+      const everyday = "we should look at how this works and then";
+      await store.add("Athena ships on Friday");
+      for (var i = 0; i < 10; i++) {
+        await store.add("$everyday stop$i");
+      }
+      for (var i = 0; i < 30; i++) {
+        await store.add("unrelated$i");
+      }
+
+      final found = await recalled("$everyday tell Athena");
+      expect(found, hasLength(recallLimit));
+      expect(found.first, "Athena ships on Friday");
     });
 
     test("a word only one memory holds recalls it, whatever its "

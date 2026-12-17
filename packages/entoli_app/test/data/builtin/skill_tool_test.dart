@@ -5,9 +5,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/agent/builtin_agent.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/tools/skill_tool.dart";
-import "package:entoli_core/agent/tools/turn.dart";
 import "package:entoli_core/model/agent_backend.dart";
-import "package:entoli_core/model/agent_definition.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/prompt_library.dart";
@@ -17,12 +15,6 @@ import "package:entoli_core/agent/builtin_options.dart";
 
 import "../../fakes.dart";
 import "builtin_fakes.dart";
-
-/// A search needs nothing of its turn.
-class _NoTurn implements Turn {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
-}
 
 void main() {
   late BuiltinSession session;
@@ -278,7 +270,7 @@ void main() {
               name: skillSearchToolName,
               argumentsJson: jsonEncode({"query": query}),
             ),
-            _NoTurn(),
+            NoTurn(),
           )
           .toList();
       return events.whereType<ToolResultEvent>().single.result.output;
@@ -334,20 +326,13 @@ void main() {
     });
 
     test("is always offered, but to an agent that cannot load skills", () {
-      AgentDefinition agentWith(String tools) => AgentDefinition.of(
-        PromptDocument.parse(
-          CompletionKind.agent,
-          "narrow",
-          "---\ntools: $tools\n---\nB",
-        ),
-      );
       expect(offered(const ToolOffer()), contains(skillSearchToolName));
       expect(
-        offered(ToolOffer(agent: agentWith("read, skill"))),
+        offered(ToolOffer(agent: agentGranted("read, skill"))),
         contains(skillSearchToolName),
       );
       expect(
-        offered(ToolOffer(agent: agentWith("read"))),
+        offered(ToolOffer(agent: agentGranted("read"))),
         isNot(contains(skillSearchToolName)),
       );
     });

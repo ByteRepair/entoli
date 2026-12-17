@@ -59,7 +59,7 @@ List<AgentTool> agentTools(ToolOffer offer) => [
   for (final integration in offer.integrations)
     for (final tool in integration.tools(offer))
       if (tool.scope == null) tool,
-  // Last, so opening one only adds to the end of the list.
+  // Last, so opening one leaves the tools before it where they were.
   for (final scope in toolScopes) ...scope.tools(offer),
 ];
 

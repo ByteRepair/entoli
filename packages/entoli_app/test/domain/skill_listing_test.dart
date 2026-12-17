@@ -20,8 +20,8 @@ void main() {
 
   test("an abbreviation does not end the first sentence", () {
     expect(
-      SkillListing.short.line("x", "Edits files, e.g. notes. Then saves."),
-      "- x: Edits files, e.g. notes.",
+      SkillListing.short.line("x", "Edits files, e.g. PDFs. Then saves."),
+      "- x: Edits files, e.g. PDFs.",
     );
     expect(
       SkillListing.short.line("x", "No stop at all"),

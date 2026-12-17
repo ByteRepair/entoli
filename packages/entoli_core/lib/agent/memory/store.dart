@@ -2,6 +2,7 @@ import "dart:convert";
 
 import "package:file/file.dart" show FileMode, FileSystem;
 import "package:clock/clock.dart";
+import "package:collection/collection.dart" show mergeSort;
 import "package:path/path.dart" as p;
 import "package:uuid/uuid.dart";
 
@@ -299,15 +300,15 @@ class MemoryStore implements Memories {
       _searching(await entries()).closest(query, limit: recallLimit);
 
   /// The ones of [entries] a turn's [prompt] calls to mind: those that clear
-  /// [recallMinShare], best first, at most [recallLimit].
-  static List<MemoryEntry> recall(String prompt, List<MemoryEntry> entries) => [
-    for (final hit
-        in _searching(entries)
-            .hits(prompt)
-            .where((hit) => hit.share >= recallMinShare)
-            .take(recallLimit))
-      hit.item,
-  ];
+  /// [recallMinShare], best first, at most [recallLimit]. Ordered by that share
+  /// too: over a long prompt the everyday words would outscore the one that
+  /// matters.
+  static List<MemoryEntry> recall(String prompt, List<MemoryEntry> entries) {
+    final hits = _searching(entries).hits(prompt)
+      ..removeWhere((hit) => hit.share < recallMinShare);
+    mergeSort(hits, compare: (a, b) => b.share.compareTo(a.share));
+    return [for (final hit in hits.take(recallLimit)) hit.item];
+  }
 
   /// Newest first, which is how equal matches then come.
   static TextSearch<MemoryEntry> _searching(List<MemoryEntry> entries) =>

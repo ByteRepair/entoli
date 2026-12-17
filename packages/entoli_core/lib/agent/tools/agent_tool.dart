@@ -315,7 +315,7 @@ abstract class AgentTool {
   Phrase? get runningLabel => null;
 
   /// What the system prompt's "you call a tool when you need to" says this
-  /// tool is for. A group that shares one (the browser's, the plan's) says it
+  /// tool is for. A group that shares one (the files', the plan's) says it
   /// once, on one of its members.
   String? get fragment => null;
 

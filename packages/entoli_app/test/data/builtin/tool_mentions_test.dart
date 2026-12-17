@@ -23,10 +23,6 @@ final _skill = _doc(
   "---\nname: notes\ndescription: Keeps notes.\n---\nBody",
 );
 
-AgentDefinition _agentWith(String tools) => AgentDefinition.of(
-  _doc(CompletionKind.agent, "narrow", "---\ntools: $tools\n---\nB"),
-);
-
 /// Every tool name the model could ever be told about.
 final _known = {
   for (final tool in agentTools(ToolOffer(integrations: everyIntegration)))
@@ -175,13 +171,13 @@ void main() {
     "an agent with no shell": _rich(
       caps: _with(browser: true),
       integrations: everyIntegration,
-      agent: _agentWith(
+      agent: agentGranted(
         _grantable.where((id) => !id.startsWith(bashToolName)).join(", "),
       ),
     ),
     "an agent with the browser and no ask": _rich(
       caps: _with(browser: true),
-      agent: _agentWith(
+      agent: agentGranted(
         "read, write, browser_goto_url, browser_click, browser_page_text",
       ),
     ),
@@ -191,12 +187,14 @@ void main() {
       "an agent with only $id": _rich(
         caps: _with(browser: true),
         integrations: everyIntegration,
-        agent: _agentWith(id),
+        agent: agentGranted(id),
       ),
       "an agent with all but $id": _rich(
         caps: _with(browser: true),
         integrations: everyIntegration,
-        agent: _agentWith(_grantable.where((other) => other != id).join(", ")),
+        agent: agentGranted(
+          _grantable.where((other) => other != id).join(", "),
+        ),
       ),
     },
   };

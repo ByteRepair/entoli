@@ -17,6 +17,8 @@ import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/agent/tools/registry.dart" show offeredTools;
+import "package:entoli_core/agent/tools/turn.dart";
+import "package:entoli_core/model/agent_definition.dart";
 import "package:entoli_shell/sandbox_grants.dart" show MachineSandboxFolders;
 import "package:entoli_core/model/artifact.dart";
 import "package:entoli_core/model/ask.dart";
@@ -55,6 +57,21 @@ class FakeProvider extends LlmProvider {
 Set<String> offered(ToolOffer offer) => {
   for (final tool in offeredTools(offer)) tool.name,
 };
+
+/// An agent whose file grants it [tools].
+AgentDefinition agentGranted(String tools) => AgentDefinition.of(
+  PromptDocument.parse(
+    CompletionKind.agent,
+    "someone",
+    "---\ntools: $tools\n---\nB",
+  ),
+);
+
+/// For a tool that needs nothing of its turn.
+class NoTurn implements Turn {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
 
 /// A skill as the library holds one: a body the model is handed whole.
 PromptDocument skillDoc(

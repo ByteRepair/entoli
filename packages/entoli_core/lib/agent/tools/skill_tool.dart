@@ -53,10 +53,7 @@ class SkillTool extends AgentTool {
   String get section {
     final listed = [
       for (final skill in loadable)
-        ?skill.listing.line(
-          skill.name,
-          skill.description ?? "(no description)",
-        ),
+        ?skill.listing.line(skill.name, _descriptionOf(skill)),
     ];
     return """## Skills
 
@@ -65,9 +62,9 @@ need. Available to you:
 
 ${listed.join("\n")}
 
-A line may say only part of what its skill is for, and some skills are not
-listed. Where one might suit the task, look with `$skillSearchToolName`, which
-answers with full descriptions.
+A line may say only part of what its skill is for. Where one might suit the
+task, look with `$skillSearchToolName`, which answers with full descriptions
+and finds any skill missing above.
 
 Load one with the `$skillToolName` tool when the task suits it. The result
 carries its instructions and the base directory its files are in.""";
@@ -185,8 +182,10 @@ class SkillSearchTool extends AgentTool {
       call,
       found.isEmpty
           ? "No skill matches. Try other keywords."
-          : [for (final skill in found) "- ${skill.name}: ${skill.description}"]
-                .join("\n"),
+          : [
+              for (final skill in found)
+                "- ${skill.name}: ${_descriptionOf(skill)}",
+            ].join("\n"),
     );
   }
 
@@ -199,6 +198,9 @@ class SkillSearchTool extends AgentTool {
     ],
   ).closest(query, limit: _limit);
 }
+
+String _descriptionOf(PromptDocument skill) =>
+    skill.description ?? "(no description)";
 
 const skillToolName = "skill";
 const skillSearchToolName = "skill_search";

@@ -71,9 +71,8 @@ class TextSearch<T> {
     ];
   }
 
-  /// The items holding [word] or another form of it. Only a word
-  /// nothing holds is taken for a typo, so one spelled right never finds its
-  /// lookalikes.
+  /// The items holding [word] or another form of it. Only a word nothing holds
+  /// is taken for a typo, so one spelled right never finds its lookalikes.
   Map<int, double> _find(String word) {
     final forms = _matching(word, _formCloseness);
     return forms.isNotEmpty ? forms : _matching(word, _typoCloseness);
@@ -105,8 +104,8 @@ class TextSearch<T> {
 /// The words of [text] as a search compares them: lowercase, without accents,
 /// two characters or longer.
 List<String> searchWords(String text) => [
-  for (final match in _word.allMatches(_folded(text)))
-    if (match[0]!.length > 1) match[0]!,
+  for (final match in _word.allMatches(text))
+    if (_folded(match[0]!) case final word when word.length > 1) word,
 ];
 
 final _word = RegExp(r"[\p{L}\p{M}\p{N}]+", unicode: true);
@@ -114,10 +113,15 @@ final _word = RegExp(r"[\p{L}\p{M}\p{N}]+", unicode: true);
 /// The accents of Latin, Greek and Cyrillic, once split from their letters.
 final _accents = RegExp("[̀-ͯ]");
 
-String _folded(String text) => unorm
-    .nfkc(unorm.nfkd(text).replaceAll(_accents, ""))
-    .toLowerCase()
-    .replaceAll("ς", "σ");
+final _plain = RegExp(r"^[a-zA-Z0-9]+$");
+
+/// A plain word is only lowercased: normalizing is most of what a search costs.
+String _folded(String word) => _plain.hasMatch(word)
+    ? word.toLowerCase()
+    : unorm
+          .nfkc(unorm.nfkd(word).replaceAll(_accents, ""))
+          .toLowerCase()
+          .replaceAll("ς", "σ");
 
 /// Below this a word has no forms and no typos, only itself: too many short
 /// words are a letter apart.
