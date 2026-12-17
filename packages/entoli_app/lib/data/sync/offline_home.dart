@@ -11,7 +11,7 @@ import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
 import "package:file/file.dart" show FileSystemException;
 
-import "keyed_queue.dart";
+import "package:entoli_core/model/keyed_queue.dart";
 import "offline_link.dart";
 
 /// This device's chats, as its peers keep copies of them: what each copy

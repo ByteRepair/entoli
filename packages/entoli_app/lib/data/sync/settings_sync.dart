@@ -10,7 +10,7 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/model/sync/settings_merge.dart";
 
-import "keyed_queue.dart";
+import "package:entoli_core/model/keyed_queue.dart";
 
 /// The settings a device keeps in step with its peers: read as items, and
 /// written back from what a merge made. The port the container binds, over
