@@ -7,12 +7,10 @@ import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/integrations/messages/message_history_integration.dart";
 import "package:entoli_core/agent/integrations/messages/messages_integration.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
-import "package:entoli_core/agent/tools/registry.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/agent_definition.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart";
-import "package:entoli_core/model/prompt_library.dart";
 import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -142,14 +140,6 @@ class _Clock extends ClockIntegration implements ListsAlarms {
   Future<void> cancel(String id) => throw UnimplementedError();
 }
 
-AgentDefinition _agentWith(String tools) => AgentDefinition.of(
-  PromptDocument.parse(
-    CompletionKind.agent,
-    "someone",
-    "---\ntools: $tools\n---\nB",
-  ),
-);
-
 void main() {
   group("a sub-integration", () {
     test("is live only while its parent is", () async {
@@ -208,22 +198,19 @@ void main() {
     );
 
     test("is handed to an agent whose list grants it and its parent", () {
-      Set<String> offered(String tools) => {
-        for (final tool in offeredTools(
-          ToolOffer(
-            integrations: [_History()],
-            loadedSkills: {?messagesKind.skill},
-            agent: _agentWith(tools),
-          ),
-        ))
-          tool.name,
-      };
+      Set<String> handedTo(String tools) => offered(
+        ToolOffer(
+          integrations: [_History()],
+          loadedSkills: {?messagesKind.skill},
+          agent: agentGranted(tools),
+        ),
+      );
       expect(
-        offered("read, message-history"),
+        handedTo("read, message-history"),
         isNot(contains("messages_history")),
       );
       expect(
-        offered("read, messages, message-history"),
+        handedTo("read, messages, message-history"),
         contains("messages_history"),
       );
     });

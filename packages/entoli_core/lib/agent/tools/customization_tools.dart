@@ -46,9 +46,6 @@ abstract class _SettingsTool extends AgentTool {
   ToolGroup get group => ToolGroup.settings;
 
   @override
-  ToolScope get scope => const CustomizationScope();
-
-  @override
   bool get offered => offer.editsSettings;
 }
 
@@ -144,9 +141,6 @@ class IntegrationEnableTool extends AgentTool {
 
   @override
   String get name => integrationEnableName;
-
-  @override
-  ToolScope get scope => const CustomizationScope();
 
   @override
   bool get offered =>

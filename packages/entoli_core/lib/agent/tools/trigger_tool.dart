@@ -40,9 +40,6 @@ abstract class _TriggerTool extends AgentTool {
   ToolGroup get group => ToolGroup.triggers;
 
   @override
-  ToolScope get scope => const TriggerScope();
-
-  @override
   bool get offered => offer.caps.trigger && !offer.oneShot;
 }
 

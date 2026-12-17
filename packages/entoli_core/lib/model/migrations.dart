@@ -40,6 +40,7 @@ const List<Migration> migrations = [
   Migration("model-by-model-sync", _modelByModelBases),
   Migration("voice-on-device", _voiceSettings),
   Migration("automatic-models", _automaticModels),
+  Migration("memory-without-index", _dropMemoryIndexes),
 ];
 
 /// 8.0.0: the main agent is Athena, a participant like any other. Every
@@ -532,3 +533,14 @@ Future<void> _automaticModels(FileSystem fs, String dataDir) =>
       }
       return changed;
     });
+
+/// Memories are searched as they are read, so the index kept beside each
+/// project's is nobody's.
+Future<void> _dropMemoryIndexes(FileSystem fs, String dataDir) async {
+  final projects = fs.directory(p.join(dataDir, "projects"));
+  if (!projects.existsSync()) return;
+  await for (final project in projects.list()) {
+    final index = fs.file(p.join(project.path, "memory", "index.json"));
+    if (index.existsSync()) await index.delete();
+  }
+}

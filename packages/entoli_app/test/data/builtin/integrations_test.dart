@@ -27,24 +27,10 @@ import "../../fakes.dart";
 import "builtin_fakes.dart";
 import "../../harness.dart";
 
-AgentDefinition agentWith(String tools) => AgentDefinition.of(
-  PromptDocument.parse(
-    CompletionKind.agent,
-    "someone",
-    "---\ntools: $tools\n---\nB",
-  ),
-);
-
 Future<Set<String>> switchedOn(DeviceIntegrations device) async => {
   for (final state in await device.states())
     if (state.switched) state.integration.kind.id,
 };
-
-/// A location tool needs nothing of its turn.
-class _NoTurn implements Turn {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
-}
 
 /// A turn that only notes being ended.
 class _EndingTurn implements Turn {
@@ -90,7 +76,7 @@ void main() {
       final integrations = [FakeLocation()];
       expect(
         offered(
-          ToolOffer(integrations: integrations, agent: agentWith("read")),
+          ToolOffer(integrations: integrations, agent: agentGranted("read")),
         ),
         isNot(contains(locationGetName)),
       );
@@ -98,7 +84,7 @@ void main() {
         offered(
           ToolOffer(
             integrations: integrations,
-            agent: agentWith("read, location"),
+            agent: agentGranted("read, location"),
           ),
         ),
         contains(locationGetName),
@@ -113,7 +99,7 @@ void main() {
       name: locationGetName,
       argumentsJson: "{}",
     );
-    final events = await tool.run(call, _NoTurn()).toList();
+    final events = await tool.run(call, NoTurn()).toList();
     final result = events.whereType<ToolResultEvent>().single.result;
     expect(jsonDecode(result.output), {
       "latitude": 35.17,
@@ -152,7 +138,7 @@ void main() {
           ToolOffer(
             loadedSkills: _customizing,
             switchable: [locationKind],
-            agent: agentWith("read"),
+            agent: agentGranted("read"),
           ),
         ),
         contains(integrationEnableName),

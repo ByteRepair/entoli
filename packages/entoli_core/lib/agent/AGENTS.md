@@ -130,23 +130,25 @@ keeps `task` only where the sub-agent may nest further (see "Sub-agents").
 
 **A tool the model rarely needs is hidden in a `ToolScope`** until the session
 has loaded the skill that opens it, so the everyday list stays short. A scope is
-a class beside its tools: the skill's name and the tools it holds, each of which
-names it back as its `scope`. `tool_scopes.dart` lists them, and `handed` is the
-one place that asks whether one is open. It answers from
-`BuiltinSession.loadedSkills`, read off the messages, so it holds after a
-restart: a `skill` call, or a `/name` the projection stamped on the message
-(`LlmMessage.skill`). The tools arrive on the step after. A call
-to one still hidden is answered with the skill to load (`notHanded`), since a
-compaction can take the skill out of the conversation, and only where the agent
-can load it (`SkillTool.reaches`), as for any text that names such a skill. How to use them is the
-skill's to say rather than a `fragment` or `section`, which would reach the
-model a turn late and change the prompt under a warm prefix; the skill's text is
-not resolved, so it names only tools every turn with the scope has, and the rest
-say their own part in their descriptions. `SkillTool` leaves out a skill whose
-scope holds nothing this turn may have. The integrations' scopes come from their
-kinds (see "Behind a skill" in
-`packages/entoli_core/lib/agent/integrations/AGENTS.md`). To add another: the class, its line in
-`tool_scopes.dart`, the `scope` getter on the tools' base, and a `SKILL.md`.
+a class beside its tools: the skill's name and the tools it holds, which is said
+there alone, a tool knowing nothing of being in one. `tool_scopes.dart` lists
+them, and `offeredTools` adds the tools of the open ones after the everyday
+list. Whether one is open is `BuiltinSession.loadedSkills`, read off the
+messages, so it holds after a restart: a `skill` call, or a `/name` the
+projection stamped on the message (`LlmMessage.skill`). The tools arrive on the
+step after.
+
+A call to one still hidden is answered with the skill to load (`notHanded`),
+since a compaction can take the skill out of the conversation, and only where
+the agent can load it (`SkillTool.reaches`), as for any text that names such a
+skill. How to use them is the skill's to say rather than a `fragment` or
+`section`, which would reach the model a turn late and change the prompt under a
+warm prefix; the skill's text is not resolved, so it names only tools every turn
+with the scope has, and the rest say their own part in their descriptions.
+`SkillTool` leaves out a skill whose scope holds nothing this turn may have. The
+integrations' scopes come from their kinds (see "Behind a skill" in
+`packages/entoli_core/lib/agent/integrations/AGENTS.md`). To add another: the
+class, its line in `tool_scopes.dart`, and a `SKILL.md`.
 
 **Prompt text names only tools the turn is handed.** A name the model reads and
 cannot call gets guessed around: a description naming `location_get` on a device
@@ -1529,6 +1531,18 @@ is the same fact read from the other side. A skill flagged
 user-facing note, never a procedure for the model to follow — the same reason
 composition refuses to expand it.
 
+`skill_search` finds skills by words of their names, tags and descriptions, ten
+at most, each with its whole description, since the prompt lists an installed
+one by its first sentence (see "Skills and agents" in
+`packages/entoli_core/lib/model/AGENTS.md`). It is a tool of its own so that a
+`skill` call always means a load, which is what opens a `ToolScope`. There is no
+search over tools: a hidden tool is behind a skill, so finding the skill finds
+it. It is always offered, and goes with `skill` in an agent's `tools:` rather
+than being granted apart, so a list from before it has both. `TextSearch` does
+the matching, the memory store's too (see "Searching" under "Memory"), a word in a
+skill's name counting for more than one in its tags, and that for more than one
+in its description.
+
 The system prompt lists the model-invocable skills under a Skills section, and
 an empty list produces nothing at all: a device with no skills keeps the prompt
 and the warmed prefix over it exactly as it was, which is why the section is
@@ -1799,9 +1813,7 @@ and pin records, one per line: the last record for an id stands, a tombstone
 after a memory removes it, the last pin or unpin for an id stands, and the
 first line that will not parse ends the read — appends are ordered, so a torn
 line is the one a kill landed in, the same bargain `conv.jsonl` makes.
-`index.json` beside it is derived rather than truth: a term-to-documents
-index rebuilt whenever the log has grown past it, which is what lets a query
-run without a full replay. A `consolidated` file beside the two is a stamp,
+A `consolidated` file beside it is a stamp,
 not a log: when the last consolidation pass ran, written through a rename,
 and a stamp that will not parse reads as never.
 
@@ -1823,14 +1835,20 @@ memory's `chat` is its provenance:
 the chat that wrote it, or null where the user typed it in the explorer,
 which is the line the explorer's "added by you" reads.
 
-`search` scores the way the index is built: for each distinct term of the
-query, a memory holding it takes a share of `1 / (how many memories hold it)`,
-and the shares add — so a word in one memory outranks one in fifty, and a
-memory matching two query terms outranks one matching one of them. What is
-offered is what clears `recallMinScore` (1 — the memory's shares must add up
-to a whole match) best first, at most `recallLimit` (5), and `renderRecall`
-caps what the turn actually reads: 400 characters per memory, 2000 for the
-block. The bar and the cap are cut points on a sorted list, not filters.
+**Searching** is `TextSearch` (`text_search.dart`), which the skills share. Words
+are compared without case or accents. A word finds its other endings, for less
+the more of it differs, and a word nothing holds is taken for a typo of one
+within a mistake in four letters. Only such a word is: one spelled right never
+finds its lookalikes. Each match is worth more the fewer items the word finds.
+There is no index on disk, a few hundred short texts being read faster than one
+is kept right.
+
+The store asks it two ways. `search` is for somebody looking, the model's tool
+or the memory page: the closest `recallLimit` (5), less those far behind the
+best. `recall` is for a turn's prompt, which asks nothing of the store, so a
+memory has to clear `recallMinShare` whatever the others score: about one word
+that only it holds. `renderRecall` caps what the turn actually reads: 400
+characters per memory, 2000 for the block.
 
 A pinned memory is the user's "this is in every turn": it is carried in full
 at most `pinnedLimit` (4), the newest standing where the limit is reached,
@@ -1847,7 +1865,7 @@ each with `renderIndex`'s caps, the pinned ones out of it because they are
 above in full. They say the catalog is there without carrying the catalog:
 what is not on a line is still in the store, and the search tool reaches it.
 
-**Recall.** Before the session is built, `_runTurn` searches the store with
+**Recall.** Before the session is built, `_runTurn` calls `recall` with
 the turn's prompt text — the last user message of the history where there is
 no new prompt, which is what a resume queries with — and `renderRecall`
 renders the hits as "## Recalled memories" with a preamble the reader should

@@ -77,9 +77,6 @@ abstract class BrowserTool extends AgentTool {
   ToolGroup get group => ToolGroup.browser;
 
   @override
-  ToolScope get scope => const BrowserScope();
-
-  @override
   bool get offered => offer.caps.browser;
 
   /// The refusal every browser tool answers with while the user holds the

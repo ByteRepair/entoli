@@ -74,8 +74,8 @@ and the editor writes its list against that, not against this device.
 
 `ToolOffer.integrations` is typed `ToolSource`, an interface in
 `agent_tool.dart`, rather than `Integration`: `Integration` builds tools over a
-`ToolOffer`, so naming it there would make the two files import each other. The
-registry appends each source's tools after its own list.
+`ToolOffer`, so naming it there would make the two files import each other. `integrationTools`
+turns them back, for the registry and for the scopes below.
 
 ## Behind a skill
 

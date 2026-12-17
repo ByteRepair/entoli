@@ -203,8 +203,9 @@ abstract interface class ToolSource {
 }
 
 /// Tools the model is shown only once the session has loaded [skill], whose
-/// words say what they are for. Each scope is declared beside its tools and
-/// listed in `tool_scopes.dart`.
+/// words say what they are for. The scope alone says which they are: a tool
+/// knows nothing of being in one. Each is declared beside its tools and listed
+/// in `tool_scopes.dart`.
 abstract class ToolScope implements ToolSource {
   const ToolScope();
 
@@ -213,8 +214,10 @@ abstract class ToolScope implements ToolSource {
 
   bool isOpen(ToolOffer offer) => offer.loadedSkills.contains(skill);
 
-  /// Whether opening it would hand this turn any tool.
-  bool opensAny(ToolOffer offer) => tools(offer).any((tool) => tool.available);
+  /// The tools this turn gets by opening it: none where the turn may have none
+  /// of them.
+  Iterable<AgentTool> opened(ToolOffer offer) =>
+      tools(offer).where((tool) => tool.handed);
 }
 
 /// The headings the agent editor groups the grantable tools under, in its
@@ -295,27 +298,20 @@ abstract class AgentTool {
   /// offered is answered as an unknown tool.
   bool get offered => true;
 
-  /// The scope it is hidden in until a skill opens it, or null for a tool
-  /// shown from the start.
-  ToolScope? get scope => null;
-
-  /// Whether this turn may have it, its [scope] open or not: [offered], and
-  /// among the agent's tools where it is one an agent's list grants.
-  bool get available =>
+  /// Whether this turn is handed it: [offered], and among the agent's tools
+  /// where it is one an agent's list grants. What the tool list is built from,
+  /// and what a tool naming another to the model checks first. One in a
+  /// [ToolScope] also waits for that to open, so there ask the scope.
+  bool get handed =>
       offered &&
       (group == null || offer.agent.offers(id, byDefault: onByDefault));
-
-  /// Whether this turn is handed it: [available], and its [scope] open. What
-  /// the tool list is built from, and what a tool naming another to the model
-  /// checks first.
-  bool get handed => available && (scope?.isOpen(offer) ?? true);
 
   /// What the spinner says while it runs, or null for the ones that finish
   /// too fast to be worth naming: a label that flashes is worse than none.
   Phrase? get runningLabel => null;
 
   /// What the system prompt's "you call a tool when you need to" says this
-  /// tool is for. A group that shares one (the browser's, the plan's) says it
+  /// tool is for. A group that shares one (the files', the plan's) says it
   /// once, on one of its members.
   String? get fragment => null;
 

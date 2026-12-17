@@ -1,5 +1,6 @@
 import "package:collection/collection.dart";
 
+import "../integrations/integration.dart" show integrationTools;
 import "../llm/llm_client.dart";
 import "../templates.dart" show hiddenTool, unknownTool, whereHanded;
 import "agent_tool.dart";
@@ -20,10 +21,15 @@ import "tool_scopes.dart";
 import "weather_tool.dart";
 import "websearch_tool.dart";
 
-/// Every tool there is, built over [offer]. The order is the order the model
-/// is handed them and the order the prompt names them in — and so part of
-/// the prefix the warm-up caches, which is why there is one list.
-List<AgentTool> agentTools(ToolOffer offer) => [
+/// Every tool there is, built over [offer].
+List<AgentTool> agentTools(ToolOffer offer) => _tools(offer, toolScopes);
+
+/// The tools shown from the start, then those of [scopes]. The order is the
+/// order the model is handed them and the order the prompt names them in — and
+/// so part of the prefix the warm-up caches, which is why there is one list.
+/// The scopes are last, so opening one leaves the tools before it where they
+/// were.
+List<AgentTool> _tools(ToolOffer offer, Iterable<ToolScope> scopes) => [
   ReadTool(offer),
   WriteTool(offer),
   EditTool(offer),
@@ -38,6 +44,7 @@ List<AgentTool> agentTools(ToolOffer offer) => [
   WebFetchTool(offer),
   WeatherTool(offer),
   SkillTool(offer),
+  SkillSearchTool(offer),
   ShowCardTool(offer),
   ListParticipantsTool(offer),
   EndTurnTool(offer),
@@ -55,20 +62,18 @@ List<AgentTool> agentTools(ToolOffer offer) => [
   WritableDirectoriesTool(offer),
   ImageGenerationTool(offer),
   AttachmentSaveTool(offer),
-  for (final integration in offer.integrations)
-    for (final tool in integration.tools(offer))
-      if (tool.scope == null) tool,
-  // Last, so opening one only adds to the end of the list.
-  for (final scope in toolScopes) ...scope.tools(offer),
+  ...integrationTools(offer, skill: null),
+  for (final scope in scopes) ...scope.tools(offer),
 ];
 
 /// The tools [offer] holds: what the model is handed, what the prompt
 /// names, and the only ones a call reaches. The agent picks among the ones
 /// it may be granted; where it picked two of one name, the first wins.
 List<AgentTool> offeredTools(ToolOffer offer) {
+  final open = toolScopes.where((scope) => scope.isOpen(offer));
   final names = <String>{};
   return [
-    for (final tool in agentTools(offer))
+    for (final tool in _tools(offer, open))
       if (tool.handed && names.add(tool.name)) tool,
   ];
 }
@@ -78,13 +83,14 @@ List<AgentTool> offeredTools(ToolOffer offer) {
 /// that there is no such tool otherwise.
 String notHanded(String name, ToolOffer offer) {
   final skills = SkillTool(offer);
-  final tool = agentTools(
-    offer,
-  ).firstWhereOrNull((tool) => tool.name == name && skills.reaches(tool));
-  return switch (tool?.scope) {
-    final scope? => hiddenTool(name, scope.skill),
-    null => unknownTool(name, offeredTools(offer).map((tool) => tool.name)),
-  };
+  final scope = toolScopes.firstWhereOrNull(
+    (scope) =>
+        scope.opened(offer).any((tool) => tool.name == name) &&
+        skills.reaches(scope),
+  );
+  return scope == null
+      ? unknownTool(name, offeredTools(offer).map((tool) => tool.name))
+      : hiddenTool(name, scope.skill);
 }
 
 /// Resolves prose's `{{#tool}}` blocks for [offer], whose offered tools are

@@ -10,7 +10,7 @@ import "../approval_gate.dart";
 import "../llm/llm_client.dart";
 import "../templates.dart" show systemProse;
 import "agent_tool.dart";
-import "browser_tools.dart" show BrowserGotoTool, BrowserTool;
+import "browser_tools.dart" show BrowserScope, BrowserTool;
 import "skill_tool.dart";
 import "turn.dart";
 import "../tool_outcome.dart";
@@ -192,8 +192,8 @@ class WebFetchTool extends AgentTool {
   /// a page that is nothing until its script runs. Pointed at the browser
   /// where the turn has its tools, or can load the skill that opens them.
   String? _browserHint(ToolResult result) {
-    final goto = BrowserGotoTool(offer);
-    if (!SkillTool(offer).reaches(goto)) return null;
+    const browser = BrowserScope();
+    if (!SkillTool(offer).reaches(browser)) return null;
     final text = "${result.output}\n${result.exceptionInfo ?? ""}";
     final walled =
         RegExp(r"HTTP (401|403|429|503)\b").hasMatch(text) ||
@@ -203,7 +203,7 @@ class WebFetchTool extends AgentTool {
           caseSensitive: false,
         ).hasMatch(text.length > 3000 ? text.substring(0, 3000) : text);
     return walled
-        ? "This page may need a real browser: use the `${goto.scope.skill}` "
+        ? "This page may need a real browser: use the `${browser.skill}` "
               "skill's tools on the same URL."
         : null;
   }

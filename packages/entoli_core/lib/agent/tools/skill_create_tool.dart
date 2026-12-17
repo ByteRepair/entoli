@@ -35,9 +35,6 @@ class CreateSkillTool extends AgentTool {
   ToolGroup get group => ToolGroup.skills;
 
   @override
-  ToolScope get scope => const SkillAuthoringScope();
-
-  @override
   String get name => createSkillToolName;
 
   @override

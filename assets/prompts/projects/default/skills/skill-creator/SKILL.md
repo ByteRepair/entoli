@@ -69,7 +69,7 @@ Based on the user interview, fill in these components:
   enforces: a skill whose frontmatter does not conform is refused at package
   and import time with the reasons.
 - **description**: When to trigger, what it does. Required, up to 1024
-  characters. This is the primary triggering mechanism - include both what the skill does AND specific contexts for when to use it. All "when to use" info goes here, not in the body. Note: models have a tendency to "undertrigger" skills -- to not use them when they'd be useful. To combat this, please make the skill descriptions a little bit "pushy". So for instance, instead of "How to build a simple fast dashboard to display internal Anthropic data.", you might write "How to build a simple fast dashboard to display internal Anthropic data. Make sure to use this skill whenever the user mentions dashboards, data visualization, internal metrics, or wants to display any kind of company data, even if they don't explicitly ask for a 'dashboard.'"
+  characters. This is the primary triggering mechanism - include both what the skill does AND specific contexts for when to use it. All "when to use" info goes here, not in the body. Note: models have a tendency to "undertrigger" skills -- to not use them when they'd be useful. To combat this, please make the skill descriptions a little bit "pushy". So for instance, instead of "How to build a simple fast dashboard to display internal Anthropic data.", you might write "How to build a simple fast dashboard to display internal Anthropic data. Make sure to use this skill whenever the user mentions dashboards, data visualization, internal metrics, or wants to display any kind of company data, even if they don't explicitly ask for a 'dashboard.'" Make the first sentence say by itself what the skill is for: an installed skill is listed to the model by that sentence alone, and the rest is read when it searches.
 - **compatibility**: Required tools, dependencies (optional, rarely needed;
   up to 500 characters)
 - **metadata**: A string-to-string map for client-specific settings — Entoli's
@@ -99,7 +99,7 @@ skill-name/
 #### Progressive Disclosure
 
 Skills use a three-level loading system:
-1. **Metadata** (name + description) - Always in context (~100 words)
+1. **Metadata** (name + description, ~100 words) - The name and first sentence are always in context, the rest when the model searches
 2. **SKILL.md body** - In context whenever skill triggers (<500 lines ideal)
 3. **Bundled resources** - As needed (unlimited, scripts can execute without loading)
 

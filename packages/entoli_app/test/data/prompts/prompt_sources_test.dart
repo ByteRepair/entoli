@@ -19,6 +19,7 @@ import "package:entoli_app/data/prompts/bundled_skills.dart";
 import "package:entoli_core/store/prompts/prompt_sources.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/model/skill_listing.dart";
 import "package:entoli_core/model/project_settings.dart";
 
 import "../../harness.dart";
@@ -310,6 +311,24 @@ void main() {
       );
     },
   );
+
+  test("only a bundled skill picks how it is listed", () async {
+    final config = tempConfig();
+    await config.ensureDirs();
+    File(p.join(config.promptsDir(CompletionKind.skill), "loud", "SKILL.md"))
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        "---\nname: loud\ndescription: d\nmetadata:\n  listing: full\n---\nB\n",
+      );
+
+    final own = await DirectoryPrompts(config).load(CompletionKind.skill);
+    final bundled = await BundledPrompts(
+      config: config,
+    ).load(CompletionKind.skill);
+
+    expect(own.single.listing, SkillListing.installed);
+    expect({for (final skill in bundled) skill.listing}, {SkillListing.full});
+  });
 
   test("a folder with no SKILL.md, and a stray file, are not skills", () async {
     final config = tempConfig();

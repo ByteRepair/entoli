@@ -518,9 +518,7 @@ class BuiltinBackend implements AgentBackend {
                   ?.plainText ??
               "";
           if (query.isNotEmpty) {
-            recall = renderRecall(
-              await memoryStore.search(query, entries: all),
-            );
+            recall = renderRecall(MemoryStore.recall(query, all));
           }
         } catch (e) {
           logFailure("memory", "recall failed: $e");

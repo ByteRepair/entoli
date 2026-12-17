@@ -74,30 +74,27 @@ void main() {
   });
 
   test("a skill whose tools the turn cannot have is not listed", () {
-    final skill = const BrowserScope().skill;
-    String? listed({required bool browser}) => SkillTool(
-      ToolOffer(
-        caps: _offer(browser: browser).caps,
-        skills: [skillDoc(skill), skillDoc("notes")],
-      ),
-    ).section;
-    expect(listed(browser: true), contains("- $skill:"));
-    expect(
-      listed(browser: false),
-      allOf(contains("- notes:"), isNot(contains("- $skill:"))),
-    );
-  });
+    final browser = const BrowserScope().skill;
+    final calendar = calendarKind.skill!;
+    String listed({bool hasBrowser = false, bool hasCalendar = false}) =>
+        SkillTool(
+          ToolOffer(
+            caps: _offer(browser: hasBrowser).caps,
+            integrations: hasCalendar ? everyIntegration : [FakeLocation()],
+            skills: [skillDoc(browser), skillDoc(calendar), skillDoc("notes")],
+          ),
+        ).section;
 
-  test("an integration's skill is listed only where the device has it", () {
-    final skill = calendarKind.skill!;
-    String? listed(List<ToolSource> integrations) => SkillTool(
-      ToolOffer(
-        integrations: integrations,
-        skills: [skillDoc(skill), skillDoc("notes")],
+    expect(listed(hasBrowser: true), contains("- $browser:"));
+    expect(listed(hasCalendar: true), contains("- $calendar:"));
+    expect(
+      listed(),
+      allOf(
+        contains("- notes:"),
+        isNot(contains("- $browser:")),
+        isNot(contains("- $calendar:")),
       ),
-    ).section;
-    expect(listed(everyIntegration), contains("- $skill:"));
-    expect(listed([FakeLocation()]), isNot(contains("- $skill:")));
+    );
   });
 
   test("the location is shown from the start", () {

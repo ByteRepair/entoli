@@ -73,46 +73,73 @@ void main() {
   });
 
   group("search", () {
+    test("a word two memories share finds both", () async {
+      await store.add("the user writes Kotlin");
+      await store.add("the tests are in Kotlin");
+      await store.add("invoices go out on Friday");
+
+      expect(await store.search("kotlin"), hasLength(2));
+    });
+
+    test("two matching words beat one, equals come newest first, and the "
+        "cap is five", () async {
+      await ticking(() async {
+        await store.add("word0 and word1 appear together");
+        for (var i = 0; i < 7; i++) {
+          await store.add("word$i only appears here");
+        }
+      });
+
+      final hits = await store.search("word0 word1 word2 word3 word4 word5");
+
+      expect(hits.map((e) => e.text.split(" ").first), [
+        "word0",
+        "word5",
+        "word4",
+        "word3",
+        "word2",
+      ]);
+      expect(hits.first.text, contains("together"));
+    });
+  });
+
+  group("recall", () {
+    Future<List<String>> recalled(String prompt) async => [
+      for (final entry in MemoryStore.recall(prompt, await store.entries()))
+        entry.text,
+    ];
+
     test("a word every memory carries recalls nothing", () async {
       await store.add("the first note");
       await store.add("the second note");
       await store.add("the third note");
 
-      expect(await store.search("the"), isEmpty);
+      expect(await recalled("read the note"), isEmpty);
     });
 
-    test("two matching words beat one, and the cap is five", () async {
-      await ticking(() async {
-        for (var i = 0; i < 7; i++) {
-          await store.add("word$i only appears here");
-        }
-        await store.add("word0 and word1 appear together");
-      });
+    test("the one memory a prompt names comes before those sharing many "
+        "everyday words with it", () async {
+      const everyday = "we should look at how this works and then";
+      await store.add("Athena ships on Friday");
+      for (var i = 0; i < 10; i++) {
+        await store.add("$everyday stop$i");
+      }
+      for (var i = 0; i < 30; i++) {
+        await store.add("unrelated$i");
+      }
 
-      final hits = await store.search(
-        "word0 word1 word2 word3 word4 word5 word6",
-      );
-      // word0 and word1 are each in two memories, so they score a half a
-      // piece and their memories sit under the bar; the five single-word
-      // memories and the double match all score 1, and the cap trims the
-      // six to five, newest first among ties.
-      expect(hits, hasLength(5));
-      expect(hits.first.text, contains("together"));
+      final found = await recalled("$everyday tell Athena");
+      expect(found, hasLength(recallLimit));
+      expect(found.first, "Athena ships on Friday");
     });
 
-    test("single-letter words are not indexed", () async {
-      await store.add("an i and a b in a sentence");
-      expect(await store.search("i b"), isEmpty);
-    });
-  });
+    test("a word only one memory holds recalls it, whatever its "
+        "ending", () async {
+      await store.add("invoices go out on Friday");
+      await store.add("the user writes Kotlin");
 
-  group("tokenize", () {
-    test("lowercases and keeps runs of letters and digits", () {
-      expect(tokenize("Flutter 3.22, and Dart!"), [
-        "flutter",
-        "22",
-        "and",
-        "dart",
+      expect(await recalled("draft an invoice for a client"), [
+        "invoices go out on Friday",
       ]);
     });
   });

@@ -508,9 +508,10 @@ programs are `deleteX86Leftovers`', beside the chain, which no launch waits on.
 replies, unset being Off. `model-by-model-sync` drops the one hash a pair had
 agreed for all of a provider's hand-added models, which now sync one at a time.
 `voice-on-device` names the on-device provider on a voice model that was saved
-with none, and turns holding a button to talk into voice mode opening muted. The
-last, `automatic-models`, writes Off where a model setting holding nothing meant
-it, nothing being Automatic now. Taking an old name out of a reader is safe
+with none, and turns holding a button to talk into voice mode opening muted.
+`automatic-models` writes Off where a model setting holding nothing meant it,
+nothing being Automatic now. The last, `memory-without-index`, deletes the search
+index each project kept beside its memories. Taking an old name out of a reader is safe
 against sync only because every build on the current
 `SyncIdentity.protocolVersion` already writes today's name: a peer sends
 `toJson`, never a file, so the day one does not, the protocol is bumped with the

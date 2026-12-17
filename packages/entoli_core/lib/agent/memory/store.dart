@@ -2,10 +2,12 @@ import "dart:convert";
 
 import "package:file/file.dart" show FileMode, FileSystem;
 import "package:clock/clock.dart";
+import "package:collection/collection.dart" show mergeSort;
 import "package:path/path.dart" as p;
 import "package:uuid/uuid.dart";
 
 import "../../model/documents.dart" show RenameWriter;
+import "../text_search.dart";
 
 /// A project's auto-memory: small durable facts that accumulate as turns
 /// happen and are recalled into the turns they are relevant to. The store is
@@ -13,25 +15,21 @@ import "../../model/documents.dart" show RenameWriter;
 /// outside the workspaces, so the agent's file tools cannot reach it and only
 /// its memory tools and the explorer can.
 ///
-/// Two files. `memories.jsonl` is the log and the source of truth,
-/// append-only like `conv.jsonl`: a memory is a line, and deleting one is a
-/// tombstone line naming its id, so the last record for an id stands. A torn
-/// last line is where a killed write landed, so the replay stops there rather
-/// than guessing at it. `index.json` is the full-text index derived from the
-/// log: it is a convenience, so a stale or broken one is rebuilt and a missing
-/// one costs nothing.
+/// `memories.jsonl` is the log and the source of truth, append-only like
+/// `conv.jsonl`: a memory is a line, and deleting one is a tombstone line
+/// naming its id, so the last record for an id stands. A torn last line is
+/// where a killed write landed, so the replay stops there rather than guessing
+/// at it.
 const _logName = "memories.jsonl";
-const _indexName = "index.json";
 const _consolidatedName = "consolidated";
 
 /// How many memories a search may return.
 const recallLimit = 5;
 
-/// The bar a memory has to clear to be recalled. Each query word that appears
-/// in a memory adds the share of memories that word is in, so a word only one
-/// memory carries is worth 1 and a word every memory shares is worth little.
-/// Under 1, nothing matched specifically enough.
-const double recallMinScore = 1;
+/// The [SearchHit.share] a memory has to reach to be recalled: one word only it
+/// holds, give or take an ending, or several that few others do. A turn's
+/// prompt asks nothing of the store, so under this nothing is offered.
+const double recallMinShare = 0.75;
 
 /// Caps on what a recall block may carry, per memory and in total: a chatty
 /// store must not crowd the prompt out.
@@ -118,12 +116,9 @@ class MemoryStore implements Memories {
 
   final String dir;
 
-  /// The stamp and the index both — this store owns their paths, and one
-  /// writer is what the fixed rename temp asks for.
   final RenameWriter _writer;
 
   String get _logPath => p.join(dir, _logName);
-  String get _indexPath => p.join(dir, _indexName);
   String get _consolidatedPath => p.join(dir, _consolidatedName);
 
   /// Every live memory, oldest first.
@@ -141,7 +136,6 @@ class MemoryStore implements Memories {
   @override
   Future<void> delete(String id) async {
     await _append(_marker("d", id));
-    await _rebuildIndex();
   }
 
   /// Replaces the text of [id]. The log stays append-only: a new record with
@@ -168,7 +162,6 @@ class MemoryStore implements Memories {
       chat: chat,
     );
     await _append(_memoryRecord(entry.id, entry.text, entry.at, chat));
-    await _rebuildIndex();
     return entry;
   }
 
@@ -206,7 +199,7 @@ class MemoryStore implements Memories {
   }
 
   /// The stamp a finished consolidation pass leaves behind: the next one is an
-  /// interval away. Written through a rename, the way the index is.
+  /// interval away. Written through a rename.
   Future<void> stampConsolidated(DateTime at) async {
     final directory = _fs.directory(dir);
     if (!directory.existsSync()) await directory.create(recursive: true);
@@ -289,7 +282,6 @@ class MemoryStore implements Memories {
     final added = fresh.length;
     final updated = rewrites.length;
     final deleted = spent.length;
-    if (added + updated + deleted > 0) await _rebuildIndex();
     return (added: added, updated: updated, deleted: deleted);
   }
 
@@ -302,43 +294,25 @@ class MemoryStore implements Memories {
         "chat": ?chat,
       });
 
-  /// The memories [query] is about: the ones that clear [recallMinScore],
-  /// best first, at most [recallLimit]. [entries] spares the log a second read
-  /// where the caller has it in hand already.
+  /// The memories [query] is most about, best first, at most [recallLimit].
   @override
-  Future<List<MemoryEntry>> search(
-    String query, {
-    List<MemoryEntry>? entries,
-  }) async {
-    final all = entries ?? await this.entries();
-    if (all.isEmpty) return const [];
-    final index = await _index(all);
-    final scores = <String, double>{};
-    for (final term in {...tokenize(query)}) {
-      final ids = index[term];
-      if (ids == null || ids.isEmpty) continue;
-      final share = 1 / ids.length;
-      for (final id in ids) {
-        scores[id] = (scores[id] ?? 0) + share;
-      }
-    }
-    final hits = <(MemoryEntry, double)>[
-      for (final entry in all)
-        if (scores[entry.id] != null) (entry, scores[entry.id]!),
-    ];
-    hits.sort(
-      (a, b) =>
-          b.$2 == a.$2 ? b.$1.at.compareTo(a.$1.at) : b.$2.compareTo(a.$2),
-    );
-    // [hits] is best first, so the bar and the cap are both a cut point.
-    final kept = <MemoryEntry>[];
-    for (final hit in hits) {
-      if (hit.$2 < recallMinScore) break;
-      kept.add(hit.$1);
-      if (kept.length == recallLimit) break;
-    }
-    return kept;
+  Future<List<MemoryEntry>> search(String query) async =>
+      _searching(await entries()).closest(query, limit: recallLimit);
+
+  /// The ones of [entries] a turn's [prompt] calls to mind: those that clear
+  /// [recallMinShare], best first, at most [recallLimit]. Ordered by that share
+  /// too: over a long prompt the everyday words would outscore the one that
+  /// matters.
+  static List<MemoryEntry> recall(String prompt, List<MemoryEntry> entries) {
+    final hits = _searching(entries).hits(prompt)
+      ..removeWhere((hit) => hit.share < recallMinShare);
+    mergeSort(hits, compare: (a, b) => b.share.compareTo(a.share));
+    return [for (final hit in hits.take(recallLimit)) hit.item];
   }
+
+  /// Newest first, which is how equal matches then come.
+  static TextSearch<MemoryEntry> _searching(List<MemoryEntry> entries) =>
+      TextSearch(entries.reversed, (entry) => [(text: entry.text, weight: 1)]);
 
   Future<String> _readLog() async {
     final file = _fs.file(_logPath);
@@ -418,70 +392,6 @@ class MemoryStore implements Memories {
       ),
     );
   }
-
-  /// The index, rebuilt where it is missing or the log has moved on from the
-  /// size it was built at.
-  Future<Map<String, List<String>>> _index(List<MemoryEntry> entries) async {
-    final indexFile = _fs.file(_indexPath);
-    final logFile = _fs.file(_logPath);
-    final logSize = logFile.existsSync() ? logFile.lengthSync() : 0;
-    if (indexFile.existsSync()) {
-      try {
-        final json = jsonDecode(await indexFile.readAsString());
-        if (json is Map && json["size"] == logSize) {
-          final terms = json["terms"];
-          if (terms is Map) {
-            return {
-              for (final term in terms.entries)
-                term.key as String: [
-                  for (final id in (term.value as List)) id as String,
-                ],
-            };
-          }
-        }
-      } catch (_) {
-        // A broken index is rebuilt, for the reason the store exists.
-      }
-    }
-    final built = _indexFor(entries);
-    await _writeIndex(logSize, built);
-    return built;
-  }
-
-  Future<void> _rebuildIndex() async {
-    final all = await entries();
-    final logFile = _fs.file(_logPath);
-    final size = logFile.existsSync() ? logFile.lengthSync() : 0;
-    await _writeIndex(size, _indexFor(all));
-  }
-
-  Future<void> _writeIndex(int size, Map<String, List<String>> terms) async {
-    // Through a rename: a torn index would cost a rebuild on the next read,
-    // but a reader must never see an empty one under a non-empty log.
-    await _writer.write(_indexPath, jsonEncode({"size": size, "terms": terms}));
-  }
-
-  static Map<String, List<String>> _indexFor(List<MemoryEntry> entries) {
-    final terms = <String, List<String>>{};
-    for (final entry in entries) {
-      for (final term in {...tokenize(entry.text)}) {
-        terms.putIfAbsent(term, () => []).add(entry.id);
-      }
-    }
-    return terms;
-  }
-}
-
-/// The words the index and the query share: lowercased runs of letters and
-/// digits, two or more long. Nothing fancier — the store is hundreds of
-/// entries, not a corpus.
-List<String> tokenize(String text) {
-  final words = <String>[];
-  for (final match in RegExp(r"[a-z0-9]+").allMatches(text.toLowerCase())) {
-    final word = match.group(0)!;
-    if (word.length >= 2) words.add(word);
-  }
-  return words;
 }
 
 /// What two memories are compared by when the store asks whether a new one
