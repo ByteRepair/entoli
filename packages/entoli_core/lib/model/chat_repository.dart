@@ -396,11 +396,13 @@ class ChatRepository {
       tempTtlSince: since,
       tempTtlExpiresAt: expiresAt,
     );
-    // Its pull requests are [setPullRequests]' alone: a room and a paired
-    // device each hold a copy from before the last lookup.
+    // A stored chat's title is [retitle]'s to change, and its pull requests
+    // [setPullRequests]': the list, a room and a paired device each hold a
+    // copy from before the last of either.
     final written = await _update(
       state.id,
       (saved) => anchored.copyWith(
+        title: saved?.title ?? state.title,
         pullRequests: saved?.pullRequests ?? state.pullRequests,
       ),
     );

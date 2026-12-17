@@ -171,6 +171,13 @@ class FileChatStore implements ChatStore {
 
   @override
   Future<void> deleteProject(String name) async {
+    // Each in its turn first, or a change under way would make its chat's
+    // directories again. By where they are: a copy kept of another device's
+    // chat can share its id with one here.
+    await Future.wait([
+      for (final (:id, :project) in await _idsIn(name))
+        _changes.run(id, () => _delete(id, project)),
+    ]);
     final path = config.projectDir(project: name);
     final dir = _fs.directory(path);
     if (dir.existsSync()) {
@@ -350,10 +357,10 @@ class FileChatStore implements ChatStore {
   }
 
   @override
-  Future<void> delete(String id) => _changes.run(id, () => _delete(id));
+  Future<void> delete(String id) =>
+      _changes.run(id, () async => _delete(id, await projectOf(id)));
 
-  Future<void> _delete(String id) async {
-    final project = await projectOf(id);
+  Future<void> _delete(String id, String? project) async {
     // The workspace first: it is what may refuse (a file a container left
     // owned by another user), and a chat whose own directory is gone is not
     // listed again, so its workspace would never be swept.
@@ -367,7 +374,7 @@ class FileChatStore implements ChatStore {
       final delete = deleteTree;
       delete != null ? await delete(path) : await dir.delete(recursive: true);
     }
-    _projects.remove(id);
+    if (_projects[id] == project) _projects.remove(id);
   }
 
   @override

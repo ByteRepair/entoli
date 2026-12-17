@@ -356,6 +356,35 @@ void main() {
       expect(await store.listProjects(), isEmpty);
     });
 
+    test("a change to a chat does not outlive its project", () async {
+      await store.saveState(makeState("p3", project: "work"));
+
+      await Future.wait([
+        store.updateState("p3", (saved) => saved?.copyWith(title: "Renamed")),
+        store.deleteProject("work"),
+        store.updateState("p3", (saved) => saved?.copyWith(pinned: true)),
+      ]);
+
+      expect(
+        Directory(config.projectDir(project: "work")).existsSync(),
+        isFalse,
+      );
+      expect(await store.list(), isEmpty);
+    });
+
+    test("deleting one leaves a chat of the same id elsewhere", () async {
+      await store.saveState(makeState("p3", project: "work"));
+      final other = FileChatStore(config);
+      await config.ensureChatDirs("p3", project: "home");
+      File(config.stateFile("p3", project: "home")).writeAsStringSync(
+        jsonEncode(makeState("p3", project: "home").toJson()),
+      );
+
+      await other.deleteProject("work");
+
+      expect((await other.loadState("p3"))?.project, "home");
+    });
+
     test("deleting one gets past its read-only skills", () async {
       await store.createProject("work");
       final skill = Directory(

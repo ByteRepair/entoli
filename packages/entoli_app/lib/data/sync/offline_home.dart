@@ -246,11 +246,11 @@ class OfflineHome {
       final ours = await _repo.loadMeta(chatId);
       if (ours.takeNewer(meta)) await _repo.saveMeta(chatId, ours);
     }
+    if (request.title case final title?) await _repo.retitle(chatId, title);
     final state = await _repo.loadState(chatId);
     if (state == null) return refused;
     await _repo.saveState(
       state.copyWith(
-        title: request.title ?? state.title,
         pinned: request.pinned ?? state.pinned,
         updatedAt: DateTime.now(),
       ),

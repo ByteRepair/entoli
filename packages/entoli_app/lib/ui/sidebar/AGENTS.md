@@ -147,8 +147,8 @@ one job each:
 
 They are on `ChatState` for the reason `pinned` is, and reach a paired device
 with it. `ChatRepository.setPullRequests` is their only writer: `saveState`
-keeps what is on disk, or a turn opening from the copy its room holds would
-undo the last lookup.
+keeps what is on disk, as it does a title, or a turn opening from the copy its
+room holds would undo the last lookup.
 
 ## A chat kept offline
 
