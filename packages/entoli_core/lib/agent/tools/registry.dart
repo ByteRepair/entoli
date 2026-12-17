@@ -1,24 +1,22 @@
-import "../integrations/integration_enable_tool.dart";
+import "package:collection/collection.dart";
+
 import "../llm/llm_client.dart";
-import "../templates.dart" show whereHanded;
+import "../templates.dart" show hiddenTool, unknownTool, whereHanded;
 import "agent_tool.dart";
 import "artifact_tool.dart";
 import "ask_tool.dart";
 import "bash_tool.dart";
-import "browser_tools.dart";
-import "customization_tools.dart";
 import "directory_tools.dart";
 import "file_tools.dart";
 import "image_tool.dart";
 import "memory_tools.dart";
 import "participants_tool.dart";
 import "plan_tools.dart";
-import "skill_create_tool.dart";
 import "show_card_tool.dart";
 import "skill_tool.dart";
 import "delegation_tools.dart";
 import "todo_tool.dart";
-import "trigger_tool.dart";
+import "tool_scopes.dart";
 import "weather_tool.dart";
 import "websearch_tool.dart";
 
@@ -49,13 +47,6 @@ List<AgentTool> agentTools(ToolOffer offer) => [
   PlanDoneTool(offer),
   PresentPlanTool(offer),
   TodoTool(offer),
-  CreateSkillTool(offer),
-  TriggerSetTool(offer),
-  TriggerRemoveTool(offer),
-  TriggerListTool(offer),
-  SetProfileTool(offer),
-  SetToneTool(offer),
-  IntegrationEnableTool(offer),
   MemorySaveTool(offer),
   MemorySearchTool(offer),
   MemoryUpdateTool(offer),
@@ -63,21 +54,10 @@ List<AgentTool> agentTools(ToolOffer offer) => [
   AddDirectoryTool(offer),
   WritableDirectoriesTool(offer),
   ImageGenerationTool(offer),
-  BrowserGotoTool(offer),
-  BrowserSearchTool(offer),
-  BrowserClickTool(offer),
-  BrowserTypeTool(offer),
-  BrowserPressTool(offer),
-  BrowserDragTool(offer),
-  BrowserScrollTool(offer),
-  BrowserBackTool(offer),
-  BrowserPageTextTool(offer),
-  BrowserScreenshotTool(offer),
-  BrowserCredentialsPromptTool(offer),
-  BrowserCredentialsHideTool(offer),
-  BrowserUploadTool(offer),
   AttachmentSaveTool(offer),
   for (final integration in offer.integrations) ...integration.tools(offer),
+  // Last, so opening one only adds to the end of the list.
+  for (final scope in toolScopes) ...scope.tools(offer),
 ];
 
 /// The tools [offer] holds: what the model is handed, what the prompt
@@ -89,6 +69,20 @@ List<AgentTool> offeredTools(ToolOffer offer) {
     for (final tool in agentTools(offer))
       if (tool.handed && names.add(tool.name)) tool,
   ];
+}
+
+/// Why a call to [name], which [offer] does not hand, was not run: the skill
+/// to load where that would open it, since an earlier turn may have had it, and
+/// that there is no such tool otherwise.
+String notHanded(String name, ToolOffer offer) {
+  final skills = SkillTool(offer);
+  final tool = agentTools(
+    offer,
+  ).firstWhereOrNull((tool) => tool.name == name && skills.reaches(tool));
+  return switch (tool?.scope) {
+    final scope? => hiddenTool(name, scope.skill),
+    null => unknownTool(name, offeredTools(offer).map((tool) => tool.name)),
+  };
 }
 
 /// Resolves prose's `{{#tool}}` blocks for [offer], whose offered tools are

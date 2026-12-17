@@ -11,7 +11,7 @@ import "../../model/tool_arg.dart";
 import "../../model/web_search.dart" show webfetchToolName;
 import "../approval_gate.dart";
 import "../llm/llm_client.dart";
-import "../templates.dart" show notExecuted, systemProse;
+import "../templates.dart" show notExecuted;
 import "agent_tool.dart";
 import "turn.dart";
 
@@ -43,6 +43,30 @@ const _point = {
   "required": ["x", "y"],
 };
 
+class BrowserScope extends ToolScope {
+  const BrowserScope();
+
+  @override
+  String get skill => "browser";
+
+  @override
+  List<AgentTool> tools(ToolOffer offer) => [
+    BrowserGotoTool(offer),
+    BrowserSearchTool(offer),
+    BrowserClickTool(offer),
+    BrowserTypeTool(offer),
+    BrowserPressTool(offer),
+    BrowserDragTool(offer),
+    BrowserScrollTool(offer),
+    BrowserBackTool(offer),
+    BrowserPageTextTool(offer),
+    BrowserScreenshotTool(offer),
+    BrowserCredentialsPromptTool(offer),
+    BrowserCredentialsHideTool(offer),
+    BrowserUploadTool(offer),
+  ];
+}
+
 /// What every browser tool shares: offered where the turn has a browser,
 /// refused while the user has it, and answered under whatever happened in it
 /// that this agent did not do since its last call.
@@ -51,6 +75,9 @@ abstract class BrowserTool extends AgentTool {
 
   @override
   ToolGroup get group => ToolGroup.browser;
+
+  @override
+  ToolScope get scope => const BrowserScope();
 
   @override
   bool get offered => offer.caps.browser;
@@ -224,7 +251,7 @@ abstract class PageTool extends BrowserTool {
   }
 }
 
-/// Open an address. Carries the browser's words in the prompt for the group.
+/// Open an address.
 class BrowserGotoTool extends PageTool {
   BrowserGotoTool(super.offer);
 
@@ -233,12 +260,6 @@ class BrowserGotoTool extends PageTool {
 
   @override
   Phrase get runningLabel => Phrase((tr) => tr.transcript.openingAPage);
-
-  @override
-  String get fragment => "`browser_*` to use a web page in the browser";
-
-  @override
-  String get section => systemProse("agent-browser");
 
   @override
   String get description =>
@@ -623,7 +644,8 @@ class BrowserScreenshotTool extends BrowserTool {
       "element by number. One image pixel is one viewport pixel, so a point "
       "in it can be clicked by x and y; for an element's screenshot, add the "
       "offset the result gives. Set `last_click` after clicking by x and y to "
-      "see where the click landed.";
+      "see where the click landed. Take one to check that typing landed in an "
+      "editor that draws its own text.";
 
   @override
   Map<String, dynamic> get schema => const {

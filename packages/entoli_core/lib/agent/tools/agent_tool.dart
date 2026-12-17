@@ -115,7 +115,8 @@ class ToolOffer {
     this.parent = false,
     this.participants,
     this.mayDecline = false,
-    this.customizing = false,
+    this.editsSettings = false,
+    this.loadedSkills = const {},
     this.attachments = false,
     this.integrations = const [],
     this.switchable = const [],
@@ -175,8 +176,11 @@ class ToolOffer {
   /// `BuiltinAgent.mayDecline`.
   final bool mayDecline;
 
-  /// The session loaded the customization skill.
-  final bool customizing;
+  /// The turn can change Entoli's own settings.
+  final bool editsSettings;
+
+  /// The skills the session has loaded, which open their [ToolScope]s.
+  final Set<String> loadedSkills;
 
   /// The chat has a `resources/` to copy attachments out of.
   final bool attachments;
@@ -190,10 +194,26 @@ class ToolOffer {
   final List<IntegrationKind> switchable;
 }
 
-/// What adds tools to a turn beyond the registry's own: an integration, which
-/// the offer knows only as this so the tools stay below what they reach.
+/// What adds tools to a turn beyond the registry's own: a [ToolScope], or an
+/// integration, which the offer knows only as this so the tools stay below
+/// what they reach.
 abstract interface class ToolSource {
   List<AgentTool> tools(ToolOffer offer);
+}
+
+/// Tools the model is shown only once the session has loaded [skill], whose
+/// words say what they are for. Each scope is declared beside its tools and
+/// listed in `tool_scopes.dart`.
+abstract class ToolScope implements ToolSource {
+  const ToolScope();
+
+  /// The name of the skill that opens it.
+  String get skill;
+
+  bool isOpen(ToolOffer offer) => offer.loadedSkills.contains(skill);
+
+  /// Whether opening it would hand this turn any tool.
+  bool opensAny(ToolOffer offer) => tools(offer).any((tool) => tool.available);
 }
 
 /// The headings the agent editor groups the grantable tools under, in its
@@ -274,12 +294,20 @@ abstract class AgentTool {
   /// offered is answered as an unknown tool.
   bool get offered => true;
 
-  /// Whether this turn is handed it: [offered], and among the agent's tools
-  /// where it is one an agent's list grants. What the tool list is built
-  /// from, and what a tool naming another to the model checks first.
-  bool get handed =>
+  /// The scope it is hidden in until a skill opens it, or null for a tool
+  /// shown from the start.
+  ToolScope? get scope => null;
+
+  /// Whether this turn may have it, its [scope] open or not: [offered], and
+  /// among the agent's tools where it is one an agent's list grants.
+  bool get available =>
       offered &&
       (group == null || offer.agent.offers(id, byDefault: onByDefault));
+
+  /// Whether this turn is handed it: [available], and its [scope] open. What
+  /// the tool list is built from, and what a tool naming another to the model
+  /// checks first.
+  bool get handed => available && (scope?.isOpen(offer) ?? true);
 
   /// What the spinner says while it runs, or null for the ones that finish
   /// too fast to be worth naming: a label that flashes is worse than none.

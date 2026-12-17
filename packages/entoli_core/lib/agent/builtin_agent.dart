@@ -24,7 +24,6 @@ import "../model/prompt_library.dart";
 import "../model/shell.dart";
 import "../model/system_notification.dart";
 import "../model/tone.dart";
-import "../model/tool_arg.dart";
 import "../model/work_folders.dart" show grantsNow;
 import "../model/trigger_manager.dart" show TriggerRegistry;
 import "../model/turn_recorder.dart";
@@ -45,11 +44,10 @@ import "projection.dart";
 import "templates.dart";
 import "integrations/integration_kind.dart";
 import "tools/agent_tool.dart";
-import "tools/customization_tools.dart";
 import "tools/grant_nudge.dart";
 import "tools/plan_tools.dart" show readPlan;
 import "tools/registry.dart";
-import "tools/skill_tool.dart" show skillToolName;
+import "tools/skill_tool.dart" show SkillTool;
 import "tools/delegation_tools.dart" show TaskTool;
 import "tools/turn.dart";
 import "builtin_options.dart";
@@ -85,6 +83,15 @@ class BuiltinSession {
   /// what parity compares, the scaffolding above it being rewritten per turn.
   List<LlmMessage> get conversation =>
       messages.skipWhile((m) => m.role == LlmRole.system).toList();
+
+  /// The skills whose words the conversation holds, sent as `/name` or loaded
+  /// by the model.
+  Set<String> get loadedSkills => {
+    for (final message in messages) ...[
+      ?message.skill,
+      for (final call in message.toolCalls) ?SkillTool.loadedBy(call),
+    ],
+  };
 
   /// The ids of the log messages whose projected wording the conversation
   /// holds — the covered prefix of [coveredEntries] conversation entries,
@@ -638,18 +645,6 @@ class BuiltinAgent implements Turn {
   @override
   final SettingsEditor? editSettings;
 
-  /// Whether this session has loaded [customizationSkill], the one gate the
-  /// tool list and the dispatch share.
-  bool get _customizing =>
-      editSettings != null &&
-      session.messages.any(
-        (m) => m.toolCalls.any(
-          (c) =>
-              c.name == skillToolName &&
-              stringArg(c.argumentsJson, "skill") == customizationSkill,
-        ),
-      );
-
   /// [caps] with the platform's facts applied where [caps] cannot know them:
   /// a tool the device cannot run is not offered even if the turn was, and a
   /// missing or exhausted [delegation] or [saveArtifact] withholds `task`
@@ -672,8 +667,8 @@ class BuiltinAgent implements Turn {
 
   /// What this turn is offered: the one value the tool list, the dispatch
   /// and the system prompt are all read from, so the prompt cannot advertise
-  /// a tool the list does not carry. Read per step: `customizing` turns on
-  /// mid-turn, once the skill that offers it is loaded.
+  /// a tool the list does not carry. Read per step: a skill loaded mid-turn
+  /// opens its tools on the next.
   ToolOffer get offer => ToolOffer(
     caps: _offered,
     skills: skills,
@@ -689,7 +684,8 @@ class BuiltinAgent implements Turn {
     parent: delegation?.hasParent ?? false,
     participants: roomParticipants,
     mayDecline: mayDecline,
-    customizing: _customizing,
+    editsSettings: editSettings != null,
+    loadedSkills: session.loadedSkills,
     attachments: attachmentsDir != null,
     integrations: integrations,
     switchable: switchable,
@@ -1373,7 +1369,7 @@ class BuiltinAgent implements Turn {
         yield StatusEvent(label.english);
       }
       final ran = tool == null
-          ? toolRejected(call, unknownTool(call.name, tools.keys))
+          ? toolRejected(call, notHanded(call.name, offer))
           : tool.run(call, this);
       final saved = _savingLarge(tool?.inlineLimit, {call.id}, ran);
       final pathNote = _pathNote(call);

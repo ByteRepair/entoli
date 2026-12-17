@@ -13,6 +13,16 @@ import "turn.dart";
 
 final _specKeys = skillSpecKeys.toList()..sort();
 
+class SkillAuthoringScope extends ToolScope {
+  const SkillAuthoringScope();
+
+  @override
+  String get skill => "skill-creator";
+
+  @override
+  List<AgentTool> tools(ToolOffer offer) => [CreateSkillTool(offer)];
+}
+
 /// Package a skill the model drafted in its workspace and offer it to the
 /// user to install. Mirrors `artifact`: the model writes files, calls the
 /// tool, and a card appears in the chat. The user reviews and installs from
@@ -23,6 +33,9 @@ class CreateSkillTool extends AgentTool {
 
   @override
   ToolGroup get group => ToolGroup.skills;
+
+  @override
+  ToolScope get scope => const SkillAuthoringScope();
 
   @override
   String get name => createSkillToolName;

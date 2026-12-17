@@ -15,10 +15,10 @@ import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/builtin_project.dart" show AgentCapability;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart";
+import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/web_search.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
-import "package:entoli_core/agent/system_prompt.dart";
 
 import "../../fakes.dart";
 import "builtin_fakes.dart";
@@ -284,6 +284,8 @@ void main() {
     PermissionClassifier? classifier,
     FakeWebSearch? webSearch,
     List<ToolApproval>? asked,
+    BuiltinSession? session,
+    PromptLibrary? library,
   }) {
     final tempDir = Directory.systemTemp.createTempSync("agent-browser-test");
     addTearDown(() => tempDir.deleteSync(recursive: true));
@@ -292,7 +294,8 @@ void main() {
     inWorkspace?.call(chat);
     return BuiltinAgent(
       fs: const LocalFileSystem(),
-      session: BuiltinSession(),
+      session: session ?? sessionOpening(const BrowserScope()),
+      library: library,
       client: client,
       shell: FakeShell((_) => ok(""), canRunCommands: true),
       workspace: chat,
@@ -365,28 +368,6 @@ void main() {
       expect(offered(client), contains(browserClickToolName));
       expect(offered(client), isNot(contains(browserDragToolName)));
       expect(offered(client), isNot(contains(browserUploadToolName)));
-    });
-
-    test("the prompt says how to use it only where it is offered", () {
-      AgentCapabilities caps(bool browser) => AgentCapabilities.forTurn(
-        commands: true,
-        disabled: const {},
-        browser: browser,
-      );
-      expect(
-        systemPrompt(
-          platform: "linux",
-          offer: ToolOffer(caps: caps(true)),
-        ),
-        contains("## Using the browser"),
-      );
-      expect(
-        systemPrompt(
-          platform: "linux",
-          offer: ToolOffer(caps: caps(false)),
-        ),
-        isNot(contains("browser_")),
-      );
     });
 
     test("nothing without a browser, and nothing for a sub-agent", () async {
@@ -1036,6 +1017,8 @@ void main() {
     Future<ToolResult> fetched(
       ShellResult result, {
       required bool browser,
+      BuiltinSession? session,
+      PromptLibrary? library,
     }) async {
       final events = await agentOver(
         FakeLlmClient([
@@ -1045,6 +1028,8 @@ void main() {
         tab: browser ? FakeBrowserTab() : null,
         browser: browser,
         webSearch: FakeWebSearch(fetchResult: (_) => result),
+        session: session,
+        library: library,
       ).run(userMessage("fetch")).toList();
       return events.whereType<ToolResultEvent>().first.result;
     }
@@ -1053,9 +1038,25 @@ void main() {
       const refused = ShellResult.failed("Fetch returned HTTP 403.");
       expect(
         (await fetched(refused, browser: true)).notes.single,
-        contains(browserGotoToolName),
+        contains("`${const BrowserScope().skill}` skill"),
       );
       expect((await fetched(refused, browser: false)).notes, isEmpty);
+    });
+
+    test("names a skill not loaded yet only where it can be", () async {
+      const refused = ShellResult.failed("Fetch returned HTTP 403.");
+      final skill = const BrowserScope().skill;
+      Future<List<String>> notes(PromptLibrary library) async => (await fetched(
+        refused,
+        browser: true,
+        session: BuiltinSession(),
+        library: library,
+      )).notes;
+      expect(
+        (await notes(PromptLibrary([skillDoc(skill)]))).single,
+        contains("`$skill` skill"),
+      );
+      expect(await notes(PromptLibrary([skillDoc("notes")])), isEmpty);
     });
 
     test("an ordinary page is left alone", () async {

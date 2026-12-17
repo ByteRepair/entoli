@@ -434,6 +434,10 @@ String unknownTool(String name, Iterable<String> available) =>
     "There is no tool called '$name'. The tools you have are "
     "${available.map((t) => "`$t`").join(" and ")}.";
 
+String hiddenTool(String name, String skill) =>
+    "'$name' comes with the `$skill` skill. Load the skill if you have not, "
+    "then call the tool in your next step.";
+
 /// What the projection appends when a result's reported directory differs from
 /// the one it tracked just before it. Null where there is nothing to say: the
 /// turn's opening move, where nothing is tracked yet, a command that was killed

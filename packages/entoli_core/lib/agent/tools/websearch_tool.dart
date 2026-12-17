@@ -10,8 +10,8 @@ import "../approval_gate.dart";
 import "../llm/llm_client.dart";
 import "../templates.dart" show systemProse;
 import "agent_tool.dart";
-import "browser_tools.dart"
-    show BrowserGotoTool, BrowserTool, browserGotoToolName;
+import "browser_tools.dart" show BrowserGotoTool, BrowserTool;
+import "skill_tool.dart";
 import "turn.dart";
 import "../tool_outcome.dart";
 
@@ -190,9 +190,10 @@ class WebFetchTool extends AgentTool {
 
   /// A fetch that met a wall a browser gets past: a refusal, a challenge, or
   /// a page that is nothing until its script runs. Pointed at the browser
-  /// where this turn has one.
+  /// where the turn has its tools, or can load the skill that opens them.
   String? _browserHint(ToolResult result) {
-    if (!BrowserGotoTool(offer).handed) return null;
+    final goto = BrowserGotoTool(offer);
+    if (!SkillTool(offer).reaches(goto)) return null;
     final text = "${result.output}\n${result.exceptionInfo ?? ""}";
     final walled =
         RegExp(r"HTTP (401|403|429|503)\b").hasMatch(text) ||
@@ -202,8 +203,8 @@ class WebFetchTool extends AgentTool {
           caseSensitive: false,
         ).hasMatch(text.length > 3000 ? text.substring(0, 3000) : text);
     return walled
-        ? "This page may need a real browser: try `$browserGotoToolName` with "
-              "the same URL."
+        ? "This page may need a real browser: use the `${goto.scope.skill}` "
+              "skill's tools on the same URL."
         : null;
   }
 }

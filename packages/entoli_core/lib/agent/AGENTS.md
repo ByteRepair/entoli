@@ -128,6 +128,24 @@ through — `bash` and the prompt around it change with the shell. Sub-agents
 read the parent's capabilities through `unattended`, which zeroes `ask` and
 keeps `task` only where the sub-agent may nest further (see "Sub-agents").
 
+**A tool the model rarely needs is hidden in a `ToolScope`** until the session
+has loaded the skill that opens it, so the everyday list stays short. A scope is
+a class beside its tools: the skill's name and the tools it holds, each of which
+names it back as its `scope`. `tool_scopes.dart` lists them, and `handed` is the
+one place that asks whether one is open. It answers from
+`BuiltinSession.loadedSkills`, read off the messages, so it holds after a
+restart: a `skill` call, or a `/name` the projection stamped on the message
+(`LlmMessage.skill`). The tools arrive on the step after. A call
+to one still hidden is answered with the skill to load (`notHanded`), since a
+compaction can take the skill out of the conversation, and only where the agent
+can load it (`SkillTool.reaches`), as for any text that names such a skill. How to use them is the
+skill's to say rather than a `fragment` or `section`, which would reach the
+model a turn late and change the prompt under a warm prefix; the skill's text is
+not resolved, so it names only tools every turn with the scope has, and the rest
+say their own part in their descriptions. `SkillTool` leaves out a skill whose
+scope holds nothing this turn may have. To add one: the class, its line in
+`tool_scopes.dart`, the `scope` getter on the tools' base, and a `SKILL.md`.
+
 **Prompt text names only tools the turn is handed.** A name the model reads and
 cannot call gets guessed around: a description naming `location_get` on a device
 without it had the model invent the user's city. So text that names another tool
@@ -147,7 +165,7 @@ agent" in `packages/entoli_core/lib/model/AGENTS.md`); a tool with none —
 `ask`, `task`, `end_turn`, `list_participants` — is the turn's machinery, which
 no list adds or takes. A tool that changes something the user owns is never
 machinery: `set_profile` and `set_tone` are grantable, and their own gate (the
-customization skill loaded) still applies on top. `group` is also where the
+customization scope) still applies on top. `group` is also where the
 agent editor lists it. Two tools may share a name and differ by `id`, and
 `offeredTools` keeps the first an agent picked: `bash` and `bash(readonly)` are
 one tool to the model.
@@ -1276,6 +1294,9 @@ Helium, or a Chromium-family executable's path, detected or picked with a file
 picker and launched once to prove it answers before it is saved. Firefox is not
 offered: it speaks WebDriver BiDi, not this protocol.
 
+The tools are `BrowserScope`'s (see "Tools"), opened by the `browser` skill. A
+`webfetch` that met a wall names the skill.
+
 `browser_screenshot` is offered only where the model reads images
 (`ModelInfo.readsImages`, unknown counting as yes, as the client does); its
 image rides the result the way a generated one does.
@@ -1515,10 +1536,8 @@ absent rather than empty.
 
 `set_profile` and `set_tone` write the app-wide profile and reply tone through
 the settings notifier (`SettingsEditor`, late-bound in `main` like the trigger
-registry), so the Profile page sees the change. They are offered only once the
-session holds a `skill` call that loaded `entoli-customization` — read off
-`session.messages`, so it holds after a restart — which keeps them out of every
-other turn's tool list and warmed prefix. A sub-agent has no editor, so never.
+registry), so the Profile page sees the change. They are `CustomizationScope`'s
+(see "Tools"), as is `integration_enable`. A sub-agent has no editor, so never.
 
 ### Drafting one (the `create_skill` tool)
 

@@ -147,6 +147,7 @@ class LlmMessage {
     this.reasoning,
     this.reasoningSignature,
     this.attachments = const [],
+    this.skill,
   });
 
   final LlmRole role;
@@ -164,6 +165,10 @@ class LlmMessage {
 
   final List<LlmAttachment> attachments;
 
+  /// The skill a user message sent as `/name`, whose words [text] holds.
+  /// Never sent to a provider.
+  final String? skill;
+
   LlmMessage copyWith({
     String? text,
     List<LlmToolCall>? toolCalls,
@@ -176,6 +181,7 @@ class LlmMessage {
     reasoning: reasoning,
     reasoningSignature: reasoningSignature,
     attachments: attachments ?? this.attachments,
+    skill: skill,
   );
 }
 

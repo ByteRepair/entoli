@@ -32,7 +32,7 @@ void main() {
     projectWorkspace = await Directory.systemTemp.createTemp(
       "create-skill-proj",
     );
-    session = BuiltinSession();
+    session = sessionOpening(const SkillAuthoringScope());
     packaged.clear();
   });
 

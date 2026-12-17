@@ -10,6 +10,7 @@ import "package:entoli_core/agent/integrations/messages/messages_integration.dar
 import "package:entoli_core/agent/integrations/music/music_integration.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/agent/tools/registry.dart";
+import "package:entoli_core/agent/tools/tool_scopes.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/agent_browser.dart" show BrowserUploadPolicy;
 import "package:entoli_core/model/agent_definition.dart";
@@ -82,6 +83,8 @@ final _grantable = [
   for (final kind in integrationKinds) kind.id,
 ];
 
+final _everyScope = {for (final scope in toolScopes) scope.skill};
+
 /// The offer with every switch that hands a tool on, over [caps].
 ToolOffer _rich({
   AgentCapabilities caps = AgentCapabilities.full,
@@ -91,6 +94,7 @@ ToolOffer _rich({
   bool trustedInput = true,
   BrowserUploadPolicy uploads = BrowserUploadPolicy.classifier,
   AgentDefinition agent = AgentDefinition.blank,
+  Set<String>? loadedSkills,
 }) => ToolOffer(
   caps: caps,
   skills: [_skill],
@@ -104,7 +108,8 @@ ToolOffer _rich({
   background: true,
   participants: [_doc(CompletionKind.agent, "hermes", "B")],
   mayDecline: true,
-  customizing: true,
+  editsSettings: true,
+  loadedSkills: loadedSkills ?? _everyScope,
   attachments: true,
   integrations: integrations,
   switchable: integrationKinds,
@@ -165,6 +170,10 @@ void main() {
     "the default": const ToolOffer(),
     "everything on": _rich(),
     "everything on, with the browser": _rich(caps: _with(browser: true)),
+    "everything on, no scope open": _rich(
+      caps: _with(browser: true),
+      loadedSkills: const {},
+    ),
     "no shell": _rich(caps: _with(commands: false)),
     "no shell, with the browser": _rich(
       caps: _with(commands: false, browser: true),
