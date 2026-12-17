@@ -5,6 +5,7 @@ import "../integration.dart";
 
 final messagesKind = IntegrationKind(
   id: "messages",
+  skill: "device-messages",
   label: Phrase((tr) => tr.catalog.messages),
   description: Phrase((tr) => tr.catalog.letsTheAgentWriteText),
 );
@@ -137,10 +138,6 @@ class MessagesChatsTool extends IntegrationCallTool<int> {
 
   @override
   String get failure => "The conversations could not be read";
-
-  @override
-  String get fragment =>
-      "`messages_chats` and `messages_send` for the user's text messages";
 
   @override
   String get description =>

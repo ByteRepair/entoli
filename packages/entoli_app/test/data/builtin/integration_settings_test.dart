@@ -11,7 +11,7 @@ import "package:flutter_test/flutter_test.dart";
 import "../../fakes.dart";
 import "../../harness.dart";
 
-const _kind = IntegrationKind(
+final _kind = IntegrationKind(
   id: "account",
   label: Verbatim("Account"),
   description: Verbatim(""),

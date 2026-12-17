@@ -77,6 +77,24 @@ and the editor writes its list against that, not against this device.
 `ToolOffer`, so naming it there would make the two files import each other. The
 registry appends each source's tools after its own list.
 
+## Behind a skill
+
+An integration's tools are hidden until the session has loaded the skill its
+kind names (`IntegrationKind.skill`, `device-calendar`): they are the longest
+part of the tool list on a device with several on, and most turns need none.
+`IntegrationScope` is the `ToolScope` of one such skill, built from the catalog
+by `tool_scopes.dart`; see "Tools" in `packages/entoli_core/lib/agent/AGENTS.md`.
+A sub-integration is behind its parent's skill, so one load shows both. The
+names start with `device-` because the app's skill is unlisted on a device
+without the integration, and a user's own skill called `email` must not be.
+
+The location names no skill. It is one tool, no longer than a skill's line in
+the prompt, and other tools' answers depend on it: hidden, a question about the
+weather would have the model ask for the city or guess it.
+
+What the tools of an integration do differs by platform, so its `SKILL.md` names
+only those every platform has and describes the rest.
+
 ## Sub-integrations
 
 An integration may have children, an ability of it with a permission of its

@@ -186,7 +186,8 @@ class ToolOffer {
   final bool attachments;
 
   /// The device's integrations: switched on, and granted by the system. Each
-  /// adds its own tools after the registry's where [caps] offers them.
+  /// adds its own tools after the registry's where [caps] offers them, most
+  /// in a [ToolScope].
   final List<ToolSource> integrations;
 
   /// The device's integrations the user could switch on for this turn:

@@ -1,4 +1,5 @@
 import "package:entoli_core/agent/builtin_agent.dart";
+import "package:entoli_core/agent/integrations/calendar/calendar_integration.dart";
 import "package:entoli_core/agent/integrations/location/location_integration.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/agent/tools/browser_tools.dart";
@@ -25,6 +26,7 @@ ToolOffer _offer({bool browser = true, Set<String> loaded = const {}}) =>
       ),
       editsSettings: true,
       screenshots: true,
+      integrations: everyIntegration,
       switchable: [locationKind],
       loadedSkills: loaded,
     );
@@ -84,6 +86,22 @@ void main() {
       listed(browser: false),
       allOf(contains("- notes:"), isNot(contains("- $skill:"))),
     );
+  });
+
+  test("an integration's skill is listed only where the device has it", () {
+    final skill = calendarKind.skill!;
+    String? listed(List<ToolSource> integrations) => SkillTool(
+      ToolOffer(
+        integrations: integrations,
+        skills: [skillDoc(skill), skillDoc("notes")],
+      ),
+    ).section;
+    expect(listed(everyIntegration), contains("- $skill:"));
+    expect(listed([FakeLocation()]), isNot(contains("- $skill:")));
+  });
+
+  test("the location is shown from the start", () {
+    expect(offered(_offer()), contains(locationGetName));
   });
 
   test("a skill the user sends as /name opens its scope", () async {

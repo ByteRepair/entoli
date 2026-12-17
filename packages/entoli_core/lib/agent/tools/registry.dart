@@ -55,7 +55,9 @@ List<AgentTool> agentTools(ToolOffer offer) => [
   WritableDirectoriesTool(offer),
   ImageGenerationTool(offer),
   AttachmentSaveTool(offer),
-  for (final integration in offer.integrations) ...integration.tools(offer),
+  for (final integration in offer.integrations)
+    for (final tool in integration.tools(offer))
+      if (tool.scope == null) tool,
   // Last, so opening one only adds to the end of the list.
   for (final scope in toolScopes) ...scope.tools(offer),
 ];

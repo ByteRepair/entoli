@@ -1,13 +1,5 @@
 import "package:entoli_core/agent/builtin_agent.dart";
-import "package:entoli_core/agent/integrations/calendar/calendar_integration.dart";
-import "package:entoli_core/agent/integrations/calendar/tasks_integration.dart";
 import "package:entoli_core/agent/integrations/catalog.dart";
-import "package:entoli_core/agent/integrations/clock/clock_integration.dart";
-import "package:entoli_core/agent/integrations/email/email_integration.dart";
-import "package:entoli_core/agent/integrations/files/external_files_integration.dart";
-import "package:entoli_core/agent/integrations/messages/message_history_integration.dart";
-import "package:entoli_core/agent/integrations/messages/messages_integration.dart";
-import "package:entoli_core/agent/integrations/music/music_integration.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/agent/tools/registry.dart";
 import "package:entoli_core/agent/tools/tool_scopes.dart";
@@ -20,43 +12,7 @@ import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/shell.dart" show bashToolName;
 import "package:flutter_test/flutter_test.dart";
 
-import "../../fakes.dart";
-
-// Only their tools are built here, so nothing else of them is ever called.
-mixin _Unbuilt {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
-}
-
-class _Calendar extends CalendarIntegration
-    with _Unbuilt
-    implements AnswersInvitations, ShowsInvitations {}
-
-class _Tasks extends TasksIntegration with _Unbuilt {}
-
-class _Clock extends ClockIntegration with _Unbuilt {}
-
-class _Music extends MusicIntegration with _Unbuilt {}
-
-class _Email extends EmailIntegration with _Unbuilt {}
-
-class _Messages extends MessagesIntegration with _Unbuilt {}
-
-class _MessageHistory extends MessageHistoryIntegration with _Unbuilt {}
-
-class _Files extends ExternalFilesIntegration with _Unbuilt {}
-
-final _every = <ToolSource>[
-  FakeLocation(),
-  _Calendar(),
-  _Tasks(),
-  _Clock(),
-  _Music(),
-  _Email(),
-  _Messages(),
-  _MessageHistory(),
-  _Files(),
-];
+import "builtin_fakes.dart";
 
 PromptDocument _doc(CompletionKind kind, String name, String text) =>
     PromptDocument.parse(kind, name, text);
@@ -73,7 +29,8 @@ AgentDefinition _agentWith(String tools) => AgentDefinition.of(
 
 /// Every tool name the model could ever be told about.
 final _known = {
-  for (final tool in agentTools(ToolOffer(integrations: _every))) tool.name,
+  for (final tool in agentTools(ToolOffer(integrations: everyIntegration)))
+    tool.name,
 };
 
 /// Every id an agent's `tools:` can name.
@@ -195,14 +152,16 @@ void main() {
         caps: _with(disabled: {cap}, browser: true),
       ),
     },
-    "a few integrations": _rich(integrations: [FakeLocation(), _Calendar()]),
+    "a few integrations": _rich(
+      integrations: everyIntegration.take(2).toList(),
+    ),
     "every integration": _rich(
       caps: _with(browser: true),
-      integrations: _every,
+      integrations: everyIntegration,
     ),
     "every integration, none switchable": ToolOffer(
       caps: _with(browser: true),
-      integrations: _every,
+      integrations: everyIntegration,
     ),
     "the browser without screenshots or trusted input": _rich(
       caps: _with(browser: true),
@@ -215,7 +174,7 @@ void main() {
     ),
     "an agent with no shell": _rich(
       caps: _with(browser: true),
-      integrations: _every,
+      integrations: everyIntegration,
       agent: _agentWith(
         _grantable.where((id) => !id.startsWith(bashToolName)).join(", "),
       ),
@@ -231,12 +190,12 @@ void main() {
     for (final id in _grantable) ...{
       "an agent with only $id": _rich(
         caps: _with(browser: true),
-        integrations: _every,
+        integrations: everyIntegration,
         agent: _agentWith(id),
       ),
       "an agent with all but $id": _rich(
         caps: _with(browser: true),
-        integrations: _every,
+        integrations: everyIntegration,
         agent: _agentWith(_grantable.where((other) => other != id).join(", ")),
       ),
     },

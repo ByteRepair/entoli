@@ -93,7 +93,7 @@ class _World {
   }) async {
     final events = await BuiltinAgent(
       fs: const LocalFileSystem(),
-      session: BuiltinSession(),
+      session: sessionOpening(IntegrationScope(externalFilesKind.skill!)),
       client: FakeLlmClient([
         for (final (i, (tool, arguments)) in calls.indexed)
           [fileCall(tool, arguments, id: "c$i")],

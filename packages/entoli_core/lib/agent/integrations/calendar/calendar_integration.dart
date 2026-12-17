@@ -8,6 +8,7 @@ import "../tool_answer.dart";
 
 final calendarKind = IntegrationKind(
   id: "calendar",
+  skill: "device-calendar",
   label: Phrase((tr) => tr.catalog.calendar),
   description: Phrase((tr) => tr.catalog.letsTheAgentReadTheEvents),
 );
@@ -247,10 +248,6 @@ class CalendarListTool extends IntegrationReadTool {
 
   @override
   String get failure => "The calendars could not be read";
-
-  @override
-  String get fragment =>
-      "`calendar_events` and the calendar tools for the user's schedule";
 
   @override
   String get description =>

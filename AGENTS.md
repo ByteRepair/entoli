@@ -42,8 +42,8 @@ named in a cross-reference is findable from this list.
   one while it runs, Carrying one on, Sub-sessions, Web search, The browser (the tools), Images, Attachments, Skills, The
   room's roster, Compaction, The plan, The task list, Memory
 - `packages/entoli_core/lib/agent/integrations/AGENTS.md` — Integrations:
-  the classes, sub-integrations, one source per device, switched on and
-  granted, settings, External Files, per agent
+  the classes, behind a skill, sub-integrations, one source per device,
+  switched on and granted, settings, External Files, per agent
 - `packages/entoli_core/lib/agent/llm/AGENTS.md` — Reaching a provider, A live
   conversation, Streaming transcription, How long a reply may be, How much of an allowance is spent, Errors, and how long
   the UI waits

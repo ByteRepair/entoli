@@ -75,10 +75,6 @@ class MessagesHistoryTool extends IntegrationCallTool<MessageQuery> {
   String get failure => "The messages could not be read";
 
   @override
-  String get fragment =>
-      "`messages_history` to read what was said in the user's conversations";
-
-  @override
   String get description =>
       "Read the user's text messages, newest first: in one conversation by "
       "its `chat` id from `messages_chats`, or across all of them, narrowed "
