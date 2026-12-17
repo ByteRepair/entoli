@@ -143,11 +143,6 @@ class AppConfig {
   String projectWorkspaceDir({String? project}) =>
       p.join(projectDir(project: project), "workspace");
 
-  /// The marker file that says a project requiring setup has been set up.
-  /// Written by the store that runs setup, read by `setupCompleteProvider`.
-  String setupCompleteFile({String? project}) =>
-      p.join(projectDir(project: project), ".setup-complete");
-
   String chatDir(String chatId, {String? project}) =>
       p.join(chatsDir(project: project), chatId);
 

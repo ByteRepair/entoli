@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record a Byte Repair verification run and render its report.
+"""Record an ESBMC verification run and render its report.
 
 Reads the results the verifiers wrote, <project>/.entoli/byte-repair/results/
 <run>/harness-<function>.json, with what the agent adds as JSON (a file, or -
@@ -8,7 +8,7 @@ verified, <project>/.entoli/byte-repair/reports/, and writes report.md,
 report.json, card.json and html/index.html beside it. The history travels with
 the code, wherever it was put. Prints the Markdown report on stdout. Standard
 library only; a FAIL's counterexample is read out of ESBMC's output by
-formal-lib's `pf`, which Byte Repair's setup puts on PATH.
+formal-lib's `pf`, which the verifier-setup skill installs.
 """
 
 import argparse
@@ -244,7 +244,7 @@ def parse_issues(output, project, fn):
         issues = json.loads(out.stdout)["issues"] if out.returncode == 0 else None
     except (OSError, subprocess.SubprocessError) as e:
         print(f"report.py: {fn}'s counterexample left out: formal-lib's pf did not run ({e}); "
-              "run Byte Repair's setup again (Settings > Byte Repair > Run Setup)", file=sys.stderr)
+              "install it with the verifier-setup skill", file=sys.stderr)
         return []
     except (json.JSONDecodeError, KeyError, TypeError):
         issues = None

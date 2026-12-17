@@ -81,9 +81,6 @@ ShellDriver prootDriver({
       ..._loaderEnvironment(proot),
       "PATH": guestPath,
       "LANG": "C.UTF-8",
-      // Declared rather than probed, the catalog's own word — what the model
-      // is told and what a script sees agree by construction.
-      packageManagerEnvVar: rootfs.packageManager,
     },
     projectHome: true,
     guestRoot: guestHome,

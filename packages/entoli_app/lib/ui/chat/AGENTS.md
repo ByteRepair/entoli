@@ -159,18 +159,6 @@ out with it; `banner` is a strip, a full-width row under the title bar that the
 conversation scrolls beneath rather than one laid over it, and `bottom` is a
 composer or a bar saying why there is none.
 
-**A project that requires setup hides the composer until setup is run.**
-`BuiltinProject.requiresSetup` is a general flag; `setupCompleteProvider`
-checks a `.setup-complete` marker in the project's directory — and, on the
-guests (Android and iOS), that a rootfs is picked, the same env check the
-settings page's banner asks. Where it is
-false, the session's `ComposerSlot` (`ChatSession.slot`,
-`NewChatSession.slot`) is `ComposerNeedsSetup`, drawn as
-the setup bar in the composer's place — as `ComposerViewOnly` is drawn for a
-mirrored chat offline — with a button that opens Settings at the project's
-category. The slot is decided once, in the core. The turn path no
-longer creates the rootfs lazily; "Run Setup" owns the full lifecycle.
-
 **A chat moved to another project reloads the controller, and the move
 aborts a running turn first.** The controller is a cache of what it read
 off disk — project included — so the sidebar disposes it on a move rather

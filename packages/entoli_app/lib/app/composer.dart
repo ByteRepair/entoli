@@ -85,11 +85,6 @@ final class ComposerReady extends ComposerSlot {
   final ComposerBinding binding;
 }
 
-/// The project has a setup step still to take before anything is sent.
-final class ComposerNeedsSetup extends ComposerSlot {
-  const ComposerNeedsSetup();
-}
-
 /// Read, and nothing to type into: a mirror whose home device is away, or a
 /// paired device's project gone frozen.
 final class ComposerViewOnly extends ComposerSlot {

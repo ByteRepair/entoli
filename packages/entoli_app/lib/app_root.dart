@@ -9,7 +9,8 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show Override;
 import "package:entoli_core/store/chat_files.dart";
 import "package:entoli_core/model/config.dart";
-import "package:entoli_core/model/migrations.dart" show deleteX86Leftovers;
+import "package:entoli_core/model/migrations.dart"
+    show deleteByteRepairCache, deleteX86Leftovers, retireByteRepair;
 import "package:entoli_core/model/log.dart" show logFailure;
 import "package:entoli_core/model/app_restart.dart";
 import "package:entoli_core/model/app_secrets.dart";
@@ -166,6 +167,11 @@ class AppSession {
     // embedded code to a real directory for bash access, and self-healed.
     // The writes land inside the install, between its acquire and its
     // release: the previous launch left these directories read-only.
+    await retireByteRepair(
+      const LocalFileSystem(),
+      dataDir: dataDir,
+      deleteTree: platform.deleteTree,
+    );
     final projects = everyProject(await config.projectNames());
     await installBundledSkills(config, platform.readOnlyDirs);
     // Read-only so a model running bash cannot unintentionally write to a
@@ -214,6 +220,13 @@ class AppSession {
         deleteTree: platform.deleteTree,
       ),
     );
+    unawaited(
+      deleteByteRepairCache(
+        const LocalFileSystem(),
+        cacheDir: cache,
+        deleteTree: platform.deleteTree,
+      ),
+    );
     // Started here and awaited below, the way the three above are: it is a
     // channel round trip and a `stat`, and laying the tools out is another —
     // neither needs the other's answer. The backend does need this one, since a
@@ -227,10 +240,6 @@ class AppSession {
     final appleFm = platform.createAppleFm();
     final toolset = await tools;
     final engine = await localEngine;
-    // Where Byte Repair's fetched tools land on the host, and the one
-    // directory both the store that fills it and the turns' driver that
-    // injects it on PATH are built from.
-    final byteRepairBin = platform.byteRepairBinDir(cache);
     final browser = platform.createAgentBrowser(config, cache);
     final integrations = DeviceIntegrations(
       config,
@@ -266,7 +275,7 @@ class AppSession {
         tools: toolset,
         abi: await abi,
         loginPath: await loginPath,
-        byteRepairBinDir: byteRepairBin,
+        toolsDir: platform.toolsDir(cache),
         hostToolsDir: platform.hostToolsDirIn(cache),
       ),
     );
@@ -411,10 +420,19 @@ class AppSession {
           () => InstalledVoiceModels(installed, system: system),
         ),
         rootfsStoreProvider.overrideWithValue(rootfs),
-        byteRepairStoreProvider.overrideWithValue(
-          platform.createByteRepairStore(config, cache, rootfs),
+        startupToolsProvider.overrideWithValue(
+          platform.createStartupTools(
+            config,
+            cache,
+            shell: terminal.shell,
+            loginPath: await loginPath,
+            linuxDir: () {
+              final id = linux.offered(AppSettings.load(config).rootfsId)?.id;
+              return id == null ? null : rootfs.directoryOfSync(id);
+            },
+            background: foreground,
+          ),
         ),
-        byteRepairBinDirProvider.overrideWithValue(byteRepairBin),
         installedRootfsProvider.overrideWith(
           () => InstalledRootfs(scans.first),
         ),
@@ -497,6 +515,7 @@ class AppSession {
     container.read(chatDeletionRefreshProvider);
     container.read(pullRequestWatchProvider);
     container.listen(placeSelectedProjectProvider, (_, _) {});
+    container.listen(startupToolsInstallProvider, (_, _) {});
     // After every port it reaches is bound: an action can be waiting on the
     // platform side for this, having launched the app itself.
     platform.listenForIntents(

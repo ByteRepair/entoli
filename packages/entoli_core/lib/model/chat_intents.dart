@@ -115,7 +115,6 @@ final class ChatIntents {
     required this.turns,
     required this.presenter,
     required this.editor,
-    required this.isSetUp,
     required this.onListChanged,
   });
 
@@ -125,9 +124,6 @@ final class ChatIntents {
   final TurnControl turns;
   final ChatPresenter presenter;
   final ChatEditor editor;
-
-  /// Whether [project]'s setup step, where it has one, has been run.
-  final bool Function(String? project) isSetUp;
 
   /// The sidebar learns about a chat made here.
   final void Function() onListChanged;
@@ -199,7 +195,6 @@ final class ChatIntents {
     final ChatState chat;
     if (chatId != null) {
       chat = await _chat(chatId);
-      _setUp(chat.project);
     } else {
       chat = await _create(project?.dir);
     }
@@ -341,7 +336,6 @@ final class ChatIntents {
 
   Future<ChatState> _create(String? project) async {
     await _project(project);
-    _setUp(project);
     final chat = await repo.createChat(project: project);
     onListChanged();
     return chat.state;
@@ -351,14 +345,6 @@ final class ChatIntents {
   Future<void> _project(String? project) async {
     if (!await repo.isProject(project)) {
       throw IntentRefused("There is no project called “$project”.");
-    }
-  }
-
-  void _setUp(String? project) {
-    if (!isSetUp(project)) {
-      throw IntentRefused(
-        "${projectLabel(project)} needs setting up in Entoli first.",
-      );
     }
   }
 }

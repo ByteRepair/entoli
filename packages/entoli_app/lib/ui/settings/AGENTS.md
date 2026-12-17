@@ -95,8 +95,7 @@ Every settings page is a plain widget. The layers under them:
   a provider page's `ProviderEdit`, the trigger editor's `TriggerDraft`, the
   permission rules, CLI sign-in, on-device downloads and pairing under
   `packages/entoli_app/lib/app/settings/`; the backup's two directions
-  (`backup_actions.dart`), the browser pick (`browser_settings.dart`), Byte
-  Repair's setup (`byte_repair.dart`), a model described by hand
+  (`backup_actions.dart`), the browser pick (`browser_settings.dart`), a model described by hand
   (`custom_model.dart`, drawn by `CustomModelPage`), and the file work behind
   the Agents and Skills pages (`packages/entoli_app/lib/app/prompts/`).
 
@@ -228,7 +227,7 @@ category, and the list draws a `Divider` ahead of the tile — one source of tru
 for both. The six drawn groups: **General, Providers, On-device, LLMs, Image
 Generation, Voice** (the app and the plumbing that answers a chat); **Memory,
 Triggers** (what a conversation does beyond the text); **Agents, Skills** (what a message addresses
-by name); **Terminal, Byte Repair** (where commands run); **Sync, Data** (the
+by name); **Terminal** (where commands run); **Sync, Data** (the
 device and all of it at once); and **Welcome, About** (the app rather than
 anything it does), last. **Welcome** is the tour rather than a list of sections:
 `WelcomePage`, a `PageView` walked by swipe or by Back and Next under its dots,
@@ -466,43 +465,7 @@ where the page is the global one (the default directory is a rung of every
 project's tier walk, so an inherited agent and an inherited picture go stale
 everywhere if only `promptLibraryProvider(null)` is rebuilt; skills keep the
 same branch), the project's own where it is a project's page. See "Skills and
-agents" in `packages/entoli_core/lib/model/AGENTS.md`. **Byte Repair** is the
-tooling for the built-in project of the same name: a banner saying whether the
-configured terminal env can run it, a button that runs a bundled install script
-through that env to put `make`, `github-cli` and ESBMC into the selected shared
-rootfs, a button to import a local ESBMC binary into that rootfs, a button to
-delete the workspace and all chats in the project, and the versions found
-afterwards. "Run Setup" runs the install script and writes a `.setup-complete`
-marker — packages stay in the shared rootfs when project data is deleted. The
-chat page gates the composer on that marker, showing a "setup required" bar
-until it is there; on the host the marker is not enough either, since the
-fetched tools live in a cache directory that can be emptied between setups, so
-the binary is asked after too. Where the tools land follows the env: inside a
-rootfs they go to the guest's own `/usr/local/bin`; on Linux they go to
-`<cacheDir>/byte-repair/bin`, which the project's turns are given on PATH — so
-Byte Repair works on the host env with no root and nothing installed into the
-machine, and a tool already on the machine is used rather than fetched. A mac is
-the exception to "nothing installed": its tools come from Homebrew, into the
-system, and are linked into the same bin directory. The page says so in a line
-above Run Setup, and where no `brew` is installed it shows Homebrew's install
-command to paste into a terminal, drawn as a reply's `CodeBlock` so it carries
-the same copy button; the setup cannot run that installer itself, which wants
-sudo. Both are the store's (`setupNotice`, `prerequisite`), so the page names no
-platform. A delete takes the links and leaves what Homebrew installed, and its
-confirm says that. While a setup or an import runs, the category cannot be left
-(`SettingsCategory.held`): back, the bar's button and another category's tile
-are all shut, since the run's log and error are the page's to show. See "Byte
-Repair's environment, in six variables" in
-`packages/entoli_app/lib/data/local/AGENTS.md`. The banner asks the same env
-question everywhere, the store naming the platform's own answer: a phone with no
-Linux has no shell at all — so both hide the rest until a rootfs is picked from
-Terminal, and a setup run by either guest installs through its own `apk`. The
-desktops' host shells are each given an install destination and so are capable.
-The delete sits below the banner everywhere the category is drawn, since the
-workspace and the chats are data wherever the tooling is not: its confirm
-message's environment clause is worded by the store's `environmentDeletion`,
-asked off the disk rather than assumed off the platform, so a delete over a
-project whose setup left nothing behind names the workspace and the chats alone.
+agents" in `packages/entoli_core/lib/model/AGENTS.md`.
 **Sync** is paired devices — this device's name, the paired-device list, and the
 pairing controls. A pairing never renders inline: a window and a pasted code
 both move to a screen of their own that ends on a paired screen naming the

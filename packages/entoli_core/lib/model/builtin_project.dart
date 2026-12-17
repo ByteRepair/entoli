@@ -24,7 +24,6 @@ class BuiltinProject {
     this.memory = MemoryPolicy.app,
     this.sharedWorkspace = true,
     this.disabled = const {},
-    this.requiresSetup = false,
     this.omada = false,
   });
 
@@ -55,12 +54,6 @@ class BuiltinProject {
   /// the platform's facts and a headless turn's restrictions apply on top,
   /// never under.
   final Set<AgentCapability> disabled;
-
-  /// Whether the project needs a setup step before turns can be sent. The
-  /// chat page hides the composer and shows a "setup required" bar until a
-  /// `.setup-complete` marker appears in the project's directory. The store
-  /// that runs setup writes the marker; a delete removes it.
-  final bool requiresSetup;
 
   /// Whether the project runs Omada. A built-in declares its answer here
   /// rather than reading a settings file: what a turn in it may have is the
@@ -129,14 +122,13 @@ class BuiltinProject {
   /// page. A user project always has one; a built-in overrides this where the
   /// page would show more than its name and path. Default false (anonymous),
   /// since its turns run on the note alone and there is nothing on the page
-  /// to edit. `ByteRepairProject` turns it on, so the sidebar offers the
+  /// to edit. `MyTeamProject` turns it on, so the sidebar offers the
   /// settings gear for it the way it does for a user's project.
   bool get hasSettingsPage => false;
 
   /// Whether paired devices may keep its chats offline: not those of a
-  /// project that withholds the user's memory, nor of one whose turns need
-  /// what was set up on its own device.
-  bool get keepsOffline => memory != MemoryPolicy.off && !requiresSetup;
+  /// project that withholds the user's memory.
+  bool get keepsOffline => memory != MemoryPolicy.off;
 
   /// The temporary-chat TTL a built-in ships as its own default, in place of
   /// the app-level one. Null falls through to the app default the way a user's
@@ -188,9 +180,6 @@ enum AgentCapability {
 /// What the menus and the title bar call the anonymous built-in. The incognito glyph is
 /// the project's [BuiltinProject.icon], not the emoji it once carried.
 final anonProjectLabel = Phrase((tr) => tr.model.anon);
-
-/// What the menus and the title bar call the Byte Repair built-in.
-const byteRepairProjectLabel = Verbatim("Byte-Repair");
 
 /// What the menus and the title bar call the My Team built-in.
 final myTeamProjectLabel = Phrase((tr) => tr.model.myTeam);
@@ -272,44 +261,8 @@ class MyTeamProject extends BuiltinProject {
   Phrase? get emptyChatQuestion => Phrase((tr) => tr.model.speakToATeamOf);
 }
 
-/// A chat for secure coding: the agent writes the spec, the ESBMC contracts
-/// and the C itself, following its skills, and hands each function's check to
-/// an esbmc-verifier sub-agent, all run at once. Full
-/// capabilities — profile, memory and a shared workspace are all there, since
-/// verification work benefits from continuity — and the note stands in for the
-/// instruction files, the way the anonymous one does.
-class ByteRepairProject extends BuiltinProject {
-  const ByteRepairProject()
-    : super(
-        dir: "byte-repair",
-        label: byteRepairProjectLabel,
-        icon: Icons.verified_user,
-        requiresSetup: true,
-      );
-
-  /// The note is the base, not the whole: the user's instruction files are
-  /// read after it, so a rule the user sets for Byte Repair reaches the turn
-  /// and wins where the two disagree — see `includesUserInstructions`.
-  @override
-  bool get includesUserInstructions => true;
-
-  /// The page is worth opening: it carries the Instructions row that edits the
-  /// project AGENTS.md read on top of the bundled note, beside Environment and
-  /// Temporary chats.
-  @override
-  bool get hasSettingsPage => true;
-
-  @override
-  Phrase? get emptyChatQuestion =>
-      Phrase((tr) => tr.model.whatWouldYouLikeToVerify);
-}
-
 /// The built-in projects, in the order the menus offer them.
-final builtinProjects = <BuiltinProject>[
-  AnonymousProject(),
-  MyTeamProject(),
-  ByteRepairProject(),
-];
+final builtinProjects = <BuiltinProject>[AnonymousProject(), MyTeamProject()];
 
 /// Whether paired devices may keep [project]'s chats offline.
 bool keepsOffline(String? project) =>

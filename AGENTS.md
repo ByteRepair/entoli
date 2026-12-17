@@ -54,7 +54,7 @@ named in a cross-reference is findable from this list.
   connection, the SyncHub, mirroring a chat, keeping one offline, meeting
   through iCloud, driving a turn from the other end, what the Sync page can do
   about a peer, secrets at rest
-- `packages/entoli_app/lib/data/local/AGENTS.md` — Byte Repair's environment,
+- `packages/entoli_app/lib/data/local/AGENTS.md` — The startup tools,
   Running a model on the device
 - `android/AGENTS.md` — Staying alive off screen, The workspaces in the Files
   app, Being the assistant, Waking for a trigger, The app icon, The debug
@@ -318,8 +318,7 @@ skills. The bundled skills and agents live in the binary:
 `assets/prompts/projects/<project>/` — the locally written skills and agents —
 into `packages/entoli_core/lib/model/bundled_skill_data.dart`, tagged with the
 project they belong to, so the library the model reads cannot be poisoned from
-the skills directory and a project sees only what it is meant to (esbmc-verifier
-is byte-repair's alone).
+the skills directory and a project sees only what it is meant to.
 
 **The presets are the local skills; the fork's skills are the marketplace's.**
 The skills that used to be bundled from `ByteRepair/skills` releases move out
@@ -503,7 +502,11 @@ Linux became an arm64 one: it deletes every CLI provider, moves the roles they
 held to a provider that is left, and turns `providerSet` off, so the next launch
 asks for a provider (see "How Settings is built" in
 `packages/entoli_app/lib/ui/settings/AGENTS.md`). The x86 Alpine and the CLI
-programs are `deleteX86Leftovers`', beside the chain, which no launch waits on.
+programs are `deleteX86Leftovers`', beside the chain, which no launch waits on. Beside it too is
+`retireByteRepair`: Byte Repair was a built-in project, and what it leaves is an
+ordinary one with its chats and workspace, or nothing where it had none. Its
+bundled copies are read-only, which an entry cannot get past. The tools in its
+cache go with `deleteByteRepairCache`.
 9.10.0's gives an install with a title model the same model for suggested
 replies, unset being Off. `model-by-model-sync` drops the one hash a pair had
 agreed for all of a provider's hand-added models, which now sync one at a time.
@@ -555,16 +558,14 @@ reason: a second way to name it would be a second entry for it in every list.
 
 A **built-in project** is a directory the app ships rather than the user makes,
 declared in `builtin_project.dart` (`builtinProjects`, today `anonymous`,
-`my-team` and `byte-repair`).
+and `my-team`).
 It is a project in every respect that matters to the store — same layout, same
 movement, a chat can be in one — but its name is refused by `isProjectName`, so
 it cannot be created, renamed or deleted, and `everyProject` is where it is
 offered. What is special about it is what a *turn* in it may not have, and that
  is a `BuiltinProject` spec: which profile it runs under (`ProfilePolicy`),
  whether project memory runs (`MemoryPolicy`), whether its workspace is shared
- between its chats, which capabilities it takes away, whether it requires a
- setup step before turns can be sent,
- and, where it ships
+ between its chats, which capabilities it takes away, and, where it ships
  one, a note that stands in for the instruction files. `anonymous` turns all
  of the first four off and is the one that ships a note: no profile, no
  memory, a workspace it does not share, and its own account of what an

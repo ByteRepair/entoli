@@ -245,7 +245,7 @@ void main() {
       // are inherited here.
       expect(find.byType(AgentsSettings), findsOneWidget);
       expect(find.text("general"), findsOneWidget);
-      expect(find.text("Bundled"), findsNWidgets(3));
+      expect(find.text("Bundled"), findsNWidgets(4));
       expect(find.byIcon(Icons.edit_outlined), findsNothing);
       expect(find.text("Add agent"), findsOneWidget);
 
@@ -281,19 +281,13 @@ void main() {
   });
 
   group("the built-in's pages", () {
-    testWidgets("Byte Repair's page lists its bundled agent read-only", (
+    testWidgets("My Team's page lists the bundled agents read-only", (
       tester,
     ) async {
-      await pumpProjectPrompts(
-        tester,
-        app,
-        CompletionKind.agent,
-        "byte-repair",
-      );
-      await reloadLibrary(tester, app, project: "byte-repair");
+      await pumpProjectPrompts(tester, app, CompletionKind.agent, "my-team");
+      await reloadLibrary(tester, app, project: "my-team");
 
-      // Its own bundled agent, and the three defaults it inherits — all
-      // bundled, all inert.
+      // The defaults it inherits: all bundled, all inert.
       expect(find.text("esbmc-verifier"), findsOneWidget);
       expect(find.text("Bundled"), findsNWidgets(4));
       expect(find.text("Inherited"), findsNothing);
@@ -302,48 +296,27 @@ void main() {
       expect(find.byIcon(Icons.close), findsNothing);
     });
 
-    testWidgets(
-      "Byte Repair's skills page is read-only and has no destination",
-      (tester) async {
-        await pumpProjectPrompts(
-          tester,
-          app,
-          CompletionKind.skill,
-          "byte-repair",
-        );
-        await reloadLibrary(tester, app, project: "byte-repair");
+    testWidgets("My Team's skills page is read-only and has no destination", (
+      tester,
+    ) async {
+      await pumpProjectPrompts(tester, app, CompletionKind.skill, "my-team");
+      await reloadLibrary(tester, app, project: "my-team");
 
-        // The bundled presets the library serves every project — the
-        // locally written skills, one badge each.
-        await scrollTo(tester, find.text("artifact"));
-        expect(find.text("artifact"), findsOneWidget);
-        expect(find.text("Bundled"), findsWidgets);
-        expect(find.text("Import skill"), findsNothing);
-        expect(find.byType(InstallDestination), findsNothing);
-        expect(find.byIcon(Icons.close), findsNothing);
-      },
-    );
+      // The bundled presets the library serves every project — the
+      // locally written skills, one badge each.
+      await scrollTo(tester, find.text("artifact"));
+      expect(find.text("artifact"), findsOneWidget);
+      expect(find.text("Bundled"), findsWidgets);
+      expect(find.text("Import skill"), findsNothing);
+      expect(find.byType(InstallDestination), findsNothing);
+      expect(find.byIcon(Icons.close), findsNothing);
+    });
   });
 
   group("isBundledPromptName", () {
-    test("names the embedded presets, per kind and per project", () {
+    test("names the embedded presets, per kind", () {
       expect(isBundledPromptName(CompletionKind.skill, "artifact"), isTrue);
-      expect(
-        isBundledPromptName(CompletionKind.skill, "esbmc-verifier"),
-        isFalse,
-      );
-      expect(
-        isBundledPromptName(
-          CompletionKind.agent,
-          "esbmc-verifier",
-          project: "byte-repair",
-        ),
-        isTrue,
-      );
-      expect(
-        isBundledPromptName(CompletionKind.agent, "esbmc-verifier"),
-        isFalse,
-      );
+      expect(isBundledPromptName(CompletionKind.skill, "general"), isFalse);
       expect(isBundledPromptName(CompletionKind.agent, "general"), isTrue);
       expect(isBundledPromptName(CompletionKind.skill, "review"), isFalse);
     });

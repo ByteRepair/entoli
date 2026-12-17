@@ -34,7 +34,6 @@ import "package:entoli_app/ui/chat/widgets/composer.dart";
 import "package:entoli_app/ui/chat/widgets/view_only_bar.dart";
 import "package:entoli_core/view/chat/widgets/message_bubble.dart";
 import "package:entoli_core/view/chat/widgets/message_text.dart";
-import "package:entoli_app/ui/chat/widgets/needs_setup_bar.dart";
 import "package:entoli_app/ui/chat/widgets/paired_project_badges.dart";
 import "package:entoli_app/ui/chat/widgets/devices_drawer.dart";
 import "package:entoli_app/ui/chat/widgets/sync_indicator.dart";
@@ -42,7 +41,6 @@ import "package:entoli_app/ui/widgets/paired_device_row.dart";
 import "package:entoli_app/ui/settings/sync_settings.dart";
 import "package:entoli_app/ui/selection.dart";
 import "package:entoli_core/view/theme.dart";
-import "package:entoli_core/model/rootfs.dart";
 
 import "../fakes.dart" show FakeCloudBoard, onePixelPng;
 import "../harness.dart";
@@ -331,15 +329,10 @@ void main() {
         find.widgetWithText(ChoiceChip, myTeamProjectLabel.english),
         findsOneWidget,
       );
-      expect(
-        find.widgetWithText(ChoiceChip, byteRepairProjectLabel.english),
-        findsOneWidget,
-      );
-      expect(find.byType(ChoiceChip), findsNWidgets(3));
+      expect(find.byType(ChoiceChip), findsNWidgets(2));
       // Each built-in's badge carries its icon as the chip's avatar.
       expect(find.byIcon(Icons.visibility_off), findsOneWidget);
       expect(find.byIcon(Icons.groups), findsOneWidget);
-      expect(find.byIcon(Icons.verified_user), findsOneWidget);
     });
 
     testWidgets("picking the built-in badge moves the chat to it", (
@@ -354,102 +347,6 @@ void main() {
       await sendMessage(tester, "hello");
 
       expect(await projectOfMade(tester), "anonymous");
-    });
-
-    // Byte Repair requires setup: until the marker is there the bar stands in
-    // for the composer, so nothing can be sent into a rootfs that is not
-    // there. See "Setup required" in `needs_setup_bar.dart`.
-    testWidgets("a project that needs setup stands a bar in for the composer", (
-      tester,
-    ) async {
-      await openEmpty(tester);
-
-      await pick(tester, byteRepairProjectLabel.english);
-
-      expect(find.byType(NeedsSetupBar), findsOneWidget);
-      expect(find.byType(Composer), findsNothing);
-    });
-
-    // An existing chat in the project is gated the same way — the bar is the
-    // whole of the bottom slot there too, not a notice above the composer.
-    testWidgets("an open chat in the project is gated too", (tester) async {
-      final chat = await io(tester, () => app.seedChat(project: "byte-repair"));
-      app.container.read(selectedChatIdProvider.notifier).select(chat.state.id);
-      await app.pump(tester, const ChatPage(), settle: false);
-      await pumpUntil(tester, find.byType(NeedsSetupBar));
-      await settleIo(tester);
-
-      expect(find.byType(Composer), findsNothing);
-    });
-
-    // The marker alone is not enough on Android: Byte Repair needs a rootfs
-    // with a package manager, and with none picked there is no shell at
-    // all. A setup run under a rootfs leaves the marker on disk, so the
-    // unpicked env that follows is what the closing phase asserts. The
-    // device's `LinuxHost` is what decides, not the platform.
-    testWidgets(
-      "a rootfs env on Android lets the composer through with the marker",
-      (tester) async {
-        app.dispose();
-        app = TestApp.create(
-          linuxHost: const ProotLinux("arm64-v8a"),
-          linuxes: const {"alpine"},
-        );
-        File(app.config.setupCompleteFile(project: ByteRepairProject().dir))
-          ..createSync(recursive: true)
-          ..writeAsStringSync("done");
-        await io(
-          tester,
-          () => app.container
-              .read(appSettingsProvider.notifier)
-              .setRootfs("alpine"),
-        );
-        await openEmpty(tester);
-
-        await pick(tester, byteRepairProjectLabel.english);
-
-        expect(find.byType(Composer), findsOneWidget);
-        expect(find.byType(NeedsSetupBar), findsNothing);
-
-        // Switching back to Host puts the bar back without touching the marker.
-        await io(
-          tester,
-          () =>
-              app.container.read(appSettingsProvider.notifier).setRootfs(null),
-        );
-        await tester.pump();
-        await settleIo(tester);
-
-        expect(find.byType(NeedsSetupBar), findsOneWidget);
-        expect(find.byType(Composer), findsNothing);
-      },
-    );
-
-    // A build with no proot runs nothing, whatever the marker and the pick
-    // say: the bar stays up.
-    testWidgets("an Android build with no proot keeps the setup bar up", (
-      tester,
-    ) async {
-      app.dispose();
-      app = TestApp.create(
-        linuxHost: const MissingProotLinux("arm64-v8a"),
-        linuxes: const {"alpine"},
-      );
-      File(app.config.setupCompleteFile(project: ByteRepairProject().dir))
-        ..createSync(recursive: true)
-        ..writeAsStringSync("done");
-      await io(
-        tester,
-        () => app.container
-            .read(appSettingsProvider.notifier)
-            .setRootfs("alpine"),
-      );
-      await openEmpty(tester);
-
-      await pick(tester, byteRepairProjectLabel.english);
-
-      expect(find.byType(NeedsSetupBar), findsOneWidget);
-      expect(find.byType(Composer), findsNothing);
     });
 
     // The built-in ships its own question, so picking it asks what the chat is.

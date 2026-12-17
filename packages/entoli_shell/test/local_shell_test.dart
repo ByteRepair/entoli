@@ -638,18 +638,18 @@ void main() {
         "host driver can point at a directory its tools sit in", () {
       final driver = LocalShell.hostDriver(
         shell: () => "/bin/sh",
-        environment: const {"PATH": "/cache/byte-repair/bin:/usr/bin"},
+        environment: const {"PATH": "/cache/tools/bin:/usr/bin"},
       );
 
-      expect(driver!.environment["PATH"], "/cache/byte-repair/bin:/usr/bin");
+      expect(driver!.environment["PATH"], "/cache/tools/bin:/usr/bin");
       // The toolset's own vars are still laid under it.
       final withTools = LocalShell.hostDriver(
         shell: () => "/bin/sh",
-        environment: const {"PATH": "/cache/byte-repair/bin"},
+        environment: const {"PATH": "/cache/tools/bin"},
         tools: const Toolset(environment: {"TMPDIR": "/tmp/app"}),
       );
       expect(withTools!.environment, {
-        "PATH": "/cache/byte-repair/bin",
+        "PATH": "/cache/tools/bin",
         "TMPDIR": "/tmp/app",
       });
     });
@@ -725,11 +725,11 @@ void main() {
         home: "/home",
         cwd: "/home/chats/c1",
         app: const {"PAGER": "most", "ENV_INSTALL_DIR": "/somewhere/else"},
-        project: const {"ENV_INSTALL_DIR": "/cache/byte-repair/bin"},
+        project: const {"ENV_INSTALL_DIR": "/cache/tools/bin"},
       );
 
       expect(env["PAGER"], "most");
-      expect(env["ENV_INSTALL_DIR"], "/cache/byte-repair/bin");
+      expect(env["ENV_INSTALL_DIR"], "/cache/tools/bin");
     });
 
     test("HOME is the workspace where the driver takes one, and the machine's "

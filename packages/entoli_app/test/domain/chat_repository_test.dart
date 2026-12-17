@@ -307,8 +307,8 @@ void main() {
       // async, so its refusal is a future error.
       expect(() => repo.createProject("anonymous"), throwsArgumentError);
       await expectLater(repo.deleteProject("anonymous"), throwsArgumentError);
-      expect(() => repo.createProject("byte-repair"), throwsArgumentError);
-      await expectLater(repo.deleteProject("byte-repair"), throwsArgumentError);
+      expect(() => repo.createProject("my-team"), throwsArgumentError);
+      await expectLater(repo.deleteProject("my-team"), throwsArgumentError);
     });
 
     /// A seeded turn in [project]; the settings the turn resolved.
@@ -338,18 +338,18 @@ void main() {
     });
 
     test("what a turn carries comes from the project's spec", () async {
-      // Byte Repair inherits the app's profile and memory, unlike Anonymous,
+      // My Team inherits the app's profile and memory, unlike Anonymous,
       // and shares the workspace.
-      final br = await turnSettings("byte-repair");
-      expect(br.project, "byte-repair");
-      expect(br.profile, isNotNull);
-      expect(br.memory.autoMemory, isTrue);
-      expect(br.sharedWorkspace, isTrue);
-      expect(br.disabled, isEmpty);
-      // It ships its own note about secure coding and ESBMC, and reads the
-      // user's instruction files on top of it.
-      expect(br.bundledInstructions, contains("ESBMC"));
-      expect(br.includesUserInstructions, isTrue);
+      final team = await turnSettings("my-team");
+      expect(team.project, "my-team");
+      expect(team.profile, isNotNull);
+      expect(team.memory.autoMemory, isTrue);
+      expect(team.sharedWorkspace, isTrue);
+      expect(team.disabled, {AgentCapability.task});
+      // It ships the room's note, and reads the user's instruction files on
+      // top of it.
+      expect(team.bundledInstructions, myTeamNote);
+      expect(team.includesUserInstructions, isTrue);
 
       // Anonymous: the app's profile is set, but the built-in says none.
       final anon = await turnSettings("anonymous");
@@ -406,7 +406,7 @@ void main() {
       "Landlock: the project's answer over the app's, unset is on",
       () async {
         expect(
-          (await (await turnSettings("byte-repair")).policy()).sandboxed,
+          (await (await turnSettings("my-team")).policy()).sandboxed,
           isTrue,
         );
         await config.documents.write(
@@ -414,15 +414,15 @@ void main() {
           '{"sandbox": false}',
         );
         expect(
-          (await (await turnSettings("byte-repair")).policy()).sandboxed,
+          (await (await turnSettings("my-team")).policy()).sandboxed,
           isFalse,
         );
         await config.documents.write(
-          config.projectSettingsFile(project: "byte-repair"),
+          config.projectSettingsFile(project: "my-team"),
           '{"sandbox": true}',
         );
         expect(
-          (await (await turnSettings("byte-repair")).policy()).sandboxed,
+          (await (await turnSettings("my-team")).policy()).sandboxed,
           isTrue,
         );
       },
@@ -594,7 +594,7 @@ void main() {
       },
     );
 
-    // A chat moved out of Byte Repair runs its next turn under the project it
+    // A chat moved out of My Team runs its next turn under the project it
     // went to: the note is resolved per turn from where the chat now is, so
     // nothing of the built-in travels with the chat.
     test(
@@ -603,7 +603,7 @@ void main() {
         final repo = repoWith(
           AppSettings(profile: const Profile(name: "Tea Fan")),
         );
-        final chat = await repo.createChat(project: "byte-repair");
+        final chat = await repo.createChat(project: "my-team");
         await writeChatVia(repo, chat);
 
         await repo.moveChat(chat.state.id, "work");

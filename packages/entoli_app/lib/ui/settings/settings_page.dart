@@ -17,8 +17,8 @@ class SettingsPage extends ConsumerStatefulWidget {
 
   final SettingsCategory? initialCategory;
 
-  /// Pushed for one category — the welcome tour's setup rows, the Byte Repair
-  /// bar — rather than arrived at through the settings list. That category is
+  /// Pushed for one category — the welcome tour's setup rows — rather
+  /// than arrived at through the settings list. That category is
   /// the whole page on a wide window too, with nothing behind it: back leaves
   /// settings rather than a list it skipped, and the panel is not drawn
   /// beside what it was not used to pick.
@@ -104,62 +104,49 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     // A category this platform does not offer is not opened, whoever names it.
     if (widget.initialCategory case final initial?
         when widget.focus && initial.offered(ref)) {
-      final held = initial.held(ref);
-      return PopScope(
-        canPop: !held,
-        child: Scaffold(
-          appBar: _Bar(
-            title: initial.label.said(context.tr),
-            actions: _actions,
-          ),
-          body: _host(settingsPageOf(initial)),
-        ),
+      return Scaffold(
+        appBar: _Bar(title: initial.label.said(context.tr), actions: _actions),
+        body: _host(settingsPageOf(initial)),
       );
     }
     final category = _category.offered(ref)
         ? _category
         : SettingsCategory.general;
-    // Held, every way out is shut: back, the bar's button and another pick.
-    final held = category.held(ref);
-    return PopScope(
-      canPop: !held,
-      child: SidePanelFrame(
-        narrow: SidePanelNarrow.page(
-          contentShown: _categoryShown,
-          onHideContent: held ? null : _showList,
-        ),
-        // The list is settings' own structure, so it is never hidden: nothing
-        // takes the bar's leading slot from its back button. In front of the
-        // list the button is drawn whatever is under the route, since it goes
-        // back to the list rather than out of settings.
-        bar: (mode) => switch (mode) {
-          SidePanelMode.contentPage => _Bar(
-            title: category.label.said(context.tr),
-            onBack: held ? null : _showList,
-            actions: _actions,
-          ),
-          SidePanelMode.panelPage => PageBar(title: context.tr.common.settings),
-          _ => _Bar(title: context.tr.common.settings, actions: _actions),
-        },
-        panel: _Categories(
-          selected: category,
-          onSelect: (picked) async {
-            if (held) return;
-            if (picked != category &&
-                _unsaved &&
-                !await confirmDiscard(context)) {
-              return;
-            }
-            if (!mounted) return;
-            setState(() {
-              if (picked != category) _actions.value = const [];
-              _category = picked;
-              _categoryShown = true;
-            });
-          },
-        ),
-        child: _host(settingsPageOf(category, key: ValueKey(category))),
+    return SidePanelFrame(
+      narrow: SidePanelNarrow.page(
+        contentShown: _categoryShown,
+        onHideContent: _showList,
       ),
+      // The list is settings' own structure, so it is never hidden: nothing
+      // takes the bar's leading slot from its back button. In front of the
+      // list the button is drawn whatever is under the route, since it goes
+      // back to the list rather than out of settings.
+      bar: (mode) => switch (mode) {
+        SidePanelMode.contentPage => _Bar(
+          title: category.label.said(context.tr),
+          onBack: _showList,
+          actions: _actions,
+        ),
+        SidePanelMode.panelPage => PageBar(title: context.tr.common.settings),
+        _ => _Bar(title: context.tr.common.settings, actions: _actions),
+      },
+      panel: _Categories(
+        selected: category,
+        onSelect: (picked) async {
+          if (picked != category &&
+              _unsaved &&
+              !await confirmDiscard(context)) {
+            return;
+          }
+          if (!mounted) return;
+          setState(() {
+            if (picked != category) _actions.value = const [];
+            _category = picked;
+            _categoryShown = true;
+          });
+        },
+      ),
+      child: _host(settingsPageOf(category, key: ValueKey(category))),
     );
   }
 }

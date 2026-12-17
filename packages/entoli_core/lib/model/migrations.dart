@@ -404,6 +404,64 @@ Future<void> deleteX86Leftovers(
   }
 }
 
+/// Byte Repair was a built-in project, and is now skills every project has.
+/// Its directory becomes an ordinary project: the copies of its bundled skills
+/// and its setup marker go, and all of it where no chat was ever had in it.
+///
+/// Beside the chain, since the copies are read-only and only [deleteTree]
+/// gets past that. The copies are also what says it was the built-in: a
+/// project the user makes by that name has none.
+Future<void> retireByteRepair(
+  FileSystem fs, {
+  required String dataDir,
+  required Future<void> Function(String path) deleteTree,
+}) async {
+  final project = p.join(dataDir, "projects", "byte-repair");
+  final copies = p.join(project, "skills-bundled");
+  if (!fs.directory(copies).existsSync()) return;
+  try {
+    if (await _untouched(fs, project)) return await deleteTree(project);
+    final marker = fs.file(p.join(project, ".setup-complete"));
+    if (marker.existsSync()) await marker.delete();
+    await deleteTree(copies);
+  } on Exception catch (e) {
+    logFailure("migrations", "retiring the Byte Repair project failed", e);
+  }
+}
+
+/// Whether [project] holds no file but what the app put there itself.
+Future<bool> _untouched(FileSystem fs, String project) async {
+  await for (final entry in fs.directory(project).list()) {
+    switch (p.basename(entry.path)) {
+      case "skills-bundled" || ".setup-complete":
+        continue;
+    }
+    if (entry is! Directory) return false;
+    if (!await entry
+        .list(recursive: true, followLinks: false)
+        .every((e) => e is Directory)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// Deletes the tools Byte Repair's setup installed, in [cacheDir]. What
+/// Homebrew or a phone's Linux installed for it stays, being theirs.
+Future<void> deleteByteRepairCache(
+  FileSystem fs, {
+  required String cacheDir,
+  required Future<void> Function(String path) deleteTree,
+}) async {
+  final tools = p.join(cacheDir, "byte-repair");
+  if (!fs.directory(tools).existsSync()) return;
+  try {
+    await deleteTree(tools);
+  } on Exception catch (e) {
+    logFailure("migrations", "deleting Byte Repair's tools failed", e);
+  }
+}
+
 /// Bring [dataDir] to the end of [chain]. Called at launch and
 /// again after a restore, since a backup unpacks the layout of the build that
 /// made it, stamp and all.

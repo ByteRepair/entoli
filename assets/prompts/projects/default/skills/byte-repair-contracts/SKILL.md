@@ -1,6 +1,6 @@
 ---
 name: byte-repair-contracts
-description: Write a Byte Repair project's ESBMC contracts from its spec.md, as function stubs with empty bodies, or revise a contract when verification shows it is wrong. Use after the spec and before any body is written, and for every later contract change.
+description: Write ESBMC contracts from spec.md, as function stubs with empty bodies, or revise one that verification shows is wrong. A step of byte-repair-verify. Use only when that skill says to.
 ---
 
 This writes the contracts in `<project>/src/` from `spec.md`. Contracts are

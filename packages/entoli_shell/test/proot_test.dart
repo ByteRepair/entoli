@@ -117,8 +117,8 @@ void main() {
   });
 
   test("a project's own skills dirs are bound beside the default's", () {
-    const projectSkillsBundled = "$dataDir/projects/byte-repair/skills-bundled";
-    const projectUserSkills = "$dataDir/projects/byte-repair/skills";
+    const projectSkillsBundled = "$dataDir/projects/work/skills-bundled";
+    const projectUserSkills = "$dataDir/projects/work/skills";
     final driver = build(
       projectSkillsBundled: projectSkillsBundled,
       projectUserSkills: projectUserSkills,
@@ -159,14 +159,13 @@ void main() {
     },
   );
 
-  test("the guest's own environment: its PATH and package manager, no HOME "
+  test("the guest's own environment: its PATH, no HOME "
       "(the shell sets the project's), nothing of the parent's", () {
     final driver = build();
 
     expect(driver.environment["PATH"], contains("/usr/bin"));
     expect(driver.environment["PATH"], isNot(contains("/system/bin")));
     expect(driver.environment.containsKey("HOME"), isFalse);
-    expect(driver.environment["ENV_PACKAGE_MANAGER"], "apk");
     expect(driver.includeParentEnvironment, isFalse);
     expect(driver.projectHome, isTrue);
     expect(driver.guestRoot, "/root");

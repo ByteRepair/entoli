@@ -1,0 +1,138 @@
+import "dart:ffi" show Abi;
+import "dart:io";
+
+import "package:entoli_app/data/local/startup_tools.dart";
+import "package:entoli_core/model/shell.dart";
+import "package:entoli_shell/entoli_shell.dart" show makeExecutable;
+import "package:flutter_test/flutter_test.dart";
+import "package:path/path.dart" as p;
+
+import "../../fakes.dart";
+import "../../harness.dart";
+import "../builtin/builtin_fakes.dart" show FakeShell;
+import "../fake_network.dart";
+
+void main() {
+  late String temp;
+
+  setUp(() => temp = tempConfig().dataDir);
+
+  group("a desktop's", () {
+    late String tools;
+    late String machine;
+    late List<String> ran;
+
+    setUp(() {
+      tools = p.join(temp, "tools");
+      machine = p.join(temp, "machine");
+      ran = [];
+    });
+
+    File program(String folder, String name) {
+      final file = File(p.join(folder, name))..createSync(recursive: true);
+      makeExecutable(file.path);
+      return file;
+    }
+
+    /// Over a machine whose programs [works] says run or do not.
+    HostStartupTools over(
+      FakeNetwork network, {
+      bool Function(String program)? works,
+    }) => HostStartupTools(
+      tools,
+      path: machine,
+      abi: Abi.linuxX64,
+      client: () => network,
+      run: (program, arguments, {environment}) async {
+        ran.add([p.basename(program), ...arguments].join(" "));
+        return ProcessResult(0, works?.call(program) ?? true ? 0 : 1, "", "");
+      },
+    );
+
+    test("what the machine has is left alone, and never shadowed", () async {
+      for (final name in ["gh", "uv", "python3"]) {
+        program(machine, name);
+      }
+      // The app's copy, from before the user installed their own.
+      final stale = program(p.join(tools, "bin"), "gh");
+      final network = FakeNetwork(const {});
+
+      await over(network).install();
+
+      expect(network.asked, 0);
+      expect(stale.existsSync(), isFalse);
+    });
+
+    test("a download that is not the one pinned is not installed", () async {
+      final url = ghReleases[Abi.linuxX64]!.url;
+      final network = FakeNetwork.inHalves({url.path: List.filled(64, 1)});
+
+      await over(network).install();
+
+      expect(network.asked, 1);
+      expect(File(p.join(tools, "bin", "gh")).existsSync(), isFalse);
+      expect(Directory(tools).listSync().map((e) => p.basename(e.path)), [
+        "bin",
+      ], reason: "nothing half-fetched stays");
+    });
+
+    test("Python is fetched by uv where the machine's does not run", () async {
+      program(machine, "gh");
+      program(machine, "uv");
+      program(machine, "python3");
+
+      await over(
+        FakeNetwork(const {}),
+        works: (program) => p.basename(program) != "python3",
+      ).install();
+
+      expect(ran.last, startsWith("uv python install"));
+    });
+
+    test("every machine the app runs on has a build of each", () {
+      expect(ghReleases.keys, unorderedEquals(uvReleases.keys));
+      for (final file in [...ghReleases.values, ...uvReleases.values]) {
+        expect(file.checksum.hex, hasLength(64), reason: "${file.url}");
+      }
+    });
+  });
+
+  group("a phone's", () {
+    late FakeShell shell;
+    late ShellResult answer;
+    String? linux;
+
+    setUp(() {
+      answer = const ShellResult(returnCode: 0, output: "");
+      shell = FakeShell((_) => answer);
+      linux = null;
+    });
+
+    GuestStartupTools over() => GuestStartupTools(
+      shell: shell,
+      linuxDir: () => linux,
+      workspace: temp,
+      background: FakeBackgroundWork(),
+    );
+
+    test("are installed once for each Linux, and not without one", () async {
+      final tools = over();
+      await tools.install();
+      expect(shell.ran, isEmpty);
+
+      linux = (Directory(p.join(temp, "alpine"))..createSync()).path;
+      await tools.install();
+      await tools.install();
+      expect(shell.ran, [GuestStartupTools.command]);
+    });
+
+    test("a failed install is tried again", () async {
+      linux = (Directory(p.join(temp, "alpine"))..createSync()).path;
+      answer = const ShellResult(returnCode: 1, output: "offline");
+      final tools = over();
+      await tools.install();
+      await tools.install();
+      expect(shell.ran, hasLength(2));
+    });
+  });
+}

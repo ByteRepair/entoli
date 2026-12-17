@@ -4,6 +4,7 @@ import "dart:convert";
 import "dart:typed_data";
 
 import "package:flutter_test/flutter_test.dart";
+import "package:path/path.dart" as p;
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/end_turn.dart";
 import "package:entoli_core/model/app_settings.dart";
@@ -1547,14 +1548,20 @@ void main() {
   });
 
   group("moving the chat to another project", () {
-    // esbmc-verifier is byte-repair's alone, so the project's own library —
-    // read from its real sources by the reload — is what decides whether a
-    // mention of it resolves. `testLibrary` has none.
-    Future<TestApp> appWithByteRepairLibrary() async {
+    // The agent is the project's alone, so the project's own library — read
+    // from its real sources by the reload — is what decides whether a mention
+    // of it resolves.
+    Future<TestApp> appWithProjectAgent() async {
       final app = TestApp.create();
-      await app.container
-          .read(promptLibraryProvider("byte-repair").notifier)
-          .reload();
+      File(
+          p.join(
+            app.config.promptsDir(CompletionKind.agent, project: "work"),
+            "checker.md",
+          ),
+        )
+        ..createSync(recursive: true)
+        ..writeAsStringSync("---\ndescription: Checks.\n---\nCheck it.");
+      await app.container.read(promptLibraryProvider("work").notifier).reload();
       return app;
     }
 
@@ -1577,18 +1584,18 @@ void main() {
     test(
       "the reloaded controller composes the next message against the new project",
       () async {
-        final app = await appWithByteRepairLibrary();
+        final app = await appWithProjectAgent();
         addTearDown(app.dispose);
-        final chat = await app.repo.createChat(project: "byte-repair");
+        final chat = await app.repo.createChat(project: "work");
         final controller = app.container.read(
           chatControllerProvider(chat.state.id).notifier,
         );
-        await controller.send("@esbmc-verifier verify src.c");
+        await controller.send("@checker verify src.c");
         await waitIdle(chat.state.id, target: app);
-        // The byte-repair library resolved the mention before the move.
+        // The project's library resolved the mention before the move.
         expect(
           app.backend.prompts.single.prompt.references,
-          contains("@esbmc-verifier"),
+          contains("@checker"),
         );
 
         await moveAndReload(app, chat.state.id, null);
@@ -1604,7 +1611,7 @@ void main() {
         final reloaded = app.container.read(
           chatControllerProvider(chat.state.id).notifier,
         );
-        await reloaded.send("@esbmc-verifier verify src.c");
+        await reloaded.send("@checker verify src.c");
         await waitIdle(chat.state.id, target: app);
 
         expect(app.backend.prompts.last.prompt.references, isEmpty);

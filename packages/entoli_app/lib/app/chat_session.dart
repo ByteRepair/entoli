@@ -71,10 +71,6 @@ class ChatSession {
     if (chat == null || driver == null) return const ComposerViewOnly();
     // A mirror's is its home device's to enable, which its bar says.
     if (chat.state.imported) return const ComposerImported();
-    if (on.runsHere &&
-        !reader.watch(setupCompleteProvider(chat.state.project))) {
-      return const ComposerNeedsSetup();
-    }
     if (view.roomPhase == RoomPhase.waitingOnYou) {
       return const ComposerAnswering();
     }

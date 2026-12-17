@@ -630,7 +630,7 @@ void main() {
     });
 
     // Anonymous has neither a settings page nor a shared workspace, so the
-    // slot beside the switcher holds nothing for it. Byte Repair has both,
+    // slot beside the switcher holds nothing for it. My Team has both,
     // since its spec ships a note and reads the user's files on top of it.
     testWidgets("anonymous has no settings page or workspace button", (
       tester,
@@ -643,16 +643,13 @@ void main() {
       expect(find.byTooltip("Default workspace"), findsNothing);
     });
 
-    testWidgets("Byte Repair has a settings gear that opens its page", (
+    testWidgets("My Team has a settings gear that opens its page", (
       tester,
     ) async {
       await pumpBeside(tester);
-      await switchTo(tester, byteRepairProjectLabel.english);
+      await switchTo(tester, myTeamProjectLabel.english);
 
-      expect(
-        app.container.read(selectedProjectProvider).project,
-        "byte-repair",
-      );
+      expect(app.container.read(selectedProjectProvider).project, "my-team");
       expect(find.byTooltip("Project settings"), findsOneWidget);
       await tester.tap(find.byTooltip("Project settings"));
       await settleIo(tester);

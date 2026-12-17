@@ -44,7 +44,7 @@ is the guest — see "A whole Linux under proot" below. A desktop's
 `HostTerminal` runs the first and Android's `ProotTerminal` the second, each
 resolving its driver per command. **Android gets the guest or nothing.** Its
 own shell was offered as "Host" until the Linux became what everything leans on
-— package installs, Byte Repair's setup, the CLI programs — and a turn run on
+— package installs, the startup tools, the CLI programs — and a turn run on
 toybox with no `/bin` only failed further in. With no Linux picked,
 `ProotTerminal.driverFor` is null there, as iOS's shell is with none installed,
 `LocalShell.withoutDriver` tells the model why, and the first-run setup is what

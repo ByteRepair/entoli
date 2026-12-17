@@ -1,6 +1,5 @@
 import "dart:io";
 
-import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/model/models.dart" show CompletionKind;
@@ -70,7 +69,7 @@ class TerminalSetup {
     this.tools,
     this.abi,
     this.loginPath,
-    this.byteRepairBinDir,
+    this.toolsDir,
     this.hostToolsDir,
   });
 
@@ -93,8 +92,8 @@ class TerminalSetup {
   /// The login shell's PATH, captured once per run (`captureLoginPath`).
   final String? loginPath;
 
-  /// Where a built-in project's fetched tools are, on a desktop.
-  final String? byteRepairBinDir;
+  /// Where a desktop keeps the programs the app installs, in its `bin`.
+  final String? toolsDir;
 
   /// Where the tools an emulated guest hands the host live: `HostTools`.
   final String? hostToolsDir;
@@ -133,22 +132,19 @@ class HostTerminal extends TerminalEnvironment {
     cliGuest: HostCliGuest(loginPath: setup.loginPath),
   );
 
-  /// What the next command runs under. A built-in project's setup tools go
-  /// ahead of the login PATH for that project's turns alone; a user-set `PATH`
-  /// in the command environment still wins over both.
+  /// What the next command runs under. The app's tools go ahead of the login
+  /// PATH; a user-set `PATH` in the command environment wins over both.
+  /// `ENTOLI_TOOLS_DIR` is where a skill's setup script installs.
   ShellDriver? driverFor(TerminalSetup setup, {String? project}) {
-    final bin = setup.byteRepairBinDir;
-    final ownsTools =
-        project != null &&
-        builtinProjectOf(project)?.requiresSetup == true &&
-        bin != null;
+    final toolsDir = setup.toolsDir;
     return LocalShell.hostDriver(
       tools: setup.tools,
-      environment: ownsTools
+      environment: toolsDir != null
           ? {
               "PATH":
-                  "$bin${LocalShell.listSeparator()}"
+                  "${p.join(toolsDir, "bin")}${LocalShell.listSeparator()}"
                   "${setup.loginPath ?? Platform.environment["PATH"] ?? ""}",
+              "ENTOLI_TOOLS_DIR": toolsDir,
             }
           : null,
       sandboxHelper: switch (confinement) {

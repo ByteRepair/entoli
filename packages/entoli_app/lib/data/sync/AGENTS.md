@@ -460,7 +460,7 @@ device's `keepChatsOffline` does and it comes to 50 MB or less, which the home
 device, having the files, is the one to check.
 
 A built-in project says whether its chats are kept (`keepsOffline`): not
-Anonymous's, nor Byte Repair's, which need its tools. A data channel holding
+Anonymous's. A data channel holding
 16 MB unsent is closed by libwebrtc, which is why `ByteRtcChannel` waits for
 it to drain.
 

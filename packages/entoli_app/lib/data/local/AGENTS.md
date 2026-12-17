@@ -1,146 +1,34 @@
 # What runs on the device
 
-## Byte Repair's environment, in six variables
+## The startup tools
 
-`byte-repair-setup.sh` answers to what it is told and probes nothing. Where to
-install is the store's `ENV_INSTALL_DIR` — `/usr/local/bin` inside a guest
-(both of them: Android's proot rootfs and iOS's iSH Alpine), the app's own
-`<cacheDir>/byte-repair/bin` on every desktop — and the script exits
-rather than guess a destination. What installs packages is
-`ENV_PACKAGE_MANAGER` — `apk` in a guest, from the same `Rootfs.packageManager`
-the proot guest driver declares for every command in it, and what the install
-environment names for the setup run — `brew` on a mac, and nothing on the
-Linux and Windows hosts, whose package managers are not ours to touch. Unset
-does not mean unavailable: a skipped install is a note and the run carries on,
-so a host with make already on it pays nothing and one without it sees the
-honest "Not installed" row. A named manager that fails is a failure, so a guest
-install that did not happen never reads as done, and one the script does not
-know is refused before anything runs. Only `apk` and `brew` are ever named;
-the arms for apt-get, dnf, yum and pacman went, being code nothing reached.
-`ENV_SCRATCH_DIR` is where ESBMC's zip is fetched and unpacked, beside the
-install directory unless named, so the last move is a rename. iOS names the
-guest's workspace, `/root`: a host directory, where the guest's `wget` and
-`unzip` are the host's own (see "Tools the host runs" in `ios/AGENTS.md`),
-rather than minutes of interpreted TLS and six of interpreted inflate that
-brushed the setup's timeout.
+gh and Python are what a turn may count on wherever the app runs, so each
+launch installs what is missing (`StartupTools`). Nothing waits on it, and a
+failure is a log line and the next launch's to try again. A trigger's wake
+(`ENTOLI_WAKE`) installs nothing, quitting before a download could finish.
 
-**Install what is missing, touch nothing else.** A guest gets `apk add
---no-cache` of exactly the missing packages — no `apk update` (the
-`--no-cache` add fetches the index itself) and no `apk upgrade`, which
-upgraded the whole guest on every setup, iSH's one base Alpine every project
-shares included. Brew is told the same with `HOMEBREW_NO_INSTALL_UPGRADE`
-and `HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK`, without which `brew install`
-upgrades a formula the user already has and then upgrades or reinstalls what
-depends on whatever it upgraded; `HOMEBREW_NO_INSTALL_CLEANUP` keeps the old
-versions the user's own builds may still link. A dependency esbmc needs newer
-than the installed one is still upgraded, since there is no install without
-it.
+**On a desktop they go in `<cacheDir>/tools`**, a plain directory whose `bin`
+`HostTerminal` puts ahead of every command's PATH, named to commands as
+`ENTOLI_TOOLS_DIR`. A chroot was the other idea and is not possible: it needs
+root on Linux and macOS, Windows has none, and it would hide the user's own
+tools and logins. What the machine has and can run is used instead, and the
+app's copy goes once it does, since `bin` is first and would shadow it. On a
+Mac without the command line tools, `/usr/bin` holds stand-ins that open an
+installer window when run, so `xcode-select -p` is asked before one is.
 
-**formal-lib lives in a venv of the app's own**, `ENV_VENV_DIR`, which the
-store always names: `<cacheDir>/byte-repair/formal-lib` beside the desktops'
-bin directory, so a delete takes it with the tools, and
-`/usr/local/formal-lib` in a guest, beside its ESBMC and shared like it.
-The verification report runs ESBMC's output through its `pf` to read each
-FAIL's issues and counterexample, so `pf` is linked into the bin directory,
-where the settings page asks it for its version like any other tool. The
-version is pinned in the script,
-since `report.py` reads the JSON that version writes; a venv not holding it is
-made again whole rather than upgraded. Nothing is installed into the user's
-Python, and a host with no python3, or one older than formal-lib's 3.12, fails
-the setup saying so. A report run where `pf` is missing or broken (a setup
-from before formal-lib, a Python upgrade under the venv) still stores the run,
-its counterexamples left out with a line naming the setup.
+gh and uv are pinned releases checked by SHA-256, like every download the app
+decides on; uv then fetches Python, which is why it is there, and skills use it
+to install Python programs. `<name>.version` beside `bin` says which version is
+there, so a new pin replaces the old copy.
 
-**A mac installs with Homebrew because nothing else starts there.** ESBMC's
-macOS release is linked against Homebrew's z3, mpfr, gmp, boost and llvm by
-absolute path and ships none of them, so on a mac without exactly those kegs
-the fetched binary died in the loader and the setup could never succeed.
-The formula is bottled and brings its own dependencies, so the store names
-`brew` on a mac host, and the fourth variable, `ENV_BREW`, is the `brew` it
-found at Homebrew's two supported prefixes (`/opt/homebrew`, `/usr/local`) —
-the store asks, the script is told. What brew installs, make and gh included,
-lives in Homebrew's prefix, outside the app, and is *linked* into the bin
-directory rather than copied: a `brew upgrade` moves the kegs a binary loads,
-and a link follows the formula where a copy would be left pointing at the old
-ones. Homebrew's make is `gmake` on PATH, so the link is to its `gnubin` make.
-Every link is run before the setup carries on, so one pointing at nothing is a
-failure rather than a "Not installed" row after a setup that said it worked.
-A delete takes the links and leaves Homebrew's installs, and the settings page
-says before Run Setup that the tools go into the system rather than the app.
+**On a phone they are the Linux's own packages**, `apk add`ed once per Linux
+and marked in its directory, so the marker goes when the Linux does.
 
-Homebrew itself is not installed by the setup. Its installer asks for an
-administrator's password through sudo, which a run with no terminal cannot
-type, and its `NONINTERACTIVE` mode — the installer's variable, not
-`brew`'s — aborts unless sudo is already cached. A
-private Homebrew under the cache directory needs no sudo but is no answer
-either: Homebrew's bottles relocate only to a prefix of a few characters, so
-`llvm@22`, `boost`, `python@3.14` and `openssl@4` would build from source —
-hours, and Xcode's tools. So with no `ENV_BREW` the script refuses, naming
-brew.sh's install command, and the settings page shows the same command in a
-code block with a copy button until a `brew` is there.
-
-The one thing the script does probe is the platform it is on — `uname -s`,
-which picks the ESBMC release the fetch lands, with `uname -m` splitting it on
-Linux alone: esbmc-windows, and esbmc-linux for x86_64 or its armv8 brother
-for arm64. The machine it runs on is the machine the binary runs on, so this
-probe is honest. Anything else refuses before the download rather than after
-it: a platform it does not know, a Linux arch with no release (a 32-bit
-`armv7l` userland once got the x86_64 zip and an "Exec format error" 240 MB
-later), and a mac told no package manager, whose release cannot start without
-Homebrew's libraries. The name the release's binary carries
-in is not probed at all — it is told (`ENV_ESBMC_BINARY`, the same
-`esbmcFileName` the gate asks for and the import writes under, one encoding
-of the name, Dart's), and the script's own default is the bare POSIX one.
-Windows is the one of the three with no unzip of its own, where PowerShell's
-Expand-Archive is the fallback the chain reaches. The binary's own `bin/`
-lands whole, not one file out of it: the windows release carries `libz3.dll`
-where its `esbmc.exe` is, and a single-binary move would leave an install
-that cannot load its z3. The binary is the first file under a `bin/` named
-for it, wherever the release nests that (v8.4 at the root, v8.5 under
-`release/`).
-
-The download and the extract happen in a scratch directory made fresh by
-`mktemp` inside the bin directory, not at a fixed `/tmp` path. A fixed path
-let an interrupted run's leftovers be read by the next one — its `find`
-picking an older release's binary — let another user on a shared machine
-plant one there first, and leaked the 240 MB zip on every failed attempt,
-`set -e` leaving with no cleanup. An exit trap removes the scratch however the
-run ends, a run killed outright leaves it for the next run to sweep before
-it starts, and the final move is a rename on the one filesystem. Each step
-that can fail without saying why — a download (`wget -q` prints nothing), an
-extract — fails with a line naming it, the downloads give up on a stalled
-connection after 30 seconds rather than at the half-hour limit, and `unzip
--q` keeps the archive's listing out of the text the settings page shows as
-the error.
-
-"Already installed" means *on PATH and runs* (`works`, a `--version` probe),
-not merely found: a binary present but unstartable — a local build missing its
-libraries — once read as installed, was skipped, and setup exited 0 having
-done nothing. The PATH binary that probe found is copied into the bin
-directory, so a setup that fetched nothing leaves the gate the file it asks
-for. The run's tail verifies that file outright, not whatever PATH answers:
-a bin directory holding an unstartable leftover behind a working machine
-binary is the setup's failure to report — exit 1 and the settings page
-showing the loader's error — where a fallback to PATH would have blessed
-the stale install.
-
-On every desktop the fetched tools reach their turns through the driver:
-`HostTerminal.driverFor`
-prefixes the bin directory onto `PATH` for projects that require setup,
-separated by `:` except on Windows, whose is `;`. A user-set `PATH` in the command
-environment still wins over it. The chat page's setup gate asks after the
-binary itself on the host, since `<cacheDir>` can be emptied between setups —
-the marker alone said a thing the cache may have since taken away. Inside a
-guest the marker alone is enough, and on every guest platform the pick of a
-rootfs is the gate itself, since neither phone has a shell without one. Two
-consequences worth knowing: the script's in-script fetches (`releases/latest`
-for gh and ESBMC) are the one deliberate exception to the checksum pinning
-everywhere else in this app, because "Run Setup" is a button the user pressed
-rather than a download the app decided on; Android and iOS share the selected
-guest rootfs across projects, so setup installs packages once into that global
-tree. iSH's fakefs is also no host tree of the store's:
-imports cannot write into it, and environment deletion leaves its shared
-packages alone.
+What formal verification needs on top, make, ESBMC and formal-lib, is the
+`verifier-setup` skill's: its script installs into the same directory, or a
+guest's `/usr/local`, once the user has said yes. On a Mac its ESBMC is
+Homebrew's, since ESBMC's own release loads Homebrew's libraries by absolute
+path and ships none of them.
 
 ## Running a model on the device
 

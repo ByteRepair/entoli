@@ -16,8 +16,8 @@ import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/app_update.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/assistant_launch.dart";
+import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/intent_action.dart";
-import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/file_watches.dart";
 import "package:entoli_core/model/reminder_alarms.dart";
 import "package:entoli_core/model/rootfs_store.dart";
@@ -48,7 +48,6 @@ import "../../data/download.dart" show startDownload;
 import "../../data/local/android_assistant_launch.dart";
 import "../../data/local/system_device_name.dart";
 import "../../data/local/android_reminder_alarms.dart";
-import "../../data/local/byte_repair_store.dart";
 import "../../data/local/file_secret_store.dart";
 import "../../data/local/ios_reminder_alarms.dart";
 import "../../data/local/file_local_model_store.dart";
@@ -65,6 +64,7 @@ import "../../data/local/intent_channel.dart";
 import "../../data/local/io_file_watches.dart";
 import "../../data/local/linux_reminder_alarms.dart";
 import "../../data/local/macos_reminder_alarms.dart";
+import "../../data/local/startup_tools.dart";
 import "../../data/tls.dart" show tlsClient, tlsWebSocketChannel;
 import "../l10n/translation.dart";
 import "keyring_secret_store.dart";
@@ -104,54 +104,37 @@ AgentBrowser createAgentBrowser(AppConfig config, String cacheDir) {
 RootfsStore createRootfsStore(String cacheDir) =>
     openRootfsStore(cacheDir, startDownload());
 
-/// Installs into the guest's `/usr/local/bin` on the phones (proot, iSH) and
-/// the app's own bin directory on the desktops. A guest's `apk` installs in
-/// minutes; a host install fetches a 240 MB ESBMC zip and wants the half hour.
-ByteRepairStore createByteRepairStore(
-  AppConfig config,
-  String cacheDir,
-  RootfsStore? rootfs,
-) {
-  final guest = Platform.isAndroid || Platform.isIOS;
-  final project = const ByteRepairProject().dir;
-  return ByteRepairStore(
-    config: config,
-    project: project,
-    workspace: config.projectWorkspaceDir(project: project),
-    installDir: guest ? guestEsbmcInstallDir : byteRepairBinDir(cacheDir),
-    installTimeout: guest ? guestInstallTimeout : hostInstallTimeout,
-    rootfsStore: rootfs,
-    scratchDir: Platform.isIOS ? guestHome : null,
-  );
-}
-
-/// The host bin directory a rootfs-isolated project's tools land in, or null
-/// on the phones, whose setup installs inside the guest. The store's
-/// `installDir` and the driver's `PATH` prefix are both derived from this, so
-/// they cannot disagree.
-String? byteRepairBinDir(String cacheDir) =>
+/// Where the desktops keep the programs the app installs for the commands,
+/// null on the phones, whose Linux has them.
+String? toolsDir(String cacheDir) =>
     Platform.isLinux || Platform.isMacOS || Platform.isWindows
-    ? p.join(cacheDir, "byte-repair", "bin")
+    ? p.join(cacheDir, "tools")
     : null;
 
-/// Whether a project's `.setup-complete` marker is there. Synchronous because
-/// the chat page asks it in a build.
-///
-/// On the host the binary must be there too: the tools live in a cache the OS
-/// may empty. Where nothing [runsCommands], there is nowhere to stand the
-/// setup up again in.
-bool setupComplete(
+/// gh and Python: the desktops' in [toolsDir], a phone's in the Linux that
+/// [linuxDir] names. None on a trigger's wake, which quits when its turn is
+/// done.
+StartupTools createStartupTools(
   AppConfig config,
-  String? project,
-  String? binDir, {
-  required bool runsCommands,
+  String cacheDir, {
+  required Shell shell,
+  required String? loginPath,
+  required String? Function() linuxDir,
+  required BackgroundWork background,
 }) {
-  if (!runsCommands) return false;
-  if (!File(config.setupCompleteFile(project: project)).existsSync()) {
-    return false;
-  }
-  if (binDir == null) return true;
-  return File(p.join(binDir, esbmcFileName)).existsSync();
+  if (Platform.environment["ENTOLI_WAKE"] == "1") return const NoStartupTools();
+  final dir = toolsDir(cacheDir);
+  return dir != null
+      ? HostStartupTools(
+          dir,
+          path: loginPath ?? Platform.environment["PATH"] ?? "",
+        )
+      : GuestStartupTools(
+          shell: shell,
+          linuxDir: linuxDir,
+          workspace: config.projectWorkspaceDir(),
+          background: background,
+        );
 }
 
 /// What runs downloaded models here. Android and Linux run llama.cpp's server

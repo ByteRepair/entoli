@@ -170,15 +170,10 @@ void main() {
       }),
     );
 
-    // Byte Repair ships a skill of its own, so its root is the second.
-    final roots = [root.path, config.bundledSkillsDir(project: "byte-repair")];
-    expect(
-      calls,
-      unorderedEquals([
-        for (final r in roots) ...[(r, true), (r, false)],
-      ]),
-      reason: "each shipping project's root is unlocked, written and relocked",
-    );
+    expect(calls, [
+      (root.path, true),
+      (root.path, false),
+    ], reason: "the root is unlocked, written and relocked");
     final skill = File(p.join(root.path, "artifact", "SKILL.md"));
     expect(skill.existsSync(), isTrue);
     expect(
@@ -463,6 +458,9 @@ void main() {
     const localSkills = {
       "artifact",
       "browser",
+      "byte-repair-contracts",
+      "byte-repair-spec",
+      "byte-repair-verify",
       "code-review",
       "coding",
       "compact",
@@ -480,6 +478,8 @@ void main() {
       "simplify",
       "skill-creator",
       "triggers",
+      "verification-report",
+      "verifier-setup",
     };
 
     test(
@@ -493,38 +493,12 @@ void main() {
         expect(skills.map((s) => s.name).toSet(), equals(localSkills));
         expect(agents.map((a) => a.name).toSet(), {
           "athena",
+          "esbmc-verifier",
           "explore",
           "general",
         });
       },
     );
-
-    test("byte-repair inherits the default's agents and skills, and adds its "
-        "verifier and its skills", () async {
-      final config = tempConfig();
-      await install(config);
-      final skills = await BundledPrompts(
-        config: config,
-        project: "byte-repair",
-      ).load(CompletionKind.skill);
-      final agents = await BundledPrompts(
-        project: "byte-repair",
-      ).load(CompletionKind.agent);
-
-      expect(skills.map((s) => s.name).toSet(), {
-        ...localSkills,
-        "byte-repair-spec",
-        "byte-repair-contracts",
-        "byte-repair-verify",
-        "verification-report",
-      });
-      expect(agents.map((a) => a.name).toSet(), {
-        "athena",
-        "explore",
-        "general",
-        "esbmc-verifier",
-      });
-    });
 
     test(
       "My Team inherits the default's agents and ships none of its own",
@@ -535,6 +509,7 @@ void main() {
 
         expect(agents.map((a) => a.name).toSet(), {
           "athena",
+          "esbmc-verifier",
           "explore",
           "general",
         });
