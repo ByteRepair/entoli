@@ -31,7 +31,7 @@ named in a cross-reference is findable from this list.
   spec an agent wears, the presets and the user's imports, the engine ported
   from Open Bot Avatar, and the editor
 - `packages/entoli_app/lib/ui/sidebar/AGENTS.md` — The sidebar's list,
-  Sub-sessions, Pinned chats, A chat's row menu
+  Sub-sessions, Pinned chats, A chat's row menu, A chat's pull requests
 - `packages/entoli_app/lib/app/marketplace/AGENTS.md` — The marketplace page
 - `packages/entoli_app/lib/ui/skills/AGENTS.md` — The skill page: where a skill
   comes from and what the page offers (Edit, Install), New skill and the skill

@@ -80,6 +80,10 @@ class ShellResult {
   /// tells the model a failure was the sandbox's rather than the command's.
   final List<String> violations;
 
+  /// Why the command did not succeed, null where it did.
+  String? get failure =>
+      returnCode == 0 ? null : exceptionInfo ?? output.trim();
+
   /// This result with the fields given replaced. A null keeps the field as
   /// it is, so a field is not cleared through this.
   ShellResult copyWith({
@@ -375,6 +379,31 @@ abstract class Shell {
     CommandSandbox? sandbox,
     List<String> readOnly = const [],
   });
+
+  /// Runs one of the app's own commands, apart from any chat's shell, to its
+  /// end, or for 30 seconds. One that could not be started is a failed result,
+  /// not a throw.
+  Future<ShellResult> runOnce(
+    String command, {
+    required String cwd,
+    required String home,
+    Map<String, String>? environment,
+    String? project,
+  }) async {
+    try {
+      return await start(
+        command,
+        cwd: cwd,
+        home: home,
+        timeout: const Duration(seconds: 30),
+        environment: environment,
+        project: project,
+        oneShot: true,
+      ).result;
+    } on Object catch (e) {
+      return ShellResult.failed("$e");
+    }
+  }
 
   /// What the model is told it is operating on, e.g. `Linux 6.11.0 x86_64`.
   /// The agent's system prompt names it, so a command can be written for the
