@@ -54,14 +54,21 @@ void main() {
 
   test("a call to a hidden tool is answered with the skill to load", () {
     final skill = const BrowserScope().skill;
-    expect(
-      notHanded(browserGotoToolName, _offer()),
-      contains("comes with the `$skill` skill"),
-    );
-    expect(
-      notHanded(browserGotoToolName, _offer(browser: false)),
-      contains("There is no tool called"),
-    );
+    String answer({bool browser = true, required List<String> skills}) =>
+        notHanded(
+          browserGotoToolName,
+          ToolOffer(
+            caps: _offer(browser: browser).caps,
+            skills: [for (final name in skills) skillDoc(name)],
+          ),
+        );
+    expect(answer(skills: [skill]), contains("comes with the `$skill` skill"));
+    for (final unreachable in [
+      answer(browser: false, skills: [skill]),
+      answer(skills: ["notes"]),
+    ]) {
+      expect(unreachable, contains("There is no tool called"));
+    }
   });
 
   test("a skill whose tools the turn cannot have is not listed", () {

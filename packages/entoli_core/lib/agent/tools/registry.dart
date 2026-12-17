@@ -72,12 +72,13 @@ List<AgentTool> offeredTools(ToolOffer offer) {
 }
 
 /// Why a call to [name], which [offer] does not hand, was not run: the skill
-/// to load where its scope is only closed, since an earlier turn may have had
-/// it, and that there is no such tool otherwise.
+/// to load where that would open it, since an earlier turn may have had it, and
+/// that there is no such tool otherwise.
 String notHanded(String name, ToolOffer offer) {
+  final skills = SkillTool(offer);
   final tool = agentTools(
     offer,
-  ).firstWhereOrNull((tool) => tool.name == name && tool.available);
+  ).firstWhereOrNull((tool) => tool.name == name && skills.reaches(tool));
   return switch (tool?.scope) {
     final scope? => hiddenTool(name, scope.skill),
     null => unknownTool(name, offeredTools(offer).map((tool) => tool.name)),

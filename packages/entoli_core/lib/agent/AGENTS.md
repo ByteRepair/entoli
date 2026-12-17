@@ -137,7 +137,8 @@ one place that asks whether one is open. It answers from
 restart: a `skill` call, or a `/name` the projection stamped on the message
 (`LlmMessage.skill`). The tools arrive on the step after. A call
 to one still hidden is answered with the skill to load (`notHanded`), since a
-compaction can take the skill out of the conversation. How to use them is the
+compaction can take the skill out of the conversation, and only where the agent
+can load it (`SkillTool.reaches`), as for any text that names such a skill. How to use them is the
 skill's to say rather than a `fragment` or `section`, which would reach the
 model a turn late and change the prompt under a warm prefix; the skill's text is
 not resolved, so it names only tools every turn with the scope has, and the rest

@@ -193,7 +193,7 @@ class WebFetchTool extends AgentTool {
   /// where the turn has its tools, or can load the skill that opens them.
   String? _browserHint(ToolResult result) {
     final goto = BrowserGotoTool(offer);
-    if (!goto.handed && !SkillTool(offer).loads(goto.scope.skill)) return null;
+    if (!SkillTool(offer).reaches(goto)) return null;
     final text = "${result.output}\n${result.exceptionInfo ?? ""}";
     final walled =
         RegExp(r"HTTP (401|403|429|503)\b").hasMatch(text) ||
