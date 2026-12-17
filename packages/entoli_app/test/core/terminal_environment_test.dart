@@ -88,6 +88,20 @@ void main() {
     },
   );
 
+  test("a CLI provider's program finds the machine's tools first, then the "
+      "app's", () {
+    String? pathOf({String? loginPath}) => const HostTerminal()
+        .open(setupOf(hostTools: toolsDir, loginPath: loginPath))
+        .cliGuest!
+        .environment(
+          host: const {"PATH": "/inherited"},
+          linux: const {},
+        )["PATH"];
+
+    expect(pathOf(loginPath: "/usr/bin"), "/usr/bin:$toolsDir/bin");
+    expect(pathOf(), "/inherited:$toolsDir/bin");
+  });
+
   test("all proot projects run the same selected rootfs", () {
     ShellDriver? forProject(String project) =>
         const ProotTerminal().driverFor(setupOf(), project: project);

@@ -104,12 +104,18 @@ abstract class CliGuest {
 class HostCliGuest extends CliGuest {
   /// [loginPath] is the login shell's `PATH`, which a desktop launch's
   /// inherited one misses what the user's profile adds to; null leaves the
-  /// inherited one. [abi] and [launch] are this machine's unless a test
-  /// names others.
-  const HostCliGuest({this.loginPath, Abi? abi, this.launch = launchProcess})
-    : _abi = abi; // ignore: prefer_initializing_formals
+  /// inherited one. [toolsBin] is where the app keeps the programs it
+  /// installs. [abi] and [launch] are this machine's unless a test names
+  /// others.
+  const HostCliGuest({
+    this.loginPath,
+    this.toolsBin,
+    Abi? abi,
+    this.launch = launchProcess,
+  }) : _abi = abi; // ignore: prefer_initializing_formals
 
   final String? loginPath;
+  final String? toolsBin;
   final Abi? _abi;
   final LaunchCli launch;
 
@@ -127,7 +133,14 @@ class HostCliGuest extends CliGuest {
   Map<String, String> environment({
     required Map<String, String> host,
     required Map<String, String> linux,
-  }) => {...host, "PATH": ?loginPath};
+  }) {
+    // Last, so the machine's own programs win.
+    final path = [?loginPath ?? host["PATH"], ?toolsBin];
+    return {
+      ...host,
+      if (path.isNotEmpty) "PATH": path.join(LocalShell.listSeparator()),
+    };
+  }
 
   @override
   List<String>? install(List<String> packages) => null;

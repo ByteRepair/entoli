@@ -95,6 +95,8 @@ class TerminalSetup {
   /// Where a desktop keeps the programs the app installs, in its `bin`.
   final String? toolsDir;
 
+  String? get toolsBin => toolsDir == null ? null : p.join(toolsDir!, "bin");
+
   /// Where the tools an emulated guest hands the host live: `HostTools`.
   final String? hostToolsDir;
 
@@ -129,7 +131,10 @@ class HostTerminal extends TerminalEnvironment {
       environment: setup.environment,
       driver: ({String? project}) => driverFor(setup),
     ),
-    cliGuest: HostCliGuest(loginPath: setup.loginPath),
+    cliGuest: HostCliGuest(
+      loginPath: setup.loginPath,
+      toolsBin: setup.toolsBin,
+    ),
   );
 
   /// What the next command runs under. The app's tools go ahead of the login
@@ -142,7 +147,7 @@ class HostTerminal extends TerminalEnvironment {
       environment: toolsDir != null
           ? {
               "PATH":
-                  "${p.join(toolsDir, "bin")}${LocalShell.listSeparator()}"
+                  "${setup.toolsBin}${LocalShell.listSeparator()}"
                   "${setup.loginPath ?? Platform.environment["PATH"] ?? ""}",
               "ENTOLI_TOOLS_DIR": toolsDir,
             }
