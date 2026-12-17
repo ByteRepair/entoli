@@ -89,6 +89,48 @@ void main() {
       expect(ran.last, startsWith("uv python install"));
     });
 
+    test("the machine's own `python` is never shadowed", () async {
+      program(machine, "gh");
+      program(machine, "uv");
+      // Windows' python.org install: a python, and no python3.
+      program(machine, "python");
+      File(p.join(tools, "python3.version"))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(HostStartupTools.pythonVersion);
+      final own = p.join(tools, "bin");
+      program(own, "python3");
+      final shadowing = program(own, "python");
+
+      await over(FakeNetwork(const {})).install();
+      expect(shadowing.existsSync(), isFalse);
+      expect(File(p.join(own, "python3")).existsSync(), isTrue);
+    });
+
+    test("the app's Python goes whole once the machine has one", () async {
+      final own = p.join(tools, "bin");
+      for (final name in ["gh", "uv", "python3"]) {
+        program(machine, name);
+      }
+      for (final name in ["python3", "python", "python3.13"]) {
+        program(own, name);
+      }
+
+      await over(FakeNetwork(const {})).install();
+
+      expect(Directory(own).listSync(), isEmpty);
+    });
+
+    test("what an interrupted download left is swept", () async {
+      for (final name in ["gh", "uv", "python3"]) {
+        program(machine, name);
+      }
+      final left = program(p.join(tools, ".download-abc"), "part");
+
+      await over(FakeNetwork(const {})).install();
+
+      expect(left.parent.existsSync(), isFalse);
+    });
+
     test("every machine the app runs on has a build of each", () {
       expect(ghReleases.keys, unorderedEquals(uvReleases.keys));
       for (final file in [...ghReleases.values, ...uvReleases.values]) {
@@ -124,6 +166,23 @@ void main() {
       await tools.install();
       await tools.install();
       expect(shell.ran, [GuestStartupTools.command]);
+    });
+
+    test("a Linux picked during an install gets them too", () async {
+      final alpine = Directory(p.join(temp, "alpine"))..createSync();
+      final other = Directory(p.join(temp, "other"))..createSync();
+      linux = alpine.path;
+      final tools = over();
+      final first = tools.install();
+      linux = other.path;
+      await Future.wait([first, tools.install()]);
+
+      for (final dir in [alpine, other]) {
+        expect(
+          File(p.join(dir.path, GuestStartupTools.marker)).existsSync(),
+          isTrue,
+        );
+      }
     });
 
     test("a failed install is tried again", () async {

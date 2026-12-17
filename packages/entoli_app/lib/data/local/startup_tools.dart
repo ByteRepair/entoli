@@ -64,16 +64,54 @@ class HostStartupTools extends StartupTools {
   String get bin => p.join(dir, "bin");
 
   static const pythonVersion = "3.13";
+  static const _scratch = ".download-";
 
   @override
   Future<void> install() async {
+    await _sweep();
     await Future.wait([
       _ensure("gh", ghVersion, () => _fetch(ghReleases[abi])),
       _ensure("uv", uvVersion, () => _fetch(uvReleases[abi])),
     ]);
     // After uv, which fetches it.
     await _ensure("python3", pythonVersion, _installPython);
+    await _trimPython();
   }
+
+  /// What a launch that was quit mid-download left.
+  Future<void> _sweep() async {
+    try {
+      final tools = Directory(dir);
+      if (!tools.existsSync()) return;
+      await for (final entry in tools.list()) {
+        if (p.basename(entry.path).startsWith(_scratch)) {
+          await entry.delete(recursive: true);
+        }
+      }
+    } on Object catch (e) {
+      logFailure(_tag, "could not sweep old downloads", e);
+    }
+  }
+
+  /// uv links `python` beside `python3`. It goes where the machine has one,
+  /// which on Windows is often all it has, and where the app's Python went.
+  Future<void> _trimPython() async {
+    final installed = _own("python3").existsSync();
+    for (final name in const ["python", "python$pythonVersion"]) {
+      try {
+        final own = _own(name);
+        if (FileSystemEntity.typeSync(own.path, followLinks: false) ==
+            FileSystemEntityType.notFound) {
+          continue;
+        }
+        if (!installed || await _machineHas(name)) own.deleteSync();
+      } on Object catch (e) {
+        logFailure(_tag, "could not remove $name", e);
+      }
+    }
+  }
+
+  File _own(String name) => File(p.join(bin, _fileOf(name)));
 
   /// [install]s [name] where the machine has none that runs, and takes the
   /// app's copy away where it does, so it never shadows the user's own.
@@ -83,7 +121,7 @@ class HostStartupTools extends StartupTools {
     Future<void> Function() install,
   ) async {
     final stamp = File(p.join(dir, "$name.version"));
-    final own = File(p.join(bin, _fileOf(name)));
+    final own = _own(name);
     try {
       if (await _machineHas(name)) {
         if (own.existsSync()) own.deleteSync();
@@ -131,7 +169,7 @@ class HostStartupTools extends StartupTools {
 
   Future<void> _fetch(CliFile? file) async {
     if (file == null) throw UnsupportedError("no build for $abi");
-    final scratch = await Directory(dir).createTemp(".download-");
+    final scratch = await Directory(dir).createTemp(_scratch);
     Future<void> discard() async {
       if (scratch.existsSync()) await scratch.delete(recursive: true);
     }
@@ -220,9 +258,18 @@ class GuestStartupTools extends StartupTools {
   Future<void> install() =>
       _running ??= _install().whenComplete(() => _running = null);
 
+  /// Again where another Linux was picked meanwhile.
   Future<void> _install() async {
-    final dir = linuxDir();
-    if (dir == null) return;
+    String? done;
+    var dir = linuxDir();
+    while (dir != null && dir != done) {
+      await _installIn(dir);
+      done = dir;
+      dir = linuxDir();
+    }
+  }
+
+  Future<void> _installIn(String dir) async {
     final done = File(p.join(dir, marker));
     if (done.existsSync()) return;
     unawaited(background.settingUp(true));
