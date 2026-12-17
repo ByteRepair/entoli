@@ -57,6 +57,7 @@ final class MorningEdition {
     Edition(
       desk: Color(0xFFF2EEE4),
       success: Color(0xFF2F7A45),
+      merged: Color(0xFF6F42A0),
       shadow: [
         BoxShadow(
           color: Color(0x0F3C2814),
@@ -113,6 +114,7 @@ final class MorningEdition {
     Edition(
       desk: Color(0xFF121110),
       success: Color(0xFF86C795),
+      merged: Color(0xFFC3A2EC),
       shadow: [
         BoxShadow(
           color: Color(0x4D000000),
@@ -130,13 +132,14 @@ final class MorningEdition {
 }
 
 /// What Morning Edition has that a [ColorScheme] has no role for: the desk
-/// the sheet lies on, the shadow that lifts paper off it, and the green of
-/// something that worked.
+/// the sheet lies on, the shadow that lifts paper off it, the green of
+/// something that worked, and the purple of work merged.
 @immutable
 class Edition extends ThemeExtension<Edition> {
   const Edition({
     required this.desk,
     required this.success,
+    required this.merged,
     required this.shadow,
   });
 
@@ -146,6 +149,9 @@ class Edition extends ThemeExtension<Edition> {
   /// A state the user is waiting on, reached.
   final Color success;
 
+  /// A pull request that went in: the purple its host uses.
+  final Color merged;
+
   final List<BoxShadow> shadow;
 
   /// A theme built by `entoliTheme` always carries one; a bare `ThemeData`
@@ -154,12 +160,17 @@ class Edition extends ThemeExtension<Edition> {
       Theme.of(context).extension<Edition>() ?? MorningEdition.light.edition;
 
   @override
-  Edition copyWith({Color? desk, Color? success, List<BoxShadow>? shadow}) =>
-      Edition(
-        desk: desk ?? this.desk,
-        success: success ?? this.success,
-        shadow: shadow ?? this.shadow,
-      );
+  Edition copyWith({
+    Color? desk,
+    Color? success,
+    Color? merged,
+    List<BoxShadow>? shadow,
+  }) => Edition(
+    desk: desk ?? this.desk,
+    success: success ?? this.success,
+    merged: merged ?? this.merged,
+    shadow: shadow ?? this.shadow,
+  );
 
   @override
   Edition lerp(Edition? other, double t) => other == null
@@ -167,6 +178,7 @@ class Edition extends ThemeExtension<Edition> {
       : Edition(
           desk: Color.lerp(desk, other.desk, t)!,
           success: Color.lerp(success, other.success, t)!,
+          merged: Color.lerp(merged, other.merged, t)!,
           shadow: BoxShadow.lerpList(shadow, other.shadow, t)!,
         );
 }

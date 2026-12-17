@@ -10,6 +10,7 @@ import "../model/bounded.dart";
 import "../model/config.dart";
 import "../model/read_only_dirs.dart";
 import "../model/file_errors.dart";
+import "../model/keyed_queue.dart";
 import "../model/log.dart";
 import "zip.dart" show archiveOf;
 import "../model/chat_log.dart";
@@ -48,6 +49,10 @@ class FileChatStore implements ChatStore {
   /// The moves under way, and how many there have been.
   Future<void> _moving = Future.value();
   int _moves = 0;
+
+  /// What changes a chat's `state.json` or where it is, by chat. Only these
+  /// wait for each other; a read waits for none of them.
+  final _changes = KeyedQueue();
 
   /// For the documents beside the log, so a read never lands between a
   /// truncate and a write. The log itself is appended to.
@@ -166,6 +171,13 @@ class FileChatStore implements ChatStore {
 
   @override
   Future<void> deleteProject(String name) async {
+    // Each in its turn first, or a change under way would make its chat's
+    // directories again. By where they are: a copy kept of another device's
+    // chat can share its id with one here.
+    await Future.wait([
+      for (final (:id, :project) in await _idsIn(name))
+        _changes.run(id, () => _delete(id, project)),
+    ]);
     final path = config.projectDir(project: name);
     final dir = _fs.directory(path);
     if (dir.existsSync()) {
@@ -178,7 +190,7 @@ class FileChatStore implements ChatStore {
   @override
   Future<void> moveChat(String chatId, String? project) {
     _moves++;
-    final move = _moveChat(chatId, project);
+    final move = _changes.run(chatId, () => _moveChat(chatId, project));
     // Its failure is the caller's.
     _moving = Future.wait([_moving, move.catchError((_) {})]);
     return move;
@@ -203,7 +215,7 @@ class FileChatStore implements ChatStore {
     // `state.json` names its project too, so a chat read straight off the
     // filesystem still knows where it is.
     final state = await _readState(chatId, project);
-    if (state != null) await saveState(state);
+    if (state != null) await _writeState(state);
   }
 
   @override
@@ -225,12 +237,15 @@ class FileChatStore implements ChatStore {
       await _place(workspace, config.workspaceDir(id, project: project));
     }
     _projects[id] = project;
+    // Only what a share packs: this one is someone else's, and may say more.
     await saveState(
-      state.copyWith(
+      ChatState(
         id: id,
+        title: state.title,
+        createdAt: state.createdAt,
+        updatedAt: DateTime.now(),
         project: project,
         imported: true,
-        updatedAt: DateTime.now(),
       ),
     );
     await lockResources(id);
@@ -312,7 +327,20 @@ class FileChatStore implements ChatStore {
   }
 
   @override
-  Future<void> saveState(ChatState state) async {
+  Future<void> saveState(ChatState state) =>
+      _changes.run(state.id, () => _writeState(state));
+
+  @override
+  Future<ChatState?> updateState(
+    String chatId,
+    ChatState? Function(ChatState? saved) change,
+  ) => _changes.run(chatId, () async {
+    final changed = change(await loadState(chatId));
+    return changed == null ? null : _writeState(changed);
+  });
+
+  /// Writes [state] and answers it as written, inside a turn of [_changes].
+  Future<ChatState> _writeState(ChatState state) async {
     // Where the chat already is wins: a copy held from before it was moved
     // would otherwise write a second one back where it used to be. Its own
     // project only says where a chat that is nowhere yet should go.
@@ -320,23 +348,19 @@ class FileChatStore implements ChatStore {
     final project = located == null ? state.project : located.project;
     _projects[state.id] = project;
     await config.ensureChatDirs(state.id, project: project);
+    final written = state.copyWith(project: project);
     await _write.write(
       config.stateFile(state.id, project: project),
-      jsonEncode(state.copyWith(project: project).toJson()),
+      jsonEncode(written.toJson()),
     );
+    return written;
   }
 
   @override
-  Future<void> retitle(String chatId, String title) async {
-    final project = await projectOf(chatId);
-    final state = await _readState(chatId, project);
-    if (state == null) return;
-    await saveState(state.copyWith(title: title));
-  }
+  Future<void> delete(String id) =>
+      _changes.run(id, () async => _delete(id, await projectOf(id)));
 
-  @override
-  Future<void> delete(String id) async {
-    final project = await projectOf(id);
+  Future<void> _delete(String id, String? project) async {
     // The workspace first: it is what may refuse (a file a container left
     // owned by another user), and a chat whose own directory is gone is not
     // listed again, so its workspace would never be swept.
@@ -350,7 +374,7 @@ class FileChatStore implements ChatStore {
       final delete = deleteTree;
       delete != null ? await delete(path) : await dir.delete(recursive: true);
     }
-    _projects.remove(id);
+    if (_projects[id] == project) _projects.remove(id);
   }
 
   @override

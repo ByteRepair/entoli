@@ -14,8 +14,6 @@ final class HostProjectFolders implements ProjectFolders {
   final Shell _shell;
   final FileSystem _fs;
 
-  static const _timeout = Duration(seconds: 30);
-
   @override
   bool get offered => true;
 
@@ -55,25 +53,13 @@ final class HostProjectFolders implements ProjectFolders {
     final command =
         "git --git-dir=${shellQuoted(worktree.repository)} "
         "worktree $subcommand ${shellQuoted(worktree.path)}";
-    try {
-      final result = await _shell
-          .start(
-            command,
-            cwd: worktree.repository,
-            home: workspace,
-            timeout: _timeout,
-            oneShot: true,
-          )
-          .result;
-      if (result.returnCode == 0) return true;
-      logFailure(
-        "worktrees",
-        "$subcommand ${worktree.path}: "
-            "${result.exceptionInfo ?? result.output.trim()}",
-      );
-    } on Object catch (e) {
-      logFailure("worktrees", "$subcommand ${worktree.path}", e);
-    }
+    final failure = (await _shell.runOnce(
+      command,
+      cwd: worktree.repository,
+      home: workspace,
+    )).failure;
+    if (failure == null) return true;
+    logFailure("worktrees", "$subcommand ${worktree.path}: $failure");
     return false;
   }
 }

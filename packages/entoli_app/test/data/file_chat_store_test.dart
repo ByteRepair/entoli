@@ -73,6 +73,36 @@ void main() {
     expect((loaded.messages.single.parts.first as TextPart).text, "hello");
   });
 
+  test("changes made to a chat at once all land", () async {
+    await store.saveState(makeState("c1"));
+
+    await Future.wait([
+      store.updateState("c1", (saved) => saved?.copyWith(title: "Renamed")),
+      store.updateState("c1", (saved) => saved?.copyWith(pinned: true)),
+      store.moveChat("c1", "work"),
+      store.updateState("c1", (saved) => saved?.copyWith(imported: true)),
+    ]);
+
+    final state = (await store.loadState("c1"))!;
+    expect(state.title, "Renamed");
+    expect(state.pinned, isTrue);
+    expect(state.imported, isTrue);
+    expect(state.project, "work");
+    expect(Directory(config.chatDir("c1")).existsSync(), isFalse);
+  });
+
+  test("a change behind a chat's delete does not bring it back", () async {
+    await store.saveState(makeState("c1"));
+
+    await Future.wait([
+      store.delete("c1"),
+      store.updateState("c1", (saved) => saved?.copyWith(title: "Renamed")),
+    ]);
+
+    expect(await store.list(), isEmpty);
+    expect(Directory(config.chatDir("c1")).existsSync(), isFalse);
+  });
+
   test("append adds to the log without rewriting what is there", () async {
     await writeChatTo(
       store,
@@ -324,6 +354,35 @@ void main() {
       );
       expect(await store.list(), isEmpty);
       expect(await store.listProjects(), isEmpty);
+    });
+
+    test("a change to a chat does not outlive its project", () async {
+      await store.saveState(makeState("p3", project: "work"));
+
+      await Future.wait([
+        store.updateState("p3", (saved) => saved?.copyWith(title: "Renamed")),
+        store.deleteProject("work"),
+        store.updateState("p3", (saved) => saved?.copyWith(pinned: true)),
+      ]);
+
+      expect(
+        Directory(config.projectDir(project: "work")).existsSync(),
+        isFalse,
+      );
+      expect(await store.list(), isEmpty);
+    });
+
+    test("deleting one leaves a chat of the same id elsewhere", () async {
+      await store.saveState(makeState("p3", project: "work"));
+      final other = FileChatStore(config);
+      await config.ensureChatDirs("p3", project: "home");
+      File(config.stateFile("p3", project: "home")).writeAsStringSync(
+        jsonEncode(makeState("p3", project: "home").toJson()),
+      );
+
+      await other.deleteProject("work");
+
+      expect((await other.loadState("p3"))?.project, "home");
     });
 
     test("deleting one gets past its read-only skills", () async {

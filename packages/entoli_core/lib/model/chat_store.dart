@@ -70,10 +70,14 @@ abstract class ChatStore {
   /// a chat is written by something that has already been through here.
   Future<void> saveState(ChatState state);
 
-  /// Set a stored chat's title, leaving every other field as it is on disk —
-  /// the namer's copy of the rest is older than the turn's own save. Does
-  /// nothing for an id nothing has been written under.
-  Future<void> retitle(String chatId, String title);
+  /// Write `state.json` as [change] makes it of what is saved, null where the
+  /// chat has none, and answer what was written: nothing where [change] answers
+  /// null. A chat's saves, moves and delete take turns, so none lands between
+  /// the read and the write.
+  Future<ChatState?> updateState(
+    String chatId,
+    ChatState? Function(ChatState? saved) change,
+  );
 
   Future<void> delete(String id);
 

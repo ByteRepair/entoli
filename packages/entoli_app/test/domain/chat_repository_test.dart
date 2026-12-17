@@ -689,6 +689,18 @@ void main() {
     expect(loaded.state.tempTtlExpiresAt, anchored.tempTtlExpiresAt);
   });
 
+  test("pinning from a copy made before a rename keeps the name", () async {
+    final repo = repoWith(AppSettings());
+    final before = (await repo.createChat()).state;
+    await repo.retitle(before.id, "Named");
+
+    final pinned = await repo.pinChat(before.id, before);
+
+    expect(pinned.title, "Named");
+    expect(pinned.pinned, isTrue);
+    expect((await repo.loadState(before.id))?.title, "Named");
+  });
+
   // An anonymous chat ships a 24h TTL rather than the app default, but a chat's
   // own override still wins, the way it does for any project.
   group("an anonymous chat's TTL", () {
@@ -1019,6 +1031,26 @@ void main() {
     final elsewhere = await settingsOf(other.state.id);
     expect(elsewhere.projectFolder, isNull);
     expect((await elsewhere.policy()).writableDirs, isNot(contains(defaults)));
+  });
+
+  test("a chat's pull requests outlive a save from an older copy, and undo "
+      "no rename", () async {
+    const pr = PullRequest(
+      url: "https://github.com/me/app/pull/1",
+      number: 1,
+      title: "One",
+      state: PullRequestState.open,
+    );
+    final repo = repoWith(AppSettings());
+    final before = (await repo.createChat()).state;
+    await repo.retitle(before.id, "Renamed");
+
+    await repo.setPullRequests(before.id, [pr]);
+    final after = (await repo.loadState(before.id))!;
+    expect(after.title, "Renamed");
+    expect(after.pullRequests, [pr]);
+
+    expect((await repo.saveState(before)).pullRequests, [pr]);
   });
 
   group("the worktrees in a chat's workspace", () {

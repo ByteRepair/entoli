@@ -396,9 +396,33 @@ class ChatRepository {
       tempTtlSince: since,
       tempTtlExpiresAt: expiresAt,
     );
-    await _store.saveState(anchored);
-    _changes.add(StateChanged(anchored));
-    return anchored;
+    // A stored chat's title is [retitle]'s to change, and its pull requests
+    // [setPullRequests]': the list, a room and a paired device each hold a
+    // copy from before the last of either.
+    final written = await _update(
+      state.id,
+      (saved) => anchored.copyWith(
+        title: saved?.title ?? state.title,
+        pullRequests: saved?.pullRequests ?? state.pullRequests,
+      ),
+    );
+    return written!;
+  }
+
+  /// The one way a chat's pull requests are written. Onto what is on disk:
+  /// the chat may have been renamed, or deleted, while they were looked up.
+  Future<void> setPullRequests(String chatId, List<PullRequest> found) =>
+      _update(chatId, (saved) => saved?.copyWith(pullRequests: found));
+
+  /// [ChatStore.updateState], and the word of it. The whole state, which is
+  /// what a mirror is sent.
+  Future<ChatState?> _update(
+    String chatId,
+    ChatState? Function(ChatState? saved) change,
+  ) async {
+    final written = await _store.updateState(chatId, change);
+    if (written != null) _changes.add(StateChanged(written));
+    return written;
   }
 
   /// Re-anchor one chat to now: what was written, null where it has no state.
@@ -484,11 +508,9 @@ class ChatRepository {
   /// is deliberately not written: a turn may still be adding to it.
   Future<void> retitle(String chatId, String title) async {
     if (isMirrored(chatId)) return remote!.retitle(chatId, title);
-    await _store.retitle(chatId, title);
-    // A mirror is sent the whole state, and only the store knows the rest of
-    // it: the caller's copy is older than the turn writing beside it.
-    final renamed = await _store.loadState(chatId);
-    if (renamed != null) _changes.add(StateChanged(renamed));
+    // Onto what is on disk: the caller's copy is older than the turn writing
+    // beside it.
+    await _update(chatId, (saved) => saved?.copyWith(title: title));
   }
 
   /// A name for a new chat, from the first thing said in it. Null when no

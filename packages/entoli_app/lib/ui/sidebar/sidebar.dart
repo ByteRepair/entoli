@@ -25,6 +25,7 @@ import "package:entoli_core/view/edition.dart" show Corners;
 import "package:entoli_core/view/widgets/paper.dart";
 import "package:entoli_core/view/widgets/paper_slip.dart";
 import "project_palette.dart";
+import "pull_requests.dart";
 
 /// The sidebar's width where it is docked beside the chat pane.
 const sidebarWidth = 300.0;
@@ -449,7 +450,7 @@ class _ChatTile extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: ContextMenuRegion<AppAction>(
-        items: mutable ? _items(context) : null,
+        items: mutable ? _items(context, ref) : null,
         onSelected: (command) => runOnChat(context, ref, chat, command),
         child: PaperSlip(
           raised: selected,
@@ -491,6 +492,7 @@ class _ChatTile extends ConsumerWidget {
       color: Theme.of(context).colorScheme.onSurfaceVariant,
     );
     final badges = [
+      if (chat.pullRequests.isNotEmpty) PullRequestsBadge(chat.pullRequests),
       if (kept)
         Tooltip(
           message: context.tr.shell.keptOffline,
@@ -504,23 +506,29 @@ class _ChatTile extends ConsumerWidget {
         : Row(mainAxisSize: MainAxisSize.min, spacing: 4, children: badges);
   }
 
-  /// The row's menu: the chat commands, in the row's own shorter words, less
-  /// what a mirror cannot have here ([onPairedChat]).
-  List<PopupMenuEntry<AppAction>> _items(BuildContext context) => [
-    for (final command in chatCommands)
-      if (!remote || onPairedChat(command).isAvailable)
-        PopupMenuItem(
-          value: command,
-          child: Text(switch (command) {
-            AppAction.pinChat =>
-              chat.pinned ? context.tr.shell.unpin : context.tr.shell.pin,
-            AppAction.renameChat => context.tr.common.rename,
-            AppAction.moveChat => context.tr.shell.moveToProject,
-            AppAction.shareChat => context.tr.view.share,
-            _ => context.tr.common.delete,
-          }),
+  /// The row's menu: the chat's pull requests, then the chat commands, in the
+  /// row's own shorter words, less what a mirror cannot have here
+  /// ([onPairedChat]).
+  List<PopupMenuEntry<AppAction>> _items(BuildContext context, WidgetRef ref) =>
+      [
+        ...PullRequestMenuItem.section(
+          chat.pullRequests,
+          onOpen: (page) => ref.read(linkOpenerProvider).open(context, page),
         ),
-  ];
+        for (final command in chatCommands)
+          if (!remote || onPairedChat(command).isAvailable)
+            PopupMenuItem(
+              value: command,
+              child: Text(switch (command) {
+                AppAction.pinChat =>
+                  chat.pinned ? context.tr.shell.unpin : context.tr.shell.pin,
+                AppAction.renameChat => context.tr.common.rename,
+                AppAction.moveChat => context.tr.shell.moveToProject,
+                AppAction.shareChat => context.tr.view.share,
+                _ => context.tr.common.delete,
+              }),
+            ),
+      ];
 }
 
 /// The project being shown, and the way to the palette that changes it.

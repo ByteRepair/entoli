@@ -31,7 +31,7 @@ named in a cross-reference is findable from this list.
   spec an agent wears, the presets and the user's imports, the engine ported
   from Open Bot Avatar, and the editor
 - `packages/entoli_app/lib/ui/sidebar/AGENTS.md` — The sidebar's list,
-  Sub-sessions, Pinned chats, A chat's row menu
+  Sub-sessions, Pinned chats, A chat's row menu, A chat's pull requests
 - `packages/entoli_app/lib/app/marketplace/AGENTS.md` — The marketplace page
 - `packages/entoli_app/lib/ui/skills/AGENTS.md` — The skill page: where a skill
   comes from and what the page offers (Edit, Install), New skill and the skill
@@ -405,7 +405,9 @@ Writes go through a rename. `writeAsString` truncates and only then writes, so a
 read landing between the two finds an empty file — and the title call renames a
 chat while a turn is writing beside it. A serialising queue was the other answer
 and a worse one: it made a read wait on a write, which deadlocks a widget test
-where only pumping advances the fake clock. This is for the documents;
+where only pumping advances the fake clock. A chat's `state.json` has both: its
+changes, moves and delete take turns (`ChatStore.updateState`), so none lands
+inside another, and no read waits for them. This is for the documents;
 `conv.jsonl` is appended to and has its own answer to the same hazard.
 
 Chats are a `ChatStore` — a whole store rather than four calls — and there is

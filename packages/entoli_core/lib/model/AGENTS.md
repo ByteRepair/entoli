@@ -761,8 +761,9 @@ report that on.
 
 **`retitle` takes a chat id, not a `ChatState`.** The namer's copy of the chat
 is from before the turn it is naming, and that turn's own `saveState` has since
-resolved the TTL and written an anchor onto the stored one — so `ChatStore.retitle`
-re-reads what is on disk and sets the title on that. It used to write the
+resolved the TTL and written an anchor onto the stored one — so it goes through
+`ChatStore.updateState`, which sets the title on what is on disk, with no other
+save, move or delete of the chat between the read and the write. It used to write the
 caller's copy back whole, which took the anchor with it: a temporary chat that
 got named then had a TTL to be deleted on and no `tempTtlSince` to count from,
 so no hourglass in the sidebar and no countdown in the bar, until a second turn
