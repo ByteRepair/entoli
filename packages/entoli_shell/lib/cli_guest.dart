@@ -9,6 +9,8 @@ import "package:entoli_core/model/shell.dart"
     show guestHome, guestPath, shellQuoted;
 import "package:entoli_core/agent/llm/llm_client.dart" show LlmException;
 
+import "local_shell.dart" show LocalShell;
+
 /// Where a CLI's program runs, and so everything about starting it that
 /// differs by platform: which build of it to fetch, what it starts with,
 /// how its packages go in, and how a process is made. This machine on a

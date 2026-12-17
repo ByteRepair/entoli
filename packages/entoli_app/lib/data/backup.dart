@@ -353,6 +353,7 @@ Future<void> _restore(
       _disk,
       staged,
       fresh: await AppConfig.forDirectory(_disk, staged).ensureDirs(),
+      deleteTree: deleteTree,
     );
   } catch (_) {
     await _clear(staged, deleteTree);

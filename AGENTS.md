@@ -474,8 +474,8 @@ App Group.
 Three rules for writing one. **An entry that has shipped is never edited**: an
 installed copy has already run it and will not run it again, so a change reaches
 only the directories that were behind. **An entry spells its paths out** — it is
-handed a filesystem and the data directory rather than an `AppConfig` for that
-reason, since `workspaceDir` answers for the layout this build has and an entry
+handed a filesystem, the data directory and a `deleteTree` that gets past
+read-only directories, rather than an `AppConfig`, for that reason, since `workspaceDir` answers for the layout this build has and an entry
 is about one that is gone. **An entry does nothing where what it moves is not
 there**, because it also runs over restored backups and over directories where
 the user deleted whatever it was looking for. Two things have changed the layout
@@ -503,18 +503,17 @@ held to a provider that is left, and turns `providerSet` off, so the next launch
 asks for a provider (see "How Settings is built" in
 `packages/entoli_app/lib/ui/settings/AGENTS.md`). The x86 Alpine and the CLI
 programs are `deleteLeftovers`', beside the chain, which no launch waits on.
-Beside it too is `retireByteRepair`: Byte Repair was a built-in project, and
-what it leaves is an ordinary one with its chats and workspace, or nothing where
-it had none. Its bundled copies are read-only, which an entry cannot get past.
-The tools in its cache are `deleteLeftovers`' too.
+The tools Byte Repair's setup put in the cache are `deleteLeftovers`' too.
 9.10.0's gives an install with a title model the same model for suggested
 replies, unset being Off. `model-by-model-sync` drops the one hash a pair had
 agreed for all of a provider's hand-added models, which now sync one at a time.
 `voice-on-device` names the on-device provider on a voice model that was saved
 with none, and turns holding a button to talk into voice mode opening muted.
 `automatic-models` writes Off where a model setting holding nothing meant it,
-nothing being Automatic now. The last, `memory-without-index`, deletes the search
-index each project kept beside its memories. Taking an old name out of a reader is safe
+nothing being Automatic now. `memory-without-index` deletes the search index each
+project kept beside its memories. The last, `byte-repair-skills`, makes the
+built-in Byte Repair project an ordinary one with its chats and workspace, or
+removes it where it had none. Taking an old name out of a reader is safe
 against sync only because every build on the current
 `SyncIdentity.protocolVersion` already writes today's name: a peer sends
 `toJson`, never a file, so the day one does not, the protocol is bumped with the

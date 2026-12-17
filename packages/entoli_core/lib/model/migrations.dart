@@ -8,6 +8,9 @@ import "package:path/path.dart" as p;
 import "documents.dart";
 import "log.dart";
 
+/// Deletes a directory whole, what is read-only or a guest's included.
+typedef DeleteTree = Future<void> Function(String path);
+
 /// A change to the data directory that a release makes once, to files an
 /// earlier release wrote. See "Migrations" in AGENTS.md for writing one.
 class Migration {
@@ -20,7 +23,12 @@ class Migration {
   /// A data directory rather than the `AppConfig` over it:
   /// an entry describes a layout that no longer exists, and a path helper
   /// answers for the one this build has.
-  final Future<void> Function(FileSystem fs, String dataDir) apply;
+  final Future<void> Function(
+    FileSystem fs,
+    String dataDir,
+    DeleteTree deleteTree,
+  )
+  apply;
 }
 
 /// The stamp in [dataDir] naming the release whose entry last ran there.
@@ -41,6 +49,7 @@ const List<Migration> migrations = [
   Migration("voice-on-device", _voiceSettings),
   Migration("automatic-models", _automaticModels),
   Migration("memory-without-index", _dropMemoryIndexes),
+  Migration("byte-repair-skills", _retireByteRepair),
 ];
 
 /// 8.0.0: the main agent is Athena, a participant like any other. Every
@@ -48,7 +57,7 @@ const List<Migration> migrations = [
 /// author is hers and a say addressed to nobody was said to her. And a
 /// message records the `/skill` and `@agent` it named rather than what they
 /// meant: the `documents` map becomes `references`, its keys in order.
-Future<void> _athena(FileSystem fs, String dataDir) async {
+Future<void> _athena(FileSystem fs, String dataDir, DeleteTree _) async {
   final projects = fs.directory(p.join(dataDir, "projects"));
   if (!projects.existsSync()) return;
   await for (final project in projects.list()) {
@@ -126,7 +135,7 @@ bool relocateDataDir(
 /// today's, so they read one shape. Settings under a name they had before —
 /// at the app's level, a project's and a chat's — provider entries from 7.0.0
 /// or older, and triggers in the reminder shape they began as.
-Future<void> _todaysShapes(FileSystem fs, String dataDir) async {
+Future<void> _todaysShapes(FileSystem fs, String dataDir, DeleteTree _) async {
   await _rewriteJson<Map<String, dynamic>>(
     fs,
     p.join(dataDir, "settings.json"),
@@ -174,7 +183,7 @@ Future<void> _rewriteJson<T>(
 
 /// 9.10.0: a provider added before suggested replies left their model unset,
 /// which is Off; an install with a title model takes it for them too.
-Future<void> _suggestFromTitle(FileSystem fs, String dataDir) =>
+Future<void> _suggestFromTitle(FileSystem fs, String dataDir, DeleteTree _) =>
     _rewriteJson<Map<String, dynamic>>(fs, p.join(dataDir, "settings.json"), (
       json,
     ) {
@@ -192,7 +201,11 @@ Future<void> _suggestFromTitle(FileSystem fs, String dataDir) =>
 /// A provider's hand-added models sync one at a time, where what a pair last
 /// agreed was one hash for them all. Which models it covered cannot be read
 /// out of it, so it goes, and the next sync keeps both devices' models.
-Future<void> _modelByModelBases(FileSystem fs, String dataDir) async {
+Future<void> _modelByModelBases(
+  FileSystem fs,
+  String dataDir,
+  DeleteTree _,
+) async {
   final pairs = fs.directory(p.join(dataDir, "sync", "settings"));
   if (!pairs.existsSync()) return;
   await for (final pair in pairs.list()) {
@@ -212,7 +225,7 @@ Future<void> _modelByModelBases(FileSystem fs, String dataDir) async {
 /// A voice model on the device names the on-device provider, as every other
 /// pick names its own, where a file naming none used to mean it. And holding a
 /// button to talk is gone: voice mode opens muted instead.
-Future<void> _voiceSettings(FileSystem fs, String dataDir) =>
+Future<void> _voiceSettings(FileSystem fs, String dataDir, DeleteTree _) =>
     _rewriteJson<Map<String, dynamic>>(fs, p.join(dataDir, "settings.json"), (
       json,
     ) {
@@ -324,7 +337,7 @@ bool _triggerShapes(List<dynamic> triggers) {
 /// one. Every CLI provider there goes, what it answered moves to one that is
 /// left, and the next launch asks for a provider again. Nothing on the other
 /// platforms.
-Future<void> _arm64Linux(FileSystem fs, String dataDir) async {
+Future<void> _arm64Linux(FileSystem fs, String dataDir, DeleteTree _) async {
   if (defaultTargetPlatform != TargetPlatform.iOS) return;
   await _rewriteJson<Map<String, dynamic>>(
     fs,
@@ -387,7 +400,7 @@ Future<void> deleteLeftovers(
   FileSystem fs, {
   required String dataDir,
   required String cacheDir,
-  required Future<void> Function(String path) deleteTree,
+  required DeleteTree deleteTree,
 }) async {
   for (final path in [
     p.join(cacheDir, "byte-repair"),
@@ -407,48 +420,6 @@ Future<void> deleteLeftovers(
   }
 }
 
-/// Byte Repair was a built-in project, and is now skills every project has.
-/// Its directory becomes an ordinary project: the copies of its bundled skills
-/// and its setup marker go, and all of it where no chat was ever had in it.
-///
-/// Beside the chain, since the copies are read-only and only [deleteTree]
-/// gets past that. The copies are also what says it was the built-in: a
-/// project the user makes by that name has none.
-Future<void> retireByteRepair(
-  FileSystem fs, {
-  required String dataDir,
-  required Future<void> Function(String path) deleteTree,
-}) async {
-  final project = p.join(dataDir, "projects", "byte-repair");
-  final copies = p.join(project, "skills-bundled");
-  if (!fs.directory(copies).existsSync()) return;
-  try {
-    if (await _untouched(fs, project)) return await deleteTree(project);
-    final marker = fs.file(p.join(project, ".setup-complete"));
-    if (marker.existsSync()) await marker.delete();
-    await deleteTree(copies);
-  } on Exception catch (e) {
-    logFailure("migrations", "retiring the Byte Repair project failed", e);
-  }
-}
-
-/// Whether [project] holds no file but what the app put there itself.
-Future<bool> _untouched(FileSystem fs, String project) async {
-  await for (final entry in fs.directory(project).list()) {
-    switch (p.basename(entry.path)) {
-      case "skills-bundled" || ".setup-complete":
-        continue;
-    }
-    if (entry is! Directory) return false;
-    if (!await entry
-        .list(recursive: true, followLinks: false)
-        .every((e) => e is Directory)) {
-      return false;
-    }
-  }
-  return true;
-}
-
 /// Bring [dataDir] to the end of [chain]. Called at launch and
 /// again after a restore, since a backup unpacks the layout of the build that
 /// made it, stamp and all.
@@ -457,18 +428,24 @@ Future<bool> _untouched(FileSystem fs, String project) async {
 /// alone: without that the next release's entry would run over files that were
 /// never in the shape it moves from.
 ///
+/// [deleteTree] is a plain delete where none is given, which is enough where
+/// nothing is read-only: in memory, or a shared chat's copy.
+///
 /// [chain] is a parameter so a test can drive the engine with entries of its
 /// own.
 Future<void> runMigrations(
   FileSystem fs,
   String dataDir, {
   required bool fresh,
+  DeleteTree? deleteTree,
   List<Migration> chain = migrations,
 }) async {
   if (chain.isEmpty) return;
   if (fresh) return _stamp(fs, dataDir, chain.last);
+  final delete =
+      deleteTree ?? (path) => fs.directory(path).delete(recursive: true);
   for (final migration in await _pending(fs, dataDir, chain)) {
-    await migration.apply(fs, dataDir);
+    await migration.apply(fs, dataDir, delete);
     // As each one goes rather than at the end: a run cut short by a kill picks
     // up at the entry it died in.
     await _stamp(fs, dataDir, migration);
@@ -507,48 +484,46 @@ Future<void> _stamp(FileSystem fs, String dataDir, Migration migration) =>
 /// cannot say which its name was, so each is the user's: a rename is not
 /// undone by an upgrade. All but "localhost", which is what a phone's
 /// hostname said and nobody's choice.
-Future<void> _ownNames(FileSystem fs, String dataDir) => _rewriteJson(
-  fs,
-  p.join(dataDir, "sync", "devices.json"),
-  (Map<String, dynamic> json) {
-    var changed = false;
-    for (final device in (json["devices"] as List<Object?>? ?? const [])) {
-      if (device is! Map<String, dynamic> ||
-          device["renamed"] != null ||
-          device["name"] == "localhost") {
-        continue;
+Future<void> _ownNames(FileSystem fs, String dataDir, DeleteTree _) =>
+    _rewriteJson(fs, p.join(dataDir, "sync", "devices.json"), (
+      Map<String, dynamic> json,
+    ) {
+      var changed = false;
+      for (final device in (json["devices"] as List<Object?>? ?? const [])) {
+        if (device is! Map<String, dynamic> ||
+            device["renamed"] != null ||
+            device["name"] == "localhost") {
+          continue;
+        }
+        device["renamed"] = true;
+        changed = true;
       }
-      device["renamed"] = true;
-      changed = true;
-    }
-    return changed;
-  },
-);
+      return changed;
+    });
 
 /// 8.10.0: the palette is Morning Edition's and no longer a setting, so the
 /// keys that chose one go from the app's settings.
-Future<void> _onePalette(FileSystem fs, String dataDir) => _rewriteJson(
-  fs,
-  p.join(dataDir, "settings.json"),
-  (Map<String, dynamic> json) {
-    var changed = false;
-    for (final key in const [
-      "primaryColour",
-      "secondaryColour",
-      "cornerRadius",
-      "systemPalette",
-    ]) {
-      changed = json.remove(key) != null || changed;
-    }
-    return changed;
-  },
-);
+Future<void> _onePalette(FileSystem fs, String dataDir, DeleteTree _) =>
+    _rewriteJson(fs, p.join(dataDir, "settings.json"), (
+      Map<String, dynamic> json,
+    ) {
+      var changed = false;
+      for (final key in const [
+        "primaryColour",
+        "secondaryColour",
+        "cornerRadius",
+        "systemPalette",
+      ]) {
+        changed = json.remove(key) != null || changed;
+      }
+      return changed;
+    });
 
 /// A model setting holding nothing was Off once a provider that suggests a
 /// model for it was there, and is Automatic now, so one that was Off says so.
 /// Not the model for new chats, where nothing only ever meant not set up, nor
 /// voice's, which the system's engines stood in for.
-Future<void> _automaticModels(FileSystem fs, String dataDir) =>
+Future<void> _automaticModels(FileSystem fs, String dataDir, DeleteTree _) =>
     _rewriteJson<Map<String, dynamic>>(fs, p.join(dataDir, "settings.json"), (
       json,
     ) {
@@ -581,11 +556,53 @@ Future<void> _automaticModels(FileSystem fs, String dataDir) =>
 
 /// Memories are searched as they are read, so the index kept beside each
 /// project's is nobody's.
-Future<void> _dropMemoryIndexes(FileSystem fs, String dataDir) async {
+Future<void> _dropMemoryIndexes(
+  FileSystem fs,
+  String dataDir,
+  DeleteTree _,
+) async {
   final projects = fs.directory(p.join(dataDir, "projects"));
   if (!projects.existsSync()) return;
   await for (final project in projects.list()) {
     final index = fs.file(p.join(project.path, "memory", "index.json"));
     if (index.existsSync()) await index.delete();
   }
+}
+
+/// Byte Repair was a built-in project, and is now skills every project has.
+/// Its directory becomes an ordinary project: the copies of its bundled skills
+/// and its setup marker go, and all of it where no chat was ever had in it.
+Future<void> _retireByteRepair(
+  FileSystem fs,
+  String dataDir,
+  DeleteTree deleteTree,
+) async {
+  final project = p.join(dataDir, "projects", "byte-repair");
+  if (!fs.directory(project).existsSync()) return;
+  try {
+    if (await _untouched(fs, project)) return await deleteTree(project);
+    final marker = fs.file(p.join(project, ".setup-complete"));
+    if (marker.existsSync()) await marker.delete();
+    final copies = p.join(project, "skills-bundled");
+    if (fs.directory(copies).existsSync()) await deleteTree(copies);
+  } on Exception catch (e) {
+    logFailure("migrations", "retiring the Byte Repair project failed", e);
+  }
+}
+
+/// Whether [project] holds no file but what the app put there itself.
+Future<bool> _untouched(FileSystem fs, String project) async {
+  await for (final entry in fs.directory(project).list()) {
+    switch (p.basename(entry.path)) {
+      case "skills-bundled" || ".setup-complete":
+        continue;
+    }
+    if (entry is! Directory) return false;
+    if (!await entry
+        .list(recursive: true, followLinks: false)
+        .every((e) => e is Directory)) {
+      return false;
+    }
+  }
+  return true;
 }

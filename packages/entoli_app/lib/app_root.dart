@@ -9,8 +9,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show Override;
 import "package:entoli_core/store/chat_files.dart";
 import "package:entoli_core/model/config.dart";
-import "package:entoli_core/model/migrations.dart"
-    show deleteLeftovers, retireByteRepair;
+import "package:entoli_core/model/migrations.dart" show deleteLeftovers;
 import "package:entoli_core/model/log.dart" show logFailure;
 import "package:entoli_core/model/app_restart.dart";
 import "package:entoli_core/model/app_secrets.dart";
@@ -155,7 +154,11 @@ class AppSession {
     // Before anything reads the data directory: a restore leaves its swap's
     // last step to the launch after it.
     await recoverRestore(dataDir, deleteTree: platform.deleteTree);
-    final config = await AppConfig.load(const LocalFileSystem(), dataDir);
+    final config = await AppConfig.load(
+      const LocalFileSystem(),
+      dataDir,
+      deleteTree: platform.deleteTree,
+    );
     // Started here and awaited before the identity load below: the keyring
     // probe is decided once, so the identity's own first read must not race
     // this one, and the mirror the registry reads keys through is filled by
@@ -167,11 +170,6 @@ class AppSession {
     // embedded code to a real directory for bash access, and self-healed.
     // The writes land inside the install, between its acquire and its
     // release: the previous launch left these directories read-only.
-    await retireByteRepair(
-      const LocalFileSystem(),
-      dataDir: dataDir,
-      deleteTree: platform.deleteTree,
-    );
     final projects = everyProject(await config.projectNames());
     await installBundledSkills(config, platform.readOnlyDirs);
     // Read-only so a model running bash cannot unintentionally write to a

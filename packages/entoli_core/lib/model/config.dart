@@ -64,9 +64,18 @@ class AppConfig {
   /// The handful of documents that have to be readable synchronously.
   final Documents documents;
 
-  static Future<AppConfig> load(FileSystem fs, String dataDir) async {
+  static Future<AppConfig> load(
+    FileSystem fs,
+    String dataDir, {
+    DeleteTree? deleteTree,
+  }) async {
     final config = AppConfig.forDirectory(fs, dataDir);
-    await runMigrations(fs, config.dataDir, fresh: await config.ensureDirs());
+    await runMigrations(
+      fs,
+      config.dataDir,
+      fresh: await config.ensureDirs(),
+      deleteTree: deleteTree,
+    );
     return config;
   }
 

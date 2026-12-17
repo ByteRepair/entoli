@@ -35,9 +35,10 @@ void main() {
     );
   }
 
-  Future<void> retire() => retireByteRepair(
+  Future<void> retire() => runMigrations(
     const LocalFileSystem(),
-    dataDir: config.dataDir,
+    config.dataDir,
+    fresh: false,
     deleteTree: deleteTree,
   );
 
@@ -72,7 +73,8 @@ void main() {
     expect(Directory(project).existsSync(), isFalse);
   });
 
-  test("a project the user made by that name is theirs", () async {
+  test("a project the user made by that name since is theirs", () async {
+    await retire();
     Directory(p.join(project, "workspace")).createSync(recursive: true);
 
     await retire();
