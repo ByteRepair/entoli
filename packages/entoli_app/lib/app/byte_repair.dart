@@ -38,9 +38,7 @@ class ByteRepairRun extends Notifier<SetupRun> {
         .whenComplete(() => unawaited(background.settingUp(false)));
     // The whole of it: the live view may hold only part.
     if (result.output.isNotEmpty) log.replace(result.output);
-    if (result.returnCode != 0) {
-      return result.exceptionInfo ?? result.output.trim();
-    }
+    if (result.failure case final failure?) return failure;
     _refresh();
     return null;
   });

@@ -59,16 +59,13 @@ void main() {
     repo.addWorktree("$workspace/worktree", "entoli/a");
     File(p.join(workspace, "worktree", "wip.txt")).writeAsStringSync("x");
     repo.addWorktree("$workspace/deep/down/locked", "entoli/b");
-    sh("git -C ${repo.path} worktree lock $workspace/deep/down/locked");
+    repo.git(["worktree", "lock", "$workspace/deep/down/locked"]);
     repo.addWorktree(p.join(root, "mine"), "mine");
 
     await HostProjectFolders(git(), fs).reap(under: workspace);
 
     expect(listed(), unorderedEquals(["repo", "mine"]));
-    expect(
-      sh("git -C ${repo.path} branch --list 'entoli/*'").output,
-      contains("a"),
-    );
+    expect(repo.git(["branch", "--list", "entoli/*"]), contains("a"));
   });
 
   test(
@@ -80,7 +77,7 @@ void main() {
       Directory(workspace).renameSync(moved);
 
       await HostProjectFolders(git(), fs).repair(under: moved);
-      sh("git -C ${repo.path} worktree prune");
+      repo.git(["worktree", "prune"]);
 
       expect(listed(), unorderedEquals(["repo", "worktree"]));
       expect(sh("git -C $moved/worktree status").returnCode, 0);
@@ -105,7 +102,7 @@ void main() {
     await HostProjectFolders(shell, fs).reap(under: workspace);
 
     expect(listed(), ["repo"]);
-    expect(sh("git -C ${repo.path} branch -D entoli/a").returnCode, 0);
+    repo.git(["branch", "-D", "entoli/a"]);
   });
 
   test("leaves the user's own stale worktree and a submodule alone", () async {

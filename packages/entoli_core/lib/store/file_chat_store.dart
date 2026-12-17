@@ -225,12 +225,15 @@ class FileChatStore implements ChatStore {
       await _place(workspace, config.workspaceDir(id, project: project));
     }
     _projects[id] = project;
+    // Only what a share packs: this one is someone else's, and may say more.
     await saveState(
-      state.copyWith(
+      ChatState(
         id: id,
+        title: state.title,
+        createdAt: state.createdAt,
+        updatedAt: DateTime.now(),
         project: project,
         imported: true,
-        updatedAt: DateTime.now(),
       ),
     );
     await lockResources(id);

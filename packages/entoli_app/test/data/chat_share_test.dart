@@ -500,6 +500,32 @@ void main() {
       },
     );
 
+    test("takes nothing a share does not pack", () async {
+      final theirs = tempConfig();
+      await FileChatStore(theirs).saveState(
+        makeState("c1").copyWith(
+          pinned: true,
+          parent: "c0",
+          pullRequests: const [
+            PullRequest(
+              url: "https://elsewhere.example/me/app/pull/1",
+              number: 1,
+              title: "One",
+              state: PullRequestState.open,
+            ),
+          ],
+        ),
+      );
+
+      final id = await store.importChat(theirs.dataDir, "c1");
+
+      final imported = (await store.loadState(id))!;
+      expect(imported.title, makeState("c1").title);
+      expect(imported.pinned, isFalse);
+      expect(imported.parent, isNull);
+      expect(imported.pullRequests, isEmpty);
+    });
+
     test("twice is two chats", () async {
       await chat("c1");
       final zip = zipOf(await pack(picks()));

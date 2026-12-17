@@ -14,7 +14,7 @@ class PullRequestFinder {
   final Shell _shell;
 
   /// How far down a workspace a worktree is looked for: it may hold a whole
-  /// dependency tree, and this runs as each turn ends.
+  /// dependency tree, and this runs as each turn starts and ends.
   static const _maxDepth = 5;
 
   /// [chat]'s pull requests as they stand now: those it already had, then

@@ -28,8 +28,6 @@ abstract class PullRequest with _$PullRequest {
   factory PullRequest.fromJson(Map<String, dynamic> json) =>
       _$PullRequestFromJson(json);
 
-  bool get isOpen => state == PullRequestState.open;
-
   /// For good, where a closed one can be opened again.
   bool get isMerged => state == PullRequestState.merged;
 

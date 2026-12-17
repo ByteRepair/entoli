@@ -381,12 +381,12 @@ abstract class Shell {
   });
 
   /// Runs one of the app's own commands, apart from any chat's shell, to its
-  /// end. One that could not be started is a failed result, not a throw.
+  /// end, or for 30 seconds. One that could not be started is a failed result,
+  /// not a throw.
   Future<ShellResult> runOnce(
     String command, {
     required String cwd,
     required String home,
-    Duration timeout = const Duration(seconds: 30),
     Map<String, String>? environment,
     String? project,
   }) async {
@@ -395,7 +395,7 @@ abstract class Shell {
         command,
         cwd: cwd,
         home: home,
-        timeout: timeout,
+        timeout: const Duration(seconds: 30),
         environment: environment,
         project: project,
         oneShot: true,
