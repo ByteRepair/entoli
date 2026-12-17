@@ -104,8 +104,9 @@ in `packages/entoli_app/lib/ui/AGENTS.md`.
 ## A chat's row menu
 
 A right-click, a held finger, a screen reader's long press or the Menu key opens
-the menu — Pin, Rename, Move, Share, Delete, `_ChatTile._items` — and runs the
-same `chat_actions.dart` functions the Chat menu runs on the open chat. A paired
+the menu — the chat's pull requests, then Pin, Rename, Move, Share, Delete,
+`_ChatTile._items` — and runs the same `chat_actions.dart` functions the Chat
+menu runs on the open chat. A paired
 device's chat leaves out what `onPairedChat`
 (`packages/entoli_app/lib/app/app_items.dart`) says it cannot have here, Move
 and Share, the same answer the menus, keys and its settings page take. The
@@ -119,6 +120,35 @@ A chat with a turn in flight has a spinner in its row's leading slot, off the
 backend's `runningTurns`. The slot is reserved whether or not anything runs, so
 a turn starting or ending never moves the title; the docked sidebar is
 `sidebarWidth` wide to make up the room.
+
+## A chat's pull requests
+
+The badge at the end of a row, ahead of the offline and temporary ones, says
+the chat's work is in a pull request: green while one is open, purple once all
+that are not closed are merged, grey where every one was closed unmerged, with
+how many there are. The row menu lists them above its commands, and picking one
+opens its page.
+
+**The app looks them up; the agent does not report them.** An agent forgets to,
+and most merges happen on the host after its turn is over. Three classes do it,
+one job each:
+
+- `GitHubCli` (`packages/entoli_app/lib/data/pull_requests/`) asks `gh`, so a
+  desktop with it installed and signed in has them and nothing else does.
+- `PullRequestFinder`, beside it, knows which to ask about: the branch of each
+  worktree in the chat's workspace (see "Project folder" in
+  `packages/entoli_app/lib/ui/settings/AGENTS.md`), and by address those found
+  before whose worktree is gone or on another branch. A worktree more than five
+  directories down is not looked for, a workspace being free to hold a whole
+  dependency tree.
+- `PullRequestWatch` (`packages/entoli_app/lib/app/pull_request_watch.dart`)
+  knows when: as a turn starts, for what was merged since the last one, and as
+  it ends, for what it opened. One chat is looked up at a time.
+
+They are on `ChatState` for the reason `pinned` is, and reach a paired device
+with it. `ChatRepository.setPullRequests` is their only writer: `saveState`
+keeps what is on disk, as it does a title, or a turn opening from the copy its
+room holds would undo the last lookup.
 
 ## A chat kept offline
 

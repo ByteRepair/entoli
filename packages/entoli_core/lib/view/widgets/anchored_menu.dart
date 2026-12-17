@@ -42,6 +42,8 @@ Future<T?> showMenuAt<T>(
       Offset.zero & overlay.size,
     ),
     items: items,
+    // Material's, but for the width: its 280 cuts a pull request's line off.
+    constraints: const BoxConstraints(minWidth: 112, maxWidth: 360),
   );
 }
 
