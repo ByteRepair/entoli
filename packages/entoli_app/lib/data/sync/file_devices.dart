@@ -4,10 +4,9 @@ import "dart:io";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/documents.dart" show RenameWriter;
+import "package:entoli_core/model/keyed_queue.dart";
 import "package:entoli_core/model/secret_store.dart";
 import "package:entoli_core/model/sync/devices.dart";
-
-import "package:entoli_core/model/keyed_queue.dart";
 
 /// Paired devices on the disk, their pairing secrets beside them in the
 /// [SecretStore].

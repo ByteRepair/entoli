@@ -3,6 +3,7 @@ import "dart:convert";
 import "package:file/file.dart";
 
 import "file_errors.dart";
+import "keyed_queue.dart";
 
 /// What a document being written through a rename is called until the rename.
 /// Whoever writes one spells it, and a backup skips one — it is the half of a
@@ -45,10 +46,8 @@ class RenameWriter {
 
   final Future<void> Function(String path, List<int> bytes) _writeOne;
 
-  /// One write per path at a time. Taken out once it is the tail: a write
-  /// landing behind it queues behind it, and a clean finish leaves the map
-  /// empty.
-  final Map<String, Future<void>> _writes = {};
+  /// One write per path at a time.
+  final _writes = KeyedQueue();
 
   /// How many paths still hold a queue entry — the drain the test pins.
   int get pendingWrites => _writes.length;
@@ -56,24 +55,8 @@ class RenameWriter {
   Future<void> write(String path, String text) =>
       writeBytes(path, utf8.encode(text));
 
-  Future<void> writeBytes(String path, List<int> bytes) {
-    final queued = _writes[path];
-    final write = queued == null
-        ? _writeOne(path, bytes)
-        : queued.then((_) => _writeOne(path, bytes));
-    // The catch is what keeps a failed write's queue entry from being an
-    // unhandled error beside the one the await delivers — the entry has
-    // nowhere else to carry it to. The entry is the wrapper itself: every
-    // combinator here (`catchError`, `whenComplete`) returns a fresh future,
-    // so storing anything else and comparing against it never matches and
-    // the path never drains.
-    final tracked = write.catchError((_) {});
-    _writes[path] = tracked;
-    tracked.whenComplete(() {
-      if (identical(_writes[path], tracked)) _writes.remove(path);
-    });
-    return write;
-  }
+  Future<void> writeBytes(String path, List<int> bytes) =>
+      _writes.run(path, () => _writeOne(path, bytes));
 }
 
 /// The two JSON documents that are read synchronously: `settings.json` and each

@@ -4,12 +4,12 @@ import "dart:typed_data";
 
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/confined_workspace.dart";
+import "package:entoli_core/model/keyed_queue.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/model/sync/workspace_call.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 
-import "package:entoli_core/model/keyed_queue.dart";
 import "peers.dart";
 import "remote_workspace.dart";
 import "resource_transfers.dart";

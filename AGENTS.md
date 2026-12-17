@@ -406,8 +406,8 @@ read landing between the two finds an empty file — and the title call renames 
 chat while a turn is writing beside it. A serialising queue was the other answer
 and a worse one: it made a read wait on a write, which deadlocks a widget test
 where only pumping advances the fake clock. A chat's `state.json` has both: its
-changes, moves and delete take turns (`ChatStore.updateState`), so none undoes
-another, and no read waits for them. This is for the documents;
+changes, moves and delete take turns (`ChatStore.updateState`), so none lands
+inside another, and no read waits for them. This is for the documents;
 `conv.jsonl` is appended to and has its own answer to the same hazard.
 
 Chats are a `ChatStore` — a whole store rather than four calls — and there is

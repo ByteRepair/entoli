@@ -321,7 +321,7 @@ class FileChatStore implements ChatStore {
 
   @override
   Future<void> saveState(ChatState state) =>
-      updateState(state.id, (_) => state);
+      _changes.run(state.id, () => _writeState(state));
 
   @override
   Future<ChatState?> updateState(

@@ -2,6 +2,9 @@
 class KeyedQueue {
   final _tails = <String, Future<void>>{};
 
+  /// How many keys have work under way or waiting.
+  int get length => _tails.length;
+
   /// Once everything asked for so far is done.
   Future<void> get done => Future.wait([..._tails.values]);
 
