@@ -42,12 +42,11 @@ class SkillTool extends AgentTool {
   @override
   bool get offered => loadable.isNotEmpty;
 
-  /// Whether the model has [tool], or can load the skill that opens it.
-  bool reaches(AgentTool tool) =>
-      tool.handed ||
-      (tool.available &&
-          handed &&
-          loadable.any((s) => s.name == tool.scope?.skill));
+  /// Whether the model has tools of [scope], or can load the skill that opens
+  /// it.
+  bool reaches(ToolScope scope) => scope.isOpen(offer)
+      ? scope.opened(offer).isNotEmpty
+      : handed && loadable.any((skill) => skill.name == scope.skill);
 
   @override
   String get section {

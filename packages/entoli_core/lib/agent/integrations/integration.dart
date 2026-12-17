@@ -112,8 +112,14 @@ mixin NeedsSettings on Integration {
   Future<void> openSystemSettings() async {}
 }
 
-/// The tools of the device's integrations that [skill] opens: an
-/// integration's and its sub-integrations'.
+/// The tools of the device's integrations whose kinds name [skill], which for
+/// null are those shown from the start.
+List<AgentTool> integrationTools(ToolOffer offer, {required String? skill}) => [
+  for (final integration in offer.integrations.cast<Integration>())
+    if (integration.kind.skill == skill) ...integration.tools(offer),
+];
+
+/// The tools that [skill] opens: an integration's and its sub-integrations'.
 class IntegrationScope extends ToolScope {
   const IntegrationScope(this.skill);
 
@@ -121,11 +127,8 @@ class IntegrationScope extends ToolScope {
   final String skill;
 
   @override
-  List<AgentTool> tools(ToolOffer offer) => [
-    for (final integration in offer.integrations)
-      for (final tool in integration.tools(offer))
-        if (tool.scope?.skill == skill) tool,
-  ];
+  List<AgentTool> tools(ToolOffer offer) =>
+      integrationTools(offer, skill: skill);
 }
 
 /// A tool of an integration. It is granted by the integration's id rather
@@ -148,13 +151,7 @@ abstract class IntegrationTool extends AgentTool {
   bool get offered => offer.caps.integrations;
 
   @override
-  ToolScope? get scope => switch (integration.kind.skill) {
-    final skill? => IntegrationScope(skill),
-    null => null,
-  };
-
-  @override
-  bool get available =>
+  bool get handed =>
       offered &&
       integration.kind.grantedBy(
         (id) => offer.agent.offers(id, byDefault: onByDefault),

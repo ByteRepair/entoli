@@ -130,23 +130,25 @@ keeps `task` only where the sub-agent may nest further (see "Sub-agents").
 
 **A tool the model rarely needs is hidden in a `ToolScope`** until the session
 has loaded the skill that opens it, so the everyday list stays short. A scope is
-a class beside its tools: the skill's name and the tools it holds, each of which
-names it back as its `scope`. `tool_scopes.dart` lists them, and `handed` is the
-one place that asks whether one is open. It answers from
-`BuiltinSession.loadedSkills`, read off the messages, so it holds after a
-restart: a `skill` call, or a `/name` the projection stamped on the message
-(`LlmMessage.skill`). The tools arrive on the step after. A call
-to one still hidden is answered with the skill to load (`notHanded`), since a
-compaction can take the skill out of the conversation, and only where the agent
-can load it (`SkillTool.reaches`), as for any text that names such a skill. How to use them is the
-skill's to say rather than a `fragment` or `section`, which would reach the
-model a turn late and change the prompt under a warm prefix; the skill's text is
-not resolved, so it names only tools every turn with the scope has, and the rest
-say their own part in their descriptions. `SkillTool` leaves out a skill whose
-scope holds nothing this turn may have. The integrations' scopes come from their
-kinds (see "Behind a skill" in
-`packages/entoli_core/lib/agent/integrations/AGENTS.md`). To add another: the class, its line in
-`tool_scopes.dart`, the `scope` getter on the tools' base, and a `SKILL.md`.
+a class beside its tools: the skill's name and the tools it holds, which is said
+there alone, a tool knowing nothing of being in one. `tool_scopes.dart` lists
+them, and `offeredTools` adds the tools of the open ones after the everyday
+list. Whether one is open is `BuiltinSession.loadedSkills`, read off the
+messages, so it holds after a restart: a `skill` call, or a `/name` the
+projection stamped on the message (`LlmMessage.skill`). The tools arrive on the
+step after.
+
+A call to one still hidden is answered with the skill to load (`notHanded`),
+since a compaction can take the skill out of the conversation, and only where
+the agent can load it (`SkillTool.reaches`), as for any text that names such a
+skill. How to use them is the skill's to say rather than a `fragment` or
+`section`, which would reach the model a turn late and change the prompt under a
+warm prefix; the skill's text is not resolved, so it names only tools every turn
+with the scope has, and the rest say their own part in their descriptions.
+`SkillTool` leaves out a skill whose scope holds nothing this turn may have. The
+integrations' scopes come from their kinds (see "Behind a skill" in
+`packages/entoli_core/lib/agent/integrations/AGENTS.md`). To add another: the
+class, its line in `tool_scopes.dart`, and a `SKILL.md`.
 
 **Prompt text names only tools the turn is handed.** A name the model reads and
 cannot call gets guessed around: a description naming `location_get` on a device
