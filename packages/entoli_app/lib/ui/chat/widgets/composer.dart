@@ -20,6 +20,7 @@ import "../../widgets/completion_field.dart";
 import "../../../app/composer.dart";
 import "composer_controller.dart";
 import "composer_embed.dart";
+import "composer_menu.dart";
 import "composer_words.dart";
 import "dictation_button.dart";
 import "tucked.dart";
@@ -91,7 +92,7 @@ class _QueueIntent extends Intent {
   const _QueueIntent();
 }
 
-/// Ctrl/Cmd+V over the field's own paste: files on the clipboard are
+/// Ctrl/Cmd+V, and the menu's Paste, over the field's own paste: files on the clipboard are
 /// attached, and anything else goes to the field. The field's action is
 /// captured before the await, since it is only set for the call.
 class _PasteAction extends Action<PasteTextIntent> {
@@ -351,6 +352,7 @@ class ComposerState extends ConsumerState<Composer> {
             contentInsertionConfiguration: ContentInsertionConfiguration(
               onContentInserted: _inserted,
             ),
+            contextMenuBuilder: (_, field) => ComposerMenu(field: field),
             // The menu spans the composer rather than the field, so what it
             // offers is not squeezed by the buttons either side.
             layout: CompletionLayout.menuOver(

@@ -52,6 +52,21 @@ void main() {
     expect(find.text("Share 2 Files To"), findsOneWidget);
   });
 
+  testWidgets("a share arriving over another is offered once that is placed", (
+    tester,
+  ) async {
+    app.handoff.pendingShare = [incomingFile("first.txt")];
+    await start(tester);
+    app.handoff.share([incomingFile("a.txt"), incomingFile("b.txt")]);
+    await settleIo(tester);
+    expect(find.text("Share 1 File To"), findsOneWidget);
+
+    await tester.tap(find.text("Default"));
+    await settleIo(tester);
+
+    expect(find.text("Share 2 Files To"), findsOneWidget);
+  });
+
   testWidgets("picking the default project writes into its shared workspace", (
     tester,
   ) async {

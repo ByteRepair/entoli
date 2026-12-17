@@ -28,8 +28,8 @@ class _IncomingSharesState extends ConsumerState<IncomingShares> {
   StreamSubscription<void>? _arrivals;
 
   /// One page at a time: a second share while the first is still being placed
-  /// would otherwise stack two identical pages, and the second read would find
-  /// nothing anyway.
+  /// would otherwise stack two identical pages. It is offered once the first
+  /// page is gone.
   var _asking = false;
 
   @override
@@ -52,9 +52,11 @@ class _IncomingSharesState extends ConsumerState<IncomingShares> {
     if (_asking) return;
     _asking = true;
     try {
-      final files = await ref.read(fileHandoffProvider).takeShare();
-      if (files.isEmpty || !mounted) return;
-      await openShareTarget(context, files);
+      while (mounted) {
+        final files = await ref.read(fileHandoffProvider).takeShare();
+        if (files.isEmpty || !mounted) return;
+        await openShareTarget(context, files);
+      }
     } finally {
       _asking = false;
     }

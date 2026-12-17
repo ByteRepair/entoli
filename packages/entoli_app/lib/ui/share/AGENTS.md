@@ -18,7 +18,8 @@ is on screen, and a `Navigator` to push that onto only exists below
 `MaterialApp`. It reads twice over and needs both — once after the first frame,
 for the share that launched the app and was staged before Dart was listening,
 and once per `shareArrived`, for one that arrives while the app is already up.
-Reading empties the queue, so a share is offered a workspace exactly once.
+Reading empties the queue, so a share is offered a workspace exactly once. It
+reads again as the page closes, for a share that arrived while it was open.
 
 The nudge is what carries the cached engine's case, and it is the reason there
 is one. A share into an activity whose engine was cached runs `onCreate` but not

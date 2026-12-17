@@ -468,6 +468,9 @@ class FakeClipboardFiles implements ClipboardFiles {
   List<Attachment> files = const [];
 
   @override
+  Future<bool> hasFiles() async => files.isNotEmpty;
+
+  @override
   Future<List<Attachment>> read() async => files;
 }
 

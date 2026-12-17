@@ -120,6 +120,7 @@ class CompletionField extends ConsumerStatefulWidget {
     this.shortcuts = const <ShortcutActivator, Intent>{},
     this.actions = const <Type, Action<Intent>>{},
     this.contentInsertionConfiguration,
+    required this.contextMenuBuilder,
     this.layout = _stacked,
   });
 
@@ -153,6 +154,9 @@ class CompletionField extends ConsumerStatefulWidget {
 
   /// What a keyboard's image or sticker does, passed to the field.
   final ContentInsertionConfiguration? contentInsertionConfiguration;
+
+  /// The field's menu: a long press's, or a right click's.
+  final EditableTextContextMenuBuilder contextMenuBuilder;
 
   final CompletionLayout layout;
 
@@ -283,6 +287,7 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
           strutStyle: widget.strutStyle,
           decoration: widget.decoration,
           contentInsertionConfiguration: widget.contentInsertionConfiguration,
+          contextMenuBuilder: widget.contextMenuBuilder,
         ),
       ),
     );
