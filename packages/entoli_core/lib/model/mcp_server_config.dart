@@ -210,3 +210,10 @@ List<McpServerConfig> mcpServersFrom(Object? json) => [
   if (json is List)
     for (final item in json) ?McpServerConfig.fromJson(item),
 ];
+
+/// Where [server]'s sign-in is kept among the MCP secrets. It stays this
+/// device's: a backup or a peer gets every other secret of a server, and
+/// each device signs in itself.
+String mcpSignInKey(String server) => "$server.oauth";
+
+bool isMcpSignInKey(String key) => key.endsWith(".oauth");

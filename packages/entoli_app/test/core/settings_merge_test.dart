@@ -433,4 +433,36 @@ void main() {
     expect(SyncPrecedence.later(early, tie), SyncPrecedence.later(tie, early));
     expect(SyncPrecedence.fromJson(late.toJson()), late);
   });
+
+  group("MCP servers", () {
+    const on = {"on": true};
+    final github = {"name": "github", "url": "https://a.example"};
+    final gitlab = {"name": "gitlab", "url": "https://b.example"};
+
+    test("go only between two devices that both sync them", () {
+      final here = {"mcp": on, "mcp:1": github};
+      final there = {"mcp:2": gitlab};
+      expect(merge(here, there), isEmpty);
+      expect(merge(here, {...there, "mcp": on}), {
+        "mcp": on,
+        "mcp:1": github,
+        "mcp:2": gitlab,
+      });
+    });
+
+    test("one switched off is not read as the other removing them", () {
+      final agreed = {"mcp": on, "mcp:1": github};
+      expect(merge(agreed, const {}, agreed: agreed), isEmpty);
+    });
+
+    test("the winner's of two sharing a name stays", () {
+      final here = {"mcp": on, "mcp:1": github};
+      final there = {
+        "mcp": on,
+        "mcp:2": {"name": "github", "url": "https://c.example"},
+      };
+      expect(merge(here, there).keys, {"mcp", "mcp:1"});
+      expect(merge(here, there, localWins: false).keys, {"mcp", "mcp:2"});
+    });
+  });
 }

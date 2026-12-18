@@ -59,6 +59,9 @@ class BackupBusy extends Notifier<bool> {
               .read(appSecretsProvider)
               .providerKeys(settings.llmProviders.map((p) => p.id))
         : const <String, String>{};
+    final mcpSecrets = settings.backupMcpSecrets
+        ? ref.read(appSecretsProvider).mcpSettingsSecrets
+        : const <String, String>{};
     var size = 0;
     final saved = await ref
         .read(backupHandoffProvider)
@@ -73,6 +76,7 @@ class BackupBusy extends Notifier<bool> {
               path,
               log: log,
               providerKeys: providerKeys,
+              mcpSecrets: mcpSecrets,
             );
             if (providerKeys.isNotEmpty) {
               log.writeln(tr.devices.withNProviderKeys(n: providerKeys.length));
@@ -125,6 +129,7 @@ class BackupBusy extends Notifier<bool> {
           await restoreBackup(config, backup, deleteTree: platform.deleteTree);
           // Into the store, once the files they belong to are back.
           await secrets.setProviderKeys(backup.providerKeys);
+          await secrets.setMcpSecrets(backup.mcpSecrets);
         },
       ),
     );

@@ -38,6 +38,10 @@ const manifestName = "backup-meta.json";
 /// data directory. A restore hands them to the store.
 const keysName = "backup-keys.json";
 
+/// The MCP servers' headers, variables and client secrets, by their keys in
+/// the secret store, where the user asked for them.
+const mcpSecretsName = "backup-mcp-secrets.json";
+
 /// A backup that cannot be read. The message is shown to the user, so it says
 /// what is wrong with the file rather than where the read gave up.
 class BackupFormatException implements Exception {
@@ -61,6 +65,7 @@ class Backup {
     this.size, {
     this.createdAt,
     this.providerKeys = const {},
+    this.mcpSecrets = const {},
   });
 
   final String path;
@@ -87,6 +92,9 @@ class Backup {
 
   /// Each provider's key by its id, where the export carried them.
   final Map<String, String> providerKeys;
+
+  /// The MCP servers' secrets, where the export carried them.
+  final Map<String, String> mcpSecrets;
 }
 
 const _disk = LocalFileSystem();
@@ -101,13 +109,14 @@ final _chatState = RegExp(r"^projects/[^/]+/chats/[^/]+/state\.json$");
 /// its own, so a large file compressing does not hold up a frame.
 /// [log] hears each top-level folder, and each one under it, as it goes in.
 ///
-/// [providerKeys] go in beside the files where given, which is only where the
-/// user asked for them.
+/// [providerKeys] and [mcpSecrets] go in beside the files where given, which
+/// is only where the user asked for them.
 Future<void> writeBackup(
   AppConfig config,
   String to, {
   StringSink? log,
   Map<String, String> providerKeys = const {},
+  Map<String, String> mcpSecrets = const {},
 }) async {
   final dataDir = config.dataDir;
   final machineLocal = config.machineLocalFiles;
@@ -117,7 +126,7 @@ Future<void> writeBackup(
   final progress = ReceivePort();
   final send = progress.sendPort;
   final zipped = Isolate.run(
-    () => _zipData(dataDir, machineLocal, to, send, providerKeys),
+    () => _zipData(dataDir, machineLocal, to, send, providerKeys, mcpSecrets),
   );
   await for (final line in progress) {
     if (line == null) break;
@@ -133,6 +142,7 @@ Future<void> _zipData(
   String to,
   SendPort progress,
   Map<String, String> providerKeys,
+  Map<String, String> mcpSecrets,
 ) async {
   // A walk visits a folder's members together, so each is said once.
   String? last;
@@ -179,6 +189,8 @@ Future<void> _zipData(
         ),
         if (providerKeys.isNotEmpty)
           ArchiveFile.string(keysName, jsonEncode(providerKeys)),
+        if (mcpSecrets.isNotEmpty)
+          ArchiveFile.string(mcpSecretsName, jsonEncode(mcpSecrets)),
       ],
       onMember: (name) {
         final parts = p.split(name);
@@ -209,7 +221,8 @@ Future<Backup> openBackup(String path) => Isolate.run(() async {
       members.where((file) => _chatState.hasMatch(file.name)).length,
       members.fold(0, (total, file) => total + file.size),
       createdAt: _createdAt(archive),
-      providerKeys: _keysOf(archive),
+      providerKeys: _keysOf(archive, keysName, "its provider keys"),
+      mcpSecrets: _keysOf(archive, mcpSecretsName, "its MCP secrets"),
     );
   } finally {
     await input.close();
@@ -247,10 +260,11 @@ Archive _decoded(InputFileStream input) {
 }
 
 /// The members about the backup rather than of the data directory.
-const _meta = {manifestName, keysName};
+const _meta = {manifestName, keysName, mcpSecretsName};
 
-Map<String, String> _keysOf(Archive archive) {
-  final file = archive.findFile(keysName);
+/// The secrets in [name], said as [what] where they cannot be read.
+Map<String, String> _keysOf(Archive archive, String name, String what) {
+  final file = archive.findFile(name);
   if (file == null) return const {};
   try {
     final keys = jsonDecode(utf8.decode(file.readBytes() ?? const []));
@@ -260,7 +274,7 @@ Map<String, String> _keysOf(Archive archive) {
           if (value is String && value.isNotEmpty) "$key": value,
     };
   } on FormatException {
-    throw const BackupFormatException("its provider keys cannot be read");
+    throw BackupFormatException("$what cannot be read");
   }
 }
 

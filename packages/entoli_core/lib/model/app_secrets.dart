@@ -3,6 +3,7 @@ import "dart:typed_data";
 
 import "package:collection/collection.dart";
 
+import "mcp_server_config.dart" show isMcpSignInKey;
 import "secret_store.dart";
 
 /// The secrets that are not sync's: every provider's API key, the
@@ -76,6 +77,13 @@ class AppSecrets {
 
   /// Every MCP secret whose key starts with [prefix].
   Map<String, String> mcpSecretsUnder(String prefix) => _mcp.under(prefix);
+
+  /// Every MCP server's secrets but its sign-in: what a backup carries
+  /// where the user asked, by their keys.
+  Map<String, String> get mcpSettingsSecrets => {
+    for (final MapEntry(:key, :value) in _mcp.under("").entries)
+      if (!isMcpSignInKey(key)) key: value,
+  };
 
   /// [secrets] stored or, where null, cleared, in one write of the store.
   Future<void> setMcpSecrets(Map<String, String?> secrets) =>
