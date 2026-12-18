@@ -90,6 +90,7 @@ MarkdownStyleSheet replyStyleSheet(ThemeData theme) {
 }
 
 /// A message's prose. Looser than Material's 1.43: a reply is read as prose in
-/// a column, where the line to find is the next one down.
+/// a column, where the line to find is the next one down. `bodyMedium` is
+/// never null: `ThemeData` fills its whole text theme from `Typography`.
 TextStyle replyProseStyle(ThemeData theme) =>
     theme.textTheme.bodyMedium!.copyWith(height: 1.5);

@@ -1,3 +1,7 @@
+import "package:flutter/widgets.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
+
+import "page_bar.dart";
 import "editor_caret.dart";
 import "editor_look.dart";
 import "editor_toolbar.dart";
@@ -38,4 +42,18 @@ class EditorKind {
   final EditorLook look;
   final EditorTyping typing;
   final Caret caret;
+
+  /// The bar's buttons, with the settings its typing offers in More.
+  List<PageAction> actions(
+    BuildContext context,
+    WidgetRef ref,
+    EditorControls editor, {
+    required bool spread,
+  }) => toolbar.actions(
+    context,
+    ref,
+    editor,
+    spread: spread,
+    settings: typing.tools,
+  );
 }

@@ -184,12 +184,15 @@ The kind (`editor_kind.dart`) is four parts, composed:
   gutter and its padding, which go together. `CodeLook` is a code block's font
   with numbered lines; `ProseLook` a chat bubble's prose (`replyProseStyle`)
   with none.
-- `EditorTyping` (`editor_typing.dart`) is how it is typed. `PreferredTyping`
-  wraps and corrects as `EditorPreferences` say, Alt+W changing the wrapping,
-  for an editor whose bar has buttons for both. `ComposerTyping` always wraps
-  and corrects, as the composer does.
+- `EditorTyping` (`editor_typing.dart`) is how it is typed, and brings the
+  More menu's items for changing it (`EditorKind.actions` adds them).
+  `PreferredTyping` wraps and corrects as `EditorPreferences` say, offering
+  Auto-correct and Wrap lines, with Alt+W for the wrapping. `ComposerTyping`
+  always wraps and corrects, as the composer does, and offers nothing, so no
+  kind can show a toggle that does nothing.
 - `Caret` (`editor_caret.dart`) is where the caret starts: `Caret.start`, or
-  `Caret.end` to carry on writing.
+  `Caret.end` to carry on writing. It only moves the caret; the view scrolls
+  to it once the editor is laid out.
 
 `EditorKind.file` is a file's: code, its preferences, the caret at the start.
 `EditorKind.prompt` is what `PromptEditor` opens a prompt or instructions in:
@@ -198,9 +201,11 @@ message's: its own three buttons, set as prose, typed as the composer types,
 the caret at the end.
 
 A toggle out of the More menu, as a button in the bar, draws its on state in
-an icon of the accent's colour: the bar's icon-button theme gives every state
-one colour, so `isSelected` alone shows nothing. Auto-correct is in the More
-menu, ticked there.
+the accent through its own `ButtonStyle`. An app bar's icon colour
+(`appBarTheme.foregroundColor`) reaches its buttons through `IconTheme`, which
+`IconButton` turns into one foreground colour for every state, so `isSelected`
+alone showed nothing; a theme-wide fix cannot reach it, the bar overriding
+that colour. Auto-correct is in the More menu, ticked there.
 
 `re_editor` asks for its keyboard with auto-correct off and has no parameter
 for it, so `KeyboardAutocorrect` marks a field that wants it and

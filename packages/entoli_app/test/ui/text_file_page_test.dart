@@ -58,17 +58,20 @@ void main() {
   CodeLineEditingController text(WidgetTester tester) =>
       editor(tester).controller!;
 
-  Future<void> more(WidgetTester tester, String item) async {
+  Future<void> openMore(WidgetTester tester) async {
     await tester.tap(find.byTooltip("More"));
     await tester.pumpAndSettle();
+  }
+
+  Future<void> more(WidgetTester tester, String item) async {
+    await openMore(tester);
     await tester.tap(find.text(item));
     await settleIo(tester);
   }
 
   /// Whether the More menu offers [item], leaving it closed.
   Future<bool> offers(WidgetTester tester, String item) async {
-    await tester.tap(find.byTooltip("More"));
-    await tester.pumpAndSettle();
+    await openMore(tester);
     final offered = find.text(item).evaluate().isNotEmpty;
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
@@ -303,14 +306,8 @@ void main() {
     final primary = Theme.of(
       tester.element(find.byType(CodeEditor)),
     ).colorScheme.primary;
-    Color? wrapColour() => tester
-        .widget<Icon>(
-          find.descendant(
-            of: find.byTooltip("Wrap lines"),
-            matching: find.byType(Icon),
-          ),
-        )
-        .color;
+    Color? wrapColour() =>
+        IconTheme.of(tester.element(find.byIcon(Icons.wrap_text))).color;
 
     expect(wrapColour(), primary);
     await tester.tap(find.byTooltip("Wrap lines"));

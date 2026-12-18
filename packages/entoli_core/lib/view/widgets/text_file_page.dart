@@ -232,6 +232,10 @@ class _TextFileViewState extends ConsumerState<TextFileView>
       if (content.truncated) return setState(() => _content = content);
       final controller = documentController(content.text);
       widget.kind.caret.place(controller);
+      // Placed before the editor is laid out, which is when it can scroll there.
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => controller.makeCursorVisible(),
+      );
       controller.addListener(_changed);
       _completion?.dispose();
       _controller?.dispose();
@@ -346,7 +350,7 @@ class _TextFileViewState extends ConsumerState<TextFileView>
         title: _dirty ? "${widget.name} •" : widget.name,
         actions: _controller == null
             ? const []
-            : widget.kind.toolbar.actions(
+            : widget.kind.actions(
                 context,
                 ref,
                 this,

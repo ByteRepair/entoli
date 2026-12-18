@@ -68,20 +68,15 @@ abstract class EditorItemTool extends EditorTool {
 }
 
 /// Which tools an editor has: [tools] as buttons, and [more] behind the More
-/// menu, or beside them where the bar has the room.
+/// menu, or beside them where the bar has the room. How its text is typed
+/// adds the settings for that to the menu (`EditorKind.actions`).
 class EditorToolbar {
   const EditorToolbar({required this.tools, this.more = const []});
 
   /// Everything a file can be read and edited with.
   static const file = EditorToolbar(
     tools: [InsertTool(), SaveTool(), PreviewTool(), EditTool()],
-    more: [
-      AutocorrectTool(),
-      WrapTool(),
-      TextSizeTool(),
-      CopyTool(),
-      OpenElsewhereTool(),
-    ],
+    more: [TextSizeTool(), CopyTool(), OpenElsewhereTool()],
   );
 
   /// A chat message, edited to be sent again.
@@ -97,10 +92,14 @@ class EditorToolbar {
     WidgetRef ref,
     EditorControls editor, {
     required bool spread,
+    List<EditorItemTool> settings = const [],
   }) => [
     for (final tool in tools) ?tool.action(context, ref, editor),
     PageAction.overflow(
-      items: [for (final tool in more) ?tool.item(context, ref, editor)],
+      items: [
+        for (final tool in [...settings, ...more])
+          ?tool.item(context, ref, editor),
+      ],
       spread: spread,
     ),
   ];
