@@ -226,6 +226,10 @@ class _Editor implements McpServerEditor {
   bool runsLocal = true;
 
   @override
+  bool nameFree(String name, McpLevel level, String? project) =>
+      !entries.any((e) => e.level == level && e.server.name == name);
+
+  @override
   List<McpServerEntry> serversOf(String? project) => entries;
 
   @override

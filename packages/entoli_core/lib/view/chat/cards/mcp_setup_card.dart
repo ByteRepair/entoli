@@ -40,8 +40,7 @@ class _McpSetupCardState extends ConsumerState<McpSetupCard> {
 
   TranscriptHost get _host => ref.read(transcriptHostProvider);
 
-  Future<McpSetupState> _read() =>
-      ref.read(transcriptHostProvider).mcpSetup(widget.chatId, widget.setup);
+  Future<McpSetupState> _read() => _host.mcpSetup(widget.chatId, widget.setup);
 
   @override
   void dispose() {
@@ -54,39 +53,53 @@ class _McpSetupCardState extends ConsumerState<McpSetupCard> {
   TextEditingController _field(String name) =>
       _fields.putIfAbsent(name, TextEditingController.new);
 
-  Future<void> _save(McpSetupState state, List<String> names) =>
-      handOffOf(context).attempt(() async {
-        final values = {
-          for (final name in names)
-            if (_field(name).text.isNotEmpty) name: _field(name).text,
+  /// [action], its [McpSetupError] said in the user's words.
+  Future<void> _attempt(Future<void> Function() action) {
+    final tr = context.tr.transcript;
+    return handOffOf(context).attempt(() async {
+      try {
+        await action();
+      } on McpSetupError catch (e) {
+        throw switch (e.failure) {
+          McpSetupFailure.notKept => tr.mcpSetUpNotKept,
+          McpSetupFailure.gone => tr.mcpSetUpGone,
         };
-        final signIn = await _host.saveMcpSetup(
-          widget.chatId,
-          widget.setup,
-          values,
-        );
-        _done(
-          state,
-          McpSetupHere(
-            unset: [
-              for (final name in names)
-                if (!values.containsKey(name)) name,
-            ],
-            signIn: signIn,
-          ),
-        );
-      });
+      }
+    });
+  }
 
-  Future<void> _signIn(McpSetupState state, List<String> unset) =>
-      handOffOf(context).attempt(() async {
-        await _host.signInMcp(widget.chatId, widget.setup);
-        _done(state, McpSetupHere(unset: unset, signIn: false));
-      });
+  Future<void> _save(List<String> names) => _attempt(() async {
+    final values = {
+      for (final name in names)
+        if (_field(name).text.isNotEmpty) name: _field(name).text,
+    };
+    final signIn = await _host.saveMcpSetup(
+      widget.chatId,
+      widget.setup,
+      values,
+    );
+    _done(
+      McpSetupHere(
+        unset: [
+          for (final name in names)
+            if (!values.containsKey(name)) name,
+        ],
+        signIn: signIn,
+      ),
+    );
+  });
 
-  void _done(McpSetupState state, McpSetupHere left) {
+  Future<void> _signIn() => _attempt(() async {
+    await _host.signInMcp(widget.chatId, widget.setup);
+    _done(const McpSetupHere(unset: [], signIn: false));
+  });
+
+  /// Read again; [left] is what a chat on a paired device has left, which
+  /// [McpSetupThere] cannot say.
+  void _done(McpSetupHere left) {
     if (!mounted) return;
     setState(() {
-      if (state is McpSetupThere) _there = left;
+      _there = left;
       _state = _read();
     });
   }
@@ -103,17 +116,12 @@ class _McpSetupCardState extends ConsumerState<McpSetupCard> {
       child: FutureBuilder(
         future: _state,
         builder: (context, snapshot) {
-          final state = snapshot.data;
-          final left = switch (state) {
-            final McpSetupHere here => here,
-            McpSetupThere() =>
+          McpSetupHere there() =>
               _there ??
-                  McpSetupHere(
-                    unset: widget.setup.fields,
-                    signIn: widget.setup.signIn,
-                  ),
-            _ => null,
-          };
+              McpSetupHere(
+                unset: widget.setup.fields,
+                signIn: widget.setup.signIn,
+              );
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -123,15 +131,12 @@ class _McpSetupCardState extends ConsumerState<McpSetupCard> {
                 style: theme.textTheme.titleSmall,
               ),
               const SizedBox(height: 4),
-              switch ((state, left)) {
-                (null, _) => const SizedBox.shrink(),
-                (McpSetupGone(), _) => Text(tr.mcpSetUpGone, style: muted),
-                (McpSetupAway(), _) => Text(tr.mcpSetUpAway, style: muted),
-                (_, final left?) when left.done => Text(
-                  tr.mcpSetUpDone(server: name),
-                ),
-                (final state?, final left?) => _form(state, left, muted),
-                _ => const SizedBox.shrink(),
+              switch (snapshot.data) {
+                null => const SizedBox.shrink(),
+                McpSetupGone() => Text(tr.mcpSetUpGone, style: muted),
+                McpSetupAway() => Text(tr.mcpSetUpAway, style: muted),
+                final McpSetupHere here => _left(here, muted),
+                McpSetupThere() => _left(there(), muted),
               },
             ],
           );
@@ -140,7 +145,11 @@ class _McpSetupCardState extends ConsumerState<McpSetupCard> {
     );
   }
 
-  Widget _form(McpSetupState state, McpSetupHere left, TextStyle? muted) {
+  Widget _left(McpSetupHere left, TextStyle? muted) => left.done
+      ? Text(context.tr.transcript.mcpSetUpDone(server: widget.setup.name))
+      : _form(left, muted);
+
+  Widget _form(McpSetupHere left, TextStyle? muted) {
     final tr = context.tr.transcript;
     final names = left.unset;
     return Column(
@@ -162,9 +171,7 @@ class _McpSetupCardState extends ConsumerState<McpSetupCard> {
                 textInputAction: i == names.length - 1
                     ? TextInputAction.done
                     : TextInputAction.next,
-                onSubmitted: i == names.length - 1
-                    ? (_) => _save(state, names)
-                    : null,
+                onSubmitted: i == names.length - 1 ? (_) => _save(names) : null,
               ),
             ),
         ] else if (left.signIn)
@@ -175,12 +182,12 @@ class _McpSetupCardState extends ConsumerState<McpSetupCard> {
           children: [
             if (names.isNotEmpty)
               FilledButton(
-                onPressed: () => _save(state, names),
+                onPressed: () => _save(names),
                 child: Text(context.tr.common.save),
               )
             else
               FilledButton(
-                onPressed: () => _signIn(state, names),
+                onPressed: () => _signIn(),
                 child: Text(tr.mcpSignIn),
               ),
           ],

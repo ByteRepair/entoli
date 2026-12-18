@@ -1,7 +1,9 @@
 import "package:entoli_app/app/settings/mcp_servers.dart";
 import "package:entoli_app/app/settings/scope.dart";
 import "package:entoli_core/model/cards/mcp_setup.dart";
+import "package:entoli_app/providers.dart" show mcpServersProvider;
 import "package:entoli_core/model/mcp_server_config.dart";
+import "package:entoli_core/model/mcp_server_editor.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../harness.dart";
@@ -68,4 +70,25 @@ void main() {
       expect(app.secrets.mcpSecretsUnder(_server.secretPrefix), isEmpty);
     },
   );
+
+  test("an app server's name is taken for the agent even where the chat's "
+      "project hides it", () async {
+    final lists = app.container.read(mcpServerListsProvider);
+    await lists.save(
+      const ProjectAddress(null),
+      RemoteMcpServer(
+        id: "p1",
+        name: "github",
+        url: Uri.parse("https://other.example/mcp"),
+      ),
+    );
+    final editor = AgentMcpEditor(
+      () => lists,
+      app.container.read(mcpServersProvider),
+    );
+
+    expect(editor.nameFree("github", McpLevel.app, null), isFalse);
+    expect(editor.nameFree("gitlab", McpLevel.app, null), isTrue);
+    expect(lists.own(const AppAddress()).map((s) => s.id), ["r1"]);
+  });
 }

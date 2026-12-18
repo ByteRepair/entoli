@@ -144,6 +144,12 @@ class McpServerLists {
     await _hub.forget(server.id);
   }
 
+  /// The names of [server]'s secrets that hold no value.
+  List<String> unset(McpServerConfig server) => [
+    for (final name in server.secretNames)
+      if (secretOf(server, name)?.isNotEmpty != true) name,
+  ];
+
   /// [server]'s secret of [name], for its form to show.
   String? secretOf(McpServerConfig server, String name) =>
       _secrets.mcpSecret(server.secretKeyOf(name));
@@ -198,13 +204,15 @@ class McpAccounts {
               ? null
               : McpClient(server.clientId!, secret),
         );
-    await _vault.keep(server.id, tokens);
-    await _ref.read(mcpServersProvider).forget(server.id);
+    await keep(server.id, tokens);
   }
 
-  Future<void> signOut(McpServerConfig server) async {
-    await _vault.keep(server.id, null);
-    await _ref.read(mcpServersProvider).forget(server.id);
+  Future<void> signOut(McpServerConfig server) => keep(server.id, null);
+
+  /// Keeps [tokens] as server [id]'s sign-in, or forgets it where null.
+  Future<void> keep(String id, McpTokens? tokens) async {
+    await _vault.keep(id, tokens);
+    await _ref.read(mcpServersProvider).forget(id);
   }
 }
 
@@ -289,6 +297,12 @@ class AgentMcpEditor implements McpServerEditor {
     ];
   }
 
+  /// Asks the level itself, which the chat's view of it may not show: a
+  /// project's own server hides the app's of its name.
+  @override
+  bool nameFree(String name, McpLevel level, String? project) =>
+      _lists().nameFree(_at(level, project), name);
+
   @override
   Future<void> add(McpServerConfig server, McpLevel level, String? project) =>
       _lists().save(_at(level, project), server);
@@ -301,10 +315,7 @@ class AgentMcpEditor implements McpServerEditor {
   ) => _lists().remove(_at(level, project), server);
 
   @override
-  List<String> unset(McpServerConfig server) => [
-    for (final name in server.secretNames)
-      if (_lists().secretOf(server, name)?.isNotEmpty != true) name,
-  ];
+  List<String> unset(McpServerConfig server) => _lists().unset(server);
 
   @override
   Future<McpReach> reach(McpServerConfig server) => reachMcp(_hub, server);
@@ -332,8 +343,8 @@ class McpSetups {
   final Ref _ref;
 
   McpServers get _hub => _ref.read(mcpServersProvider);
-  AppSecrets get _secrets => _ref.read(appSecretsProvider);
-  McpTokenVault get _vault => SecretMcpTokenVault(_secrets);
+  McpServerLists get _lists => _ref.read(mcpServerListsProvider);
+  McpAccounts get _accounts => _ref.read(mcpAccountsProvider);
 
   /// Server [id] as chat [chatId]'s project has it.
   Future<McpServerConfig?> _server(String chatId, String id) async {
@@ -341,21 +352,13 @@ class McpSetups {
     return _hub.configuredFor(project).where((s) => s.id == id).firstOrNull;
   }
 
-  List<String> _unset(McpServerConfig server) => [
-    for (final name in server.secretNames)
-      if (_secrets.mcpSecret(server.secretKeyOf(name))?.isNotEmpty != true)
-        name,
-  ];
-
-  bool _signedIn(McpServerConfig server) => _vault.tokensOf(server.id) != null;
-
   Future<McpSetupState> stateOf(String chatId, McpSetup setup) async {
     final server = await _server(chatId, setup.server);
     if (server == null) return const McpSetupGone();
     return McpSetupHere(
-      unset: _unset(server),
+      unset: _lists.unset(server),
       signIn:
-          !_signedIn(server) &&
+          !_accounts.signedIn(server) &&
           (setup.signIn || _hub.connectionTo(server).status is McpNeedsSignIn),
     );
   }
@@ -371,28 +374,34 @@ class McpSetups {
   }) async {
     final server = await _server(chatId, id);
     if (server == null) return null;
-    await _secrets.setMcpSecrets({
+    final kept = {
       for (final MapEntry(:key, :value) in values.entries)
         if (server.secretNames.contains(key) && value.isNotEmpty)
           server.secretKeyOf(key): value,
-    });
-    if (tokens != null) await _vault.keep(id, tokens);
+    };
+    await _ref.read(appSecretsProvider).setMcpSecrets(kept);
     // A secret is not in the settings the sync watches.
-    if (_hub.global.any((s) => s.id == id)) {
+    if (kept.isNotEmpty && _hub.global.any((s) => s.id == id)) {
       _ref.read(settingsSyncProvider)?.changed();
     }
-    await _hub.forget(id);
-    return _unset(server).isEmpty &&
-        !_signedIn(server) &&
-        await reachMcp(_hub, server) is McpWantsSignIn;
+    tokens == null ? await _hub.forget(id) : await _accounts.keep(id, tokens);
+    if (_lists.unset(server).isNotEmpty || _accounts.signedIn(server)) {
+      return false;
+    }
+    // Bounded: the card waits on it, and a mirror's request gives up at 30s.
+    final reach = await reachMcp(_hub, server).timeout(
+      const Duration(seconds: 15),
+      onTimeout: () => const McpUnreached("no answer"),
+    );
+    return reach is McpWantsSignIn;
   }
 
   /// Signs the user in to server [id] of chat [chatId] in their browser.
   Future<void> signIn(String chatId, String id) async {
     final server = await _server(chatId, id);
     if (server is! RemoteMcpServer) {
-      throw StateError("No server to sign in to.");
+      throw const McpSetupError(McpSetupFailure.gone);
     }
-    await _ref.read(mcpAccountsProvider).signIn(server);
+    await _accounts.signIn(server);
   }
 }

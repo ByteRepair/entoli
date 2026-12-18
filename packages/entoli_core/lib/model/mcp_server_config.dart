@@ -189,6 +189,14 @@ class LocalMcpServer extends McpServerConfig {
 bool isMcpServerName(String name) =>
     RegExp(r"^[a-z][a-z0-9-]{0,23}$").hasMatch(name);
 
+/// Whether [url] is where a remote server can be: http or https, to a host.
+bool isMcpServerUrl(String url) {
+  final parsed = Uri.tryParse(url.trim());
+  return parsed != null &&
+      const {"http", "https"}.contains(parsed.scheme) &&
+      parsed.host.isNotEmpty;
+}
+
 /// The servers configured at one level, read leniently: one this build
 /// cannot read is left out rather than failing the rest.
 List<McpServerConfig> mcpServersFrom(Object? json) => [

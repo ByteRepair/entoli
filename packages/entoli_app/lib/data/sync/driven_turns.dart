@@ -4,6 +4,8 @@ import "dart:convert";
 import "package:entoli_core/model/models.dart" show Attachment, ToolApproval;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
+import "package:entoli_core/model/cards/mcp_setup.dart";
+import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 
 import "paired_chats.dart";
@@ -31,7 +33,9 @@ class DrivenTurns implements SyncFeature {
       case final SyncTurnState turn:
         _onTurnState(peer, turn);
       case final SyncMcpSetup setup:
-        await _serveMcpSetup(peer, setup);
+        // Not awaited: it may connect to the server, which would hold up
+        // whatever the peer sent next.
+        unawaited(_serveMcpSetup(peer, setup));
       default:
         _serveVerb(peer, message);
     }
@@ -96,7 +100,7 @@ class DrivenTurns implements SyncFeature {
       ),
     );
     if (reply == null || !reply.ok) {
-      throw StateError("The chat's device did not keep it.");
+      throw const McpSetupError(McpSetupFailure.notKept);
     }
     return reply.entries.firstOrNull?["signIn"] == true;
   }
@@ -200,14 +204,19 @@ class DrivenTurns implements SyncFeature {
 
   Future<void> _serveMcpSetup(LivePeer peer, SyncMcpSetup setup) async {
     final turns = _host.turns;
-    final signIn = turns != null && _follows(peer, setup.chatId)
-        ? await turns.setUpMcp(
-            setup.chatId,
-            setup.server,
-            values: setup.values,
-            tokens: setup.tokens,
-          )
-        : null;
+    bool? signIn;
+    try {
+      if (turns != null && _follows(peer, setup.chatId)) {
+        signIn = await turns.setUpMcp(
+          setup.chatId,
+          setup.server,
+          values: setup.values,
+          tokens: setup.tokens,
+        );
+      }
+    } on Object catch (e) {
+      logFailure("sync", "MCP setup in ${setup.chatId}: $e");
+    }
     await peer.send(
       SyncMessage.reply(
         requestId: setup.requestId,

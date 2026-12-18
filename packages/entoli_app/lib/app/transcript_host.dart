@@ -78,12 +78,16 @@ class AppTranscriptHost implements TranscriptHost {
   @override
   Future<McpSetupState> mcpSetup(String chatId, McpSetup setup) async {
     final chat = _ref.read(deviceChatProvider(chatId));
-    if (chat.runsHere) {
-      return _ref.read(mcpSetupsProvider).stateOf(chatId, setup);
+    if (!chat.runsHere) {
+      return _ref.read(chat.access) == Access.full
+          ? const McpSetupThere()
+          : const McpSetupAway();
     }
-    return _ref.read(chat.access) == Access.full
-        ? const McpSetupThere()
-        : const McpSetupAway();
+    final state = await _ref.read(mcpSetupsProvider).stateOf(chatId, setup);
+    // A copy kept offline: a server not here is likely its home device's.
+    return state is McpSetupGone && !chat.livesHere
+        ? const McpSetupAway()
+        : state;
   }
 
   @override
@@ -92,15 +96,15 @@ class AppTranscriptHost implements TranscriptHost {
     McpSetup setup,
     Map<String, String> values,
   ) async {
-    if (_ref.read(deviceChatProvider(chatId)).runsHere) {
-      final signIn = await _ref
-          .read(mcpSetupsProvider)
-          .keep(chatId, setup.server, values: values);
-      return signIn ?? (throw StateError("The server was removed."));
+    if (!_ref.read(deviceChatProvider(chatId)).runsHere) {
+      return _ref
+          .read(syncHubProvider)
+          .setUpMcpRemote(chatId, setup.server, values: values);
     }
-    return _ref
-        .read(syncHubProvider)
-        .setUpMcpRemote(chatId, setup.server, values: values);
+    return await _ref
+            .read(mcpSetupsProvider)
+            .keep(chatId, setup.server, values: values) ??
+        (throw const McpSetupError(McpSetupFailure.gone));
   }
 
   /// A mirror signs in itself, in this device's browser, and hands what it
@@ -111,7 +115,7 @@ class AppTranscriptHost implements TranscriptHost {
       return _ref.read(mcpSetupsProvider).signIn(chatId, setup.server);
     }
     final url = setup.url;
-    if (url == null) throw StateError("No server to sign in to.");
+    if (url == null) throw const McpSetupError(McpSetupFailure.gone);
     final tokens = await _ref
         .read(mcpSignInProvider)
         .signIn(

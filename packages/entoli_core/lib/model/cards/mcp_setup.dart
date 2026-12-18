@@ -94,3 +94,13 @@ class McpSetupAway extends McpSetupState {
 class McpSetupGone extends McpSetupState {
   const McpSetupGone();
 }
+
+/// Why a setup card's save or sign-in did not go through, which the card
+/// words.
+enum McpSetupFailure { notKept, gone }
+
+class McpSetupError implements Exception {
+  const McpSetupError(this.failure);
+
+  final McpSetupFailure failure;
+}

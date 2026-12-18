@@ -42,6 +42,9 @@ abstract interface class McpServerEditor {
   /// Whether this device starts local servers.
   bool get runsLocal;
 
+  /// Whether [level] holds no server named [name].
+  bool nameFree(String name, McpLevel level, String? project);
+
   /// The servers a chat in [project] has, the app's first.
   List<McpServerEntry> serversOf(String? project);
 

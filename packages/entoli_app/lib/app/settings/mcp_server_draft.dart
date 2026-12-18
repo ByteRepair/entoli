@@ -74,12 +74,7 @@ class McpServerDraft {
     };
   }
 
-  bool get _validUrl {
-    final parsed = Uri.tryParse(url.trim());
-    return parsed != null &&
-        const {"http", "https"}.contains(parsed.scheme) &&
-        parsed.host.isNotEmpty;
-  }
+  bool get _validUrl => isMcpServerUrl(url);
 
   /// The configuration the draft saves as.
   McpServerConfig get config {

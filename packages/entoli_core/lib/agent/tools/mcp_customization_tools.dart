@@ -1,5 +1,6 @@
 import "../../model/agent_backend.dart";
 import "../../model/cards/mcp_setup.dart";
+import "../../model/formatting.dart" show nonBlank;
 import "../../model/mcp_server_config.dart";
 import "../../model/mcp_server_editor.dart";
 import "../../model/models.dart";
@@ -62,8 +63,8 @@ abstract class _McpTool extends AgentTool {
       () async {
         try {
           return ShellResult(returnCode: 0, output: await change());
-        } on StateError catch (e) {
-          return ShellResult.failed(e.message);
+        } on Object catch (e) {
+          return ShellResult.failed("$e");
         }
       },
       outcome,
@@ -191,10 +192,7 @@ class McpAddTool extends _McpTool {
       return;
     }
     final server = parsed as McpServerConfig;
-    final taken = editor
-        .serversOf(turn.project)
-        .any((e) => e.level == level && e.server.name == server.name);
-    if (taken) {
+    if (!editor.nameFree(server.name, level, turn.project)) {
       yield* toolRejected(
         call,
         "A server named ${server.name} is already at the ${level.name} "
@@ -260,10 +258,11 @@ class McpAddTool extends _McpTool {
           "with a letter, at most 24 characters.";
     }
     final url = args["url"], command = args["command"];
-    final note = switch (args["note"]) {
-      final String note when note.trim().isNotEmpty => note.trim(),
+    String? text(String key) => switch (args[key]) {
+      final String text => nonBlank(text),
       _ => null,
     };
+    final note = text("note");
     List<String>? names(String key) => switch (args[key]) {
       null => const [],
       final List<dynamic> list when list.every(_isName) => list.cast(),
@@ -271,18 +270,15 @@ class McpAddTool extends _McpTool {
     };
     switch ((url, command)) {
       case (final String url, null):
-        final uri = Uri.tryParse(url);
         final headers = names("headers");
-        if (uri == null || !const {"https", "http"}.contains(uri.scheme)) {
-          return "`url` is an http or https address.";
-        }
+        if (!isMcpServerUrl(url)) return "`url` is an http or https address.";
         if (headers == null) return "`headers` is a list of header names.";
         return RemoteMcpServer(
           id: McpServerConfig.newId(),
           name: name,
-          url: uri,
+          url: Uri.parse(url.trim()),
           headers: headers,
-          clientId: _string(args["client_id"]),
+          clientId: text("client_id"),
           note: note,
         );
       case (null, final String command) when command.trim().isNotEmpty:
@@ -312,9 +308,6 @@ class McpAddTool extends _McpTool {
 
   static bool _isName(Object? name) =>
       name is String && RegExp(r"^[A-Za-z0-9_-]+$").hasMatch(name);
-
-  static String? _string(Object? value) =>
-      value is String && value.trim().isNotEmpty ? value.trim() : null;
 }
 
 /// Remove a server and everything kept for it.

@@ -18,6 +18,7 @@ import "package:entoli_app/data/sync/sync_hub.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_meta.dart";
+import "package:entoli_core/model/cards/mcp_setup.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/chat_store.dart";
 import "package:entoli_core/model/models.dart";
@@ -1484,7 +1485,13 @@ void main() {
 
       await expectLater(
         away.hub.setUpMcpRemote(state.id, "gone", values: {"K": "v"}),
-        throwsStateError,
+        throwsA(
+          isA<McpSetupError>().having(
+            (e) => e.failure,
+            "failure",
+            McpSetupFailure.notKept,
+          ),
+        ),
       );
     });
 

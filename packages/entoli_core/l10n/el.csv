@@ -225,6 +225,7 @@ transcript.mcpSignInNeeded,"Ο διακομιστής {server} ζητά να σ�
 transcript.mcpSetUpDone,"Ο διακομιστής {server} ρυθμίστηκε."
 transcript.mcpSetUpAway,"Ρυθμίστε τον στη συσκευή όπου τρέχει αυτή η συνομιλία."
 transcript.mcpSetUpGone,"Αυτός ο διακομιστής αφαιρέθηκε."
+transcript.mcpSetUpNotKept,"Η συσκευή της συνομιλίας δεν το κράτησε. Δοκιμάστε ξανά όταν είναι διαθέσιμη."
 transcript.goalActive,"Ενεργός στόχος"
 transcript.stepLimitReached,"Συμπληρώθηκε το όριο βημάτων"
 view.thisChatHasNoPlan,"Αυτή η συνομιλία δεν έχει πλάνο."
