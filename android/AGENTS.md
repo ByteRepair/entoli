@@ -10,6 +10,17 @@ running for. It is a `ValueListenable` of ids rather than a count so that Stop
 can abort each one, which is also why there is no `abortAll` — one way to stop a
 turn.
 
+**A turn's service also claims location, where it may.** Android gives an app
+off screen its location only through a foreground service of the `location`
+type, so a turn running with the app closed would otherwise find the Location
+integration refused. `AgentService` adds the type on top of `dataSync` when the
+location permission is held (`optionalServiceType`), and `ForegroundWork`
+attaches without it when Android refuses, as it does for a trigger's wake,
+which starts from the background. A permission granted mid-turn widens the
+running service on the next `onResume`, which is where the system's dialog
+returns to. There is no `ACCESS_BACKGROUND_LOCATION`: nothing reads the
+location while no turn runs.
+
 **A service per kind, not one for all.** `VoiceService` holds the microphone
 while voice mode is listening and `DownloadService` holds a model being
 fetched, and both are as much work the process must not be killed in the

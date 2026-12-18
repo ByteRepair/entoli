@@ -44,6 +44,16 @@ abstract class ForegroundWork : Service() {
     protected abstract val notificationId: Int
     protected abstract val serviceType: Int
 
+    /// A type added on top of serviceType where Android allows it, and dropped
+    /// where it refuses: location for a turn, which Android 14+ grants only
+    /// with the permission held and the app in use, not to a trigger's wake.
+    protected open val optionalServiceType: Int
+        get() = 0
+
+    // What the slot was last attached with, so a resume re-attaches only when
+    // the optional type has become available since.
+    private var attachedType = 0
+
     /// How loud the channel is. Low is a silent hold the user need not notice,
     /// which is what a turn or a download wants. The prefill overrides it: it is
     /// work the user set going and then left, so it is meant to be seen.
@@ -113,10 +123,34 @@ abstract class ForegroundWork : Service() {
     // own way.
     private fun attach(intent: Intent) {
         val notification = notification(intent)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(notificationId, notification, serviceType)
-        } else {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             startForeground(notificationId, notification)
+            return
+        }
+        val optional = optionalServiceType
+        if (optional != 0) {
+            try {
+                startForeground(notificationId, notification, serviceType or optional)
+                attachedType = serviceType or optional
+                return
+            } catch (e: SecurityException) {
+                Log.i(TAG, "Foreground service type $optional refused, holding without it: $e")
+            }
+        }
+        startForeground(notificationId, notification, serviceType)
+        attachedType = serviceType
+    }
+
+    // A permission granted while the service runs (the agent asking for the
+    // location mid-turn) adds its type only through another startForeground,
+    // which is allowed now because the app has just come back to the front.
+    private fun reattachIfWider() {
+        val optional = optionalServiceType
+        if (optional == 0 || attachedType and optional != 0) return
+        try {
+            attach(lastIntent ?: Intent())
+        } catch (e: Exception) {
+            Log.w(TAG, "Foreground service re-attach refused: $e")
         }
     }
 
@@ -325,6 +359,12 @@ abstract class ForegroundWork : Service() {
                     result.success(null)
                 }
             }
+        }
+
+        /// The activity is in front again, so any running service may take a
+        /// type whose permission was granted since it started.
+        fun onAppResumed() {
+            live.values.toList().forEach { it.reattachIfWider() }
         }
 
         // Only ever called from work that starts with a tap: a backgrounded app
