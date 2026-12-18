@@ -66,6 +66,14 @@ class McpSignInNeeded extends McpException {
       "${reason == null ? "" : ": $reason"}.";
 }
 
+/// A sign-in that cannot go on, worded for the user.
+class McpSignInFailed extends McpException {
+  const McpSignInFailed(this.message);
+
+  @override
+  final String message;
+}
+
 /// The server could not be reached, or answered with something that is not
 /// MCP.
 class McpConnectionError extends McpException {

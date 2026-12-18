@@ -17,6 +17,10 @@ const providerKeysKey = "provider-keys";
 /// secret fields: an account's password.
 const integrationSecretsKey = "integration-secrets";
 
+/// Map of `<server id>.<what>` → value, for the MCP servers: the headers
+/// the user set and what each sign-in left.
+const mcpSecretsKey = "mcp-secrets";
+
 /// The TURN relay's credential, held beside the username that names it in
 /// `settings.json` — the username is not a secret.
 const turnPasswordKey = "turn-password";

@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:convert";
 
 import "package:http/http.dart" as http;
@@ -25,7 +26,8 @@ class FakeMcpServer {
     );
   }
 
-  final _handlers = <String, Object? Function(Map<String, Object?> params)>{};
+  final _handlers =
+      <String, FutureOr<Object?> Function(Map<String, Object?> params)>{};
 
   /// Every request, in order.
   final requests = <http.Request>[];

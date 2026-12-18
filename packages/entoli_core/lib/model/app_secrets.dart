@@ -6,36 +6,37 @@ import "package:collection/collection.dart";
 import "secret_store.dart";
 
 /// The secrets that are not sync's: every provider's API key, the
-/// integrations' secret fields and the TURN relay's password, held beside the two sync items in the same store.
+/// integrations' secret fields, the MCP servers' and the TURN relay's
+/// password, held beside the two sync items in the same store.
 ///
-/// The keys cross as a single map under one item — [secretMapOf] is the codec
-/// the pairing secrets share — because one item per key would make a user
-/// browsing their keyring count providers instead of seeing the app. A map
-/// that writes to empty deletes the item, so a device with no providers
+/// Each kind crosses as a single map under one item — [secretMapOf] is the
+/// codec the pairing secrets share — because one item per key would make a
+/// user browsing their keyring count providers instead of seeing the app. A
+/// map that writes to empty deletes the item, so a device with no providers
 /// stores nothing at all.
 ///
 /// Reads are served from the in-memory mirror and are synchronous, because
 /// `LlmRegistry` resolves a key on the path to every model call; the mirror is
 /// filled once at startup by [load].
 class AppSecrets {
-  AppSecrets(this._store);
+  AppSecrets(this._store)
+    : _providers = _SecretMap(_store, providerKeysKey),
+      _integrations = _SecretMap(_store, integrationSecretsKey),
+      _mcp = _SecretMap(_store, mcpSecretsKey);
 
   final SecretStore _store;
-
-  Map<String, String> _providers = const {};
-  Map<String, String> _integrations = const {};
+  final _SecretMap _providers;
+  final _SecretMap _integrations;
+  final _SecretMap _mcp;
   String? _turnPassword;
 
   Future<void> load() async {
-    final (keys, integrations, turn) = await (
-      _store.read(providerKeysKey),
-      _store.read(integrationSecretsKey),
+    final (_, _, _, turn) = await (
+      _providers.load(),
+      _integrations.load(),
+      _mcp.load(),
       _store.read(turnPasswordKey),
     ).wait;
-    _providers = keys == null || keys.isEmpty ? const {} : secretMapOf(keys);
-    _integrations = integrations == null || integrations.isEmpty
-        ? const {}
-        : secretMapOf(integrations);
     _turnPassword = turn == null || turn.isEmpty ? null : utf8.decode(turn);
   }
 
@@ -50,19 +51,8 @@ class AppSecrets {
   /// Stores or clears one provider's key. Null removes the entry; a key that
   /// is already the stored value writes nothing, so toggling a dialog open and
   /// shut saves nothing.
-  Future<void> setProviderKey(String providerId, String? key) async {
-    if (key == null || key.isEmpty) {
-      if (!_providers.containsKey(providerId)) return;
-      _providers = {
-        for (final entry in _providers.entries)
-          if (entry.key != providerId) entry.key: entry.value,
-      };
-    } else {
-      if (_providers[providerId] == key) return;
-      _providers = {..._providers, providerId: key};
-    }
-    await _writeProviders();
-  }
+  Future<void> setProviderKey(String providerId, String? key) =>
+      _providers.setAll({providerId: key});
 
   /// Each of [providerIds]' stored keys, by id; one with none is left out.
   Map<String, String> providerKeys(Iterable<String> providerIds) => {
@@ -70,41 +60,26 @@ class AppSecrets {
   };
 
   /// [keys] stored or, where null, cleared, in one write of the store.
-  Future<void> setProviderKeys(Map<String, String?> keys) async {
-    final next = {..._providers};
-    for (final MapEntry(:key, :value) in keys.entries) {
-      value == null || value.isEmpty ? next.remove(key) : next[key] = value;
-    }
-    if (const MapEquality<String, String>().equals(next, _providers)) return;
-    _providers = next;
-    await _writeProviders();
-  }
-
-  Future<void> _writeProviders() async {
-    if (_providers.isEmpty) {
-      await _store.delete(providerKeysKey);
-      return;
-    }
-    await _store.write(providerKeysKey, secretBytesOf(_providers));
-  }
+  Future<void> setProviderKeys(Map<String, String?> keys) =>
+      _providers.setAll(keys);
 
   /// An integration's secret field, keyed `<integration id>.<field key>`,
   /// or null for none.
   String? integrationSecret(String key) => _integrations[key];
 
   /// [secrets] stored or, where null, cleared, in one write of the store.
-  Future<void> setIntegrationSecrets(Map<String, String?> secrets) async {
-    final next = {..._integrations};
-    for (final MapEntry(:key, :value) in secrets.entries) {
-      value == null || value.isEmpty ? next.remove(key) : next[key] = value;
-    }
-    if (const MapEquality<String, String>().equals(next, _integrations)) {
-      return;
-    }
-    _integrations = next;
-    if (next.isEmpty) return _store.delete(integrationSecretsKey);
-    await _store.write(integrationSecretsKey, secretBytesOf(next));
-  }
+  Future<void> setIntegrationSecrets(Map<String, String?> secrets) =>
+      _integrations.setAll(secrets);
+
+  /// An MCP server's secret, keyed `<server id>.<what>`, or null for none.
+  String? mcpSecret(String key) => _mcp[key];
+
+  /// Every MCP secret whose key starts with [prefix].
+  Map<String, String> mcpSecretsUnder(String prefix) => _mcp.under(prefix);
+
+  /// [secrets] stored or, where null, cleared, in one write of the store.
+  Future<void> setMcpSecrets(Map<String, String?> secrets) =>
+      _mcp.setAll(secrets);
 
   /// The TURN credential, or null for none. Sync, like the provider keys.
   String? get turnPassword => _turnPassword;
@@ -122,5 +97,39 @@ class AppSecrets {
       turnPasswordKey,
       Uint8List.fromList(utf8.encode(password)),
     );
+  }
+}
+
+/// One map of secrets under one item of the store, mirrored in memory.
+class _SecretMap {
+  _SecretMap(this._store, this._key);
+
+  final SecretStore _store;
+  final String _key;
+  Map<String, String> _values = const {};
+
+  Future<void> load() async {
+    final raw = await _store.read(_key);
+    _values = raw == null || raw.isEmpty ? const {} : secretMapOf(raw);
+  }
+
+  String? operator [](String key) => _values[key];
+
+  Map<String, String> under(String prefix) => {
+    for (final MapEntry(:key, :value) in _values.entries)
+      if (key.startsWith(prefix)) key: value,
+  };
+
+  /// [changes] stored or, where null or empty, cleared, in one write; none
+  /// at all where nothing changed.
+  Future<void> setAll(Map<String, String?> changes) async {
+    final next = {..._values};
+    for (final MapEntry(:key, :value) in changes.entries) {
+      value == null || value.isEmpty ? next.remove(key) : next[key] = value;
+    }
+    if (const MapEquality<String, String>().equals(next, _values)) return;
+    _values = next;
+    if (next.isEmpty) return _store.delete(_key);
+    await _store.write(_key, secretBytesOf(next));
   }
 }
