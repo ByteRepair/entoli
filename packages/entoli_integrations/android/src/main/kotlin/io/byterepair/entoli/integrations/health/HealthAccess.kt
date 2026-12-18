@@ -47,7 +47,7 @@ class HealthAccess(
             ?: throw HealthError("no-activity")
         if (waiting != null) throw HealthError("busy")
         val wanted = wanted()
-        val granted = suspendCancellableCoroutine { asked ->
+        val granted = suspendCancellableCoroutine<Set<String>?> { asked ->
             waiting = { asked.resume(it) }
             try {
                 activity.startActivityForResult(contract.createIntent(activity, wanted), REQUEST)

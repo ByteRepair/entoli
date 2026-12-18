@@ -14,7 +14,6 @@ import androidx.health.connect.client.records.FloorsClimbedRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeightRecord
 import androidx.health.connect.client.records.HydrationRecord
-import androidx.health.connect.client.records.InstantaneousRecord
 import androidx.health.connect.client.records.NutritionRecord
 import androidx.health.connect.client.records.OxygenSaturationRecord
 import androidx.health.connect.client.records.Record
@@ -74,28 +73,28 @@ internal sealed class HealthKind<R : Record>(val id: String, val record: KClass<
                     FloorsClimbedRecord(span.start, span.startZone, span.end, span.endZone, n, manual())
                 },
                 HeartRateKind,
-                MeasuredKind("resting_heart_rate", RestingHeartRateRecord::class, { it.beatsPerMinute.toDouble() }) { at, zone, bpm ->
+                MeasuredKind("resting_heart_rate", RestingHeartRateRecord::class, { it.time to it.beatsPerMinute.toDouble() }) { at, zone, bpm ->
                     RestingHeartRateRecord(at, zone, bpm.toLong(), manual())
                 },
-                MeasuredKind("oxygen_saturation", OxygenSaturationRecord::class, { it.percentage.value }) { at, zone, p ->
+                MeasuredKind("oxygen_saturation", OxygenSaturationRecord::class, { it.time to it.percentage.value }) { at, zone, p ->
                     OxygenSaturationRecord(at, zone, Percentage(p), manual())
                 },
-                MeasuredKind("respiratory_rate", RespiratoryRateRecord::class, { it.rate }) { at, zone, rate ->
+                MeasuredKind("respiratory_rate", RespiratoryRateRecord::class, { it.time to it.rate }) { at, zone, rate ->
                     RespiratoryRateRecord(at, zone, rate, manual())
                 },
-                MeasuredKind("body_temperature", BodyTemperatureRecord::class, { it.temperature.inCelsius }) { at, zone, c ->
+                MeasuredKind("body_temperature", BodyTemperatureRecord::class, { it.time to it.temperature.inCelsius }) { at, zone, c ->
                     BodyTemperatureRecord(at, zone, manual(), Temperature.celsius(c))
                 },
-                MeasuredKind("blood_glucose", BloodGlucoseRecord::class, { it.level.inMillimolesPerLiter }) { at, zone, mmol ->
+                MeasuredKind("blood_glucose", BloodGlucoseRecord::class, { it.time to it.level.inMillimolesPerLiter }) { at, zone, mmol ->
                     BloodGlucoseRecord(at, zone, manual(), BloodGlucose.millimolesPerLiter(mmol))
                 },
-                MeasuredKind("weight", WeightRecord::class, { it.weight.inKilograms }) { at, zone, kg ->
+                MeasuredKind("weight", WeightRecord::class, { it.time to it.weight.inKilograms }) { at, zone, kg ->
                     WeightRecord(at, zone, Mass.kilograms(kg), manual())
                 },
-                MeasuredKind("height", HeightRecord::class, { it.height.inMeters }) { at, zone, m ->
+                MeasuredKind("height", HeightRecord::class, { it.time to it.height.inMeters }) { at, zone, m ->
                     HeightRecord(at, zone, Length.meters(m), manual())
                 },
-                MeasuredKind("body_fat", BodyFatRecord::class, { it.percentage.value }) { at, zone, p ->
+                MeasuredKind("body_fat", BodyFatRecord::class, { it.time to it.percentage.value }) { at, zone, p ->
                     BodyFatRecord(at, zone, Percentage(p), manual())
                 },
                 BloodPressureKind,
@@ -199,15 +198,19 @@ internal sealed class SampledKind<R : Record>(id: String, record: KClass<R>) : H
     protected fun at(time: Instant, value: Double) = span(time, time).copy(value = value)
 }
 
-// One number at a moment.
-internal class MeasuredKind<R : InstantaneousRecord>(
+// One number at a moment. Health Connect keeps InstantaneousRecord internal,
+// so the time is read per kind rather than through a bound.
+internal class MeasuredKind<R : Record>(
     id: String,
     record: KClass<R>,
-    private val value: (R) -> Double,
+    private val reading: (R) -> Pair<Instant, Double>,
     private val build: (Instant, ZoneOffset, Double) -> R,
 ) : SampledKind<R>(id, record) {
 
-    override suspend fun read(client: HealthConnectClient, record: R) = listOf(at(record.time, value(record)))
+    override suspend fun read(client: HealthConnectClient, record: R): List<HealthSampleMessage> {
+        val (time, value) = reading(record)
+        return listOf(at(time, value))
+    }
 
     override fun write(entry: HealthSampleMessage): List<Record> {
         val span = Span.of(entry)
