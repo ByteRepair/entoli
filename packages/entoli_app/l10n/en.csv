@@ -1252,3 +1252,4 @@ models.noneOfYourProvidersConverses,"None of your providers has a model that hea
 models.forRealtimeConversation,"For voice mode's realtime conversation, over the provider's live API."
 models.automatic,"Automatic"
 models.automaticOrder,"Your LLM's provider first, then your others, then this device."
+settings.whichMcpServersThisAgent,"Which MCP servers this agent may use. An agent that only reads, as Explore does, gets only the tools a server says change nothing."

@@ -492,12 +492,16 @@ class BuiltinAgent implements Turn {
   /// message expands to the same words live as read back.
   final PromptLibrary? library;
 
-  /// The whole skill library, both invocation halves of it. The system prompt
+  /// The whole skill library, both invocation halves of it, and the skills
+  /// the turn's connectors bring. The system prompt
   /// lists the model-invocable ones, the `skill` tool refuses the rest, and a
   /// sub-agent gets the same list — a skill's workflow is as much a worker's
   /// job as the parent's.
-  late final List<PromptDocument> skills =
-      library?.entries(CompletionKind.skill) ?? const [];
+  late final List<PromptDocument> skills = [
+    ...?library?.entries(CompletionKind.skill),
+    for (final connector in connectors.cast<Connector>())
+      ?connector.skillDocument,
+  ];
 
   /// The room's participants, as the project's library holds them — the
   /// members an omada room's say routes to. Non-null only on an omada turn:

@@ -25,6 +25,10 @@ import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/sync/identity.dart";
 import "package:entoli_core/view/theme.dart";
 import "package:entoli_core/agent/integrations/device_integrations.dart";
+import "package:entoli_core/agent/mcp/auth/mcp_sign_in.dart";
+import "package:entoli_core/agent/mcp/mcp_servers.dart";
+import "package:entoli_core/agent/mcp/protocol/mcp_session.dart"
+    show McpClientInfo;
 import "package:entoli_core/agent/llm/providers/provider.dart" show LlmProvider;
 import "package:entoli_core/store/prompts/prompt_sources.dart"
     show promptDirsOf;
@@ -49,6 +53,8 @@ import "core/platform/background_work.dart";
 import "core/platform/form_factor.dart" show isApple, isPhone;
 import "core/platform/clipboard_files.dart";
 import "core/platform/linux_file_type.dart";
+import "core/platform/mcp_redirect_server.dart";
+import "core/platform/mcp_transports.dart";
 import "core/platform/platform.dart" as platform;
 import "data/tls.dart";
 import "data/backup.dart" show recoverRestore;
@@ -237,6 +243,22 @@ class AppSession {
       deviceIntegrations(),
       secrets: secrets,
     );
+    const launcher = PluginLinkLauncher();
+    final mcpSignIn = McpSignIn(
+      httpClient: tlsClient(),
+      launcher: launcher,
+      catcher: const LoopbackMcpRedirectCatcher(),
+    );
+    final mcp = McpServers(
+      config: config,
+      transports: AppMcpTransports(
+        secrets: secrets,
+        signIn: mcpSignIn,
+        loginPath: await loginPath,
+      ),
+      client: McpClientInfo(name: "Entoli", version: await version ?? "0"),
+      launcher: launcher,
+    );
     // The registry the trigger tools run against, assigned like
     // [settingsHome] is: read only from a running app, after the container
     // exists.
@@ -301,6 +323,7 @@ class AppSession {
       cutsUtterances: voice.hasModelCatalog,
       browser: browser,
       integrations: integrations,
+      mcp: mcp,
     );
     // One instance, shared: the prefill's notification and every other
     // foreground hold go through the same service.
@@ -365,7 +388,6 @@ class AppSession {
         p.join(config.syncDir, "settings"),
       ),
     );
-    const launcher = PluginLinkLauncher();
     final container = ProviderContainer(
       overrides: overridesOver(overrides, [
         appTranslationOverride,
@@ -438,6 +460,8 @@ class AppSession {
         ),
         agentBrowserProvider.overrideWithValue(browser),
         deviceIntegrationsProvider.overrideWithValue(integrations),
+        mcpServersProvider.overrideWithValue(mcp),
+        mcpSignInProvider.overrideWithValue(mcpSignIn),
         localEngineProvider.overrideWithValue(engine),
         appleFmProvider.overrideWithValue(apple),
         localPrefillProvider.overrideWithValue(prefill),
@@ -582,6 +606,9 @@ class AppSession {
     await container.read(localEngineProvider).stopAll();
     // Left running, it holds the profile the next launch's browser needs.
     await container.read(agentBrowserProvider).close(why: "The app quit.");
+    // A local server is a program of the user's machine, left behind
+    // otherwise.
+    await container.read(mcpServersProvider).closeAll();
     container.dispose();
   }
 }

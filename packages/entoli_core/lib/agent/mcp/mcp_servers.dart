@@ -1,0 +1,100 @@
+import "dart:async";
+
+import "package:collection/collection.dart";
+
+import "../../model/config.dart";
+import "../../model/app_settings.dart";
+import "../../model/link_launcher.dart";
+import "../../model/log.dart";
+import "../../model/mcp_server_config.dart";
+import "../../model/project_settings.dart";
+import "../../model/settings/keys.dart";
+import "mcp_server.dart";
+import "mcp_connection.dart";
+import "protocol/mcp_session.dart";
+
+/// The app's MCP servers: which a project's turns may reach, and one
+/// connection to each, kept while its configuration stays as it is.
+class McpServers {
+  McpServers({
+    required this.config,
+    required this.transports,
+    required this.client,
+    required this.launcher,
+  });
+
+  final AppConfig config;
+  final McpTransports transports;
+  final McpClientInfo client;
+
+  /// Where a page a server asks the user to visit is opened.
+  final LinkLauncher launcher;
+
+  final _connections = <String, McpConnection>{};
+
+  /// What the app configures, for every project.
+  List<McpServerConfig> get global =>
+      AppSettings.load(config).doc.of(SettingKeys.mcpServers);
+
+  /// The servers a turn in [project] may reach: the app's, less those the
+  /// project switched off and those its own replace by name, then its own;
+  /// each one that is on and that this device can start.
+  List<McpServerConfig> reachableFrom(String? project) => [
+    for (final server in configuredFor(project))
+      if (server.enabled && (server is! LocalMcpServer || transports.runsLocal))
+        server,
+  ];
+
+  /// [reachableFrom] with those switched off included.
+  List<McpServerConfig> configuredFor(String? project) {
+    final settings = ProjectSettings.load(config, project: project).doc;
+    final own = settings.read(SettingKeys.mcpServers) ?? const [];
+    final off = {...?settings.read(SettingKeys.mcpServersOff)};
+    final replaced = {for (final server in own) server.name};
+    return [
+      for (final server in global)
+        if (!off.contains(server.id) && !replaced.contains(server.name)) server,
+      ...own,
+    ];
+  }
+
+  /// The connection to [server]. One whose configuration changed since it
+  /// was opened is closed, and a new one opened.
+  McpConnection connectionTo(McpServerConfig server) {
+    final kept = _connections[server.id];
+    if (kept != null && _same(kept.config, server)) return kept;
+    if (kept != null) unawaited(_close(kept));
+    return _connections[server.id] = McpConnection(server, transports, client);
+  }
+
+  /// Closes the connection to the server [id], as when it is deleted or
+  /// signed out of.
+  Future<void> forget(String id) async {
+    final kept = _connections.remove(id);
+    if (kept != null) await _close(kept);
+  }
+
+  Future<void> closeAll() async {
+    final all = [..._connections.values];
+    _connections.clear();
+    await Future.wait(all.map(_close));
+  }
+
+  static bool _same(McpServerConfig a, McpServerConfig b) =>
+      const DeepCollectionEquality().equals(a.toJson(), b.toJson());
+
+  static Future<void> _close(McpConnection connection) async {
+    try {
+      await connection.close();
+    } on Object catch (e) {
+      logFailure("mcp", "closing ${connection.config.name} failed", e);
+    }
+  }
+
+  /// [project]'s servers as one turn's connectors. [attended] is whether
+  /// the turn has the user to answer what a server asks.
+  List<McpServer> forTurn(String? project, {required bool attended}) => [
+    for (final server in reachableFrom(project))
+      McpServer(connectionTo(server), attended: attended, launcher: launcher),
+  ];
+}

@@ -22,6 +22,7 @@ import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
 import "../../data/prompts/agent_pictures.dart" show readOwnAgentFace;
 import "../../app/devices/project.dart";
+import "package:entoli_core/agent/mcp/mcp_server.dart" show McpServerKind;
 import "../../providers.dart";
 import "../bot_avatar/bot_avatar_editor.dart";
 import "../widgets/add_button_row.dart";
@@ -374,7 +375,15 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
     text: widget.initial.description,
   );
   late String _body = widget.initial.instructions;
-  late final _tools = AgentToolPicks(widget.initial);
+
+  /// The MCP servers the agent may be granted where it is edited.
+  late final _servers = ref
+      .read(mcpServersProvider)
+      .configuredFor(widget.project);
+  late final _tools = AgentToolPicks(
+    widget.initial,
+    connectors: [for (final server in _servers) McpServerKind(server)],
+  );
   String? _nameError;
 
   /// What the face row shows. Touched with [_face] null is "removed on
@@ -663,6 +672,23 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
               padding: const EdgeInsets.only(top: 16),
             ),
             ..._integrations(),
+            if (_servers.isNotEmpty) ...[
+              SectionHeader(
+                context.tr.catalog.mcpServers,
+                description: context.tr.settings.whichMcpServersThisAgent,
+                padding: const EdgeInsets.only(top: 16),
+              ),
+              for (final server in _servers)
+                SwitchListTile(
+                  title: Text(server.name),
+                  subtitle: Text(
+                    McpServerKind(server).description.said(context.tr),
+                  ),
+                  value: _tools.grants(McpServerKind(server)),
+                  onChanged: (on) =>
+                      setState(() => _tools.grant(McpServerKind(server), on)),
+                ),
+            ],
           ],
         ),
       ),

@@ -228,6 +228,9 @@ abstract class ToolScope implements ToolSource {
   Iterable<AgentTool> opened(ToolOffer offer) =>
       tools(offer).where((tool) => tool.handed);
 
+  /// Whether loading its skill would give the turn nothing.
+  bool isEmpty(ToolOffer offer) => opened(offer).isEmpty;
+
   /// Readies its tools as its skill is loaded, and again at the head of a turn
   /// that finds it open, answering what the model should hear of it: an MCP
   /// server connecting. Null for nothing to say.
@@ -306,6 +309,11 @@ abstract class AgentTool {
   /// Whether an agent with no `tools:` list has it. False is a tool only the
   /// agents that name it see, so nobody else's prompt carries it.
   bool get onByDefault => true;
+
+  /// Whether its description and schema are the app's own, read through
+  /// `handedProse`. A server's are passed as they are: a `{{#tool}}` in them
+  /// is the server's text, not the app's markup.
+  bool get appWorded => true;
 
   String get description;
 

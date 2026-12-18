@@ -118,10 +118,16 @@ List<LlmTool> toolDefinitions(ToolOffer offer, List<AgentTool> tools) {
   };
   return [
     for (final tool in tools)
-      LlmTool(
-        name: tool.name,
-        description: prose(tool.description),
-        schema: resolve(tool.schema) as Map<String, dynamic>,
-      ),
+      tool.appWorded
+          ? LlmTool(
+              name: tool.name,
+              description: prose(tool.description),
+              schema: resolve(tool.schema) as Map<String, dynamic>,
+            )
+          : LlmTool(
+              name: tool.name,
+              description: tool.description,
+              schema: tool.schema,
+            ),
   ];
 }

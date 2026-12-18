@@ -53,6 +53,8 @@ import "saved_output.dart";
 import "projection.dart";
 import "turn_seat.dart";
 import "integrations/device_integrations.dart";
+import "mcp/mcp_server.dart";
+import "mcp/mcp_servers.dart";
 import "tools/agent_tool.dart" show AgentCapabilities;
 import "tools/bash_tool.dart" show BashTool, runningCommand;
 import "builtin_options.dart";
@@ -70,6 +72,7 @@ class BuiltinBackend implements AgentBackend {
     required this.webSearch,
     this.browser = const UnavailableAgentBrowser(),
     this.integrations,
+    this.mcp,
     required this.store,
     this.triggerRegistry,
     this.delegation,
@@ -130,6 +133,9 @@ class BuiltinBackend implements AgentBackend {
   /// The device's integrations and their switches. Null where the device
   /// has none, as in a test.
   final DeviceIntegrations? integrations;
+
+  /// The MCP servers the user added. Null where the front end binds none.
+  final McpServers? mcp;
 
   /// The notes the background memory writes add: the page of the chat they
   /// are about reads its own off the stream.
@@ -432,6 +438,9 @@ class BuiltinBackend implements AgentBackend {
         for (final s in states)
           if (s.switchable) s.integration.kind,
       ];
+      final servers = caps.mcp
+          ? mcp?.forTurn(project, attended: seat.attended) ?? const []
+          : const <McpServer>[];
       // One gate per chat, shared by its turn and every sub-agent's: bounds
       // in-flight stream() calls and coordinates 429 backoff so a fan-out
       // doesn't each-retry-into the same rate limit.
@@ -662,7 +671,7 @@ class BuiltinBackend implements AgentBackend {
             ? (browser.tab(chatId)
                 ..downloadDir = p.join(workspace, "downloads"))
             : null,
-        connectors: reachable,
+        connectors: [...reachable, ...servers],
         switchable: switchable,
         seesImages: target.images,
         seesPdfs: target.pdfs,

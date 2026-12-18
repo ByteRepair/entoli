@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:convert";
 
 import "../../model/agent_backend.dart";
@@ -72,6 +73,15 @@ abstract class ConnectorCallTool<R> extends ConnectorTool {
   /// The work, in [turn]. Its answer is sent as JSON, a string as it is.
   Future<Object?> performIn(Turn turn, R request);
 
+  /// [performIn], for work that has the user see something while it runs:
+  /// each event it hands [show], a question put to them, goes out before
+  /// its answer.
+  Future<Object?> performShowing(
+    Turn turn,
+    R request,
+    void Function(AgentEvent event) show,
+  ) => performIn(turn, request);
+
   @override
   Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {
     final R request;
@@ -87,10 +97,14 @@ abstract class ConnectorCallTool<R> extends ConnectorTool {
       return;
     }
     yield toolCalled(call, described);
+    // What the gate says and what the work shows, in the order they happen.
+    final events = StreamController<AgentEvent>();
     ToolAnswer? answer;
     Future<ShellResult> act() async {
       try {
-        final given = answer = ToolAnswer.of(await performIn(turn, request));
+        final given = answer = ToolAnswer.of(
+          await performShowing(turn, request, events.add),
+        );
         return ShellResult(
           returnCode: given.failed ? 1 : 0,
           output: given.output,
@@ -107,17 +121,23 @@ abstract class ConnectorCallTool<R> extends ConnectorTool {
     );
 
     if (!changes) {
-      yield resultEvent(toolRan(call, await act()));
+      final ran = act().whenComplete(events.close);
+      yield* events.stream;
+      yield resultEvent(toolRan(call, await ran));
       return;
     }
     final outcome = GateOutcome();
-    yield* turn.gate.decide(
-      _judged(call, judgedBeside(described)),
-      name,
-      act,
-      outcome,
-      argumentsText: described,
-    );
+    final deciding = turn.gate
+        .decide(
+          _judged(call, judgedBeside(described)),
+          name,
+          act,
+          outcome,
+          argumentsText: described,
+        )
+        .listen(events.add, onError: events.addError, onDone: events.close);
+    events.onCancel = deciding.cancel;
+    yield* events.stream;
     yield resultEvent(outcome.resultOf(call));
   }
 

@@ -1219,3 +1219,4 @@ models.noneOfYourProvidersConverses,"Κανένας πάροχός σας δεν
 models.forRealtimeConversation,"Για τη συνομιλία πραγματικού χρόνου της φωνητικής λειτουργίας, μέσω του live API του παρόχου."
 models.automatic,"Αυτόματα"
 models.automaticOrder,"Πρώτα ο πάροχος του LLM σας, μετά οι υπόλοιποι, μετά αυτή η συσκευή."
+settings.whichMcpServersThisAgent,"Ποιους διακομιστές MCP μπορεί να χρησιμοποιεί αυτός ο πράκτορας. Ένας πράκτορας που μόνο διαβάζει, όπως ο Explore, παίρνει μόνο τα εργαλεία που ο διακομιστής δηλώνει ότι δεν αλλάζουν τίποτα."

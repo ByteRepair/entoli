@@ -19,6 +19,9 @@ class ToolArgs {
 
   final Map<String, dynamic> _json;
 
+  /// The arguments whole, as the call sent them.
+  Map<String, Object?> get all => _json;
+
   bool has(String key) => _json[key] != null;
 
   /// Whether the call names [key] at all, null included: how a field is

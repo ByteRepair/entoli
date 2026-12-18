@@ -27,7 +27,19 @@ class AgentDefinition {
   /// library no longer holds.
   factory AgentDefinition.of(PromptDocument? document) => document == null
       ? blank
-      : AgentDefinition._(document, _parse(document.frontmatter[_toolsKey]));
+      : AgentDefinition._from(
+          document,
+          _parse(document.frontmatter[_toolsKey]),
+        );
+
+  /// An agent whose shell is `bash`'s read-only form only looks, whatever
+  /// else it is granted.
+  factory AgentDefinition._from(PromptDocument document, Set<String>? tools) =>
+      tools?.contains(_readOnlyShell) ?? false
+      ? _LookingAgent(document, tools)
+      : AgentDefinition._(document, tools);
+
+  static const _readOnlyShell = "bash(readonly)";
 
   static const _toolsKey = "tools";
 
@@ -46,6 +58,11 @@ class AgentDefinition {
   bool offers(String id, {required bool byDefault}) =>
       tools?.contains(id) ?? byDefault;
 
+  /// Whether a tool of a connector granted by [id] is offered. [readOnly]
+  /// is what the connector claims of the tool: that it changes nothing.
+  bool offersConnectorTool(String id, {required bool readOnly}) =>
+      offers(id, byDefault: true);
+
   AgentDefinition edited({
     required String name,
     required String description,
@@ -56,7 +73,7 @@ class AgentDefinition {
     final frontmatter = {...?document?.frontmatter}
       ..remove("description")
       ..remove(_toolsKey);
-    return AgentDefinition._(
+    return AgentDefinition._from(
       PromptDocument(
         kind: CompletionKind.agent,
         name: name,
@@ -103,4 +120,14 @@ class AgentDefinition {
           for (final id in value.split(","))
             if (id.trim().isNotEmpty) id.trim(),
         };
+}
+
+/// An agent that only looks: of a connector's tools it is offered those
+/// that claim to change nothing, and no others.
+class _LookingAgent extends AgentDefinition {
+  const _LookingAgent(PromptDocument super.document, super.tools) : super._();
+
+  @override
+  bool offersConnectorTool(String id, {required bool readOnly}) =>
+      readOnly && super.offersConnectorTool(id, readOnly: readOnly);
 }

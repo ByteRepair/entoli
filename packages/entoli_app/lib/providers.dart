@@ -26,6 +26,11 @@ import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/confinement.dart";
 import "package:entoli_core/agent/integrations/device_integrations.dart";
+import "package:entoli_core/agent/mcp/auth/mcp_sign_in.dart";
+import "package:entoli_core/agent/mcp/mcp_connection.dart";
+import "package:entoli_core/agent/mcp/mcp_servers.dart";
+import "package:entoli_core/agent/mcp/protocol/mcp_session.dart"
+    show McpClientInfo;
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/app_update.dart";
 import "package:entoli_core/model/app_theme.dart";
@@ -84,6 +89,7 @@ import "app/settings/model_roles.dart";
 import "app/voice/voice_slots.dart";
 import "../core/platform/platform.dart"
     show createFileWatches, createPromptSources, processEnv;
+import "core/platform/mcp_redirect_server.dart";
 import "data/builtin/llm/on_device_provider.dart" show OnDeviceProvider;
 import "data/builtin/llm/providers/presets.dart"
     show CliProvider, cliProviderPresets, providerOf, withPresetDefaults;
@@ -426,6 +432,27 @@ final agentBrowserProvider = Provider<AgentBrowser>(
 /// implements; a device with none has an empty list and no Settings page.
 final deviceIntegrationsProvider = Provider<DeviceIntegrations>(
   (ref) => DeviceIntegrations(ref.watch(appConfigProvider), const []),
+);
+
+/// The MCP servers the user added and a connection to each, the same
+/// instance the backend gives its turns. Overridden in `main` with this
+/// device's transports; with none, no server is reached.
+final mcpServersProvider = Provider<McpServers>(
+  (ref) => McpServers(
+    config: ref.watch(appConfigProvider),
+    transports: const NoMcpTransports(),
+    client: const McpClientInfo(name: "Entoli", version: "0"),
+    launcher: ref.watch(linkLauncherProvider),
+  ),
+);
+
+/// Signs the user in to an MCP server, over the loopback redirect.
+final mcpSignInProvider = Provider<McpSignIn>(
+  (ref) => McpSignIn(
+    httpClient: http.Client(),
+    launcher: ref.watch(linkLauncherProvider),
+    catcher: const LoopbackMcpRedirectCatcher(),
+  ),
 );
 
 /// The chats the sidebar shows as busy: a turn running in it, or its browser

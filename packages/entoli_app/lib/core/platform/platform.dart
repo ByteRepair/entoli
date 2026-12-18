@@ -16,6 +16,7 @@ import "package:entoli_core/model/config.dart";
 import "package:entoli_core/agent/builtin_agent.dart";
 import "package:entoli_core/agent/builtin_backend.dart";
 import "package:entoli_core/agent/integrations/device_integrations.dart";
+import "package:entoli_core/agent/mcp/mcp_servers.dart";
 import "package:entoli_core/agent/duckduckgo_search.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/agent/tools/registry.dart";
@@ -80,6 +81,7 @@ BuiltinBackend createBackend(
   SettingsEditor? editSettings,
   AgentBrowser browser = const UnavailableAgentBrowser(),
   DeviceIntegrations? integrations,
+  McpServers? mcp,
   required List<LlmProvider> Function() endpoints,
   required bool cutsUtterances,
 }) {
@@ -90,6 +92,7 @@ BuiltinBackend createBackend(
     webSearch: DuckDuckGoSearch(),
     browser: browser,
     integrations: integrations,
+    mcp: mcp,
     store: store,
     triggerRegistry: triggerRegistry,
     delegation: delegation,
