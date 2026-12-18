@@ -19,6 +19,12 @@ class MainActivity : FlutterActivity() {
         if (savedInstanceState == null) receive(intent)
     }
 
+    // Also where the system's permission dialog returns to.
+    override fun onResume() {
+        super.onResume()
+        ForegroundWork.onAppResumed()
+    }
+
     // The share or the assistant gesture that arrives while the app is already
     // up. onCreate above is the one that launched it; singleTop is what keeps
     // the two apart.
