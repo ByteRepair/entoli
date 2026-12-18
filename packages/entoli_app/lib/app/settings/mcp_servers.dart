@@ -2,6 +2,7 @@ import "package:entoli_core/agent/mcp/auth/mcp_sign_in.dart";
 import "package:entoli_core/agent/mcp/mcp_connection.dart";
 import "package:entoli_core/agent/mcp/mcp_server.dart";
 import "package:entoli_core/agent/mcp/mcp_servers.dart";
+import "package:entoli_core/agent/mcp/protocol/mcp_session.dart";
 import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/settings/keys.dart";
@@ -29,7 +30,7 @@ class McpServerLists {
   McpServers get _hub => _ref.read(mcpServersProvider);
   AppSecrets get _secrets => _ref.read(appSecretsProvider);
 
-  SettingsScope _scope(ScopeAddress at) => scopeAt(RefReader(_ref), at);
+  SettingsScope _scope(ScopeAddress at) => scopeAt(ActingReader(_ref), at);
 
   /// Whether this device can add a local server at all.
   bool get runsLocal => _hub.transports.runsLocal;
@@ -58,23 +59,30 @@ class McpServerLists {
       !own(at).any((server) => server.name == name && server.id != id);
 
   /// Adds [server] at [at]'s level, or replaces the one of its id, with
-  /// [secrets] by name: a value, or null to clear it. A server that ends
-  /// up on is granted to every agent.
+  /// [secrets] by name: a value, or null to clear it, and a remote server's
+  /// [clientSecret] where it has a client id of the user's. A server that
+  /// ends up on is granted to every agent.
   Future<void> save(
     ScopeAddress at,
     McpServerConfig server, {
     Map<String, String?> secrets = const {},
+    String? clientSecret,
   }) async {
     final servers = own(at);
     final before = servers.where((s) => s.id == server.id).firstOrNull;
+    // A server that changed kind keeps its secrets under another key.
     final dropped = before?.secretNames.toSet().difference(
-      server.secretNames.toSet(),
+      before.runtimeType == server.runtimeType
+          ? server.secretNames.toSet()
+          : const <String>{},
     );
     await _secrets.setMcpSecrets({
       for (final MapEntry(:key, :value) in secrets.entries)
         server.secretKeyOf(key): value,
       for (final name in dropped ?? const <String>{})
         before!.secretKeyOf(name): null,
+      if (server case RemoteMcpServer(:final clientSecretKey, :final clientId))
+        clientSecretKey: clientId == null ? null : clientSecret,
     });
     await _write(at, [
       for (final s in servers) s.id == server.id ? server : s,
@@ -125,6 +133,10 @@ class McpServerLists {
   /// [server]'s secret of [name], for its form to show.
   String? secretOf(McpServerConfig server, String name) =>
       _secrets.mcpSecret(server.secretKeyOf(name));
+
+  /// [server]'s client secret, kept for the client id the user gave it.
+  String? clientSecretOf(RemoteMcpServer server) =>
+      _secrets.mcpSecret(server.clientSecretKey);
 
   Future<void> _write(ScopeAddress at, List<McpServerConfig> servers) =>
       _scope(at).write(SettingKeys.mcpServers, servers);
@@ -178,4 +190,30 @@ final mcpStatusProvider = StreamProvider.autoDispose
       final connection = ref.watch(mcpServersProvider).connectionTo(server);
       yield connection.status;
       yield* connection.statuses;
+    });
+
+/// What a server offers, for its page to list.
+typedef McpOfferings = ({
+  List<McpToolInfo> tools,
+  List<McpPromptInfo> prompts,
+  List<McpResourceInfo> resources,
+});
+
+/// What [server] offers, asked for once its page is open: connecting to it
+/// is what the asking does.
+final mcpOfferingsProvider = FutureProvider.autoDispose
+    .family<McpOfferings, McpServerConfig>((ref, server) {
+      final connection = ref.watch(mcpServersProvider).connectionTo(server);
+      return connection.use((session) async {
+        final offers = session.discovery.capabilities;
+        return (
+          tools: offers.tools ? await session.tools() : const <McpToolInfo>[],
+          prompts: offers.prompts
+              ? await session.prompts()
+              : const <McpPromptInfo>[],
+          resources: offers.resources
+              ? await session.resources()
+              : const <McpResourceInfo>[],
+        );
+      });
     });

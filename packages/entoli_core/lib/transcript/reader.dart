@@ -34,6 +34,25 @@ final class RefReader implements SettingReader {
   }
 }
 
+/// A provider's [Ref] read from rather than watched, for an object that
+/// acts: watching would rebuild its provider under it at its own writes.
+final class ActingReader implements SettingReader {
+  const ActingReader(this.ref);
+
+  final Ref ref;
+
+  @override
+  T watch<T>(ProviderListenable<T> provider) => ref.read(provider);
+
+  @override
+  T read<T>(ProviderListenable<T> provider) => ref.read(provider);
+
+  @override
+  void invalidate(ProviderOrFamily provider) {
+    if (ref.mounted) ref.invalidate(provider);
+  }
+}
+
 /// A container as a reader outside any build: [watch] only reads.
 final class ContainerReader implements SettingReader {
   const ContainerReader(this.container);

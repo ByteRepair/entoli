@@ -10,8 +10,8 @@ import "../../core/l10n/translation.dart";
 /// is, where a model can run without a network, and everything a model is
 /// asked to do; Memory
 /// and Triggers are what a conversation does beyond the text; Agents,
-/// Skills and Integrations are the agents and what they may reach, by name
-/// or of the device; Terminal and Agent Browser are where
+/// Skills, Integrations and MCP servers are the agents and what they may
+/// reach, by name, of the device or over the protocol; Terminal and Agent Browser are where
 /// commands run and pages open; Sync and Data are the device and all of it at once —
 /// the chats, the settings and the workspaces as one file to keep; and
 /// Welcome, Shortcuts and About are the app rather than anything it does,
@@ -29,6 +29,7 @@ enum SettingsCategory {
   agents(Icons.person_outline, dividerAbove: true),
   skills(Icons.extension),
   integrations(Icons.hub_outlined),
+  mcp(Icons.dns_outlined),
   terminal(Icons.terminal, dividerAbove: true),
   agentBrowser(Icons.travel_explore),
   sync(Icons.sync, dividerAbove: true),
@@ -53,6 +54,7 @@ enum SettingsCategory {
       agents => tr.model.agents,
       skills => tr.model.skills,
       integrations => tr.catalog.integrations,
+      mcp => tr.catalog.mcpServers,
       terminal => tr.settings.terminal,
       agentBrowser => tr.settings.agentBrowserTitle,
       sync => tr.settings.sync,

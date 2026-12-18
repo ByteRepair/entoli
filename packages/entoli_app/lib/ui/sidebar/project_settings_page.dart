@@ -39,6 +39,7 @@ import "../widgets/section_header.dart";
 import "../widgets/temp_chat_ttl_field.dart";
 import "../widgets/tristate_choice.dart";
 import "../widgets/copyable_row.dart";
+import "../mcp/mcp_servers_section.dart";
 import "../widgets/opener_row.dart";
 
 /// A project's settings: what it is, what its turns are told and may do,
@@ -131,6 +132,23 @@ class ProjectSettingsPage extends ConsumerWidget {
             final n => "$n",
           },
           onTap: () => openProjectPrompts(context, kind, address),
+        ),
+      // Its servers are this machine's, like the commands they run.
+      if (on.filesHere &&
+          !sharedOnly &&
+          !(builtIn?.disabled.contains(AgentCapability.mcp) ?? false))
+        OpenerRow(
+          icon: Icons.dns_outlined,
+          title: tr.catalog.mcpServers,
+          label: switch (scopeOf(
+            ref,
+            address,
+          ).own(SettingKeys.mcpServers)?.length) {
+            null => tr.common.none,
+            0 => tr.common.none,
+            final n => "$n",
+          },
+          onTap: () => openProjectMcp(context, address),
         ),
       if (!sharedOnly) ...[
         const Divider(),

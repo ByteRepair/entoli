@@ -18,4 +18,5 @@ extension AppTranslated on Translations {
   AppTranslations$models$en get models => _app.models;
   AppTranslations$devices$en get devices => _app.devices;
   AppTranslations$library$en get library => _app.library;
+  AppTranslations$mcp$en get mcp => _app.mcp;
 }
