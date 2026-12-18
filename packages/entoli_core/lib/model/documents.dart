@@ -102,4 +102,8 @@ class Documents {
     _texts[path] = text;
     return _writes.write(path, text);
   }
+
+  /// Drops the copy of a file deleted from under it, so one made again at
+  /// [path] is read fresh rather than answered with the old text.
+  void forget(String path) => _texts.remove(path);
 }
