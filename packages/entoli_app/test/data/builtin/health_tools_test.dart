@@ -18,9 +18,9 @@ import "builtin_fakes.dart";
 class _Health extends HealthIntegration {
   _Health({this.held = const []});
 
-  final List<HealthSample> held;
-  final totalsAsked = <HealthType>[];
-  final logged = <(HealthType, HealthSample)>[];
+  final List<HealthEntry> held;
+  final totalsAsked = <String>[];
+  final logged = <HealthEntry>[];
 
   @override
   Future<IntegrationAccess> access() async => IntegrationAccess.granted;
@@ -32,8 +32,8 @@ class _Health extends HealthIntegration {
   Future<void> openSystemSettings() async {}
 
   @override
-  Future<List<HealthSample>> samples(
-    HealthType type,
+  Future<List<HealthEntry>> entries(
+    SampledType type,
     DateTime from,
     DateTime to, {
     required int limit,
@@ -41,17 +41,16 @@ class _Health extends HealthIntegration {
 
   @override
   Future<List<HealthTotal>> dailyTotals(
-    HealthType type,
+    TotalType type,
     DateTime from,
     DateTime to,
   ) async {
-    totalsAsked.add(type);
+    totalsAsked.add(type.id);
     return [HealthTotal(DateTime(2026, 12, 17), 8412)];
   }
 
   @override
-  Future<void> log(HealthType type, HealthSample sample) async =>
-      logged.add((type, sample));
+  Future<void> log(HealthEntry entry) async => logged.add(entry);
 }
 
 Future<ToolResult> _result(
@@ -80,7 +79,7 @@ void main() {
   test("a total is read as one sum per day", () async {
     final health = _Health();
     final result = await _result(health, "health_read", {"type": "steps"});
-    expect(health.totalsAsked, [HealthType.steps]);
+    expect(health.totalsAsked, ["steps"]);
     expect(jsonDecode(result.output), {
       "unit": "count",
       "days": [
@@ -91,13 +90,14 @@ void main() {
 
   test("measurements past the limit keep the newest and say so", () async {
     final start = DateTime(2026, 12, 1);
+    final heartRate = HealthType.named("heart_rate")! as MeasuredType;
     final health = _Health(
       held: [
         for (var i = 0; i < 301; i++)
-          HealthSample(
-            start: start.add(Duration(minutes: i)),
-            end: start.add(Duration(minutes: i)),
-            value: 60.0 + i % 10,
+          Measurement(
+            heartRate,
+            start.add(Duration(minutes: i)),
+            60.0 + i % 10,
           ),
       ],
     );
@@ -126,11 +126,11 @@ void main() {
     final health = _Health();
     final before = DateTime.now();
     await _result(health, "health_log", {"type": "water", "value": 0.5});
-    final (type, sample) = health.logged.single;
-    expect(type, HealthType.water);
-    expect(sample.value, 0.5);
-    expect(sample.end.difference(sample.start), const Duration(minutes: 1));
-    expect(sample.end.isBefore(before), isFalse);
+    final water = health.logged.single as Amount;
+    expect(water.type.id, "water");
+    expect(water.value, 0.5);
+    expect(water.end.difference(water.start), const Duration(minutes: 1));
+    expect(water.end.isBefore(before), isFalse);
   });
 
   test("a workout is logged with its activity, energy and distance", () async {
@@ -144,12 +144,11 @@ void main() {
       "distance": 5200,
     });
     expect(result.returnCode, 0);
-    final (type, sample) = health.logged.single;
-    expect(type, HealthType.workouts);
-    expect(sample.label, "running");
-    expect(sample.energy, 420);
-    expect(sample.distance, 5200);
-    expect(sample.end.difference(sample.start), const Duration(minutes: 45));
+    final workout = health.logged.single as Workout;
+    expect(workout.activity, WorkoutActivity.running);
+    expect(workout.energy, 420);
+    expect(workout.distance, 5200);
+    expect(workout.end.difference(workout.start), const Duration(minutes: 45));
   });
 
   test("a workout with no activity is not logged", () async {

@@ -237,18 +237,22 @@ form first (`switchOnWithSetup`), and a form closed unsaved leaves it off.
 
 ## Health
 
-`HealthIntegration` is the domain: `HealthType` the types both stores hold,
-each in one unit (kg, kcal, mmol/L…) so the model never converts, and of one
-`HealthShape`. A total (steps, water) is read as one sum per local day, the
-store deduplicating what two sources both counted, since raw step samples
-from a watch and a phone add up to double; a measurement as each reading,
-the newest 300; sleep and workouts as named spans, the stage names shared
-(Apple's "core" sleep is Health Connect's light). `health_read` reads,
-`health_log` writes one entry through the gate. A workout carries its
-activity, from a list both platforms share (anything else reads as
-`other`), and the energy and distance it took, read and logged with it. Its
-answers are numbers and the
-app's own words, so it is `trusted`.
+`HealthIntegration` is the tools and the store's interface; what each type
+means is `health_data.dart`, and a type is an object that acts for itself.
+`HealthType` is sealed: a `TotalType` (steps, water) reads as one sum per
+local day, the store deduplicating what two sources both counted, since raw
+step samples from a watch and a phone add up to double; a `SampledType` reads
+as each entry, the newest 300 — a `MeasuredType`, blood pressure, sleep and
+workouts. Each type parses what `health_log` is given into its own
+`HealthEntry` (`Measurement`, `BloodPressure`, `Amount`, `Sleep`, `Workout`),
+and each entry words its approval banner and the JSON the model reads, so
+the tools are a line each and adding a type touches one class. Every type
+has one unit (kg, kcal, mmol/L…) so the model never converts, and the sleep
+stages and workout activities are enums both platforms map to (Apple's
+"core" sleep is Health Connect's light; an activity neither names is
+`other`). The types read through `HealthStore`, an interface the
+integration implements, so they need not import it. Its answers are numbers
+and the app's own words, so it is `trusted`.
 
 HealthKit never says whether reading was allowed: a refused type reads as
 empty, and access is granted once its sheet has been shown. Health Connect
