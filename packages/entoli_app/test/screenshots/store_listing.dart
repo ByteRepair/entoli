@@ -3,11 +3,12 @@
 // `flutter test` skips it; `tool/store_listing.sh` runs it over what
 // `tool/screenshots.sh` wrote.
 import "dart:io";
+import "dart:math" as math;
 import "dart:ui" as ui;
 
+import "package:entoli_core/view/edition.dart";
 import "package:entoli_core/view/fonts.dart";
 import "package:flutter/material.dart";
-import "package:flutter/rendering.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
@@ -36,11 +37,11 @@ const captions = <String, (String, String?)>{
   ),
 };
 
-// Morning Edition's primary and the colours that sit on it.
-const _background = Color(0xFF7A1F2B);
-const _headline = Color(0xFFFFF8F0);
-const _subtitle = Color(0xFFF4E1DD);
-const _bezel = Color(0xFF1C1A17);
+final _scheme = MorningEdition.light.scheme;
+final _background = _scheme.primary;
+final _headline = _scheme.onPrimary;
+final _subtitle = _scheme.primaryContainer;
+final _bezel = _scheme.onSurface;
 const _bezelEdge = Color(0xFF3A3631);
 const _laptopBase = Color(0xFFC9C2B6);
 const _laptopNotch = Color(0xFFA8A093);
@@ -150,10 +151,7 @@ class _Frame extends StatelessWidget {
       final shadowPart = 2 * bezelPart;
       final width = (1 + 2 * bezelPart) * baseWiden + 2 * shadowPart;
       final height = aspect + 2 * bezelPart + basePart + 2 * shadowPart;
-      final screen = [
-        box.maxWidth / width,
-        box.maxHeight / height,
-      ].reduce((a, b) => a < b ? a : b);
+      final screen = math.min(box.maxWidth / width, box.maxHeight / height);
       final bezel = screen * bezelPart;
       final radius = bezel * (laptop ? 1.2 : 2.6);
       final display = Container(
@@ -265,20 +263,11 @@ void main() {
           ),
         );
 
-        final path = p.join(_out, device.store, device.name, "$file.png");
-        await tester.runAsync(() async {
-          final boundary =
-              _boundary.currentContext!.findRenderObject()!
-                  as RenderRepaintBoundary;
-          final image = await boundary.toImage();
-          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-          image.dispose();
-          File(path)
-            ..parent.createSync(recursive: true)
-            ..writeAsBytesSync(bytes!.buffer.asUint8List());
-        });
-        // ignore: avoid_print
-        print("wrote $path");
+        await savePng(
+          tester,
+          _boundary,
+          p.join(_out, device.store, device.name, "$file.png"),
+        );
       });
     }
   }

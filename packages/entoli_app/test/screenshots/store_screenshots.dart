@@ -4,7 +4,6 @@
 import "dart:async";
 import "dart:convert";
 import "dart:io";
-import "dart:ui" as ui;
 
 import "package:entoli_app/ui/app_shell.dart";
 import "package:entoli_app/ui/chat/widgets/todo_strip.dart";
@@ -22,7 +21,6 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/todo.dart" show todoToolName;
 import "package:entoli_core/view/bot_avatar/bot_avatar_view.dart";
 import "package:flutter/material.dart";
-import "package:flutter/rendering.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:http/io_client.dart";
@@ -512,21 +510,12 @@ Future<void> _keep(TestApp app, Device device) async {
   if (run.exitCode != 0) throw StateError("cp: ${run.stderr}");
 }
 
-Future<void> _save(WidgetTester tester, Device device, String file) async {
-  final path = p.join(_out, device.store, device.name, "$file.png");
-  await tester.runAsync(() async {
-    final boundary =
-        _boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-    final image = await boundary.toImage(pixelRatio: device.ratio);
-    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    File(path)
-      ..parent.createSync(recursive: true)
-      ..writeAsBytesSync(bytes!.buffer.asUint8List());
-  });
-  // ignore: avoid_print
-  print("wrote $path");
-}
+Future<void> _save(WidgetTester tester, Device device, String file) => savePng(
+  tester,
+  _boundary,
+  p.join(_out, device.store, device.name, "$file.png"),
+  ratio: device.ratio,
+);
 
 void main() {
   if (_out.isEmpty) {

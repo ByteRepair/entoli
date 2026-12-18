@@ -1,8 +1,12 @@
 // What both store runs share: the devices each store asks for, and the fonts.
 import "dart:convert";
+import "dart:io";
+import "dart:ui" as ui;
 
 import "package:flutter/material.dart";
+import "package:flutter/rendering.dart";
 import "package:flutter/services.dart";
+import "package:flutter_test/flutter_test.dart";
 
 class Device {
   const Device(
@@ -77,4 +81,25 @@ Future<void> loadFonts() async {
       return loader.load();
     }),
   );
+}
+
+/// Writes what [boundary] paints to [path] as a PNG.
+Future<void> savePng(
+  WidgetTester tester,
+  GlobalKey boundary,
+  String path, {
+  double ratio = 1,
+}) async {
+  await tester.runAsync(() async {
+    final render =
+        boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final image = await render.toImage(pixelRatio: ratio);
+    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    File(path)
+      ..parent.createSync(recursive: true)
+      ..writeAsBytesSync(bytes!.buffer.asUint8List());
+  });
+  // ignore: avoid_print
+  print("wrote $path");
 }
