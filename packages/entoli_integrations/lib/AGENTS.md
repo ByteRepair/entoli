@@ -102,6 +102,37 @@ is answered as cancelled. A removed folder's grant is not released: Android
 keeps up to 128 at once (512 from Android 11), and a folder picked again
 reuses its own.
 
+## Health
+
+`pigeons/health.dart` is one contract both phones answer, with one Dart class
+over it (`PhoneHealth`). A type crosses as the core's `HealthType.id` and a
+value in the core's unit, each side converting; a failure crosses as words
+for the model.
+
+On Android it is Health Connect (`androidx.health.connect:connect-client`,
+the plugin's one Maven dependency), available only where `getSdkStatus` says
+so: built in from Android 14, an app of its own before. Its permissions are
+asked on its own screen, an activity result (`PermissionController`'s
+contract) rather than a runtime prompt, and it shows that screen only to an
+app declaring an activity that explains why it asks: `HealthRationale`, which
+hands the privacy policy on byterepair.io to the browser, under the action Android 13 and
+older send and under an alias for the one 14 sends. The manifest declares a
+read and a write permission per type, and the history past the 30 days
+before the first grant. A session holds no totals of its own, so a workout is
+logged as its session with an active-energy and a distance record over the
+same span, and read back with what the store has over its span. Health Connect stops showing its
+screen after two refusals, so a first is remembered to tell the two apart, as
+`RuntimePermission` does. Its calls are suspending and run on the main scope.
+What it logs is marked a manual entry.
+
+On iOS it is HealthKit, which wants the `com.apple.developer.healthkit`
+entitlement in `Runner.entitlements` (the App ID needs the capability too) and
+both usage strings. HealthKit answers on its own queue; every answer is sent
+back on the main thread. A blood pressure is a correlation of two quantities,
+so its permission is asked for and checked on those. A workout is logged
+through `HKWorkoutBuilder`, its energy and distance added as samples so they
+are its own statistics, as a watch's are.
+
 ## Linux
 
 Linux's halves are Dart over the session bus (`package:dbus`), no plugin code.

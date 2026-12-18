@@ -58,7 +58,9 @@ The other integrations' strings are the same kind, each raised only when its
 switch is turned on: `NSCalendarsFullAccessUsageDescription` and
 `NSRemindersFullAccessUsageDescription` for the calendar and its tasks,
 `NSAlarmKitUsageDescription` for the clock, `NSAppleMusicUsageDescription` for
-the music library. Mail and Messages are compose sheets and ask nothing.
+the music library, `NSHealthShareUsageDescription` and
+`NSHealthUpdateUsageDescription` for Health, which also wants the HealthKit
+entitlement. Mail and Messages are compose sheets and ask nothing.
 
 `Runner/PrivacyInfo.xcprivacy` declares the required-reason APIs the Runner
 binary itself calls — the force-loaded iSH core above all — which the plugins'

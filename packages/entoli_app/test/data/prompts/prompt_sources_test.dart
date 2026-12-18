@@ -469,6 +469,7 @@ void main() {
       "device-clock",
       "device-email",
       "device-files",
+      "device-health",
       "device-messages",
       "device-music",
       "entoli-customization",

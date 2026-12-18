@@ -4,6 +4,7 @@ import "package:entoli_core/agent/integrations/clock/clock_integration.dart";
 import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/email/email_integration.dart";
 import "package:entoli_core/agent/integrations/files/external_files_integration.dart";
+import "package:entoli_core/agent/integrations/health/health_integration.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/integrations/location/location_integration.dart";
 import "package:entoli_core/agent/integrations/messages/message_history_integration.dart";
@@ -150,6 +151,7 @@ class _IntegrationTile extends ConsumerWidget {
     emailKind: Icons.mail_outline,
     messagesKind: Icons.chat_bubble_outline,
     messageHistoryKind: Icons.history,
+    healthKind: Icons.favorite_outline,
     externalFilesKind: Icons.folder_shared_outlined,
   };
 

@@ -53,6 +53,13 @@ class ToolArgs {
     return whole;
   }
 
+  double? number(String key) {
+    final value = _json[key];
+    if (value == null) return null;
+    if (value is! num) throw ToolArgError("`$key` is a number.");
+    return value.toDouble();
+  }
+
   bool? boolean(String key) {
     final value = _json[key];
     if (value == null) return null;
