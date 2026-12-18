@@ -6,7 +6,7 @@
 #
 #   tool/screenshots.sh            every device
 #   tool/screenshots.sh iphone-6.9 one of: phone tablet-7 tablet-10
-#                                  iphone-6.9 ipad-13 mac desktop
+#                                  iphone-6.9 iphone-6.3 ipad-13 mac desktop
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -17,7 +17,7 @@ data="$PWD/build/screenshots/data"
 filter=()
 if [[ -z "${1:-}" ]]; then
   /bin/rm -rf "$out" "$data"
-elif [[ " phone tablet-7 tablet-10 iphone-6.9 ipad-13 mac desktop " == *" $1 "* ]]; then
+elif [[ " phone tablet-7 tablet-10 iphone-6.9 iphone-6.3 ipad-13 mac desktop " == *" $1 "* ]]; then
   filter=(--plain-name "/$1/")
 else
   sed -n '2,9p' "$0" >&2

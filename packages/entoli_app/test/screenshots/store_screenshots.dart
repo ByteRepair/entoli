@@ -4,7 +4,6 @@
 import "dart:async";
 import "dart:convert";
 import "dart:io";
-import "dart:ui" as ui;
 
 import "package:entoli_app/ui/app_shell.dart";
 import "package:entoli_app/ui/chat/widgets/todo_strip.dart";
@@ -22,7 +21,6 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/todo.dart" show todoToolName;
 import "package:entoli_core/view/bot_avatar/bot_avatar_view.dart";
 import "package:flutter/material.dart";
-import "package:flutter/rendering.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:http/io_client.dart";
@@ -32,86 +30,12 @@ import "package:path/path.dart" as p;
 
 import "../data/fake_network.dart";
 import "../harness.dart";
+import "devices.dart";
 
 /// Where the PNGs go, and where the mock data directory is copied for a look
 /// in the real app (`ENTOLI_CONFIG=<it>`). Set by the wrapper.
 const _out = String.fromEnvironment("SCREENSHOTS_OUT");
 const _dataCopy = String.fromEnvironment("SCREENSHOTS_DATA");
-
-class Device {
-  const Device(
-    this.name,
-    this.pixels,
-    this.ratio,
-    this.platform, {
-    this.top,
-    this.bottom,
-  });
-
-  final String name;
-  final Size pixels;
-  final double ratio;
-  final TargetPlatform platform;
-
-  /// The system bars, in logical pixels, where they differ from the platform's.
-  final double? top;
-  final double? bottom;
-
-  String get store => switch (platform) {
-    TargetPlatform.android => "play",
-    TargetPlatform.iOS || TargetPlatform.macOS => "appstore",
-    _ => "desktop",
-  };
-
-  /// A phone's and a tablet's screenshot has the bars; a desktop's has none.
-  EdgeInsets get bars => EdgeInsets.only(
-    top: top ?? (platform == TargetPlatform.android ? 24 : 0),
-    bottom: bottom ?? (platform == TargetPlatform.android ? 16 : 0),
-  );
-
-  bool get handheld =>
-      platform == TargetPlatform.android || platform == TargetPlatform.iOS;
-}
-
-const devices = [
-  Device("phone", Size(1080, 1920), 2.625, TargetPlatform.android),
-  Device("tablet-7", Size(1200, 1920), 2, TargetPlatform.android),
-  Device("tablet-10", Size(1600, 2560), 2, TargetPlatform.android),
-  Device(
-    "iphone-6.9",
-    Size(1320, 2868),
-    3,
-    TargetPlatform.iOS,
-    top: 62,
-    bottom: 34,
-  ),
-  Device(
-    "ipad-13",
-    Size(2064, 2752),
-    2,
-    TargetPlatform.iOS,
-    top: 24,
-    bottom: 20,
-  ),
-  Device("mac", Size(2880, 1800), 2, TargetPlatform.macOS),
-  Device("desktop", Size(1920, 1080), 1.5, TargetPlatform.linux),
-];
-
-/// The flutter_test binding draws every family as boxes until the real fonts
-/// are loaded off the asset manifest.
-Future<void> _loadFonts() async {
-  final manifest =
-      jsonDecode(await rootBundle.loadString("FontManifest.json")) as List;
-  await Future.wait(
-    manifest.cast<Map<String, dynamic>>().map((family) {
-      final loader = FontLoader(family["family"] as String);
-      for (final font in (family["fonts"] as List).cast<Map>()) {
-        loader.addFont(rootBundle.load(font["asset"] as String));
-      }
-      return loader.load();
-    }),
-  );
-}
 
 /// The live marketplace's indexes, fetched before the tests: a request made on
 /// a widget test's fake clock never completes, and the binding answers every
@@ -586,21 +510,12 @@ Future<void> _keep(TestApp app, Device device) async {
   if (run.exitCode != 0) throw StateError("cp: ${run.stderr}");
 }
 
-Future<void> _save(WidgetTester tester, Device device, String file) async {
-  final path = p.join(_out, device.store, device.name, "$file.png");
-  await tester.runAsync(() async {
-    final boundary =
-        _boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-    final image = await boundary.toImage(pixelRatio: device.ratio);
-    final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-    image.dispose();
-    File(path)
-      ..parent.createSync(recursive: true)
-      ..writeAsBytesSync(bytes!.buffer.asUint8List());
-  });
-  // ignore: avoid_print
-  print("wrote $path");
-}
+Future<void> _save(WidgetTester tester, Device device, String file) => savePng(
+  tester,
+  _boundary,
+  p.join(_out, device.store, device.name, "$file.png"),
+  ratio: device.ratio,
+);
 
 void main() {
   if (_out.isEmpty) {
@@ -608,7 +523,7 @@ void main() {
   }
 
   setUpAll(() async {
-    await _loadFonts();
+    await loadFonts();
     await _fetchMarketplace();
   });
 
