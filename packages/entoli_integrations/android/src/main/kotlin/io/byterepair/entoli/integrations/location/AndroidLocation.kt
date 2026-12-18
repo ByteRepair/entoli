@@ -38,7 +38,7 @@ class AndroidLocation(private val context: Context) : AndroidLocationApi {
 
     fun attach(binding: ActivityPluginBinding) = permission.attach(binding)
 
-    fun detach() = permission.detach()
+    fun detach(forConfigChange: Boolean) = permission.detach(forConfigChange)
 
     override fun access(): AndroidLocationAccess = wire(permission.access())
 

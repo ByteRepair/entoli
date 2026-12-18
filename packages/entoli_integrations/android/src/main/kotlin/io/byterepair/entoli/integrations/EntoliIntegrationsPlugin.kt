@@ -71,9 +71,9 @@ class EntoliIntegrationsPlugin : FlutterPlugin, ActivityAware {
     }
 
     private fun detach(forConfigChange: Boolean = false) {
-        location?.detach()
-        calendar?.detach()
-        files?.detach()
+        location?.detach(forConfigChange)
+        calendar?.detach(forConfigChange)
+        files?.detach(forConfigChange)
         health?.detach(forConfigChange)
     }
 }

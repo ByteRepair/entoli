@@ -30,7 +30,10 @@ so it can ask for a permission: it is `ActivityAware` and listens for the
 permission result, the engine outliving the activity it asks through.
 `RuntimePermission` is that asking, once for every integration — location and
 calendar each hold one — and tells a first refusal from one only the settings
-undo by the rationale flag and a remembered refusal. Its manifest declares the
+undo by the rationale flag and a remembered refusal. A prompt or picker still
+open when the activity goes is answered as cancelled, except on a rotation:
+the system delivers the answer to the activity that comes back, so the waiter
+is kept for it (`detach(forConfigChange)`). Its manifest declares the
 permissions itself (location, calendar, `SET_ALARM`), the `<queries>` that let
 it see a clock, a mail app and an SMS app on Android 11 and later, and the
 notification listener (`MediaSessionListener`), so they merge into the app from

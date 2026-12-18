@@ -41,7 +41,7 @@ class AndroidCalendar(private val context: Context) : AndroidCalendarApi {
 
     fun attach(binding: ActivityPluginBinding) = permission.attach(binding)
 
-    fun detach() = permission.detach()
+    fun detach(forConfigChange: Boolean) = permission.detach(forConfigChange)
 
     override fun access(): AndroidCalendarAccess = wire(permission.access())
 
