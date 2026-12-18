@@ -13,10 +13,10 @@ class AndroidCalendar extends CalendarIntegration
   bool get syncsLater => true;
 
   @override
-  Future<IntegrationAccess> access() async => _access(await _api.access());
+  Future<ConnectorAccess> access() async => _access(await _api.access());
 
   @override
-  Future<IntegrationAccess> requestAccess() async =>
+  Future<ConnectorAccess> requestAccess() async =>
       _access(await _api.requestAccess());
 
   @override
@@ -101,10 +101,10 @@ class AndroidCalendar extends CalendarIntegration
     alertMinutes: f.alertMinutes,
   );
 
-  static IntegrationAccess _access(AndroidCalendarAccess access) =>
+  static ConnectorAccess _access(AndroidCalendarAccess access) =>
       switch (access) {
-        AndroidCalendarAccess.granted => IntegrationAccess.granted,
-        AndroidCalendarAccess.notAsked => IntegrationAccess.notAsked,
-        AndroidCalendarAccess.denied => IntegrationAccess.denied,
+        AndroidCalendarAccess.granted => ConnectorAccess.granted,
+        AndroidCalendarAccess.notAsked => ConnectorAccess.notAsked,
+        AndroidCalendarAccess.denied => ConnectorAccess.denied,
       };
 }

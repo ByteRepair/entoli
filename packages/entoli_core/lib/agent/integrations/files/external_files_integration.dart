@@ -7,7 +7,6 @@ import "../../../model/shell.dart" show pathInside, realPath;
 import "../../tools/agent_tool.dart";
 import "../../tools/turn.dart";
 import "../integration.dart";
-import "../tool_answer.dart";
 
 final externalFilesKind = IntegrationKind(
   id: "external_files",

@@ -50,14 +50,14 @@ void main() {
     final secrets = AppSecrets(FakeSecretStore());
     final before = _Account();
     final device = DeviceIntegrations(config, [before], secrets: secrets);
-    expect((await device.states()).single.access, IntegrationAccess.unset);
+    expect((await device.states()).single.access, ConnectorAccess.unset);
 
     await device.saveSettings(before, _values("hunter2"));
 
     final after = _Account();
     final restarted = DeviceIntegrations(config, [after], secrets: secrets);
     final state = (await restarted.states()).single;
-    expect(state.access, IntegrationAccess.granted);
+    expect(state.access, ConnectorAccess.granted);
     expect(after.settings.read(_Account.server), "mail.example.com");
     expect(after.settings.read(_Account.password), "hunter2");
     expect(
@@ -77,6 +77,6 @@ void main() {
       throwsStateError,
     );
     expect(File(config.integrationsFile).existsSync(), isFalse);
-    expect((await device.states()).single.access, IntegrationAccess.unset);
+    expect((await device.states()).single.access, ConnectorAccess.unset);
   });
 }

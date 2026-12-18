@@ -37,7 +37,7 @@ named in a cross-reference is findable from this list.
   comes from and what the page offers (Edit, Install), New skill and the skill
   explorer
 - `packages/entoli_core/lib/agent/AGENTS.md` — The agent loop, Tools,
-  Background jobs, Running a command yourself, Approvals, Questions,
+  Background jobs, Running a command yourself, Approvals, Questions, Connectors,
   Hearing what was left running, Sub-agents, Their own transcripts, Following
   one while it runs, Carrying one on, Sub-sessions, Web search, The browser (the tools), Images, Attachments, Skills, The
   room's roster, Compaction, The plan, The task list, Memory

@@ -115,7 +115,7 @@ class _IntegrationTile extends ConsumerWidget {
                 description: _integration.description.said(tr),
                 parent: parent.integration.kind.label.said(tr),
               )
-            : row.access == IntegrationAccess.unset
+            : row.access == ConnectorAccess.unset
             ? tr.devices.descriptionFillInItsSettings(
                 description: _integration.description.said(tr),
               )

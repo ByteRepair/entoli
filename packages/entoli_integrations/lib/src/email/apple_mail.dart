@@ -17,10 +17,10 @@ class AppleMail extends EmailIntegration {
   Future<bool> available() => api.available();
 
   @override
-  Future<IntegrationAccess> access() async => mailAccess(await api.access());
+  Future<ConnectorAccess> access() async => mailAccess(await api.access());
 
   @override
-  Future<IntegrationAccess> requestAccess() async =>
+  Future<ConnectorAccess> requestAccess() async =>
       mailAccess(await api.requestAccess());
 
   @override
@@ -95,8 +95,8 @@ AppleMailDraft _draft(EmailDraft draft) => AppleMailDraft(
   body: draft.body,
 );
 
-IntegrationAccess mailAccess(AppleMailAccess access) => switch (access) {
-  AppleMailAccess.granted => IntegrationAccess.granted,
-  AppleMailAccess.notAsked => IntegrationAccess.notAsked,
-  AppleMailAccess.denied => IntegrationAccess.denied,
+ConnectorAccess mailAccess(AppleMailAccess access) => switch (access) {
+  AppleMailAccess.granted => ConnectorAccess.granted,
+  AppleMailAccess.notAsked => ConnectorAccess.notAsked,
+  AppleMailAccess.denied => ConnectorAccess.denied,
 };

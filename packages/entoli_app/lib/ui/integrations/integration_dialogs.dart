@@ -112,13 +112,13 @@ Future<void> _answer(
       : null;
   await chat.answerIntegration(request.requestId, switch (answer?.access) {
     null => IntegrationAnswer.cancelled,
-    IntegrationAccess.granted => IntegrationAnswer.allowed,
+    ConnectorAccess.granted => IntegrationAnswer.allowed,
     // The system's own prompt, dismissed, or one only its settings give.
-    IntegrationAccess.notAsked ||
-    IntegrationAccess.inSettings ||
-    IntegrationAccess.unset => IntegrationAnswer.cancelled,
-    IntegrationAccess.denied ||
-    IntegrationAccess.restricted => IntegrationAnswer.refused,
+    ConnectorAccess.notAsked ||
+    ConnectorAccess.inSettings ||
+    ConnectorAccess.unset => IntegrationAnswer.cancelled,
+    ConnectorAccess.denied ||
+    ConnectorAccess.restricted => IntegrationAnswer.refused,
   });
   if (answer != null && context.mounted) {
     await explainRefusal(context, answer);
@@ -137,7 +137,7 @@ Future<SwitchAnswer> switchOnWithSetup(
     listen: false,
   ).read(integrationSwitchesProvider);
   var answer = await switches.switchOn(integration);
-  while (answer.access == IntegrationAccess.unset) {
+  while (answer.access == ConnectorAccess.unset) {
     if (!context.mounted) break;
     if (!await editIntegrationSettings(context, answer.integration)) break;
     answer = await switches.switchOn(integration);
@@ -153,11 +153,11 @@ Future<void> explainRefusal(BuildContext context, SwitchAnswer answer) async {
   final integration = answer.integration;
   final label = integration.kind.label.said(context.tr);
   switch (answer.access) {
-    case IntegrationAccess.granted:
-    case IntegrationAccess.notAsked:
-    case IntegrationAccess.unset:
+    case ConnectorAccess.granted:
+    case ConnectorAccess.notAsked:
+    case ConnectorAccess.unset:
       return;
-    case IntegrationAccess.inSettings:
+    case ConnectorAccess.inSettings:
       final open = await confirm(
         context,
         title: context.tr.devices.allowLabelInSettings(label: label),
@@ -165,7 +165,7 @@ Future<void> explainRefusal(BuildContext context, SwitchAnswer answer) async {
         confirmLabel: context.tr.devices.openSettings,
       );
       if (open) await integration.openSystemSettings();
-    case IntegrationAccess.denied:
+    case ConnectorAccess.denied:
       final open = await confirm(
         context,
         title: context.tr.devices.labelIsOffForEntoli(label: label),
@@ -173,7 +173,7 @@ Future<void> explainRefusal(BuildContext context, SwitchAnswer answer) async {
         confirmLabel: context.tr.devices.openSettings,
       );
       if (open) await integration.openSystemSettings();
-    case IntegrationAccess.restricted:
+    case ConnectorAccess.restricted:
       await tell(
         context,
         title: context.tr.devices.labelIsRestricted(label: label),

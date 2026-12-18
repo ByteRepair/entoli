@@ -4,7 +4,6 @@ import "../../../model/l10n/translation.dart";
 import "../../../model/log.dart" show logFailure;
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
-import "../tool_answer.dart";
 
 final calendarKind = IntegrationKind(
   id: "calendar",

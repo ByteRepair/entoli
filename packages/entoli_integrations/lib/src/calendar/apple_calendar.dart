@@ -16,10 +16,10 @@ class AppleCalendar extends CalendarIntegration {
   final List<Integration> children = [AppleTasks()];
 
   @override
-  Future<IntegrationAccess> access() async => appleAccess(await _api.access());
+  Future<ConnectorAccess> access() async => appleAccess(await _api.access());
 
   @override
-  Future<IntegrationAccess> requestAccess() async =>
+  Future<ConnectorAccess> requestAccess() async =>
       appleAccess(await _api.requestAccess());
 
   @override
@@ -108,10 +108,10 @@ class AppleTasks extends TasksIntegration {
   final _api = AppleTasksApi();
 
   @override
-  Future<IntegrationAccess> access() async => appleAccess(await _api.access());
+  Future<ConnectorAccess> access() async => appleAccess(await _api.access());
 
   @override
-  Future<IntegrationAccess> requestAccess() async =>
+  Future<ConnectorAccess> requestAccess() async =>
       appleAccess(await _api.requestAccess());
 
   @override
@@ -185,9 +185,9 @@ class AppleTasks extends TasksIntegration {
   );
 }
 
-IntegrationAccess appleAccess(AppleCalendarAccess access) => switch (access) {
-  AppleCalendarAccess.granted => IntegrationAccess.granted,
-  AppleCalendarAccess.notAsked => IntegrationAccess.notAsked,
-  AppleCalendarAccess.denied => IntegrationAccess.denied,
-  AppleCalendarAccess.restricted => IntegrationAccess.restricted,
+ConnectorAccess appleAccess(AppleCalendarAccess access) => switch (access) {
+  AppleCalendarAccess.granted => ConnectorAccess.granted,
+  AppleCalendarAccess.notAsked => ConnectorAccess.notAsked,
+  AppleCalendarAccess.denied => ConnectorAccess.denied,
+  AppleCalendarAccess.restricted => ConnectorAccess.restricted,
 };

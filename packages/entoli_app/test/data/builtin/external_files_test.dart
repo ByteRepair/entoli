@@ -93,7 +93,7 @@ class _World {
   }) async {
     final events = await BuiltinAgent(
       fs: const LocalFileSystem(),
-      session: sessionOpening(IntegrationScope(externalFilesKind.skill!)),
+      session: sessionOpening(ConnectorScope(externalFilesKind.skill!)),
       client: FakeLlmClient([
         for (final (i, (tool, arguments)) in calls.indexed)
           [fileCall(tool, arguments, id: "c$i")],
@@ -108,7 +108,7 @@ class _World {
       approve: (_) async =>
           approve ? ApprovalResponse.allow : ApprovalResponse.deny,
       answer: (request) async => request.unanswered,
-      integrations: [disk],
+      connectors: [disk],
     ).run(userMessage("go")).toList();
     return [
       for (final event in events.whereType<ToolResultEvent>()) event.result,

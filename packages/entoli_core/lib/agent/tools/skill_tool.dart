@@ -124,6 +124,14 @@ carries its instructions and the base directory its files are in.""";
     for (final MapEntry(:key, :value) in turn.shell.hostToGuestPaths.entries) {
       body = body.replaceAll(key, value);
     }
+    // What the skill's scope says as it readies its tools: an MCP server
+    // that could not be reached, say.
+    for (final scope in toolScopesOf(offer)) {
+      if (scope.skill != name) continue;
+      if (await scope.prepare(turn, offer) case final note?) {
+        body = "$body\n\n$note";
+      }
+    }
     yield toolOk(call, body);
   }
 }

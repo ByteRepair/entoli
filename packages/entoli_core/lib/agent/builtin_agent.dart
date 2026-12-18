@@ -42,11 +42,12 @@ import "memory/instructions.dart";
 import "memory/store.dart";
 import "projection.dart";
 import "templates.dart";
-import "integrations/integration_kind.dart";
+import "integrations/integration.dart";
 import "tools/agent_tool.dart";
 import "tools/grant_nudge.dart";
 import "tools/plan_tools.dart" show readPlan;
 import "tools/registry.dart";
+import "tools/tool_scopes.dart";
 import "tools/skill_tool.dart" show SkillTool;
 import "tools/delegation_tools.dart" show TaskTool;
 import "tools/turn.dart";
@@ -231,7 +232,7 @@ class BuiltinAgent implements Turn {
     this.mayDecline = false,
     this.webSearch,
     this.browser,
-    this.integrations = const [],
+    this.connectors = const [],
     this.switchable = const [],
     this.seesImages = true,
     this.seesPdfs = false,
@@ -521,9 +522,10 @@ class BuiltinAgent implements Turn {
   @override
   final BrowserTab? browser;
 
-  /// The device's integrations this turn may reach: switched on and granted
-  /// when the turn started. Which of them the agent is handed is its list's.
-  final List<ToolSource> integrations;
+  /// What beyond the app's own tools this turn may reach, when it started:
+  /// the device's integrations switched on and granted, and the project's MCP
+  /// servers switched on. Which of them the agent is handed is its list's.
+  final List<ToolSource> connectors;
 
   /// The device's integrations the user could switch on, when the turn
   /// started: what `integration_enable` may ask for.
@@ -662,7 +664,9 @@ class BuiltinAgent implements Turn {
     // One to ask for is reason enough: with none on yet, the agent still
     // has to be able to ask.
     integrations:
-        caps.integrations && (integrations.isNotEmpty || switchable.isNotEmpty),
+        caps.integrations &&
+        (connectors.any((c) => c is Integration) || switchable.isNotEmpty),
+    mcp: caps.mcp,
   );
 
   /// What this turn is offered: the one value the tool list, the dispatch
@@ -687,7 +691,7 @@ class BuiltinAgent implements Turn {
     editsSettings: editSettings != null,
     loadedSkills: session.loadedSkills,
     attachments: attachmentsDir != null,
-    integrations: integrations,
+    connectors: connectors,
     switchable: switchable,
     agent: agent,
   );
@@ -1048,6 +1052,11 @@ class BuiltinAgent implements Turn {
   /// only thing that writes to [session] during a turn, and it writes what
   /// `projectionOf` would build out of the same parts once they are on disk.
   Stream<AgentEvent> _loop() async* {
+    // A scope the session opened in an earlier turn is readied again: what
+    // readied it, an MCP server's connection, may have gone since.
+    for (final scope in toolScopesOf(offer)) {
+      if (scope.isOpen(offer)) await scope.prepare(this, offer);
+    }
     for (var step = 0; step < options.stepLimit; step++) {
       if (_cancelled) break;
       // Only after a step that ran tools: before the first, the prompt has

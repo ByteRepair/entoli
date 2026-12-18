@@ -8,10 +8,10 @@ class AndroidLocation extends LocationIntegration {
   final _api = AndroidLocationApi();
 
   @override
-  Future<IntegrationAccess> access() async => _access(await _api.access());
+  Future<ConnectorAccess> access() async => _access(await _api.access());
 
   @override
-  Future<IntegrationAccess> requestAccess() async =>
+  Future<ConnectorAccess> requestAccess() async =>
       _access(await _api.requestAccess());
 
   @override
@@ -29,10 +29,10 @@ class AndroidLocation extends LocationIntegration {
     );
   }
 
-  static IntegrationAccess _access(AndroidLocationAccess access) =>
+  static ConnectorAccess _access(AndroidLocationAccess access) =>
       switch (access) {
-        AndroidLocationAccess.granted => IntegrationAccess.granted,
-        AndroidLocationAccess.notAsked => IntegrationAccess.notAsked,
-        AndroidLocationAccess.denied => IntegrationAccess.denied,
+        AndroidLocationAccess.granted => ConnectorAccess.granted,
+        AndroidLocationAccess.notAsked => ConnectorAccess.notAsked,
+        AndroidLocationAccess.denied => ConnectorAccess.denied,
       };
 }

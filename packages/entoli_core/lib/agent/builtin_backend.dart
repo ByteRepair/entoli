@@ -662,7 +662,7 @@ class BuiltinBackend implements AgentBackend {
             ? (browser.tab(chatId)
                 ..downloadDir = p.join(workspace, "downloads"))
             : null,
-        integrations: reachable,
+        connectors: reachable,
         switchable: switchable,
         seesImages: target.images,
         seesPdfs: target.pdfs,

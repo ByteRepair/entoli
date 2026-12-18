@@ -26,7 +26,7 @@ ToolOffer _offer({bool browser = true, Set<String> loaded = const {}}) =>
       ),
       editsSettings: true,
       screenshots: true,
-      integrations: everyIntegration,
+      connectors: everyIntegration,
       switchable: [locationKind],
       loadedSkills: loaded,
     );
@@ -80,7 +80,7 @@ void main() {
         SkillTool(
           ToolOffer(
             caps: _offer(browser: hasBrowser).caps,
-            integrations: hasCalendar ? everyIntegration : [FakeLocation()],
+            connectors: hasCalendar ? everyIntegration : [FakeLocation()],
             skills: [skillDoc(browser), skillDoc(calendar), skillDoc("notes")],
           ),
         ).section;

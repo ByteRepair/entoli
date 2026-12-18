@@ -9,10 +9,10 @@ class AppleClock extends ClockIntegration implements ListsAlarms {
   final _api = AppleClockApi();
 
   @override
-  Future<IntegrationAccess> access() async => _access(await _api.access());
+  Future<ConnectorAccess> access() async => _access(await _api.access());
 
   @override
-  Future<IntegrationAccess> requestAccess() async =>
+  Future<ConnectorAccess> requestAccess() async =>
       _access(await _api.requestAccess());
 
   @override
@@ -54,9 +54,9 @@ class AppleClock extends ClockIntegration implements ListsAlarms {
     days: {for (final day in a.days) Weekday.values[day - 1]},
   );
 
-  static IntegrationAccess _access(AppleClockAccess access) => switch (access) {
-    AppleClockAccess.granted => IntegrationAccess.granted,
-    AppleClockAccess.notAsked => IntegrationAccess.notAsked,
-    AppleClockAccess.denied => IntegrationAccess.denied,
+  static ConnectorAccess _access(AppleClockAccess access) => switch (access) {
+    AppleClockAccess.granted => ConnectorAccess.granted,
+    AppleClockAccess.notAsked => ConnectorAccess.notAsked,
+    AppleClockAccess.denied => ConnectorAccess.denied,
   };
 }

@@ -25,6 +25,7 @@ class AgentCapabilities {
     this.trigger = false,
     this.browser = false,
     this.integrations = false,
+    this.mcp = false,
   });
 
   /// The full set, before the platform's facts or a project's takes away any
@@ -38,6 +39,7 @@ class AgentCapabilities {
     createSkill: true,
     trigger: true,
     integrations: true,
+    mcp: true,
   );
 
   /// Whether a command can run at all: the platform's fact, which a project
@@ -60,6 +62,10 @@ class AgentCapabilities {
   /// does not take them away.
   final bool integrations;
 
+  /// Whether the MCP servers switched on for the turn's project are offered,
+  /// where the project does not take them away.
+  final bool mcp;
+
   /// What this device can offer, minus what [disabled] takes away — the
   /// project's takes, and a headless turn's.
   AgentCapabilities.forTurn({
@@ -76,6 +82,7 @@ class AgentCapabilities {
          trigger: !disabled.contains(AgentCapability.trigger),
          browser: browser,
          integrations: !disabled.contains(AgentCapability.integrations),
+         mcp: !disabled.contains(AgentCapability.mcp),
        );
 
   /// What a sub-agent runs under: unattended, so it asks nothing and
@@ -90,6 +97,7 @@ class AgentCapabilities {
     createSkill: false,
     trigger: false,
     integrations: integrations,
+    mcp: mcp,
   );
 }
 
@@ -118,7 +126,7 @@ class ToolOffer {
     this.editsSettings = false,
     this.loadedSkills = const {},
     this.attachments = false,
-    this.integrations = const [],
+    this.connectors = const [],
     this.switchable = const [],
     this.agent = AgentDefinition.blank,
   });
@@ -185,18 +193,19 @@ class ToolOffer {
   /// The chat has a `resources/` to copy attachments out of.
   final bool attachments;
 
-  /// The device's integrations: switched on, and granted by the system. Each
-  /// adds its own tools after the registry's where [caps] offers them, most
-  /// in a [ToolScope].
-  final List<ToolSource> integrations;
+  /// What beyond the app's own tools the turn may reach: the device's
+  /// integrations switched on and granted, and the project's MCP servers
+  /// switched on. Each adds its own tools after the registry's where [caps]
+  /// offers them, most in a [ToolScope].
+  final List<ToolSource> connectors;
 
   /// The device's integrations the user could switch on for this turn:
   /// implemented here, not yet switched on and granted.
   final List<IntegrationKind> switchable;
 }
 
-/// What adds tools to a turn beyond the registry's own: a [ToolScope], or an
-/// integration, which the offer knows only as this so the tools stay below
+/// What adds tools to a turn beyond the registry's own: a [ToolScope], or a
+/// connector, which the offer knows only as this so the tools stay below
 /// what they reach.
 abstract interface class ToolSource {
   List<AgentTool> tools(ToolOffer offer);
@@ -218,6 +227,11 @@ abstract class ToolScope implements ToolSource {
   /// of them.
   Iterable<AgentTool> opened(ToolOffer offer) =>
       tools(offer).where((tool) => tool.handed);
+
+  /// Readies its tools as its skill is loaded, and again at the head of a turn
+  /// that finds it open, answering what the model should hear of it: an MCP
+  /// server connecting. Null for nothing to say.
+  Future<String?> prepare(Turn turn, ToolOffer offer) async => null;
 }
 
 /// The headings the agent editor groups the grantable tools under, in its
@@ -238,7 +252,10 @@ enum ToolGroup {
 
   /// Gates the integrations' tools; the editor draws them by integration,
   /// under a heading of its own, rather than under this.
-  integrations;
+  integrations,
+
+  /// Gates the MCP servers' tools, drawn by server like the integrations.
+  mcp;
 
   Phrase get label => Phrase(
     (tr) => switch (this) {
@@ -255,6 +272,7 @@ enum ToolGroup {
       directories => tr.catalog.directories,
       settings => tr.common.settings,
       integrations => tr.catalog.integrations,
+      mcp => tr.catalog.mcpServers,
     },
   );
 }

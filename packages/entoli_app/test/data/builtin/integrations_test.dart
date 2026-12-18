@@ -66,7 +66,7 @@ void main() {
   group("the offer", () {
     test("hands an integration's tools to an agent with no list", () {
       expect(
-        offered(ToolOffer(integrations: [FakeLocation()])),
+        offered(ToolOffer(connectors: [FakeLocation()])),
         contains(locationGetName),
       );
       expect(offered(const ToolOffer()), isNot(contains(locationGetName)));
@@ -76,14 +76,14 @@ void main() {
       final integrations = [FakeLocation()];
       expect(
         offered(
-          ToolOffer(integrations: integrations, agent: agentGranted("read")),
+          ToolOffer(connectors: integrations, agent: agentGranted("read")),
         ),
         isNot(contains(locationGetName)),
       );
       expect(
         offered(
           ToolOffer(
-            integrations: integrations,
+            connectors: integrations,
             agent: agentGranted("read, location"),
           ),
         ),
@@ -214,23 +214,17 @@ void main() {
   group("the device's switches", () {
     test("switching on asks the system, and holds only a grant", () async {
       final config = tempConfig();
-      final location = FakeLocation(answers: IntegrationAccess.denied);
+      final location = FakeLocation(answers: ConnectorAccess.denied);
       final device = DeviceIntegrations(config, [location]);
 
-      expect(
-        (await device.switchOn(location)).access,
-        IntegrationAccess.denied,
-      );
+      expect((await device.switchOn(location)).access, ConnectorAccess.denied);
       expect(location.asked, 1);
       expect(await switchedOn(device), isEmpty);
 
       location
-        ..now = IntegrationAccess.notAsked
-        ..answers = IntegrationAccess.granted;
-      expect(
-        (await device.switchOn(location)).access,
-        IntegrationAccess.granted,
-      );
+        ..now = ConnectorAccess.notAsked
+        ..answers = ConnectorAccess.granted;
+      expect((await device.switchOn(location)).access, ConnectorAccess.granted);
       expect(await switchedOn(device), {"location"});
       expect(
         [
@@ -243,19 +237,19 @@ void main() {
 
     test("a permission taken back reaches no turn", () async {
       final config = tempConfig();
-      final location = FakeLocation(now: IntegrationAccess.granted);
+      final location = FakeLocation(now: ConnectorAccess.granted);
       final device = DeviceIntegrations(config, [location]);
       await device.switchOn(location);
       expect(location.asked, 0, reason: "granted already: nothing to ask");
 
-      location.now = IntegrationAccess.denied;
+      location.now = ConnectorAccess.denied;
       expect(await switchedOn(device), {"location"});
       expect((await device.states()).where((s) => s.live), isEmpty);
     });
 
     test("switching off is written", () async {
       final config = tempConfig();
-      final location = FakeLocation(now: IntegrationAccess.granted);
+      final location = FakeLocation(now: ConnectorAccess.granted);
       final device = DeviceIntegrations(config, [location]);
       await device.switchOn(location);
       await device.switchOff(location);
@@ -341,7 +335,7 @@ void main() {
     });
 
     test("needs no permission", () async {
-      expect(await IpLocation().access(), IntegrationAccess.granted);
+      expect(await IpLocation().access(), ConnectorAccess.granted);
     });
   });
 
