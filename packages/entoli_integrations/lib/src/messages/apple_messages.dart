@@ -15,8 +15,7 @@ class IosMessages extends MessagesIntegration implements DraftsMessages {
   Future<bool> available() => _api.available();
 
   @override
-  Future<ConnectorAccess> access() async =>
-      messagesAccess(await _api.access());
+  Future<ConnectorAccess> access() async => messagesAccess(await _api.access());
 
   @override
   Future<ConnectorAccess> requestAccess() async =>
@@ -44,8 +43,7 @@ class MacMessages extends MessagesIntegration implements SendsMessages {
   final List<Integration> children = [MacMessageHistory()];
 
   @override
-  Future<ConnectorAccess> access() async =>
-      messagesAccess(await _api.access());
+  Future<ConnectorAccess> access() async => messagesAccess(await _api.access());
 
   @override
   Future<ConnectorAccess> requestAccess() async =>
@@ -77,8 +75,7 @@ class MacMessageHistory extends MessageHistoryIntegration {
   final _api = AppleMessageHistoryApi();
 
   @override
-  Future<ConnectorAccess> access() async =>
-      messagesAccess(await _api.access());
+  Future<ConnectorAccess> access() async => messagesAccess(await _api.access());
 
   @override
   Future<ConnectorAccess> requestAccess() => access();
@@ -104,10 +101,9 @@ class MacMessageHistory extends MessageHistoryIntegration {
   ];
 }
 
-ConnectorAccess messagesAccess(AppleMessagesAccess access) =>
-    switch (access) {
-      AppleMessagesAccess.granted => ConnectorAccess.granted,
-      AppleMessagesAccess.notAsked => ConnectorAccess.notAsked,
-      AppleMessagesAccess.denied => ConnectorAccess.denied,
-      AppleMessagesAccess.inSettings => ConnectorAccess.inSettings,
-    };
+ConnectorAccess messagesAccess(AppleMessagesAccess access) => switch (access) {
+  AppleMessagesAccess.granted => ConnectorAccess.granted,
+  AppleMessagesAccess.notAsked => ConnectorAccess.notAsked,
+  AppleMessagesAccess.denied => ConnectorAccess.denied,
+  AppleMessagesAccess.inSettings => ConnectorAccess.inSettings,
+};
