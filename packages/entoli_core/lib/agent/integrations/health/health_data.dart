@@ -1,6 +1,6 @@
 import "../../../model/date_words.dart" show describeFire;
 import "../../../model/l10n/translation.dart" show englishWords;
-import "../tool_args.dart";
+import "../../connectors/tool_args.dart";
 
 /// What a type reads from: the integration, named here so the types need
 /// not import it.

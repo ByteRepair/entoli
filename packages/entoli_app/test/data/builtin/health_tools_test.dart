@@ -23,10 +23,10 @@ class _Health extends HealthIntegration {
   final logged = <HealthEntry>[];
 
   @override
-  Future<IntegrationAccess> access() async => IntegrationAccess.granted;
+  Future<ConnectorAccess> access() async => ConnectorAccess.granted;
 
   @override
-  Future<IntegrationAccess> requestAccess() => access();
+  Future<ConnectorAccess> requestAccess() => access();
 
   @override
   Future<void> openSystemSettings() async {}
@@ -59,7 +59,7 @@ Future<ToolResult> _result(
   Map<String, Object?> arguments,
 ) async => (await BuiltinAgent(
   fs: const LocalFileSystem(),
-  session: sessionOpening(IntegrationScope(healthKind.skill!)),
+  session: sessionOpening(ConnectorScope(healthKind.skill!)),
   client: FakeLlmClient([
     [fileCall(tool, arguments, id: "c1")],
     [saidOnly("done")],
@@ -72,7 +72,7 @@ Future<ToolResult> _result(
   approveMode: ApproveMode.ask,
   approve: (_) async => ApprovalResponse.allow,
   answer: (request) async => request.unanswered,
-  integrations: [health],
+  connectors: [health],
 ).run(userMessage("hi")).toList()).whereType<ToolResultEvent>().single.result;
 
 void main() {

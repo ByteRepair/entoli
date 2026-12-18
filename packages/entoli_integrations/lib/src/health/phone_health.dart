@@ -19,10 +19,10 @@ class PhoneHealth extends HealthIntegration {
   Future<bool> available() => _api.available();
 
   @override
-  Future<IntegrationAccess> access() async => _access(await _api.access());
+  Future<ConnectorAccess> access() async => _access(await _api.access());
 
   @override
-  Future<IntegrationAccess> requestAccess() async =>
+  Future<ConnectorAccess> requestAccess() async =>
       _access(await _api.requestAccess());
 
   @override
@@ -137,10 +137,10 @@ class PhoneHealth extends HealthIntegration {
       ? "the Health app, under Entoli"
       : "Health Connect's settings";
 
-  static IntegrationAccess _access(HealthAccessMessage access) =>
+  static ConnectorAccess _access(HealthAccessMessage access) =>
       switch (access) {
-        HealthAccessMessage.granted => IntegrationAccess.granted,
-        HealthAccessMessage.notAsked => IntegrationAccess.notAsked,
-        HealthAccessMessage.denied => IntegrationAccess.denied,
+        HealthAccessMessage.granted => ConnectorAccess.granted,
+        HealthAccessMessage.notAsked => ConnectorAccess.notAsked,
+        HealthAccessMessage.denied => ConnectorAccess.denied,
       };
 }
