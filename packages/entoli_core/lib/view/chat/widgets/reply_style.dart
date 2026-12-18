@@ -18,11 +18,10 @@ MarkdownStyleSheet replyStyleSheet(ThemeData theme) {
   // force-unwraps it either way in a release build where the assert is gone.
   final body = theme.textTheme.bodyMedium!;
 
-  // Looser than Material's 1.43, and given to every element that is prose
-  // rather than to `p` alone — a reply is read as prose in a column, where the
-  // line to find is the next one down, and that is as true of a list as of a
-  // paragraph. `fromTheme` hands all four plain `bodyMedium`.
-  final prose = body.copyWith(height: 1.5);
+  // Given to every element that is prose rather than to `p` alone: that is as
+  // true of a list as of a paragraph. `fromTheme` hands all four plain
+  // `bodyMedium`.
+  final prose = replyProseStyle(theme);
 
   // Headings are a chat's, not a document's. `fromTheme` reaches for the
   // display scale — `headlineSmall` for h1, and `bodyLarge` for h4 down, which
@@ -89,3 +88,8 @@ MarkdownStyleSheet replyStyleSheet(ThemeData theme) {
     tableCellsPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
   );
 }
+
+/// A message's prose. Looser than Material's 1.43: a reply is read as prose in
+/// a column, where the line to find is the next one down.
+TextStyle replyProseStyle(ThemeData theme) =>
+    theme.textTheme.bodyMedium!.copyWith(height: 1.5);

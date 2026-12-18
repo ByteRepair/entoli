@@ -12,7 +12,8 @@ import "../code_grammars.dart" show grammarOfFile;
 import "../chat/widgets/markdown_text.dart";
 import "../translation.dart";
 import "editor_completion.dart";
-import "editor_style.dart";
+import "editor_look.dart";
+import "editor_typing.dart";
 import "keyboard_autocorrect.dart";
 
 /// An editor's controller over [text], keeping the line break the text was
@@ -40,7 +41,8 @@ class DocumentEditor extends ConsumerWidget {
     this.placeholder,
     this.shortcuts = const {},
     this.completion,
-    this.style = const CodeStyle(),
+    this.look = const CodeLook(),
+    this.typing = const PreferredTyping(),
   });
 
   final CodeLineEditingController controller;
@@ -59,7 +61,8 @@ class DocumentEditor extends ConsumerWidget {
   /// Autocomplete while editing, its menu under the text.
   final EditorCompletion? completion;
 
-  final EditorStyle style;
+  final EditorLook look;
+  final EditorTyping typing;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -74,9 +77,7 @@ class DocumentEditor extends ConsumerWidget {
         key(LogicalKeyboardKey.equal): () => change.scaleBy(0.1),
         key(LogicalKeyboardKey.minus): () => change.scaleBy(-0.1),
         key(LogicalKeyboardKey.digit0): () => change.scaleTo(1),
-        if (style.followsPreferences)
-          const SingleActivator(LogicalKeyboardKey.keyW, alt: true):
-              change.toggleWrap,
+        ...typing.shortcuts(change),
       },
       // While editing the editor takes the focus itself, and an autofocus
       // here would win it from under it.
@@ -141,12 +142,14 @@ class DocumentEditor extends ConsumerWidget {
 
   Widget _editor(BuildContext context, EditorPreferences preferences) {
     final theme = Theme.of(context);
-    final base = style.textStyle(theme);
-    final fontSize = base.fontSize! * preferences.textScale;
+    final unscaled = look.textStyle(theme);
+    final text = unscaled.copyWith(
+      fontSize: unscaled.fontSize! * preferences.textScale,
+    );
     final grammar = grammarOfFile(name);
     final scheme = theme.colorScheme;
     return KeyboardAutocorrect(
-      enabled: style.autocorrects(preferences),
+      enabled: typing.autocorrects(preferences),
       child: CodeEditor(
         // Keyed so flipping read-only rebuilds the field with the caret it
         // should have, rather than carrying focus over from a read.
@@ -155,14 +158,14 @@ class DocumentEditor extends ConsumerWidget {
         readOnly: !editing,
         autofocus: editing,
         hint: placeholder,
-        wordWrap: style.wraps(preferences),
+        wordWrap: typing.wraps(preferences),
         shortcutOverrideActions: completion?.keyActions,
-        padding: const EdgeInsets.fromLTRB(4, 8, 16, 8),
+        padding: look.padding,
         style: CodeEditorStyle(
-          fontSize: fontSize,
-          fontFamily: base.fontFamily,
-          fontFamilyFallback: base.fontFamilyFallback,
-          fontHeight: base.height,
+          fontSize: text.fontSize,
+          fontFamily: text.fontFamily,
+          fontFamilyFallback: text.fontFamilyFallback,
+          fontHeight: text.height,
           textColor: scheme.onSurface,
           backgroundColor: scheme.surface,
           selectionColor: scheme.primary.withValues(alpha: 0.3),
@@ -179,22 +182,7 @@ class DocumentEditor extends ConsumerWidget {
                       : githubTheme,
                 ),
         ),
-        indicatorBuilder: (context, editing, chunks, notifier) => Row(
-          children: [
-            DefaultCodeLineNumber(
-              controller: editing,
-              notifier: notifier,
-              textStyle: base.copyWith(
-                fontSize: fontSize,
-                color: scheme.onSurfaceVariant.withValues(alpha: 0.6),
-              ),
-              focusedTextStyle: base.copyWith(
-                fontSize: fontSize,
-                color: scheme.onSurface,
-              ),
-            ),
-          ],
-        ),
+        indicatorBuilder: look.gutter(text, scheme),
       ),
     );
   }

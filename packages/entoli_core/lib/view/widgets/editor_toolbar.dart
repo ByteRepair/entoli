@@ -74,14 +74,14 @@ class EditorToolbar {
 
   /// Everything a file can be read and edited with.
   static const file = EditorToolbar(
-    tools: [
-      InsertTool(),
-      SaveTool(),
-      PreviewTool(),
-      EditTool(),
+    tools: [InsertTool(), SaveTool(), PreviewTool(), EditTool()],
+    more: [
       AutocorrectTool(),
+      WrapTool(),
+      TextSizeTool(),
+      CopyTool(),
+      OpenElsewhereTool(),
     ],
-    more: [WrapTool(), TextSizeTool(), CopyTool(), OpenElsewhereTool()],
   );
 
   /// A chat message, edited to be sent again.

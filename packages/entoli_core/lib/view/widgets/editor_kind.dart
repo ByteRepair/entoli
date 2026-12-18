@@ -1,21 +1,41 @@
-import "editor_style.dart";
+import "editor_caret.dart";
+import "editor_look.dart";
 import "editor_toolbar.dart";
+import "editor_typing.dart";
 
-/// What sort of editor one is: the buttons it has, and how its text is set
-/// and typed.
+/// What sort of editor one is: its buttons, how its text is set and typed,
+/// and where its caret starts.
 class EditorKind {
-  const EditorKind({required this.toolbar, required this.style});
+  const EditorKind({
+    required this.toolbar,
+    required this.look,
+    required this.typing,
+    this.caret = Caret.start,
+  });
 
   static const file = EditorKind(
     toolbar: EditorToolbar.file,
-    style: CodeStyle(),
+    look: CodeLook(),
+    typing: PreferredTyping(),
   );
 
+  /// A prompt or instructions: a file's buttons, a message's look.
+  static const prompt = EditorKind(
+    toolbar: EditorToolbar.file,
+    look: ProseLook(),
+    typing: PreferredTyping(),
+  );
+
+  /// A chat message, edited to be sent again.
   static const message = EditorKind(
     toolbar: EditorToolbar.message,
-    style: ProseStyle(),
+    look: ProseLook(),
+    typing: ComposerTyping(),
+    caret: Caret.end,
   );
 
   final EditorToolbar toolbar;
-  final EditorStyle style;
+  final EditorLook look;
+  final EditorTyping typing;
+  final Caret caret;
 }

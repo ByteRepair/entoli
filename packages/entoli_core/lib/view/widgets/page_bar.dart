@@ -269,9 +269,12 @@ class _ItemButton extends StatelessWidget {
 
   final PageMenuItem item;
 
+  // The bar's icon-button theme fixes one colour for every state, so being
+  // selected shows only in an icon coloured here.
   @override
   Widget build(BuildContext context) => IconButton(
     icon: Icon(item.icon),
+    selectedIcon: Icon(item.icon, color: Theme.of(context).colorScheme.primary),
     tooltip: item.label,
     isSelected: item.checked,
     onPressed: item.enabled ? item.onSelected : null,
