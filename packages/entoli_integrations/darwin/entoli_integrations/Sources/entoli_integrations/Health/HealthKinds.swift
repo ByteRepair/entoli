@@ -13,14 +13,18 @@
     func log(_ entry: HealthSampleMessage, in store: HKHealthStore) async throws
   }
 
+  extension HealthKind {
+    var permissions: Set<HKSampleType> { [sampleType] }
+  }
+
   enum HealthKinds {
     static let all: [HealthKind] = [
-      Quantity("steps", .stepCount, .count(), summed: true),
-      Quantity("distance", .distanceWalkingRunning, .meter(), summed: true),
-      Quantity("active_energy", .activeEnergyBurned, .kilocalorie(), summed: true),
-      Quantity("dietary_energy", .dietaryEnergyConsumed, .kilocalorie(), summed: true),
-      Quantity("water", .dietaryWater, .liter(), summed: true),
-      Quantity("floors", .flightsClimbed, .count(), summed: true),
+      Quantity("steps", .stepCount, .count()),
+      Quantity("distance", .distanceWalkingRunning, .meter()),
+      Quantity("active_energy", .activeEnergyBurned, .kilocalorie()),
+      Quantity("dietary_energy", .dietaryEnergyConsumed, .kilocalorie()),
+      Quantity("water", .dietaryWater, .liter()),
+      Quantity("floors", .flightsClimbed, .count()),
       Quantity("heart_rate", .heartRate, .perMinute),
       Quantity("resting_heart_rate", .restingHeartRate, .perMinute),
       Quantity("oxygen_saturation", .oxygenSaturation, .percent(), scale: 100),
@@ -37,32 +41,26 @@
 
     static func named(_ id: String) -> HealthKind? { all.first { $0.id == id } }
 
-    static var permissions: Set<HKSampleType> { all.reduce([]) { $0.union($1.permissions) } }
+    static let permissions: Set<HKSampleType> = all.reduce([]) { $0.union($1.permissions) }
   }
 
   /// A number HealthKit keeps as a quantity, in the core's unit. A
   /// percentage is 0 to 1 in HealthKit and 0 to 100 to the core, which
-  /// [scale] says. One that is [summed] is read as daily totals.
+  /// [scale] says. Which of these are totals is the core's to say.
   struct Quantity: HealthKind {
     let id: String
     let type: HKQuantityType
     let unit: HKUnit
     let scale: Double
-    let summed: Bool
 
-    init(
-      _ id: String, _ identifier: HKQuantityTypeIdentifier, _ unit: HKUnit,
-      scale: Double = 1, summed: Bool = false
-    ) {
+    init(_ id: String, _ identifier: HKQuantityTypeIdentifier, _ unit: HKUnit, scale: Double = 1) {
       self.id = id
       self.type = HKQuantityType(identifier)
       self.unit = unit
       self.scale = scale
-      self.summed = summed
     }
 
     var sampleType: HKSampleType { type }
-    var permissions: Set<HKSampleType> { [type] }
 
     func message(_ sample: HKSample) -> HealthSampleMessage? {
       guard let quantity = sample as? HKQuantitySample else { return nil }
@@ -79,15 +77,15 @@
           start: entry.start, end: entry.end))
     }
 
-    /// One sum per local day, which HealthKit takes without what two
-    /// sources both counted.
+    /// One sum per local day from [from], which the core makes a midnight;
+    /// HealthKit takes out what two sources both counted.
     func dailyTotals(from: Date, to: Date, in store: HKHealthStore) async throws
       -> [HealthTotalMessage]
     {
       let query = HKStatisticsCollectionQueryDescriptor(
         predicate: .quantitySample(type: type, predicate: .between(from, to)),
         options: .cumulativeSum,
-        anchorDate: Calendar.current.startOfDay(for: from),
+        anchorDate: from,
         intervalComponents: DateComponents(day: 1))
       var days: [HealthTotalMessage] = []
       try await query.result(for: store).enumerateStatistics(from: from, to: to) { day, _ in
@@ -105,7 +103,7 @@
     private let diastolic = HKQuantityType(.bloodPressureDiastolic)
     private let mmHg = HKUnit.millimeterOfMercury()
 
-    var sampleType: HKSampleType { HKCorrelationType(.bloodPressure) }
+    let sampleType: HKSampleType = HKCorrelationType(.bloodPressure)
     var permissions: Set<HKSampleType> { [systolic, diastolic] }
 
     func message(_ sample: HKSample) -> HealthSampleMessage? {
@@ -113,9 +111,10 @@
       func reading(_ type: HKQuantityType) -> Double? {
         (correlation.objects(for: type).first as? HKQuantitySample)?.quantity.doubleValue(for: mmHg)
       }
+      // Another app may have written one reading alone.
+      guard let high = reading(systolic), let low = reading(diastolic) else { return nil }
       return HealthSampleMessage(
-        startMs: sample.startDate.ms, endMs: sample.endDate.ms,
-        value: reading(systolic), diastolic: reading(diastolic))
+        startMs: sample.startDate.ms, endMs: sample.endDate.ms, value: high, diastolic: low)
     }
 
     func log(_ entry: HealthSampleMessage, in store: HKHealthStore) async throws {
@@ -139,7 +138,6 @@
     private let type = HKCategoryType(.sleepAnalysis)
 
     var sampleType: HKSampleType { type }
-    var permissions: Set<HKSampleType> { [type] }
 
     func message(_ sample: HKSample) -> HealthSampleMessage? {
       guard let category = sample as? HKCategorySample else { return nil }
@@ -177,8 +175,8 @@
       HKQuantityType(.distanceSwimming),
     ]
 
-    var sampleType: HKSampleType { HKObjectType.workoutType() }
-    var permissions: Set<HKSampleType> { Set([HKObjectType.workoutType(), energy] + distances) }
+    let sampleType: HKSampleType = HKObjectType.workoutType()
+    var permissions: Set<HKSampleType> { Set([sampleType, energy] + distances) }
 
     func message(_ sample: HKSample) -> HealthSampleMessage? {
       guard let workout = sample as? HKWorkout else { return nil }
@@ -272,28 +270,20 @@
     }
   }
 
+  /// A code and what was being done; the Dart adapter words it.
   extension HealthError {
     static func refused(_ doing: String) -> HealthError {
-      HealthError(
-        code: "denied",
-        message: "Entoli may not \(doing): the user can allow it in the Health app, under Entoli.",
-        details: nil)
+      HealthError(code: "denied", message: doing, details: nil)
     }
 
     static func unknown(_ id: String) -> HealthError {
-      HealthError(code: "unknown", message: "This device cannot do that with \(id).", details: nil)
+      HealthError(code: "unknown", message: "do that with \(id)", details: nil)
     }
   }
 
   extension HealthSampleMessage {
     var start: Date { Date(ms: startMs) }
     var end: Date { Date(ms: endMs) }
-  }
-
-  extension Date {
-    init(ms: Int64) { self.init(timeIntervalSince1970: Double(ms) / 1000) }
-
-    var ms: Int64 { Int64((timeIntervalSince1970 * 1000).rounded()) }
   }
 
   extension NSPredicate {

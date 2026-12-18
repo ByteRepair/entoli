@@ -1,3 +1,5 @@
+import "dart:io" show Platform;
+
 import "package:entoli_core/agent/integrations/health/health_integration.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:flutter/services.dart" show PlatformException;
@@ -34,7 +36,7 @@ class PhoneHealth extends HealthIntegration {
     required int limit,
   }) => _said(() async {
     final messages = await _api.samples(type.id, _ms(from), _ms(to), limit);
-    return [for (final message in messages) _entry(type, message)];
+    return [for (final message in messages) ?_entry(type, message)];
   });
 
   @override
@@ -54,16 +56,24 @@ class PhoneHealth extends HealthIntegration {
   Future<void> log(HealthEntry entry) =>
       _said(() => _api.log(entry.type.id, _message(entry)));
 
-  static HealthEntry _entry(SampledType type, HealthSampleMessage m) {
+  /// Null where a store kept an entry without the numbers it needs, as a
+  /// blood pressure correlation another app wrote with one reading.
+  static HealthEntry? _entry(SampledType type, HealthSampleMessage m) {
     final start = _time(m.startMs);
     final end = _time(m.endMs);
     return switch (type) {
-      MeasuredType() => Measurement(type, start, m.value!),
-      BloodPressureType() => BloodPressure(
-        start,
-        systolic: m.value!,
-        diastolic: m.diastolic!,
-      ),
+      MeasuredType() => switch (m.value) {
+        final value? => Measurement(type, start, value),
+        null => null,
+      },
+      BloodPressureType() => switch ((m.value, m.diastolic)) {
+        (final systolic?, final diastolic?) => BloodPressure(
+          start,
+          systolic: systolic,
+          diastolic: diastolic,
+        ),
+        _ => null,
+      },
       SleepType() => Sleep(start, end, SleepStage.named(m.label)),
       WorkoutType() => Workout(
         start,
@@ -75,56 +85,57 @@ class PhoneHealth extends HealthIntegration {
     };
   }
 
-  static HealthSampleMessage _message(HealthEntry entry) => switch (entry) {
-    Measurement(:final at, :final value) => HealthSampleMessage(
-      startMs: _ms(at),
-      endMs: _ms(at),
-      value: value,
-    ),
-    BloodPressure(:final at, :final systolic, :final diastolic) =>
-      HealthSampleMessage(
-        startMs: _ms(at),
-        endMs: _ms(at),
-        value: systolic,
-        diastolic: diastolic,
-      ),
-    Amount(:final start, :final end, :final value) => HealthSampleMessage(
-      startMs: _ms(start),
-      endMs: _ms(end),
-      value: value,
-    ),
-    Sleep(:final start, :final end, :final stage) => HealthSampleMessage(
-      startMs: _ms(start),
-      endMs: _ms(end),
-      label: stage.id,
-    ),
-    Workout(
-      :final start,
-      :final end,
-      :final activity,
-      :final energy,
-      :final distance,
-    ) =>
-      HealthSampleMessage(
-        startMs: _ms(start),
-        endMs: _ms(end),
-        label: activity.id,
-        energyKcal: energy,
-        distanceM: distance,
-      ),
-  };
+  static HealthSampleMessage _message(HealthEntry entry) {
+    final m = HealthSampleMessage(
+      startMs: _ms(entry.start),
+      endMs: _ms(entry.end),
+    );
+    switch (entry) {
+      case Measurement(:final value) || Amount(:final value):
+        m.value = value;
+      case BloodPressure(:final systolic, :final diastolic):
+        m
+          ..value = systolic
+          ..diastolic = diastolic;
+      case Sleep(:final stage):
+        m.label = stage.id;
+      case Workout(:final activity, :final energy, :final distance):
+        m
+          ..label = activity.id
+          ..energyKcal = energy
+          ..distanceM = distance;
+    }
+    return m;
+  }
 
   static int _ms(DateTime time) => time.millisecondsSinceEpoch;
 
   static DateTime _time(int ms) => DateTime.fromMillisecondsSinceEpoch(ms);
 
+  /// The platform says what failed as a code and what it was doing; the
+  /// words are the adapter's, one place for both phones.
   static Future<T> _said<T>(Future<T> Function() call) async {
     try {
       return await call();
     } on PlatformException catch (e) {
-      throw HealthError(e.message ?? e.code);
+      final doing = e.message ?? "reach health data";
+      throw HealthError(switch (e.code) {
+        "denied" =>
+          "Entoli may not $doing: the user can allow it in $_settings.",
+        "unknown" => "This device cannot $doing.",
+        "busy" => "$_store is already asking.",
+        "no-activity" => "Entoli is not on screen to ask.",
+        _ => doing,
+      });
     }
   }
+
+  static String get _store =>
+      Platform.isIOS ? "Apple Health" : "Health Connect";
+
+  static String get _settings => Platform.isIOS
+      ? "the Health app, under Entoli"
+      : "Health Connect's settings";
 
   static IntegrationAccess _access(HealthAccessMessage access) =>
       switch (access) {

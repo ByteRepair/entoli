@@ -49,8 +49,8 @@ import kotlin.reflect.KClass
 // Adding a type is one entry in ALL.
 internal sealed class HealthKind<R : Record>(val id: String, val record: KClass<R>) {
 
-    val permissions: List<String>
-        get() = listOf(HealthPermission.getReadPermission(record), HealthPermission.getWritePermission(record))
+    val permissions: List<String> =
+        listOf(HealthPermission.getReadPermission(record), HealthPermission.getWritePermission(record))
 
     abstract fun write(entry: HealthSampleMessage): List<Record>
 
@@ -60,19 +60,8 @@ internal sealed class HealthKind<R : Record>(val id: String, val record: KClass<
                 TotalKind("steps", StepsRecord::class, StepsRecord.COUNT_TOTAL, Long::toDouble) { span, steps ->
                     StepsRecord(span.start, span.startZone, span.end, span.endZone, steps.toLong(), manual())
                 },
-                TotalKind("distance", DistanceRecord::class, DistanceRecord.DISTANCE_TOTAL, Length::inMeters) { span, m ->
-                    DistanceRecord(span.start, span.startZone, span.end, span.endZone, Length.meters(m), manual())
-                },
-                TotalKind(
-                    "active_energy",
-                    ActiveCaloriesBurnedRecord::class,
-                    ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL,
-                    Energy::inKilocalories,
-                ) { span, kcal ->
-                    ActiveCaloriesBurnedRecord(
-                        span.start, span.startZone, span.end, span.endZone, Energy.kilocalories(kcal), manual(),
-                    )
-                },
+                DISTANCE,
+                ACTIVE_ENERGY,
                 TotalKind("dietary_energy", NutritionRecord::class, NutritionRecord.ENERGY_TOTAL, Energy::inKilocalories) { span, kcal ->
                     NutritionRecord(
                         span.start, span.startZone, span.end, span.endZone, manual(), energy = Energy.kilocalories(kcal),
@@ -115,6 +104,25 @@ internal sealed class HealthKind<R : Record>(val id: String, val record: KClass<
             )
         }
 
+        val DISTANCE by lazy {
+            TotalKind("distance", DistanceRecord::class, DistanceRecord.DISTANCE_TOTAL, Length::inMeters) { span, m ->
+                DistanceRecord(span.start, span.startZone, span.end, span.endZone, Length.meters(m), manual())
+            }
+        }
+
+        val ACTIVE_ENERGY by lazy {
+            TotalKind(
+                "active_energy",
+                ActiveCaloriesBurnedRecord::class,
+                ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL,
+                Energy::inKilocalories,
+            ) { span, kcal ->
+                ActiveCaloriesBurnedRecord(
+                    span.start, span.startZone, span.end, span.endZone, Energy.kilocalories(kcal), manual(),
+                )
+            }
+        }
+
         fun named(id: String): HealthKind<*>? = ALL.firstOrNull { it.id == id }
 
         // What Entoli logs is what the user told it.
@@ -144,6 +152,8 @@ internal class TotalKind<R : Record, T : Any>(
     private val build: (Span, Double) -> R,
 ) : HealthKind<R>(id, record) {
 
+    fun record(span: Span, value: Double): R = build(span, value)
+
     suspend fun dailyTotals(client: HealthConnectClient, from: LocalDateTime, to: LocalDateTime): List<HealthTotalMessage> {
         val days = client.aggregateGroupByPeriod(
             AggregateGroupByPeriodRequest(setOf(metric), TimeRangeFilter.between(from, to), Period.ofDays(1)),
@@ -153,23 +163,40 @@ internal class TotalKind<R : Record, T : Any>(
         }
     }
 
-    override fun write(entry: HealthSampleMessage) = listOf(build(Span.of(entry), requireNotNull(entry.value)))
+    override fun write(entry: HealthSampleMessage) = listOf(record(Span.of(entry), requireNotNull(entry.value)))
 }
 
-// Read record by record, the newest first.
+// Read record by record, the newest first, a page at a time until [limit]
+// entries are in hand: a record may hold many, as a heart rate series does.
 internal sealed class SampledKind<R : Record>(id: String, record: KClass<R>) : HealthKind<R>(id, record) {
 
+    protected open val pageSize = 100
+
     suspend fun between(client: HealthConnectClient, from: Instant, to: Instant, limit: Int): List<HealthSampleMessage> {
-        val records = client.readRecords(
-            ReadRecordsRequest(record, TimeRangeFilter.between(from, to), ascendingOrder = false, pageSize = limit),
-        ).records
-        return records.flatMap { read(client, it) }.take(limit)
+        val found = mutableListOf<HealthSampleMessage>()
+        var page: String? = null
+        do {
+            val response = client.readRecords(
+                ReadRecordsRequest(
+                    record, TimeRangeFilter.between(from, to),
+                    ascendingOrder = false, pageSize = minOf(pageSize, limit), pageToken = page,
+                ),
+            )
+            for (it in response.records) {
+                found += read(client, it)
+                if (found.size >= limit) return found.take(limit)
+            }
+            page = response.pageToken
+        } while (page != null)
+        return found
     }
 
     protected abstract suspend fun read(client: HealthConnectClient, record: R): List<HealthSampleMessage>
 
-    protected fun at(time: Instant, value: Double) =
-        HealthSampleMessage(startMs = time.toEpochMilli(), endMs = time.toEpochMilli(), value = value)
+    protected fun span(start: Instant, end: Instant) =
+        HealthSampleMessage(startMs = start.toEpochMilli(), endMs = end.toEpochMilli())
+
+    protected fun at(time: Instant, value: Double) = span(time, time).copy(value = value)
 }
 
 // One number at a moment.
@@ -190,6 +217,8 @@ internal class MeasuredKind<R : InstantaneousRecord>(
 
 // A series of readings in one record, each read as its own.
 internal object HeartRateKind : SampledKind<HeartRateRecord>("heart_rate", HeartRateRecord::class) {
+    override val pageSize = 10
+
     override suspend fun read(client: HealthConnectClient, record: HeartRateRecord) =
         record.samples.map { at(it.time, it.beatsPerMinute.toDouble()) }
 
@@ -207,12 +236,7 @@ internal object HeartRateKind : SampledKind<HeartRateRecord>("heart_rate", Heart
 
 internal object BloodPressureKind : SampledKind<BloodPressureRecord>("blood_pressure", BloodPressureRecord::class) {
     override suspend fun read(client: HealthConnectClient, record: BloodPressureRecord) = listOf(
-        HealthSampleMessage(
-            startMs = record.time.toEpochMilli(),
-            endMs = record.time.toEpochMilli(),
-            value = record.systolic.inMillimetersOfMercury,
-            diastolic = record.diastolic.inMillimetersOfMercury,
-        ),
+        at(record.time, record.systolic.inMillimetersOfMercury).copy(diastolic = record.diastolic.inMillimetersOfMercury),
     )
 
     override fun write(entry: HealthSampleMessage): List<Record> {
@@ -231,18 +255,15 @@ internal object BloodPressureKind : SampledKind<BloodPressureRecord>("blood_pres
 internal object SleepKind : SampledKind<SleepSessionRecord>("sleep", SleepSessionRecord::class) {
     override suspend fun read(client: HealthConnectClient, record: SleepSessionRecord) =
         if (record.stages.isEmpty()) {
-            listOf(span(record.startTime, record.endTime, "asleep"))
+            listOf(span(record.startTime, record.endTime).copy(label = "asleep"))
         } else {
-            record.stages.map { span(it.startTime, it.endTime, stageOf(it.stage)) }
+            record.stages.map { span(it.startTime, it.endTime).copy(label = stageOf(it.stage)) }
         }
 
     override fun write(entry: HealthSampleMessage): List<Record> {
         val span = Span.of(entry)
         return listOf(SleepSessionRecord(span.start, span.startZone, span.end, span.endZone, HealthKind.manual()))
     }
-
-    private fun span(start: Instant, end: Instant, stage: String) =
-        HealthSampleMessage(startMs = start.toEpochMilli(), endMs = end.toEpochMilli(), label = stage)
 
     // The core's names: Apple's "core" is Health Connect's light.
     private fun stageOf(stage: Int): String = when (stage) {
@@ -271,9 +292,7 @@ internal object WorkoutKind : SampledKind<ExerciseSessionRecord>("workouts", Exe
             null // Entoli may read workouts but not what they burned.
         }
         return listOf(
-            HealthSampleMessage(
-                startMs = record.startTime.toEpochMilli(),
-                endMs = record.endTime.toEpochMilli(),
+            span(record.startTime, record.endTime).copy(
                 label = activityOf(record.exerciseType),
                 energyKcal = totals?.get(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL)?.inKilocalories,
                 distanceM = totals?.get(DistanceRecord.DISTANCE_TOTAL)?.inMeters,
@@ -288,14 +307,8 @@ internal object WorkoutKind : SampledKind<ExerciseSessionRecord>("workouts", Exe
         )
         return listOfNotNull(
             session,
-            entry.energyKcal?.let {
-                ActiveCaloriesBurnedRecord(
-                    span.start, span.startZone, span.end, span.endZone, Energy.kilocalories(it), HealthKind.manual(),
-                )
-            },
-            entry.distanceM?.let {
-                DistanceRecord(span.start, span.startZone, span.end, span.endZone, Length.meters(it), HealthKind.manual())
-            },
+            entry.energyKcal?.let { HealthKind.ACTIVE_ENERGY.record(span, it) },
+            entry.distanceM?.let { HealthKind.DISTANCE.record(span, it) },
         )
     }
 

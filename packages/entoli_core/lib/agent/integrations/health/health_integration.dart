@@ -1,3 +1,4 @@
+import "../../../model/date_words.dart" show shortDate;
 import "../../../model/l10n/translation.dart";
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
@@ -24,24 +25,6 @@ abstract class HealthIntegration extends Integration implements HealthStore {
   /// model through it.
   @override
   bool get trusted => true;
-
-  /// The entries of [type] between [from] and [to], the newest [limit].
-  @override
-  Future<List<HealthEntry>> entries(
-    SampledType type,
-    DateTime from,
-    DateTime to, {
-    required int limit,
-  });
-
-  /// One sum per local day, the store taking out what two sources counted
-  /// twice.
-  @override
-  Future<List<HealthTotal>> dailyTotals(
-    TotalType type,
-    DateTime from,
-    DateTime to,
-  );
 
   Future<void> log(HealthEntry entry);
 
@@ -110,8 +93,8 @@ class HealthReadTool extends IntegrationCallTool<HealthQuery> {
 
   @override
   Future<String> describe(HealthQuery request) async =>
-      "${request.type.id} from ${dayWords(request.from)} to "
-      "${dayWords(request.to)}";
+      "${request.type.id} from ${shortDate(request.from, englishWords)} to "
+      "${shortDate(request.to, englishWords)}";
 
   @override
   Future<Object?> perform(HealthQuery request) =>
@@ -150,10 +133,7 @@ class HealthLogTool extends IntegrationCallTool<HealthEntry> {
       "type": {"type": "string", "enum": HealthType.ids},
       "value": {"type": "number"},
       "diastolic": {"type": "number"},
-      "activity": {
-        "type": "string",
-        "enum": [for (final activity in WorkoutActivity.values) activity.id],
-      },
+      "activity": {"type": "string", "enum": WorkoutActivity.ids},
       "energy": {"type": "number", "description": "kcal, a workout's."},
       "distance": {"type": "number", "description": "Metres, a workout's."},
       "start": {"type": "string", "description": "ISO 8601."},

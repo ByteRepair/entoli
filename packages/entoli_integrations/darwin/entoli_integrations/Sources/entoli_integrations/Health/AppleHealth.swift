@@ -49,7 +49,7 @@
       completion: @escaping (Result<[HealthTotalMessage], Error>) -> Void
     ) {
       answer(completion, doing: "read \(type)") {
-        guard let kind = try Self.kind(type) as? Quantity, kind.summed else {
+        guard let kind = try Self.kind(type) as? Quantity else {
           throw HealthError.unknown(type)
         }
         return try await kind.dailyTotals(from: Date(ms: fromMs), to: Date(ms: toMs), in: self.store)
@@ -86,7 +86,7 @@
         do {
           completion(.success(try await work()))
         } catch let error as HKError where error.code == .errorAuthorizationDenied {
-          completion(.failure(HealthError.refused(doing ?? "reach Health")))
+          completion(.failure(HealthError(code: "denied", message: doing, details: nil)))
         } catch {
           completion(.failure(error))
         }

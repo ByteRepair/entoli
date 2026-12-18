@@ -59,7 +59,7 @@ class EntoliIntegrationsPlugin : FlutterPlugin, ActivityAware {
 
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) = attach(binding)
 
-    override fun onDetachedFromActivityForConfigChanges() = detach()
+    override fun onDetachedFromActivityForConfigChanges() = detach(forConfigChange = true)
 
     override fun onDetachedFromActivity() = detach()
 
@@ -70,10 +70,10 @@ class EntoliIntegrationsPlugin : FlutterPlugin, ActivityAware {
         health?.attach(binding)
     }
 
-    private fun detach() {
+    private fun detach(forConfigChange: Boolean = false) {
         location?.detach()
         calendar?.detach()
         files?.detach()
-        health?.detach()
+        health?.detach(forConfigChange)
     }
 }

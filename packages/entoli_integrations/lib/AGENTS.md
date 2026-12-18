@@ -108,7 +108,8 @@ reuses its own.
 over it (`PhoneHealth`). A type crosses as the core's `HealthType.id` and an
 entry as one flat message in the core's units, which `PhoneHealth`'s two
 exhaustive switches turn to and from the core's entries; a failure crosses
-as words for the model. Each platform has one `HealthKind` per type, which
+as a code and what was being done, which `PhoneHealth` words for the model,
+the one place that names where each phone's user allows it. Each platform has one `HealthKind` per type, which
 knows how its store holds it, reads a record of it and writes an entry of
 it, so adding a type is one entry in `HealthKind.ALL` (Kotlin) and
 `HealthKinds.all` (Swift); the class answering the contract only finds the

@@ -63,12 +63,25 @@ void main() {
     expect(workout.energy, isNull);
   });
 
-  test("a refusal reaches the model as the platform's words", () async {
+  test("blood pressure missing a reading is left out", () async {
     final store = _Store(
-      refusal: PlatformException(
-        code: "denied",
-        message: "Entoli may not read workouts.",
-      ),
+      held: [
+        HealthSampleMessage(startMs: 0, endMs: 0, value: 120),
+        HealthSampleMessage(startMs: 1, endMs: 1, value: 118, diastolic: 76),
+      ],
+    );
+    final entries = await PhoneHealth(store).entries(
+      HealthType.named("blood_pressure")! as SampledType,
+      DateTime(1970),
+      DateTime(2027),
+      limit: 10,
+    );
+    expect((entries.single as BloodPressure).diastolic, 76);
+  });
+
+  test("a refusal reaches the model as what the user can do", () async {
+    final store = _Store(
+      refusal: PlatformException(code: "denied", message: "read workouts"),
     );
     await expectLater(
       PhoneHealth(
@@ -78,7 +91,7 @@ void main() {
         isA<HealthError>().having(
           (e) => e.message,
           "message",
-          "Entoli may not read workouts.",
+          startsWith("Entoli may not read workouts: the user can allow it"),
         ),
       ),
     );

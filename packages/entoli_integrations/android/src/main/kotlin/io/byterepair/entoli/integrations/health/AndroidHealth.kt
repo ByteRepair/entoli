@@ -24,7 +24,7 @@ class AndroidHealth(private val context: Context) : HealthApi {
 
     fun attach(binding: ActivityPluginBinding) = permissions.attach(binding)
 
-    fun detach() = permissions.detach()
+    fun detach(forConfigChange: Boolean) = permissions.detach(forConfigChange)
 
     override fun available(): Boolean =
         HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
@@ -66,17 +66,15 @@ class AndroidHealth(private val context: Context) : HealthApi {
         }
 
     private inline fun <reified K : HealthKind<*>> kind(id: String): K =
-        HealthKind.named(id) as? K ?: throw HealthError("unknown", "This device cannot do that with $id.")
+        HealthKind.named(id) as? K ?: throw HealthError("unknown", "do that with $id")
 
-    // A permission refused crosses as words the model can pass on.
+    // A refusal crosses as a code and what was being done; the adapter words it.
     private fun <T> answer(callback: (Result<T>) -> Unit, doing: String? = null, work: suspend () -> T) {
         scope.launch {
             val result = try {
                 Result.success(work())
             } catch (e: SecurityException) {
-                Result.failure(
-                    HealthError("denied", "Entoli may not $doing: the user can allow it in Health Connect's settings."),
-                )
+                Result.failure(HealthError("denied", doing))
             } catch (e: Exception) {
                 Log.w(TAG, "${doing ?: "access"} failed: ${e.javaClass.simpleName}")
                 Result.failure(e)

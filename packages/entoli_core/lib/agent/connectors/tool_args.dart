@@ -53,10 +53,13 @@ class ToolArgs {
     return whole;
   }
 
-  double? number(String key) {
+  double? number(String key, {double? min, double? max}) {
     final value = _json[key];
     if (value == null) return null;
     if (value is! num) throw ToolArgError("`$key` is a number.");
+    if ((min != null && value < min) || (max != null && value > max)) {
+      throw ToolArgError("`$key` is from ${min ?? "any"} to ${max ?? "any"}.");
+    }
     return value.toDouble();
   }
 

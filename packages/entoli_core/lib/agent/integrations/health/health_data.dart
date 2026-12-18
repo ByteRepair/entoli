@@ -1,10 +1,11 @@
-import "../../../model/date_words.dart" show shortDate, timeOfDay;
+import "../../../model/date_words.dart" show describeFire;
 import "../../../model/l10n/translation.dart" show englishWords;
 import "../tool_args.dart";
 
 /// What a type reads from: the integration, named here so the types need
 /// not import it.
 abstract interface class HealthStore {
+  /// The entries of [type] between [from] and [to], the newest [limit].
   Future<List<HealthEntry>> entries(
     SampledType type,
     DateTime from,
@@ -12,6 +13,8 @@ abstract interface class HealthStore {
     required int limit,
   });
 
+  /// One sum per local day from [from], a local midnight, the store
+  /// taking out what two sources counted twice.
   Future<List<HealthTotal>> dailyTotals(
     TotalType type,
     DateTime from,
@@ -49,9 +52,9 @@ sealed class HealthType {
     WorkoutType(),
   ];
 
-  static List<String> get ids => [for (final type in values) type.id];
+  static final ids = [for (final type in values) type.id];
 
-  static String get units => [
+  static final units = [
     for (final type in values)
       if (type.unit != null) "${type.id} ${type.unit}",
   ].join(", ");
@@ -84,13 +87,16 @@ final class TotalType extends HealthType {
     HealthStore store,
     DateTime from,
     DateTime to,
-  ) async => {
-    "unit": unit,
-    "days": [
-      for (final total in await store.dailyTotals(this, from, to))
-        total.toJson(),
-    ],
-  };
+  ) async {
+    final midnight = DateTime(from.year, from.month, from.day);
+    return {
+      "unit": unit,
+      "days": [
+        for (final total in await store.dailyTotals(this, midnight, to))
+          total.toJson(),
+      ],
+    };
+  }
 
   @override
   Amount parse(ToolArgs args) {
@@ -222,6 +228,8 @@ enum WorkoutActivity {
 
   final String id;
 
+  static final ids = [for (final activity in values) activity.id];
+
   static WorkoutActivity? _named(String? id) =>
       values.where((activity) => activity.id == id).firstOrNull;
 
@@ -231,9 +239,7 @@ enum WorkoutActivity {
   /// The activity a call's `activity` names.
   static WorkoutActivity from(ToolArgs args) =>
       _named(args.requireString("activity")) ??
-      (throw ToolArgError(
-        "`activity` takes: ${values.map((a) => a.id).join(", ")}.",
-      ));
+      (throw ToolArgError("`activity` takes: ${ids.join(", ")}."));
 }
 
 /// One entry in the store, as read and as logged: what the model reads of
@@ -243,6 +249,7 @@ sealed class HealthEntry {
 
   HealthType get type;
   DateTime get start;
+  DateTime get end;
   Map<String, Object> toJson();
   String get banner;
 }
@@ -259,6 +266,9 @@ final class Measurement extends HealthEntry {
   DateTime get start => at;
 
   @override
+  DateTime get end => at;
+
+  @override
   Map<String, Object> toJson() => {
     "time": wireTime(at),
     "value": _round(value),
@@ -266,7 +276,7 @@ final class Measurement extends HealthEntry {
 
   @override
   String get banner =>
-      "Log ${_words(type)} ${_round(value)} ${type.unit} at ${momentWords(at)}";
+      "Log ${_spoken(type.id)} ${_round(value)} ${type.unit} at ${_momentWords(at)}";
 }
 
 final class BloodPressure extends HealthEntry {
@@ -287,6 +297,9 @@ final class BloodPressure extends HealthEntry {
   DateTime get start => at;
 
   @override
+  DateTime get end => at;
+
+  @override
   Map<String, Object> toJson() => {
     "time": wireTime(at),
     "systolic": _round(systolic),
@@ -296,7 +309,7 @@ final class BloodPressure extends HealthEntry {
   @override
   String get banner =>
       "Log blood pressure ${_round(systolic)}/${_round(diastolic)} mmHg at "
-      "${momentWords(at)}";
+      "${_momentWords(at)}";
 }
 
 /// An amount of a total over a span: a glass of water, a walk's steps.
@@ -308,6 +321,7 @@ final class Amount extends HealthEntry {
   final TotalType type;
   @override
   final DateTime start;
+  @override
   final DateTime end;
   final double value;
 
@@ -320,7 +334,7 @@ final class Amount extends HealthEntry {
 
   @override
   String get banner =>
-      "Log ${_words(type)} ${_round(value)} ${type.unit} ${_between(start, end)}";
+      "Log ${_spoken(type.id)} ${_round(value)} ${type.unit} ${_between(start, end)}";
 }
 
 final class Sleep extends HealthEntry {
@@ -328,6 +342,7 @@ final class Sleep extends HealthEntry {
 
   @override
   final DateTime start;
+  @override
   final DateTime end;
   final SleepStage stage;
 
@@ -356,6 +371,7 @@ final class Workout extends HealthEntry {
 
   @override
   final DateTime start;
+  @override
   final DateTime end;
   final WorkoutActivity activity;
 
@@ -379,7 +395,7 @@ final class Workout extends HealthEntry {
 
   @override
   String get banner => [
-    "Log a ${activity.id.replaceAll("_", " ")} workout",
+    "Log a ${_spoken(activity.id)} workout",
     if (energy case final kcal?) "${_round(kcal)} kcal",
     if (distance case final metres?) "${_round(metres)} m",
     _between(start, end),
@@ -399,15 +415,13 @@ class HealthTotal {
   };
 }
 
-String dayWords(DateTime at) => shortDate(at, englishWords);
-
-String momentWords(DateTime at) =>
-    "${shortDate(at, englishWords)} ${timeOfDay(at, englishWords)}";
+String _momentWords(DateTime at) =>
+    describeFire(at, DateTime.now(), englishWords);
 
 String _between(DateTime start, DateTime end) =>
-    "from ${momentWords(start)} to ${momentWords(end)}";
+    "from ${_momentWords(start)} to ${_momentWords(end)}";
 
-String _words(HealthType type) => type.id.replaceAll("_", " ");
+String _spoken(String id) => id.replaceAll("_", " ");
 
 /// Two decimals at most, and a whole number as one.
 num _round(double value) {
@@ -415,14 +429,8 @@ num _round(double value) {
   return rounded == rounded.roundToDouble() ? rounded.toInt() : rounded;
 }
 
-/// The number a call gives at [key]; no amount here is below zero.
-double? _optionalAmount(ToolArgs args, String key) {
-  final value = args.number(key);
-  if (value != null && value < 0) {
-    throw ToolArgError("`$key` is not negative.");
-  }
-  return value;
-}
+/// No amount here is below zero.
+double? _optionalAmount(ToolArgs args, String key) => args.number(key, min: 0);
 
 double _amount(ToolArgs args, String key) =>
     _optionalAmount(args, key) ?? (throw ToolArgError("Say `$key`."));
