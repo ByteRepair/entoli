@@ -389,7 +389,17 @@ class ChatScreen extends Screen {
       addTearDown(() => app.backend.hold?.complete());
     }
     final id = await io(tester, () => seed(app));
+    app.container.read(selectedChatIdProvider.notifier).select(id);
+    await _pump(tester, app, const AppShell());
+    await frames(tester);
+    await io(
+      tester,
+      () =>
+          app.container.read(chatControllerProvider(id).notifier).send(prompt),
+    );
     // A task call the script never answers is a sub-agent still at work.
+    // After the send: it marks the chat busy, and the sidebar's spinner would
+    // keep the send's settle from ever coming to rest.
     final answered = {
       for (final e in events.whereType<ToolResultEvent>()) e.result.callId,
     };
@@ -407,14 +417,6 @@ class ChatScreen extends Screen {
               prompt: prompt,
             ),
     ];
-    app.container.read(selectedChatIdProvider.notifier).select(id);
-    await _pump(tester, app, const AppShell());
-    await frames(tester);
-    await io(
-      tester,
-      () =>
-          app.container.read(chatControllerProvider(id).notifier).send(prompt),
-    );
     await _waitFor(tester, find.textContaining(until, findRichText: true));
     for (final opener in [
       find.text("Expand activities"),
