@@ -1,4 +1,5 @@
 import "package:flutter/foundation.dart" show ChangeNotifier;
+import "package:entoli_core/model/server_prompts.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
@@ -48,6 +49,8 @@ class ChatSession {
     try {
       await driver.send(text, attachments: attachments, queue: queue);
     } on Undelivered catch (e) {
+      say(e.message);
+    } on UnsentPrompt catch (e) {
       say(e.message);
     }
   }

@@ -4,6 +4,8 @@ import "dart:convert";
 import "package:entoli_core/model/models.dart" show Attachment, ToolApproval;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
+import "package:entoli_core/model/cards/mcp_setup.dart";
+import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 
 import "paired_chats.dart";
@@ -30,6 +32,10 @@ class DrivenTurns implements SyncFeature {
         await _serveChatStart(peer, start);
       case final SyncTurnState turn:
         _onTurnState(peer, turn);
+      case final SyncMcpSetup setup:
+        // Not awaited: it may connect to the server, which would hold up
+        // whatever the peer sent next.
+        unawaited(_serveMcpSetup(peer, setup));
       default:
         _serveVerb(peer, message);
     }
@@ -72,6 +78,32 @@ class DrivenTurns implements SyncFeature {
       files: _files(attachments),
     ),
   );
+
+  /// What a setup card for MCP server [server] took, kept on [chatId]'s
+  /// home device: whether the server then asks for a sign-in. Throws where
+  /// the device is away or refused it.
+  Future<bool> setUpMcp(
+    String chatId,
+    String server, {
+    Map<String, String> values = const {},
+    String? tokens,
+  }) async {
+    final reply = await _host.requests.reply(
+      _chats.hostOf(chatId),
+      "an MCP setup in $chatId",
+      (id) => SyncMessage.mcpSetup(
+        requestId: id,
+        chatId: chatId,
+        server: server,
+        values: values,
+        tokens: tokens,
+      ),
+    );
+    if (reply == null || !reply.ok) {
+      throw const McpSetupError(McpSetupFailure.notKept);
+    }
+    return reply.entries.firstOrNull?["signIn"] == true;
+  }
 
   // The verbs a turn takes with no answer.
 
@@ -168,6 +200,32 @@ class DrivenTurns implements SyncFeature {
       );
     }
     await peer.send(SyncMessage.reply(requestId: send.requestId, ok: ok));
+  }
+
+  Future<void> _serveMcpSetup(LivePeer peer, SyncMcpSetup setup) async {
+    final turns = _host.turns;
+    bool? signIn;
+    try {
+      if (turns != null && _follows(peer, setup.chatId)) {
+        signIn = await turns.setUpMcp(
+          setup.chatId,
+          setup.server,
+          values: setup.values,
+          tokens: setup.tokens,
+        );
+      }
+    } on Object catch (e) {
+      logFailure("sync", "MCP setup in ${setup.chatId}: $e");
+    }
+    await peer.send(
+      SyncMessage.reply(
+        requestId: setup.requestId,
+        ok: signIn != null,
+        entries: [
+          if (signIn != null) {"signIn": signIn},
+        ],
+      ),
+    );
   }
 
   Future<void> _serveChatStart(LivePeer peer, SyncChatStart start) async {

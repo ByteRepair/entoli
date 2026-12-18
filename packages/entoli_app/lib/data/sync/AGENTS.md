@@ -652,9 +652,14 @@ its id now that one answers more than one call.
 
 ### Requests and their reply
 
-`promptSend`, `chatStart`, `memoryCall`, `projectWrite`, `projectCreate`
-and `projectDelete` carry a `requestId` and are answered by one `reply`: `ok`,
-the chat a start made, and the entries a memory call read. The asker waits through the same echo list the chat writes use
+`promptSend`, `chatStart`, `memoryCall`, `projectWrite`, `projectCreate`,
+`projectDelete` and `mcpSetup` carry a `requestId` and are answered by one
+`reply`: `ok`, the chat a start made, the entries a memory call read, and
+whether a server set up from a mirror's card then wants a sign-in.
+`mcpSetup`, protocol 14, carries what that card took, secrets or a sign-in,
+to the chat's device, from a peer following the chat only, and only for a
+server that chat's project has (see "The agent adding one" in
+`packages/entoli_core/lib/agent/mcp/AGENTS.md`). The asker waits through the same echo list the chat writes use
 (`PeerRequests.reply` over `send`), so a device away or silent is a null after 30s and a
 refusal is an answer at once rather than that wait. A home device's create
 and delete list the projects again before replying, so the asker can select
@@ -1138,7 +1143,12 @@ nothing agreed, a first sync, an item one side has is kept and one both have and
 that differs is taken whole from the winner: the profile the user chose to keep,
 not a mix. A provider's hand-added models are the exception: `SyncedProviders`
 splits them into a field each (`customModels:<id>`) for the merge and its base,
-and one only one device has is kept even at a first sync. The merge is symmetric, which the tests hold: either side
+and one only one device has is kept even at a first sync. The app's remote
+MCP servers are a kind too (`mcp:<id>`, with their headers), and the one kind
+a device can leave out: each that syncs them holds an `mcp` item, and where
+either lacks it the kind's items stay out of the merge on both sides
+(`SyncedKind.sharedBy`), so switching it off on one device is not read as
+removing every server from the other. The merge is symmetric, which the tests hold: either side
 reaches the same items. `SettingsSync`
 (`packages/entoli_app/lib/data/sync/settings_sync.dart`, owned by the hub) is
 the exchange: on connecting and on every change each side sends a

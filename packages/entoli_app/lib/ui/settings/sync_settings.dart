@@ -40,6 +40,7 @@ class SyncSettings extends SettingsCategoryPage {
     SettingsSection("sync.pairing", _PairingSection()),
     SettingsSection("sync.paired", _PairedDevices()),
     SettingsSection("sync.offline", _OfflineSection()),
+    SettingsSection("sync.mcp", _McpServersSection()),
     _KeepAlivePart(),
     SettingsSection.ofRows(
       "sync.advanced",
@@ -108,6 +109,19 @@ class _OfflineSection extends StatelessWidget {
     subtitle: context.tr.devices.keepChatsOfflineHelp(
       megabytes: SettingKeys.keepOfflineMaxMegabytes,
     ),
+  );
+}
+
+/// Off by default: a server's headers are as good as a password to it.
+class _McpServersSection extends StatelessWidget {
+  const _McpServersSection();
+
+  @override
+  Widget build(BuildContext context) => ScopedSwitch(
+    setting: SettingKeys.syncMcpServers,
+    at: const AppAddress(),
+    title: context.tr.mcp.syncServers,
+    subtitle: context.tr.mcp.syncServersDescription,
   );
 }
 

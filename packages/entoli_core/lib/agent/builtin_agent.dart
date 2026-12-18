@@ -29,6 +29,7 @@ import "../model/trigger_manager.dart" show TriggerRegistry;
 import "../model/turn_recorder.dart";
 import "../model/web_search.dart";
 import "../model/app_settings.dart";
+import "../model/mcp_server_editor.dart";
 import "approval_gate.dart";
 import "background_jobs.dart";
 import "../model/background_report.dart" show ChatInbox;
@@ -42,11 +43,12 @@ import "memory/instructions.dart";
 import "memory/store.dart";
 import "projection.dart";
 import "templates.dart";
-import "integrations/integration_kind.dart";
+import "integrations/integration.dart";
 import "tools/agent_tool.dart";
 import "tools/grant_nudge.dart";
 import "tools/plan_tools.dart" show readPlan;
 import "tools/registry.dart";
+import "tools/tool_scopes.dart";
 import "tools/skill_tool.dart" show SkillTool;
 import "tools/delegation_tools.dart" show TaskTool;
 import "tools/turn.dart";
@@ -231,7 +233,7 @@ class BuiltinAgent implements Turn {
     this.mayDecline = false,
     this.webSearch,
     this.browser,
-    this.integrations = const [],
+    this.connectors = const [],
     this.switchable = const [],
     this.seesImages = true,
     this.seesPdfs = false,
@@ -249,6 +251,7 @@ class BuiltinAgent implements Turn {
     this.registerTrigger,
     this.backgroundJobs,
     this.editSettings,
+    this.editMcp,
     this.onShellOutput,
     this.onUsage,
     this.loadResource = noResources,
@@ -491,12 +494,16 @@ class BuiltinAgent implements Turn {
   /// message expands to the same words live as read back.
   final PromptLibrary? library;
 
-  /// The whole skill library, both invocation halves of it. The system prompt
+  /// The whole skill library, both invocation halves of it, and the skills
+  /// the turn's connectors bring. The system prompt
   /// lists the model-invocable ones, the `skill` tool refuses the rest, and a
   /// sub-agent gets the same list — a skill's workflow is as much a worker's
   /// job as the parent's.
-  late final List<PromptDocument> skills =
-      library?.entries(CompletionKind.skill) ?? const [];
+  late final List<PromptDocument> skills = [
+    ...?library?.entries(CompletionKind.skill),
+    for (final connector in connectors.cast<Connector>())
+      ?connector.skillDocument,
+  ];
 
   /// The room's participants, as the project's library holds them — the
   /// members an omada room's say routes to. Non-null only on an omada turn:
@@ -521,9 +528,10 @@ class BuiltinAgent implements Turn {
   @override
   final BrowserTab? browser;
 
-  /// The device's integrations this turn may reach: switched on and granted
-  /// when the turn started. Which of them the agent is handed is its list's.
-  final List<ToolSource> integrations;
+  /// What beyond the app's own tools this turn may reach, when it started:
+  /// the device's integrations switched on and granted, and the project's MCP
+  /// servers switched on. Which of them the agent is handed is its list's.
+  final List<ToolSource> connectors;
 
   /// The device's integrations the user could switch on, when the turn
   /// started: what `integration_enable` may ask for.
@@ -645,6 +653,9 @@ class BuiltinAgent implements Turn {
   @override
   final SettingsEditor? editSettings;
 
+  @override
+  final McpServerEditor? editMcp;
+
   /// [caps] with the platform's facts applied where [caps] cannot know them:
   /// a tool the device cannot run is not offered even if the turn was, and a
   /// missing or exhausted [delegation] or [saveArtifact] withholds `task`
@@ -662,7 +673,9 @@ class BuiltinAgent implements Turn {
     // One to ask for is reason enough: with none on yet, the agent still
     // has to be able to ask.
     integrations:
-        caps.integrations && (integrations.isNotEmpty || switchable.isNotEmpty),
+        caps.integrations &&
+        (connectors.any((c) => c is Integration) || switchable.isNotEmpty),
+    mcp: caps.mcp,
   );
 
   /// What this turn is offered: the one value the tool list, the dispatch
@@ -685,9 +698,10 @@ class BuiltinAgent implements Turn {
     participants: roomParticipants,
     mayDecline: mayDecline,
     editsSettings: editSettings != null,
+    editsMcp: editMcp != null,
     loadedSkills: session.loadedSkills,
     attachments: attachmentsDir != null,
-    integrations: integrations,
+    connectors: connectors,
     switchable: switchable,
     agent: agent,
   );
@@ -1048,6 +1062,11 @@ class BuiltinAgent implements Turn {
   /// only thing that writes to [session] during a turn, and it writes what
   /// `projectionOf` would build out of the same parts once they are on disk.
   Stream<AgentEvent> _loop() async* {
+    // A scope the session opened in an earlier turn is readied again: what
+    // readied it, an MCP server's connection, may have gone since.
+    for (final scope in toolScopesOf(offer)) {
+      if (scope.isOpen(offer)) await scope.prepare(this, offer);
+    }
     for (var step = 0; step < options.stepLimit; step++) {
       if (_cancelled) break;
       // Only after a step that ran tools: before the first, the prompt has

@@ -16,12 +16,13 @@ abstract class CardRenderer<T extends CardData> {
 
   final T? Function(ToolCard card) _read;
 
-  Widget build(BuildContext context, T data);
+  /// [data] drawn in chat [chatId].
+  Widget build(BuildContext context, T data, String chatId);
 
   /// [card] drawn, or null where it cannot be read.
-  Widget? draw(BuildContext context, ToolCard card) {
+  Widget? draw(BuildContext context, ToolCard card, String chatId) {
     final data = (_parsed[card] ??= _read(card)) as T?;
-    return data == null ? null : build(context, data);
+    return data == null ? null : build(context, data, chatId);
   }
 }
 
@@ -51,10 +52,11 @@ class CardCatalog {
   /// the [state] it was moved to and moved by [write].
   Widget? draw(
     BuildContext context,
-    ToolCard card, {
+    ToolCard card,
+    String chatId, {
     Map<String, dynamic>? state,
     CardWrite? write,
   }) => card.layout != null
       ? drawLayout(card, state: state, write: write)
-      : _byKind[card.kind]?.draw(context, card);
+      : _byKind[card.kind]?.draw(context, card, chatId);
 }

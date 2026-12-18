@@ -789,6 +789,17 @@ sealed class MessagePart with _$MessagePart {
     @Default("") String excerpt,
   }) = ReactionPart;
 
+  /// The prompt an MCP server gave for the user's `/server:prompt`, as it
+  /// was when they sent it: the model reads [text] in place of what they
+  /// typed. Kept, unlike a skill's body, because it is the server's to change
+  /// and may not be reachable on a later reading. See "Prompts" in
+  /// `packages/entoli_core/lib/agent/mcp/AGENTS.md`.
+  const factory MessagePart.mcpPrompt({
+    required String server,
+    required String prompt,
+    required String text,
+  }) = McpPromptPart;
+
   factory MessagePart.fromJson(Map<String, dynamic> json) =>
       _$MessagePartFromJson(json);
 }
@@ -1085,6 +1096,9 @@ extension MessageParts on Message {
       parts.whereType<TextPart>().any((p) => p.text.trim().isNotEmpty);
 
   Iterable<FilePart> get files => parts.whereType<FilePart>();
+
+  /// The MCP server's prompt the user sent, where they sent one.
+  McpPromptPart? get mcpPrompt => parts.whereType<McpPromptPart>().firstOrNull;
 
   /// Results by the call they answer. They arrive as parts of their own, but
   /// a call and its result are one thing that happened.

@@ -29,10 +29,10 @@ class _Calendar extends CalendarIntegration {
   );
 
   @override
-  Future<IntegrationAccess> access() async => IntegrationAccess.granted;
+  Future<ConnectorAccess> access() async => ConnectorAccess.granted;
 
   @override
-  Future<IntegrationAccess> requestAccess() => access();
+  Future<ConnectorAccess> requestAccess() => access();
 
   @override
   Future<void> openSystemSettings() async {}
@@ -142,7 +142,7 @@ Stream<AgentEvent> _call(
   PermissionClassifier? classifier,
 }) => BuiltinAgent(
   fs: const LocalFileSystem(),
-  session: sessionOpening(IntegrationScope(calendarKind.skill!)),
+  session: sessionOpening(ConnectorScope(calendarKind.skill!)),
   client: FakeLlmClient([
     [fileCall(tool, arguments, id: "c1")],
     [saidOnly("done")],
@@ -156,7 +156,7 @@ Stream<AgentEvent> _call(
   classifier: classifier,
   approve: (_) async => ApprovalResponse.allow,
   answer: (request) async => request.unanswered,
-  integrations: [calendar],
+  connectors: [calendar],
 ).run(userMessage("hi"));
 
 void main() {

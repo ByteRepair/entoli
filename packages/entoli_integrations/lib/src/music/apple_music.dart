@@ -13,10 +13,10 @@ class AppleMusic extends MusicIntegration
   final _api = AppleMusicApi();
 
   @override
-  Future<IntegrationAccess> access() async => _access(await _api.access());
+  Future<ConnectorAccess> access() async => _access(await _api.access());
 
   @override
-  Future<IntegrationAccess> requestAccess() async =>
+  Future<ConnectorAccess> requestAccess() async =>
       _access(await _api.requestAccess());
 
   @override
@@ -96,10 +96,10 @@ class AppleMusic extends MusicIntegration
     album: item.album,
   );
 
-  static IntegrationAccess _access(AppleMusicAccess access) => switch (access) {
-    AppleMusicAccess.granted => IntegrationAccess.granted,
-    AppleMusicAccess.notAsked => IntegrationAccess.notAsked,
-    AppleMusicAccess.denied => IntegrationAccess.denied,
-    AppleMusicAccess.restricted => IntegrationAccess.restricted,
+  static ConnectorAccess _access(AppleMusicAccess access) => switch (access) {
+    AppleMusicAccess.granted => ConnectorAccess.granted,
+    AppleMusicAccess.notAsked => ConnectorAccess.notAsked,
+    AppleMusicAccess.denied => ConnectorAccess.denied,
+    AppleMusicAccess.restricted => ConnectorAccess.restricted,
   };
 }

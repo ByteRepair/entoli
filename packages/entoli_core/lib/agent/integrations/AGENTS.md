@@ -8,6 +8,12 @@ and each agent's editor one switch per integration the build knows.
 
 ## The classes
 
+**An integration is a connector.** What it shares with an MCP server — a
+kind an agent is granted by, an access to ask for, tools behind a skill, the
+call template — is `Connector` (`../connectors/`); see "Connectors" in
+`packages/entoli_core/lib/agent/AGENTS.md`. What is the integration's own is
+below.
+
 **An integration is three levels, each with one job.**
 
 - `Integration` (`integration.dart`) is the base: its `IntegrationKind`, the
@@ -38,8 +44,9 @@ class's `tools()` matches on them (`if (this case final SendsEmail mail)`), so
 a tool exists only where its call can work and nothing is asked at run time
 whether it is supported.
 
-A tool is an `IntegrationCallTool<R>`, a template: `parse` reads the
-arguments into a request through `ToolArgs` (`tool_args.dart`, its
+A tool is an `IntegrationCallTool<R>`, the connectors' template over an
+integration: `parse` reads the
+arguments into a request through `ToolArgs` (`../connectors/tool_args.dart`, its
 `ToolArgError` the message the model reads), `describe` words what it will do,
 and `perform` does it, its answer JSON-encoded unless it is already text. Set
 `changes` and the call goes through the approval gate with the description as
@@ -53,7 +60,7 @@ An integration no system permission stands in front of mixes in
 **Text other people wrote is marked untrusted.** An event's title, an email, a
 message or a shared file can carry a prompt injection as a web page can, so a
 tool's result is marked as one is (see "Untrusted text" in
-`packages/entoli_core/lib/agent/AGENTS.md`). `ToolAnswer` (`tool_answer.dart`)
+`packages/entoli_core/lib/agent/AGENTS.md`). `ToolAnswer` (`../connectors/tool_answer.dart`)
 decides it: a string is the app's own words, anything else is the device's data,
 and text out of a file is `ToolAnswer.quoting`. Only an integration that is
 `trusted` (the clock, the location) goes unmarked. The permission classifier is
@@ -72,17 +79,15 @@ says that it may.
 devices with no implementation: `catalog.dart` lists every kind the build knows,
 and the editor writes its list against that, not against this device.
 
-`ToolOffer.integrations` is typed `ToolSource`, an interface in
-`agent_tool.dart`, rather than `Integration`: `Integration` builds tools over a
-`ToolOffer`, so naming it there would make the two files import each other. `integrationTools`
-turns them back, for the registry and for the scopes below.
+An integration reaches the offer among `ToolOffer.connectors`, typed
+`ToolSource`; see "Connectors" for why.
 
 ## Behind a skill
 
 An integration's tools are hidden until the session has loaded the skill its
 kind names (`IntegrationKind.skill`, `device-calendar`): they are the longest
 part of the tool list on a device with several on, and most turns need none.
-`IntegrationScope` is the `ToolScope` of one such skill, built from the catalog
+`ConnectorScope` is the `ToolScope` of one such skill, built from the catalog
 by `tool_scopes.dart`; see "Tools" in `packages/entoli_core/lib/agent/AGENTS.md`.
 A sub-integration is behind its parent's skill, so one load shows both. The
 names start with `device-` because the app's skill is unlisted on a device
@@ -185,7 +190,7 @@ ask about again is the page's to explain, with a way to the system's settings.
 The page reads the rows again when the app comes back to the foreground.
 
 A permission no prompt asks for — Full Disk Access, Android's notification
-access — is `IntegrationAccess.inSettings`: switching on opens the dialog that
+access — is `ConnectorAccess.inSettings`: switching on opens the dialog that
 leads to the system's settings, and the page reads the rows again when the app
 comes back.
 

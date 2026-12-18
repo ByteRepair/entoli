@@ -119,6 +119,13 @@ class _BackupSection extends ConsumerWidget {
           subtitle: context.tr.devices.exportsCarryTheProvidersApi,
           enabled: !busy,
         ),
+        ScopedSwitch(
+          setting: SettingKeys.backupMcpSecrets,
+          at: const AppAddress(),
+          title: context.tr.mcp.includeSecrets,
+          subtitle: context.tr.mcp.includeSecretsDescription,
+          enabled: !busy,
+        ),
       ],
     );
   }

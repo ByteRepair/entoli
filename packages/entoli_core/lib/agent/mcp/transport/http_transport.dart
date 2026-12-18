@@ -1,0 +1,203 @@
+import "dart:async";
+import "dart:convert";
+
+import "package:http/http.dart" as http;
+
+import "../../llm/http_stream.dart" show decodeSse;
+import "../protocol/mcp_session.dart";
+
+/// What a server said when it refused a request for want of a sign-in: the
+/// `WWW-Authenticate` challenge of a 401 or a 403.
+class McpChallenge {
+  const McpChallenge({
+    required this.status,
+    this.resourceMetadata,
+    this.scope,
+    this.error,
+  });
+
+  factory McpChallenge.from(http.BaseResponse response) {
+    final header = response.headers["www-authenticate"] ?? "";
+    String? param(String name) =>
+        RegExp('$name="([^"]*)"').firstMatch(header)?.group(1) ??
+        RegExp("$name=([^,\\s]+)").firstMatch(header)?.group(1);
+    return McpChallenge(
+      status: response.statusCode,
+      resourceMetadata: param("resource_metadata"),
+      scope: param("scope"),
+      error: param("error"),
+    );
+  }
+
+  final int status;
+
+  /// Where the server's protected-resource metadata is, if it says.
+  final String? resourceMetadata;
+
+  /// What the request needed, where it asks for more than was granted.
+  final String? scope;
+  final String? error;
+
+  bool get wantsMoreScope => status == 403 && error == "insufficient_scope";
+}
+
+/// What signs a server's requests in. The sign-in itself is the user's; this
+/// only carries what it left and renews it where that needs no one.
+abstract interface class McpCredentials {
+  /// The `Authorization` header's value, or null to send none.
+  Future<String?> authorization();
+
+  /// Whether a request [challenge] refused is worth sending again: a token
+  /// renewed without the user. Fails with `McpSignInNeeded` where it needs
+  /// them.
+  Future<bool> recover(McpChallenge challenge);
+}
+
+/// MCP over HTTP: each message is a POST, answered with one JSON object or
+/// a stream of server-sent events ending in it.
+class HttpMcpTransport implements McpTransport {
+  HttpMcpTransport(
+    this.url, {
+    this.headers = const {},
+    this.credentials,
+    http.Client? client,
+  }) : _client = client ?? http.Client();
+
+  final Uri url;
+
+  /// The headers the user set for this server, sent with every request.
+  final Map<String, String> headers;
+  final McpCredentials? credentials;
+  final http.Client _client;
+
+  @override
+  Stream<Json> send(McpOutgoing message) {
+    final abort = Completer<void>();
+    late final StreamController<Json> out;
+    out = StreamController<Json>(
+      onListen: () => _post(message, abort.future, out),
+      onCancel: () {
+        if (!abort.isCompleted) abort.complete();
+      },
+    );
+    return out.stream;
+  }
+
+  Future<void> _post(
+    McpOutgoing message,
+    Future<void> abort,
+    StreamController<Json> out,
+  ) async {
+    try {
+      var response = await _postOnce(message, abort);
+      if (response.statusCode case 401 || 403) {
+        final challenge = McpChallenge.from(response);
+        await response.stream.drain<void>();
+        try {
+          final credentials = this.credentials;
+          if (credentials == null) throw const McpSignInNeeded();
+          if (!await credentials.recover(challenge)) {
+            throw McpSignInNeeded(challenge.error);
+          }
+        } on McpSignInNeeded catch (e) {
+          throw e.pointingTo(challenge.resourceMetadata, challenge.scope);
+        }
+        response = await _postOnce(message, abort);
+        if (response.statusCode case 401 || 403) {
+          final again = McpChallenge.from(response);
+          await response.stream.drain<void>();
+          throw McpSignInNeeded(
+            again.error,
+            again.resourceMetadata,
+            again.scope,
+          );
+        }
+      }
+      await for (final incoming in _read(response)) {
+        if (out.isClosed) return;
+        out.add(incoming);
+      }
+    } on http.RequestAbortedException {
+      return;
+    } on McpException catch (e) {
+      if (!out.isClosed) out.addError(e);
+    } on http.ClientException catch (e) {
+      if (!out.isClosed) out.addError(McpConnectionError(e.message));
+    } on FormatException {
+      if (!out.isClosed) {
+        out.addError(
+          const McpConnectionError("The server's answer is not JSON."),
+        );
+      }
+    } finally {
+      if (!out.isClosed) await out.close();
+    }
+  }
+
+  Future<http.StreamedResponse> _postOnce(
+    McpOutgoing message,
+    Future<void> abort,
+  ) async {
+    final request = http.AbortableRequest("POST", url, abortTrigger: abort)
+      ..headers.addAll(headers)
+      ..headers.addAll(await _headersOf(message))
+      ..body = jsonEncode(message.toJson());
+    return _client.send(request);
+  }
+
+  Future<Map<String, String>> _headersOf(McpOutgoing message) async {
+    final authorization = await credentials?.authorization();
+    return {
+      "Content-Type": "application/json",
+      "Accept": "application/json, text/event-stream",
+      "Mcp-Method": message.method,
+      "MCP-Protocol-Version": ?message.protocolVersion,
+      "Mcp-Name": ?headerValue(message.name),
+      for (final MapEntry(:key, :value) in message.paramHeaders.entries)
+        "Mcp-Param-$key": headerValue(value)!,
+      "Authorization": ?authorization,
+    };
+  }
+
+  /// What [response] carries: nothing for an accepted notification, one
+  /// object, or each event of a stream.
+  Stream<Json> _read(http.StreamedResponse response) async* {
+    final type = response.headers["content-type"] ?? "";
+    if (response.statusCode == 202) {
+      await response.stream.drain<void>();
+      return;
+    }
+    if (response.statusCode >= 400 && !type.contains("json")) {
+      await response.stream.drain<void>();
+      throw McpConnectionError(
+        "The server answered ${response.statusCode}"
+        "${response.reasonPhrase == null ? "" : " ${response.reasonPhrase}"}.",
+      );
+    }
+    if (type.contains("text/event-stream")) {
+      await for (final data in decodeSse(response.stream)) {
+        if (data.trim().isEmpty) continue;
+        if (jsonDecode(data) case final Map message) yield message.cast();
+      }
+      return;
+    }
+    final body = await response.stream.bytesToString();
+    if (jsonDecode(body) case final Map message) yield message.cast();
+  }
+
+  @override
+  Future<void> close() async => _client.close();
+}
+
+/// [value] as a header carries it: as it is where it is plain visible ASCII,
+/// base64 of its UTF-8 where it is not, or where it looks encoded already.
+String? headerValue(Object? value) {
+  if (value == null) return null;
+  final text = "$value";
+  final plain =
+      _visibleAscii.hasMatch(text) &&
+      !(text.startsWith("=?base64?") && text.endsWith("?="));
+  return plain ? text : "=?base64?${base64.encode(utf8.encode(text))}?=";
+}
+
+final _visibleAscii = RegExp(r"^[\x21-\x7E]([\x20-\x7E\t]*[\x21-\x7E])?$");

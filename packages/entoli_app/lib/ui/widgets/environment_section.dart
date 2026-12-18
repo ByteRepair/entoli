@@ -36,7 +36,15 @@ class EnvironmentSection extends StatelessWidget {
 /// The variables under a header someone else draws: one row each, opened to
 /// edit, and a button to add one.
 class EnvironmentRows extends StatefulWidget {
-  const EnvironmentRows({super.key, required this.env, required this.onSaved});
+  const EnvironmentRows({
+    super.key,
+    required this.env,
+    required this.onSaved,
+    this.addLabel,
+  });
+
+  /// What the add button says, for pairs other than variables.
+  final String? addLabel;
 
   /// The variables as they stand.
   final Map<String, String> env;
@@ -55,7 +63,7 @@ class _EnvironmentRowsState extends State<EnvironmentRows> {
     final pair = await promptForPair(
       context,
       title: name == null
-          ? context.tr.settings.addVariable
+          ? widget.addLabel ?? context.tr.settings.addVariable
           : context.tr.settings.editName(name: name),
       nameLabel: context.tr.common.nameLabel,
       valueLabel: context.tr.settings.value,
@@ -93,7 +101,7 @@ class _EnvironmentRowsState extends State<EnvironmentRows> {
         AddButtonRow(
           child: OutlinedButton.icon(
             icon: const Icon(Icons.add),
-            label: Text(context.tr.settings.addVariable),
+            label: Text(widget.addLabel ?? context.tr.settings.addVariable),
             onPressed: () => _edit(),
           ),
         ),

@@ -25,7 +25,7 @@ final _skill = _doc(
 
 /// Every tool name the model could ever be told about.
 final _known = {
-  for (final tool in agentTools(ToolOffer(integrations: everyIntegration)))
+  for (final tool in agentTools(ToolOffer(connectors: everyIntegration)))
     tool.name,
 };
 
@@ -41,7 +41,7 @@ final _everyScope = {for (final scope in toolScopes) scope.skill};
 /// The offer with every switch that hands a tool on, over [caps].
 ToolOffer _rich({
   AgentCapabilities caps = AgentCapabilities.full,
-  List<ToolSource> integrations = const [],
+  List<ToolSource> connectors = const [],
   bool oneShot = false,
   bool screenshots = true,
   bool trustedInput = true,
@@ -64,7 +64,7 @@ ToolOffer _rich({
   editsSettings: true,
   loadedSkills: loadedSkills ?? _everyScope,
   attachments: true,
-  integrations: integrations,
+  connectors: connectors,
   switchable: integrationKinds,
   agent: agent,
 );
@@ -148,16 +148,14 @@ void main() {
         caps: _with(disabled: {cap}, browser: true),
       ),
     },
-    "a few integrations": _rich(
-      integrations: everyIntegration.take(2).toList(),
-    ),
+    "a few integrations": _rich(connectors: everyIntegration.take(2).toList()),
     "every integration": _rich(
       caps: _with(browser: true),
-      integrations: everyIntegration,
+      connectors: everyIntegration,
     ),
     "every integration, none switchable": ToolOffer(
       caps: _with(browser: true),
-      integrations: everyIntegration,
+      connectors: everyIntegration,
     ),
     "the browser without screenshots or trusted input": _rich(
       caps: _with(browser: true),
@@ -170,7 +168,7 @@ void main() {
     ),
     "an agent with no shell": _rich(
       caps: _with(browser: true),
-      integrations: everyIntegration,
+      connectors: everyIntegration,
       agent: agentGranted(
         _grantable.where((id) => !id.startsWith(bashToolName)).join(", "),
       ),
@@ -186,12 +184,12 @@ void main() {
     for (final id in _grantable) ...{
       "an agent with only $id": _rich(
         caps: _with(browser: true),
-        integrations: everyIntegration,
+        connectors: everyIntegration,
         agent: agentGranted(id),
       ),
       "an agent with all but $id": _rich(
         caps: _with(browser: true),
-        integrations: everyIntegration,
+        connectors: everyIntegration,
         agent: agentGranted(
           _grantable.where((other) => other != id).join(", "),
         ),

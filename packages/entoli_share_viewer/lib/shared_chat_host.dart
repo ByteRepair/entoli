@@ -4,6 +4,7 @@ import "package:entoli_core/transcript/activity.dart" show LiveMessage;
 import "package:entoli_core/transcript/host.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/agent_face.dart";
+import "package:entoli_core/model/cards/mcp_setup.dart";
 import "package:entoli_core/model/sub_agent_log.dart" show exchangeIn;
 import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
 import "package:entoli_core/model/chat_store.dart";
@@ -100,6 +101,22 @@ class SharedChatHost implements TranscriptHost {
 
   @override
   Future<void> stopJob(String chatId, int jobId) async {}
+
+  /// A shared chat's servers are its owner's.
+  @override
+  Future<McpSetupState> mcpSetup(String chatId, McpSetup setup) async =>
+      const McpSetupAway();
+
+  @override
+  Future<bool> saveMcpSetup(
+    String chatId,
+    McpSetup setup,
+    Map<String, String> values,
+  ) => throw UnsupportedError("A shared chat sets nothing up.");
+
+  @override
+  Future<void> signInMcp(String chatId, McpSetup setup) =>
+      throw UnsupportedError("A shared chat sets nothing up.");
 
   @override
   String workspaceDir(String chatId, {String? project}) =>

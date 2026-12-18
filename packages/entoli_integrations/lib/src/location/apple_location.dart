@@ -8,10 +8,10 @@ class AppleLocation extends LocationIntegration {
   final _api = AppleLocationApi();
 
   @override
-  Future<IntegrationAccess> access() async => _access(await _api.access());
+  Future<ConnectorAccess> access() async => _access(await _api.access());
 
   @override
-  Future<IntegrationAccess> requestAccess() async =>
+  Future<ConnectorAccess> requestAccess() async =>
       _access(await _api.requestAccess());
 
   @override
@@ -29,11 +29,11 @@ class AppleLocation extends LocationIntegration {
     );
   }
 
-  static IntegrationAccess _access(AppleLocationAccess access) =>
+  static ConnectorAccess _access(AppleLocationAccess access) =>
       switch (access) {
-        AppleLocationAccess.granted => IntegrationAccess.granted,
-        AppleLocationAccess.notAsked => IntegrationAccess.notAsked,
-        AppleLocationAccess.denied => IntegrationAccess.denied,
-        AppleLocationAccess.restricted => IntegrationAccess.restricted,
+        AppleLocationAccess.granted => ConnectorAccess.granted,
+        AppleLocationAccess.notAsked => ConnectorAccess.notAsked,
+        AppleLocationAccess.denied => ConnectorAccess.denied,
+        AppleLocationAccess.restricted => ConnectorAccess.restricted,
       };
 }

@@ -1,6 +1,6 @@
 import "package:collection/collection.dart";
 
-import "../integrations/integration.dart" show integrationTools;
+import "../connectors/connector.dart" show connectorTools;
 import "../llm/llm_client.dart";
 import "../templates.dart" show hiddenTool, unknownTool, whereHanded;
 import "agent_tool.dart";
@@ -22,7 +22,8 @@ import "weather_tool.dart";
 import "websearch_tool.dart";
 
 /// Every tool there is, built over [offer].
-List<AgentTool> agentTools(ToolOffer offer) => _tools(offer, toolScopes);
+List<AgentTool> agentTools(ToolOffer offer) =>
+    _tools(offer, toolScopesOf(offer));
 
 /// The tools shown from the start, then those of [scopes]. The order is the
 /// order the model is handed them and the order the prompt names them in — and
@@ -62,7 +63,7 @@ List<AgentTool> _tools(ToolOffer offer, Iterable<ToolScope> scopes) => [
   WritableDirectoriesTool(offer),
   ImageGenerationTool(offer),
   AttachmentSaveTool(offer),
-  ...integrationTools(offer, skill: null),
+  ...connectorTools(offer, skill: null),
   for (final scope in scopes) ...scope.tools(offer),
 ];
 
@@ -70,7 +71,7 @@ List<AgentTool> _tools(ToolOffer offer, Iterable<ToolScope> scopes) => [
 /// names, and the only ones a call reaches. The agent picks among the ones
 /// it may be granted; where it picked two of one name, the first wins.
 List<AgentTool> offeredTools(ToolOffer offer) {
-  final open = toolScopes.where((scope) => scope.isOpen(offer));
+  final open = toolScopesOf(offer).where((scope) => scope.isOpen(offer));
   final names = <String>{};
   return [
     for (final tool in _tools(offer, open))
@@ -83,7 +84,7 @@ List<AgentTool> offeredTools(ToolOffer offer) {
 /// that there is no such tool otherwise.
 String notHanded(String name, ToolOffer offer) {
   final skills = SkillTool(offer);
-  final scope = toolScopes.firstWhereOrNull(
+  final scope = toolScopesOf(offer).firstWhereOrNull(
     (scope) =>
         scope.opened(offer).any((tool) => tool.name == name) &&
         skills.reaches(scope),
@@ -117,10 +118,16 @@ List<LlmTool> toolDefinitions(ToolOffer offer, List<AgentTool> tools) {
   };
   return [
     for (final tool in tools)
-      LlmTool(
-        name: tool.name,
-        description: prose(tool.description),
-        schema: resolve(tool.schema) as Map<String, dynamic>,
-      ),
+      tool.appWorded
+          ? LlmTool(
+              name: tool.name,
+              description: prose(tool.description),
+              schema: resolve(tool.schema) as Map<String, dynamic>,
+            )
+          : LlmTool(
+              name: tool.name,
+              description: tool.description,
+              schema: tool.schema,
+            ),
   ];
 }

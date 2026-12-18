@@ -447,6 +447,7 @@ class TurnRecorder {
     InstructionsPart() ||
     SteerPart() ||
     ReactionPart() ||
+    McpPromptPart() ||
     ErrorPart() => part,
   };
 

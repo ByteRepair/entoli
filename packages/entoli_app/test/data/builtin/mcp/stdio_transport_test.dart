@@ -1,0 +1,96 @@
+import "dart:async";
+import "dart:convert";
+
+import "package:entoli_core/agent/mcp/protocol/mcp_session.dart";
+import "package:entoli_core/agent/mcp/transport/stdio_transport.dart";
+import "package:flutter_test/flutter_test.dart";
+
+/// A local server's program: what it was sent, and [answer] to reply to it
+/// when the test says.
+class _Program implements McpProcess {
+  final _out = StreamController<String>();
+  final _exit = Completer<int>();
+  final sent = <Map<String, Object?>>[];
+  var inputClosed = false;
+
+  void answer(Object? id, Object? result) =>
+      _out.add(jsonEncode({"jsonrpc": "2.0", "id": id, "result": result}));
+
+  @override
+  Stream<String> get lines => _out.stream;
+
+  @override
+  Stream<String> get errors => const Stream.empty();
+
+  @override
+  void writeLine(String line) =>
+      sent.add(jsonDecode(line) as Map<String, Object?>);
+
+  @override
+  Future<void> closeInput() async {
+    inputClosed = true;
+    _exit.complete(0);
+    await _out.close();
+  }
+
+  @override
+  Future<int> get exitCode => _exit.future;
+
+  @override
+  void kill({bool force = false}) {}
+}
+
+McpOutgoing _request(int id) =>
+    McpOutgoing(id: id, method: "tools/list", params: const {});
+
+void main() {
+  test(
+    "answers reach the request they are for, whatever order they come in",
+    () async {
+      final program = _Program();
+      var launched = 0;
+      final transport = StdioMcpTransport(() async {
+        launched++;
+        return program;
+      }, name: "local");
+      final first = transport.send(_request(1)).toList();
+      final second = transport.send(_request(2)).toList();
+      await pumpEventQueue();
+      program
+        ..answer(2, {"second": true})
+        ..answer(1, {"first": true});
+      expect((await first).single["result"], {"first": true});
+      expect((await second).single["result"], {"second": true});
+      expect(launched, 1);
+      await transport.close();
+    },
+  );
+
+  test("a request given up on is said to be cancelled", () async {
+    final program = _Program();
+    final transport = StdioMcpTransport(() async => program, name: "local");
+    final subscription = transport.send(_request(7)).listen(null);
+    await pumpEventQueue();
+    await subscription.cancel();
+    await pumpEventQueue();
+    expect(program.sent.last, {
+      "jsonrpc": "2.0",
+      "method": "notifications/cancelled",
+      "params": {"requestId": 7},
+    });
+    await transport.close();
+  });
+
+  test("closing ends the program by closing its input", () async {
+    final program = _Program();
+    final transport = StdioMcpTransport(() async => program, name: "local");
+    final pending = expectLater(
+      transport.send(_request(1)).toList(),
+      throwsA(isA<McpConnectionError>()),
+    );
+    await pumpEventQueue();
+    await transport.close();
+    expect(program.inputClosed, isTrue);
+    await pending;
+  });
+}

@@ -358,8 +358,11 @@ void main() {
       expect(anon.memory.autoMemory, isFalse);
       expect(anon.sharedWorkspace, isFalse);
       // A watched turn: nothing is taken away beyond the built-in's, which
-      // is the device's integrations.
-      expect(anon.disabled, {AgentCapability.integrations});
+      // are the device's integrations and the MCP servers.
+      expect(anon.disabled, {
+        AgentCapability.integrations,
+        AgentCapability.mcp,
+      });
       // The built-in ships its own note; the user's files are not read.
       expect(anon.bundledInstructions, contains("anonymous chat"));
       expect(anon.includesUserInstructions, isFalse);

@@ -6,6 +6,7 @@ import "../l10n/app_language.dart";
 import "../llm_provider.dart";
 import "../local_llm.dart" show maxLocalModelsAllowed;
 import "../local_model.dart" show localProviderId;
+import "../mcp_server_config.dart";
 import "../model_capability.dart" show ModelRef;
 import "../model_options.dart";
 import "../omada_ordering.dart";
@@ -169,6 +170,8 @@ abstract final class SettingKeys {
     memoryOff,
     headless,
     keepOffline,
+    mcpServers,
+    mcpServersOff,
   ];
 
   /// Of those, what [scope] says that the user's other devices take on: in
@@ -319,6 +322,42 @@ abstract final class SettingKeys {
     BoolCodec(),
     fallback: false,
     advancedAt: _advancedInApp,
+  );
+
+  /// Whether an export carries the MCP servers' secrets — their headers,
+  /// variables and sign-ins — off for the reason the provider keys are.
+  static const backupMcpSecrets = DefaultedSetting<bool>(
+    "backupMcpSecrets",
+    BoolCodec(),
+    fallback: false,
+    advancedAt: _advancedInApp,
+  );
+
+  /// The MCP servers the user added: the app's for every project, a
+  /// project's for its own chats, where one replaces the app's of its name.
+  /// Not layered as other settings are: a turn gets both levels' servers.
+  static const mcpServers = DefaultedSetting<List<McpServerConfig>>(
+    "mcpServers",
+    JsonCodec(_mcpServersFrom, _mcpServersJson, empty: _noMcpServers),
+    scopes: {SettingScope.app, SettingScope.project},
+    reach: SettingReach.thisDevice,
+    fallback: <McpServerConfig>[],
+  );
+
+  /// The ids of the app's MCP servers a project switched off for itself.
+  static const mcpServersOff = Setting<List<String>>(
+    "mcpServersOff",
+    StringListCodec(),
+    scopes: {SettingScope.project},
+    reach: SettingReach.thisDevice,
+  );
+
+  /// Whether paired devices exchange the remote MCP servers, their headers
+  /// with them. A sign-in stays each device's own.
+  static const syncMcpServers = DefaultedSetting<bool>(
+    "syncMcpServers",
+    BoolCodec(),
+    fallback: false,
   );
 
   /// Whether the auto-memory subsystem runs: a per-project store of markdown
@@ -1089,3 +1128,12 @@ abstract final class SettingKeys {
     reach: SettingReach.everyDevice,
   );
 }
+
+List<McpServerConfig>? _mcpServersFrom(Object? raw) =>
+    raw is List ? mcpServersFrom(raw) : null;
+
+Object _mcpServersJson(List<McpServerConfig> servers) => [
+  for (final server in servers) server.toJson(),
+];
+
+bool _noMcpServers(List<McpServerConfig> servers) => servers.isEmpty;

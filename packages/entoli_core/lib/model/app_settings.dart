@@ -7,6 +7,7 @@ import "assistant_view.dart";
 import "editor_preferences.dart";
 import "l10n/app_language.dart";
 import "llm_provider.dart";
+import "mcp_server_config.dart";
 import "model_capability.dart" show ModelRef;
 import "model_options.dart";
 import "omada_ordering.dart";
@@ -266,6 +267,9 @@ class AppSettings {
   bool get backupProviderKeys => doc.of(SettingKeys.backupProviderKeys);
   set backupProviderKeys(bool value) =>
       doc.set(SettingKeys.backupProviderKeys, value);
+  bool get backupMcpSecrets => doc.of(SettingKeys.backupMcpSecrets);
+  bool get syncMcpServers => doc.of(SettingKeys.syncMcpServers);
+  List<McpServerConfig> get mcpServers => doc.of(SettingKeys.mcpServers);
 
   bool get autoMemory => doc.of(SettingKeys.autoMemory);
   set autoMemory(bool value) => doc.set(SettingKeys.autoMemory, value);

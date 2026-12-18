@@ -140,7 +140,8 @@ carries the layout it is drawn from.
   where the result has a `shownCard` (a card on a result that did not fail),
   and gives that run a row of its own. No tool's activity knows about cards.
 - **The drawing** is `view/chat/cards/`. A `CardRenderer` per kind is its kind
-  and its data's `from`, and builds the widget from what `from` reads. `CardCatalog` maps kinds to
+  and its data's `from`, and builds the widget from what `from` reads, in
+  the chat it is in, for a card that acts on its chat (the MCP setup card). `CardCatalog` maps kinds to
   renderers, built from `CardSource`s: `FirstPartyCards` today, and the
   marketplace's source later, which can add kinds but never replace the
   app's. A card no renderer can read draws as its label alone, exactly as if

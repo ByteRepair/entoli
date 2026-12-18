@@ -292,6 +292,7 @@ String _userText(
   final reaction = message.reaction;
   if (reaction != null) return reactionTurnText(reaction);
   final said =
+      message.mcpPrompt?.text ??
       _goalText(message.plainText) ??
       expandedPrompt(message.plainText, message.references, library).trim();
   final text = [
@@ -486,8 +487,10 @@ Iterable<LlmMessage> _assistant(
           lastCall = null;
         case SteerPart(:final message):
           steers.add(message);
-        // A reaction is a user message of its own, never part of a reply.
+        // A reaction and a server's prompt are a user message's, never part
+        // of a reply.
         case ReactionPart():
+        case McpPromptPart():
         case ArtifactPart():
         case SkillInstallPart():
         case IntegrationRequestPart():
@@ -596,6 +599,7 @@ String? _responseIdOf(MessagePart part) => switch (part) {
   InstructionsPart() ||
   SteerPart() ||
   ReactionPart() ||
+  McpPromptPart() ||
   ErrorPart() => null,
 };
 

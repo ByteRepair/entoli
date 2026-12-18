@@ -11,10 +11,10 @@ class WindowsMusic extends MusicIntegration {
 
   /// GSMTC asks no permission.
   @override
-  Future<IntegrationAccess> access() async => IntegrationAccess.granted;
+  Future<ConnectorAccess> access() async => ConnectorAccess.granted;
 
   @override
-  Future<IntegrationAccess> requestAccess() => access();
+  Future<ConnectorAccess> requestAccess() => access();
 
   @override
   Future<void> openSystemSettings() async {}

@@ -4,6 +4,7 @@ import "package:flutter/services.dart" show rootBundle;
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/mcp_server_editor.dart";
 import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_store.dart";
@@ -16,6 +17,7 @@ import "package:entoli_core/model/config.dart";
 import "package:entoli_core/agent/builtin_agent.dart";
 import "package:entoli_core/agent/builtin_backend.dart";
 import "package:entoli_core/agent/integrations/device_integrations.dart";
+import "package:entoli_core/agent/mcp/mcp_servers.dart";
 import "package:entoli_core/agent/duckduckgo_search.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/agent/tools/registry.dart";
@@ -78,8 +80,10 @@ BuiltinBackend createBackend(
   TriggerRegistryFactory? triggerRegistry,
   DelegationFactory? delegation,
   SettingsEditor? editSettings,
+  McpServerEditor? editMcp,
   AgentBrowser browser = const UnavailableAgentBrowser(),
   DeviceIntegrations? integrations,
+  McpServers? mcp,
   required List<LlmProvider> Function() endpoints,
   required bool cutsUtterances,
 }) {
@@ -90,10 +94,12 @@ BuiltinBackend createBackend(
     webSearch: DuckDuckGoSearch(),
     browser: browser,
     integrations: integrations,
+    mcp: mcp,
     store: store,
     triggerRegistry: triggerRegistry,
     delegation: delegation,
     editSettings: editSettings,
+    editMcp: editMcp,
     registry: LlmRegistry(
       endpoints: endpoints,
       cutsUtterances: cutsUtterances,
@@ -166,6 +172,7 @@ LocalPrefill? createLocalPrefill(
         // `resources/` to copy out of.
         attachments: true,
         editsSettings: backend.editSettings != null,
+        editsMcp: backend.editMcp != null,
         background: shell.canRunInBackground,
       );
       return (

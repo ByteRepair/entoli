@@ -20,23 +20,23 @@ class IntegrationState {
 
   final Integration integration;
   final bool switched;
-  final IntegrationAccess access;
+  final ConnectorAccess access;
   final IntegrationState? parent;
 
   /// What a turn is handed: switched on and granted, and so is every
   /// integration above it.
   bool get live =>
-      switched && access == IntegrationAccess.granted && (parent?.live ?? true);
+      switched && access == ConnectorAccess.granted && (parent?.live ?? true);
 
   /// Switched on here, and the permission taken back in the system's
   /// settings since.
-  bool get revoked => switched && access != IntegrationAccess.granted;
+  bool get revoked => switched && access != ConnectorAccess.granted;
 
   /// What an agent may ask the user to switch on: not live, and neither it
   /// nor anything above it restricted, which the user cannot allow here.
   bool get switchable =>
       !live &&
-      access != IntegrationAccess.restricted &&
+      access != ConnectorAccess.restricted &&
       (parent == null || parent!.live || parent!.switchable);
 }
 
@@ -102,7 +102,7 @@ class DeviceIntegrations {
 
   /// What the system says of [integration], or null where the device does
   /// not have it.
-  static Future<IntegrationAccess?> _stand(Integration integration) async {
+  static Future<ConnectorAccess?> _stand(Integration integration) async {
     try {
       if (!await integration.available()) return null;
     } catch (e) {
@@ -118,7 +118,7 @@ class DeviceIntegrations {
 
   /// What the system says of [integration]. A platform that fails to answer
   /// has granted nothing.
-  static Future<IntegrationAccess> accessOf(Integration integration) async {
+  static Future<ConnectorAccess> accessOf(Integration integration) async {
     try {
       return await integration.access();
     } catch (e) {
@@ -127,7 +127,7 @@ class DeviceIntegrations {
         "${integration.kind.id} access check failed",
         e,
       );
-      return IntegrationAccess.denied;
+      return ConnectorAccess.denied;
     }
   }
 
@@ -148,26 +148,26 @@ class DeviceIntegrations {
       final state = states[next];
       if (state != null &&
           state.switched &&
-          state.access == IntegrationAccess.granted) {
+          state.access == ConnectorAccess.granted) {
         continue;
       }
       final access = await _switchOnAlone(next);
-      if (access != IntegrationAccess.granted) {
+      if (access != ConnectorAccess.granted) {
         return SwitchAnswer(next, access, switched);
       }
       switched.add(next);
     }
-    return SwitchAnswer(integration, IntegrationAccess.granted, switched);
+    return SwitchAnswer(integration, ConnectorAccess.granted, switched);
   }
 
   /// Switches [integration] on alone, asking the system first where it has
   /// not been asked; stays off unless access is granted.
-  Future<IntegrationAccess> _switchOnAlone(Integration integration) async {
+  Future<ConnectorAccess> _switchOnAlone(Integration integration) async {
     var access = await accessOf(integration);
-    if (access == IntegrationAccess.notAsked) {
+    if (access == ConnectorAccess.notAsked) {
       access = await integration.requestAccess();
     }
-    if (access == IntegrationAccess.granted) {
+    if (access == ConnectorAccess.granted) {
       await _set(integration.kind.id, on: true);
     }
     return access;
@@ -276,10 +276,10 @@ class SwitchAnswer {
   const SwitchAnswer(this.integration, this.access, [this.switched = const []]);
 
   final Integration integration;
-  final IntegrationAccess access;
+  final ConnectorAccess access;
 
   /// The integrations this switched on that were off, the topmost first.
   final List<Integration> switched;
 
-  bool get granted => access == IntegrationAccess.granted;
+  bool get granted => access == ConnectorAccess.granted;
 }

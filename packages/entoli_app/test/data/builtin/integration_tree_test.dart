@@ -18,7 +18,7 @@ import "../../fakes.dart";
 import "../../harness.dart";
 import "builtin_fakes.dart";
 
-const _granted = IntegrationAccess.granted;
+const _granted = ConnectorAccess.granted;
 
 /// An integration whose permission, and whether the device has it, a test
 /// sets; [asked] is the order the system was asked in, shared by a tree.
@@ -26,7 +26,7 @@ class _Switch extends Integration {
   _Switch(
     this.kind,
     this.asked, {
-    this.now = IntegrationAccess.notAsked,
+    this.now = ConnectorAccess.notAsked,
     this.answers = _granted,
     this.children = const [],
   });
@@ -36,18 +36,18 @@ class _Switch extends Integration {
   @override
   final List<Integration> children;
   final List<String> asked;
-  IntegrationAccess now;
-  IntegrationAccess answers;
+  ConnectorAccess now;
+  ConnectorAccess answers;
   bool present = true;
 
   @override
   Future<bool> available() async => present;
 
   @override
-  Future<IntegrationAccess> access() async => now;
+  Future<ConnectorAccess> access() async => now;
 
   @override
-  Future<IntegrationAccess> requestAccess() async {
+  Future<ConnectorAccess> requestAccess() async {
     asked.add(kind.id);
     return now = answers;
   }
@@ -61,9 +61,9 @@ class _Switch extends Integration {
 
 /// Messages with its history under it, as the Mac has them.
 ({_Switch messages, _Switch history, List<String> asked}) _tree({
-  IntegrationAccess messages = IntegrationAccess.notAsked,
-  IntegrationAccess history = IntegrationAccess.notAsked,
-  IntegrationAccess messagesAnswers = _granted,
+  ConnectorAccess messages = ConnectorAccess.notAsked,
+  ConnectorAccess history = ConnectorAccess.notAsked,
+  ConnectorAccess messagesAnswers = _granted,
 }) {
   final asked = <String>[];
   final child = _Switch(messageHistoryKind, asked, now: history);
@@ -85,10 +85,10 @@ Future<Map<Integration, IntegrationState>> _states(
 
 class _History extends MessageHistoryIntegration {
   @override
-  Future<IntegrationAccess> access() async => _granted;
+  Future<ConnectorAccess> access() async => _granted;
 
   @override
-  Future<IntegrationAccess> requestAccess() => access();
+  Future<ConnectorAccess> requestAccess() => access();
 
   @override
   Future<void> openSystemSettings() async {}
@@ -102,10 +102,10 @@ class _Clock extends ClockIntegration implements ListsAlarms {
   final set = <ClockAlarm>[];
 
   @override
-  Future<IntegrationAccess> access() async => _granted;
+  Future<ConnectorAccess> access() async => _granted;
 
   @override
-  Future<IntegrationAccess> requestAccess() => access();
+  Future<ConnectorAccess> requestAccess() => access();
 
   @override
   Future<void> openSystemSettings() async {}
@@ -168,12 +168,12 @@ void main() {
 
     test("stops at a parent's refusal, and names the parent", () async {
       final (:messages, :history, :asked) = _tree(
-        messagesAnswers: IntegrationAccess.denied,
+        messagesAnswers: ConnectorAccess.denied,
       );
       final device = DeviceIntegrations(tempConfig(), [messages]);
       final answer = await device.switchOn(history);
       expect(answer.integration, messages);
-      expect(answer.access, IntegrationAccess.denied);
+      expect(answer.access, ConnectorAccess.denied);
       expect(answer.switched, isEmpty);
       expect(asked, ["messages"], reason: "the child is never asked");
       expect((await _states(device)).values.where((s) => s.switched), isEmpty);
@@ -181,7 +181,7 @@ void main() {
 
     test("cannot be switched under a parent that cannot be", () async {
       final (:messages, :history, asked: _) = _tree(
-        messages: IntegrationAccess.restricted,
+        messages: ConnectorAccess.restricted,
       );
       final device = DeviceIntegrations(tempConfig(), [messages]);
       expect((await _states(device))[history]!.switchable, isFalse);
@@ -200,7 +200,7 @@ void main() {
     test("is handed to an agent whose list grants it and its parent", () {
       Set<String> handedTo(String tools) => offered(
         ToolOffer(
-          integrations: [_History()],
+          connectors: [_History()],
           loadedSkills: {?messagesKind.skill},
           agent: agentGranted(tools),
         ),
@@ -236,7 +236,7 @@ void main() {
       ApprovalResponse answer = ApprovalResponse.allow,
     }) => BuiltinAgent(
       fs: const LocalFileSystem(),
-      session: sessionOpening(IntegrationScope(clockKind.skill!)),
+      session: sessionOpening(ConnectorScope(clockKind.skill!)),
       client: FakeLlmClient([
         [fileCall(tool, arguments, id: "c1")],
         [finish],
@@ -252,7 +252,7 @@ void main() {
         return answer;
       },
       answer: (request) async => request.unanswered,
-      integrations: [clock],
+      connectors: [clock],
     ).run(userMessage("hi")).toList();
 
     ToolResult resultOf(List<AgentEvent> events) =>

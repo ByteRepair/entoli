@@ -25,6 +25,16 @@ abstract interface class RemoteTurns {
   void regenerate(String chatId, String messageId);
   void react(String chatId, String messageId, String emoji);
   void setCardState(String chatId, String callId, Map<String, dynamic>? state);
+
+  /// Keeps what a mirror's setup card took for MCP server [server] in chat
+  /// [chatId]: whether the server then asks for a sign-in, or null where the
+  /// chat has no such server.
+  Future<bool?> setUpMcp(
+    String chatId,
+    String server, {
+    Map<String, String> values,
+    String? tokens,
+  });
   void stepThread(String chatId, String messageId, int step);
   void deleteThread(String chatId, String messageId);
   Future<void> saveState(

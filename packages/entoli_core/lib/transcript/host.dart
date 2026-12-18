@@ -4,6 +4,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 
 import "../model/agent_face.dart";
+import "../model/cards/mcp_setup.dart";
 import "../model/plan.dart" show PlanSection;
 import "../model/room/room_state.dart" show ChatViewState;
 import "../model/shell_job.dart" show ShellJob;
@@ -58,6 +59,20 @@ abstract interface class TranscriptHost {
   /// Where chat [chatId]'s commands ran: a job's whole log is there, and the
   /// viewer's Files open it.
   String workspaceDir(String chatId, {String? project});
+
+  /// What chat [chatId]'s card for [setup] can do now.
+  Future<McpSetupState> mcpSetup(String chatId, McpSetup setup);
+
+  /// Keeps [values] as [setup]'s server's secrets on the device the chat
+  /// runs on; whether the server then asks for a sign-in.
+  Future<bool> saveMcpSetup(
+    String chatId,
+    McpSetup setup,
+    Map<String, String> values,
+  );
+
+  /// Signs the user in to [setup]'s server for the device the chat runs on.
+  Future<void> signInMcp(String chatId, McpSetup setup);
 }
 
 final transcriptHostProvider = Provider<TranscriptHost>(

@@ -15,7 +15,19 @@ typedef SyncedItems = Map<String, Map<String, Object?>>;
 sealed class SyncedKind {
   const SyncedKind();
 
-  static const all = <SyncedKind>[SyncedProfile(), SyncedProviders()];
+  static const all = <SyncedKind>[
+    SyncedProfile(),
+    SyncedProviders(),
+    SyncedMcpServers(),
+  ];
+
+  /// Whether [local] and [remote] both keep this kind in step. Where one
+  /// does not, the kind's items stay out of the merge on both sides, so
+  /// neither reads as the other having removed them.
+  bool sharedBy(SyncedItems local, SyncedItems remote) => true;
+
+  /// [items] without this kind's.
+  SyncedItems without(SyncedItems items) => items;
 
   /// [items] with this kind's in the fields a merge settles one by one, other
   /// kinds' as they are; [join] undoes it.
@@ -132,6 +144,62 @@ class SyncedProviders extends SyncedKind {
       final byRank = rank(a).compareTo(rank(b));
       return byRank != 0 ? byRank : a.compareTo(b);
     };
+  }
+}
+
+/// The remote MCP servers, an item each, carrying their headers and client
+/// secret; a server's sign-in is each device's own. Kept in step only between
+/// two devices that both chose to ([optedIn]), and two left sharing a name
+/// are one too many, a name being what the agent knows a server by.
+class SyncedMcpServers extends SyncedKind {
+  const SyncedMcpServers();
+
+  static const _prefix = "mcp:";
+
+  /// The item a device that syncs its servers holds.
+  static const optedIn = "mcp";
+
+  static String itemOf(String id) => "$_prefix$id";
+
+  static String? idOf(String item) =>
+      item.startsWith(_prefix) ? item.substring(_prefix.length) : null;
+
+  bool _ours(String item) => item == optedIn || idOf(item) != null;
+
+  @override
+  bool sharedBy(SyncedItems local, SyncedItems remote) =>
+      local.containsKey(optedIn) && remote.containsKey(optedIn);
+
+  @override
+  SyncedItems without(SyncedItems items) => {
+    for (final MapEntry(:key, :value) in items.entries)
+      if (!_ours(key)) key: value,
+  };
+
+  /// Of two servers sharing a name, the [winner]'s stays, or the first by
+  /// id where it has neither.
+  @override
+  MergedSettings settle(SyncedItems items, {required SyncedItems winner}) {
+    final byName = items.keys
+        .where((key) => idOf(key) != null)
+        .groupListsBy((key) => items[key]!["name"]);
+    int rank(String key) => winner.containsKey(key) ? 0 : 1;
+    int winnerFirst(String a, String b) {
+      final byRank = rank(a).compareTo(rank(b));
+      return byRank != 0 ? byRank : a.compareTo(b);
+    }
+
+    final gone = {
+      for (final keys in byName.values)
+        if (keys.length > 1) ...(keys..sort(winnerFirst)).skip(1),
+    };
+    return (
+      items: {
+        for (final MapEntry(:key, :value) in items.entries)
+          if (!gone.contains(key)) key: value,
+      },
+      replaced: const {},
+    );
   }
 }
 
@@ -264,6 +332,11 @@ MergedSettings mergeSettings({
   required MergeBase? base,
   required bool localWins,
 }) {
+  for (final kind in SyncedKind.all) {
+    if (kind.sharedBy(local, remote)) continue;
+    local = kind.without(local);
+    remote = kind.without(remote);
+  }
   final mine = _split(local), theirs = _split(remote);
   MergedSettings merged = (
     items: _join({

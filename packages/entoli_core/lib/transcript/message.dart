@@ -385,6 +385,9 @@ class _Assembler {
         case IntegrationAnswerPart():
           // The notification's text says the answer.
           continue;
+        case McpPromptPart():
+          // The `/server:prompt` the user typed says which it was.
+          continue;
         case ShellRunPart():
           _flushRun();
           _closeBubble();

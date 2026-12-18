@@ -175,6 +175,9 @@ enum AgentCapability {
 
   /// The device's integrations: the location and its kin.
   integrations,
+
+  /// The MCP servers switched on for the project.
+  mcp,
 }
 
 /// What the menus and the title bar call the anonymous built-in. The incognito glyph is
@@ -215,8 +218,9 @@ class AnonymousProject extends BuiltinProject {
         profilePolicy: ProfilePolicy.none,
         memory: MemoryPolicy.off,
         sharedWorkspace: false,
-        // Where the user is, is who they are.
-        disabled: const {AgentCapability.integrations},
+        // Where the user is, and the accounts they sign in to, are who they
+        // are.
+        disabled: const {AgentCapability.integrations, AgentCapability.mcp},
       );
 
   /// Anonymous chats are scratch: they live a day by default, not forever.

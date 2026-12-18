@@ -4,7 +4,6 @@ import "../../../model/formatting.dart" show plural;
 import "../../../model/l10n/translation.dart";
 import "../../tools/agent_tool.dart";
 import "../integration.dart";
-import "../tool_answer.dart";
 
 final clockKind = IntegrationKind(
   id: "clock",

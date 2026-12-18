@@ -1,4 +1,5 @@
 import "dart:async";
+import "server_prompts.dart";
 import "dart:math" show min;
 import "dart:typed_data";
 
@@ -130,6 +131,7 @@ class ChatRepository {
     this._config, {
     PromptLibrary Function(String? project)? libraryFor,
     ProjectFolders Function(String? project)? projectFolders,
+    this.serverPrompts = const NoServerPrompts(),
   }) : _libraryFor = libraryFor ?? ((_) => PromptLibrary.empty),
        _foldersOf = projectFolders ?? ((_) => const ProjectFolders.none());
 
@@ -148,6 +150,9 @@ class ChatRepository {
   /// Resolves the library a message's references are composed against, by
   /// project. See [composeUserPrompt].
   final PromptLibrary Function(String? project) _libraryFor;
+
+  /// Where a `/server:prompt` is fetched before its message is composed.
+  final ServerPrompts serverPrompts;
 
   late final _write = RenameWriter(_config.fs);
 

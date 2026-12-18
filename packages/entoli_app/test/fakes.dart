@@ -2733,8 +2733,8 @@ class FakeCliProcess implements CliProcess {
 /// grant, refuse, or take the permission back between two reads.
 class FakeLocation extends LocationIntegration {
   FakeLocation({
-    this.now = IntegrationAccess.notAsked,
-    this.answers = IntegrationAccess.granted,
+    this.now = ConnectorAccess.notAsked,
+    this.answers = ConnectorAccess.granted,
     this.reading = const DeviceLocation(
       latitude: 35.17,
       longitude: 33.36,
@@ -2744,17 +2744,17 @@ class FakeLocation extends LocationIntegration {
     ),
   });
 
-  IntegrationAccess now;
-  IntegrationAccess answers;
+  ConnectorAccess now;
+  ConnectorAccess answers;
   DeviceLocation reading;
   int asked = 0;
   int settingsOpened = 0;
 
   @override
-  Future<IntegrationAccess> access() async => now;
+  Future<ConnectorAccess> access() async => now;
 
   @override
-  Future<IntegrationAccess> requestAccess() async {
+  Future<ConnectorAccess> requestAccess() async {
     asked++;
     return now = answers;
   }

@@ -24,14 +24,14 @@ class _Plain extends Integration {
   final IntegrationKind kind;
   @override
   final List<Integration> children;
-  var _now = IntegrationAccess.notAsked;
+  var _now = ConnectorAccess.notAsked;
 
   @override
-  Future<IntegrationAccess> access() async => _now;
+  Future<ConnectorAccess> access() async => _now;
 
   @override
-  Future<IntegrationAccess> requestAccess() async =>
-      _now = IntegrationAccess.granted;
+  Future<ConnectorAccess> requestAccess() async =>
+      _now = ConnectorAccess.granted;
 
   @override
   Future<void> openSystemSettings() async {}
@@ -145,7 +145,7 @@ void main() {
   testWidgets("a refusal for good offers the system's settings", (
     tester,
   ) async {
-    final location = FakeLocation(now: IntegrationAccess.denied);
+    final location = FakeLocation(now: ConnectorAccess.denied);
     app = TestApp.create(integrations: [location]);
     await open(tester);
 
@@ -166,7 +166,7 @@ void main() {
   testWidgets("a permission taken back says so, and can be switched off", (
     tester,
   ) async {
-    final location = FakeLocation(now: IntegrationAccess.denied);
+    final location = FakeLocation(now: ConnectorAccess.denied);
     app = TestApp.create(integrations: [location]);
     File(app.config.integrationsFile).writeAsStringSync('{"on":["location"]}');
     await open(tester);

@@ -15,11 +15,10 @@ class IosMessages extends MessagesIntegration implements DraftsMessages {
   Future<bool> available() => _api.available();
 
   @override
-  Future<IntegrationAccess> access() async =>
-      messagesAccess(await _api.access());
+  Future<ConnectorAccess> access() async => messagesAccess(await _api.access());
 
   @override
-  Future<IntegrationAccess> requestAccess() async =>
+  Future<ConnectorAccess> requestAccess() async =>
       messagesAccess(await _api.requestAccess());
 
   @override
@@ -44,11 +43,10 @@ class MacMessages extends MessagesIntegration implements SendsMessages {
   final List<Integration> children = [MacMessageHistory()];
 
   @override
-  Future<IntegrationAccess> access() async =>
-      messagesAccess(await _api.access());
+  Future<ConnectorAccess> access() async => messagesAccess(await _api.access());
 
   @override
-  Future<IntegrationAccess> requestAccess() async =>
+  Future<ConnectorAccess> requestAccess() async =>
       messagesAccess(await _api.requestAccess());
 
   @override
@@ -77,11 +75,10 @@ class MacMessageHistory extends MessageHistoryIntegration {
   final _api = AppleMessageHistoryApi();
 
   @override
-  Future<IntegrationAccess> access() async =>
-      messagesAccess(await _api.access());
+  Future<ConnectorAccess> access() async => messagesAccess(await _api.access());
 
   @override
-  Future<IntegrationAccess> requestAccess() => access();
+  Future<ConnectorAccess> requestAccess() => access();
 
   @override
   Future<void> openSystemSettings() => _api.openSystemSettings();
@@ -104,10 +101,9 @@ class MacMessageHistory extends MessageHistoryIntegration {
   ];
 }
 
-IntegrationAccess messagesAccess(AppleMessagesAccess access) =>
-    switch (access) {
-      AppleMessagesAccess.granted => IntegrationAccess.granted,
-      AppleMessagesAccess.notAsked => IntegrationAccess.notAsked,
-      AppleMessagesAccess.denied => IntegrationAccess.denied,
-      AppleMessagesAccess.inSettings => IntegrationAccess.inSettings,
-    };
+ConnectorAccess messagesAccess(AppleMessagesAccess access) => switch (access) {
+  AppleMessagesAccess.granted => ConnectorAccess.granted,
+  AppleMessagesAccess.notAsked => ConnectorAccess.notAsked,
+  AppleMessagesAccess.denied => ConnectorAccess.denied,
+  AppleMessagesAccess.inSettings => ConnectorAccess.inSettings,
+};

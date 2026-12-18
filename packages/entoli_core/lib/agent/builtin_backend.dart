@@ -14,6 +14,7 @@ import "../model/agent_definition.dart";
 import "../model/agent_browser.dart";
 import "../model/trigger_manager.dart" show TriggerRegistryFactory;
 import "../model/app_settings.dart";
+import "../model/mcp_server_editor.dart";
 import "../model/ask.dart";
 import "../model/shell_job.dart";
 import "../model/chat_log.dart" show replayTree;
@@ -53,6 +54,8 @@ import "saved_output.dart";
 import "projection.dart";
 import "turn_seat.dart";
 import "integrations/device_integrations.dart";
+import "mcp/mcp_server.dart";
+import "mcp/mcp_servers.dart";
 import "tools/agent_tool.dart" show AgentCapabilities;
 import "tools/bash_tool.dart" show BashTool, runningCommand;
 import "builtin_options.dart";
@@ -70,10 +73,12 @@ class BuiltinBackend implements AgentBackend {
     required this.webSearch,
     this.browser = const UnavailableAgentBrowser(),
     this.integrations,
+    this.mcp,
     required this.store,
     this.triggerRegistry,
     this.delegation,
     this.editSettings,
+    this.editMcp,
     this.options = const BuiltinOptions(),
   });
 
@@ -103,6 +108,9 @@ class BuiltinBackend implements AgentBackend {
   /// withholds them.
   final SettingsEditor? editSettings;
 
+  /// What the MCP tools change the servers through. Null withholds them.
+  final McpServerEditor? editMcp;
+
   /// Entoli's own skills and agents, per project. A turn's own references
   /// travel on the message, resolved where it was composed against the
   /// project's library, so this is left for the `task` tool — which names an
@@ -130,6 +138,9 @@ class BuiltinBackend implements AgentBackend {
   /// The device's integrations and their switches. Null where the device
   /// has none, as in a test.
   final DeviceIntegrations? integrations;
+
+  /// The MCP servers the user added. Null where the front end binds none.
+  final McpServers? mcp;
 
   /// The notes the background memory writes add: the page of the chat they
   /// are about reads its own off the stream.
@@ -432,6 +443,9 @@ class BuiltinBackend implements AgentBackend {
         for (final s in states)
           if (s.switchable) s.integration.kind,
       ];
+      final servers = caps.mcp
+          ? mcp?.forTurn(project, attended: seat.attended) ?? const []
+          : const <McpServer>[];
       // One gate per chat, shared by its turn and every sub-agent's: bounds
       // in-flight stream() calls and coordinates 429 backoff so a fan-out
       // doesn't each-retry-into the same rate limit.
@@ -662,7 +676,7 @@ class BuiltinBackend implements AgentBackend {
             ? (browser.tab(chatId)
                 ..downloadDir = p.join(workspace, "downloads"))
             : null,
-        integrations: reachable,
+        connectors: [...reachable, ...servers],
         switchable: switchable,
         seesImages: target.images,
         seesPdfs: target.pdfs,
@@ -731,6 +745,7 @@ class BuiltinBackend implements AgentBackend {
           () => shell.canRunInBackground ? _jobs.forChat(chatId) : null,
         ),
         editSettings: seat.ifAttended(() => editSettings),
+        editMcp: seat.ifAttended(() => editMcp),
         packageSkill: (path, name) async {
           final resolved = resolvePath(path);
           final pkg = await packageSkillDirectory(config.fs, resolved, name);

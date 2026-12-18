@@ -16,32 +16,40 @@ final grantableAgentTools = [
 /// name are one tool worded two ways (`bash` and its read-only form), so at
 /// most one of them is on.
 class AgentToolPicks {
-  AgentToolPicks(AgentDefinition agent)
-    : _listed = agent.tools != null,
-      initial = agent.tools ?? defaults,
-      _on = {...agent.tools ?? defaults};
+  /// [connectors] are the connectors beyond the build's integrations the
+  /// agent may be granted where it is edited: the MCP servers there.
+  AgentToolPicks(
+    AgentDefinition agent, {
+    Iterable<ConnectorKind> connectors = const [],
+  }) : _connectors = {..._integrations, for (final kind in connectors) kind.id},
+       _listed = agent.tools != null {
+    initial = agent.tools ?? defaults;
+    _on = {...initial};
+  }
 
-  /// The ids on by default: every integration among them, since switching
-  /// one on for the device is the consent.
-  static Set<String> get defaults => {
+  /// The ids on by default: every connector among them, since switching one
+  /// on is the consent.
+  Set<String> get defaults => {
     for (final tool in grantableAgentTools)
       if (tool.onByDefault) tool.id,
-    ..._integrations,
+    ..._connectors,
   };
 
   static final _integrations = {for (final kind in integrationKinds) kind.id};
 
-  static final _known = {
+  final Set<String> _connectors;
+
+  late final _known = {
     for (final tool in grantableAgentTools) tool.id,
-    ..._integrations,
+    ..._connectors,
   };
 
   final bool _listed;
 
   /// What the agent was granted to begin with. Ids this build does not know
   /// stay, so a save keeps what a newer build's list named.
-  final Set<String> initial;
-  final Set<String> _on;
+  late final Set<String> initial;
+  late final Set<String> _on;
 
   bool isOn(AgentTool tool) => _on.contains(tool.id);
 
@@ -59,10 +67,10 @@ class AgentToolPicks {
     }
   }
 
-  /// An integration is granted by its id, all its tools at once.
-  bool grants(IntegrationKind kind) => kind.grantedBy(_on.contains);
+  /// A connector is granted by its id, all its tools at once.
+  bool grants(ConnectorKind kind) => kind.grantedBy(_on.contains);
 
-  void grant(IntegrationKind kind, bool on) =>
+  void grant(ConnectorKind kind, bool on) =>
       on ? _on.add(kind.id) : _on.remove(kind.id);
 
   /// On is exactly what switching [group] on picks, off is none of it, and
@@ -105,7 +113,7 @@ class AgentToolPicks {
       : {
           for (final tool in grantableAgentTools)
             if (_on.contains(tool.id)) tool.id,
-          ..._integrations.intersection(_on),
+          ..._connectors.intersection(_on),
           ..._on.difference(_known),
         };
 }

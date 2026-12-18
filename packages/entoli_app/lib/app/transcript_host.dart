@@ -2,7 +2,9 @@ import "dart:typed_data";
 
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
+import "package:entoli_core/agent/mcp/auth/mcp_sign_in.dart" show McpClient;
 import "package:entoli_core/model/agent_face.dart";
+import "package:entoli_core/model/cards/mcp_setup.dart";
 import "package:entoli_core/model/plan.dart" show PlanSection;
 import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
 import "package:entoli_core/model/shell_job.dart" show ShellJob;
@@ -13,6 +15,8 @@ import "package:entoli_core/transcript/host.dart";
 import "../providers.dart";
 import "chat_controller.dart" show chatSubAgentsProvider;
 import "devices/chat.dart";
+import "devices/device.dart" show Access;
+import "settings/mcp_servers.dart" show mcpSetupsProvider;
 import "plan.dart" show planProvider;
 import "sub_agent_transcript.dart" show subAgentLiveProvider;
 
@@ -70,6 +74,58 @@ class AppTranscriptHost implements TranscriptHost {
   @override
   String workspaceDir(String chatId, {String? project}) =>
       _ref.read(appConfigProvider).workspaceDir(chatId, project: project);
+
+  @override
+  Future<McpSetupState> mcpSetup(String chatId, McpSetup setup) async {
+    final chat = _ref.read(deviceChatProvider(chatId));
+    if (!chat.runsHere) {
+      return _ref.read(chat.access) == Access.full
+          ? const McpSetupThere()
+          : const McpSetupAway();
+    }
+    final state = await _ref.read(mcpSetupsProvider).stateOf(chatId, setup);
+    // A copy kept offline: a server not here is likely its home device's.
+    return state is McpSetupGone && !chat.livesHere
+        ? const McpSetupAway()
+        : state;
+  }
+
+  @override
+  Future<bool> saveMcpSetup(
+    String chatId,
+    McpSetup setup,
+    Map<String, String> values,
+  ) async {
+    if (!_ref.read(deviceChatProvider(chatId)).runsHere) {
+      return _ref
+          .read(syncHubProvider)
+          .setUpMcpRemote(chatId, setup.server, values: values);
+    }
+    return await _ref
+            .read(mcpSetupsProvider)
+            .keep(chatId, setup.server, values: values) ??
+        (throw const McpSetupError(McpSetupFailure.gone));
+  }
+
+  /// A mirror signs in itself, in this device's browser, and hands what it
+  /// got to the chat's device.
+  @override
+  Future<void> signInMcp(String chatId, McpSetup setup) async {
+    if (_ref.read(deviceChatProvider(chatId)).runsHere) {
+      return _ref.read(mcpSetupsProvider).signIn(chatId, setup.server);
+    }
+    final url = setup.url;
+    if (url == null) throw const McpSetupError(McpSetupFailure.gone);
+    final tokens = await _ref
+        .read(mcpSignInProvider)
+        .signIn(
+          url,
+          own: setup.clientId == null ? null : McpClient(setup.clientId!),
+        );
+    await _ref
+        .read(syncHubProvider)
+        .setUpMcpRemote(chatId, setup.server, tokens: tokens.encode());
+  }
 }
 
 /// An attachment's bytes. Auto-disposed — held, a scrolled-past image would

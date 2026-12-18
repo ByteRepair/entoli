@@ -278,6 +278,8 @@ class ChatRoom {
     if (wiredSkillFromText(text) case (:final skill, :final arguments)) {
       return _command(skill).sent(arguments);
     }
+    final project = state.chat!.state.project;
+    final prompt = await _repo.serverPrompts.sentBy(text, project: project);
     final files = await _repo.saveAttachments(chatId, attachments);
     final chat = state.chat;
     if (chat == null) return;
@@ -286,7 +288,7 @@ class ChatRoom {
       _compose(
         chat,
         text,
-        files,
+        [...files, ?prompt],
         spoken: spoken,
         voiceContext: spoken && _view.isRunning ? _exchanges.take() : const [],
       ),

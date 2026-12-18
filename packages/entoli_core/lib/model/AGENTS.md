@@ -920,7 +920,9 @@ offers has to dispatch.
 
 `/name args` expands to the skill's body with `$ARGUMENTS` substituted (or
 appended); a name the library does not know is left alone, because it is more
-likely a path. The `skill` tool hands the model the same body through the same
+likely a path. `/server:prompt args` is an MCP server's prompt instead,
+fetched as the message is sent and kept on it (see "Prompts" in
+`packages/entoli_core/lib/agent/mcp/AGENTS.md`). The `skill` tool hands the model the same body through the same
 `withArguments`, so the two routes put the same words in front of it. `@name`
 hands the work to that agent: `/` puts words in front of whoever answers,
 `@` names who should do it.

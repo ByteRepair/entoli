@@ -11,12 +11,12 @@ class AndroidMusic extends MusicIntegration implements PlaysMusicByQuery {
   final _api = AndroidMusicApi();
 
   @override
-  Future<IntegrationAccess> access() async => await _api.granted()
-      ? IntegrationAccess.granted
-      : IntegrationAccess.inSettings;
+  Future<ConnectorAccess> access() async => await _api.granted()
+      ? ConnectorAccess.granted
+      : ConnectorAccess.inSettings;
 
   @override
-  Future<IntegrationAccess> requestAccess() => access();
+  Future<ConnectorAccess> requestAccess() => access();
 
   @override
   Future<void> openSystemSettings() => _api.openSystemSettings();

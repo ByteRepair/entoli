@@ -1,12 +1,10 @@
 import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/model/settings/setting.dart" show IntCodec;
-import "package:entoli_core/model/project.dart" show everyProject;
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../providers.dart";
-import "../prompts/agent_files.dart";
-import "../prompts/own_prompts.dart";
+import "../prompts/agent_grants.dart";
 
 final integrationSwitchesProvider = Provider(IntegrationSwitches.new);
 
@@ -22,14 +20,11 @@ class IntegrationSwitches {
   /// Asks the system first where it has not been asked, switching on every
   /// integration above [integration] that is off, and answers the system's
   /// word and whose it was, for the caller to say what to do about a
-  /// refusal. Once on, every agent with a `tools:` list of its own is given
-  /// the ids of those it switched on where its list does not name them: the user switching it on
-  /// expects it to work, and an agent written before it existed would
-  /// otherwise never see it.
+  /// refusal. Every agent is granted those it switched on.
   Future<SwitchAnswer> switchOn(Integration integration) async {
     final answer = await _device.switchOn(integration);
     for (final on in answer.switched) {
-      await _addToAgents(on.kind.id);
+      await _ref.read(agentGrantsProvider).grantEverywhere(on.kind.id);
     }
     _ref.invalidate(integrationStatesProvider);
     return answer;
@@ -45,17 +40,6 @@ class IntegrationSwitches {
   Future<void> saveSettings(IntegrationSettingsDraft draft) async {
     await _device.saveSettings(draft.integration, draft.values);
     _ref.invalidate(integrationStatesProvider);
-  }
-
-  Future<void> _addToAgents(String id) async {
-    final config = _ref.read(appConfigProvider);
-    final changes = _ref.read(promptChangesProvider);
-    final named = await _ref.read(projectListProvider.future);
-    for (final project in everyProject(named)) {
-      if (await AgentFiles(config, project: project).addTool(id)) {
-        await changes.reload(project);
-      }
-    }
   }
 }
 

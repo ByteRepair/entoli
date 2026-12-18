@@ -12,6 +12,7 @@ import "data_settings.dart";
 import "general_settings.dart";
 import "integrations_settings.dart";
 import "llm_settings.dart";
+import "mcp_settings.dart";
 import "memory_settings.dart";
 import "on_device_settings.dart";
 import "provider_settings.dart";
@@ -38,6 +39,7 @@ SettingsCategoryPage settingsPageOf(SettingsCategory category, {Key? key}) =>
       SettingsCategory.agents => AgentsSettingsPage(key: key),
       SettingsCategory.skills => SkillsSettingsPage(key: key),
       SettingsCategory.integrations => IntegrationsSettings(key: key),
+      SettingsCategory.mcp => McpSettings(key: key),
       SettingsCategory.terminal => TerminalSettings(key: key),
       SettingsCategory.agentBrowser => BrowserSettings(key: key),
       SettingsCategory.sync => SyncSettings(key: key),

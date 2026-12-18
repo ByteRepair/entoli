@@ -6,6 +6,8 @@ import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/model/mcp_server_config.dart" show mcpSignInKey;
+import "package:entoli_core/model/settings/keys.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -96,6 +98,31 @@ void main() {
       await secrets.setProviderKey("openai", null);
       await busy.run(() => busy.restore(backup));
       expect(secrets.providerKey("openai"), "sk-1");
+    },
+  );
+
+  test(
+    "carries the MCP servers' secrets only where asked, never a sign-in",
+    () async {
+      final config = container.read(appConfigProvider);
+      await secrets.setMcpSecrets({
+        "s1.header.X-Api-Key": "sk-2",
+        mcpSignInKey("s1"): "{\"access\":\"t\"}",
+      });
+      final busy = container.read(backupBusyProvider.notifier);
+      await busy.run(busy.export);
+      expect((await openBackup(handoff.saved.last.path)).mcpSecrets, isEmpty);
+
+      await (AppSettings.load(
+        config,
+      )..doc.set(SettingKeys.backupMcpSecrets, true)).save(config);
+      await busy.run(busy.export);
+      final backup = await openBackup(handoff.saved.last.path);
+      expect(backup.mcpSecrets, {"s1.header.X-Api-Key": "sk-2"});
+
+      await secrets.setMcpSecrets({"s1.header.X-Api-Key": null});
+      await busy.run(() => busy.restore(backup));
+      expect(secrets.mcpSecret("s1.header.X-Api-Key"), "sk-2");
     },
   );
 }

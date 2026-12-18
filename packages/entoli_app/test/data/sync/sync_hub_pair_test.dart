@@ -18,6 +18,7 @@ import "package:entoli_app/data/sync/sync_hub.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_meta.dart";
+import "package:entoli_core/model/cards/mcp_setup.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/chat_store.dart";
 import "package:entoli_core/model/models.dart";
@@ -1449,6 +1450,51 @@ void main() {
       expect(turns.answered.single.$3, ["yes"]);
     });
 
+    test("a setup card's values and sign-in are kept on the home device, "
+        "which says whether it then wants a sign-in", () async {
+      final state = await mirrored();
+      turns.mcpSignIn = true;
+
+      final values = await away.hub.setUpMcpRemote(
+        state.id,
+        "s1",
+        values: {"Authorization": "Bearer x"},
+      );
+      turns.mcpSignIn = false;
+      final tokens = await away.hub.setUpMcpRemote(
+        state.id,
+        "s1",
+        tokens: "{}",
+      );
+
+      expect((values, tokens), (true, false));
+      // Field by field: a record holding a map is not `==` to a literal.
+      expect(
+        [for (final (c, s, _, t) in turns.mcpSetups) (c, s, t)],
+        [(state.id, "s1", null), (state.id, "s1", "{}")],
+      );
+      expect(turns.mcpSetups.map((s) => s.$3), [
+        {"Authorization": "Bearer x"},
+        isEmpty,
+      ]);
+    });
+
+    test("a setup for a server the chat lacks fails on the mirror", () async {
+      final state = await mirrored();
+      turns.mcpSignIn = null;
+
+      await expectLater(
+        away.hub.setUpMcpRemote(state.id, "gone", values: {"K": "v"}),
+        throwsA(
+          isA<McpSetupError>().having(
+            (e) => e.failure,
+            "failure",
+            McpSetupFailure.notKept,
+          ),
+        ),
+      );
+    });
+
     test("its edits reach the home device's controller", () async {
       final state = await mirrored();
 
@@ -1909,6 +1955,10 @@ class _Turns implements RemoteTurns {
   final stoppedSubAgents = <(String, String)>[];
   final approved = <(String, String, bool)>[];
   final answered = <(String, String, List<String?>)>[];
+  final mcpSetups = <(String, String, Map<String, String>, String?)>[];
+
+  /// What [setUpMcp] answers: null for a server the chat does not have.
+  bool? mcpSignIn = false;
 
   @override
   void prompt(
@@ -1957,6 +2007,17 @@ class _Turns implements RemoteTurns {
     String callId,
     Map<String, dynamic>? state,
   ) => edits.add(("cardState", chatId, callId, state));
+
+  @override
+  Future<bool?> setUpMcp(
+    String chatId,
+    String server, {
+    Map<String, String> values = const {},
+    String? tokens,
+  }) async {
+    mcpSetups.add((chatId, server, {...values}, tokens));
+    return mcpSignIn;
+  }
 
   @override
   void stepThread(String chatId, String messageId, int step) =>
