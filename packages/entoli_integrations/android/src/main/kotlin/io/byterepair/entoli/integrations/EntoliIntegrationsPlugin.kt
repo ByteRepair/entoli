@@ -8,6 +8,8 @@ import io.byterepair.entoli.integrations.compose.AndroidCompose
 import io.byterepair.entoli.integrations.compose.AndroidComposeApi
 import io.byterepair.entoli.integrations.files.ExternalFiles
 import io.byterepair.entoli.integrations.files.ExternalFilesApi
+import io.byterepair.entoli.integrations.health.AndroidHealth
+import io.byterepair.entoli.integrations.health.HealthApi
 import io.byterepair.entoli.integrations.location.AndroidLocation
 import io.byterepair.entoli.integrations.location.AndroidLocationApi
 import io.byterepair.entoli.integrations.music.AndroidMusic
@@ -24,6 +26,7 @@ class EntoliIntegrationsPlugin : FlutterPlugin, ActivityAware {
     private var location: AndroidLocation? = null
     private var calendar: AndroidCalendar? = null
     private var files: ExternalFiles? = null
+    private var health: AndroidHealth? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         val context = binding.applicationContext
@@ -34,6 +37,7 @@ class EntoliIntegrationsPlugin : FlutterPlugin, ActivityAware {
         AndroidMusicApi.setUp(messenger, AndroidMusic(context))
         AndroidComposeApi.setUp(messenger, AndroidCompose(context))
         files = ExternalFiles(context).also { ExternalFilesApi.setUp(messenger, it) }
+        health = AndroidHealth(context).also { HealthApi.setUp(messenger, it) }
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -44,16 +48,18 @@ class EntoliIntegrationsPlugin : FlutterPlugin, ActivityAware {
         AndroidMusicApi.setUp(messenger, null)
         AndroidComposeApi.setUp(messenger, null)
         ExternalFilesApi.setUp(messenger, null)
+        HealthApi.setUp(messenger, null)
         location = null
         calendar = null
         files = null
+        health = null
     }
 
     override fun onAttachedToActivity(binding: ActivityPluginBinding) = attach(binding)
 
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) = attach(binding)
 
-    override fun onDetachedFromActivityForConfigChanges() = detach()
+    override fun onDetachedFromActivityForConfigChanges() = detach(forConfigChange = true)
 
     override fun onDetachedFromActivity() = detach()
 
@@ -61,11 +67,13 @@ class EntoliIntegrationsPlugin : FlutterPlugin, ActivityAware {
         location?.attach(binding)
         calendar?.attach(binding)
         files?.attach(binding)
+        health?.attach(binding)
     }
 
-    private fun detach() {
-        location?.detach()
-        calendar?.detach()
-        files?.detach()
+    private fun detach(forConfigChange: Boolean = false) {
+        location?.detach(forConfigChange)
+        calendar?.detach(forConfigChange)
+        files?.detach(forConfigChange)
+        health?.detach(forConfigChange)
     }
 }

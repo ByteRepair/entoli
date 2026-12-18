@@ -188,6 +188,9 @@ The app requests the following permissions, each used only for its feature:
   searches your library where the platform shares it, and controls playback
   with your approval. On Android this needs notification access, which is how
   Android shares the media sessions, and the app reads no notification.
+- **Health** (iOS, Android) — only when you switch on Health: an agent reads
+  the types of health data you allow in Apple Health or Health Connect when
+  it asks, and logs a measurement or a workout only with your approval.
 - **Mail and Messages** — only when you switch them on. On iOS and Android an
   agent opens a draft you send or discard yourself. On macOS the app drives Mail
   and Messages through Automation (Apple Events): an agent reads mail and lists

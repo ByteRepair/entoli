@@ -35,11 +35,12 @@ class RuntimePermission(
     }
 
     // A prompt the activity took with it never answers: its waiters are told,
-    // or the next request would queue behind them for good.
-    fun detach() {
+    // or the next request would queue behind them for good. A rotation
+    // brings the activity back, and the answer reaches the new one.
+    fun detach(forConfigChange: Boolean) {
         activity?.removeRequestPermissionsResultListener(this)
         activity = null
-        answer(null)
+        if (!forConfigChange) answer(null)
     }
 
     fun granted(): Boolean {

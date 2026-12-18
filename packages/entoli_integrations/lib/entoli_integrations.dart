@@ -16,6 +16,7 @@ import "src/clock/apple_clock.dart";
 import "src/compose/android_compose.dart";
 import "src/email/apple_mail.dart";
 import "src/files/phone_files.dart";
+import "src/health/phone_health.dart";
 import "src/linux/eds_calendar.dart";
 import "src/linux/mpris_music.dart";
 import "src/location/android_location.dart";
@@ -70,6 +71,7 @@ List<Integration> deviceIntegrations() => [
     IosMessages()
   else if (Platform.isAndroid)
     AndroidMessages(),
+  if (Platform.isIOS || Platform.isAndroid) PhoneHealth(),
   // A desktop's cloud storage syncs to ordinary folders, which a work
   // folder grants with no integration.
   if (Platform.isIOS || Platform.isAndroid) PhoneFiles(),

@@ -264,9 +264,9 @@ final class AppleCalendar: AppleCalendarApi {
     }
   }
 
-  static func date(_ ms: Int64) -> Date { Date(timeIntervalSince1970: Double(ms) / 1000) }
+  static func date(_ ms: Int64) -> Date { Date(ms: ms) }
 
-  static func ms(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 * 1000).rounded()) }
+  static func ms(_ date: Date) -> Int64 { date.ms }
 }
 
 /// EventKit's reminders, the tasks under the calendar.

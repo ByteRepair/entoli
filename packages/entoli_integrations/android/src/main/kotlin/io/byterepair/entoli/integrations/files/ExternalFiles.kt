@@ -34,18 +34,24 @@ class ExternalFiles(private val context: Context) :
     }
 
     // A picker the activity took with it never answers: it is said as
-    // cancelled, or the next pick would be refused as busy for good.
-    fun detach() {
+    // cancelled, or the next pick would be refused as busy for good. A
+    // rotation brings the activity back, and the answer reaches the new one.
+    fun detach(forConfigChange: Boolean) {
         activity?.removeActivityResultListener(this)
         activity = null
-        answerPick(Result.success(null))
+        if (!forConfigChange) answerPick(Result.success(null))
     }
 
     override fun pick(callback: (Result<PickedFolderMessage?>) -> Unit) {
         if (picking != null) return callback(Result.failure(fault("busy")))
         val activity = activity?.activity ?: return callback(Result.failure(fault("no-screen")))
         picking = callback
-        activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_REQUEST)
+        try {
+            activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_REQUEST)
+        } catch (e: Exception) {
+            picking = null
+            throw e
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {

@@ -100,6 +100,10 @@
 	<string>Entoli reads your calendar only when you switch on the Calendar integration and an agent asks, and changes it only once you approve each change. Data is sent to your chosen model provider, and is processed according to their privacy policy.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Entoli uses the camera to take a photo you attach to a message, and to scan a pairing QR code when you link another device.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Entoli reads your health data only when you switch on the Health integration and an agent asks, and only the types you allow. Data is sent to your chosen model provider, and is processed according to their privacy policy.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Entoli adds a measurement to Health only when you switch on the Health integration and approve what an agent asks to log.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Entoli connects to devices on your local network when you sync with your other devices, or when you use a model or service you run on this network.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

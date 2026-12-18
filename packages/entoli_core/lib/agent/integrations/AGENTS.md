@@ -2,7 +2,8 @@
 
 What of the device the agent may reach: the location, the calendar and its
 tasks, the clock, the music player, email, messages with their history, and
-on the phones the folders the user shares from their files.
+on the phones the user's health data and the folders they share from their
+files.
 Settings > Integrations has one switch per integration the device implements,
 and each agent's editor one switch per integration the build knows.
 
@@ -22,7 +23,8 @@ below.
   device has what backs it (`available`).
 - The domain subclass — `LocationIntegration`, `CalendarIntegration`,
   `TasksIntegration`, `ClockIntegration`, `MusicIntegration`,
-  `EmailIntegration`, `MessagesIntegration`, `MessageHistoryIntegration`, one
+  `EmailIntegration`, `MessagesIntegration`, `MessageHistoryIntegration`,
+  `HealthIntegration`, one
   directory each — declares what the integration does and builds its tools
   once over that, so every platform's tool says and does the same thing. What every source shares is the domain's too: `current()`
   keeps a reading for `freshFor` (two minutes, the IP guess ten) and shares one
@@ -159,6 +161,8 @@ where it has none:
   conversations and sends, with **Read Message History** under it reading
   `chat.db`; the compose sheet on iOS and the SMS intent on Android, which
   draft.
+- **Health**: Health Connect on Android, HealthKit on iOS, one contract
+  for both. Neither desktop has a health store an app can reach.
 - **External Files**: folders picked from the system's file picker on iOS
   and Android, which is where every cloud provider on a phone hands its
   files over (iCloud Drive, Google Drive, Dropbox, Nextcloud), so one picker
@@ -231,6 +235,30 @@ field it needs is filled, then granted, with no system prompt. Switching an
 unset integration on, from the page or from an agent's request, opens its
 form first (`switchOnWithSetup`), and a form closed unsaved leaves it off.
 
+## Health
+
+`HealthIntegration` is the tools and the store's interface; what each type
+means is `health_data.dart`, and a type is an object that acts for itself.
+`HealthType` is sealed: a `TotalType` (steps, water) reads as one sum per
+local day, the store deduplicating what two sources both counted, since raw
+step samples from a watch and a phone add up to double; a `SampledType` reads
+as each entry, the newest 300 — a `MeasuredType`, blood pressure, sleep and
+workouts. Each type parses what `health_log` is given into its own
+`HealthEntry` (`Measurement`, `BloodPressure`, `Amount`, `Sleep`, `Workout`),
+and each entry words its approval banner and the JSON the model reads, so
+the tools are a line each and adding a type touches one class. Every type
+has one unit (kg, kcal, mmol/L…) so the model never converts, and the sleep
+stages and workout activities are enums both platforms map to (Apple's
+"core" sleep is Health Connect's light; an activity neither names is
+`other`). The types read through `HealthStore`, an interface the
+integration implements, so they need not import it. Its answers are numbers
+and the app's own words, so it is `trusted`.
+
+HealthKit never says whether reading was allowed: a refused type reads as
+empty, and access is granted once its sheet has been shown. Health Connect
+says, and a read it refused is the model's error. The skill tells the model
+that no data is not proof of none.
+
 ## External Files
 
 `ExternalFilesIntegration` is the domain: its one field is the folders, and
@@ -277,7 +305,7 @@ writes nothing, the device's switch being what gates the tool.
 Reading is not gated. A tool that changes something goes through the turn's
 `ApprovalGate` like any other write — saving or deleting an event or a task,
 answering an invitation, setting or cancelling an alarm, every music control,
-sending — so auto mode's classifier judges it and ask mode shows its
+logging a health measurement or workout, sending — so auto mode's classifier judges it and ask mode shows its
 description. A draft is not gated:
 it opens in front of the user, who sends it or not. Nor is opening an
 invitation on iOS, which the user answers or not. `email_send` and
