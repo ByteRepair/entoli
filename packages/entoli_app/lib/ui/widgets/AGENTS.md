@@ -19,8 +19,9 @@ and so is the frame every page with a sidebar is drawn in.
 `PromptField` is prose the model reads — a trigger's prompt, an agent's system
 prompt, the profile's and a project's instructions — shown as markdown the way
 the chat sets it, and a tap on it opens `PromptEditor`: the workspace
-editor's file view (`TextFilePage`) over a `DraftDocument`, so a prompt has
-the preview, text size and wrapping a file has, its Save handing the text back
+editor's file view (`TextFilePage`) over a `DraftDocument`, as an
+`EditorKind.prompt`: set as a chat bubble sets prose, with no line numbers, and
+with the preview, text size and wrapping a file has, its Save handing the text back
 and leaving the back key asking first. It is one widget because the three
 pages had grown three answers to one question — a field a few lines tall that
 scrolled, for text that is written once, read many times, and often long.

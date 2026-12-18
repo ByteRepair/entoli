@@ -160,21 +160,52 @@ route owns everything else — the barrier, stacking, the page below
 `compactWidth` — so an anchor is only a layout and a transition, and a third
 is one more case.
 
-## The editor's toolbar
+## The editor's parts
 
-A `TextFileView` is given an `EditorKind` — its `EditorToolbar` and its
-`EditorStyle` — and a `CompletionSource` (below). `EditorKind.file` is the
-default, and `EditorKind.message` a chat message's.
+A `TextFileView` is given an `EditorDocument`, an `EditorKind` and a
+`CompletionSource` (below). Each is an object that answers for itself, so the
+view never asks which kind it holds.
 
-`EditorToolbar` (`editor_toolbar.dart`) lists its buttons, each an
-`EditorTool` that says what it looks like now, or null for nothing, and acts
-through `EditorControls`, which the view implements. A new button is a new
-tool; an editor with fewer is a shorter list, as a message's Insert, Copy and
-Send are.
+The document is what is edited: a `FileDocument` or a `DraftDocument`
+(`editor_document.dart`). It saves itself, reporting back through
+`DocumentHost`, which the view implements: a file is written in place
+(`savedInPlace`), a draft handed back to whoever opened it (`handBack`). It
+says what Copy takes, and where on this device another app can open it
+(`pathOnDevice`, null for a draft).
 
-`EditorStyle` (`editor_style.dart`) is the font and how the text is typed:
-`CodeStyle` follows `EditorPreferences`, and `ProseStyle`, a message's, is in
-the composer's font and always wraps and corrects, having no button for either.
+The kind (`editor_kind.dart`) is four parts, composed:
+
+- `EditorToolbar` (`editor_toolbar.dart`) lists its buttons, each an
+  `EditorTool` that says what it looks like now, or null for nothing, and acts
+  through `EditorControls`, which the view implements. A new button is a new
+  tool; an editor with fewer is a shorter list, as a message's Insert, Copy and
+  Send are.
+- `EditorLook` (`editor_look.dart`) is how the text is set: its font, its
+  gutter and its padding, which go together. `CodeLook` is a code block's font
+  with numbered lines; `ProseLook` a chat bubble's prose (`replyProseStyle`)
+  with none.
+- `EditorTyping` (`editor_typing.dart`) is how it is typed, and brings the
+  More menu's items for changing it (`EditorKind.actions` adds them).
+  `PreferredTyping` wraps and corrects as `EditorPreferences` say, offering
+  Auto-correct and Wrap lines, with Alt+W for the wrapping. `ComposerTyping`
+  always wraps and corrects, as the composer does, and offers nothing, so no
+  kind can show a toggle that does nothing.
+- `Caret` (`editor_caret.dart`) is where the caret starts: `Caret.start`, or
+  `Caret.end` to carry on writing. It only moves the caret; the view scrolls
+  to it once the editor is laid out.
+
+`EditorKind.file` is a file's: code, its preferences, the caret at the start.
+`EditorKind.prompt` is what `PromptEditor` opens a prompt or instructions in:
+a file's buttons and typing, set as prose. `EditorKind.message` is a chat
+message's: its own three buttons, set as prose, typed as the composer types,
+the caret at the end.
+
+A toggle out of the More menu, as a button in the bar, draws its on state in
+the accent through its own `ButtonStyle`. An app bar's icon colour
+(`appBarTheme.foregroundColor`) reaches its buttons through `IconTheme`, which
+`IconButton` turns into one foreground colour for every state, so `isSelected`
+alone showed nothing; a theme-wide fix cannot reach it, the bar overriding
+that colour. Auto-correct is in the More menu, ticked there.
 
 `re_editor` asks for its keyboard with auto-correct off and has no parameter
 for it, so `KeyboardAutocorrect` marks a field that wants it and

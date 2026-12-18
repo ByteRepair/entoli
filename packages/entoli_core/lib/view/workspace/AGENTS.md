@@ -120,8 +120,10 @@ where the profile opens a linked instruction file or a chat a job's log. What
 it edits is an `EditorDocument` (`view/widgets/editor_document.dart`): a
 `FileDocument`, which holds the `Workspace` its path is in, or a
 `DraftDocument` — text a page holds, a prompt — which opens straight into
-editing and on Save is popped back to whoever opened it rather than written.
-Open in another app is a file's alone. It opens as a preview: markdown rendered,
+editing and on Save is handed back to whoever opened it rather than written;
+each saves itself (see "The editor's parts" in
+`packages/entoli_core/lib/view/widgets/AGENTS.md`). Open in another app is a
+file's alone. It opens as a preview: markdown rendered,
 anything else as code — `re_editor`'s `CodeEditor` in `DocumentEditor`
 (`view/widgets/document_view.dart`, the core shared with every other document
 page), read-only and highlighted by the grammar `grammarOfFile` picks from the
@@ -136,10 +138,10 @@ so a file of mixed breaks would otherwise read as edited before a key was
 pressed.
 
 The bar is icons — Save and Preview while editing, Edit while reading — and a
-More menu holding Wrap lines, Text size (a slider sheet, since a menu closes
-on every step), Copy and Open in another app, so it fits a phone's width. On a
-phone, while editing, it has Auto-correct too. It is an `EditorToolbar`: see
-"The editor's toolbar" in `packages/entoli_core/lib/view/widgets/AGENTS.md`.
+More menu holding Auto-correct (a phone's, while editing), Wrap lines, Text
+size (a slider sheet, since a menu closes on every step), Copy and Open in
+another app, so it fits a phone's width. It is an `EditorToolbar`: see
+"The editor's parts" in `packages/entoli_core/lib/view/widgets/AGENTS.md`.
 The title carries "•" while there is something unsaved, and leaving then asks.
 Ctrl+S (Cmd+S on a Mac) saves, Ctrl +/-/0 size the text and Alt+W wraps.
 Wrapping, text size and auto-correct belong to the user rather than the file,

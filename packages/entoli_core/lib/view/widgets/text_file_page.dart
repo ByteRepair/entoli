@@ -21,10 +21,12 @@ import "editor_toolbar.dart";
 import "empty_pane.dart";
 import "page_bar.dart";
 
+export "editor_caret.dart";
 export "editor_document.dart";
 export "editor_kind.dart";
-export "editor_style.dart";
+export "editor_look.dart";
 export "editor_toolbar.dart";
+export "editor_typing.dart";
 
 /// Opens [path], on this device, in [TextFilePage]. With [popsBinary], answers
 /// true where its bytes are not text, for the caller to hand it off.
@@ -171,7 +173,7 @@ class TextFileView extends ConsumerStatefulWidget {
 }
 
 class _TextFileViewState extends ConsumerState<TextFileView>
-    implements EditorControls {
+    implements EditorControls, DocumentHost {
   WorkspaceText? _content;
   Object? _error;
   final _busy = ValueNotifier(false);
@@ -228,8 +230,13 @@ class _TextFileViewState extends ConsumerState<TextFileView>
         return setState(() => _error = context.tr.view.itIsNotAText);
       }
       if (content.truncated) return setState(() => _content = content);
-      final controller = documentController(content.text)
-        ..addListener(_changed);
+      final controller = documentController(content.text);
+      widget.kind.caret.place(controller);
+      // Placed before the editor is laid out, which is when it can scroll there.
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => controller.makeCursorVisible(),
+      );
+      controller.addListener(_changed);
       _completion?.dispose();
       _controller?.dispose();
       setState(() {
@@ -258,52 +265,48 @@ class _TextFileViewState extends ConsumerState<TextFileView>
     if (dirty != _dirty) setState(() => _markDirty(dirty));
   }
 
-  /// Only a file has somewhere else to open.
   @override
   Future<void> openElsewhere() async {
-    if (widget.document case final FileDocument file) {
+    if (document.pathOnDevice case final path?) {
       await whileBusy(
         context,
         _busy,
-        () => ref.read(fileHandoffProvider).open(file.path),
+        () => ref.read(fileHandoffProvider).open(path),
       );
     }
   }
 
-  /// A file is written and stays open; a draft goes back to its page.
   @override
-  Future<void> save() async {
-    final text = _controller!.text;
-    switch (widget.document) {
-      case FileDocument file:
-        await whileBusy(context, _busy, () async {
-          await file.write(text);
-          if (!mounted) return;
-          setState(() {
-            _saved = text;
-            _markDirty(_controller!.text != text);
-          });
-          notify(context, context.tr.view.savedName(name: widget.name));
-        });
-      case DraftDocument():
-        // Not edited any more, so leaving does not ask.
-        _markDirty(false);
-        Navigator.of(context).pop(text);
-    }
+  Future<void> save() => document.save(_controller!.text, this);
+
+  // What the document's save reports back.
+
+  @override
+  Future<void> whileWriting(Future<void> Function() write) =>
+      whileBusy(context, _busy, write);
+
+  @override
+  void savedInPlace(String text) {
+    if (!mounted) return;
+    setState(() {
+      _saved = text;
+      _markDirty(_controller!.text != text);
+    });
+    notify(context, context.tr.view.savedName(name: widget.name));
   }
 
-  /// Past the cap only the head was read, which is not the file, so nothing of
-  /// it is shown or edited.
-  bool get _tooLarge => _content?.truncated ?? false;
+  @override
+  void handBack(String text) {
+    // Not edited any more, so leaving does not ask.
+    _markDirty(false);
+    Navigator.of(context).pop(text);
+  }
 
-  /// The whole file, read now for the clipboard alone when it is too large to
-  /// have been read for the page.
+  /// Past the cap only the head was read, which is not the file, so there is
+  /// no controller and the document reads the whole for the clipboard.
   @override
   Future<void> copy() => whileBusy(context, _busy, () async {
-    final text = switch (widget.document) {
-      FileDocument file when _tooLarge => await file.readWhole(),
-      _ => _controller!.text,
-    };
+    final text = await document.copyText(_controller?.text);
     if (mounted) {
       await copyToClipboard(
         context,
@@ -347,7 +350,7 @@ class _TextFileViewState extends ConsumerState<TextFileView>
         title: _dirty ? "${widget.name} •" : widget.name,
         actions: _controller == null
             ? const []
-            : widget.kind.toolbar.actions(
+            : widget.kind.actions(
                 context,
                 ref,
                 this,
@@ -418,7 +421,8 @@ class _TextFileViewState extends ConsumerState<TextFileView>
       markdown: _markdown,
       editing: _editing,
       completion: _completion,
-      style: widget.kind.style,
+      look: widget.kind.look,
+      typing: widget.kind.typing,
       placeholder: widget.document.hint,
       shortcuts: {
         SingleActivator(LogicalKeyboardKey.keyS, control: !mod, meta: mod): () {

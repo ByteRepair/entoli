@@ -1,6 +1,6 @@
 import "package:entoli_core/transcript/editor_preferences.dart";
 import "package:entoli_core/view/widgets/document_view.dart";
-import "package:entoli_core/view/widgets/editor_style.dart";
+import "package:entoli_core/view/widgets/editor_typing.dart";
 import "package:entoli_core/view/widgets/keyboard_autocorrect.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
@@ -37,7 +37,7 @@ void main() {
 
   Future<ProviderContainer> edit(
     WidgetTester tester, {
-    EditorStyle style = const CodeStyle(),
+    EditorTyping typing = const PreferredTyping(),
   }) async {
     final text = CodeLineEditingController.fromText("words");
     addTearDown(text.dispose);
@@ -50,7 +50,7 @@ void main() {
               name: "notes.txt",
               markdown: false,
               editing: true,
-              style: style,
+              typing: typing,
             ),
           ),
         ),
@@ -91,12 +91,12 @@ void main() {
   }, variant: phones);
 
   testWidgets("a message's always does", (tester) async {
-    await edit(tester, style: const ProseStyle());
+    await edit(tester, typing: const ComposerTyping());
     expect(corrects(), isTrue);
   }, variant: phones);
 
   testWidgets("a desktop's never does", (tester) async {
-    await edit(tester, style: const ProseStyle());
+    await edit(tester, typing: const ComposerTyping());
     expect(corrects(), isFalse);
   }, variant: TargetPlatformVariant.desktop());
 }

@@ -136,7 +136,7 @@ class PromptEditor extends ConsumerWidget {
     this.project,
     this.device,
     this.completions = true,
-    this.kind = EditorKind.file,
+    this.kind = EditorKind.prompt,
   });
 
   final String title;
@@ -163,7 +163,7 @@ class PromptEditor extends ConsumerWidget {
     String? project,
     String? device,
     bool completions = true,
-    EditorKind kind = EditorKind.file,
+    EditorKind kind = EditorKind.prompt,
   }) => Navigator.of(context).push<String>(
     MaterialPageRoute(
       builder: (_) => PromptEditor(

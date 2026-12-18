@@ -9,6 +9,7 @@ import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/editor_preferences.dart";
 import "package:entoli_core/model/workspace.dart";
 import "package:entoli_core/transcript/storage.dart";
+import "package:entoli_core/view/chat/widgets/reply_style.dart";
 import "package:entoli_core/view/chat/widgets/markdown_text.dart";
 import "package:entoli_core/view/widgets/editor_completion.dart";
 import "package:entoli_core/view/widgets/text_file_page.dart";
@@ -57,11 +58,24 @@ void main() {
   CodeLineEditingController text(WidgetTester tester) =>
       editor(tester).controller!;
 
-  Future<void> more(WidgetTester tester, String item) async {
+  Future<void> openMore(WidgetTester tester) async {
     await tester.tap(find.byTooltip("More"));
     await tester.pumpAndSettle();
+  }
+
+  Future<void> more(WidgetTester tester, String item) async {
+    await openMore(tester);
     await tester.tap(find.text(item));
     await settleIo(tester);
+  }
+
+  /// Whether the More menu offers [item], leaving it closed.
+  Future<bool> offers(WidgetTester tester, String item) async {
+    await openMore(tester);
+    final offered = find.text(item).evaluate().isNotEmpty;
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    return offered;
   }
 
   testWidgets("one no longer to be changed keeps what was typed, unsaved", (
@@ -254,8 +268,7 @@ void main() {
     await more(tester, "Wrap lines");
     await tester.tap(find.byTooltip("Edit"));
     await tester.pump();
-    await tester.tap(find.byTooltip("Auto-correct"));
-    await settleIo(tester);
+    await more(tester, "Auto-correct");
     expect(
       AppSettings.load(app.config).editor,
       const EditorPreferences(textScale: 2, autocorrect: true),
@@ -266,18 +279,70 @@ void main() {
     expect(editor(tester).style!.fontSize, enlarged);
   });
 
-  testWidgets("auto-correct is a phone's, while editing", (tester) async {
+  testWidgets("auto-correct is a phone's, in More while editing", (
+    tester,
+  ) async {
     start();
     seed("notes.txt");
     await view(tester, "notes.txt");
-    expect(find.byTooltip("Auto-correct"), findsNothing);
+    expect(await offers(tester, "Auto-correct"), isFalse);
     await tester.tap(find.byTooltip("Edit"));
     await tester.pump();
-    expect(
-      find.byTooltip("Auto-correct"),
-      isPhone ? findsOneWidget : findsNothing,
-    );
+    expect(await offers(tester, "Auto-correct"), isPhone);
   }, variant: TargetPlatformVariant.all());
+
+  testWidgets("a toggle out of More shows whether it is on", (tester) async {
+    start();
+    seed("notes.txt");
+    await app.pump(
+      tester,
+      TextFileView(
+        document: document("$root/notes.txt"),
+        name: "notes.txt",
+        spreadMenu: true,
+      ),
+    );
+    await settleIo(tester);
+    final primary = Theme.of(
+      tester.element(find.byType(CodeEditor)),
+    ).colorScheme.primary;
+    Color? wrapColour() =>
+        IconTheme.of(tester.element(find.byIcon(Icons.wrap_text))).color;
+
+    expect(wrapColour(), primary);
+    await tester.tap(find.byTooltip("Wrap lines"));
+    await settleIo(tester);
+    expect(wrapColour(), isNot(primary));
+  });
+
+  testWidgets("a file opens with the caret at its start", (tester) async {
+    start();
+    seed("notes.txt", "one\ntwo");
+    await view(tester, "notes.txt");
+    expect(
+      text(tester).selection,
+      const CodeLineSelection.collapsed(index: 0, offset: 0),
+    );
+  });
+
+  testWidgets("a message opens with the caret after its last word", (
+    tester,
+  ) async {
+    start();
+    await app.pump(
+      tester,
+      const TextFilePage(
+        document: DraftDocument(text: "Hello\nworld"),
+        name: "Edit message",
+        kind: EditorKind.message,
+      ),
+    );
+    await settleIo(tester);
+    expect(
+      text(tester).selection,
+      const CodeLineSelection.collapsed(index: 1, offset: 5),
+    );
+  });
 
   testWidgets("Alt+W in a message leaves how files wrap alone", (tester) async {
     start();
@@ -298,7 +363,7 @@ void main() {
     expect(editor(tester).wordWrap, isTrue);
   });
 
-  testWidgets("a message has only Insert, Copy and Send, in its own font", (
+  testWidgets("a message has only Insert, Copy and Send, set as a bubble is", (
     tester,
   ) async {
     start();
@@ -307,10 +372,7 @@ void main() {
       const TextFilePage(
         document: DraftDocument(text: "Hello"),
         name: "Edit message",
-        kind: EditorKind(
-          toolbar: EditorToolbar.message,
-          style: ProseStyle(family: "Georgia"),
-        ),
+        kind: EditorKind.message,
         completions: _Starters(),
       ),
     );
@@ -329,7 +391,19 @@ void main() {
       ["Insert", "Copy", "Send"],
     );
     expect(find.byIcon(Icons.send), findsOneWidget);
-    expect(editor(tester).style!.fontFamily, "Georgia");
+    final bubble = replyProseStyle(
+      Theme.of(tester.element(find.byType(CodeEditor))),
+    );
+    expect(editor(tester).style!.fontFamily, bubble.fontFamily);
+    expect(editor(tester).style!.fontHeight, bubble.height);
+    expect(editor(tester).indicatorBuilder, isNull);
+  });
+
+  testWidgets("a file's lines are numbered", (tester) async {
+    start();
+    seed("notes.txt");
+    await view(tester, "notes.txt");
+    expect(editor(tester).indicatorBuilder, isNotNull);
   });
 }
 
