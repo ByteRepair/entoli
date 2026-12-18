@@ -17,6 +17,7 @@ import "../../app/devices/project.dart";
 import "../../providers.dart";
 import "../skills/new_skill_page.dart";
 import "../skills/skill_view.dart";
+import "../mcp/mcp_prompts_section.dart";
 import "../widgets/add_button_row.dart";
 import "../widgets/install_destination.dart";
 import "../widgets/section_header.dart";
@@ -182,6 +183,8 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
               SectionHeader(context.tr.model.skills, description: description),
               for (final skill in skills) _row(skill.name, own),
               for (final name in skipped) _row(name, own, loaded: false),
+              // A server's prompts are this device's, like its servers.
+              if (_local) McpPromptsSection(project: _project),
             ],
           ),
         ),

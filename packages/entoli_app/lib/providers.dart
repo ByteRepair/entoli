@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_core/agent/mcp/mcp_prompts.dart";
 import "package:clock/clock.dart";
 import "package:collection/collection.dart" show IterableExtension;
 import "package:flutter/foundation.dart";
@@ -1587,6 +1588,7 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     // rather than captured, so a reload reaches the next message.
     libraryFor: (project) => ref.read(promptLibraryProvider(project)),
     projectFolders: (project) => shell.projectFolders(project: project),
+    serverPrompts: McpServerPrompts(ref.watch(mcpServersProvider)),
   );
   // A rebuilt repository reads sm.json afresh: this one's presses first.
   ref.onDispose(() => unawaited(repo.cards.save()));
