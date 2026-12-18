@@ -11,7 +11,8 @@ class ForecastRenderer extends CardRenderer<Forecast> {
   const ForecastRenderer() : super(Forecast.kindName, Forecast.from);
 
   @override
-  Widget build(BuildContext context, Forecast data) => ForecastCard(data);
+  Widget build(BuildContext context, Forecast data, String chatId) =>
+      ForecastCard(data);
 }
 
 /// The weather now, large, and the week under it, one column a day.

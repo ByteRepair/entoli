@@ -124,6 +124,7 @@ class ToolOffer {
     this.participants,
     this.mayDecline = false,
     this.editsSettings = false,
+    this.editsMcp = false,
     this.loadedSkills = const {},
     this.attachments = false,
     this.connectors = const [],
@@ -186,6 +187,9 @@ class ToolOffer {
 
   /// The turn can change Entoli's own settings.
   final bool editsSettings;
+
+  /// The turn can add and remove MCP servers.
+  final bool editsMcp;
 
   /// The skills the session has loaded, which open their [ToolScope]s.
   final Set<String> loadedSkills;

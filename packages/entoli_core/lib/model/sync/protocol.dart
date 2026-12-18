@@ -380,6 +380,18 @@ sealed class SyncMessage with _$SyncMessage {
     required List<Map<String, dynamic>> documents,
   }) = SyncProjectPrompts;
 
+  /// What a mirror's setup card for MCP server [server] took for chat
+  /// [chatId]: [values] for its secrets by name, or [tokens], a sign-in made
+  /// on the mirror, encoded. Answered by a [SyncReply] whose one entry says
+  /// whether the server then asks for a sign-in (`signIn`).
+  const factory SyncMessage.mcpSetup({
+    required String requestId,
+    required String chatId,
+    required String server,
+    @Default(<String, String>{}) Map<String, String> values,
+    String? tokens,
+  }) = SyncMcpSetup;
+
   /// Read or change [project]'s memories: [op] is `list`, `search` (by
   /// [text]), `add` ([text]), `pin`, `unpin` or `delete` ([id]). Answered by
   /// a [SyncReply] with what a list or the search reads after it.

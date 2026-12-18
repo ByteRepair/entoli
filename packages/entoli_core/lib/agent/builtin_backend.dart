@@ -14,6 +14,7 @@ import "../model/agent_definition.dart";
 import "../model/agent_browser.dart";
 import "../model/trigger_manager.dart" show TriggerRegistryFactory;
 import "../model/app_settings.dart";
+import "../model/mcp_server_editor.dart";
 import "../model/ask.dart";
 import "../model/shell_job.dart";
 import "../model/chat_log.dart" show replayTree;
@@ -77,6 +78,7 @@ class BuiltinBackend implements AgentBackend {
     this.triggerRegistry,
     this.delegation,
     this.editSettings,
+    this.editMcp,
     this.options = const BuiltinOptions(),
   });
 
@@ -105,6 +107,9 @@ class BuiltinBackend implements AgentBackend {
   /// What the customization tools write the app's settings through. Null
   /// withholds them.
   final SettingsEditor? editSettings;
+
+  /// What the MCP tools change the servers through. Null withholds them.
+  final McpServerEditor? editMcp;
 
   /// Entoli's own skills and agents, per project. A turn's own references
   /// travel on the message, resolved where it was composed against the
@@ -740,6 +745,7 @@ class BuiltinBackend implements AgentBackend {
           () => shell.canRunInBackground ? _jobs.forChat(chatId) : null,
         ),
         editSettings: seat.ifAttended(() => editSettings),
+        editMcp: seat.ifAttended(() => editMcp),
         packageSkill: (path, name) async {
           final resolved = resolvePath(path);
           final pkg = await packageSkillDirectory(config.fs, resolved, name);

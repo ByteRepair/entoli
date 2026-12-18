@@ -652,9 +652,14 @@ its id now that one answers more than one call.
 
 ### Requests and their reply
 
-`promptSend`, `chatStart`, `memoryCall`, `projectWrite`, `projectCreate`
-and `projectDelete` carry a `requestId` and are answered by one `reply`: `ok`,
-the chat a start made, and the entries a memory call read. The asker waits through the same echo list the chat writes use
+`promptSend`, `chatStart`, `memoryCall`, `projectWrite`, `projectCreate`,
+`projectDelete` and `mcpSetup` carry a `requestId` and are answered by one
+`reply`: `ok`, the chat a start made, the entries a memory call read, and
+whether a server set up from a mirror's card then wants a sign-in.
+`mcpSetup`, protocol 14, carries what that card took, secrets or a sign-in,
+to the chat's device, from a peer following the chat only, and only for a
+server that chat's project has (see "The agent adding one" in
+`packages/entoli_core/lib/agent/mcp/AGENTS.md`). The asker waits through the same echo list the chat writes use
 (`PeerRequests.reply` over `send`), so a device away or silent is a null after 30s and a
 refusal is an answer at once rather than that wait. A home device's create
 and delete list the projects again before replying, so the asker can select

@@ -69,6 +69,8 @@ import "app/project_groups.dart" show placeSelectedProjectProvider;
 import "app/pull_request_watch.dart" show pullRequestWatchProvider;
 import "providers.dart";
 import "app/remote_turns.dart";
+import "app/settings/mcp_servers.dart"
+    show AgentMcpEditor, McpServerLists, mcpServerListsProvider;
 import "app/settings_sync.dart";
 import "core/app_transcript_bindings.dart";
 import "app/chat_edits.dart" show chatEditsProvider;
@@ -265,6 +267,7 @@ class AppSession {
     late final TriggerRegistryFactory triggerRegistry;
     late final DelegationFactory delegation;
     late final Future<void> Function(void Function(AppSettings)) editSettings;
+    late final McpServerLists mcpLists;
     // The registry's providers are the container's one list of them.
     late final List<LlmProvider> Function() endpoints;
     // Before the backend, whose registry serves a provider's transcription
@@ -319,6 +322,7 @@ class AppSession {
             parentChat: parentChat,
           ),
       editSettings: (change) => editSettings(change),
+      editMcp: AgentMcpEditor(() => mcpLists, mcp),
       endpoints: () => endpoints(),
       cutsUtterances: voice.hasModelCatalog,
       browser: browser,
@@ -498,6 +502,7 @@ class AppSession {
               ),
             );
     editSettings = container.read(appSettingsProvider.notifier).edit;
+    mcpLists = container.read(mcpServerListsProvider);
     endpoints = () => container.read(modelProvidersProvider);
     // Before `ensureReady`, which starts listening: a peer that lands during
     // it would otherwise run the whole handshake against a hub with no

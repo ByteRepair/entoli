@@ -12,7 +12,8 @@ class SearchRenderer extends CardRenderer<SearchResults> {
   const SearchRenderer() : super(SearchResults.kindName, SearchResults.from);
 
   @override
-  Widget build(BuildContext context, SearchResults data) => SearchCard(data);
+  Widget build(BuildContext context, SearchResults data, String chatId) =>
+      SearchCard(data);
 }
 
 /// The first few results as links, the rest behind "Show more".

@@ -1585,6 +1585,9 @@ absent rather than empty.
 the settings notifier (`SettingsEditor`, late-bound in `main` like the trigger
 registry), so the Profile page sees the change. They are `CustomizationScope`'s
 (see "Tools"), as is `integration_enable`. A sub-agent has no editor, so never.
+`mcp_add`, `mcp_list` and `mcp_delete` are the same shape under
+`mcp-customization`, through `McpServerEditor`; see "The agent adding one"
+in `mcp/AGENTS.md`.
 
 ### Drafting one (the `create_skill` tool)
 

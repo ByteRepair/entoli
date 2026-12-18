@@ -1,11 +1,15 @@
 import "package:entoli_core/model/cards/agenda.dart";
 import "package:entoli_core/model/cards/countdown.dart";
 import "package:entoli_core/model/cards/forecast.dart";
+import "package:entoli_core/model/cards/mcp_setup.dart";
 import "package:entoli_core/model/date_words.dart" show shortDate;
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/transcript/activities/weather.dart";
 import "package:entoli_core/transcript/activity.dart";
+import "package:entoli_core/transcript/host.dart";
+import "package:entoli_core/view/chat/activity/card.dart"
+    show transcriptHandOffProvider;
 import "package:entoli_core/view/chat/cards/card_frame.dart";
 import "package:entoli_core/view/chat/cards/card_node_view.dart";
 import "package:flutter/material.dart";
@@ -34,6 +38,7 @@ void main() {
     ToolCard card, {
     Map<String, dynamic>? state,
     CardWrite? write,
+    TranscriptHost? host,
   }) {
     const activity = WeatherActivity();
     const run = Run(chatId: "c", callId: "w1");
@@ -52,6 +57,12 @@ void main() {
     );
     return tester.pumpWidget(
       ProviderScope(
+        overrides: [
+          if (host != null) transcriptHostProvider.overrideWithValue(host),
+          transcriptHandOffProvider.overrideWithValue(
+            (_) => const _RunningHandOff(),
+          ),
+        ],
         child: MaterialApp(
           home: Scaffold(
             body: CardNodeView(node, label: const Text("the label")),
@@ -410,4 +421,104 @@ void main() {
       expect(find.text("Page 1"), findsOneWidget);
     });
   });
+
+  group("an MCP server's setup card", () {
+    final setup = McpSetup(
+      server: "r1",
+      name: "github",
+      fields: const ["Authorization"],
+      url: Uri.parse("https://mcp.example/mcp"),
+    );
+
+    testWidgets("takes a header's value to the chat's device and says when "
+        "it is set up", (tester) async {
+      final host = _SetupHost(
+        const McpSetupHere(unset: ["Authorization"], signIn: false),
+      );
+      await draw(tester, setup.card, host: host);
+      await tester.pumpAndSettle();
+
+      expect(find.text("Set up github"), findsOneWidget);
+      host.state = const McpSetupHere(unset: [], signIn: false);
+      await tester.enterText(find.byType(TextField), "Bearer x");
+      await tester.tap(find.text("Save"));
+      await tester.pumpAndSettle();
+
+      expect(host.saved, [
+        {"Authorization": "Bearer x"},
+      ]);
+      expect(find.text("github is set up."), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+    });
+
+    testWidgets("on a mirror, offers the sign-in the server asks for once "
+        "its values are kept", (tester) async {
+      final host = _SetupHost(const McpSetupThere(), signIn: true);
+      await draw(tester, setup.card, host: host);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), "Bearer x");
+      await tester.tap(find.text("Save"));
+      await tester.pumpAndSettle();
+      expect(find.text("github asks you to sign in."), findsOneWidget);
+      await tester.tap(find.text("Sign in"));
+      await tester.pumpAndSettle();
+
+      expect(host.signedIn, 1);
+      expect(find.text("github is set up."), findsOneWidget);
+    });
+
+    testWidgets("where the chat's device is away, takes nothing", (
+      tester,
+    ) async {
+      await draw(tester, setup.card, host: _SetupHost(const McpSetupAway()));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text("Set it up on the device this chat runs on."),
+        findsOneWidget,
+      );
+      expect(find.byType(TextField), findsNothing);
+    });
+  });
+}
+
+/// The chat's host as far as a setup card asks it.
+class _SetupHost implements TranscriptHost {
+  _SetupHost(this.state, {this.signIn = false});
+
+  McpSetupState state;
+  final bool signIn;
+  final saved = <Map<String, String>>[];
+  var signedIn = 0;
+
+  @override
+  Future<McpSetupState> mcpSetup(String chatId, McpSetup setup) async => state;
+
+  @override
+  Future<bool> saveMcpSetup(
+    String chatId,
+    McpSetup setup,
+    Map<String, String> values,
+  ) async {
+    saved.add(values);
+    return signIn;
+  }
+
+  @override
+  Future<void> signInMcp(String chatId, McpSetup setup) async => signedIn++;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+/// Runs what it is handed, which is all a card asks of it.
+class _RunningHandOff implements TranscriptHandOff {
+  const _RunningHandOff();
+
+  @override
+  Future<void> attempt(Future<void> Function() action) => action();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }

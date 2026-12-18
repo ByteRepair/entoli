@@ -11,7 +11,8 @@ class CountdownRenderer extends CardRenderer<Countdown> {
   const CountdownRenderer() : super(Countdown.kindName, Countdown.from);
 
   @override
-  Widget build(BuildContext context, Countdown data) => CountdownCard(data);
+  Widget build(BuildContext context, Countdown data, String chatId) =>
+      CountdownCard(data);
 }
 
 /// The time left on a timer, ticking down each second until it rings.

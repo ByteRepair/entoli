@@ -11,6 +11,7 @@ import "../../model/todo.dart";
 import "../../model/trigger_manager.dart" show TriggerRegistry;
 import "../../model/web_search.dart";
 import "../../model/app_settings.dart" show SettingsEditor;
+import "../../model/mcp_server_editor.dart";
 import "../approval_gate.dart";
 import "../background_jobs.dart";
 import "../builtin_options.dart";
@@ -118,6 +119,9 @@ abstract interface class Turn {
   TriggerRegistry? get registerTrigger;
   ChatJobs? get backgroundJobs;
   SettingsEditor? get editSettings;
+
+  /// What the MCP tools change the servers through; null withholds them.
+  McpServerEditor? get editMcp;
 
   /// The conversations this turn may hand work to, or null for none.
   Delegation? get delegation;

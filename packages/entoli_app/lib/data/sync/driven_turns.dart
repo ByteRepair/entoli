@@ -30,6 +30,8 @@ class DrivenTurns implements SyncFeature {
         await _serveChatStart(peer, start);
       case final SyncTurnState turn:
         _onTurnState(peer, turn);
+      case final SyncMcpSetup setup:
+        await _serveMcpSetup(peer, setup);
       default:
         _serveVerb(peer, message);
     }
@@ -72,6 +74,32 @@ class DrivenTurns implements SyncFeature {
       files: _files(attachments),
     ),
   );
+
+  /// What a setup card for MCP server [server] took, kept on [chatId]'s
+  /// home device: whether the server then asks for a sign-in. Throws where
+  /// the device is away or refused it.
+  Future<bool> setUpMcp(
+    String chatId,
+    String server, {
+    Map<String, String> values = const {},
+    String? tokens,
+  }) async {
+    final reply = await _host.requests.reply(
+      _chats.hostOf(chatId),
+      "an MCP setup in $chatId",
+      (id) => SyncMessage.mcpSetup(
+        requestId: id,
+        chatId: chatId,
+        server: server,
+        values: values,
+        tokens: tokens,
+      ),
+    );
+    if (reply == null || !reply.ok) {
+      throw StateError("The chat's device did not keep it.");
+    }
+    return reply.entries.firstOrNull?["signIn"] == true;
+  }
 
   // The verbs a turn takes with no answer.
 
@@ -168,6 +196,27 @@ class DrivenTurns implements SyncFeature {
       );
     }
     await peer.send(SyncMessage.reply(requestId: send.requestId, ok: ok));
+  }
+
+  Future<void> _serveMcpSetup(LivePeer peer, SyncMcpSetup setup) async {
+    final turns = _host.turns;
+    final signIn = turns != null && _follows(peer, setup.chatId)
+        ? await turns.setUpMcp(
+            setup.chatId,
+            setup.server,
+            values: setup.values,
+            tokens: setup.tokens,
+          )
+        : null;
+    await peer.send(
+      SyncMessage.reply(
+        requestId: setup.requestId,
+        ok: signIn != null,
+        entries: [
+          if (signIn != null) {"signIn": signIn},
+        ],
+      ),
+    );
   }
 
   Future<void> _serveChatStart(LivePeer peer, SyncChatStart start) async {

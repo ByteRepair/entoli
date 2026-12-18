@@ -4,6 +4,7 @@ import "package:flutter/services.dart" show rootBundle;
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/mcp_server_editor.dart";
 import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_store.dart";
@@ -79,6 +80,7 @@ BuiltinBackend createBackend(
   TriggerRegistryFactory? triggerRegistry,
   DelegationFactory? delegation,
   SettingsEditor? editSettings,
+  McpServerEditor? editMcp,
   AgentBrowser browser = const UnavailableAgentBrowser(),
   DeviceIntegrations? integrations,
   McpServers? mcp,
@@ -97,6 +99,7 @@ BuiltinBackend createBackend(
     triggerRegistry: triggerRegistry,
     delegation: delegation,
     editSettings: editSettings,
+    editMcp: editMcp,
     registry: LlmRegistry(
       endpoints: endpoints,
       cutsUtterances: cutsUtterances,
@@ -169,6 +172,7 @@ LocalPrefill? createLocalPrefill(
         // `resources/` to copy out of.
         attachments: true,
         editsSettings: backend.editSettings != null,
+        editsMcp: backend.editMcp != null,
         background: shell.canRunInBackground,
       );
       return (

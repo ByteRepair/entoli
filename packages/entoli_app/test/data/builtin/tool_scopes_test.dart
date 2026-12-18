@@ -25,6 +25,7 @@ ToolOffer _offer({bool browser = true, Set<String> loaded = const {}}) =>
         browser: browser,
       ),
       editsSettings: true,
+      editsMcp: true,
       screenshots: true,
       connectors: everyIntegration,
       switchable: [locationKind],

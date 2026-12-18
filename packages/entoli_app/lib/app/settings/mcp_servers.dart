@@ -6,7 +6,9 @@ import "package:entoli_core/agent/mcp/protocol/mcp_session.dart";
 import "package:entoli_core/agent/mcp/transport/http_transport.dart"
     show McpChallenge;
 import "package:entoli_core/model/app_secrets.dart";
+import "package:entoli_core/model/cards/mcp_setup.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
+import "package:entoli_core/model/mcp_server_editor.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/transcript/reader.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -259,3 +261,138 @@ final mcpPromptsProvider = FutureProvider.autoDispose
             : const <McpPromptInfo>[],
       );
     });
+
+/// The servers as the agent changes them, at the user's asking: through the
+/// same lists Settings edits, so a server it adds is one the page shows.
+class AgentMcpEditor implements McpServerEditor {
+  AgentMcpEditor(this._lists, this._hub);
+
+  final McpServerLists Function() _lists;
+  final McpServers _hub;
+
+  static ScopeAddress _at(McpLevel level, String? project) => switch (level) {
+    McpLevel.app => const AppAddress(),
+    McpLevel.project => ProjectAddress(project),
+  };
+
+  @override
+  bool get runsLocal => _hub.transports.runsLocal;
+
+  @override
+  List<McpServerEntry> serversOf(String? project) {
+    final at = ProjectAddress(project);
+    return [
+      for (final (:server, :on) in _lists().inherited(at))
+        (server: server, level: McpLevel.app, on: on),
+      for (final server in _lists().own(at))
+        (server: server, level: McpLevel.project, on: server.enabled),
+    ];
+  }
+
+  @override
+  Future<void> add(McpServerConfig server, McpLevel level, String? project) =>
+      _lists().save(_at(level, project), server);
+
+  @override
+  Future<void> remove(
+    McpServerConfig server,
+    McpLevel level,
+    String? project,
+  ) => _lists().remove(_at(level, project), server);
+
+  @override
+  List<String> unset(McpServerConfig server) => [
+    for (final name in server.secretNames)
+      if (_lists().secretOf(server, name)?.isNotEmpty != true) name,
+  ];
+
+  @override
+  Future<McpReach> reach(McpServerConfig server) => reachMcp(_hub, server);
+}
+
+/// Connects to [server], to say whether it answers.
+Future<McpReach> reachMcp(McpServers hub, McpServerConfig server) async {
+  try {
+    return McpReached((await hub.connectionTo(server).listTools()).length);
+  } on McpSignInNeeded {
+    return const McpWantsSignIn();
+  } on McpException catch (e) {
+    return McpUnreached(e.message);
+  }
+}
+
+final mcpSetupsProvider = Provider(McpSetups.new);
+
+/// What a setup card does for a chat that runs on this device, its own or
+/// a paired device's mirror asking: the values go to this device's secret
+/// store and the sign-in to its vault.
+class McpSetups {
+  McpSetups(this._ref);
+
+  final Ref _ref;
+
+  McpServers get _hub => _ref.read(mcpServersProvider);
+  AppSecrets get _secrets => _ref.read(appSecretsProvider);
+  McpTokenVault get _vault => SecretMcpTokenVault(_secrets);
+
+  /// Server [id] as chat [chatId]'s project has it.
+  Future<McpServerConfig?> _server(String chatId, String id) async {
+    final project = await _ref.read(chatRepositoryProvider).projectOf(chatId);
+    return _hub.configuredFor(project).where((s) => s.id == id).firstOrNull;
+  }
+
+  List<String> _unset(McpServerConfig server) => [
+    for (final name in server.secretNames)
+      if (_secrets.mcpSecret(server.secretKeyOf(name))?.isNotEmpty != true)
+        name,
+  ];
+
+  bool _signedIn(McpServerConfig server) => _vault.tokensOf(server.id) != null;
+
+  Future<McpSetupState> stateOf(String chatId, McpSetup setup) async {
+    final server = await _server(chatId, setup.server);
+    if (server == null) return const McpSetupGone();
+    return McpSetupHere(
+      unset: _unset(server),
+      signIn:
+          !_signedIn(server) &&
+          (setup.signIn || _hub.connectionTo(server).status is McpNeedsSignIn),
+    );
+  }
+
+  /// Keeps [values] for server [id], of the names it has, or [tokens] as
+  /// its sign-in: whether it then asks for one, or null where chat [chatId]
+  /// has no such server.
+  Future<bool?> keep(
+    String chatId,
+    String id, {
+    Map<String, String> values = const {},
+    McpTokens? tokens,
+  }) async {
+    final server = await _server(chatId, id);
+    if (server == null) return null;
+    await _secrets.setMcpSecrets({
+      for (final MapEntry(:key, :value) in values.entries)
+        if (server.secretNames.contains(key) && value.isNotEmpty)
+          server.secretKeyOf(key): value,
+    });
+    if (tokens != null) await _vault.keep(id, tokens);
+    // A secret is not in the settings the sync watches.
+    if (_hub.global.any((s) => s.id == id)) {
+      _ref.read(settingsSyncProvider)?.changed();
+    }
+    await _hub.forget(id);
+    return _unset(server).isEmpty &&
+        !_signedIn(server) &&
+        await reachMcp(_hub, server) is McpWantsSignIn;
+  }
+
+  /// Signs the user in to server [id] of chat [chatId] in their browser.
+  Future<void> signIn(String chatId, String id) async {
+    final server = await _server(chatId, id);
+    if (server is! RemoteMcpServer) {
+      throw StateError("No server to sign in to.");
+    }
+    await _ref.read(mcpAccountsProvider).signIn(server);
+  }
+}

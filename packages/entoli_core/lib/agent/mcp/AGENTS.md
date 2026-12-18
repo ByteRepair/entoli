@@ -131,6 +131,26 @@ a loopback port of three fixed ones, the document naming all three. The
 are kept in the secret store under `<server>.oauth`, renewed one request at a
 time. A 403 asking for more scope is a sign-in again.
 
+## The agent adding one
+
+`mcp-customization` (`agent/tools/mcp_customization_tools.dart`) gives the
+agent `mcp_list`, `mcp_add` and `mcp_delete`, through `McpServerEditor`,
+which `main` binds over the lists Settings edits (`AgentMcpEditor`), so a
+server it adds is one the page shows and is granted to every agent the same
+way. Adding and removing go through the approval gate like any change; a
+local server is refused where the device runs none. No secret's value
+passes through the model: `mcp_add` takes the names of headers or
+variables, and where some hold no value, or the server wants a sign-in, its
+result carries an `entoli.mcpSetup` card naming them and the turn ends.
+
+The card is the app's, not the skill's, so its values never touch the log or
+`sm.json`: they go from the field to `TranscriptHost.saveMcpSetup`. Where
+the chat runs here that is `McpSetups`, the secret store and the vault; on a
+mirror it is a `mcpSetup` sync message to the chat's device, which keeps them
+the same way. A sign-in on a mirror runs in the mirror's browser and hands
+the tokens over in that message, the one way a sign-in crosses devices. A
+chat whose device is away, and a shared chat, take nothing.
+
 ## What travels
 
 A backup carries the servers with the settings files, and their headers and
@@ -138,5 +158,5 @@ variables where Settings > Data > Include MCP server secrets is on. Sync
 carries the app's remote servers with their headers where Settings > Sync >
 Sync remote MCP servers is on, on both devices: one that does not sync them
 keeps its own, and is not read as having removed the other's
-(`SyncedMcpServers.sharedBy`). A sign-in never travels; each device signs in
-itself.
+(`SyncedMcpServers.sharedBy`). A sign-in travels only from a mirror's setup card to the chat's device
+("The agent adding one"); otherwise each device signs in itself.

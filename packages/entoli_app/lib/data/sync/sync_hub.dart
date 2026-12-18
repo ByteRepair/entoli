@@ -296,6 +296,7 @@ class SyncHub implements ArtifactBytes {
     SyncCardState() ||
     SyncThreadStep() ||
     SyncThreadDelete() ||
+    SyncMcpSetup() ||
     SyncTurnState() => _turns,
     SyncSubAgentOpen() ||
     SyncSubAgentClose() ||
@@ -413,6 +414,14 @@ class SyncHub implements ArtifactBytes {
     String text, {
     List<Attachment> attachments = const [],
   }) => _turns.startChat(project, text, attachments: attachments);
+
+  /// See [DrivenTurns.setUpMcp].
+  Future<bool> setUpMcpRemote(
+    String chatId,
+    String server, {
+    Map<String, String> values = const {},
+    String? tokens,
+  }) => _turns.setUpMcp(chatId, server, values: values, tokens: tokens);
 
   Future<void> resumeRemote(String chatId) => _turns.resume(chatId);
   Future<void> abortRemote(String chatId) => _turns.abort(chatId);

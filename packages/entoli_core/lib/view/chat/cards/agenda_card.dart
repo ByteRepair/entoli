@@ -10,7 +10,8 @@ class AgendaRenderer extends CardRenderer<Agenda> {
   const AgendaRenderer() : super(Agenda.kindName, Agenda.from);
 
   @override
-  Widget build(BuildContext context, Agenda data) => AgendaCard(data);
+  Widget build(BuildContext context, Agenda data, String chatId) =>
+      AgendaCard(data);
 }
 
 /// The events day by day, each day under its name.

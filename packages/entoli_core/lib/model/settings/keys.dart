@@ -170,6 +170,8 @@ abstract final class SettingKeys {
     memoryOff,
     headless,
     keepOffline,
+    mcpServers,
+    mcpServersOff,
   ];
 
   /// Of those, what [scope] says that the user's other devices take on: in

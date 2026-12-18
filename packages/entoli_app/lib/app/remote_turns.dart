@@ -12,6 +12,7 @@ import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/agent/memory/store.dart";
+import "package:entoli_core/agent/mcp/auth/mcp_tokens.dart" show McpTokens;
 
 import "../data/sync/sync_hub.dart";
 import "../providers.dart";
@@ -19,6 +20,7 @@ import "devices/device.dart";
 import "devices/project.dart";
 import "selection.dart";
 import "settings/confinement.dart";
+import "settings/mcp_servers.dart" show mcpSetupsProvider;
 import "chat_controller.dart" show chatSubAgentsProvider;
 import "devices/chat.dart";
 import "hosted_chat.dart";
@@ -198,6 +200,16 @@ class RemoteTurnDriver implements RemoteTurns {
     final reaction = Reaction.of(emoji);
     if (reaction != null) _of(chatId).react(messageId, reaction);
   }
+
+  @override
+  Future<bool?> setUpMcp(
+    String chatId,
+    String server, {
+    Map<String, String> values = const {},
+    String? tokens,
+  }) => _ref
+      .read(mcpSetupsProvider)
+      .keep(chatId, server, values: values, tokens: McpTokens.decode(tokens));
 
   @override
   void setCardState(

@@ -29,6 +29,7 @@ import "../model/trigger_manager.dart" show TriggerRegistry;
 import "../model/turn_recorder.dart";
 import "../model/web_search.dart";
 import "../model/app_settings.dart";
+import "../model/mcp_server_editor.dart";
 import "approval_gate.dart";
 import "background_jobs.dart";
 import "../model/background_report.dart" show ChatInbox;
@@ -250,6 +251,7 @@ class BuiltinAgent implements Turn {
     this.registerTrigger,
     this.backgroundJobs,
     this.editSettings,
+    this.editMcp,
     this.onShellOutput,
     this.onUsage,
     this.loadResource = noResources,
@@ -651,6 +653,9 @@ class BuiltinAgent implements Turn {
   @override
   final SettingsEditor? editSettings;
 
+  @override
+  final McpServerEditor? editMcp;
+
   /// [caps] with the platform's facts applied where [caps] cannot know them:
   /// a tool the device cannot run is not offered even if the turn was, and a
   /// missing or exhausted [delegation] or [saveArtifact] withholds `task`
@@ -693,6 +698,7 @@ class BuiltinAgent implements Turn {
     participants: roomParticipants,
     mayDecline: mayDecline,
     editsSettings: editSettings != null,
+    editsMcp: editMcp != null,
     loadedSkills: session.loadedSkills,
     attachments: attachmentsDir != null,
     connectors: connectors,

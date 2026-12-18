@@ -26,7 +26,13 @@ class CardNodeView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final card = ref
         .watch(cardCatalogProvider)
-        .draw(context, node.card, state: node.state, write: node.write);
+        .draw(
+          context,
+          node.card,
+          node.run.chatId,
+          state: node.state,
+          write: node.write,
+        );
     if (card == null) return label;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
