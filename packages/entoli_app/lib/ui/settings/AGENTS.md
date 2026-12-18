@@ -833,7 +833,10 @@ a switch under the two buttons and off by default (`backupProviderKeys`), puts
 each provider's key in the zip as `backup-keys.json`, a member beside the
 manifest rather than a file of the data directory, and a restore hands them to
 the secret store once the files are back. The switch says what it costs:
-anyone holding the file can spend the keys.
+anyone holding the file can spend the keys. **Include MCP server secrets**
+(`backupMcpSecrets`) is the same for the servers' headers and variables, as
+`backup-mcp-secrets.json`; a server's sign-in is never among them (see "What
+travels" in `packages/entoli_core/lib/agent/mcp/AGENTS.md`).
 
 A per-project `rootfs/` is the one re-fetchable tree that may still live under
 the data directory, left by a build whose built-ins kept their own living

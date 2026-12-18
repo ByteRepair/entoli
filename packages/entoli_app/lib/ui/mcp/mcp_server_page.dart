@@ -1,4 +1,5 @@
 import "package:entoli_core/agent/mcp/mcp_connection.dart";
+import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
@@ -15,7 +16,6 @@ import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
 import "../widgets/environment_section.dart";
 import "../widgets/section_header.dart";
-import "mcp_servers_section.dart" show mcpStatusWords;
 
 /// Opens [server]'s page at [at]'s level, or a new server's where it is null.
 Future<void> openMcpServer(
@@ -400,3 +400,16 @@ class _Offered extends StatelessWidget {
     ],
   );
 }
+
+/// [status] in a few words, for a server's row and its page.
+String mcpStatusWords(Translations tr, McpStatus status) => switch (status) {
+  McpIdle() => tr.mcp.notConnected,
+  McpConnecting() => tr.mcp.connecting,
+  McpConnected(:final discovery) => switch (discovery.server?.title ??
+      discovery.server?.name) {
+    final String name when name.isNotEmpty => tr.mcp.connectedTo(server: name),
+    _ => tr.mcp.connected,
+  },
+  McpNeedsSignIn() => tr.mcp.needsSignIn,
+  McpFailed(:final message) => tr.mcp.failed(reason: message),
+};

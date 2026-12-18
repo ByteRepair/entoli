@@ -44,6 +44,9 @@ named in a cross-reference is findable from this list.
 - `packages/entoli_core/lib/agent/integrations/AGENTS.md` — Integrations:
   the classes, behind a skill, sub-integrations, one source per device,
   switched on and granted, settings, External Files, per agent
+- `packages/entoli_core/lib/agent/mcp/AGENTS.md` — MCP servers: one standard
+  behind an interface, the servers and their levels, a server in a turn,
+  asking the user, prompts, signing in, what travels
 - `packages/entoli_core/lib/agent/llm/AGENTS.md` — Reaching a provider, A live
   conversation, Streaming transcription, How long a reply may be, How much of an allowance is spent, Errors, and how long
   the UI waits

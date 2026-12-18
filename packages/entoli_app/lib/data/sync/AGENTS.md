@@ -1138,7 +1138,12 @@ nothing agreed, a first sync, an item one side has is kept and one both have and
 that differs is taken whole from the winner: the profile the user chose to keep,
 not a mix. A provider's hand-added models are the exception: `SyncedProviders`
 splits them into a field each (`customModels:<id>`) for the merge and its base,
-and one only one device has is kept even at a first sync. The merge is symmetric, which the tests hold: either side
+and one only one device has is kept even at a first sync. The app's remote
+MCP servers are a kind too (`mcp:<id>`, with their headers), and the one kind
+a device can leave out: each that syncs them holds an `mcp` item, and where
+either lacks it the kind's items stay out of the merge on both sides
+(`SyncedKind.sharedBy`), so switching it off on one device is not read as
+removing every server from the other. The merge is symmetric, which the tests hold: either side
 reaches the same items. `SettingsSync`
 (`packages/entoli_app/lib/data/sync/settings_sync.dart`, owned by the hub) is
 the exchange: on connecting and on every change each side sends a

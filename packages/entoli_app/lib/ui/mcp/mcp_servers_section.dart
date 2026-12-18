@@ -1,5 +1,3 @@
-import "package:entoli_core/agent/mcp/mcp_connection.dart";
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/project.dart" show projectName;
 import "package:entoli_core/model/settings/keys.dart";
@@ -139,19 +137,6 @@ class _ServerTile extends ConsumerWidget {
     );
   }
 }
-
-/// [status] in a few words, for a server's row and its page.
-String mcpStatusWords(Translations tr, McpStatus status) => switch (status) {
-  McpIdle() => tr.mcp.notConnected,
-  McpConnecting() => tr.mcp.connecting,
-  McpConnected(:final discovery) => switch (discovery.server?.title ??
-      discovery.server?.name) {
-    final String name when name.isNotEmpty => tr.mcp.connectedTo(server: name),
-    _ => tr.mcp.connected,
-  },
-  McpNeedsSignIn() => tr.mcp.needsSignIn,
-  McpFailed(:final message) => tr.mcp.failed(reason: message),
-};
 
 /// A project's own MCP servers, as a page its settings open.
 class ProjectMcpPage extends StatelessWidget {
