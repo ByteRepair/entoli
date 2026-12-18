@@ -7,7 +7,8 @@ import "package:entoli_core/agent/mcp/transport/http_transport.dart";
 import "package:entoli_core/agent/mcp/transport/stdio_transport.dart";
 import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
-import "package:entoli_shell/cli_guest.dart" show CliProcess, launchProcess;
+import "package:entoli_shell/cli_guest.dart" show launchProcess;
+import "package:entoli_shell/local_shell.dart" show LocalShell;
 
 import "form_factor.dart";
 
@@ -53,44 +54,17 @@ class AppMcpTransports implements McpTransports {
       name: secrets.mcpSecret(server.secretKeyOf(name)) ?? "",
   };
 
-  Future<McpProcess> _start(LocalMcpServer server) async => _Program(
-    await launchProcess(
-      server.command,
-      server.arguments,
-      workingDirectory:
-          server.directory ??
-          Platform.environment["HOME"] ??
-          Platform.environment["USERPROFILE"] ??
-          Directory.current.path,
-      environment: {
-        ...Platform.environment,
-        "PATH": ?loginPath,
-        ..._secrets(server),
-      },
-    ),
+  Future<McpProcess> _start(LocalMcpServer server) => launchProcess(
+    server.command,
+    server.arguments,
+    workingDirectory:
+        server.directory ??
+        LocalShell.machineHomeDir() ??
+        Directory.current.path,
+    environment: {
+      ...Platform.environment,
+      "PATH": ?loginPath,
+      ..._secrets(server),
+    },
   );
-}
-
-class _Program implements McpProcess {
-  _Program(this._process);
-
-  final CliProcess _process;
-
-  @override
-  Stream<String> get lines => _process.lines;
-
-  @override
-  Stream<String> get errors => _process.errors;
-
-  @override
-  void writeLine(String line) => _process.writeLine(line);
-
-  @override
-  Future<void> closeInput() => _process.closeInput();
-
-  @override
-  Future<int> get exitCode => _process.exitCode;
-
-  @override
-  void kill({bool force = false}) => _process.kill(force: force);
 }

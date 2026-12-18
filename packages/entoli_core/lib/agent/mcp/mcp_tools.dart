@@ -18,6 +18,8 @@ String mcpToolPrefix(String server) => "mcp__${server.replaceAll("-", "_")}__";
 /// A provider's longest tool name.
 const _nameLimit = 64;
 
+final _refused = RegExp("[^A-Za-z0-9_-]");
+
 /// [tool] of [server] as the model calls it: the server's prefix, then the
 /// tool's name with anything a provider refuses made `_`. One too long for
 /// a provider is cut, and ends in a hash of the whole so two cut alike
@@ -25,7 +27,7 @@ const _nameLimit = 64;
 String mcpToolName(String server, String tool) {
   final whole =
       "${mcpToolPrefix(server)}"
-      "${tool.replaceAll(RegExp("[^A-Za-z0-9_-]"), "_")}";
+      "${tool.replaceAll(_refused, "_")}";
   if (whole.length <= _nameLimit) return whole;
   final hash = sha1.convert(utf8.encode(tool)).toString().substring(0, 6);
   return "${whole.substring(0, _nameLimit - 7)}_$hash";
@@ -118,7 +120,7 @@ class McpTool extends McpServerTool {
   final McpToolInfo info;
 
   @override
-  String get name => mcpToolName(server.name, info.name);
+  late final String name = mcpToolName(server.name, info.name);
 
   @override
   String get description => info.description ?? info.shownName;
@@ -243,11 +245,9 @@ class McpReadResourceTool extends McpServerTool {
   String get failure => "Reading the resource failed";
 
   @override
-  Map<String, Object?> parse(ToolArgs args) {
-    final uri = args.string("uri");
-    if (uri == null) throw const ToolArgError("Name the resource's uri.");
-    return {"uri": uri};
-  }
+  Map<String, Object?> parse(ToolArgs args) => {
+    "uri": args.requireString("uri"),
+  };
 
   @override
   Future<String?> describe(Map<String, Object?> request) async =>

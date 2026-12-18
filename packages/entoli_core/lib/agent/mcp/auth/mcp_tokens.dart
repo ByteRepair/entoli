@@ -111,13 +111,11 @@ class SecretMcpTokenVault implements McpTokenVault {
 
   final AppSecrets _secrets;
 
-  static String keyOf(String server) => mcpSignInKey(server);
-
   @override
   McpTokens? tokensOf(String server) =>
-      McpTokens.decode(_secrets.mcpSecret(keyOf(server)));
+      McpTokens.decode(_secrets.mcpSecret(mcpSignInKey(server)));
 
   @override
   Future<void> keep(String server, McpTokens? tokens) =>
-      _secrets.setMcpSecrets({keyOf(server): tokens?.encode()});
+      _secrets.setMcpSecrets({mcpSignInKey(server): tokens?.encode()});
 }

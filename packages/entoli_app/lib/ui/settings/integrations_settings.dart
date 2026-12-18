@@ -20,6 +20,7 @@ import "../../core/l10n/translation.dart";
 import "../../providers.dart" show deviceIntegrationsProvider;
 import "../integrations/integration_dialogs.dart";
 import "../integrations/integration_settings_dialog.dart";
+import "../widgets/connector_tile.dart";
 import "../widgets/section_header.dart";
 import "settings_category.dart";
 import "settings_part_page.dart";
@@ -102,58 +103,41 @@ class _IntegrationTile extends ConsumerWidget {
     final switches = ref.read(integrationSwitchesProvider);
     final parent = row.parent;
     final idle = parent != null && !parent.live;
-    return ListTile(
-      contentPadding: EdgeInsetsDirectional.only(
-        start: 16.0 + 40 * (_integration.kind.lineage.length - 1),
-        end: 24,
-      ),
-      leading: Icon(_iconOf(_integration.kind)),
-      title: Text(_integration.kind.label.said(tr)),
-      subtitle: Text(
-        idle
-            ? tr.devices.descriptionWorksOnceParentIs(
-                description: _integration.description.said(tr),
-                parent: parent.integration.kind.label.said(tr),
-              )
-            : row.access == ConnectorAccess.unset
-            ? tr.devices.descriptionFillInItsSettings(
-                description: _integration.description.said(tr),
-              )
-            : row.revoked
-            ? tr.devices.entoliNoLongerHasAccess
-            : _integration.description.said(tr),
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (_integration.fields.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.edit_outlined),
-              tooltip: tr.devices.integrationSettings(
-                integration: _integration.kind.label.said(tr),
-              ),
-              onPressed: () => guarded(
-                context,
-                () => editIntegrationSettings(context, _integration),
-              ),
+    return ConnectorTile(
+      indent: 40.0 * (_integration.kind.lineage.length - 1),
+      icon: _iconOf(_integration.kind),
+      title: _integration.kind.label.said(tr),
+      subtitle: idle
+          ? tr.devices.descriptionWorksOnceParentIs(
+              description: _integration.description.said(tr),
+              parent: parent.integration.kind.label.said(tr),
+            )
+          : row.access == ConnectorAccess.unset
+          ? tr.devices.descriptionFillInItsSettings(
+              description: _integration.description.said(tr),
+            )
+          : row.revoked
+          ? tr.devices.entoliNoLongerHasAccess
+          : _integration.description.said(tr),
+      onEdit: _integration.fields.isEmpty
+          ? null
+          : () => guarded(
+              context,
+              () => editIntegrationSettings(context, _integration),
             ),
-          // The app's own switch, which stays the user's to turn off while
-          // the system has taken the permission back.
-          Switch(
-            value: row.switched,
-            onChanged: idle && !row.switched
-                ? null
-                : (on) => guarded(context, () async {
-                    if (!on) return switches.switchOff(_integration);
-                    final answer = await switchOnWithSetup(
-                      context,
-                      _integration,
-                    );
-                    if (context.mounted) await explainRefusal(context, answer);
-                  }),
-          ),
-        ],
+      editTooltip: tr.devices.integrationSettings(
+        integration: _integration.kind.label.said(tr),
       ),
+      // The app's own switch, which stays the user's to turn off while the
+      // system has taken the permission back.
+      on: row.switched,
+      onSwitch: idle && !row.switched
+          ? null
+          : (on) => guarded(context, () async {
+              if (!on) return switches.switchOff(_integration);
+              final answer = await switchOnWithSetup(context, _integration);
+              if (context.mounted) await explainRefusal(context, answer);
+            }),
     );
   }
 

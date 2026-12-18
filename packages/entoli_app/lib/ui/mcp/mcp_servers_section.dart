@@ -12,6 +12,7 @@ import "../../app/settings/mcp_servers.dart";
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
 import "../settings/scope_of.dart";
+import "../widgets/connector_tile.dart";
 import "../widgets/add_button_row.dart";
 import "../widgets/section_header.dart";
 import "mcp_server_page.dart";
@@ -97,43 +98,26 @@ class _ServerTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tr = context.tr;
     final status = on ? ref.watch(mcpStatusProvider(server)).value : null;
-    final where = switch (server) {
-      RemoteMcpServer(:final url) => url.host,
-      LocalMcpServer(:final command) => command,
-    };
     final onSwitch = this.onSwitch;
     final onOpen = this.onOpen;
-    return ListTile(
-      leading: Icon(switch (server) {
+    return ConnectorTile(
+      icon: switch (server) {
         RemoteMcpServer() => Icons.cloud_outlined,
         LocalMcpServer() => Icons.terminal,
-      }),
-      title: Text(server.name),
-      subtitle: Text(
-        [
-          ?server.note,
-          where,
-          if (status != null) mcpStatusWords(tr, status),
-        ].join(" · "),
-      ),
+      },
+      title: server.name,
+      subtitle: [
+        ?server.note,
+        server.where,
+        if (status != null) mcpStatusWords(tr, status),
+      ].join(" · "),
       onTap: onOpen,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (onOpen != null)
-            IconButton(
-              icon: const Icon(Icons.edit_outlined),
-              tooltip: server.name,
-              onPressed: onOpen,
-            ),
-          Switch(
-            value: on,
-            onChanged: onSwitch == null
-                ? null
-                : (on) => guarded(context, () => onSwitch(on)),
-          ),
-        ],
-      ),
+      onEdit: onOpen,
+      editTooltip: tr.devices.integrationSettings(integration: server.name),
+      on: on,
+      onSwitch: onSwitch == null
+          ? null
+          : (on) => guarded(context, () => onSwitch(on)),
     );
   }
 }

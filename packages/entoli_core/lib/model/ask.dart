@@ -66,6 +66,26 @@ class AskRequest {
   List<String?> get unanswered => List.filled(questions.length, null);
 }
 
+/// [questions] as an `ask_user` call's arguments, which [askQuestionsFrom]
+/// reads back.
+String askQuestionsJson(List<AskQuestion> questions) => jsonEncode({
+  "questions": [
+    for (final question in questions)
+      {
+        "question": question.question,
+        "summary": ?question.summary,
+        "options": [
+          for (final option in question.options)
+            {
+              "label": option.label,
+              "value": option.answer,
+              "detail": ?option.detail,
+            },
+        ],
+      },
+  ],
+});
+
 /// The questions in an `ask_user` call's arguments; empty when there is nothing
 /// askable in them.
 ///

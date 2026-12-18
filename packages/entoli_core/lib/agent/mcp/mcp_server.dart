@@ -27,13 +27,7 @@ class McpServerKind implements ConnectorKind {
   Phrase get label => Verbatim(config.name);
 
   @override
-  Phrase get description => Verbatim(
-    config.note ??
-        switch (config) {
-          RemoteMcpServer(:final url) => url.host,
-          LocalMcpServer(:final command) => command,
-        },
-  );
+  Phrase get description => Verbatim(config.note ?? config.where);
 
   @override
   String get skill => skillOf(config.name);

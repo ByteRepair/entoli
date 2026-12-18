@@ -1,3 +1,4 @@
+import "package:entoli_core/agent/mcp/mcp_prompts.dart" show mcpPromptCommand;
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -20,12 +21,12 @@ class McpPromptsSection extends ConsumerWidget {
     final servers = ref.read(mcpServersProvider).reachableFrom(project);
     final prompts = [
       for (final server in servers)
-        if (ref.watch(mcpOfferingsProvider(server)).value case final offers?)
-          for (final prompt in offers.prompts)
-            (
-              name: "/${server.name}:${prompt.name}",
-              about: prompt.description ?? prompt.title ?? "",
-            ),
+        for (final prompt
+            in ref.watch(mcpPromptsProvider(server)).value ?? const [])
+          (
+            name: mcpPromptCommand(server.name, prompt.name),
+            about: prompt.description ?? prompt.title ?? "",
+          ),
     ];
     if (prompts.isEmpty) return const SizedBox.shrink();
     return Column(

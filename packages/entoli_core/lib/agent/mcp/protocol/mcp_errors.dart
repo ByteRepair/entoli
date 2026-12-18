@@ -16,8 +16,8 @@ class McpRpcError extends McpException {
 
   /// The error in a response's `error` object.
   factory McpRpcError.fromJson(Json json) {
-    final code = json["code"] is int ? json["code"] as int : 0;
-    final reason = json["message"] is String ? json["message"] as String : "";
+    final code = jsonAs<int>(json["code"]) ?? 0;
+    final reason = jsonAs<String>(json["message"]) ?? "";
     final data = json["data"];
     if (code == McpRpcError.unsupportedVersion && data is Map) {
       return McpUnsupportedVersion([

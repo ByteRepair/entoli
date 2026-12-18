@@ -8,6 +8,8 @@ import "package:path/path.dart" as p;
 import "package:entoli_core/model/shell.dart"
     show guestHome, guestPath, shellQuoted;
 import "package:entoli_core/agent/llm/llm_client.dart" show LlmException;
+import "package:entoli_core/agent/mcp/transport/stdio_transport.dart"
+    show McpProcess;
 
 /// Where a CLI's program runs, and so everything about starting it that
 /// differs by platform: which build of it to fetch, what it starts with,
@@ -305,25 +307,31 @@ class TerminalCliProcess extends CliProcess {
 /// What a session needs of the program it runs: its output a line at a
 /// time, a way to write to it, and its end. The port a test fakes;
 /// [launchProcess] is the real one.
-abstract class CliProcess {
+abstract class CliProcess implements McpProcess {
   /// Its standard output, one line per event.
+  @override
   Stream<String> get lines;
 
   /// Its standard error, as it comes.
+  @override
   Stream<String> get errors;
 
   /// [text] to its standard input, as it is.
   void write(String text);
 
   /// [line] and the end of one.
+  @override
   void writeLine(String line) => write("$line\n");
 
   /// Closes its standard input, which a program reading it takes as the end.
+  @override
   Future<void> closeInput();
 
+  @override
   Future<int> get exitCode;
 
   /// SIGTERM, or SIGKILL where [force].
+  @override
   void kill({bool force = false});
 }
 

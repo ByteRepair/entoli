@@ -1,5 +1,3 @@
-import "dart:convert";
-
 import "../../model/agent_backend.dart" show AgentEvent, QuestionRequestEvent;
 import "../../model/ask.dart";
 import "../../model/l10n/translation.dart";
@@ -86,19 +84,7 @@ class TurnMcpAsker implements McpAsker {
     final request = AskRequest(
       id: "$callId.mcp${_round++}",
       questions: questions,
-      argumentsJson: jsonEncode({
-        "questions": [
-          for (final question in questions)
-            {
-              "question": question.question,
-              "summary": ?question.summary,
-              "options": [
-                for (final option in question.options)
-                  {"label": option.label, "value": option.answer},
-              ],
-            },
-        ],
-      }),
+      argumentsJson: askQuestionsJson(questions),
     );
     show(QuestionRequestEvent(request));
     final answers = await turn.answer(request);

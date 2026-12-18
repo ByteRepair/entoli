@@ -7,7 +7,7 @@ sealed class McpElicitation {
 
   /// The request in [json], or null for a mode this client does not take.
   static McpElicitation? fromJson(Json json) {
-    final message = json["message"] is String ? json["message"] as String : "";
+    final message = jsonAs<String>(json["message"]) ?? "";
     return switch (json["mode"]) {
       "url" when json["url"] is String => McpUrlElicitation(
         message,
@@ -15,11 +15,7 @@ sealed class McpElicitation {
       ),
       null || "form" => McpFormElicitation(
         message,
-        McpFormField.allIn(
-          json["requestedSchema"] is Map
-              ? (json["requestedSchema"] as Map).cast<String, Object?>()
-              : const {},
-        ),
+        McpFormField.allIn(jsonObject(json["requestedSchema"])),
       ),
       _ => null,
     };
@@ -115,10 +111,8 @@ sealed class McpFormField {
   }
 
   static McpFormField? _field(String key, Json json, bool required) {
-    final title = json["title"] is String ? json["title"] as String : null;
-    final description = json["description"] is String
-        ? json["description"] as String
-        : null;
+    final title = jsonAs<String>(json["title"]);
+    final description = jsonAs<String>(json["description"]);
     final choices = McpChoiceField.choicesIn(json);
     if (choices != null) {
       return McpChoiceField(
@@ -137,10 +131,10 @@ sealed class McpFormField {
         required: required,
         title: title,
         description: description,
-        initial: json["default"] is String ? json["default"] as String : null,
-        minLength: json["minLength"] is int ? json["minLength"] as int : null,
-        maxLength: json["maxLength"] is int ? json["maxLength"] as int : null,
-        format: json["format"] is String ? json["format"] as String : null,
+        initial: jsonAs<String>(json["default"]),
+        minLength: jsonAs<int>(json["minLength"]),
+        maxLength: jsonAs<int>(json["maxLength"]),
+        format: jsonAs<String>(json["format"]),
       ),
       "number" || "integer" => McpNumberField(
         key: key,
@@ -148,16 +142,16 @@ sealed class McpFormField {
         title: title,
         description: description,
         whole: json["type"] == "integer",
-        initial: json["default"] is num ? json["default"] as num : null,
-        minimum: json["minimum"] is num ? json["minimum"] as num : null,
-        maximum: json["maximum"] is num ? json["maximum"] as num : null,
+        initial: jsonAs<num>(json["default"]),
+        minimum: jsonAs<num>(json["minimum"]),
+        maximum: jsonAs<num>(json["maximum"]),
       ),
       "boolean" => McpBooleanField(
         key: key,
         required: required,
         title: title,
         description: description,
-        initial: json["default"] is bool ? json["default"] as bool : null,
+        initial: jsonAs<bool>(json["default"]),
       ),
       _ => null,
     };
@@ -327,13 +321,13 @@ class McpChoiceField extends McpFormField {
           if (option is Map && option["const"] is String)
             McpChoice(
               option["const"] as String,
-              option["title"] is String ? option["title"] as String : null,
+              jsonAs<String>(option["title"]),
             ),
       ];
     }
     final values = from["enum"];
     if (values is! List) return null;
-    final names = json["enumNames"] is List ? json["enumNames"] as List : null;
+    final names = jsonAs<List>(json["enumNames"]);
     return [
       for (final (i, value) in values.indexed)
         McpChoice(

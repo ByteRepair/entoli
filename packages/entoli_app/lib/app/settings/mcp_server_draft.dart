@@ -1,3 +1,4 @@
+import "package:entoli_core/model/formatting.dart" show nonBlank;
 import "package:entoli_core/model/mcp_server_config.dart";
 
 /// Which kind of server a draft is.
@@ -82,7 +83,7 @@ class McpServerDraft {
 
   /// The configuration the draft saves as.
   McpServerConfig get config {
-    final note = this.note.trim().isEmpty ? null : this.note.trim();
+    final note = nonBlank(this.note);
     return switch (kind) {
       McpServerKindChoice.remote => RemoteMcpServer(
         id: id,
@@ -91,7 +92,7 @@ class McpServerDraft {
         note: note,
         url: Uri.parse(url.trim()),
         headers: secrets.keys.toList(),
-        clientId: clientId.trim().isEmpty ? null : clientId.trim(),
+        clientId: nonBlank(clientId),
       ),
       McpServerKindChoice.local => LocalMcpServer(
         id: id,

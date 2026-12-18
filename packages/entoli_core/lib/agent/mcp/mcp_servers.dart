@@ -1,7 +1,5 @@
 import "dart:async";
 
-import "package:collection/collection.dart";
-
 import "../../model/config.dart";
 import "../../model/app_settings.dart";
 import "../../model/link_launcher.dart";
@@ -49,11 +47,13 @@ class McpServers {
   List<McpServerConfig> configuredFor(String? project) {
     final settings = ProjectSettings.load(config, project: project).doc;
     final own = settings.read(SettingKeys.mcpServers) ?? const [];
-    final off = {...?settings.read(SettingKeys.mcpServersOff)};
-    final replaced = {for (final server in own) server.name};
     return [
-      for (final server in global)
-        if (!off.contains(server.id) && !replaced.contains(server.name)) server,
+      for (final (:server, :on) in inheritedRows(
+        global,
+        own: own,
+        off: settings.read(SettingKeys.mcpServersOff),
+      ))
+        if (on) server,
       ...own,
     ];
   }
@@ -62,7 +62,7 @@ class McpServers {
   /// was opened is closed, and a new one opened.
   McpConnection connectionTo(McpServerConfig server) {
     final kept = _connections[server.id];
-    if (kept != null && _same(kept.config, server)) return kept;
+    if (kept != null && kept.config == server) return kept;
     if (kept != null) unawaited(_close(kept));
     return _connections[server.id] = McpConnection(server, transports, client);
   }
@@ -80,9 +80,6 @@ class McpServers {
     await Future.wait(all.map(_close));
   }
 
-  static bool _same(McpServerConfig a, McpServerConfig b) =>
-      const DeepCollectionEquality().equals(a.toJson(), b.toJson());
-
   static Future<void> _close(McpConnection connection) async {
     try {
       await connection.close();
@@ -96,5 +93,22 @@ class McpServers {
   List<McpServer> forTurn(String? project, {required bool attended}) => [
     for (final server in reachableFrom(project))
       McpServer(connectionTo(server), attended: attended, launcher: launcher),
+  ];
+}
+
+/// The app's [global] servers as a project gets them: each on unless the
+/// project switched it [off] by id, and none it replaces by a name of its
+/// [own].
+List<({McpServerConfig server, bool on})> inheritedRows(
+  List<McpServerConfig> global, {
+  required List<McpServerConfig> own,
+  Iterable<String>? off,
+}) {
+  final switchedOff = {...?off};
+  final replaced = {for (final server in own) server.name};
+  return [
+    for (final server in global)
+      if (!replaced.contains(server.name))
+        (server: server, on: !switchedOff.contains(server.id)),
   ];
 }

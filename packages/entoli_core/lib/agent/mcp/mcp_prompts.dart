@@ -5,6 +5,9 @@ import "mcp_servers.dart";
 import "protocol/mcp_session.dart";
 
 /// `/server:prompt` and what follows it.
+/// What the user types to send [prompt] of [server].
+String mcpPromptCommand(String server, String prompt) => "/$server:$prompt";
+
 final _sent = RegExp(r"^/([a-z][a-z0-9-]*):(\S+)(?:\s+([\s\S]*))?$");
 
 /// The user's `/server:prompt`s, fetched from the server it names among the

@@ -1,5 +1,3 @@
-import "dart:convert";
-
 import "ask.dart";
 import "l10n/translation.dart";
 import "models.dart";
@@ -382,23 +380,8 @@ class PlanApproval extends AskQuestion {
 /// arguments, in the one shape `askQuestionsFrom` round-trips. The call's
 /// arguments are not questions — they name a title — so the questions, not
 /// the tool args, are what travels as `AskRequest.argumentsJson`.
-String planApprovalQuestionsJson(String? title) => const JsonEncoder().convert({
-  "questions": [
-    for (final question in [PlanApproval(title)])
-      {
-        "question": question.question,
-        "summary": question.summary,
-        "options": [
-          for (final option in question.options)
-            {
-              "label": option.label,
-              "value": option.answer,
-              if (option.detail != null) "detail": option.detail,
-            },
-        ],
-      },
-  ],
-});
+String planApprovalQuestionsJson(String? title) =>
+    askQuestionsJson([PlanApproval(title)]);
 
 /// What `present_plan` reports, from the verdict the panel handed back. It
 /// rides in the tool result, so the projection words it the same way whether

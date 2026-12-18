@@ -1,3 +1,4 @@
+import "package:collection/collection.dart";
 import "package:uuid/uuid.dart";
 
 /// An MCP server the user added: where it is, what it is called, and whether
@@ -69,9 +70,21 @@ sealed class McpServerConfig {
   /// Where every secret of the server is kept: under its id.
   String get secretPrefix => "$id.";
 
-  McpServerConfig withEnabled(bool enabled);
+  McpServerConfig withEnabled(bool enabled) =>
+      McpServerConfig.fromJson({...toJson(), "enabled": enabled})!;
 
   Map<String, Object?> toJson();
+
+  /// Where it is: a remote server's host, a local one's command.
+  String get where;
+
+  @override
+  bool operator ==(Object other) =>
+      other is McpServerConfig &&
+      const DeepCollectionEquality().equals(toJson(), other.toJson());
+
+  @override
+  int get hashCode => const DeepCollectionEquality().hash(toJson());
 
   Map<String, Object?> get _common => {
     "id": id,
@@ -114,15 +127,7 @@ class RemoteMcpServer extends McpServerConfig {
   String get clientSecretKey => "$id.client-secret";
 
   @override
-  RemoteMcpServer withEnabled(bool enabled) => RemoteMcpServer(
-    id: id,
-    name: name,
-    url: url,
-    enabled: enabled,
-    note: note,
-    headers: headers,
-    clientId: clientId,
-  );
+  String get where => url.host;
 
   @override
   Map<String, Object?> toJson() => {
@@ -165,16 +170,7 @@ class LocalMcpServer extends McpServerConfig {
   String secretKeyOf(String name) => "$id.env.$name";
 
   @override
-  LocalMcpServer withEnabled(bool enabled) => LocalMcpServer(
-    id: id,
-    name: name,
-    command: command,
-    enabled: enabled,
-    note: note,
-    arguments: arguments,
-    variables: variables,
-    directory: directory,
-  );
+  String get where => command;
 
   @override
   Map<String, Object?> toJson() => {
@@ -192,17 +188,6 @@ class LocalMcpServer extends McpServerConfig {
 /// its tools' names fit a provider's 64 characters.
 bool isMcpServerName(String name) =>
     RegExp(r"^[a-z][a-z0-9-]{0,23}$").hasMatch(name);
-
-/// [typed] made a server name: lowercased, anything else a dash.
-String mcpServerNameFrom(String typed) {
-  final name = typed
-      .toLowerCase()
-      .replaceAll(RegExp("[^a-z0-9]+"), "-")
-      .replaceAll(RegExp("^[^a-z]+|-+\$"), "");
-  return name.length > 24
-      ? name.substring(0, 24).replaceAll(RegExp(r"-+$"), "")
-      : name;
-}
 
 /// The servers configured at one level, read leniently: one this build
 /// cannot read is left out rather than failing the rest.

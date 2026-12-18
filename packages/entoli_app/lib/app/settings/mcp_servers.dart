@@ -42,17 +42,16 @@ class McpServerLists {
   /// The app's servers as the project [at] gets them, each on unless the
   /// project switched it off or the app's is. Empty at the app's level, and
   /// for one the project replaces with a server of its own of that name.
-  List<McpServerRow> inherited(ScopeAddress at) {
-    if (at is! ProjectAddress) return const [];
-    final scope = _scope(at);
-    final off = {...?scope.own(SettingKeys.mcpServersOff)};
-    final replaced = {for (final server in own(at)) server.name};
-    return [
-      for (final server in _hub.global)
-        if (!replaced.contains(server.name))
-          (server: server, on: server.enabled && !off.contains(server.id)),
-    ];
-  }
+  List<McpServerRow> inherited(ScopeAddress at) => at is ProjectAddress
+      ? [
+          for (final (:server, :on) in inheritedRows(
+            _hub.global,
+            own: own(at),
+            off: _scope(at).own(SettingKeys.mcpServersOff),
+          ))
+            (server: server, on: on && server.enabled),
+        ]
+      : const [];
 
   /// Whether [name] is free at [at]'s level for a server other than [id].
   bool nameFree(ScopeAddress at, String name, {String? id}) =>
@@ -206,14 +205,26 @@ final mcpOfferingsProvider = FutureProvider.autoDispose
       final connection = ref.watch(mcpServersProvider).connectionTo(server);
       return connection.use((session) async {
         final offers = session.discovery.capabilities;
+        final lists = await Future.wait<List<Object>>([
+          connection.listTools(),
+          if (offers.prompts) session.prompts() else Future.value(const []),
+          if (offers.resources) session.resources() else Future.value(const []),
+        ]);
         return (
-          tools: offers.tools ? await session.tools() : const <McpToolInfo>[],
-          prompts: offers.prompts
-              ? await session.prompts()
-              : const <McpPromptInfo>[],
-          resources: offers.resources
-              ? await session.resources()
-              : const <McpResourceInfo>[],
+          tools: lists[0].cast<McpToolInfo>(),
+          prompts: lists[1].cast<McpPromptInfo>(),
+          resources: lists[2].cast<McpResourceInfo>(),
         );
       });
+    });
+
+/// The prompts [server] offers, for the skills page to list.
+final mcpPromptsProvider = FutureProvider.autoDispose
+    .family<List<McpPromptInfo>, McpServerConfig>((ref, server) {
+      final connection = ref.watch(mcpServersProvider).connectionTo(server);
+      return connection.use(
+        (session) async => session.discovery.capabilities.prompts
+            ? await session.prompts()
+            : const <McpPromptInfo>[],
+      );
     });

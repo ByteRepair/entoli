@@ -1,4 +1,5 @@
 import "package:entoli_core/agent/mcp/mcp_connection.dart";
+import "package:entoli_core/agent/mcp/mcp_prompts.dart" show mcpPromptCommand;
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/view/translation.dart";
@@ -353,7 +354,7 @@ class _McpServerConnection extends ConsumerWidget {
             items: [
               for (final prompt in offers.prompts)
                 (
-                  name: "/${server.name}:${prompt.name}",
+                  name: mcpPromptCommand(server.name, prompt.name),
                   about: prompt.description ?? prompt.title ?? "",
                 ),
             ],

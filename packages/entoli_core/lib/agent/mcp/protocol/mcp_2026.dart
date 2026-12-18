@@ -60,39 +60,36 @@ class Mcp2026Session implements McpSession {
         for (final v in all) "$v",
     ];
     if (!versions.contains(_version)) throw McpUnsupportedVersion(versions);
-    final meta = result["_meta"] is Map ? result["_meta"] as Map : const {};
+    final meta = jsonObject(result["_meta"]);
     final server = meta["io.modelcontextprotocol/serverInfo"];
     discovery = McpDiscovery(
       versions: versions,
       capabilities: McpCapabilities.fromJson(
-        result["capabilities"] is Map
-            ? (result["capabilities"] as Map).cast<String, Object?>()
-            : const {},
+        jsonObject(result["capabilities"]),
       ),
       server: server is Map
           ? McpServerInfo.fromJson(server.cast<String, Object?>())
           : null,
-      instructions: result["instructions"] is String
-          ? result["instructions"] as String
-          : null,
+      instructions: jsonAs<String>(result["instructions"]),
     );
     if (discovery.capabilities.saysChanges) _listen();
   }
 
   @override
   Future<List<McpToolInfo>> tools() => _list(McpList.tools, () async {
-    final tools = <McpToolInfo>[];
-    final ttl = await _pages("tools/list", (page) {
-      for (final json in itemsOf(page, "tools", (json) => json)) {
-        try {
-          tools.add(McpToolInfo.fromJson(json));
-        } on McpInvalidTool catch (e) {
-          logFailure("mcp", "$e");
-        }
-      }
-    });
-    return (tools, ttl);
+    final (tools, ttl) = await _all("tools/list", "tools", _toolOf);
+    return ([...tools.nonNulls], ttl);
   });
+
+  /// The tool in [json], or null for one Entoli cannot call.
+  static McpToolInfo? _toolOf(Json json) {
+    try {
+      return McpToolInfo.fromJson(json);
+    } on McpInvalidTool catch (e) {
+      logFailure("mcp", "$e");
+      return null;
+    }
+  }
 
   @override
   Future<List<McpPromptInfo>> prompts() => _list(
@@ -212,7 +209,7 @@ class Mcp2026Session implements McpSession {
     for (var page = 0; page < _maxPages; page++) {
       final result = await _request(method, {"cursor": ?cursor});
       take(result);
-      final pageTtl = result["ttlMs"] is int ? result["ttlMs"] as int : 0;
+      final pageTtl = jsonAs<int>(result["ttlMs"]) ?? 0;
       if (pageTtl < ttl.inMilliseconds) {
         ttl = Duration(milliseconds: pageTtl < 0 ? 0 : pageTtl);
       }
@@ -290,12 +287,8 @@ class Mcp2026Session implements McpSession {
   }
 
   Future<Json> _answerOne(Object? request, McpAsker? asker) async {
-    final ask = request is Map
-        ? request.cast<String, Object?>()
-        : const <String, Object?>{};
-    final params = ask["params"] is Map
-        ? (ask["params"] as Map).cast<String, Object?>()
-        : const <String, Object?>{};
+    final ask = jsonObject(request);
+    final params = jsonObject(ask["params"]);
     final elicitation = ask["method"] == "elicitation/create"
         ? McpElicitation.fromJson(params)
         : null;

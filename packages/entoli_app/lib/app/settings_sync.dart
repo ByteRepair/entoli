@@ -126,9 +126,9 @@ class _KeptMcpServers extends _Kept {
   @override
   bool changed(AppSettings? before, AppSettings now) =>
       before?.syncMcpServers != now.syncMcpServers ||
-      !const DeepCollectionEquality().equals(
-        before?.doc.read(SettingKeys.mcpServers)?.map((s) => s.toJson()),
-        now.doc.read(SettingKeys.mcpServers)?.map((s) => s.toJson()),
+      !const ListEquality<McpServerConfig>().equals(
+        before?.doc.read(SettingKeys.mcpServers),
+        now.doc.read(SettingKeys.mcpServers),
       );
 
   @override
@@ -177,12 +177,7 @@ class _KeptMcpServers extends _Kept {
       ...held.whereType<LocalMcpServer>(),
       for (final (:server, item: _) in incoming) server,
     ];
-    if (const DeepCollectionEquality().equals(
-      [for (final s in servers) s.toJson()],
-      [for (final s in held) s.toJson()],
-    )) {
-      return;
-    }
+    if (const ListEquality<McpServerConfig>().equals(servers, held)) return;
     await scopeAt(
       ActingReader(_ref),
       const AppAddress(),

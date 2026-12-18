@@ -5,12 +5,14 @@ library;
 
 typedef Json = Map<String, Object?>;
 
-String? _string(Object? value) => value is String ? value : null;
+/// [value] where it is a [T], else null.
+T? jsonAs<T>(Object? value) => value is T ? value : null;
 
-Json _object(Object? value) =>
+/// [value] where it is an object, else an empty one.
+Json jsonObject(Object? value) =>
     value is Map ? value.cast<String, Object?>() : {};
 
-List<Json> _objects(Object? value) => [
+List<Json> jsonObjects(Object? value) => [
   if (value is List)
     for (final item in value)
       if (item is Map) item.cast<String, Object?>(),
@@ -21,9 +23,9 @@ class McpServerInfo {
   const McpServerInfo({required this.name, this.title, this.version});
 
   McpServerInfo.fromJson(Json json)
-    : name = _string(json["name"]) ?? "",
-      title = _string(json["title"]),
-      version = _string(json["version"]);
+    : name = jsonAs<String>(json["name"]) ?? "",
+      title = jsonAs<String>(json["title"]),
+      version = jsonAs<String>(json["version"]);
 
   final String name;
   final String? title;
@@ -45,9 +47,9 @@ class McpCapabilities {
     : tools = json["tools"] is Map,
       prompts = json["prompts"] is Map,
       resources = json["resources"] is Map,
-      toolsChange = _object(json["tools"])["listChanged"] == true,
-      promptsChange = _object(json["prompts"])["listChanged"] == true,
-      resourcesChange = _object(json["resources"])["listChanged"] == true;
+      toolsChange = jsonObject(json["tools"])["listChanged"] == true,
+      promptsChange = jsonObject(json["prompts"])["listChanged"] == true,
+      resourcesChange = jsonObject(json["resources"])["listChanged"] == true;
 
   final bool tools;
   final bool prompts;
@@ -153,7 +155,7 @@ class McpToolInfo {
   /// The tool [json] defines, or [McpInvalidTool] where its `x-mcp-header`
   /// annotations break the transport's rules, which leave the tool out.
   factory McpToolInfo.fromJson(Json json) {
-    final name = _string(json["name"]) ?? "";
+    final name = jsonAs<String>(json["name"]) ?? "";
     final schema = json["inputSchema"];
     if (name.isEmpty) throw McpInvalidTool(name, "it has no name");
     if (schema is! Map) throw McpInvalidTool(name, "it has no input schema");
@@ -161,11 +163,11 @@ class McpToolInfo {
     return McpToolInfo(
       name: name,
       title:
-          _string(json["title"]) ??
-          _string(_object(json["annotations"])["title"]),
-      description: _string(json["description"]),
+          jsonAs<String>(json["title"]) ??
+          jsonAs<String>(jsonObject(json["annotations"])["title"]),
+      description: jsonAs<String>(json["description"]),
       inputSchema: input,
-      hints: McpToolHints.fromJson(_object(json["annotations"])),
+      hints: McpToolHints.fromJson(jsonObject(json["annotations"])),
       headerParams: _headerParams(name, input),
     );
   }
@@ -233,18 +235,18 @@ sealed class McpContent {
 
   /// The block from [json], or null for a kind this build does not know.
   static McpContent? fromJson(Json json) => switch (json["type"]) {
-    "text" => McpText(_string(json["text"]) ?? ""),
+    "text" => McpText(jsonAs<String>(json["text"]) ?? ""),
     "image" => McpMedia.image(
-      _string(json["data"]) ?? "",
-      _string(json["mimeType"]) ?? "image/png",
+      jsonAs<String>(json["data"]) ?? "",
+      jsonAs<String>(json["mimeType"]) ?? "image/png",
     ),
     "audio" => McpMedia.audio(
-      _string(json["data"]) ?? "",
-      _string(json["mimeType"]) ?? "audio/wav",
+      jsonAs<String>(json["data"]) ?? "",
+      jsonAs<String>(json["mimeType"]) ?? "audio/wav",
     ),
     "resource_link" => McpResourceLink(McpResourceInfo.fromJson(json)),
     "resource" => McpEmbedded(
-      McpResourceContents.fromJson(_object(json["resource"])),
+      McpResourceContents.fromJson(jsonObject(json["resource"])),
     ),
     _ => null,
   };
@@ -303,7 +305,7 @@ class McpToolResult {
 
   McpToolResult.fromJson(Json json)
     : content = [
-        for (final block in _objects(json["content"]))
+        for (final block in jsonObjects(json["content"]))
           ?McpContent.fromJson(block),
       ],
       structured = json["structuredContent"],
@@ -322,8 +324,8 @@ class McpPromptArgument {
   });
 
   McpPromptArgument.fromJson(Json json)
-    : name = _string(json["name"]) ?? "",
-      description = _string(json["description"]),
+    : name = jsonAs<String>(json["name"]) ?? "",
+      description = jsonAs<String>(json["description"]),
       required = json["required"] == true;
 
   final String name;
@@ -341,11 +343,11 @@ class McpPromptInfo {
   });
 
   McpPromptInfo.fromJson(Json json)
-    : name = _string(json["name"]) ?? "",
-      title = _string(json["title"]),
-      description = _string(json["description"]),
+    : name = jsonAs<String>(json["name"]) ?? "",
+      title = jsonAs<String>(json["title"]),
+      description = jsonAs<String>(json["description"]),
       arguments = [
-        for (final argument in _objects(json["arguments"]))
+        for (final argument in jsonObjects(json["arguments"]))
           McpPromptArgument.fromJson(argument),
       ];
 
@@ -367,10 +369,10 @@ class McpPromptResult {
   const McpPromptResult({required this.messages, this.description});
 
   McpPromptResult.fromJson(Json json)
-    : description = _string(json["description"]),
+    : description = jsonAs<String>(json["description"]),
       messages = [
-        for (final message in _objects(json["messages"]))
-          if (McpContent.fromJson(_object(message["content"])) case final c?)
+        for (final message in jsonObjects(json["messages"]))
+          if (McpContent.fromJson(jsonObject(message["content"])) case final c?)
             McpPromptMessage(
               fromUser: message["role"] != "assistant",
               content: c,
@@ -405,12 +407,12 @@ class McpResourceInfo {
   });
 
   McpResourceInfo.fromJson(Json json)
-    : uri = _string(json["uri"]) ?? "",
-      name = _string(json["name"]) ?? "",
-      title = _string(json["title"]),
-      description = _string(json["description"]),
-      mimeType = _string(json["mimeType"]),
-      size = json["size"] is int ? json["size"] as int : null;
+    : uri = jsonAs<String>(json["uri"]) ?? "",
+      name = jsonAs<String>(json["name"]) ?? "",
+      title = jsonAs<String>(json["title"]),
+      description = jsonAs<String>(json["description"]),
+      mimeType = jsonAs<String>(json["mimeType"]),
+      size = jsonAs<int>(json["size"]);
 
   final String uri;
   final String name;
@@ -439,11 +441,11 @@ class McpResourceTemplate {
   });
 
   McpResourceTemplate.fromJson(Json json)
-    : uriTemplate = _string(json["uriTemplate"]) ?? "",
-      name = _string(json["name"]) ?? "",
-      title = _string(json["title"]),
-      description = _string(json["description"]),
-      mimeType = _string(json["mimeType"]);
+    : uriTemplate = jsonAs<String>(json["uriTemplate"]) ?? "",
+      name = jsonAs<String>(json["name"]) ?? "",
+      title = jsonAs<String>(json["title"]),
+      description = jsonAs<String>(json["description"]),
+      mimeType = jsonAs<String>(json["mimeType"]);
 
   final String uriTemplate;
   final String name;
@@ -464,11 +466,11 @@ sealed class McpResourceContents {
   const McpResourceContents(this.uri, this.mimeType);
 
   factory McpResourceContents.fromJson(Json json) {
-    final uri = _string(json["uri"]) ?? "";
-    final mimeType = _string(json["mimeType"]);
+    final uri = jsonAs<String>(json["uri"]) ?? "";
+    final mimeType = jsonAs<String>(json["mimeType"]);
     return switch (json["text"]) {
       final String text => McpTextContents(uri, mimeType, text),
-      _ => McpBlobContents(uri, mimeType, _string(json["blob"]) ?? ""),
+      _ => McpBlobContents(uri, mimeType, jsonAs<String>(json["blob"]) ?? ""),
     };
   }
 
@@ -500,5 +502,5 @@ class McpBlobContents extends McpResourceContents {
 /// What reading a list's JSON needs: the items under [key], each read by
 /// [read].
 List<T> itemsOf<T>(Json result, String key, T Function(Json) read) => [
-  for (final item in _objects(result[key])) read(item),
+  for (final item in jsonObjects(result[key])) read(item),
 ];

@@ -5,6 +5,7 @@ import "dart:math";
 import "package:crypto/crypto.dart";
 import "package:http/http.dart" as http;
 
+import "../../../model/tool_arg.dart" show decodeArgs;
 import "../../../model/link_launcher.dart";
 import "../protocol/mcp_errors.dart";
 import "../transport/http_transport.dart";
@@ -241,14 +242,8 @@ class McpSignIn {
     return answer;
   }
 
-  static Map<String, Object?> _json(http.Response response) {
-    try {
-      if (jsonDecode(response.body) case final Map json) return json.cast();
-    } on FormatException {
-      // Not JSON: an empty answer, read as such below.
-    }
-    return const {};
-  }
+  static Map<String, Object?> _json(http.Response response) =>
+      decodeArgs(response.body) ?? const {};
 
   /// HTTPS, or a server on this machine.
   static bool _safe(Uri url) =>

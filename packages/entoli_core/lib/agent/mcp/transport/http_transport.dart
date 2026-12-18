@@ -186,7 +186,9 @@ String? headerValue(Object? value) {
   if (value == null) return null;
   final text = "$value";
   final plain =
-      RegExp(r"^[\x21-\x7E]([\x20-\x7E\t]*[\x21-\x7E])?$").hasMatch(text) &&
+      _visibleAscii.hasMatch(text) &&
       !(text.startsWith("=?base64?") && text.endsWith("?="));
   return plain ? text : "=?base64?${base64.encode(utf8.encode(text))}?=";
 }
+
+final _visibleAscii = RegExp(r"^[\x21-\x7E]([\x20-\x7E\t]*[\x21-\x7E])?$");
