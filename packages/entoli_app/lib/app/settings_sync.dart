@@ -152,15 +152,18 @@ class _KeptMcpServers extends _Kept {
   Future<void> write(SyncedItems items, Map<String, String> replaced) async {
     // The other device does not sync them, or this one: each keeps its own.
     if (!items.containsKey(SyncedMcpServers.optedIn)) return;
+    final held = _settings.mcpServers;
+    final local = held.whereType<LocalMcpServer>();
+    final localNames = {for (final server in local) server.name};
     final incoming = [
       for (final MapEntry(:key, :value) in items.entries)
         if (SyncedMcpServers.idOf(key) != null)
           if (McpServerConfig.fromJson(value) case final RemoteMcpServer s)
-            (server: s, item: value),
+            // A name this machine's own program holds stays its.
+            if (!localNames.contains(s.name)) (server: s, item: value),
     ];
-    final held = _settings.mcpServers;
     final kept = {for (final (:server, item: _) in incoming) server.id};
-    await _store.setMcpSecrets({
+    final secrets = <String, String?>{
       for (final (:server, :item) in incoming) ...{
         for (final MapEntry(:key, :value)
             in ((item[_secrets] as Map?) ?? const {}).entries)
@@ -172,9 +175,26 @@ class _KeptMcpServers extends _Kept {
         if (!kept.contains(server.id))
           for (final key in _store.mcpSecretsUnder(server.secretPrefix).keys)
             key: null,
-    });
+    };
+    final before = {for (final server in held) server.id: server};
+    final moved = {
+      for (final (:server, item: _) in incoming)
+        if (before[server.id] != server ||
+            secrets.entries.any(
+              (e) =>
+                  e.key.startsWith(server.secretPrefix) &&
+                  _store.mcpSecret(e.key) != e.value,
+            ))
+          server.id,
+      for (final id in before.keys)
+        if (before[id] is RemoteMcpServer && !kept.contains(id)) id,
+    };
+    await _store.setMcpSecrets(secrets);
+    // A connection keeps the headers it was opened with.
+    final hub = _ref.read(mcpServersProvider);
+    await Future.wait(moved.map(hub.forget));
     final servers = [
-      ...held.whereType<LocalMcpServer>(),
+      ...local,
       for (final (:server, item: _) in incoming) server,
     ];
     if (const ListEquality<McpServerConfig>().equals(servers, held)) return;

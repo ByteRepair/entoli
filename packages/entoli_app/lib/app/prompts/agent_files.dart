@@ -73,7 +73,14 @@ class AgentFiles {
   /// without it, and answers whether any file changed. An agent with no list
   /// has every tool at its default already, and one whose list names [id]
   /// is left as the user wrote it. Only the `.md` is written: the face stays.
-  Future<bool> addTool(String id) async {
+  Future<bool> addTool(String id) => _grant(id);
+
+  /// Adds [id] to the `tools:` list of each agent that names [beside],
+  /// as when the connector [beside] grants is renamed [id].
+  Future<bool> addToolBeside(String id, String beside) =>
+      _grant(id, beside: beside);
+
+  Future<bool> _grant(String id, {String? beside}) async {
     var changed = false;
     for (final name in await own()) {
       final file = File(agentFilePath(config, name, project: project));
@@ -86,6 +93,7 @@ class AgentFiles {
       );
       final tools = agent.tools;
       if (tools == null || tools.contains(id)) continue;
+      if (beside != null && !tools.contains(beside)) continue;
       final source = agent
           .edited(
             name: agent.name,

@@ -2,6 +2,8 @@ import "package:entoli_app/app/settings/mcp_servers.dart";
 import "package:entoli_app/app/settings/scope.dart";
 import "package:entoli_app/app/settings_sync.dart";
 import "package:entoli_app/data/sync/settings_sync.dart";
+import "package:entoli_app/providers.dart" show mcpServersProvider;
+import "package:entoli_core/agent/mcp/mcp_connection.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/transcript/reader.dart";
@@ -107,4 +109,49 @@ void main() {
       expect(lists.own(const AppAddress()), hasLength(2));
     },
   );
+
+  test("a server synced under a name a local one holds stays out", () async {
+    await syncOn();
+    await driver.write({
+      "mcp": const {"on": true},
+      "mcp:r3": RemoteMcpServer(
+        id: "r3",
+        name: "files",
+        url: Uri.parse("https://files.example/mcp"),
+      ).toJson(),
+    });
+    expect(lists.own(const AppAddress()), [_local]);
+  });
+
+  test("a header changed on the other device is taken, and the server "
+      "reconnected with it", () async {
+    await syncOn();
+    final hub = app.container.read(mcpServersProvider);
+    final before = hub.connectionTo(_remote);
+    await driver.write({
+      "mcp": const {"on": true},
+      "mcp:r1": {
+        ..._remote.toJson(),
+        "secrets": {"X-Api-Key": "sk-2"},
+      },
+    });
+    expect(app.secrets.mcpSecret(_remote.secretKeyOf("X-Api-Key")), "sk-2");
+    expect(hub.connectionTo(_remote), isNot(same(before)));
+  });
+
+  test("a server's status follows the connection opened in place of a "
+      "closed one", () async {
+    final hub = app.container.read(mcpServersProvider);
+    final seen = <McpStatus>[];
+    final sub = app.container.listen(
+      mcpStatusProvider(_remote),
+      (_, next) => seen.addAll([?next.value]),
+    );
+    addTearDown(sub.close);
+    await pumpEventQueue();
+    await hub.forget(_remote.id);
+    await hub.connectionTo(_remote).session().then((_) {}, onError: (_) {});
+    await pumpEventQueue();
+    expect(seen.last, isNot(isA<McpIdle>()));
+  });
 }

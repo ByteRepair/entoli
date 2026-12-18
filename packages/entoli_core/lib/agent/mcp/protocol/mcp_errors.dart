@@ -56,9 +56,18 @@ class McpUnsupportedVersion extends McpRpcError {
 
 /// The server wants a sign-in this client cannot give without the user.
 class McpSignInNeeded extends McpException {
-  const McpSignInNeeded([this.reason]);
+  const McpSignInNeeded([this.reason, this.resourceMetadata, this.scope]);
 
   final String? reason;
+
+  /// Where the server's refusal said its sign-in is described, and what it
+  /// asked for: for the sign-in the user starts on its page.
+  final String? resourceMetadata;
+  final String? scope;
+
+  /// This, saying where the sign-in is described and what it asks for.
+  McpSignInNeeded pointingTo(String? resourceMetadata, String? scope) =>
+      McpSignInNeeded(reason, resourceMetadata, scope);
 
   @override
   String get message =>

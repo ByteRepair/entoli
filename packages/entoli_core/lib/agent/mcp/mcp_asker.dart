@@ -37,6 +37,7 @@ class TurnMcpAsker implements McpAsker {
   };
 
   Future<McpElicitAnswer> _fill(McpFormElicitation form) async {
+    if (form.fields.isEmpty) return _confirm(form);
     String? problem;
     for (var i = 0; i < _tries; i++) {
       final questions = [
@@ -65,6 +66,16 @@ class TurnMcpAsker implements McpAsker {
       }
     }
     return const McpCancelled();
+  }
+
+  /// A form with nothing to fill in, which asks only for a yes.
+  Future<McpElicitAnswer> _confirm(McpFormElicitation form) async {
+    final answers = await _ask([_ConfirmQuestion(server, form.message)]);
+    return switch (answers?.firstOrNull) {
+      null => const McpCancelled(),
+      _ConfirmQuestion.accept => const McpAccepted({}),
+      _ => const McpDeclined(),
+    };
   }
 
   /// The page opens only where the user says so, and in their browser,
@@ -166,4 +177,32 @@ class _PageQuestion extends AskQuestion {
 
   @override
   _PageQuestion shown(Translations tr) => _PageQuestion(server, page, tr);
+}
+
+/// A server's question with nothing to fill in: yes, or no.
+class _ConfirmQuestion extends AskQuestion {
+  _ConfirmQuestion(this.server, this.message, [Translations? tr])
+    : super(
+        question: message,
+        summary: (tr ?? englishWords).transcript.mcpAsks(server: server),
+        options: [
+          AskOption(
+            label: (tr ?? englishWords).transcript.mcpAccept,
+            value: accept,
+          ),
+          AskOption(
+            label: (tr ?? englishWords).transcript.mcpDecline,
+            value: _FieldQuestion.decline,
+          ),
+        ],
+      );
+
+  static const accept = "\u0000accept";
+
+  final String server;
+  final String message;
+
+  @override
+  _ConfirmQuestion shown(Translations tr) =>
+      _ConfirmQuestion(server, message, tr);
 }

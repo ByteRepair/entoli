@@ -98,6 +98,18 @@ class _AskedTurn implements Turn {
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
+/// A turn that answers every question with its first choice.
+class _FirstChoiceTurn extends _AskedTurn {
+  _FirstChoiceTurn() : super(const []);
+
+  @override
+  Future<List<String?>> Function(AskRequest request) get answer =>
+      (request) async {
+        asked.add(request);
+        return [for (final q in request.questions) q.options.first.answer];
+      };
+}
+
 LlmToolCall _call(AgentTool tool, Map<String, Object?> args) =>
     LlmToolCall(id: "c1", name: tool.name, argumentsJson: jsonEncode(args));
 
@@ -255,6 +267,44 @@ void main() {
           "action": "accept",
           "content": {"repo": "entoli"},
         },
+      });
+    },
+  );
+
+  test(
+    "a form with nothing to fill in asks the user yes or no, and a yes accepts it",
+    () async {
+      final fake = _github()
+        ..on(
+          "tools/call",
+          (params) => params["inputResponses"] == null
+              ? {
+                  "resultType": "input_required",
+                  "inputRequests": {
+                    "go": {
+                      "method": "elicitation/create",
+                      "params": {
+                        "message": "Delete 12 files?",
+                        "requestedSchema": {
+                          "type": "object",
+                          "properties": <String, Object?>{},
+                        },
+                      },
+                    },
+                  },
+                }
+              : {"content": <Object?>[]},
+        );
+      final server = _server(fake);
+      await server.connection.listTools();
+      final search = server.tools(_offer(server)).first;
+      final turn = _FirstChoiceTurn();
+      await search.run(_call(search, {}), turn).toList();
+      final question = turn.asked.single.questions.single;
+      expect(question.question, "Delete 12 files?");
+      expect(question.options, hasLength(2));
+      expect(fake.paramsOf("tools/call").last["inputResponses"], {
+        "go": {"action": "accept", "content": <String, Object?>{}},
       });
     },
   );

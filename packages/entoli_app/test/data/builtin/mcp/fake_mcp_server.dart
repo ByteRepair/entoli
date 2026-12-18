@@ -38,6 +38,9 @@ class FakeMcpServer {
   /// Refuses requests whose `Authorization` is not this, with a 401.
   String? requireAuthorization;
 
+  /// What a refusal's `WWW-Authenticate` says.
+  var challenge = 'Bearer error="invalid_token"';
+
   /// [method]'s result, or a future of it to hold the answer; a handler
   /// answering an [RpcError] sends it as the JSON-RPC error.
   void on(
@@ -58,11 +61,7 @@ class FakeMcpServer {
     requests.add(request);
     if (requireAuthorization case final wanted?
         when request.headers["Authorization"] != wanted) {
-      return http.Response(
-        "",
-        401,
-        headers: {"www-authenticate": 'Bearer error="invalid_token"'},
-      );
+      return http.Response("", 401, headers: {"www-authenticate": challenge});
     }
     final message = jsonDecode(request.body) as Map<String, Object?>;
     if (message["id"] == null) return http.Response("", 202);

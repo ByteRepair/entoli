@@ -214,6 +214,7 @@ transcript.thePlanIsInThe,"Το πλάνο είναι στη συνομιλία 
 transcript.go,"Έναρξη"
 transcript.mcpAsks,"Ο {server} ρωτά"
 transcript.mcpDecline,"Άρνηση"
+transcript.mcpAccept,"Αποδοχή"
 transcript.mcpOpenPage,"Άνοιγμα της σελίδας"
 transcript.mcpOpenPageQuestion,"Ο {server} σας ζητά να ανοίξετε τη διεύθυνση {url}"
 transcript.mcpOnlyInBrowser,"Η σελίδα ανοίγει στο πρόγραμμα περιήγησής σας. Ούτε το Entoli ούτε ο πράκτορας βλέπουν τι κάνετε εκεί."

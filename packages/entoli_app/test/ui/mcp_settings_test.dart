@@ -142,4 +142,28 @@ void main() {
       reason: "the app's own stays on for every other project",
     );
   });
+
+  test("a server renamed stays with the agents that listed it", () async {
+    app = TestApp.create();
+    await AgentFiles(
+      app.config,
+    ).write("listed", "---\ntools: read, mcp:gh\n---\n\nWork.");
+    await AgentFiles(
+      app.config,
+    ).write("other", "---\ntools: read\n---\n\nWork.");
+    final lists = app.container.read(mcpServerListsProvider);
+    final gh = RemoteMcpServer(
+      id: "r1",
+      name: "gh",
+      url: Uri.parse("https://mcp.example/mcp"),
+      enabled: false,
+    );
+    await lists.save(const AppAddress(), gh);
+    await lists.save(
+      const AppAddress(),
+      RemoteMcpServer(id: "r1", name: "github", url: gh.url, enabled: false),
+    );
+    expect(agentSource("listed"), contains("mcp:github"));
+    expect(agentSource("other"), isNot(contains("mcp:github")));
+  });
 }

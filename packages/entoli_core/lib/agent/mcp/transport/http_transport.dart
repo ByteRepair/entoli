@@ -93,15 +93,24 @@ class HttpMcpTransport implements McpTransport {
       if (response.statusCode case 401 || 403) {
         final challenge = McpChallenge.from(response);
         await response.stream.drain<void>();
-        final credentials = this.credentials;
-        if (credentials == null) throw const McpSignInNeeded();
-        if (!await credentials.recover(challenge)) {
-          throw McpSignInNeeded(challenge.error);
+        try {
+          final credentials = this.credentials;
+          if (credentials == null) throw const McpSignInNeeded();
+          if (!await credentials.recover(challenge)) {
+            throw McpSignInNeeded(challenge.error);
+          }
+        } on McpSignInNeeded catch (e) {
+          throw e.pointingTo(challenge.resourceMetadata, challenge.scope);
         }
         response = await _postOnce(message, abort);
         if (response.statusCode case 401 || 403) {
+          final again = McpChallenge.from(response);
           await response.stream.drain<void>();
-          throw McpSignInNeeded(McpChallenge.from(response).error);
+          throw McpSignInNeeded(
+            again.error,
+            again.resourceMetadata,
+            again.scope,
+          );
         }
       }
       await for (final incoming in _read(response)) {

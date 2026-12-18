@@ -221,6 +221,7 @@ transcript.thePlanIsInThe,"The plan is in the chat above; tap a task to read its
 transcript.go,"Go"
 transcript.mcpAsks,"{server} asks"
 transcript.mcpDecline,"Decline"
+transcript.mcpAccept,"Accept"
 transcript.mcpOpenPage,"Open the page"
 transcript.mcpOpenPageQuestion,"{server} asks you to open {url}"
 transcript.mcpOnlyInBrowser,"The page opens in your browser. Neither Entoli nor the agent sees what you do there."

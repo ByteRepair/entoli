@@ -16,12 +16,22 @@ class AgentGrants {
 
   final Ref _ref;
 
-  Future<void> grantEverywhere(String id) async {
+  Future<void> grantEverywhere(String id) =>
+      _everywhere((files) => files.addTool(id));
+
+  /// [id] granted to every agent [renamed] was: the connector it names was
+  /// renamed, and an agent that listed it lists it still.
+  Future<void> grantRenamed(String renamed, String id) =>
+      _everywhere((files) => files.addToolBeside(id, renamed));
+
+  Future<void> _everywhere(
+    Future<bool> Function(AgentFiles files) grant,
+  ) async {
     final config = _ref.read(appConfigProvider);
     final changes = _ref.read(promptChangesProvider);
     final named = await _ref.read(projectListProvider.future);
     for (final project in everyProject(named)) {
-      if (await AgentFiles(config, project: project).addTool(id)) {
+      if (await grant(AgentFiles(config, project: project))) {
         await changes.reload(project);
       }
     }

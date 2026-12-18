@@ -3,6 +3,8 @@ import "package:entoli_core/agent/mcp/mcp_connection.dart";
 import "package:entoli_core/agent/mcp/mcp_server.dart";
 import "package:entoli_core/agent/mcp/mcp_servers.dart";
 import "package:entoli_core/agent/mcp/protocol/mcp_session.dart";
+import "package:entoli_core/agent/mcp/transport/http_transport.dart"
+    show McpChallenge;
 import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/settings/keys.dart";
@@ -11,6 +13,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../providers.dart";
 import "../prompts/agent_grants.dart";
+import "../settings_sync.dart" show settingsSyncProvider;
 import "scope.dart";
 
 final mcpServerListsProvider = Provider(McpServerLists.new);
@@ -87,7 +90,17 @@ class McpServerLists {
       for (final s in servers) s.id == server.id ? server : s,
       if (before == null) server,
     ]);
+    // A secret is not in the settings the sync watches.
+    if (at is AppAddress) _ref.read(settingsSyncProvider)?.changed();
     await _hub.forget(server.id);
+    if (before != null && before.name != server.name) {
+      await _ref
+          .read(agentGrantsProvider)
+          .grantRenamed(
+            McpServerKind.idOf(before.name),
+            McpServerKind.idOf(server.name),
+          );
+    }
     if (server.enabled && !(before?.enabled ?? false)) await _grant(server);
   }
 
@@ -164,10 +177,21 @@ class McpAccounts {
     final secret = _ref
         .read(appSecretsProvider)
         .mcpSecret(server.clientSecretKey);
+    final hub = _ref.read(mcpServersProvider);
+    // Where the server's refusal said its sign-in is described.
+    final challenge = switch (hub.connectionTo(server).status) {
+      McpNeedsSignIn(:final needed) => McpChallenge(
+        status: 401,
+        resourceMetadata: needed.resourceMetadata,
+        scope: needed.scope,
+      ),
+      _ => null,
+    };
     final tokens = await _ref
         .read(mcpSignInProvider)
         .signIn(
           server.url,
+          challenge: challenge,
           own: server.clientId == null
               ? null
               : McpClient(server.clientId!, secret),
@@ -183,12 +207,19 @@ class McpAccounts {
 }
 
 /// The connection to [server] as it stands, for its page: its status, and
-/// a fresh one each time it changes.
+/// a fresh one each time it changes. A connection closed, by a sign-in or a
+/// save, is followed by the one opened in its place.
 final mcpStatusProvider = StreamProvider.autoDispose
     .family<McpStatus, McpServerConfig>((ref, server) async* {
-      final connection = ref.watch(mcpServersProvider).connectionTo(server);
-      yield connection.status;
-      yield* connection.statuses;
+      final hub = ref.watch(mcpServersProvider);
+      var connection = hub.connectionTo(server);
+      while (true) {
+        yield connection.status;
+        yield* connection.statuses;
+        final next = hub.connectionTo(server);
+        if (identical(next, connection)) return;
+        connection = next;
+      }
     });
 
 /// What a server offers, for its page to list.

@@ -39,9 +39,12 @@ class McpConnected extends McpStatus {
 
 /// The server wants the user to sign in, on its page in Settings.
 class McpNeedsSignIn extends McpStatus {
-  const McpNeedsSignIn([this.reason]);
+  const McpNeedsSignIn(this.needed);
 
-  final String? reason;
+  /// What the server said when it refused.
+  final McpSignInNeeded needed;
+
+  String? get reason => needed.reason;
 }
 
 class McpFailed extends McpStatus {
@@ -85,8 +88,9 @@ class McpConnection {
 
   Future<McpSession> _connect() async {
     _set(const McpConnecting());
+    McpTransport? transport;
     try {
-      final transport = _transports.transportTo(config);
+      transport = _transports.transportTo(config);
       if (transport == null) {
         throw const McpConnectionError(
           "This device does not run local MCP servers.",
@@ -102,12 +106,18 @@ class McpConnection {
       });
       _set(McpConnected(session.discovery));
       return session;
-    } on McpException catch (e) {
+    } on Object catch (e) {
       _session = null;
+      // A program started for a session that never was would run on.
+      await transport?.close().catchError((_) {});
+      final failure = _unreadable(e);
       _set(
-        e is McpSignInNeeded ? McpNeedsSignIn(e.reason) : McpFailed(e.message),
+        failure is McpSignInNeeded
+            ? McpNeedsSignIn(failure)
+            : McpFailed(failure.message),
       );
-      rethrow;
+      if (identical(failure, e)) rethrow;
+      throw failure;
     }
   }
 
@@ -117,10 +127,20 @@ class McpConnection {
     try {
       return await request(await session());
     } on McpSignInNeeded catch (e) {
-      _set(McpNeedsSignIn(e.reason));
+      _set(McpNeedsSignIn(e));
       rethrow;
+    } on McpException {
+      rethrow;
+    } on Object catch (e) {
+      throw _unreadable(e);
     }
   }
+
+  /// [error] as an [McpException]: a server's answer of a shape nothing
+  /// expected throws whatever reading it threw.
+  static McpException _unreadable(Object error) => error is McpException
+      ? error
+      : McpConnectionError("The server's answer could not be read: $error");
 
   /// The tools, listed again where the list is not kept.
   Future<List<McpToolInfo>> listTools() async {
