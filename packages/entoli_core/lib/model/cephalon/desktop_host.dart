@@ -32,6 +32,10 @@ abstract interface class DesktopHost {
   /// Lets go of every key and button Cephalon holds.
   Future<void> releaseAll();
 
+  /// The session is over: anything opened for it, such as a remote desktop
+  /// grant, is closed.
+  Future<void> end();
+
   /// The cursor Cephalon draws in place of moving the user's.
   GhostCursor get ghost;
 
@@ -90,6 +94,17 @@ class DesktopRect {
   final double top;
   final double width;
   final double height;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DesktopRect &&
+      other.left == left &&
+      other.top == top &&
+      other.width == width &&
+      other.height == height;
+
+  @override
+  int get hashCode => Object.hash(left, top, width, height);
 }
 
 /// One picture of a display, and how its pixels map onto the desktop.
@@ -257,6 +272,9 @@ class NoDesktop implements DesktopHost {
 
   @override
   Future<void> releaseAll() async {}
+
+  @override
+  Future<void> end() async {}
 
   @override
   GhostCursor get ghost => const _NoGhost();

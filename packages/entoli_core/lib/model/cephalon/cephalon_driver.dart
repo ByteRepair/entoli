@@ -8,8 +8,12 @@ abstract interface class CephalonDriver {
   /// the caller's either way.
   Future<void> open(String instructions);
 
-  /// What the user asked for, or how the agent's work went.
+  /// What the user asked for. A hand-off carries the user's last words.
   void tell(String text);
+
+  /// How the agent's work after a hand-off went. Never handed off again as
+  /// the user's words.
+  void report(String text);
 
   /// Whether it hears the user itself, over its own call. Where it does not,
   /// what the user says is transcribed above it and handed in by [tell].
