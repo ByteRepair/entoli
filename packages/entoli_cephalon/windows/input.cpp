@@ -4,6 +4,8 @@
 #include <oleauto.h>
 
 #include <algorithm>
+#include <climits>
+#include <iterator>
 #include <string>
 
 #include "displays.h"
@@ -17,6 +19,7 @@ using Microsoft::WRL::ComPtr;
 
 constexpr UINT_PTR kHomeTimer = 3;
 constexpr UINT kHomeDelayMs = 50;
+constexpr DWORD kAutomationTimeoutMs = 2000;
 // Set on every event sent, so Cephalon's can be told from the user's.
 constexpr ULONG_PTR kMarker = static_cast<ULONG_PTR>(0x4365706861);
 
@@ -136,6 +139,17 @@ bool OverOwnWindow(POINT at) {
   return top && IsOwnWindow(top);
 }
 
+bool ForeignForeground() {
+  HWND front = GetForegroundWindow();
+  return front && !IsOwnWindow(front);
+}
+
+// Wheel notches as a wheel delta, kept inside a short.
+int WheelDelta(int64_t notches) {
+  constexpr int64_t kMost = SHRT_MAX / WHEEL_DELTA;
+  return static_cast<int>(std::clamp(notches, -kMost, kMost)) * WHEEL_DELTA;
+}
+
 // The focused control of [window]'s thread, where keys are read.
 HWND FocusOf(HWND window) {
   GUITHREADINFO info{};
@@ -235,28 +249,59 @@ ErrorOr<CephalonPath> Input::Act(const CephalonAction& action,
                        action.kind() != CephalonActionKind::kText;
   const auto at = PointOf(action);
   if (pointer && !at) return Invalid("The action needs a point");
-  if (action.kind() == CephalonActionKind::kKey &&
-      (!action.key() || !ParseChord(*action.key()))) {
-    return Invalid("Unknown key " + (action.key() ? *action.key() : ""));
+  std::optional<Chord> chord;
+  if (action.kind() == CephalonActionKind::kKey) {
+    if (action.key()) chord = ParseChord(*action.key());
+    if (!chord) {
+      return Invalid("Unknown key " + (action.key() ? *action.key() : ""));
+    }
   }
+  const Chord* parsed = chord ? &*chord : nullptr;
 
-  if (allows(CephalonPath::kAccessibility) && ViaAccessibility(action)) {
-    return CephalonPath::kAccessibility;
+  // A press made the real way is moved and let go of the real way too.
+  const bool real_press = ContinuesRealPress(action, parsed);
+  if (!real_press) {
+    if (allows(CephalonPath::kAccessibility) && ViaAccessibility(action)) {
+      return CephalonPath::kAccessibility;
+    }
+    if (allows(CephalonPath::kTargeted) && Targeted(action, parsed)) {
+      return CephalonPath::kTargeted;
+    }
+    // Only Entoli is there: nothing else to reach, by any path.
+    if (pointer && !WindowAt(*at) && OverOwnWindow(*at)) return OwnWindow();
   }
-  if (allows(CephalonPath::kTargeted) && Targeted(action)) {
-    return CephalonPath::kTargeted;
-  }
-  // Only Entoli is there: nothing else to reach, by any path.
-  if (pointer && !WindowAt(*at) && OverOwnWindow(*at)) return OwnWindow();
   if (!allows(CephalonPath::kRealPointer)) {
     return FlutterError("needsRealPointer",
                         "Only the real pointer would do this");
   }
   // The real pointer clicks whatever is on top, which may be the bar.
   if (pointer && OverOwnWindow(*at)) return OwnWindow();
-  if (!pointer && !KeyWindow(at ? &*at : nullptr)) return OwnWindow();
-  Real(action);
+  if (auto error = Real(action, parsed)) return *error;
   return CephalonPath::kRealPointer;
+}
+
+bool Input::ContinuesRealPress(const CephalonAction& action,
+                               const Chord* chord) const {
+  const bool up = action.down() && !*action.down();
+  switch (action.kind()) {
+    case CephalonActionKind::kMove:
+      return std::any_of(
+          held_buttons_.begin(), held_buttons_.end(),
+          [](const auto& entry) { return entry.second.real; });
+    case CephalonActionKind::kButton: {
+      const auto held = held_buttons_.find(
+          action.button() ? *action.button() : CephalonButton::kLeft);
+      return up && held != held_buttons_.end() && held->second.real;
+    }
+    case CephalonActionKind::kKey:
+      return up && std::any_of(held_keys_.begin(), held_keys_.end(),
+                               [&](const HeldKey& held) {
+                                 return held.real &&
+                                        held.keys.back() == chord->key;
+                               });
+    default:
+      return false;
+  }
 }
 
 void Input::ReleaseAll() {
@@ -287,8 +332,18 @@ void Input::ReleaseAll() {
 IUIAutomation* Input::Automation() {
   if (!automation_tried_) {
     automation_tried_ = true;
-    CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER,
-                     IID_PPV_ARGS(&automation_));
+    if (FAILED(CoCreateInstance(__uuidof(CUIAutomation8), nullptr,
+                                CLSCTX_INPROC_SERVER,
+                                IID_PPV_ARGS(&automation_)))) {
+      CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER,
+                       IID_PPV_ARGS(&automation_));
+    }
+    // A hung app would otherwise hold the platform thread for 20 s.
+    ComPtr<IUIAutomation2> timed;
+    if (automation_ && SUCCEEDED(automation_.As(&timed))) {
+      timed->put_ConnectionTimeout(kAutomationTimeoutMs);
+      timed->put_TransactionTimeout(kAutomationTimeoutMs);
+    }
   }
   return automation_.Get();
 }
@@ -312,7 +367,10 @@ bool Input::ViaAccessibility(const CephalonAction& action) {
   }
 }
 
+// UIA never looks into Entoli's own windows: they are not the model's to
+// use, and a client querying its own UI thread can hang on it.
 bool Input::Press(POINT at) {
+  if (OverOwnWindow(at)) return false;
   IUIAutomation* automation = Automation();
   if (!automation) return false;
   ComPtr<IUIAutomationElement> element;
@@ -359,6 +417,7 @@ bool Input::Press(POINT at) {
 // The Value pattern replaces a field's whole value, so only an empty
 // field is filled this way; anything else is typed.
 bool Input::Insert(const std::wstring& text, const POINT* at) {
+  if (at ? OverOwnWindow(*at) : !ForeignForeground()) return false;
   IUIAutomation* automation = Automation();
   if (!automation || text.empty()) return false;
   ComPtr<IUIAutomationElement> element;
@@ -403,11 +462,10 @@ bool Input::Insert(const std::wstring& text, const POINT* at) {
 
 // Targeted
 
-bool Input::Targeted(const CephalonAction& action) {
+bool Input::Targeted(const CephalonAction& action, const Chord* chord) {
   const auto at = PointOf(action);
   switch (action.kind()) {
     case CephalonActionKind::kKey: {
-      const auto chord = ParseChord(*action.key());
       // A posted message cannot hold a modifier down for the app to read.
       if (!chord->modifiers.empty() || IsModifier(chord->key)) return false;
       HWND window = KeyWindow(at ? &*at : nullptr);
@@ -495,12 +553,12 @@ void Input::PostPointer(const CephalonAction& action, HWND window, POINT at) {
       const LPARAM screen =
           MAKELPARAM(static_cast<short>(at.x), static_cast<short>(at.y));
       if (const int64_t dy = action.dy() ? *action.dy() : 0) {
-        const auto delta = static_cast<short>(-dy * WHEEL_DELTA);
+        const auto delta = static_cast<short>(-WheelDelta(dy));
         PostMessageW(window, WM_MOUSEWHEEL,
                      MAKEWPARAM(static_cast<WORD>(held), delta), screen);
       }
       if (const int64_t dx = action.dx() ? *action.dx() : 0) {
-        const auto delta = static_cast<short>(dx * WHEEL_DELTA);
+        const auto delta = static_cast<short>(WheelDelta(dx));
         PostMessageW(window, WM_MOUSEHWHEEL,
                      MAKEWPARAM(static_cast<WORD>(held), delta), screen);
       }
@@ -522,13 +580,19 @@ HWND Input::KeyWindow(const POINT* at) const {
 
 // Real
 
-void Input::Real(const CephalonAction& action) {
+std::optional<FlutterError> Input::Real(const CephalonAction& action,
+                                        const Chord* chord) {
   const auto at = PointOf(action);
   if (action.kind() == CephalonActionKind::kKey ||
       action.kind() == CephalonActionKind::kText) {
-    // The keyboard's focus is the foreground window's: hand it over first.
+    // The keyboard's focus is the foreground window's: hand it over first,
+    // and send nothing where it stayed elsewhere (it may be the bar).
     HWND window = KeyWindow(at ? &*at : nullptr);
-    if (window && GetForegroundWindow() != window) SetForegroundWindow(window);
+    if (!window) return OwnWindow();
+    if (GetForegroundWindow() != window &&
+        (!SetForegroundWindow(window) || GetForegroundWindow() != window)) {
+      return OwnWindow();
+    }
     if (action.kind() == CephalonActionKind::kText) {
       std::vector<INPUT> inputs;
       for (wchar_t unit : Widen(action.text() ? *action.text() : "")) {
@@ -541,9 +605,8 @@ void Input::Real(const CephalonAction& action) {
         inputs.push_back(CharInput(unit, false));
       }
       Send(std::move(inputs));
-      return;
+      return std::nullopt;
     }
-    const auto chord = ParseChord(*action.key());
     std::vector<WORD> keys = chord->modifiers;
     keys.push_back(chord->key);
     std::vector<INPUT> inputs;
@@ -553,16 +616,22 @@ void Input::Real(const CephalonAction& action) {
     if (action.down() && *action.down()) {
       Send(std::move(inputs));
       held_keys_.push_back({true, window, keys});
-      return;
+      return std::nullopt;
     }
-    std::erase_if(held_keys_, [&](const HeldKey& held) {
-      return held.real && held.keys.back() == chord->key;
-    });
+    // `key c up` after `key ctrl+c down` lets go of Ctrl too.
+    const auto held = std::find_if(
+        held_keys_.rbegin(), held_keys_.rend(), [&](const HeldKey& entry) {
+          return entry.real && entry.keys.back() == chord->key;
+        });
+    if (held != held_keys_.rend()) {
+      keys = held->keys;
+      held_keys_.erase(std::next(held).base());
+    }
     for (auto key = keys.rbegin(); key != keys.rend(); ++key) {
       inputs.push_back(KeyInput(*key, false));
     }
     Send(std::move(inputs));
-    return;
+    return std::nullopt;
   }
 
   SendPointer(action, *at);
@@ -570,6 +639,7 @@ void Input::Real(const CephalonAction& action) {
       held_buttons_.begin(), held_buttons_.end(),
       [](const auto& entry) { return entry.second.real; });
   if (!holding) ScheduleHome();
+  return std::nullopt;
 }
 
 void Input::SendPointer(const CephalonAction& action, POINT at) {
@@ -608,12 +678,10 @@ void Input::SendPointer(const CephalonAction& action, POINT at) {
       std::vector<INPUT> inputs;
       // Positive dy scrolls down, which Windows counts as negative.
       if (const int64_t dy = action.dy() ? *action.dy() : 0) {
-        inputs.push_back(MouseInput(
-            MOUSEEVENTF_WHEEL, static_cast<LONG>(-dy * WHEEL_DELTA)));
+        inputs.push_back(MouseInput(MOUSEEVENTF_WHEEL, -WheelDelta(dy)));
       }
       if (const int64_t dx = action.dx() ? *action.dx() : 0) {
-        inputs.push_back(MouseInput(MOUSEEVENTF_HWHEEL,
-                                    static_cast<LONG>(dx * WHEEL_DELTA)));
+        inputs.push_back(MouseInput(MOUSEEVENTF_HWHEEL, WheelDelta(dx)));
       }
       Send(std::move(inputs));
       break;

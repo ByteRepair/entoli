@@ -57,7 +57,7 @@ LRESULT CALLBACK Hotkey::WndProc(HWND window, UINT message, WPARAM wparam,
     auto* create = reinterpret_cast<CREATESTRUCTW*>(lparam);
     SetWindowLongPtrW(window, GWLP_USERDATA,
                       reinterpret_cast<LONG_PTR>(create->lpCreateParams));
-  } else if (message == WM_HOTKEY && wparam == kId) {
+  } else if (message == WM_HOTKEY && wparam == static_cast<WPARAM>(kId)) {
     auto* self =
         reinterpret_cast<Hotkey*>(GetWindowLongPtrW(window, GWLP_USERDATA));
     if (self && self->pressed_) self->pressed_();

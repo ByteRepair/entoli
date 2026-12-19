@@ -1,12 +1,13 @@
 #include "capture.h"
 
+#include <objbase.h>
 #include <objidl.h>
-#include <wincodec.h>
-#include <wrl/client.h>
+#include <oleauto.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <string>
 #include <vector>
 
 #include "displays.h"
@@ -29,81 +30,85 @@ int64_t NowMs() {
       .count();
 }
 
-// [bgra] is top-down 32-bit with [width] * 4 bytes a row.
-std::optional<std::vector<uint8_t>> Jpeg(const uint8_t* bgra, int width,
-                                         int height) {
-  // The runner initialises COM on this thread; this only covers it not.
-  const HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-  const bool uninit = SUCCEEDED(init);
-  std::optional<std::vector<uint8_t>> out;
-  [&] {
-    ComPtr<IWICImagingFactory> factory;
-    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
-                                CLSCTX_INPROC_SERVER,
-                                IID_PPV_ARGS(&factory)))) {
-      return;
-    }
-    ComPtr<IStream> stream;
-    if (FAILED(CreateStreamOnHGlobal(nullptr, TRUE, &stream))) return;
-    ComPtr<IWICBitmapEncoder> encoder;
-    if (FAILED(factory->CreateEncoder(GUID_ContainerFormatJpeg, nullptr,
-                                      &encoder)) ||
-        FAILED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache))) {
-      return;
-    }
-    ComPtr<IWICBitmapFrameEncode> frame;
-    ComPtr<IPropertyBag2> properties;
-    if (FAILED(encoder->CreateNewFrame(&frame, &properties))) return;
-    PROPBAG2 option{};
-    option.pstrName = const_cast<LPOLESTR>(L"ImageQuality");
-    VARIANT value;
-    VariantInit(&value);
-    value.vt = VT_R4;
-    value.fltVal = kQuality;
-    properties->Write(1, &option, &value);
-    if (FAILED(frame->Initialize(properties.Get())) ||
-        FAILED(frame->SetSize(width, height))) {
-      return;
-    }
-    // The JPEG encoder takes 24-bit BGR only.
-    WICPixelFormatGUID format = GUID_WICPixelFormat24bppBGR;
-    if (FAILED(frame->SetPixelFormat(&format)) ||
-        format != GUID_WICPixelFormat24bppBGR) {
-      return;
-    }
-    const UINT stride = static_cast<UINT>(width) * 3;
-    std::vector<uint8_t> bgr(static_cast<size_t>(stride) * height);
-    for (size_t i = 0, n = static_cast<size_t>(width) * height; i < n; ++i) {
-      bgr[i * 3] = bgra[i * 4];
-      bgr[i * 3 + 1] = bgra[i * 4 + 1];
-      bgr[i * 3 + 2] = bgra[i * 4 + 2];
-    }
-    if (FAILED(frame->WritePixels(height, stride,
-                                  static_cast<UINT>(bgr.size()), bgr.data())) ||
-        FAILED(frame->Commit()) || FAILED(encoder->Commit())) {
-      return;
-    }
-    HGLOBAL global = nullptr;
-    if (FAILED(GetHGlobalFromStream(stream.Get(), &global))) return;
-    STATSTG stat{};
-    if (FAILED(stream->Stat(&stat, STATFLAG_NONAME))) return;
-    const auto size = static_cast<size_t>(stat.cbSize.QuadPart);
-    const void* data = GlobalLock(global);
-    if (!data) return;
-    const auto* bytes = static_cast<const uint8_t*>(data);
-    out.emplace(bytes, bytes + size);
-    GlobalUnlock(global);
-  }();
-  if (uninit) CoUninitialize();
-  return out;
-}
-
 }  // namespace
 
 Capture::Capture(Timers* timers, const Ghost* ghost, FrameSink frames)
     : timers_(timers), ghost_(ghost), frames_(std::move(frames)) {}
 
 Capture::~Capture() { StopFrames(); }
+
+// COM is initialised by the runner on the platform thread, where this runs.
+std::optional<std::vector<uint8_t>> Capture::Jpeg(const uint8_t* bgra,
+                                                  int width, int height) {
+  if (!wic_ && FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
+                                       CLSCTX_INPROC_SERVER,
+                                       IID_PPV_ARGS(&wic_)))) {
+    return std::nullopt;
+  }
+  ComPtr<IStream> stream;
+  if (FAILED(CreateStreamOnHGlobal(nullptr, TRUE, &stream))) {
+    return std::nullopt;
+  }
+  ComPtr<IWICBitmapEncoder> encoder;
+  if (FAILED(wic_->CreateEncoder(GUID_ContainerFormatJpeg, nullptr,
+                                 &encoder)) ||
+      FAILED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache))) {
+    return std::nullopt;
+  }
+  ComPtr<IWICBitmapFrameEncode> frame;
+  ComPtr<IPropertyBag2> properties;
+  if (FAILED(encoder->CreateNewFrame(&frame, &properties))) {
+    return std::nullopt;
+  }
+  PROPBAG2 option{};
+  option.pstrName = const_cast<LPOLESTR>(L"ImageQuality");
+  VARIANT value;
+  VariantInit(&value);
+  value.vt = VT_R4;
+  value.fltVal = kQuality;
+  properties->Write(1, &option, &value);
+  if (FAILED(frame->Initialize(properties.Get())) ||
+      FAILED(frame->SetSize(width, height))) {
+    return std::nullopt;
+  }
+  // The JPEG encoder takes 24-bit BGR only.
+  WICPixelFormatGUID format = GUID_WICPixelFormat24bppBGR;
+  if (FAILED(frame->SetPixelFormat(&format)) ||
+      format != GUID_WICPixelFormat24bppBGR) {
+    return std::nullopt;
+  }
+  const UINT stride = static_cast<UINT>(width) * 3;
+  std::vector<uint8_t> bgr(static_cast<size_t>(stride) * height);
+  for (size_t i = 0, n = static_cast<size_t>(width) * height; i < n; ++i) {
+    bgr[i * 3] = bgra[i * 4];
+    bgr[i * 3 + 1] = bgra[i * 4 + 1];
+    bgr[i * 3 + 2] = bgra[i * 4 + 2];
+  }
+  if (FAILED(frame->WritePixels(height, stride, static_cast<UINT>(bgr.size()),
+                                bgr.data())) ||
+      FAILED(frame->Commit()) || FAILED(encoder->Commit())) {
+    return std::nullopt;
+  }
+  HGLOBAL global = nullptr;
+  if (FAILED(GetHGlobalFromStream(stream.Get(), &global))) return std::nullopt;
+  STATSTG stat{};
+  if (FAILED(stream->Stat(&stat, STATFLAG_NONAME))) return std::nullopt;
+  const auto size = static_cast<size_t>(stat.cbSize.QuadPart);
+  const void* data = GlobalLock(global);
+  if (!data) return std::nullopt;
+  const auto* bytes = static_cast<const uint8_t*>(data);
+  std::vector<uint8_t> out(bytes, bytes + size);
+  GlobalUnlock(global);
+  return out;
+}
+
+const CursorImage& Capture::CursorAt(double scale) {
+  if (!cursor_ || cursor_scale_ != scale) {
+    cursor_ = DrawCursor(scale);
+    cursor_scale_ = scale;
+  }
+  return *cursor_;
+}
 
 ErrorOr<CephalonPicture> Capture::Still(const int64_t* display,
                                         const int64_t* max_width) {
@@ -162,7 +167,7 @@ ErrorOr<CephalonPicture> Capture::Still(const int64_t* display,
     const double x =
         (ghost->first * monitor->scale - bounds.left) * per_pixel;
     const double y = (ghost->second * monitor->scale - bounds.top) * per_pixel;
-    const CursorImage cursor = DrawCursor(monitor->scale * per_pixel);
+    const CursorImage& cursor = CursorAt(monitor->scale * per_pixel);
     BlendCursor(cursor, static_cast<int>(std::lround(x)),
                 static_cast<int>(std::lround(y)), pixels, width, height,
                 width * 4);

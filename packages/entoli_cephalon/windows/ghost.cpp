@@ -18,7 +18,7 @@ constexpr UINT kFrameMs = 16;
 constexpr double kArrow[][2] = {{0, 0},      {0, 17},     {4.2, 13.2},
                                 {7, 19.5},   {9.6, 18.4}, {6.9, 12.3},
                                 {12.3, 12.3}};
-constexpr int kCorners = sizeof(kArrow) / sizeof(kArrow[0]);
+constexpr int kCorners = static_cast<int>(sizeof(kArrow) / sizeof(kArrow[0]));
 constexpr double kArrowWidth = 12.3;
 constexpr double kArrowHeight = 19.5;
 constexpr double kBorder = 1.4;
@@ -187,7 +187,8 @@ std::optional<std::pair<double, double>> Ghost::Position() const {
 
 void Ghost::Tick() {
   const double t = std::min(
-      1.0, static_cast<double>(GetTickCount64() - start_) / duration_);
+      1.0, static_cast<double>(GetTickCount64() - start_) /
+               static_cast<double>(duration_));
   const double eased = 1 - (1 - t) * (1 - t) * (1 - t);
   x_ = from_x_ + (to_x_ - from_x_) * eased;
   y_ = from_y_ + (to_y_ - from_y_) * eased;

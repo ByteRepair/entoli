@@ -7,9 +7,11 @@
 
 #include <map>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "cephalon_api.g.h"
+#include "keys.h"
 #include "timers.h"
 
 namespace entoli_cephalon {
@@ -47,9 +49,14 @@ class Input {
   bool Insert(const std::wstring& text, const POINT* at);
   IUIAutomation* Automation();
 
+  // [chord] is the parsed key of a key action, else null.
   // Answers false where there is nothing to send to.
-  bool Targeted(const CephalonAction& action);
-  void Real(const CephalonAction& action);
+  bool Targeted(const CephalonAction& action, const Chord* chord);
+  std::optional<FlutterError> Real(const CephalonAction& action,
+                                   const Chord* chord);
+  // Whether [action] moves or lets go of a button or key held the real way.
+  bool ContinuesRealPress(const CephalonAction& action,
+                          const Chord* chord) const;
 
   void PostPointer(const CephalonAction& action, HWND window, POINT at);
   void SendPointer(const CephalonAction& action, POINT at);

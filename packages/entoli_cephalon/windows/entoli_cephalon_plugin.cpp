@@ -150,7 +150,8 @@ class EntoliCephalonPlugin : public flutter::Plugin, public CephalonHostApi {
   // Declared first among the parts, so it outlives those that use it.
   Timers timers_;
   Ghost ghost_;
-  class Capture capture_;
+  // Qualified: the Capture method hides the class's name here.
+  ::entoli_cephalon::Capture capture_;
   Input input_;
   Bar bar_;
   Hotkey hotkey_;

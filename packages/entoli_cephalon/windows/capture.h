@@ -2,9 +2,13 @@
 #define ENTOLI_CEPHALON_CAPTURE_H_
 
 #include <windows.h>
+#include <wincodec.h>
+#include <wrl/client.h>
 
 #include <cstdint>
 #include <functional>
+#include <optional>
+#include <vector>
 
 #include "cephalon_api.g.h"
 #include "ghost.h"
@@ -36,9 +40,17 @@ class Capture {
   void StopFrames();
 
  private:
+  // [bgra] is top-down 32-bit with [width] * 4 bytes a row.
+  std::optional<std::vector<uint8_t>> Jpeg(const uint8_t* bgra, int width,
+                                           int height);
+  const CursorImage& CursorAt(double scale);
+
   Timers* timers_;
   const Ghost* ghost_;
   FrameSink frames_;
+  Microsoft::WRL::ComPtr<IWICImagingFactory> wic_;
+  std::optional<CursorImage> cursor_;
+  double cursor_scale_ = 0;
   bool has_display_ = false;
   int64_t display_ = 0;
   bool has_max_width_ = false;

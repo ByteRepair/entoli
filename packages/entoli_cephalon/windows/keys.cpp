@@ -1,5 +1,6 @@
 #include "keys.h"
 
+#include <algorithm>
 #include <cctype>
 #include <map>
 
@@ -62,9 +63,15 @@ std::optional<WORD> KeyOf(const std::string& name,
   if (c >= '0' && c <= '9') return static_cast<WORD>(c);
   const SHORT scan = VkKeyScanW(static_cast<WCHAR>(static_cast<unsigned char>(c)));
   if (scan == -1) return std::nullopt;
-  if (scan & 0x100) modifiers->push_back(VK_SHIFT);
-  if (scan & 0x200) modifiers->push_back(VK_CONTROL);
-  if (scan & 0x400) modifiers->push_back(VK_MENU);
+  const auto add = [modifiers](WORD modifier) {
+    if (std::find(modifiers->begin(), modifiers->end(), modifier) ==
+        modifiers->end()) {
+      modifiers->push_back(modifier);
+    }
+  };
+  if (scan & 0x100) add(VK_SHIFT);
+  if (scan & 0x200) add(VK_CONTROL);
+  if (scan & 0x400) add(VK_MENU);
   return static_cast<WORD>(scan & 0xFF);
 }
 
@@ -85,6 +92,12 @@ std::optional<Chord> ParseChord(const std::string& text) {
     start = plus + 1;
   }
   parts.push_back(lower.substr(start));
+  // A trailing `++` (or `+` alone) is the plus key itself.
+  if (parts.size() >= 2 && parts.back().empty() &&
+      parts[parts.size() - 2].empty()) {
+    parts.pop_back();
+    parts.back() = "+";
+  }
 
   Chord chord;
   for (size_t i = 0; i < parts.size(); ++i) {
