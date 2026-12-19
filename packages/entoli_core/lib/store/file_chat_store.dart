@@ -184,6 +184,7 @@ class FileChatStore implements ChatStore {
       final delete = deleteTree;
       delete != null ? await delete(path) : await dir.delete(recursive: true);
     }
+    config.documents.forget(config.projectSettingsFile(project: name));
     _projects.removeWhere((_, project) => project == name);
   }
 

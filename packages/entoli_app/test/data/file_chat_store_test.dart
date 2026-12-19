@@ -15,6 +15,7 @@ import "package:entoli_core/model/read_only_dirs.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/project_settings.dart";
 
 import "../harness.dart";
 
@@ -354,6 +355,17 @@ void main() {
       );
       expect(await store.list(), isEmpty);
       expect(await store.listProjects(), isEmpty);
+    });
+
+    test("one made again under the name starts with no settings", () async {
+      await store.createProject("work");
+      await ProjectSettings(omada: true).save(config, project: "work");
+      expect(ProjectSettings.load(config, project: "work").omada, isTrue);
+
+      await store.deleteProject("work");
+      await store.createProject("work");
+
+      expect(ProjectSettings.load(config, project: "work").omada, isFalse);
     });
 
     test("a change to a chat does not outlive its project", () async {
