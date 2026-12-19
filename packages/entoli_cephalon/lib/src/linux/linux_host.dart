@@ -1,0 +1,266 @@
+import "dart:async";
+import "dart:io";
+import "dart:math";
+
+import "package:dbus/dbus.dart";
+import "package:entoli_core/model/cephalon/desktop_host.dart";
+
+import "accessibility.dart";
+import "linux_native.dart";
+import "portal.dart";
+import "remote_pointer.dart";
+
+/// The Wayland desktop: pictures through the Screenshot portal, clicks and
+/// text through AT-SPI, and the real pointer through the RemoteDesktop
+/// portal. No Wayland client may send input to another, so there is no
+/// [ActPath.targeted] here.
+class LinuxDesktopHost implements DesktopHost {
+  LinuxDesktopHost({
+    required Portal portal,
+    required this._native,
+    required this._accessibility,
+    RemotePointer? pointer,
+    this.settle = const Duration(milliseconds: 60),
+  }) : _portal = portal,
+       _pointer = pointer ?? RemotePointer(portal);
+
+  final Portal _portal;
+  final LinuxNative _native;
+  final Accessibility _accessibility;
+  final RemotePointer _pointer;
+
+  /// How long the compositor is given to draw the desktop without the bar
+  /// before the screenshot.
+  final Duration settle;
+
+  static const _screenshot = "org.freedesktop.portal.Screenshot";
+
+  /// One picture a second at most: each is a whole screenshot, written to
+  /// disk. Video would be a PipeWire stream through the ScreenCast portal.
+  static const _maxFps = 1.0;
+
+  Future<void> _capturing = Future.value();
+
+  @override
+  final LinuxGhost ghost = LinuxGhost();
+
+  @override
+  bool get available => true;
+
+  @override
+  Future<List<DesktopDisplay>> displays() => _native.displays();
+
+  @override
+  Future<DesktopPicture> capture({int? display, int? maxWidth}) {
+    // One screenshot at a time, so the bar is hidden and shown in turn.
+    final picture = _capturing.then((_) => _capture(display, maxWidth));
+    _capturing = picture.then((_) {}, onError: (_) {});
+    return picture;
+  }
+
+  Future<DesktopPicture> _capture(int? id, int? maxWidth) async {
+    final displays = await this.displays();
+    if (displays.isEmpty) throw StateError("No monitor to capture.");
+    final display = id == null
+        ? displays.firstWhere((d) => d.primary, orElse: () => displays.first)
+        : displays.firstWhere(
+            (d) => d.id == id,
+            orElse: () => throw ArgumentError.value(id, "display"),
+          );
+    final uri = await _takeScreenshot();
+    // The portal writes every screenshot to a file of its own choosing, in
+    // the user's pictures on GNOME, so each is removed once read.
+    final file = uri.isScheme("file") ? File.fromUri(uri) : null;
+    if (file == null) throw StateError("The screenshot is not a file: $uri");
+    try {
+      final picture = await _native.encode(
+        file.path,
+        crop: _cropOf(display, displays),
+        maxWidth: maxWidth,
+        ghost: _ghostIn(display),
+      );
+      return DesktopPicture(
+        jpeg: picture.jpeg,
+        width: picture.width,
+        height: picture.height,
+        display: display,
+        capturedAt: DateTime.now(),
+      );
+    } finally {
+      await file.delete().catchError((_) => file);
+    }
+  }
+
+  /// The portal cannot leave a window out, so the bar is hidden for the
+  /// screenshot.
+  Future<Uri> _takeScreenshot() async {
+    await _native.hideForCapture();
+    try {
+      await Future<void>.delayed(settle);
+      final results = await _portal.request(
+        _screenshot,
+        "Screenshot",
+        [const DBusString("")],
+        {"interactive": const DBusBoolean(false)},
+      );
+      final uri = results["uri"];
+      if (uri == null) throw StateError("The portal named no screenshot.");
+      return Uri.parse(uri.asString());
+    } finally {
+      await _native.showAfterCapture();
+    }
+  }
+
+  /// [display]'s part of a screenshot of every monitor, which spans their
+  /// bounding box.
+  static DesktopRect _cropOf(
+    DesktopDisplay display,
+    List<DesktopDisplay> displays,
+  ) {
+    final left = displays.map((d) => d.bounds.left).reduce(min);
+    final top = displays.map((d) => d.bounds.top).reduce(min);
+    final right = displays
+        .map((d) => d.bounds.left + d.bounds.width)
+        .reduce(max);
+    final bottom = displays
+        .map((d) => d.bounds.top + d.bounds.height)
+        .reduce(max);
+    final bounds = display.bounds;
+    return DesktopRect(
+      (bounds.left - left) / (right - left),
+      (bounds.top - top) / (bottom - top),
+      bounds.width / (right - left),
+      bounds.height / (bottom - top),
+    );
+  }
+
+  ({double x, double y})? _ghostIn(DesktopDisplay display) {
+    final at = ghost.position;
+    if (at == null) return null;
+    final bounds = display.bounds;
+    final x = (at.x - bounds.left) / bounds.width;
+    final y = (at.y - bounds.top) / bounds.height;
+    return x < 0 || x > 1 || y < 0 || y > 1 ? null : (x: x, y: y);
+  }
+
+  @override
+  Stream<DesktopPicture> frames({int? display, int? maxWidth, double fps = 1}) {
+    final period = Duration(
+      microseconds: (1e6 / (fps > 0 ? min(fps, _maxFps) : _maxFps)).round(),
+    );
+    var running = false;
+    late final StreamController<DesktopPicture> out;
+    Future<void> loop() async {
+      while (running) {
+        final started = DateTime.now();
+        try {
+          final picture = await capture(display: display, maxWidth: maxWidth);
+          if (running) out.add(picture);
+        } catch (e, s) {
+          // A refusal would only be asked again each second.
+          if (running) {
+            out.addError(e, s);
+            running = false;
+            await out.close();
+          }
+          return;
+        }
+        final wait = period - DateTime.now().difference(started);
+        if (wait > Duration.zero) await Future<void>.delayed(wait);
+      }
+    }
+
+    out = StreamController(
+      onListen: () {
+        running = true;
+        unawaited(loop());
+      },
+      onCancel: () => running = false,
+    );
+    return out.stream;
+  }
+
+  @override
+  Future<ActPath> act(
+    DesktopAction action, {
+    Set<ActPath> allowed = ActPath.background,
+  }) async {
+    if (allowed.contains(ActPath.accessibility) && await _accessibly(action)) {
+      return ActPath.accessibility;
+    }
+    if (allowed.contains(ActPath.realPointer)) {
+      await _pointer.run(action);
+      return ActPath.realPointer;
+    }
+    throw NeedsRealPointer(action);
+  }
+
+  Future<bool> _accessibly(DesktopAction action) async {
+    try {
+      return switch (action) {
+        // Nothing moves but the ghost, which is drawn into each picture.
+        PointerMove() => true,
+        PointerClick(:final x, :final y, button: MouseButton.left, count: 1) =>
+          await _accessibility.click(x, y),
+        TypeText(:final text, :final at?) => await _accessibility.insertText(
+          at.x,
+          at.y,
+          text,
+        ),
+        _ => false,
+      };
+    } on DBusMethodResponseException catch (_) {
+      return false;
+    } on DBusClosedException catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> releaseAll() => _pointer.releaseAll();
+
+  @override
+  Future<DesktopPermissions> permissions() async {
+    var screen = true;
+    try {
+      await _portal.object.getProperty(_screenshot, "version");
+    } catch (_) {
+      screen = false;
+    }
+    return DesktopPermissions(
+      screen: screen,
+      input: await _accessibility.enabled(),
+    );
+  }
+
+  /// The Screenshot portal asks on the first capture; there is nothing to
+  /// open before it.
+  @override
+  Future<void> request(DesktopPermission permission) async {
+    if (permission == DesktopPermission.input) await _accessibility.enable();
+  }
+}
+
+/// The ghost cursor on Wayland, where no client may place a window over
+/// the others: it is drawn into each picture, so here it is only where it
+/// is.
+class LinuxGhost implements GhostCursor {
+  bool _shown = false;
+  ({double x, double y})? _at;
+
+  @override
+  ({double x, double y})? get position => _shown ? _at : null;
+
+  @override
+  Future<void> show() async => _shown = true;
+
+  @override
+  Future<void> moveTo(
+    double x,
+    double y, {
+    Duration over = Duration.zero,
+  }) async => _at = (x: x, y: y);
+
+  @override
+  Future<void> hide() async => _shown = false;
+}

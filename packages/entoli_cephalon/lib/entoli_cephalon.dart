@@ -5,6 +5,7 @@ import "package:flutter/foundation.dart"
 
 import "src/cephalon_api.g.dart";
 import "src/channel_host.dart";
+import "src/linux/linux_cephalon.dart";
 
 export "src/drivers/drivers.dart" show liveVideoDriver, screenshotDriver;
 
@@ -24,7 +25,10 @@ class Cephalon {
 
 /// This platform's [Cephalon], made once by the app's `main`. Phones and the
 /// web have none.
-Cephalon platformCephalon() {
+///
+/// [describeShortcut] is the shortcut's name in the desktop's own settings,
+/// which only Linux's portal shows.
+Cephalon platformCephalon({required String Function() describeShortcut}) {
   if (kIsWeb) return Cephalon.none;
   final fallback = switch (defaultTargetPlatform) {
     TargetPlatform.macOS => "ctrl+alt+cmd+space",
@@ -32,6 +36,18 @@ Cephalon platformCephalon() {
     _ => null,
   };
   if (fallback == null) return Cephalon.none;
+  if (defaultTargetPlatform == TargetPlatform.linux) {
+    final linux = LinuxCephalon.create(
+      fallback: fallback,
+      describeShortcut: describeShortcut,
+    );
+    if (linux == null) return Cephalon.none;
+    return Cephalon(
+      host: linux.host,
+      window: linux.window,
+      hotkey: linux.hotkey,
+    );
+  }
   final api = CephalonHostApi();
   final callbacks = CephalonCallbacks();
   return Cephalon(
