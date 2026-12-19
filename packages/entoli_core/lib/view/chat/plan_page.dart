@@ -10,7 +10,7 @@ import "widgets/plan_view.dart";
 
 /// Open [chatId]'s plan: the app bar's button, the plan card's and the app's
 /// Chat menu. A drawer over the chat like its settings, a page when narrow.
-void openPlan(BuildContext context, String chatId) =>
+Future<void> openPlan(BuildContext context, String chatId) =>
     openDrawer(context, (_) => PlanPage(chatId: chatId));
 
 /// A chat's plan: how far it has got, and every task under its heading

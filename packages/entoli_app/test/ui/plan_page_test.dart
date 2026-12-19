@@ -6,7 +6,6 @@ import "package:path/path.dart" as p;
 import "package:entoli_core/model/plan.dart";
 import "package:entoli_core/view/chat/plan_page.dart";
 import "package:entoli_core/view/widgets/drawer_route.dart";
-import "package:entoli_core/view/widgets/paper.dart";
 
 import "../harness.dart";
 
@@ -93,19 +92,16 @@ void main() {
       ),
     );
     await tester.tap(find.text("host"));
-    await settleIo(tester);
     await pumpUntil(tester, find.text("0 of 1 tasks done"));
 
-    expect(
-      ModalRoute.of(tester.element(find.byType(PlanPage))),
-      isA<DrawerRoute<void>>(),
-    );
-    expect(find.byType(Paper), findsOneWidget);
+    final page = tester.element(find.byType(PlanPage));
+    expect(ModalRoute.of(page), isA<DrawerRoute<void>>());
+    expect(InDrawer.of(page), isTrue);
 
-    // Narrower than compactWidth: the theme's page, with no sheet around it.
+    // Narrower than compactWidth: the theme's page, no longer a drawer.
     useWindow(tester, const Size(400, 800));
     await tester.pumpAndSettle();
-    expect(find.byType(Paper), findsNothing);
+    expect(InDrawer.of(tester.element(find.byType(PlanPage))), isFalse);
     expect(find.byType(PlanPage), findsOneWidget);
   });
 }
