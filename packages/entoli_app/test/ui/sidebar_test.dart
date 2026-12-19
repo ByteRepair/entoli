@@ -1,19 +1,23 @@
 import "dart:async";
 import "dart:io";
 
+import "package:file/local.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/model/builtin_project.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/temp_chat_ttl.dart";
+import "package:entoli_core/model/tristate.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/chat/chat_page.dart";
 import "package:entoli_app/app/chat_groups.dart" show pinnedHeading;
+import "package:entoli_app/ui/memory/memory_page.dart";
 import "package:entoli_app/ui/sidebar/project_palette.dart";
 import "package:entoli_app/ui/sidebar/project_settings_page.dart";
 import "package:entoli_app/ui/sidebar/sidebar.dart";
@@ -1123,5 +1127,72 @@ void main() {
         );
       },
     );
+  });
+
+  group("the memories button", () {
+    late MemoryStore shared;
+    late MemoryStore own;
+
+    setUp(() {
+      shared = MemoryStore(const LocalFileSystem(), app.config.memoryDir());
+      own = MemoryStore(
+        const LocalFileSystem(),
+        app.config.memoryDir(project: "work"),
+      );
+    });
+
+    Future<void> seedWork(WidgetTester tester) async {
+      await io(tester, () async {
+        await app.repo.createProject("work");
+        await shared.add("shared fact");
+        await own.add("own fact");
+      });
+      app.container
+          .read(selectedProjectProvider.notifier)
+          .select(localProject("work"));
+    }
+
+    testWidgets("a project that shares the default's opens that store", (
+      tester,
+    ) async {
+      await seedWork(tester);
+      await pumpBeside(tester);
+      await tester.tap(find.byTooltip("Memories"));
+      await settleIo(tester);
+
+      expect(find.byType(MemoryPage), findsOneWidget);
+      expect(find.text("shared fact"), findsOneWidget);
+      expect(find.text("own fact"), findsNothing);
+    });
+
+    testWidgets("a project with its own opens its own store", (tester) async {
+      await seedWork(tester);
+      await io(
+        tester,
+        () => ProjectSettings(
+          memory: Tristate.on,
+        ).save(app.config, project: "work"),
+      );
+      await pumpBeside(tester);
+      await tester.tap(find.byTooltip("Memories"));
+      await settleIo(tester);
+
+      expect(find.byType(MemoryPage), findsOneWidget);
+      expect(find.text("own fact"), findsOneWidget);
+      expect(find.text("shared fact"), findsNothing);
+    });
+
+    testWidgets("a project with no memories has no button", (tester) async {
+      await seedWork(tester);
+      await io(
+        tester,
+        () => ProjectSettings(
+          memory: Tristate.off,
+        ).save(app.config, project: "work"),
+      );
+      await pumpBeside(tester);
+
+      expect(find.byTooltip("Memories"), findsNothing);
+    });
   });
 }

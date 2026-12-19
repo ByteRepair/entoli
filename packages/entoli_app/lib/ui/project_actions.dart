@@ -26,14 +26,10 @@ void openProjectWorkspace(BuildContext context, WidgetRef ref, ProjectRef at) =>
       ),
     );
 
-/// The app's own store: what the default project shows beside its workspace
-/// in place of a settings page, and what a built-in with [MemoryPolicy.app]
-/// shows for the same reason.
-void openProjectMemories(BuildContext context, ProjectRef at) => openMemories(
-  context,
-  project: (device: at.device, project: null),
-  title: context.tr.shell.memories,
-);
+/// The memories page for [at]: its own store where it keeps memories of its
+/// own, else its device's default project's, the way its turns resolve them.
+void openProjectMemories(BuildContext context, ProjectRef at) =>
+    openMemories(context, project: at, title: context.tr.shell.memories);
 
 void openProjectSettings(BuildContext context, ProjectRef at) => openDrawer(
   context,
