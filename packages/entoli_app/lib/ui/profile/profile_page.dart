@@ -288,6 +288,21 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
       _profession,
       (v) => draft.profession = v,
     ),
+    ResettableSwitch(
+      title: context.tr.library.madeUsingEntoli,
+      subtitle: context.tr.library.helpSpreadTheWord,
+      value: draft.madeWithEntoli,
+      onChanged: (on) => _edit((d) => d.madeWithEntoli = on),
+      reset: draft.madeWithEntoli
+          ? null
+          : _reset(
+              context.tr.library.madeUsingEntoli,
+              TheDefault(context.tr.shell.on),
+              held: false,
+              back: true,
+              write: (d, on) => d.madeWithEntoli = on,
+            ),
+    ),
   ];
 
   List<Widget> _style(ProfileDraft draft) {

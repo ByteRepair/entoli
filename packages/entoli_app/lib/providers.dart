@@ -683,15 +683,20 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
       _update((s) => s.autoMemory = value);
 
   /// The user's profile (null clears it), how replies are worded, and whether
-  /// they number the web pages they drew on: one write, since the profile
-  /// page saves all three at once.
-  Future<void> setReplyStyle({Profile? profile, Tone? tone, bool? citations}) =>
-      _update(
-        (s) => s
-          ..profile = profile
-          ..tone = tone ?? s.tone
-          ..citations = citations ?? s.citations,
-      );
+  /// they number the web pages they drew on, and Made using Entoli: one
+  /// write, since the profile page saves them all at once.
+  Future<void> setReplyStyle({
+    Profile? profile,
+    Tone? tone,
+    bool? citations,
+    bool? madeWithEntoli,
+  }) => _update(
+    (s) => s
+      ..profile = profile
+      ..tone = tone ?? s.tone
+      ..citations = citations ?? s.citations
+      ..madeWithEntoli = madeWithEntoli ?? s.madeWithEntoli,
+  );
 
   Future<void> setAppTheme(AppTheme theme) =>
       _update((s) => s.appTheme = theme);

@@ -38,6 +38,9 @@ class ProfileDraft {
   Tone? tone;
   bool? citations;
 
+  /// The app's alone: a project's page has no switch for it.
+  bool madeWithEntoli = true;
+
   /// The linked instruction files, in reading order, and which of them and
   /// the general instructions the project switched off; which are not on
   /// disk, said on the row rather than dropped from it, since a file on a
@@ -61,6 +64,7 @@ class ProfileDraft {
     profession,
     tone?.name,
     citations,
+    madeWithEntoli,
     linked,
     off.toList()..sort(),
   ]);
@@ -92,6 +96,7 @@ class ProfileDraft {
     }
     tone = global ? Tone.none : null;
     citations = global ? false : null;
+    madeWithEntoli = true;
   }
 
   /// [picked] after the files already linked, the general instructions and
@@ -165,7 +170,8 @@ class ProfileEditor {
         ..religion = profile?.religion ?? ""
         ..profession = profile?.profession ?? ""
         ..tone = settings.tone
-        ..citations = settings.citations;
+        ..citations = settings.citations
+        ..madeWithEntoli = settings.madeWithEntoli;
     } else {
       final own = _ref.read(projectSettingsProvider(project));
       draft
@@ -214,6 +220,7 @@ class ProfileEditor {
             profile: profile.isEmpty ? null : profile,
             tone: draft.tone ?? Tone.none,
             citations: draft.citations ?? false,
+            madeWithEntoli: draft.madeWithEntoli,
           );
     } else {
       // Null stays null, so a Default inherits again.

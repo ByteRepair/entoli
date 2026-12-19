@@ -123,6 +123,33 @@ void main() {
     expect(button.onPressed, isNotNull);
   });
 
+  testWidgets("Made using Entoli starts on, saves off, and Reset turns it on", (
+    tester,
+  ) async {
+    await open(tester);
+    bool shown() => tester
+        .widget<Switch>(
+          find.descendant(
+            of: find.widgetWithText(ListTile, "Made using Entoli"),
+            matching: find.byType(Switch),
+          ),
+        )
+        .value;
+    expect(find.text("Help spread the word."), findsOneWidget);
+    expect(shown(), isTrue);
+
+    await tester.tap(find.text("Made using Entoli"));
+    await tester.pumpAndSettle();
+    await save(tester);
+    expect(app.container.read(appSettingsProvider).madeWithEntoli, isFalse);
+
+    await tester.tap(find.byTooltip("Reset"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Reset").last);
+    await tester.pumpAndSettle();
+    expect(shown(), isTrue);
+  });
+
   testWidgets("Reset asks before it empties the fields", (tester) async {
     await open(tester);
     await tester.enterText(field("Name").first, "Ada");
