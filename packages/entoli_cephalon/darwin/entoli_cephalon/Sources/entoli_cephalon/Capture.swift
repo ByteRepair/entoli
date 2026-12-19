@@ -59,21 +59,31 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
   /// Sends a picture through [CephalonFlutterApi.frame] [fps] times a second
   /// until [stop]: the stream's newest, with the ghost where it is now. A
   /// still screen streams no new frames, and the ghost moving over it must
-  /// still be seen.
+  /// still be seen. A failure after this returns stops the frames and is
+  /// reported through [CephalonFlutterApi.frameError].
   func start(display: Int64?, maxWidth: Int64?, fps: Double) throws {
     guard CGPreflightScreenCaptureAccess() else { throw CephalonError.denied("Screen recording") }
+    guard Displays.find(display) != nil else { throw Self.failed }
     stop()
     let mine = generation
     let interval = 1 / min(max(fps, 0.1), 30)
     target(display) { [weak self] result in
       guard let self, self.generation == mine else { return }
       switch result {
-      case .failure(let error):
-        NSLog("Cephalon: no frames: \(error.localizedDescription)")
-      case .success(let target):
-        self.stream(target, maxWidth: maxWidth, interval: interval)
+      case .failure(let error): self.fail(mine, error)
+      case .success(let target): self.stream(target, maxWidth: maxWidth, interval: interval)
       }
     }
+  }
+
+  /// Stops the frames of start [mine], if they are still the current ones,
+  /// so no stale picture goes on being sent.
+  private func fail(_ mine: Int, _ error: Error) {
+    guard generation == mine else { return }
+    stop()
+    let frames = self.frames
+    let message = error.localizedDescription
+    DispatchQueue.main.async { frames.frameError(message: message) { _ in } }
   }
 
   func stop() {
@@ -91,14 +101,16 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     configuration.pixelFormat = kCVPixelFormatType_32BGRA
     configuration.queueDepth = 3
     let stream = SCStream(filter: target.filter, configuration: configuration, delegate: self)
+    let mine = generation
     do {
       try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
     } catch {
-      NSLog("Cephalon: no frames: \(error.localizedDescription)")
+      fail(mine, error)
       return
     }
-    stream.startCapture { error in
-      if let error { NSLog("Cephalon: no frames: \(error.localizedDescription)") }
+    stream.startCapture { [weak self] error in
+      guard let error else { return }
+      DispatchQueue.main.async { self?.fail(mine, error) }
     }
     self.stream = stream
 
@@ -133,7 +145,10 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
   }
 
   func stream(_ stream: SCStream, didStopWithError error: Error) {
-    NSLog("Cephalon: frames stopped: \(error.localizedDescription)")
+    DispatchQueue.main.async { [weak self] in
+      guard let self, stream === self.stream else { return }
+      self.fail(self.generation, error)
+    }
   }
 
   private static let failed = CephalonError(

@@ -20,6 +20,12 @@ final class Input {
     let route: Route
   }
 
+  private struct HeldButton {
+    let route: Route
+    /// Where the pointer is now, moved by drags.
+    var at: CGPoint
+  }
+
   private let ownPid = ProcessInfo.processInfo.processIdentifier
   private let accessibility: Accessibility
   /// Targeted events' own state, so the user's held modifiers stay out of
@@ -27,7 +33,10 @@ final class Input {
   private let privateSource = CGEventSource(stateID: .privateState)
   private let realSource = CGEventSource(stateID: .combinedSessionState)
   private var heldKeys: [HeldKey] = []
-  private var heldButtons: [CephalonButton: (route: Route, at: CGPoint)] = [:]
+  private var heldButtons: [CephalonButton: HeldButton] = [:]
+  /// Bumped by [releaseAll], so a run waiting on activation knows it was
+  /// stopped.
+  private var releases = 0
   /// Where the user's pointer was before a real button went down and
   /// stayed down.
   private var home: CGPoint?
@@ -61,7 +70,19 @@ final class Input {
   ) {
     do {
       guard AXIsProcessTrusted() else { throw CephalonError.denied("Accessibility") }
-      if allowed.contains(.accessibility), viaAccessibility(action) {
+      // A held button's drag and release go where it went down, whatever is
+      // under the point now.
+      if let held = heldRoute(action) {
+        if held == .real {
+          guard allowed.contains(.realPointer) else { throw CephalonError.needsRealPointer }
+          try real(action) { error in
+            completion(error.map { .failure($0) } ?? .success(.realPointer))
+          }
+        } else {
+          pointer(action, at: try Self.required(action), to: held)
+          completion(.success(.targeted))
+        }
+      } else if allowed.contains(.accessibility), viaAccessibility(action) {
         completion(.success(.accessibility))
       } else if allowed.contains(.targeted), try targeted(action) {
         completion(.success(.targeted))
@@ -78,6 +99,7 @@ final class Input {
   }
 
   func releaseAll() {
+    releases += 1
     for held in heldKeys.reversed() {
       post(key: held.chord, down: false, flags: [], to: held.route)
     }
@@ -90,6 +112,15 @@ final class Input {
   }
 
   // MARK: The paths
+
+  /// The route of the held button [action] drags or releases, if any.
+  private func heldRoute(_ action: CephalonAction) -> Route? {
+    switch action.kind {
+    case .move: heldButtons.values.first?.route
+    case .button where action.down != true: heldButtons[action.button ?? .left]?.route
+    default: nil
+    }
+  }
 
   private func viaAccessibility(_ action: CephalonAction) -> Bool {
     switch action.kind {
@@ -151,9 +182,14 @@ final class Input {
       }
       NSApp.yieldActivation(to: app)
       app.activate()
+      let run = releases
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier != self.ownPid else {
-          done(Self.ownWindowError)
+        guard self.releases == run else {
+          done(Self.releasedError)
+          return
+        }
+        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == wanted else {
+          done(Self.notFrontError)
           return
         }
         do {
@@ -173,7 +209,9 @@ final class Input {
     let types = Self.types(button)
     switch action.kind {
     case .move:
-      if let held = heldButtons.first(where: { $0.value.route == route })?.key {
+      let dragged = heldButtons.keys.filter { heldButtons[$0]?.route == route }
+      for held in dragged { heldButtons[held]?.at = point }
+      if let held = dragged.first {
         post(mouse: Self.types(held).drag, button: held, at: point, to: route)
       } else {
         post(mouse: .mouseMoved, button: .left, at: point, to: route)
@@ -184,7 +222,7 @@ final class Input {
         post(mouse: types.down, button: button, at: point, to: route)
       }
       if action.down == true {
-        heldButtons[button] = (route, point)
+        heldButtons[button] = HeldButton(route: route, at: point)
         return
       }
       if let held = heldButtons.removeValue(forKey: button), held.at != point {
@@ -356,6 +394,10 @@ final class Input {
 
   private static let ownWindowError = CephalonError(
     code: "ownWindow", message: "Only Entoli's own window is there", details: nil)
+  private static let notFrontError = CephalonError(
+    code: "notFront", message: "The app did not come to the front", details: nil)
+  private static let releasedError = CephalonError(
+    code: "released", message: "Stopped before the keys were sent", details: nil)
 
   private static func point(_ action: CephalonAction) -> CGPoint? {
     guard let x = action.x, let y = action.y else { return nil }
