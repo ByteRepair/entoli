@@ -6,6 +6,8 @@ import "package:flutter/foundation.dart"
 import "src/cephalon_api.g.dart";
 import "src/channel_host.dart";
 
+export "src/drivers/drivers.dart" show liveVideoDriver, screenshotDriver;
+
 /// What Cephalon reaches of this device: the desktop, the app's window, and
 /// the shortcut. See lib/AGENTS.md.
 class Cephalon {
