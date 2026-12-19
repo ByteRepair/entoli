@@ -180,7 +180,7 @@ class ProjectSettingsPage extends ConsumerWidget {
           enabled: ref.watch(on.keepsMemories),
           child: _MemoryChoice(project: on),
         ),
-        if (!sharedOnly)
+        if (!sharedOnly && ref.watch(on.hasMemories))
           OpenerRow(
             icon: Icons.psychology_outlined,
             title: tr.shell.memories,
