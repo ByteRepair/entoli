@@ -98,6 +98,27 @@ void main() {
     );
   });
 
+  testWidgets("says auto asks, since no classifier judges an action", (
+    tester,
+  ) async {
+    await pumpCephalon(tester);
+    await io(
+      tester,
+      () => app.container
+          .read(appSettingsProvider.notifier)
+          .edit(
+            (s) => s
+              ..classifierProviderId = "judge"
+              ..cephalonApproveMode = ApproveMode.auto,
+          ),
+    );
+    await settleIo(tester);
+    await scrollTo(tester, find.byType(DropdownButtonFormField<ApproveMode?>));
+
+    expect(find.textContaining("so auto asks before each one"), findsOneWidget);
+    expect(find.textContaining("The classifier can also refuse"), findsNothing);
+  });
+
   testWidgets("each permission reads as the system has it", (tester) async {
     await pumpCephalon(tester);
     await scrollTo(tester, find.text("Accessibility and input"));

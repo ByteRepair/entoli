@@ -1294,6 +1294,7 @@ settings.nothingToDriveWith,"Το Cephalon δεν ξεκινά μέχρι να �
 settings.cephalonApprovals,"Εγκρίσεις"
 settings.eachAction,"Κάθε ενέργεια"
 settings.cephalonApprovalsAbout,"Κάθε κλικ και πάτημα πλήκτρου ενεργεί στη δική σας επιφάνεια εργασίας. Η ανάληψη του ποντικιού ή του πληκτρολογίου σας ρωτά πάντα πρώτα."
+settings.autoAsksWithoutClassifier,"Τίποτα δεν ταξινομεί αυτές τις ενέργειες, οπότε η αυτόματη λειτουργία ρωτά πριν από καθεμία, όπως και η ερώτηση."
 settings.systemPermissions,"Άδειες συστήματος"
 settings.systemPermissionsAbout,"Δίνονται στις ρυθμίσεις του ίδιου του συστήματος. Επιστρέψτε εδώ όταν τις δώσετε."
 settings.screenRecording,"Εγγραφή οθόνης"

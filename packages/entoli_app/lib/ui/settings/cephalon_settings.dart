@@ -99,6 +99,7 @@ class _ApprovalsSection extends StatelessWidget {
         at: _app,
         title: context.tr.settings.eachAction,
         description: context.tr.settings.cephalonApprovalsAbout,
+        classified: false,
       ),
     ],
   );
