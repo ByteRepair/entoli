@@ -140,10 +140,10 @@ void Ghost::Show() {
     // and the ghost shows black in other apps' captures.
     SetWindowDisplayAffinity(window_, WDA_EXCLUDEFROMCAPTURE);
   }
+  monitors_ = Monitors();
   if (!placed_) {
-    const auto monitors = Monitors();
     int64_t id = 0;
-    if (const Monitor* primary = MonitorById(monitors, nullptr, &id)) {
+    if (const Monitor* primary = MonitorById(monitors_, nullptr, &id)) {
       const RECT& bounds = primary->bounds;
       x_ = (bounds.left + bounds.right) / 2.0 / primary->scale;
       y_ = (bounds.top + bounds.bottom) / 2.0 / primary->scale;
@@ -159,6 +159,7 @@ void Ghost::Show() {
 void Ghost::MoveTo(double x, double y, int64_t over_ms) {
   placed_ = true;
   timers_->Stop(kMoveTimer);
+  monitors_ = Monitors();
   if (!visible_ || over_ms <= 0) {
     x_ = x;
     y_ = y;
@@ -198,8 +199,7 @@ void Ghost::Tick() {
 
 void Ghost::Place(double x, double y) {
   if (!window_) return;
-  const auto monitors = Monitors();
-  const Monitor* monitor = MonitorAt(monitors, x, y);
+  const Monitor* monitor = MonitorAt(monitors_, x, y);
   const double scale = monitor ? monitor->scale : 1.0;
   if (scale != drawn_scale_) Redraw(scale);
   if (!bitmap_) return;

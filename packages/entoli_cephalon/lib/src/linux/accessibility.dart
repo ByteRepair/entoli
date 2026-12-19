@@ -20,6 +20,9 @@ class Accessibility {
   final Future<int?> Function(String name)? _pidOf;
   final int _ownPid;
 
+  /// [_isOurs] by bus name. A unique bus name is never reused.
+  final _ours = <String, bool>{};
+
   static const _accessible = "org.a11y.atspi.Accessible";
   static const _component = "org.a11y.atspi.Component";
   static const _action = "org.a11y.atspi.Action";
@@ -131,20 +134,11 @@ class Accessibility {
   /// window first, of every application but this one.
   Future<AccessibleRef?> elementAt(double x, double y) async {
     final bus = await _connect();
-    final active = <AccessibleRef>[];
-    final others = <AccessibleRef>[];
-    for (final app in await _children(bus, _desktop)) {
-      try {
-        if (await _isOurs(bus, app.name)) continue;
-        for (final window in await _children(bus, app)) {
-          final states = await _states(bus, window);
-          if (!states.contains(_stateShowing)) continue;
-          (states.contains(_stateActive) ? active : others).add(window);
-        }
-      } on DBusMethodResponseException catch (_) {
-        // An application that stopped answering.
-      }
-    }
+    final apps = await Future.wait([
+      for (final app in await _children(bus, _desktop)) _showing(bus, app),
+    ]);
+    final active = [for (final app in apps) ...app.active];
+    final others = [for (final app in apps) ...app.others];
     final at = [DBusInt32(x.round()), DBusInt32(y.round()), _screen];
     for (final window in [...active, ...others]) {
       try {
@@ -162,9 +156,33 @@ class Accessibility {
     return null;
   }
 
+  /// [app]'s showing windows, split by whether they are active; none where
+  /// [app] is this one.
+  Future<({List<AccessibleRef> active, List<AccessibleRef> others})> _showing(
+    DBusClient bus,
+    AccessibleRef app,
+  ) async {
+    final active = <AccessibleRef>[];
+    final others = <AccessibleRef>[];
+    try {
+      if (!await _isOurs(bus, app.name)) {
+        for (final window in await _children(bus, app)) {
+          final states = await _states(bus, window);
+          if (!states.contains(_stateShowing)) continue;
+          (states.contains(_stateActive) ? active : others).add(window);
+        }
+      }
+    } on DBusMethodResponseException catch (_) {
+      // An application that stopped answering.
+    }
+    return (active: active, others: others);
+  }
+
   /// Where the process can not be told, the application is taken for this
-  /// one's: a target must be shown not to be Entoli.
+  /// one's: a target must be shown not to be Entoli. Only answers are
+  /// cached, so a failed lookup is tried again.
   Future<bool> _isOurs(DBusClient bus, String name) async {
+    if (_ours[name] case final ours?) return ours;
     final int? owner;
     try {
       owner =
@@ -172,7 +190,7 @@ class Accessibility {
     } catch (_) {
       return true;
     }
-    return owner == null || owner == _ownPid;
+    return _ours[name] = owner == null || owner == _ownPid;
   }
 
   Future<AccessibleRef> _deepest(

@@ -90,4 +90,39 @@ void main() {
     expect(await accessibility.click(40, 50), isFalse);
     expect(app.button.done, isEmpty);
   });
+
+  test(
+    "asks each application's process once, and again after a failure",
+    () async {
+      final app = _App(await bus.connect());
+      final failing = _App(await bus.connect());
+      await app.register();
+      await failing.register();
+      final registry = await bus.connect("org.a11y.atspi.Registry");
+      await registry.registerObject(
+        FakeAccessible(_root, children: [failing.root, app.root]),
+      );
+      final asked = <String>[];
+      final accessibility = Accessibility(
+        await bus.connect(),
+        bus: await bus.connect(),
+        pidOf: (name) async {
+          asked.add(name);
+          if (name == failing.client.uniqueName) throw StateError("gone");
+          return 200;
+        },
+        ownPid: 100,
+      );
+
+      expect(await accessibility.click(40, 50), isTrue);
+      expect(await accessibility.click(40, 50), isTrue);
+      expect(app.button.done, [1, 1]);
+      expect(failing.button.done, isEmpty);
+      expect(asked, [
+        failing.client.uniqueName,
+        app.client.uniqueName,
+        failing.client.uniqueName,
+      ]);
+    },
+  );
 }

@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "displays.h"
 #include "timers.h"
 
 namespace entoli_cephalon {
@@ -62,6 +63,8 @@ class Ghost {
   double to_y_ = 0;
   ULONGLONG start_ = 0;
   ULONGLONG duration_ = 0;
+  // Read by Show and MoveTo, so an animation's frames need not.
+  std::vector<Monitor> monitors_;
   double drawn_scale_ = 0;
   HDC dc_ = nullptr;
   HBITMAP bitmap_ = nullptr;

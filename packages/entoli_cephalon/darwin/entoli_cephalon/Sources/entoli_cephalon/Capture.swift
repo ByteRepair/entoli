@@ -33,7 +33,9 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     completion: @escaping (Result<CephalonPicture, Error>) -> Void
   ) {
     let ghost = self.ghost
-    target(display) { result in
+    let found: (CGDirectDisplayID, CephalonDisplay)
+    do { found = try Self.checked(display) } catch { return completion(.failure(error)) }
+    target(found) { result in
       switch result {
       case .failure(let error): completion(.failure(error))
       case .success(let target):
@@ -62,12 +64,11 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
   /// still be seen. A failure after this returns stops the frames and is
   /// reported through [CephalonFlutterApi.frameError].
   func start(display: Int64?, maxWidth: Int64?, fps: Double) throws {
-    guard CGPreflightScreenCaptureAccess() else { throw CephalonError.denied("Screen recording") }
-    guard Displays.find(display) != nil else { throw Self.failed }
+    let found = try Self.checked(display)
     stop()
     let mine = generation
     let interval = 1 / min(max(fps, 0.1), 30)
-    target(display) { [weak self] result in
+    target(found) { [weak self] result in
       guard let self, self.generation == mine else { return }
       switch result {
       case .failure(let error): self.fail(mine, error)
@@ -117,11 +118,23 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     let timer = DispatchSource.makeTimerSource(queue: queue)
     let ghost = self.ghost
     let frames = self.frames
+    // The last picture sent, on [queue]: a still screen under a still ghost
+    // needs no new JPEG.
+    var sent: (image: CGImage, ghost: CGPoint?, picture: CephalonPicture)?
     timer.schedule(deadline: .now() + interval, repeating: interval)
     timer.setEventHandler { [weak self] in
-      guard let image = self?.latest,
-        let picture = Self.picture(image, of: target.display, ghost: ghost.position)
-      else { return }
+      guard let image = self?.latest else { return }
+      let at = ghost.position
+      let picture: CephalonPicture
+      if let sent, sent.image === image, sent.ghost == at {
+        var again = sent.picture
+        again.capturedAtMs = Self.now
+        picture = again
+      } else {
+        guard let fresh = Self.picture(image, of: target.display, ghost: at) else { return }
+        picture = fresh
+      }
+      sent = (image, at, picture)
       DispatchQueue.main.async { frames.frame(picture: picture) { _ in } }
     }
     timer.resume()
@@ -154,17 +167,20 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
   private static let failed = CephalonError(
     code: "capture", message: "The display could not be captured", details: nil)
 
-  /// The filter for [display] that leaves out this app, by process and by
-  /// bundle identifier.
-  private func target(_ display: Int64?, _ done: @escaping (Result<Target, Error>) -> Void) {
-    guard CGPreflightScreenCaptureAccess() else {
-      done(.failure(CephalonError.denied("Screen recording")))
-      return
-    }
-    guard let (id, described) = Displays.find(display) else {
-      done(.failure(Self.failed))
-      return
-    }
+  /// [display], once screen recording is allowed.
+  private static func checked(_ display: Int64?) throws -> (CGDirectDisplayID, CephalonDisplay) {
+    guard CGPreflightScreenCaptureAccess() else { throw CephalonError.denied("Screen recording") }
+    guard let found = Displays.find(display) else { throw failed }
+    return found
+  }
+
+  /// The filter for display [found] that leaves out this app, by process and
+  /// by bundle identifier.
+  private func target(
+    _ found: (CGDirectDisplayID, CephalonDisplay),
+    _ done: @escaping (Result<Target, Error>) -> Void
+  ) {
+    let (id, described) = found
     let pid = ProcessInfo.processInfo.processIdentifier
     let bundle = Bundle.main.bundleIdentifier
     SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: true) {
@@ -202,24 +218,9 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
   private static func picture(
     _ image: CGImage, of display: CephalonDisplay, ghost: CGPoint?
   ) -> CephalonPicture? {
-    let width = image.width
-    let height = image.height
-    guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-      let context = CGContext(
-        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-        space: space,
-        bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue
-          | CGBitmapInfo.byteOrder32Little.rawValue)
-    else { return nil }
-    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-    if let ghost {
-      let ratio = CGFloat(width) / display.width
-      context.translateBy(x: 0, y: CGFloat(height))
-      context.scaleBy(x: 1, y: -1)
-      let tip = CGPoint(x: (ghost.x - display.left) * ratio, y: (ghost.y - display.top) * ratio)
-      GhostArrow.draw(in: context, tip: tip, scale: max(ratio, 1))
-    }
-    guard let composed = context.makeImage() else { return nil }
+    let composed: CGImage? =
+      if let ghost { drawn(image, of: display, ghost: ghost) } else { image }
+    guard let composed else { return nil }
     let data = NSMutableData()
     guard
       let destination = CGImageDestinationCreateWithData(
@@ -230,8 +231,31 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
       [kCGImageDestinationLossyCompressionQuality: 0.7] as CFDictionary)
     guard CGImageDestinationFinalize(destination) else { return nil }
     return CephalonPicture(
-      jpeg: FlutterStandardTypedData(bytes: data as Data), width: Int64(width),
-      height: Int64(height), display: display,
-      capturedAtMs: Int64(Date().timeIntervalSince1970 * 1000))
+      jpeg: FlutterStandardTypedData(bytes: data as Data), width: Int64(composed.width),
+      height: Int64(composed.height), display: display, capturedAtMs: now)
+  }
+
+  private static var now: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
+
+  /// [image] with the ghost's arrow drawn at desktop point [ghost].
+  private static func drawn(
+    _ image: CGImage, of display: CephalonDisplay, ghost: CGPoint
+  ) -> CGImage? {
+    let width = image.width
+    let height = image.height
+    guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+      let context = CGContext(
+        data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+        space: space,
+        bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue
+          | CGBitmapInfo.byteOrder32Little.rawValue)
+    else { return nil }
+    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    let ratio = CGFloat(width) / display.width
+    context.translateBy(x: 0, y: CGFloat(height))
+    context.scaleBy(x: 1, y: -1)
+    let tip = CGPoint(x: (ghost.x - display.left) * ratio, y: (ghost.y - display.top) * ratio)
+    GhostArrow.draw(in: context, tip: tip, scale: max(ratio, 1))
+    return context.makeImage()
   }
 }

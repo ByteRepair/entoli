@@ -47,8 +47,6 @@ final class Input {
 
   init() {
     accessibility = Accessibility(ownPid: ownPid)
-    privateSource?.userData = Self.marker
-    realSource?.userData = Self.marker
     let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
     if front != ownPid { lastApp = front }
     observer = NSWorkspace.shared.notificationCenter.addObserver(
@@ -72,22 +70,18 @@ final class Input {
       guard AXIsProcessTrusted() else { throw CephalonError.denied("Accessibility") }
       // A held button's drag and release go where it went down, whatever is
       // under the point now.
-      if let held = heldRoute(action) {
-        if held == .real {
-          guard allowed.contains(.realPointer) else { throw CephalonError.needsRealPointer }
-          try real(action) { error in
-            completion(error.map { .failure($0) } ?? .success(.realPointer))
-          }
-        } else {
-          pointer(action, at: try Self.required(action), to: held)
-          completion(.success(.targeted))
-        }
-      } else if allowed.contains(.accessibility), viaAccessibility(action) {
+      let held = heldRoute(action)
+      let free = held == nil
+      let keyPid = action.kind == .key || action.kind == .text ? keyTarget(action) : nil
+      if let held, held != .real {
+        pointer(action, at: try Self.required(action), to: held)
+        completion(.success(.targeted))
+      } else if free, allowed.contains(.accessibility), viaAccessibility(action, keyPid: keyPid) {
         completion(.success(.accessibility))
-      } else if allowed.contains(.targeted), try targeted(action) {
+      } else if free, allowed.contains(.targeted), try targeted(action, keyPid: keyPid) {
         completion(.success(.targeted))
       } else if allowed.contains(.realPointer) {
-        try real(action) { error in
+        try real(action, keyPid: keyPid) { error in
           completion(error.map { .failure($0) } ?? .success(.realPointer))
         }
       } else {
@@ -122,7 +116,7 @@ final class Input {
     }
   }
 
-  private func viaAccessibility(_ action: CephalonAction) -> Bool {
+  private func viaAccessibility(_ action: CephalonAction, keyPid: pid_t?) -> Bool {
     switch action.kind {
     case .click:
       guard (action.button ?? .left) == .left, (action.count ?? 1) == 1,
@@ -130,16 +124,14 @@ final class Input {
       else { return false }
       return accessibility.press(at: point)
     case .text:
-      let point = Self.point(action)
-      let pid = point.flatMap { window(at: $0)?.pid } ?? keyApp()
-      return accessibility.insert(action.text ?? "", at: point, pid: pid)
+      return accessibility.insert(action.text ?? "", at: Self.point(action), pid: keyPid)
     case .move, .button, .scroll, .key:
       return false
     }
   }
 
   /// Answers false where there is nothing under the point to send to.
-  private func targeted(_ action: CephalonAction) throws -> Bool {
+  private func targeted(_ action: CephalonAction, keyPid: pid_t?) throws -> Bool {
     switch action.kind {
     case .move, .button, .click, .scroll:
       let point = try Self.required(action)
@@ -147,14 +139,15 @@ final class Input {
       pointer(action, at: point, to: .process(target.pid, target.window))
       return true
     case .key, .text:
-      let pid = Self.point(action).flatMap { window(at: $0)?.pid } ?? keyApp()
-      guard let pid else { return false }
-      try keys(action, to: .process(pid, 0))
+      guard let keyPid else { return false }
+      try keys(action, to: .process(keyPid, 0))
       return true
     }
   }
 
-  private func real(_ action: CephalonAction, done: @escaping (Error?) -> Void) throws {
+  private func real(
+    _ action: CephalonAction, keyPid: pid_t?, done: @escaping (Error?) -> Void
+  ) throws {
     switch action.kind {
     case .move, .button, .click, .scroll:
       let point = try Self.required(action)
@@ -168,9 +161,8 @@ final class Input {
         done(nil)
       }
     case .key, .text:
-      let wanted = Self.point(action).flatMap { window(at: $0)?.pid } ?? keyApp()
       let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-      guard let wanted else { throw Self.ownWindowError }
+      guard let wanted = keyPid else { throw Self.ownWindowError }
       if front == wanted {
         try keys(action, to: .real)
         done(nil)
@@ -239,10 +231,9 @@ final class Input {
       post(mouse: .mouseMoved, button: .left, at: point, to: route)
       // Positive dy scrolls down and positive dx right, as on the web;
       // Core Graphics counts the other way.
-      let source = route == .real ? realSource : privateSource
       guard
         let event = CGEvent(
-          scrollWheelEvent2Source: source, units: .line, wheelCount: 2,
+          scrollWheelEvent2Source: source(for: route), units: .line, wheelCount: 2,
           wheel1: Int32(clamping: -(action.dy ?? 0)), wheel2: Int32(clamping: -(action.dx ?? 0)),
           wheel3: 0)
       else { return }
@@ -275,7 +266,6 @@ final class Input {
   /// One key event pair per character, the character set on it, so the
   /// layout does not matter. Line breaks and tabs are their keys.
   private func type(_ text: String, to route: Route) {
-    let source = route == .real ? realSource : privateSource
     for character in text {
       if character == "\n" || character == "\r\n" || character == "\t",
         let key = KeyChord(character == "\t" ? "tab" : "enter")
@@ -286,7 +276,9 @@ final class Input {
       }
       let units = Array(String(character).utf16)
       for down in [true, false] {
-        guard let event = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down)
+        guard
+          let event = CGEvent(
+            keyboardEventSource: source(for: route), virtualKey: 0, keyDown: down)
         else { continue }
         event.flags = []
         event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
@@ -295,13 +287,18 @@ final class Input {
     }
   }
 
+  private func source(for route: Route) -> CGEventSource? {
+    route == .real ? realSource : privateSource
+  }
+
   private var heldFlags: CGEventFlags {
     heldKeys.reduce(into: CGEventFlags()) { $0.formUnion($1.chord.flags) }
   }
 
   private func post(key: KeyChord, down: Bool, flags: CGEventFlags, to route: Route) {
-    let source = route == .real ? realSource : privateSource
-    guard let event = CGEvent(keyboardEventSource: source, virtualKey: key.code, keyDown: down)
+    guard
+      let event = CGEvent(
+        keyboardEventSource: source(for: route), virtualKey: key.code, keyDown: down)
     else { return }
     event.flags = flags
     if let character = key.character {
@@ -315,7 +312,6 @@ final class Input {
     mouse type: CGEventType, button: CephalonButton, at point: CGPoint, to route: Route,
     clicks: Int64 = 1
   ) {
-    let source = route == .real ? realSource : privateSource
     let mouseButton: CGMouseButton =
       switch button {
       case .left: .left
@@ -324,7 +320,7 @@ final class Input {
       }
     guard
       let event = CGEvent(
-        mouseEventSource: source, mouseType: type, mouseCursorPosition: point,
+        mouseEventSource: source(for: route), mouseType: type, mouseCursorPosition: point,
         mouseButton: mouseButton)
     else { return }
     event.flags = heldFlags
@@ -367,6 +363,12 @@ final class Input {
       return (pid, number)
     }
     return nil
+  }
+
+  /// The app [action]'s keys or text go to: the one under its point, else
+  /// [keyApp].
+  private func keyTarget(_ action: CephalonAction) -> pid_t? {
+    Self.point(action).flatMap { window(at: $0)?.pid } ?? keyApp()
   }
 
   /// The app keys with no point go to: the active one, or the last other

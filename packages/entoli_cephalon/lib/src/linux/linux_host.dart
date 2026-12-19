@@ -243,16 +243,20 @@ class LinuxDesktopHost implements DesktopHost {
 
   @override
   Future<DesktopPermissions> permissions() async {
-    var screen = true;
+    final (screen, input) = await (
+      _screenshotAvailable(),
+      _accessibility.enabled(),
+    ).wait;
+    return DesktopPermissions(screen: screen, input: input);
+  }
+
+  Future<bool> _screenshotAvailable() async {
     try {
       await _portal.object.getProperty(_screenshot, "version");
+      return true;
     } catch (_) {
-      screen = false;
+      return false;
     }
-    return DesktopPermissions(
-      screen: screen,
-      input: await _accessibility.enabled(),
-    );
   }
 
   /// The Screenshot portal asks on the first capture; there is nothing to
