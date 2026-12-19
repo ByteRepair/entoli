@@ -5,6 +5,8 @@ import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/plan.dart";
 import "package:entoli_core/view/chat/plan_page.dart";
+import "package:entoli_core/view/widgets/drawer_route.dart";
+import "package:entoli_core/view/widgets/paper.dart";
 
 import "../harness.dart";
 
@@ -69,5 +71,41 @@ void main() {
     await app.pump(tester, PlanPage(chatId: id));
     await pumpUntil(tester, find.text("This chat has no plan."));
     expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgets("it opens as a drawer over the chat, a page when narrow", (
+    tester,
+  ) async {
+    final id = await chatWithPlan(
+      tester,
+      "# Plan\n\n## Tasks\n\n- [ ] a task\n",
+    );
+    useWindow(tester, const Size(800, 800));
+    await app.pump(
+      tester,
+      Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => openPlan(context, id),
+            child: const Text("host"),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text("host"));
+    await settleIo(tester);
+    await pumpUntil(tester, find.text("0 of 1 tasks done"));
+
+    expect(
+      ModalRoute.of(tester.element(find.byType(PlanPage))),
+      isA<DrawerRoute<void>>(),
+    );
+    expect(find.byType(Paper), findsOneWidget);
+
+    // Narrower than compactWidth: the theme's page, with no sheet around it.
+    useWindow(tester, const Size(400, 800));
+    await tester.pumpAndSettle();
+    expect(find.byType(Paper), findsNothing);
+    expect(find.byType(PlanPage), findsOneWidget);
   });
 }
