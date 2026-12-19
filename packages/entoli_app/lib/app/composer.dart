@@ -37,6 +37,9 @@ enum ComposerAction {
   queue,
   stop,
   voice,
+
+  /// Hand the desktop to Cephalon, from the chat.
+  cephalon,
   attachImage,
   takePhoto,
   attachFile,
@@ -117,6 +120,7 @@ class ComposerBinding {
     this.onQueue,
     this.steers,
     this.onVoice,
+    this.onCephalon,
     this.project,
     this.device,
     this.workspace,
@@ -140,6 +144,9 @@ class ComposerBinding {
 
   /// Opens voice mode; null is none from here.
   final VoidCallback? onVoice;
+
+  /// Launches Cephalon; null where this device cannot be driven.
+  final VoidCallback? onCephalon;
 
   /// The project the composer is in, null the default, on [device], null
   /// this one: what the `/` and `@` menus offer.
@@ -199,7 +206,8 @@ class ComposerModel extends ChangeNotifier {
   void bind(ComposerBinding binding) {
     final changed =
         binding.agentSpeaking != _turn.agentSpeaking ||
-        (binding.onVoice == null) != (_turn.onVoice == null);
+        (binding.onVoice == null) != (_turn.onVoice == null) ||
+        (binding.onCephalon == null) != (_turn.onCephalon == null);
     _turn = binding;
     if (changed) _changed();
   }
@@ -209,6 +217,9 @@ class ComposerModel extends ChangeNotifier {
 
   /// Voice mode can be opened from here.
   bool get voice => _turn.onVoice != null;
+
+  /// Cephalon can be launched from here.
+  bool get cephalon => _turn.onCephalon != null;
 
   final List<Attachment> _attachments = [];
   List<Attachment> get attachments => List.unmodifiable(_attachments);
@@ -235,6 +246,9 @@ class ComposerModel extends ChangeNotifier {
   /// it away and slide the X beside it out from under the pointer.
   final ValueNotifier<bool> offersVoice = ValueNotifier(false);
 
+  /// Whether the Cephalon button is drawn, by the voice button's rule.
+  final ValueNotifier<bool> offersCephalon = ValueNotifier(false);
+
   /// The field is the microphone's: nothing else edits it meanwhile.
   bool get dictating => dictation?.isOn ?? false;
 
@@ -248,6 +262,7 @@ class ComposerModel extends ChangeNotifier {
     canSend.dispose();
     queues.dispose();
     offersVoice.dispose();
+    offersCephalon.dispose();
     super.dispose();
   }
 
@@ -263,6 +278,8 @@ class ComposerModel extends ChangeNotifier {
         _turn.onAbort();
       case ComposerAction.voice:
         _turn.onVoice?.call();
+      case ComposerAction.cephalon:
+        _turn.onCephalon?.call();
       case ComposerAction.attachImage:
         attach(await pick(AttachmentKind.image));
       case ComposerAction.takePhoto:
@@ -307,7 +324,10 @@ class ComposerModel extends ChangeNotifier {
   void _refresh() {
     final worth = worthSending;
     canSend.value = worth;
-    if (!dictating) offersVoice.value = voice && !speaking && !worth;
+    if (!dictating) {
+      offersVoice.value = voice && !speaking && !worth;
+      offersCephalon.value = cephalon && !speaking && !worth;
+    }
     // Only asked with something typed: the room composes a message to answer,
     // and a streaming reply rebuilds the page every frame.
     queues.value =

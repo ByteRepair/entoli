@@ -51,7 +51,8 @@ _Place _place(ComposerAction action) => switch (action) {
   ComposerAction.send ||
   ComposerAction.queue ||
   ComposerAction.stop ||
-  ComposerAction.voice => const _Button(),
+  ComposerAction.voice ||
+  ComposerAction.cephalon => const _Button(),
   ComposerAction.attachImage => _Plus(
     Phrase((tr) => tr.chat.image),
     icon: Icons.image_outlined,
@@ -122,7 +123,13 @@ class _PasteAction extends Action<PasteTextIntent> {
 /// Dropping it again when the keyboard goes is `FocusFollowsKeyboard`'s, at the
 /// root of the app.
 class Composer extends ConsumerStatefulWidget {
-  const Composer({super.key, required this.model, required this.binding});
+  const Composer({
+    super.key,
+    required this.model,
+    required this.binding,
+    this.listening = false,
+    this.extra = const [],
+  });
 
   /// The page's composer model. A chat's session owns it, and the page keeps
   /// this state across a switch to another chat, so it is followed rather
@@ -134,6 +141,13 @@ class Composer extends ConsumerStatefulWidget {
   /// shell bar at all; otherwise the bar is live as a `cd` moves it, and
   /// copied whole on a tap.
   final ComposerBinding binding;
+
+  /// The microphone has the message, as Cephalon's bar listens: no typing
+  /// and no Send meanwhile.
+  final bool listening;
+
+  /// Buttons of the page's own, before Send.
+  final List<Widget> extra;
 
   @override
   ConsumerState<Composer> createState() => ComposerState();
@@ -308,7 +322,7 @@ class ComposerState extends ConsumerState<Composer> {
           child: CompletionField(
             key: _field,
             focusNode: _focus,
-            enabled: !_model.dictating,
+            enabled: !_model.dictating && !widget.listening,
             controller: _controller,
             project: widget.binding.project,
             device: widget.binding.device,
@@ -328,7 +342,7 @@ class ComposerState extends ConsumerState<Composer> {
                 : wired
                 ? _wiredField(theme)
                 : _messageField.copyWith(
-                    hintText: _model.dictating
+                    hintText: _model.dictating || widget.listening
                         ? context.tr.chat.listening
                         : context.tr.chat.messageSentence,
                   ),
@@ -343,7 +357,7 @@ class ComposerState extends ConsumerState<Composer> {
             actions: {
               PasteTextIntent: _PasteAction(_pasteFiles),
               _SendIntent: CallbackAction<_SendIntent>(
-                onInvoke: (_) => _submit(),
+                onInvoke: (_) => widget.listening ? null : _submit(),
               ),
               _QueueIntent: CallbackAction<_QueueIntent>(
                 onInvoke: (_) => _submit(queue: true),
@@ -410,6 +424,21 @@ class ComposerState extends ConsumerState<Composer> {
                           ),
                         ),
                       ),
+                      ValueListenableBuilder<bool>(
+                        valueListenable: _model.offersCephalon,
+                        builder: (context, offered, child) =>
+                            Tucked(shown: offered, child: child!),
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: IconButton(
+                            onPressed: _model.dictating
+                                ? null
+                                : () => _run(ComposerAction.cephalon),
+                            icon: const Icon(Icons.mouse_outlined),
+                            tooltip: context.tr.chat.cephalonMode,
+                          ),
+                        ),
+                      ),
                       // The quieter of the two ways to say something over a
                       // running turn, in the slot the voice button gives up:
                       // outlined beside the filled Send, which steers.
@@ -426,6 +455,7 @@ class ComposerState extends ConsumerState<Composer> {
                           ),
                         ),
                       ),
+                      ...widget.extra,
                       const SizedBox(width: 8),
                       // Empty field while the agent speaks is Stop; anything
                       // typed is Send, which the turn reads at its next step —
@@ -442,7 +472,8 @@ class ComposerState extends ConsumerState<Composer> {
                                 tooltip: context.tr.common.stop,
                               )
                             : IconButton.filled(
-                                onPressed: _model.canSend.value
+                                onPressed:
+                                    _model.canSend.value && !widget.listening
                                     ? () => _run(ComposerAction.send)
                                     : null,
                                 icon: Icon(

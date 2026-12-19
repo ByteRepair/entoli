@@ -66,8 +66,9 @@ class ModelSlot {
   final String? Function(LlmProviderConfig) suggested;
 
   /// Whether a provider's own list of models names every one it has for
-  /// this role. Not a voice model, which no endpoint lists.
-  bool get listed => !role.voice;
+  /// this role. Not a voice model, which no endpoint lists, nor one that
+  /// watches the desktop, which is a live model too.
+  bool get listed => !role.voice && role != ModelRole.desktopVideo;
 
   /// Whether a chat model answers it, so the chat's own can where its
   /// provider suggests nothing lighter.

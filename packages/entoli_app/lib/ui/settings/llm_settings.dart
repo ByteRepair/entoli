@@ -214,19 +214,45 @@ class ApproveModeChoice extends OneSettingRow<ApproveMode> {
   Setting<ApproveMode> get setting => SettingKeys.approveMode;
 
   @override
+  Widget build(BuildContext context, WidgetRef ref) => ApproveModeField(
+    setting: setting,
+    at: at,
+    title: context.tr.settings.runningCommands,
+  );
+}
+
+/// An [ApproveMode] at [at], whichever gate it is: the agent's commands, or
+/// Cephalon's actions. Auto is off with no classifier to judge, and says so.
+class ApproveModeField extends ConsumerWidget {
+  const ApproveModeField({
+    super.key,
+    required this.setting,
+    required this.at,
+    required this.title,
+    this.description,
+  });
+
+  final Setting<ApproveMode> setting;
+  final ScopeAddress at;
+  final String title;
+
+  /// Said under it where auto has nothing to add.
+  final String? description;
+
+  @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     final noClassifier =
         ref.watch(resolvedSettingsProvider).classifierProviderId == null;
-    final auto = scope.resolve(SettingKeys.approveMode) == ApproveMode.auto;
+    final auto = scope.resolve(setting) == ApproveMode.auto;
     return ScopedChoice(
       setting: setting,
       at: at,
-      title: context.tr.settings.runningCommands,
+      title: title,
       options: approveModeLabels.said(context.tr),
       disabled: {if (noClassifier) ApproveMode.auto},
       description: !auto
-          ? null
+          ? description
           : noClassifier
           ? context.tr.settings.noClassifierModelSetAuto
           : context.tr.settings.theClassifierCanAlsoRefuse,

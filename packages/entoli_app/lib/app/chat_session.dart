@@ -67,6 +67,7 @@ class ChatSession {
     TurnDriver? driver, {
     required void Function(String message) say,
     required void Function() openVoice,
+    void Function()? openCephalon,
     void Function()? sent,
   }) {
     final chat = view.chat;
@@ -95,6 +96,10 @@ class ChatSession {
         device: on.runsOn,
         // A mirror's voice, and its files, are its home device's.
         onVoice: on.runsHere ? openVoice : null,
+        // The desktop is this device's, as the chat must be.
+        onCephalon: on.runsHere && reader.watch(cephalonProvider).host.available
+            ? openCephalon
+            : null,
         workspace: workspace?.own,
         workspaceHome: workspace?.home,
       ),

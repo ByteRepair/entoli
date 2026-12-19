@@ -53,6 +53,8 @@ import "widgets/chat_strip.dart";
 import "widgets/view_only_bar.dart";
 import "../../app/voice/voice_seat.dart";
 import "../voice/voice_dock.dart";
+import "../cephalon/launch_dialog.dart";
+import "../cephalon/cephalon_hint.dart";
 import "../voice/widgets/dock_rise.dart";
 import "package:entoli_core/view/widgets/edge_drawer.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show notify, sayLater;
@@ -113,6 +115,9 @@ class _NewChatState extends ConsumerState<_NewChat> {
       startVoice: (meta) {
         if (mounted) startVoiceChat(context, ref, meta: meta);
       },
+      startCephalon: (meta) {
+        if (mounted) openCephalon(context, ref, null, meta: meta);
+      },
     );
     if (slot is ComposerStarting) return const SizedBox.shrink();
     // Voice mode over no chat yet: its first words make one, and the dock
@@ -128,6 +133,7 @@ class _NewChatState extends ConsumerState<_NewChat> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          const CephalonHint(chatId: null),
           const _CommandHint(),
           switch (slot) {
             ComposerReady(:final binding) => Composer(
@@ -723,6 +729,9 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
       openVoice: () {
         if (mounted) openVoice(context, ref, widget.chatId);
       },
+      openCephalon: () {
+        if (mounted) openCephalon(context, ref, widget.chatId);
+      },
       sent: () => _conversation.currentState?.follow(),
     );
     Widget over(Widget below) => Column(
@@ -742,7 +751,15 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     Widget docked(Widget child) => DockRise(dock: dock, child: child);
     return switch (slot) {
       ComposerReady(:final binding) => over(
-        docked(Composer(key: _composer, model: _model, binding: binding)),
+        docked(
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CephalonHint(chatId: widget.chatId),
+              Composer(key: _composer, model: _model, binding: binding),
+            ],
+          ),
+        ),
       ),
       ComposerAnswering() => over(
         Column(

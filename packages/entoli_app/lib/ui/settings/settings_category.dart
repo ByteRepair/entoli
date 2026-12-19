@@ -5,7 +5,7 @@ import "../../core/l10n/translation.dart";
 
 /// The page's categories, in the order they are offered and the groups they
 /// are offered in. Profile, drawn as a card, leads: the user before the app.
-/// General, Providers, On-device, LLMs, Image Generation and Voice
+/// General, Providers, On-device, LLMs, Image Generation, Voice and Cephalon
 /// are the app and the plumbing that answers a chat — everything an endpoint
 /// is, where a model can run without a network, and everything a model is
 /// asked to do; Memory
@@ -24,6 +24,7 @@ enum SettingsCategory {
   llms(Icons.auto_awesome_outlined),
   images(Icons.image_outlined),
   voice(Icons.graphic_eq),
+  cephalon(Icons.mouse_outlined),
   memory(Icons.psychology, dividerAbove: true),
   triggers(Icons.alarm),
   agents(Icons.person_outline, dividerAbove: true),
@@ -49,6 +50,7 @@ enum SettingsCategory {
       llms => tr.settings.llms,
       images => tr.settings.imageGenerationTitle,
       voice => tr.chat.voice,
+      cephalon => tr.settings.cephalon,
       memory => tr.catalog.memory,
       triggers => tr.catalog.triggers,
       agents => tr.model.agents,

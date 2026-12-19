@@ -7,6 +7,9 @@ import "package:flutter/material.dart";
 import "package:flutter/scheduler.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show Override;
+import "package:entoli_cephalon/entoli_cephalon.dart" show platformCephalon;
+import "package:entoli_core/transcript/translation.dart"
+    show translationProvider;
 import "package:entoli_core/store/chat_files.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/migrations.dart" show deleteLeftovers;
@@ -49,6 +52,7 @@ import "package:entoli_webview/entoli_webview.dart" show PluginWebView;
 import "package:flutter_localizations/flutter_localizations.dart";
 
 import "app/app_menus.dart";
+import "core/l10n/translation.dart";
 import "core/platform/background_work.dart";
 import "core/platform/form_factor.dart" show isApple, isPhone;
 import "core/platform/clipboard_files.dart";
@@ -463,6 +467,15 @@ class AppSession {
               : const NoAppMenus(),
         ),
         agentBrowserProvider.overrideWithValue(browser),
+        cephalonProvider.overrideWithValue(
+          platformCephalon(
+            // Read when the portal asks, in the language set by then.
+            describeShortcut: () => settingsHome
+                .read(translationProvider)
+                .settings
+                .focusTheCephalonBar,
+          ),
+        ),
         deviceIntegrationsProvider.overrideWithValue(integrations),
         mcpServersProvider.overrideWithValue(mcp),
         mcpSignInProvider.overrideWithValue(mcpSignIn),
