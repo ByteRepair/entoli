@@ -37,8 +37,6 @@ class ProfileDraft {
   String profession = "";
   Tone? tone;
   bool? citations;
-
-  /// The app's alone: a project's page has no switch for it.
   bool madeWithEntoli = true;
 
   /// The linked instruction files, in reading order, and which of them and

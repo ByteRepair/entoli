@@ -77,11 +77,9 @@ String whereHanded(
 
 const _signedBlock = "signed";
 
-/// [library] with each skill's `{{#signed}}…{{/signed}}` kept where [signed]
-/// (Settings > Profile's "Made using Entoli") and its `{{^signed}}…{{/signed}}`
-/// where not. Applied to the library a turn reads skill bodies from, so the
-/// `skill` tool, a typed `/name` and a reload all read the same words. A
-/// signed block inside another block is not reached.
+/// [library] with each skill's `{{#signed}}` blocks kept and `{{^signed}}`
+/// dropped where [signed], the reverse where not. A signed block inside
+/// another block is not reached.
 PromptLibrary signedLibrary(PromptLibrary library, {required bool signed}) =>
     PromptLibrary([
       for (final document in library.all)
