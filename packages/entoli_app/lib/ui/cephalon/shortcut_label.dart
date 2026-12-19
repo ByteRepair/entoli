@@ -15,9 +15,12 @@ String cephalonShortcut(WidgetRef ref) =>
 /// symbols on a Mac, words joined by `+` elsewhere.
 String shortcutLabel(String shortcut, {TargetPlatform? platform}) {
   final mac = (platform ?? defaultTargetPlatform) == TargetPlatform.macOS;
+  final plus = shortcut.trimRight().endsWith("+");
   final keys = [
     for (final key in shortcut.split("+"))
       if (key.trim().isNotEmpty) _keyLabel(key.trim().toLowerCase(), mac),
+    // `ctrl++`: a last `+` is the key itself.
+    if (plus) "+",
   ];
   return keys.join(mac ? "" : "+");
 }

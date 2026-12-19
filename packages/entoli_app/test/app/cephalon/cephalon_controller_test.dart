@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:entoli_app/app/cephalon/cephalon_errors.dart";
 import "package:entoli_app/app/cephalon/cephalon_seat.dart";
 import "package:entoli_app/app/chat_controller.dart";
@@ -100,6 +102,62 @@ void main() {
       expect(window.inBar, isFalse);
     });
 
+    test("a Stop while the bar comes up leaves no bar", () async {
+      final hold = window.hold = Completer<void>();
+      await pickLive();
+      final opening = seat().open(null);
+      await pumpEventQueue();
+      seat().close();
+      hold.complete();
+      await opening;
+      await pumpEventQueue();
+
+      expect(window.inBar, isFalse);
+      expect(hotkey.registered, isNull);
+    });
+
+    test("a Stop while the shortcut is taken leaves no shortcut", () async {
+      final hold = hotkey.hold = Completer<void>();
+      await pickLive();
+      final opening = seat().open(null);
+      await pumpEventQueue();
+      seat().close();
+      hold.complete();
+      await opening;
+      await pumpEventQueue();
+
+      expect(hotkey.registered, isNull);
+      expect(window.inBar, isFalse);
+      expect(driver.instructions, isNull);
+    });
+
+    test("tells the driver the conversation, capped at its end", () async {
+      await pickLive();
+      final made = await app.repo.createChat();
+      await app.writeChat(
+        made.copyWith(
+          messages: [
+            for (var i = 0; i < 20; i++)
+              Message(
+                id: "m$i",
+                role: i.isEven ? MessageRole.user : MessageRole.assistant,
+                createdAt: DateTime(2026),
+                parts: [MessagePart.text(text: "$i ${"word " * 200}")],
+              ),
+          ],
+        ),
+      );
+      final id = made.state.id;
+      await waitFor(() => messages(id).length == 20, what: "the chat to load");
+      await seat().open(id);
+
+      final told = driver.instructions!;
+      expect(told, startsWith("The conversation so far:\n"));
+      expect(told, contains("Assistant: 19 word"));
+      expect(told, isNot(contains("User: 0 word")));
+      expect(told.length, lessThan(4100));
+    });
+
     test("runs on with a shortcut another app holds", () async {
       hotkey.refuse = PlatformException(code: "taken");
       await startOverChat();
@@ -138,6 +196,16 @@ void main() {
         expect(hotkey.registered, isNull);
       });
     }
+
+    test("any other code reads as the native half's message", () {
+      final tr = app.container.read(translationProvider);
+      expect(
+        cephalonFailure(
+          PlatformException(code: "invalid", message: "No such key: fn"),
+        )?.said(tr),
+        "No such key: fn",
+      );
+    });
 
     test("taken and hotkey are the shortcut's", () {
       final tr = app.container.read(translationProvider);
@@ -213,7 +281,8 @@ void main() {
       ),
       what: "the hand-off",
     );
-    await waitFor(() => driver.told.isNotEmpty, what: "the report");
+    await waitFor(() => driver.reported.isNotEmpty, what: "the report");
+    expect(driver.told, isEmpty);
 
     expect(seated(), isNotNull);
   });
@@ -293,6 +362,7 @@ void main() {
       expect(hotkey.registered, isNull);
       expect(host.released, 1);
       expect(host.ghost.hidden, isTrue);
+      expect(host.ended, 1);
       expect(driver.stopped, isTrue);
       expect(driver.closed, isTrue);
     }

@@ -117,9 +117,9 @@ CatalogEntry _listedEntry(ModelOption o) {
 }
 
 /// What a model pick's field reads as, [nullLabel] where it comes to nothing.
-/// A voice model is named by what its
-/// provider says of it, since no endpoint lists one, and nothing serving it
-/// is as good as nothing chosen. A Default that names no model has nothing
+/// A [ModelRole.live] model is named by what its provider says of it, since
+/// no endpoint lists one, and nothing serving it is as good as nothing
+/// chosen. A Default that names no model has nothing
 /// to resolve to and reads as the null entry; a model is named by what the
 /// catalog calls it, its id where nothing does; and one whose provider has
 /// gone, from settings and from the on-device endpoints, leaves nothing that
@@ -135,7 +135,7 @@ String modelFieldLabel({
   required Translations tr,
 }) {
   // A provider's Default reads as one, below, whatever the role.
-  if (role.voice && choice.modelId != null) {
+  if (role.live && choice.modelId != null) {
     final pick = refOf(choice);
     return (pick == null
                 ? null

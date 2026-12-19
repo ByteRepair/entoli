@@ -12,6 +12,7 @@ import "package:entoli_core/model/live_voice.dart" show LiveDevices;
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/model_info.dart";
 import "package:entoli_core/model/permission.dart" show ApproveMode;
+import "package:flutter/services.dart" show PlatformException;
 
 /// A desktop that is there, with nothing on it.
 class FakeDesktopHost implements DesktopHost {
@@ -38,6 +39,11 @@ class FakeDesktopHost implements DesktopHost {
 
   @override
   Future<void> releaseAll() async => released++;
+
+  int ended = 0;
+
+  @override
+  Future<void> end() async => ended++;
 
   @override
   Future<List<DesktopDisplay>> displays() async => const [];
@@ -88,8 +94,12 @@ class FakeCephalonWindow implements CephalonWindow {
   /// What entering the bar throws, as the native half would.
   Object? refuse;
 
+  /// What entering the bar waits on, where set.
+  Completer<void>? hold;
+
   @override
   Future<void> enterBar({required double height}) async {
+    await hold?.future;
     if (refuse case final error?) throw error;
     inBar = true;
     this.height = height;
@@ -109,12 +119,24 @@ class FakeHotkey implements CephalonHotkey {
   /// What registering throws, as the native half would.
   Object? refuse;
 
+  /// The shortcuts another app holds, refused as `taken`, which drops the
+  /// one held as some systems do.
+  final taken = <String>{};
+
+  /// What registering waits on, where set.
+  Completer<void>? hold;
+
   @override
   String get fallback => "ctrl+alt+space";
 
   @override
   Future<void> register(String shortcut) async {
+    await hold?.future;
     if (refuse case final error?) throw error;
+    if (taken.contains(shortcut)) {
+      registered = null;
+      throw PlatformException(code: "taken");
+    }
     registered = shortcut;
   }
 
@@ -149,6 +171,11 @@ class FakeCephalonDriver implements CephalonDriver {
 
   @override
   void tell(String text) => told.add(text);
+
+  final reported = <String>[];
+
+  @override
+  void report(String text) => reported.add(text);
 
   @override
   void setMicrophone(bool on) => microphone = on;

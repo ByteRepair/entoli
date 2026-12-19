@@ -1,5 +1,7 @@
 import "package:entoli_core/model/cephalon/cephalon_style.dart";
+import "package:entoli_core/model/cephalon/cephalon_window.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
+import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/transcript/translation.dart";
@@ -210,10 +212,22 @@ class _ShortcutSectionState extends ConsumerState<_ShortcutSection> {
         if (!running) await hotkey.unregister();
       } catch (e) {
         error = cephalonFailure(e)?.said(ref.read(translationProvider));
+        // A refused try may have let go of the session's own.
+        if (running) await _restore(hotkey);
       }
     }
     if (mounted) setState(() => _error = error);
     if (error == null) await scope.write(SettingKeys.cephalonHotkey, shortcut);
+  }
+
+  Future<void> _restore(CephalonHotkey hotkey) async {
+    final saved =
+        ref.read(appSettingsProvider).cephalonHotkey ?? hotkey.fallback;
+    try {
+      await hotkey.register(saved);
+    } catch (e) {
+      logFailure("cephalon", "the shortcut $saved was not taken back", e);
+    }
   }
 
   @override

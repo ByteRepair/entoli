@@ -57,6 +57,10 @@ enum ModelRole {
   bool get voice =>
       this == transcription || this == speech || this == speechToSpeech;
 
+  /// Whether its models are ones no endpoint lists, named only by what their
+  /// provider says of them: the voice roles and the desktop's live video.
+  bool get live => voice || this == desktopVideo;
+
   /// What the picker's page is called.
   String title(Translations tr) => switch (this) {
     image => tr.models.chooseAnImageModel,

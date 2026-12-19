@@ -1,4 +1,8 @@
+import "package:entoli_app/app/cephalon/cephalon_seat.dart";
 import "package:entoli_app/app/cephalon/cephalon_slots.dart";
+import "package:entoli_core/agent/llm/providers/google.dart";
+import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/settings/scoped.dart" show ScopedModel;
 import "package:entoli_app/ui/settings/settings_category.dart";
@@ -169,6 +173,38 @@ void main() {
         find.text("Another app already uses this shortcut. Pick another."),
         findsOneWidget,
       );
+    });
+
+    testWidgets("a running session keeps its own where one is refused", (
+      tester,
+    ) async {
+      app.dispose();
+      app = TestApp.create(
+        cephalon: fakeCephalon(host, FakeCephalonWindow(), hotkey),
+        cephalonDrivers: FakeCephalonDrivers(FakeCephalonDriver()),
+      );
+      final config = GoogleProvider.preset.copyWith(id: "google");
+      final google = WatchingGoogle(config);
+      final settings = AppSettings(llmProviders: [config])
+        ..cephalonStyle = CephalonStyle.live;
+      settings.doc
+        ..set(SettingKeys.cephalonVideoProviderId, "google")
+        ..set(SettingKeys.cephalonVideoModelId, google.liveModel);
+      await tester.runAsync(() async {
+        await app.seedSettings(settings);
+        app.backend.providers = () => [google];
+        await app.container.read(cephalonSeatProvider.notifier).open(null);
+      });
+      expect(hotkey.registered, "ctrl+alt+space");
+
+      hotkey.taken.add("ctrl+shift+k");
+      await pumpCephalon(tester);
+      await type(tester, "ctrl+shift+k");
+
+      expect(hotkey.registered, "ctrl+alt+space");
+      expect(app.container.read(appSettingsProvider).cephalonHotkey, isNull);
+      app.container.read(cephalonSeatProvider.notifier).close();
+      await settleIo(tester);
     });
   });
 }

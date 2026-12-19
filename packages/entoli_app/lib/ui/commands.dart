@@ -5,13 +5,16 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:entoli_core/model/availability.dart";
 import "package:entoli_core/model/builtin_project.dart";
+import "package:entoli_core/model/l10n/translation.dart" show Phrase;
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/view/chat/plan_page.dart";
 import "package:entoli_core/view/translation.dart";
 
 import "app_command.dart";
+import "../app/cephalon/cephalon_seat.dart";
 import "../app/devices/chat.dart";
 import "../app/devices/project.dart";
+import "../core/l10n/translation.dart";
 import "chat/chat_settings_page.dart";
 import "chat_actions.dart";
 import "marketplace/marketplace_page.dart";
@@ -36,6 +39,7 @@ class Commands {
     required this.project,
     required this.chatId,
     required this.facts,
+    required this.cephalon,
   });
 
   factory Commands.watch(BuildContext context, WidgetRef ref) =>
@@ -81,6 +85,7 @@ class Commands {
         hasMemories: pages.hasMemories,
         hasSettings: pages.hasSettings,
       ),
+      cephalon: get(cephalonSeatProvider.select((s) => s?.state.isOn ?? false)),
     );
   }
 
@@ -95,8 +100,13 @@ class Commands {
   /// What the menus are greyed and labelled by.
   final AppFacts facts;
 
+  /// Cephalon is on: the window is its bar, with no room for a page.
+  final bool cephalon;
+
   /// Whether [item] can run now, and why not where it cannot.
-  Availability availability(AppItem item) => availabilityOf(item, facts);
+  Availability availability(AppItem item) => cephalon
+      ? Unavailable(Phrase((tr) => tr.shell.cephalonIsOn))
+      : availabilityOf(item, facts);
 
   /// [item]'s title, saying which way a toggle goes.
   String label(AppItem item) => titleOf(item, facts).said(context.tr);

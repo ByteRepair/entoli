@@ -1,7 +1,7 @@
 import "dart:async";
 
 import "package:entoli_cephalon/entoli_cephalon.dart" show Cephalon;
-import "package:entoli_core/agent/live_prompt.dart" show liveReport;
+import "package:entoli_core/agent/live_prompt.dart" show liveReport, liveTalk;
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
 import "package:entoli_core/model/chat_meta.dart";
@@ -161,19 +161,23 @@ class CephalonController implements MicrophoneHolder {
     _driver = driver;
     if (_chatId case final id?) _follow(id);
     try {
-      await _cephalon.window?.enterBar(height: cephalonBarHeight);
-      _inBar = true;
-      if (_driver != driver) return;
+      if (_cephalon.window case final window?) {
+        await window.enterBar(height: cephalonBarHeight);
+        // Stopped meanwhile: the close has gone by without the bar.
+        if (_closed) return await _quietly("leave the bar", window.leaveBar);
+        _inBar = true;
+      }
       await _holdHotkey();
+      if (_closed) return;
       await driver.open(_instructions());
-      if (_driver != driver) return;
+      if (_closed) return;
       _events = driver.events.listen(_onEvent);
       _stops = _work.stopRequests
           .where((job) => job == BackgroundJob.cephalon)
           .listen((_) => unawaited(stop()));
       _show(CephalonStatus.watching);
     } catch (e) {
-      if (_driver != driver) return;
+      if (_closed) return;
       logFailure("cephalon", "the session did not start", e);
       fail(cephalonFailure(e));
     }
@@ -190,6 +194,9 @@ class CephalonController implements MicrophoneHolder {
     );
     try {
       await hotkey.register(shortcut);
+      if (_closed) {
+        return await _quietly("drop the shortcut", hotkey.unregister);
+      }
       _hotkeyHeld = true;
     } catch (e) {
       // The bar still works; it is only harder to reach.
@@ -199,13 +206,8 @@ class CephalonController implements MicrophoneHolder {
 
   /// The conversation so far, which the driver starts from.
   String _instructions() {
-    final messages = _view?.chat?.messages ?? const <Message>[];
-    final lines = [
-      for (final m in messages)
-        if (m.plainText.trim() case final text when text.isNotEmpty)
-          "${m.role == MessageRole.user ? "User" : "Assistant"}: $text",
-    ];
-    return lines.isEmpty ? "" : "The conversation so far:\n${lines.join("\n")}";
+    final talk = liveTalk(_view?.chat?.messages ?? const <Message>[]);
+    return talk.isEmpty ? "" : "The conversation so far:\n$talk";
   }
 
   ChatViewState? get _view => switch (_chatId) {
@@ -228,7 +230,7 @@ class CephalonController implements MicrophoneHolder {
     if (!isOn || !_reporting || was == null) return;
     if (was.isRunning && !now.isRunning) {
       _reporting = false;
-      _driver?.tell(liveReport(now.chat?.messages.lastOrNull));
+      _driver?.report(liveReport(now.chat?.messages.lastOrNull));
     }
   }
 
@@ -267,7 +269,13 @@ class CephalonController implements MicrophoneHolder {
     final chat = await _chat();
     if (chat == null || !isOn) return;
     _reporting = true;
-    await chat.send(words);
+    try {
+      await chat.send(words);
+    } catch (e) {
+      _reporting = false;
+      logFailure("cephalon", "the hand-off was not sent", e);
+      _driver?.report("The work could not start: $e");
+    }
   }
 
   /// What the user typed or said in the bar: told to the driver, and kept
@@ -362,6 +370,7 @@ class CephalonController implements MicrophoneHolder {
   }
 
   Future<void>? _closing;
+  bool get _closed => _closing != null;
   Future<void> _shutdown() => _closing ??= _close();
 
   Future<void> _close() async {
@@ -372,6 +381,11 @@ class CephalonController implements MicrophoneHolder {
     unawaited(_events?.cancel());
     unawaited(_stops?.cancel());
     unawaited(_hotkeyPresses?.cancel());
+    // First, so nothing more is done to the desktop while the rest lets go.
+    await _quietly("stop the driver", () async {
+      await driver?.stop();
+      await driver?.close();
+    });
     if (_dictationMade) {
       await _dictation.cancel();
       _dictation.dispose();
@@ -380,10 +394,6 @@ class CephalonController implements MicrophoneHolder {
     _following?.close();
     _following = null;
     final host = _cephalon.host;
-    await _quietly("stop the driver", () async {
-      await driver?.stop();
-      await driver?.close();
-    });
     await _quietly("let go of the keys", host.releaseAll);
     await _quietly("hide the ghost cursor", host.ghost.hide);
     if (_hotkeyHeld) {
@@ -392,6 +402,7 @@ class CephalonController implements MicrophoneHolder {
     if (_inBar) {
       await _quietly("leave the bar", () => _cephalon.window!.leaveBar());
     }
+    await _quietly("end the desktop session", host.end);
   }
 
   /// One step of letting go, which does not keep the next from running.
