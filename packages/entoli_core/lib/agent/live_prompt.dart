@@ -8,7 +8,7 @@ import "../model/tool_arg.dart";
 /// What the voice of a live conversation is told as it starts, over the
 /// conversation [soFar] where voice mode was entered on one.
 String liveInstructions(List<Message> soFar) {
-  final talk = _talkOf(soFar);
+  final talk = liveTalk(soFar);
   return talk.isEmpty
       ? _voice
       : "$_voice\n\nThe conversation so far, where Assistant is you:\n"
@@ -202,8 +202,9 @@ String liveReport(Message? reply) {
 const _maxReport = 4000;
 const _maxTalk = 4000;
 
-/// Read from the end, so a long chat costs no more than its last words.
-String _talkOf(List<Message> soFar) {
+/// The user's and the assistant's words in [soFar], one line each. Read from
+/// the end, so a long chat costs no more than its last words.
+String liveTalk(List<Message> soFar) {
   var talk = "";
   for (final message in soFar.reversed) {
     if (talk.length >= _maxTalk) break;

@@ -5,6 +5,8 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "settings/settings_sync_choice.dart" show SettingsSyncPrompt;
 import "settings/welcome_page.dart" show openFirstRun;
 import "chat/chat_page.dart";
+import "cephalon/cephalon_bar.dart";
+import "../app/cephalon/cephalon_seat.dart";
 import "app_command.dart";
 import "app_menu.dart";
 import "command_intents.dart";
@@ -56,14 +58,20 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   Widget build(BuildContext context) => AppMenuSync(
-    child: SettingsSyncPrompt(
-      child: SidePanelFrame(
-        panel: const Sidebar(),
-        panelWidth: sidebarWidth,
-        shown: ref.watch(sidebarShownProvider),
-        onShow: () => ref.read(sidebarShownProvider.notifier).set(true),
-        child: const ChatPage(),
-      ),
+    // The window is Cephalon's bar while it runs, sidebar and all.
+    child: switch (ref.watch(cephalonSeatProvider)) {
+      final seated? when seated.state.isOn => CephalonBar(seated: seated),
+      _ => _shell(),
+    },
+  );
+
+  Widget _shell() => SettingsSyncPrompt(
+    child: SidePanelFrame(
+      panel: const Sidebar(),
+      panelWidth: sidebarWidth,
+      shown: ref.watch(sidebarShownProvider),
+      onShow: () => ref.read(sidebarShownProvider.notifier).set(true),
+      child: const ChatPage(),
     ),
   );
 }

@@ -1,7 +1,10 @@
 import "../../../model/l10n/translation.dart";
 import "../../../model/llm_provider.dart";
+import "../../../model/model_capability.dart";
 import "../../../model/model_info.dart";
+import "../../../model/model_registry.dart";
 import "../gemini_client.dart";
+import "../hosted_models.dart";
 import "../openai_client.dart";
 import "provider.dart";
 
@@ -102,8 +105,27 @@ class GoogleProvider extends OpenAiCompatibleProvider {
   bool converses(String id, ModelInfo? info) =>
       id.contains("-live") && (info?.converses ?? true);
 
+  /// The same Live models take video frames beside the audio.
+  @override
+  List<Model> serve(String id, ModelInfo? info, ModelHost host) => [
+    ...super.serve(id, info, host),
+    if (converses(id, info))
+      HostedDesktopVideoModel(
+        (providerId: this.id, modelId: id),
+        info ?? ModelInfo(id: id),
+        (devices) => LiveVideoLink(
+          model: id,
+          endpoint: (host.client() as GeminiClient).liveEndpoint,
+          devices: devices,
+        ),
+      ),
+  ];
+
   @override
   String get liveModel => "gemini-4-live";
+
+  @override
+  String get desktopVideoModel => liveModel;
 
   @override
   List<String> get liveVoices => speechVoices;

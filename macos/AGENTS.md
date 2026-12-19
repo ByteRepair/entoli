@@ -466,6 +466,75 @@ The release entitlements carry `device.audio-input`, which hardened runtime
 otherwise denies; speech recognition needs no entitlement outside the
 sandbox.
 
+## Cephalon
+
+Cephalon's native half is `packages/entoli_cephalon/darwin/`, one type per
+concern behind `MacCephalon`, which only routes the pigeon contract. Public
+APIs only: ScreenCaptureKit, the accessibility API, `CGEvent`, Carbon's hot
+keys. Nothing from SkyLight or any other private framework. Desktop points
+everywhere are `CGEvent`'s: global, top left of the main display, y down.
+AppKit's are flipped about the main display's height (`Displays.appKit`).
+
+**Entoli is never seen and never acted on.** `Capture` builds its filter with
+`excludingApplications` holding this app, matched by pid and by bundle
+identifier, so the bar and the ghost never show. The ghost's arrow is drawn
+into each picture instead, where it points. `sharingType = .none` on both is
+there in case that filter ever misses. The model sees only the ghost, never
+the user's pointer (`showsCursor = false`). A still screen streams no new
+frames, so the frame stream keeps the newest picture and a timer sends it at
+the asked rate with the ghost redrawn each time. A ghost moving over an
+unchanged screen is still seen.
+
+**`act` tries three paths in order, each only where `allowed` holds it:**
+
+1. *Accessibility* (`Accessibility.swift`) does two things only, the two the
+   tree does as faithfully as input would. A single left click presses the
+   control under the point (`kAXPressAction`), but only for control roles,
+   climbing from a label or image to its control at most twice: web groups
+   and table rows also claim to press, and pressing them is not a click.
+   Text is inserted at the selection (`kAXSelectedTextAttribute`) of an
+   editable field, either the one under the point or the app's focused one.
+   The value is read back, because some apps answer success and change
+   nothing. A field's whole value is set only when it was empty. Secure
+   fields are skipped. Every other action goes on to the targeted path.
+2. *Targeted* posts events to the process of the window under the point
+   (`CGWindowListCopyWindowInfo`, front to back) with `postToPid`, and the
+   user's pointer does not move. It skips this app's windows and overlays,
+   meaning windows that are nearly transparent, at or above the screen
+   saver's level, or the window server's own. Menus, the Dock and the menu
+   bar stay targets. Keys with no point go to the active app, or to the last
+   other app active when Entoli is in front. Text is one key pair per
+   character, with the character set on it (`keyboardSetUnicodeString`).
+   Targeted events come from a private-state source, so the user's held
+   modifiers stay out of them. Whether an app ignores background events (a
+   canvas, a game) cannot be told from outside, so nothing tries to.
+3. *Real pointer* posts to the HID tap. The pointer is put back where it was
+   50 ms after, or after the last real button is released for a drag. It
+   refuses a point over one of Entoli's own windows (`ownWindow`), since the
+   real pointer clicks whatever is on top. Real keys go to the active app,
+   so the wanted app is activated first.
+
+With no path left the answer is `needsRealPointer`. Every event carries
+`eventSourceUserData` `0x43657068616C6F6E` ("Cephalon"). Positive scroll
+`dy` goes down and positive `dx` goes right, as on the web.
+
+**The bar stays a titled window.** Its title bar is hidden and transparent,
+the toolbar and buttons are hidden, and the content view is full size. It is
+not borderless because the window is SwiftUI's, which cannot be subclassed
+from here, and a borderless `NSWindow` answers `canBecomeKey` false, so it
+could not be typed into. It is not closable either, so Cmd-W cannot close
+the bar out from under a session. Its frame autosave name and restorability
+are switched off while it is a bar, so a quit in bar mode does not leave the next launch with a
+bar-sized window. A full-screen window leaves full screen first.
+`focusBar` is `NSApp.activate()` and `makeKeyAndOrderFront`.
+
+The shortcut is Carbon's `RegisterEventHotKey`, which needs no Input
+Monitoring. Permissions are Screen Recording (`CGPreflightScreenCaptureAccess`)
+and Accessibility (`AXIsProcessTrusted`), which covers posting events as
+well. Asking shows the system's prompt and opens the pane in Privacy &
+Security. None of this has an automated test. Capture's exclusion, the three
+paths and the bar's focus are checked by hand, as the rest of the Swift is.
+
 ## The icon
 
 `Runner/entoli.icon` is the app icon's Icon Composer package — the layered

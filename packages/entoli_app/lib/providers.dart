@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_cephalon/entoli_cephalon.dart" show Cephalon;
 import "package:entoli_core/agent/mcp/mcp_prompts.dart";
 import "package:clock/clock.dart";
 import "package:collection/collection.dart" show IterableExtension;
@@ -88,6 +89,7 @@ import "app/app_menus.dart";
 import "app/model_role.dart";
 import "app/settings/model_roles.dart";
 import "app/voice/voice_slots.dart";
+import "app/cephalon/cephalon_slots.dart";
 import "../core/platform/platform.dart"
     show createFileWatches, createPromptSources, processEnv;
 import "core/platform/mcp_redirect_server.dart";
@@ -979,6 +981,8 @@ final modelRoles = ModelRoles([
   voiceSpeechSlot,
   voiceLiveSlot,
   voiceTalkerSlot,
+  cephalonVisionSlot,
+  cephalonVideoSlot,
 ]);
 
 /// What this device has for each model setting: a downloaded model, the
@@ -1110,6 +1114,10 @@ final processEnvProvider = Provider<String? Function(String name)>(
 final backgroundWorkProvider = Provider<BackgroundWork>(
   (ref) => throw UnimplementedError(),
 );
+
+/// What Cephalon reaches of this device, bound in `main` to the platform's.
+/// None until then, as on a phone or the web.
+final cephalonProvider = Provider<Cephalon>((ref) => Cephalon.none);
 
 final syncHubProvider = Provider<SyncHub>((ref) => throw UnimplementedError());
 

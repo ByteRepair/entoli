@@ -104,6 +104,24 @@ void main() {
       expect(providerOf(OpenRouterProvider.preset).speechModel, isNull);
     });
 
+    test("for the desktop is Google's live model, watching it", () {
+      final google = providerOf(GoogleProvider.preset);
+      expect(google.desktopVideoModel, google.liveModel);
+      expect(
+        served<DesktopVideoModel>(
+          GoogleProvider.preset,
+          google.desktopVideoModel,
+        ),
+        isNotNull,
+      );
+      final openai = providerOf(OpenAiProvider.preset);
+      expect(openai.desktopVideoModel, isNull);
+      expect(
+        served<DesktopVideoModel>(OpenAiProvider.preset, openai.liveModel),
+        isNull,
+      );
+    });
+
     test("a model's voices are its provider's, the first used unasked", () {
       final speech = served<SynthesisModel>(
         GoogleProvider.preset,

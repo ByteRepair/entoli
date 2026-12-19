@@ -1,0 +1,308 @@
+import "dart:typed_data";
+
+/// The desktop Cephalon drives: pictures of it, input into it, and the ghost
+/// cursor drawn over it. One per app, implemented per platform by
+/// `entoli_cephalon`; phones and the web get one that is not [available].
+///
+/// **The user's pointer is never moved without asking.** [act] tries an
+/// accessibility action first, then input sent to the app under the point;
+/// only an action approved with [ActPath.realPointer] may take the real one.
+abstract interface class DesktopHost {
+  /// Whether this device can be driven at all.
+  bool get available;
+
+  Future<List<DesktopDisplay>> displays();
+
+  /// A still of [display], at most [maxWidth] pixels wide. Entoli's own
+  /// windows are left out, and the ghost cursor is drawn in.
+  Future<DesktopPicture> capture({int? display, int? maxWidth});
+
+  /// Pictures of [display] at [fps], for a model that watches. Closing the
+  /// subscription stops the capture.
+  Stream<DesktopPicture> frames({int? display, int? maxWidth, double fps = 1});
+
+  /// Runs [action] by the first path [allowed] that works here, and answers
+  /// which one it took. Throws [NeedsRealPointer] where only the real pointer
+  /// would do and [allowed] does not hold it.
+  Future<ActPath> act(
+    DesktopAction action, {
+    Set<ActPath> allowed = ActPath.background,
+  });
+
+  /// Lets go of every key and button Cephalon holds.
+  Future<void> releaseAll();
+
+  /// The session is over: anything opened for it, such as a remote desktop
+  /// grant, is closed.
+  Future<void> end();
+
+  /// The cursor Cephalon draws in place of moving the user's.
+  GhostCursor get ghost;
+
+  Future<DesktopPermissions> permissions();
+
+  /// Asks the system for what [permissions] says is missing: a prompt, or
+  /// the settings pane where the user grants it.
+  Future<void> request(DesktopPermission permission);
+}
+
+/// How an action reached the desktop.
+enum ActPath {
+  /// Through the accessibility tree, on the element under the point.
+  accessibility,
+
+  /// As input sent to the app under the point, not through the system's
+  /// pointer.
+  targeted,
+
+  /// Through the system's one pointer and keyboard focus, which the user
+  /// is also using.
+  realPointer;
+
+  /// What may run without the user being asked for their pointer.
+  static const background = {accessibility, targeted};
+}
+
+/// The action could not be done without the user's own pointer.
+final class NeedsRealPointer implements Exception {
+  const NeedsRealPointer(this.action);
+  final DesktopAction action;
+
+  @override
+  String toString() => "needs the real pointer: $action";
+}
+
+class DesktopDisplay {
+  const DesktopDisplay({
+    required this.id,
+    required this.bounds,
+    required this.scale,
+    this.primary = false,
+  });
+
+  final int id;
+
+  /// In desktop points.
+  final DesktopRect bounds;
+  final double scale;
+  final bool primary;
+}
+
+class DesktopRect {
+  const DesktopRect(this.left, this.top, this.width, this.height);
+  final double left;
+  final double top;
+  final double width;
+  final double height;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DesktopRect &&
+      other.left == left &&
+      other.top == top &&
+      other.width == width &&
+      other.height == height;
+
+  @override
+  int get hashCode => Object.hash(left, top, width, height);
+}
+
+/// One picture of a display, and how its pixels map onto the desktop.
+class DesktopPicture {
+  const DesktopPicture({
+    required this.jpeg,
+    required this.width,
+    required this.height,
+    required this.display,
+    required this.capturedAt,
+  });
+
+  final Uint8List jpeg;
+
+  /// In picture pixels, which is what a model's coordinates are in.
+  final int width;
+  final int height;
+
+  /// What was captured, in desktop points.
+  final DesktopDisplay display;
+  final DateTime capturedAt;
+
+  /// The desktop point at picture pixel ([x], [y]).
+  ({double x, double y}) toDesktop(num x, num y) {
+    final bounds = display.bounds;
+    return (
+      x: bounds.left + x * bounds.width / width,
+      y: bounds.top + y * bounds.height / height,
+    );
+  }
+}
+
+enum MouseButton { left, right, middle }
+
+/// One thing done to the desktop, at desktop points.
+sealed class DesktopAction {
+  const DesktopAction();
+}
+
+final class PointerMove extends DesktopAction {
+  const PointerMove(this.x, this.y);
+  final double x;
+  final double y;
+
+  @override
+  String toString() => "move $x,$y";
+}
+
+final class PointerButton extends DesktopAction {
+  const PointerButton(this.x, this.y, this.button, {required this.down});
+  final double x;
+  final double y;
+  final MouseButton button;
+  final bool down;
+
+  @override
+  String toString() => "${button.name} ${down ? "down" : "up"} at $x,$y";
+}
+
+final class PointerClick extends DesktopAction {
+  const PointerClick(this.x, this.y, this.button, {this.count = 1});
+  final double x;
+  final double y;
+  final MouseButton button;
+  final int count;
+
+  @override
+  String toString() => "${button.name} click x$count at $x,$y";
+}
+
+final class PointerScroll extends DesktopAction {
+  const PointerScroll(this.x, this.y, {required this.dy, this.dx = 0});
+  final double x;
+  final double y;
+  final int dy;
+  final int dx;
+
+  @override
+  String toString() => "scroll $dy,$dx at $x,$y";
+}
+
+/// A key by its name, such as `enter`, `a` or `cmd+c`.
+final class KeyPress extends DesktopAction {
+  const KeyPress(this.key, {this.down, this.at});
+  final String key;
+
+  /// Null presses and lets go; true and false hold and release.
+  final bool? down;
+
+  /// Where the ghost cursor is, which says what the key is for.
+  final ({double x, double y})? at;
+
+  @override
+  String toString() =>
+      "key $key${down == null
+          ? ""
+          : down!
+          ? " down"
+          : " up"}";
+}
+
+final class TypeText extends DesktopAction {
+  const TypeText(this.text, {this.at});
+  final String text;
+  final ({double x, double y})? at;
+
+  @override
+  String toString() => "type ${text.length} characters";
+}
+
+/// The cursor Cephalon draws: white with a blue-black border, over every
+/// window and left out of every capture.
+abstract interface class GhostCursor {
+  Future<void> show();
+  Future<void> moveTo(double x, double y, {Duration over = Duration.zero});
+  Future<void> hide();
+
+  /// Where it is, in desktop points. Null while hidden.
+  ({double x, double y})? get position;
+}
+
+enum DesktopPermission { screen, input }
+
+class DesktopPermissions {
+  const DesktopPermissions({required this.screen, required this.input});
+
+  final bool screen;
+  final bool input;
+
+  bool get all => screen && input;
+
+  bool has(DesktopPermission permission) => switch (permission) {
+    DesktopPermission.screen => screen,
+    DesktopPermission.input => input,
+  };
+}
+
+/// The host where nothing can be driven: phones, the web, and tests that do
+/// not drive.
+class NoDesktop implements DesktopHost {
+  const NoDesktop();
+
+  @override
+  bool get available => false;
+
+  @override
+  Future<List<DesktopDisplay>> displays() async => const [];
+
+  @override
+  Future<DesktopPicture> capture({int? display, int? maxWidth}) =>
+      throw UnsupportedError("no desktop to capture");
+
+  @override
+  Stream<DesktopPicture> frames({
+    int? display,
+    int? maxWidth,
+    double fps = 1,
+  }) => const Stream.empty();
+
+  @override
+  Future<ActPath> act(
+    DesktopAction action, {
+    Set<ActPath> allowed = ActPath.background,
+  }) => throw UnsupportedError("no desktop to drive");
+
+  @override
+  Future<void> releaseAll() async {}
+
+  @override
+  Future<void> end() async {}
+
+  @override
+  GhostCursor get ghost => const _NoGhost();
+
+  @override
+  Future<DesktopPermissions> permissions() async =>
+      const DesktopPermissions(screen: false, input: false);
+
+  @override
+  Future<void> request(DesktopPermission permission) async {}
+}
+
+class _NoGhost implements GhostCursor {
+  const _NoGhost();
+
+  @override
+  Future<void> show() async {}
+
+  @override
+  Future<void> moveTo(
+    double x,
+    double y, {
+    Duration over = Duration.zero,
+  }) async {}
+
+  @override
+  Future<void> hide() async {}
+
+  @override
+  ({double x, double y})? get position => null;
+}

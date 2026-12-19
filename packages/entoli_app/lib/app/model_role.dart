@@ -30,7 +30,13 @@ enum ModelRole {
 
   /// Voice mode held by one model: only those that take speech and answer
   /// in it.
-  speechToSpeech;
+  speechToSpeech,
+
+  /// Cephalon's eyes in screenshots: chat models that read images.
+  vision,
+
+  /// Cephalon watching the desktop as live video.
+  desktopVideo;
 
   bool offers(Model m) => switch (this) {
     agent => m is ChatModel && m.info.answersTurns,
@@ -39,6 +45,8 @@ enum ModelRole {
     transcription => m is TranscriptionModel,
     speech => m is SynthesisModel,
     speechToSpeech => m is SpeechToSpeechModel,
+    vision => m is ChatModel && m.info.readsImages,
+    desktopVideo => m is DesktopVideoModel,
   };
 
   /// Whether its models are chat models: the ones only an endpoint's own list
@@ -49,12 +57,17 @@ enum ModelRole {
   bool get voice =>
       this == transcription || this == speech || this == speechToSpeech;
 
+  /// Whether its models are ones no endpoint lists, named only by what their
+  /// provider says of them: the voice roles and the desktop's live video.
+  bool get live => voice || this == desktopVideo;
+
   /// What the picker's page is called.
   String title(Translations tr) => switch (this) {
     image => tr.models.chooseAnImageModel,
     transcription => tr.models.chooseATranscriptionModel,
     speech => tr.models.chooseASpeechModel,
     speechToSpeech => tr.models.chooseASpeechToSpeechModel,
+    desktopVideo => tr.models.chooseADesktopVideoModel,
     _ => tr.models.chooseAModel,
   };
 
@@ -76,6 +89,14 @@ enum ModelRole {
     speechToSpeech => (
       title: tr.models.noSpeechToSpeechModels,
       note: tr.models.noneOfYourProvidersConverses,
+    ),
+    vision => (
+      title: tr.models.noVisionModels,
+      note: tr.models.noneOfYourProvidersSees,
+    ),
+    desktopVideo => (
+      title: tr.models.noDesktopVideoModels,
+      note: tr.models.noneOfYourProvidersWatches,
     ),
     _ => null,
   };

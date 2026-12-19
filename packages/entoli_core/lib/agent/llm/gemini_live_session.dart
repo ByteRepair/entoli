@@ -75,7 +75,7 @@ class GeminiLiveSession implements LiveSession {
     if (_closed) throw LiveFailure.over;
     final link = _link = GeminiLink(
       _endpoint,
-      setup: _setup(instructions),
+      setup: geminiSetup(_model, instructions, liveTools, voice: _voice),
       onMessage: _read,
       onEnded: _end,
       dial: _dial,
@@ -89,40 +89,6 @@ class GeminiLiveSession implements LiveSession {
       (speaking) => _events.add(VoiceSpeaking(speaking)),
     );
   }
-
-  Map<String, dynamic> _setup(String instructions) => {
-    "model": "models/$_model",
-    "generationConfig": {
-      "responseModalities": ["AUDIO"],
-      if (_voice case final voice?)
-        "speechConfig": {
-          "voiceConfig": {
-            "prebuiltVoiceConfig": {"voiceName": voice},
-          },
-        },
-    },
-    "systemInstruction": {
-      "parts": [
-        {"text": instructions},
-      ],
-    },
-    "tools": [
-      {
-        "functionDeclarations": [
-          for (final tool in liveTools)
-            {
-              "name": tool.name,
-              "description": tool.description,
-              // The service refuses a schema that takes nothing.
-              if ((tool.schema["properties"] as Map).isNotEmpty)
-                "parameters": tool.schema,
-            },
-        ],
-      },
-    ],
-    "inputAudioTranscription": <String, dynamic>{},
-    "outputAudioTranscription": <String, dynamic>{},
-  };
 
   @override
   void setMicrophone(bool on, {bool finish = false}) {
@@ -138,20 +104,8 @@ class GeminiLiveSession implements LiveSession {
         ? {
             "realtimeInput": {"text": result},
           }
-        : _responseTo(to.id, to.tool, {"result": result}),
+        : geminiToolResponse(to.id, to.tool, {"result": result}),
   );
-
-  Map<String, dynamic> _responseTo(
-    String call,
-    String tool,
-    Map<String, dynamic> response,
-  ) => {
-    "toolResponse": {
-      "functionResponses": [
-        {"id": call, "name": tool, "response": response},
-      ],
-    },
-  };
 
   @override
   void hush() {
@@ -186,7 +140,7 @@ class GeminiLiveSession implements LiveSession {
               // not to; a model that knows no marks reads it as part of the
               // result.
               _send(
-                _responseTo(id, SilenceTool.name, {
+                geminiToolResponse(id, SilenceTool.name, {
                   "result": SilenceTool.result,
                   "scheduling": "SILENT",
                 }),

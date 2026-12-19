@@ -89,6 +89,10 @@ import "package:entoli_core/view/widgets/decorative_motion.dart";
 import "package:entoli_app/ui/settings/settings_category.dart";
 import "package:entoli_core/model/rootfs.dart";
 
+import "package:entoli_app/app/cephalon/drive_style.dart"
+    show CephalonDrivers, cephalonDriversProvider;
+import "package:entoli_cephalon/entoli_cephalon.dart" show Cephalon;
+
 import "fakes.dart";
 import "tracked_disk.dart";
 
@@ -233,6 +237,8 @@ class TestApp {
     AppleFm? appleFm,
     AppConfig? config,
     List<SetupSource> setupSources = builtInSetupSources,
+    Cephalon cephalon = Cephalon.none,
+    CephalonDrivers? cephalonDrivers,
   }) {
     config ??= tempConfig();
     if (modelCatalogCached) seedCatalog(testProviderModels);
@@ -372,6 +378,9 @@ class TestApp {
           if (showAdvanced != null)
             showAdvancedProvider.overrideWithValue(showAdvanced),
           voiceProvider.overrideWithValue(speech),
+          cephalonProvider.overrideWithValue(cephalon),
+          if (cephalonDrivers != null)
+            cephalonDriversProvider.overrideWithValue(cephalonDrivers),
           liveDevicesProvider.overrideWithValue(liveDevices),
           voiceModelStoreProvider.overrideWithValue(models),
           // Seeded the way the app seeds it, before the first frame: see

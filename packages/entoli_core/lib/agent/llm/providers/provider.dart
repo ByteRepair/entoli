@@ -84,6 +84,10 @@ abstract class LlmProvider {
   String? get speechModel => null;
   String? get liveModel => null;
 
+  /// What Cephalon's live video Default resolves to: a model that watches
+  /// the desktop. Null where it offers none.
+  String? get desktopVideoModel => null;
+
   /// The model that writes speech down as it is said, which dictation uses
   /// over [transcriptionModel]. Null where it has none.
   String? get streamingTranscriptionModel => null;

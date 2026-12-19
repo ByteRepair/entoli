@@ -8,6 +8,7 @@ import "../profile/profile_page.dart";
 import "about_settings.dart";
 import "agents_settings.dart";
 import "browser_settings.dart";
+import "cephalon_settings.dart";
 import "data_settings.dart";
 import "general_settings.dart";
 import "integrations_settings.dart";
@@ -35,6 +36,7 @@ SettingsCategoryPage settingsPageOf(SettingsCategory category, {Key? key}) =>
       SettingsCategory.images => ImageSettings(key: key),
       SettingsCategory.memory => MemorySettings(key: key),
       SettingsCategory.voice => VoiceSettings(key: key),
+      SettingsCategory.cephalon => CephalonSettings(key: key),
       SettingsCategory.triggers => TriggerSettings(key: key),
       SettingsCategory.agents => AgentsSettingsPage(key: key),
       SettingsCategory.skills => SkillsSettingsPage(key: key),

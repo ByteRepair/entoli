@@ -199,6 +199,11 @@ The app requests the following permissions, each used only for its feature:
 - **Full Disk Access** (macOS) — only when you switch on Messages > Read
   Message History and grant it in System Settings: an agent reads your
   Messages history when it asks.
+- **Screen recording and accessibility** (desktop) — only while you run
+  Cephalon mode. Pictures of your screen, with Entoli's own windows left out,
+  are sent to the model you picked under Settings > Cephalon, and the model
+  acts on your apps through the accessibility API or input events, each action
+  passing the approval you set there.
 
   What an agent reads through these is sent to your chosen model provider,
   and is processed according to their privacy policy.

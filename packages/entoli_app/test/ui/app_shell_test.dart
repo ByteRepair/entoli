@@ -10,6 +10,12 @@ import "package:entoli_app/ui/sidebar/sidebar.dart";
 import "package:entoli_app/ui/selection.dart";
 import "package:entoli_core/view/theme.dart";
 
+import "package:entoli_app/app/cephalon/cephalon_seat.dart";
+import "package:entoli_core/agent/llm/providers/google.dart";
+import "package:entoli_core/model/cephalon/cephalon_style.dart";
+import "package:entoli_core/model/settings/keys.dart";
+
+import "../cephalon_fakes.dart";
 import "../fakes.dart";
 import "../harness.dart";
 
@@ -210,6 +216,44 @@ void main() {
 
       await chord(tester, LogicalKeyboardKey.keyS, alt: true);
       expect(find.byType(Sidebar), findsOneWidget);
+    });
+
+    testWidgets("do nothing while the window is Cephalon's bar", (
+      tester,
+    ) async {
+      app.dispose();
+      app = TestApp.create(
+        cephalon: fakeCephalon(
+          FakeDesktopHost(),
+          FakeCephalonWindow(),
+          FakeHotkey(),
+        ),
+        cephalonDrivers: FakeCephalonDrivers(FakeCephalonDriver()),
+      );
+      final config = GoogleProvider.preset.copyWith(id: "google");
+      final google = WatchingGoogle(config);
+      final settings = AppSettings(
+        licenceAccepted: true,
+        llmProviders: [config],
+      )..cephalonStyle = CephalonStyle.live;
+      settings.doc
+        ..set(SettingKeys.cephalonVideoProviderId, "google")
+        ..set(SettingKeys.cephalonVideoModelId, google.liveModel);
+      useWindow(tester, const Size(1200, 800));
+      await io(tester, () async {
+        await app.seedSettings(settings);
+        app.backend.providers = () => [google];
+        await app.container.read(cephalonSeatProvider.notifier).open(null);
+      });
+      await app.pump(tester, const AppShell());
+      await settleIo(tester);
+      expect(app.container.read(cephalonSeatProvider)?.state.isOn, isTrue);
+
+      await chord(tester, LogicalKeyboardKey.keyS, alt: true);
+
+      expect(app.container.read(sidebarShownProvider), isTrue);
+      app.container.read(cephalonSeatProvider.notifier).close();
+      await settleIo(tester);
     });
   });
 

@@ -14,8 +14,8 @@ import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "devices/chat.dart";
 import "hosted_chat.dart";
-import "selection.dart";
 import "read_aloud.dart";
+import "session_chat.dart";
 import "voice/microphone.dart";
 import "voice/talk_style.dart";
 import "voice/voice_dialogue.dart";
@@ -56,8 +56,17 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
   /// What it follows while it is on: its chat, and a message read aloud.
   final _following = <ProviderSubscription<Object?>>[];
 
-  /// The chat being made, while it is being made — see [_startChat].
-  Future<String?>? _creating;
+  late final _chat = SessionChat(
+    _ref,
+    meta: _meta,
+    current: () => _chatId,
+    isOn: () => isOn,
+    fail: fail,
+    adopt: (id) {
+      _listenToChat(id);
+      _show(_state.status, chatId: id);
+    },
+  );
 
   VoiceDialogue? _dialogue;
   StreamSubscription<BackgroundJob>? _stops;
@@ -81,19 +90,13 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
   bool get isOn => _ref.mounted && _state.isOn;
 
   @override
-  ChatViewState? get view => switch (_held) {
+  ChatViewState? get view => switch (_chat.held) {
     final held? => _ref.read(held.view),
     null => null,
   };
 
   @override
-  TurnDriver? get driver => _held?.hosted;
-
-  /// The chat spoken into, null before there is one.
-  HeldChat? get _held => switch (_chatId) {
-    final id? when _ref.mounted => _ref.read(heldChatProvider(id)),
-    _ => null,
-  };
+  TurnDriver? get driver => _chat.held?.hosted;
 
   /// Nothing once the session has ended.
   @override
@@ -268,38 +271,5 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
   }
 
   @override
-  Future<HostedChat?> chat() async {
-    final id = _chatId ?? await _startChat();
-    return id != null && _ref.mounted
-        ? _ref.read(heldChatProvider(id)).hosted
-        : null;
-  }
-
-  /// The first word of a session started with nothing to speak into, and one
-  /// at a time — a second utterance arrives while this is still writing. See
-  /// "How a session talks".
-  Future<String?> _startChat() async {
-    final id = await (_creating ??= _ref
-        .read(selectedChatIdProvider.notifier)
-        .create(
-          _ref.read(selectedProjectProvider),
-          meta: _meta,
-          select: false,
-        ));
-    // Made by the utterance that asked first, and its chat is this one's too.
-    if (_chatId != null || !_ref.mounted) return id;
-    if (id == null) {
-      _creating = null;
-      fail(Phrase((tr) => tr.shell.couldNotStartAChat));
-      return null;
-    }
-    // Over meanwhile: what was heard is still said, into a chat the user has
-    // moved on from.
-    if (!_state.isOn) return id;
-    _listenToChat(id);
-    // Published before it is selected: the seat closes over any other chat.
-    _show(_state.status, chatId: id);
-    _ref.read(selectedChatIdProvider.notifier).select(id);
-    return id;
-  }
+  Future<HostedChat?> chat() => _chat.hosted();
 }

@@ -5,6 +5,61 @@ import "../../model/l10n/translation.dart";
 import "../../model/live_voice.dart";
 import "gemini_live_socket.dart";
 
+/// What a Live conversation with [model] is opened with: it answers aloud,
+/// writes both sides down, and may call [tools].
+Map<String, dynamic> geminiSetup(
+  String model,
+  String instructions,
+  Iterable<({String name, String description, Map<String, dynamic> schema})>
+  tools, {
+  String? voice,
+}) => {
+  "model": "models/$model",
+  "generationConfig": {
+    "responseModalities": ["AUDIO"],
+    if (voice != null)
+      "speechConfig": {
+        "voiceConfig": {
+          "prebuiltVoiceConfig": {"voiceName": voice},
+        },
+      },
+  },
+  "systemInstruction": {
+    "parts": [
+      {"text": instructions},
+    ],
+  },
+  "tools": [
+    {
+      "functionDeclarations": [
+        for (final tool in tools)
+          {
+            "name": tool.name,
+            "description": tool.description,
+            // The service refuses a schema that takes nothing.
+            if ((tool.schema["properties"] as Map).isNotEmpty)
+              "parameters": tool.schema,
+          },
+      ],
+    },
+  ],
+  "inputAudioTranscription": <String, dynamic>{},
+  "outputAudioTranscription": <String, dynamic>{},
+};
+
+/// The answer to call [id] of [tool].
+Map<String, dynamic> geminiToolResponse(
+  String id,
+  String tool,
+  Map<String, dynamic> response,
+) => {
+  "toolResponse": {
+    "functionResponses": [
+      {"id": id, "name": tool, "response": response},
+    ],
+  },
+};
+
 /// The connection of a Gemini Live conversation: one after another, the
 /// sockets it is held over. The service ends each after some minutes, and the
 /// next takes the conversation up where the last left it, which nothing above

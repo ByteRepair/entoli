@@ -7,6 +7,7 @@ import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
+import "../providers.dart" show cephalonProvider;
 import "composer.dart";
 import "devices/project.dart";
 import "selection.dart";
@@ -70,6 +71,7 @@ class NewChatSession {
     ProjectRef at, {
     required void Function(String message) say,
     required void Function(ChatMeta meta) startVoice,
+    void Function(ChatMeta meta)? startCephalon,
   }) {
     if (starting.value) return const ComposerStarting();
     void go(String said, List<Attachment> files) => send(said, files, say: say);
@@ -82,6 +84,12 @@ class NewChatSession {
         project: at.project,
         device: at.device,
         onVoice: project.startsHere ? () => startVoice(meta.value) : null,
+        onCephalon:
+            startCephalon != null &&
+                project.startsHere &&
+                reader.watch(cephalonProvider).host.available
+            ? () => startCephalon(meta.value)
+            : null,
       ),
     );
   }
