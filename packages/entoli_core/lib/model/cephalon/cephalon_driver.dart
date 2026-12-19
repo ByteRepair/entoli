@@ -73,6 +73,13 @@ final class CephalonFinished extends CephalonEvent {
   final String summary;
 }
 
+/// The model took [steps] steps without finishing and was stopped there. The
+/// session stays open for the next instruction.
+final class CephalonGaveUp extends CephalonEvent {
+  const CephalonGaveUp(this.steps);
+  final int steps;
+}
+
 /// Driving is over, with [error] where it did not end by being closed.
 final class CephalonEnded extends CephalonEvent {
   const CephalonEnded([this.error]);
