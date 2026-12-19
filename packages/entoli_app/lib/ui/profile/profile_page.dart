@@ -199,6 +199,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   children: [
                     if (global) ..._about(draft),
                     ..._style(draft),
+                    if (global) ..._credit(draft),
                     ..._instructions(draft),
                     if (isDesktop) ..._files(draft),
                   ],
@@ -287,6 +288,13 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
       context.tr.library.profession,
       _profession,
       (v) => draft.profession = v,
+    ),
+  ];
+
+  List<Widget> _credit(ProfileDraft draft) => [
+    SectionHeader(
+      context.tr.library.credit,
+      description: context.tr.library.inTheCommitsTheAgent,
     ),
     ResettableSwitch(
       title: context.tr.library.madeUsingEntoli,

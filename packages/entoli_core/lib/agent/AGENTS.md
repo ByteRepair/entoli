@@ -143,8 +143,11 @@ since a compaction can take the skill out of the conversation, and only where
 the agent can load it (`SkillTool.reaches`), as for any text that names such a
 skill. How to use them is the skill's to say rather than a `fragment` or
 `section`, which would reach the model a turn late and change the prompt under a
-warm prefix; the skill's text is not resolved, so it names only tools every turn
-with the scope has, and the rest say their own part in their descriptions.
+warm prefix; the skill's text is not resolved for tools, so it names only tools
+every turn with the scope has, and the rest say their own part in their
+descriptions. Its one block is `{{#signed}}` (and `{{^signed}}`), kept or
+dropped per turn by `signedLibrary` under Settings > Profile's "Made using
+Entoli"; the coding skill's co-author trailer is the one user.
 `SkillTool` leaves out a skill whose scope holds nothing this turn may have. The
 integrations' scopes come from their kinds (see "Behind a skill" in
 `packages/entoli_core/lib/agent/integrations/AGENTS.md`). To add another: the

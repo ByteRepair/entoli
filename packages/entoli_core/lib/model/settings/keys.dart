@@ -484,7 +484,6 @@ abstract final class SettingKeys {
   static const madeWithEntoli = DefaultedSetting<bool>(
     "madeWithEntoli",
     BoolCodec(),
-    reach: SettingReach.everyDevice,
     fallback: true,
   );
 

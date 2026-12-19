@@ -1,6 +1,6 @@
 ---
 name: coding
-description: Workflow for making a code change — plan it in PLAN.md and get approval, branch, push for CI, open a PR signed Entoli. Use when the user has asked for code to be written, changed or fixed; not for questions, research or deciding what to do.
+description: Workflow for making a code change — plan it in PLAN.md and get approval, branch, push for CI, open a PR. Use when the user has asked for code to be written, changed or fixed; not for questions, research or deciding what to do.
 metadata:
   user-invocable: "false"
 ---

@@ -954,7 +954,9 @@ they are now. So `/skill` is expanded at read time, by the projection, from the
 project's library as it stands (`expandedPrompt`). What that costs is said here
 rather than discovered: editing a skill rewords every turn that used it — a
 provider's prompt cache misses once — and a skill since deleted leaves the turn
-reading as the `/name` the user typed.
+reading as the `/name` the user typed. Flipping "Made using Entoli" does the
+same to every turn whose skill has a `{{#signed}}` block, since
+`BuiltinBackend._turnLibrary` resolves it as the settings say now.
 
 `mentionedAgents` reads the same list for the `@agent` half, which is why a
 resumed turn is still handed to the agents its message named. Only the names:

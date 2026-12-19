@@ -75,14 +75,13 @@ String whereHanded(
   }
 }
 
-/// The block a skill's attribution sits in, kept only under Settings >
-/// Profile's "Made using Entoli".
-const signedBlock = "signed";
+const _signedBlock = "signed";
 
 /// [library] with each skill's `{{#signed}}…{{/signed}}` kept where [signed]
-/// and its `{{^signed}}…{{/signed}}` where not. Applied to the library a turn
-/// reads skill bodies from, so the `skill` tool, a typed `/name` and a reload
-/// all read the same words.
+/// (Settings > Profile's "Made using Entoli") and its `{{^signed}}…{{/signed}}`
+/// where not. Applied to the library a turn reads skill bodies from, so the
+/// `skill` tool, a typed `/name` and a reload all read the same words. A
+/// signed block inside another block is not reached.
 PromptLibrary signedLibrary(PromptLibrary library, {required bool signed}) =>
     PromptLibrary([
       for (final document in library.all)
@@ -90,8 +89,8 @@ PromptLibrary signedLibrary(PromptLibrary library, {required bool signed}) =>
             ? document.withBody(
                 whereHanded(
                   document.body,
-                  known: const {signedBlock},
-                  handed: {if (signed) signedBlock},
+                  known: const {_signedBlock},
+                  handed: {if (signed) _signedBlock},
                 ),
               )
             : document,

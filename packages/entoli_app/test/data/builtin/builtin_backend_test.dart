@@ -1268,25 +1268,14 @@ void main() {
         await AppSettings(madeWithEntoli: false).save(config);
         final backend = backendOver([
           [
-            LlmCompletion(
-              message: LlmMessage(
-                role: LlmRole.assistant,
-                toolCalls: [
-                  LlmToolCall(
-                    id: "load",
-                    name: "skill",
-                    argumentsJson: jsonEncode({"skill": "ship"}),
-                  ),
-                ],
-              ),
-            ),
+            fileCall("skill", {"skill": "ship"}),
           ],
           [finish],
         ], library: signedSkill);
         await send(backend, "ship it");
 
         final result =
-            (jsonDecode(client.sent[1].last.text!) as Map)["output"] as String;
+            (jsonDecode(client.sent[1].last.text) as Map)["output"] as String;
         expect(result, contains("Commit.\nPush."));
         expect(result, isNot(contains(trailer)));
       });

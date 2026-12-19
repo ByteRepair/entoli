@@ -143,9 +143,7 @@ void main() {
     await save(tester);
     expect(app.container.read(appSettingsProvider).madeWithEntoli, isFalse);
 
-    await tester.tap(find.byTooltip("Reset"));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text("Reset").last);
+    await tester.tap(find.byTooltip("Reset to the default (on)"));
     await tester.pumpAndSettle();
     expect(shown(), isTrue);
   });
