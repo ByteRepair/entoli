@@ -94,6 +94,10 @@ named in a cross-reference is findable from this list.
   What counts as being spoken to, One listener, two engines, Mute is the user,
   not the conversation, Per side, not per session, The Kotlin, Where the models
   live, Hearing and speaking
+- `packages/entoli_cephalon/lib/AGENTS.md` — Cephalon, desktop control: Two
+  drivers, one executor, What the model cannot touch, The platforms
+- `packages/entoli_cephalon/lib/AGENTS.md` — Cephalon, desktop control: Two
+  drivers, one executor, What the model cannot touch, The platforms
 - `packages/entoli_files/lib/AGENTS.md` — The choosers, The hand-offs, A
   backup's way out
 - `packages/entoli_links/lib/AGENTS.md` — Opening links and receiving
