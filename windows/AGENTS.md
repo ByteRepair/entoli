@@ -110,3 +110,19 @@ rather than installs beside. Only the installed exe checks: one that is not
 under `%ProgramFiles%\Entoli` (a `flutter run`, a copied Release folder)
 would install an MSI over a folder it is not running from. See "The
 automatic update" in the root notes.
+
+## Cephalon
+
+Cephalon's native half is `packages/entoli_cephalon/windows/`, one class per
+concern behind `EntoliCephalonPlugin`, which only routes the pigeon contract.
+Desktop points are physical pixels over the monitor's scale, the runner being
+per-monitor DPI aware (`displays.h`). The plugin's timers and hotkey run on
+message-only windows of its own, since the app's timer ids are not ours.
+
+**Entoli is never seen and never acted on.** The bar and the ghost carry
+`WDA_EXCLUDEFROMCAPTURE`, which GDI capture honours, and the ghost is drawn
+into each picture instead. Every pointer target is found with this process's
+windows skipped; a point over only Entoli fails with `ownWindow`. Input tries
+UI Automation, then `PostMessage` to the window under the point, and only then
+`SendInput`, which moves the real pointer and puts it back after. Not built by
+CI and not yet compiled.
