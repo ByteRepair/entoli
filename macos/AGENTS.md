@@ -523,8 +523,8 @@ the toolbar and buttons are hidden, and the content view is full size. It is
 not borderless because the window is SwiftUI's, which cannot be subclassed
 from here, and a borderless `NSWindow` answers `canBecomeKey` false, so it
 could not be typed into. It is not closable either, so Cmd-W cannot close
-the bar out from under a session. Its frame autosave name and restorability are switched off while it
-is a bar, so a quit in bar mode does not leave the next launch with a
+the bar out from under a session. Its frame autosave name and restorability
+are switched off while it is a bar, so a quit in bar mode does not leave the next launch with a
 bar-sized window. A full-screen window leaves full screen first.
 `focusBar` is `NSApp.activate()` and `makeKeyAndOrderFront`.
 

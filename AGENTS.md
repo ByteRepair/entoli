@@ -96,8 +96,6 @@ named in a cross-reference is findable from this list.
   live, Hearing and speaking
 - `packages/entoli_cephalon/lib/AGENTS.md` — Cephalon, desktop control: Two
   drivers, one executor, What the model cannot touch, The platforms
-- `packages/entoli_cephalon/lib/AGENTS.md` — Cephalon, desktop control: Two
-  drivers, one executor, What the model cannot touch, The platforms
 - `packages/entoli_files/lib/AGENTS.md` — The choosers, The hand-offs, A
   backup's way out
 - `packages/entoli_links/lib/AGENTS.md` — Opening links and receiving
@@ -784,7 +782,8 @@ is `logDetail`, which is debug-only.
   settings page says the device has no accelerator only when it has neither an
   NPU nor a Vulkan-1.1 GPU — see "What the NPU actually is".
 - Setup: `tool/prepare.sh` — packages plus codegen: build_runner, the
-  embedded prompts, and Pigeon for the menu bar's protocol. The generated sources are
+  embedded prompts, and Pigeon for the native contracts (the menu bar's, the
+  integrations', Cephalon's). The generated sources are
   not in the repository, so a fresh clone does not compile until it has run,
   and it wants running again whenever a `@freezed` or `@JsonSerializable` type
   changes. Every such type is in the core, so build_runner runs there:
