@@ -1,7 +1,6 @@
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/transcript/activities/catalog.dart"
     show toolActivityFor;
 import "package:entoli_core/transcript/activity.dart" show TranscriptGlyph;
@@ -10,6 +9,7 @@ import "package:entoli_core/view/translation.dart";
 
 import "../../../app/approvals.dart" show approvalPurpose;
 import "../../../core/l10n/translation.dart";
+import "../../widgets/approval_frame.dart";
 
 /// What the turn stops on: the agent wants to run something, and nothing moves
 /// until this is answered. It sits above the composer rather than in the
@@ -68,121 +68,36 @@ class ApprovalBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final detail = approval.argumentsText ?? approval.argumentsJson;
-    final purpose = approvalPurpose(approval);
-    final (icon, title) = headingOf(approval, context.tr);
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
-        border: Border.all(color: scheme.outlineVariant),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, size: 16, color: scheme.onPrimaryContainer),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  title,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              Text(
-                [?approval.asker, approval.toolName].join(" · "),
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontFamily: monoFamily,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
+    final tr = context.tr;
+    final (icon, title) = headingOf(approval, tr);
+    return ApprovalFrame(
+      icon: icon,
+      title: title,
+      label: [?approval.asker, approval.toolName].join(" · "),
+      note: approvalPurpose(approval),
+      detail: approval.argumentsText ?? approval.argumentsJson,
+      mostHeight: mostHeight,
+      actions: [
+        TextButton(
+          onPressed: onDeny,
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.error,
           ),
-          if (purpose != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              purpose,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-          if (detail != null) ...[
-            const SizedBox(height: 10),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerLowest,
-                border: Border.all(color: scheme.outlineVariant),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: mostHeight),
-                child: SingleChildScrollView(
-                  // Selectable so a command can be copied out and tried, or
-                  // a path pasted into a rule, before answering.
-                  child: SelectableText(
-                    detail,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontFamily: monoFamily,
-                      color: scheme.onSurface,
-                      height: 1.45,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          // A Wrap, not a Row: four actions on a narrow window overflow a Row
-          // past the edge, and the buttons past it are drawn but untappable —
-          // how the two always answers went missing in the tests. Wrapped,
-          // the overflow rows sit beside the conversation.
-          Wrap(
-            alignment: WrapAlignment.end,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              TextButton(
-                onPressed: onDeny,
-                style: TextButton.styleFrom(foregroundColor: scheme.error),
-                child: Text(context.tr.common.deny),
-              ),
-              if (onAlwaysAllowChat != null)
-                OutlinedButton(
-                  onPressed: onAlwaysAllowChat,
-                  child: Text(context.tr.chat.alwaysInChat),
-                ),
-              if (onAlwaysAllowProject != null)
-                OutlinedButton(
-                  onPressed: onAlwaysAllowProject,
-                  child: Text(context.tr.chat.alwaysInProject),
-                ),
-              if (onAllow != null)
-                FilledButton(
-                  onPressed: onAllow,
-                  child: Text(context.tr.common.allow),
-                ),
-            ],
+          child: Text(tr.common.deny),
+        ),
+        if (onAlwaysAllowChat != null)
+          OutlinedButton(
+            onPressed: onAlwaysAllowChat,
+            child: Text(tr.chat.alwaysInChat),
           ),
-        ],
-      ),
+        if (onAlwaysAllowProject != null)
+          OutlinedButton(
+            onPressed: onAlwaysAllowProject,
+            child: Text(tr.chat.alwaysInProject),
+          ),
+        if (onAllow != null)
+          FilledButton(onPressed: onAllow, child: Text(tr.common.allow)),
+      ],
     );
   }
 }

@@ -16,7 +16,7 @@ import "package:flutter/foundation.dart" show listEquals;
 /// What the process is being held open for, each one a different thing to
 /// stop — and Android insists the one holding the microphone be a service of
 /// a different type from the others that are not.
-enum BackgroundJob { turns, voice, download, prefill, sync, signIn, cephalon }
+enum BackgroundJob { turns, voice, download, prefill, sync, signIn }
 
 /// Which way a backup is going, which the notification words.
 enum BackupWork { writing, restoring }

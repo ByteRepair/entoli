@@ -1,5 +1,4 @@
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
-import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -13,6 +12,7 @@ import "../../app/selection.dart";
 import "../../core/l10n/translation.dart";
 import "../chat/widgets/composer.dart";
 import "../chat/widgets/turn_surface.dart";
+import "../widgets/approval_frame.dart";
 
 /// The whole window while Cephalon runs: its status, what it asks the user
 /// to approve, and the chat's own composer, with Listen and Stop beside Send.
@@ -36,6 +36,7 @@ class CephalonBar extends ConsumerWidget {
       binding = ComposerBinding(
         agentSpeaking: false,
         onSend: tell,
+        listening: state.listening,
         project: at.project,
         device: at.device,
       );
@@ -47,6 +48,7 @@ class CephalonBar extends ConsumerWidget {
       binding = ComposerBinding(
         agentSpeaking: false,
         onSend: tell,
+        listening: state.listening,
         project: view.chat?.state.project,
         device: on.runsOn,
       );
@@ -84,7 +86,6 @@ class CephalonBar extends ConsumerWidget {
             Composer(
               model: model,
               binding: binding,
-              listening: state.listening,
               extra: [
                 Padding(
                   padding: const EdgeInsets.only(left: 4),
@@ -160,91 +161,26 @@ class CephalonApprovalPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final tr = context.tr;
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
-        border: Border.all(color: scheme.outlineVariant),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: request.realPointer
-                      ? scheme.errorContainer
-                      : scheme.primaryContainer,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  request.realPointer ? Icons.back_hand_outlined : Icons.mouse,
-                  size: 16,
-                  color: request.realPointer
-                      ? scheme.onErrorContainer
-                      : scheme.onPrimaryContainer,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  tr.chat.cephalonWantsTo,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
+    return ApprovalFrame(
+      icon: request.realPointer ? Icons.back_hand_outlined : Icons.mouse,
+      title: tr.chat.cephalonWantsTo,
+      note: request.realPointer ? tr.chat.cephalonTakesYourPointer : null,
+      warns: request.realPointer,
+      detail: request.command,
+      actions: [
+        TextButton(
+          onPressed: () => onAnswer(false),
+          style: TextButton.styleFrom(
+            foregroundColor: Theme.of(context).colorScheme.error,
           ),
-          if (request.realPointer) ...[
-            const SizedBox(height: 8),
-            Text(
-              tr.chat.cephalonTakesYourPointer,
-              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.error),
-            ),
-          ],
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerLowest,
-              border: Border.all(color: scheme.outlineVariant),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: SelectableText(
-              request.command,
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontFamily: monoFamily,
-                color: scheme.onSurface,
-                height: 1.45,
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            children: [
-              TextButton(
-                onPressed: () => onAnswer(false),
-                style: TextButton.styleFrom(foregroundColor: scheme.error),
-                child: Text(tr.common.deny),
-              ),
-              FilledButton(
-                onPressed: () => onAnswer(true),
-                child: Text(tr.common.allow),
-              ),
-            ],
-          ),
-        ],
-      ),
+          child: Text(tr.common.deny),
+        ),
+        FilledButton(
+          onPressed: () => onAnswer(true),
+          child: Text(tr.common.allow),
+        ),
+      ],
     );
   }
 }

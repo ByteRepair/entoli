@@ -127,7 +127,6 @@ class Composer extends ConsumerStatefulWidget {
     super.key,
     required this.model,
     required this.binding,
-    this.listening = false,
     this.extra = const [],
   });
 
@@ -141,10 +140,6 @@ class Composer extends ConsumerStatefulWidget {
   /// shell bar at all; otherwise the bar is live as a `cd` moves it, and
   /// copied whole on a tap.
   final ComposerBinding binding;
-
-  /// The microphone has the message, as Cephalon's bar listens: no typing
-  /// and no Send meanwhile.
-  final bool listening;
 
   /// Buttons of the page's own, before Send.
   final List<Widget> extra;
@@ -322,7 +317,7 @@ class ComposerState extends ConsumerState<Composer> {
           child: CompletionField(
             key: _field,
             focusNode: _focus,
-            enabled: !_model.dictating && !widget.listening,
+            enabled: !_model.listening,
             controller: _controller,
             project: widget.binding.project,
             device: widget.binding.device,
@@ -342,7 +337,7 @@ class ComposerState extends ConsumerState<Composer> {
                 : wired
                 ? _wiredField(theme)
                 : _messageField.copyWith(
-                    hintText: _model.dictating || widget.listening
+                    hintText: _model.listening
                         ? context.tr.chat.listening
                         : context.tr.chat.messageSentence,
                   ),
@@ -357,7 +352,7 @@ class ComposerState extends ConsumerState<Composer> {
             actions: {
               PasteTextIntent: _PasteAction(_pasteFiles),
               _SendIntent: CallbackAction<_SendIntent>(
-                onInvoke: (_) => widget.listening ? null : _submit(),
+                onInvoke: (_) => widget.binding.listening ? null : _submit(),
               ),
               _QueueIntent: CallbackAction<_QueueIntent>(
                 onInvoke: (_) => _submit(queue: true),
@@ -410,9 +405,11 @@ class ComposerState extends ConsumerState<Composer> {
                           ),
                         ),
                       ValueListenableBuilder<bool>(
-                        valueListenable: _model.offersVoice,
-                        builder: (context, offered, child) =>
-                            Tucked(shown: offered, child: child!),
+                        valueListenable: _model.offersLaunch,
+                        builder: (context, offered, child) => Tucked(
+                          shown: offered && _model.voice,
+                          child: child!,
+                        ),
                         child: Padding(
                           padding: const EdgeInsets.only(left: 4),
                           child: IconButton(
@@ -425,9 +422,11 @@ class ComposerState extends ConsumerState<Composer> {
                         ),
                       ),
                       ValueListenableBuilder<bool>(
-                        valueListenable: _model.offersCephalon,
-                        builder: (context, offered, child) =>
-                            Tucked(shown: offered, child: child!),
+                        valueListenable: _model.offersLaunch,
+                        builder: (context, offered, child) => Tucked(
+                          shown: offered && _model.cephalon,
+                          child: child!,
+                        ),
                         child: Padding(
                           padding: const EdgeInsets.only(left: 4),
                           child: IconButton(
@@ -473,7 +472,8 @@ class ComposerState extends ConsumerState<Composer> {
                               )
                             : IconButton.filled(
                                 onPressed:
-                                    _model.canSend.value && !widget.listening
+                                    _model.canSend.value &&
+                                        !widget.binding.listening
                                     ? () => _run(ComposerAction.send)
                                     : null,
                                 icon: Icon(

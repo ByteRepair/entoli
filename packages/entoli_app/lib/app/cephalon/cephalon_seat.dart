@@ -1,10 +1,15 @@
 import "dart:async";
 
+import "package:entoli_core/model/cephalon/cephalon_window.dart";
 import "package:entoli_core/model/chat_meta.dart";
+import "package:entoli_core/model/l10n/translation.dart" show Phrase;
+import "package:entoli_core/model/log.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
+import "../../providers.dart";
 import "../voice/voice_seat.dart";
 import "cephalon_controller.dart";
+import "cephalon_errors.dart";
 
 export "cephalon_controller.dart";
 
@@ -58,6 +63,34 @@ class CephalonSeat extends Notifier<SeatedCephalon?> {
     _session = null;
     state = null;
     if (session != null) unawaited(session.stop());
+  }
+
+  /// Tries [shortcut], the platform's own for null, with the system: a
+  /// session running keeps it, otherwise it was only a try. What refused it,
+  /// where it was refused.
+  Future<Phrase?> tryShortcut(String? shortcut) async {
+    final hotkey = ref.read(cephalonProvider).hotkey;
+    if (hotkey == null) return null;
+    final running = state?.state.isOn ?? false;
+    try {
+      await hotkey.register(shortcut ?? hotkey.fallback);
+      if (!running) await hotkey.unregister();
+      return null;
+    } catch (e) {
+      // A refused try may have let go of the session's own.
+      if (running) await _restore(hotkey);
+      return cephalonFailure(e);
+    }
+  }
+
+  Future<void> _restore(CephalonHotkey hotkey) async {
+    final saved =
+        ref.read(appSettingsProvider).cephalonHotkey ?? hotkey.fallback;
+    try {
+      await hotkey.register(saved);
+    } catch (e) {
+      logFailure("cephalon", "the shortcut $saved was not taken back", e);
+    }
   }
 
   void _changed(CephalonController session) {

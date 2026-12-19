@@ -8,7 +8,6 @@ import "package:entoli_core/transcript/translation.dart"
 import "package:entoli_app/providers.dart";
 import "package:entoli_core/agent/llm/providers/google.dart";
 import "package:entoli_core/model/app_settings.dart";
-import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
 import "package:entoli_core/model/cephalon/cephalon_style.dart";
 import "package:entoli_core/model/models.dart";
@@ -371,16 +370,6 @@ void main() {
       await startOverChat();
       final running = session();
       seat().close();
-      await running.stop();
-
-      await expectLetGo();
-    });
-
-    test("the notification's Stop ends it", () async {
-      await startOverChat();
-      final running = session();
-      app.work.stop(BackgroundJob.cephalon);
-      await pumpEventQueue();
       await running.stop();
 
       await expectLetGo();

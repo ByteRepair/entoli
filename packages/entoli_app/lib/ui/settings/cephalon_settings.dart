@@ -1,7 +1,5 @@
 import "package:entoli_core/model/cephalon/cephalon_style.dart";
-import "package:entoli_core/model/cephalon/cephalon_window.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
-import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/transcript/translation.dart";
@@ -10,7 +8,6 @@ import "package:entoli_core/view/widgets/busy.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "../../app/cephalon/cephalon_errors.dart";
 import "../../app/cephalon/cephalon_seat.dart";
 import "../../app/cephalon/drive_style.dart";
 import "../../app/settings/scope.dart";
@@ -107,8 +104,7 @@ class _ApprovalsSection extends StatelessWidget {
   );
 }
 
-/// What the system has granted, asked again whenever the app comes back to
-/// the front: the user grants it in the system's settings.
+/// What the system has granted.
 class _PermissionsSection extends ConsumerStatefulWidget {
   const _PermissionsSection();
 
@@ -118,29 +114,9 @@ class _PermissionsSection extends ConsumerStatefulWidget {
 }
 
 class _PermissionsSectionState extends ConsumerState<_PermissionsSection> {
-  late final AppLifecycleListener _lifecycle = AppLifecycleListener(
-    onResume: _refresh,
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    _lifecycle;
-  }
-
-  @override
-  void dispose() {
-    _lifecycle.dispose();
-    super.dispose();
-  }
-
-  void _refresh() {
-    if (mounted) ref.invalidate(cephalonPermissionsProvider);
-  }
-
   Future<void> _grant(DesktopPermission permission) async {
     await ref.read(cephalonProvider).host.request(permission);
-    _refresh();
+    if (mounted) ref.invalidate(cephalonPermissionsProvider);
   }
 
   @override
@@ -201,33 +177,12 @@ class _ShortcutSectionState extends ConsumerState<_ShortcutSection> {
 
   Future<void> _save(String? shortcut) async {
     final scope = scopeOf(ref, _app);
-    final hotkey = ref.read(cephalonProvider).hotkey;
-    final running = ref.read(cephalonSeatProvider)?.state.isOn ?? false;
-    final tried = shortcut ?? hotkey?.fallback;
-    String? error;
-    if (hotkey != null && tried != null) {
-      try {
-        await hotkey.register(tried);
-        // A session running keeps it; otherwise it was only a try.
-        if (!running) await hotkey.unregister();
-      } catch (e) {
-        error = cephalonFailure(e)?.said(ref.read(translationProvider));
-        // A refused try may have let go of the session's own.
-        if (running) await _restore(hotkey);
-      }
-    }
+    final refused = await ref
+        .read(cephalonSeatProvider.notifier)
+        .tryShortcut(shortcut);
+    final error = refused?.said(ref.read(translationProvider));
     if (mounted) setState(() => _error = error);
     if (error == null) await scope.write(SettingKeys.cephalonHotkey, shortcut);
-  }
-
-  Future<void> _restore(CephalonHotkey hotkey) async {
-    final saved =
-        ref.read(appSettingsProvider).cephalonHotkey ?? hotkey.fallback;
-    try {
-      await hotkey.register(saved);
-    } catch (e) {
-      logFailure("cephalon", "the shortcut $saved was not taken back", e);
-    }
   }
 
   @override

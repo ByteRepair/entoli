@@ -1,7 +1,7 @@
 import "package:entoli_cephalon/entoli_cephalon.dart"
     show liveVideoDriver, screenshotDriver;
+import "package:entoli_core/agent/builtin_backend.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
-import "package:entoli_core/agent/llm/llm_registry.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
 import "package:entoli_core/model/cephalon/cephalon_style.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
@@ -154,27 +154,21 @@ final cephalonDriversProvider = Provider<CephalonDrivers>(
   (ref) => const CephalonDrivers(),
 );
 
-/// A provider's client, by its id, for the screenshot driver. Its own
-/// registry, looking keys up the way the backend's does: the backend hands
-/// out models, not clients.
+/// A provider's client, by its id, for the screenshot driver, from the
+/// backend's own registry. None where the backend is not the built-in one.
 final cephalonClientProvider = Provider<LlmClient? Function(String providerId)>(
-  (ref) {
-    final registry = LlmRegistry(
-      endpoints: () => ref.read(modelProvidersProvider),
-      lookupEnv: (name) =>
-          ref.read(appSettingsProvider).environment[name] ??
-          ref.read(processEnvProvider)(name),
-      lookupKey: ref.read(appSecretsProvider).providerKey,
-    );
-    return registry.clientFor;
+  (ref) => switch (ref.watch(agentBackendProvider)) {
+    final BuiltinBackend backend => backend.registry.clientFor,
+    _ => (_) => null,
   },
 );
 
-/// What the system has granted Cephalon, asked again by invalidating it:
-/// the user grants it in the system's settings, outside the app.
-final cephalonPermissionsProvider = FutureProvider<DesktopPermissions>(
-  (ref) => ref.watch(cephalonProvider).host.permissions(),
-);
+/// What the system has granted Cephalon, asked again each time the app comes
+/// back to the front: the user grants it in the system's settings.
+final cephalonPermissionsProvider = FutureProvider<DesktopPermissions>((ref) {
+  ref.watch(appResumesProvider);
+  return ref.watch(cephalonProvider).host.permissions();
+});
 
 /// Whether asking for Cephalon launches it: the style picked has its model,
 /// and the system has granted what it needs. Otherwise Settings > Cephalon.

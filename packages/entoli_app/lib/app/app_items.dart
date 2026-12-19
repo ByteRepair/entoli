@@ -154,11 +154,17 @@ typedef AppFacts = ({
   bool hasWorkspace,
   bool hasMemories,
   bool hasSettings,
+
+  /// Cephalon is on: the window is its bar, with no room for a page.
+  bool cephalon,
 });
 
 /// Whether [item] can run now, and why not where it cannot: the one answer
 /// the keys, the menus and Shortcuts all ask.
 Availability availabilityOf(AppItem item, AppFacts facts) {
+  if (facts.cephalon) {
+    return Unavailable(Phrase((tr) => tr.shell.cephalonIsOn));
+  }
   if (!item.anywhere && !facts.front) {
     return Unavailable(Phrase((tr) => tr.shell.aPageIsOpenOver));
   }

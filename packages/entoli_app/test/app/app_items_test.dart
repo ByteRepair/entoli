@@ -13,6 +13,7 @@ void main() {
     hasWorkspace: true,
     hasMemories: true,
     hasSettings: true,
+    cephalon: false,
   );
 
   test("every action and destination is listed once", () {
@@ -50,6 +51,7 @@ void main() {
       hasWorkspace: true,
       hasMemories: true,
       hasSettings: true,
+      cephalon: false,
     );
     expect(availabilityOf(AppAction.shareChat, elsewhere), isA<Unavailable>());
     expect(availabilityOf(AppAction.moveChat, elsewhere), isA<Unavailable>());
@@ -67,9 +69,27 @@ void main() {
       hasWorkspace: true,
       hasMemories: true,
       hasSettings: true,
+      cephalon: false,
     );
     expect(availabilityOf(Destination.settings, covered), isA<Available>());
     expect(availabilityOf(AppAction.stopTurn, covered), isA<Unavailable>());
+  });
+
+  test("nothing runs while Cephalon is on", () {
+    final driving = (
+      front: true,
+      chatOpen: true,
+      livesElsewhere: false,
+      pinned: false,
+      running: true,
+      sidebarShown: true,
+      hasWorkspace: true,
+      hasMemories: true,
+      hasSettings: true,
+      cephalon: true,
+    );
+    expect(availabilityOf(Destination.settings, driving), isA<Unavailable>());
+    expect(availabilityOf(AppAction.newChat, driving), isA<Unavailable>());
   });
 
   test("a toggle is titled by which way it goes", () {
@@ -85,6 +105,7 @@ void main() {
         hasWorkspace: true,
         hasMemories: true,
         hasSettings: true,
+        cephalon: false,
       )).english,
       "Unpin Chat",
     );

@@ -2,7 +2,6 @@ import "dart:async";
 
 import "package:entoli_cephalon/entoli_cephalon.dart" show Cephalon;
 import "package:entoli_core/agent/live_prompt.dart" show liveReport, liveTalk;
-import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/l10n/translation.dart" show Phrase;
@@ -16,7 +15,7 @@ import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../devices/chat.dart";
 import "../hosted_chat.dart";
-import "../selection.dart";
+import "../session_chat.dart";
 import "../voice/dictation.dart";
 import "../voice/microphone.dart";
 import "cephalon_errors.dart";
@@ -95,15 +94,12 @@ class CephalonController implements MicrophoneHolder {
   /// Held rather than read when needed: the app closing ends a session after
   /// the ref has gone.
   late final Cephalon _cephalon = _ref.read(cephalonProvider);
-  late final BackgroundWork _work = _ref.read(backgroundWorkProvider);
 
   CephalonDriver? _driver;
   StreamSubscription<CephalonEvent>? _events;
-  StreamSubscription<BackgroundJob>? _stops;
   StreamSubscription<void>? _hotkeyPresses;
   ProviderSubscription<ChatViewState>? _following;
   Completer<bool>? _approval;
-  Future<String?>? _creating;
   bool _inBar = false;
   bool _hotkeyHeld = false;
 
@@ -172,9 +168,6 @@ class CephalonController implements MicrophoneHolder {
       await driver.open(_instructions());
       if (_closed) return;
       _events = driver.events.listen(_onEvent);
-      _stops = _work.stopRequests
-          .where((job) => job == BackgroundJob.cephalon)
-          .listen((_) => unawaited(stop()));
       _show(CephalonStatus.watching);
     } catch (e) {
       if (_closed) return;
@@ -210,12 +203,22 @@ class CephalonController implements MicrophoneHolder {
     return talk.isEmpty ? "" : "The conversation so far:\n$talk";
   }
 
-  ChatViewState? get _view => switch (_chatId) {
-    final id? when _ref.mounted => _ref.read(
-      _ref.read(heldChatProvider(id)).view,
-    ),
-    _ => null,
+  ChatViewState? get _view => switch (_session.held) {
+    final held? => _ref.read(held.view),
+    null => null,
   };
+
+  late final _session = SessionChat(
+    _ref,
+    meta: _meta,
+    current: () => _chatId,
+    isOn: () => isOn,
+    fail: fail,
+    adopt: (id) {
+      _follow(id);
+      _show(_state.status, chatId: id);
+    },
+  );
 
   void _follow(String id) {
     _following?.close();
@@ -379,7 +382,6 @@ class CephalonController implements MicrophoneHolder {
     final driver = _driver;
     _driver = null;
     unawaited(_events?.cancel());
-    unawaited(_stops?.cancel());
     unawaited(_hotkeyPresses?.cancel());
     // First, so nothing more is done to the desktop while the rest lets go.
     await _quietly("stop the driver", () async {
@@ -417,35 +419,7 @@ class CephalonController implements MicrophoneHolder {
     }
   }
 
-  Future<HostedChat?> _chat() async {
-    final id = _chatId ?? await _startChat();
-    return id != null && _ref.mounted
-        ? _ref.read(heldChatProvider(id)).hosted
-        : null;
-  }
-
-  /// The first words of a session started with no chat, one at a time, as
-  /// voice mode makes its chat.
-  Future<String?> _startChat() async {
-    final id = await (_creating ??= _ref
-        .read(selectedChatIdProvider.notifier)
-        .create(
-          _ref.read(selectedProjectProvider),
-          meta: _meta,
-          select: false,
-        ));
-    if (_chatId != null || !_ref.mounted) return id;
-    if (id == null) {
-      _creating = null;
-      fail(Phrase((tr) => tr.shell.couldNotStartAChat));
-      return null;
-    }
-    if (!_state.isOn) return id;
-    _follow(id);
-    _show(_state.status, chatId: id);
-    _ref.read(selectedChatIdProvider.notifier).select(id);
-    return id;
-  }
+  Future<HostedChat?> _chat() => _session.hosted();
 }
 
 /// Where the microphone's words go: each utterance, once said, is the

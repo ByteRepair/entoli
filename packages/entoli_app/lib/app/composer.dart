@@ -121,6 +121,7 @@ class ComposerBinding {
     this.steers,
     this.onVoice,
     this.onCephalon,
+    this.listening = false,
     this.project,
     this.device,
     this.workspace,
@@ -129,6 +130,10 @@ class ComposerBinding {
 
   /// A participant is speaking: Send becomes Stop.
   final bool agentSpeaking;
+
+  /// A microphone outside the composer has the message, as Cephalon's bar
+  /// listens: no typing and no Send meanwhile.
+  final bool listening;
   final SendCallback onSend;
 
   /// Stop; nothing where there is no turn to stop.
@@ -165,7 +170,7 @@ class ComposerBinding {
 /// widget runs on it.
 ///
 /// It notifies when the mode, the callback, the embeds, the attachments or the
-/// dictation change. [canSend], [queues] and [offersVoice] are notifiers of
+/// dictation change. [canSend], [queues] and [offersLaunch] are notifiers of
 /// their own, since they flip on keystrokes and only the buttons draw them.
 class ComposerModel extends ChangeNotifier {
   ComposerModel(
@@ -206,6 +211,7 @@ class ComposerModel extends ChangeNotifier {
   void bind(ComposerBinding binding) {
     final changed =
         binding.agentSpeaking != _turn.agentSpeaking ||
+        binding.listening != _turn.listening ||
         (binding.onVoice == null) != (_turn.onVoice == null) ||
         (binding.onCephalon == null) != (_turn.onCephalon == null);
     _turn = binding;
@@ -241,16 +247,18 @@ class ComposerModel extends ChangeNotifier {
   /// is on offer beside Send.
   final ValueNotifier<bool> queues = ValueNotifier(false);
 
-  /// Whether the voice button is drawn: over an empty field with no turn
-  /// running. Held as it was while [dictating], since words landing would take
-  /// it away and slide the X beside it out from under the pointer.
-  final ValueNotifier<bool> offersVoice = ValueNotifier(false);
+  /// Whether a launcher, voice mode's or Cephalon's, may be drawn where its
+  /// callback is bound: over an empty field with no turn running. Held as it
+  /// was while [dictating], since words landing would take it away and slide
+  /// the X beside it out from under the pointer.
+  final ValueNotifier<bool> offersLaunch = ValueNotifier(false);
 
-  /// Whether the Cephalon button is drawn, by the voice button's rule.
-  final ValueNotifier<bool> offersCephalon = ValueNotifier(false);
-
-  /// The field is the microphone's: nothing else edits it meanwhile.
+  /// [dictation] is on.
   bool get dictating => dictation?.isOn ?? false;
+
+  /// The field is a microphone's, [dictation] or one outside: nothing else
+  /// edits it meanwhile.
+  bool get listening => dictating || _turn.listening;
 
   /// Whether the dictation button is drawn.
   bool get offersDictation => dictation != null && (dictating || !speaking);
@@ -261,8 +269,7 @@ class ComposerModel extends ChangeNotifier {
     dictation?.dispose();
     canSend.dispose();
     queues.dispose();
-    offersVoice.dispose();
-    offersCephalon.dispose();
+    offersLaunch.dispose();
     super.dispose();
   }
 
@@ -324,10 +331,7 @@ class ComposerModel extends ChangeNotifier {
   void _refresh() {
     final worth = worthSending;
     canSend.value = worth;
-    if (!dictating) {
-      offersVoice.value = voice && !speaking && !worth;
-      offersCephalon.value = cephalon && !speaking && !worth;
-    }
+    if (!dictating) offersLaunch.value = !speaking && !worth;
     // Only asked with something typed: the room composes a message to answer,
     // and a streaming reply rebuilds the page every frame.
     queues.value =
