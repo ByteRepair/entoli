@@ -84,6 +84,10 @@ abstract class LlmProvider {
   String? get speechModel => null;
   String? get liveModel => null;
 
+  /// What Cephalon's live video Default resolves to: a model that watches
+  /// the desktop. Null where it offers none.
+  String? get desktopVideoModel => null;
+
   /// The model that writes speech down as it is said, which dictation uses
   /// over [transcriptionModel]. Null where it has none.
   String? get streamingTranscriptionModel => null;
@@ -351,22 +355,8 @@ class OpenAiCompatibleProvider extends LlmProvider {
             null => null,
           },
         ),
-      if (watchesDesktop(id, info))
-        HostedDesktopVideoModel(
-          ref,
-          known,
-          (devices) => LiveVideoLink(
-            model: id,
-            endpoint: client().liveVideoEndpoint!,
-            devices: devices,
-          ),
-        ),
     ];
   }
-
-  /// Whether [id] can watch a video feed of the desktop for Cephalon, over
-  /// a call its client has an [OpenAiClient.liveVideoEndpoint] for.
-  bool watchesDesktop(String id, ModelInfo? info) => false;
 
   /// Whether [id] answers transcription here: what models.dev says, and for
   /// one it does not describe, yes — it was picked for that. One that streams

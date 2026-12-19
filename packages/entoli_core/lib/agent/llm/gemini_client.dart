@@ -50,7 +50,7 @@ class GeminiClient extends OpenAiClient {
     dial: devices.dial,
     model: model,
     voice: voice,
-    endpoint: _liveEndpoint,
+    endpoint: liveEndpoint,
   );
 
   @override
@@ -63,13 +63,10 @@ class GeminiClient extends OpenAiClient {
     dial: devices.dial,
     model: model,
     context: context,
-    endpoint: _liveEndpoint,
+    endpoint: liveEndpoint,
   );
 
-  @override
-  Uri? get liveVideoEndpoint => _liveEndpoint;
-
-  Uri get _liveEndpoint => baseUrl.replace(
+  Uri get liveEndpoint => baseUrl.replace(
     scheme: LiveSocket.schemeAt(baseUrl),
     path: GeminiLiveSocket.path,
     // The one place the Live API takes a key.

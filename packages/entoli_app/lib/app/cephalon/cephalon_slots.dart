@@ -1,5 +1,3 @@
-import "package:entoli_core/agent/llm/providers/provider.dart"
-    show OpenAiCompatibleProvider;
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/settings/keys.dart";
 
@@ -28,13 +26,5 @@ const cephalonVideoSlot = ModelSlot(
   suggested: _suggestedVideo,
 );
 
-/// A provider's live model, where that model also watches the desktop.
-String? _suggestedVideo(LlmProviderConfig config) {
-  final provider = providerOf(config);
-  final live = provider.liveModel;
-  return live != null &&
-          provider is OpenAiCompatibleProvider &&
-          provider.watchesDesktop(live, null)
-      ? live
-      : null;
-}
+String? _suggestedVideo(LlmProviderConfig config) =>
+    providerOf(config).desktopVideoModel;

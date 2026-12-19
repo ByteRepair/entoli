@@ -78,7 +78,22 @@ class LiveVideoDriver implements CephalonDriver {
     if (_closed) throw LiveFailure.over;
     final gemini = _gemini = GeminiLink(
       _link.endpoint,
-      setup: _setup(cephalonPrompt(CommandChannel.tool, instructions)),
+      setup: geminiSetup(
+        _link.model,
+        cephalonPrompt(CommandChannel.tool, instructions),
+        const [
+          (
+            name: DesktopTool.name,
+            description: DesktopTool.description,
+            schema: DesktopTool.schema,
+          ),
+          (
+            name: HandOffTool.name,
+            description: HandOffTool.description,
+            schema: HandOffTool.schema,
+          ),
+        ],
+      ),
       onMessage: _read,
       onEnded: _end,
       dial: _link.devices.dial,
@@ -96,33 +111,6 @@ class LiveVideoDriver implements CephalonDriver {
               logFailure("cephalon", "a frame was not captured", e),
         );
   }
-
-  Map<String, dynamic> _setup(String instructions) => {
-    "model": "models/${_link.model}",
-    "generationConfig": {
-      "responseModalities": ["AUDIO"],
-    },
-    "systemInstruction": {
-      "parts": [
-        {"text": instructions},
-      ],
-    },
-    "tools": [
-      {
-        "functionDeclarations": [
-          {
-            "name": DesktopTool.name,
-            "description": DesktopTool.description,
-            "parameters": DesktopTool.schema,
-          },
-          // The service refuses a schema that takes nothing.
-          {"name": HandOffTool.name, "description": HandOffTool.description},
-        ],
-      },
-    ],
-    "inputAudioTranscription": <String, dynamic>{},
-    "outputAudioTranscription": <String, dynamic>{},
-  };
 
   @override
   void tell(String text) {
@@ -250,17 +238,8 @@ class LiveVideoDriver implements CephalonDriver {
     );
   }
 
-  void _respond(String id, String tool, String result) => _gemini?.send({
-    "toolResponse": {
-      "functionResponses": [
-        {
-          "id": id,
-          "name": tool,
-          "response": {"result": result},
-        },
-      ],
-    },
-  });
+  void _respond(String id, String tool, String result) =>
+      _gemini?.send(geminiToolResponse(id, tool, {"result": result}));
 
   void _end([Phrase? error]) => _events.end(error);
 }
