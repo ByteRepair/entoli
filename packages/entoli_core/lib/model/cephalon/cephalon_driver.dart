@@ -11,6 +11,14 @@ abstract interface class CephalonDriver {
   /// What the user asked for, or how the agent's work went.
   void tell(String text);
 
+  /// Whether it hears the user itself, over its own call. Where it does not,
+  /// what the user says is transcribed above it and handed in by [tell].
+  bool get hears;
+
+  /// Opens or shuts the microphone of a driver that [hears]; a no-op
+  /// otherwise.
+  void setMicrophone(bool on);
+
   /// Done after the one [CephalonEnded].
   Stream<CephalonEvent> get events;
 
