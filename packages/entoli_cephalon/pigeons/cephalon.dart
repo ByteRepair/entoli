@@ -148,5 +148,8 @@ abstract class CephalonHostApi {
 abstract class CephalonFlutterApi {
   void frame(CephalonPicture picture);
 
+  /// The frames [CephalonHostApi.startFrames] began stopped on a failure.
+  void frameError(String message);
+
   void hotkey();
 }

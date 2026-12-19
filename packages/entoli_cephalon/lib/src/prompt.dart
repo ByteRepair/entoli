@@ -80,8 +80,9 @@ const _commands =
     "release: let go of everything held.\n"
     "text WORDS: type everything after `text ` to the end of the line, "
     "exactly. For a new line, press enter.\n"
-    "sleep MS: wait that many milliseconds.\n"
-    "wait SECONDS: wait until the monotonic clock reads SECONDS.\n"
+    "sleep MS: wait that many milliseconds, at most 60000.\n"
+    "wait SECONDS: wait until the monotonic clock reads SECONDS, at most 60 "
+    "seconds ahead.\n"
     "say WORDS: tell the user something.\n"
     "finish SUMMARY: the task is done; say in a sentence what came of it.";
 

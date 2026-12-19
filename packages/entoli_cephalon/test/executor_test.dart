@@ -85,13 +85,17 @@ void main() {
     ]);
   });
 
-  test("auto and never run without asking", () async {
-    for (final m in [ApproveMode.auto, ApproveMode.never]) {
-      mode = m;
-      await run("move 10,10\nclick\npress a");
-    }
+  test("auto asks as ask does, having no classifier", () async {
+    mode = ApproveMode.auto;
+    await run("move 10,10\nclick\npress a");
+    expect(asked.map((r) => r.command), ["click", "press a"]);
+  });
+
+  test("never runs without asking", () async {
+    mode = ApproveMode.never;
+    await run("move 10,10\nclick\npress a");
     expect(asked, isEmpty);
-    expect(host.acts.where((a) => a.contains("click")), hasLength(2));
+    expect(host.acts, hasLength(2));
   });
 
   test("the real pointer is asked for whatever the mode, and used once "
@@ -119,7 +123,7 @@ void main() {
   });
 
   test("the real pointer denied leaves the user's pointer alone", () async {
-    mode = ApproveMode.auto;
+    mode = ApproveMode.never;
     host.needsRealPointer = true;
     allow = false;
     final [_, click] = await run("move 10,10\nclick");
@@ -210,10 +214,16 @@ void main() {
       approveMode: () => ApproveMode.never,
       pause: (_) => sleeping.future,
     );
-    final sleep = executor.run(parser.feed("sleep 100000\n").single, picture);
+    final sleep = executor.run(parser.feed("sleep 50000\n").single, picture);
     await pumpEventQueue();
     await executor.stopAll();
     expect((await sleep).outcome, Outcome.skipped);
+  });
+
+  test("a wait more than a minute ahead fails without waiting", () async {
+    final [result] = await run("wait 1000");
+    expect(result.outcome, Outcome.failed);
+    expect(result.detail, contains("at most 60 s"));
   });
 
   test("a new batch after a stop runs", () async {

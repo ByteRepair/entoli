@@ -13,8 +13,6 @@ class CommandResult {
     required this.outcome,
     this.path,
     this.detail = "",
-    required this.started,
-    required this.took,
   });
 
   final CephalonCommand command;
@@ -25,10 +23,6 @@ class CommandResult {
 
   /// Why it was skipped, failed or denied, in a few words for the model.
   final String detail;
-
-  /// On the monotonic clock of the status block.
-  final Duration started;
-  final Duration took;
 
   int get id => command.id;
 

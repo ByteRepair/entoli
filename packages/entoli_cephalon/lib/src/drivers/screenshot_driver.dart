@@ -23,7 +23,6 @@ class ScreenshotDriver implements CephalonDriver {
     required this._model,
     required this._executor,
     this.maxSteps = 50,
-    this.maxWidth = 1280,
   });
 
   final DesktopHost host;
@@ -34,12 +33,14 @@ class ScreenshotDriver implements CephalonDriver {
   /// Pictures asked for per instruction, a model that never finishes being
   /// stopped there.
   final int maxSteps;
-  final int maxWidth;
+  static const _maxWidth = 1280;
 
   /// Pictures kept in what the model is sent; older ones become a stub.
   static const keptPictures = 3;
   static const earlierPicture = "[earlier picture]";
   static const handedOff = "Started. What came of it comes in a later message.";
+  static const nothingToHandOff =
+      "Nothing was handed off: the user said nothing new since the last one.";
 
   final _events = CephalonEvents();
   final _parser = CommandParser();
@@ -83,8 +84,16 @@ class ScreenshotDriver implements CephalonDriver {
   @override
   void tell(String text) {
     if (_closed || _events.ended) return;
-    _inbox.add(text);
+    // A new instruction, not an answer to a hand-off or a steer mid-task.
+    if (!_running) _history.clear();
     _lastTold = text;
+    report(text);
+  }
+
+  @override
+  void report(String text) {
+    if (_closed || _events.ended) return;
+    _inbox.add(text);
     if (_told case final told? when !told.isCompleted) return told.complete();
     if (!_running) unawaited(_loop());
   }
@@ -103,11 +112,6 @@ class ScreenshotDriver implements CephalonDriver {
     if (_closed) return;
     _closed = true;
     await stop();
-    try {
-      await host.ghost.hide();
-    } catch (e) {
-      logFailure("cephalon", "the cursor could not be hidden", e);
-    }
     _events.end();
   }
 
@@ -154,7 +158,7 @@ class ScreenshotDriver implements CephalonDriver {
   }
 
   Future<_Next> _step(bool Function() live) async {
-    final picture = await host.capture(maxWidth: maxWidth);
+    final picture = await host.capture(maxWidth: _maxWidth);
     if (!live()) return _Next.stopped;
     _executor.begin(picture);
     final told = [..._inbox];
@@ -238,6 +242,8 @@ class ScreenshotDriver implements CephalonDriver {
     await running;
 
     final calls = reply?.toolCalls ?? const <LlmToolCall>[];
+    final words = _lastTold;
+    final handOff = words.isEmpty ? nothingToHandOff : handedOff;
     _history.add(
       reply ??
           LlmMessage(
@@ -250,14 +256,15 @@ class ScreenshotDriver implements CephalonDriver {
         LlmMessage(
           role: LlmRole.tool,
           toolCallId: call.id,
-          text: call.name == HandOffTool.name ? handedOff : "Unknown tool.",
+          text: call.name == HandOffTool.name ? handOff : "Unknown tool.",
         ),
       );
     }
     if (!live()) return _Next.stopped;
     if (finished) return _Next.finished;
-    if (calls.any((call) => call.name == HandOffTool.name)) {
-      _events.add(CephalonHandedOff(_lastTold));
+    if (words.isNotEmpty && calls.any((c) => c.name == HandOffTool.name)) {
+      _lastTold = "";
+      _events.add(CephalonHandedOff(words));
       return _Next.handedOff;
     }
     if (commands == 0) {

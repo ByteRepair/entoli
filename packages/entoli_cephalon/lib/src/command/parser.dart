@@ -112,12 +112,16 @@ class CommandParser {
       case "sleep":
         final ms = words.length == 1 ? int.tryParse(words.single) : null;
         if (ms == null || ms < 0) return bad("sleep takes milliseconds");
+        if (ms > maxPause.inMilliseconds) {
+          return bad("sleep is at most ${maxPause.inMilliseconds} ms");
+        }
         return SleepCommand(id, line, Duration(milliseconds: ms));
       case "wait":
         final seconds = words.length == 1
             ? double.tryParse(words.single)
             : null;
-        if (seconds == null || seconds < 0) {
+        // Also refuses NaN, Infinity and readings no session reaches.
+        if (seconds == null || !(seconds >= 0 && seconds < _maxReading)) {
           return bad("wait takes the monotonic seconds to wait until");
         }
         return WaitCommand(
@@ -133,6 +137,9 @@ class CommandParser {
     }
     return bad("not a command");
   }
+
+  /// A year of seconds; the 60 s cap is the executor's, which knows the clock.
+  static const _maxReading = 365 * 24 * 3600.0;
 
   static final _spaces = RegExp(r"\s+");
   static const _number = r"([+-]?\d+(?:\.\d+)?)";

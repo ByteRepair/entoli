@@ -166,6 +166,52 @@ void main() {
     expect(jsonEncode(sent().last), contains(LiveVideoDriver.handedOff));
   });
 
+  test("a second hand-off with nothing new from the user hands off "
+      "nothing", () async {
+    Map<String, dynamic> handOff(String id) => {
+      "toolCall": {
+        "functionCalls": [
+          {"id": id, "name": HandOffTool.name},
+        ],
+      },
+    };
+    driver.tell("Open the report");
+    sockets.last.receive(handOff("h1"));
+    driver.report("The agent opened it");
+    sockets.last.receive(handOff("h2"));
+    await pumpEventQueue();
+
+    expect((events.single as CephalonHandedOff).words, "Open the report");
+    expect(jsonEncode(sent().last), contains(LiveVideoDriver.nothingToHandOff));
+  });
+
+  test("stop drops desktop calls still queued", () async {
+    host.frameFeed.add(pictureOf());
+    await pumpEventQueue();
+    sockets.last.receive({
+      "toolCall": {
+        "functionCalls": [
+          for (final id in ["d1", "d2"])
+            {
+              "id": id,
+              "name": DesktopTool.name,
+              "args": {"commands": "move 10,10\nclick"},
+            },
+        ],
+      },
+    });
+    await driver.stop();
+    await pumpEventQueue();
+
+    expect(host.acts, ["release all"]);
+    final answers = sent().where((m) => m.containsKey("toolResponse"));
+    expect(answers, hasLength(2));
+    expect(
+      answers.map(jsonEncode),
+      everyElement(contains(LiveVideoDriver.stopped)),
+    );
+  });
+
   test("what the model says is reported once its turn is complete", () async {
     sockets.last
       ..receive({
@@ -219,6 +265,7 @@ void main() {
     expect(events.whereType<CephalonEnded>(), hasLength(1));
     expect(audio.closed, isTrue);
     expect(sockets.last.closed, isTrue);
-    expect(host.log, containsAll(["release all", "ghost hide"]));
+    expect(host.log, contains("release all"));
+    expect(host.log, isNot(contains("ghost hide")), reason: "the app's to do");
   });
 }

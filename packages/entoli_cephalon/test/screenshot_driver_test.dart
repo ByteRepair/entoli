@@ -177,6 +177,47 @@ void main() {
     expect(messages.last.text, startsWith("It is at ~/notes.txt"));
   });
 
+  test("a hand-off with nothing new from the user hands off nothing, and "
+      "the report is never handed off", () async {
+    LlmToolCall handOff(String id) =>
+        LlmToolCall(id: id, name: HandOffTool.name, argumentsJson: "{}");
+    build(
+      (at) => switch (at) {
+        0 => said("", calls: [handOff("c1")]),
+        1 => said("", calls: [handOff("c2")]),
+        _ => said("finish ok"),
+      },
+    );
+    await driver.open("");
+    driver.tell("Find my notes file");
+    await until(() => events.any((e) => e is CephalonHandedOff));
+    driver.report("The agent found ~/notes.txt");
+    await until(() => events.any((e) => e is CephalonFinished));
+
+    expect(
+      events.whereType<CephalonHandedOff>().single.words,
+      "Find my notes file",
+    );
+    expect(client.sent, hasLength(3));
+    final answer = client.sent.last.lastWhere((m) => m.role == LlmRole.tool);
+    expect(answer.toolCallId, "c2");
+    expect(answer.text, ScreenshotDriver.nothingToHandOff);
+  });
+
+  test("a new instruction starts a fresh conversation", () async {
+    build((_) => said("finish ok"));
+    await driver.open("");
+    driver.tell("First");
+    await until(() => events.any((e) => e is CephalonFinished));
+    await pumpEventQueue();
+    driver.tell("Second");
+    await until(() => client.sent.length == 2);
+
+    final [system, user] = client.sent.last;
+    expect(system.role, LlmRole.system);
+    expect(user.text, startsWith("Second"));
+  });
+
   test("only the last three pictures are kept", () async {
     build((at) => said(at < 4 ? "sleep 1" : "finish ok"));
     await driver.open("");
@@ -217,6 +258,6 @@ void main() {
     await pumpEventQueue();
 
     expect(events.whereType<CephalonEnded>(), hasLength(1));
-    expect(host.log, contains("ghost hide"));
+    expect(host.log, isNot(contains("ghost hide")), reason: "the app's to do");
   });
 }

@@ -23,6 +23,10 @@ class CephalonCallbacks implements CephalonFlutterApi {
   void frame(CephalonPicture picture) => _frames.add(picture);
 
   @override
+  void frameError(String message) =>
+      _frames.addError(PlatformException(code: "capture", message: message));
+
+  @override
   void hotkey() => _hotkey.add(null);
 }
 
@@ -54,8 +58,14 @@ class ChannelDesktopHost implements DesktopHost {
     StreamSubscription<DesktopPicture>? frames;
     out = StreamController(
       onListen: () {
-        frames = _callbacks.frames.map(pictureOf).listen(out.add);
-        unawaited(_api.startFrames(display, maxWidth, fps));
+        frames = _callbacks.frames
+            .map(pictureOf)
+            .listen(out.add, onError: out.addError);
+        unawaited(
+          _api
+              .startFrames(display, maxWidth, fps)
+              .then((_) {}, onError: out.addError),
+        );
       },
       onCancel: () async {
         await frames?.cancel();
@@ -83,6 +93,9 @@ class ChannelDesktopHost implements DesktopHost {
 
   @override
   Future<void> releaseAll() => _api.releaseAll();
+
+  @override
+  Future<void> end() async {}
 
   @override
   Future<DesktopPermissions> permissions() async {

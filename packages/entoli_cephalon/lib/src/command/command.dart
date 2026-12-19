@@ -1,5 +1,8 @@
 import "package:entoli_core/model/cephalon/desktop_host.dart" show MouseButton;
 
+/// The longest a sleep or wait may pause for.
+const maxPause = Duration(seconds: 60);
+
 /// How fast the ghost cursor travels to a point.
 enum Speed {
   deliberate(Duration(milliseconds: 600)),

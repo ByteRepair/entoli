@@ -28,17 +28,19 @@ class LiveVideoDriver implements CephalonDriver {
     required this.host,
     required this._link,
     required this._executor,
-    this.maxWidth = 1024,
   });
 
   final DesktopHost host;
   final LiveVideoLink _link;
   final CephalonExecutor _executor;
-  final int maxWidth;
+  static const _maxWidth = 1024;
 
   static const handedOff =
       "Started. You will be told what came of it, so carry on meanwhile.";
+  static const nothingToHandOff =
+      "Nothing was handed off: the user said nothing new since the last one.";
   static const noPicture = "Nothing was done: no picture of the screen yet.";
+  static const stopped = "Nothing was done: the user stopped it.";
 
   final _events = CephalonEvents();
   final _parser = CommandParser();
@@ -52,6 +54,9 @@ class LiveVideoDriver implements CephalonDriver {
 
   /// Calls of [DesktopTool] run one after another.
   var _driving = Future<void>.value();
+
+  /// Bumped by [stop]: a call queued under an older one is not run.
+  var _generation = 0;
 
   final _heard = StringBuffer();
   final _said = StringBuffer();
@@ -84,7 +89,7 @@ class LiveVideoDriver implements CephalonDriver {
       onError: (Object e) => _end(LiveFailure.wordsOf(e)),
     );
     _watching = host
-        .frames(fps: 1, maxWidth: maxWidth)
+        .frames(fps: 1, maxWidth: _maxWidth)
         .listen(
           _see,
           onError: (Object e) =>
@@ -123,6 +128,12 @@ class LiveVideoDriver implements CephalonDriver {
   void tell(String text) {
     if (_closed) return;
     _lastTold = text;
+    report(text);
+  }
+
+  @override
+  void report(String text) {
+    if (_closed) return;
     _gemini?.send({
       "realtimeInput": {"text": text},
     });
@@ -137,7 +148,10 @@ class LiveVideoDriver implements CephalonDriver {
   }
 
   @override
-  Future<void> stop() => _executor.stopAll();
+  Future<void> stop() {
+    _generation++;
+    return _executor.stopAll();
+  }
 
   @override
   Future<void> close() async {
@@ -146,12 +160,7 @@ class LiveVideoDriver implements CephalonDriver {
     await _hearing?.cancel();
     await _watching?.cancel();
     _gemini?.close();
-    await _executor.stopAll();
-    try {
-      await host.ghost.hide();
-    } catch (e) {
-      logFailure("cephalon", "the cursor could not be hidden", e);
-    }
+    await stop();
     await _audio?.close();
     _end();
   }
@@ -173,13 +182,20 @@ class LiveVideoDriver implements CephalonDriver {
         for (final call in calls) {
           switch (call) {
             case {"id": final String id, "name": DesktopTool.name}:
-              final commands = (call["args"] as Map?)?["commands"];
-              _driving = _driving.then((_) => _drive(id, "${commands ?? ""}"));
+              final commands = "${(call["args"] as Map?)?["commands"] ?? ""}";
+              final generation = _generation;
+              _driving = _driving.then((_) => _drive(id, commands, generation));
             case {"id": final String id, "name": HandOffTool.name}:
-              _respond(id, HandOffTool.name, handedOff);
               final heard = "$_heard".trim();
+              final words = heard.isEmpty ? _lastTold : heard;
               _heard.clear();
-              _events.add(CephalonHandedOff(heard.isEmpty ? _lastTold : heard));
+              _lastTold = "";
+              if (words.isEmpty) {
+                _respond(id, HandOffTool.name, nothingToHandOff);
+              } else {
+                _respond(id, HandOffTool.name, handedOff);
+                _events.add(CephalonHandedOff(words));
+              }
           }
         }
     }
@@ -205,8 +221,11 @@ class LiveVideoDriver implements CephalonDriver {
   }
 
   /// Runs [lines], decided on the newest frame, and answers call [id] with
-  /// what came of them.
-  Future<void> _drive(String id, String lines) async {
+  /// what came of them. A call queued before a stop is not run.
+  Future<void> _drive(String id, String lines, int generation) async {
+    if (generation != _generation) {
+      return _respond(id, DesktopTool.name, stopped);
+    }
     final picture = _latest;
     if (picture == null || _closed) {
       return _respond(id, DesktopTool.name, noPicture);

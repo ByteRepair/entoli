@@ -77,6 +77,9 @@ class FakeHost implements DesktopHost {
   Future<void> releaseAll() async => log.add("release all");
 
   @override
+  Future<void> end() async => log.add("end");
+
+  @override
   Future<DesktopPermissions> permissions() async =>
       const DesktopPermissions(screen: true, input: true);
 

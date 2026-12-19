@@ -28,15 +28,13 @@ class CephalonExecutor {
     this.host, {
     required this._approve,
     required this._approveMode,
-    CephalonClock? clock,
     Future<void> Function(Duration)? pause,
-  }) : clock = clock ?? CephalonClock(),
-       _pause = pause ?? Future<void>.delayed;
+  }) : _pause = pause ?? Future<void>.delayed;
 
   final DesktopHost host;
   final CephalonApproval _approve;
   final ApproveMode Function() _approveMode;
-  final CephalonClock clock;
+  final _clock = CephalonClock();
   final Future<void> Function(Duration) _pause;
 
   final status = CephalonStatus();
@@ -69,8 +67,8 @@ class CephalonExecutor {
 
   /// The status block to send with [picture].
   String statusBlock(DesktopPicture picture) => status.block(
-    now: clock.now(),
-    monotonic: clock.monotonic,
+    now: _clock.now(),
+    monotonic: _clock.monotonic,
     held: _held,
     cursor: cursorIn(picture),
   );
@@ -86,7 +84,6 @@ class CephalonExecutor {
   ) async {
     if (!identical(_batch?.picture, decidedOn)) begin(decidedOn);
     final batch = _batch!;
-    final started = clock.monotonic;
     var outcome = Outcome.done;
     ActPath? path;
     var detail = "";
@@ -104,8 +101,6 @@ class CephalonExecutor {
       outcome: outcome,
       path: path,
       detail: detail,
-      started: started,
-      took: clock.monotonic - started,
     );
     status.record(result);
     return result;
@@ -138,7 +133,14 @@ class CephalonExecutor {
         await _wait(duration, batch);
         return null;
       case WaitCommand(:final until):
-        await _wait(until - clock.monotonic, batch);
+        final ahead = until - _clock.monotonic;
+        if (ahead > maxPause) {
+          throw _Halt(
+            Outcome.failed,
+            "wait is at most ${maxPause.inSeconds} s ahead",
+          );
+        }
+        await _wait(ahead, batch);
         return null;
       case ReleaseCommand():
         await _releaseAll();
@@ -200,8 +202,9 @@ class CephalonExecutor {
 
   /// Runs [action] by a background path, asking first where the mode says
   /// to, and for the real pointer whatever the mode, once per command.
+  /// Auto asks too: Cephalon has no classifier to decide for the user.
   Future<ActPath> _act(_Run run, DesktopAction action) async {
-    if (!run.cleared && _approveMode() == ApproveMode.ask) {
+    if (!run.cleared && _approveMode() != ApproveMode.never) {
       await _ask(run, realPointer: false);
     }
     run.cleared = true;
@@ -296,13 +299,9 @@ class CephalonExecutor {
     }
     final seen = picture.display;
     final now = displays.where((d) => d.id == seen.id).firstOrNull;
-    final same =
-        now != null &&
-        now.bounds.left == seen.bounds.left &&
-        now.bounds.top == seen.bounds.top &&
-        now.bounds.width == seen.bounds.width &&
-        now.bounds.height == seen.bounds.height;
-    return same ? null : "stale: the displays changed since that picture";
+    return now?.bounds == seen.bounds
+        ? null
+        : "stale: the displays changed since that picture";
   }
 
   Future<void> _releaseAll() async {

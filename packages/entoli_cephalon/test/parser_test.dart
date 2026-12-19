@@ -77,6 +77,20 @@ void main() {
     expect(one("sleep soon"), isA<BadCommand>());
   });
 
+  test("pauses that never end or overflow are refused", () {
+    for (final line in [
+      "wait NaN",
+      "wait Infinity",
+      "wait -Infinity",
+      "wait 1e300",
+      "sleep 60001",
+    ]) {
+      expect(one(line), isA<BadCommand>(), reason: line);
+    }
+    expect(one("sleep 60000"), isA<SleepCommand>());
+    expect(one("wait 3600"), isA<WaitCommand>());
+  });
+
   test("lines split across chunks come out whole, in order, with rising "
       "ids", () {
     final parser = CommandParser();
