@@ -4,6 +4,7 @@ import "config.dart";
 import "agent_browser.dart" show BrowserApproval, BrowserUploadPolicy;
 import "app_theme.dart";
 import "assistant_view.dart";
+import "cephalon/cephalon_style.dart";
 import "editor_preferences.dart";
 import "l10n/app_language.dart";
 import "llm_provider.dart";
@@ -359,6 +360,19 @@ class AppSettings {
 
   VoiceStyle get voiceStyle => doc.of(SettingKeys.voiceStyle);
   set voiceStyle(VoiceStyle value) => doc.set(SettingKeys.voiceStyle, value);
+
+  CephalonStyle get cephalonStyle => doc.of(SettingKeys.cephalonStyle);
+  set cephalonStyle(CephalonStyle value) =>
+      doc.set(SettingKeys.cephalonStyle, value);
+
+  ApproveMode get cephalonApproveMode =>
+      doc.of(SettingKeys.cephalonApproveMode);
+  set cephalonApproveMode(ApproveMode value) =>
+      doc.set(SettingKeys.cephalonApproveMode, value);
+
+  String? get cephalonHotkey => doc.read(SettingKeys.cephalonHotkey);
+  set cephalonHotkey(String? value) =>
+      doc.set(SettingKeys.cephalonHotkey, value);
 
   String? get voiceLiveVoice => doc.read(SettingKeys.voiceLiveVoice);
   set voiceLiveVoice(String? value) =>

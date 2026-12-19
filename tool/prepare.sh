@@ -23,6 +23,8 @@ done
 (cd packages/entoli_integrations && for contract in pigeons/*.dart; do
   dart run pigeon --input "$contract"
 done)
+# Cephalon's native contract, every desktop's end.
+(cd packages/entoli_cephalon && dart run pigeon --input pigeons/cephalon.dart)
 dart run tool/gen_bundled_skills.dart
 dart run tool/gen_prompts.dart
 dart run tool/gen_privacy_policy.dart

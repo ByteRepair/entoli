@@ -381,6 +381,10 @@ class OpenAiClient implements LlmClient {
   void addContext(http.MultipartRequest request, String context) =>
       request.fields["prompt"] = context;
 
+  /// Where a model that watches the desktop is reached, null where this
+  /// protocol has no such call.
+  Uri? get liveVideoEndpoint => null;
+
   /// A live conversation with [model] through [devices]. [transcriber] is
   /// what writes the user's words down; a provider that names none speaks
   /// OpenAI's protocol, so OpenAI's usual one is asked for.

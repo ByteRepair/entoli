@@ -124,6 +124,19 @@ class HostedSynthesisModel implements SynthesisModel {
   int get speakers => 0;
 }
 
+class HostedDesktopVideoModel implements DesktopVideoModel {
+  const HostedDesktopVideoModel(this.ref, this.info, this._link);
+
+  @override
+  final ModelRef ref;
+  @override
+  final ModelInfo info;
+  final LiveVideoLink Function(LiveDevices devices) _link;
+
+  @override
+  LiveVideoLink link(LiveDevices devices) => _link(devices);
+}
+
 class HostedSpeechToSpeechModel implements SpeechToSpeechModel {
   const HostedSpeechToSpeechModel(
     this.ref,

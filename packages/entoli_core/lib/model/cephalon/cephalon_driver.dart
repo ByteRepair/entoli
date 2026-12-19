@@ -1,0 +1,72 @@
+import "../l10n/translation.dart";
+
+/// A model that drives the desktop: it sees it, acts on it, and hands the
+/// agent what is not desktop work. The counterpart of `LiveSession`; nothing
+/// above it knows whether it watches a video feed or asks for pictures.
+abstract interface class CephalonDriver {
+  /// Starts driving under [instructions]. Throws where it cannot; closing is
+  /// the caller's either way.
+  Future<void> open(String instructions);
+
+  /// What the user asked for, or how the agent's work went.
+  void tell(String text);
+
+  /// Done after the one [CephalonEnded].
+  Stream<CephalonEvent> get events;
+
+  /// Stops what it is doing and lets go of everything held, the session
+  /// going on.
+  Future<void> stop();
+
+  Future<void> close();
+}
+
+/// Asked before an action runs, under the approval mode Settings > Cephalon
+/// picked. True lets it run.
+typedef CephalonApproval = Future<bool> Function(CephalonRequest request);
+
+class CephalonRequest {
+  const CephalonRequest(this.command, {required this.realPointer});
+
+  /// The command as the model wrote it.
+  final String command;
+
+  /// It would take the user's own pointer or keyboard focus.
+  final bool realPointer;
+}
+
+sealed class CephalonEvent {
+  const CephalonEvent();
+}
+
+/// A command ran, or was skipped or failed, as [outcome] says.
+final class CephalonActed extends CephalonEvent {
+  const CephalonActed(this.command, this.outcome);
+  final String command;
+  final String outcome;
+}
+
+/// The model said something to the user.
+final class CephalonSaid extends CephalonEvent {
+  const CephalonSaid(this.text);
+  final String text;
+}
+
+/// The model handed the agent [words], the user's own, as work that is not on
+/// the desktop. Answered by [CephalonDriver.tell].
+final class CephalonHandedOff extends CephalonEvent {
+  const CephalonHandedOff(this.words);
+  final String words;
+}
+
+/// The task is done, as the model sums it up.
+final class CephalonFinished extends CephalonEvent {
+  const CephalonFinished(this.summary);
+  final String summary;
+}
+
+/// Driving is over, with [error] where it did not end by being closed.
+final class CephalonEnded extends CephalonEvent {
+  const CephalonEnded([this.error]);
+  final Phrase? error;
+}

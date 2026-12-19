@@ -102,6 +102,10 @@ class GoogleProvider extends OpenAiCompatibleProvider {
   bool converses(String id, ModelInfo? info) =>
       id.contains("-live") && (info?.converses ?? true);
 
+  /// The same Live models take video frames beside the audio.
+  @override
+  bool watchesDesktop(String id, ModelInfo? info) => converses(id, info);
+
   @override
   String get liveModel => "gemini-4-live";
 

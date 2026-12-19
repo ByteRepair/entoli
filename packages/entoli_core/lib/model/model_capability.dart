@@ -84,6 +84,25 @@ abstract interface class SpeechToSpeechModel implements Model {
   ModelRef? get sampler;
 }
 
+/// Watches a live video feed of the desktop, for Cephalon. It says only how
+/// it is reached: the driver that holds the call is `entoli_cephalon`'s.
+abstract interface class DesktopVideoModel implements Model {
+  LiveVideoLink link(LiveDevices devices);
+}
+
+/// Where a watching model is reached, and with what.
+class LiveVideoLink {
+  const LiveVideoLink({
+    required this.model,
+    required this.endpoint,
+    required this.devices,
+  });
+
+  final String model;
+  final Uri endpoint;
+  final LiveDevices devices;
+}
+
 /// The voice a model is asked for: [picked] where it is one of [voices], else
 /// the first of them, a pick made for another provider's model being nobody
 /// here. As picked where none are listed.

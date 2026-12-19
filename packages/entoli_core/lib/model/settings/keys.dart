@@ -1,6 +1,7 @@
 import "../agent_browser.dart" show BrowserApproval, BrowserUploadPolicy;
 import "../app_theme.dart";
 import "../assistant_view.dart";
+import "../cephalon/cephalon_style.dart";
 import "../editor_preferences.dart";
 import "../l10n/app_language.dart";
 import "../llm_provider.dart";
@@ -625,6 +626,50 @@ abstract final class SettingKeys {
     BoolCodec(),
     fallback: false,
     advancedAt: _advancedInApp,
+  );
+
+  /// How Cephalon sees the desktop.
+  static const cephalonStyle = DefaultedSetting<CephalonStyle>(
+    "cephalonStyle",
+    EnumCodec(CephalonStyle.values),
+    fallback: CephalonStyle.screenshots,
+  );
+
+  /// The vision chat model [CephalonStyle.screenshots] drives with.
+  static const cephalonVisionProviderId = Setting<String>(
+    "cephalonVisionProviderId",
+    StringCodec(),
+  );
+
+  static const cephalonVisionModelId = Setting<String>(
+    "cephalonVisionModelId",
+    StringCodec(),
+  );
+
+  /// The model [CephalonStyle.live] drives with, watching the desktop.
+  static const cephalonVideoProviderId = Setting<String>(
+    "cephalonVideoProviderId",
+    StringCodec(),
+  );
+
+  static const cephalonVideoModelId = Setting<String>(
+    "cephalonVideoModelId",
+    StringCodec(),
+  );
+
+  /// How each of Cephalon's actions is approved. Ask by default: every one
+  /// acts on the user's own desktop.
+  static const cephalonApproveMode = DefaultedSetting<ApproveMode>(
+    "cephalonApproveMode",
+    _approveModeCodec,
+    fallback: ApproveMode.ask,
+  );
+
+  /// The shortcut that brings Cephalon's bar forward, null being the
+  /// platform's own (`CephalonHotkey.fallback`).
+  static const cephalonHotkey = Setting<String>(
+    "cephalonHotkey",
+    StringCodec(),
   );
 
   /// Which project the system's assistant gesture opens a chat in. Null is the

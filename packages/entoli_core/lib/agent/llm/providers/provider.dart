@@ -351,8 +351,22 @@ class OpenAiCompatibleProvider extends LlmProvider {
             null => null,
           },
         ),
+      if (watchesDesktop(id, info))
+        HostedDesktopVideoModel(
+          ref,
+          known,
+          (devices) => LiveVideoLink(
+            model: id,
+            endpoint: client().liveVideoEndpoint!,
+            devices: devices,
+          ),
+        ),
     ];
   }
+
+  /// Whether [id] can watch a video feed of the desktop for Cephalon, over
+  /// a call its client has an [OpenAiClient.liveVideoEndpoint] for.
+  bool watchesDesktop(String id, ModelInfo? info) => false;
 
   /// Whether [id] answers transcription here: what models.dev says, and for
   /// one it does not describe, yes — it was picked for that. One that streams

@@ -66,6 +66,9 @@ class GeminiClient extends OpenAiClient {
     endpoint: _liveEndpoint,
   );
 
+  @override
+  Uri? get liveVideoEndpoint => _liveEndpoint;
+
   Uri get _liveEndpoint => baseUrl.replace(
     scheme: LiveSocket.schemeAt(baseUrl),
     path: GeminiLiveSocket.path,

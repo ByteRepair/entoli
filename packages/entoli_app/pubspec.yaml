@@ -58,6 +58,8 @@ dependencies:
   # platform's own service.
   entoli_integrations:
     path: ../entoli_integrations
+  entoli_cephalon:
+    path: ../entoli_cephalon
 
   # State management
   flutter_riverpod: ^3.4.2
