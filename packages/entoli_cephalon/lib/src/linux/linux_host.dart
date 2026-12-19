@@ -39,7 +39,7 @@ class LinuxDesktopHost implements DesktopHost {
   /// disk. Video would be a PipeWire stream through the ScreenCast portal.
   static const _maxFps = 1.0;
 
-  Future<void> _capturing = Future.value();
+  Future<void> _hiding = Future.value();
 
   @override
   final LinuxGhost ghost = LinuxGhost();
@@ -50,13 +50,29 @@ class LinuxDesktopHost implements DesktopHost {
   @override
   Future<List<DesktopDisplay>> displays() => _native.displays();
 
-  @override
-  Future<DesktopPicture> capture({int? display, int? maxWidth}) {
-    // One screenshot at a time, so the bar is hidden and shown in turn.
-    final picture = _capturing.then((_) => _capture(display, maxWidth));
-    _capturing = picture.then((_) {}, onError: (_) {});
-    return picture;
+  /// Runs [work] after whatever else hides the bar, so that one's show
+  /// cannot bring the bar back in the middle of [work].
+  Future<T> _inTurn<T>(Future<T> Function() work) {
+    final result = _hiding.then((_) => work());
+    _hiding = result.then((_) {}, onError: (_) {});
+    return result;
   }
+
+  /// Runs [work] with the bar hidden, and shows it again however [work]
+  /// ends.
+  Future<T> _withoutBar<T>(Future<T> Function() work) async {
+    await _native.hideForCapture();
+    try {
+      await Future<void>.delayed(settle);
+      return await work();
+    } finally {
+      await _native.showAfterCapture();
+    }
+  }
+
+  @override
+  Future<DesktopPicture> capture({int? display, int? maxWidth}) =>
+      _inTurn(() => _capture(display, maxWidth));
 
   Future<DesktopPicture> _capture(int? id, int? maxWidth) async {
     final displays = await this.displays();
@@ -93,23 +109,17 @@ class LinuxDesktopHost implements DesktopHost {
 
   /// The portal cannot leave a window out, so the bar is hidden for the
   /// screenshot.
-  Future<Uri> _takeScreenshot() async {
-    await _native.hideForCapture();
-    try {
-      await Future<void>.delayed(settle);
-      final results = await _portal.request(
-        _screenshot,
-        "Screenshot",
-        [const DBusString("")],
-        {"interactive": const DBusBoolean(false)},
-      );
-      final uri = results["uri"];
-      if (uri == null) throw StateError("The portal named no screenshot.");
-      return Uri.parse(uri.asString());
-    } finally {
-      await _native.showAfterCapture();
-    }
-  }
+  Future<Uri> _takeScreenshot() => _withoutBar(() async {
+    final results = await _portal.request(
+      _screenshot,
+      "Screenshot",
+      [const DBusString("")],
+      {"interactive": const DBusBoolean(false)},
+    );
+    final uri = results["uri"];
+    if (uri == null) throw StateError("The portal named no screenshot.");
+    return Uri.parse(uri.asString());
+  });
 
   /// [display]'s part of a screenshot of every monitor, which spans their
   /// bounding box.
@@ -185,21 +195,30 @@ class LinuxDesktopHost implements DesktopHost {
     DesktopAction action, {
     Set<ActPath> allowed = ActPath.background,
   }) async {
-    if (allowed.contains(ActPath.accessibility) && await _accessibly(action)) {
+    final real = allowed.contains(ActPath.realPointer);
+    if (allowed.contains(ActPath.accessibility) &&
+        await _accessibly(action, real: real)) {
       return ActPath.accessibility;
     }
-    if (allowed.contains(ActPath.realPointer)) {
-      await _pointer.run(action);
+    if (real) {
+      // Taken before the session's dialog, so a Stop there still counts.
+      final since = _pointer.generation;
+      // Started before the bar hides, so the bar stays during the dialog.
+      await _pointer.start(since);
+      // The real pointer and keyboard go to whatever is under and in
+      // focus, so the bar is hidden: it must never get the model's input.
+      await _inTurn(() => _withoutBar(() => _pointer.run(action, since)));
       return ActPath.realPointer;
     }
     throw NeedsRealPointer(action);
   }
 
-  Future<bool> _accessibly(DesktopAction action) async {
+  Future<bool> _accessibly(DesktopAction action, {required bool real}) async {
     try {
       return switch (action) {
-        // Nothing moves but the ghost, which is drawn into each picture.
-        PointerMove() => true,
+        // Nothing moves but the ghost, which is drawn into each picture; a
+        // drag on the real pointer needs the motion.
+        PointerMove() => !real,
         PointerClick(:final x, :final y, button: MouseButton.left, count: 1) =>
           await _accessibility.click(x, y),
         TypeText(:final text, :final at?) => await _accessibility.insertText(
@@ -218,6 +237,9 @@ class LinuxDesktopHost implements DesktopHost {
 
   @override
   Future<void> releaseAll() => _pointer.releaseAll();
+
+  @override
+  Future<void> end() => _pointer.close();
 
   @override
   Future<DesktopPermissions> permissions() async {

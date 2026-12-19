@@ -7,6 +7,15 @@ import "portal.dart";
 /// A monitor the RemoteDesktop session shares, in compositor coordinates.
 typedef _Stream = ({int node, int left, int top, int? width, int? height});
 
+/// An action on the real pointer stopped by [RemotePointer.releaseAll] or
+/// [RemotePointer.close] before it was all sent.
+class RemotePointerStopped implements Exception {
+  const RemotePointerStopped();
+
+  @override
+  String toString() => "stopped before the real pointer was used";
+}
+
 /// The user's one pointer and keyboard, through the RemoteDesktop portal.
 /// Only an action approved for the real pointer comes here.
 ///
@@ -38,55 +47,77 @@ class RemotePointer {
   final _heldButtons = <int>{};
   final _heldKeys = <int>[];
 
-  Future<void> run(DesktopAction action) async {
+  /// Bumped by [releaseAll] and [close]; an action begun before then sends
+  /// nothing more.
+  int _stops = 0;
+
+  /// Given to [start] and [run], has them stop at the next [releaseAll] or
+  /// [close] after it was read.
+  int get generation => _stops;
+
+  /// Opens the session if none is open, which may wait on the user. Throws
+  /// [RemotePointerStopped] where stopped since [since].
+  Future<void> start([int? since]) async {
+    final stop = since ?? _stops;
+    await _start(stop);
+    _check(stop);
+  }
+
+  /// Throws [RemotePointerStopped] where stopped since [since], before
+  /// anything more is sent.
+  Future<void> run(DesktopAction action, [int? since]) async {
+    final stop = since ?? _stops;
+    await start(stop);
     switch (action) {
       case PointerMove(:final x, :final y):
-        await _move(x, y);
+        await _move(x, y, stop);
       case PointerButton(:final x, :final y, :final button, :final down):
-        await _move(x, y);
-        await _button(_buttons[button]!, down: down);
+        await _move(x, y, stop);
+        await _button(_buttons[button]!, down: down, stop: stop);
       case PointerClick(:final x, :final y, :final button, :final count):
-        await _move(x, y);
+        await _move(x, y, stop);
         for (var i = 0; i < count; i++) {
-          await _button(_buttons[button]!, down: true);
-          await _button(_buttons[button]!, down: false);
+          await _button(_buttons[button]!, down: true, stop: stop);
+          await _button(_buttons[button]!, down: false, stop: stop);
         }
       case PointerScroll(:final x, :final y, :final dy, :final dx):
-        await _move(x, y);
+        await _move(x, y, stop);
         if (dy != 0) {
           await _notify("NotifyPointerAxisDiscrete", [
             const DBusUint32(0),
             DBusInt32(dy),
-          ]);
+          ], stop: stop);
         }
         if (dx != 0) {
           await _notify("NotifyPointerAxisDiscrete", [
             const DBusUint32(1),
             DBusInt32(dx),
-          ]);
+          ], stop: stop);
         }
       case KeyPress(:final key, :final down):
         final keysyms = Keys.keysyms(key);
         if (down != false) {
           for (final keysym in keysyms) {
-            await _key(keysym, down: true);
+            await _key(keysym, down: true, stop: stop);
           }
         }
         if (down != true) {
           for (final keysym in keysyms.reversed) {
-            await _key(keysym, down: false);
+            await _key(keysym, down: false, stop: stop);
           }
         }
       case TypeText(:final text):
         for (final rune in text.runes) {
-          await _key(Keys.keysymOf(rune), down: true);
-          await _key(Keys.keysymOf(rune), down: false);
+          await _key(Keys.keysymOf(rune), down: true, stop: stop);
+          await _key(Keys.keysymOf(rune), down: false, stop: stop);
         }
     }
   }
 
-  /// Lets go of what is held. Nothing is held without a session.
+  /// Lets go of what is held, and stops any action under way. Nothing is
+  /// held without a session.
   Future<void> releaseAll() async {
+    _stops++;
     final buttons = [..._heldButtons];
     final keys = _heldKeys.reversed.toList();
     _heldButtons.clear();
@@ -99,17 +130,27 @@ class RemotePointer {
       for (final keysym in keys) {
         await _notify("NotifyKeyboardKeysym", [DBusInt32(keysym), _released]);
       }
-    } on DBusMethodResponseException catch (_) {}
+    } on DBusMethodResponseException catch (_) {
+    } on StateError catch (_) {
+      // The session ended meanwhile, and what it held with it.
+    }
   }
 
+  /// Ends the session, if any. A session still waiting on the user is
+  /// closed once it answers.
   Future<void> close() async {
+    _stops++;
     final started = _started;
     _started = null;
     await started?.session.close();
   }
 
-  Future<void> _move(double x, double y) async {
-    final streams = (await _start()).streams;
+  void _check(int stop) {
+    if (_stops != stop) throw const RemotePointerStopped();
+  }
+
+  Future<void> _move(double x, double y, int stop) async {
+    final streams = _started?.streams ?? const [];
     if (streams.isEmpty) throw StateError("The portal shared no monitor.");
     final stream = streams.firstWhere(
       (s) =>
@@ -123,35 +164,47 @@ class RemotePointer {
       DBusUint32(stream.node),
       DBusDouble(x - stream.left),
       DBusDouble(y - stream.top),
-    ]);
+    ], stop: stop);
   }
 
-  Future<void> _button(int code, {required bool down}) async {
-    await _notify("NotifyPointerButton", [
-      DBusInt32(code),
-      down ? _pressed : _released,
-    ]);
+  // What is held is noted before it is sent, so a Stop while it is on its
+  // way still lets go of it.
+  Future<void> _button(
+    int code, {
+    required bool down,
+    required int stop,
+  }) async {
+    _check(stop);
     if (down) {
       _heldButtons.add(code);
     } else {
       _heldButtons.remove(code);
     }
+    await _notify("NotifyPointerButton", [
+      DBusInt32(code),
+      down ? _pressed : _released,
+    ], stop: stop);
   }
 
-  Future<void> _key(int keysym, {required bool down}) async {
-    await _notify("NotifyKeyboardKeysym", [
-      DBusInt32(keysym),
-      down ? _pressed : _released,
-    ]);
+  Future<void> _key(int keysym, {required bool down, required int stop}) async {
+    _check(stop);
     if (down) {
       _heldKeys.add(keysym);
     } else {
       _heldKeys.remove(keysym);
     }
+    await _notify("NotifyKeyboardKeysym", [
+      DBusInt32(keysym),
+      down ? _pressed : _released,
+    ], stop: stop);
   }
 
-  Future<void> _notify(String method, List<DBusValue> args) async {
-    final session = (await _start()).session;
+  /// Sends [method] on the open session; with [stop], only if not stopped
+  /// since.
+  Future<void> _notify(String method, List<DBusValue> args, {int? stop}) async {
+    if (stop != null) _check(stop);
+    final session = _started?.session;
+    if (session == null) throw StateError("No RemoteDesktop session.");
     try {
       await _portal.bus.callMethod(
         destination: Portal.name,
@@ -163,14 +216,13 @@ class RemotePointer {
       );
     } on DBusMethodResponseException catch (_) {
       // The user may have ended the session; the next action starts one.
-      _started = null;
+      if (identical(_started?.session, session)) _started = null;
       rethrow;
     }
   }
 
-  Future<({PortalSession session, List<_Stream> streams})> _start() async {
-    final started = _started;
-    if (started != null) return started;
+  Future<void> _start(int stop) async {
+    if (_started != null) return;
     final session = await _portal.createSession(_remote);
     try {
       await _portal.request(
@@ -200,7 +252,9 @@ class RemotePointer {
       ]);
       // A token is good once; the next comes with each start.
       _restoreToken = results["restore_token"]?.asString();
-      return _started = (session: session, streams: _streamsOf(results));
+      // Stopped or closed while the user was asked: the grant is not kept.
+      _check(stop);
+      _started = (session: session, streams: _streamsOf(results));
     } catch (_) {
       await session.close();
       rethrow;

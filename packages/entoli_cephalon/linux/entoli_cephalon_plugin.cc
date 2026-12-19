@@ -17,6 +17,7 @@ struct Plugin {
   FlPluginRegistrar* registrar;
   gboolean in_bar;
   gboolean hidden;
+  gboolean was_active;  // had focus before hide_for_capture
   // The window as it was before the bar.
   gint x, y, width, height;
   gboolean decorated, maximized;
@@ -149,6 +150,7 @@ void focus_bar(GtkWindow* window, FlValue* args) {
 void hide_for_capture(Plugin* self, GtkWindow* window) {
   if (!gtk_widget_get_visible(GTK_WIDGET(window))) return;
   self->hidden = TRUE;
+  self->was_active = gtk_window_is_active(window);
   gtk_widget_hide(GTK_WIDGET(window));
   gdk_display_flush(gtk_widget_get_display(GTK_WIDGET(window)));
 }
@@ -156,10 +158,12 @@ void hide_for_capture(Plugin* self, GtkWindow* window) {
 void show_after_capture(Plugin* self, GtkWindow* window) {
   if (!self->hidden) return;
   self->hidden = FALSE;
-  // Mapped again, the window should not take focus from the app in front.
+  // Mapped again, the window takes focus back only if it had it, so neither
+  // the user typing in the bar nor the app in front loses it.
   gtk_window_set_focus_on_map(window, FALSE);
   gtk_widget_show(GTK_WIDGET(window));
   gtk_window_set_focus_on_map(window, TRUE);
+  if (self->was_active) gtk_window_present(window);
 }
 
 // White with a blue-black border, a little transparent.
@@ -334,15 +338,21 @@ void handle(FlMethodChannel*, FlMethodCall* call, gpointer user) {
   fl_method_call_respond(call, response, nullptr);
 }
 
+void free_plugin(gpointer data) {
+  auto* self = static_cast<Plugin*>(data);
+  g_clear_object(&self->registrar);
+  g_free(self);
+}
+
 }  // namespace
 
 void entoli_cephalon_plugin_register_with_registrar(
     FlPluginRegistrar* registrar) {
   auto* self = g_new0(Plugin, 1);
-  self->registrar = registrar;
+  self->registrar = FL_PLUGIN_REGISTRAR(g_object_ref(registrar));
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   g_autoptr(FlMethodChannel) channel = fl_method_channel_new(
       fl_plugin_registrar_get_messenger(registrar), "agent_chat/cephalon_linux",
       FL_METHOD_CODEC(codec));
-  fl_method_channel_set_method_call_handler(channel, handle, self, g_free);
+  fl_method_channel_set_method_call_handler(channel, handle, self, free_plugin);
 }

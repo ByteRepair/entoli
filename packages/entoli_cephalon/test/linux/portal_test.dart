@@ -1,10 +1,13 @@
+import "dart:async";
 import "dart:io";
 
 import "package:dbus/dbus.dart";
 import "package:entoli_cephalon/src/linux/accessibility.dart";
+import "package:entoli_cephalon/src/linux/linux_cephalon.dart";
 import "package:entoli_cephalon/src/linux/linux_host.dart";
 import "package:entoli_cephalon/src/linux/portal.dart";
 import "package:entoli_cephalon/src/linux/portal_hotkey.dart";
+import "package:entoli_cephalon/src/linux/remote_pointer.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -115,6 +118,127 @@ void main() {
       ]);
       final button = fake.args["RemoteDesktop.NotifyPointerButton"]!;
       expect(button.sublist(2), [const DBusInt32(0x110), const DBusUint32(0)]);
+    });
+
+    test("hides the bar for the action only, after the session's "
+        "dialog", () async {
+      await host.act(const KeyPress("enter"), allowed: {ActPath.realPointer});
+
+      expect(log, [
+        "Start",
+        "hide",
+        "NotifyKeyboardKeysym",
+        "NotifyKeyboardKeysym",
+        "show",
+      ]);
+    });
+
+    test("shows the bar again when the action fails", () async {
+      fake.failNotify = true;
+      await expectLater(
+        host.act(const TypeText("a"), allowed: {ActPath.realPointer}),
+        throwsA(isA<DBusMethodResponseException>()),
+      );
+      expect(log.last, "show");
+    });
+
+    test("moves the real pointer when it is allowed", () async {
+      await host.act(const PointerMove(10, 20));
+      expect(touchedRemoteDesktop(), isFalse);
+
+      await host.act(
+        const PointerMove(10, 20),
+        allowed: {...ActPath.background, ActPath.realPointer},
+      );
+      expect(log, contains("NotifyPointerMotionAbsolute"));
+    });
+
+    test("sends nothing when stopped during the session's dialog, nor "
+        "keeps the session", () async {
+      final answer = fake.hold["RemoteDesktop.Start"] = Completer();
+      final acting = host.act(
+        const PointerClick(1, 2, MouseButton.left),
+        allowed: {ActPath.realPointer},
+      );
+      while (!fake.calls.contains("RemoteDesktop.Start")) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      await host.releaseAll();
+      answer.complete();
+
+      await expectLater(acting, throwsA(isA<RemotePointerStopped>()));
+      expect(log, ["Start"]);
+
+      await host.act(const KeyPress("a"), allowed: {ActPath.realPointer});
+      expect(
+        fake.calls.where((call) => call == "RemoteDesktop.CreateSession"),
+        hasLength(2),
+      );
+    });
+
+    test("lets go of a key still on its way when stopped", () async {
+      final answer = fake.hold["RemoteDesktop.NotifyKeyboardKeysym"] =
+          Completer();
+      final acting = host.act(
+        const KeyPress("a", down: true),
+        allowed: {ActPath.realPointer},
+      );
+      while (!log.contains("NotifyKeyboardKeysym")) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+      final releasing = host.releaseAll();
+      answer.complete();
+      await acting;
+      await releasing;
+
+      final keys = log.where((entry) => entry == "NotifyKeyboardKeysym");
+      expect(keys, hasLength(2));
+      expect(
+        fake.args["RemoteDesktop.NotifyKeyboardKeysym"]!.last,
+        const DBusUint32(0),
+      );
+    });
+
+    test("ends its session safely, twice or never begun", () async {
+      await host.end();
+      await host.act(const KeyPress("a"), allowed: {ActPath.realPointer});
+      await host.end();
+      await host.end();
+    });
+  });
+
+  group("the session bus", () {
+    late Directory dir;
+    setUp(() async {
+      dir = await Directory.systemTemp.createTemp("cephalon_bus");
+    });
+    tearDown(() => dir.delete(recursive: true));
+
+    String? address(Map<String, String> environment) =>
+        LinuxCephalon.sessionBusAddress(environment);
+
+    test("is found by its socket in the runtime directory", () {
+      expect(address({"XDG_RUNTIME_DIR": dir.path}), isNull);
+      File("${dir.path}/bus").writeAsStringSync("");
+      expect(
+        address({"XDG_RUNTIME_DIR": dir.path}),
+        "unix:path=${dir.path}/bus",
+      );
+      expect(address({}), isNull);
+    });
+
+    test("is the given address where its socket is there", () {
+      final missing = "unix:path=${dir.path}/none";
+      expect(address({"DBUS_SESSION_BUS_ADDRESS": missing}), isNull);
+      File("${dir.path}/bus").writeAsStringSync("");
+      final given = "$missing;unix:path=${dir.path}/bus,guid=1";
+      expect(address({"DBUS_SESSION_BUS_ADDRESS": given}), given);
+    });
+
+    test("is taken on trust where no file can be looked for", () {
+      for (final given in ["unix:abstract=/tmp/dbus-x", "tcp:host=h,port=1"]) {
+        expect(address({"DBUS_SESSION_BUS_ADDRESS": given}), given);
+      }
     });
   });
 

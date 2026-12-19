@@ -1,5 +1,8 @@
+import "dart:io";
+
 import "package:dbus/dbus.dart";
 import "package:entoli_core/model/cephalon/cephalon_window.dart";
+import "package:flutter/foundation.dart";
 
 import "accessibility.dart";
 import "linux_host.dart";
@@ -36,9 +39,11 @@ class LinuxCephalon {
     required String fallback,
     required String Function() describeShortcut,
   }) {
+    final address = sessionBusAddress(Platform.environment);
+    if (address == null) return null;
     final DBusClient session;
     try {
-      session = DBusClient.session();
+      session = DBusClient(DBusAddress(address));
     } catch (_) {
       return null;
     }
@@ -59,6 +64,44 @@ class LinuxCephalon {
       hotkey,
     );
   }
+
+  /// The session bus's address in [environment], or null where its socket
+  /// is not there. A client connects only on its first call, so this is
+  /// the one check made up front. Only a socket file can be looked for;
+  /// any other transport is taken on trust.
+  @visibleForTesting
+  static String? sessionBusAddress(Map<String, String> environment) {
+    final given = environment["DBUS_SESSION_BUS_ADDRESS"];
+    if (given == null || given.isEmpty) {
+      // `DBusClient.session` would read `XDG_USER_DIR` here, not this.
+      final runtime = environment["XDG_RUNTIME_DIR"];
+      if (runtime == null || runtime.isEmpty) return null;
+      return _exists("$runtime/bus") ? "unix:path=$runtime/bus" : null;
+    }
+    for (final entry in given.split(";")) {
+      if (entry.isEmpty) continue;
+      final path = _socketPath(entry);
+      if (path == null || _exists(path)) return given;
+    }
+    return null;
+  }
+
+  /// The `path` of a `unix:` address [entry], null for any other.
+  static String? _socketPath(String entry) {
+    if (!entry.startsWith("unix:")) return null;
+    for (final pair in entry.substring(5).split(",")) {
+      if (!pair.startsWith("path=")) continue;
+      try {
+        return Uri.decodeComponent(pair.substring(5));
+      } on ArgumentError catch (_) {
+        return pair.substring(5);
+      }
+    }
+    return null;
+  }
+
+  static bool _exists(String path) =>
+      FileSystemEntity.typeSync(path) != FileSystemEntityType.notFound;
 
   final LinuxDesktopHost host;
   final LinuxCephalonWindow window;

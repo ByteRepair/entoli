@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:typed_data";
 
 import "package:dbus/dbus.dart";
@@ -55,6 +56,12 @@ class FakePortal extends DBusObject {
   int screenshotResponse;
   final List<String> log;
 
+  /// Calls named here wait for their completer before answering.
+  final hold = <String, Completer<void>>{};
+
+  /// Whether `Notify*` calls fail.
+  bool failNotify = false;
+
   /// Every call, as `Interface.Method` with the interface's last part.
   final calls = <String>[];
   final args = <String, List<DBusValue>>{};
@@ -64,6 +71,10 @@ class FakePortal extends DBusObject {
     final name = "${call.interface!.split(".").last}.${call.name}";
     calls.add(name);
     args[name] = call.values;
+    if (name == "RemoteDesktop.Start" || call.name.startsWith("Notify")) {
+      log.add(call.name);
+    }
+    await hold[name]?.future;
     switch (name) {
       case "Screenshot.Screenshot":
         log.add("screenshot");
@@ -97,7 +108,9 @@ class FakePortal extends DBusObject {
       case "GlobalShortcuts.BindShortcuts":
         return _respond(call, {"shortcuts": call.values[1]});
       case _ when call.name.startsWith("Notify"):
-        return DBusMethodSuccessResponse();
+        return failNotify
+            ? DBusMethodErrorResponse.failed("no session")
+            : DBusMethodSuccessResponse();
     }
     return DBusMethodErrorResponse.unknownMethod();
   }
