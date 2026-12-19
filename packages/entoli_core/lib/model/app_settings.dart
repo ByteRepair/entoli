@@ -370,10 +370,6 @@ class AppSettings {
   set cephalonApproveMode(ApproveMode value) =>
       doc.set(SettingKeys.cephalonApproveMode, value);
 
-  String? get cephalonHotkey => doc.read(SettingKeys.cephalonHotkey);
-  set cephalonHotkey(String? value) =>
-      doc.set(SettingKeys.cephalonHotkey, value);
-
   String? get voiceLiveVoice => doc.read(SettingKeys.voiceLiveVoice);
   set voiceLiveVoice(String? value) =>
       doc.set(SettingKeys.voiceLiveVoice, value);

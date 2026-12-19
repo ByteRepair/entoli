@@ -83,16 +83,6 @@ void main() {
       expect(driver.instructions, isNotNull);
     });
 
-    test("holds the shortcut the user picked", () async {
-      await pickLive();
-      await app.container.read(appSettingsProvider.notifier).putAll({
-        SettingKeys.cephalonHotkey: "ctrl+shift+k",
-      });
-      await seat().open(null);
-
-      expect(hotkey.registered, "ctrl+shift+k");
-    });
-
     test("says it is not set up, with no model picked", () async {
       await seat().open(null);
 

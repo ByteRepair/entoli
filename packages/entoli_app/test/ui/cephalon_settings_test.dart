@@ -1,8 +1,4 @@
-import "package:entoli_app/app/cephalon/cephalon_seat.dart";
 import "package:entoli_app/app/cephalon/cephalon_slots.dart";
-import "package:entoli_core/agent/llm/providers/google.dart";
-import "package:entoli_core/model/app_settings.dart";
-import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/settings/scoped.dart" show ScopedModel;
 import "package:entoli_app/ui/settings/settings_category.dart";
@@ -12,7 +8,6 @@ import "package:entoli_core/model/cephalon/cephalon_style.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
 import "package:entoli_core/model/permission.dart" show ApproveMode;
 import "package:flutter/material.dart";
-import "package:flutter/services.dart" show PlatformException;
 import "package:flutter_test/flutter_test.dart";
 
 import "../cephalon_fakes.dart";
@@ -152,80 +147,22 @@ void main() {
     );
   });
 
-  group("the shortcut", () {
-    Future<void> type(WidgetTester tester, String shortcut) async {
-      final row = find.descendant(
-        of: find.byType(PromptedRow),
-        matching: find.byType(ListTile),
-      );
-      await scrollTo(tester, row);
-      await tester.tap(row);
-      await settleIo(tester);
-      await tester.enterText(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.byType(TextField),
-        ),
-        shortcut,
-      );
-      await tester.tap(find.text("Save"));
-      await settleIo(tester);
-    }
+  testWidgets("has no shortcut of its own", (tester) async {
+    await pumpCephalon(tester);
 
-    testWidgets("is saved once the system takes it", (tester) async {
-      await pumpCephalon(tester);
-      await type(tester, "Ctrl+Shift+K");
+    expect(find.byType(PromptedRow), findsNothing);
+  });
 
-      expect(
-        app.container.read(appSettingsProvider).cephalonHotkey,
-        "ctrl+shift+k",
-      );
-      // Only tried: nothing is running to hold it.
-      expect(hotkey.registered, isNull);
-    });
+  testWidgets("the shortcut is listed, read-only, under Shortcuts", (
+    tester,
+  ) async {
+    useWindow(tester, const Size(1200, 1600));
+    await pumpSettings(tester, app, SettingsCategory.shortcuts);
+    await settleIo(tester);
 
-    testWidgets("one another app holds is refused, and said", (tester) async {
-      hotkey.refuse = PlatformException(code: "taken");
-      await pumpCephalon(tester);
-      await type(tester, "ctrl+shift+k");
-
-      expect(app.container.read(appSettingsProvider).cephalonHotkey, isNull);
-      expect(
-        find.text("Another app already uses this shortcut. Pick another."),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets("a running session keeps its own where one is refused", (
-      tester,
-    ) async {
-      app.dispose();
-      app = TestApp.create(
-        cephalon: fakeCephalon(host, FakeCephalonWindow(), hotkey),
-        cephalonDrivers: FakeCephalonDrivers(FakeCephalonDriver()),
-      );
-      final config = GoogleProvider.preset.copyWith(id: "google");
-      final google = WatchingGoogle(config);
-      final settings = AppSettings(llmProviders: [config])
-        ..cephalonStyle = CephalonStyle.live;
-      settings.doc
-        ..set(SettingKeys.cephalonVideoProviderId, "google")
-        ..set(SettingKeys.cephalonVideoModelId, google.liveModel);
-      await tester.runAsync(() async {
-        await app.seedSettings(settings);
-        app.backend.providers = () => [google];
-        await app.container.read(cephalonSeatProvider.notifier).open(null);
-      });
-      expect(hotkey.registered, "ctrl+alt+space");
-
-      hotkey.taken.add("ctrl+shift+k");
-      await pumpCephalon(tester);
-      await type(tester, "ctrl+shift+k");
-
-      expect(hotkey.registered, "ctrl+alt+space");
-      expect(app.container.read(appSettingsProvider).cephalonHotkey, isNull);
-      app.container.read(cephalonSeatProvider.notifier).close();
-      await settleIo(tester);
-    });
+    final row = find.widgetWithText(ListTile, "Bring Cephalon's bar forward");
+    await scrollTo(tester, row);
+    expect(row, findsOneWidget);
+    expect(tester.widget<ListTile>(row).onTap, isNull);
   });
 }

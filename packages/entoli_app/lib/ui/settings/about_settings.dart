@@ -7,6 +7,7 @@ import "package:entoli_core/view/translation.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../app_command.dart";
+import "../cephalon/shortcut_label.dart";
 import "../widgets/app_mark.dart";
 import "../widgets/section_header.dart";
 import "../widgets/opener_row.dart";
@@ -100,22 +101,31 @@ class ShortcutsSettings extends SettingsCategoryPage {
   ];
 }
 
-class _ShortcutsSection extends StatelessWidget {
+class _ShortcutsSection extends ConsumerWidget {
   const _ShortcutsSection();
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      SectionHeader(context.tr.settings.keyboardShortcuts),
-      for (final item in appItems)
-        if (item.key case final key?)
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cephalon = cephalonShortcut(ref);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(context.tr.settings.keyboardShortcuts),
+        for (final item in appItems)
+          if (item.key case final key?)
+            ListTile(
+              title: Text(item.title.said(context.tr)),
+              trailing: _Keys(key.caps),
+            ),
+        // System-wide while Cephalon runs; not editable yet.
+        if (cephalon.isNotEmpty)
           ListTile(
-            title: Text(item.title.said(context.tr)),
-            trailing: _Keys(key.caps),
+            title: Text(context.tr.settings.bringCephalonBarForward),
+            trailing: _Keys(shortcutCaps(cephalon)),
           ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 /// A chord's keys, each on a cap of its own.

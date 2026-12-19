@@ -12,7 +12,6 @@ import "package:entoli_core/model/live_voice.dart" show LiveDevices;
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/model_info.dart";
 import "package:entoli_core/model/permission.dart" show ApproveMode;
-import "package:flutter/services.dart" show PlatformException;
 
 /// A desktop that is there, with nothing on it.
 class FakeDesktopHost implements DesktopHost {
@@ -119,10 +118,6 @@ class FakeHotkey implements CephalonHotkey {
   /// What registering throws, as the native half would.
   Object? refuse;
 
-  /// The shortcuts another app holds, refused as `taken`, which drops the
-  /// one held as some systems do.
-  final taken = <String>{};
-
   /// What registering waits on, where set.
   Completer<void>? hold;
 
@@ -133,10 +128,6 @@ class FakeHotkey implements CephalonHotkey {
   Future<void> register(String shortcut) async {
     await hold?.future;
     if (refuse case final error?) throw error;
-    if (taken.contains(shortcut)) {
-      registered = null;
-      throw PlatformException(code: "taken");
-    }
     registered = shortcut;
   }
 

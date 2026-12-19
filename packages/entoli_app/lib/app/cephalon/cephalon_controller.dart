@@ -180,8 +180,7 @@ class CephalonController implements MicrophoneHolder {
     final hotkey = _cephalon.hotkey;
     final window = _cephalon.window;
     if (hotkey == null || window == null) return;
-    final shortcut =
-        _ref.read(appSettingsProvider).cephalonHotkey ?? hotkey.fallback;
+    final shortcut = hotkey.fallback;
     _hotkeyPresses = hotkey.activated.listen(
       (_) => unawaited(window.focusBar()),
     );

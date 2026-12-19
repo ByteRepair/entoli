@@ -665,13 +665,6 @@ abstract final class SettingKeys {
     fallback: ApproveMode.ask,
   );
 
-  /// The shortcut that brings Cephalon's bar forward, null being the
-  /// platform's own (`CephalonHotkey.fallback`).
-  static const cephalonHotkey = Setting<String>(
-    "cephalonHotkey",
-    StringCodec(),
-  );
-
   /// Which project the system's assistant gesture opens a chat in. Null is the
   /// default project, the same null `selectedProjectProvider` uses. App-level:
   /// the assistant is the app's, not a conversation's. See issue #54.
