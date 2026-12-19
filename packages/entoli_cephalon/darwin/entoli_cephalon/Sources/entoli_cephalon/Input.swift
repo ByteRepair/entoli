@@ -111,7 +111,7 @@ final class Input {
   private func heldRoute(_ action: CephalonAction) -> Route? {
     switch action.kind {
     case .move: heldButtons.values.first?.route
-    case .button where action.down != true: heldButtons[action.button ?? .left]?.route
+    case .button where action.down == false: heldButtons[action.button ?? .left]?.route
     default: nil
     }
   }
@@ -209,11 +209,9 @@ final class Input {
         post(mouse: .mouseMoved, button: .left, at: point, to: route)
       }
     case .button:
-      if action.down != false {
+      if action.down == true {
         post(mouse: .mouseMoved, button: .left, at: point, to: route)
         post(mouse: types.down, button: button, at: point, to: route)
-      }
-      if action.down == true {
         heldButtons[button] = HeldButton(route: route, at: point)
         return
       }
@@ -254,13 +252,12 @@ final class Input {
         code: "invalid", message: "Unknown key \(action.key ?? "")", details: nil)
     }
     let flags = heldFlags.union(chord.flags)
-    if action.down != false { post(key: chord, down: true, flags: flags, to: route) }
-    if action.down == true {
+    post(key: chord, down: true, flags: flags, to: route)
+    if action.hold == true {
       heldKeys.append(HeldKey(chord: chord, route: route))
-      return
+    } else {
+      post(key: chord, down: false, flags: flags, to: route)
     }
-    heldKeys.removeAll { $0.chord.code == chord.code && $0.route == route }
-    post(key: chord, down: false, flags: heldFlags.union(chord.flags), to: route)
   }
 
   /// One key event pair per character, the character set on it, so the

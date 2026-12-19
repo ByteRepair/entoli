@@ -210,10 +210,10 @@ CephalonAction actionOf(DesktopAction action) => switch (action) {
     dy: dy,
     dx: dx,
   ),
-  KeyPress(:final key, :final down, :final at) => CephalonAction(
+  KeyPress(:final key, :final hold, :final at) => CephalonAction(
     kind: CephalonActionKind.key,
     key: key,
-    down: down,
+    hold: hold,
     x: at?.x,
     y: at?.y,
   ),

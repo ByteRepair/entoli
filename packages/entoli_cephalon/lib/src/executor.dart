@@ -8,17 +8,6 @@ import "package:entoli_core/model/permission.dart" show ApproveMode;
 import "command/command.dart";
 import "status.dart";
 
-/// The wall clock and the monotonic one the status block reads.
-class CephalonClock {
-  CephalonClock() : _since = Stopwatch()..start();
-
-  final Stopwatch _since;
-
-  DateTime now() => DateTime.now();
-
-  Duration get monotonic => _since.elapsed;
-}
-
 /// Runs commands on a [DesktopHost], each under the approval mode, the ghost
 /// cursor going ahead of the pointer actions. Pointer actions never take the
 /// user's real pointer without asking, whatever the mode. The user's own
@@ -34,7 +23,9 @@ class CephalonExecutor {
   final DesktopHost host;
   final CephalonApproval _approve;
   final ApproveMode Function() _approveMode;
-  final _clock = CephalonClock();
+
+  /// The status block's monotonic clock.
+  final _since = Stopwatch()..start();
   final Future<void> Function(Duration) _pause;
 
   final status = CephalonStatus();
@@ -67,8 +58,8 @@ class CephalonExecutor {
 
   /// The status block to send with [picture].
   String statusBlock(DesktopPicture picture) => status.block(
-    now: _clock.now(),
-    monotonic: _clock.monotonic,
+    now: DateTime.now(),
+    monotonic: _since.elapsed,
     held: _held,
     cursor: cursorIn(picture),
   );
@@ -133,7 +124,7 @@ class CephalonExecutor {
         await _wait(duration, batch);
         return null;
       case WaitCommand(:final until):
-        final ahead = until - _clock.monotonic;
+        final ahead = until - _since.elapsed;
         if (ahead > maxPause) {
           throw _Halt(
             Outcome.failed,
@@ -158,13 +149,10 @@ class CephalonExecutor {
         return _drag(run, _desktopPoint(to, batch.picture), button);
       case PressCommand(:final key):
         return _act(run, KeyPress(key, at: _cursor));
-      case HoldCommand(:final key):
-        final button = MouseButton.values
-            .where((b) => b.name == key.toLowerCase())
-            .firstOrNull;
+      case HoldCommand(:final key, :final button):
         final ActPath path;
         if (button == null) {
-          path = await _act(run, KeyPress(key, down: true, at: _cursor));
+          path = await _act(run, KeyPress(key, hold: true, at: _cursor));
         } else {
           final at = await _ghostAhead();
           path = await _act(run, PointerButton(at.x, at.y, button, down: true));

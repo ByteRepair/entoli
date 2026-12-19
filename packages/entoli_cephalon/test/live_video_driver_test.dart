@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:convert";
 
 import "package:entoli_cephalon/src/drivers/live_video_driver.dart";
+import "package:entoli_cephalon/src/drivers/events.dart" show nothingToHandOff;
 import "package:entoli_cephalon/src/executor.dart";
 import "package:entoli_cephalon/src/prompt.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
@@ -31,7 +32,6 @@ void main() {
     audio = FakeLiveAudio();
     sockets = [];
     driver = LiveVideoDriver(
-      host: host,
       link: LiveVideoLink(
         model: "gemini-live",
         endpoint: Uri.parse("wss://example.test/live?key=k"),
@@ -182,7 +182,7 @@ void main() {
     await pumpEventQueue();
 
     expect((events.single as CephalonHandedOff).words, "Open the report");
-    expect(jsonEncode(sent().last), contains(LiveVideoDriver.nothingToHandOff));
+    expect(jsonEncode(sent().last), contains(nothingToHandOff));
   });
 
   test("stop drops desktop calls still queued", () async {

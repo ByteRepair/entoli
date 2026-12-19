@@ -1,5 +1,4 @@
-import "package:entoli_cephalon/entoli_cephalon.dart"
-    show liveVideoDriver, screenshotDriver;
+import "package:entoli_cephalon/entoli_cephalon.dart" show CephalonDrivers;
 import "package:entoli_core/agent/builtin_backend.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
@@ -120,36 +119,6 @@ ApproveMode Function() _approveMode(Ref ref) =>
     () => ref.read(appSettingsProvider).cephalonApproveMode;
 
 /// What makes a driver: `entoli_cephalon`'s, a fake in tests.
-class CephalonDrivers {
-  const CephalonDrivers();
-
-  CephalonDriver screenshot({
-    required DesktopHost host,
-    required LlmClient client,
-    required String model,
-    required CephalonApproval approve,
-    required ApproveMode Function() approveMode,
-  }) => screenshotDriver(
-    host: host,
-    client: client,
-    model: model,
-    approve: approve,
-    approveMode: approveMode,
-  );
-
-  CephalonDriver live({
-    required DesktopHost host,
-    required LiveVideoLink link,
-    required CephalonApproval approve,
-    required ApproveMode Function() approveMode,
-  }) => liveVideoDriver(
-    host: host,
-    link: link,
-    approve: approve,
-    approveMode: approveMode,
-  );
-}
-
 final cephalonDriversProvider = Provider<CephalonDrivers>(
   (ref) => const CephalonDrivers(),
 );

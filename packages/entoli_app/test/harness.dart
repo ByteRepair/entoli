@@ -90,8 +90,9 @@ import "package:entoli_app/ui/settings/settings_category.dart";
 import "package:entoli_core/model/rootfs.dart";
 
 import "package:entoli_app/app/cephalon/drive_style.dart"
-    show CephalonDrivers, cephalonDriversProvider;
-import "package:entoli_cephalon/entoli_cephalon.dart" show Cephalon;
+    show cephalonDriversProvider;
+import "package:entoli_cephalon/entoli_cephalon.dart"
+    show Cephalon, CephalonDrivers;
 
 import "fakes.dart";
 import "tracked_disk.dart";

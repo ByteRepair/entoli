@@ -180,7 +180,7 @@ void main() {
       final answer = fake.hold["RemoteDesktop.NotifyKeyboardKeysym"] =
           Completer();
       final acting = host.act(
-        const KeyPress("a", down: true),
+        const KeyPress("a", hold: true),
         allowed: {ActPath.realPointer},
       );
       while (!log.contains("NotifyKeyboardKeysym")) {

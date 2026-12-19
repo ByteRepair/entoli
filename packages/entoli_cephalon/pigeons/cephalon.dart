@@ -77,8 +77,12 @@ class CephalonAction {
   double? y;
   CephalonButton? button;
 
-  /// Null presses and lets go; true and false hold and release.
+  /// A button's: whether it goes down or up.
   bool? down;
+
+  /// A key's: whether it stays down until `releaseAll`, rather than being
+  /// let go at once.
+  bool? hold;
   int? count;
   int? dy;
   int? dx;

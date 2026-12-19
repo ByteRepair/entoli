@@ -5,7 +5,6 @@ import "dart:typed_data";
 import "package:entoli_core/agent/llm/gemini_link.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
-import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/model_capability.dart" show LiveVideoLink;
@@ -24,21 +23,14 @@ import "events.dart";
 /// Video is JPEG frames, at most one a second, and a reply is audio with its
 /// transcript: https://ai.google.dev/gemini-api/docs/live-api
 class LiveVideoDriver implements CephalonDriver {
-  LiveVideoDriver({
-    required this.host,
-    required this._link,
-    required this._executor,
-  });
+  LiveVideoDriver({required this._link, required this._executor});
 
-  final DesktopHost host;
   final LiveVideoLink _link;
   final CephalonExecutor _executor;
   static const _maxWidth = 1024;
 
   static const handedOff =
       "Started. You will be told what came of it, so carry on meanwhile.";
-  static const nothingToHandOff =
-      "Nothing was handed off: the user said nothing new since the last one.";
   static const noPicture = "Nothing was done: no picture of the screen yet.";
   static const stopped = "Nothing was done: the user stopped it.";
 
@@ -95,15 +87,15 @@ class LiveVideoDriver implements CephalonDriver {
         ],
       ),
       onMessage: _read,
-      onEnded: _end,
+      onEnded: _events.end,
       dial: _link.devices.dial,
     );
     await gemini.connect();
     _hearing = audio.heard.listen(
       gemini.hear,
-      onError: (Object e) => _end(LiveFailure.wordsOf(e)),
+      onError: (Object e) => _events.end(LiveFailure.wordsOf(e)),
     );
-    _watching = host
+    _watching = _executor.host
         .frames(fps: 1, maxWidth: _maxWidth)
         .listen(
           _see,
@@ -150,7 +142,7 @@ class LiveVideoDriver implements CephalonDriver {
     _gemini?.close();
     await stop();
     await _audio?.close();
-    _end();
+    _events.end();
   }
 
   void _see(DesktopPicture picture) {
@@ -240,6 +232,4 @@ class LiveVideoDriver implements CephalonDriver {
 
   void _respond(String id, String tool, String result) =>
       _gemini?.send(geminiToolResponse(id, tool, {"result": result}));
-
-  void _end([Phrase? error]) => _events.end(error);
 }

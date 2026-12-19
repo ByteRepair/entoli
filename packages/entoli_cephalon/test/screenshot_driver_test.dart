@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:entoli_cephalon/src/drivers/screenshot_driver.dart";
+import "package:entoli_cephalon/src/drivers/events.dart" show nothingToHandOff;
 import "package:entoli_cephalon/src/executor.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
@@ -70,7 +71,6 @@ void main() {
   void build(List<LlmChunk> Function(int at) reply, {int maxSteps = 50}) {
     client = FakeLlmClient(reply);
     driver = ScreenshotDriver(
-      host: host,
       client: client,
       model: "vision",
       maxSteps: maxSteps,
@@ -201,7 +201,7 @@ void main() {
     expect(client.sent, hasLength(3));
     final answer = client.sent.last.lastWhere((m) => m.role == LlmRole.tool);
     expect(answer.toolCallId, "c2");
-    expect(answer.text, ScreenshotDriver.nothingToHandOff);
+    expect(answer.text, nothingToHandOff);
   });
 
   test("a new instruction starts a fresh conversation", () async {

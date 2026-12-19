@@ -259,7 +259,7 @@ ErrorOr<CephalonPath> Input::Act(const CephalonAction& action,
   const Chord* parsed = chord ? &*chord : nullptr;
 
   // A press made the real way is moved and let go of the real way too.
-  const bool real_press = ContinuesRealPress(action, parsed);
+  const bool real_press = ContinuesRealPress(action);
   if (!real_press) {
     if (allows(CephalonPath::kAccessibility) && ViaAccessibility(action)) {
       return CephalonPath::kAccessibility;
@@ -280,9 +280,7 @@ ErrorOr<CephalonPath> Input::Act(const CephalonAction& action,
   return CephalonPath::kRealPointer;
 }
 
-bool Input::ContinuesRealPress(const CephalonAction& action,
-                               const Chord* chord) const {
-  const bool up = action.down() && !*action.down();
+bool Input::ContinuesRealPress(const CephalonAction& action) const {
   switch (action.kind()) {
     case CephalonActionKind::kMove:
       return std::any_of(
@@ -291,14 +289,9 @@ bool Input::ContinuesRealPress(const CephalonAction& action,
     case CephalonActionKind::kButton: {
       const auto held = held_buttons_.find(
           action.button() ? *action.button() : CephalonButton::kLeft);
-      return up && held != held_buttons_.end() && held->second.real;
+      return !*action.down() && held != held_buttons_.end() &&
+             held->second.real;
     }
-    case CephalonActionKind::kKey:
-      return up && std::any_of(held_keys_.begin(), held_keys_.end(),
-                               [&](const HeldKey& held) {
-                                 return held.real &&
-                                        held.keys.back() == chord->key;
-                               });
     default:
       return false;
   }
@@ -472,16 +465,11 @@ bool Input::Targeted(const CephalonAction& action, const Chord* chord) {
       if (!window) return false;
       window = FocusOf(window);
       const WORD key = chord->key;
-      if (!action.down() || *action.down()) {
-        PostMessageW(window, WM_KEYDOWN, key, KeyParam(key, true));
-      }
-      if (action.down() && *action.down()) {
+      PostMessageW(window, WM_KEYDOWN, key, KeyParam(key, true));
+      if (action.hold() && *action.hold()) {
         held_keys_.push_back({false, window, {key}});
         return true;
       }
-      std::erase_if(held_keys_, [&](const HeldKey& held) {
-        return !held.real && held.keys.back() == key;
-      });
       PostMessageW(window, WM_KEYUP, key, KeyParam(key, false));
       return true;
     }
@@ -525,10 +513,8 @@ void Input::PostPointer(const CephalonAction& action, HWND window, POINT at) {
       break;
     case CephalonActionKind::kButton:
       post(WM_MOUSEMOVE, held);
-      if (!action.down() || *action.down()) {
+      if (*action.down()) {
         post(DownMessage(button), held | ButtonFlag(button));
-      }
-      if (action.down() && *action.down()) {
         held_buttons_[button] = {false, window, at};
         break;
       }
@@ -610,22 +596,11 @@ std::optional<FlutterError> Input::Real(const CephalonAction& action,
     std::vector<WORD> keys = chord->modifiers;
     keys.push_back(chord->key);
     std::vector<INPUT> inputs;
-    if (!action.down() || *action.down()) {
-      for (WORD key : keys) inputs.push_back(KeyInput(key, true));
-    }
-    if (action.down() && *action.down()) {
+    for (WORD key : keys) inputs.push_back(KeyInput(key, true));
+    if (action.hold() && *action.hold()) {
       Send(std::move(inputs));
       held_keys_.push_back({true, window, keys});
       return std::nullopt;
-    }
-    // `key c up` after `key ctrl+c down` lets go of Ctrl too.
-    const auto held = std::find_if(
-        held_keys_.rbegin(), held_keys_.rend(), [&](const HeldKey& entry) {
-          return entry.real && entry.keys.back() == chord->key;
-        });
-    if (held != held_keys_.rend()) {
-      keys = held->keys;
-      held_keys_.erase(std::next(held).base());
     }
     for (auto key = keys.rbegin(); key != keys.rend(); ++key) {
       inputs.push_back(KeyInput(*key, false));
@@ -653,10 +628,8 @@ void Input::SendPointer(const CephalonAction& action, POINT at) {
   SendMoveTo(at);
   switch (action.kind()) {
     case CephalonActionKind::kButton:
-      if (!action.down() || *action.down()) {
+      if (*action.down()) {
         Send({MouseInput(SendFlag(button, true))});
-      }
-      if (action.down() && *action.down()) {
         held_buttons_[button] = {true, nullptr, at};
         break;
       }

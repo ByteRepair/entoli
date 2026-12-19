@@ -9,7 +9,7 @@ The ports are the core's `model/cephalon/`: `DesktopHost` (displays, pictures,
 frames, actions), `CephalonWindow` (the bar), `CephalonHotkey` and
 `CephalonDriver`. This package is their implementations, behind
 `entoli_cephalon.dart`: `platformCephalon`, which the app's root calls once,
-and the two driver factories.
+and `CephalonDrivers`, which makes either driver.
 
 ## Two drivers, one executor
 

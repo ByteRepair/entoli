@@ -2,7 +2,6 @@ import "dart:async";
 
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
-import "package:entoli_core/model/cephalon/desktop_host.dart";
 import "package:entoli_core/model/live_voice.dart"
     show HandOffTool, LiveFailure;
 import "package:entoli_core/model/log.dart";
@@ -18,14 +17,12 @@ import "events.dart";
 /// the next picture goes up, until the model finishes.
 class ScreenshotDriver implements CephalonDriver {
   ScreenshotDriver({
-    required this.host,
     required this._client,
     required this._model,
     required this._executor,
     this.maxSteps = 50,
   });
 
-  final DesktopHost host;
   final LlmClient _client;
   final String _model;
   final CephalonExecutor _executor;
@@ -39,8 +36,6 @@ class ScreenshotDriver implements CephalonDriver {
   static const keptPictures = 3;
   static const earlierPicture = "[earlier picture]";
   static const handedOff = "Started. What came of it comes in a later message.";
-  static const nothingToHandOff =
-      "Nothing was handed off: the user said nothing new since the last one.";
 
   final _events = CephalonEvents();
   final _parser = CommandParser();
@@ -158,7 +153,7 @@ class ScreenshotDriver implements CephalonDriver {
   }
 
   Future<_Next> _step(bool Function() live) async {
-    final picture = await host.capture(maxWidth: _maxWidth);
+    final picture = await _executor.host.capture(maxWidth: _maxWidth);
     if (!live()) return _Next.stopped;
     _executor.begin(picture);
     final told = [..._inbox];
@@ -278,6 +273,8 @@ class ScreenshotDriver implements CephalonDriver {
     var kept = 0;
     for (var i = _history.length - 1; i >= 0; i--) {
       final message = _history[i];
+      // Every picture before a stubbed one was stubbed with it or earlier.
+      if (message.text.startsWith("$earlierPicture\n")) break;
       if (message.attachments.isEmpty) continue;
       if (++kept <= keptPictures) continue;
       _history[i] = message.copyWith(

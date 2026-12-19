@@ -94,14 +94,12 @@ class RemotePointer {
             DBusInt32(dx),
           ], stop: stop);
         }
-      case KeyPress(:final key, :final down):
+      case KeyPress(:final key, :final hold):
         final keysyms = Keys.keysyms(key);
-        if (down != false) {
-          for (final keysym in keysyms) {
-            await _key(keysym, down: true, stop: stop);
-          }
+        for (final keysym in keysyms) {
+          await _key(keysym, down: true, stop: stop);
         }
-        if (down != true) {
+        if (!hold) {
           for (final keysym in keysyms.reversed) {
             await _key(keysym, down: false, stop: stop);
           }

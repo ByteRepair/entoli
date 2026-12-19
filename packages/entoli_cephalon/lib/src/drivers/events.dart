@@ -6,6 +6,10 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "../command/command.dart";
 import "../status.dart";
 
+/// Both drivers' answer to a hand-off with nothing new to hand off.
+const nothingToHandOff =
+    "Nothing was handed off: the user said nothing new since the last one.";
+
 /// What one driver reports: nothing follows its [CephalonEnded].
 class CephalonEvents {
   final _events = StreamController<CephalonEvent>();

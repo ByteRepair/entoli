@@ -54,9 +54,8 @@ class Input {
   bool Targeted(const CephalonAction& action, const Chord* chord);
   std::optional<FlutterError> Real(const CephalonAction& action,
                                    const Chord* chord);
-  // Whether [action] moves or lets go of a button or key held the real way.
-  bool ContinuesRealPress(const CephalonAction& action,
-                          const Chord* chord) const;
+  // Whether [action] moves or lets go of a button held the real way.
+  bool ContinuesRealPress(const CephalonAction& action) const;
 
   void PostPointer(const CephalonAction& action, HWND window, POINT at);
   void SendPointer(const CephalonAction& action, POINT at);

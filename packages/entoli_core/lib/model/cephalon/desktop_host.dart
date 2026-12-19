@@ -188,22 +188,17 @@ final class PointerScroll extends DesktopAction {
 
 /// A key by its name, such as `enter`, `a` or `cmd+c`.
 final class KeyPress extends DesktopAction {
-  const KeyPress(this.key, {this.down, this.at});
+  const KeyPress(this.key, {this.hold = false, this.at});
   final String key;
 
-  /// Null presses and lets go; true and false hold and release.
-  final bool? down;
+  /// Kept down until the host's `releaseAll`, rather than let go at once.
+  final bool hold;
 
   /// Where the ghost cursor is, which says what the key is for.
   final ({double x, double y})? at;
 
   @override
-  String toString() =>
-      "key $key${down == null
-          ? ""
-          : down!
-          ? " down"
-          : " up"}";
+  String toString() => "key $key${hold ? " down" : ""}";
 }
 
 final class TypeText extends DesktopAction {

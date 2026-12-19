@@ -6,13 +6,8 @@ import "command.dart";
 /// is not a command becomes a [BadCommand] rather than an error, so the
 /// model is told what was wrong with it.
 class CommandParser {
-  CommandParser({int firstId = 1}) : _nextId = firstId;
-
-  int _nextId;
+  var _nextId = 1;
   final _pending = StringBuffer();
-
-  /// The id the next command will take.
-  int get nextId => _nextId;
 
   /// The commands of the lines [chunk] completes.
   List<CephalonCommand> feed(String chunk) {
@@ -102,7 +97,12 @@ class CommandParser {
         if (words.length != 1) return bad("$verb takes one key, such as cmd+c");
         return verb == "press"
             ? PressCommand(id, line, words.single)
-            : HoldCommand(id, line, words.single);
+            : HoldCommand(
+                id,
+                line,
+                words.single,
+                button: _button(words.single),
+              );
       case "release":
         if (words.isNotEmpty) return bad("release takes nothing");
         return ReleaseCommand(id, line);

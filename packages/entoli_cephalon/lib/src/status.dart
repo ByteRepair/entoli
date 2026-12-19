@@ -1,6 +1,7 @@
 import "dart:collection";
 
 import "package:entoli_core/model/cephalon/desktop_host.dart" show ActPath;
+import "package:entoli_core/model/date_words.dart" show wireDate;
 
 import "command/command.dart";
 
@@ -40,9 +41,7 @@ class CommandResult {
 /// The text sent with each picture: when it is, what Cephalon holds, where
 /// its cursor is, and what came of the last commands.
 class CephalonStatus {
-  CephalonStatus({this.keep = 10});
-
-  final int keep;
+  static const keep = 10;
   final _recent = ListQueue<CommandResult>();
 
   Iterable<CommandResult> get recent => _recent;
@@ -62,8 +61,7 @@ class CephalonStatus {
   }) {
     String two(int n) => "$n".padLeft(2, "0");
     return [
-      "Date: ${now.year}-${two(now.month)}-${two(now.day)} "
-          "(${_weekdays[now.weekday - 1]})",
+      "Date: ${wireDate(now)} (${_weekdays[now.weekday - 1]})",
       "Time: ${two(now.hour)}:${two(now.minute)}:${two(now.second)}",
       "Monotonic: ${_seconds(monotonic)}",
       "Held: ${held.isEmpty ? "nothing" : held.join(", ")}",

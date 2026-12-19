@@ -98,8 +98,11 @@ final class PressCommand extends CephalonCommand {
 }
 
 final class HoldCommand extends CephalonCommand {
-  const HoldCommand(super.id, super.line, this.key);
+  const HoldCommand(super.id, super.line, this.key, {this.button});
   final String key;
+
+  /// The mouse button [key] names, where it names one.
+  final MouseButton? button;
 
   @override
   bool get touchesDesktop => true;

@@ -1,7 +1,7 @@
 import "dart:async";
 
-import "package:entoli_app/app/cephalon/drive_style.dart";
-import "package:entoli_cephalon/entoli_cephalon.dart" show Cephalon;
+import "package:entoli_cephalon/entoli_cephalon.dart"
+    show Cephalon, CephalonDrivers;
 import "package:entoli_core/agent/llm/hosted_models.dart" show ModelHost;
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/providers/google.dart";
