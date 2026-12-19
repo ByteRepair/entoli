@@ -52,6 +52,21 @@ void main() {
     },
   );
 
+  test(
+    "Made using Entoli is on until turned off, and only off is written",
+    () async {
+      expect(AppSettings.load(config).madeWithEntoli, isTrue);
+
+      await AppSettings(madeWithEntoli: false).save(config);
+      expect(AppSettings.load(config).madeWithEntoli, isFalse);
+
+      await AppSettings(madeWithEntoli: true).save(config);
+      final written =
+          jsonDecode(config.documents.read(config.settingsFile)!) as Map;
+      expect(written.containsKey("madeWithEntoli"), isFalse);
+    },
+  );
+
   group("turn-time resolution", () {
     test("the app's answers travel with the turn", () async {
       final repo = repoWith(AppSettings(tone: Tone.formal, citations: true));

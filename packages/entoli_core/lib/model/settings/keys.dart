@@ -478,6 +478,16 @@ abstract final class SettingKeys {
     fallback: false,
   );
 
+  /// Whether the coding skill credits github.com/Entoli as a co-author on
+  /// commits. Off, it adds no attribution at all. App-level only: it is the
+  /// user's say, not a project's.
+  static const madeWithEntoli = DefaultedSetting<bool>(
+    "madeWithEntoli",
+    BoolCodec(),
+    reach: SettingReach.everyDevice,
+    fallback: true,
+  );
+
   /// Whether the app is light, dark, or follows the system. App-level only:
   /// a palette is the app's, not a chat's.
   static const appTheme = DefaultedSetting<AppTheme>(

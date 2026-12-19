@@ -12,6 +12,7 @@ import "../model/quote.dart" show blockquoted;
 import "../model/reaction.dart" show Reaction;
 import "../model/profile.dart";
 import "../model/project_folder.dart";
+import "../model/prompt_library.dart";
 import "../model/shell.dart" show CommandSandbox, shellQuoted;
 import "../model/tone.dart";
 
@@ -73,6 +74,28 @@ String whereHanded(
     result = next;
   }
 }
+
+/// The block a skill's attribution sits in, kept only under Settings >
+/// Profile's "Made using Entoli".
+const signedBlock = "signed";
+
+/// [library] with each skill's `{{#signed}}…{{/signed}}` kept where [signed]
+/// and its `{{^signed}}…{{/signed}}` where not. Applied to the library a turn
+/// reads skill bodies from, so the `skill` tool, a typed `/name` and a reload
+/// all read the same words.
+PromptLibrary signedLibrary(PromptLibrary library, {required bool signed}) =>
+    PromptLibrary([
+      for (final document in library.all)
+        document.kind == CompletionKind.skill
+            ? document.withBody(
+                whereHanded(
+                  document.body,
+                  known: const {signedBlock},
+                  handed: {if (signed) signedBlock},
+                ),
+              )
+            : document,
+    ]);
 
 /// The half that changes: where this conversation's files are, and whom an
 /// `@agent` mention hands the work to. Its own system message so the body above it is

@@ -69,6 +69,16 @@ class PromptDocument {
     argumentHint: argumentHint,
   );
 
+  PromptDocument withBody(String body) => PromptDocument(
+    kind: kind,
+    name: name,
+    frontmatter: frontmatter,
+    body: body,
+    metadata: metadata,
+    cards: cards,
+    listing: listing,
+  );
+
   /// Only the top-level scalars and one nested `metadata:` map are read,
   /// because `description`, an agent's `tools` and the metadata keys are all
   /// the menu and the tool gates need. Everything else — lists of maps,

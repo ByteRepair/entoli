@@ -39,7 +39,7 @@ import "../model/background_report.dart";
 import "../model/delegation.dart";
 import "builtin_agent.dart";
 import "compact_prompt.dart";
-import "templates.dart" show summarizedTurnText;
+import "templates.dart" show signedLibrary, summarizedTurnText;
 import "memory/instructions.dart";
 import "memory/store.dart";
 import "llm/gated_client.dart";
@@ -127,6 +127,17 @@ class BuiltinBackend implements AgentBackend {
       _libraries[project] = library;
   PromptLibrary? libraryFor(String? project) =>
       _libraries[project] ?? _libraries[null];
+
+  /// [libraryFor] as a turn reads skill bodies: attribution kept or dropped
+  /// as the settings say now.
+  PromptLibrary? _turnLibrary(String? project) {
+    final library = libraryFor(project);
+    if (library == null) return null;
+    return signedLibrary(
+      library,
+      signed: AppSettings.load(config).madeWithEntoli,
+    );
+  }
 
   /// Web search and fetch: `DuckDuckGoSearch`, or a test's fake.
   final WebSearch webSearch;
@@ -639,7 +650,7 @@ class BuiltinBackend implements AgentBackend {
             ? options.copyWith(maxAttempts: 1, stepLimit: settings.turnMaxSteps)
             : options,
         oneShot: seat.oneShot,
-        library: libraryFor(settings.project),
+        library: _turnLibrary(settings.project),
         // An Omada room's participants: the library's agents, already
         // tier-walked (the default set under My Team's under the project's
         // own). Null — a direct room, Athena alone — keeps the roster tool
@@ -1190,7 +1201,7 @@ class BuiltinBackend implements AgentBackend {
       compactions: compactions,
       load: _resourcesOf(chatId),
       resourcesDir: config.resourcesDir(chatId, project: project),
-      library: libraryFor(project),
+      library: _turnLibrary(project),
     );
   }
 

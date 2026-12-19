@@ -54,6 +54,7 @@ class AppSettings {
     Profile? profile,
     Tone? tone,
     bool? citations,
+    bool? madeWithEntoli,
     AppTheme? appTheme,
     AppLanguage? language,
     bool? showCommandChips,
@@ -141,6 +142,7 @@ class AppSettings {
       ..set(SettingKeys.profile, profile)
       ..set(SettingKeys.tone, tone)
       ..set(SettingKeys.citations, citations)
+      ..set(SettingKeys.madeWithEntoli, madeWithEntoli)
       ..set(SettingKeys.appTheme, appTheme)
       ..set(SettingKeys.language, language)
       ..set(SettingKeys.showCommandChips, showCommandChips)
@@ -326,6 +328,9 @@ class AppSettings {
 
   bool get citations => doc.of(SettingKeys.citations);
   set citations(bool value) => doc.set(SettingKeys.citations, value);
+
+  bool get madeWithEntoli => doc.of(SettingKeys.madeWithEntoli);
+  set madeWithEntoli(bool value) => doc.set(SettingKeys.madeWithEntoli, value);
 
   AppTheme get appTheme => doc.of(SettingKeys.appTheme);
   set appTheme(AppTheme value) => doc.set(SettingKeys.appTheme, value);
