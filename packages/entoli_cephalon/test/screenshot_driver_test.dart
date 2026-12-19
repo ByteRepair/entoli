@@ -1,0 +1,222 @@
+import "dart:async";
+
+import "package:entoli_cephalon/src/drivers/screenshot_driver.dart";
+import "package:entoli_cephalon/src/executor.dart";
+import "package:entoli_core/agent/llm/llm_client.dart";
+import "package:entoli_core/model/cephalon/cephalon_driver.dart";
+import "package:entoli_core/model/live_voice.dart" show HandOffTool;
+import "package:entoli_core/model/permission.dart" show ApproveMode;
+import "package:flutter_test/flutter_test.dart";
+
+import "fakes.dart";
+
+/// A model that answers call [at] with what [reply] scripts, streamed.
+class FakeLlmClient implements LlmClient {
+  FakeLlmClient(this.reply);
+
+  final List<LlmChunk> Function(int at) reply;
+  final sent = <List<LlmMessage>>[];
+  final tools = <List<LlmTool>>[];
+
+  /// Calls that send nothing until they are cancelled.
+  final silent = <int>{};
+  var cancelled = 0;
+
+  @override
+  Stream<LlmChunk> stream(
+    List<LlmMessage> messages, {
+    required String model,
+    List<LlmTool> tools = const [],
+    double? temperature,
+    String? reasoningEffort,
+    LlmOutputLimit outputLimit = const LlmOutputLimit(),
+  }) {
+    final at = sent.length;
+    sent.add(List.of(messages));
+    this.tools.add(tools);
+    if (silent.contains(at)) {
+      return StreamController<LlmChunk>(onCancel: () => cancelled++).stream;
+    }
+    return Stream.fromIterable(reply(at));
+  }
+
+  @override
+  void close() {}
+}
+
+/// A reply of [lines], streamed in two pieces split mid-line.
+List<LlmChunk> said(String lines, {List<LlmToolCall> calls = const []}) {
+  final half = lines.length ~/ 2;
+  return [
+    LlmTextChunk(lines.substring(0, half)),
+    LlmTextChunk(lines.substring(half)),
+    LlmCompletion(
+      message: LlmMessage(
+        role: LlmRole.assistant,
+        text: lines,
+        toolCalls: calls,
+      ),
+      stop: calls.isEmpty ? LlmStop.answered : LlmStop.toolUse,
+    ),
+  ];
+}
+
+void main() {
+  late FakeHost host;
+  late FakeLlmClient client;
+  late ScreenshotDriver driver;
+  late List<CephalonEvent> events;
+
+  void build(List<LlmChunk> Function(int at) reply, {int maxSteps = 50}) {
+    client = FakeLlmClient(reply);
+    driver = ScreenshotDriver(
+      host: host,
+      client: client,
+      model: "vision",
+      maxSteps: maxSteps,
+      executor: CephalonExecutor(
+        host,
+        approve: (_) async => true,
+        approveMode: () => ApproveMode.never,
+        pause: (_) async {},
+      ),
+    );
+    events = [];
+    driver.events.listen(events.add);
+  }
+
+  /// Lets the driver run until [done], or gives up.
+  Future<void> until(bool Function() done) async {
+    for (var i = 0; i < 50 && !done(); i++) {
+      await pumpEventQueue();
+    }
+  }
+
+  setUp(() => host = FakeHost());
+
+  test("commands run as their lines complete, until the model "
+      "finishes", () async {
+    build((_) => said("move 400,200\nclick\nsay Clicking it\nfinish Done."));
+    await driver.open("Be careful.");
+    driver.tell("Click the button");
+    await until(() => events.any((e) => e is CephalonFinished));
+
+    expect(host.acts, ["left click x1 at 200.0,100.0"]);
+    expect(events.map((e) => e.runtimeType), [
+      CephalonActed,
+      CephalonActed,
+      CephalonSaid,
+      CephalonFinished,
+    ]);
+    expect((events.last as CephalonFinished).summary, "Done.");
+    expect(client.sent, hasLength(1));
+
+    final [system, user] = client.sent.single;
+    expect(system.role, LlmRole.system);
+    expect(system.text, endsWith("Be careful."));
+    expect(user.text, startsWith("Click the button"));
+    expect(user.text, contains("Status:\nDate: "));
+    expect(user.attachments.single.mimeType, "image/jpeg");
+    expect(client.tools.single.single.name, HandOffTool.name);
+    expect(driver.hears, isFalse);
+  });
+
+  test("each step sends a new picture with what came of the last", () async {
+    build((at) => said(at == 0 ? "move 10,10" : "finish ok"));
+    await driver.open("");
+    driver.tell("Go");
+    await until(() => events.any((e) => e is CephalonFinished));
+
+    expect(client.sent, hasLength(2));
+    final last = client.sent.last.last;
+    expect(last.text, contains("#1 move 10,10 -> done"));
+    expect(last.attachments.single.bytes, [2]);
+  });
+
+  test("a model that never finishes is stopped at the step limit", () async {
+    build((_) => said("sleep 1"), maxSteps: 3);
+    await driver.open("");
+    driver.tell("Go");
+    await until(() => host.log.contains("release all"));
+    await pumpEventQueue();
+
+    expect(client.sent, hasLength(3));
+    expect((events.last as CephalonGaveUp).steps, 3);
+  });
+
+  test("a hand-off waits for the next tell before going on", () async {
+    build(
+      (at) => at == 0
+          ? said(
+              "",
+              calls: [
+                const LlmToolCall(
+                  id: "c1",
+                  name: HandOffTool.name,
+                  argumentsJson: "{}",
+                ),
+              ],
+            )
+          : said("finish Opened it."),
+    );
+    await driver.open("");
+    driver.tell("Find my notes file");
+    await until(() => events.any((e) => e is CephalonHandedOff));
+    await pumpEventQueue();
+
+    expect((events.single as CephalonHandedOff).words, "Find my notes file");
+    expect(client.sent, hasLength(1));
+
+    driver.tell("It is at ~/notes.txt");
+    await until(() => events.any((e) => e is CephalonFinished));
+
+    expect(client.sent, hasLength(2));
+    final messages = client.sent.last;
+    final answer = messages.firstWhere((m) => m.role == LlmRole.tool);
+    expect(answer.toolCallId, "c1");
+    expect(messages.last.text, startsWith("It is at ~/notes.txt"));
+  });
+
+  test("only the last three pictures are kept", () async {
+    build((at) => said(at < 4 ? "sleep 1" : "finish ok"));
+    await driver.open("");
+    driver.tell("Go");
+    await until(() => events.any((e) => e is CephalonFinished));
+
+    final users = client.sent.last.where((m) => m.role == LlmRole.user);
+    expect(users, hasLength(5));
+    expect(users.map((m) => m.attachments.length), [0, 0, 1, 1, 1]);
+    expect(
+      users.take(2).map((m) => m.text),
+      everyElement(startsWith(ScreenshotDriver.earlierPicture)),
+    );
+  });
+
+  test("stop cancels the request under way and lets go", () async {
+    build((_) => said("finish ok"));
+    client.silent.add(0);
+    await driver.open("");
+    driver.tell("Go");
+    await until(() => client.sent.isNotEmpty);
+    await driver.stop();
+    await pumpEventQueue();
+
+    expect(client.cancelled, 1);
+    expect(host.log, contains("release all"));
+
+    driver.tell("Again");
+    await until(() => events.any((e) => e is CephalonFinished));
+    expect(client.sent, hasLength(2));
+  });
+
+  test("close ends the events once", () async {
+    build((_) => said("finish ok"));
+    await driver.open("");
+    await driver.close();
+    await driver.close();
+    await pumpEventQueue();
+
+    expect(events.whereType<CephalonEnded>(), hasLength(1));
+    expect(host.log, contains("ghost hide"));
+  });
+}
