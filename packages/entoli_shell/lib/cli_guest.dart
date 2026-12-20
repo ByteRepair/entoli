@@ -11,12 +11,15 @@ import "package:entoli_core/agent/llm/llm_client.dart" show LlmException;
 import "package:entoli_core/agent/mcp/transport/stdio_transport.dart"
     show McpProcess;
 
+import "executable_on_path.dart";
+import "local_shell.dart" show LocalShell;
+
 /// Where a CLI's program runs, and so everything about starting it that
 /// differs by platform: which build of it to fetch, what it starts with,
 /// how its packages go in, and how a process is made. This machine on a
 /// desktop ([HostCliGuest]), Android's Linux under proot, iOS's in the
-/// emulator ([LinuxCliGuest]). The app's `CliProvider` reaches its program
-/// through this and nothing else.
+/// emulator ([LinuxCliGuest]). The app's `CliProvider` and its local MCP
+/// servers reach their programs through this and nothing else.
 abstract class CliGuest {
   const CliGuest();
 
@@ -38,6 +41,11 @@ abstract class CliGuest {
   /// The command that installs [packages] where the program runs, or null
   /// where there is nothing to install them into.
   List<String>? install(List<String> packages);
+
+  /// Where a program that names no folder of its own starts: the user's home
+  /// on this machine, or [appFolder] in a Linux of the app's own, which sees
+  /// only the folders it is handed.
+  String startFolder(String appFolder);
 
   /// [argv] started from [cwd] with [environment], each of [shared] reachable
   /// at its own host path, so a path the app hands the program is one answer
@@ -139,6 +147,10 @@ class HostCliGuest extends CliGuest {
   List<String>? install(List<String> packages) => null;
 
   @override
+  String startFolder(String appFolder) =>
+      LocalShell.machineHomeDir() ?? Directory.current.path;
+
+  @override
   bool get opensBrowser => true;
 
   /// The system's own `script`: BSD's on macOS, which takes the program as
@@ -171,8 +183,15 @@ class HostCliGuest extends CliGuest {
             ...argv,
           ]
         : CliGuest.utilLinuxScript(argv);
-    return launch(
+    // `Process.start` looks a bare name up on the app's own PATH, not on the
+    // one the program is given, which may be the login shell's.
+    final program = ExecutableOnPath(
       command.first,
+      environment,
+      directory: cwd,
+    ).locate();
+    return launch(
+      program ?? command.first,
       command.sublist(1),
       workingDirectory: cwd,
       environment: environment,
@@ -201,6 +220,9 @@ abstract class LinuxCliGuest extends CliGuest {
     required Map<String, String> host,
     required Map<String, String> linux,
   }) => {...basics, ...linux};
+
+  @override
+  String startFolder(String appFolder) => appFolder;
 
   @override
   List<String>? install(List<String> packages) => [

@@ -15,6 +15,7 @@ import "../../app/settings/mcp_server_draft.dart";
 import "../../app/settings/mcp_servers.dart";
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
+import "../../core/platform/form_factor.dart";
 import "../widgets/environment_section.dart";
 import "../widgets/section_header.dart";
 
@@ -243,6 +244,7 @@ class _McpServerForm extends StatelessWidget {
           field(
             label: tr.mcp.command,
             value: draft.command,
+            hint: isPhone ? tr.mcp.localOnPhone : null,
             error: errorFor(McpDraftProblem.commandMissing),
             set: (text) => draft.command = text,
           ),

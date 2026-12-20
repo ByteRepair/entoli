@@ -7,14 +7,14 @@ skill, gated like any call that changes something.
 
 ## One standard, behind an interface
 
-Entoli speaks MCP 2026-07-28 and nothing older. That was a choice, not an
-oversight: the stateless revision has no `initialize` and no session to keep,
-which is most of what would otherwise be hard here. What the rest of the app
-uses is `McpSession` (`protocol/mcp_session.dart`): discovery, the lists, a
-call, a prompt, a read, the changes. `McpProtocol` opens one over a transport,
-and `mcpProtocols` lists the protocols this build speaks; today that is
-`Mcp2026Protocol` alone. A later revision is another `McpProtocol` beside it,
-and nothing above the session changes.
+Entoli speaks MCP 2026-07-28 and MCP 2025-06-18: the stateless revision it
+prefers, and the handshake-based one before it for servers that do not yet
+speak 2026. What the rest of the app uses is `McpSession`
+(`protocol/mcp_session.dart`): discovery, the lists, a call, a prompt, a read,
+the changes. `McpProtocol` opens one over a transport, and `mcpProtocols`
+lists the protocols this build speaks, `Mcp2026Protocol` then
+`Mcp2025Protocol`. A later revision is another `McpProtocol` beside it, and
+nothing above the session changes.
 
 What the 2026 handler does that a reader of the code may not expect:
 
@@ -36,6 +36,24 @@ What the 2026 handler does that a reader of the code may not expect:
   string, integer or boolean, a name that is not a token or repeats ignoring
   case) is left out rather than called wrongly: `McpInvalidTool`.
 
+The 2025 session shares the lists, calls, prompts and reads with the 2026 one
+(`McpSessionBase`), but begins with `initialize` and
+`notifications/initialized`, verifies the `2025-06-18` version the server
+answers, and leaves its params bare: no `_meta`, no request-name headers, no
+elicitation capability and no list-change subscription. Its lists have no
+`ttlMs`, so they are read fresh, and a turn with its skill loaded lists its
+tools again in the background. Its HTTP transport carries the `Mcp-Session-Id` the
+server assigns and cancels with a `notifications/cancelled`, a closed stream
+not being a cancellation in that version. A ping a local server sends is
+answered, as that version requires. A session the server has forgotten (a
+404 answer to that id, or a local program that has been started again) is begun
+again by the session itself and the request sent once more. A connection tries the versions in order, closing the attempt a server refuses
+before opening the next. What counts as one is each session's `refusal`. The
+2026 probe takes any JSON-RPC error, any 4xx and no answer at all for one, as
+the specification's dual-era rules do, since older servers refuse a request
+sent before `initialize` each in their own way (the Python SDK with -32602);
+anything else is the connection's own failure.
+
 The transports (`transport/`) are HTTP, with SSE where the server streams,
 and stdio, newline-delimited JSON to a program this machine runs, which is
 closed by closing its input, then SIGTERM, then SIGKILL two seconds on.
@@ -54,9 +72,16 @@ The list is the `mcpServers` setting, at the app's level and a project's.
 `McpServers.configuredFor` is what a project reaches: the app's, less those it
 switched off (`mcpServersOff`) and those its own replace by name, then its
 own. Both are `thisDevice`: a server is this machine's, as its commands are.
-A phone runs no local server, iOS being unable to and Android paying for it in
-battery, so `McpTransports.runsLocal` is false there and the form does not
-offer one.
+
+A local server's program runs in the device's `CliGuest`, where the CLI
+providers' programs do (see "A program in the model's place" in
+`packages/entoli_app/lib/data/builtin/llm/AGENTS.md`): this machine on a
+desktop, the app's Linux under proot on Android and in the emulator on iOS. On a
+phone it needs a Linux installed and what its command uses in it (`npx` wants
+`nodejs` and `npm`), and with no directory of its own it starts in the cache's
+`mcp/`, the one folder shared with it on Android. It stops with the app: iOS
+suspends it off screen. `McpTransports.runsLocal` is false only on a build with
+no guest, an Android APK without proot.
 
 `McpServers` keeps one `McpConnection` per server for as long as its
 configuration stays as it is: a changed one is closed and opened again. A

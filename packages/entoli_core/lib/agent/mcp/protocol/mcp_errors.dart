@@ -43,14 +43,18 @@ class McpRpcError extends McpException {
 
 /// The server does not speak the protocol version this client does.
 class McpUnsupportedVersion extends McpRpcError {
-  const McpUnsupportedVersion(this.supported)
+  const McpUnsupportedVersion(this.supported, {this.cause})
     : super(McpRpcError.unsupportedVersion, "Unsupported protocol version");
 
   final List<String> supported;
 
+  /// What the server failed with, where it was only taken to mean this.
+  final McpException? cause;
+
   @override
   String get message => supported.isEmpty
       ? "The server does not speak a protocol version Entoli does."
+            "${cause == null ? "" : " ${cause!.message}"}"
       : "The server speaks MCP ${supported.join(", ")}, which Entoli does not.";
 }
 
@@ -83,13 +87,31 @@ class McpSignInFailed extends McpException {
   final String message;
 }
 
+/// The server no longer knows the session a request was sent in: it answered
+/// 404 over HTTP, or its program was started again.
+class McpSessionExpired extends McpException {
+  const McpSessionExpired();
+
+  @override
+  String get message => "The server ended the session.";
+}
+
 /// The server could not be reached, or answered with something that is not
 /// MCP.
 class McpConnectionError extends McpException {
-  const McpConnectionError(this.message);
+  const McpConnectionError(this.message, {this.status});
 
   @override
   final String message;
+
+  /// The HTTP status the server answered with, where that is what failed.
+  final int? status;
+}
+
+/// The server was reached and never answered: it stayed silent too long, or
+/// ended instead.
+class McpUnanswered extends McpConnectionError {
+  const McpUnanswered(super.message);
 }
 
 /// A request stopped before its answer, because the turn was.

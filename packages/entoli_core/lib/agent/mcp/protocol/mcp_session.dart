@@ -29,7 +29,8 @@ class McpClientInfo {
 
 /// A server as one protocol version speaks to it: what the rest of the app
 /// asks of a server, whichever version answers. Each version is an
-/// [McpProtocol], and `Mcp2026Session` is the one this build speaks.
+/// [McpProtocol], and `Mcp2026Session` and `Mcp2025Session` are the ones this
+/// build speaks.
 abstract interface class McpSession {
   McpDiscovery get discovery;
 
@@ -63,6 +64,9 @@ abstract interface class McpSession {
   /// Each list the server says has changed, as it says it.
   Stream<McpList> get changes;
 
+  /// Whether [changes] hears of the tools.
+  bool get saysToolsChange;
+
   /// Ends the session and its transport.
   Future<void> close();
 }
@@ -72,6 +76,7 @@ abstract interface class McpProtocol {
   String get version;
 
   /// A session with the server [transport] reaches, after asking it what it
-  /// offers. Fails with an `McpException` where it will not speak.
+  /// offers, and owns the transport from here on: where it will not speak it
+  /// closes it and fails with an `McpException`.
   Future<McpSession> connect(McpTransport transport, McpClientInfo client);
 }
