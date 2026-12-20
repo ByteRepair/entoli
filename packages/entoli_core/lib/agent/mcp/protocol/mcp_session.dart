@@ -64,6 +64,9 @@ abstract interface class McpSession {
   /// Each list the server says has changed, as it says it.
   Stream<McpList> get changes;
 
+  /// Whether [changes] hears of the tools.
+  bool get saysToolsChange;
+
   /// Ends the session and its transport.
   Future<void> close();
 }

@@ -72,12 +72,8 @@ class HttpMcpTransport implements McpTransport {
   final http.Client _client;
 
   /// The session the server assigned as it began, sent with every later
-  /// request and ended with a `DELETE` on [close].
-  String? _sessionId;
-
-  /// Whether the server said it no longer knows [_sessionId].
-  var _expired = false;
-  String? _protocolVersion;
+  /// request and ended with a `DELETE` on [close], and its protocol version.
+  ({String id, String version})? _session;
   var _closed = false;
 
   /// The requests sent and not answered yet, by id.
@@ -97,7 +93,9 @@ class HttpMcpTransport implements McpTransport {
       },
       onCancel: () {
         if (!abort.isCompleted) abort.complete();
-        if (_unanswered.remove(message.id) && message.framing.saysCancelled) {
+        if (_unanswered.remove(message.id) &&
+            message.framing.saysCancelled &&
+            !message.begins) {
           _sayCancelled(message);
         }
       },
@@ -107,13 +105,7 @@ class HttpMcpTransport implements McpTransport {
 
   void _sayCancelled(McpOutgoing message) {
     if (_closed) return;
-    send(
-      McpOutgoing(
-        method: "notifications/cancelled",
-        params: {"requestId": message.id},
-        framing: message.framing,
-      ),
-    ).listen(
+    send(message.cancellation).listen(
       null,
       onError: (Object e) =>
           logFailure("mcp", "cancelling a request failed", e),
@@ -126,8 +118,7 @@ class HttpMcpTransport implements McpTransport {
     StreamController<Json> out,
   ) async {
     try {
-      _protocolVersion = message.framing.version;
-      final session = message.framing.keepsSession ? _sessionId : null;
+      final session = message.begins ? null : _session?.id;
       var response = await _postOnce(message, session, abort);
       if (response.statusCode case 401 || 403) {
         final challenge = McpChallenge.from(response);
@@ -154,10 +145,11 @@ class HttpMcpTransport implements McpTransport {
       }
       if (response.statusCode == 404 && session != null) {
         await response.stream.drain<void>();
-        _expired = true;
         throw const McpSessionExpired();
       }
-      if (message.framing.keepsSession) _remember(response);
+      if (message.begins && message.framing.keepsSession) {
+        _remember(response, message.framing.version);
+      }
       await for (final incoming in _read(response)) {
         if (out.isClosed) return;
         if (incoming["id"] == message.id) _unanswered.remove(message.id);
@@ -202,11 +194,9 @@ class HttpMcpTransport implements McpTransport {
     return {
       "Content-Type": "application/json",
       "Accept": "application/json, text/event-stream",
-      ..._sessionHeaders(
-        sessionId: session,
-        version: framing.version,
-        authorization: authorization,
-      ),
+      "MCP-Protocol-Version": framing.version,
+      "Mcp-Session-Id": ?session,
+      "Authorization": ?authorization,
       if (framing.mirrorsRequest) ...{
         "Mcp-Method": message.method,
         "Mcp-Name": ?headerValue(message.name),
@@ -216,22 +206,10 @@ class HttpMcpTransport implements McpTransport {
     };
   }
 
-  /// The headers that name the session and its sign-in, shared by requests
-  /// and the `DELETE` that ends the session.
-  static Map<String, String> _sessionHeaders({
-    String? sessionId,
-    String? version,
-    String? authorization,
-  }) => {
-    "MCP-Protocol-Version": ?version,
-    "Mcp-Session-Id": ?sessionId,
-    "Authorization": ?authorization,
-  };
-
-  /// The session [response] names, which a server does as it begins one.
-  void _remember(http.BaseResponse response) {
+  /// The session [response] names as the server begins it, if it does.
+  void _remember(http.BaseResponse response, String version) {
     final id = response.headers["mcp-session-id"]?.trim();
-    if (id != null && id.isNotEmpty) _sessionId = id;
+    _session = id == null || id.isEmpty ? null : (id: id, version: version);
   }
 
   /// What [response] carries: nothing for an accepted notification, one
@@ -279,11 +257,9 @@ class HttpMcpTransport implements McpTransport {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
-    final sessionId = _sessionId;
-    final version = _protocolVersion;
     try {
-      if (sessionId != null && !_expired) {
-        await _end(sessionId, version).timeout(_closeTimeout);
+      if (_session case final session?) {
+        await _end(session).timeout(_closeTimeout);
       }
     } on Object catch (e) {
       // Ending a session is the server's to refuse; the client still closes.
@@ -293,17 +269,15 @@ class HttpMcpTransport implements McpTransport {
     }
   }
 
-  Future<void> _end(String sessionId, String? version) async {
+  Future<void> _end(({String id, String version}) session) async {
     final authorization = await credentials?.authorization();
     await _client.delete(
       url,
       headers: {
         ...headers,
-        ..._sessionHeaders(
-          sessionId: sessionId,
-          version: version,
-          authorization: authorization,
-        ),
+        "MCP-Protocol-Version": session.version,
+        "Mcp-Session-Id": session.id,
+        "Authorization": ?authorization,
       },
     );
   }

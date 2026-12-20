@@ -38,6 +38,9 @@ class StdioMcpTransport implements McpTransport {
   final String name;
 
   Future<McpProcess>? _process;
+
+  /// Whether the program that knew the session has ended.
+  var _sessionLost = false;
   final _open = <Object, StreamController<Json>>{};
 
   /// How long a program is given to end on its own once its input closes,
@@ -52,6 +55,7 @@ class StdioMcpTransport implements McpTransport {
     process.errors.listen((text) => logDetail("mcp:$name", () => text.trim()));
     process.exitCode.then((code) {
       _process = null;
+      _sessionLost = true;
       if (code != 0) logFailure("mcp", "$name's program exited with $code");
     });
     return process;
@@ -117,6 +121,13 @@ class StdioMcpTransport implements McpTransport {
     late final StreamController<Json> out;
     out = StreamController<Json>(
       onListen: () async {
+        if (message.begins) {
+          _sessionLost = false;
+        } else if (_sessionLost && message.framing.keepsSession) {
+          out.addError(const McpSessionExpired());
+          await out.close();
+          return;
+        }
         try {
           final process = await _started();
           if (message.isRequest) _open[message.id!] = out;
@@ -140,13 +151,7 @@ class StdioMcpTransport implements McpTransport {
     if (_open[message.id] != out) return;
     _open.remove(message.id);
     final process = await _process;
-    process?.writeLine(
-      jsonEncode({
-        "jsonrpc": "2.0",
-        "method": "notifications/cancelled",
-        "params": {"requestId": message.id},
-      }),
-    );
+    process?.writeLine(jsonEncode(message.cancellation.toJson()));
   }
 
   /// Ends the program: its input closed, then SIGTERM, then SIGKILL.

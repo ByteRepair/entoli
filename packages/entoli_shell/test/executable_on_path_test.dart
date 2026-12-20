@@ -1,19 +1,18 @@
 import "dart:io";
 
 import "package:entoli_shell/executable_on_path.dart";
+import "package:entoli_shell/file_modes.dart" show makeExecutable;
+import "package:entoli_shell/local_shell.dart" show LocalShell;
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
 import "temp_dir.dart";
 
-String get _separator => Platform.isWindows ? ";" : ":";
-
-void _makeExecutable(File file) {
-  if (Platform.isWindows) return;
-  final result = Process.runSync("chmod", ["+x", file.path]);
-  if (result.exitCode != 0) {
-    throw StateError("chmod failed for ${file.path}: ${result.stderr}");
-  }
+/// A program at [path], in folders made for it.
+String _program(String path) {
+  File(path).createSync(recursive: true);
+  makeExecutable(path);
+  return path;
 }
 
 void main() {
@@ -21,42 +20,27 @@ void main() {
     final root = tempDir("executable_on_path_");
     final first = Directory(p.join(root.path, "first"))..createSync();
     final second = Directory(p.join(root.path, "second"))..createSync();
-    final bunx = File(p.join(second.path, "bunx"))..writeAsStringSync("");
-    _makeExecutable(bunx);
+    final bunx = _program(p.join(second.path, "bunx"));
 
     final found = ExecutableOnPath("bunx", {
-      "PATH": [first.path, second.path].join(_separator),
-    }, windows: Platform.isWindows).locate();
+      "PATH": [first.path, second.path].join(LocalShell.listSeparator()),
+    }).locate();
 
-    expect(found, p.join(second.path, "bunx"));
+    expect(found, bunx);
   });
 
   test("a bare name on no directory of PATH is not found", () {
     final root = tempDir("executable_on_path_");
-    final found = ExecutableOnPath("bunx", {
-      "PATH": root.path,
-    }, windows: Platform.isWindows).locate();
+    final found = ExecutableOnPath("bunx", {"PATH": root.path}).locate();
     expect(found, isNull);
   });
 
   test("a path is taken as it is, or not at all", () {
     final root = tempDir("executable_on_path_");
-    final file = File(p.join(root.path, "tool"))..writeAsStringSync("");
-    _makeExecutable(file);
+    final file = _program(p.join(root.path, "tool"));
+    expect(ExecutableOnPath(file, const {}).locate(), file);
     expect(
-      ExecutableOnPath(
-        file.path,
-        const {},
-        windows: Platform.isWindows,
-      ).locate(),
-      file.path,
-    );
-    expect(
-      ExecutableOnPath(
-        p.join(root.path, "missing"),
-        const {},
-        windows: Platform.isWindows,
-      ).locate(),
+      ExecutableOnPath(p.join(root.path, "missing"), const {}).locate(),
       isNull,
     );
   });
@@ -64,32 +48,26 @@ void main() {
   test("a relative PATH entry is resolved against the start directory", () {
     final root = tempDir("executable_on_path_");
     final bin = Directory(p.join(root.path, "bin"))..createSync();
-    final tool = File(p.join(bin.path, "tool"))..writeAsStringSync("");
-    _makeExecutable(tool);
+    final tool = _program(p.join(bin.path, "tool"));
 
-    final found = ExecutableOnPath(
-      "tool",
-      {"PATH": p.join("bin")},
-      windows: Platform.isWindows,
-      directory: root.path,
-    ).locate();
+    final found = ExecutableOnPath("tool", {
+      "PATH": "bin",
+    }, directory: root.path).locate();
 
-    expect(found, p.join(bin.path, "tool"));
+    expect(found, tool);
   });
 
   test("a relative path command is resolved against the start directory", () {
     final root = tempDir("executable_on_path_");
-    final tool = File(p.join(root.path, "tool"))..writeAsStringSync("");
-    _makeExecutable(tool);
+    final tool = _program(p.join(root.path, "tool"));
 
     final found = ExecutableOnPath(
       "./tool",
       const {},
-      windows: Platform.isWindows,
       directory: root.path,
     ).locate();
 
-    expect(found, p.join(root.path, "tool"));
+    expect(found, tool);
   }, skip: Platform.isWindows);
 
   test("a non-executable file does not shadow a later executable", () {
@@ -97,20 +75,18 @@ void main() {
     final first = Directory(p.join(root.path, "first"))..createSync();
     final second = Directory(p.join(root.path, "second"))..createSync();
     File(p.join(first.path, "bunx")).writeAsStringSync("");
-    final bunx = File(p.join(second.path, "bunx"))..writeAsStringSync("");
-    _makeExecutable(bunx);
+    final bunx = _program(p.join(second.path, "bunx"));
 
     final found = ExecutableOnPath("bunx", {
-      "PATH": [first.path, second.path].join(_separator),
-    }, windows: Platform.isWindows).locate();
+      "PATH": [first.path, second.path].join(LocalShell.listSeparator()),
+    }).locate();
 
-    expect(found, p.join(second.path, "bunx"));
+    expect(found, bunx);
   }, skip: Platform.isWindows);
 
   test("an empty PATH entry is the start directory", () {
     final root = tempDir("executable_on_path_");
-    final tool = File(p.join(root.path, "tool"))..writeAsStringSync("");
-    _makeExecutable(tool);
+    final tool = _program(p.join(root.path, "tool"));
 
     final found = ExecutableOnPath(
       "tool",
@@ -119,7 +95,7 @@ void main() {
       directory: root.path,
     ).locate();
 
-    expect(found, p.join(root.path, "tool"));
+    expect(found, tool);
   }, skip: Platform.isWindows);
 
   test("Windows searches PATHEXT extensions and splits PATH at semicolons", () {

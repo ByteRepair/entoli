@@ -88,56 +88,6 @@ void main() {
     expect(transports.opened.last.closed, 0);
   });
 
-  test(
-    "a session the server has ended is started again and the request retried",
-    () async {
-      final server = FakeMcpServer.legacy()
-        ..sessionId = "session-1"
-        ..on("tools/list", (_) => {"tools": <Object?>[]});
-      final connection = _connection(_Transports(server));
-
-      expect(await connection.listTools(), isEmpty);
-      server.expire("session-1", next: "session-2");
-      expect(await connection.listTools(), isEmpty);
-      expect(server.paramsOf("initialize"), hasLength(2));
-      expect(connection.status, isA<McpConnected>());
-    },
-  );
-
-  test("every request on an expired session is sent again", () async {
-    final server = FakeMcpServer.legacy()
-      ..sessionId = "session-1"
-      ..on("tools/list", (_) => {"tools": <Object?>[]})
-      ..on("prompts/list", (_) => {"prompts": <Object?>[]});
-    final transports = _Transports(server);
-    final connection = _connection(transports);
-    final first = await connection.session();
-
-    server.expire("session-1", next: "session-2");
-    // The second is made on the session the first has renewed by then.
-    await connection.use((session) async {
-      await connection.listTools();
-      await session.prompts();
-    });
-    await Future.wait([connection.listTools(), connection.listTools()]);
-
-    expect(await connection.session(), isNot(same(first)));
-    expect(server.paramsOf("initialize"), hasLength(2));
-    await pumpEventQueue();
-    expect(transports.opened[1].closed, 1);
-  });
-
-  test("calls that expire together are both answered", () async {
-    final server = FakeMcpServer.legacy()
-      ..sessionId = "session-1"
-      ..on("tools/list", (_) => {"tools": <Object?>[]});
-    final connection = _connection(_Transports(server));
-    await connection.session();
-    server.expire("session-1", next: "session-2");
-    await Future.wait([connection.listTools(), connection.listTools()]);
-    expect(server.paramsOf("initialize"), hasLength(2));
-  });
-
   test("a server neither version reaches says what it answered", () async {
     final server = FakeMcpServer.legacy()
       ..on("server/discover", (_) => const RpcError(-32603, "database is down"))

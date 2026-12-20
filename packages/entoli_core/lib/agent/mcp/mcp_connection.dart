@@ -10,8 +10,7 @@ import "../../model/mcp_server_config.dart";
 /// How a server is reached: the platform's, since a local server is a
 /// process and a remote one may want a sign-in.
 abstract interface class McpTransports {
-  /// Whether this device starts local servers: the desktops do, the phones
-  /// do not.
+  /// Whether this device has somewhere to run a local server's program.
   bool get runsLocal;
 
   /// A transport to [server], or null where this device cannot reach it.
@@ -90,16 +89,7 @@ class McpConnection {
   Future<McpSession> _connect() async {
     _set(const McpConnecting());
     try {
-      final session = await const McpNegotiator().connect(() {
-        if (_closed) throw const McpConnectionError("The server was closed.");
-        final transport = _transports.transportTo(config);
-        if (transport == null) {
-          throw const McpConnectionError(
-            "This device does not run local MCP servers.",
-          );
-        }
-        return transport;
-      }, _client);
+      final session = await const McpNegotiator().connect(_open, _client);
       if (_closed) {
         await session.close();
         throw const McpConnectionError("The server was closed.");
@@ -122,71 +112,26 @@ class McpConnection {
     }
   }
 
+  McpTransport _open() {
+    if (_closed) throw const McpConnectionError("The server was closed.");
+    return _transports.transportTo(config) ??
+        (throw const McpConnectionError(
+          "This device does not run local MCP servers.",
+        ));
+  }
+
   /// [request] on the session, with a sign-in the server asks for in the
-  /// middle of it marked on the status. A session the server has ended is
-  /// started again and the request sent once more.
+  /// middle of it marked on the status.
   Future<T> use<T>(Future<T> Function(McpSession session) request) async {
-    for (var attempt = 0; ; attempt++) {
-      final session = await this.session();
-      _uses.update(session, (count) => count + 1, ifAbsent: () => 1);
-      try {
-        return await request(session);
-      } on McpSessionExpired {
-        if (attempt > 0 || _closed) rethrow;
-        await _renew(session);
-      } on McpSignInNeeded catch (e) {
-        _set(McpNeedsSignIn(e));
-        rethrow;
-      } on McpException {
-        rethrow;
-      } on Object catch (e) {
-        throw _unreadable(e);
-      } finally {
-        _release(session);
-      }
-    }
-  }
-
-  /// How many [use]s each session is in the middle of.
-  final _uses = <McpSession, int>{};
-
-  /// Sessions renewed while in use, closed once nothing is: closing one
-  /// sooner would fail its other requests, which are to be sent again too.
-  final _expired = <McpSession>{};
-
-  void _release(McpSession session) {
-    final left = _uses[session]! - 1;
-    if (left > 0) {
-      _uses[session] = left;
-      return;
-    }
-    _uses.remove(session);
-    if (_expired.remove(session)) unawaited(_closeExpired(session));
-  }
-
-  static Future<void> _closeExpired(McpSession session) async {
     try {
-      await session.close();
+      return await request(await session());
+    } on McpSignInNeeded catch (e) {
+      _set(McpNeedsSignIn(e));
+      rethrow;
+    } on McpException {
+      rethrow;
     } on Object catch (e) {
-      logFailure("mcp", "closing an expired session failed", e);
-    }
-  }
-
-  Future<McpSession>? _renewing;
-
-  /// Starts a fresh session where [expired] is the connection's current one;
-  /// another caller asking at the same time shares the renewal.
-  Future<McpSession> _renew(McpSession expired) =>
-      _renewing ??= _renewSession(expired);
-
-  Future<McpSession> _renewSession(McpSession expired) async {
-    try {
-      if (!identical(await _session, expired)) return await session();
-      _session = null;
-      _expired.add(expired);
-      return await session();
-    } finally {
-      _renewing = null;
+      throw _unreadable(e);
     }
   }
 
@@ -203,6 +148,25 @@ class McpConnection {
         ? await use((s) => s.tools())
         : const <McpToolInfo>[];
     return tools = listed;
+  }
+
+  /// Has [tools] known, waiting for the server only where they are not yet.
+  /// One that does not say when they change is asked again meanwhile.
+  Future<void> readyTools() async {
+    final session = await this.session();
+    if (tools == null) {
+      await listTools();
+    } else if (!session.saysToolsChange) {
+      unawaited(_relistTools());
+    }
+  }
+
+  Future<void> _relistTools() async {
+    try {
+      await listTools();
+    } on McpException catch (e) {
+      logFailure("mcp", "listing ${config.name}'s tools again failed", e);
+    }
   }
 
   Future<void> close() async {

@@ -52,9 +52,7 @@ class ExecutableOnPath {
     return null;
   }
 
-  String _resolve(String file) => p.isAbsolute(file)
-      ? p.normalize(file)
-      : p.normalize(p.join(_directory, file));
+  String _resolve(String file) => p.normalize(p.join(_directory, file));
 
   bool _runnable(String file) =>
       LocalShell.isExecutableFile(file, windows: _windows);

@@ -6,6 +6,7 @@ import "package:entoli_core/agent/mcp/protocol/mcp_session.dart";
 import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_shell/cli_guest.dart";
+import "package:entoli_shell/file_modes.dart" show makeExecutable;
 import "package:entoli_shell/ish_pipe.dart" show IshCliGuest;
 import "package:flutter_test/flutter_test.dart";
 import "package:http/testing.dart";
@@ -91,7 +92,7 @@ void main() {
     final root = tempDir("mcp_transports_");
     final bunx = File(p.join(root.path, "bin", "bunx"))
       ..createSync(recursive: true);
-    if (!Platform.isWindows) Process.runSync("chmod", ["+x", bunx.path]);
+    makeExecutable(bunx.path);
 
     final launched = <(String, List<String>, String, String?)>[];
     final guest = HostCliGuest(

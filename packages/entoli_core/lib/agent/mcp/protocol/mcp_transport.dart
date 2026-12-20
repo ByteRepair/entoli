@@ -17,8 +17,9 @@ class McpFraming {
   /// `Mcp-Param-*` headers.
   final bool mirrorsRequest;
 
-  /// Whether the server assigns an `Mcp-Session-Id` on `initialize`, which
-  /// later requests carry and `close` ends with a `DELETE`.
+  /// Whether the handshake begins a session, which a program keeps while it
+  /// runs and an HTTP server may name with an `Mcp-Session-Id`. A request in
+  /// one that is gone fails with an `McpSessionExpired`.
   final bool keepsSession;
 
   /// Whether a request given up on over HTTP is cancelled by a
@@ -36,6 +37,7 @@ class McpOutgoing {
     this.id,
     this.name,
     this.paramHeaders = const {},
+    this.begins = false,
   });
 
   /// Null for a notification, which nothing answers.
@@ -52,7 +54,17 @@ class McpOutgoing {
   /// The values a tool asks to have in headers of their own, by header.
   final Map<String, Object> paramHeaders;
 
+  /// Whether this is the handshake, which is sent outside any session.
+  final bool begins;
+
   bool get isRequest => id != null;
+
+  /// What tells the server this request was given up on.
+  McpOutgoing get cancellation => McpOutgoing(
+    method: "notifications/cancelled",
+    params: {"requestId": id},
+    framing: framing,
+  );
 
   Json toJson() => {
     "jsonrpc": "2.0",

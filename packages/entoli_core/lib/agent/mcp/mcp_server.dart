@@ -1,6 +1,3 @@
-import "dart:async";
-
-import "../../model/log.dart" show logFailure;
 import "../../model/models.dart" show CompletionKind;
 import "../../model/l10n/translation.dart";
 import "../../model/link_launcher.dart";
@@ -101,13 +98,7 @@ class McpServer extends McpConnector {
   @override
   Future<String?> prepare(Turn turn) async {
     try {
-      // Only a 2026 server says when its list changes, so a known one is
-      // listed again, without the turn waiting on it.
-      if (connection.tools == null) {
-        await connection.listTools();
-      } else {
-        unawaited(_relist());
-      }
+      await connection.readyTools();
       final instructions = (await connection.session()).discovery.instructions;
       return instructions == null || instructions.trim().isEmpty
           ? null
@@ -115,14 +106,6 @@ class McpServer extends McpConnector {
                 "instructions from the user:\n\n$instructions";
     } on McpException catch (e) {
       return "The MCP server $name could not be reached: ${e.message}";
-    }
-  }
-
-  Future<void> _relist() async {
-    try {
-      await connection.listTools();
-    } on McpException catch (e) {
-      logFailure("mcp", "listing $name's tools again failed", e);
     }
   }
 

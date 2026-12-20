@@ -46,8 +46,8 @@ tools again in the background. Its HTTP transport carries the `Mcp-Session-Id` t
 server assigns and cancels with a `notifications/cancelled`, a closed stream
 not being a cancellation in that version. A ping a local server sends is
 answered, as that version requires. A session the server has forgotten (a
-404 answer to that id) is started again and the request sent once more. A
-connection tries the versions in order, closing the attempt a server refuses
+404 answer to that id, or a local program that has been started again) is begun
+again by the session itself and the request sent once more. A connection tries the versions in order, closing the attempt a server refuses
 before opening the next. What counts as one is each session's `refusal`. The
 2026 probe takes any JSON-RPC error, any 4xx and no answer at all for one, as
 the specification's dual-era rules do, since older servers refuse a request

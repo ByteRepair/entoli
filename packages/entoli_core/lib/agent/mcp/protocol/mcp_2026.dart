@@ -41,6 +41,13 @@ class Mcp2026Session extends McpSessionBase {
     _ => false,
   };
 
+  /// How many times a request is sent again with what the server asked for,
+  /// before it is given up on as a loop.
+  static const _maxRounds = 8;
+
+  @override
+  bool get saysToolsChange => discovery.capabilities.toolsChange;
+
   @override
   Future<void> begin() async {
     final result = await handshake("server/discover", {});
@@ -85,6 +92,69 @@ class Mcp2026Session extends McpSessionBase {
       },
     },
   };
+
+  /// [method]'s result, sent again with the answers the server asks for
+  /// until it is complete.
+  @override
+  Future<Json> request(
+    String method,
+    Json params, {
+    String? name,
+    Map<String, Object> paramHeaders = const {},
+    McpAsker? asker,
+    Future<void>? cancel,
+    Duration timeout = McpSessionBase.listTimeout,
+  }) async {
+    var round = params;
+    for (var i = 0; i < _maxRounds; i++) {
+      final result = await super.request(
+        method,
+        round,
+        name: name,
+        paramHeaders: paramHeaders,
+        asker: asker,
+        cancel: cancel,
+        timeout: timeout,
+      );
+      switch (result["resultType"]) {
+        case null || "complete":
+          return result;
+        case "input_required":
+          round = {
+            ...params,
+            "inputResponses": await _answer(result["inputRequests"], asker),
+            if (result["requestState"] case final String state)
+              "requestState": state,
+          };
+        case final other:
+          throw McpConnectionError("The server answered with a $other result.");
+      }
+    }
+    throw McpConnectionError("The server kept asking for more input.");
+  }
+
+  /// The answers to what the server asked for, by its keys.
+  Future<Json> _answer(Object? requests, McpAsker? asker) async {
+    if (requests is! Map) return {};
+    return {
+      for (final MapEntry(:key, :value) in requests.entries)
+        "$key": await _answerOne(value, asker),
+    };
+  }
+
+  Future<Json> _answerOne(Object? request, McpAsker? asker) async {
+    final ask = jsonObject(request);
+    final params = jsonObject(ask["params"]);
+    final elicitation = ask["method"] == "elicitation/create"
+        ? McpElicitation.fromJson(params)
+        : null;
+    if (asker == null || elicitation == null) {
+      throw McpConnectionError(
+        "The server asked for ${ask["method"]}, which Entoli did not offer.",
+      );
+    }
+    return (await asker.elicit(elicitation)).toJson();
+  }
 
   /// Hears which lists change, for as long as the session is open: each says
   /// so and the copy of it is dropped. A stream that ends is opened again,

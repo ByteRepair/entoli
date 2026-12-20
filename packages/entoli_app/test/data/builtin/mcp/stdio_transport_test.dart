@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:entoli_core/agent/mcp/protocol/mcp_2025.dart";
 import "package:entoli_core/agent/mcp/protocol/mcp_session.dart";
 import "package:entoli_core/agent/mcp/transport/stdio_transport.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -8,6 +9,11 @@ import "package:flutter_test/flutter_test.dart";
 /// A local server's program: what it was sent, and [answer] to reply to it
 /// when the test says.
 class _Program implements McpProcess {
+  _Program({this.legacy = false});
+
+  /// Answers each request itself, as a 2025-06-18 server offering no tools.
+  final bool legacy;
+
   final _out = StreamController<String>();
   final _exit = Completer<int>();
   final sent = <Map<String, Object?>>[];
@@ -25,8 +31,17 @@ class _Program implements McpProcess {
   Stream<String> get errors => const Stream.empty();
 
   @override
-  void writeLine(String line) =>
-      sent.add(jsonDecode(line) as Map<String, Object?>);
+  void writeLine(String line) {
+    final message = jsonDecode(line) as Map<String, Object?>;
+    sent.add(message);
+    if (!legacy || message["id"] == null) return;
+    answer(
+      message["id"],
+      message["method"] == "initialize"
+          ? {"protocolVersion": "2025-06-18"}
+          : {"tools": <Object?>[]},
+    );
+  }
 
   @override
   Future<void> closeInput() async {
@@ -120,5 +135,31 @@ void main() {
     program.say({"jsonrpc": "2.0", "id": 2, "method": "ping"});
     await closing;
     expect(program.sent, hasLength(answered));
+  });
+
+  test("a program started again begins its session again", () async {
+    final programs = <_Program>[];
+    final transport = StdioMcpTransport(() async {
+      programs.add(_Program(legacy: true));
+      return programs.last;
+    }, name: "local");
+    final session = await const Mcp2025Protocol().connect(
+      transport,
+      const McpClientInfo(name: "Entoli", version: "1"),
+    );
+    await session.tools();
+    await programs.single.closeInput();
+    await pumpEventQueue();
+
+    await Future.wait([session.tools(), session.tools()]);
+
+    expect(programs, hasLength(2));
+    expect(programs.last.sent.map((message) => message["method"]), [
+      "initialize",
+      "notifications/initialized",
+      "tools/list",
+      "tools/list",
+    ]);
+    await session.close();
   });
 }

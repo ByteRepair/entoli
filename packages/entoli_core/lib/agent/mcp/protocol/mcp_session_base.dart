@@ -44,10 +44,6 @@ abstract class McpSessionBase implements McpSession {
   @protected
   static const listTimeout = Duration(seconds: 60);
 
-  /// How many times a request is sent again with what the server asked for,
-  /// before it is given up on as a loop.
-  static const _maxRounds = 8;
-
   /// A list of more pages than this is a server that never ends one.
   static const _maxPages = 100;
 
@@ -60,7 +56,16 @@ abstract class McpSessionBase implements McpSession {
   @protected
   Future<Json> handshake(String method, Json params) async {
     try {
-      return await request(method, params);
+      return await _send(
+        McpOutgoing(
+          id: nextId(),
+          method: method,
+          params: paramsFor(params, asks: false),
+          framing: framing,
+          begins: true,
+        ),
+        timeout: listTimeout,
+      );
     } on McpUnsupportedVersion {
       rethrow;
     } on McpException catch (e) {
@@ -294,8 +299,7 @@ abstract class McpSessionBase implements McpSession {
     throw McpConnectionError("$method never reached its last page.");
   }
 
-  /// [method]'s result, sent again with the answers the server asks for
-  /// until it is complete.
+  /// [method]'s result.
   @protected
   Future<Json> request(
     String method,
@@ -305,60 +309,18 @@ abstract class McpSessionBase implements McpSession {
     McpAsker? asker,
     Future<void>? cancel,
     Duration timeout = listTimeout,
-  }) async {
-    var round = params;
-    for (var i = 0; i < _maxRounds; i++) {
-      final result = await _send(
-        McpOutgoing(
-          id: nextId(),
-          method: method,
-          params: paramsFor(round, asks: asker != null),
-          framing: framing,
-          name: name,
-          paramHeaders: paramHeaders,
-        ),
-        cancel: cancel,
-        timeout: timeout,
-      );
-      switch (result["resultType"]) {
-        case null || "complete":
-          return result;
-        case "input_required":
-          round = {
-            ...params,
-            "inputResponses": await _answer(result["inputRequests"], asker),
-            if (result["requestState"] case final String state)
-              "requestState": state,
-          };
-        case final other:
-          throw McpConnectionError("The server answered with a $other result.");
-      }
-    }
-    throw McpConnectionError("The server kept asking for more input.");
-  }
-
-  /// The answers to what the server asked for, by its keys.
-  Future<Json> _answer(Object? requests, McpAsker? asker) async {
-    if (requests is! Map) return {};
-    return {
-      for (final MapEntry(:key, :value) in requests.entries)
-        "$key": await _answerOne(value, asker),
-    };
-  }
-
-  Future<Json> _answerOne(Object? request, McpAsker? asker) async {
-    final ask = jsonObject(request);
-    final params = jsonObject(ask["params"]);
-    final elicitation = ask["method"] == "elicitation/create"
-        ? McpElicitation.fromJson(params)
-        : null;
-    if (asker == null || elicitation == null) {
-      throw McpConnectionError(
-        "The server asked for ${ask["method"]}, which Entoli did not offer.",
-      );
-    }
-    return (await asker.elicit(elicitation)).toJson();
-  }
+  }) => _send(
+    McpOutgoing(
+      id: nextId(),
+      method: method,
+      params: paramsFor(params, asks: asker != null),
+      framing: framing,
+      name: name,
+      paramHeaders: paramHeaders,
+    ),
+    cancel: cancel,
+    timeout: timeout,
+  );
 
   /// The response to [message], its result or its error raised.
   Future<Json> _send(

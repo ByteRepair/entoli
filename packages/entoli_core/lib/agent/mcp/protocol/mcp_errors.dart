@@ -87,8 +87,8 @@ class McpSignInFailed extends McpException {
   final String message;
 }
 
-/// The server no longer knows the session the client holds, which the 2025
-/// HTTP transport answers with 404.
+/// The server no longer knows the session a request was sent in: it answered
+/// 404 over HTTP, or its program was started again.
 class McpSessionExpired extends McpException {
   const McpSessionExpired();
 

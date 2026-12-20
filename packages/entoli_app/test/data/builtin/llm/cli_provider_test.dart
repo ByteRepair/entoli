@@ -23,15 +23,9 @@ import "package:flutter_test/flutter_test.dart";
 
 import "../../../harness.dart" show tempDir;
 
-/// Marks [file] as a program a test may start: the lookup, like the OS, only
-/// takes a file with an execute bit on POSIX.
+/// Marks [file] as a program, which the lookup on `PATH` wants on POSIX.
 File _executable(File file) {
-  if (!Platform.isWindows) {
-    final result = Process.runSync("chmod", ["+x", file.path]);
-    if (result.exitCode != 0) {
-      throw StateError("chmod failed for ${file.path}: ${result.stderr}");
-    }
-  }
+  makeExecutable(file.path);
   return file;
 }
 

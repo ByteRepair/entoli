@@ -241,4 +241,26 @@ void main() {
       });
     },
   );
+
+  test("a session the server gave no id has nothing to end", () async {
+    final server = FakeMcpServer.legacy();
+    final session = await _connect(server);
+    await session.close();
+    expect(server.deleted, isEmpty);
+  });
+
+  test("requests that find the session ended share one new one", () async {
+    final server = FakeMcpServer.legacy()
+      ..sessionId = "session-1"
+      ..on("tools/list", (_) => {"tools": <Object?>[]})
+      ..on("prompts/list", (_) => {"prompts": <Object?>[]});
+    final session = await _connect(server);
+    server.expire("session-1", next: "session-2");
+
+    await Future.wait([session.tools(), session.prompts()]);
+    await session.tools();
+
+    expect(server.paramsOf("initialize"), hasLength(2));
+    expect(server.requests.last.headers["Mcp-Session-Id"], "session-2");
+  });
 }
