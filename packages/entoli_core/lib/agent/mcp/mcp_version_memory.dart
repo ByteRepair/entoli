@@ -34,10 +34,9 @@ class McpVersionMemory {
         : null;
   }
 
-  /// Keeps the version [agreed] on with [server], where the next connection
-  /// is worth beginning in it.
+  /// Keeps the version [agreed] on with [server], where it is worth it.
   Future<void> learn(McpServerConfig server, McpAgreement agreed) async {
-    final (:session, :worthBeginning) = agreed;
+    final (:session, :worthRemembering) = agreed;
     final entries = await _entries;
     final release = session.discovery.server?.version;
     if (await versionOf(server) == session.version) {
@@ -46,7 +45,7 @@ class McpVersionMemory {
       if (entries[server.id]?.release != release) await forget(server.id);
       return;
     }
-    if (!worthBeginning) return forget(server.id);
+    if (!worthRemembering) return forget(server.id);
     entries[server.id] = _SpokenVersion(
       version: session.version,
       server: server,

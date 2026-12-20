@@ -113,7 +113,7 @@ class McpConnection {
     } on Object catch (e) {
       _session = null;
       // It may be what went wrong, so the next attempt does without it.
-      if (known != null) await _versions.forget(config.id);
+      if (known != null && !_closed) await _versions.forget(config.id);
       final failure = _unreadable(e);
       _set(
         failure is McpSignInNeeded

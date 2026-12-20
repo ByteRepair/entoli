@@ -29,8 +29,19 @@ void main() {
   McpVersionMemory launch({String appVersion = "1"}) =>
       McpVersionMemory(fs, _path, appVersion: appVersion);
 
-  Future<void> learn(McpVersionMemory memory, FakeMcpServer server) async =>
-      memory.learn(_config(), await _agree(server));
+  /// Has [memory] learn what [server] agreed to, [worthRemembering] or not
+  /// where the test says.
+  Future<void> learn(
+    McpVersionMemory memory,
+    FakeMcpServer server, {
+    bool? worthRemembering,
+  }) async {
+    final agreed = await _agree(server);
+    await memory.learn(_config(), (
+      session: agreed.session,
+      worthRemembering: worthRemembering ?? agreed.worthRemembering,
+    ));
+  }
 
   Future<String?> versionAfter(
     Duration age, {
@@ -84,22 +95,13 @@ void main() {
     expect(fs.file(_path).existsSync(), isFalse);
   });
 
-  test(
-    "a server that was only slow to answer is not taken for older",
-    () async {
-      final (:session, worthBeginning: _) = await _agree(
-        FakeMcpServer.legacy(),
-      );
-      final memory = launch();
-      await memory.learn(_config(), (session: session, worthBeginning: false));
-      expect(await memory.versionOf(_config()), isNull);
-    },
-  );
+  test("a server only silent in a newer version is not remembered", () async {
+    await learn(launch(), FakeMcpServer.legacy(), worthRemembering: false);
+    expect(await launch().versionOf(_config()), isNull);
+  });
 
   test("a server slow to speak the preferred version is remembered", () async {
-    final (:session, worthBeginning: _) = await _agree(FakeMcpServer());
-    final memory = launch();
-    await memory.learn(_config(), (session: session, worthBeginning: true));
+    await learn(launch(), FakeMcpServer(), worthRemembering: true);
     expect(await launch().versionOf(_config()), "2026-07-28");
   });
 

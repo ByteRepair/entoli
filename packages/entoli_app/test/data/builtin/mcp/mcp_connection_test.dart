@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:entoli_core/agent/mcp/mcp_connection.dart";
 import "package:entoli_core/agent/mcp/mcp_version_memory.dart";
 import "package:entoli_core/agent/mcp/protocol/mcp_session.dart";
@@ -206,6 +208,26 @@ void main() {
       expect(server.paramsOf("initialize"), isEmpty);
     });
   }
+
+  test("a connection closed while it starts forgets no version", () async {
+    final versions = noVersions();
+    await _connection(_Transports(FakeMcpServer.legacy()), versions).session();
+    final asked = Completer<void>();
+    final held = Completer<void>();
+    final server = FakeMcpServer.legacy()
+      ..on("initialize", (_) async {
+        asked.complete();
+        await held.future;
+        return const RpcError(-32603, "stopped");
+      });
+    final connection = _connection(_Transports(server), versions);
+    final failed = expectLater(connection.session(), throwsA(anything));
+    await asked.future;
+    unawaited(connection.close());
+    held.complete();
+    await failed;
+    expect(await versions.versionOf(_config), "2025-06-18");
+  });
 
   test("a remembered version that fails is not tried first again", () async {
     final versions = noVersions();

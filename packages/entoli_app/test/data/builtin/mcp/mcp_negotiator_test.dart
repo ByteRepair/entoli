@@ -102,7 +102,7 @@ void main() {
       ),
     );
     expect(result.agreed!.session.version, "2026-07-28");
-    expect(result.agreed!.worthBeginning, isTrue);
+    expect(result.agreed!.worthRemembering, isTrue);
     expect(server.asked, ["server/discover", "initialize", "server/discover"]);
     expect(result.took, const Duration(seconds: 40));
   });
@@ -126,7 +126,7 @@ void main() {
       known: "2026-07-28",
     );
     expect(result.agreed!.session.version, "2025-06-18");
-    expect(result.agreed!.worthBeginning, isTrue);
+    expect(result.agreed!.worthRemembering, isTrue);
   });
 
   test("an older server slow to start is known to be older", () {
@@ -137,13 +137,13 @@ void main() {
       }, wakes: const Duration(seconds: 40)),
     );
     expect(result.agreed!.session.version, "2025-06-18");
-    expect(result.agreed!.worthBeginning, isTrue);
+    expect(result.agreed!.worthRemembering, isTrue);
   });
 
   test("a server silent in one version is asked in the next meanwhile", () {
     final result = _negotiate(() => _Server({"initialize": _speaks2025}));
     expect(result.agreed!.session.version, "2025-06-18");
-    expect(result.agreed!.worthBeginning, isFalse);
+    expect(result.agreed!.worthRemembering, isFalse);
     expect(result.took, const Duration(seconds: 10));
   });
 
