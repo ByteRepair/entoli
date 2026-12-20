@@ -64,7 +64,7 @@ abstract class McpSessionBase implements McpSession {
     } on McpUnsupportedVersion {
       rethrow;
     } on McpException catch (e) {
-      if (refusal(e)) throw const McpUnsupportedVersion([]);
+      if (refusal(e)) throw McpUnsupportedVersion(const [], cause: e);
       rethrow;
     }
   }

@@ -97,12 +97,62 @@ void main() {
       final connection = _connection(_Transports(server));
 
       expect(await connection.listTools(), isEmpty);
-      server.sessionExpired = true;
+      server.expire("session-1", next: "session-2");
       expect(await connection.listTools(), isEmpty);
       expect(server.paramsOf("initialize"), hasLength(2));
       expect(connection.status, isA<McpConnected>());
     },
   );
+
+  test("every request on an expired session is sent again", () async {
+    final server = FakeMcpServer.legacy()
+      ..sessionId = "session-1"
+      ..on("tools/list", (_) => {"tools": <Object?>[]})
+      ..on("prompts/list", (_) => {"prompts": <Object?>[]});
+    final transports = _Transports(server);
+    final connection = _connection(transports);
+    final first = await connection.session();
+
+    server.expire("session-1", next: "session-2");
+    // The second is made on the session the first has renewed by then.
+    await connection.use((session) async {
+      await connection.listTools();
+      await session.prompts();
+    });
+    await Future.wait([connection.listTools(), connection.listTools()]);
+
+    expect(await connection.session(), isNot(same(first)));
+    expect(server.paramsOf("initialize"), hasLength(2));
+    await pumpEventQueue();
+    expect(transports.opened[1].closed, 1);
+  });
+
+  test("calls that expire together are both answered", () async {
+    final server = FakeMcpServer.legacy()
+      ..sessionId = "session-1"
+      ..on("tools/list", (_) => {"tools": <Object?>[]});
+    final connection = _connection(_Transports(server));
+    await connection.session();
+    server.expire("session-1", next: "session-2");
+    await Future.wait([connection.listTools(), connection.listTools()]);
+    expect(server.paramsOf("initialize"), hasLength(2));
+  });
+
+  test("a server neither version reaches says what it answered", () async {
+    final server = FakeMcpServer.legacy()
+      ..on("server/discover", (_) => const RpcError(-32603, "database is down"))
+      ..on("initialize", (_) => const RpcError(-32601, "Method not found"));
+    await expectLater(
+      _connection(_Transports(server)).session(),
+      throwsA(
+        isA<McpUnsupportedVersion>().having(
+          (e) => e.message,
+          "message",
+          contains("database is down"),
+        ),
+      ),
+    );
+  });
 
   // The Python SDK answers a request it cannot read with the first, and the
   // SDKs' HTTP servers refuse one outside a session with the rest.

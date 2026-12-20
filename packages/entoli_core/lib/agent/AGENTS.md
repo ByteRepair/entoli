@@ -143,8 +143,12 @@ since a compaction can take the skill out of the conversation, and only where
 the agent can load it (`SkillTool.reaches`), as for any text that names such a
 skill. How to use them is the skill's to say rather than a `fragment` or
 `section`, which would reach the model a turn late and change the prompt under a
-warm prefix; the skill's text is not resolved, so it names only tools every turn
-with the scope has, and the rest say their own part in their descriptions.
+warm prefix; the skill's text is not resolved for tools, so it names only tools
+every turn with the scope has, and the rest say their own part in their
+descriptions. Its one block is `{{#signed}}` (and `{{^signed}}`), kept or
+dropped per turn by `PromptLibrary.withAttribution` from the turn's
+`TurnSettings.madeUsingEntoli` (Settings > Profile's "Made using Entoli"); the
+coding skill's co-author trailer is the one user.
 `SkillTool` leaves out a skill whose scope holds nothing this turn may have. The
 integrations' scopes come from their kinds (see "Behind a skill" in
 `packages/entoli_core/lib/agent/integrations/AGENTS.md`). To add another: the
@@ -155,10 +159,10 @@ cannot call gets guessed around: a description naming `location_get` on a device
 without it had the model invent the user's city. So text that names another tool
 puts the name inside `{{#tool}}…{{/tool}}` (or `{{^tool}}` for the words without
 it), in the markdown prose and in a tool's description and schema alike.
-`handedProse` resolves the blocks against what the turn is handed, for the
-system prompt and for `toolDefinitions`, which is the only way a tool reaches a
-request. A fragment several tools share comes from `sharedFragment`, so it lists
-only the handed members.
+`handedProse` resolves the blocks against what the turn is handed, through the
+model's `resolveBlocks`, for the system prompt and for `toolDefinitions`, which
+is the only way a tool reaches a request. A fragment several tools share comes
+from `sharedFragment`, so it lists only the handed members.
 `packages/entoli_app/test/data/builtin/tool_mentions_test.dart` holds this over
 the offers that differ, every agent list of one tool and of all but one
 included.
@@ -263,8 +267,8 @@ naming a file on the home device only the home device's turns are ever given.
 The projection words the notice from the fact, so a reload words what the live
 turn did. A result with no file — a log from before this, or a save that failed
 — is worded whole up to 50,000 characters and cut to its ends past that,
-upstream's elision kept as the fallback. The user's `!` command saves on
-`bash`'s terms, onto `ShellRunPart.outputFile`.
+upstream's elision kept as the fallback; a `read`'s is always whole. The user's
+`!` command saves on `bash`'s terms, onto `ShellRunPart.outputFile`.
 
 What this replaced was the elision alone, at 10,000: a build log's middle was
 gone with no way back but running it again, and every result up to the
@@ -822,6 +826,14 @@ banner, selectable so it can be copied into a terminal or a rule, capped at
 command of any length is readable without the banner burying the conversation it
 is asking about.
 
+Several calls waiting are one banner at a time (`ApprovalPrompts`), since a
+stack of them outgrew the page. The way between them is the question panel's:
+`PromptPager` and the segments and arrows drawn from it (`prompt_pager.dart`).
+Only that is shared. The panel stands in the composer's place and the banner is
+a card above it, so each keeps its own frame. The banner stays on the call
+being read as others come and go, and one that takes an answered call's place
+ignores the second half of a double click.
+
 What it shows is `ToolApproval.argumentsText`, which is the field `ToolCall`
 already carried and is now on both. The banner does not parse: `bash` has the
 command in a local, `webfetch` has the URL, and `add_directory` the resolved
@@ -890,7 +902,7 @@ created when the event is forwarded rather than when it is awaited.
 submit the batch, which made the panel a form with no review: an answer given
 two questions ago could only be reached by pressing Back through the ones after
 it, and reaching it at all was impossible once the last one was picked, because
-picking it was the send. `_Segments` is the fix and the whole of the
+picking it was the send. `PromptIndicator` is the fix and the whole of the
 navigation — one bar per question, tappable, so any of them is one press away.
 Which one you are on and which have been answered are on two channels, height
 and colour, so neither is read out of the other.
@@ -2023,12 +2035,13 @@ after its importer, to a depth of five, and only inside the project workspace
 — on by default, and the settings page is where a user takes it back. The
 global file's references are left as text: a file that stands for every
 project importing one of a project's files would be a project leaking into the
-rest. A file bigger than 4 MiB is skipped rather
-than sent. The whole block has a budget of 40,000 characters, trimmed
-deepest first: what was imported by an import matters least, the user's global
-file next, and the project's root last to go. Claude Code's budget
-is `max(40k, 5% of the model's context window)`; the window half waits on a
-provider reporting one (issue #135), so until then it is the floor alone.
+rest. Every file loads whole whatever its size: rules cut short or left out are
+rules silently broken. One over `largeInstructionChars` is warned about
+instead, an ochre label where it was read and a line on the Context page
+(`ContextUsage.largeInstructions`), so the user can trim it. Where they leave a
+small model no room, the turn ends on an error saying so before a request is
+made (`BuiltinAgent._noRoom`): compacting shrinks only the conversation, and
+would run again after every turn.
 
 A nested `AGENTS.md` found above a file the agent reads mid-turn joins the
 turn where the nested switch is on, and that one defaults on too: a
@@ -2047,11 +2060,8 @@ carries is not sent again; it is counted from the last compaction, so the
 rules a summary stands in for come back with the next read that reaches
 them. Per turn, as it was, a long session of reads in one repository sent
 the same 150 KB of rules with every turn's first read, and that alone was
-most of the context. A file over `instructionBudgetChars` is named in the
-result with its size, not sent — one read must not spend a fifth of a window
-on rules — and the model reads the sections it needs.
-`Turn.loadedInstructions` still holds what this turn has met, the up-front
-files with it. They render as
+most of the context. `Turn.loadedInstructions` still holds what this turn has
+met, the up-front files with it. They render as
 "## Workspace instructions" — the one section of the second message with no
 preamble of its own, because these are the instructions.
 

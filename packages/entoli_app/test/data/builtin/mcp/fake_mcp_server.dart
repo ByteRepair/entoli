@@ -80,9 +80,14 @@ class FakeMcpServer {
   /// The HTTP status an accepted notification is answered with.
   var notificationStatus = 202;
 
-  /// Answers 404 to a request carrying a session id, as a server that has
-  /// forgotten the session does.
-  var sessionExpired = false;
+  final _forgotten = <String>{};
+
+  /// Forgets the session [id], a request on it answered 404, and assigns
+  /// [next] from then on.
+  void expire(String id, {required String next}) {
+    _forgotten.add(id);
+    sessionId = next;
+  }
 
   /// [method]'s result, or a future of it to hold the answer; a handler
   /// answering an [RpcError] sends it as the JSON-RPC error.
@@ -112,11 +117,10 @@ class FakeMcpServer {
       return http.Response("", 204);
     }
     final message = jsonDecode(request.body) as Map<String, Object?>;
-    if (sessionExpired && request.headers["Mcp-Session-Id"] != null) {
+    if (_forgotten.contains(request.headers["Mcp-Session-Id"])) {
       return http.Response("", 404);
     }
     if (message["id"] == null) return http.Response("", notificationStatus);
-    if (message["method"] == "initialize") sessionExpired = false;
     if (message["method"] == "server/discover" && discoverStatus != null) {
       return http.Response(
         discoverBody,

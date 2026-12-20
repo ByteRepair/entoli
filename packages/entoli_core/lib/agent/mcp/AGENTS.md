@@ -41,8 +41,8 @@ The 2025 session shares the lists, calls, prompts and reads with the 2026 one
 `notifications/initialized`, verifies the `2025-06-18` version the server
 answers, and leaves its params bare: no `_meta`, no request-name headers, no
 elicitation capability and no list-change subscription. Its lists have no
-`ttlMs`, so they are read fresh, which is why loading a server's skill always
-lists its tools again. Its HTTP transport carries the `Mcp-Session-Id` the
+`ttlMs`, so they are read fresh, and a turn with its skill loaded lists its
+tools again in the background. Its HTTP transport carries the `Mcp-Session-Id` the
 server assigns and cancels with a `notifications/cancelled`, a closed stream
 not being a cancellation in that version. A ping a local server sends is
 answered, as that version requires. A session the server has forgotten (a

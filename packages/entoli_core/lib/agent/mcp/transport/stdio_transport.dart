@@ -71,7 +71,8 @@ class StdioMcpTransport implements McpTransport {
     // Told apart first: a server numbers its requests as it likes, so one may
     // carry the id of a request of ours.
     if (message["id"] != null && message["method"] != null) {
-      process.writeLine(jsonEncode(_answerTo(message)));
+      // A program being closed has had its input closed already.
+      if (_process != null) process.writeLine(jsonEncode(_answerTo(message)));
       return;
     }
     final meta = message["params"] is Map

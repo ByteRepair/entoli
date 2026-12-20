@@ -87,14 +87,20 @@ class PlatformLinkOpener implements LinkOpener {
   /// a Custom Tab — rather than the app's webview, which sign-in pages
   /// refuse, or the external browser, which leaves the app in the background.
   @override
-  Future<void> openSignIn(BuildContext context, Uri url) async {
+  Future<bool> openSignIn(
+    BuildContext context,
+    Uri url, {
+    required String title,
+  }) async {
     if (url.scheme != "https") {
       logFailure("link", "refused a sign-in page with scheme ${url.scheme}");
-      return;
+      return false;
     }
-    await (isPhone
-        ? _launcher.openInAppBrowser(url)
+    final opened = await (isPhone
+        ? _launcher.openInAppBrowser(url, title: title)
         : _launcher.openExternal(url));
+    if (!opened) logFailure("link", "nothing opened the sign-in page");
+    return opened;
   }
 
   @override

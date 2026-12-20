@@ -3,6 +3,9 @@ import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/model/project.dart" show localProject;
+import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/tristate.dart";
+import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/memory/memory_page.dart";
 
 import "../harness.dart";
@@ -17,10 +20,10 @@ void main() {
   });
   tearDown(() => app.dispose());
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(WidgetTester tester, {String? project}) async {
     await app.pump(
       tester,
-      MemoryPage(project: localProject(null), title: "Memories"),
+      MemoryPage(project: localProject(project), title: "Memories"),
     );
     await settleIo(tester);
   }
@@ -138,5 +141,59 @@ void main() {
     expect(find.text("No memories match"), findsOneWidget);
     expect(find.textContaining("opera tickets"), findsWidgets);
     expect(find.widgetWithText(FilledButton, "Add a memory"), findsNothing);
+  });
+
+  group("a named project's memories", () {
+    late MemoryStore own;
+
+    setUp(() {
+      own = MemoryStore(
+        const LocalFileSystem(),
+        app.config.memoryDir(project: "work"),
+      );
+    });
+
+    Future<void> seed(WidgetTester tester) => io(tester, () async {
+      await app.repo.createProject("work");
+      await store.add("shared fact");
+      await own.add("own fact");
+    });
+
+    testWidgets("a project that shares the default's shows that store", (
+      tester,
+    ) async {
+      await seed(tester);
+      await open(tester, project: "work");
+      expect(titles(tester), ["shared fact"]);
+    });
+
+    testWidgets("a project with its own shows its own store", (tester) async {
+      await seed(tester);
+      await io(
+        tester,
+        () => ProjectSettings(
+          memory: Tristate.on,
+        ).save(app.config, project: "work"),
+      );
+      await open(tester, project: "work");
+      expect(titles(tester), ["own fact"]);
+    });
+
+    testWidgets("a change of mode reads the page from the new store", (
+      tester,
+    ) async {
+      await seed(tester);
+      await open(tester, project: "work");
+      expect(titles(tester), ["shared fact"]);
+
+      await io(
+        tester,
+        () => app.container
+            .read(projectSettingsProvider("work").notifier)
+            .setMemory(Tristate.on),
+      );
+      await settleIo(tester);
+      expect(titles(tester), ["own fact"]);
+    });
   });
 }

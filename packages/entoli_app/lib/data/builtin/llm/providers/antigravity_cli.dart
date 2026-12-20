@@ -50,10 +50,10 @@ class AntigravityCliProvider extends AcpProvider with OfferedByName {
   String get maker => "Google";
 
   @override
-  String get serviceName => "Google AI Pro";
+  String get serviceName => "Google AI";
 
   @override
-  Phrase get connectHint => Phrase((tr) => tr.devices.useYourGoogleAiPlan);
+  Phrase get connectHint => Phrase((tr) => tr.devices.signInWithYourGoogle);
 
   @override
   String get workFolder => "antigravity-cli";
@@ -62,6 +62,9 @@ class AntigravityCliProvider extends AcpProvider with OfferedByName {
   /// pasted back.
   @override
   List<String> get signInArguments => const ["acp", "--login"];
+
+  @override
+  bool get signInNeedsCode => true;
 
   /// It keeps everything under `~/.gemini`, and names no variable to move
   /// it: the home is moved instead.

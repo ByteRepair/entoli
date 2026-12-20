@@ -193,6 +193,10 @@ built from disk. Disposal writes the chat's `sm.json` and drops its copy.
 
 ## What is running, on screen
 
+`TurnSurface` stacks what stands above the composer, what waits on the user
+nearest it: the goal, the task list, the says the turn has not read, what is
+running, what the browser needs, the approvals, and Continue.
+
 `RunningStrip` is one row in `TurnSurface` above the composer. What is on it
 comes from `runningSources` in `packages/entoli_app/lib/app/running.dart`, a
 `RunningSource` function per kind of thing a chat can have running — the
@@ -459,7 +463,8 @@ whatever chat is created next, in whatever project.
 
 A chat's own page adds what a chat on disk has: its id, its workspace, the
 context (`ContextPage`, a card per participant with one bar of what fills
-its window) and Delete. Delete closes the pages over the chat first, and
+its window, and under it a warning for each large instruction
+file the turn loaded) and Delete. Delete closes the pages over the chat first, and
 works where the chat has no `state.json` to read. A failed Save says so and
 leaves Save to try again. A mirrored chat's page leaves off what is its home
 device's — the model, the sandbox — is not saved while the

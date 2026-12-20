@@ -22,6 +22,7 @@ import "package:entoli_core/model/todo.dart";
 import "package:entoli_core/model/quote.dart";
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/view/theme.dart";
+import "package:entoli_core/view/edition.dart" show Edition;
 import "package:entoli_core/view/chat/activity/card.dart"
     show ActivitySource, LiveMessage;
 import "package:entoli_core/view/chat/activity/label.dart" show ActivityGroup;
@@ -1014,6 +1015,39 @@ void main() {
         expect(find.textContaining("sub rules"), findsNothing);
       },
     );
+
+    testWidgets("a large file's read is an ochre warning", (tester) async {
+      await pump(
+        tester,
+        _message(MessageRole.assistant, const [
+          MessagePart.instructions(
+            files: [
+              InstructionRef(
+                path: "/ws/AGENTS.md",
+                kind: InstructionKind.project,
+                chars: 50000,
+              ),
+            ],
+          ),
+        ]),
+      );
+
+      final label = find.text("AGENTS.md is too large");
+      expect(label, findsOneWidget);
+      final button = tester.widget<TextButton>(
+        find.ancestor(of: label, matching: find.byType(TextButton)).first,
+      );
+      final context = tester.element(label);
+      expect(
+        button.style?.foregroundColor?.resolve(const <WidgetState>{}),
+        Edition.of(context).warning,
+      );
+      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+
+      await tester.tap(label);
+      await tester.pumpAndSettle();
+      expect(find.text("/ws/AGENTS.md"), findsOneWidget);
+    });
   });
 
   group("file-tool diffs", () {

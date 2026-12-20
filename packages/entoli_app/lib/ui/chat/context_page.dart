@@ -1,10 +1,14 @@
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:path/path.dart" as p;
 
 import "package:entoli_core/model/formatting.dart" show tokenCount;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart" show nameOf;
+import "package:entoli_core/transcript/activity.dart" show TranscriptGlyph;
+import "package:entoli_core/view/chat/activity/glyphs.dart" show iconOf;
+import "package:entoli_core/view/edition.dart" show Edition;
 import "package:entoli_core/view/translation.dart";
 import "../../core/l10n/translation.dart";
 import "../../app/devices/chat.dart";
@@ -15,6 +19,7 @@ import "package:entoli_core/view/widgets/empty_pane.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "../widgets/section_header.dart" show mutedParagraph;
 import "../widgets/segmented_meter.dart";
+import "../widgets/settings_warning_banner.dart";
 
 /// Open what fills [chatId]'s context, its participants' faces looked up in
 /// [project].
@@ -184,9 +189,38 @@ class _ParticipantCard extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             _meter(usage, window, context.tr, threshold: threshold),
+            if (usage.largeInstructions.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _LargeInstructions(files: usage.largeInstructions),
+            ],
           ],
         ),
       ),
     );
   }
+}
+
+/// The instruction files worth trimming, which load whole all the same.
+class _LargeInstructions extends StatelessWidget {
+  const _LargeInstructions({required this.files});
+
+  final List<InstructionRef> files;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    spacing: 6,
+    children: [
+      for (final file in files)
+        SettingsWarningBanner(
+          icon: iconOf(TranscriptGlyph.warning),
+          color: Edition.of(context).warning,
+          text: context.tr.chat.instructionFileLarge(
+            name: p.basename(file.path),
+            chars: tokenCount(file.chars),
+          ),
+          detail: file.path,
+          padding: EdgeInsets.zero,
+        ),
+    ],
+  );
 }

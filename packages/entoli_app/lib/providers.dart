@@ -682,16 +682,21 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setAutoMemory(bool value) =>
       _update((s) => s.autoMemory = value);
 
-  /// The user's profile (null clears it), how replies are worded, and whether
-  /// they number the web pages they drew on: one write, since the profile
-  /// page saves all three at once.
-  Future<void> setReplyStyle({Profile? profile, Tone? tone, bool? citations}) =>
-      _update(
-        (s) => s
-          ..profile = profile
-          ..tone = tone ?? s.tone
-          ..citations = citations ?? s.citations,
-      );
+  /// What the profile page saves in one write: the user's [profile] (null
+  /// clears it), how replies are worded, whether they number the web pages
+  /// they drew on, and Made using Entoli. Any other null keeps its setting.
+  Future<void> saveProfileSettings({
+    Profile? profile,
+    Tone? tone,
+    bool? citations,
+    bool? madeUsingEntoli,
+  }) => _update(
+    (s) => s
+      ..profile = profile
+      ..tone = tone ?? s.tone
+      ..citations = citations ?? s.citations
+      ..madeUsingEntoli = madeUsingEntoli ?? s.madeUsingEntoli,
+  );
 
   Future<void> setAppTheme(AppTheme theme) =>
       _update((s) => s.appTheme = theme);
@@ -1849,11 +1854,11 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
   Future<void> setTurnMaxSteps(int? value) =>
       _update((s) => s.turnMaxSteps = value);
 
-  /// How this project's turns are worded, and whether they number the web
-  /// pages they used. Null means the app default stands. One write: the
-  /// profile page saves both at once, and two writes of the one
-  /// `project.json` would supersede each other.
-  Future<void> setReplyStyle({Tone? tone, bool? citations}) => _update(
+  /// The project's answers for the profile page: how its turns are worded,
+  /// and whether they number the web pages they used. Null means the app
+  /// default stands. One write: the page saves both at once, and two writes
+  /// of the one `project.json` would supersede each other.
+  Future<void> saveProfileSettings({Tone? tone, bool? citations}) => _update(
     (s) => s
       ..tone = tone
       ..citations = citations,

@@ -1164,7 +1164,7 @@ first sync, so what the pair agreed under the old one is dropped.
 `SettingsSyncDriver` (`packages/entoli_app/lib/app/settings_sync.dart`) is the
 app's side of the `SyncedSettings` port, over one `_Kept` for each kind: it
 reads the settings and the secret store into items and writes merged items back
-through `setReplyStyle`, `setProviderKey` and `setProviders`, and tells the
+through `saveProfileSettings`, `setProviderKey` and `setProviders`, and tells the
 exchange of every change to either. A CLI provider's `command` and `env` are
 this machine's, so they are not synced and a merged provider keeps the local
 ones: `LlmProviderConfig.toPortableJson` and `fromPortable` say which fields

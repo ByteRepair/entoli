@@ -100,7 +100,7 @@ class FakeLinkLauncher implements LinkLauncher {
   }
 
   @override
-  Future<bool> openInAppBrowser(Uri url) async {
+  Future<bool> openInAppBrowser(Uri url, {required String title}) async {
     inAppBrowser.add(url);
     return true;
   }
@@ -142,9 +142,18 @@ class FakeLinkOpener implements LinkOpener {
   /// Every sign-in page opened, apart from [opened].
   final List<Uri> signIns = [];
 
+  /// False is a device with no browser to open one in.
+  var opensSignIns = true;
+
   @override
-  Future<void> openSignIn(BuildContext context, Uri url) async =>
-      signIns.add(url);
+  Future<bool> openSignIn(
+    BuildContext context,
+    Uri url, {
+    required String title,
+  }) async {
+    signIns.add(url);
+    return opensSignIns;
+  }
 
   @override
   Future<void> openArtifact(
@@ -2588,6 +2597,13 @@ class FakeCli extends CliProvider {
 
   bool isInstalled;
   bool isSignedIn;
+
+  /// False is a phone's Linux, whose programs have no browser.
+  @override
+  bool opensSignInPage = true;
+
+  @override
+  bool signInNeedsCode = false;
   Completer<void>? installing;
   var installs = 0;
 

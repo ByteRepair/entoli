@@ -1,14 +1,16 @@
 import "dart:async";
 
 import "package:flutter/material.dart";
-import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/model/log.dart";
 import "package:entoli_core/view/translation.dart";
+import "package:entoli_core/view/widgets/dialogs.dart" show copyToClipboard;
 
 import "../../app/settings/cli_account.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
+import "../widgets/disclosure.dart";
 
 /// [CliSignInDialog] over an account of [config]'s own, which goes with the
 /// dialog. True once the program says it is signed in.
@@ -35,9 +37,9 @@ Future<bool> showCliSignIn(
 
 /// Installs [account]'s program where Entoli has no copy of it, asks it
 /// whether it is signed in, and where it is not, runs its sign-in — out of
-/// its account first where [again]: the page it prints is shown here to
-/// open, and a code the page shows can be pasted back. Pops true once the
-/// program says it is signed in, false when cancelled.
+/// its account first where [again]. The page to sign in on opens without
+/// being asked for: by the program where it can, by the app where it cannot.
+/// Pops true once the program says it is signed in, false when cancelled.
 class CliSignInDialog extends ConsumerStatefulWidget {
   const CliSignInDialog({super.key, required this.account, this.again = false});
 
@@ -51,11 +53,20 @@ class CliSignInDialog extends ConsumerStatefulWidget {
 class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
   final _code = TextEditingController();
 
+  /// Whether the app has opened the page, and whether nothing took it.
+  var _opened = false;
+  var _refused = false;
+  var _trouble = false;
+  late final AppLifecycleListener _lifecycle;
+
   CliAccount get _account => widget.account;
+  String get _title => context.tr.models.signInToPlan(plan: _account.plan);
 
   @override
   void initState() {
     super.initState();
+    _account.addListener(_openOnce);
+    _lifecycle = AppLifecycleListener(onResume: _openOnce);
     // After the first frame: starting a download is a provider write, which
     // may not happen while the tree builds.
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_run()));
@@ -63,12 +74,16 @@ class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
 
   @override
   void dispose() {
+    _account.removeListener(_openOnce);
+    _lifecycle.dispose();
     _code.dispose();
     super.dispose();
   }
 
   /// A cancelled run returns false, so only a sign-in that landed pops here.
   Future<void> _run() async {
+    _code.clear();
+    setState(() => _opened = _refused = _trouble = false);
     if (await _account.signIn(again: widget.again) && mounted) {
       Navigator.pop(context, true);
     }
@@ -79,11 +94,45 @@ class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
     Navigator.pop(context, false);
   }
 
+  /// The page opened the first time one is named, where the program cannot.
+  /// Not while the app is off screen, where Android drops it without a word:
+  /// coming back opens it.
+  void _openOnce() {
+    if (_opened ||
+        _account.cli.opensSignInPage ||
+        _account.stage is! CliWaiting) {
+      return;
+    }
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == null || state == AppLifecycleState.resumed) unawaited(_open());
+  }
+
+  Future<void> _open() async {
+    final stage = _account.stage;
+    if (stage is! CliWaiting) return;
+    setState(() {
+      _opened = true;
+      _refused = false;
+      // A page only printed may end in a code.
+      if (!stage.page.asked) _trouble = true;
+    });
+    var opened = false;
+    try {
+      opened = await ref
+          .read(linkOpenerProvider)
+          .openSignIn(context, stage.page.url, title: _title);
+    } catch (e) {
+      logFailure("cli", "opening the sign-in page", e);
+    }
+    // The link to copy is what is left.
+    if (!opened && mounted) setState(() => _refused = _trouble = true);
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _account,
     builder: (context, _) => AlertDialog(
-      title: Text(context.tr.models.signInToPlan(plan: _account.plan)),
+      title: Text(_title),
       content: SizedBox(
         width: 420,
         child: switch (_account.stage) {
@@ -93,15 +142,20 @@ class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
             ),
             value: progress?.bar,
           ),
-          CliWaiting(:final page) => _SignInPage(
-            plan: _account.plan,
-            page: page,
-            code: _code,
-            onOpen: () =>
-                ref.read(linkOpenerProvider).openSignIn(context, page),
-            onCode: () => _account.answer(_code.text),
-          ),
-          CliStarting() => _Busy(context.tr.models.startingTheSignIn),
+          CliWaiting(:final page)
+              when _opened || _account.cli.opensSignInPage =>
+            _SignInPage(
+              page: page.url,
+              needsCode: _account.cli.signInNeedsCode,
+              refused: _refused,
+              trouble: _trouble,
+              code: _code,
+              onOpen: () => unawaited(_open()),
+              onTrouble: () => setState(() => _trouble = !_trouble),
+              onCode: () => _account.answer(_code.text),
+            ),
+          CliStarting() ||
+          CliWaiting() => _Busy(context.tr.models.startingTheSignIn),
           CliFinishing() => _Busy(context.tr.models.finishingTheSignIn),
           CliFailed(:final reason) => Text(
             reason ?? context.tr.models.theSignInDidNot,
@@ -142,64 +196,91 @@ class _Busy extends StatelessWidget {
   );
 }
 
-/// The page to sign in on, a way to open it and to copy it, and a field for
-/// a code the page may hand back instead of returning on its own.
+/// What is left to do once the page is open: finish there. Copying its link
+/// and pasting a code are folded under "Having trouble?", but for a program
+/// that [needsCode] every time, whose field is in plain sight.
 class _SignInPage extends StatelessWidget {
   const _SignInPage({
-    required this.plan,
     required this.page,
+    required this.needsCode,
+    required this.refused,
+    required this.trouble,
     required this.code,
     required this.onOpen,
+    required this.onTrouble,
     required this.onCode,
   });
 
-  final String plan;
   final Uri page;
+  final bool needsCode;
+
+  /// Whether nothing on this device opened it.
+  final bool refused;
+  final bool trouble;
   final TextEditingController code;
   final VoidCallback onOpen;
+  final VoidCallback onTrouble;
   final VoidCallback onCode;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(context.tr.models.signInWithYourPlan(plan: plan)),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          icon: const Icon(Icons.open_in_new),
-          label: Text(context.tr.models.openTheSignInPage),
-          onPressed: onOpen,
+    final tr = context.tr.models;
+    final field = TextField(
+      controller: code,
+      decoration: InputDecoration(
+        hintText: tr.code,
+        suffixIcon: IconButton(
+          tooltip: tr.sendTheCode,
+          icon: const Icon(Icons.send),
+          onPressed: onCode,
         ),
-        const SizedBox(height: 8),
-        TextButton.icon(
-          icon: const Icon(Icons.copy),
-          label: Text(context.tr.models.copyTheLink),
-          onPressed: () => Clipboard.setData(ClipboardData(text: "$page")),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          context.tr.models.ifThePageShowsA,
-          style: theme.textTheme.bodySmall,
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: code,
-          decoration: InputDecoration(
-            hintText: context.tr.models.code,
-            suffixIcon: IconButton(
-              tooltip: context.tr.models.sendTheCode,
-              icon: const Icon(Icons.send),
-              onPressed: onCode,
+      ),
+      onSubmitted: (_) => onCode(),
+    );
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            refused
+                ? tr.noBrowserOpenedCopyThe
+                : needsCode
+                ? tr.signInThenPasteTheCode
+                : tr.finishSigningInInYour,
+          ),
+          if (needsCode) ...[const SizedBox(height: 16), field],
+          const SizedBox(height: 16),
+          OutlinedButton(onPressed: onOpen, child: Text(tr.openItAgain)),
+          const SizedBox(height: 8),
+          Disclosure(
+            label: tr.havingTrouble,
+            open: trouble,
+            onToggle: onTrouble,
+            builder: (_) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextButton.icon(
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                  icon: const Icon(Icons.copy),
+                  label: Text(tr.copyTheLink),
+                  onPressed: () => copyToClipboard(
+                    context,
+                    "$page",
+                    said: context.tr.chat.copiedLink,
+                  ),
+                ),
+                if (!needsCode) ...[
+                  const SizedBox(height: 8),
+                  Text(tr.ifThePageShowsA),
+                  const SizedBox(height: 8),
+                  field,
+                ],
+              ],
             ),
           ),
-          onSubmitted: (_) => onCode(),
-        ),
-        const SizedBox(height: 16),
-        const LinearProgressIndicator(),
-      ],
+        ],
+      ),
     );
   }
 }

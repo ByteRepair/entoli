@@ -76,7 +76,7 @@ class ModelSlide extends ConsumerWidget {
     return Slide(
       title: tr.devices.connectAModel,
       standfirst: count == 0
-          ? tr.devices.setOneUpToContinue
+          ? tr.devices.chooseOneYouAlreadyHave
           : tr.devices.nModelsReady(n: count),
       // Green only once nothing is left to pick before Next.
       done: count > 0 && !unanswered,
@@ -91,13 +91,13 @@ class ModelSlide extends ConsumerWidget {
                 open: (context) => _connect(context, ref, service),
               ),
           _SetupRow.category(
-            title: tr.devices.localModel,
-            detail: tr.devices.downloadAModelNoKey,
+            title: tr.devices.onThisDevice,
+            detail: tr.devices.downloadAFreeModelPrivate,
             category: SettingsCategory.onDevice,
           ),
           _SetupRow.category(
-            title: tr.models.advanced,
-            detail: tr.devices.otherProvidersAndEndpointsBy,
+            title: tr.devices.moreOptions,
+            detail: tr.devices.useAnotherProviderOrYour,
             category: SettingsCategory.providers,
           ),
         ]),

@@ -24,9 +24,12 @@ class McpNegotiator {
       try {
         return await protocol.connect(open(), client);
       } on McpUnsupportedVersion catch (e) {
-        // Keep the first refusal that names versions the server speaks; a
-        // later attempt with nothing to say leaves that answer standing.
-        if (refused == null || refused.supported.isEmpty) refused = e;
+        // The preferred version's refusal says most, unless only a later one
+        // names the versions the server speaks.
+        if (refused == null ||
+            (refused.supported.isEmpty && e.supported.isNotEmpty)) {
+          refused = e;
+        }
       }
     }
     throw refused ?? const McpUnsupportedVersion([]);

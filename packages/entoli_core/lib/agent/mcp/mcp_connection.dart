@@ -128,6 +128,7 @@ class McpConnection {
   Future<T> use<T>(Future<T> Function(McpSession session) request) async {
     for (var attempt = 0; ; attempt++) {
       final session = await this.session();
+      _uses.update(session, (count) => count + 1, ifAbsent: () => 1);
       try {
         return await request(session);
       } on McpSessionExpired {
@@ -140,7 +141,34 @@ class McpConnection {
         rethrow;
       } on Object catch (e) {
         throw _unreadable(e);
+      } finally {
+        _release(session);
       }
+    }
+  }
+
+  /// How many [use]s each session is in the middle of.
+  final _uses = <McpSession, int>{};
+
+  /// Sessions renewed while in use, closed once nothing is: closing one
+  /// sooner would fail its other requests, which are to be sent again too.
+  final _expired = <McpSession>{};
+
+  void _release(McpSession session) {
+    final left = _uses[session]! - 1;
+    if (left > 0) {
+      _uses[session] = left;
+      return;
+    }
+    _uses.remove(session);
+    if (_expired.remove(session)) unawaited(_closeExpired(session));
+  }
+
+  static Future<void> _closeExpired(McpSession session) async {
+    try {
+      await session.close();
+    } on Object catch (e) {
+      logFailure("mcp", "closing an expired session failed", e);
     }
   }
 
@@ -155,11 +183,7 @@ class McpConnection {
     try {
       if (!identical(await _session, expired)) return await session();
       _session = null;
-      try {
-        await expired.close();
-      } on Object catch (e) {
-        logFailure("mcp", "closing an expired session failed", e);
-      }
+      _expired.add(expired);
       return await session();
     } finally {
       _renewing = null;

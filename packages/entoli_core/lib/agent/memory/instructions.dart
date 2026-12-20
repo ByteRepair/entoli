@@ -17,17 +17,9 @@ import "../../model/project_folder.dart" show ProjectFolder;
 /// workspace — a chat's scratch is not the place for standing rules — so a
 /// nested file above a file the agent reads mid-turn is the only other way in.
 
-/// A file bigger than this is skipped rather than sent. Claude Code's cap.
-const maxInstructionBytes = 4 * 1024 * 1024;
-
 /// How many `@` references an AGENTS.md chain may follow before the rest are
 /// left as text.
 const maxImportDepth = 5;
-
-/// The whole block's budget, trimmed deepest first. Claude Code takes
-/// max(40k, 5% of the model's context window); the window half waits on a
-/// provider reporting one — issue #135 — so until then it is the floor alone.
-const instructionBudgetChars = 40000;
 
 class InstructionFile {
   const InstructionFile({
@@ -41,13 +33,13 @@ class InstructionFile {
   final InstructionKind kind;
   final String content;
 
-  /// The path and where it was reached from, as the event and the part that
-  /// record the read carry them.
-  InstructionRef get ref => InstructionRef(path: path, kind: kind);
+  /// The path, where it was reached from and how long it is, as the event and
+  /// the part that record the read carry them.
+  InstructionRef get ref =>
+      InstructionRef(path: path, kind: kind, chars: content.length);
 
-  /// How many imports deep this file was reached at. The budget trims the
-  /// deepest first: what was referenced twice removed matters less than what
-  /// sat in the workspace root.
+  /// How many imports deep this file was reached at, held to
+  /// [maxImportDepth].
   final int depth;
 }
 
@@ -136,7 +128,7 @@ Future<List<InstructionFile>> loadInstructions(
       excludes,
     );
   }
-  return _withinBudget(files);
+  return files;
 }
 
 /// The AGENTS.md files above [filePath], nearest first, that have not been
@@ -260,7 +252,7 @@ Future<void> _readInto(
 }
 
 /// The instruction file at [path]; null where it is excluded, missing,
-/// empty, too big or unreadable.
+/// empty or unreadable.
 Future<InstructionFile?> _read(
   FileSystem fs,
   String path,
@@ -272,10 +264,6 @@ Future<InstructionFile?> _read(
   try {
     final file = fs.file(path);
     if (!file.existsSync()) return null;
-    if (file.statSync().size > maxInstructionBytes) {
-      logFailure("memory", "skipping $path: over $maxInstructionBytes bytes");
-      return null;
-    }
     final content = await file.readAsString();
     if (content.trim().isEmpty) return null;
     return InstructionFile(
@@ -381,29 +369,3 @@ String _stripFences(String text) => text
 
 String _stripInlineCode(String text) =>
     text.replaceAllMapped(RegExp("`[^`\n]*`"), (_) => "");
-
-/// What the budget cannot hold is dropped imports first, deepest first, then
-/// the global file, then the project's: what sits in the project root is what
-/// the turn is about, and the global half is the background behind it.
-List<InstructionFile> _withinBudget(List<InstructionFile> files) {
-  var total = files.fold(0, (sum, f) => sum + f.content.length);
-  if (total <= instructionBudgetChars) return files;
-  int dropRank(InstructionFile f) =>
-      f.depth == 0 ? (f.kind == InstructionKind.global ? 1 : 2) : 0;
-  final byDrop = [...files]
-    ..sort((a, b) {
-      final rank = dropRank(a).compareTo(dropRank(b));
-      if (rank != 0) return rank;
-      return b.depth.compareTo(a.depth);
-    });
-  final dropped = <int>{};
-  for (final file in byDrop) {
-    if (total <= instructionBudgetChars) break;
-    total -= file.content.length;
-    dropped.add(files.indexOf(file));
-  }
-  return [
-    for (var i = 0; i < files.length; i++)
-      if (!dropped.contains(i)) files[i],
-  ];
-}

@@ -177,6 +177,11 @@ whatever set it. The copies on the other devices keep their own settings and
 memories, so those two buttons beside the switcher are a menu of the devices
 where the group is on several.
 
+The memories button follows the shown project's memory setting: **Own** opens
+that project's own store, **Shared** opens its device's default project's store
+(the one its turns read), and **Off** leaves the button out altogether, as a
+built-in with no memory does.
+
 ## The project palette
 
 The switcher at the top of the sidebar opens `project_palette.dart`, and so does

@@ -112,7 +112,8 @@ in-memory: `ValueKey`ed on the run's first part index so a per-delta rebuild
 keeps the same expanded/collapsed state, but a reload starts collapsed the way
 every fresh view does.
 
-**A label is muted, not small.** Body-sized type in `onSurfaceVariant`, no
+**A label is muted, not small.** Body-sized type in `onSurfaceVariant` — or
+`Edition.warning` when it warns and `colorScheme.error` when it failed — no
 weight, a 16pt icon and a faint chevron saying it opens, on a 34dp row: the
 12pt label tier on a compact button read as squeezed against the reply, and
 the colour and weight alone are enough to keep a label quieter than anything
@@ -540,7 +541,8 @@ every task with whether it is done, each opening to its details as markdown.
 It is not a slim activity label, since the plan is what the turn stopped to
 show. The bar carries a checklist button beside the running-turn spinner for
 as long as the chat has a plan, and it opens `PlanPage` (`plan_page.dart`),
-the same list (`PlanTaskList`) with a progress bar over it.
+the same list (`PlanTaskList`) with a progress bar over it. It opens in a
+drawer over the chat, as the chat's settings do, and as a page when narrow.
 
 Both read `PLAN.md` off the chat's workspace through the host's `plan`, not off
 the call: the card shows where the work stands now, ticks included. In the app

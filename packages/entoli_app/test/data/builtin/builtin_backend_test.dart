@@ -13,7 +13,7 @@ import "package:entoli_app/data/builtin/llm/providers/claude_cli.dart";
 import "package:entoli_app/data/builtin/llm/providers/codex_cli.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart";
 import "package:entoli_core/agent/memory/instructions.dart"
-    show InstructionFile, instructionBudgetChars, renderInstructions;
+    show InstructionFile, renderInstructions;
 import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/agent/tools/participants_tool.dart";
 import "package:entoli_core/store/file_chat_store.dart";
@@ -145,6 +145,7 @@ void main() {
     List<PermissionRule> permissions = const [],
     String participant = "athena",
     bool omada = false,
+    bool madeUsingEntoli = AppSettings.defaultMadeUsingEntoli,
     List<ConversationCompaction> compactions = const [],
   }) => backend
       .sendPrompt(
@@ -171,6 +172,7 @@ void main() {
           bundledInstructions: bundledInstructions,
           includesUserInstructions: includesUserInstructions,
           omada: omada,
+          madeUsingEntoli: madeUsingEntoli,
         ),
       )
       .toList();
@@ -597,8 +599,11 @@ void main() {
     });
 
     group("recording the first instruction read", () {
-      InstructionRef ref(String path, InstructionKind kind) =>
-          InstructionRef(path: path, kind: kind);
+      InstructionRef ref(String path, InstructionKind kind) => InstructionRef(
+        path: path,
+        kind: kind,
+        chars: File(path).readAsStringSync().length,
+      );
 
       /// The reply whose parts record [first]'s read events and say "done" —
       /// the shape a turn's own log entry takes, which is what the next
@@ -853,26 +858,77 @@ void main() {
         );
       });
 
-      test("a rules file over the budget is named, not sent", () async {
-        final backend = backendOver([
-          [readCall("sub/notes.txt")],
-          [finish],
-        ]);
-        writeInstructions();
-        final sub = p.join(config.workspaceDir(chatId), "sub");
-        Directory(sub).createSync(recursive: true);
-        File(
-          p.join(sub, "AGENTS.md"),
-        ).writeAsStringSync("x" * (instructionBudgetChars + 1));
-        File(p.join(sub, "notes.txt")).writeAsStringSync("the contents");
+      test(
+        "large rules files load whole and reach the context usage",
+        () async {
+          final backend = backendOver([
+            [readCall("sub/notes.txt")],
+            [finish],
+            [finish],
+          ]);
+          final project = config.projectInstructionsFile();
+          final projectRules = "p" * (largeInstructionChars + 1);
+          File(project).writeAsStringSync(projectRules);
+          final sub = p.join(config.workspaceDir(chatId), "sub");
+          Directory(sub).createSync(recursive: true);
+          final nested = p.join(sub, "AGENTS.md");
+          final nestedRules = "n" * 60000;
+          File(nested).writeAsStringSync(nestedRules);
+          File(p.join(sub, "notes.txt")).writeAsStringSync("the contents");
 
-        final events = await send(backend, "read it");
+          final events = await send(backend, "read it");
 
-        final output = events.whereType<ToolResultEvent>().first.result.output;
-        expect(output, startsWith("1: the contents\n"));
-        expect(output, contains("${p.join(sub, "AGENTS.md")} holds rules"));
-        expect(output, isNot(contains("xxxx")));
-      });
+          expect(client.sent.first[1].text, contains(projectRules));
+          expect(client.sent[1].last.text, contains(nestedRules));
+          final large = [
+            ref(project, InstructionKind.project),
+            ref(nested, InstructionKind.directory),
+          ];
+          expect(
+            events.whereType<ContextEvent>().last.usage.largeInstructions,
+            large,
+          );
+
+          final next = await send(
+            backend,
+            "again",
+            history: [
+              userMessage("read it", at: sentAt),
+              replyRecording(events),
+            ],
+          );
+          expect(
+            next.whereType<ContextEvent>().last.usage.largeInstructions,
+            unorderedEquals(large),
+          );
+        },
+      );
+
+      test(
+        "instructions a model has no room for end the turn unasked",
+        () async {
+          final backend = backendOver([
+            [finish],
+          ]);
+          await (AppSettings.load(config)..totalContext = 32000).save(config);
+          final project = File(config.projectInstructionsFile());
+          project.writeAsStringSync("p" * 120000);
+
+          final refused = await send(backend, "hi");
+
+          expect(
+            refused.whereType<ErrorEvent>().single.message,
+            startsWith("This model is too small for your instruction files."),
+          );
+          expect(client.sent, isEmpty);
+
+          project.writeAsStringSync("project rules");
+          final answered = await send(backend, "hi");
+
+          expect(answered.whereType<ErrorEvent>(), isEmpty);
+          expect(client.sent, hasLength(1));
+        },
+      );
 
       test("a file read before a resume can be written after it", () async {
         // A resume rebuilds the session from the log, which is what the step
@@ -1226,6 +1282,58 @@ void main() {
 
       expect(client.sent.first[2].text, contains("Review this:\n\nthe parser"));
       expect(client.sent.first[2].text, isNot(contains(r"$ARGUMENTS")));
+    });
+
+    group("a skill's {{#signed}} block", () {
+      const trailer = "Co-authored-by: Entoli";
+      final signedSkill = libraryWith(
+        CompletionKind.skill,
+        "ship",
+        "Commit.\n{{#signed}}$trailer\n{{/signed}}Push.",
+      );
+
+      test("is kept by default", () async {
+        final backend = backendOver([
+          [finish],
+        ], library: signedSkill);
+        await send(
+          backend,
+          "/ship",
+          references: promptReferences("/ship", signedSkill),
+        );
+
+        expect(client.sent.first[2].text, contains("Commit.\n$trailer\nPush."));
+      });
+
+      test("is dropped with Made using Entoli off", () async {
+        final backend = backendOver([
+          [finish],
+        ], library: signedSkill);
+        await send(
+          backend,
+          "/ship",
+          references: promptReferences("/ship", signedSkill),
+          madeUsingEntoli: false,
+        );
+
+        expect(client.sent.first[2].text, contains("Commit.\nPush."));
+        expect(client.sent.first[2].text, isNot(contains("signed")));
+      });
+
+      test("is dropped from what the skill tool hands over too", () async {
+        final backend = backendOver([
+          [
+            fileCall("skill", {"skill": "ship"}),
+          ],
+          [finish],
+        ], library: signedSkill);
+        await send(backend, "ship it", madeUsingEntoli: false);
+
+        final result =
+            (jsonDecode(client.sent[1].last.text) as Map)["output"] as String;
+        expect(result, contains("Commit.\nPush."));
+        expect(result, isNot(contains(trailer)));
+      });
     });
 
     test("a command with no placeholder gets its arguments appended", () async {

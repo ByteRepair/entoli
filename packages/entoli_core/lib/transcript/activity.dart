@@ -31,6 +31,7 @@ enum TranscriptGlyph {
   folderAdd,
   weather,
   shield,
+  warning,
   error,
   goalActive,
   goalPaused,
@@ -278,6 +279,10 @@ final class LabelNode extends ActivityNode {
   final TranscriptGlyph glyph;
   final String text;
   final bool isError;
+
+  /// Something the user should notice that is not a failure, drawn in the
+  /// warning colour.
+  bool get isWarning => glyph == TranscriptGlyph.warning;
 
   /// An [isError] label shows the error mark in place of [glyph]; false
   /// where [glyph] already says how it went, as a permission's does.

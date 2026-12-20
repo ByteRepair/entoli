@@ -88,6 +88,28 @@ void main() {
       expect(find.text("This project keeps memories of its own."), findsOne);
     });
 
+    testWidgets("turning project memory off hides the memories page", (
+      tester,
+    ) async {
+      await create(tester, "work");
+      await open(tester, "work");
+      expect(find.text("Memories"), findsOneWidget);
+
+      await tester.tap(find.text("Off"));
+      await settleIo(tester);
+      expect(saved("work").memory, Tristate.off);
+      expect(find.text("Memories"), findsNothing);
+
+      await tester.tap(find.text("Shared"));
+      await settleIo(tester);
+      expect(saved("work").memory, Tristate.inherit);
+      expect(find.text("Memories"), findsOneWidget);
+
+      await tester.tap(find.text("Own"));
+      await settleIo(tester);
+      expect(find.text("Memories"), findsOneWidget);
+    });
+
     testWidgets("Omada's rows come with it, and its ordering is the "
         "project's", (tester) async {
       await create(tester, "research");

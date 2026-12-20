@@ -74,6 +74,9 @@ class HttpMcpTransport implements McpTransport {
   /// The session the server assigned as it began, sent with every later
   /// request and ended with a `DELETE` on [close].
   String? _sessionId;
+
+  /// Whether the server said it no longer knows [_sessionId].
+  var _expired = false;
   String? _protocolVersion;
   var _closed = false;
 
@@ -124,7 +127,8 @@ class HttpMcpTransport implements McpTransport {
   ) async {
     try {
       _protocolVersion = message.framing.version;
-      var response = await _postOnce(message, abort);
+      final session = message.framing.keepsSession ? _sessionId : null;
+      var response = await _postOnce(message, session, abort);
       if (response.statusCode case 401 || 403) {
         final challenge = McpChallenge.from(response);
         await response.stream.drain<void>();
@@ -137,7 +141,7 @@ class HttpMcpTransport implements McpTransport {
         } on McpSignInNeeded catch (e) {
           throw e.pointingTo(challenge.resourceMetadata, challenge.scope);
         }
-        response = await _postOnce(message, abort);
+        response = await _postOnce(message, session, abort);
         if (response.statusCode case 401 || 403) {
           final again = McpChallenge.from(response);
           await response.stream.drain<void>();
@@ -148,11 +152,9 @@ class HttpMcpTransport implements McpTransport {
           );
         }
       }
-      if (response.statusCode == 404 &&
-          message.framing.keepsSession &&
-          _sessionId != null) {
+      if (response.statusCode == 404 && session != null) {
         await response.stream.drain<void>();
-        _sessionId = null;
+        _expired = true;
         throw const McpSessionExpired();
       }
       if (message.framing.keepsSession) _remember(response);
@@ -181,23 +183,27 @@ class HttpMcpTransport implements McpTransport {
 
   Future<http.StreamedResponse> _postOnce(
     McpOutgoing message,
+    String? session,
     Future<void> abort,
   ) async {
     final request = http.AbortableRequest("POST", url, abortTrigger: abort)
       ..headers.addAll(headers)
-      ..headers.addAll(await _headersOf(message))
+      ..headers.addAll(await _headersOf(message, session))
       ..body = jsonEncode(message.toJson());
     return _client.send(request);
   }
 
-  Future<Map<String, String>> _headersOf(McpOutgoing message) async {
+  Future<Map<String, String>> _headersOf(
+    McpOutgoing message,
+    String? session,
+  ) async {
     final authorization = await credentials?.authorization();
     final framing = message.framing;
     return {
       "Content-Type": "application/json",
       "Accept": "application/json, text/event-stream",
       ..._sessionHeaders(
-        sessionId: framing.keepsSession ? _sessionId : null,
+        sessionId: session,
         version: framing.version,
         authorization: authorization,
       ),
@@ -276,7 +282,7 @@ class HttpMcpTransport implements McpTransport {
     final sessionId = _sessionId;
     final version = _protocolVersion;
     try {
-      if (sessionId != null) {
+      if (sessionId != null && !_expired) {
         await _end(sessionId, version).timeout(_closeTimeout);
       }
     } on Object catch (e) {

@@ -114,6 +114,11 @@ void main() {
     });
     program.answer(1, {"ok": true});
     expect((await answer).single["result"], {"ok": true});
-    await transport.close();
+
+    final answered = program.sent.length;
+    final closing = transport.close();
+    program.say({"jsonrpc": "2.0", "id": 2, "method": "ping"});
+    await closing;
+    expect(program.sent, hasLength(answered));
   });
 }

@@ -2090,8 +2090,14 @@ class _Turns implements RemoteTurns {
       libraries[project] ?? PromptLibrary.empty;
 
   @override
-  Memories memories(String? project) =>
-      MemoryStore(const LocalFileSystem(), config.memoryDir(project: project));
+  Memories memories(String? project) {
+    // The same store the real project resolves.
+    final owner = memoryOwner(project, projectSettings(project).memory);
+    return MemoryStore(
+      const LocalFileSystem(),
+      config.memoryDir(project: owner),
+    );
+  }
 }
 
 class _Device {

@@ -172,11 +172,6 @@ void main() {
     expect(pathsOf(await load()), ["projects/default/workspace/AGENTS.md"]);
   });
 
-  test("a file over the cap is skipped", () async {
-    write("AGENTS.md", "x" * (maxInstructionBytes + 1));
-    expect(await load(), isEmpty);
-  });
-
   group("imports", () {
     test("an @path reference pulls the file in after its importer", () async {
       write("AGENTS.md", "see @./notes.md");
@@ -261,22 +256,22 @@ void main() {
     });
   });
 
-  group("budget", () {
-    test("a block over the budget drops the deepest files first", () async {
-      write("AGENTS.md", "see @./a.md\n${"p" * 100}");
-      write("a.md", "a" * (instructionBudgetChars - 50));
-      final files = await load(imports: true);
-      // The imported file alone exceeds the budget, so it is dropped and the
-      // root survives.
-      expect(pathsOf(files), ["projects/default/workspace/AGENTS.md"]);
-    });
+  test("large files all load whole, and say they are large", () async {
+    writeGlobal("g" * (largeInstructionChars + 1));
+    write("AGENTS.md", "see @./a.md\n${"p" * largeInstructionChars}");
+    write("a.md", "a" * largeInstructionChars);
 
-    test("the global file is dropped before the project's", () async {
-      writeGlobal("g" * (instructionBudgetChars - 50));
-      write("AGENTS.md", "p" * (instructionBudgetChars - 50));
-      final files = await load();
-      expect(pathsOf(files), ["projects/default/workspace/AGENTS.md"]);
-    });
+    final files = await load(imports: true);
+
+    expect(
+      [for (final f in files) f.content.length],
+      [
+        largeInstructionChars + 1,
+        largeInstructionChars + 12,
+        largeInstructionChars,
+      ],
+    );
+    expect([for (final f in files) f.ref.isLarge], [true, true, false]);
   });
 
   group("render", () {

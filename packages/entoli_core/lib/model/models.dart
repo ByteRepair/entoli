@@ -221,6 +221,10 @@ abstract class ContextUsage with _$ContextUsage {
     /// message they are rendered into. Zero on a reply from before it was
     /// counted, whose instructions are still in [system].
     @Default(0) int instructions,
+
+    /// The instruction files in front of the model that are
+    /// [InstructionRef.isLarge], which the Context page warns about.
+    @Default([]) List<InstructionRef> largeInstructions,
     required int chat,
     int? reported,
   }) = _ContextUsage;
@@ -804,12 +808,23 @@ sealed class MessagePart with _$MessagePart {
       _$MessagePartFromJson(json);
 }
 
+/// Past how many characters an instruction file is worth warning about: it
+/// still loads whole. Claude Code's number.
+const largeInstructionChars = 40000;
+
 @freezed
 abstract class InstructionRef with _$InstructionRef {
   const factory InstructionRef({
     required String path,
     required InstructionKind kind,
+
+    /// How long the file was when read; zero in a log from before it was kept.
+    @Default(0) int chars,
   }) = _InstructionRef;
+
+  const InstructionRef._();
+
+  bool get isLarge => chars > largeInstructionChars;
 
   factory InstructionRef.fromJson(Map<String, dynamic> json) =>
       _$InstructionRefFromJson(json);
