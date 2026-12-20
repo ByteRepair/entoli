@@ -298,9 +298,10 @@ void main() {
   });
 
   group("approvals", () {
-    test("ask by default, and the real pointer waits on the user", () async {
+    test("are the classifier's by default, the real pointer the "
+        "user's", () async {
       await startOverChat();
-      expect(driver.approveMode(), ApproveMode.ask);
+      expect(driver.approveMode(), ApproveMode.auto);
 
       final asked = driver.approve(
         const CephalonRequest("click 10,20", realPointer: true),
@@ -351,10 +352,18 @@ void main() {
       expect(judge.sent.single.last.text, contains("open the mail"));
       expect(judge.sent.single.last.text, contains("Inbox"));
 
-      final asked = driver.approve(request);
+      final asked = driver.approve(
+        const CephalonRequest("click left", realPointer: false),
+      );
       await waitFor(
         () => dialogue().request.value != null,
         what: "the approval",
+      );
+      expect(judge.sent, hasLength(2), reason: "no name is judged too");
+      expect(
+        judge.sent.last.last.text,
+        contains("Inbox"),
+        reason: "beside the actions before it",
       );
       dialogue().answer(false);
       expect(await asked, isFalse);

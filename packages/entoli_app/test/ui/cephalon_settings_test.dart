@@ -66,33 +66,7 @@ void main() {
     expect(modelField(tester).keys, cephalonVideoSlot.keys);
   });
 
-  testWidgets("asks before every action unless told otherwise", (tester) async {
-    await pumpCephalon(tester);
-    final field = find.byType(DropdownButtonFormField<ApproveMode?>);
-    await scrollTo(tester, field);
-    expect(
-      app.container.read(appSettingsProvider).cephalonApproveMode,
-      ApproveMode.ask,
-    );
-    expect(find.textContaining("Every click and key press"), findsOneWidget);
-
-    await tester.tap(field);
-    await settleIo(tester);
-    await tester.tap(find.text("Don't ask").last);
-    await settleIo(tester);
-
-    expect(
-      app.container.read(appSettingsProvider).cephalonApproveMode,
-      ApproveMode.never,
-    );
-    // The chat's own approvals are another setting.
-    expect(
-      app.container.read(appSettingsProvider).approveMode,
-      isNot(ApproveMode.never),
-    );
-  });
-
-  testWidgets("auto can be picked once there is a classifier", (tester) async {
+  testWidgets("the classifier decides unless told otherwise", (tester) async {
     await pumpCephalon(tester);
     await io(
       tester,
@@ -103,16 +77,27 @@ void main() {
     await settleIo(tester);
     final field = find.byType(DropdownButtonFormField<ApproveMode?>);
     await scrollTo(tester, field);
-    await tester.tap(field);
-    await settleIo(tester);
-    await tester.tap(find.text("Classifier decides").last);
-    await settleIo(tester);
-
-    expect(
-      app.container.read(appSettingsProvider).cephalonApproveMode,
-      ApproveMode.auto,
-    );
+    ApproveMode mode() =>
+        app.container.read(appSettingsProvider).cephalonApproveMode;
+    expect(mode(), ApproveMode.auto);
     expect(find.textContaining("by the control it is on"), findsOneWidget);
+
+    for (final (said, picked) in [
+      ("Ask every time", ApproveMode.ask),
+      ("Classifier decides", ApproveMode.auto),
+      ("Don't ask", ApproveMode.never),
+    ]) {
+      await tester.tap(field);
+      await settleIo(tester);
+      await tester.tap(find.textContaining(said).last);
+      await settleIo(tester);
+      expect(mode(), picked);
+    }
+    // The chat's own approvals are another setting.
+    expect(
+      app.container.read(appSettingsProvider).approveMode,
+      isNot(ApproveMode.never),
+    );
   });
 
   testWidgets("Grant asks the system, and what is granted there shows "

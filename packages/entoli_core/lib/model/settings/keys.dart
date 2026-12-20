@@ -669,12 +669,12 @@ abstract final class SettingKeys {
     StringCodec(),
   );
 
-  /// How each of Cephalon's actions is approved. Ask by default: every one
-  /// acts on the user's own desktop.
+  /// How each of Cephalon's actions is approved. The classifier by default,
+  /// which asks about what matters; it asks about all where there is none.
   static const cephalonApproveMode = DefaultedSetting<ApproveMode>(
     "cephalonApproveMode",
     _approveModeCodec,
-    fallback: ApproveMode.ask,
+    fallback: ApproveMode.auto,
   );
 
   /// Which project the system's assistant gesture opens a chat in. Null is the

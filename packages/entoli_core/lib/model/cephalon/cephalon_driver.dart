@@ -30,6 +30,6 @@ class CephalonRequest {
   final bool realPointer;
 
   /// The control it acts on, for a classifier to judge it by. Null where the
-  /// user is to be asked.
+  /// system cannot name it, or nobody is to judge.
   final String? on;
 }

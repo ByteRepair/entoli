@@ -1,4 +1,5 @@
 import "package:entoli_cephalon/entoli_cephalon.dart" show CephalonDrivers;
+import "package:entoli_core/agent/desktop_classifier.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart" show HostedChatModel;
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
@@ -14,13 +15,12 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../model_role.dart";
-import "../settings/model_roles.dart" show ModelSlot;
+import "../settings/model_roles.dart" show ModelSlot, classifierSlot;
 import "../voice/dictation_models.dart" show dictationStart;
 import "../voice/session_style.dart";
 import "../voice/voice_dialogue.dart";
 import "../voice/voice_models.dart";
 import "../voice/voice_seat.dart";
-import "cephalon_classifier.dart";
 import "cephalon_desktop.dart";
 import "cephalon_dialogue.dart";
 import "cephalon_slots.dart";
@@ -50,7 +50,8 @@ sealed class DriveStyle<M extends Model> extends SessionStyle<M> {
       stage,
       driver(models, ref, (request) => dialogue.approve(request)),
       desktop: CephalonDesktop(ref.read(cephalonProvider)!),
-      judge: (request, asked) => classifierAllows(ref, request, asked),
+      judge: () =>
+          _approveMode(ref)() == ApproveMode.auto ? _classifier(ref) : null,
     );
   }
 }
@@ -125,6 +126,17 @@ class LiveStyle extends DriveStyle<DesktopVideoModel> {
         approveMode: _approveMode(ref),
       );
 }
+
+/// The agent's classifier model, judging by the desktop's rules too.
+DesktopClassifier? _classifier(Ref ref) =>
+    switch (runnableModels(ref)<HostedChatModel>(classifierSlot)) {
+      final model? => DesktopClassifier(
+        client: model.client,
+        model: model.ref.modelId,
+        context: model.info.context,
+      ),
+      null => null,
+    };
 
 /// Read at each action, so a change in Settings reaches the session running.
 ApproveMode Function() _approveMode(Ref ref) =>

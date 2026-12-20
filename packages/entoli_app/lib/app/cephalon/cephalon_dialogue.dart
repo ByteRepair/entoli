@@ -2,10 +2,11 @@ import "dart:async";
 
 import "package:entoli_core/agent/conversation_prompt.dart"
     show conversationSoFar, workReport;
+import "package:entoli_core/agent/desktop_classifier.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/permission.dart"
-    show Asked, ClassifierRequest;
+    show Asked, ClassifierCall, ClassifierRequest, UserAnswer;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:flutter/foundation.dart";
 
@@ -14,10 +15,6 @@ import "../voice/voice_prompt.dart";
 import "../voice/voice_state.dart";
 import "action_prompt.dart";
 import "cephalon_desktop.dart";
-
-/// Whether the chat's classifier lets an action run, for what was asked.
-typedef CephalonJudge =
-    Future<bool> Function(CephalonRequest request, ClassifierRequest? asked);
 
 /// A session whose driver acts on the desktop: the window is its bar while it
 /// is on, and an action waits there on the user where nothing else allows it.
@@ -31,7 +28,14 @@ class CephalonDialogue extends SessionDialogue<CephalonDriver> {
   });
 
   final CephalonDesktop _desktop;
-  final CephalonJudge _judge;
+
+  /// Who judges an action now, null where that is the user.
+  final DesktopClassifier? Function() _judge;
+
+  /// The actions let run, and what the user answered to those they were asked
+  /// about, which a later one is judged beside.
+  final _ran = <ClassifierCall>[];
+  final _answered = <UserAnswer>[];
 
   /// The action waiting on the user's [answer], if any.
   ValueListenable<CephalonRequest?> get request => _request;
@@ -120,17 +124,46 @@ class CephalonDialogue extends SessionDialogue<CephalonDriver> {
     session.report(workReport(now.chat?.messages.lastOrNull));
   }
 
-  /// The driver's [CephalonApproval].
+  /// The driver's [CephalonApproval]. The user's own pointer is theirs alone
+  /// to give.
   Future<bool> approve(CephalonRequest request) async {
-    final asked = ClassifierRequest.of(
-      asked: Asked.fromLog(
-        stage.view?.chat?.messages ?? const [],
-        null,
-      ).steer(session.asking),
+    final judge = request.realPointer ? null : _judge();
+    var allowed = judge != null && await judge.allows(request, _serving());
+    if (_isOver) return false;
+    if (!allowed) allowed = await _askUser(request);
+    if (_isOver || !allowed) return false;
+    _ran.add((
+      tool: DesktopClassifier.tool,
+      argumentsJson: DesktopClassifier.argumentsOf(request),
+      refused: const [],
+    ));
+    return true;
+  }
+
+  bool get _isOver => !stage.isOn || _closed;
+
+  /// What the next action serves.
+  ClassifierRequest? _serving() {
+    var asked = Asked.fromLog(
+      stage.view?.chat?.messages ?? const [],
+      null,
+    ).steer(session.asking);
+    for (final answer in _answered) {
+      asked = asked.answer(answer);
+    }
+    return ClassifierRequest.of(asked: asked, calls: [..._ran]);
+  }
+
+  Future<bool> _askUser(CephalonRequest request) async {
+    final allowed = await _ask(request);
+    _answered.add(
+      UserAnswer(
+        tool: DesktopClassifier.tool,
+        argumentsJson: DesktopClassifier.argumentsOf(request),
+        allowed: allowed,
+      ),
     );
-    final allowed = request.on != null && await _judge(request, asked);
-    if (!stage.isOn || _closed) return false;
-    return allowed || await _ask(request);
+    return allowed;
   }
 
   /// Asks the user, answering no to the one that was waiting.
