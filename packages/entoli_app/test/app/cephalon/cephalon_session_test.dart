@@ -149,23 +149,20 @@ void main() {
       expect(hotkey.registered, isNull);
     });
 
-    test("takes no input or microphone until the driver is open", () async {
+    test("takes no microphone until the driver is open", () async {
       await pickLiveCephalon(app);
       final hold = window.hold = Completer<void>();
       final opening = openCephalonOver(app, null);
       await pumpEventQueue();
       expect(state().status, VoiceStatus.starting);
 
-      await dialogue().tell("open the mail");
-      session().togglePaused();
-      expect(driver.told, isEmpty);
       expect(driver.microphone, isFalse);
 
       hold.complete();
       await opening;
       expect(state().status, VoiceStatus.listening);
-      await dialogue().tell("open the mail");
-      expect(driver.told, ["open the mail"]);
+      await pumpEventQueue();
+      expect(driver.microphone, isTrue);
     });
   });
 
@@ -221,17 +218,6 @@ void main() {
     });
   });
 
-  test("what is typed reaches the driver", () async {
-    await startOverChat();
-    await dialogue().tell("  open the mail  ");
-
-    await dialogue().tell("   ");
-    await pumpEventQueue();
-
-    expect(driver.told, ["open the mail"]);
-    expect(state().status, VoiceStatus.thinking);
-  });
-
   test("an answer lands in the chat with what was asked, nothing marked "
       "as spoken", () async {
     final id = await startOverChat();
@@ -254,10 +240,8 @@ void main() {
     await openCephalonOver(app, null);
     expect(state().chatId, isNull);
 
-    await dialogue().tell("open the mail");
-
-    expect(state().chatId, isNotNull);
-    expect(driver.told, ["open the mail"]);
+    driver.said.add(const Answered(heard: "open the mail", said: "Opening."));
+    await waitFor(() => state().chatId != null, what: "the chat");
   });
 
   test("a hand-off is sent into the chat and its end told back, the answer "
@@ -277,18 +261,18 @@ void main() {
     expect(state().isOn, isTrue);
   });
 
-  test("Listen opens the driver's microphone, and Mute closes it", () async {
+  test("listens from the start, as voice mode does, and Mute closes "
+      "it", () async {
     await startOverChat();
-    expect(driver.microphone, isFalse);
-    session().togglePaused();
     expect(driver.microphone, isTrue);
     session().togglePaused();
     expect(driver.microphone, isFalse);
+    session().togglePaused();
+    expect(driver.microphone, isTrue);
   });
 
   test("a microphone that cannot be had mutes it, saying why", () async {
     await startOverChat();
-    session().togglePaused();
     driver.said.add(const Deafened(Verbatim("No microphone here.")));
     await pumpEventQueue();
 
@@ -340,7 +324,11 @@ void main() {
               ..classifierProviderId = "google"
               ..classifierModelId = "judge",
           );
-      await dialogue().tell("open the mail");
+      driver.said.add(const Answered(heard: "open the mail", said: "On it."));
+      await waitFor(
+        () => messages(state().chatId!).isNotEmpty,
+        what: "the request in the chat",
+      );
       const request = CephalonRequest(
         "click",
         realPointer: false,

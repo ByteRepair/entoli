@@ -2,8 +2,8 @@
 
 Desktop control: a model sees the screen and acts on it through a ghost cursor
 the user can watch. The user starts it from the button beside voice; the main
-window becomes a bar at the bottom of the screen that is the composer, and
-everything the model does or says lands in the chat as ordinary exchanges.
+window becomes a bar at the bottom of the screen showing voice mode's dock
+(`VoiceDock`, the app's `CephalonBar`), whose Done ends it, and everything the model does or says lands in the chat as ordinary exchanges.
 
 The ports are the core's `model/cephalon/`: `DesktopHost` (displays, pictures,
 frames, actions), `CephalonWindow` (the bar), `CephalonHotkey` and
@@ -20,10 +20,9 @@ own is three things:
 
 - `DriveStyle`, a `SessionStyle` beside voice mode's `TalkStyle`s: the model it
   drives with and the driver over it.
-- `CephalonDialogue`, a `SessionDialogue` beside `LiveDialogue`: what the user
-  types, the action waiting on an approval, and `CephalonDesktop`, the bar and
+- `CephalonDialogue`, a `SessionDialogue` beside `LiveDialogue`: the action waiting on an approval, and `CephalonDesktop`, the bar and
   the shortcut held while it is on.
-- `CephalonDriver`, a `LiveSession` that can be typed to. `DriverReports`
+- `CephalonDriver`, a `LiveSession` that drives the desktop. `DriverReports`
   gathers what a driver says and does into one answer to what was asked, which
   lands as the driver rests. After a hand-off it waits for what came of it, and
   has no words of its own: the hand-off's turn said them.
@@ -56,11 +55,10 @@ prompt are in `command/` and `prompt.dart`.
 ## Answering a prompt
 
 What waits on the user, an action of Cephalon's own (`ActionPrompt`) or a
-hand-off's permission or question, is shown in the bar and answered by a click,
-by typing or by speaking. **The bar never takes the focus to ask**
-(`CephalonWindow.reveal`): that closes the menu or search field being acted on.
-A click on Allow still takes it, so speaking is the way that leaves the desktop
-as it was.
+hand-off's permission or question, is answered by speaking: the bar is the
+dock alone. **The bar never takes the focus to ask** (`CephalonWindow.reveal`):
+that closes the menu or search field being acted on. It opens listening, as
+voice mode does, unless touch to speak is on.
 
 `CephalonDriver.ask` gives the driver the prompt, and the answer comes back as
 voice mode's `PromptAnswered`, checked by the same `VoicePrompts`:

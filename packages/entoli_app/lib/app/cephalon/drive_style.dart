@@ -39,7 +39,7 @@ sealed class DriveStyle<M extends Model> extends SessionStyle<M> {
   Phrase get notReady => Phrase((tr) => tr.chat.cephalonIsNotSetUp);
 
   @override
-  bool startsMuted(AppSettings settings) => true;
+  bool startsMuted(AppSettings settings) => settings.voiceTouchToSpeak;
 
   CephalonDriver driver(M model, Ref ref, CephalonApproval approve);
 

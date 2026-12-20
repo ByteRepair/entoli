@@ -12,13 +12,12 @@ import "package:flutter/foundation.dart";
 
 import "../voice/session_dialogue.dart";
 import "../voice/voice_prompt.dart";
-import "../voice/voice_state.dart";
 import "action_prompt.dart";
 import "cephalon_desktop.dart";
 
 /// A session whose driver acts on the desktop: the window is its bar while it
 /// is on, and an action waits there on the user where nothing else allows it.
-/// The prompts are on screen, so nothing says them; speaking answers them.
+/// What it asks is answered by speaking.
 class CephalonDialogue extends SessionDialogue<CephalonDriver> {
   CephalonDialogue(
     super.stage,
@@ -97,16 +96,6 @@ class CephalonDialogue extends SessionDialogue<CephalonDriver> {
     _closed = true;
     _settle(false);
     return _desktop.release(closeHeardOut);
-  }
-
-  /// What the user typed. The first words make the chat.
-  Future<void> tell(String text) async {
-    final words = text.trim();
-    if (!stage.isOn || stage.status == VoiceStatus.starting || words.isEmpty) {
-      return;
-    }
-    session.tell(words);
-    await stage.chat();
   }
 
   @override

@@ -1,6 +1,7 @@
+import "package:entoli_app/app/cephalon/cephalon_desktop.dart";
 import "package:entoli_app/app/voice/voice_seat.dart";
 import "package:entoli_app/ui/cephalon/cephalon_bar.dart";
-import "package:entoli_core/model/cephalon/cephalon_driver.dart";
+import "package:entoli_app/ui/voice/voice_dock.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -9,36 +10,27 @@ import "../cephalon_fakes.dart";
 import "../harness.dart";
 
 void main() {
-  late FakeDesktopHost host;
   late FakeCephalonWindow window;
   late FakeHotkey hotkey;
   late FakeCephalonDriver driver;
   late TestApp app;
 
   setUp(() {
-    host = FakeDesktopHost();
     window = FakeCephalonWindow();
     hotkey = FakeHotkey();
     driver = FakeCephalonDriver();
     app = TestApp.create(
-      cephalon: fakeCephalon(host, window, hotkey),
+      cephalon: fakeCephalon(FakeDesktopHost(), window, hotkey),
       cephalonDrivers: FakeCephalonDrivers(driver),
     );
   });
   tearDown(() => app.dispose());
 
-  SeatedVoice? seated() => app.container.read(voiceSeatProvider);
-
-  /// Cephalon running over the new-chat screen, or [existingChat], drawn as
-  /// the window is.
-  Future<void> pumpBar(WidgetTester tester, {bool existingChat = false}) async {
+  /// Cephalon running, drawn as the window is.
+  Future<void> pumpBar(WidgetTester tester) async {
     await io(tester, () => pickLiveCephalon(app));
-    String? chatId;
-    if (existingChat) {
-      final made = await io(tester, () => app.seedChat());
-      chatId = made.state.id;
-    }
-    await io(tester, () => openCephalonOver(app, chatId));
+    await io(tester, () => openCephalonOver(app, null));
+    useWindow(tester, const Size(1200, cephalonBarHeight));
     await app.pump(
       tester,
       Consumer(
@@ -52,104 +44,24 @@ void main() {
     await tester.pump();
   }
 
-  Finder field() => find.byType(TextField);
-  bool fieldEnabled(WidgetTester tester) =>
-      tester.widget<TextField>(field()).enabled ?? true;
-  bool sendEnabled(WidgetTester tester) =>
-      tester
-          .widget<IconButton>(
-            find.ancestor(
-              of: find.byIcon(Icons.send),
-              matching: find.byType(IconButton),
-            ),
-          )
-          .onPressed !=
-      null;
-
-  testWidgets("Listen takes typing and Send away, Mute gives them back", (
-    tester,
-  ) async {
+  testWidgets("is voice mode's dock, whole in the bar", (tester) async {
     await pumpBar(tester);
-    await tester.enterText(field(), "open the mail");
-    await tester.pump();
-    expect(fieldEnabled(tester), isTrue);
-    expect(sendEnabled(tester), isTrue);
+    expect(find.byType(VoiceDock), findsOneWidget);
+    expect(tester.takeException(), isNull, reason: "it fits");
 
-    await tester.tap(find.byTooltip("Listen"));
-    await tester.pump();
-    expect(driver.microphone, isTrue);
-    expect(fieldEnabled(tester), isFalse);
-    expect(sendEnabled(tester), isFalse);
-
-    await tester.tap(find.byTooltip("Mute"));
+    await tester.tap(find.byTooltip("Shut the microphone").hitTestable());
     await tester.pump();
     expect(driver.microphone, isFalse);
-    expect(fieldEnabled(tester), isTrue);
   });
 
-  testWidgets("Send tells the driver", (tester) async {
-    await pumpBar(tester);
-    await tester.enterText(field(), "open the mail");
-    await tester.pump();
-    await tester.tap(find.byIcon(Icons.send));
-    await settleIo(tester);
-
-    expect(driver.told, ["open the mail"]);
-  });
-
-  testWidgets(
-    "over an existing chat the bar is text-only with one microphone",
-    (tester) async {
-      await pumpBar(tester, existingChat: true);
-      expect(find.byIcon(Icons.add), findsNothing);
-      expect(find.byIcon(Icons.mic_none), findsOneWidget);
-
-      await tester.enterText(field(), "open the mail");
-      await tester.pump();
-      await tester.tap(find.byIcon(Icons.send));
-      await settleIo(tester);
-
-      expect(driver.told, ["open the mail"]);
-      expect(seated()?.state.chatId, isNotNull);
-    },
-  );
-
-  for (final (label, allowed) in [("Allow", true), ("Deny", false)]) {
-    testWidgets("an action waits on $label", (tester) async {
-      await pumpBar(tester);
-      bool? answer;
-      driver
-          .approve(const CephalonRequest("click 10,20", realPointer: false))
-          .then((a) => answer = a);
-      await tester.pump();
-
-      expect(find.text("Cephalon wants to act"), findsOneWidget);
-      expect(find.text("click 10,20"), findsOneWidget);
-      expect(find.textContaining("takes over your own mouse"), findsNothing);
-
-      await tester.tap(find.text(label));
-      await tester.pump();
-      expect(answer, allowed);
-      expect(find.text("Cephalon wants to act"), findsNothing);
-    });
-  }
-
-  testWidgets("taking the real pointer says so", (tester) async {
-    await pumpBar(tester);
-    driver.approve(const CephalonRequest("click 10,20", realPointer: true));
-    await tester.pump();
-
-    expect(find.textContaining("takes over your own mouse"), findsOneWidget);
-  });
-
-  testWidgets("Stop ends the session and restores the window", (tester) async {
+  testWidgets("Done ends Cephalon and restores the window", (tester) async {
     await pumpBar(tester);
     expect(window.inBar, isTrue);
 
-    await tester.tap(find.byTooltip("Stop"));
+    await tester.tap(find.byTooltip("Back to typing"));
     await settleIo(tester);
 
-    expect(seated(), isNull);
+    expect(app.container.read(voiceSeatProvider), isNull);
     expect(find.text("window restored"), findsOneWidget);
     expect(window.inBar, isFalse);
     expect(hotkey.registered, isNull);

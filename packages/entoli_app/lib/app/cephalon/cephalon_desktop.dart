@@ -3,8 +3,8 @@ import "dart:async";
 import "package:entoli_cephalon/entoli_cephalon.dart" show Cephalon;
 import "package:entoli_core/model/log.dart";
 
-/// How tall the bar is, in logical pixels.
-const cephalonBarHeight = 220.0;
+/// How tall the bar is, in logical pixels: voice mode's dock, whole.
+const cephalonBarHeight = 300.0;
 
 /// What a session holds of this desktop: the window as the bar, the shortcut
 /// that raises it, and whatever keys, buttons and pictures the driver took.
