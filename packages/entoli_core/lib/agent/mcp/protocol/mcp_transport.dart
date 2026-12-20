@@ -1,22 +1,46 @@
 import "mcp_types.dart";
 
+/// How one protocol version frames its messages on the wire: the version it
+/// names, whether HTTP mirrors the request into headers, and whether the
+/// server keeps a session the client carries and ends.
+class McpFraming {
+  const McpFraming({
+    required this.version,
+    this.mirrorsRequest = false,
+    this.keepsSession = false,
+  });
+
+  /// The protocol version the message speaks, named in `MCP-Protocol-Version`.
+  final String version;
+
+  /// Whether a request also carries the 2026 `Mcp-Method`, `Mcp-Name` and
+  /// `Mcp-Param-*` headers.
+  final bool mirrorsRequest;
+
+  /// Whether the server assigns an `Mcp-Session-Id` on `initialize`, which
+  /// later requests carry and `close` ends with a `DELETE`.
+  final bool keepsSession;
+}
+
 /// One JSON-RPC message to a server, with what a transport over HTTP mirrors
 /// into its headers.
 class McpOutgoing {
   const McpOutgoing({
     required this.method,
     required this.params,
+    required this.framing,
     this.id,
     this.name,
     this.paramHeaders = const {},
-    this.protocolVersion,
-    this.requestHeaders = false,
   });
 
   /// Null for a notification, which nothing answers.
   final Object? id;
   final String method;
   final Json params;
+
+  /// How the protocol version that sends the message frames it.
+  final McpFraming framing;
 
   /// The tool, prompt or resource the request is about: `Mcp-Name`.
   final String? name;
@@ -25,13 +49,6 @@ class McpOutgoing {
   final Map<String, Object> paramHeaders;
 
   bool get isRequest => id != null;
-
-  /// The protocol version the message speaks, sent as a header over HTTP.
-  final String? protocolVersion;
-
-  /// Whether the request also carries the 2026 `Mcp-Method`, `Mcp-Name` and
-  /// `Mcp-Param-*` headers.
-  final bool requestHeaders;
 
   Json toJson() => {
     "jsonrpc": "2.0",

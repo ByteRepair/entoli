@@ -21,9 +21,13 @@ abstract class McpSessionBase implements McpSession {
   @protected
   late final Json clientJson = client.toJson();
 
+  /// How this version frames its messages.
+  @protected
+  McpFraming get framing;
+
   /// The protocol version this session speaks.
   @protected
-  String get version;
+  String get version => framing.version;
 
   var _nextId = 0;
   var _closed = false;
@@ -107,6 +111,26 @@ abstract class McpSessionBase implements McpSession {
   /// the session is handed out.
   Future<void> begin();
 
+  /// This session, begun, or with its transport closed again where [begin]
+  /// fails: the protocol owns the transport it is handed.
+  Future<McpSession> opened() async {
+    try {
+      await begin();
+      return this;
+    } on Object {
+      try {
+        await close();
+      } on Object catch (e) {
+        logFailure(
+          "mcp",
+          "closing the session after a failed handshake failed",
+          e,
+        );
+      }
+      rethrow;
+    }
+  }
+
   @protected
   int nextId() => _nextId++;
 
@@ -116,10 +140,6 @@ abstract class McpSessionBase implements McpSession {
   /// [params] as this version sends them.
   @protected
   Json paramsFor(Json params, {required bool asks}) => params;
-
-  /// Whether requests carry the 2026 request-name and parameter headers.
-  @protected
-  bool get namesRequests => false;
 
   @override
   Future<List<McpToolInfo>> tools() => _list(McpList.tools, () async {
@@ -235,8 +255,7 @@ abstract class McpSessionBase implements McpSession {
             McpOutgoing(
               method: method,
               params: paramsFor(params, asks: false),
-              protocolVersion: version,
-              requestHeaders: namesRequests,
+              framing: framing,
             ),
           )
           .drain<void>()
@@ -313,10 +332,9 @@ abstract class McpSessionBase implements McpSession {
           id: nextId(),
           method: method,
           params: paramsFor(round, asks: asker != null),
-          protocolVersion: version,
+          framing: framing,
           name: name,
           paramHeaders: paramHeaders,
-          requestHeaders: namesRequests,
         ),
         cancel: cancel,
         timeout: timeout,

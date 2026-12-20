@@ -88,7 +88,14 @@ void main() {
       )!;
 
       final sent = transport
-          .send(const McpOutgoing(id: 1, method: "tools/list", params: {}))
+          .send(
+            const McpOutgoing(
+              id: 1,
+              method: "tools/list",
+              params: {},
+              framing: McpFraming(version: "2026-07-28"),
+            ),
+          )
           .listen((_) {});
       addTearDown(() async {
         await sent.cancel();

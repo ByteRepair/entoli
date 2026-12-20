@@ -41,6 +41,22 @@ class _Asker implements McpAsker {
   }
 }
 
+class _Counted implements McpTransport {
+  _Counted(this._inner);
+
+  final McpTransport _inner;
+  var closed = 0;
+
+  @override
+  Stream<Json> send(McpOutgoing message) => _inner.send(message);
+
+  @override
+  Future<void> close() async {
+    closed++;
+    await _inner.close();
+  }
+}
+
 class _Credentials implements McpCredentials {
   var token = "old";
   var recovered = 0;
@@ -69,6 +85,41 @@ void main() {
           ]),
         ),
       );
+    },
+  );
+
+  test("a protocol that refuses closes the transport it was handed", () async {
+    final server = FakeMcpServer(versions: ["2025-06-18"]);
+    final transport = _Counted(
+      HttpMcpTransport(
+        Uri.parse("https://mcp.example/mcp"),
+        client: server.client,
+      ),
+    );
+    await expectLater(
+      mcpProtocols.first.connect(transport, _client),
+      throwsA(isA<McpUnsupportedVersion>()),
+    );
+    expect(transport.closed, 1);
+  });
+
+  test(
+    "a session id the server assigns is not kept by the stateless version",
+    () async {
+      final server = FakeMcpServer()
+        ..sessionId = "session-1"
+        ..on("tools/list", (_) => {"tools": <Object?>[]});
+      final session = await _connect(server);
+      await session.tools();
+
+      expect(
+        server.requests.every(
+          (request) => request.headers["Mcp-Session-Id"] == null,
+        ),
+        isTrue,
+      );
+      await session.close();
+      expect(server.deleted, isEmpty);
     },
   );
 

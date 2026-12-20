@@ -16,21 +16,16 @@ class Mcp2026Protocol implements McpProtocol {
   String get version => _version;
 
   @override
-  Future<McpSession> connect(
-    McpTransport transport,
-    McpClientInfo client,
-  ) async {
-    final session = Mcp2026Session._(transport, client);
-    await session.begin();
-    return session;
-  }
+  Future<McpSession> connect(McpTransport transport, McpClientInfo client) =>
+      Mcp2026Session._(transport, client).opened();
 }
 
 class Mcp2026Session extends McpSessionBase {
   Mcp2026Session._(super.transport, super.client);
 
   @override
-  String get version => _version;
+  McpFraming get framing =>
+      const McpFraming(version: _version, mirrorsRequest: true);
 
   Timer? _retry;
 
@@ -56,9 +51,6 @@ class Mcp2026Session extends McpSessionBase {
     _retry?.cancel();
     await super.close();
   }
-
-  @override
-  bool get namesRequests => true;
 
   /// [params] as this version sends them: with who is asking and what it
   /// can answer.
@@ -97,8 +89,7 @@ class Mcp2026Session extends McpSessionBase {
                 if (capabilities.resourcesChange) "resourcesListChanged": true,
               },
             }, asks: false),
-            protocolVersion: version,
-            requestHeaders: namesRequests,
+            framing: framing,
           ),
         )
         .listen(

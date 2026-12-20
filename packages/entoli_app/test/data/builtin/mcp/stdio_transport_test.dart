@@ -40,8 +40,12 @@ class _Program implements McpProcess {
   void kill({bool force = false}) {}
 }
 
-McpOutgoing _request(int id) =>
-    McpOutgoing(id: id, method: "tools/list", params: const {});
+McpOutgoing _request(int id) => McpOutgoing(
+  id: id,
+  method: "tools/list",
+  params: const {},
+  framing: const McpFraming(version: "2026-07-28"),
+);
 
 void main() {
   test(

@@ -99,9 +99,7 @@ class HttpMcpTransport implements McpTransport {
     StreamController<Json> out,
   ) async {
     try {
-      if (message.protocolVersion case final version?) {
-        _protocolVersion = version;
-      }
+      _protocolVersion = message.framing.version;
       var response = await _postOnce(message, abort);
       if (response.statusCode case 401 || 403) {
         final challenge = McpChallenge.from(response);
@@ -126,12 +124,16 @@ class HttpMcpTransport implements McpTransport {
           );
         }
       }
-      if (response.statusCode == 404 && _sessionId != null) {
+      if (response.statusCode == 404 &&
+          message.framing.keepsSession &&
+          _sessionId != null) {
         await response.stream.drain<void>();
         _sessionId = null;
         throw const McpSessionExpired();
       }
-      if (message.method == "initialize") _remember(response);
+      if (message.framing.keepsSession && message.method == "initialize") {
+        _remember(response);
+      }
       await for (final incoming in _read(response)) {
         if (out.isClosed) return;
         out.add(incoming);
@@ -166,15 +168,16 @@ class HttpMcpTransport implements McpTransport {
 
   Future<Map<String, String>> _headersOf(McpOutgoing message) async {
     final authorization = await credentials?.authorization();
+    final framing = message.framing;
     return {
       "Content-Type": "application/json",
       "Accept": "application/json, text/event-stream",
       ..._sessionHeaders(
-        sessionId: _sessionId,
-        version: message.protocolVersion,
+        sessionId: framing.keepsSession ? _sessionId : null,
+        version: framing.version,
         authorization: authorization,
       ),
-      if (message.requestHeaders) ...{
+      if (framing.mirrorsRequest) ...{
         "Mcp-Method": message.method,
         "Mcp-Name": ?headerValue(message.name),
         for (final MapEntry(:key, :value) in message.paramHeaders.entries)

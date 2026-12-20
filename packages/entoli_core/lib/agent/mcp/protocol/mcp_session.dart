@@ -73,6 +73,7 @@ abstract interface class McpProtocol {
   String get version;
 
   /// A session with the server [transport] reaches, after asking it what it
-  /// offers. Fails with an `McpException` where it will not speak.
+  /// offers, and owns the transport from here on: where it will not speak it
+  /// closes it and fails with an `McpException`.
   Future<McpSession> connect(McpTransport transport, McpClientInfo client);
 }
