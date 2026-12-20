@@ -831,6 +831,7 @@ class ChatRepository {
       // The project's wording answers over the app's, like the step limit.
       tone: projectSettings.tone ?? settings.tone,
       citations: projectSettings.citations ?? settings.citations,
+      madeUsingEntoli: settings.madeUsingEntoli,
     );
   }
 

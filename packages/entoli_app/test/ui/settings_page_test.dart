@@ -55,7 +55,7 @@ void main() {
       await tester.runAsync(
         () => app.container
             .read(appSettingsProvider.notifier)
-            .setReplyStyle(
+            .saveProfileSettings(
               profile: const Profile(name: "Ada Lovelace", profession: "Poet"),
             ),
       );

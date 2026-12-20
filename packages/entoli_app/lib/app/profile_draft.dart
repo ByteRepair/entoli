@@ -3,6 +3,7 @@ import "dart:io";
 
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:path/path.dart" as p;
+import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/formatting.dart" show nonBlank;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/documents.dart" show RenameWriter;
@@ -37,7 +38,9 @@ class ProfileDraft {
   String profession = "";
   Tone? tone;
   bool? citations;
-  bool madeWithEntoli = true;
+
+  /// The app's alone: a project's page has no switch for it.
+  bool madeUsingEntoli = AppSettings.defaultMadeUsingEntoli;
 
   /// The linked instruction files, in reading order, and which of them and
   /// the general instructions the project switched off; which are not on
@@ -62,7 +65,7 @@ class ProfileDraft {
     profession,
     tone?.name,
     citations,
-    madeWithEntoli,
+    madeUsingEntoli,
     linked,
     off.toList()..sort(),
   ]);
@@ -94,7 +97,7 @@ class ProfileDraft {
     }
     tone = global ? Tone.none : null;
     citations = global ? false : null;
-    madeWithEntoli = true;
+    if (global) madeUsingEntoli = AppSettings.defaultMadeUsingEntoli;
   }
 
   /// [picked] after the files already linked, the general instructions and
@@ -169,7 +172,7 @@ class ProfileEditor {
         ..profession = profile?.profession ?? ""
         ..tone = settings.tone
         ..citations = settings.citations
-        ..madeWithEntoli = settings.madeWithEntoli;
+        ..madeUsingEntoli = settings.madeUsingEntoli;
     } else {
       final own = _ref.read(projectSettingsProvider(project));
       draft
@@ -214,17 +217,17 @@ class ProfileEditor {
       // One write of settings.json rather than three.
       await _ref
           .read(appSettingsProvider.notifier)
-          .setReplyStyle(
+          .saveProfileSettings(
             profile: profile.isEmpty ? null : profile,
             tone: draft.tone ?? Tone.none,
             citations: draft.citations ?? false,
-            madeWithEntoli: draft.madeWithEntoli,
+            madeUsingEntoli: draft.madeUsingEntoli,
           );
     } else {
       // Null stays null, so a Default inherits again.
       await _ref
           .read(projectSettingsProvider(draft.project).notifier)
-          .setReplyStyle(tone: draft.tone, citations: draft.citations);
+          .saveProfileSettings(tone: draft.tone, citations: draft.citations);
     }
     draft._opened = draft._snapshot();
     return null;

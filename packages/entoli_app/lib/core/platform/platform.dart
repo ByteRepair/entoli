@@ -165,7 +165,10 @@ LocalPrefill? createLocalPrefill(
         // backend holds — a warm-up built without them caches a prefix no
         // chat ever sends.
         skills:
-            backend.libraryFor(null)?.entries(CompletionKind.skill) ?? const [],
+            backend
+                .libraryFor(null, madeUsingEntoli: now.madeUsingEntoli)
+                ?.entries(CompletionKind.skill) ??
+            const [],
         // A default turn has auto-memory off, so the warmed prefix carries no
         // memory tools; a turn with them misses the cache rather than the
         // cache serving a list no turn sends. Every top-level chat has a

@@ -69,14 +69,23 @@ class PromptDocument {
     argumentHint: argumentHint,
   );
 
-  PromptDocument withBody(String body) => PromptDocument(
-    kind: kind,
-    name: name,
-    frontmatter: frontmatter,
-    body: body,
-    metadata: metadata,
-    cards: cards,
-    listing: listing,
+  /// This document with the fields given replaced, the rest as they are.
+  PromptDocument copyWith({
+    CompletionKind? kind,
+    String? name,
+    Map<String, String>? frontmatter,
+    String? body,
+    Map<String, String>? metadata,
+    Map<String, SkillCard>? cards,
+    SkillListing? listing,
+  }) => PromptDocument(
+    kind: kind ?? this.kind,
+    name: name ?? this.name,
+    frontmatter: frontmatter ?? this.frontmatter,
+    body: body ?? this.body,
+    metadata: metadata ?? this.metadata,
+    cards: cards ?? this.cards,
+    listing: listing ?? this.listing,
   );
 
   /// Only the top-level scalars and one nested `metadata:` map are read,
@@ -180,6 +189,35 @@ class PromptLibrary {
   List<PromptDocument> get all => [
     for (final kind in CompletionKind.values) ...entries(kind),
   ];
+
+  /// The block a skill marks what only a turn that credits Entoli reads:
+  /// `{{#signed}}…{{/signed}}`, or the `{{^signed}}` inverse.
+  static const _attributionBlock = "signed";
+
+  /// This library as a turn reads skill bodies: each skill's attribution
+  /// block kept where [credit] and dropped where not. Agents are untouched,
+  /// and a library with nothing to change is returned as it is.
+  PromptLibrary withAttribution({required bool credit}) {
+    final kept = {if (credit) _attributionBlock};
+    var changed = false;
+    final documents = <PromptDocument>[];
+    for (final document in all) {
+      final body = document.kind == CompletionKind.skill
+          ? resolveBlocks(
+              document.body,
+              known: const {_attributionBlock},
+              kept: kept,
+            )
+          : document.body;
+      if (body == document.body) {
+        documents.add(document);
+      } else {
+        changed = true;
+        documents.add(document.copyWith(body: body));
+      }
+    }
+    return changed ? PromptLibrary(documents) : this;
+  }
 }
 
 /// A message that is nothing but `/name` plus arguments runs that skill. The
@@ -258,6 +296,67 @@ String withArguments(String body, String arguments) {
     return body.replaceAll(r"$ARGUMENTS", arguments);
   }
   return arguments.isEmpty ? body : "$body\n\n$arguments";
+}
+
+final _blockTag = RegExp(r"\{\{([#^/])(\w+)\}\}");
+
+/// [content] with each `{{#name}}…{{/name}}` block kept where [name] is in
+/// [kept] and each `{{^name}}…{{/name}}` kept where it is not, the other
+/// dropped. Only [known] names are blocks; anything else is text, since
+/// prompt prose carries user text too. Blocks nest, same-name ones included.
+String resolveBlocks(
+  String content, {
+  required Set<String> known,
+  required Set<String> kept,
+}) {
+  if (!content.contains("{{")) return content;
+  final out = StringBuffer();
+  var at = 0;
+  while (at < content.length) {
+    RegExpMatch? open;
+    for (final tag in _blockTag.allMatches(content, at)) {
+      if (tag[1] != "/" && known.contains(tag[2])) {
+        open = tag;
+        break;
+      }
+    }
+    if (open == null) {
+      out.write(content.substring(at));
+      break;
+    }
+    final name = open[2]!;
+    final close = _closeOf(content, open.end, name);
+    out.write(content.substring(at, open.start));
+    if (close == null) {
+      // An unclosed block is text, the way an unknown name is.
+      out.write(content.substring(open.start, open.end));
+      at = open.end;
+      continue;
+    }
+    final inner = content.substring(open.end, close.start);
+    if ((open[1] == "#") == kept.contains(name)) {
+      out.write(resolveBlocks(inner, known: known, kept: kept));
+    }
+    at = close.end;
+  }
+  return out.toString();
+}
+
+/// The `{{/name}}` closing the block opened before [from], skipping any
+/// same-named blocks opened inside it. Null where none does.
+RegExpMatch? _closeOf(String content, int from, String name) {
+  var depth = 0;
+  for (final tag in _blockTag.allMatches(content, from)) {
+    if (tag[2] != name) continue;
+    if (tag[1] != "/") {
+      depth++;
+    } else if (depth == 0) {
+      return tag;
+    } else {
+      depth--;
+    }
+  }
+  return null;
 }
 
 /// The agents the message asked to hand the work to, sigils off, in the order

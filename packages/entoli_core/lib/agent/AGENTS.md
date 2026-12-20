@@ -146,8 +146,9 @@ skill. How to use them is the skill's to say rather than a `fragment` or
 warm prefix; the skill's text is not resolved for tools, so it names only tools
 every turn with the scope has, and the rest say their own part in their
 descriptions. Its one block is `{{#signed}}` (and `{{^signed}}`), kept or
-dropped per turn by `signedLibrary` under Settings > Profile's "Made using
-Entoli"; the coding skill's co-author trailer is the one user.
+dropped per turn by `PromptLibrary.withAttribution` from the turn's
+`TurnSettings.madeUsingEntoli` (Settings > Profile's "Made using Entoli"); the
+coding skill's co-author trailer is the one user.
 `SkillTool` leaves out a skill whose scope holds nothing this turn may have. The
 integrations' scopes come from their kinds (see "Behind a skill" in
 `packages/entoli_core/lib/agent/integrations/AGENTS.md`). To add another: the
@@ -158,10 +159,10 @@ cannot call gets guessed around: a description naming `location_get` on a device
 without it had the model invent the user's city. So text that names another tool
 puts the name inside `{{#tool}}…{{/tool}}` (or `{{^tool}}` for the words without
 it), in the markdown prose and in a tool's description and schema alike.
-`handedProse` resolves the blocks against what the turn is handed, for the
-system prompt and for `toolDefinitions`, which is the only way a tool reaches a
-request. A fragment several tools share comes from `sharedFragment`, so it lists
-only the handed members.
+`handedProse` resolves the blocks against what the turn is handed, through the
+model's `resolveBlocks`, for the system prompt and for `toolDefinitions`, which
+is the only way a tool reaches a request. A fragment several tools share comes
+from `sharedFragment`, so it lists only the handed members.
 `packages/entoli_app/test/data/builtin/tool_mentions_test.dart` holds this over
 the offers that differ, every agent list of one tool and of all but one
 included.

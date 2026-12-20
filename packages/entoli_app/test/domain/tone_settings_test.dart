@@ -55,15 +55,15 @@ void main() {
   test(
     "Made using Entoli is on until turned off, and only off is written",
     () async {
-      expect(AppSettings.load(config).madeWithEntoli, isTrue);
+      expect(AppSettings.load(config).madeUsingEntoli, isTrue);
 
-      await AppSettings(madeWithEntoli: false).save(config);
-      expect(AppSettings.load(config).madeWithEntoli, isFalse);
+      await AppSettings(madeUsingEntoli: false).save(config);
+      expect(AppSettings.load(config).madeUsingEntoli, isFalse);
 
-      await AppSettings(madeWithEntoli: true).save(config);
+      await AppSettings(madeUsingEntoli: true).save(config);
       final written =
           jsonDecode(config.documents.read(config.settingsFile)!) as Map;
-      expect(written.containsKey("madeWithEntoli"), isFalse);
+      expect(written.containsKey("madeUsingEntoli"), isFalse);
     },
   );
 
@@ -83,6 +83,22 @@ void main() {
       final settings = backend.prompts.single.settings;
       expect(settings.tone, Tone.formal);
       expect(settings.citations, isTrue);
+      expect(settings.madeUsingEntoli, isTrue);
+    });
+
+    test("Made using Entoli travels with the turn", () async {
+      final repo = repoWith(AppSettings(madeUsingEntoli: false));
+      final chat = await repo.createChat();
+
+      await repo
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(chat.state.id),
+            userMessage("hi"),
+          )
+          .toList();
+
+      expect(backend.prompts.single.settings.madeUsingEntoli, isFalse);
     });
 
     test("the project's answer stands over the app's", () async {

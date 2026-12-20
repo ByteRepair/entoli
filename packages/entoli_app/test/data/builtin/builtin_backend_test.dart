@@ -145,6 +145,7 @@ void main() {
     List<PermissionRule> permissions = const [],
     String participant = "athena",
     bool omada = false,
+    bool madeUsingEntoli = AppSettings.defaultMadeUsingEntoli,
     List<ConversationCompaction> compactions = const [],
   }) => backend
       .sendPrompt(
@@ -171,6 +172,7 @@ void main() {
           bundledInstructions: bundledInstructions,
           includesUserInstructions: includesUserInstructions,
           omada: omada,
+          madeUsingEntoli: madeUsingEntoli,
         ),
       )
       .toList();
@@ -1250,7 +1252,6 @@ void main() {
       });
 
       test("is dropped with Made using Entoli off", () async {
-        await AppSettings(madeWithEntoli: false).save(config);
         final backend = backendOver([
           [finish],
         ], library: signedSkill);
@@ -1258,6 +1259,7 @@ void main() {
           backend,
           "/ship",
           references: promptReferences("/ship", signedSkill),
+          madeUsingEntoli: false,
         );
 
         expect(client.sent.first[2].text, contains("Commit.\nPush."));
@@ -1265,14 +1267,13 @@ void main() {
       });
 
       test("is dropped from what the skill tool hands over too", () async {
-        await AppSettings(madeWithEntoli: false).save(config);
         final backend = backendOver([
           [
             fileCall("skill", {"skill": "ship"}),
           ],
           [finish],
         ], library: signedSkill);
-        await send(backend, "ship it");
+        await send(backend, "ship it", madeUsingEntoli: false);
 
         final result =
             (jsonDecode(client.sent[1].last.text) as Map)["output"] as String;

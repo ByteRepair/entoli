@@ -141,7 +141,7 @@ void main() {
     await tester.tap(find.text("Made using Entoli"));
     await tester.pumpAndSettle();
     await save(tester);
-    expect(app.container.read(appSettingsProvider).madeWithEntoli, isFalse);
+    expect(app.container.read(appSettingsProvider).madeUsingEntoli, isFalse);
 
     await tester.tap(find.byTooltip("Reset to the default (on)"));
     await tester.pumpAndSettle();
@@ -220,6 +220,7 @@ void main() {
     await open(tester, project: "work");
     expect(find.text("Project instructions"), findsOneWidget);
     expect(find.text("Name"), findsNothing);
+    expect(find.text("Made using Entoli"), findsNothing);
     expect(find.textContaining(Tone.none.label.english), findsWidgets);
   });
 

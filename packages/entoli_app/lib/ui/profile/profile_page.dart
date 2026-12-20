@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/tone.dart";
 import "package:entoli_core/view/translation.dart";
@@ -294,21 +295,25 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   List<Widget> _credit(ProfileDraft draft) => [
     SectionHeader(
       context.tr.library.credit,
-      description: context.tr.library.inTheCommitsTheAgent,
+      description: context.tr.library.inTheCommitsTheCodingSkill,
     ),
     ResettableSwitch(
       title: context.tr.library.madeUsingEntoli,
       subtitle: context.tr.library.helpSpreadTheWord,
-      value: draft.madeWithEntoli,
-      onChanged: (on) => _edit((d) => d.madeWithEntoli = on),
-      reset: draft.madeWithEntoli
+      value: draft.madeUsingEntoli,
+      onChanged: (on) => _edit((d) => d.madeUsingEntoli = on),
+      reset: draft.madeUsingEntoli == AppSettings.defaultMadeUsingEntoli
           ? null
           : _reset(
               context.tr.library.madeUsingEntoli,
-              TheDefault(context.tr.shell.on),
-              held: false,
-              back: true,
-              write: (d, on) => d.madeWithEntoli = on,
+              TheDefault(
+                AppSettings.defaultMadeUsingEntoli
+                    ? context.tr.shell.on
+                    : context.tr.shell.off,
+              ),
+              held: draft.madeUsingEntoli,
+              back: AppSettings.defaultMadeUsingEntoli,
+              write: (d, on) => d.madeUsingEntoli = on,
             ),
     ),
   ];
