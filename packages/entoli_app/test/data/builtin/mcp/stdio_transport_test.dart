@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:entoli_core/agent/mcp/protocol/mcp_2025.dart";
 import "package:entoli_core/agent/mcp/protocol/mcp_session.dart";
 import "package:entoli_core/agent/mcp/transport/stdio_transport.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -8,13 +9,20 @@ import "package:flutter_test/flutter_test.dart";
 /// A local server's program: what it was sent, and [answer] to reply to it
 /// when the test says.
 class _Program implements McpProcess {
+  _Program({this.legacy = false});
+
+  /// Answers each request itself, as a 2025-06-18 server offering no tools.
+  final bool legacy;
+
   final _out = StreamController<String>();
   final _exit = Completer<int>();
   final sent = <Map<String, Object?>>[];
   var inputClosed = false;
 
+  void say(Map<String, Object?> message) => _out.add(jsonEncode(message));
+
   void answer(Object? id, Object? result) =>
-      _out.add(jsonEncode({"jsonrpc": "2.0", "id": id, "result": result}));
+      say({"jsonrpc": "2.0", "id": id, "result": result});
 
   @override
   Stream<String> get lines => _out.stream;
@@ -23,8 +31,17 @@ class _Program implements McpProcess {
   Stream<String> get errors => const Stream.empty();
 
   @override
-  void writeLine(String line) =>
-      sent.add(jsonDecode(line) as Map<String, Object?>);
+  void writeLine(String line) {
+    final message = jsonDecode(line) as Map<String, Object?>;
+    sent.add(message);
+    if (!legacy || message["id"] == null) return;
+    answer(
+      message["id"],
+      message["method"] == "initialize"
+          ? {"protocolVersion": "2025-06-18"}
+          : {"tools": <Object?>[]},
+    );
+  }
 
   @override
   Future<void> closeInput() async {
@@ -40,8 +57,12 @@ class _Program implements McpProcess {
   void kill({bool force = false}) {}
 }
 
-McpOutgoing _request(int id) =>
-    McpOutgoing(id: id, method: "tools/list", params: const {});
+McpOutgoing _request(int id) => McpOutgoing(
+  id: id,
+  method: "tools/list",
+  params: const {},
+  framing: const McpFraming(version: "2026-07-28"),
+);
 
 void main() {
   test(
@@ -92,5 +113,53 @@ void main() {
     await transport.close();
     expect(program.inputClosed, isTrue);
     await pending;
+  });
+
+  test("a ping is answered, whatever id it carries", () async {
+    final program = _Program();
+    final transport = StdioMcpTransport(() async => program, name: "local");
+    final answer = transport.send(_request(1)).toList();
+    await pumpEventQueue();
+    program.say({"jsonrpc": "2.0", "id": 1, "method": "ping"});
+    await pumpEventQueue();
+    expect(program.sent.last, {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": <String, Object?>{},
+    });
+    program.answer(1, {"ok": true});
+    expect((await answer).single["result"], {"ok": true});
+
+    final answered = program.sent.length;
+    final closing = transport.close();
+    program.say({"jsonrpc": "2.0", "id": 2, "method": "ping"});
+    await closing;
+    expect(program.sent, hasLength(answered));
+  });
+
+  test("a program started again begins its session again", () async {
+    final programs = <_Program>[];
+    final transport = StdioMcpTransport(() async {
+      programs.add(_Program(legacy: true));
+      return programs.last;
+    }, name: "local");
+    final session = await const Mcp2025Protocol().connect(
+      transport,
+      const McpClientInfo(name: "Entoli", version: "1"),
+    );
+    await session.tools();
+    await programs.single.closeInput();
+    await pumpEventQueue();
+
+    await Future.wait([session.tools(), session.tools()]);
+
+    expect(programs, hasLength(2));
+    expect(programs.last.sent.map((message) => message["method"]), [
+      "initialize",
+      "notifications/initialized",
+      "tools/list",
+      "tools/list",
+    ]);
+    await session.close();
   });
 }

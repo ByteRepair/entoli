@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 
+import "../../edition.dart" show Edition;
 import "../../translation.dart";
 import "../../widgets/unfold.dart";
 
@@ -21,6 +22,7 @@ class ActivityLabel extends StatelessWidget {
     required this.text,
     required this.onTap,
     this.isError = false,
+    this.isWarning = false,
     this.iconWidget,
   });
 
@@ -28,6 +30,10 @@ class ActivityLabel extends StatelessWidget {
   final String text;
   final VoidCallback onTap;
   final bool isError;
+
+  /// Something the user should notice that is not a failure: an ochre label
+  /// rather than the muted one. [isError] wins when both are set.
+  final bool isWarning;
 
   /// Overrides [icon] where the caller has a widget rather than an icon — a
   /// running tool's spinner, for instance.
@@ -38,6 +44,8 @@ class ActivityLabel extends StatelessWidget {
     final theme = Theme.of(context);
     final color = isError
         ? theme.colorScheme.error
+        : isWarning
+        ? Edition.of(context).warning
         : theme.colorScheme.onSurfaceVariant;
     return Align(
       alignment: Alignment.centerLeft,

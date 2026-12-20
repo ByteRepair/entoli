@@ -402,7 +402,7 @@ class LocalShell extends Shell {
     bool? windows,
     Map<String, String>? environment,
   }) {
-    final executable = isExecutable ?? _executable;
+    final executable = isExecutable ?? LocalShell.isExecutableFile;
     final win = windows ?? Platform.isWindows;
     final env = environment ?? Platform.environment;
     final paths = win ? p.windows : p.posix;
@@ -450,12 +450,13 @@ class LocalShell extends Shell {
   static String listSeparator({bool? windows}) =>
       (windows ?? Platform.isWindows) ? ";" : ":";
 
-  /// Windows reports no mode bits, so there the file being there is the whole
-  /// of the test.
-  static bool _executable(String path) {
+  /// Whether [path] is a file this device can start: a regular file, and on
+  /// POSIX one with an execute bit. Windows reports no mode bits, so there
+  /// the file being there is the whole of the test.
+  static bool isExecutableFile(String path, {bool? windows}) {
     final stat = FileStat.statSync(path);
     if (stat.type != FileSystemEntityType.file) return false;
-    return Platform.isWindows || stat.mode & _anyExecuteBit != 0;
+    return (windows ?? Platform.isWindows) || stat.mode & _anyExecuteBit != 0;
   }
 
   /// `0o111`: executable by anyone at all, which is as much as this can ask
@@ -1233,7 +1234,7 @@ class _OneShotRun extends ShellRun {
     if (sandbox != null) {
       final prefix = sandboxHelper == null
           ? null
-          : await sandboxHelper!.prefixFor(sandbox!);
+          : await sandboxHelper!.prefixFor(sandbox!, environment: environment);
       if (prefix == null) {
         throw const ShellUnavailable(
           "No sandbox is available on this machine "

@@ -1106,7 +1106,8 @@ void main() {
 /// run starts rather than what it may write.
 class _PassThrough extends SandboxHelper {
   @override
-  Future<List<String>?> prefixFor(CommandSandbox sandbox) async => [
-    "/usr/bin/env",
-  ];
+  Future<List<String>?> prefixFor(
+    CommandSandbox sandbox, {
+    Map<String, String> environment = const {},
+  }) async => ["/usr/bin/env"];
 }

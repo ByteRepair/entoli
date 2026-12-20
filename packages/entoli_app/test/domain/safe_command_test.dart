@@ -24,12 +24,68 @@ void main() {
         "ps aux",
         "jq .name package.json",
         "test -f pubspec.yaml",
+        "git -C /repo diff HEAD~1..HEAD --stat",
+        "git --no-pager log -3",
+        "git merge-base HEAD main",
       ]) {
         expect(
           profileSegment(segment).reach,
           SegmentReach.nonModifying,
           reason: segment,
         );
+      }
+    });
+
+    test("a sed that only prints", () {
+      for (final segment in [
+        "sed -n '1,80p' a.dart",
+        "sed -n 360,620p a.dart",
+        "sed -n '130,150p;190,\$p' a.dart",
+        "sed -n '/#define A/,/END_B/p' a.h",
+        "sed -n -e 1p -e '/x/I,+3p' a",
+        "sed -nE '/^(class|enum) [A-Z]/p' a",
+        "sed 's/a/b/g; s|/x/|/y/|' a",
+        "sed -e '1,3d' -e 's/[[:space:]]*\$//' a",
+        "sed '\$!d' a",
+        "sed 5q a",
+      ]) {
+        expect(readsOnly(segment), isTrue, reason: segment);
+      }
+    });
+
+    test("a sed that could write or run something stands down", () {
+      for (final segment in [
+        "sed -i 's/a/b/' a",
+        "sed -i.bak 's/a/b/' a",
+        "sed -ni 1p a",
+        "sed -Ei 's/a/b/' a",
+        "sed --in-place 1d a",
+        "sed --in-pl 1d a",
+        // GNU reads an option after the operands too.
+        "sed 1p a -i",
+        "sed 1p a -e 'w out'",
+        "sed -n '1w out' a",
+        "sed '1,3w out' a",
+        "sed 's/a/b/w out' a",
+        "sed 's/a/b/gw out' a",
+        "sed 's/a/b/e' a",
+        "sed '1e rm x' a",
+        "sed e a",
+        "sed -n '1p;w out' a",
+        "sed -n '1p\nw out' a",
+        "sed -n '1p}w out' a",
+        // Where the bracket ends decides whether `w` is a command.
+        "sed '/[/]w out/p' a",
+        "sed 's/[/]/w out/' a",
+        "sed '/[[:]/p;w out/p]/p' a",
+        "sed -f script a",
+        // Read one way alone: tried both ways, each bracket doubles the time.
+        "sed 's/${"[^,]*," * 60}/x/w out' a",
+        "sed -n 1p a > out",
+        "sed",
+        "sed -n",
+      ]) {
+        expect(readsOnly(segment), isFalse, reason: segment);
       }
     });
 
@@ -55,6 +111,11 @@ void main() {
         // Remote update fetches every remote and writes refs.
         "git remote update",
         "git -c core.fsmonitor=x status",
+        "git -C /repo -c core.fsmonitor=x status",
+        "git -C /repo commit -m x",
+        "git -C status",
+        "git -C /repo branch feature",
+        "git rev-list --output=/tmp/evil HEAD",
         "git worktree remove ../other",
         // Writes these read-only tools can still make.
         "echo x >&/tmp/evil",

@@ -166,6 +166,14 @@ const _gitNonModifyingSubcommands = {
   "ls-remote",
   "ls-tree",
   "cat-file",
+  "merge-base",
+  "rev-list",
+  "check-ignore",
+  "shortlog",
+  "diff-tree",
+  "for-each-ref",
+  "show-ref",
+  "name-rev",
   "symbolic-ref",
   "reflog",
   "remote",
@@ -199,6 +207,9 @@ const gitGuardedArgs = {
   "diff": {"--output"},
   "log": {"--output"},
   "show": {"--output"},
+  "rev-list": {"--output"},
+  "shortlog": {"--output"},
+  "diff-tree": {"--output"},
   "reflog": {"delete", "-delete", "expire"},
   // Re-running `git init` on an existing repository copies the template's
   // files — the hooks the wholesale grant covers — and a vouch would do it
@@ -252,28 +263,15 @@ enum SegmentReach {
 /// the segment stands down; nothing downstream vouches for what it cannot
 /// tokenize.
 class SegmentProfile {
-  const SegmentProfile._(
-    this.modelable,
-    this.reach,
-    this.program,
-    this.words,
-    this.url,
-  );
+  const SegmentProfile._(this.reach, {this.modelable = true, this.url});
 
   /// The parse failed: treat as [SegmentReach.other] everywhere.
   const SegmentProfile.unmodeled()
-    : this._(false, SegmentReach.other, "", const [], null);
+    : this._(SegmentReach.other, modelable: false);
 
   final bool modelable;
 
   final SegmentReach reach;
-
-  /// The first word, lowercased and as written — `""` when there is none.
-  final String program;
-
-  /// The segment's words, where it parsed. The grant policies read the
-  /// subcommand shape off these.
-  final List<String> words;
 
   /// The URL for a [SegmentReach.network] segment, scheme-normalized so the
   /// same consult takes it whatever spelling named the host.
@@ -293,44 +291,93 @@ SegmentProfile profileSegment(String segment) {
   if (read.writes.any((target) => !_throwaway.contains(target))) {
     // A redirect to a file the segment names is a write this layer sees —
     // the exemptions are what every command throws output away through.
-    return SegmentProfile._(true, SegmentReach.other, program, words, null);
+    return const SegmentProfile._(SegmentReach.other);
   }
   if (fetchFamilyPrograms.contains(program)) {
-    final url = _urlOf(words);
+    final url = fetchUrls(words).firstOrNull;
     if (url == null) {
-      return SegmentProfile._(true, SegmentReach.other, program, words, null);
+      return const SegmentProfile._(SegmentReach.other);
     }
-    return SegmentProfile._(true, SegmentReach.network, program, words, url);
+    return SegmentProfile._(SegmentReach.network, url: url);
   }
   if (program == "env" && words.length == 1) {
-    return SegmentProfile._(
-      true,
-      SegmentReach.nonModifying,
-      program,
-      words,
-      null,
-    );
+    return const SegmentProfile._(SegmentReach.nonModifying);
   }
   if (program == "git") {
-    return _gitProfile(program, words);
+    return _gitProfile(_gitWords(words));
+  }
+  if (program == "sed") {
+    return SegmentProfile._(
+      _sedReadsOnly(words) ? SegmentReach.nonModifying : SegmentReach.other,
+    );
   }
   // `uniq IN OUT` writes OUT; with one file or none it only reads.
   if (program == "uniq" &&
       words.skip(1).where((w) => !w.startsWith("-")).length > 1) {
-    return SegmentProfile._(true, SegmentReach.other, program, words, null);
+    return const SegmentProfile._(SegmentReach.other);
   }
   if (nonModifyingPrograms.contains(program) &&
       !anyGuardedArg(guardedFlags[program], words.skip(1))) {
-    return SegmentProfile._(
-      true,
-      SegmentReach.nonModifying,
-      program,
-      words,
-      null,
-    );
+    return const SegmentProfile._(SegmentReach.nonModifying);
   }
-  return SegmentProfile._(true, SegmentReach.other, program, words, null);
+  return const SegmentProfile._(SegmentReach.other);
 }
+
+/// Whether `sed` [words] only print: every script one [_sedScript] matches,
+/// and no option but the ones that change how it reads. An allowlist, since
+/// a script can write files (`w`, `s///w`) and run programs (`e`, `s///e`)
+/// and `-i` is spelled many ways. An option after the first operand is one
+/// to GNU and a file to BSD, so it stands down.
+bool _sedReadsOnly(List<String> words) {
+  final scripts = <String>[];
+  var i = 1;
+  for (; i < words.length && words[i].startsWith("-"); i++) {
+    final word = words[i];
+    if (_sedFlags.hasMatch(word)) continue;
+    if (!_sedScriptFlag.hasMatch(word) || i + 1 >= words.length) return false;
+    scripts.add(words[++i]);
+  }
+  if (scripts.isEmpty) {
+    if (i >= words.length) return false;
+    scripts.add(words[i++]);
+  }
+  return scripts.every(_sedScript.hasMatch) &&
+      !words.skip(i).any((w) => w.startsWith("-"));
+}
+
+final _sedFlags = RegExp(r"^(-[nErsuz]+|--quiet|--silent)$");
+final _sedScriptFlag = RegExp(r"^(-[nErsuz]*e|--expression)$");
+
+/// Commands that print, delete, quit or substitute, each under at most two
+/// addresses: `1,80p`, `/a/,/b/p;$d`, `s/x/y/gp`. No part can match the same
+/// text two ways, so a script it refuses takes no longer than one it takes.
+final _sedScript = () {
+  // A bracket holding the delimiter ends in one sed and not in another, so
+  // none is read here.
+  String regex(String end) =>
+      "(?:(?!$end)"
+      r"[^\\\[\n]|\\.|\[(?:\^|(?!\^))(?:\]|(?!\]))(?:\[:[a-z]+:\]|"
+      "(?!$end)"
+      r"[^\[\]\\\n])*\])*"
+      "$end";
+  final address =
+      r"(?:\d+(?:~\d+)?|\$|/"
+      "${regex("/")}I?)";
+  final substitute =
+      "s([/|#,:@])${regex(r"\1")}"
+      r"(?:(?!\1)[^\\\n]|\\.)*\1[gpI0-9]*";
+  final command =
+      "(?:$address"
+      r"\s*(?:,\s*"
+      "(?:$address"
+      r"|[+~]\d+)\s*)?(?:!\s*)?)?"
+      "(?:[pdq=]|$substitute)";
+  return RegExp(
+    r"^\s*(?:"
+    "$command"
+    r"[ \t]*(?:[;\n]\s*|$))+$",
+  );
+}();
 
 /// Whether [segment] is proven to read and write nothing: the one answer to
 /// "only reads" that the sandbox's rules and the read-only shell share.
@@ -343,9 +390,9 @@ bool readsOnly(String segment) {
 /// (configuration in the command decides what later git tools run), no
 /// guarded argument, and no bare name after `branch` or `tag` — `git branch
 /// feature` writes a ref as surely as `-d` deletes one, and the guard table
-/// cannot name a shape a flag never carries.
+/// cannot name a shape a flag never carries. [words] are [_gitWords]'.
 bool plainGitUse(List<String> words, Set<String> subcommands) {
-  if (words.length < 2 || words[1] == "-c") return false;
+  if (words.length < 2) return false;
   final sub = words[1].toLowerCase();
   if (!subcommands.contains(sub)) return false;
   final tail = words.skip(2);
@@ -354,9 +401,26 @@ bool plainGitUse(List<String> words, Set<String> subcommands) {
       tail.any((w) => !w.startsWith("-")));
 }
 
-SegmentProfile _gitProfile(String program, List<String> words) {
+/// `git` [words] less the options before the subcommand that only say where
+/// to look and how to print: `git -C dir log` is `git log` after a `cd`.
+List<String> _gitWords(List<String> words) {
+  var i = 1;
+  while (i < words.length) {
+    if (words[i] == "-C" && i + 1 < words.length) {
+      i += 2;
+    } else if (words[i] == "--no-pager") {
+      i++;
+    } else {
+      break;
+    }
+  }
+  return [words.first, ...words.skip(i)];
+}
+
+/// [words] are [_gitWords]'.
+SegmentProfile _gitProfile(List<String> words) {
   if (!plainGitUse(words, _gitNonModifyingSubcommands)) {
-    return SegmentProfile._(true, SegmentReach.other, program, words, null);
+    return const SegmentProfile._(SegmentReach.other);
   }
   final sub = words[1].toLowerCase();
   final tail = words.sublist(2);
@@ -364,18 +428,12 @@ SegmentProfile _gitProfile(String program, List<String> words) {
   // `symbolic-ref` with a target all write through the guard list; the read
   // shapes name nothing to write to.
   if (sub == "symbolic-ref" && tail.length >= 2) {
-    return SegmentProfile._(true, SegmentReach.other, program, words, null);
+    return const SegmentProfile._(SegmentReach.other);
   }
   if (sub == "worktree" && tail.isNotEmpty && tail.first != "list") {
-    return SegmentProfile._(true, SegmentReach.other, program, words, null);
+    return const SegmentProfile._(SegmentReach.other);
   }
-  return SegmentProfile._(
-    true,
-    SegmentReach.nonModifying,
-    program,
-    words,
-    null,
-  );
+  return const SegmentProfile._(SegmentReach.nonModifying);
 }
 
 /// Output every command throws away through: no write.
@@ -383,22 +441,19 @@ const _throwaway = {"/dev/null", "/dev/stdout", "/dev/stderr"};
 
 final _scheme = RegExp(r"^[a-zA-Z][a-zA-Z0-9+.-]*://");
 
-/// The URL of a fetcher segment: the first argument that names one by
-/// scheme, or — the family's bare-host shape, `curl example.com` — the
-/// first argument that could be a host, spelled with the scheme the family
-/// itself defaults to. Null where none is confidently nameable, which is
-/// the same answer "consult nothing, let the mode ask".
-String? _urlOf(List<String> words) {
-  for (var i = 1; i < words.length; i++) {
-    final w = words[i];
-    if (_scheme.hasMatch(w)) return w;
-  }
-  for (var i = 1; i < words.length; i++) {
-    final w = words[i];
-    if (w.startsWith("-")) continue;
-    if (w != words.first && (w.contains(".") || w.contains(":"))) {
-      return "http://$w";
-    }
-  }
-  return null;
+/// The URLs of a fetcher's [words]: the arguments that name one by scheme,
+/// then — the family's bare-host shape, `curl example.com` — those that could
+/// be a host, spelled with the scheme the family itself defaults to. Empty
+/// where none is confidently nameable.
+List<String> fetchUrls(List<String> words) {
+  final arguments = words.skip(1);
+  return [
+    ...arguments.where(_scheme.hasMatch),
+    for (final word in arguments)
+      if (!_scheme.hasMatch(word) &&
+          !word.startsWith("-") &&
+          word != words.first &&
+          (word.contains(".") || word.contains(":")))
+        "http://$word",
+  ];
 }

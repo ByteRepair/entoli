@@ -112,7 +112,8 @@ in-memory: `ValueKey`ed on the run's first part index so a per-delta rebuild
 keeps the same expanded/collapsed state, but a reload starts collapsed the way
 every fresh view does.
 
-**A label is muted, not small.** Body-sized type in `onSurfaceVariant`, no
+**A label is muted, not small.** Body-sized type in `onSurfaceVariant` — or
+`Edition.warning` when it warns and `colorScheme.error` when it failed — no
 weight, a 16pt icon and a faint chevron saying it opens, on a 34dp row: the
 12pt label tier on a compact button read as squeezed against the reply, and
 the colour and weight alone are enough to keep a label quieter than anything

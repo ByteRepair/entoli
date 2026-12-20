@@ -1,6 +1,6 @@
 import "dart:convert";
 
-import "../model/formatting.dart" show safeCut, safeTail;
+import "../model/formatting.dart" show safeMiddleCut;
 import "llm/llm_client.dart";
 
 final _summaryTags = RegExp(r"<summary>\s*([\s\S]*?)\s*</summary>");
@@ -265,11 +265,9 @@ class SummaryPieces {
     return {};
   }
 
-  static String _middleCut(String text, int keep) {
-    final head = safeCut(text, keep ~/ 2);
-    final tail = safeTail(text, keep - keep ~/ 2);
-    return "$head\n\n"
-        "${CompactPrompt.cutNote(text.length - head.length - tail.length)}\n\n"
-        "$tail";
-  }
+  static String _middleCut(String text, int keep) => safeMiddleCut(
+    text,
+    keep,
+    (cut) => "\n\n${CompactPrompt.cutNote(cut)}\n\n",
+  );
 }

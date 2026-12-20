@@ -189,6 +189,9 @@ String? _outcomeText(
     PermissionSource.parse => tr.transcript.verdictByTheCommandParse(
       verdict: verdict,
     ),
+    PermissionSource.sandbox => tr.transcript.verdictByTheSandbox(
+      verdict: verdict,
+    ),
     PermissionSource.rerun => tr.transcript.rerunUnconfinedAfterYouApproved,
     _ => null,
   };

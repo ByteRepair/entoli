@@ -60,10 +60,90 @@ void main() {
     final connection = _connection(transports);
     await expectLater(
       connection.session(),
-      throwsA(isA<McpUnsupportedVersion>()),
+      throwsA(
+        isA<McpUnsupportedVersion>().having((e) => e.supported, "supported", [
+          "2025-06-18",
+        ]),
+      ),
     );
-    expect(transports.opened.single.closed, 1);
+    expect(transports.opened, hasLength(2));
+    expect(
+      transports.opened.every((transport) => transport.closed == 1),
+      isTrue,
+    );
     expect(connection.status, isA<McpFailed>());
+  });
+
+  test("a legacy server is negotiated without choosing a version", () async {
+    final server = FakeMcpServer.legacy();
+    final transports = _Transports(server);
+    final connection = _connection(transports);
+
+    final session = await connection.session();
+
+    expect(session.discovery.versions, ["2025-06-18"]);
+    expect(connection.status, isA<McpConnected>());
+    expect(transports.opened, hasLength(2));
+    expect(transports.opened.first.closed, 1);
+    expect(transports.opened.last.closed, 0);
+  });
+
+  test("a server neither version reaches says what it answered", () async {
+    final server = FakeMcpServer.legacy()
+      ..on("server/discover", (_) => const RpcError(-32603, "database is down"))
+      ..on("initialize", (_) => const RpcError(-32601, "Method not found"));
+    await expectLater(
+      _connection(_Transports(server)).session(),
+      throwsA(
+        isA<McpUnsupportedVersion>().having(
+          (e) => e.message,
+          "message",
+          contains("database is down"),
+        ),
+      ),
+    );
+  });
+
+  // The Python SDK answers a request it cannot read with the first, and the
+  // SDKs' HTTP servers refuse one outside a session with the rest.
+  for (final (how, refuse) in <(String, void Function(FakeMcpServer))>[
+    (
+      "an error of its own",
+      (server) => server.on(
+        "server/discover",
+        (_) => const RpcError(-32602, "Invalid request parameters"),
+      ),
+    ),
+    ("a bare 400", (server) => server.discoverStatus = 400),
+    (
+      "a 400 whose error names another id",
+      (server) => server
+        ..discoverStatus = 400
+        ..discoverBody =
+            '{"jsonrpc":"2.0","id":"server-error",'
+            '"error":{"code":-32600,"message":"Missing session ID"}}',
+    ),
+  ]) {
+    test(
+      "a legacy server that refuses the probe with $how is reached",
+      () async {
+        final server = FakeMcpServer.legacy();
+        refuse(server);
+        final session = await _connection(_Transports(server)).session();
+        expect(session.discovery.versions, ["2025-06-18"]);
+      },
+    );
+  }
+
+  test("a server that fails the probe is not taken for a legacy one", () async {
+    final transports = _Transports(
+      FakeMcpServer.legacy()..discoverStatus = 503,
+    );
+    await expectLater(
+      _connection(transports).session(),
+      throwsA(isA<McpConnectionError>().having((e) => e.status, "status", 503)),
+    );
+    expect(transports.opened, hasLength(1));
   });
 
   test(

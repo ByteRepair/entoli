@@ -73,6 +73,26 @@ void main() {
   );
 
   test(
+    "a session id the server assigns is not kept by the stateless version",
+    () async {
+      final server = FakeMcpServer()
+        ..sessionId = "session-1"
+        ..on("tools/list", (_) => {"tools": <Object?>[]});
+      final session = await _connect(server);
+      await session.tools();
+
+      expect(
+        server.requests.every(
+          (request) => request.headers["Mcp-Session-Id"] == null,
+        ),
+        isTrue,
+      );
+      await session.close();
+      expect(server.deleted, isEmpty);
+    },
+  );
+
+  test(
     "every request carries the version, the client and the method, in _meta and headers",
     () async {
       final server = FakeMcpServer();
@@ -80,6 +100,7 @@ void main() {
       final request = server.requests.single;
       expect(request.headers["MCP-Protocol-Version"], "2026-07-28");
       expect(request.headers["Mcp-Method"], "server/discover");
+      expect(request.headers["Mcp-Session-Id"], isNull);
       expect(request.headers["X-Team"], "core");
       final meta = (jsonDecode(request.body)["params"] as Map)["_meta"] as Map;
       expect(meta["io.modelcontextprotocol/protocolVersion"], "2026-07-28");

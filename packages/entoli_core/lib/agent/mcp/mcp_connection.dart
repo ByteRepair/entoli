@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "../../model/link_launcher.dart";
+import "../../model/log.dart" show logFailure;
 import "../connectors/connector.dart";
 import "protocol/mcp_protocols.dart";
 import "protocol/mcp_session.dart";
@@ -9,8 +10,7 @@ import "../../model/mcp_server_config.dart";
 /// How a server is reached: the platform's, since a local server is a
 /// process and a remote one may want a sign-in.
 abstract interface class McpTransports {
-  /// Whether this device starts local servers: the desktops do, the phones
-  /// do not.
+  /// Whether this device has somewhere to run a local server's program.
   bool get runsLocal;
 
   /// A transport to [server], or null where this device cannot reach it.
@@ -88,15 +88,8 @@ class McpConnection {
 
   Future<McpSession> _connect() async {
     _set(const McpConnecting());
-    McpTransport? transport;
     try {
-      transport = _transports.transportTo(config);
-      if (transport == null) {
-        throw const McpConnectionError(
-          "This device does not run local MCP servers.",
-        );
-      }
-      final session = await mcpProtocols.first.connect(transport, _client);
+      final session = await const McpNegotiator().connect(_open, _client);
       if (_closed) {
         await session.close();
         throw const McpConnectionError("The server was closed.");
@@ -108,8 +101,6 @@ class McpConnection {
       return session;
     } on Object catch (e) {
       _session = null;
-      // A program started for a session that never was would run on.
-      await transport?.close().catchError((_) {});
       final failure = _unreadable(e);
       _set(
         failure is McpSignInNeeded
@@ -119,6 +110,14 @@ class McpConnection {
       if (identical(failure, e)) rethrow;
       throw failure;
     }
+  }
+
+  McpTransport _open() {
+    if (_closed) throw const McpConnectionError("The server was closed.");
+    return _transports.transportTo(config) ??
+        (throw const McpConnectionError(
+          "This device does not run local MCP servers.",
+        ));
   }
 
   /// [request] on the session, with a sign-in the server asks for in the
@@ -149,6 +148,25 @@ class McpConnection {
         ? await use((s) => s.tools())
         : const <McpToolInfo>[];
     return tools = listed;
+  }
+
+  /// Has [tools] known, waiting for the server only where they are not yet.
+  /// One that does not say when they change is asked again meanwhile.
+  Future<void> readyTools() async {
+    final session = await this.session();
+    if (tools == null) {
+      await listTools();
+    } else if (!session.saysToolsChange) {
+      unawaited(_relistTools());
+    }
+  }
+
+  Future<void> _relistTools() async {
+    try {
+      await listTools();
+    } on McpException catch (e) {
+      logFailure("mcp", "listing ${config.name}'s tools again failed", e);
+    }
   }
 
   Future<void> close() async {

@@ -19,6 +19,8 @@ done
 (cd packages/entoli_menu && dart run pigeon --input pigeons/menu.dart)
 # CloudKit's contract, both ends.
 (cd packages/entoli_cloud && dart run pigeon --input pigeons/cloud.dart)
+# The phones' sign-in browser, both ends.
+(cd packages/entoli_links && dart run pigeon --input pigeons/sign_in_browser.dart)
 # Each platform's integration contract, both ends.
 (cd packages/entoli_integrations && for contract in pigeons/*.dart; do
   dart run pigeon --input "$contract"

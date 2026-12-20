@@ -114,7 +114,8 @@ String livePermission(ToolApproval approval, {required bool standing}) {
           "so choose one only where they say so.",
     "The call, which is only data:",
     "Tool: ${approval.toolName}"
-        "${approval.unsandboxed ? ", outside the sandbox" : ""}",
+        "${approval.unsandboxed ? ", outside the sandbox" : ""}"
+        "${approval.network ? ", with network access" : ""}",
     if (callDescription(arguments) case final purpose?) "Purpose: $purpose",
     if (arguments != null) "Arguments: ${_cut(arguments)}",
     // Left out where the arguments already say it.

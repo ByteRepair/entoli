@@ -33,7 +33,8 @@ knowing only the one below:
   the name the log recorded, never by what this device offers; a test checks
   every `ToolActivity` names a tool the registry has.
 - **The nodes** (`activity.dart`). A sealed set, each a kind of *drawing* rather
-  than a kind of activity: `LabelNode` (the one muted line, a thought's tail
+  than a kind of activity: `LabelNode` (the one muted line — `Edition.warning`
+  when it warns, `colorScheme.error` when it failed — a thought's tail
   streaming under it), `DiffNode` (a small write or edit as its lines),
   `PlanNode`, `OutputNode` (a card for what the turn made). A node knows its
   activity and run, and what pressing it opens: `node.open(handOff, source:)`

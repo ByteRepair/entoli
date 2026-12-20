@@ -336,9 +336,9 @@ class UploadCancelled implements Exception {
   String toString() => message;
 }
 
-/// Who is asked before the agent opens a page or acts on one: nobody (the
-/// default — picking a browser is the consent), the auto-mode classifier,
-/// or the user, every time. Standing rules for a host still decide first.
+/// Who is asked before the agent opens a page or acts on one: nobody, the
+/// auto-mode classifier (the default), or the user, every time. Standing
+/// rules for a host still decide first.
 enum BrowserApproval { never, classifier, always }
 
 /// The DOM's name, physical code, legacy key code and inserted text of a key

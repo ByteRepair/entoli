@@ -64,10 +64,10 @@ class ClaudeCliProvider extends CliProvider with OfferedByName {
   String get maker => "Anthropic";
 
   @override
-  String get serviceName => "Claude Pro";
+  String get serviceName => "Claude";
 
   @override
-  Phrase get connectHint => Phrase((tr) => tr.devices.useYourClaudePlanThrough);
+  Phrase get connectHint => Phrase((tr) => tr.devices.signInWithYourClaude);
 
   @override
   String get workFolder => "claude-cli";

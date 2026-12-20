@@ -12,7 +12,13 @@ abstract interface class LinkOpener {
   /// without sending the app away where being away stops it — inside the
   /// app on the phones, since iOS suspends an app in the background and the
   /// callback would reach nobody — and in the external browser on desktop.
-  Future<void> openSignIn(BuildContext context, Uri url);
+  /// [title] is what the page is for, said by the browser on the phones.
+  /// False where nothing opened it.
+  Future<bool> openSignIn(
+    BuildContext context,
+    Uri url, {
+    required String title,
+  });
 
   /// Open the artifact [artifactId] saved under [chatId]. [entryFile] is the
   /// filename in the artifact dir the viewer should open. The title is for the

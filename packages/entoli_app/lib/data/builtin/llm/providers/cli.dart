@@ -23,7 +23,7 @@ import "../../../tls.dart";
 import "../../../download.dart";
 
 import "package:entoli_shell/entoli_shell.dart"
-    show CliGuest, CliProcess, HostCliGuest;
+    show CliGuest, CliProcess, ExecutableOnPath, HostCliGuest;
 
 import "cli_release.dart";
 export "cli_release.dart";
@@ -171,6 +171,14 @@ abstract class CliProvider extends LlmProvider with KeyFree {
   /// What signs the program in: it prints the page to sign in on, waits for
   /// the sign-in there, stores what it was given, and exits 0.
   List<String> get signInArguments;
+
+  /// Whether the page a sign-in names always ends in a code to paste back,
+  /// rather than finishing the sign-in itself.
+  bool get signInNeedsCode => false;
+
+  /// Whether the program opens its sign-in page itself, the page whose
+  /// callback finishes it; the link it prints may be another.
+  bool get opensSignInPage => _runsIn.opensBrowser;
 
   /// What signs the program out of the account in [dataDirectory].
   List<String> get signOutArguments;
@@ -379,26 +387,7 @@ abstract class CliProvider extends LlmProvider with KeyFree {
             _onPath() ??
             bundledCopies.where((path) => File(path).existsSync()).firstOrNull;
 
-  String? _onPath() {
-    final name = command;
-    final windows = Platform.isWindows;
-    bool runnable(String path) => File(path).existsSync();
-    if (p.isAbsolute(name) || name.contains(p.separator)) {
-      return runnable(name) ? name : null;
-    }
-    final env = environment;
-    final extensions = windows
-        ? ["", ...(env["PATHEXT"] ?? ".EXE;.CMD;.BAT").toLowerCase().split(";")]
-        : const [""];
-    for (final dir in (env["PATH"] ?? "").split(windows ? ";" : ":")) {
-      if (dir.isEmpty) continue;
-      for (final ext in extensions) {
-        final candidate = p.join(dir, "$name$ext");
-        if (runnable(candidate)) return candidate;
-      }
-    }
-    return null;
-  }
+  String? _onPath() => ExecutableOnPath(command, environment).locate();
 
   /// [locate], or an [LlmException] saying what was not found and where it
   /// was looked for.

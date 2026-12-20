@@ -334,7 +334,7 @@ void main() {
       );
 
       // Always writes a no-sandbox rule for these words.
-      expect(find.text("Run without the sandbox?"), findsOneWidget);
+      expect(find.text("Run outside the sandbox?"), findsOneWidget);
       expect(find.text("podman ps"), findsOneWidget);
       expect(find.text("Always in chat"), findsOneWidget);
       expect(find.text("Always in project"), findsOneWidget);

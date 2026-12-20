@@ -5,6 +5,8 @@ import "package:entoli_core/model/link_launcher.dart";
 import "package:entoli_core/model/sign_in_page.dart";
 import "package:url_launcher/url_launcher.dart";
 
+import "src/sign_in_browser.g.dart";
+
 /// Every `entoli://` link, claimed share link and opened chat file: the one
 /// that launched the app, then each after. Read as strings, since Windows
 /// hands a chat file's path raw (see `AppLink.uriOf`).
@@ -17,7 +19,8 @@ Stream<Uri> incomingLinks() => AppLinks().stringLinkStream.expand(
   ],
 );
 
-/// `url_launcher` under every platform's route out of the app.
+/// The platform's routes out of the app: `url_launcher`'s, and the phones'
+/// in-app browser.
 class PluginLinkLauncher implements LinkLauncher {
   const PluginLinkLauncher();
 
@@ -26,8 +29,8 @@ class PluginLinkLauncher implements LinkLauncher {
       launchUrl(url, mode: LaunchMode.externalApplication);
 
   @override
-  Future<bool> openInAppBrowser(Uri url) =>
-      launchUrl(url, mode: LaunchMode.inAppBrowserView);
+  Future<bool> openInAppBrowser(Uri url, {required String title}) =>
+      NativeSignInBrowser().open("$url", title);
 }
 
 /// The page [PluginLinkLauncher.openInAppBrowser] opened: an
@@ -37,9 +40,5 @@ class InAppSignInPages implements SignInPages {
   const InAppSignInPages();
 
   @override
-  Future<void> close() async {
-    if (await supportsCloseForLaunchMode(LaunchMode.inAppBrowserView)) {
-      await closeInAppWebView();
-    }
-  }
+  Future<void> close() => NativeSignInBrowser().close();
 }

@@ -191,8 +191,9 @@ one changes the rule here first.
 **Every colour is a role.** `MorningEdition` (`view/edition.dart`) spells out
 the `ColorScheme` role by role for each brightness, not seeded: `fromSeed`
 tints every surface, and no seed lands on cream paper. What a scheme has no
-role for — the desk, the shadow, and `success`, the green of a state reached
-(the tour's models ready), and `merged`, a merged pull request's purple — is
+role for — the desk, the shadow, `success`, the green of a state reached
+(the tour's models ready), `merged`, a merged pull request's purple, and
+`warning`, the muted ochre of something to notice that is not a failure — is
 `Edition`, a
 `ThemeExtension` that a widget reads with `Edition.of`. A new colour goes into
 one of the two, never into a widget as a literal. The two voice colours are

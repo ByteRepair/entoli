@@ -35,6 +35,11 @@ void main() {
     expect(find.text("Embedded browser"), findsNothing);
     final browser = app.container.read(agentBrowserProvider);
     expect(browser.configured, isTrue);
+    expect(
+      app.container.read(appSettingsProvider).agentBrowserApproval,
+      BrowserApproval.classifier,
+    );
+    expect(find.text("Let the classifier decide"), findsWidgets);
 
     await tester.tap(find.text("Let the agent use a browser"));
     await tester.pumpAndSettle();
