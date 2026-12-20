@@ -10,6 +10,7 @@ import "package:entoli_core/view/translation.dart";
 
 import "../../../app/approvals.dart" show approvalPurpose;
 import "../../../core/l10n/translation.dart";
+import "prompt_pager.dart";
 
 /// What the turn stops on: the agent wants to run something, and nothing moves
 /// until this is answered. It sits above the composer rather than in the
@@ -31,6 +32,7 @@ class ApprovalBanner extends StatelessWidget {
   const ApprovalBanner({
     super.key,
     required this.approval,
+    required this.pager,
     required this.onAllow,
     required this.onDeny,
     this.onAlwaysAllowChat,
@@ -38,6 +40,9 @@ class ApprovalBanner extends StatelessWidget {
   });
 
   final ToolApproval approval;
+
+  /// Where [approval] is among the calls waiting.
+  final PromptPager pager;
 
   /// Null where a this-turn-only answer would mislead: an `add_directory`
   /// grant is asked for because the work there recurs, and a plain Allow
@@ -84,6 +89,11 @@ class ApprovalBanner extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          PromptIndicator(
+            pager: pager,
+            label: context.tr.chat.approvalNOfTotal,
+            gap: 8,
+          ),
           Row(
             children: [
               Container(
@@ -149,36 +159,46 @@ class ApprovalBanner extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 10),
-          // A Wrap, not a Row: four actions on a narrow window overflow a Row
-          // past the edge, and the buttons past it are drawn but untappable —
-          // how the two always answers went missing in the tests. Wrapped,
-          // the overflow rows sit beside the conversation.
-          Wrap(
-            alignment: WrapAlignment.end,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 4,
+          // The arrows take a line of their own where the answers leave them
+          // no room beside.
+          OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            overflowAlignment: OverflowBarAlignment.end,
+            overflowSpacing: 4,
             children: [
-              TextButton(
-                onPressed: onDeny,
-                style: TextButton.styleFrom(foregroundColor: scheme.error),
-                child: Text(context.tr.common.deny),
+              PromptArrows(pager),
+              // A Wrap, not a Row: four actions on a narrow window overflow a
+              // Row past the edge, and the buttons past it are drawn but
+              // untappable — how the two always answers went missing in the
+              // tests. Wrapped, the overflow rows sit beside the conversation.
+              Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  TextButton(
+                    onPressed: onDeny,
+                    style: TextButton.styleFrom(foregroundColor: scheme.error),
+                    child: Text(context.tr.common.deny),
+                  ),
+                  if (onAlwaysAllowChat != null)
+                    OutlinedButton(
+                      onPressed: onAlwaysAllowChat,
+                      child: Text(context.tr.chat.alwaysInChat),
+                    ),
+                  if (onAlwaysAllowProject != null)
+                    OutlinedButton(
+                      onPressed: onAlwaysAllowProject,
+                      child: Text(context.tr.chat.alwaysInProject),
+                    ),
+                  if (onAllow != null)
+                    FilledButton(
+                      onPressed: onAllow,
+                      child: Text(context.tr.common.allow),
+                    ),
+                ],
               ),
-              if (onAlwaysAllowChat != null)
-                OutlinedButton(
-                  onPressed: onAlwaysAllowChat,
-                  child: Text(context.tr.chat.alwaysInChat),
-                ),
-              if (onAlwaysAllowProject != null)
-                OutlinedButton(
-                  onPressed: onAlwaysAllowProject,
-                  child: Text(context.tr.chat.alwaysInProject),
-                ),
-              if (onAllow != null)
-                FilledButton(
-                  onPressed: onAllow,
-                  child: Text(context.tr.common.allow),
-                ),
             ],
           ),
         ],

@@ -254,6 +254,7 @@ chat.thisConversationIsImportedMake,"Αυτή η συνομιλία έχει ε�
 chat.enableChat,"Ενεργοποίηση συνομιλίας"
 chat.enableAndImport,"Ενεργοποίηση και εισαγωγή"
 chat.deviceOffline,"{device} · εκτός σύνδεσης"
+chat.approvalNOfTotal,"Έγκριση {n} από {total}"
 chat.questionNOfTotal,"Ερώτηση {n} από {total}"
 chat.somethingElseTypeYourOwn,"Κάτι άλλο — γράψτε τη δική σας απάντηση"
 chat.unfinishedTurnFromAge,"Ημιτελής γύρος, {age}"
