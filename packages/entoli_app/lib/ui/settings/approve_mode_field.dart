@@ -19,7 +19,7 @@ class ApproveModeField extends ConsumerWidget {
     required this.at,
     required this.title,
     this.description,
-    this.classified = true,
+    this.aboutAuto,
   });
 
   final Setting<ApproveMode> setting;
@@ -29,14 +29,13 @@ class ApproveModeField extends ConsumerWidget {
   /// Said under it where auto has nothing to add.
   final String? description;
 
-  /// False where no classifier judges what it gates, so auto asks like ask.
-  final bool classified;
+  /// Said under it on auto, the agent's commands' words where null.
+  final String? aboutAuto;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     final noClassifier =
-        !classified ||
         ref.watch(resolvedSettingsProvider).classifierProviderId == null;
     final auto = scope.resolve(setting) == ApproveMode.auto;
     return ScopedChoice(
@@ -47,11 +46,9 @@ class ApproveModeField extends ConsumerWidget {
       disabled: {if (noClassifier) ApproveMode.auto},
       description: !auto
           ? description
-          : !classified
-          ? context.tr.settings.autoAsksWithoutClassifier
           : noClassifier
           ? context.tr.settings.noClassifierModelSetAuto
-          : context.tr.settings.theClassifierCanAlsoRefuse,
+          : aboutAuto ?? context.tr.settings.theClassifierCanAlsoRefuse,
     );
   }
 }

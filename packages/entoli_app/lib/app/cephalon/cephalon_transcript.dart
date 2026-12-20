@@ -10,6 +10,9 @@ class CephalonTranscript {
   /// The user's words for the exchange being built.
   void asked(String words) => _asked.add(words);
 
+  /// Those words, empty where they have landed.
+  String get asking => _asked.join("\n");
+
   /// Something the driver said.
   void answered(String text) => _answer.add(text);
 

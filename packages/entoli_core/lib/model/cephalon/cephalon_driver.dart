@@ -36,13 +36,17 @@ abstract interface class CephalonDriver {
 typedef CephalonApproval = Future<bool> Function(CephalonRequest request);
 
 class CephalonRequest {
-  const CephalonRequest(this.command, {required this.realPointer});
+  const CephalonRequest(this.command, {required this.realPointer, this.on});
 
   /// The command as the model wrote it.
   final String command;
 
   /// It would take the user's own pointer or keyboard focus.
   final bool realPointer;
+
+  /// The control it acts on, for a classifier to judge it by. Null where the
+  /// user is to be asked.
+  final String? on;
 }
 
 sealed class CephalonEvent {

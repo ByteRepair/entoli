@@ -6,6 +6,8 @@ import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/l10n/translation.dart" show Phrase;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/permission.dart"
+    show Asked, ClassifierRequest;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
@@ -68,6 +70,14 @@ class CephalonConversation {
     );
     return talk.isEmpty ? "" : "The conversation so far:\n$talk";
   }
+
+  /// What the user asked, as the classifier reads it.
+  ClassifierRequest? get request => ClassifierRequest.of(
+    asked: Asked.fromLog(
+      _session.view?.chat?.messages ?? const <Message>[],
+      null,
+    ).steer(_transcript.asking),
+  );
 
   /// Watches the chat for the end of a hand-off's turn.
   void follow() {

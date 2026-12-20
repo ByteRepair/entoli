@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import Foundation
 
@@ -38,6 +39,26 @@ struct Accessibility {
       element = parent
     }
     return false
+  }
+
+  /// The control at [point], or the nearest one around it with a name, its
+  /// window and its app.
+  func describe(at point: CGPoint) -> String? {
+    guard var element = element(at: point), let pid = owner(element) else { return nil }
+    let app = NSRunningApplication(processIdentifier: pid)?.localizedName ?? "an unknown app"
+    let window = self.element(element, kAXWindowAttribute).flatMap { string($0, kAXTitleAttribute) }
+    for _ in 0..<3 where name(element).isEmpty {
+      guard let parent = self.element(element, kAXParentAttribute) else { break }
+      element = parent
+    }
+    let role = string(element, kAXRoleDescriptionAttribute) ?? "control"
+    return "\(role) \"\(name(element))\" in \(app), window \"\(window ?? "")\""
+  }
+
+  private func name(_ element: AXUIElement) -> String {
+    let label = string(element, kAXRoleAttribute) == kAXStaticTextRole ? kAXValueAttribute : nil
+    return [kAXTitleAttribute, kAXDescriptionAttribute, label].compactMap { $0 }
+      .compactMap { string(element, $0) }.first { !$0.isEmpty } ?? ""
   }
 
   /// Whether an app got what it was asked to do. One that did not answer in

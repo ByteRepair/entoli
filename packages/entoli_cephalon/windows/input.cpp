@@ -47,6 +47,18 @@ FlutterError OwnWindow() {
   return FlutterError("ownWindow", "Only Entoli's own window is there");
 }
 
+std::wstring Property(IUIAutomationElement* element, PROPERTYID id) {
+  VARIANT value;
+  VariantInit(&value);
+  std::wstring text;
+  if (SUCCEEDED(element->GetCurrentPropertyValue(id, &value)) &&
+      value.vt == VT_BSTR && value.bstrVal) {
+    text.assign(value.bstrVal, SysStringLen(value.bstrVal));
+  }
+  VariantClear(&value);
+  return text;
+}
+
 LPARAM ClientParam(HWND window, POINT screen) {
   POINT client = screen;
   ScreenToClient(window, &client);
@@ -426,6 +438,31 @@ IUIAutomation* Input::Automation() {
     }
   }
   return automation_.Get();
+}
+
+std::optional<std::string> Input::Describe(POINT at) {
+  if (OverOwnWindow(at)) return std::nullopt;
+  IUIAutomation* automation = Automation();
+  ComPtr<IUIAutomationElement> element;
+  if (!automation || FAILED(automation->ElementFromPoint(at, &element)) ||
+      !element) {
+    return std::nullopt;
+  }
+  ComPtr<IUIAutomationTreeWalker> walker;
+  automation->get_ControlViewWalker(&walker);
+  std::wstring name = Property(element.Get(), UIA_NamePropertyId);
+  for (int depth = 0; name.empty() && walker && depth < 3; ++depth) {
+    ComPtr<IUIAutomationElement> parent;
+    if (FAILED(walker->GetParentElement(element.Get(), &parent)) || !parent) {
+      break;
+    }
+    element = parent;
+    name = Property(element.Get(), UIA_NamePropertyId);
+  }
+  wchar_t window[256] = L"";
+  GetWindowTextW(GetAncestor(WindowAt(at), GA_ROOT), window, 256);
+  return Narrow(Property(element.Get(), UIA_LocalizedControlTypePropertyId) +
+                L" \"" + name + L"\" in window \"" + window + L"\"");
 }
 
 bool Input::ViaAccessibility(const InputOperation& op) {

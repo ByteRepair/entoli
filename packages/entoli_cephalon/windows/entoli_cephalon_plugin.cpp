@@ -101,6 +101,10 @@ class EntoliCephalonPlugin : public flutter::Plugin, public CephalonHostApi {
     result(input_.Act(action, Paths(allowed)));
   }
 
+  ErrorOr<std::optional<std::string>> Describe(double x, double y) override {
+    return input_.Describe(ToPixel(x, y));
+  }
+
   void ReleaseAll(
       std::function<void(std::optional<FlutterError> reply)> result) override {
     input_.ReleaseAll();

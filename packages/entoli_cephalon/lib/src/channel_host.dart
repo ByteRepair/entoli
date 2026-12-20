@@ -96,6 +96,10 @@ class ChannelDesktopHost implements DesktopHost {
   static final _chord = RegExp(r".\+.");
 
   @override
+  Future<String?> describe(double x, double y) =>
+      _api.describe(x, y).orDesktopFailure;
+
+  @override
   Future<void> releaseAll() => _api.releaseAll().orDesktopFailure;
 
   @override

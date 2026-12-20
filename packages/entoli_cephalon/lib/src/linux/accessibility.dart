@@ -130,6 +130,23 @@ class Accessibility {
     return interfaces.contains(_editable) ? element : null;
   }
 
+  /// The role and name of the element at ([x], [y]), and its application.
+  Future<String?> describe(double x, double y) async {
+    final element = await elementAt(x, y);
+    if (element == null) return null;
+    final bus = await _connect();
+    final role = await _call(bus, element, _accessible, "GetRoleName", [], "s");
+    final name = await _property(bus, element, _accessible, "Name");
+    final app = await _property(
+      bus,
+      (name: element.name, path: _desktop.path),
+      _accessible,
+      "Name",
+    );
+    return '${role.single.asString()} "${name.asString()}" '
+        "in ${app.asString()}";
+  }
+
   /// Inserts [text] at the caret of the editable text at ([x], [y]). False
   /// where what is there is not editable.
   Future<bool> insertText(double x, double y, String text) async {

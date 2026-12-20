@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:entoli_cephalon/entoli_cephalon.dart"
     show Cephalon, CephalonDrivers;
+import "package:entoli_core/agent/llm/hosted_models.dart" show HostedChatModel;
 import "package:entoli_core/agent/llm/hosted_models.dart" show ModelHost;
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/providers/google.dart";
@@ -36,6 +37,9 @@ class FakeDesktopHost implements DesktopHost {
   @override
   Future<void> request(DesktopPermission permission) async =>
       requested.add(permission);
+
+  @override
+  Future<String?> describe(double x, double y) async => null;
 
   @override
   Future<void> releaseAll() async => released++;
@@ -234,6 +238,23 @@ class WatchingGoogle extends GoogleProvider implements DesktopVideoModel {
     endpoint: Uri.parse("wss://example.invalid/live"),
     devices: devices,
   );
+}
+
+/// Google, its every model answering through [judge].
+class JudgingGoogle extends GoogleProvider {
+  JudgingGoogle(this.judge)
+    : super(GoogleProvider.preset.copyWith(id: "google"));
+
+  final LlmClient judge;
+
+  @override
+  List<Model> serve(String id, ModelInfo? info, ModelHost host) => [
+    HostedChatModel(
+      (providerId: "google", modelId: id),
+      ModelInfo(id: id),
+      () => judge,
+    ),
+  ];
 }
 
 /// The [Cephalon] over the fakes given.

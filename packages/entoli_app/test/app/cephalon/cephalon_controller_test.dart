@@ -6,6 +6,7 @@ import "package:entoli_app/app/chat_controller.dart";
 import "package:entoli_core/transcript/translation.dart"
     show translationProvider;
 import "package:entoli_app/providers.dart";
+import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/providers/google.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
@@ -18,6 +19,7 @@ import "package:entoli_core/model/settings/keys.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "../../cephalon_fakes.dart";
+import "../../data/builtin/builtin_fakes.dart" show FakeLlmClient;
 import "../../harness.dart";
 
 void main() {
@@ -416,6 +418,50 @@ void main() {
       expect(await asked, isTrue);
       expect(state().status, CephalonStatus.acting);
       expect(state().request, isNull);
+    });
+
+    test("the classifier lets an action run, and leaves the rest to the "
+        "user", () async {
+      await startOverChat();
+      final judge = FakeLlmClient([
+        [
+          const LlmCompletion(
+            message: LlmMessage(role: LlmRole.assistant, text: "allow"),
+          ),
+        ],
+        [
+          const LlmCompletion(
+            message: LlmMessage(role: LlmRole.assistant, text: "deny"),
+          ),
+        ],
+      ]);
+      app.backend.providers = () => [JudgingGoogle(judge)];
+      await app.container
+          .read(appSettingsProvider.notifier)
+          .edit(
+            (s) => s
+              ..classifierProviderId = "google"
+              ..classifierModelId = "judge",
+          );
+      await session().tell("open the mail");
+      const request = CephalonRequest(
+        "click",
+        realPointer: false,
+        on: 'button "Inbox" in Mail',
+      );
+
+      expect(await driver.approve(request), isTrue);
+      expect(state().status, isNot(CephalonStatus.approving));
+      expect(judge.sent.single.last.text, contains("open the mail"));
+      expect(judge.sent.single.last.text, contains("Inbox"));
+
+      final asked = driver.approve(request);
+      await waitFor(
+        () => state().status == CephalonStatus.approving,
+        what: "the approval",
+      );
+      session().answer(false);
+      expect(await asked, isFalse);
     });
 
     test("Deny is a no", () async {

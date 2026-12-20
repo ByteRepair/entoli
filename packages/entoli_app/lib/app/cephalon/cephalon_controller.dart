@@ -101,10 +101,12 @@ class CephalonController {
   Future<void> start() async {
     _show(CephalonStatus.starting);
     final style = DriveStyle.of(_ref.read(appSettingsProvider).cephalonStyle);
-    final driver = _driver = style.driver(
-      _ref,
-      (request) async => isOn && await _approvals.ask(request),
-    );
+    final driver = _driver = style.driver(_ref, (request) async {
+      final allowed =
+          request.on != null &&
+          await classifierAllows(_ref, request, _conversation.request);
+      return isOn && (allowed || await _approvals.ask(request));
+    });
     if (driver == null) {
       return fail(Phrase((tr) => tr.chat.cephalonIsNotSetUp));
     }

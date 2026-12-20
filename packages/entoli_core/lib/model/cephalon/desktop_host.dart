@@ -41,6 +41,10 @@ abstract interface class DesktopHost implements DesktopVision {
     Set<ActPath> allowed = ActPath.background,
   });
 
+  /// The control at ([x], [y]) with its app, in the app's own words. Null
+  /// where the system cannot say.
+  Future<String?> describe(double x, double y);
+
   /// Lets go of every key and button Cephalon holds.
   Future<void> releaseAll();
 
@@ -306,6 +310,9 @@ class NoDesktop implements DesktopHost {
     DesktopAction action, {
     Set<ActPath> allowed = ActPath.background,
   }) async => false;
+
+  @override
+  Future<String?> describe(double x, double y) async => null;
 
   @override
   Future<void> releaseAll() async {}

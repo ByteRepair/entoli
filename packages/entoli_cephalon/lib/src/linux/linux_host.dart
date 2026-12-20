@@ -279,6 +279,15 @@ class LinuxDesktopHost implements DesktopHost {
   }
 
   @override
+  Future<String?> describe(double x, double y) async {
+    try {
+      return await _accessibility?.describe(x, y);
+    } on DBusMethodResponseException catch (_) {
+      return null;
+    }
+  }
+
+  @override
   Future<void> releaseAll() => _pointer.releaseAll();
 
   @override

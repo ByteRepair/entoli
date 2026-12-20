@@ -18,6 +18,8 @@ final class Input {
     resolver = TargetResolver(ownPid: ownPid)
   }
 
+  func describe(_ point: CGPoint) -> String? { accessibility.describe(at: point) }
+
   func act(
     _ action: CephalonAction, allowed: [CephalonPath],
     completion: @escaping (Result<CephalonPath, Error>) -> Void

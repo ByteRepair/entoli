@@ -120,6 +120,10 @@ abstract class CephalonHostApi {
   @async
   CephalonPath act(CephalonAction action, List<CephalonPath> allowed);
 
+  /// The control at a desktop point with its app, null where it cannot be
+  /// told.
+  String? describe(double x, double y);
+
   @async
   void releaseAll();
 

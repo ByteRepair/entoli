@@ -70,6 +70,10 @@ if it had been, and text meant for a field would go wherever the focus is. What
 touches nothing (`say`, `sleep`, `release`) still runs, and a line that is no
 command stops nothing.
 
+On auto the chat's own classifier judges an action by the control under the
+cursor (`DesktopHost.describe`) and what the user asked. Only its allow runs
+one; anything else asks, as does a control the system cannot name.
+
 Every action passes the approve mode set in Settings > Cephalon (default Ask),
 through the same banner as the agent's tools.
 

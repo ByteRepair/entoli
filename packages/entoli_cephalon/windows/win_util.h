@@ -19,6 +19,7 @@ HINSTANCE ModuleInstance();
 bool IsOwnWindow(HWND window);
 
 std::wstring Widen(const std::string& utf8);
+std::string Narrow(const std::wstring& wide);
 
 }  // namespace entoli_cephalon
 

@@ -180,3 +180,10 @@ class ModelRoles {
     return dropped;
   }
 }
+
+/// What judges a command in auto mode, the agent's or Cephalon's.
+const classifierSlot = ModelSlot(
+  classifierRole,
+  ModelRole.shortAsk,
+  suggested: LlmProviderConfig.lightDefaultOf,
+);

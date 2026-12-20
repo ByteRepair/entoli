@@ -88,6 +88,12 @@ class FakeHost implements DesktopHost {
   List<String> get acts =>
       log.where((line) => !line.startsWith("ghost")).toList();
 
+  /// What it says is under the cursor.
+  String? under;
+
+  @override
+  Future<String?> describe(double x, double y) async => under;
+
   @override
   Future<void> releaseAll() async => log.add("release all");
 

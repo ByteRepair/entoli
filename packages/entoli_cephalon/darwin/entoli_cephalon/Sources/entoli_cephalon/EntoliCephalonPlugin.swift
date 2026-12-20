@@ -53,6 +53,10 @@ final class MacCephalon: CephalonHostApi {
     input.act(action, allowed: allowed, completion: completion)
   }
 
+  func describe(x: Double, y: Double) throws -> String? {
+    input.describe(CGPoint(x: x, y: y))
+  }
+
   func releaseAll(completion: @escaping (Result<Void, Error>) -> Void) {
     input.releaseAll()
     completion(.success(()))

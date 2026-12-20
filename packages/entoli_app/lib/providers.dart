@@ -966,12 +966,13 @@ final modelRoles = ModelRoles([
     ModelRole.agent,
     suggested: LlmProviderConfig.chatDefaultOf,
   ),
-  for (final keys in _shortAskRoles)
+  for (final keys in const [titleRole, suggestRole])
     ModelSlot(
       keys,
       ModelRole.shortAsk,
       suggested: LlmProviderConfig.lightDefaultOf,
     ),
+  classifierSlot,
   const ModelSlot(
     memoryRole,
     ModelRole.text,

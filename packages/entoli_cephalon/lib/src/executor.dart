@@ -244,8 +244,7 @@ class CephalonExecutor {
   }
 
   /// Asks for [run], to start with [action], where the mode says to, and for
-  /// the real pointer whatever the mode, once per command. Auto asks too:
-  /// Cephalon has no classifier to decide for the user.
+  /// the real pointer whatever the mode, once per command.
   Future<void> _clear(_Run run, DesktopAction action) async {
     if (run.cleared) return;
     run.realPointer =
@@ -297,9 +296,7 @@ class CephalonExecutor {
 
   Future<void> _ask(_Run run) async {
     final realPointer = run.realPointer;
-    final allowed = await _unlessStopped(
-      _approve(CephalonRequest(run.command.line, realPointer: realPointer)),
-    );
+    final allowed = await _unlessStopped(_request(run).then(_approve));
     if (allowed == null) throw _stopped;
     _checkRunning(run.batch);
     if (!allowed) {
@@ -308,6 +305,26 @@ class CephalonExecutor {
         realPointer ? "the user kept their pointer" : "the user said no",
       );
     }
+  }
+
+  /// [run] as it is asked for: under auto with what it acts on, unless it
+  /// takes the real pointer, which is the user's alone to give.
+  Future<CephalonRequest> _request(_Run run) async {
+    final at = _cursor;
+    String? on;
+    if (at != null && !run.realPointer && _approveMode() == ApproveMode.auto) {
+      try {
+        on = await host.describe(at.x, at.y);
+      } catch (e) {
+        logFailure("cephalon", "could not tell what is under the cursor", e);
+      }
+      _checkRunning(run.batch);
+    }
+    return CephalonRequest(
+      run.command.line,
+      realPointer: run.realPointer,
+      on: on,
+    );
   }
 
   /// The ghost cursor put where the next pointer action lands.

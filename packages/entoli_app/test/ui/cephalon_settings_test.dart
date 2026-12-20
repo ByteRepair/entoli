@@ -6,7 +6,9 @@ import "package:entoli_app/ui/settings/settings_page.dart";
 import "package:entoli_app/ui/widgets/prompted_row.dart";
 import "package:entoli_core/model/cephalon/cephalon_style.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
-import "package:entoli_core/model/permission.dart" show ApproveMode;
+import "package:entoli_core/model/permission.dart"
+    show ApproveMode, approveModeLabels;
+import "package:entoli_core/model/l10n/translation.dart" show englishWords;
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -93,25 +95,29 @@ void main() {
     );
   });
 
-  testWidgets("says auto asks, since no classifier judges an action", (
-    tester,
-  ) async {
+  testWidgets("auto can be picked once there is a classifier", (tester) async {
     await pumpCephalon(tester);
     await io(
       tester,
       () => app.container
           .read(appSettingsProvider.notifier)
-          .edit(
-            (s) => s
-              ..classifierProviderId = "judge"
-              ..cephalonApproveMode = ApproveMode.auto,
-          ),
+          .edit((s) => s.classifierProviderId = "judge"),
     );
     await settleIo(tester);
-    await scrollTo(tester, find.byType(DropdownButtonFormField<ApproveMode?>));
+    final field = find.byType(DropdownButtonFormField<ApproveMode?>);
+    await scrollTo(tester, field);
+    await tester.tap(field);
+    await settleIo(tester);
+    await tester.tap(
+      find.text(approveModeLabels[ApproveMode.auto]!.said(englishWords)).last,
+    );
+    await settleIo(tester);
 
-    expect(find.textContaining("so auto asks before each one"), findsOneWidget);
-    expect(find.textContaining("The classifier can also refuse"), findsNothing);
+    expect(
+      app.container.read(appSettingsProvider).cephalonApproveMode,
+      ApproveMode.auto,
+    );
+    expect(find.textContaining("by the control it is on"), findsOneWidget);
   });
 
   testWidgets("a permission granted in the system's settings shows with no "

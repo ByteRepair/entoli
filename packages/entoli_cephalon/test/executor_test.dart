@@ -105,10 +105,14 @@ void main() {
     ]);
   });
 
-  test("auto asks as ask does, having no classifier", () async {
+  test("auto says what an action is on, but for the real pointer", () async {
     mode = ApproveMode.auto;
-    await run("move 10,10\nclick\npress a");
-    expect(asked.map((r) => r.command), ["click", "press a"]);
+    host.under = 'button "Send" in Mail';
+    await run("move 10,10\nclick\nreal click");
+    expect(asked.map((r) => (r.command, r.on)), [
+      ("click", 'button "Send" in Mail'),
+      ("real click", null),
+    ]);
   });
 
   test("never runs without asking", () async {

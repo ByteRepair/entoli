@@ -99,6 +99,10 @@ class Input {
                             const std::vector<CephalonPath>& allowed);
   void ReleaseAll();
 
+  // The control at [at], or the nearest around it with a name, and its
+  // window, which names its app.
+  std::optional<std::string> Describe(POINT at);
+
  private:
   bool ViaAccessibility(const InputOperation& op);
   bool Press(POINT at);
