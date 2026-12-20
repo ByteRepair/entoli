@@ -110,6 +110,96 @@ final class ComposerStarting extends ComposerSlot {
   const ComposerStarting();
 }
 
+/// Whether a composer can be written in now.
+enum Intake {
+  open,
+
+  /// Nothing is there to take it yet, as while Cephalon's driver starts.
+  closed,
+
+  /// A microphone outside the composer has it: no typing and no Send.
+  listening,
+}
+
+/// What may be composed, and so what the composer offers.
+sealed class ComposerInput {
+  const ComposerInput();
+
+  Intake get intake;
+
+  /// Whether [action] makes something that can be sent from here.
+  bool offers(ComposerAction action);
+
+  /// What [text] is.
+  ({ComposerMode mode, WiredCall? callback}) read(String text);
+
+  /// Those of [files] that can go with it.
+  List<Attachment> taken(List<Attachment> files);
+}
+
+/// A message to the agent: files, `/` commands and `!` shell lines too.
+final class MessageInput extends ComposerInput {
+  const MessageInput();
+
+  @override
+  Intake get intake => Intake.open;
+
+  @override
+  bool offers(ComposerAction action) => true;
+
+  @override
+  ({ComposerMode mode, WiredCall? callback}) read(String text) {
+    if (shellBypassCommand(text) != null) {
+      return (mode: ComposerMode.shell, callback: null);
+    }
+    final wired = wiredSkillFromText(text);
+    return (
+      mode: wired == null ? ComposerMode.message : ComposerMode.callback,
+      callback: wired,
+    );
+  }
+
+  @override
+  List<Attachment> taken(List<Attachment> files) => files;
+}
+
+/// Words and nothing else, as Cephalon's bar takes.
+final class WordsInput extends ComposerInput {
+  const WordsInput(this.intake);
+
+  @override
+  final Intake intake;
+
+  @override
+  bool offers(ComposerAction action) => switch (action) {
+    ComposerAction.attachImage ||
+    ComposerAction.takePhoto ||
+    ComposerAction.attachFile ||
+    ComposerAction.insertSkill ||
+    ComposerAction.insertAgent ||
+    ComposerAction.newGoal => false,
+    ComposerAction.send ||
+    ComposerAction.queue ||
+    ComposerAction.stop ||
+    ComposerAction.voice ||
+    ComposerAction.cephalon => true,
+  };
+
+  @override
+  ({ComposerMode mode, WiredCall? callback}) read(String text) =>
+      (mode: ComposerMode.message, callback: null);
+
+  @override
+  List<Attachment> taken(List<Attachment> files) => const [];
+
+  @override
+  bool operator ==(Object other) =>
+      other is WordsInput && other.intake == intake;
+
+  @override
+  int get hashCode => intake.hashCode;
+}
+
 /// What a page binds its composer to: the turn it sends into and where it
 /// is. One per page.
 class ComposerBinding {
@@ -121,10 +211,7 @@ class ComposerBinding {
     this.steers,
     this.onVoice,
     this.onCephalon,
-    this.enabled = true,
-    this.listening = false,
-    this.attachments = true,
-    this.commands = true,
+    this.input = const MessageInput(),
     this.project,
     this.device,
     this.workspace,
@@ -134,19 +221,8 @@ class ComposerBinding {
   /// A participant is speaking: Send becomes Stop.
   final bool agentSpeaking;
 
-  /// Whether the composer takes input at all. Cephalon's bar is disabled
-  /// while its driver starts.
-  final bool enabled;
-
-  /// A microphone outside the composer has the message, as Cephalon's bar
-  /// listens: no typing and no Send meanwhile.
-  final bool listening;
-
-  /// Whether attachments and their `+` menu are offered.
-  final bool attachments;
-
-  /// Whether `/` commands, `!` shell mode and their menu entries are offered.
-  final bool commands;
+  /// What may be composed here.
+  final ComposerInput input;
 
   final SendCallback onSend;
 
@@ -225,10 +301,7 @@ class ComposerModel extends ChangeNotifier {
   void bind(ComposerBinding binding) {
     final changed =
         binding.agentSpeaking != _turn.agentSpeaking ||
-        binding.enabled != _turn.enabled ||
-        binding.listening != _turn.listening ||
-        binding.attachments != _turn.attachments ||
-        binding.commands != _turn.commands ||
+        binding.input != _turn.input ||
         (binding.onVoice == null) != (_turn.onVoice == null) ||
         (binding.onCephalon == null) != (_turn.onCephalon == null);
     _turn = binding;
@@ -239,15 +312,9 @@ class ComposerModel extends ChangeNotifier {
   }
 
   /// Whether [action] is offered under this binding and model.
-  bool offers(ComposerAction action) => switch (action) {
-    ComposerAction.attachImage ||
-    ComposerAction.attachFile => _turn.attachments,
-    ComposerAction.takePhoto => _turn.attachments && camera,
-    ComposerAction.insertSkill ||
-    ComposerAction.insertAgent ||
-    ComposerAction.newGoal => _turn.commands,
-    _ => true,
-  };
+  bool offers(ComposerAction action) =>
+      _turn.input.offers(action) &&
+      (action != ComposerAction.takePhoto || camera);
 
   /// A participant is speaking: an empty field's button is Stop.
   bool get speaking => _turn.agentSpeaking;
@@ -289,10 +356,10 @@ class ComposerModel extends ChangeNotifier {
 
   /// The field is a microphone's, [dictation] or one outside: nothing else
   /// edits it meanwhile.
-  bool get listening => dictating || _turn.listening;
+  bool get listening => dictating || _turn.input.intake == Intake.listening;
 
-  /// Whether the composer takes input: enabled and not held by a microphone.
-  bool get acceptsInput => _turn.enabled && !_turn.listening;
+  /// Whether the field can be typed in and sent from.
+  bool get acceptsInput => _turn.input.intake == Intake.open;
 
   /// Whether the dictation button is drawn.
   bool get offersDictation => dictation != null && (dictating || !speaking);
@@ -347,14 +414,7 @@ class ComposerModel extends ChangeNotifier {
     _refresh();
     // The field's text rather than the message: an embed is never `!` or a
     // `/skill`, so the answer is the same without writing the message out.
-    final text = field.text;
-    final shell = _turn.commands && shellBypassCommand(text) != null;
-    final wired = shell || !_turn.commands ? null : wiredSkillFromText(text);
-    final mode = shell
-        ? ComposerMode.shell
-        : wired != null
-        ? ComposerMode.callback
-        : ComposerMode.message;
+    final (:mode, callback: wired) = _turn.input.read(field.text);
     final embeds = field.embedCount;
     final reshaped = mode != _mode || embeds != _embeds || wired != _callback;
     _mode = mode;
@@ -382,8 +442,9 @@ class ComposerModel extends ChangeNotifier {
       field.text.trim().isNotEmpty || _attachments.isNotEmpty;
 
   void attach(List<Attachment> files) {
-    if (!_turn.attachments || files.isEmpty) return;
-    _attachments.addAll(files);
+    final taken = _turn.input.taken(files);
+    if (taken.isEmpty) return;
+    _attachments.addAll(taken);
     _changed();
   }
 
@@ -398,7 +459,7 @@ class ComposerModel extends ChangeNotifier {
   void restore(Draft said) {
     final (:text, :attachments) = said;
     field.prepend(text);
-    if (_turn.attachments) _attachments.insertAll(0, attachments);
+    _attachments.insertAll(0, _turn.input.taken(attachments));
     _changed();
   }
 

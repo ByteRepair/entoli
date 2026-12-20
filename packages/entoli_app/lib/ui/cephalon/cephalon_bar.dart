@@ -5,7 +5,13 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/cephalon/cephalon_seat.dart";
 import "../../app/composer.dart"
-    show ComposerBinding, ComposerModel, ComposerText, composerTextProvider;
+    show
+        ComposerBinding,
+        ComposerModel,
+        ComposerText,
+        Intake,
+        WordsInput,
+        composerTextProvider;
 import "../../app/devices/chat.dart";
 import "../../core/l10n/translation.dart";
 import "../chat/widgets/composer.dart";
@@ -65,10 +71,13 @@ class _CephalonBarState extends ConsumerState<CephalonBar> {
     final binding = ComposerBinding(
       agentSpeaking: false,
       onSend: tell,
-      enabled: state.ready,
-      listening: state.listening,
-      attachments: false,
-      commands: false,
+      input: WordsInput(
+        state.listening
+            ? Intake.listening
+            : state.ready
+            ? Intake.open
+            : Intake.closed,
+      ),
     );
     final tr = context.tr;
     return Scaffold(

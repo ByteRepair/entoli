@@ -380,7 +380,9 @@ until it does something. It reads the field through `ComposerText`, which
 hint, the send label, how far the field grows — is `composer_words.dart`'s, and
 where each action sits is the `Composer`'s `_place`, a switch over the same list
 with no default. The chat page owns one model per chat and one `ComposerBinding`
-(the turn it sends into, where it is). A steer taken back goes back into the
+(the turn it sends into, where it is). What may be composed is the binding's
+`ComposerInput`: a `MessageInput`, or the `WordsInput` of Cephalon's bar, which
+offers no files or commands. A steer taken back goes back into the
 model; Reply embeds into the composer on screen, or into the field while a
 question stands in its place.
 

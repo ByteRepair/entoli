@@ -68,6 +68,42 @@ void main() {
     expect(logic.mode, ComposerMode.message);
   });
 
+  group("bound to words alone", () {
+    void bind(Intake intake) => logic.bind(
+      ComposerBinding(
+        agentSpeaking: false,
+        onSend: (text, files) => sent.add((text, files)),
+        input: WordsInput(intake),
+      ),
+    );
+
+    test("commands are only words, and files are not taken", () async {
+      bind(Intake.open);
+      await logic.run(ComposerAction.attachFile);
+      controller.text = "!ls";
+      expect(logic.mode, ComposerMode.message);
+      logic.submit();
+
+      expect(picked, isEmpty);
+      final (text, files) = sent.single;
+      expect(text, "!ls");
+      expect(files, isEmpty);
+    });
+
+    test("nothing is sent until it is open", () {
+      controller.text = "open the mail";
+      for (final intake in [Intake.closed, Intake.listening]) {
+        bind(intake);
+        logic.submit();
+      }
+      expect(sent, isEmpty);
+
+      bind(Intake.open);
+      logic.submit();
+      expect(sent, hasLength(1));
+    });
+  });
+
   test("an embed is counted and alone is worth sending", () {
     controller.append(const QuoteEmbed(Quote("one")));
     expect(logic.embeds, 1);

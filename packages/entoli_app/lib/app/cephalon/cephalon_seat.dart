@@ -5,8 +5,11 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../voice/voice_seat.dart";
 import "cephalon_controller.dart";
+import "cephalon_state.dart";
 
 export "cephalon_controller.dart";
+export "cephalon_desktop.dart" show cephalonBarHeight;
+export "cephalon_state.dart";
 
 /// Cephalon, where it is on or has just failed: the session, and what it
 /// shows.
