@@ -144,6 +144,25 @@ void main() {
         "AxzB",
       );
     });
+
+    test("an unclosed block is text", () {
+      const text = "A{{#tool}}b";
+      expect(resolveBlocks(text, known: known, kept: known), text);
+      expect(resolveBlocks(text, known: known, kept: const {}), text);
+    });
+
+    test("deep nesting resolves without recursing", () {
+      const depth = 5000;
+      final nested = "${"{{#signed}}" * depth}x${"{{/signed}}" * depth}";
+      expect(
+        resolveBlocks(nested, known: const {"signed"}, kept: const {"signed"}),
+        "x",
+      );
+      expect(
+        resolveBlocks(nested, known: const {"signed"}, kept: const {}),
+        "",
+      );
+    });
   });
 
   group("withAttribution", () {

@@ -302,61 +302,84 @@ final _blockTag = RegExp(r"\{\{([#^/])(\w+)\}\}");
 
 /// [content] with each `{{#name}}…{{/name}}` block kept where [name] is in
 /// [kept] and each `{{^name}}…{{/name}}` kept where it is not, the other
-/// dropped. Only [known] names are blocks; anything else is text, since
-/// prompt prose carries user text too. Blocks nest, same-name ones included.
+/// dropped. Only [known] names are blocks; anything else is text, tags and
+/// all. Blocks nest, same-name ones included, and an unclosed tag is text.
 String resolveBlocks(
   String content, {
   required Set<String> known,
   required Set<String> kept,
 }) {
   if (!content.contains("{{")) return content;
-  final out = StringBuffer();
+  final root = StringBuffer();
+  final blocks = <_Block>[];
   var at = 0;
-  while (at < content.length) {
-    RegExpMatch? open;
-    for (final tag in _blockTag.allMatches(content, at)) {
-      if (tag[1] != "/" && known.contains(tag[2])) {
-        open = tag;
-        break;
+  while (true) {
+    final tags = _blockTag.allMatches(content, at).iterator;
+    if (!tags.moveNext()) break;
+    final tag = tags.current;
+    final name = tag[2]!;
+    final sigil = tag[1]!;
+    final top = blocks.isEmpty ? null : blocks.last;
+    if (top != null && !top.block) {
+      // Inside a name that is not a block, text stays as it was written.
+      top.text.write(content.substring(at, tag.start));
+      if (sigil == "/" && name == top.name) {
+        blocks.removeLast();
+        (blocks.isEmpty ? root : blocks.last.text).write(
+          "${top.tag}${top.text}${tag[0]}",
+        );
+      } else if (sigil != "/" && name == top.name) {
+        blocks.add(_Block(name, tag[0]!, block: false, keep: true));
+      } else {
+        top.text.write(tag[0]!);
       }
-    }
-    if (open == null) {
-      out.write(content.substring(at));
-      break;
-    }
-    final name = open[2]!;
-    final close = _closeOf(content, open.end, name);
-    out.write(content.substring(at, open.start));
-    if (close == null) {
-      // An unclosed block is text, the way an unknown name is.
-      out.write(content.substring(open.start, open.end));
-      at = open.end;
+      at = tag.end;
       continue;
     }
-    final inner = content.substring(open.end, close.start);
-    if ((open[1] == "#") == kept.contains(name)) {
-      out.write(resolveBlocks(inner, known: known, kept: kept));
+    final out = blocks.isEmpty ? root : blocks.last.text;
+    out.write(content.substring(at, tag.start));
+    if (sigil == "/") {
+      if (top != null && top.name == name) {
+        blocks.removeLast();
+        if (top.keep) {
+          (blocks.isEmpty ? root : blocks.last.text).write(top.text);
+        }
+      } else {
+        out.write(tag[0]!);
+      }
+    } else {
+      final block = known.contains(name);
+      blocks.add(
+        _Block(
+          name,
+          tag[0]!,
+          block: block,
+          keep: !block || (sigil == "#") == kept.contains(name),
+        ),
+      );
     }
-    at = close.end;
+    at = tag.end;
   }
-  return out.toString();
+  // Whatever is still open never closed: its tags were only ever text.
+  var tail = content.substring(at);
+  while (blocks.isNotEmpty) {
+    final block = blocks.removeLast();
+    tail = "${block.tag}${block.text}$tail";
+  }
+  root.write(tail);
+  return root.toString();
 }
 
-/// The `{{/name}}` closing the block opened before [from], skipping any
-/// same-named blocks opened inside it. Null where none does.
-RegExpMatch? _closeOf(String content, int from, String name) {
-  var depth = 0;
-  for (final tag in _blockTag.allMatches(content, from)) {
-    if (tag[2] != name) continue;
-    if (tag[1] != "/") {
-      depth++;
-    } else if (depth == 0) {
-      return tag;
-    } else {
-      depth--;
-    }
-  }
-  return null;
+/// One open block: the tag it opened with, whether its name is a block or
+/// text, whether what it holds is kept, and what it holds so far.
+class _Block {
+  _Block(this.name, this.tag, {required this.block, required this.keep});
+
+  final String name;
+  final String tag;
+  final bool block;
+  final bool keep;
+  final StringBuffer text = StringBuffer();
 }
 
 /// The agents the message asked to hand the work to, sigils off, in the order

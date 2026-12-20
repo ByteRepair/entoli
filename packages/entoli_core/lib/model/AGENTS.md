@@ -951,13 +951,15 @@ the library when it runs — and wrong for a skill, which is a directory of
 files: a copy of `SKILL.md` alone is a part of the skill out of step with the
 scripts and references beside it, which the model is told to run and read as
 they are now. So `/skill` is expanded at read time, by the projection, from the
-project's library as it stands (`expandedPrompt`). What that costs is said here
-rather than discovered: editing a skill rewords every turn that used it — a
-provider's prompt cache misses once — and a skill since deleted leaves the turn
-reading as the `/name` the user typed. Flipping "Made using Entoli" does the
-same to every turn begun after it whose skill has a `{{#signed}}` block: the
-turn's `TurnSettings.madeUsingEntoli` carries the answer, and
-`PromptLibrary.withAttribution` resolves the skill's body by it.
+turn's library — the project's as it stood when the turn began
+(`expandedPrompt`). What that costs is said here rather than discovered:
+editing a skill rewords every turn begun after it — a provider's prompt cache
+misses once — and a skill since deleted leaves the turn reading as the `/name`
+the user typed; a turn already running keeps the library it started with.
+Flipping "Made using Entoli" does the same to every turn begun after it whose
+skill has a `{{#signed}}` block: the turn's `TurnSettings.madeUsingEntoli`
+carries the answer, and `PromptLibrary.withAttribution` resolves the skill's
+body by it.
 
 `mentionedAgents` reads the same list for the `@agent` half, which is why a
 resumed turn is still handed to the agents its message named. Only the names:
