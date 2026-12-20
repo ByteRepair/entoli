@@ -117,7 +117,11 @@ class McpConnectionError extends McpException {
   final int? status;
 
   @override
-  bool get mayBeOfVersion => status != null && status! >= 400 && status! < 500;
+  bool get mayBeOfVersion => switch (status) {
+    // A timeout and a rate limit pass, whatever version was asked in.
+    null || 408 || 429 => false,
+    final status => status >= 400 && status < 500,
+  };
 }
 
 /// The server was reached and never answered: it stayed silent too long, or

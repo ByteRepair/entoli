@@ -43,10 +43,8 @@ class McpNegotiator {
     try {
       for (final protocol in order) {
         if (await ask(protocol) case final session?) return session;
-      }
-      // A server may answer a version only where no other was tried on it.
-      for (final protocol in order.skip(1)) {
-        if (!await transport.restart()) break;
+        // It may have been the version asked before this one that upset it.
+        if (!await transport.restart()) continue;
         if (await ask(protocol) case final session?) return session;
       }
       throw _mostTelling(failures);
@@ -56,10 +54,11 @@ class McpNegotiator {
     }
   }
 
-  /// A failure that is no refusal of a version, then a refusal that names
-  /// the versions the server speaks, then the first.
+  /// A failure that is no refusal of a version, the last being a server's
+  /// that was started over, then a refusal that names the versions the server
+  /// speaks, then the first.
   static McpException _mostTelling(List<McpException> failures) =>
-      failures.firstWhereOrNull((e) => e is! McpUnsupportedVersion) ??
+      failures.lastWhereOrNull((e) => e is! McpUnsupportedVersion) ??
       failures.firstWhereOrNull(
         (e) => e is McpUnsupportedVersion && e.supported.isNotEmpty,
       ) ??

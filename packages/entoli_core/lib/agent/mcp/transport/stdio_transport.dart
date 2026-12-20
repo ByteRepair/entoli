@@ -41,6 +41,9 @@ class StdioMcpTransport implements McpTransport {
 
   /// Whether the program that knew the session has ended.
   var _sessionLost = false;
+
+  /// How many handshakes the program was sent.
+  var _handshakes = 0;
   var _closed = false;
 
   /// The requests not answered yet, by id, with the program each was sent to.
@@ -53,6 +56,7 @@ class StdioMcpTransport implements McpTransport {
   Future<McpProcess> _started() => _process ??= _start();
 
   Future<McpProcess> _start() {
+    _handshakes = 0;
     late final Future<McpProcess> starting;
     // Its output ends and it exits in either order, and by the second another
     // program may be running.
@@ -155,17 +159,25 @@ class StdioMcpTransport implements McpTransport {
           await out.close();
           return;
         }
+        final McpProcess process;
         try {
-          final process = await _started();
-          if (message.isRequest) {
-            _open[message.id!] = (to: process, out: out);
-          }
-          process.writeLine(jsonEncode(message.toJson()));
-          if (!message.isRequest) await out.close();
+          process = await _started();
         } on Object catch (e) {
           out.addError(
             McpConnectionError("The server's program would not start: $e"),
           );
+          await out.close();
+          return;
+        }
+        if (message.begins) _handshakes++;
+        if (message.isRequest) _open[message.id!] = (to: process, out: out);
+        try {
+          process.writeLine(jsonEncode(message.toJson()));
+          if (!message.isRequest) await out.close();
+        } on Object catch (e) {
+          // It ended, and its exit is yet to be heard of.
+          _open.remove(message.id);
+          out.addError(McpUnanswered("The server's program ended: $e"));
           await out.close();
         }
       },
@@ -187,6 +199,7 @@ class StdioMcpTransport implements McpTransport {
 
   @override
   Future<bool> restart() async {
+    if (_handshakes < 2) return false;
     await _stop();
     return true;
   }
@@ -209,7 +222,11 @@ class StdioMcpTransport implements McpTransport {
     } on Object {
       return; // It never started, which its request was told.
     }
-    await process.closeInput();
+    try {
+      await process.closeInput();
+    } on Object catch (e) {
+      logFailure("mcp", "closing $name's input failed", e);
+    }
     await _awaitEnd(process);
   }
 

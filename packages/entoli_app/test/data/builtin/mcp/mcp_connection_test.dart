@@ -4,6 +4,7 @@ import "package:entoli_core/agent/mcp/protocol/mcp_session.dart";
 import "package:entoli_core/agent/mcp/transport/http_transport.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:http/http.dart" show ClientException;
 
 import "fake_mcp_server.dart";
 
@@ -160,15 +161,29 @@ void main() {
     );
   }
 
-  test("a server that fails the probe is not taken for a legacy one", () async {
-    final transports = _Transports(
-      FakeMcpServer.legacy()..discoverStatus = 503,
-    );
-    await expectLater(
-      _connection(transports).session(),
-      throwsA(isA<McpConnectionError>().having((e) => e.status, "status", 503)),
-    );
-    expect(transports.opened, hasLength(1));
+  for (final status in [429, 503]) {
+    test("a server that answers the probe with $status is not taken for a "
+        "legacy one", () async {
+      final server = FakeMcpServer.legacy()..discoverStatus = status;
+      await expectLater(
+        _connection(_Transports(server)).session(),
+        throwsA(
+          isA<McpConnectionError>().having((e) => e.status, "status", status),
+        ),
+      );
+      expect(server.paramsOf("initialize"), isEmpty);
+    });
+  }
+
+  test("a remembered version that fails is not tried first again", () async {
+    final versions = noVersions();
+    await _connection(_Transports(FakeMcpServer.legacy()), versions).session();
+    final server = FakeMcpServer()
+      ..on("initialize", (_) => throw ClientException("reset"));
+    final connection = _connection(_Transports(server), versions);
+
+    await expectLater(connection.session(), throwsA(isA<McpConnectionError>()));
+    expect((await connection.session()).version, "2026-07-28");
   });
 
   test(
