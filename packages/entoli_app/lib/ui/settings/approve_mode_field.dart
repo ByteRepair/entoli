@@ -21,6 +21,7 @@ class ApproveModeField extends ConsumerWidget {
     this.options,
     this.description,
     this.aboutAuto,
+    this.aboutNoClassifier,
   });
 
   final Setting<ApproveMode> setting;
@@ -35,6 +36,9 @@ class ApproveModeField extends ConsumerWidget {
 
   /// Said under it on auto, the agent's commands' words where null.
   final String? aboutAuto;
+
+  /// The same, where there is no classifier to judge.
+  final String? aboutNoClassifier;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -51,7 +55,7 @@ class ApproveModeField extends ConsumerWidget {
       description: !auto
           ? description
           : noClassifier
-          ? context.tr.settings.noClassifierModelSetAuto
+          ? aboutNoClassifier ?? context.tr.settings.noClassifierModelSetAuto
           : aboutAuto ?? context.tr.settings.theClassifierCanAlsoRefuse,
     );
   }

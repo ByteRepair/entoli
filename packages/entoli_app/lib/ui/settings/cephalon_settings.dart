@@ -15,6 +15,7 @@ import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../widgets/section_header.dart";
 import "approve_mode_field.dart";
+import "llm_settings.dart" show ClassifierChoice;
 import "scoped.dart";
 import "settings_category.dart";
 import "settings_part_page.dart";
@@ -102,6 +103,10 @@ class _ApprovalsSection extends StatelessWidget {
         },
         description: context.tr.settings.cephalonApprovalsAbout,
         aboutAuto: context.tr.settings.cephalonClassifierAbout,
+        aboutNoClassifier: context.tr.settings.cephalonNoClassifier,
+      ),
+      ClassifierChoice(
+        description: context.tr.settings.cephalonClassifierLlmAbout,
       ),
     ],
   );

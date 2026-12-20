@@ -62,7 +62,7 @@ class LlmSettings extends SettingsCategoryPage {
       header: _agentHeader,
       rows: [
         ApproveModeChoice(at: _app),
-        _ClassifierRow(),
+        ClassifierChoice(),
         _SubAgentDepthRow(),
       ],
     ),
@@ -187,8 +187,13 @@ Widget _agentHeader(BuildContext context) => SectionHeader(
   description: context.tr.settings.theBuiltInAgentRunning,
 );
 
-class _ClassifierRow extends SettingsRowWidget {
-  const _ClassifierRow();
+/// The one model that judges what auto mode runs, on each page whose auto
+/// mode needs it.
+class ClassifierChoice extends SettingsRowWidget {
+  const ClassifierChoice({super.key, this.description});
+
+  /// What it judges, the agent's commands' words where null.
+  final String? description;
 
   @override
   List<AdvancedValue> get values => const [AdvancedModel(classifierRole)];
@@ -199,7 +204,8 @@ class _ClassifierRow extends SettingsRowWidget {
     at: at,
     title: context.tr.settings.classifierLlm,
     offLabel: context.tr.common.off,
-    description: context.tr.settings.classifiesCommandsAsSafeDangerous,
+    description:
+        description ?? context.tr.settings.classifiesCommandsAsSafeDangerous,
   );
 }
 

@@ -1,5 +1,7 @@
 import "package:entoli_app/app/cephalon/cephalon_slots.dart";
 import "package:entoli_app/providers.dart";
+import "package:entoli_app/app/settings/model_roles.dart" show classifierSlot;
+import "package:entoli_app/ui/settings/llm_settings.dart" show ClassifierChoice;
 import "package:entoli_app/ui/settings/scoped.dart" show ScopedModel;
 import "package:entoli_app/ui/settings/settings_category.dart";
 import "package:entoli_app/ui/settings/settings_page.dart";
@@ -32,8 +34,12 @@ void main() {
     await settleIo(tester);
   }
 
+  /// What the desktop is driven with, the classifier's field beside it.
+  final driving = find.byWidgetPredicate(
+    (w) => w is ScopedModel && w.keys != classifierSlot.keys,
+  );
   ScopedModel modelField(WidgetTester tester) =>
-      tester.widget<ScopedModel>(find.byType(ScopedModel));
+      tester.widget<ScopedModel>(driving);
 
   testWidgets("is not offered where the desktop cannot be driven", (
     tester,
@@ -62,12 +68,14 @@ void main() {
       app.container.read(appSettingsProvider).cephalonStyle,
       CephalonStyle.live,
     );
-    expect(find.byType(ScopedModel), findsOneWidget);
+    expect(driving, findsOneWidget);
+    expect(find.byType(ClassifierChoice), findsOneWidget);
     expect(modelField(tester).keys, cephalonVideoSlot.keys);
   });
 
   testWidgets("the classifier decides unless told otherwise", (tester) async {
     await pumpCephalon(tester);
+    expect(find.textContaining("No classifier model is set"), findsOneWidget);
     await io(
       tester,
       () => app.container

@@ -112,7 +112,8 @@ The chat and project settings pages are widgets too: `ChatSettingsPage` and
 (`packages/entoli_app/lib/ui/sidebar/project_settings_page.dart`). Their rows
 are the same `scoped.dart` widgets at the page's level, and where a row is a
 setting another page draws too — Running commands (`ApproveModeChoice`), the
-sandbox (`SandboxSettings`), the permission rules — it is that page's widget
+classifier (`ClassifierChoice`, on Cephalon's page too), the sandbox
+(`SandboxSettings`), the permission rules — it is that page's widget
 given the level, so the rules and the words are said once. A chat's level is a
 `ChatAddress`: its draft's `meta.json` (`ChatSettingsDraft` in
 `packages/entoli_app/lib/app/chat_settings_draft.dart`), written as the page
