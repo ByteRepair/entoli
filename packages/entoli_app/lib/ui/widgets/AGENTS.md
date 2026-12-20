@@ -325,10 +325,12 @@ nothing cuts the microphone into utterances) skips to step 4 whatever is picked.
 
 A picker's reset goes back to Automatic, and so does a pick whose provider is
 removed, whose provider no longer lists the model, or whose download is deleted.
-A saved on-device pick whose model this device does not have — left by an older
-build, a delete before that was wired to forget it, or settings carried from
-another device — is treated as Automatic too, so the chosen provider's
-suggestion answers the role rather than a model that is not here.
+A pick naming a model this device does not have, or a provider that is not
+configured, is passed by when the settings are read (`ModelRoles.pickOf`) and
+shown as Automatic, but kept, since a system engine can be gone for one launch.
+A launch probe that fails rules nothing out. A chat's own pick is never passed
+by: its field says the model is not here and a turn on it fails, since falling
+back could send a chat kept on this device to a provider.
 "No longer lists" is read off models.dev's catalog alone, once fetched, and
 only for providers that list from it: an endpoint's own list can name just
 what is loaded, and a model added by hand is in the catalog's listing. A voice

@@ -8,7 +8,7 @@ import "package:entoli_app/data/builtin/llm/providers/presets.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/local_model.dart"
-    show appleModelId, appleProviderId;
+    show appleModelId, appleProviderId, localProviderId;
 import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_app/providers.dart";
@@ -489,6 +489,16 @@ void main() {
         "The sonnet provider (id: 'removed-id') is not found. "
         "Please pick another model.",
       ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets("a downloaded model that is gone says so", (tester) async {
+    await pump(tester, choice: (providerId: localProviderId, modelId: "gone"));
+
+    expect(fieldText(tester), "Select New Model");
+    expect(
+      find.text("gone is not on this device. Please pick another model."),
       findsOneWidget,
     );
   });

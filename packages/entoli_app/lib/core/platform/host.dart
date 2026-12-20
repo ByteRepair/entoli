@@ -257,13 +257,19 @@ Future<AppleFm?> createAppleFm() async {
 }
 
 /// The channel's handshake, asked once for both the Apple model and the MLX
-/// engine: null where there is no channel to ask.
-Future<AppleFmProbe?> _appleProbe() => _appleHandshake ??= () async {
-  if (!Platform.isIOS && !Platform.isMacOS) return null;
+/// engine: null on a platform with no channel to ask.
+Future<AppleFmProbe?> _appleProbe() async => Platform.isIOS || Platform.isMacOS
+    ? await (_appleHandshake ??= askAppleHandshake())
+    : null;
+
+Future<AppleFmProbe>? _appleHandshake;
+
+/// Waited on with no limit, Swift answering it on the spot: giving up would
+/// read as a device with no models and pass by the picks naming them. A
+/// failure rules nothing out for the same reason.
+Future<AppleFmProbe> askAppleHandshake() async {
   try {
-    final answer = await appleChannel
-        .invokeMethod<Object?>("handshake")
-        .timeout(const Duration(seconds: 3));
+    final answer = await appleChannel.invokeMethod<Object?>("handshake");
     final handshake = answer as Map<Object?, Object?>? ?? const {};
     return AppleFmProbe(
       handshake["reason"] as String? ?? "other",
@@ -272,11 +278,9 @@ Future<AppleFmProbe?> _appleProbe() => _appleHandshake ??= () async {
     );
   } catch (e) {
     logFailure("apple-fm", "handshake failed", e);
-    return null;
+    return const AppleFmProbe("other", mlx: true);
   }
-}();
-
-Future<AppleFmProbe?>? _appleHandshake;
+}
 
 /// The channel's `memory` [answer]: Metal's working set, and on a phone what
 /// the OS still lets the app grow by. A phone's binding limit is the one it

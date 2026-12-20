@@ -198,6 +198,14 @@ const testProvider = LlmProviderConfig(
   defaultLightModelId: "nemotron-3-nano:30b",
 );
 
+/// A provider that suggests no model, so configuring it answers nothing by
+/// itself.
+LlmProviderConfig bareProvider(String id) => LlmProviderConfig(
+  id: id,
+  api: LlmApi.openai,
+  baseUrl: "https://$id.example/v1",
+);
+
 /// A library whose skills include two names sharing a prefix, so tests can
 /// assert the menu filters, and whose entries are deliberately out of order.
 PromptLibrary testLibrary() => PromptLibrary([

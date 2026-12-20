@@ -94,51 +94,6 @@ void main() {
       expect(automatic(s, imageRole, device).providerId, google.id);
     });
 
-    test(
-      "an on-device model this device has not got falls back to Automatic",
-      () {
-        final s = settings([google], (providerId: google.id, modelId: null));
-        assignRole(s, titleRole, (
-          providerId: localProviderId,
-          modelId: "gone",
-        ));
-        expect(
-          modelRoles
-              .slotOf(titleRole)
-              .of(modelRoles.resolve(s, const DeviceModels())),
-          (providerId: google.id, modelId: null),
-        );
-
-        assignRole(s, titleRole, (
-          providerId: localProviderId,
-          modelId: "tiny",
-        ));
-        final here = DeviceModels(installedText: const {"tiny"});
-        expect(modelRoles.slotOf(titleRole).of(modelRoles.resolve(s, here)), (
-          providerId: localProviderId,
-          modelId: "tiny",
-        ));
-      },
-    );
-
-    test(
-      "an on-device voice model this device has not got falls back to Automatic",
-      () {
-        final s = settings([google]);
-        assignRole(s, voiceSpeechSlot.keys, onDevice(speechModels.first.id));
-        expect(
-          voiceSpeechSlot.of(modelRoles.resolve(s, const DeviceModels())),
-          (providerId: google.id, modelId: null),
-        );
-
-        final here = DeviceModels(installedVoice: {speechModels.first.id});
-        expect(voiceSpeechSlot.of(modelRoles.resolve(s, here)), (
-          providerId: localProviderId,
-          modelId: speechModels.first.id,
-        ));
-      },
-    );
-
     test("the chat's own model answers where its provider suggests none", () {
       const bare = LlmProviderConfig(
         id: "bare",
@@ -174,6 +129,8 @@ void main() {
     late AppSettingsNotifier notifier;
     ModelChoice held(ModelRoleKeys keys) =>
         modelRoles.slotOf(keys).of(app.container.read(appSettingsProvider));
+    ModelChoice shown(ModelRoleKeys keys) =>
+        app.container.read(pickedModelProvider(keys));
     ModelChoice answers(ModelRoleKeys keys) => modelRoles
         .slotOf(keys)
         .of(app.container.read(resolvedSettingsProvider));
@@ -229,22 +186,40 @@ void main() {
       expect(answers(titleRole).providerId, testProviderId);
     });
 
-    test(
-      "a saved on-device model that is gone falls back to the provider",
-      () async {
+    test("a pick passed by is kept for when its model is back", () async {
+      start();
+      await notifier.upsertProvider(google);
+      final pick = onDevice(speechModels.first.id);
+      await notifier.setVoiceModel(voiceSpeechSlot, pick);
+      expect(answers(voiceSpeechSlot.keys).providerId, google.id);
+
+      await notifier.setShowCommandChips(false);
+      expect(voiceSpeechSlot.of(AppSettings.load(app.config)), pick);
+    });
+
+    for (final (what, gone) in [
+      ("an on-device model that is gone", onDevice("gone")),
+      ("a provider not configured", (providerId: "removed", modelId: "x")),
+    ]) {
+      test("a saved pick on $what comes to Automatic", () async {
         app = TestApp.create(config: memoryConfig());
         addTearDown(app.dispose);
         final s = AppSettings(llmProviders: [google]);
         for (final slot in modelRoles.slots) {
-          assignRole(s, slot.keys, onDevice("gone"));
+          slot.assign(s, gone);
         }
+        voiceLiveSlot.assign(s, modelOff);
         await app.seedSettings(s);
         for (final slot in modelRoles.slots) {
-          expect(held(slot.keys), none);
-          expect(answers(slot.keys), (providerId: google.id, modelId: null));
+          final off = slot == voiceLiveSlot;
+          expect(shown(slot.keys), off ? modelOff : none);
+          expect(
+            answers(slot.keys),
+            off ? none : (providerId: google.id, modelId: null),
+          );
         }
-      },
-    );
+      });
+    }
 
     test("a downloaded voice comes before the system's", () {
       start(voiceModels: {speechModels.first.id});

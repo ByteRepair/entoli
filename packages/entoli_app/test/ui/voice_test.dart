@@ -238,6 +238,7 @@ void main() {
       await app.seedSettings(
         AppSettings(
           voiceStyle: VoiceStyle.conversation,
+          llmProviders: [bareProvider("anthropic")],
           voiceTalkerProviderId: "anthropic",
           voiceTalkerModelId: "quick",
         ),
@@ -274,6 +275,7 @@ void main() {
       await app.seedSettings(
         AppSettings(
           voiceStyle: VoiceStyle.realtime,
+          llmProviders: [bareProvider("fake")],
           voiceLiveProviderId: "fake",
           voiceLiveModelId: "live",
           voiceLiveVoice: "marin",

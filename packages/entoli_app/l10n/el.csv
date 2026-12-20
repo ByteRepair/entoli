@@ -827,6 +827,7 @@ models.notEveryModelIsIn,"Δεν υπάρχουν όλα τα μοντέλα σ�
 models.nameDefault,"{name} ({fallback})"
 models.usingName,"Χρήση του {name}"
 models.selectNewModel,"Επιλέξτε νέο μοντέλο"
+models.modelIsNotOnThisDevice,"Το {model} δεν υπάρχει σε αυτή τη συσκευή. Επιλέξτε άλλο μοντέλο."
 models.chooseAnImageModel,"Επιλογή μοντέλου εικόνων"
 models.chooseATranscriptionModel,"Επιλογή μοντέλου μεταγραφής"
 models.chooseASpeechModel,"Επιλογή μοντέλου ομιλίας"

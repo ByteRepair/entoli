@@ -10,7 +10,11 @@ import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
 import "../../app/settings/model_roles.dart" show defaultRole;
 import "../../providers.dart"
-    show automaticModelProvider, appSettingsProvider, modelRoles;
+    show
+        appSettingsProvider,
+        automaticModelProvider,
+        modelRoles,
+        pickedModelProvider;
 import "../widgets/enabled_rows.dart";
 import "../widgets/environment_section.dart";
 import "../widgets/model_picker.dart";
@@ -428,21 +432,28 @@ class ScopedModel extends ConsumerWidget {
     );
   }
 
-  Widget _control(BuildContext context, WidgetRef ref, SettingsScope scope) {
+  /// A level's own pick, whatever it names.
+  ModelChoice _ownPick(WidgetRef ref, SettingsScope scope) {
     final provider = scope.own(keys.provider);
+    return (
+      // A provider a sync replaced shows as the one turns run on.
+      providerId: provider == null
+          ? null
+          : ref.watch(appSettingsProvider).providerNow(provider),
+      modelId: scope.own(keys.model),
+    );
+  }
+
+  Widget _control(BuildContext context, WidgetRef ref, SettingsScope scope) {
     // A chat's own pick stands in for the app's.
     final slot = modelRoles.slotOf(inherited == null ? keys : defaultRole);
     return LabelledField(
       label: title,
       child: ModelPicker(
         title: title,
-        choice: (
-          // A provider a sync replaced shows as the one turns run on.
-          providerId: provider == null
-              ? null
-              : ref.watch(appSettingsProvider).providerNow(provider),
-          modelId: scope.own(keys.model),
-        ),
+        choice: inherited == null
+            ? ref.watch(pickedModelProvider(keys))
+            : _ownPick(ref, scope),
         offLabel: offLabel,
         defaultOf: slot.suggested,
         standsFor: inherited ?? ref.watch(automaticModelProvider(keys)),

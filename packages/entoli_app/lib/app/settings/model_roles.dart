@@ -122,27 +122,23 @@ class DeviceModels {
   /// Whether Apple's on-device model is reachable here.
   final bool hasApple;
 
-  /// Whether [choice], held for [slot], names a model this device has. A pick
-  /// on a configured provider is left to that provider's own settings; a pick
-  /// on the on-device provider stands only where the model is actually here,
-  /// so one left by an old build or carried from another device falls back to
-  /// Automatic instead of shadowing the chosen provider's suggestion.
+  /// Whether [choice], on one of the device's own providers, names a model it
+  /// has for [slot].
   bool holds(ModelSlot slot, ModelChoice choice) => switch (choice.providerId) {
     localProviderId when slot.role.voice => _voiceHere(
       slot.role,
       choice.modelId,
     ),
     localProviderId => slot.chats && installedText.contains(choice.modelId),
-    appleProviderId =>
+    _ =>
       hasApple &&
           slot.role == ModelRole.shortAsk &&
           isShortAskModel(choice.providerId, choice.modelId),
-    _ => true,
   };
 
   /// Whether the on-device provider has voice model [id] to answer [role].
   bool _voiceHere(ModelRole role, String? id) {
-    if (id == null || !installedVoice.contains(id)) return false;
+    if (!installedVoice.contains(id)) return false;
     final model = voiceModelById(id);
     return switch (role) {
       ModelRole.transcription => model is RecognitionModel,
@@ -174,13 +170,11 @@ class ModelRoles {
   }
 
   ModelChoice _answering(AppSettings s, ModelSlot slot, DeviceModels device) {
-    final held = slot.of(s);
-    if (held == noModel ||
-        device.ownOnly.contains(slot.keys) ||
-        !device.holds(slot, held)) {
+    final picked = pickOf(s, slot, device);
+    if (picked == noModel || device.ownOnly.contains(slot.keys)) {
       return automatic(s, slot, device);
     }
-    return held == modelOff ? noModel : held;
+    return picked == modelOff ? noModel : picked;
   }
 
   /// What answers [slot] while the user has picked nothing: the chat model's
@@ -229,8 +223,18 @@ class ModelRoles {
     return dropped;
   }
 
-  /// Puts back to Automatic each setting naming an on-device model this device
-  /// does not have. Whether any did.
-  bool dropUnavailable(AppSettings s, DeviceModels device) =>
-      drop(s, (slot, held) => !device.holds(slot, held));
+  /// What the user picked for [slot], nothing where it names a model this
+  /// device does not have or a provider [s] does not. Passed by rather than
+  /// cleared: a system engine can be gone for one launch.
+  ModelChoice pickOf(AppSettings s, ModelSlot slot, DeviceModels device) {
+    final held = slot.of(s);
+    final here =
+        held == modelOff ||
+        switch (held.providerId) {
+          null => true,
+          localProviderId || appleProviderId => device.holds(slot, held),
+          final id => s.llmProviders.any((p) => p.id == id),
+        };
+    return here ? held : noModel;
+  }
 }

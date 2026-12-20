@@ -1,7 +1,8 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:collection/collection.dart";
 import "package:entoli_core/model/llm_provider.dart";
-import "package:entoli_core/model/local_model.dart" show isShortAskModel;
+import "package:entoli_core/model/local_model.dart"
+    show isShortAskModel, localProviderId;
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/models.dart";
@@ -255,10 +256,9 @@ pickerView({
   );
 }
 
-/// Why a model pick's field is wrong: the provider it names is not here —
-/// removed from settings, or a device's model this one has not got — said
-/// in the turn error's words, since a turn on it fails and the field must
-/// not claim it would run on something else. Only once the list [loaded],
+/// Why a model pick's field is wrong: the provider it names is not here, or
+/// the on-device model is not downloaded, since a turn on it fails and the
+/// field must not claim it would run on something else. Only once the list [loaded],
 /// so a field opened before it is not briefly an error.
 String? modelFieldError({
   required ModelChoice choice,
@@ -268,15 +268,21 @@ String? modelFieldError({
   required List<LlmProvider> serving,
   required Translations tr,
 }) {
-  final id = choice.providerId;
+  final (providerId: id, :modelId) = choice;
   if (role.voice || !loaded || id == null || choice == modelOff) return null;
+  if (id == localProviderId &&
+      modelId != null &&
+      !listed.any((m) => m.providerId == id && m.modelId == modelId) &&
+      !serving.any((p) => p.id == id && p.modelInfo(modelId) != null)) {
+    return tr.models.modelIsNotOnThisDevice(model: modelId);
+  }
   if (serving.any((p) => p.id == id) || listed.any((m) => m.providerId == id)) {
     return null;
   }
-  return missingProviderMessage(tr, choice.modelId, id);
+  return missingProviderMessage(tr, modelId, id);
 }
 
-/// What a field whose [modelFieldError] says its provider is gone reads as,
+/// What a field whose [modelFieldError] says its model is gone reads as,
 /// translated where it is drawn.
 final missingModelLabel = Phrase((tr) => tr.models.selectNewModel);
 
