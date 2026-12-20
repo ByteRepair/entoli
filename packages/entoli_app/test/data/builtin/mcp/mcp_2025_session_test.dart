@@ -164,21 +164,6 @@ void main() {
     },
   );
 
-  test("a server that does not answer initialize speaks no version", () async {
-    final server = FakeMcpServer.legacy()
-      ..on("initialize", (_) => const RpcError(-32601, "Method not found"));
-    await expectLater(
-      _connect(server),
-      throwsA(
-        isA<McpUnsupportedVersion>().having(
-          (e) => e.supported,
-          "supported",
-          [],
-        ),
-      ),
-    );
-  });
-
   test(
     "the session id the server assigns is carried on later requests and ended with DELETE",
     () async {

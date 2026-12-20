@@ -1,10 +1,28 @@
 import "mcp_types.dart";
 
+/// What a failed handshake says of the protocol version it was made in.
+enum McpVerdict {
+  /// The server turned the version down.
+  refused,
+
+  /// It said nothing: it may only be slow.
+  silent,
+
+  /// It failed as it would have in any version.
+  failed,
+}
+
 /// What went wrong reaching an MCP server, worded for the user and the model.
 sealed class McpException implements Exception {
   const McpException();
 
   String get message;
+
+  /// What a handshake that failed with this says of the version it was made
+  /// in, which an [McpProtocol] may read otherwise of its own. An older server
+  /// has no one way to refuse: it answers with an error of its choosing, a
+  /// bare 4xx, or nothing, and may end.
+  McpVerdict get verdict => McpVerdict.failed;
 
   @override
   String toString() => message;
@@ -38,24 +56,34 @@ class McpRpcError extends McpException {
   final Object? data;
 
   @override
+  McpVerdict get verdict => McpVerdict.refused;
+
+  @override
   String get message => "The server answered with error $code: $reason";
 }
 
-/// The server does not speak the protocol version this client does.
+/// The server does not speak the protocol version it was asked in, and may
+/// name those it does.
 class McpUnsupportedVersion extends McpRpcError {
-  const McpUnsupportedVersion(this.supported, {this.cause})
+  const McpUnsupportedVersion(this.supported)
     : super(McpRpcError.unsupportedVersion, "Unsupported protocol version");
 
   final List<String> supported;
+}
 
-  /// What the server failed with, where it was only taken to mean this.
-  final McpException? cause;
+/// The server speaks none of the versions it was asked in.
+class McpNoSharedVersion extends McpException {
+  const McpNoSharedVersion(this.supported, {required this.asked});
+
+  /// The versions the server named, where it named any.
+  final List<String> supported;
+  final List<String> asked;
 
   @override
   String get message => supported.isEmpty
-      ? "The server does not speak a protocol version Entoli does."
-            "${cause == null ? "" : " ${cause!.message}"}"
-      : "The server speaks MCP ${supported.join(", ")}, which Entoli does not.";
+      ? "The server does not speak MCP ${asked.join(" or ")}."
+      : "The server speaks MCP ${supported.join(", ")}, "
+            "not ${asked.join(" or ")}.";
 }
 
 /// The server wants a sign-in this client cannot give without the user.
@@ -106,17 +134,39 @@ class McpConnectionError extends McpException {
 
   /// The HTTP status the server answered with, where that is what failed.
   final int? status;
+
+  @override
+  McpVerdict get verdict => switch (status) {
+    // A timeout and a rate limit pass, whatever version was asked in.
+    null || 408 || 429 => McpVerdict.failed,
+    final status when status >= 400 && status < 500 => McpVerdict.refused,
+    _ => McpVerdict.failed,
+  };
 }
 
 /// The server was reached and never answered: it stayed silent too long, or
 /// ended instead.
 class McpUnanswered extends McpConnectionError {
   const McpUnanswered(super.message);
+
+  @override
+  McpVerdict get verdict => McpVerdict.refused;
 }
 
-/// A request stopped before its answer, because the turn was.
+/// The server stayed silent too long.
+class McpTimedOut extends McpUnanswered {
+  const McpTimedOut(super.message);
+
+  @override
+  McpVerdict get verdict => McpVerdict.silent;
+}
+
+/// A request stopped before its answer, because nobody waits for it.
 class McpRequestCancelled extends McpException {
   const McpRequestCancelled();
+
+  @override
+  McpVerdict get verdict => McpVerdict.silent;
 
   @override
   String get message => "The request was stopped.";

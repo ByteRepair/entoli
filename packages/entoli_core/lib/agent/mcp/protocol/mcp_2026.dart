@@ -16,8 +16,25 @@ class Mcp2026Protocol implements McpProtocol {
   String get version => _version;
 
   @override
-  Future<McpSession> connect(McpTransport transport, McpClientInfo client) =>
-      Mcp2026Session._(transport, client).opened();
+  bool get opensAlone => false;
+
+  /// An error only this era's servers give is no sign of an older one, which
+  /// the specification then forbids asking for.
+  @override
+  McpVerdict verdictOn(McpException failure) => switch (failure) {
+    McpRpcError(
+      code: McpRpcError.unsupportedVersion || McpRpcError.headerMismatch,
+    ) =>
+      McpVerdict.failed,
+    _ => failure.verdict,
+  };
+
+  @override
+  Future<McpSession> connect(
+    McpTransport transport,
+    McpClientInfo client, {
+    Future<void>? cancel,
+  }) => Mcp2026Session._(transport, client).opened(cancel: cancel);
 }
 
 class Mcp2026Session extends McpSessionBase {
@@ -31,16 +48,6 @@ class Mcp2026Session extends McpSessionBase {
   StreamSubscription<Json>? _listening;
   Timer? _retry;
 
-  /// An older server has no one way to refuse a method sent before
-  /// `initialize`: it answers with an error of its choosing, a bare 4xx, or
-  /// nothing, and may end. The specification reads them all as its era.
-  @override
-  bool refusal(McpException failure) => switch (failure) {
-    McpRpcError() || McpUnanswered() => true,
-    McpConnectionError(:final status?) => status >= 400 && status < 500,
-    _ => false,
-  };
-
   /// How many times a request is sent again with what the server asked for,
   /// before it is given up on as a loop.
   static const _maxRounds = 8;
@@ -49,8 +56,8 @@ class Mcp2026Session extends McpSessionBase {
   bool get saysToolsChange => discovery.capabilities.toolsChange;
 
   @override
-  Future<void> begin() async {
-    final result = await handshake("server/discover", {});
+  Future<void> begin({Future<void>? cancel}) async {
+    final result = await handshake("server/discover", {}, cancel: cancel);
     final versions = [
       if (result["supportedVersions"] case final List all)
         for (final v in all) "$v",
@@ -62,7 +69,11 @@ class Mcp2026Session extends McpSessionBase {
       versions: versions,
       server: meta["io.modelcontextprotocol/serverInfo"],
     );
-    if (discovery.capabilities.saysChanges) _listen();
+  }
+
+  @override
+  void changesWanted() {
+    if (_listening == null && discovery.capabilities.saysChanges) _listen();
   }
 
   @override

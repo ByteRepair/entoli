@@ -9,6 +9,7 @@ import "../../model/project_settings.dart";
 import "../../model/settings/keys.dart";
 import "mcp_server.dart";
 import "mcp_connection.dart";
+import "mcp_version_memory.dart";
 import "protocol/mcp_session.dart";
 
 /// The app's MCP servers: which a project's turns may reach, and one
@@ -29,6 +30,12 @@ class McpServers {
   final LinkLauncher launcher;
 
   final _connections = <String, McpConnection>{};
+
+  late final _versions = McpVersionMemory(
+    config.fs,
+    config.mcpVersionsFile,
+    appVersion: client.version,
+  );
 
   /// What the app configures, for every project.
   List<McpServerConfig> get global =>
@@ -64,7 +71,12 @@ class McpServers {
     final kept = _connections[server.id];
     if (kept != null && kept.config == server) return kept;
     if (kept != null) unawaited(_close(kept));
-    return _connections[server.id] = McpConnection(server, transports, client);
+    return _connections[server.id] = McpConnection(
+      server,
+      transports,
+      client,
+      _versions,
+    );
   }
 
   /// Closes the connection to the server [id], as when it is deleted or
@@ -72,6 +84,7 @@ class McpServers {
   Future<void> forget(String id) async {
     final kept = _connections.remove(id);
     if (kept != null) await _close(kept);
+    await _versions.forget(id);
   }
 
   Future<void> closeAll() async {
