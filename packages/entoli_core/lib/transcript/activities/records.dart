@@ -13,8 +13,8 @@ import "tool_run.dart";
 /// The instruction files a turn was the first to read into the model's
 /// context — the up-front `AGENTS.md` load, or a nested one a file read
 /// pulled in. One label per read; the detail says what was read and where
-/// each file sat, never what the files said. A read with notices is drawn as
-/// a warning when some content went in, and as an error when none did.
+/// each file sat, never what the files said. One with a large file in it is a
+/// warning that names it.
 final class InstructionsActivity extends Activity {
   const InstructionsActivity();
 
@@ -27,69 +27,40 @@ final class InstructionsActivity extends Activity {
   @override
   ActivityNode node(SettingReader reader, Run run) {
     final tr = reader.tr;
-    final part = run.part! as InstructionsPart;
-    final files = part.files;
-    final notices = part.notices;
-    if (notices.isNotEmpty) {
-      return LabelNode(
-        this,
-        run,
-        glyph: TranscriptGlyph.warning,
-        text: _noticeLabel(tr, notices),
-        isError: files.isEmpty,
-        isWarning: files.isNotEmpty,
-      );
-    }
+    final files = (run.part! as InstructionsPart).files;
+    final large = [
+      for (final file in files)
+        if (file.isLarge) file,
+    ];
     return LabelNode(
       this,
       run,
-      glyph: TranscriptGlyph.file,
-      text: switch (files) {
-        [final only] => tr.transcript.readName(name: _basenameOf(only.path)),
-        final several => tr.transcript.readNInstructionFiles(n: several.length),
+      glyph: large.isEmpty ? TranscriptGlyph.file : TranscriptGlyph.warning,
+      text: switch ((large, files)) {
+        ([final only], _) => tr.transcript.instructionFileTooLarge(
+          name: _basenameOf(only.path),
+        ),
+        ([], [final only]) => tr.transcript.readName(
+          name: _basenameOf(only.path),
+        ),
+        ([], _) => tr.transcript.readNInstructionFiles(n: files.length),
+        _ => tr.transcript.instructionFilesTooLarge(n: large.length),
       },
     );
   }
 
   @override
-  ActivityDetail detail(SettingReader reader, Run run) {
-    final part = run.part! as InstructionsPart;
-    return ActivityDetail(
-      title: reader.tr.transcript.instructions,
-      glyph: part.notices.isEmpty
-          ? TranscriptGlyph.file
-          : part.files.isEmpty
-          ? TranscriptGlyph.error
-          : TranscriptGlyph.warning,
-      sections: [
-        for (final ref in part.files)
-          DetailSection(
-            label: instructionKindPhrase(ref.kind).said(reader.tr),
-            body: ref.path,
-          ),
-        for (final notice in part.notices)
-          DetailSection(
-            label: instructionOutcomePhrase(notice.outcome).said(reader.tr),
-            body: notice.path,
-          ),
-      ],
-    );
-  }
-}
-
-String _noticeLabel(Translations tr, List<InstructionNotice> notices) {
-  final sized = notices.any(
-    (notice) => notice.outcome != InstructionOutcome.skippedOverBudget,
+  ActivityDetail detail(SettingReader reader, Run run) => ActivityDetail(
+    title: reader.tr.transcript.instructions,
+    glyph: TranscriptGlyph.file,
+    sections: [
+      for (final ref in (run.part! as InstructionsPart).files)
+        DetailSection(
+          label: instructionKindPhrase(ref.kind).said(reader.tr),
+          body: ref.path,
+        ),
+    ],
   );
-  if (notices.length > 1) {
-    return sized
-        ? tr.transcript.instructionFilesTooLarge(n: notices.length)
-        : tr.transcript.instructionFilesOverBudget(n: notices.length);
-  }
-  final name = _basenameOf(notices.single.path);
-  return sized
-      ? tr.transcript.instructionFileTooLarge(name: name)
-      : tr.transcript.instructionFileOverBudget(name: name);
 }
 
 /// What the user and the voice said that went to the agent with a spoken say.

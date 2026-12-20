@@ -479,6 +479,7 @@ const _elidedHalf = 5000;
 /// [outputFile] is worded as [persistedOutput] — a preview and the path —
 /// and one too long that was not saved is elided in the middle, both ends
 /// kept because a build prints what it is doing first and why it failed last.
+/// [whole] keeps it all, for a tool that bounds its own output.
 /// [violations] is what a sandbox denied while the command ran, worded after
 /// the output it belongs to so the model reads the refusal beside what it
 /// could reach, and rewrites rather than retrying blind.
@@ -488,12 +489,13 @@ String observation({
   String? exceptionInfo,
   List<String> violations = const [],
   String? outputFile,
+  bool whole = false,
 }) {
   return _pretty.convert({
     "returncode": returnCode,
     ...switch (outputFile) {
       final saved? => {"output": persistedOutput(output, saved)},
-      null when output.length > _fullOutputLimit => {
+      null when !whole && output.length > _fullOutputLimit => {
         "output_head": output.substring(0, _elidedHalf),
         "output_tail": output.substring(output.length - _elidedHalf),
         "elided_chars": output.length - 2 * _elidedHalf,

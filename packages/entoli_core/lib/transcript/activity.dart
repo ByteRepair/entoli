@@ -271,7 +271,6 @@ final class LabelNode extends ActivityNode {
     required this.glyph,
     required this.text,
     this.isError = false,
-    this.isWarning = false,
     this.markError = true,
     this.busy = false,
     this.tail,
@@ -282,8 +281,8 @@ final class LabelNode extends ActivityNode {
   final bool isError;
 
   /// Something the user should notice that is not a failure, drawn in the
-  /// warning colour. An error wins where both are set.
-  final bool isWarning;
+  /// warning colour.
+  bool get isWarning => glyph == TranscriptGlyph.warning;
 
   /// An [isError] label shows the error mark in place of [glyph]; false
   /// where [glyph] already says how it went, as a permission's does.

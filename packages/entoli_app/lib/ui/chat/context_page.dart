@@ -3,7 +3,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:path/path.dart" as p;
 
-import "package:entoli_core/model/formatting.dart" show formatSize, tokenCount;
+import "package:entoli_core/model/formatting.dart" show tokenCount;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart" show nameOf;
 import "package:entoli_core/transcript/activity.dart" show TranscriptGlyph;
@@ -189,12 +189,9 @@ class _ParticipantCard extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             _meter(usage, window, context.tr, threshold: threshold),
-            if (usage.instructionNotices.isNotEmpty) ...[
+            if (usage.largeInstructions.isNotEmpty) ...[
               const SizedBox(height: 12),
-              _InstructionNotices(
-                notices: usage.instructionNotices,
-                failed: usage.instructions == 0,
-              ),
+              _LargeInstructions(files: usage.largeInstructions),
             ],
           ],
         ),
@@ -203,62 +200,27 @@ class _ParticipantCard extends StatelessWidget {
   }
 }
 
-/// The instruction files the last request could not carry whole, drawn inside
-/// the participant's card. An error colour is used only when no instruction
-/// content reached the model at all; otherwise it is the warning ochre.
-class _InstructionNotices extends StatelessWidget {
-  const _InstructionNotices({required this.notices, required this.failed});
+/// The instruction files worth trimming, which load whole all the same.
+class _LargeInstructions extends StatelessWidget {
+  const _LargeInstructions({required this.files});
 
-  final List<InstructionNotice> notices;
-  final bool failed;
+  final List<InstructionRef> files;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tr = context.tr;
-    final color = failed
-        ? theme.colorScheme.error
-        : Edition.of(context).warning;
-    final icon = iconOf(
-      failed ? TranscriptGlyph.error : TranscriptGlyph.warning,
-    );
-    return Column(
-      spacing: 6,
-      children: [
-        for (final notice in notices)
-          SettingsWarningBanner(
-            icon: icon,
-            color: color,
-            text: _noticeText(tr, notice),
-            detail: notice.path,
-            padding: EdgeInsets.zero,
+  Widget build(BuildContext context) => Column(
+    spacing: 6,
+    children: [
+      for (final file in files)
+        SettingsWarningBanner(
+          icon: iconOf(TranscriptGlyph.warning),
+          color: Edition.of(context).warning,
+          text: context.tr.chat.instructionFileLarge(
+            name: p.basename(file.path),
+            chars: tokenCount(file.chars),
           ),
-      ],
-    );
-  }
-}
-
-String _noticeText(Translations tr, InstructionNotice notice) {
-  final name = p.basename(notice.path);
-  return switch (notice.outcome) {
-    InstructionOutcome.truncated => switch (notice.continueAtLine) {
-      final line? => tr.chat.instructionTruncatedAtLine(
-        name: name,
-        included: notice.includedChars,
-        total: notice.totalChars,
-        line: line,
-      ),
-      null => tr.chat.instructionTruncated(
-        name: name,
-        included: notice.includedChars,
-        total: notice.totalChars,
-      ),
-    },
-    InstructionOutcome.skippedTooLarge => tr.chat.instructionSkippedTooLarge(
-      name: name,
-      size: formatSize(notice.totalChars),
-    ),
-    InstructionOutcome.skippedOverBudget =>
-      tr.chat.instructionSkippedOverBudget(name: name),
-  };
+          detail: file.path,
+          padding: EdgeInsets.zero,
+        ),
+    ],
+  );
 }

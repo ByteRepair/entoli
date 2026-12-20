@@ -39,28 +39,16 @@ void main() {
     file.writeAsStringSync(content);
   }
 
-  Future<InstructionLoad> loadResult({
+  Future<List<InstructionFile>> load({
     bool imports = false,
     List<String> excludes = const [],
-    ProjectFolder? projectFolder,
   }) => loadInstructions(
     const LocalFileSystem(),
     projectWorkspace: projectWorkspace,
-    projectFolder: projectFolder,
     global: [global],
     imports: imports,
     excludes: excludes,
   );
-
-  Future<List<InstructionFile>> load({
-    bool imports = false,
-    List<String> excludes = const [],
-    ProjectFolder? projectFolder,
-  }) async => (await loadResult(
-    imports: imports,
-    excludes: excludes,
-    projectFolder: projectFolder,
-  )).files;
 
   List<String> pathsOf(List<InstructionFile> files) => [
     for (final f in files) p.relative(f.path, from: dataDir),
@@ -72,12 +60,11 @@ void main() {
     Directory(folder).createSync();
     File(p.join(folder, "AGENTS.md")).writeAsStringSync("repo rules");
 
-    final result = await loadInstructions(
+    final files = await loadInstructions(
       const LocalFileSystem(),
       projectWorkspace: projectWorkspace,
       projectFolder: PlainFolder(folder),
     );
-    final files = result.files;
     expect([for (final f in files) f.content], ["project rules", "repo rules"]);
     expect(files.last.kind, InstructionKind.directory);
   });
@@ -108,7 +95,7 @@ void main() {
         ..createSync(recursive: true)
         ..writeAsStringSync("repo rules");
 
-      final result = await loadInstructions(
+      final files = await loadInstructions(
         const LocalFileSystem(),
         projectWorkspace: projectWorkspace,
         global: [
@@ -119,7 +106,6 @@ void main() {
           p.join(tmp.path, "gone.md"),
         ],
       );
-      final files = result.files;
 
       expect(
         [for (final f in files) f.content],
@@ -144,10 +130,12 @@ void main() {
       content: "mine",
     );
 
-    final both = renderInstructions([note, mine]);
-    final only = renderInstructions([note]);
-    expect(only.userChars, 0);
-    expect(both.userChars, both.text.length - only.text.length);
+    expect(userInstructionChars([note]), 0);
+    expect(
+      userInstructionChars([note, mine]),
+      renderInstructions([note, mine]).length -
+          renderInstructions([note]).length,
+    );
   });
 
   // Only the workspace root's AGENTS.md loads: the chat's own and any
@@ -182,15 +170,6 @@ void main() {
     writeGlobal("   \n  ");
     write("AGENTS.md", "project rules");
     expect(pathsOf(await load()), ["projects/default/workspace/AGENTS.md"]);
-  });
-
-  test("a file over the cap is skipped and reported", () async {
-    write("AGENTS.md", "x" * (maxInstructionBytes + 1));
-    final result = await loadResult();
-    expect(result.files, isEmpty);
-    expect(result.notices, hasLength(1));
-    expect(result.notices.single.outcome, InstructionOutcome.skippedTooLarge);
-    expect(result.notices.single.path, contains("AGENTS.md"));
   });
 
   group("imports", () {
@@ -277,130 +256,22 @@ void main() {
     });
   });
 
-  group("budget", () {
-    test(
-      "a large root is truncated, never the small files around it",
-      () async {
-        writeGlobal("global rules");
-        write("AGENTS.md", "workspace rules");
-        final folder = p.join(tmp.path, "repo");
-        Directory(folder).createSync();
-        File(p.join(folder, "AGENTS.md")).writeAsStringSync(
-          "${List.filled(9000, "line of repo rules").join("\n")}\n",
-        );
+  test("large files all load whole, and say they are large", () async {
+    writeGlobal("g" * (largeInstructionChars + 1));
+    write("AGENTS.md", "see @./a.md\n${"p" * largeInstructionChars}");
+    write("a.md", "a" * largeInstructionChars);
 
-        final result = await loadResult(projectFolder: PlainFolder(folder));
-        final loaded = result.files;
+    final files = await load(imports: true);
 
-        expect(pathsOf(loaded), [
-          "AGENTS.md",
-          "projects/default/workspace/AGENTS.md",
-          p.relative(p.join(folder, "AGENTS.md"), from: dataDir),
-        ]);
-        expect(loaded[0].content, "global rules");
-        expect(loaded[1].content, "workspace rules");
-        final truncated = loaded.last.content;
-        expect(truncated, isNot(isEmpty));
-        final smallChars = "global rules".length + "workspace rules".length;
-        expect(
-          truncated.length,
-          lessThanOrEqualTo(instructionBudgetChars - smallChars),
-        );
-        expect(truncated.endsWith("\n"), isTrue);
-        expect(result.notices, hasLength(1));
-        final notice = result.notices.single;
-        expect(notice.outcome, InstructionOutcome.truncated);
-        expect(notice.continueAtLine, isNotNull);
-        expect(notice.continueAtLine, greaterThan(1));
-        expect(notice.includedChars, truncated.length);
-        expect(notice.totalChars, greaterThan(instructionBudgetChars));
-
-        final prompt = renderInstructions(loaded, notices: result.notices).text;
-        expect(prompt, contains("Only the start of this file is shown"));
-        expect(prompt, contains("offset=${notice.continueAtLine}"));
-        expect(prompt, contains("workspace rules"));
-      },
+    expect(
+      [for (final f in files) f.content.length],
+      [
+        largeInstructionChars + 1,
+        largeInstructionChars + 12,
+        largeInstructionChars,
+      ],
     );
-
-    test("an import is trimmed before the project's root", () async {
-      write("AGENTS.md", "${"p" * 100}\nsee @./a.md");
-      write("a.md", "${List.filled(25000, "a").join("\n")}\n");
-
-      final result = await loadResult(imports: true);
-      final files = result.files;
-
-      expect(pathsOf(files), [
-        "projects/default/workspace/AGENTS.md",
-        "projects/default/workspace/a.md",
-      ]);
-      expect(files.first.content, contains("p" * 100));
-      expect(result.notices.single.path, endsWith("a.md"));
-      expect(result.notices.single.outcome, InstructionOutcome.truncated);
-    });
-
-    test("a file that does not fit at all is skipped with a notice", () async {
-      write("AGENTS.md", "${"p" * 100}\nsee @./a.md\nsee @./b.md");
-      write("a.md", "${List.filled(25000, "a").join("\n")}\n");
-      write("b.md", "${List.filled(25000, "b").join("\n")}\n");
-
-      final result = await loadResult(imports: true);
-
-      expect(
-        result.notices.map((notice) => notice.outcome),
-        contains(InstructionOutcome.skippedOverBudget),
-      );
-      expect(
-        renderInstructions(result.files, notices: result.notices).text,
-        contains("not included"),
-      );
-    });
-
-    test("the global file is trimmed before the project's", () async {
-      writeGlobal("g" * 30000);
-      write("AGENTS.md", "p" * 30000);
-
-      final files = await load();
-
-      expect(pathsOf(files), [
-        "AGENTS.md",
-        "projects/default/workspace/AGENTS.md",
-      ]);
-      expect(files.last.content, "p" * 30000);
-      expect(files.first.content.length, lessThan(30000));
-      expect(files.first.content, startsWith("g"));
-    });
-
-    test(
-      "a single long line is cut at the limit, with a resume line",
-      () async {
-        write("AGENTS.md", "x" * (instructionBudgetChars + 100));
-
-        final result = await loadResult();
-
-        expect(result.notices.single.outcome, InstructionOutcome.truncated);
-        expect(result.notices.single.includedChars, instructionBudgetChars);
-        expect(result.notices.single.continueAtLine, 1);
-        expect(result.files.single.content.length, instructionBudgetChars);
-      },
-    );
-
-    test("a cut through an emoji does not leave half a character", () async {
-      writeGlobal("global rules!");
-      write("AGENTS.md", "😀" * 20001);
-
-      final result = await loadResult();
-
-      final content = result.files.last.content;
-      for (var i = 0; i < content.length; i++) {
-        final unit = content.codeUnitAt(i);
-        if (unit >= 0xD800 && unit <= 0xDBFF) {
-          expect(i + 1, lessThan(content.length));
-          expect(content.codeUnitAt(i + 1), inInclusiveRange(0xDC00, 0xDFFF));
-          i++;
-        }
-      }
-      expect(result.notices.single.includedChars, content.length);
-    });
+    expect([for (final f in files) f.ref.isLarge], [true, true, false]);
   });
 
   group("render", () {
@@ -421,7 +292,7 @@ void main() {
           kind: InstructionKind.bundled,
           content: "this is an anonymous chat",
         ),
-      ]).text;
+      ]);
       expect(text, contains("Workspace instructions are shown below."));
       expect(
         text,
@@ -448,42 +319,7 @@ void main() {
       expect(text, contains("this is an anonymous chat"));
 
       // Nothing to render: nothing.
-      expect(renderInstructions(const []).text, isEmpty);
-    });
-
-    test("a notice's note counts as user instruction text", () {
-      const file = InstructionFile(
-        path: "/ws/AGENTS.md",
-        kind: InstructionKind.project,
-        content: "project rules",
-      );
-      const notice = InstructionNotice(
-        path: "/ws/AGENTS.md",
-        kind: InstructionKind.project,
-        outcome: InstructionOutcome.truncated,
-        totalChars: 101,
-        includedChars: 13,
-        continueAtLine: 2,
-      );
-      final plain = renderInstructions([file]);
-      final withNotice = renderInstructions([file], notices: [notice]);
-      expect(withNotice.text, contains("offset=2"));
-      expect(
-        withNotice.userChars - plain.userChars,
-        withNotice.text.length - plain.text.length,
-      );
-    });
-
-    test("a skipped file's notice is not instruction text", () {
-      const notice = InstructionNotice(
-        path: "/ws/other.md",
-        kind: InstructionKind.imported,
-        outcome: InstructionOutcome.skippedOverBudget,
-        totalChars: 500,
-      );
-      final rendered = renderInstructions(const [], notices: [notice]);
-      expect(rendered.text, contains("not included"));
-      expect(rendered.userChars, 0);
+      expect(renderInstructions(const []), isEmpty);
     });
   });
 
@@ -549,8 +385,7 @@ void main() {
           alreadyLoaded: LoadedInstructions(),
           excludes: ["**/sub/AGENTS.md"],
         );
-        expect(found.files, isEmpty);
-        expect(found.notices, isEmpty);
+        expect(found, isEmpty);
       },
     );
   });
@@ -563,11 +398,7 @@ void main() {
         p.join(chatWorkspace, "sub", "notes.txt"),
         alreadyLoaded: LoadedInstructions(),
       );
-      expect(
-        found.files.single.path,
-        p.join(chatWorkspace, "sub", "AGENTS.md"),
-      );
-      expect(found.notices, isEmpty);
+      expect(found.single.path, p.join(chatWorkspace, "sub", "AGENTS.md"));
     });
 
     test("a nested file above the project root's own loads too", () async {
@@ -584,10 +415,7 @@ void main() {
           ),
         ]),
       );
-      expect(
-        found.files.single.path,
-        p.join(chatWorkspace, "sub", "AGENTS.md"),
-      );
+      expect(found.single.path, p.join(chatWorkspace, "sub", "AGENTS.md"));
     });
 
     test("skips files already loaded", () async {
@@ -603,7 +431,7 @@ void main() {
           ),
         ]),
       );
-      expect(found.files, isEmpty);
+      expect(found, isEmpty);
     });
 
     test("skips the same text under another path, as a worktree's copy of "
@@ -618,15 +446,15 @@ void main() {
       File(p.join(worktree, ".git")).writeAsStringSync("gitdir: elsewhere\n");
       final copy = File(p.join(worktree, "AGENTS.md"))
         ..writeAsStringSync("repo rules");
-      Future<InstructionLoad> found() => findNestedInstructions(
+      Future<List<InstructionFile>> found() => findNestedInstructions(
         const LocalFileSystem(),
         p.join(worktree, "notes.txt"),
         alreadyLoaded: LoadedInstructions([checkout]),
       );
 
-      expect((await found()).files, isEmpty);
+      expect(await found(), isEmpty);
       copy.writeAsStringSync("this branch's rules");
-      expect((await found()).files.single.path, copy.path);
+      expect((await found()).single.path, copy.path);
     });
 
     test("stops at the repository the file is in", () async {
@@ -641,7 +469,7 @@ void main() {
         p.join(repo, "src", "notes.txt"),
         alreadyLoaded: LoadedInstructions(),
       );
-      expect(found.files.map((f) => f.path), [
+      expect(found.map((f) => f.path), [
         p.join(repo, "src", "AGENTS.md"),
         p.join(repo, "AGENTS.md"),
       ]);
@@ -658,7 +486,7 @@ void main() {
         p.join(repo, "notes.txt"),
         alreadyLoaded: LoadedInstructions(),
       );
-      expect(found.files.single.path, p.join(repo, "AGENTS.md"));
+      expect(found.single.path, p.join(repo, "AGENTS.md"));
     });
 
     test("walks past the project workspace's root", () async {
@@ -669,61 +497,10 @@ void main() {
         p.join(chatWorkspace, "sub", "notes.txt"),
         alreadyLoaded: LoadedInstructions(),
       );
-      expect(found.files.map((f) => f.path), [
+      expect(found.map((f) => f.path), [
         p.join(chatWorkspace, "sub", "AGENTS.md"),
         p.join(tmp.path, "AGENTS.md"),
       ]);
-    });
-
-    test(
-      "a nested file over the budget is trimmed with a resume line",
-      () async {
-        final path = p.join(chatWorkspace, "sub", "AGENTS.md");
-        write(
-          "chats/chat-1/sub/AGENTS.md",
-          "${List.filled(9000, "sub rule line").join("\n")}\n",
-        );
-        final found = await findNestedInstructions(
-          const LocalFileSystem(),
-          p.join(chatWorkspace, "sub", "notes.txt"),
-          alreadyLoaded: LoadedInstructions(),
-        );
-
-        expect(found.files.single.path, path);
-        final trimmed = found.files.single.content;
-        expect(trimmed.length, lessThanOrEqualTo(instructionBudgetChars));
-        expect(trimmed.length, greaterThan(instructionBudgetChars ~/ 2));
-        expect(trimmed.endsWith("\n"), isTrue);
-        final notice = found.notices.single;
-        expect(notice.outcome, InstructionOutcome.truncated);
-        expect(notice.continueAtLine, greaterThan(1));
-        expect(notice.includedChars, found.files.single.content.length);
-      },
-    );
-
-    test("a nested file over the 4 MiB cap leaves a notice, once", () async {
-      final path = p.join(chatWorkspace, "sub", "AGENTS.md");
-      write("chats/chat-1/sub/AGENTS.md", "r" * (maxInstructionBytes + 1));
-      final loaded = LoadedInstructions();
-      final found = await findNestedInstructions(
-        const LocalFileSystem(),
-        p.join(chatWorkspace, "sub", "notes.txt"),
-        alreadyLoaded: loaded,
-      );
-
-      expect(found.files, isEmpty);
-      expect(found.notices.single.path, path);
-      expect(found.notices.single.outcome, InstructionOutcome.skippedTooLarge);
-      expect(found.notices.single.totalChars, maxInstructionBytes + 1);
-
-      // The path is remembered as met, so the next read is not told again.
-      final again = await findNestedInstructions(
-        const LocalFileSystem(),
-        p.join(chatWorkspace, "sub", "notes.txt"),
-        alreadyLoaded: loaded,
-      );
-      expect(again.files, isEmpty);
-      expect(again.notices, isEmpty);
     });
   });
 }

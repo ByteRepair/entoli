@@ -510,7 +510,7 @@ class BuiltinBackend implements AgentBackend {
                 excludes: settings.memory.excludes,
               ),
             )
-          : Future.value(const InstructionLoad());
+          : Future.value(const <InstructionFile>[]);
       // The project's memory store, when the subsystem runs at all. Which
       // project's is on the settings; the dir is never built twice for a
       // turn, so recall and the agent's tools share one.
@@ -554,32 +554,30 @@ class BuiltinBackend implements AgentBackend {
       }
       final loaded = await instructionsF;
       // What the conversation has already recorded reading — one pass over the
-      // history's parts, the claim set the label emission below and a read's
-      // nested walk both spend. Derived per turn rather than held on this
-      // object, so a rewind that takes a part out of the history also takes the
-      // file back out of it, and re-running the turn records the read again —
-      // the log as it now reads stays true. Held state would drift from the log
-      // and lie; this cannot.
+      // history's parts, the claim set the label emission below spends. Derived
+      // per turn rather than held on this object, so a rewind that takes a part
+      // out of the history also takes the file back out of it, and re-running
+      // the turn records the read again — the log as it now reads stays true.
+      // Held state would drift from the log and lie; this cannot.
       // Only since the last compaction: what a summary stands in for is no
       // longer in front of the model, so the rules it was shown come back
-      // with the next read that reaches them. A notice is remembered by path
-      // and outcome, apart from the files: a file skipped for size or budget
-      // was never put in front of the model, so it must not count as read.
+      // with the next read that reaches them.
       final cut = compactions.isEmpty
           ? -1
           : history.indexWhere((m) => m.id == compactions.last.upToMessageId);
-      final claims = InstructionClaims(
-        files: [
-          for (final m in history.skip(cut + 1))
-            for (final part in m.parts)
-              if (part is InstructionsPart) ...part.files,
-        ],
-        notices: [
-          for (final m in history.skip(cut + 1))
-            for (final part in m.parts)
-              if (part is InstructionsPart) ...part.notices,
-        ],
-      );
+      final recorded = [
+        for (final m in history.skip(cut + 1))
+          for (final part in m.parts)
+            if (part is InstructionsPart) ...part.files,
+      ];
+      final reached = {for (final ref in recorded) ref.path};
+      // A nested file stays in the result that pulled it in; the rest are
+      // loaded again each turn, so this load's word on them wins.
+      final largeInstructions = {
+        for (final ref in recorded)
+          if (ref.kind == InstructionKind.directory) ref.path: ref,
+        for (final file in loaded) file.path: file.ref,
+      }.values.where((ref) => ref.isLarge);
 
       // The read is the turn's own to claim, so it is claimed the moment the
       // load answers: what it claims is what the history does not yet name,
@@ -589,28 +587,22 @@ class BuiltinBackend implements AgentBackend {
       // predates the other's reply and could both label a file new; the
       // claim set answers for what the log can say, not for a window nobody
       // else on this path guards.
-      // `file` and `notice` answer what was new, and what was new is exactly
-      // what the event says.
-      final fresh = <InstructionRef>[
-        for (final file in loaded.files)
-          if (claims.file(file.path)) file.ref,
+      // `add` answers what was new, and what was new is exactly what the
+      // event says.
+      final fresh = [
+        for (final file in loaded)
+          if (reached.add(file.path)) file.ref,
       ];
-      final freshNotices = <InstructionNotice>[
-        for (final notice in loaded.notices)
-          if (claims.notice(notice)) notice,
-      ];
-      if (fresh.isNotEmpty || freshNotices.isNotEmpty) {
-        controller.add(InstructionsReadEvent(fresh, notices: freshNotices));
-      }
+      if (fresh.isNotEmpty) controller.add(InstructionsReadEvent(fresh));
       final instructions = bundled == null
-          ? loaded.files
+          ? loaded
           : [
               InstructionFile(
                 path: homeProject(settings.project) ?? defaultProjectDir,
                 kind: InstructionKind.bundled,
                 content: bundled,
               ),
-              if (settings.includesUserInstructions) ...loaded.files,
+              if (settings.includesUserInstructions) ...loaded,
             ];
       // Before the session is built, so the revived results are in the history
       // it is projected from rather than patched in afterwards.
@@ -725,11 +717,10 @@ class BuiltinBackend implements AgentBackend {
             ? settings.memory
             : const MemorySettings(nested: false),
         instructions: instructions,
-        instructionNotices: loaded.notices,
+        largeInstructions: largeInstructions,
         // Claims what a mid-turn read pulls in against the same set the
-        // up-front load spent, so a file or a notice reached either way is
-        // recorded once.
-        instructionClaims: claims,
+        // up-front load spent, so a file reached either way is recorded once.
+        claimInstruction: reached.add,
         recall: recall,
         pinned: pinned,
         index: index,

@@ -13,11 +13,7 @@ import "package:entoli_app/data/builtin/llm/providers/claude_cli.dart";
 import "package:entoli_app/data/builtin/llm/providers/codex_cli.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart";
 import "package:entoli_core/agent/memory/instructions.dart"
-    show
-        InstructionFile,
-        instructionBudgetChars,
-        maxInstructionBytes,
-        renderInstructions;
+    show InstructionFile, renderInstructions;
 import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/agent/tools/participants_tool.dart";
 import "package:entoli_core/store/file_chat_store.dart";
@@ -30,7 +26,6 @@ import "package:entoli_core/model/local_model.dart"
     show appleModelId, appleProviderId;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart";
-import "package:entoli_core/model/project_folder.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/agent/builtin_options.dart";
@@ -152,7 +147,6 @@ void main() {
     bool omada = false,
     bool madeUsingEntoli = AppSettings.defaultMadeUsingEntoli,
     List<ConversationCompaction> compactions = const [],
-    ProjectFolder? projectFolder,
   }) => backend
       .sendPrompt(
         ConversationRef.chat(chatId),
@@ -179,7 +173,6 @@ void main() {
           includesUserInstructions: includesUserInstructions,
           omada: omada,
           madeUsingEntoli: madeUsingEntoli,
-          projectFolder: projectFolder,
         ),
       )
       .toList();
@@ -606,8 +599,11 @@ void main() {
     });
 
     group("recording the first instruction read", () {
-      InstructionRef ref(String path, InstructionKind kind) =>
-          InstructionRef(path: path, kind: kind);
+      InstructionRef ref(String path, InstructionKind kind) => InstructionRef(
+        path: path,
+        kind: kind,
+        chars: File(path).readAsStringSync().length,
+      );
 
       /// The reply whose parts record [first]'s read events and say "done" —
       /// the shape a turn's own log entry takes, which is what the next
@@ -618,7 +614,7 @@ void main() {
         createdAt: sentAt,
         parts: [
           for (final read in first.whereType<InstructionsReadEvent>())
-            MessagePart.instructions(files: read.files, notices: read.notices),
+            MessagePart.instructions(files: read.files),
           const MessagePart.text(text: "done", responseId: "r1"),
         ],
       );
@@ -667,129 +663,6 @@ void main() {
           );
         },
       );
-
-      test(
-        "a large up-front file is truncated and warned about once",
-        () async {
-          final backend = backendOver([
-            [finish],
-            [finish],
-          ]);
-          File(config.globalInstructionsFile).writeAsStringSync("global rules");
-          final project = config.projectInstructionsFile();
-          File(project).writeAsStringSync(
-            "${List.filled(3000, "project rule line").join("\n")}\n",
-          );
-
-          final first = await send(backend, "hi");
-
-          final reads = first.whereType<InstructionsReadEvent>().toList();
-          expect(reads, hasLength(1));
-          expect(reads.single.files.map((file) => file.path), [
-            config.globalInstructionsFile,
-            project,
-          ]);
-          expect(reads.single.notices, hasLength(1));
-          final notice = reads.single.notices.single;
-          expect(notice.outcome, InstructionOutcome.truncated);
-          expect(notice.path, project);
-          expect(notice.continueAtLine, greaterThan(1));
-          final system = client.sent.first[1].text;
-          expect(system, contains("global rules"));
-          expect(system, contains("Only the start of this file is shown"));
-          expect(system, contains("offset=${notice.continueAtLine}"));
-
-          final events = await send(
-            backend,
-            "again",
-            history: [
-              userMessage("hi", at: sentAt),
-              replyRecording(first),
-            ],
-          );
-          expect(events.whereType<InstructionsReadEvent>(), isEmpty);
-          expect(
-            client.sent.last[1].text,
-            contains("Only the start of this file is shown"),
-          );
-        },
-      );
-
-      test(
-        "a file skipped for budget is not claimed as read and loads later",
-        () async {
-          final backend = backendOver([
-            [finish],
-            [finish],
-          ]);
-          File(config.globalInstructionsFile).writeAsStringSync("g" * 2000);
-          final project = config.projectInstructionsFile();
-          File(project).writeAsStringSync("p" * 40000);
-
-          final first = await send(backend, "hi");
-
-          final firstReads = first.whereType<InstructionsReadEvent>().toList();
-          expect(firstReads, hasLength(1));
-          expect(firstReads.single.files.map((file) => file.path), [project]);
-          expect(
-            firstReads.single.notices.single.outcome,
-            InstructionOutcome.skippedOverBudget,
-          );
-          expect(
-            firstReads.single.notices.single.path,
-            config.globalInstructionsFile,
-          );
-
-          // Between turns the user trims the project file so both fit.
-          File(project).writeAsStringSync("p" * 30000);
-          final events = await send(
-            backend,
-            "again",
-            history: [
-              userMessage("hi", at: sentAt),
-              replyRecording(first),
-            ],
-          );
-
-          final reads = events.whereType<InstructionsReadEvent>().toList();
-          expect(reads, hasLength(1));
-          expect(reads.single.files, [
-            ref(config.globalInstructionsFile, InstructionKind.global),
-          ]);
-        },
-      );
-
-      test("a skipped nested AGENTS.md is still pulled in by a read", () async {
-        final backend = backendOver([
-          [readCall("repo/notes.txt")],
-          [finish],
-        ]);
-        File(config.globalInstructionsFile).writeAsStringSync("g" * 10);
-        final project = config.projectInstructionsFile();
-        File(project).writeAsStringSync("p" * 40000);
-        final repo = p.join(config.workspaceDir(chatId), "repo");
-        File(p.join(repo, "AGENTS.md"))
-          ..createSync(recursive: true)
-          ..writeAsStringSync("r" * 1000);
-        Directory(p.join(repo, ".git")).createSync();
-        File(p.join(repo, "notes.txt")).writeAsStringSync("the contents");
-
-        final events = await send(
-          backend,
-          "read it",
-          projectFolder: PlainFolder(repo),
-        );
-
-        final reads = events.whereType<InstructionsReadEvent>().toList();
-        expect(reads.first.files.map((file) => file.path), [project]);
-        expect(
-          reads.first.notices.map((notice) => notice.path),
-          contains(p.join(repo, "AGENTS.md")),
-        );
-        expect(reads.last.files.map((file) => file.path), [
-          p.join(repo, "AGENTS.md"),
-        ]);
-      });
 
       test("a later turn re-reading the same files records nothing", () async {
         final backend = backendOver([
@@ -886,79 +759,9 @@ void main() {
           result.output,
           "1: the contents\n"
           "\n\n"
-          "${renderInstructions([InstructionFile(path: p.join(sub, "AGENTS.md"), kind: InstructionKind.directory, content: "sub rules")]).text}",
+          "${renderInstructions([InstructionFile(path: p.join(sub, "AGENTS.md"), kind: InstructionKind.directory, content: "sub rules")])}",
         );
       });
-
-      test(
-        "a nested file over the budget is trimmed and warned about",
-        () async {
-          final backend = backendOver([
-            [readCall("sub/notes.txt")],
-            [finish],
-          ]);
-          writeInstructions();
-          final sub = p.join(config.workspaceDir(chatId), "sub");
-          Directory(sub).createSync(recursive: true);
-          File(p.join(sub, "AGENTS.md")).writeAsStringSync(
-            "${List.filled(9000, "sub rule line").join("\n")}\n",
-          );
-          File(p.join(sub, "notes.txt")).writeAsStringSync("the contents");
-
-          final events = await send(backend, "read it");
-
-          final nested = events
-              .whereType<InstructionsReadEvent>()
-              .skip(1)
-              .single;
-          expect(nested.files.single.path, p.join(sub, "AGENTS.md"));
-          final notice = nested.notices.single;
-          expect(notice.outcome, InstructionOutcome.truncated);
-          final result = events.whereType<ToolResultEvent>().first.result;
-          expect(
-            result.output,
-            contains("Only the start of this file is shown"),
-          );
-          expect(result.output, contains("offset=${notice.continueAtLine}"));
-          // The notices the turn recorded — a nested read's included — ride the
-          // reply's context usage.
-          expect(
-            events.whereType<ContextEvent>().last.usage.instructionNotices,
-            [notice],
-          );
-        },
-      );
-
-      test(
-        "a nested file over the 4 MiB cap is recorded as a warning",
-        () async {
-          final backend = backendOver([
-            [readCall("sub/notes.txt")],
-            [finish],
-          ]);
-          writeInstructions();
-          final sub = p.join(config.workspaceDir(chatId), "sub");
-          Directory(sub).createSync(recursive: true);
-          final big = p.join(sub, "AGENTS.md");
-          File(big).writeAsStringSync("r" * (maxInstructionBytes + 1));
-          File(p.join(sub, "notes.txt")).writeAsStringSync("the contents");
-
-          final events = await send(backend, "read it");
-
-          final nested = events
-              .whereType<InstructionsReadEvent>()
-              .skip(1)
-              .single;
-          expect(nested.files, isEmpty);
-          expect(nested.notices.single.path, big);
-          expect(
-            nested.notices.single.outcome,
-            InstructionOutcome.skippedTooLarge,
-          );
-          final result = events.whereType<ToolResultEvent>().first.result;
-          expect(result.output, contains("not included"));
-        },
-      );
 
       test(
         "a note the user's files follow leaves a read's nested ones",
@@ -1055,30 +858,51 @@ void main() {
         );
       });
 
-      test("a rules file over the budget is trimmed to its start", () async {
-        final backend = backendOver([
-          [readCall("sub/notes.txt")],
-          [finish],
-        ]);
-        writeInstructions();
-        final sub = p.join(config.workspaceDir(chatId), "sub");
-        Directory(sub).createSync(recursive: true);
-        final rules = p.join(sub, "AGENTS.md");
-        File(rules).writeAsStringSync("x" * (instructionBudgetChars + 1));
-        File(p.join(sub, "notes.txt")).writeAsStringSync("the contents");
+      test(
+        "large rules files load whole and reach the context usage",
+        () async {
+          final backend = backendOver([
+            [readCall("sub/notes.txt")],
+            [finish],
+            [finish],
+          ]);
+          final project = config.projectInstructionsFile();
+          final projectRules = "p" * (largeInstructionChars + 1);
+          File(project).writeAsStringSync(projectRules);
+          final sub = p.join(config.workspaceDir(chatId), "sub");
+          Directory(sub).createSync(recursive: true);
+          final nested = p.join(sub, "AGENTS.md");
+          final nestedRules = "n" * 60000;
+          File(nested).writeAsStringSync(nestedRules);
+          File(p.join(sub, "notes.txt")).writeAsStringSync("the contents");
 
-        final events = await send(backend, "read it");
+          final events = await send(backend, "read it");
 
-        final output = events.whereType<ToolResultEvent>().first.result.output;
-        expect(output, startsWith("1: the contents\n"));
-        expect(
-          output,
-          contains("Contents of $rules (instructions for this directory):"),
-        );
-        expect(output, contains("Only the start of this file is shown"));
-        // The whole file is not sent.
-        expect(output, isNot(contains("x" * (instructionBudgetChars + 1))));
-      });
+          expect(client.sent.first[1].text, contains(projectRules));
+          expect(client.sent[1].last.text, contains(nestedRules));
+          final large = [
+            ref(project, InstructionKind.project),
+            ref(nested, InstructionKind.directory),
+          ];
+          expect(
+            events.whereType<ContextEvent>().last.usage.largeInstructions,
+            large,
+          );
+
+          final next = await send(
+            backend,
+            "again",
+            history: [
+              userMessage("read it", at: sentAt),
+              replyRecording(events),
+            ],
+          );
+          expect(
+            next.whereType<ContextEvent>().last.usage.largeInstructions,
+            unorderedEquals(large),
+          );
+        },
+      );
 
       test("a file read before a resume can be written after it", () async {
         // A resume rebuilds the session from the log, which is what the step

@@ -1016,9 +1016,7 @@ void main() {
       },
     );
 
-    testWidgets("a truncated read is an ochre warning with its reason", (
-      tester,
-    ) async {
+    testWidgets("a large file's read is an ochre warning", (tester) async {
       await pump(
         tester,
         _message(MessageRole.assistant, const [
@@ -1027,16 +1025,7 @@ void main() {
               InstructionRef(
                 path: "/ws/AGENTS.md",
                 kind: InstructionKind.project,
-              ),
-            ],
-            notices: [
-              InstructionNotice(
-                path: "/ws/AGENTS.md",
-                kind: InstructionKind.project,
-                outcome: InstructionOutcome.truncated,
-                totalChars: 100,
-                includedChars: 40,
-                continueAtLine: 2,
+                chars: 50000,
               ),
             ],
           ),
@@ -1057,71 +1046,7 @@ void main() {
 
       await tester.tap(label);
       await tester.pumpAndSettle();
-      expect(find.text("truncated"), findsOneWidget);
-      expect(find.text("/ws/AGENTS.md"), findsNWidgets(2));
-    });
-
-    testWidgets("nothing loaded is an error label", (tester) async {
-      await pump(
-        tester,
-        _message(MessageRole.assistant, const [
-          MessagePart.instructions(
-            files: [],
-            notices: [
-              InstructionNotice(
-                path: "/ws/AGENTS.md",
-                kind: InstructionKind.project,
-                outcome: InstructionOutcome.skippedTooLarge,
-                totalChars: 5000000,
-              ),
-            ],
-          ),
-        ]),
-      );
-
-      final label = find.text("AGENTS.md is too large");
-      expect(label, findsOneWidget);
-      final button = tester.widget<TextButton>(
-        find.ancestor(of: label, matching: find.byType(TextButton)).first,
-      );
-      final context = tester.element(label);
-      expect(
-        button.style?.foregroundColor?.resolve(const <WidgetState>{}),
-        Theme.of(context).colorScheme.error,
-      );
-      expect(find.byIcon(Icons.error_outline), findsOneWidget);
-    });
-
-    testWidgets("a file skipped over budget is not called too large", (
-      tester,
-    ) async {
-      await pump(
-        tester,
-        _message(MessageRole.assistant, const [
-          MessagePart.instructions(
-            files: [
-              InstructionRef(
-                path: "/ws/AGENTS.md",
-                kind: InstructionKind.project,
-              ),
-            ],
-            notices: [
-              InstructionNotice(
-                path: "/ws/a.md",
-                kind: InstructionKind.imported,
-                outcome: InstructionOutcome.skippedOverBudget,
-                totalChars: 500,
-              ),
-            ],
-          ),
-        ]),
-      );
-
-      expect(
-        find.text("/ws/a.md is over the instruction budget"),
-        findsOneWidget,
-      );
-      expect(find.textContaining("too large"), findsNothing);
+      expect(find.text("/ws/AGENTS.md"), findsOneWidget);
     });
   });
 

@@ -258,7 +258,7 @@ class BuiltinAgent implements Turn {
     this.steers,
     this.memory = MemorySettings.off,
     this.instructions = const [],
-    this.instructionNotices = const [],
+    Iterable<InstructionRef> largeInstructions = const [],
     this.recall = "",
     this.pinned = "",
     this.index = "",
@@ -268,11 +268,12 @@ class BuiltinAgent implements Turn {
     this.policy = noPolicy,
     required this.fs,
     this.dataDir,
-    this.instructionClaims,
+    this.claimInstruction,
     this.goal,
     this.goalReviewer,
     Asked? asked,
-  }) : asked = asked ?? Asked();
+  }) : asked = asked ?? Asked(),
+       _largeInstructions = {...largeInstructions};
 
   /// What the user asked this turn for, for the classifier. The caller's to
   /// say, since it holds the log: the session holds only its projection,
@@ -301,14 +302,15 @@ class BuiltinAgent implements Turn {
   /// sub-agent's file.
   final AgentDefinition agent;
 
-  /// What the conversation has already recorded of its instruction files: the
-  /// backend holds it over what the turn's history names, so a nested file a
-  /// read pulls in — or its notice — is recorded once. Null — every sub-agent's
-  /// case, having no conversation to claim against and no events that reach
-  /// the room — treats every finding as new, which its own transcript is free
-  /// to say.
+  /// Marks an instruction file as first-reached in the conversation, as a
+  /// nested `AGENTS.md` read above a file mid-turn is pulled in; returning
+  /// true means this agent's turn is the one that records it. Held by the
+  /// backend over what the turn's history names, so one conversation records
+  /// a file once. Null — every sub-agent's case, having no conversation to
+  /// claim against and no events that reach the room — treats every finding
+  /// as new, which its own transcript is free to say.
   @override
-  final InstructionClaims? instructionClaims;
+  final bool Function(String path)? claimInstruction;
 
   /// The sandbox helper a test hands in, where the shell is a fake with no
   /// driver behind it. The agent reads the real one through
@@ -368,10 +370,6 @@ class BuiltinAgent implements Turn {
   /// second system message either way, so the cacheable body above it never
   /// changes.
   final List<InstructionFile> instructions;
-
-  /// The instruction files the budget could not send whole, rendered into
-  /// the same system message and recorded on the reply's context usage.
-  final List<InstructionNotice> instructionNotices;
 
   /// The memories recalled for this turn, already rendered as a block. Empty
   /// when the gate is off, nothing matched, or the store was empty. The
@@ -994,7 +992,9 @@ class BuiltinAgent implements Turn {
         _sayWhatWasSaid = sayWhatWasSaid;
         try {
           await for (final event in turn()) {
-            _note(event);
+            if (event case InstructionsReadEvent(:final files)) {
+              _largeInstructions.addAll(files.where((file) => file.isLarge));
+            }
             said.handle(event);
             yield event;
           }
@@ -1332,7 +1332,7 @@ class BuiltinAgent implements Turn {
                 if (name != viewer) name,
             ]
           : const [],
-      instructions: _renderedInstructions.text,
+      instructions: renderInstructions(instructions),
       pinned: pinned,
       index: index,
       recall: recall,
@@ -1507,38 +1507,15 @@ class BuiltinAgent implements Turn {
     );
   }
 
-  /// The instruction block, rendered once: the system prompt words it and the
-  /// context measurement counts its user files, so neither formats it twice.
-  late final _renderedInstructions = renderInstructions(
-    instructions,
-    notices: instructionNotices,
-  );
-
   /// Fixed for the turn, unlike the rest of [_contextOf], which every model
   /// call measures again.
   late final _profileTokens =
       (profileSection(profile) + styleSection(tone, citations)).length ~/ 4;
-  late final _instructionTokens = _renderedInstructions.userChars ~/ 4;
+  late final _instructionTokens = userInstructionChars(instructions) ~/ 4;
 
-  /// Every notice this turn recorded — the up-front ones it was built with and
-  /// any a nested read added — for the reply's context usage. The system prompt
-  /// words [instructionNotices] alone: a nested file is already in a result.
-  late final List<InstructionNotice> _notices = [...instructionNotices];
-
-  /// Remembers [event]'s instruction notices, once per path and outcome.
-  void _note(AgentEvent event) {
-    if (event case InstructionsReadEvent(:final notices)) {
-      for (final notice in notices) {
-        if (_notices.any(
-          (known) =>
-              known.path == notice.path && known.outcome == notice.outcome,
-        )) {
-          continue;
-        }
-        _notices.add(notice);
-      }
-    }
-  }
+  /// The large files in front of the model: the ones the backend found, and
+  /// any a read pulls in.
+  final Set<InstructionRef> _largeInstructions;
 
   /// What the request [completion] answered held, its reply counted in the
   /// chat so the estimate covers what the provider's count does.
@@ -1555,7 +1532,7 @@ class BuiltinAgent implements Turn {
       tools: jsonEncode(tools).length ~/ 4,
       profile: _profileTokens,
       instructions: _instructionTokens,
-      instructionNotices: _notices,
+      largeInstructions: [..._largeInstructions],
       chat: estimateTokens([...session.conversation, completion.message]),
       reported: completion.usage?.contextTokens,
     );

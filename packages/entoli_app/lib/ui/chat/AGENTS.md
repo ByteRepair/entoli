@@ -463,9 +463,8 @@ whatever chat is created next, in whatever project.
 
 A chat's own page adds what a chat on disk has: its id, its workspace, the
 context (`ContextPage`, a card per participant with one bar of what fills
-its window, and under it the instruction notices the last request recorded —
-truncated files with their resume line, or skipped ones with why, in the
-warning ochre, or the error red when nothing reached the model) and Delete. Delete closes the pages over the chat first, and
+its window, and under it a warning for each large instruction
+file the turn loaded) and Delete. Delete closes the pages over the chat first, and
 works where the chat has no `state.json` to read. A failed Save says so and
 leaves Save to try again. A mirrored chat's page leaves off what is its home
 device's — the model, the sandbox — is not saved while the

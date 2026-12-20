@@ -267,8 +267,8 @@ naming a file on the home device only the home device's turns are ever given.
 The projection words the notice from the fact, so a reload words what the live
 turn did. A result with no file — a log from before this, or a save that failed
 — is worded whole up to 50,000 characters and cut to its ends past that,
-upstream's elision kept as the fallback. The user's `!` command saves on
-`bash`'s terms, onto `ShellRunPart.outputFile`.
+upstream's elision kept as the fallback; a `read`'s is always whole. The user's
+`!` command saves on `bash`'s terms, onto `ShellRunPart.outputFile`.
 
 What this replaced was the elision alone, at 10,000: a build log's middle was
 gone with no way back but running it again, and every result up to the
@@ -2035,30 +2035,10 @@ after its importer, to a depth of five, and only inside the project workspace
 — on by default, and the settings page is where a user takes it back. The
 global file's references are left as text: a file that stands for every
 project importing one of a project's files would be a project leaking into the
-rest. A file bigger than 4 MiB is skipped rather
-than sent. Every block — the up-front one and a read's nested one — has a
-budget of 40,000 characters, applied by `InstructionBudget`: files that
-individually fit are kept whole while they fit, and if they add up to more
-than that, the lowest-priority file is trimmed first — imports before the
-user's global file, and the project's roots last to lose any of their text. A
-file over the budget by itself never evicts the small files around it: it
-takes whatever budget is left, cut at a newline so the `read` tool can be
-pointed at the next line. Claude Code's budget
-is `max(40k, 5% of the model's context window)`; the window half waits on a
-provider reporting one (issue #135), so until then it is the floor alone.
-
-Every file either budget cannot carry whole leaves an `InstructionNotice`:
-truncated (with the line to resume at), over the 4 MiB cap, or skipped because
-the budget was full. The notices ride the `InstructionsPart` of the read that
-met them — the up-front load's, or a `read`'s nested one — and are drawn as an
-`InstructionsActivity` label — ochre `Edition.warning` when at least one file
-loaded, `colorScheme.error` when only notices went out — and the turn's
-notices, a nested read's included, are kept on `ContextUsage` so the Context
-page keeps showing them after the label scrolls away. `renderInstructions`
-builds the block and counts its user files in one pass, answering a
-`RenderedInstructions` (`.text` and `.userChars`): a skipped file's notice is
-not instruction text, so the Context page's error colour still means nothing
-reached the model.
+rest. Every file loads whole whatever its size: rules cut short or left out are
+rules silently broken. One over `largeInstructionChars` is warned about
+instead, an ochre label where it was read and a line on the Context page
+(`ContextUsage.largeInstructions`), so the user can trim it.
 
 A nested `AGENTS.md` found above a file the agent reads mid-turn joins the
 turn where the nested switch is on, and that one defaults on too: a
@@ -2071,22 +2051,14 @@ machine, its rules sit at that repository's root, and the folders it sits in
 are not its rules. An AGENTS.md read on purpose is not appended to itself.
 
 **A file is injected once per conversation, not once per turn.** The claim
-set the labels spend — `InstructionClaims`, built from what the history's
-`InstructionsPart`s name in `files` and `notices` — is also what decides
-injection, so a file an earlier turn's result already carries is not sent
-again; it is counted from the last compaction, so the rules a summary stands
-in for come back with the next read that reaches them. A notice is remembered
-apart, by path and outcome: a file skipped outright is not claimed as read, so
-a later turn that fits it, or a nested read that finds it, still delivers it.
-Per turn, as it was, a long session of reads in one repository sent the same
-150 KB of rules with every turn's first read, and that alone was most of the
-context. A nested file goes through the same 4 MiB cap and the same
-`InstructionBudget` as the up-front block: an oversized one is trimmed to its
-start with a resume line, and one that does not fit is named in the result
-with its notice, not sent — one read must not spend a fifth of a window on
-rules. `Turn.loadedInstructions` still holds what this turn has met, the
-up-front files with it — a nested file skipped over the cap included, so the
-walk does not report it twice in one turn. They render as
+set the labels spend — what the history's `InstructionsPart`s name — is
+also what decides injection, so a file an earlier turn's result already
+carries is not sent again; it is counted from the last compaction, so the
+rules a summary stands in for come back with the next read that reaches
+them. Per turn, as it was, a long session of reads in one repository sent
+the same 150 KB of rules with every turn's first read, and that alone was
+most of the context. `Turn.loadedInstructions` still holds what this turn has
+met, the up-front files with it. They render as
 "## Workspace instructions" — the one section of the second message with no
 preamble of its own, because these are the instructions.
 

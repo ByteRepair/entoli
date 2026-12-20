@@ -149,14 +149,14 @@ class TurnRecorder {
         addPart(part);
       case SteerEvent(:final message):
         addPart(MessagePart.steer(message: message));
-      case InstructionsReadEvent(:final files, :final notices):
+      case InstructionsReadEvent(:final files):
         // The backend claims against the history for a main-agent turn, so
         // this records the conversation's first read of each file. The
         // containment check is for the turn that has no claim behind it —
         // a sub-agent's, whose own transcript may re-record on a resume what
         // it already recorded before it was interrupted. A reply never
         // stacks two identical read records.
-        final part = MessagePart.instructions(files: files, notices: notices);
+        final part = MessagePart.instructions(files: files);
         if (!_parts.contains(part)) addPart(part);
       case ErrorEvent(:final message, :final trace):
         _appendError(message, trace);
