@@ -142,14 +142,13 @@ class CustomModelDraft {
   }
 }
 
-/// The providers a picker of [role] offers anything through: none for
-/// transcription where the device cannot cut the microphone into utterances,
-/// so no Default entry and no model to add is offered for one there.
+/// The providers a picker of [role] offers anything through
+/// ([DeviceModels.providersAnswer]), so none offers a Default entry or a
+/// model to add where it cannot answer.
 List<LlmProviderConfig> pickerProviders(SettingReader ref, ModelRole role) {
-  final cuts = ref.read(voiceProvider).hasModelCatalog;
-  return role == ModelRole.transcription && !cuts
-      ? const []
-      : ref.read(appSettingsProvider).llmProviders;
+  return ref.read(deviceModelsProvider).providersAnswer(role)
+      ? ref.read(appSettingsProvider).llmProviders
+      : const [];
 }
 
 /// The draft adding a model to a picker of [role] — on [providerId] where

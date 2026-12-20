@@ -106,16 +106,19 @@ void main() {
       expect(automatic(s, voiceSpeechSlot.keys).providerId, google.id);
     });
 
-    test("a role only the device can answer passes the providers by", () {
+    test("a role no provider can answer here passes them by", () {
       final device = DeviceModels(
         own: {voiceRecognitionSlot.keys: system},
-        ownOnly: {voiceRecognitionSlot.keys},
+        cutsUtterances: false,
       );
       final s = settings([google]);
       expect(automatic(s, voiceRecognitionSlot.keys, device), system);
       // Nor is a pick carried from another device followed.
       voiceRecognitionSlot.assign(s, (providerId: google.id, modelId: null));
       expect(voiceRecognitionSlot.of(modelRoles.resolve(s, device)), system);
+      // Off is Off here as anywhere.
+      voiceRecognitionSlot.assign(s, modelOff);
+      expect(voiceRecognitionSlot.of(modelRoles.resolve(s, device)), none);
     });
 
     test("nothing to answer is nothing", () {

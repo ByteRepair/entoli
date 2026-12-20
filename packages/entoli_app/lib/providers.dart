@@ -1019,9 +1019,7 @@ final deviceModelsProvider = Provider<DeviceModels>((ref) {
         ?native?.speech,
       ], voices),
     },
-    // A provider transcribes whole utterances, which a device that cannot cut
-    // the microphone into them has none of.
-    ownOnly: {if (!voice.hasModelCatalog) voiceRecognitionSlot.keys},
+    cutsUtterances: voice.hasModelCatalog,
     installedText: texts,
     installedVoice: voices,
     hasApple: apple != null,

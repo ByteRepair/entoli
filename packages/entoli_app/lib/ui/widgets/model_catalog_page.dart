@@ -164,7 +164,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
     final theme = Theme.of(context);
     // Drawn again as the providers change.
     ref.watch(appSettingsProvider.select((s) => s.llmProviders));
-    final cutsUtterances = ref.watch(voiceProvider).hasModelCatalog;
+    final cutsUtterances = ref.watch(deviceModelsProvider).cutsUtterances;
     final providers = pickerProviders(WidgetReader(ref), widget.role);
     final listed =
         ref.watch(sortedModelsProvider).value ?? const <ModelOption>[];

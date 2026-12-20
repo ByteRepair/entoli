@@ -99,7 +99,7 @@ class ModelSlot {
 class DeviceModels {
   const DeviceModels({
     this.own = const {},
-    this.ownOnly = const {},
+    this.cutsUtterances = true,
     this.installedText = const {},
     this.installedVoice = const {},
     this.hasApple = false,
@@ -109,8 +109,9 @@ class DeviceModels {
   /// system's.
   final Map<ModelRoleKeys, ModelChoice> own;
 
-  /// The roles no provider can answer here, whatever is picked.
-  final Set<ModelRoleKeys> ownOnly;
+  /// Whether it can cut the microphone into utterances, the whole ones a
+  /// provider transcribes (`ModelHost.cutsUtterances`).
+  final bool cutsUtterances;
 
   /// The ids of the on-device text models on disk.
   final Set<String> installedText;
@@ -121,6 +122,10 @@ class DeviceModels {
 
   /// Whether Apple's on-device model is reachable here.
   final bool hasApple;
+
+  /// Whether a provider the user set up can answer [role] here.
+  bool providersAnswer(ModelRole role) =>
+      cutsUtterances || role != ModelRole.transcription;
 
   /// Whether [choice], on one of the device's own providers, names a model it
   /// has for [slot].
@@ -171,9 +176,7 @@ class ModelRoles {
 
   ModelChoice _answering(AppSettings s, ModelSlot slot, DeviceModels device) {
     final picked = pickOf(s, slot, device);
-    if (picked == noModel || device.ownOnly.contains(slot.keys)) {
-      return automatic(s, slot, device);
-    }
+    if (picked == noModel) return automatic(s, slot, device);
     return picked == modelOff ? noModel : picked;
   }
 
@@ -181,11 +184,13 @@ class ModelRoles {
   /// provider, then the others as they are listed, then this device.
   ModelChoice automatic(AppSettings s, ModelSlot slot, DeviceModels device) {
     final own = device.own[slot.keys];
-    if (device.ownOnly.contains(slot.keys)) return own ?? noModel;
+    final providers = device.providersAnswer(slot.role)
+        ? s.llmProviders
+        : const <LlmProviderConfig>[];
     final chat = slotOf(defaultRole);
     if (slot.keys != chat.keys) {
       final main = _answering(s, chat, device);
-      final provider = s.llmProviders.firstWhereOrNull(
+      final provider = providers.firstWhereOrNull(
         (p) => p.id == main.providerId,
       );
       if (provider != null && slot.suggestedBy(provider)) {
@@ -202,7 +207,7 @@ class ModelRoles {
       // A chat on this device keeps the rest here too.
       if (own != null && _onDevice.contains(main.providerId)) return own;
     }
-    final suggesting = s.llmProviders.firstWhereOrNull(slot.suggestedBy);
+    final suggesting = providers.firstWhereOrNull(slot.suggestedBy);
     return suggesting != null
         ? (providerId: suggesting.id, modelId: null)
         : own ?? noModel;
@@ -243,6 +248,8 @@ class ModelRoles {
       switch (pick.providerId) {
         null => true,
         localProviderId || appleProviderId => device.holds(slot, pick),
-        final id => s.llmProviders.any((p) => p.id == id),
+        final id =>
+          device.providersAnswer(slot.role) &&
+              s.llmProviders.any((p) => p.id == id),
       };
 }

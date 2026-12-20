@@ -320,8 +320,10 @@ they are worked out when the settings are read (`resolvedSettingsProvider`)
 rather than written down, so adding or removing a provider takes effect at once.
 `appSettingsProvider` holds what the user picked and is what a picker shows and
 a save writes; anything that runs a model reads the resolved one. Off is stored
-as `modelOff`. A role a provider cannot answer on this device (listening, where
-nothing cuts the microphone into utterances) skips to step 4 whatever is picked.
+as `modelOff`. Where the providers cannot answer a role on this device
+(listening, where nothing cuts the microphone into utterances), none of them is
+in steps 2 and 3, the pickers or a pick (`DeviceModels.providersAnswer`), which
+leaves this device's own; Off is still Off.
 
 A picker's reset goes back to Automatic, and so does a pick whose provider is
 removed, whose provider no longer lists the model, or whose download is deleted.
