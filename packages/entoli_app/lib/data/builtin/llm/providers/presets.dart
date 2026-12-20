@@ -60,14 +60,14 @@ final _cliKinds = <LlmApi, CliProvider Function([LlmProviderConfig])>{
 final cliProviderPresets = [for (final kind in _cliKinds.values) kind()];
 
 /// What the welcome tour offers by the service's name, in the order it offers
-/// them. A plan someone already pays for, not an API key: an API is
-/// Advanced's, where the Providers page lists every one.
+/// them: those that only need signing in to, then those that need a key. Any
+/// other is under More Options, where the Providers page lists every one.
 final welcomeProviders = <OfferedByName>[
-  OllamaCloudProvider(),
   CodexCliProvider(),
   ClaudeCliProvider(),
   AntigravityCliProvider(),
   CopilotCliProvider(),
+  OllamaCloudProvider(),
   MistralProvider(),
 ];
 

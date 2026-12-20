@@ -99,7 +99,8 @@ class _Browser implements LinkLauncher, McpRedirectCatcher {
   }
 
   @override
-  Future<bool> openInAppBrowser(Uri url) => openExternal(url);
+  Future<bool> openInAppBrowser(Uri url, {required String title}) =>
+      openExternal(url);
 }
 
 class _Redirect implements McpRedirect {

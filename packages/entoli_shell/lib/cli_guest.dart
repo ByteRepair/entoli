@@ -64,6 +64,10 @@ abstract class CliGuest {
     return onOne ? TerminalCliProcess(process) : process;
   }
 
+  /// Whether a program here opens a page in the user's browser itself.
+  /// Where it cannot, the app opens what it names ([cliOpenMarker]).
+  bool get opensBrowser;
+
   /// Whether a program here can be given a terminal.
   @protected
   bool get hasTerminal;
@@ -134,6 +138,9 @@ class HostCliGuest extends CliGuest {
   @override
   List<String>? install(List<String> packages) => null;
 
+  @override
+  bool get opensBrowser => true;
+
   /// The system's own `script`: BSD's on macOS, which takes the program as
   /// words, and util-linux's on a Linux that has it. Windows has none, and
   /// a desktop's sign-in opens a browser rather than asking for a code.
@@ -202,6 +209,9 @@ abstract class LinuxCliGuest extends CliGuest {
     "--no-cache",
     ...packages,
   ];
+
+  @override
+  bool get opensBrowser => false;
 
   @override
   bool get hasTerminal => true;

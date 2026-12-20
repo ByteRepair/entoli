@@ -6,6 +6,10 @@ import "package:entoli_shell/entoli_shell.dart" show CliProcess, cliOpenMarker;
 
 import "cli.dart";
 
+/// A page to sign in on, and whether the program [asked] for it to be opened,
+/// so its callback finishes the sign-in, rather than only printed its link.
+typedef SignInPage = ({Uri url, bool asked});
+
 /// One sign-in of a CLI's program, run the way the program runs its own: it
 /// prints a page to sign in on, waits while the user does, stores what the
 /// page gave it — where every later session of it finds it — and exits 0.
@@ -53,11 +57,8 @@ class CliSignIn {
   final CliProcess _process;
   late final List<StreamSubscription<String>> _subs;
   final _errors = _Lines();
-  final _page = ValueNotifier<Uri?>(null);
+  final _page = ValueNotifier<SignInPage?>(null);
 
-  /// Whether the program asked for a page to be opened, whose address is
-  /// then the page whatever links it prints.
-  var _opened = false;
   var _cancelled = false;
 
   /// What the program said on its error output as it ended, for a failed
@@ -73,7 +74,7 @@ class CliSignIn {
   /// that page's callback finishes the sign-in with no code to paste; else
   /// the first link it prints. Either may come first, so a page it asked to
   /// open replaces a link it printed.
-  ValueListenable<Uri?> get page => _page;
+  ValueListenable<SignInPage?> get page => _page;
 
   /// Whether the program exited 0 of itself: the page's callback reached
   /// it and it stored what it was given. Its own status, which [result]
@@ -96,13 +97,12 @@ class CliSignIn {
   void _scan(String text) {
     final asked = _asked.firstMatch(text)?[1];
     if (asked != null) {
-      _opened = true;
-      _page.value = Uri.parse(asked);
+      _page.value = (url: Uri.parse(asked), asked: true);
       return;
     }
-    if (_opened || _page.value != null) return;
+    if (_page.value != null) return;
     final link = _link.firstMatch(text)?[0];
-    if (link != null) _page.value = Uri.parse(link);
+    if (link != null) _page.value = (url: Uri.parse(link), asked: false);
   }
 
   /// A page the program's browser was asked to open.

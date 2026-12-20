@@ -275,25 +275,37 @@ ride one already there. The intro says what the app is, a short list under the
 name rather than a slide per point. The model page holds Next until some model
 is reachable and a default is picked, and picks nothing itself: its rows are the
 services a plan someone pays for answers through (`welcomeProviders`), then
-Local Model and Advanced. A service is connected as its kind is — a CLI by
+On This Device and More Options. A service is connected as its kind is — a CLI by
 `connectCli`, installed if Entoli has no copy of it, which is the one place a
 program is installed (no first-run step does it ahead of time), and signed in if
 it is not (`showCliSignIn`: a `CliSignInDialog` over a `CliAccount` of its own,
-the program's own sign-in run, the page it prints opened from a link on it, a
-code the page shows pasted back) — `connectCli` itself lives in
-`app/settings/cli_account.dart` and is handed the sign-in to run, so it is
-tested with no dialog — an API on its preset's provider page, alone
+the program's own sign-in run; see "The sign-in dialog") — `connectCli` itself
+lives in `app/settings/cli_account.dart` and is handed the sign-in to run, so it
+is tested with no dialog — an API on its preset's provider page, alone
 (`connectProvider`) — and adopted, answering new chats at its own default, which
 the settings on Automatic follow; connecting one already configured adopts that
 entry rather than adding a second. A downloaded model answers where no provider
-does, so Local Model needs no picking either. The provider page is the way to
+does, so On This Device needs no picking either. The provider page is the way to
 sign in outside the tour: a CLI's page shows `CliAccountSection`: whether the
 account in the entry's own folder is signed in, Sign in where it is not, and
 Sign in again where it is, which signs the program out first so the sign-in is a
 new one, perhaps another account. The steps are `CliAccount`
 (`app/settings/cli_account.dart`), which every place that signs a program in
 draws through `CliSignInDialog`, which keeps the app alive while it is open and
-closes when the program exits. The default and title model pickers are drawn
+closes when the program exits.
+
+**The sign-in dialog** says one thing once the page is up: finish signing in
+there. The page opens without a button for it, since the service was just
+picked. On a desktop the program opens it itself (`opensSignInPage`) and the
+app must not: that is a second tab, and the link Claude CLI prints is a
+different page, one that ends in a code. On the phones the app opens it, the
+page the program asked for, or the link it only printed once
+`CliSignInDialog.askGrace` has passed with none asked for. Copying the link and
+pasting a code are under "Having trouble?", which unfolds by itself when the app
+opens a page that was only printed. Google's sign-in always ends in a code
+(`signInNeedsCode`), so its field is in plain sight.
+
+The default and title model pickers are drawn
 only where models are reachable and nothing answers new chats — a setup from
 before this — which is the one case Next would otherwise wait on with nothing to
 press. The optional extras have no page: each is found in its own settings

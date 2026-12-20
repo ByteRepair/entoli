@@ -172,6 +172,14 @@ abstract class CliProvider extends LlmProvider with KeyFree {
   /// the sign-in there, stores what it was given, and exits 0.
   List<String> get signInArguments;
 
+  /// Whether the page a sign-in names always ends in a code to paste back,
+  /// rather than finishing the sign-in itself.
+  bool get signInNeedsCode => false;
+
+  /// Whether the program opens its sign-in page itself, the page whose
+  /// callback finishes it; the link it prints may be another.
+  bool get opensSignInPage => _runsIn.opensBrowser;
+
   /// What signs the program out of the account in [dataDirectory].
   List<String> get signOutArguments;
 

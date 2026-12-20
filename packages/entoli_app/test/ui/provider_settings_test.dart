@@ -1,8 +1,9 @@
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart"
-    show CodexCliProvider;
+    show ClaudeCliProvider, CodexCliProvider;
 import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_shell/entoli_shell.dart" show cliOpenMarker;
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/settings/cli_sign_in_dialog.dart";
 import "package:entoli_app/ui/settings/providers_editor.dart"
@@ -279,4 +280,89 @@ void main() {
     expect(results, [false, true]);
     expect(find.text("Sign in to ChatGPT"), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  group("the sign-in page", () {
+    final asked = Uri.parse("https://claude.com/authorize?callback=x");
+    final printed = Uri.parse("https://claude.com/authorize?code=true");
+    final codeField = find.widgetWithText(TextField, "Code");
+
+    Future<FakeCli> signIn(
+      WidgetTester tester, {
+      bool opensItself = true,
+      bool needsCode = false,
+    }) async {
+      final claude = FakeCli.claude(signedIn: false)
+        ..opensSignInPage = opensItself
+        ..signInNeedsCode = needsCode;
+      app = TestApp.create(clis: [claude, FakeCli.codex()]);
+      await app.pump(
+        tester,
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showCliSignIn(
+              context,
+              ClaudeCliProvider.preset.copyWith(id: "claude-1"),
+            ),
+            child: const Text("Connect"),
+          ),
+        ),
+      );
+      await tester.tap(find.text("Connect"));
+      await frames(tester);
+      return claude;
+    }
+
+    testWidgets("is left to a program that opens it, the rest folded away", (
+      tester,
+    ) async {
+      final claude = await signIn(tester);
+      claude.processes.single.say("$printed");
+      await frames(tester);
+      expect(app.linkOpener.signIns, isEmpty);
+      expect(
+        find.text("Finish signing in on the page that opened in your browser."),
+        findsOneWidget,
+      );
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(codeField, findsNothing);
+
+      await tester.tap(find.text("Having trouble?"));
+      await frames(tester);
+      expect(find.text("Copy the link"), findsOneWidget);
+      expect(codeField, findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+    testWidgets("is opened once for a program with no browser, the page it "
+        "asked for over the link it printed", (tester) async {
+      final claude = await signIn(tester, opensItself: false);
+      claude.processes.single.say("$printed");
+      await frames(tester);
+      expect(app.linkOpener.signIns, isEmpty);
+      claude.processes.single.say("$cliOpenMarker $asked");
+      await frames(tester);
+      await tester.pump(CliSignInDialog.askGrace);
+      expect(app.linkOpener.signIns, [asked]);
+      expect(codeField, findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+    testWidgets("is the link printed where none is asked for, with room for "
+        "its code", (tester) async {
+      final claude = await signIn(tester, opensItself: false);
+      claude.processes.single.say("$printed");
+      await frames(tester);
+      await tester.pump(CliSignInDialog.askGrace);
+      await frames(tester);
+      expect(app.linkOpener.signIns, [printed]);
+      expect(codeField, findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+    testWidgets("asks in plain sight for a code that is always needed", (
+      tester,
+    ) async {
+      final claude = await signIn(tester, needsCode: true);
+      claude.processes.single.say("$printed");
+      await frames(tester);
+      expect(codeField, findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+  });
 }

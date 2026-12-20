@@ -5,6 +5,8 @@ import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/view/translation.dart";
+import "package:entoli_core/view/widgets/busy.dart" show guarded;
+import "package:entoli_core/view/widgets/unfold.dart";
 
 import "../../app/settings/cli_account.dart";
 import "../../core/l10n/translation.dart";
@@ -35,14 +37,18 @@ Future<bool> showCliSignIn(
 
 /// Installs [account]'s program where Entoli has no copy of it, asks it
 /// whether it is signed in, and where it is not, runs its sign-in — out of
-/// its account first where [again]: the page it prints is shown here to
-/// open, and a code the page shows can be pasted back. Pops true once the
-/// program says it is signed in, false when cancelled.
+/// its account first where [again]. The page to sign in on opens without
+/// being asked for: by the program where it can, by the app where it cannot.
+/// Pops true once the program says it is signed in, false when cancelled.
 class CliSignInDialog extends ConsumerStatefulWidget {
   const CliSignInDialog({super.key, required this.account, this.again = false});
 
   final CliAccount account;
   final bool again;
+
+  /// How long a link the program only printed is held for the better page it
+  /// may yet ask to open, the two coming in either order.
+  static const askGrace = Duration(seconds: 2);
 
   @override
   ConsumerState<CliSignInDialog> createState() => _CliSignInDialogState();
@@ -51,11 +57,17 @@ class CliSignInDialog extends ConsumerStatefulWidget {
 class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
   final _code = TextEditingController();
 
+  /// Whether the page is open, by the program or by the app.
+  var _opened = false;
+  var _trouble = false;
+  Timer? _grace;
+
   CliAccount get _account => widget.account;
 
   @override
   void initState() {
     super.initState();
+    _account.addListener(_openOnce);
     // After the first frame: starting a download is a provider write, which
     // may not happen while the tree builds.
     WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_run()));
@@ -63,12 +75,18 @@ class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
 
   @override
   void dispose() {
+    _account.removeListener(_openOnce);
+    _grace?.cancel();
     _code.dispose();
     super.dispose();
   }
 
   /// A cancelled run returns false, so only a sign-in that landed pops here.
   Future<void> _run() async {
+    _grace?.cancel();
+    _grace = null;
+    _code.clear();
+    setState(() => _opened = _trouble = false);
     if (await _account.signIn(again: widget.again) && mounted) {
       Navigator.pop(context, true);
     }
@@ -77,6 +95,42 @@ class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
   void _cancel() {
     unawaited(_account.cancel());
     Navigator.pop(context, false);
+  }
+
+  /// The page opened the first time one is named.
+  void _openOnce() {
+    final stage = _account.stage;
+    if (_opened || stage is! CliWaiting) return;
+    if (_account.cli.opensSignInPage) {
+      setState(() => _opened = true);
+    } else if (stage.page.asked) {
+      _open();
+    } else {
+      _grace ??= Timer(CliSignInDialog.askGrace, _open);
+    }
+  }
+
+  void _open() {
+    _grace?.cancel();
+    final stage = _account.stage;
+    if (stage is! CliWaiting) return;
+    setState(() {
+      _opened = true;
+      // A page only printed may end in a code.
+      if (!stage.page.asked) _trouble = true;
+    });
+    unawaited(
+      guarded(
+        context,
+        () => ref
+            .read(linkOpenerProvider)
+            .openSignIn(
+              context,
+              stage.page.url,
+              title: context.tr.models.signInToPlan(plan: _account.plan),
+            ),
+      ),
+    );
   }
 
   @override
@@ -93,15 +147,17 @@ class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
             ),
             value: progress?.bar,
           ),
-          CliWaiting(:final page) => _SignInPage(
-            plan: _account.plan,
-            page: page,
+          CliWaiting(:final page) when _opened => _SignInPage(
+            page: page.url,
+            needsCode: _account.cli.signInNeedsCode,
+            trouble: _trouble,
             code: _code,
-            onOpen: () =>
-                ref.read(linkOpenerProvider).openSignIn(context, page),
+            onOpen: _open,
+            onTrouble: () => setState(() => _trouble = !_trouble),
             onCode: () => _account.answer(_code.text),
           ),
-          CliStarting() => _Busy(context.tr.models.startingTheSignIn),
+          CliStarting() ||
+          CliWaiting() => _Busy(context.tr.models.startingTheSignIn),
           CliFinishing() => _Busy(context.tr.models.finishingTheSignIn),
           CliFailed(:final reason) => Text(
             reason ?? context.tr.models.theSignInDidNot,
@@ -142,64 +198,88 @@ class _Busy extends StatelessWidget {
   );
 }
 
-/// The page to sign in on, a way to open it and to copy it, and a field for
-/// a code the page may hand back instead of returning on its own.
+/// What is left to do once the page is open: finish there. Copying its link
+/// and pasting a code are folded under "Having trouble?", but for a program
+/// that [needsCode] every time, whose field is in plain sight.
 class _SignInPage extends StatelessWidget {
   const _SignInPage({
-    required this.plan,
     required this.page,
+    required this.needsCode,
+    required this.trouble,
     required this.code,
     required this.onOpen,
+    required this.onTrouble,
     required this.onCode,
   });
 
-  final String plan;
   final Uri page;
+  final bool needsCode;
+  final bool trouble;
   final TextEditingController code;
   final VoidCallback onOpen;
+  final VoidCallback onTrouble;
   final VoidCallback onCode;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(context.tr.models.signInWithYourPlan(plan: plan)),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          icon: const Icon(Icons.open_in_new),
-          label: Text(context.tr.models.openTheSignInPage),
-          onPressed: onOpen,
+    final tr = context.tr.models;
+    final field = TextField(
+      controller: code,
+      decoration: InputDecoration(
+        hintText: tr.code,
+        suffixIcon: IconButton(
+          tooltip: tr.sendTheCode,
+          icon: const Icon(Icons.send),
+          onPressed: onCode,
         ),
-        const SizedBox(height: 8),
-        TextButton.icon(
-          icon: const Icon(Icons.copy),
-          label: Text(context.tr.models.copyTheLink),
-          onPressed: () => Clipboard.setData(ClipboardData(text: "$page")),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          context.tr.models.ifThePageShowsA,
-          style: theme.textTheme.bodySmall,
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          controller: code,
-          decoration: InputDecoration(
-            hintText: context.tr.models.code,
-            suffixIcon: IconButton(
-              tooltip: context.tr.models.sendTheCode,
-              icon: const Icon(Icons.send),
-              onPressed: onCode,
+      ),
+      onSubmitted: (_) => onCode(),
+    );
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            needsCode ? tr.signInThenPasteTheCode : tr.finishSigningInInYour,
+          ),
+          if (needsCode) ...[const SizedBox(height: 16), field],
+          const SizedBox(height: 16),
+          OutlinedButton(onPressed: onOpen, child: Text(tr.openItAgain)),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            style: TextButton.styleFrom(padding: EdgeInsets.zero),
+            icon: UnfoldTurn(
+              open: trouble,
+              turns: 0.5,
+              child: const Icon(Icons.expand_more),
+            ),
+            label: Text(tr.havingTrouble),
+            onPressed: onTrouble,
+          ),
+          Unfold(
+            open: trouble,
+            builder: (_) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextButton.icon(
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                  icon: const Icon(Icons.copy),
+                  label: Text(tr.copyTheLink),
+                  onPressed: () =>
+                      Clipboard.setData(ClipboardData(text: "$page")),
+                ),
+                if (!needsCode) ...[
+                  const SizedBox(height: 8),
+                  Text(tr.ifThePageShowsA),
+                  const SizedBox(height: 8),
+                  field,
+                ],
+              ],
             ),
           ),
-          onSubmitted: (_) => onCode(),
-        ),
-        const SizedBox(height: 16),
-        const LinearProgressIndicator(),
-      ],
+        ],
+      ),
     );
   }
 }

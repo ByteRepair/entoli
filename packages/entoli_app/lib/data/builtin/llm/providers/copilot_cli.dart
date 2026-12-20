@@ -52,8 +52,7 @@ class CopilotCliProvider extends AcpProvider with OfferedByName {
   String get serviceName => "GitHub Copilot";
 
   @override
-  Phrase get connectHint =>
-      Phrase((tr) => tr.devices.useYourCopilotPlanThrough);
+  Phrase get connectHint => Phrase((tr) => tr.devices.signInWithYourGitHub);
 
   @override
   String get workFolder => "copilot-cli";
