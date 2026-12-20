@@ -257,6 +257,22 @@ class ComposerState extends ConsumerState<Composer> {
     }
   }
 
+  /// The button of [action], which opens a mode over an empty field.
+  Widget _launcher(ComposerAction action, IconData icon, String tooltip) =>
+      ValueListenableBuilder<bool>(
+        valueListenable: _model.offersLaunch,
+        builder: (context, offered, child) =>
+            Tucked(shown: offered && _model.offers(action), child: child!),
+        child: Padding(
+          padding: const EdgeInsets.only(left: 4),
+          child: IconButton(
+            onPressed: _model.dictating ? null : () => _run(action),
+            icon: Icon(icon),
+            tooltip: tooltip,
+          ),
+        ),
+      );
+
   List<PopupMenuEntry<ComposerAction>> _plusMenu(BuildContext context) {
     final theme = Theme.of(context);
     final entries = <PopupMenuEntry<ComposerAction>>[];
@@ -411,39 +427,15 @@ class ComposerState extends ConsumerState<Composer> {
                             key: ObjectKey(dictation),
                           ),
                         ),
-                      ValueListenableBuilder<bool>(
-                        valueListenable: _model.offersLaunch,
-                        builder: (context, offered, child) => Tucked(
-                          shown: offered && _model.voice,
-                          child: child!,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 4),
-                          child: IconButton(
-                            onPressed: _model.dictating
-                                ? null
-                                : () => _run(ComposerAction.voice),
-                            icon: const Icon(Icons.graphic_eq),
-                            tooltip: context.tr.chat.voiceMode,
-                          ),
-                        ),
+                      _launcher(
+                        ComposerAction.voice,
+                        Icons.graphic_eq,
+                        context.tr.chat.voiceMode,
                       ),
-                      ValueListenableBuilder<bool>(
-                        valueListenable: _model.offersLaunch,
-                        builder: (context, offered, child) => Tucked(
-                          shown: offered && _model.cephalon,
-                          child: child!,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 4),
-                          child: IconButton(
-                            onPressed: _model.dictating
-                                ? null
-                                : () => _run(ComposerAction.cephalon),
-                            icon: const Icon(Icons.mouse_outlined),
-                            tooltip: context.tr.chat.cephalonMode,
-                          ),
-                        ),
+                      _launcher(
+                        ComposerAction.cephalon,
+                        Icons.mouse_outlined,
+                        context.tr.chat.cephalonMode,
                       ),
                       // The quieter of the two ways to say something over a
                       // running turn, in the slot the voice button gives up:

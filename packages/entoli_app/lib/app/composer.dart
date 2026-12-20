@@ -132,9 +132,6 @@ sealed class ComposerInput {
 
   /// What [text] is.
   ({ComposerMode mode, WiredCall? callback}) read(String text);
-
-  /// Those of [files] that can go with it.
-  List<Attachment> taken(List<Attachment> files);
 }
 
 /// A message to the agent: files, `/` commands and `!` shell lines too.
@@ -158,9 +155,6 @@ final class MessageInput extends ComposerInput {
       callback: wired,
     );
   }
-
-  @override
-  List<Attachment> taken(List<Attachment> files) => files;
 }
 
 /// Words and nothing else, as Cephalon's bar takes.
@@ -188,9 +182,6 @@ final class WordsInput extends ComposerInput {
   @override
   ({ComposerMode mode, WiredCall? callback}) read(String text) =>
       (mode: ComposerMode.message, callback: null);
-
-  @override
-  List<Attachment> taken(List<Attachment> files) => const [];
 
   @override
   bool operator ==(Object other) =>
@@ -314,16 +305,15 @@ class ComposerModel extends ChangeNotifier {
   /// Whether [action] is offered under this binding and model.
   bool offers(ComposerAction action) =>
       _turn.input.offers(action) &&
-      (action != ComposerAction.takePhoto || camera);
+      switch (action) {
+        ComposerAction.takePhoto => camera,
+        ComposerAction.voice => _turn.onVoice != null,
+        ComposerAction.cephalon => _turn.onCephalon != null,
+        _ => true,
+      };
 
   /// A participant is speaking: an empty field's button is Stop.
   bool get speaking => _turn.agentSpeaking;
-
-  /// Voice mode can be opened from here.
-  bool get voice => _turn.onVoice != null;
-
-  /// Cephalon can be launched from here.
-  bool get cephalon => _turn.onCephalon != null;
 
   final List<Attachment> _attachments = [];
   List<Attachment> get attachments => List.unmodifiable(_attachments);
@@ -345,8 +335,8 @@ class ComposerModel extends ChangeNotifier {
   /// is on offer beside Send.
   final ValueNotifier<bool> queues = ValueNotifier(false);
 
-  /// Whether a launcher, voice mode's or Cephalon's, may be drawn where its
-  /// callback is bound: over an empty field with no turn running. Held as it
+  /// Whether a launcher, voice mode's or Cephalon's, may be drawn where
+  /// [offers] has it: over an empty field with no turn running. Held as it
   /// was while [dictating], since words landing would take it away and slide
   /// the X beside it out from under the pointer.
   final ValueNotifier<bool> offersLaunch = ValueNotifier(false);
@@ -442,9 +432,8 @@ class ComposerModel extends ChangeNotifier {
       field.text.trim().isNotEmpty || _attachments.isNotEmpty;
 
   void attach(List<Attachment> files) {
-    final taken = _turn.input.taken(files);
-    if (taken.isEmpty) return;
-    _attachments.addAll(taken);
+    if (files.isEmpty || !offers(ComposerAction.attachFile)) return;
+    _attachments.addAll(files);
     _changed();
   }
 
@@ -459,7 +448,9 @@ class ComposerModel extends ChangeNotifier {
   void restore(Draft said) {
     final (:text, :attachments) = said;
     field.prepend(text);
-    _attachments.insertAll(0, _turn.input.taken(attachments));
+    if (offers(ComposerAction.attachFile)) {
+      _attachments.insertAll(0, attachments);
+    }
     _changed();
   }
 
