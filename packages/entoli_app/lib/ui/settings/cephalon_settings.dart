@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:entoli_core/model/cephalon/cephalon_style.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
 import "package:entoli_core/model/settings/keys.dart";
@@ -109,6 +111,25 @@ class _PermissionsSection extends ConsumerStatefulWidget {
 }
 
 class _PermissionsSectionState extends ConsumerState<_PermissionsSection> {
+  /// The system says nothing when the user grants one in its own settings,
+  /// which may be open beside this page.
+  late final Timer _recheck = Timer.periodic(const Duration(seconds: 1), (_) {
+    final granted = ref.read(cephalonPermissionsProvider).value;
+    if (!(granted?.all ?? false)) ref.invalidate(cephalonPermissionsProvider);
+  });
+
+  @override
+  void initState() {
+    super.initState();
+    _recheck;
+  }
+
+  @override
+  void dispose() {
+    _recheck.cancel();
+    super.dispose();
+  }
+
   Future<void> _grant(DesktopPermission permission) async {
     await ref.read(cephalonProvider).host.request(permission);
     if (mounted) ref.invalidate(cephalonPermissionsProvider);

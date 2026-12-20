@@ -114,6 +114,20 @@ void main() {
     expect(find.textContaining("The classifier can also refuse"), findsNothing);
   });
 
+  testWidgets("a permission granted in the system's settings shows with no "
+      "return to the app", (tester) async {
+    await pumpCephalon(tester);
+    await scrollTo(tester, find.text("Accessibility and input"));
+    expect(find.text("Granted"), findsOneWidget);
+
+    host.input = true;
+    await tester.pump(const Duration(seconds: 1));
+    await settleIo(tester);
+
+    expect(find.text("Granted"), findsNWidgets(2));
+    expect(find.text("Grant"), findsNothing);
+  });
+
   testWidgets("each permission reads as the system has it", (tester) async {
     await pumpCephalon(tester);
     await scrollTo(tester, find.text("Accessibility and input"));

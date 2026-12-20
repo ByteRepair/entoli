@@ -6,7 +6,22 @@ import ApplicationServices
 /// the system's prompt where there is one, then the pane in System Settings.
 enum Permissions {
   static func current() -> CephalonPermissions {
-    CephalonPermissions(screen: CGPreflightScreenCaptureAccess(), input: AXIsProcessTrusted())
+    CephalonPermissions(
+      screen: CGPreflightScreenCaptureAccess() || seesWindowTitles(), input: AXIsProcessTrusted())
+  }
+
+  /// Whether another app's window gives its title, which only Screen Recording
+  /// shows. The preflight goes on answering what it first did until the app
+  /// restarts, so a grant made meanwhile is seen only here.
+  private static func seesWindowTitles() -> Bool {
+    let listed = CGWindowListCopyWindowInfo(
+      [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+    let own = Int(ProcessInfo.processInfo.processIdentifier)
+    return (listed as? [[String: Any]] ?? []).contains { window in
+      window[kCGWindowLayer as String] as? Int == 0
+        && window[kCGWindowOwnerPID as String] as? Int != own
+        && !(window[kCGWindowName as String] as? String ?? "").isEmpty
+    }
   }
 
   static func request(_ permission: CephalonPermission) {
