@@ -822,6 +822,13 @@ banner, selectable so it can be copied into a terminal or a rule, capped at
 command of any length is readable without the banner burying the conversation it
 is asking about.
 
+Several calls waiting are one banner at a time (`ApprovalPrompts`), since a
+stack of them outgrew the page. The way between them is the question panel's:
+`PromptPager` and the segments and arrows drawn from it (`prompt_pager.dart`).
+Only that is shared. The panel stands in the composer's place and the banner is
+a card above it, so each keeps its own frame. The banner stays on the call
+being read as others come and go.
+
 What it shows is `ToolApproval.argumentsText`, which is the field `ToolCall`
 already carried and is now on both. The banner does not parse: `bash` has the
 command in a local, `webfetch` has the URL, and `add_directory` the resolved
@@ -890,7 +897,7 @@ created when the event is forwarded rather than when it is awaited.
 submit the batch, which made the panel a form with no review: an answer given
 two questions ago could only be reached by pressing Back through the ones after
 it, and reaching it at all was impossible once the last one was picked, because
-picking it was the send. `_Segments` is the fix and the whole of the
+picking it was the send. `PromptIndicator` is the fix and the whole of the
 navigation — one bar per question, tappable, so any of them is one press away.
 Which one you are on and which have been answered are on two channels, height
 and colour, so neither is read out of the other.

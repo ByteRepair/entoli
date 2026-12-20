@@ -5,9 +5,8 @@ import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/todo.dart" show ChatTodos;
 import "package:entoli_core/transcript/turn_driver.dart";
 
-import "../../../app/approvals.dart";
 import "../../../app/turn_surface.dart";
-import "approval_banner.dart";
+import "approval_prompts.dart";
 import "browser_strip.dart";
 import "goal_strip.dart";
 import "question_panel.dart";
@@ -58,7 +57,10 @@ class TurnSurface extends StatelessWidget {
         ),
         RunningStrip(view: view),
         if (chat != null) BrowserPrompts(chatId: chat.state.id),
-        for (final approval in surface.approvals) _banner(approval),
+        ApprovalPrompts(
+          approvals: surface.approvals.toList(),
+          driver: notifier,
+        ),
         if (surface.resume case (:final startedAt, :final notice))
           ResumeBar(
             startedAt: startedAt,
@@ -66,21 +68,6 @@ class TurnSurface extends StatelessWidget {
             notice: notice,
           ),
       ],
-    );
-  }
-
-  Widget _banner(ToolApproval approval) {
-    final offered = approvalAnswers(notifier, approval);
-    void answer(ApprovalResponse response) =>
-        notifier.answer(approval, response);
-    VoidCallback? on(ApprovalResponse response) =>
-        offered.contains(response) ? () => answer(response) : null;
-    return ApprovalBanner(
-      approval: approval,
-      onAllow: on(ApprovalResponse.allow),
-      onDeny: () => answer(ApprovalResponse.deny),
-      onAlwaysAllowChat: on(ApprovalResponse.alwaysAllowChat),
-      onAlwaysAllowProject: on(ApprovalResponse.alwaysAllowProject),
     );
   }
 }
