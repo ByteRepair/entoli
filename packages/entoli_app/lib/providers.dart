@@ -1601,6 +1601,12 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     libraryFor: (project) => ref.read(promptLibraryProvider(project)),
     projectFolders: (project) => shell.projectFolders(project: project),
     serverPrompts: McpServerPrompts(ref.watch(mcpServersProvider)),
+    modelHere: (pick) => modelRoles.isHere(
+      ref.read(appSettingsProvider),
+      modelRoles.slotOf(defaultRole),
+      pick,
+      ref.read(deviceModelsProvider),
+    ),
   );
   // A rebuilt repository reads sm.json afresh: this one's presses first.
   ref.onDispose(() => unawaited(repo.cards.save()));

@@ -854,8 +854,6 @@ models.addAProviderInSettings,"Add a provider in Settings > Providers to see its
 models.notEveryModelIsIn,"Not every model is in the catalog. A fine-tune or a private deployment can be added by hand."
 models.nameDefault,"{name} ({fallback})"
 models.usingName,"Using {name}"
-models.selectNewModel,"Select New Model"
-models.modelIsNotOnThisDevice,"{model} is not on this device. Please pick another model."
 models.chooseAnImageModel,"Choose an image model"
 models.chooseATranscriptionModel,"Choose a transcription model"
 models.chooseASpeechModel,"Choose a speech model"

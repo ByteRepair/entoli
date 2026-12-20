@@ -107,7 +107,6 @@ class ModelPicker extends ConsumerWidget {
                 ? field.using ?? helperOffText
                 : null,
             helperMaxLines: 3,
-            errorText: field.error,
             errorMaxLines: 2,
             suffixIcon: const Icon(Icons.chevron_right),
           ),

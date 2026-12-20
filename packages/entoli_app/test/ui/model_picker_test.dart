@@ -8,7 +8,7 @@ import "package:entoli_app/data/builtin/llm/providers/presets.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/local_model.dart"
-    show appleModelId, appleProviderId, localProviderId;
+    show appleModelId, appleProviderId;
 import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_app/providers.dart";
@@ -476,44 +476,6 @@ void main() {
     await pump(tester, choice: (providerId: testProviderId, modelId: "gone-1"));
 
     expect(fieldText(tester), "gone-1");
-  });
-
-  // A turn on a provider that is not here fails, so the field says so
-  // rather than reading as the null entry it would not run on.
-  testWidgets("a model whose provider is not found says so", (tester) async {
-    await pump(tester, choice: (providerId: "removed-id", modelId: "sonnet"));
-
-    expect(fieldText(tester), "Select New Model");
-    expect(
-      find.text(
-        "The sonnet provider (id: 'removed-id') is not found. "
-        "Please pick another model.",
-      ),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets("a downloaded model that is gone says so", (tester) async {
-    await pump(tester, choice: (providerId: localProviderId, modelId: "gone"));
-
-    expect(fieldText(tester), "Select New Model");
-    expect(
-      find.text("gone is not on this device. Please pick another model."),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets("a missing provider's Default says so too", (tester) async {
-    await pump(tester, choice: (providerId: "removed-id", modelId: null));
-
-    expect(fieldText(tester), "Select New Model");
-    expect(
-      find.text(
-        "The Default provider (id: 'removed-id') is not found. "
-        "Please pick another model.",
-      ),
-      findsOneWidget,
-    );
   });
 
   testWidgets("a model added by hand is stored on its provider and offered", (

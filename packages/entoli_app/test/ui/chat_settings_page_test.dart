@@ -6,6 +6,7 @@ import "package:entoli_core/view/widgets/drawer_route.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/confinement.dart";
+import "package:entoli_core/model/conversation_ref.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/tristate.dart";
 import "package:entoli_app/ui/chat/chat_settings_page.dart";
@@ -188,6 +189,42 @@ void main() {
 
     final meta = await saved(tester, id);
     expect((meta.provider, meta.model), (null, null));
+  });
+
+  testWidgets("a chat's model that is not here reads as Default", (
+    tester,
+  ) async {
+    await io(
+      tester,
+      () => app.seedSettings(
+        AppSettings(
+          llmProviders: const [testProvider],
+          defaultProviderId: testProviderId,
+          defaultModelId: "qwen-2.5",
+        ),
+      ),
+    );
+    final id = await seed(tester);
+    await io(
+      tester,
+      () => app.repo.saveMeta(id, ChatMeta(provider: "removed", model: "x")),
+    );
+    await open(tester, id);
+
+    expect(find.text("Default (qwen-2.5)"), findsWidgets);
+    expect(find.text("x"), findsNothing);
+    await io(
+      tester,
+      () => app.repo
+          .sendPrompt(
+            participant: "athena",
+            ConversationRef.chat(id),
+            userMessage("hi"),
+          )
+          .toList(),
+    );
+    final sent = app.backend.prompts.single.settings;
+    expect((sent.provider, sent.model), (testProviderId, "qwen-2.5"));
   });
 
   testWidgets("running commands is the LLMs page's, at the chat's level", (

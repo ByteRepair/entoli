@@ -826,8 +826,6 @@ models.addAProviderInSettings,"Προσθέστε έναν πάροχο στις
 models.notEveryModelIsIn,"Δεν υπάρχουν όλα τα μοντέλα στον κατάλογο. Μια βελτιστοποιημένη εκδοχή ή μια ιδιωτική εγκατάσταση μπορεί να προστεθεί με το χέρι."
 models.nameDefault,"{name} ({fallback})"
 models.usingName,"Χρήση του {name}"
-models.selectNewModel,"Επιλέξτε νέο μοντέλο"
-models.modelIsNotOnThisDevice,"Το {model} δεν υπάρχει σε αυτή τη συσκευή. Επιλέξτε άλλο μοντέλο."
 models.chooseAnImageModel,"Επιλογή μοντέλου εικόνων"
 models.chooseATranscriptionModel,"Επιλογή μοντέλου μεταγραφής"
 models.chooseASpeechModel,"Επιλογή μοντέλου ομιλίας"

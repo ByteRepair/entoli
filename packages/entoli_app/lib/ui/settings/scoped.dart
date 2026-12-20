@@ -1,6 +1,6 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/models.dart" show ModelChoice;
+import "package:entoli_core/model/models.dart" show ModelChoice, noModel;
 import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
@@ -13,6 +13,7 @@ import "../../providers.dart"
     show
         appSettingsProvider,
         automaticModelProvider,
+        deviceModelsProvider,
         modelRoles,
         pickedModelProvider;
 import "../widgets/enabled_rows.dart";
@@ -432,16 +433,22 @@ class ScopedModel extends ConsumerWidget {
     );
   }
 
-  /// A level's own pick, whatever it names.
+  /// A chat's own pick, passed by where it is not here, as its turns pass it.
   ModelChoice _ownPick(WidgetRef ref, SettingsScope scope) {
+    final settings = ref.watch(appSettingsProvider);
     final provider = scope.own(keys.provider);
-    return (
+    final pick = (
       // A provider a sync replaced shows as the one turns run on.
-      providerId: provider == null
-          ? null
-          : ref.watch(appSettingsProvider).providerNow(provider),
+      providerId: provider == null ? null : settings.providerNow(provider),
       modelId: scope.own(keys.model),
     );
+    final here = modelRoles.isHere(
+      settings,
+      modelRoles.slotOf(defaultRole),
+      pick,
+      ref.watch(deviceModelsProvider),
+    );
+    return here ? pick : noModel;
   }
 
   Widget _control(BuildContext context, WidgetRef ref, SettingsScope scope) {

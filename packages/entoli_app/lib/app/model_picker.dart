@@ -1,8 +1,7 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:collection/collection.dart";
 import "package:entoli_core/model/llm_provider.dart";
-import "package:entoli_core/model/local_model.dart"
-    show isShortAskModel, localProviderId;
+import "package:entoli_core/model/local_model.dart" show isShortAskModel;
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/models.dart";
@@ -256,43 +255,11 @@ pickerView({
   );
 }
 
-/// Why a model pick's field is wrong: the provider it names is not here, or
-/// the on-device model is not downloaded, since a turn on it fails and the
-/// field must not claim it would run on something else. Only once the list [loaded],
-/// so a field opened before it is not briefly an error.
-String? modelFieldError({
-  required ModelChoice choice,
-  required ModelRole role,
-  required bool loaded,
-  required List<ModelOption> listed,
-  required List<LlmProvider> serving,
-  required Translations tr,
-}) {
-  final (providerId: id, :modelId) = choice;
-  if (role.voice || !loaded || id == null || choice == modelOff) return null;
-  if (id == localProviderId &&
-      modelId != null &&
-      !listed.any((m) => m.providerId == id && m.modelId == modelId) &&
-      !serving.any((p) => p.id == id && p.modelInfo(modelId) != null)) {
-    return tr.models.modelIsNotOnThisDevice(model: modelId);
-  }
-  if (serving.any((p) => p.id == id) || listed.any((m) => m.providerId == id)) {
-    return null;
-  }
-  return missingProviderMessage(tr, modelId, id);
-}
-
-/// What a field whose [modelFieldError] says its model is gone reads as,
-/// translated where it is drawn.
-final missingModelLabel = Phrase((tr) => tr.models.selectNewModel);
-
-/// A model pick as its field reads: what it says, what is wrong with it,
-/// what its entry storing nothing is called, and the line naming what that
+/// A model pick as its field reads: what it says, what its entry storing nothing is called, and the line naming what that
 /// entry stands for while it is picked.
 class ModelField {
   const ModelField._({
     required this.label,
-    required this.error,
     required this.nullEntry,
     required this.using,
   });
@@ -317,14 +284,6 @@ class ModelField {
     final models = reader.watch(sortedModelsProvider);
     final listed = models.value ?? const <ModelOption>[];
     final serving = reader.watch(modelProvidersProvider);
-    final error = modelFieldError(
-      choice: choice,
-      role: role,
-      loaded: models.hasValue,
-      listed: listed,
-      serving: serving,
-      tr: tr,
-    );
     String said(ModelChoice choice, String nothing) => modelFieldLabel(
       choice: choice,
       role: role,
@@ -355,19 +314,13 @@ class ModelField {
           );
     final unset = choice == noModel;
     return ModelField._(
-      label: error != null
-          ? missingModelLabel.said(tr)
-          : unset
-          ? nullEntry
-          : said(choice, offLabel ?? nullEntry),
-      error: error,
+      label: unset ? nullEntry : said(choice, offLabel ?? nullEntry),
       nullEntry: nullEntry,
       using: unset && answers ? tr.models.usingName(name: model) : null,
     );
   }
 
   final String label;
-  final String? error;
   final String nullEntry;
 
   /// What the null entry stands for, while it is the one picked.

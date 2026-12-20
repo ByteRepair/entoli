@@ -3173,6 +3173,8 @@ void main() {
     /// resolves. The test library has none, so the write-and-reload is what a
     /// real app's bundled preset is.
     Future<(String, ChatController)> chatWithCompactSkill() async {
+      // The provider the tests below pin a chat's model on.
+      await app.seedProviders([bareProvider("fake")]);
       await writeSkill(app, "compact", metadata: {"invocation": "callback"});
       await app.container.read(promptLibraryProvider(null).notifier).reload();
       final chat = await app.repo.createChat();

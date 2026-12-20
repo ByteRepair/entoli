@@ -228,13 +228,21 @@ class ModelRoles {
   /// cleared: a system engine can be gone for one launch.
   ModelChoice pickOf(AppSettings s, ModelSlot slot, DeviceModels device) {
     final held = slot.of(s);
-    final here =
-        held == modelOff ||
-        switch (held.providerId) {
-          null => true,
-          localProviderId || appleProviderId => device.holds(slot, held),
-          final id => s.llmProviders.any((p) => p.id == id),
-        };
-    return here ? held : noModel;
+    return isHere(s, slot, held, device) ? held : noModel;
   }
+
+  /// Whether [pick], for [slot], names a model this device has or a provider
+  /// [s] has. A chat's own pick is read for the chat model's slot.
+  bool isHere(
+    AppSettings s,
+    ModelSlot slot,
+    ModelChoice pick,
+    DeviceModels device,
+  ) =>
+      pick == modelOff ||
+      switch (pick.providerId) {
+        null => true,
+        localProviderId || appleProviderId => device.holds(slot, pick),
+        final id => s.llmProviders.any((p) => p.id == id),
+      };
 }
