@@ -2,7 +2,7 @@ import "dart:convert";
 import "dart:io";
 
 import "package:flutter_test/flutter_test.dart";
-import "package:entoli_core/model/conversation_ref.dart";
+import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/app_settings.dart";
@@ -68,10 +68,10 @@ void main() {
   );
 
   group("turn-time resolution", () {
-    test("the app's answers travel with the turn", () async {
-      final repo = repoWith(AppSettings(tone: Tone.formal, citations: true));
-      final chat = await repo.createChat();
-
+    /// The settings the turn a chat sends runs under.
+    Future<TurnSettings> settingsOf(AppSettings app, {String? project}) async {
+      final repo = repoWith(app);
+      final chat = await repo.createChat(project: project);
       await repo
           .sendPrompt(
             participant: "athena",
@@ -79,43 +79,30 @@ void main() {
             userMessage("hi"),
           )
           .toList();
+      return backend.prompts.single.settings;
+    }
 
-      final settings = backend.prompts.single.settings;
+    test("the app's answers travel with the turn", () async {
+      final settings = await settingsOf(
+        AppSettings(tone: Tone.formal, citations: true),
+      );
       expect(settings.tone, Tone.formal);
       expect(settings.citations, isTrue);
       expect(settings.madeUsingEntoli, isTrue);
     });
 
     test("Made using Entoli travels with the turn", () async {
-      final repo = repoWith(AppSettings(madeUsingEntoli: false));
-      final chat = await repo.createChat();
-
-      await repo
-          .sendPrompt(
-            participant: "athena",
-            ConversationRef.chat(chat.state.id),
-            userMessage("hi"),
-          )
-          .toList();
-
-      expect(backend.prompts.single.settings.madeUsingEntoli, isFalse);
+      final settings = await settingsOf(AppSettings(madeUsingEntoli: false));
+      expect(settings.madeUsingEntoli, isFalse);
     });
 
     test("the project's answer stands over the app's", () async {
       makeProject("proj");
       await ProjectSettings(tone: Tone.kind).save(config, project: "proj");
-      final repo = repoWith(AppSettings(tone: Tone.direct, citations: true));
-      final chat = await repo.createChat(project: "proj");
-
-      await repo
-          .sendPrompt(
-            participant: "athena",
-            ConversationRef.chat(chat.state.id),
-            userMessage("hi"),
-          )
-          .toList();
-
-      final settings = backend.prompts.single.settings;
+      final settings = await settingsOf(
+        AppSettings(tone: Tone.direct, citations: true),
+        project: "proj",
+      );
       expect(settings.tone, Tone.kind);
       // The project only answered the tone; the app's citations stands.
       expect(settings.citations, isTrue);
@@ -124,18 +111,11 @@ void main() {
     test("a project's explicit off stands over the app's on", () async {
       makeProject("proj");
       await ProjectSettings(citations: false).save(config, project: "proj");
-      final repo = repoWith(AppSettings(citations: true));
-      final chat = await repo.createChat(project: "proj");
-
-      await repo
-          .sendPrompt(
-            participant: "athena",
-            ConversationRef.chat(chat.state.id),
-            userMessage("hi"),
-          )
-          .toList();
-
-      expect(backend.prompts.single.settings.citations, isFalse);
+      final settings = await settingsOf(
+        AppSettings(citations: true),
+        project: "proj",
+      );
+      expect(settings.citations, isFalse);
     });
   });
 }

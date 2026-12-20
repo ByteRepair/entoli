@@ -134,6 +134,10 @@ class BuiltinBackend implements AgentBackend {
         credit: madeUsingEntoli,
       );
 
+  /// [settings]'s project library as its turn reads it.
+  PromptLibrary? _turnLibrary(TurnSettings settings) =>
+      libraryFor(settings.project, madeUsingEntoli: settings.madeUsingEntoli);
+
   /// Web search and fetch: `DuckDuckGoSearch`, or a test's fake.
   final WebSearch webSearch;
 
@@ -340,10 +344,7 @@ class BuiltinBackend implements AgentBackend {
     final project = settings.project;
     // One library for the turn, as it stood when the turn began: a reload
     // mid-turn does not reword the turn it is in.
-    final library = libraryFor(
-      project,
-      madeUsingEntoli: settings.madeUsingEntoli,
-    );
+    final library = _turnLibrary(settings);
     // Registered up front and removed by key in the finally: a parallel
     // round runs several turns of one chat, and a chat-keyed map would drop
     // the earlier kill. A signal rather than a kill, so whatever the turn
@@ -397,7 +398,7 @@ class BuiltinBackend implements AgentBackend {
         return;
       }
 
-      // A turn runs as its participant's file, as the library stands now.
+      // A turn runs as its participant's file, as the turn's library holds it.
       // The roster routes only to agents the library holds, so a file that is
       // missing went since the turn was asked for — a member deleted while
       // their turn was queued, or a reply carried on after its agent was
@@ -1388,10 +1389,7 @@ class BuiltinBackend implements AgentBackend {
     final window =
         target.info?.context ?? AppSettings.load(config).totalContext;
     final budget = window ~/ 2;
-    final library = libraryFor(
-      settings.project,
-      madeUsingEntoli: settings.madeUsingEntoli,
-    );
+    final library = _turnLibrary(settings);
     // Summarized as Athena reads the room: the default route's view, in
     // which the room's says to nobody else are her own.
     final projected = await _projected(

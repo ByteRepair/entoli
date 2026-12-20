@@ -49,7 +49,7 @@ class _KeptProfile extends _Kept {
     if (profile == _settings.profile) return;
     await _ref
         .read(appSettingsProvider.notifier)
-        .saveProfileSettings(profile: profile);
+        .put(SettingKeys.profile, profile);
   }
 }
 

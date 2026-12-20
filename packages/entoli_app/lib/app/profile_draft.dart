@@ -92,12 +92,12 @@ class ProfileDraft {
     name = dob = religion = profession = instructions = "";
     if (global) {
       linked = [];
+      madeUsingEntoli = AppSettings.defaultMadeUsingEntoli;
     } else {
       off = {};
     }
     tone = global ? Tone.none : null;
     citations = global ? false : null;
-    if (global) madeUsingEntoli = AppSettings.defaultMadeUsingEntoli;
   }
 
   /// [picked] after the files already linked, the general instructions and

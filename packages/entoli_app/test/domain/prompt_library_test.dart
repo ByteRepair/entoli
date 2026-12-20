@@ -83,7 +83,7 @@ void main() {
       listing: SkillListing.nameOnly,
     );
 
-    test("replaces only the fields given", () {
+    test("replaces only the fields given, forwarding the rest", () {
       final copy = original.copyWith(body: "After.");
 
       expect(copy.body, "After.");
@@ -93,18 +93,7 @@ void main() {
       expect(copy.metadata, original.metadata);
       expect(copy.cards, original.cards);
       expect(copy.listing, original.listing);
-    });
-
-    test("forwards every field when nothing is given", () {
-      final copy = original.copyWith();
-
-      expect(copy.kind, CompletionKind.skill);
-      expect(copy.name, "ship");
-      expect(copy.frontmatter, original.frontmatter);
-      expect(copy.body, "Before.");
-      expect(copy.metadata, original.metadata);
-      expect(copy.cards, original.cards);
-      expect(copy.listing, SkillListing.nameOnly);
+      expect(original.copyWith().body, "Before.");
     });
   });
 

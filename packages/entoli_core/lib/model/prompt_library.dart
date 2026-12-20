@@ -309,43 +309,32 @@ String resolveBlocks(
   required Set<String> known,
   required Set<String> kept,
 }) {
-  if (!content.contains("{{")) return content;
-  final root = StringBuffer();
-  final blocks = <_Block>[];
+  // A lone closing tag or a slot is left as it is.
+  if (!content.contains("{{#") && !content.contains("{{^")) return content;
+  // The root is the block nothing closes; the rest are the blocks still open.
+  final blocks = <_Block>[_Block.root()];
   var at = 0;
-  while (true) {
-    final tags = _blockTag.allMatches(content, at).iterator;
-    if (!tags.moveNext()) break;
-    final tag = tags.current;
+  for (final tag in _blockTag.allMatches(content)) {
     final name = tag[2]!;
     final sigil = tag[1]!;
-    final top = blocks.isEmpty ? null : blocks.last;
-    if (top != null && !top.block) {
+    final top = blocks.last;
+    top.text.write(content.substring(at, tag.start));
+    if (!top.block) {
       // Inside a name that is not a block, text stays as it was written.
-      top.text.write(content.substring(at, tag.start));
       if (sigil == "/" && name == top.name) {
         blocks.removeLast();
-        (blocks.isEmpty ? root : blocks.last.text).write(
-          "${top.tag}${top.text}${tag[0]}",
-        );
+        blocks.last.text.write("${top.tag}${top.text}${tag[0]}");
       } else if (sigil != "/" && name == top.name) {
-        blocks.add(_Block(name, tag[0]!, block: false, keep: true));
+        blocks.add(_Block(name, tag[0]!, block: false));
       } else {
         top.text.write(tag[0]!);
       }
-      at = tag.end;
-      continue;
-    }
-    final out = blocks.isEmpty ? root : blocks.last.text;
-    out.write(content.substring(at, tag.start));
-    if (sigil == "/") {
-      if (top != null && top.name == name) {
+    } else if (sigil == "/") {
+      if (top.name == name) {
         blocks.removeLast();
-        if (top.keep) {
-          (blocks.isEmpty ? root : blocks.last.text).write(top.text);
-        }
+        if (top.keep) blocks.last.text.write(top.text);
       } else {
-        out.write(tag[0]!);
+        top.text.write(tag[0]!);
       }
     } else {
       final block = known.contains(name);
@@ -354,26 +343,33 @@ String resolveBlocks(
           name,
           tag[0]!,
           block: block,
-          keep: !block || (sigil == "#") == kept.contains(name),
+          keep:
+              block &&
+              (sigil == "#" ? kept.contains(name) : !kept.contains(name)),
         ),
       );
     }
     at = tag.end;
   }
   // Whatever is still open never closed: its tags were only ever text.
-  var tail = content.substring(at);
-  while (blocks.isNotEmpty) {
-    final block = blocks.removeLast();
-    tail = "${block.tag}${block.text}$tail";
+  final out = blocks.first.text;
+  for (final block in blocks.skip(1)) {
+    out
+      ..write(block.tag)
+      ..write(block.text);
   }
-  root.write(tail);
-  return root.toString();
+  out.write(content.substring(at));
+  return out.toString();
 }
 
 /// One open block: the tag it opened with, whether its name is a block or
-/// text, whether what it holds is kept, and what it holds so far.
+/// text, whether what a known block holds is kept, and what it holds so far.
 class _Block {
-  _Block(this.name, this.tag, {required this.block, required this.keep});
+  _Block(this.name, this.tag, {required this.block, this.keep = false});
+
+  /// The root every write starts from. Its empty name matches no tag, so no
+  /// closing tag ever closes it.
+  _Block.root() : this("", "", block: true);
 
   final String name;
   final String tag;
