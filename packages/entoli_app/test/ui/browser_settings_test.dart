@@ -39,7 +39,7 @@ void main() {
       app.container.read(appSettingsProvider).agentBrowserApproval,
       BrowserApproval.classifier,
     );
-    expect(find.text("Let the classifier decide"), findsWidgets);
+    expect(find.text("Classifier decides"), findsWidgets);
 
     await tester.tap(find.text("Let the agent use a browser"));
     await tester.pumpAndSettle();
