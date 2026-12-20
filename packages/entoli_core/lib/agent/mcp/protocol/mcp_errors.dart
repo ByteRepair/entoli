@@ -52,18 +52,14 @@ class McpRpcError extends McpException {
 
 /// The server does not speak the protocol version this client does.
 class McpUnsupportedVersion extends McpRpcError {
-  const McpUnsupportedVersion(this.supported, {this.cause})
+  const McpUnsupportedVersion(this.supported)
     : super(McpRpcError.unsupportedVersion, "Unsupported protocol version");
 
   final List<String> supported;
 
-  /// What the server failed with, where it was only taken to mean this.
-  final McpException? cause;
-
   @override
   String get message => supported.isEmpty
       ? "The server does not speak a protocol version Entoli does."
-            "${cause == null ? "" : " ${cause!.message}"}"
       : "The server speaks MCP ${supported.join(", ")}, which Entoli does not.";
 }
 

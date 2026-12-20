@@ -16,14 +16,8 @@ class Mcp2026Protocol implements McpProtocol {
   String get version => _version;
 
   @override
-  Future<McpSession> connect(
-    McpTransport transport,
-    McpClientInfo client,
-  ) async {
-    final session = Mcp2026Session._(transport, client);
-    await session.begin();
-    return session;
-  }
+  Future<McpSession> connect(McpTransport transport, McpClientInfo client) =>
+      Mcp2026Session._(transport, client).opened();
 }
 
 class Mcp2026Session extends McpSessionBase {
@@ -36,9 +30,6 @@ class Mcp2026Session extends McpSessionBase {
   /// The change subscription, and the wait before it is opened again.
   StreamSubscription<Json>? _listening;
   Timer? _retry;
-
-  @override
-  bool refusal(McpException failure) => failure.mayBeOfVersion;
 
   /// How many times a request is sent again with what the server asked for,
   /// before it is given up on as a loop.

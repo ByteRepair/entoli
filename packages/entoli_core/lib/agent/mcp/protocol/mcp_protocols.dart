@@ -54,15 +54,17 @@ class McpNegotiator {
     }
   }
 
-  /// A failure that is no refusal of a version, the last being a server's
-  /// that was started over, then a refusal that names the versions the server
-  /// speaks, then the first.
+  /// What the server last said of itself, which is of a program started over
+  /// where there was one; then the versions it names; or, where it only knew
+  /// no handshake, that it speaks no version this build does.
   static McpException _mostTelling(List<McpException> failures) =>
-      failures.lastWhereOrNull((e) => e is! McpUnsupportedVersion) ??
-      failures.firstWhereOrNull(
-        (e) => e is McpUnsupportedVersion && e.supported.isNotEmpty,
+      failures.lastWhereOrNull(
+        (e) =>
+            e is! McpUnsupportedVersion &&
+            !(e is McpRpcError && e.code == McpRpcError.methodNotFound),
       ) ??
-      failures.first;
+      failures.whereType<McpUnsupportedVersion>().firstOrNull ??
+      const McpUnsupportedVersion([]);
 
   static Future<void> _close(McpTransport transport) async {
     try {

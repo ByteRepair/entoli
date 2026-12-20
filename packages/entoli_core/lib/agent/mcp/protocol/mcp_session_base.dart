@@ -52,33 +52,18 @@ abstract class McpSessionBase implements McpSession {
   McpDiscovery get discovery =>
       _discovery ?? (throw StateError("The session has not begun."));
 
-  /// The answer to the handshake [method], or [McpUnsupportedVersion] where
-  /// it failed in a way that is [refusal] of this version.
+  /// The answer to the handshake [method].
   @protected
-  Future<Json> handshake(String method, Json params) async {
-    try {
-      return await _send(
-        McpOutgoing(
-          id: nextId(),
-          method: method,
-          params: paramsFor(params, asks: false),
-          framing: framing,
-          begins: true,
-        ),
-        timeout: listTimeout,
-      );
-    } on McpUnsupportedVersion {
-      rethrow;
-    } on McpException catch (e) {
-      if (refusal(e)) throw McpUnsupportedVersion(const [], cause: e);
-      rethrow;
-    }
-  }
-
-  /// Whether a handshake that failed with [failure] says the server does not
-  /// speak this version, rather than that something went wrong.
-  @protected
-  bool refusal(McpException failure);
+  Future<Json> handshake(String method, Json params) => _send(
+    McpOutgoing(
+      id: nextId(),
+      method: method,
+      params: paramsFor(params, asks: false),
+      framing: framing,
+      begins: true,
+    ),
+    timeout: listTimeout,
+  );
 
   /// Records what the handshake's [result] says of the server.
   @protected
@@ -98,6 +83,12 @@ abstract class McpSessionBase implements McpSession {
   /// Begins the session: the handshake, called once by its protocol before
   /// the session is handed out.
   Future<void> begin();
+
+  /// This session, begun.
+  Future<McpSession> opened() async {
+    await begin();
+    return this;
+  }
 
   @protected
   int nextId() => _nextId++;

@@ -114,6 +114,21 @@ void main() {
     expect(await versions.versionOf(_config), isNull);
   });
 
+  test("a server that knows no handshake speaks no version", () async {
+    final server = FakeMcpServer.legacy()
+      ..on("initialize", (_) => const RpcError(-32601, "Method not found"));
+    await expectLater(
+      _connection(_Transports(server)).session(),
+      throwsA(
+        isA<McpUnsupportedVersion>().having(
+          (e) => e.supported,
+          "supported",
+          isEmpty,
+        ),
+      ),
+    );
+  });
+
   test("a server neither version reaches says what it answered", () async {
     final server = FakeMcpServer.legacy()
       ..on("server/discover", (_) => const RpcError(-32603, "database is down"))
@@ -121,10 +136,10 @@ void main() {
     await expectLater(
       _connection(_Transports(server)).session(),
       throwsA(
-        isA<McpUnsupportedVersion>().having(
-          (e) => e.message,
-          "message",
-          contains("database is down"),
+        isA<McpRpcError>().having(
+          (e) => e.reason,
+          "reason",
+          "database is down",
         ),
       ),
     );

@@ -27,8 +27,7 @@ class _Program implements McpProcess {
 
   /// The error it answers `initialize` with, where it does.
   final String? failsWith;
-  var _upset = false;
-  var _broken = false;
+  var _probed = false;
 
   final _out = StreamController<String>();
   final _exit = Completer<int>();
@@ -54,7 +53,7 @@ class _Program implements McpProcess {
 
   @override
   void writeLine(String line) {
-    if (_broken) throw StateError("Broken pipe");
+    if (_probed && onProbe == _Probed.breaks) throw StateError("Broken pipe");
     final message = jsonDecode(line) as Map<String, Object?>;
     sent.add(message);
     if (!legacy || message["id"] == null) return;
@@ -63,10 +62,9 @@ class _Program implements McpProcess {
       case "server/discover" when onProbe == _Probed.ends:
         unawaited(closeInput());
       case "server/discover":
-        _upset = onProbe == _Probed.isUpset;
-        _broken = onProbe == _Probed.breaks;
+        _probed = true;
         _refuse(id);
-      case _ when _upset:
+      case _ when _probed && onProbe == _Probed.isUpset:
         _refuse(id);
       case "initialize" when failsWith != null:
         _refuse(id, failsWith!);

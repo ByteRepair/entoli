@@ -145,29 +145,26 @@ class StdioMcpTransport implements McpTransport {
   @override
   Stream<Json> send(McpOutgoing message) {
     late final StreamController<Json> out;
+    void fail(McpException why) => out
+      ..addError(why)
+      ..close();
     out = StreamController<Json>(
       onListen: () async {
         if (_closed) {
-          out.addError(const McpConnectionError("The connection is closed."));
-          await out.close();
-          return;
+          return fail(const McpConnectionError("The connection is closed."));
         }
         if (message.begins) {
           _sessionLost = false;
         } else if (_sessionLost && message.framing.keepsSession) {
-          out.addError(const McpSessionExpired());
-          await out.close();
-          return;
+          return fail(const McpSessionExpired());
         }
         final McpProcess process;
         try {
           process = await _started();
         } on Object catch (e) {
-          out.addError(
+          return fail(
             McpConnectionError("The server's program would not start: $e"),
           );
-          await out.close();
-          return;
         }
         if (message.begins) _handshakes++;
         if (message.isRequest) _open[message.id!] = (to: process, out: out);
@@ -177,8 +174,7 @@ class StdioMcpTransport implements McpTransport {
         } on Object catch (e) {
           // It ended, and its exit is yet to be heard of.
           _open.remove(message.id);
-          out.addError(McpUnanswered("The server's program ended: $e"));
-          await out.close();
+          fail(McpUnanswered("The server's program ended: $e"));
         }
       },
       onCancel: () => _cancel(message, out),

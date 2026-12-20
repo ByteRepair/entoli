@@ -36,25 +36,23 @@ class McpVersionMemory {
 
   /// Keeps what [session] was found to speak with [server].
   Future<void> learn(McpServerConfig server, McpSession session) async {
+    final version = session.version;
+    if (version == mcpProtocols.first.version) return forget(server.id);
     final entries = await _entries;
-    final kept = entries[server.id];
-    final heard = _SpokenVersion(
-      version: session.version,
-      server: server,
-      release: session.discovery.server?.version,
-      appVersion: appVersion,
-      checkedAt: clock.now(),
-    );
-    if (heard.version == mcpProtocols.first.version) return forget(server.id);
-    if (kept == null ||
-        kept.version != heard.version ||
-        !kept.holdsFor(server, appVersion)) {
-      entries[server.id] = heard;
+    final release = session.discovery.server?.version;
+    if (await versionOf(server) != version) {
+      entries[server.id] = _SpokenVersion(
+        version: version,
+        server: server,
+        release: release,
+        appVersion: appVersion,
+        checkedAt: clock.now(),
+      );
       return _save(entries);
     }
     // An updated server may speak a newer version, which only asking in the
     // usual order finds out.
-    if (kept.release != heard.release) return forget(server.id);
+    if (entries[server.id]?.release != release) return forget(server.id);
   }
 
   Future<void> forget(String id) async {
@@ -104,7 +102,7 @@ class _SpokenVersion {
     return _SpokenVersion(
       version: "${json["version"]}",
       server: server,
-      release: json["release"] as String?,
+      release: jsonAs<String>(json["release"]),
       appVersion: "${json["appVersion"]}",
       checkedAt: checkedAt,
     );

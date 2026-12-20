@@ -12,14 +12,8 @@ class Mcp2025Protocol implements McpProtocol {
   String get version => _version;
 
   @override
-  Future<McpSession> connect(
-    McpTransport transport,
-    McpClientInfo client,
-  ) async {
-    final session = Mcp2025Session._(transport, client);
-    await session.begin();
-    return session;
-  }
+  Future<McpSession> connect(McpTransport transport, McpClientInfo client) =>
+      Mcp2025Session._(transport, client).opened();
 }
 
 class Mcp2025Session extends McpSessionBase {
@@ -31,10 +25,6 @@ class Mcp2025Session extends McpSessionBase {
     keepsSession: true,
     saysCancelled: true,
   );
-
-  @override
-  bool refusal(McpException failure) =>
-      failure is McpRpcError && failure.code == McpRpcError.methodNotFound;
 
   /// No stream of changes is opened in this version.
   @override
