@@ -1,6 +1,5 @@
 import "package:entoli_cephalon/entoli_cephalon.dart" show CephalonDrivers;
-import "package:entoli_core/agent/builtin_backend.dart";
-import "package:entoli_core/agent/llm/llm_client.dart";
+import "package:entoli_core/agent/llm/hosted_models.dart" show HostedChatModel;
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
 import "package:entoli_core/model/cephalon/cephalon_style.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
@@ -36,7 +35,7 @@ sealed class DriveStyle<M extends Model> {
   /// what it needs, for [ready] and [driver] both.
   M? _found(SlotModels models);
 
-  CephalonDriver? _over(M model, Ref ref, CephalonApproval approve);
+  CephalonDriver _over(M model, Ref ref, CephalonApproval approve);
 
   /// Whether its model is picked, and served on this platform.
   bool ready(Ref ref) => _found(watchedModels(ref)) != null;
@@ -49,7 +48,7 @@ sealed class DriveStyle<M extends Model> {
       };
 }
 
-class ScreenshotStyle extends DriveStyle<ChatModel> {
+class ScreenshotStyle extends DriveStyle<HostedChatModel> {
   const ScreenshotStyle();
 
   @override
@@ -62,27 +61,27 @@ class ScreenshotStyle extends DriveStyle<ChatModel> {
   List<ModelSlot> get slots => const [cephalonVisionSlot];
 
   @override
-  ChatModel? _found(SlotModels models) =>
-      switch (models<ChatModel>(cephalonVisionSlot)) {
+  HostedChatModel? _found(SlotModels models) =>
+      switch (models<HostedChatModel>(cephalonVisionSlot)) {
         final model? when ModelRole.vision.offers(model) => model,
         _ => null,
       };
 
   @override
-  CephalonDriver? _over(ChatModel model, Ref ref, CephalonApproval approve) {
-    final client = ref.read(cephalonClientProvider)(model.ref.providerId);
-    if (client == null) return null;
-    return ref
-        .read(cephalonDriversProvider)
-        .screenshot(
-          host: ref.read(cephalonProvider).host,
-          client: client,
-          model: model.ref.modelId,
-          approve: approve,
-          approveMode: _approveMode(ref),
-          retry: () => ref.read(retryPolicyProvider),
-        );
-  }
+  CephalonDriver _over(
+    HostedChatModel model,
+    Ref ref,
+    CephalonApproval approve,
+  ) => ref
+      .read(cephalonDriversProvider)
+      .screenshot(
+        host: ref.read(cephalonProvider).host,
+        client: model.client,
+        model: model.ref.modelId,
+        approve: approve,
+        approveMode: _approveMode(ref),
+        retry: () => ref.read(retryPolicyProvider),
+      );
 }
 
 class LiveStyle extends DriveStyle<DesktopVideoModel> {
@@ -122,15 +121,6 @@ ApproveMode Function() _approveMode(Ref ref) =>
 /// What makes a driver: `entoli_cephalon`'s, a fake in tests.
 final cephalonDriversProvider = Provider<CephalonDrivers>(
   (ref) => const CephalonDrivers(),
-);
-
-/// A provider's client, by its id, for the screenshot driver, from the
-/// backend's own registry. None where the backend is not the built-in one.
-final cephalonClientProvider = Provider<LlmClient? Function(String providerId)>(
-  (ref) => switch (ref.watch(agentBackendProvider)) {
-    final BuiltinBackend backend => backend.registry.clientFor,
-    _ => (_) => null,
-  },
 );
 
 /// What the system has granted Cephalon, asked again each time the app comes

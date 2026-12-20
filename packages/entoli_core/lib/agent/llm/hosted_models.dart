@@ -43,9 +43,11 @@ class HostedChatModel implements ChatModel {
   final ModelInfo info;
   final LlmClient Function() _client;
 
+  LlmClient get client => _client();
+
   @override
   LiveSession converse(Future<VoiceSession> Function() voice) =>
-      ComposedSession(_client(), ref.modelId, voice);
+      ComposedSession(client, ref.modelId, voice);
 }
 
 class HostedImageModel implements ImageModel {
