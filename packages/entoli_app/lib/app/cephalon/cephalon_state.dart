@@ -28,6 +28,7 @@ class CephalonViewState {
     this.error,
     this.chatId,
     this.listening = false,
+    this.listenError,
     this.request,
   });
 
@@ -39,6 +40,9 @@ class CephalonViewState {
 
   /// The microphone is open, so the bar takes no typing.
   final bool listening;
+
+  /// Why Listen did not begin, or ended by itself, where it did.
+  final String? listenError;
 
   /// What waits on the user while [status] is approving.
   final CephalonRequest? request;

@@ -161,8 +161,12 @@ class _StatusLine extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
       child: Text(
-        state.listening ? "$words · ${tr.listening}" : words,
-        maxLines: 1,
+        [
+          words,
+          if (state.listening) tr.listening,
+          ?state.listenError,
+        ].join(" · "),
+        maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: theme.textTheme.labelMedium?.copyWith(
           color: state.status == CephalonStatus.failed

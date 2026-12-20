@@ -44,6 +44,9 @@ Map<String, dynamic> geminiSetup(
       ],
     },
   ],
+  // Without it the service ends a conversation that fills its context: two
+  // minutes with video, fifteen with sound alone.
+  "contextWindowCompression": {"slidingWindow": <String, dynamic>{}},
   "inputAudioTranscription": <String, dynamic>{},
   "outputAudioTranscription": <String, dynamic>{},
 };

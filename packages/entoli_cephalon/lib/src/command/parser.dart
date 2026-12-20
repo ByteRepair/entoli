@@ -148,7 +148,7 @@ class CommandParser {
       case "finish":
         return FinishCommand(id, line, rest);
     }
-    return bad("not a command");
+    return NotCommand(id, line);
   }
 
   /// A year of seconds; the 60 s cap is the executor's, which knows the clock.

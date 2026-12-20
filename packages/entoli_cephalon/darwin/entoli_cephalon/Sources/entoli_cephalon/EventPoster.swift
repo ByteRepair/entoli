@@ -97,6 +97,7 @@ final class EventPoster {
         wheel1: Self.wheel(action.dy), wheel2: Self.wheel(action.dx), wheel3: 0)
     else { return }
     event.location = point
+    event.flags = held.flags
     post(event, to: route)
   }
 

@@ -21,11 +21,26 @@ using Microsoft::WRL::ComPtr;
 constexpr UINT_PTR kHomeTimer = 3;
 constexpr UINT kHomeDelayMs = 50;
 constexpr DWORD kAutomationTimeoutMs = 2000;
+constexpr ULONGLONG kSettleMs = 500;
+constexpr DWORD kSettleStepMs = 20;
 // Set on every event sent, so Cephalon's can be told from the user's.
 constexpr ULONG_PTR kMarker = static_cast<ULONG_PTR>(0x4365706861);
 
 FlutterError Invalid(const std::string& what) {
   return FlutterError("invalid", what);
+}
+
+// An optional field of an action, or [otherwise] where it was left out.
+template <typename T>
+T ValueOr(const T* value, T otherwise) {
+  return value ? *value : otherwise;
+}
+
+// Whether an app got what it was asked to do. One that did not answer in
+// time has it all the same: a button that opens a dialog may answer only once
+// that closes, and another path would press it twice.
+bool Reached(HRESULT result) {
+  return SUCCEEDED(result) || result == static_cast<HRESULT>(UIA_E_TIMEOUT);
 }
 
 FlutterError OwnWindow() {
@@ -221,17 +236,17 @@ bool SendMoveTo(POINT at) {
 ErrorOr<InputOperation> InputOperation::Parse(const CephalonAction& action) {
   InputOperation op;
   op.kind = action.kind();
-  if (action.x() && action.y()) op.at = ToPixels(*action.x(), *action.y());
+  if (action.x() && action.y()) op.at = ToPixel(*action.x(), *action.y());
   if (op.pointer() && !op.at) return Invalid("The action needs a point");
-  op.button = action.button().value_or(CephalonButton::kLeft);
-  op.hold = action.hold().value_or(false);
-  op.count = std::clamp<int64_t>(action.count().value_or(1), 1, 3);
-  op.dy = action.dy().value_or(0);
-  op.dx = action.dx().value_or(0);
-  op.text = Widen(action.text().value_or(""));
+  op.button = ValueOr(action.button(), CephalonButton::kLeft);
+  op.hold = ValueOr(action.hold(), false);
+  op.count = std::clamp<int64_t>(ValueOr<int64_t>(action.count(), 1), 1, 3);
+  op.dy = ValueOr<int64_t>(action.dy(), 0);
+  op.dx = ValueOr<int64_t>(action.dx(), 0);
+  op.text = Widen(ValueOr<std::string>(action.text(), ""));
   switch (op.kind) {
     case CephalonActionKind::kKey: {
-      const std::string key = action.key().value_or("");
+      const std::string key = ValueOr<std::string>(action.key(), "");
       if (key.empty()) return Invalid("Unknown key ");
       op.chord = ParseChord(key);
       if (!op.chord) return Invalid("Unknown key " + key);
@@ -273,10 +288,21 @@ std::optional<HeldInput::Button> HeldInput::TakeButton(CephalonButton button) {
   return held;
 }
 
-void HeldInput::MoveRealButtons(POINT at) {
+void HeldInput::MoveButtons(bool real, POINT at) {
   for (auto& [button, held] : buttons_) {
-    if (held.real) held.at = at;
+    if (held.real == real) held.at = at;
   }
+}
+
+WPARAM HeldInput::ModifierFlags() const {
+  WPARAM flags = 0;
+  for (const Key& held : keys_) {
+    for (WORD key : held.keys) {
+      if (key == VK_CONTROL) flags |= MK_CONTROL;
+      if (key == VK_SHIFT) flags |= MK_SHIFT;
+    }
+  }
+  return flags;
 }
 
 void HeldInput::RememberHome() {
@@ -439,19 +465,19 @@ bool Input::Press(POINT at) {
       ComPtr<IUIAutomationInvokePattern> invoke;
       if (SUCCEEDED(element->GetCurrentPatternAs(UIA_InvokePatternId,
                                                  IID_PPV_ARGS(&invoke))) &&
-          invoke && SUCCEEDED(invoke->Invoke())) {
+          invoke && Reached(invoke->Invoke())) {
         return true;
       }
       ComPtr<IUIAutomationTogglePattern> toggle;
       if (SUCCEEDED(element->GetCurrentPatternAs(UIA_TogglePatternId,
                                                  IID_PPV_ARGS(&toggle))) &&
-          toggle && SUCCEEDED(toggle->Toggle())) {
+          toggle && Reached(toggle->Toggle())) {
         return true;
       }
       ComPtr<IUIAutomationSelectionItemPattern> select;
       if (SUCCEEDED(element->GetCurrentPatternAs(UIA_SelectionItemPatternId,
                                                  IID_PPV_ARGS(&select))) &&
-          select && SUCCEEDED(select->Select())) {
+          select && Reached(select->Select())) {
         return true;
       }
     }
@@ -498,15 +524,22 @@ bool Input::Insert(const std::wstring& text, const POINT* at) {
   if (read_only || !empty) return false;
 
   BSTR wanted = SysAllocStringLen(text.data(), static_cast<UINT>(text.size()));
-  const bool set = SUCCEEDED(value->SetValue(wanted));
+  const HRESULT set = value->SetValue(wanted);
   SysFreeString(wanted);
-  if (!set) return false;
-  // Some controls report success and change nothing.
-  BSTR after = nullptr;
-  value->get_CurrentValue(&after);
-  const bool landed = after && text == std::wstring(after, SysStringLen(after));
-  SysFreeString(after);
-  return landed;
+  if (FAILED(set)) return Reached(set);
+  // Some controls report success and change nothing. Others, Chromium's among
+  // them, change a moment later: typed again meanwhile, the text would be
+  // there twice.
+  const ULONGLONG deadline = GetTickCount64() + kSettleMs;
+  do {
+    BSTR after = nullptr;
+    value->get_CurrentValue(&after);
+    const bool landed = after && SysStringLen(after) > 0;
+    SysFreeString(after);
+    if (landed) return true;
+    Sleep(kSettleStepMs);
+  } while (GetTickCount64() < deadline);
+  return false;
 }
 
 // Targeted
@@ -558,7 +591,7 @@ bool Input::Targeted(const InputOperation& op) {
 
 bool Input::PostPointer(const InputOperation& op, HWND window, POINT at) {
   const CephalonButton button = op.button;
-  WPARAM held = 0;
+  WPARAM held = held_.ModifierFlags();
   HWND captured = nullptr;
   for (const auto& [b, h] : held_.buttons()) {
     if (h.real) continue;
@@ -579,6 +612,7 @@ bool Input::PostPointer(const InputOperation& op, HWND window, POINT at) {
   switch (op.kind) {
     case CephalonActionKind::kMove:
       post(WM_MOUSEMOVE, held);
+      held_.MoveButtons(false, at);
       break;
     case CephalonActionKind::kButton:
       post(WM_MOUSEMOVE, held);
@@ -694,7 +728,7 @@ bool Input::SendPointer(const InputOperation& op, POINT at) {
   if (!SendMoveTo(at)) return false;
   switch (op.kind) {
     case CephalonActionKind::kMove:
-      held_.MoveRealButtons(at);
+      held_.MoveButtons(true, at);
       return true;
     case CephalonActionKind::kButton:
       if (op.down) {

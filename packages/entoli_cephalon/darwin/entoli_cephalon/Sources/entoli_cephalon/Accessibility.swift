@@ -1,4 +1,5 @@
 import ApplicationServices
+import Foundation
 
 /// The first path: acting on the element under the point through the
 /// accessibility tree, which needs neither pointer nor focus. Only two
@@ -30,13 +31,20 @@ struct Accessibility {
       guard let role = string(element, kAXRoleAttribute) else { return false }
       if Self.pressable.contains(role) {
         guard actions(element).contains(kAXPressAction) else { return false }
-        return AXUIElementPerformAction(element, kAXPressAction as CFString) == .success
+        return Self.reached(AXUIElementPerformAction(element, kAXPressAction as CFString))
       }
       guard Self.inside.contains(role), let parent = self.element(element, kAXParentAttribute)
       else { return false }
       element = parent
     }
     return false
+  }
+
+  /// Whether an app got what it was asked to do. One that did not answer in
+  /// time has it all the same: a button that opens a dialog may answer only
+  /// once that closes, and another path would press it twice.
+  private static func reached(_ result: AXError) -> Bool {
+    result == .success || result == .cannotComplete
   }
 
   /// Inserts [text] at the selection of the field at [point], or of the
@@ -47,7 +55,11 @@ struct Accessibility {
     if let pid, pid != ownPid {
       let app = AXUIElementCreateApplication(pid)
       AXUIElementSetMessagingTimeout(app, 1)
-      if let focused = element(app, kAXFocusedUIElementAttribute) { candidates.append(focused) }
+      if let focused = element(app, kAXFocusedUIElementAttribute),
+        !candidates.contains(where: { CFEqual($0, focused) })
+      {
+        candidates.append(focused)
+      }
     }
     return candidates.contains { insert(text, into: $0) }
   }
@@ -60,19 +72,28 @@ struct Accessibility {
     if text.isEmpty { return true }
     // Some apps answer success and change nothing, so the value is read back.
     let before = string(element, kAXValueAttribute)
-    if settable(element, kAXSelectedTextAttribute),
-      AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString)
-        == .success,
-      string(element, kAXValueAttribute) != before
-    {
-      return true
-    }
+    if set(kAXSelectedTextAttribute, of: element, to: text, from: before) { return true }
     // An empty field's whole value is the insertion; a full one's is not.
-    guard before?.isEmpty ?? false, settable(element, kAXValueAttribute),
-      AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, text as CFString)
-        == .success
-    else { return false }
-    return string(element, kAXValueAttribute) == text
+    guard before?.isEmpty ?? false else { return false }
+    return set(kAXValueAttribute, of: element, to: text, from: before)
+  }
+
+  /// Sets [name] of [element] to [text], answering whether its value moved on
+  /// from [before]. Chromium applies a set a moment after it answers, so the
+  /// value is given that moment: typed again meanwhile, it would be there
+  /// twice.
+  private func set(
+    _ name: String, of element: AXUIElement, to text: String, from before: String?
+  ) -> Bool {
+    guard settable(element, name) else { return false }
+    let result = AXUIElementSetAttributeValue(element, name as CFString, text as CFString)
+    guard result == .success else { return Self.reached(result) }
+    let deadline = Date(timeIntervalSinceNow: 0.5)
+    repeat {
+      if string(element, kAXValueAttribute) != before { return true }
+      usleep(20_000)
+    } while Date() < deadline
+    return false
   }
 
   /// The element at desktop [point], never one of this app's.

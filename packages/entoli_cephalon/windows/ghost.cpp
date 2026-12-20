@@ -145,8 +145,8 @@ void Ghost::Show() {
     int64_t id = 0;
     if (const Monitor* primary = MonitorById(monitors_, nullptr, &id)) {
       const RECT& bounds = primary->bounds;
-      x_ = (bounds.left + bounds.right) / 2.0 / primary->scale;
-      y_ = (bounds.top + bounds.bottom) / 2.0 / primary->scale;
+      x_ = (bounds.left + bounds.right) / 2.0;
+      y_ = (bounds.top + bounds.bottom) / 2.0;
     }
     placed_ = true;
   }
@@ -203,8 +203,9 @@ void Ghost::Place(double x, double y) {
   const double scale = monitor ? monitor->scale : 1.0;
   if (scale != drawn_scale_) Redraw(scale);
   if (!bitmap_) return;
-  POINT at{static_cast<LONG>(std::lround(x * scale)) - hot_.x,
-           static_cast<LONG>(std::lround(y * scale)) - hot_.y};
+  POINT at = ToPixel(x, y);
+  at.x -= hot_.x;
+  at.y -= hot_.y;
   POINT origin{0, 0};
   BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
   UpdateLayeredWindow(window_, nullptr, &at, &size_, dc_, &origin, 0, &blend,

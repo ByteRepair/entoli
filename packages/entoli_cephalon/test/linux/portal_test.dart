@@ -248,6 +248,24 @@ void main() {
     });
   });
 
+  test("on Wayland nothing is looked for in the accessibility "
+      "tree", () async {
+    final wayland = LinuxDesktopHost(
+      portal: portal,
+      native: native,
+      accessibility: null,
+      settle: Duration.zero,
+    );
+    const click = PointerClick(10, 20, MouseButton.left);
+
+    expect(await wayland.onlyRealPointer(click), isTrue);
+    await expectLater(wayland.act(click), throwsA(isA<NeedsRealPointer>()));
+    expect((await wayland.permissions()).input, isTrue);
+
+    expect(LinuxCephalon.onWayland({"WAYLAND_DISPLAY": "wayland-0"}), isTrue);
+    expect(LinuxCephalon.onWayland({"XDG_SESSION_TYPE": "x11"}), isFalse);
+  });
+
   group("the session bus", () {
     late Directory dir;
     setUp(() async {

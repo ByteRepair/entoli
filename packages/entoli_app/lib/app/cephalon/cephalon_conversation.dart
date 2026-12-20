@@ -88,9 +88,10 @@ class CephalonConversation {
     }
   }
 
-  /// New words of the user's, after whatever was answered before them.
+  /// New words of the user's. Where others still wait on their answer these
+  /// join them, since a hand-off may yet carry those.
   Future<void> ask(String words) async {
-    if (_transcript.hasAnswer) await land();
+    if (_transcript.onlyAnswered) await land();
     _transcript.asked(words);
   }
 
@@ -111,11 +112,11 @@ class CephalonConversation {
   }
 
   /// The user's own words go to the agent as an ordinary turn, which steers
-  /// the one running where one is.
+  /// the one running where one is. What the driver has said and done by now
+  /// lands with what comes of it, so the chat holds those words once, ahead
+  /// of it.
   Future<void> handOff(String words) async {
-    await land();
-    // Those words are the turn's say now, not an exchange's.
-    _transcript.clearAsked();
+    _transcript.handedOff(words);
     final chat = await open();
     if (chat == null || !_isOn()) return;
     _handedOff = true;

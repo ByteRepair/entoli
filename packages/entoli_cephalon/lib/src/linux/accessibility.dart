@@ -12,13 +12,23 @@ typedef AccessibleRef = ({String name, DBusObjectPath path});
 /// Entoli's own windows are never a target: every application whose process
 /// is this one is passed over.
 class Accessibility {
-  Accessibility(this._session, {this._bus, this._pidOf, int? ownPid})
-    : _ownPid = ownPid ?? pid;
+  Accessibility(
+    this._session, {
+    this._bus,
+    this._pidOf,
+    int? ownPid,
+    this.answerWithin = const Duration(seconds: 1),
+  }) : _ownPid = ownPid ?? pid;
 
   final DBusClient _session;
   DBusClient? _bus;
   final Future<int?> Function(String name)? _pidOf;
   final int _ownPid;
+
+  /// How long an application has to answer a call. One that has hung never
+  /// would, and D-Bus sets no limit itself.
+  final Duration answerWithin;
+  static const _noReply = "org.freedesktop.DBus.Error.NoReply";
 
   /// [_isOurs] by bus name. A unique bus name is never reused.
   final _ours = <String, bool>{};
@@ -89,15 +99,11 @@ class Accessibility {
   Future<bool> click(double x, double y) async {
     final target = await clickableAt(x, y);
     if (target == null) return false;
-    final reply = await _call(
-      await _connect(),
-      target.element,
-      _action,
-      "DoAction",
-      [DBusInt32(target.action)],
-      "b",
+    return _done(
+      _call(await _connect(), target.element, _action, "DoAction", [
+        DBusInt32(target.action),
+      ], "b"),
     );
-    return reply.single.asBoolean();
   }
 
   /// What a click at ([x], [y]) lands on and the action that clicks it: the
@@ -133,22 +139,41 @@ class Accessibility {
     final interfaces = await _interfaces(bus, element);
     var position = 0;
     if (interfaces.contains(_text)) {
-      final object = _object(bus, element);
-      position = (await object.getProperty(_text, "CaretOffset")).asInt32();
+      position = (await _property(
+        bus,
+        element,
+        _text,
+        "CaretOffset",
+      )).asInt32();
       if (position < 0) {
-        position = (await object.getProperty(
+        position = (await _property(
+          bus,
+          element,
           _text,
           "CharacterCount",
         )).asInt32();
       }
     }
     // ATK takes the length in bytes.
-    final reply = await _call(bus, element, _editable, "InsertText", [
-      DBusInt32(position),
-      DBusString(text),
-      DBusInt32(utf8.encode(text).length),
-    ], "b");
-    return reply.single.asBoolean();
+    return _done(
+      _call(bus, element, _editable, "InsertText", [
+        DBusInt32(position),
+        DBusString(text),
+        DBusInt32(utf8.encode(text).length),
+      ], "b"),
+    );
+  }
+
+  /// Whether [call] did what it asked. One never answered counts, since the
+  /// application has it: a button that opens a dialog may answer only once
+  /// that closes, and another path would press it twice.
+  static Future<bool> _done(Future<List<DBusValue>> call) async {
+    try {
+      return (await call).single.asBoolean();
+    } on DBusMethodResponseException catch (e) {
+      if (e.errorName == _noReply) return true;
+      rethrow;
+    }
   }
 
   /// The deepest element at ([x], [y]) in the windows showing, the active
@@ -264,10 +289,7 @@ class Accessibility {
   }
 
   Future<AccessibleRef?> _parent(DBusClient bus, AccessibleRef element) async {
-    final value = await _object(
-      bus,
-      element,
-    ).getProperty(_accessible, "Parent");
+    final value = await _property(bus, element, _accessible, "Parent");
     final parent = _refOf(value, element.name);
     return parent.path == _none || parent.path == _desktop.path ? null : parent;
   }
@@ -324,12 +346,26 @@ class Accessibility {
     String method,
     List<DBusValue> args,
     String reply,
-  ) async => (await _object(bus, ref).callMethod(
-    interface,
-    method,
-    args,
-    replySignature: DBusSignature(reply),
+  ) async => (await _answer(
+    _object(
+      bus,
+      ref,
+    ).callMethod(interface, method, args, replySignature: DBusSignature(reply)),
   )).returnValues;
+
+  Future<DBusValue> _property(
+    DBusClient bus,
+    AccessibleRef ref,
+    String interface,
+    String name,
+  ) => _answer(_object(bus, ref).getProperty(interface, name));
+
+  /// [reply], failing as D-Bus's own timeout does where it does not come.
+  Future<T> _answer<T>(Future<T> reply) => reply.timeout(
+    answerWithin,
+    onTimeout: () =>
+        throw DBusMethodResponseException(DBusMethodErrorResponse(_noReply)),
+  );
 
   /// A reference may leave its bus name empty for the application asked.
   static AccessibleRef _refOf(DBusValue value, String asked) {

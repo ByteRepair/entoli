@@ -12,8 +12,8 @@ import "linux_native.dart";
 import "portal.dart";
 import "remote_pointer.dart";
 
-/// The Wayland desktop: pictures through the Screenshot portal, clicks and
-/// text through AT-SPI, and the real pointer through the RemoteDesktop
+/// The Linux desktop: pictures through the Screenshot portal, clicks and
+/// text through AT-SPI on X11, and the real pointer through the RemoteDesktop
 /// portal. No Wayland client may send input to another, so there is no
 /// [ActPath.targeted] here.
 class LinuxDesktopHost implements DesktopHost {
@@ -27,7 +27,11 @@ class LinuxDesktopHost implements DesktopHost {
 
   final Portal _portal;
   final LinuxCapture _native;
-  final Accessibility _accessibility;
+
+  /// Null on Wayland: an application there does not know where its window is,
+  /// and gives its controls' places from the window's own corner, so a point
+  /// of the screen would find the wrong one.
+  final Accessibility? _accessibility;
   final RemotePointer _pointer;
 
   /// How long the compositor is given to draw the desktop without the bar
@@ -237,9 +241,9 @@ class LinuxDesktopHost implements DesktopHost {
             button: MouseButton.left,
             count: 1,
           ) =>
-            await _accessibility.clickableAt(x, y) != null,
+            await _accessibility?.clickableAt(x, y) != null,
           TypeText(:final at?) =>
-            await _accessibility.editableAt(at.x, at.y) != null,
+            await _accessibility?.editableAt(at.x, at.y) != null,
           _ => false,
         },
       );
@@ -256,12 +260,9 @@ class LinuxDesktopHost implements DesktopHost {
             button: MouseButton.left,
             count: 1,
           ) =>
-            await _accessibility.click(x, y),
-          TypeText(:final text, :final at?) => await _accessibility.insertText(
-            at.x,
-            at.y,
-            text,
-          ),
+            await _accessibility?.click(x, y) ?? false,
+          TypeText(:final text, :final at?) =>
+            await _accessibility?.insertText(at.x, at.y, text) ?? false,
           _ => false,
         },
       );
@@ -287,7 +288,8 @@ class LinuxDesktopHost implements DesktopHost {
   Future<DesktopPermissions> permissions() async {
     final (screen, input) = await (
       _screenshotAvailable(),
-      _accessibility.enabled(),
+      // The RemoteDesktop portal asks for itself, on the first action.
+      _accessibility?.enabled() ?? Future.value(true),
     ).wait;
     return DesktopPermissions(screen: screen, input: input);
   }
@@ -305,7 +307,7 @@ class LinuxDesktopHost implements DesktopHost {
   /// open before it.
   @override
   Future<void> request(DesktopPermission permission) async {
-    if (permission == DesktopPermission.input) await _accessibility.enable();
+    if (permission == DesktopPermission.input) await _accessibility?.enable();
   }
 }
 

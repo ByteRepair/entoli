@@ -158,3 +158,9 @@ final class BadCommand extends CephalonCommand {
   const BadCommand(super.id, super.line, this.reason);
   final String reason;
 }
+
+/// A line that names no command, as a model's aside: nothing was attempted,
+/// so nothing after it depended on it.
+final class NotCommand extends BadCommand {
+  const NotCommand(int id, String line) : super(id, line, "not a command");
+}

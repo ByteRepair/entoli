@@ -10,8 +10,8 @@
 namespace entoli_cephalon {
 
 // One monitor, in the physical pixels of the virtual screen (the runner is
-// per-monitor DPI aware). Its desktop points are its pixels over [scale], so
-// a point maps back to pixels by the scale of the monitor it falls on.
+// per-monitor DPI aware). Those are the desktop points here too: over each
+// monitor's own scale, two monitors' would overlap.
 struct Monitor {
   HMONITOR handle;
   RECT bounds;
@@ -32,7 +32,7 @@ const Monitor* MonitorById(const std::vector<Monitor>& monitors,
 const Monitor* MonitorAt(const std::vector<Monitor>& monitors, double x,
                          double y);
 
-POINT ToPixels(double x, double y);
+POINT ToPixel(double x, double y);
 
 CephalonDisplay ToDisplay(const Monitor& monitor, int64_t id);
 

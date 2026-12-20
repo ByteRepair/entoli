@@ -247,6 +247,59 @@ void main() {
     expect(host.acts.last, "release all");
   });
 
+  test("nothing after a command that was not done touches the "
+      "desktop", () async {
+    mode = ApproveMode.never;
+    allow = false;
+    final results = await run(
+      "move 10,10\nreal click\ntext hi\npress enter\nsleep 1\nfinish Done.",
+    );
+
+    expect(results.map((r) => r.outcome), [
+      Outcome.done,
+      Outcome.denied,
+      Outcome.skipped,
+      Outcome.skipped,
+      Outcome.done,
+      Outcome.skipped,
+    ]);
+    expect(host.acts, isEmpty);
+    allow = true;
+    expect((await run("press enter")).single.outcome, Outcome.done);
+  });
+
+  test("a line that is no command stops nothing after it", () async {
+    final results = await run("I will press it now.\npress enter");
+    expect(results.last.outcome, Outcome.done);
+  });
+
+  test("moving with a button held drags, and release lets go "
+      "there", () async {
+    mode = ApproveMode.never;
+    await run("move 0,0\nhold left\nmove 200,100\nrelease");
+
+    final acts = host.acts;
+    expect(acts.first, "left down at 0.0,0.0");
+    expect(acts.where((a) => a.startsWith("move ")), hasLength(10));
+    expect(acts.sublist(acts.length - 3), [
+      "move 100.0,50.0",
+      "left up at 100.0,50.0",
+      "release all",
+    ]);
+  });
+
+  test("a button held with the real pointer is dragged with it, once "
+      "asked", () async {
+    mode = ApproveMode.never;
+    await run("move 0,0\nreal hold left\nmove 200,100");
+
+    expect(asked.map((r) => (r.command, r.realPointer)), [
+      ("real hold left", true),
+      ("move 200,100", true),
+    ]);
+    expect(host.paths.last, contains(ActPath.realPointer));
+  });
+
   test("finishing lets go of what is held", () async {
     await run("hold shift\nfinish Done.");
 

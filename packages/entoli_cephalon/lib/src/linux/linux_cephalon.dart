@@ -58,12 +58,21 @@ class LinuxCephalon {
       LinuxDesktopHost(
         portal: portal,
         native: native,
-        accessibility: Accessibility(session),
+        accessibility: onWayland(Platform.environment)
+            ? null
+            : Accessibility(session),
       ),
       LinuxCephalonWindow(native, activationToken: hotkey.takeActivationToken),
       hotkey,
     );
   }
+
+  /// Whether the desktop in [environment] is a Wayland one, whatever this
+  /// app's own window is.
+  @visibleForTesting
+  static bool onWayland(Map<String, String> environment) =>
+      environment["XDG_SESSION_TYPE"] == "wayland" ||
+      (environment["WAYLAND_DISPLAY"] ?? "").isNotEmpty;
 
   /// The session bus's address in [environment], or null where its socket
   /// is not there. A client connects only on its first call, so this is

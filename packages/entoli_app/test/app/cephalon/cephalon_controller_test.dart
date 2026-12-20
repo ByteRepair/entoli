@@ -313,6 +313,26 @@ void main() {
     expect(seated(), isNotNull);
   });
 
+  test("a hand-off after the driver spoke and acted says the user's words "
+      "once", () async {
+    final id = await startOverChat();
+    await session().tell("find my notes");
+    driver.said
+      ..add(const CephalonSaid("Let me look."))
+      ..add(const CephalonActed("click", "done"))
+      ..add(const CephalonHandedOff("find my notes"));
+    await waitFor(() => driver.reported.isNotEmpty, what: "the report");
+    driver.said.add(const CephalonFinished("Found them."));
+    await waitFor(
+      () => messages(id).lastOrNull?.plainText.contains("Found them.") ?? false,
+      what: "the answer",
+    );
+
+    final asked = messages(id).where((m) => m.role == MessageRole.user);
+    expect(asked.map((m) => m.plainText), ["find my notes"]);
+    expect(messages(id).last.plainText, contains("Let me look."));
+  });
+
   test("what a driver hears lands with its answer, when it rests", () async {
     final id = await startOverChat();
     driver.said
@@ -355,6 +375,16 @@ void main() {
   });
 
   group("listening", () {
+    test("says why it did not begin, and goes on", () async {
+      driver.hears = false;
+      await startOverChat();
+      await session().toggleListening();
+
+      expect(state().listening, isFalse);
+      expect(state().listenError, isNotEmpty);
+      expect(state().status, CephalonStatus.watching);
+    });
+
     test("opens the driver's own microphone, and Mute closes it", () async {
       await startOverChat();
 

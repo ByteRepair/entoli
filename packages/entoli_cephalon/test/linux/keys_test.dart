@@ -29,6 +29,14 @@ void main() {
     expect(Keys.keysyms("enter"), [0xff0d]);
   });
 
+  test("presses a modifier alone, a symbol and a key by its name", () {
+    expect(Keys.keysyms("ctrl"), [0xffe3]);
+    expect(Keys.keysyms("ctrl+shift"), [0xffe3, 0xffe1]);
+    expect(Keys.keysyms("?"), [0x3f]);
+    expect(Keys.keysyms("ctrl+minus"), [0xffe3, 0x2d]);
+    expect(Keys.keysyms("arrowup"), [0xff52]);
+  });
+
   test("types Latin-1 by code point and the rest offset", () {
     expect(Keys.keysymOf("A".codeUnitAt(0)), 0x41);
     expect(Keys.keysymOf(0xe9), 0xe9);

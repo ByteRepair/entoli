@@ -77,6 +77,30 @@ void main() {
     expect(ours.button.done, isEmpty);
   });
 
+  test("an application that hung is passed over, and a press it never "
+      "answers is not pressed again", () async {
+    final hung = _App(await bus.connect());
+    final app = _App(await bus.connect());
+    await hung.register();
+    await app.register();
+    hung.window.hangs = const {"GetState"};
+    app.button.hangs = const {"DoAction"};
+    final registry = await bus.connect("org.a11y.atspi.Registry");
+    await registry.registerObject(
+      FakeAccessible(_root, children: [hung.root, app.root]),
+    );
+    final accessibility = Accessibility(
+      await bus.connect(),
+      bus: await bus.connect(),
+      pidOf: (name) async => 200,
+      ownPid: 100,
+    );
+
+    expect(await accessibility.click(40, 50), isTrue);
+    expect(app.button.done, [1]);
+    expect(hung.button.done, isEmpty);
+  });
+
   test("passes over an application whose process it cannot tell", () async {
     final app = _App(await bus.connect());
     await app.register();

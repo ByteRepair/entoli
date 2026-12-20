@@ -18,6 +18,7 @@ abstract final class Keys {
     "meta": ("LOGO", 0xffeb),
     "win": ("LOGO", 0xffeb),
     "logo": ("LOGO", 0xffeb),
+    "windows": ("LOGO", 0xffeb),
   };
 
   /// Keys by name: the keysym's name in xkbcommon-keysyms.h, and its value.
@@ -52,6 +53,45 @@ abstract final class Keys {
     "]": ("bracketright", 0x5d),
     "\\": ("backslash", 0x5c),
     "`": ("grave", 0x60),
+    "!": ("exclam", 0x21),
+    "\"": ("quotedbl", 0x22),
+    "#": ("numbersign", 0x23),
+    r"$": ("dollar", 0x24),
+    "%": ("percent", 0x25),
+    "&": ("ampersand", 0x26),
+    "(": ("parenleft", 0x28),
+    ")": ("parenright", 0x29),
+    "*": ("asterisk", 0x2a),
+    ":": ("colon", 0x3a),
+    "<": ("less", 0x3c),
+    ">": ("greater", 0x3e),
+    "?": ("question", 0x3f),
+    "@": ("at", 0x40),
+    "^": ("asciicircum", 0x5e),
+    "_": ("underscore", 0x5f),
+    "{": ("braceleft", 0x7b),
+    "|": ("bar", 0x7c),
+    "}": ("braceright", 0x7d),
+    "~": ("asciitilde", 0x7e),
+    "minus": ("minus", 0x2d),
+    "plus": ("plus", 0x2b),
+    "equal": ("equal", 0x3d),
+    "comma": ("comma", 0x2c),
+    "period": ("period", 0x2e),
+    "slash": ("slash", 0x2f),
+    "arrowup": ("Up", 0xff52),
+    "arrowdown": ("Down", 0xff54),
+    "arrowleft": ("Left", 0xff51),
+    "arrowright": ("Right", 0xff53),
+    "page_up": ("Page_Up", 0xff55),
+    "page_down": ("Page_Down", 0xff56),
+    "pgup": ("Page_Up", 0xff55),
+    "pgdn": ("Page_Down", 0xff56),
+    "forwarddelete": ("Delete", 0xffff),
+    "capslock": ("Caps_Lock", 0xffe5),
+    "printscreen": ("Print", 0xff61),
+    "menu": ("Menu", 0xff67),
+    "help": ("Help", 0xff6a),
   };
 
   /// [shortcut] as the shortcuts specification writes a trigger, such as
@@ -97,7 +137,8 @@ abstract final class Keys {
 
   static (String, int) _key(String name) {
     final lower = name.toLowerCase();
-    final named = _named[lower];
+    // A modifier is a key of its own where nothing follows it.
+    final named = _named[lower] ?? _modifiers[lower];
     if (named != null) return named;
     final function = RegExp(r"^f([1-9]|1[0-9]|2[0-4])$").firstMatch(lower);
     if (function != null) {

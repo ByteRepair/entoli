@@ -220,6 +220,39 @@ void main() {
     expect(answer.text, nothingToHandOff);
   });
 
+  const handOff = LlmToolCall(
+    id: "c1",
+    name: HandOffTool.name,
+    argumentsJson: "{}",
+  );
+
+  test("a hand-off beside a finish is handed off, ahead of it", () async {
+    build((_) => said("finish Started it.", calls: [handOff]));
+    await driver.open("");
+    driver.tell("Find my notes");
+    await until(() => events.any((e) => e is CephalonFinished));
+
+    final [handed, finished] = events;
+    expect((handed as CephalonHandedOff).words, "Find my notes");
+    expect((finished as CephalonFinished).summary, "Started it.");
+  });
+
+  test("a hand-off carries what was asked, not what was typed since the "
+      "model was", () async {
+    build((at) {
+      if (at == 0) driver.tell("And be quick");
+      return said("", calls: [handOff]);
+    });
+    await driver.open("");
+    driver.tell("Find my notes");
+    await until(() => events.whereType<CephalonHandedOff>().length == 2);
+
+    expect(events.whereType<CephalonHandedOff>().map((e) => e.words), [
+      "Find my notes",
+      "And be quick",
+    ]);
+  });
+
   test("a new instruction goes on from the ones before", () async {
     build((_) => said("finish ok"));
     await driver.open("");

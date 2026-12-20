@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
+import "package:entoli_core/model/l10n/translation.dart" show Phrase;
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../voice/dictation.dart";
@@ -25,6 +26,9 @@ abstract class CephalonEars {
 
   bool get listening;
 
+  /// Why the last Listen did not begin, or ended by itself.
+  Phrase? get error;
+
   Future<void> toggle();
 
   Future<void> close();
@@ -40,6 +44,10 @@ class _DriverEars extends CephalonEars implements MicrophoneHolder {
 
   @override
   bool listening = false;
+
+  /// A microphone its driver cannot open ends the session, which says why.
+  @override
+  Phrase? get error => null;
 
   @override
   Future<void> toggle() async {
@@ -77,6 +85,12 @@ class _DictatedEars extends CephalonEars {
 
   @override
   bool get listening => _dictation?.isOn ?? false;
+
+  @override
+  Phrase? get error => switch (_dictation?.state) {
+    DictationOff(:final error) => error,
+    _ => null,
+  };
 
   @override
   Future<void> toggle() {

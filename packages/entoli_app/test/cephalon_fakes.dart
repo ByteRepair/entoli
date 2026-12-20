@@ -148,7 +148,7 @@ class FakeCephalonDriver implements CephalonDriver {
   FakeCephalonDriver({this.hears = true});
 
   @override
-  final bool hears;
+  bool hears;
 
   String? instructions;
   final told = <String>[];

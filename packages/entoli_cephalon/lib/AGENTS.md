@@ -46,6 +46,9 @@ window fails with `ownWindow`.
 **The real pointer is a last resort.** Input goes, in order:
 
 1. accessibility (AX, UI Automation, AT-SPI): press a control, insert text.
+   Not on Wayland, where an application cannot say where on the screen its
+   controls are. One that does not answer in time counts as done: it has the
+   request, and the next path would do it twice.
    A click while a key is held skips this, since a press would lose the key;
 2. targeted events to the app under the point (`postToPid`, `PostMessage`),
    which leave the user's pointer alone; Linux has no such route;
@@ -61,6 +64,11 @@ event and nothing reports it, so such a command reads `sent` rather than
 No private APIs on any platform. The ghost cursor (white, blue-black border)
 is the only cursor that moves in the first two tiers, and the user's own input
 does not stop it.
+
+**A command that was not done stops the ones after it**: they were written as
+if it had been, and text meant for a field would go wherever the focus is. What
+touches nothing (`say`, `sleep`, `release`) still runs, and a line that is no
+command stops nothing.
 
 Every action passes the approve mode set in Settings > Cephalon (default Ask),
 through the same banner as the agent's tools.

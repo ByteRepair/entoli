@@ -11,6 +11,7 @@ import "../command/command.dart";
 import "../command/parser.dart";
 import "../executor.dart";
 import "../prompt.dart";
+import "../status.dart";
 import "events.dart";
 import "picture_history.dart";
 
@@ -51,7 +52,12 @@ class ScreenshotDriver implements CephalonDriver {
 
   /// What was told since the model was last sent anything.
   final _inbox = <String>[];
-  String _lastTold = "";
+
+  /// The user's own words among [_inbox].
+  final _asks = <String>[];
+
+  /// What the user asked, as the model last had it: what a hand-off carries.
+  String _request = "";
 
   /// Said to the model with the next picture, about its last reply.
   String? _note;
@@ -85,7 +91,7 @@ class ScreenshotDriver implements CephalonDriver {
   @override
   void tell(String text) {
     if (_closed || _events.ended) return;
-    _lastTold = text;
+    _asks.add(text);
     report(text);
   }
 
@@ -101,6 +107,7 @@ class ScreenshotDriver implements CephalonDriver {
   Future<void> stop() async {
     _generation++;
     _inbox.clear();
+    _asks.clear();
     _note = null;
     _stopped.complete();
     _stopped = Completer<void>();
@@ -178,6 +185,8 @@ class ScreenshotDriver implements CephalonDriver {
     final told = [..._inbox];
     final note = _note;
     _inbox.clear();
+    if (_asks.isNotEmpty) _request = _asks.join("\n");
+    _asks.clear();
     _history.show(
       picture,
       [
@@ -188,18 +197,22 @@ class ScreenshotDriver implements CephalonDriver {
     );
     _note = null;
 
-    var finished = false;
+    // Reported behind a hand-off beside it, which carries what it answers.
+    CommandResult? finish;
     var commands = 0;
     var running = Future<void>.value();
     void take(List<CephalonCommand> parsed) {
       for (final command in parsed) {
         commands++;
         running = running.then((_) async {
-          if (finished || !live()) return;
+          if (finish != null || !live()) return;
           final result = await batch.run(command);
           if (!live()) return;
-          _events.report(result);
-          if (command is FinishCommand) finished = true;
+          if (command is FinishCommand && result.outcome == Outcome.done) {
+            finish = result;
+          } else {
+            _events.report(result);
+          }
         });
       }
     }
@@ -269,7 +282,7 @@ class ScreenshotDriver implements CephalonDriver {
     }
 
     final calls = reply?.toolCalls ?? const <LlmToolCall>[];
-    final words = _lastTold;
+    final words = _request;
     final handOff = words.isEmpty ? nothingToHandOff : handedOff;
     _history.add(
       reply ??
@@ -288,16 +301,21 @@ class ScreenshotDriver implements CephalonDriver {
       );
     }
     if (!live()) return _Next.stopped;
-    if (finished) return _Next.finished;
+    final handsOff =
+        words.isNotEmpty && calls.any((c) => c.name == HandOffTool.name);
+    if (handsOff) {
+      _request = "";
+      _events.add(CephalonHandedOff(words));
+    }
+    if (finish case final done?) {
+      _events.report(done);
+      return _Next.finished;
+    }
     if (cut != null) {
       _note = cutShort;
       throw _CutShort(cut);
     }
-    if (words.isNotEmpty && calls.any((c) => c.name == HandOffTool.name)) {
-      _lastTold = "";
-      _events.add(CephalonHandedOff(words));
-      return _Next.handedOff;
-    }
+    if (handsOff) return _Next.handedOff;
     if (commands == 0) {
       _note = "Your last reply had no commands. Act, or finish.";
     }

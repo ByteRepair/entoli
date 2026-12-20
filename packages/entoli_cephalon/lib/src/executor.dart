@@ -35,14 +35,16 @@ class CephalonExecutor {
   /// Where the ghost cursor is, in desktop points. Null until it is placed.
   ({double x, double y})? _cursor;
   var _shown = false;
-  final _held = <String>{};
+
+  /// What is held, as the model named it.
+  final _held = <String, _Hold>{};
 
   /// Bumped by [stopAll]: a batch begun under an older one runs no further.
   var _generation = 0;
   var _stop = Completer<void>();
 
   /// The keys and buttons held, as the model named them.
-  Set<String> get held => Set.unmodifiable(_held);
+  Set<String> get held => Set.unmodifiable(_held.keys);
 
   /// The ghost cursor in [picture]'s pixels.
   ({int x, int y})? cursorIn(DesktopPicture picture) {
@@ -56,7 +58,7 @@ class CephalonExecutor {
   String statusBlock(DesktopPicture picture) => status.block(
     now: DateTime.now(),
     monotonic: _since.elapsed,
-    held: _held,
+    held: held,
     cursor: cursorIn(picture),
   );
 
@@ -80,6 +82,9 @@ class CephalonExecutor {
     } on Object catch (e) {
       outcome = Outcome.failed;
       detail = "$e";
+    }
+    if (outcome != Outcome.done && command is! NotCommand) {
+      batch._broken = true;
     }
     final result = CommandResult(
       command: command,
@@ -111,6 +116,12 @@ class CephalonExecutor {
       if (stale != null) throw _Halt(Outcome.skipped, stale);
       _checkRunning(batch);
     }
+    if (batch._broken &&
+        (command.touchesDesktop ||
+            command is MoveCommand ||
+            command is FinishCommand)) {
+      throw const _Halt(Outcome.skipped, "a command before it was not done");
+    }
     final run = _Run(command, batch);
     switch (run.work) {
       case RealCommand():
@@ -120,7 +131,7 @@ class CephalonExecutor {
       case SayCommand():
         return null;
       case FinishCommand() || ReleaseCommand():
-        await _releaseAll();
+        await _letGo();
         return null;
       case SleepCommand(:final duration):
         await _wait(duration, batch);
@@ -136,7 +147,11 @@ class CephalonExecutor {
         await _wait(ahead, batch);
         return null;
       case MoveCommand(:final to, :final speed):
-        await _glide(_desktopPoint(to, batch.picture), speed.over, batch);
+        final at = _desktopPoint(to, batch.picture);
+        if (_held.values.any((hold) => hold.button != null)) {
+          return _dragTo(run, at, speed.over);
+        }
+        await _glide(at, speed.over, batch);
         return null;
       case ClickCommand(:final button, :final count):
         final at = await _ghostAhead();
@@ -156,7 +171,7 @@ class CephalonExecutor {
           final at = await _ghostAhead();
           path = await _act(run, PointerButton(at.x, at.y, button, down: true));
         }
-        _held.add(key);
+        _held[key] = (button: button, path: path);
         return path;
       case TextCommand(:final text):
         return _act(run, TypeText(text, at: _cursor));
@@ -173,51 +188,90 @@ class CephalonExecutor {
       run,
       PointerButton(from.x, from.y, button, down: true),
     );
-    _held.add(button.name);
+    _held[button.name] = (button: button, path: path);
     try {
-      final step = Speed.balanced.over ~/ dragSteps;
-      for (var i = 1; i <= dragSteps; i++) {
-        final t = i / dragSteps;
-        final x = from.x + (to.x - from.x) * t;
-        final y = from.y + (to.y - from.y) * t;
-        await _glide((x: x, y: y), step, run.batch);
-        await _act(run, PointerMove(x, y));
-      }
+      await _dragTo(run, to, Speed.balanced.over);
       await _act(run, PointerButton(to.x, to.y, button, down: false));
       _held.remove(button.name);
       return path;
     } finally {
-      if (_held.remove(button.name)) {
-        // Best effort: let go of the button, without prompting again or
-        // masking the failure that brought us here.
-        final at = _cursor ?? to;
-        try {
-          await host.act(
-            PointerButton(at.x, at.y, button, down: false),
-            allowed: {...ActPath.background, ActPath.realPointer},
-          );
-        } catch (e) {
-          logFailure("cephalon", "could not let go of ${button.name}", e);
-        }
-      }
+      if (_held.remove(button.name) case final hold?) await _lift(hold);
     }
   }
 
-  /// Runs [action] by a background path, asking first where the mode says
-  /// to, and for the real pointer whatever the mode, once per command.
-  /// Auto asks too: Cephalon has no classifier to decide for the user.
-  Future<ActPath> _act(_Run run, DesktopAction action) async {
-    final background = _background(run, action);
-    if (!run.cleared) {
-      run.realPointer =
-          run.wantsReal ||
-          await host.onlyRealPointer(action, allowed: background);
-      _checkRunning(run.batch);
-      if (run.realPointer || _approveMode() != ApproveMode.never) {
-        await _ask(run);
-      }
+  /// Moves what a held button drags from the ghost cursor [to] there.
+  Future<ActPath> _dragTo(
+    _Run run,
+    ({double x, double y}) to,
+    Duration over,
+  ) async {
+    final from = await _ghostAhead();
+    late ActPath path;
+    for (var i = 1; i <= dragSteps; i++) {
+      final t = i / dragSteps;
+      final x = from.x + (to.x - from.x) * t;
+      final y = from.y + (to.y - from.y) * t;
+      // Asked for before the ghost sets off.
+      await _clear(run, PointerMove(x, y));
+      await _glide((x: x, y: y), over ~/ dragSteps, run.batch);
+      path = await _act(run, PointerMove(x, y));
+    }
+    return path;
+  }
+
+  /// Lets go of a held button where the ghost cursor is. Best effort: it
+  /// neither asks again nor hides a failure that led here.
+  Future<void> _lift(_Hold hold) async {
+    final (:button, :path) = hold;
+    final at = _cursor;
+    if (button == null || at == null) return;
+    try {
+      await host.act(
+        PointerButton(at.x, at.y, button, down: false),
+        allowed: {path},
+      );
+    } catch (e) {
+      logFailure("cephalon", "could not let go of ${button.name}", e);
+    }
+  }
+
+  /// Lets go of everything, a button first where it was dragged to.
+  Future<void> _letGo() async {
+    for (final hold in [..._held.values]) {
+      await _lift(hold);
+    }
+    await _releaseAll();
+  }
+
+  /// Asks for [run], to start with [action], where the mode says to, and for
+  /// the real pointer whatever the mode, once per command. Auto asks too:
+  /// Cephalon has no classifier to decide for the user.
+  Future<void> _clear(_Run run, DesktopAction action) async {
+    if (run.cleared) return;
+    run.realPointer =
+        run.wantsReal ||
+        _dragsReal(action) ||
+        await host.onlyRealPointer(action, allowed: _background(run, action));
+    _checkRunning(run.batch);
+    if (run.realPointer || _approveMode() != ApproveMode.never) {
+      await _ask(run);
     }
     run.cleared = true;
+  }
+
+  /// Whether [action] moves a button held with the user's own pointer, which
+  /// nothing else can.
+  bool _dragsReal(DesktopAction action) =>
+      action is PointerMove &&
+      _held.values.any(
+        (hold) => hold.button != null && hold.path == ActPath.realPointer,
+      );
+
+  /// Runs [action] by a background path, or by the real pointer where [run]
+  /// was cleared for it.
+  Future<ActPath> _act(_Run run, DesktopAction action) async {
+    final background = _background(run, action);
+    await _clear(run, action);
     _checkRunning(run.batch);
     if (!run.realPointer) {
       try {
@@ -354,6 +408,10 @@ final class CephalonBatch {
   /// Whether this batch can still run: a stop bumps the generation.
   bool get running => _generation == _executor._generation;
 
+  /// A command was not done, so what was to follow it is not either: it was
+  /// decided as if it had been.
+  var _broken = false;
+
   /// Asked once, by the batch's first command that needs it.
   Future<String?>? _stale;
 
@@ -362,6 +420,9 @@ final class CephalonBatch {
   Future<CommandResult> run(CephalonCommand command) =>
       _executor._run(command, this);
 }
+
+/// A key or button held, [button] null for a key, and how it went down.
+typedef _Hold = ({MouseButton? button, ActPath path});
 
 /// One command's run: what it was cleared for so far.
 class _Run {

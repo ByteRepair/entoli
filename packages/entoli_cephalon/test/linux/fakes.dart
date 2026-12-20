@@ -168,11 +168,18 @@ class FakeAccessible extends DBusObject {
   final List<String> actions;
   final AccessibleRef? parent;
 
+  /// The calls never answered, as by an application that has hung.
+  var hangs = const <String>{};
+
   /// The indexes of the actions done.
   final done = <int>[];
 
   @override
   Future<DBusMethodResponse> handleMethodCall(DBusMethodCall call) async {
+    if (hangs.contains(call.name)) {
+      if (call.name == "DoAction") done.add(call.values.single.asInt32());
+      return Completer<DBusMethodResponse>().future;
+    }
     final DBusValue value;
     switch (call.name) {
       case "GetChildren":

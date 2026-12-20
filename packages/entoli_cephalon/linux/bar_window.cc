@@ -42,11 +42,11 @@ void BarWindow::Enter(double height) {
   if (window == nullptr) return;
   if (!in_bar_) {
     maximized_ = gtk_window_is_maximized(window);
-    fullscreen_ = gtk_window_is_fullscreen(window);
     decorated_ = gtk_window_get_decorated(window);
     GdkWindow* surface = gtk_widget_get_window(GTK_WIDGET(window));
-    keep_above_ = surface != nullptr &&
-                  (gdk_window_get_state(surface) & GDK_WINDOW_STATE_ABOVE);
+    const int state = surface == nullptr ? 0 : gdk_window_get_state(surface);
+    fullscreen_ = (state & GDK_WINDOW_STATE_FULLSCREEN) != 0;
+    keep_above_ = (state & GDK_WINDOW_STATE_ABOVE) != 0;
     gtk_window_get_size(window, &width_, &height_);
     gtk_window_get_position(window, &x_, &y_);
     in_bar_ = TRUE;

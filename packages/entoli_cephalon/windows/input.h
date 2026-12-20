@@ -63,13 +63,16 @@ class HeldInput {
   }
   void RemoveButton(CephalonButton button) { buttons_.erase(button); }
   std::optional<Button> TakeButton(CephalonButton button);
-  void MoveRealButtons(POINT at);
+  // The buttons held the real way, or the posted ones, now at [at].
+  void MoveButtons(bool real, POINT at);
   const std::map<CephalonButton, Button>& buttons() const { return buttons_; }
   void ClearButtons() { buttons_.clear(); }
 
   void AddKey(Key key) { keys_.push_back(std::move(key)); }
   const std::vector<Key>& keys() const { return keys_; }
   void ClearKeys() { keys_.clear(); }
+  // The modifiers held, as a posted mouse message names them.
+  WPARAM ModifierFlags() const;
 
   void RememberHome();
   std::optional<POINT> TakeHome();

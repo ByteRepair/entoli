@@ -48,10 +48,10 @@ const Monitor* MonitorAt(const std::vector<Monitor>& monitors, double x,
   const Monitor* nearest = nullptr;
   double nearest_distance = 0;
   for (const auto& monitor : monitors) {
-    const double left = monitor.bounds.left / monitor.scale;
-    const double top = monitor.bounds.top / monitor.scale;
-    const double right = monitor.bounds.right / monitor.scale;
-    const double bottom = monitor.bounds.bottom / monitor.scale;
+    const double left = monitor.bounds.left;
+    const double top = monitor.bounds.top;
+    const double right = monitor.bounds.right;
+    const double bottom = monitor.bounds.bottom;
     const double dx = x < left ? left - x : (x >= right ? x - right : 0);
     const double dy = y < top ? top - y : (y >= bottom ? y - bottom : 0);
     const double distance = dx * dx + dy * dy;
@@ -63,21 +63,16 @@ const Monitor* MonitorAt(const std::vector<Monitor>& monitors, double x,
   return nearest;
 }
 
-POINT ToPixels(double x, double y) {
-  const auto monitors = Monitors();
-  const Monitor* monitor = MonitorAt(monitors, x, y);
-  const double scale = monitor ? monitor->scale : 1.0;
-  return {static_cast<LONG>(std::lround(x * scale)),
-          static_cast<LONG>(std::lround(y * scale))};
+POINT ToPixel(double x, double y) {
+  return {static_cast<LONG>(std::lround(x)), static_cast<LONG>(std::lround(y))};
 }
 
 CephalonDisplay ToDisplay(const Monitor& monitor, int64_t id) {
   const RECT& bounds = monitor.bounds;
-  return CephalonDisplay(id, bounds.left / monitor.scale,
-                         bounds.top / monitor.scale,
-                         (bounds.right - bounds.left) / monitor.scale,
-                         (bounds.bottom - bounds.top) / monitor.scale,
-                         monitor.scale, monitor.primary);
+  return CephalonDisplay(id, bounds.left, bounds.top,
+                         bounds.right - bounds.left,
+                         bounds.bottom - bounds.top, monitor.scale,
+                         monitor.primary);
 }
 
 }  // namespace entoli_cephalon

@@ -245,9 +245,8 @@ ErrorOr<CephalonPicture> Capture::Still(const int64_t* display,
   const double per_pixel = static_cast<double>(width) / source_width;
   if (const auto ghost = ghost_->Position()) {
     // Desktop points to this picture's pixels.
-    const double x =
-        (ghost->first * monitor->scale - bounds.left) * per_pixel;
-    const double y = (ghost->second * monitor->scale - bounds.top) * per_pixel;
+    const double x = (ghost->first - bounds.left) * per_pixel;
+    const double y = (ghost->second - bounds.top) * per_pixel;
     const CursorImage& cursor = CursorAt(monitor->scale * per_pixel);
     BlendCursor(cursor, static_cast<int>(std::lround(x)),
                 static_cast<int>(std::lround(y)), pixels, width, height,

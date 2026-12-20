@@ -20,6 +20,10 @@ class CephalonTranscript {
   /// Whether the driver has answered or acted since the last exchange.
   bool get hasAnswer => _answer.isNotEmpty || _acted.isNotEmpty;
 
+  /// Whether there is an answer to nothing asked, as one that follows a
+  /// hand-off.
+  bool get onlyAnswered => hasAnswer && _asked.isEmpty;
+
   /// The words and the answer as one exchange, clearing both, or null with no
   /// answer yet. An answer that follows a hand-off has no words of its own:
   /// the hand-off's turn said them.
@@ -36,6 +40,7 @@ class CephalonTranscript {
     return ChatExchange(heard: heard, said: said);
   }
 
-  /// The user's words became a hand-off's say, not an exchange's.
-  void clearAsked() => _asked.clear();
+  /// [words] became a hand-off's say, not an exchange's. What was asked
+  /// beside them still waits for its answer.
+  void handedOff(String words) => _asked.removeWhere(words.contains);
 }

@@ -55,7 +55,7 @@ class EntoliCephalonPlugin : public flutter::Plugin, public CephalonHostApi {
               flutter_.Frame(picture, [] {}, [](const FlutterError&) {});
             },
             [this](const FlutterError& error) {
-              flutter_.FrameError(error.message(), [],
+              flutter_.FrameError(error.message(), [] {},
                                   [](const FlutterError&) {});
             }),
         input_(&timers_),

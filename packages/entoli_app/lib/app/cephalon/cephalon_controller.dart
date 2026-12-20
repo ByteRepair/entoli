@@ -77,6 +77,9 @@ class CephalonController {
       error: error,
       chatId: _conversation.chatId,
       listening: on && (_ears?.listening ?? false),
+      listenError: on
+          ? _ears?.error?.said(_ref.read(translationProvider))
+          : null,
       request: status == CephalonStatus.approving
           ? request ?? _state.request
           : null,
