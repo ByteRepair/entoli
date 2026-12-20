@@ -1,6 +1,6 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/models.dart" show ModelChoice, noModel;
+import "package:entoli_core/model/models.dart" show ModelChoice;
 import "package:entoli_core/model/settings/setting.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
@@ -442,12 +442,7 @@ class ScopedModel extends ConsumerWidget {
       providerId: provider == null ? null : settings.providerNow(provider),
       modelId: scope.own(keys.model),
     );
-    final here = modelRoles.isHere(
-      modelRoles.slotOf(defaultRole),
-      pick,
-      ref.watch(deviceModelsProvider),
-    );
-    return here ? pick : noModel;
+    return modelRoles.chatPickOf(pick, ref.watch(deviceModelsProvider));
   }
 
   Widget _control(BuildContext context, WidgetRef ref, SettingsScope scope) {

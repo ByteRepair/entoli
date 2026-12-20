@@ -28,6 +28,7 @@ void main() {
     defaultLightModelId: "small",
   );
   final anthropic = AnthropicProvider.preset.copyWith(id: "anthropic");
+  final amy = speechModels.first.id;
   final google = GoogleProvider.preset.copyWith(id: "google");
   final openAi = OpenAiProvider.preset.copyWith(id: "openai");
 
@@ -97,7 +98,7 @@ void main() {
       );
     });
 
-    test("a chat on this device keeps what it can here", () async {
+    test("a chat on this device keeps what it can here", () {
       final app = TestApp.create(
         config: memoryConfig(),
         localModels: {"tiny"},
@@ -211,20 +212,37 @@ void main() {
       expect(answers(defaultRole), none);
     });
 
-    test("a pick and an Off stand while providers come and go", () async {
-      start(voiceModels: {speechModels.first.id});
+    test("a pick is judged again when the catalog lands", () async {
+      start();
       await notifier.upsertProvider(google);
-      await notifier.setVoiceModel(
-        voiceSpeechSlot,
-        onDevice(speechModels.first.id),
-      );
+      const speaker = (providerId: "google", modelId: "gemini-3-flash");
+      await notifier.setVoiceModel(voiceSpeechSlot, speaker);
+      expect(answers(voiceSpeechSlot.keys), speaker);
+
+      seedCatalog([
+        const ModelOption(
+          providerId: "google",
+          modelId: "gemini-3-flash",
+          label: "",
+        ),
+      ]);
+      expect(answers(voiceSpeechSlot.keys), (
+        providerId: "google",
+        modelId: null,
+      ));
+    });
+
+    test("a pick and an Off stand while providers come and go", () async {
+      start(voiceModels: {amy});
+      await notifier.upsertProvider(google);
+      await notifier.setVoiceModel(voiceSpeechSlot, onDevice(amy));
       await notifier.setVoiceModel(voiceLiveSlot, modelOff);
 
       await notifier.upsertProvider(openAi);
       await notifier.setProviders([openAi]);
 
-      expect(held(voiceSpeechSlot.keys), onDevice(speechModels.first.id));
-      expect(answers(voiceSpeechSlot.keys), onDevice(speechModels.first.id));
+      expect(held(voiceSpeechSlot.keys), onDevice(amy));
+      expect(answers(voiceSpeechSlot.keys), onDevice(amy));
       expect(held(voiceLiveSlot.keys), modelOff);
       expect(answers(voiceLiveSlot.keys), none);
     });
@@ -243,7 +261,7 @@ void main() {
     test("a pick passed by is kept for when its model is back", () async {
       start();
       await notifier.upsertProvider(google);
-      final pick = onDevice(speechModels.first.id);
+      final pick = onDevice(amy);
       await notifier.setVoiceModel(voiceSpeechSlot, pick);
       expect(answers(voiceSpeechSlot.keys).providerId, google.id);
 
@@ -276,8 +294,8 @@ void main() {
     }
 
     test("a downloaded voice comes before the system's", () {
-      start(voiceModels: {speechModels.first.id});
-      expect(answers(voiceSpeechSlot.keys), onDevice(speechModels.first.id));
+      start(voiceModels: {amy});
+      expect(answers(voiceSpeechSlot.keys), onDevice(amy));
     });
 
     test("editing a provider leaves it where it is listed", () async {
@@ -333,15 +351,9 @@ void main() {
     });
 
     test("a deleted model's picks go back to Automatic", () async {
-      start(voiceModels: {speechModels.first.id});
-      await notifier.setVoiceModel(
-        voiceSpeechSlot,
-        onDevice(speechModels.first.id),
-      );
-      await notifier.forgetModel((
-        providerId: localProviderId,
-        modelId: speechModels.first.id,
-      ));
+      start(voiceModels: {amy});
+      await notifier.setVoiceModel(voiceSpeechSlot, onDevice(amy));
+      await notifier.forgetModel((providerId: localProviderId, modelId: amy));
       expect(held(voiceSpeechSlot.keys), none);
     });
 

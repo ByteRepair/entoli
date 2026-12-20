@@ -14,14 +14,12 @@ void main() {
   test("the handshake says what the device has", () async {
     channel.answer = (_) => {"reason": "available", "mlx": false};
     final probe = await askAppleHandshake();
-    expect(probe.reason, "available");
-    expect(probe.mlx, isFalse);
+    expect(probe?.reason, "available");
+    expect(probe?.mlx, isFalse);
   });
 
-  test("a failed handshake rules no model out", () async {
+  test("a failed handshake is a device with neither", () async {
     channel.answer = (_) => throw PlatformException(code: "broken");
-    final probe = await askAppleHandshake();
-    expect(probe.reason, "other");
-    expect(probe.mlx, isTrue);
+    expect(await askAppleHandshake(), isNull);
   });
 }

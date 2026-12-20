@@ -1,4 +1,3 @@
-import "package:entoli_core/agent/llm/hosted_models.dart" show ModelHost;
 import "package:entoli_core/agent/llm/providers/provider.dart" show resolveIn;
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/app_settings.dart";
@@ -22,9 +21,7 @@ T? servedPick<T extends Model>(
 ) {
   final pick = ref.watch(resolvedSettingsProvider.select(setting));
   if (pick == null) return null;
-  final host = ModelHost.resolving(
-    cutsUtterances: ref.watch(deviceModelsProvider).cutsUtterances,
-  );
+  final host = ref.watch(deviceModelsProvider).host;
   return resolveIn<T>(ref.watch(modelProvidersProvider), pick, (_) => host);
 }
 

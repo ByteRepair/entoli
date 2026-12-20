@@ -131,7 +131,7 @@ class ChatRepository {
     PromptLibrary Function(String? project)? libraryFor,
     ProjectFolders Function(String? project)? projectFolders,
     this.serverPrompts = const NoServerPrompts(),
-    this._modelHere,
+    this._modelHere = _everywhere,
   }) : _libraryFor = libraryFor ?? ((_) => PromptLibrary.empty),
        _foldersOf = projectFolders ?? ((_) => const ProjectFolders.none());
 
@@ -145,7 +145,7 @@ class ChatRepository {
   final AppSettings Function() _settings;
 
   /// Whether a chat's own pick names a model that is here; see [chatModelOf].
-  final bool Function(ModelChoice pick)? _modelHere;
+  final bool Function(ModelChoice pick) _modelHere;
 
   /// Where project settings live. Read on use, like [_settings].
   final AppConfig _config;
@@ -1248,21 +1248,21 @@ class ChatRepository {
 ModelChoice chatModelOf(
   ChatMeta meta,
   AppSettings settings, {
-  bool Function(ModelChoice pick)? here,
+  bool Function(ModelChoice pick) here = _everywhere,
 }) {
   if (meta.provider case final provider?) {
     final own = (
       modelId: meta.model,
       providerId: settings.providerNow(provider),
     );
-    if (here?.call(own) ?? true) return own;
-    return (
-      modelId: settings.defaultModelId,
-      providerId: settings.defaultProviderId,
-    );
+    if (here(own)) return own;
+  } else if (meta.model case final model?) {
+    return (modelId: model, providerId: null);
   }
   return (
-    modelId: meta.model ?? settings.defaultModelId,
-    providerId: meta.model != null ? null : settings.defaultProviderId,
+    modelId: settings.defaultModelId,
+    providerId: settings.defaultProviderId,
   );
 }
+
+bool _everywhere(ModelChoice _) => true;

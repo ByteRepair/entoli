@@ -36,10 +36,8 @@ enum ModelRole {
   dictation;
 
   bool offers(Model m) => switch (this) {
-    agent || text || shortAsk =>
-      m is ChatModel &&
-          takesChatOf(m) &&
-          (this != agent || m.info.answersTurns),
+    agent => m is ChatModel && takesChat(m.ref) && m.info.answersTurns,
+    text || shortAsk => m is ChatModel && takesChat(m.ref),
     image => m is ImageModel,
     transcription => m is TranscriptionModel,
     speech => m is SynthesisModel,
@@ -47,11 +45,11 @@ enum ModelRole {
     dictation => m is StreamingTranscriptionModel,
   };
 
-  /// Whether chat model [m] does for it, whatever is known of it: a model
-  /// that answers nothing longer than a title ([isShortAskModel]) does only
-  /// for [shortAsk].
-  bool takesChatOf(Model m) =>
-      this == shortAsk || !isShortAskModel(m.ref.providerId, m.ref.modelId);
+  /// Whether the chat model [ref] names does for it, whatever is known of it:
+  /// one that answers nothing longer than a title ([isShortAskModel]) does
+  /// only for [shortAsk].
+  bool takesChat(ModelRef ref) =>
+      this == shortAsk || !isShortAskModel(ref.providerId, ref.modelId);
 
   /// Whether its models are chat models: the ones only an endpoint's own list
   /// names are offered, being taken for chat models since nothing says

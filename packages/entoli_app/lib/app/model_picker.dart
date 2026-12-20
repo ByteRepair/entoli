@@ -1,7 +1,6 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:collection/collection.dart";
 import "package:entoli_core/model/llm_provider.dart";
-import "package:entoli_core/model/local_model.dart" show isShortAskModel;
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/models.dart";
@@ -92,8 +91,7 @@ List<CatalogEntry> catalogEntries(
     if (role.chat)
       for (final o in listed)
         if (!known.containsKey((o.providerId, o.modelId)) &&
-            (role == ModelRole.shortAsk ||
-                !isShortAskModel(o.providerId, o.modelId)))
+            role.takesChat((providerId: o.providerId, modelId: o.modelId)))
           _listedEntry(o),
   ]..sort((a, b) {
     final byName = a.info.displayName.toLowerCase().compareTo(
@@ -255,8 +253,9 @@ pickerView({
   );
 }
 
-/// A model pick as its field reads: what it says, what its entry storing nothing is called, and the line naming what that
-/// entry stands for while it is picked.
+/// A model pick as its field reads: what it says, what its entry storing
+/// nothing is called, and the line naming what that entry stands for while it
+/// is picked.
 class ModelField {
   const ModelField._({
     required this.label,

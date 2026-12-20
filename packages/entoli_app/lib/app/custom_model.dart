@@ -147,13 +147,12 @@ class CustomModelDraft {
 /// add where it cannot answer.
 List<LlmProviderConfig> pickerProviders(SettingReader ref, ModelRole role) {
   final device = ref.read(deviceModelsProvider);
+  final configured = {
+    for (final p in ref.read(appSettingsProvider).llmProviders) p.id,
+  };
   return [
     for (final provider in device.serving)
-      if (ref
-              .read(appSettingsProvider)
-              .llmProviders
-              .contains(provider.config) &&
-          device.mayServe(provider, role))
+      if (configured.contains(provider.id) && device.mayServe(provider, role))
         provider.config,
   ];
 }

@@ -77,9 +77,6 @@ class ModelSlot {
   /// provider suggests nothing lighter.
   bool get chats => role.chat;
 
-  /// Whether [provider] suggests a model for this role.
-  bool suggestedBy(LlmProviderConfig provider) => suggested(provider) != null;
-
   ModelChoice of(AppSettings s) =>
       (providerId: s.doc.read(keys.provider), modelId: s.doc.read(keys.model));
 
@@ -92,9 +89,14 @@ class ModelSlot {
     final (:providerId, :modelId) = of(s);
     if (providerId == null) return null;
     final provider = s.llmProviders.firstWhereOrNull((p) => p.id == providerId);
-    final model = modelId ?? (provider == null ? null : suggested(provider));
+    final model = modelOf(modelId, provider);
     return model == null ? null : (providerId: providerId, modelId: model);
   }
+
+  /// The model [modelId] comes to on [provider]: itself, or where it is the
+  /// provider's Default entry, the one the provider suggests.
+  String? modelOf(String? modelId, LlmProviderConfig? provider) =>
+      modelId ?? (provider == null ? null : suggested(provider));
 }
 
 /// What this device can run, which every model setting asks of it.
@@ -117,9 +119,11 @@ class DeviceModels {
   /// provider transcribes.
   final bool cutsUtterances;
 
-  /// Whether [pick] can do [slot]'s job here. The one question every step
-  /// of [ModelRoles] asks.
-  bool serves(ModelSlot slot, ModelChoice pick) => model(slot, pick) != null;
+  /// Whether [pick] can do [slot]'s job here: this device's own model for it,
+  /// which is here by what it was made of, or one [model] finds. The one
+  /// question every step of [ModelRoles] asks.
+  bool serves(ModelSlot slot, ModelChoice pick) =>
+      pick == own[slot.keys] || model(slot, pick) != null;
 
   /// The model [pick] comes to for [slot]'s job here: the one it names, or
   /// for a provider's Default entry the one that provider suggests, where its
@@ -127,13 +131,13 @@ class DeviceModels {
   ModelRef? model(ModelSlot slot, ModelChoice pick) {
     final provider = serving.firstWhereOrNull((p) => p.id == pick.providerId);
     if (provider == null) return null;
-    final id = pick.modelId ?? slot.suggested(provider.config);
+    final id = slot.modelOf(pick.modelId, provider.config);
     if (id == null) return null;
     final info = ModelCatalog.current.lookup(provider.config, id);
-    final models = provider.serve(id, info, _host);
+    final models = provider.serve(id, info, host);
     // One nothing describes is taken for a chat model, as a picker takes it.
     final does = info == null && slot.chats
-        ? models.any((m) => m is ChatModel && slot.role.takesChatOf(m))
+        ? models.any((m) => m is ChatModel && slot.role.takesChat(m.ref))
         : models.any(slot.role.offers);
     return does ? (providerId: provider.id, modelId: id) : null;
   }
@@ -141,9 +145,10 @@ class DeviceModels {
   /// Whether a model [provider] does not describe could do [role] here: what
   /// adding one by hand to a picker of [role] asks.
   bool mayServe(LlmProvider provider, ModelRole role) =>
-      role.chat || provider.serve("", null, _host).any(role.offers);
+      role.chat || provider.serve("", null, host).any(role.offers);
 
-  ModelHost get _host => ModelHost.resolving(cutsUtterances: cutsUtterances);
+  /// What a provider serves its models with here.
+  ModelHost get host => ModelHost.resolving(cutsUtterances: cutsUtterances);
 }
 
 /// Every model setting, and the one order each is answered in; see "The
@@ -161,52 +166,68 @@ class ModelRoles {
   /// does. For reading: the settings saved are the ones the user made.
   AppSettings resolve(AppSettings s, DeviceModels device) {
     final resolved = s.copy();
+    final main = _answering(s, _chat, device);
     for (final slot in slots) {
-      slot.assign(resolved, _answering(s, slot, device));
+      slot.assign(resolved, _answering(s, slot, device, main: main));
     }
     return resolved;
   }
 
-  ModelChoice _answering(AppSettings s, ModelSlot slot, DeviceModels device) {
-    final picked = pickOf(s, slot, device);
-    if (picked == noModel) return automatic(s, slot, device);
-    return picked == modelOff ? noModel : picked;
-  }
+  ModelSlot get _chat => slotOf(defaultRole);
 
-  /// What answers [slot] while nothing it can use is picked: the provider new
-  /// chats run on, then each other provider as they are listed, then this
-  /// device, else nothing. Each must be able to do the job here
-  /// ([DeviceModels.serves]).
-  ModelChoice automatic(AppSettings s, ModelSlot slot, DeviceModels device) {
-    final own = device.own[slot.keys];
-    final chat = slotOf(defaultRole);
-    if (slot.keys != chat.keys) {
-      final main = _answering(s, chat, device);
-      if (_besideChats(slot, chat, main, device) case final pick?) return pick;
-      // A chat on this device keeps the rest here too.
-      if (own != null && _onDevice.contains(main.providerId)) return own;
-    }
-    final other = s.llmProviders
-        .map((p) => (providerId: p.id, modelId: null))
-        .firstWhereOrNull((pick) => device.serves(slot, pick));
-    return other ?? own ?? noModel;
-  }
-
-  /// What the provider new chats run on ([main]) has for [slot]: its own pick
-  /// for the job, or for a job a chat model does, new chats' model itself.
-  ModelChoice? _besideChats(
+  ModelChoice _answering(
+    AppSettings s,
     ModelSlot slot,
-    ModelSlot chat,
-    ModelChoice main,
+    DeviceModels device, {
+    ModelChoice? main,
+  }) => switch (pickOf(s, slot, device)) {
+    noModel => automatic(s, slot, device, main: main),
+    modelOff => noModel,
+    final picked => picked,
+  };
+
+  /// What answers [slot] while nothing it can use is picked: the first of
+  /// [_candidates] that can do the job here ([DeviceModels.serves]), else
+  /// nothing. [main] is what new chats run on, where it is known already.
+  ModelChoice automatic(
+    AppSettings s,
+    ModelSlot slot,
+    DeviceModels device, {
+    ModelChoice? main,
+  }) =>
+      _candidates(
+        s,
+        slot,
+        device,
+        main,
+      ).firstWhereOrNull((pick) => device.serves(slot, pick)) ??
+      noModel;
+
+  /// What Automatic tries for [slot], in order: the provider new chats run on,
+  /// its own pick for the job and then, for a job a chat model does, new
+  /// chats' model; each other provider's own pick, as they are listed; this
+  /// device's. A chat on this device keeps the rest here too.
+  Iterable<ModelChoice> _candidates(
+    AppSettings s,
+    ModelSlot slot,
     DeviceModels device,
-  ) {
-    final id = main.providerId;
-    if (id == null) return null;
-    return [
-      (providerId: id, modelId: null),
-      if (slot.chats)
-        (providerId: id, modelId: device.model(chat, main)?.modelId),
-    ].firstWhereOrNull((pick) => device.serves(slot, pick));
+    ModelChoice? main,
+  ) sync* {
+    final own = device.own[slot.keys];
+    if (slot.keys != defaultRole) {
+      final chats = main ?? _answering(s, _chat, device);
+      if (chats.providerId case final id?) {
+        yield (providerId: id, modelId: null);
+        if (slot.chats) {
+          if (device.model(_chat, chats) case final model?) yield model;
+        }
+        if (own != null && _onDevice.contains(id)) yield own;
+      }
+    }
+    for (final p in s.llmProviders) {
+      yield (providerId: p.id, modelId: null);
+    }
+    if (own != null) yield own;
   }
 
   static const _onDevice = {localProviderId, appleProviderId};
@@ -227,14 +248,15 @@ class ModelRoles {
   /// What the user picked for [slot], nothing where it is not a model that
   /// can do the job here. Passed by rather than cleared: a system engine can
   /// be gone for one launch.
-  ModelChoice pickOf(AppSettings s, ModelSlot slot, DeviceModels device) {
-    final held = slot.of(s);
-    return isHere(slot, held, device) ? held : noModel;
-  }
+  ModelChoice pickOf(AppSettings s, ModelSlot slot, DeviceModels device) =>
+      _here(slot, slot.of(s), device);
 
-  /// Whether [pick] stands for [slot]: Off, nothing, or a model that can do
-  /// the job here ([DeviceModels.serves]). A chat's own pick is read for the
-  /// chat model's slot.
-  bool isHere(ModelSlot slot, ModelChoice pick, DeviceModels device) =>
-      pick == modelOff || pick.providerId == null || device.serves(slot, pick);
+  /// A chat's own [pick], as [pickOf] reads a setting's.
+  ModelChoice chatPickOf(ModelChoice pick, DeviceModels device) =>
+      _here(_chat, pick, device);
+
+  ModelChoice _here(ModelSlot slot, ModelChoice pick, DeviceModels device) =>
+      pick == modelOff || pick.providerId == null || device.serves(slot, pick)
+      ? pick
+      : noModel;
 }

@@ -989,6 +989,10 @@ final modelRoles = ModelRoles([
 /// What this device has for each model setting: a downloaded model, the
 /// catalog's first of them, else the system's own.
 final deviceModelsProvider = Provider<DeviceModels>((ref) {
+  // Which hosted model can do what is the catalog's word, which lands late.
+  void catalogChanged() => ref.invalidateSelf();
+  ModelCatalog.notifier.addListener(catalogChanged);
+  ref.onDispose(() => ModelCatalog.notifier.removeListener(catalogChanged));
   final texts = ref.watch(installedLocalModelsProvider);
   final voices = ref.watch(installedVoiceModelsProvider);
   final voice = ref.watch(voiceProvider);
@@ -1602,11 +1606,8 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     libraryFor: (project) => ref.read(promptLibraryProvider(project)),
     projectFolders: (project) => shell.projectFolders(project: project),
     serverPrompts: McpServerPrompts(ref.watch(mcpServersProvider)),
-    modelHere: (pick) => modelRoles.isHere(
-      modelRoles.slotOf(defaultRole),
-      pick,
-      ref.read(deviceModelsProvider),
-    ),
+    modelHere: (pick) =>
+        modelRoles.chatPickOf(pick, ref.read(deviceModelsProvider)) == pick,
   );
   // A rebuilt repository reads sm.json afresh: this one's presses first.
   ref.onDispose(() => unawaited(repo.cards.save()));

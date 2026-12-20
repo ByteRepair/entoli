@@ -66,8 +66,7 @@ ModelRef? _streamingPick(AppSettings s, DeviceModels device) {
   final choice = switch (modelRoles.pickOf(s, hears, device)) {
     noModel => modelRoles.automatic(s, _dictation, device),
     modelOff => noModel,
-    // The provider picked to listen with, at its own streaming model.
-    (:final providerId, modelId: _) => (providerId: providerId, modelId: null),
+    final picked => (providerId: picked.providerId, modelId: null),
   };
   return device.model(_dictation, choice);
 }

@@ -341,10 +341,13 @@ removed, whose provider no longer lists the model, or whose download is deleted.
 A pick naming a model this device does not have, or a provider that is not
 configured, is passed by when the settings are read (`ModelRoles.pickOf`) and
 shown as Automatic, but kept, since a system engine can be gone for one launch.
-A launch probe that fails rules nothing out. A chat's own pick is passed by
-the same way (`chatModelOf`, through `ModelRoles.isHere`): its turns run on the
-app default and its field reads as Default, even where that default is a
-hosted provider.
+A launch probe that fails (Apple's handshake, Android's engines) says nothing
+is there, for the same reason: what it names is passed by for that launch, and
+Automatic is never handed something that may not run. A chat's own pick is
+passed by the same way (`chatModelOf`, through `ModelRoles.chatPickOf`): its
+turns run on the app default and its field reads as Default, even where that
+default is a hosted provider. Whether a hosted model can do a job is
+models.dev's word, so the settings are read again when its catalog lands.
 "No longer lists" is read off models.dev's catalog alone, once fetched, and
 only for providers that list from it: an endpoint's own list can name just
 what is loaded, and a model added by hand is in the catalog's listing. A voice

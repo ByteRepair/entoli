@@ -262,12 +262,12 @@ Future<AppleFmProbe?> _appleProbe() async => Platform.isIOS || Platform.isMacOS
     ? await (_appleHandshake ??= askAppleHandshake())
     : null;
 
-Future<AppleFmProbe>? _appleHandshake;
+Future<AppleFmProbe?>? _appleHandshake;
 
-/// Waited on with no limit, Swift answering it on the spot: giving up would
-/// read as a device with no models and pass by the picks naming them. A
-/// failure rules nothing out for the same reason.
-Future<AppleFmProbe> askAppleHandshake() async {
+/// Waited on with no limit, Swift answering it on the spot. A failure is a
+/// device with neither, for this launch: a pick naming one is passed by, not
+/// cleared.
+Future<AppleFmProbe?> askAppleHandshake() async {
   try {
     final answer = await appleChannel.invokeMethod<Object?>("handshake");
     final handshake = answer as Map<Object?, Object?>? ?? const {};
@@ -278,7 +278,7 @@ Future<AppleFmProbe> askAppleHandshake() async {
     );
   } catch (e) {
     logFailure("apple-fm", "handshake failed", e);
-    return const AppleFmProbe("other", mlx: true);
+    return null;
   }
 }
 

@@ -17,14 +17,14 @@ void main() {
     expect(engines.speech, isTrue);
   });
 
-  test("a failed probe rules neither engine out", () async {
+  test("a failed probe is neither engine", () async {
     messenger.setMockMethodCallHandler(
       voiceChannel,
       (_) async => throw PlatformException(code: "broken"),
     );
     final engines = await probeNativeEngines();
-    expect(engines.recognition, isTrue);
-    expect(engines.speech, isTrue);
+    expect(engines.recognition, isFalse);
+    expect(engines.speech, isFalse);
   });
 
   test("no channel is no engines", () async {

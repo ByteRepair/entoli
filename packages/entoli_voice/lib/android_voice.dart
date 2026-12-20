@@ -116,10 +116,9 @@ Future<NativeVoiceEngines> probeNativeEngines() async {
     // what the answer would have said.
     return NativeVoiceEngines.none;
   } catch (e) {
-    // Rules neither out: a pick naming an engine that is not here is passed
-    // by, for a provider that may be a hosted one.
+    // Neither, for this launch: a pick naming one is passed by, not cleared.
     logFailure("voice", "could not ask for the system's engines", e);
-    return const NativeVoiceEngines(recognition: true, speech: true);
+    return NativeVoiceEngines.none;
   }
 }
 
