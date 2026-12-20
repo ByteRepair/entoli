@@ -1,45 +1,20 @@
 #include "screen_encoder.h"
 
+#include <algorithm>
 #include <cmath>
-#include <memory>
+
+#include "channel_args.h"
 
 namespace entoli_cephalon {
 namespace {
 
-FlValue* arg(FlValue* args, const char* key) {
-  if (args == nullptr || fl_value_get_type(args) != FL_VALUE_TYPE_MAP) {
-    return nullptr;
-  }
-  FlValue* value = fl_value_lookup_string(args, key);
-  return value == nullptr || fl_value_get_type(value) == FL_VALUE_TYPE_NULL
-             ? nullptr
-             : value;
-}
-
-double number(FlValue* args, const char* key, double fallback) {
-  FlValue* value = arg(args, key);
-  if (value == nullptr) return fallback;
-  switch (fl_value_get_type(value)) {
-    case FL_VALUE_TYPE_FLOAT:
-      return fl_value_get_float(value);
-    case FL_VALUE_TYPE_INT:
-      return static_cast<double>(fl_value_get_int(value));
-    default:
-      return fallback;
-  }
-}
+using channel_args::number;
 
 gint fraction_of(double fraction, gint whole, gint low, gint high) {
-  return CLAMP(static_cast<gint>(std::lround(fraction * whole)), low, high);
-}
-
-bool string_arg(FlValue* args, const char* key, const gchar** out) {
-  FlValue* value = arg(args, key);
-  if (value == nullptr || fl_value_get_type(value) != FL_VALUE_TYPE_STRING) {
-    return false;
-  }
-  *out = fl_value_get_string(value);
-  return true;
+  if (!std::isfinite(fraction)) return low;
+  const double value = std::clamp(fraction * whole, static_cast<double>(low),
+                                  static_cast<double>(high));
+  return static_cast<gint>(std::lround(value));
 }
 
 // White with a blue-black border, a little transparent.
@@ -71,92 +46,25 @@ struct Job {
   ScreenEncoder::Ghost ghost;
 };
 
-void free_job(gpointer data) {
-  auto* job = static_cast<Job*>(data);
-  g_free(job->path);
-  delete job;
-}
-
-void run_encode(GTask* task, gpointer, gpointer data, GCancellable*) {
-  auto* job = static_cast<Job*>(data);
-  GError* error = nullptr;
-  FlValue* result =
-      ScreenEncoder::Encode(job->path, job->crop, job->max_width, job->ghost,
-                            &error);
-  if (result == nullptr) {
-    if (error == nullptr) {
-      g_set_error_literal(&error, G_IO_ERROR, G_IO_ERROR_FAILED,
-                          "the screenshot could not be encoded");
-    }
-    g_task_return_error(task, error);
-  } else {
-    g_task_return_pointer(task, result,
-                          reinterpret_cast<GDestroyNotify>(fl_value_unref));
-  }
-}
-
-void encoded(GObject*, GAsyncResult* result, gpointer user) {
-  g_autoptr(FlMethodCall) call = FL_METHOD_CALL(user);
-  g_autoptr(GError) error = nullptr;
-  g_autoptr(FlValue) value = static_cast<FlValue*>(
-      g_task_propagate_pointer(G_TASK(result), &error));
-  g_autoptr(FlMethodResponse) response =
-      value != nullptr
-          ? FL_METHOD_RESPONSE(fl_method_success_response_new(value))
-          : FL_METHOD_RESPONSE(fl_method_error_response_new(
-                "encode",
-                error != nullptr ? error->message : "the screenshot failed",
-                nullptr));
-  fl_method_call_respond(call, response, nullptr);
-}
-
-}  // namespace
-
-FlMethodResponse* Displays::List() {
-  g_autoptr(FlValue) list = fl_value_new_list();
-  GdkDisplay* display = gdk_display_get_default();
-  const gint count =
-      display == nullptr ? 0 : gdk_display_get_n_monitors(display);
-  // Wayland names no primary monitor.
-  GdkMonitor* primary =
-      display == nullptr ? nullptr : gdk_display_get_primary_monitor(display);
-  for (gint i = 0; i < count; i++) {
-    GdkMonitor* monitor = gdk_display_get_monitor(display, i);
-    GdkRectangle geometry;
-    gdk_monitor_get_geometry(monitor, &geometry);
-    FlValue* entry = fl_value_new_map();
-    fl_value_set_string_take(entry, "id", fl_value_new_int(i));
-    fl_value_set_string_take(entry, "left", fl_value_new_float(geometry.x));
-    fl_value_set_string_take(entry, "top", fl_value_new_float(geometry.y));
-    fl_value_set_string_take(entry, "width", fl_value_new_float(geometry.width));
-    fl_value_set_string_take(entry, "height",
-                             fl_value_new_float(geometry.height));
-    fl_value_set_string_take(
-        entry, "scale",
-        fl_value_new_float(gdk_monitor_get_scale_factor(monitor)));
-    fl_value_set_string_take(
-        entry, "primary",
-        fl_value_new_bool(primary == nullptr ? i == 0 : monitor == primary));
-    fl_value_append_take(list, entry);
-  }
-  return FL_METHOD_RESPONSE(fl_method_success_response_new(list));
-}
-
-FlValue* ScreenEncoder::Encode(const gchar* path, const Crop& crop,
-                               double max_width, const Ghost& ghost,
-                               GError** error) {
-  g_autoptr(GdkPixbuf) source = gdk_pixbuf_new_from_file(path, error);
+// Runs off the main thread: nothing here touches the display.
+FlValue* encode(const Job& job, GError** error) {
+  g_autoptr(GdkPixbuf) source = gdk_pixbuf_new_from_file(job.path, error);
   if (source == nullptr) return nullptr;
   const gint width = gdk_pixbuf_get_width(source);
   const gint height = gdk_pixbuf_get_height(source);
-  const gint left = fraction_of(crop.left, width, 0, width - 1);
-  const gint top = fraction_of(crop.top, height, 0, height - 1);
+  if (width <= 0 || height <= 0) {
+    g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED,
+                        "the screenshot is empty");
+    return nullptr;
+  }
+  const gint left = fraction_of(job.crop.left, width, 0, width - 1);
+  const gint top = fraction_of(job.crop.top, height, 0, height - 1);
   const gint crop_width =
-      fraction_of(crop.width, width, 1, width - left);
+      fraction_of(job.crop.width, width, 1, width - left);
   const gint crop_height =
-      fraction_of(crop.height, height, 1, height - top);
-  const double scale = max_width > 0 && crop_width > max_width
-                           ? max_width / crop_width
+      fraction_of(job.crop.height, height, 1, height - top);
+  const double scale = job.max_width > 0 && crop_width > job.max_width
+                           ? job.max_width / crop_width
                            : 1.0;
   const gint out_width =
       MAX(1, static_cast<gint>(std::lround(crop_width * scale)));
@@ -166,14 +74,29 @@ FlValue* ScreenEncoder::Encode(const gchar* path, const Crop& crop,
   // RGB24 drops any alpha, which the JPEG saver refuses.
   cairo_surface_t* surface =
       cairo_image_surface_create(CAIRO_FORMAT_RGB24, out_width, out_height);
+  if (cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
+    cairo_surface_destroy(surface);
+    g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED,
+                        "the screenshot could not be drawn");
+    return nullptr;
+  }
   cairo_t* cr = cairo_create(surface);
+  if (cairo_status(cr) != CAIRO_STATUS_SUCCESS) {
+    cairo_destroy(cr);
+    cairo_surface_destroy(surface);
+    g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED,
+                        "the screenshot could not be drawn");
+    return nullptr;
+  }
   cairo_scale(cr, scale, scale);
   gdk_cairo_set_source_pixbuf(cr, source, -left, -top);
   cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_GOOD);
   cairo_paint(cr);
   cairo_identity_matrix(cr);
-  if (ghost.visible()) {
-    draw_ghost(cr, ghost.x * out_width, ghost.y * out_height);
+  if (job.ghost.visible()) {
+    const double x = std::clamp(job.ghost.x, 0.0, 1.0) * (out_width - 1);
+    const double y = std::clamp(job.ghost.y, 0.0, 1.0) * (out_height - 1);
+    draw_ghost(cr, x, y);
   }
   cairo_destroy(cr);
   g_autoptr(GdkPixbuf) out =
@@ -200,12 +123,51 @@ FlValue* ScreenEncoder::Encode(const gchar* path, const Crop& crop,
   return result;
 }
 
+void free_job(gpointer data) {
+  auto* job = static_cast<Job*>(data);
+  g_free(job->path);
+  delete job;
+}
+
+void run_encode(GTask* task, gpointer, gpointer data, GCancellable*) {
+  auto* job = static_cast<Job*>(data);
+  GError* error = nullptr;
+  FlValue* result = encode(*job, &error);
+  if (result == nullptr) {
+    if (error == nullptr) {
+      g_set_error_literal(&error, G_IO_ERROR, G_IO_ERROR_FAILED,
+                          "the screenshot could not be encoded");
+    }
+    g_task_return_error(task, error);
+  } else {
+    g_task_return_pointer(task, result,
+                          reinterpret_cast<GDestroyNotify>(fl_value_unref));
+  }
+}
+
+void encoded(GObject*, GAsyncResult* result, gpointer user) {
+  g_autoptr(FlMethodCall) call = FL_METHOD_CALL(user);
+  g_autoptr(GError) error = nullptr;
+  g_autoptr(FlValue) value = static_cast<FlValue*>(
+      g_task_propagate_pointer(G_TASK(result), &error));
+  g_autoptr(FlMethodResponse) response =
+      value != nullptr
+          ? FL_METHOD_RESPONSE(fl_method_success_response_new(value))
+          : FL_METHOD_RESPONSE(fl_method_error_response_new(
+                "capture",
+                error != nullptr ? error->message : "the screenshot failed",
+                nullptr));
+  fl_method_call_respond(call, response, nullptr);
+}
+
+}  // namespace
+
 void ScreenEncoder::Start(FlMethodCall* call) {
   FlValue* args = fl_method_call_get_args(call);
-  const gchar* path = nullptr;
-  if (!string_arg(args, "path", &path)) {
+  const gchar* path = channel_args::string(args, "path");
+  if (path == nullptr) {
     g_autoptr(FlMethodResponse) response = FL_METHOD_RESPONSE(
-        fl_method_error_response_new("bad-args", "path", nullptr));
+        fl_method_error_response_new("invalid", "path", nullptr));
     fl_method_call_respond(call, response, nullptr);
     return;
   }

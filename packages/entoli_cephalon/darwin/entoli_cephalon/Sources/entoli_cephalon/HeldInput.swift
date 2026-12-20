@@ -30,9 +30,12 @@ final class HeldInput {
   /// The route of the held button [action] drags or releases, if any.
   func route(for action: CephalonAction) -> EventRoute? {
     switch action.kind {
-    case .move: buttons.values.first?.route
-    case .button where action.down == false: buttons[action.button ?? .left]?.route
-    default: nil
+    case .move:
+      return [CephalonButton.left, .right, .middle]
+        .compactMap { buttons[$0]?.route }
+        .first
+    case .button where action.down == false: return buttons[action.button ?? .left]?.route
+    default: return nil
     }
   }
 

@@ -233,7 +233,7 @@ void main() {
       await room.send("fix it");
       await room.turnDone;
       expect(room.state.chat!.unfinished, isTrue);
-      await room.exchange(exchange);
+      await room.exchange(exchange, spoken: true);
       return room;
     }
 
@@ -246,9 +246,12 @@ void main() {
       final (room, _) = await openRoom();
       addTearDown(room.dispose);
       await room.send("fix it");
-      await room.exchange(exchange);
+      await room.exchange(exchange, spoken: true);
       // With one side it is kept only for the agent.
-      await room.exchange(const ChatExchange(said: "Still going."));
+      await room.exchange(
+        const ChatExchange(said: "Still going."),
+        spoken: true,
+      );
       expect(textsOf(room), hasLength(2));
       expect(room.holdsExchanges, isTrue);
 
@@ -261,10 +264,11 @@ void main() {
       app.backend.scriptedEvents = const [TextDelta("Fixed."), DoneEvent()];
       final (room, host) = await openRoom();
       addTearDown(room.dispose);
-      await room.exchange(exchange);
+      await room.exchange(exchange, spoken: true);
+      expect(room.state.chat!.messages.first.spoken, isTrue);
       expect(host.said, ["how long"]);
 
-      await room.exchange(exchange);
+      await room.exchange(exchange, spoken: true);
       await room.send("fix it");
       await room.turnDone;
       expect(host.said, ["how long"]);

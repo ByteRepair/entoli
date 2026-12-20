@@ -21,14 +21,14 @@ class CephalonShortcut {
     final window = this.window;
     if (hotkey == null || window == null) return;
     final shortcut = hotkey.fallback;
-    _presses = hotkey.activated.listen((_) => unawaited(window.focusBar()));
     try {
       await hotkey.register(shortcut);
       if (closed()) {
-        await _drop(hotkey, shortcut);
+        await _drop();
         return;
       }
       _held = true;
+      _presses = hotkey.activated.listen((_) => unawaited(window.focusBar()));
     } catch (e) {
       // The bar still works; it is only harder to reach.
       logFailure("cephalon", "the shortcut $shortcut was refused", e);
@@ -41,14 +41,19 @@ class CephalonShortcut {
     _presses = null;
     if (!_held) return;
     _held = false;
-    await _drop(hotkey!, hotkey!.fallback);
+    await _drop();
   }
 
-  Future<void> _drop(CephalonHotkey hotkey, String shortcut) async {
+  Future<void> _drop() async {
+    final hotkey = this.hotkey!;
     try {
       await hotkey.unregister();
     } catch (e) {
-      logFailure("cephalon", "could not drop the shortcut $shortcut", e);
+      logFailure(
+        "cephalon",
+        "could not drop the shortcut ${hotkey.fallback}",
+        e,
+      );
     }
   }
 }

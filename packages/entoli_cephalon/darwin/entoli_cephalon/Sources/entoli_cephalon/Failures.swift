@@ -30,6 +30,6 @@ enum Failures {
 
   static func hotkey(_ status: OSStatus) -> CephalonError {
     CephalonError(
-      code: "hotkey", message: "The shortcut could not be listened for", details: Int(status))
+      code: "hotkey", message: "The shortcut could not be registered", details: Int(status))
   }
 }

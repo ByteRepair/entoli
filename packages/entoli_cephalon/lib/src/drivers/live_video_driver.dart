@@ -74,7 +74,10 @@ class LiveVideoDriver implements CephalonDriver {
     // Not played: what the model says is shown, as its transcript.
     await audio.open(speaker: false);
     if (_closed) throw LiveFailure.over;
-    if (_microphone) audio.setMicrophone(true);
+    // The microphone may have been toggled while the device opened; settle it
+    // once the recorder exists.
+    audio.setMicrophone(false);
+    audio.setMicrophone(_microphone);
     final gemini = _gemini = GeminiLink(
       _link.endpoint,
       setup: geminiSetup(
@@ -222,7 +225,7 @@ class LiveVideoDriver implements CephalonDriver {
     final reports = <String>[];
     for (final command in commands) {
       if (generation != _generation || _closed) {
-        return _respond(id, DesktopTool.name, stopped);
+        return _respond(id, DesktopTool.name, [...reports, stopped].join("\n"));
       }
       final result = await batch.run(command);
       _events.report(result);

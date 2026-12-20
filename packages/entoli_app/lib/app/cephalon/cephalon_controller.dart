@@ -72,22 +72,6 @@ class CephalonViewState {
 
   /// The driver is open and the bar can take the user's words or microphone.
   bool get ready => isOn && status != CephalonStatus.starting;
-
-  CephalonViewState copyWith({
-    CephalonStatus? status,
-    String? error,
-    bool clearError = false,
-    String? chatId,
-    bool? listening,
-    CephalonRequest? request,
-    bool clearRequest = false,
-  }) => CephalonViewState(
-    status: status ?? this.status,
-    error: clearError ? null : error ?? this.error,
-    chatId: chatId ?? this.chatId,
-    listening: listening ?? this.listening,
-    request: clearRequest ? null : request ?? this.request,
-  );
 }
 
 /// How tall the bar is, in logical pixels.
@@ -153,7 +137,7 @@ class CephalonController implements MicrophoneHolder {
 
   /// The approval being asked, which the bar answers through [answer].
   CephalonApproval get _approve => (request) {
-    if (!isOn || !_state.ready) return Future.value(false);
+    if (!isOn) return Future.value(false);
     return _approvals.ask(request);
   };
 
@@ -164,16 +148,14 @@ class CephalonController implements MicrophoneHolder {
     bool? listening,
     CephalonRequest? request,
   }) {
-    _state = _state.copyWith(
+    _state = CephalonViewState(
       status: status,
       error: error,
-      clearError: error == null,
-      chatId: chatId,
-      listening: listening,
+      chatId: chatId ?? _chatId,
+      listening: listening ?? _state.listening,
       request: status == CephalonStatus.approving
           ? request ?? _state.request
           : null,
-      clearRequest: status != CephalonStatus.approving,
     );
     _onChanged(this);
   }
@@ -200,7 +182,10 @@ class CephalonController implements MicrophoneHolder {
       await driver.open(_instructions());
       if (_closed) return;
       _events = driver.events.listen(_onEvent);
-      _show(CephalonStatus.watching);
+      // An approval asked while the driver opened keeps its state.
+      if (_state.status == CephalonStatus.starting) {
+        _show(CephalonStatus.watching);
+      }
     } catch (e) {
       if (_closed) return;
       logFailure("cephalon", "the session did not start", e);
@@ -377,7 +362,9 @@ class CephalonController implements MicrophoneHolder {
     final driver = _driver;
     _driver = null;
     unawaited(_events?.cancel());
-    // First, so nothing more is done to the desktop while the rest lets go.
+    // First, so nothing more can raise the bar or be done to the desktop
+    // while the rest lets go.
+    await _shortcut.release();
     await _quietly("stop the driver", () async {
       await driver?.stop();
       await driver?.close();
@@ -392,7 +379,6 @@ class CephalonController implements MicrophoneHolder {
     final host = _cephalon.host;
     await _quietly("let go of the keys", host.releaseAll);
     await _quietly("hide the ghost cursor", host.ghost.hide);
-    await _shortcut.release();
     if (_inBar) {
       _inBar = false;
       await _quietly("leave the bar", () => _cephalon.window!.leaveBar());

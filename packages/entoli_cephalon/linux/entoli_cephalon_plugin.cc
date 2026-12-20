@@ -4,6 +4,7 @@
 #include <gtk/gtk.h>
 
 #include "bar_window.h"
+#include "channel_args.h"
 #include "screen_encoder.h"
 
 // Linux answers this channel rather than the Pigeon contract: the portals and
@@ -12,8 +13,8 @@
 namespace {
 
 using entoli_cephalon::BarWindow;
-using entoli_cephalon::Displays;
 using entoli_cephalon::ScreenEncoder;
+using namespace entoli_cephalon::channel_args;
 
 namespace channel {
 constexpr char kName[] = "agent_chat/cephalon_linux";
@@ -54,34 +55,34 @@ Method MethodOf(const gchar* name) {
   return Method::kUnknown;
 }
 
-FlValue* arg(FlValue* args, const char* key) {
-  if (args == nullptr || fl_value_get_type(args) != FL_VALUE_TYPE_MAP) {
-    return nullptr;
+// The monitors, in GDK's logical pixels. Wayland names no primary monitor.
+FlMethodResponse* ListDisplays() {
+  g_autoptr(FlValue) list = fl_value_new_list();
+  GdkDisplay* display = gdk_display_get_default();
+  const gint count =
+      display == nullptr ? 0 : gdk_display_get_n_monitors(display);
+  GdkMonitor* primary =
+      display == nullptr ? nullptr : gdk_display_get_primary_monitor(display);
+  for (gint i = 0; i < count; i++) {
+    GdkMonitor* monitor = gdk_display_get_monitor(display, i);
+    GdkRectangle geometry;
+    gdk_monitor_get_geometry(monitor, &geometry);
+    FlValue* entry = fl_value_new_map();
+    fl_value_set_string_take(entry, "id", fl_value_new_int(i));
+    fl_value_set_string_take(entry, "left", fl_value_new_float(geometry.x));
+    fl_value_set_string_take(entry, "top", fl_value_new_float(geometry.y));
+    fl_value_set_string_take(entry, "width", fl_value_new_float(geometry.width));
+    fl_value_set_string_take(entry, "height",
+                             fl_value_new_float(geometry.height));
+    fl_value_set_string_take(
+        entry, "scale",
+        fl_value_new_float(gdk_monitor_get_scale_factor(monitor)));
+    fl_value_set_string_take(
+        entry, "primary",
+        fl_value_new_bool(primary != nullptr && monitor == primary));
+    fl_value_append_take(list, entry);
   }
-  FlValue* value = fl_value_lookup_string(args, key);
-  return value == nullptr || fl_value_get_type(value) == FL_VALUE_TYPE_NULL
-             ? nullptr
-             : value;
-}
-
-double number(FlValue* args, const char* key, double fallback) {
-  FlValue* value = arg(args, key);
-  if (value == nullptr) return fallback;
-  switch (fl_value_get_type(value)) {
-    case FL_VALUE_TYPE_FLOAT:
-      return fl_value_get_float(value);
-    case FL_VALUE_TYPE_INT:
-      return static_cast<double>(fl_value_get_int(value));
-    default:
-      return fallback;
-  }
-}
-
-const gchar* string(FlValue* args, const char* key) {
-  FlValue* value = arg(args, key);
-  return value != nullptr && fl_value_get_type(value) == FL_VALUE_TYPE_STRING
-             ? fl_value_get_string(value)
-             : nullptr;
+  return FL_METHOD_RESPONSE(fl_method_success_response_new(list));
 }
 
 // The channel's one handler: dispatches a typed method to the bar or the
@@ -98,11 +99,13 @@ class CephalonPlugin {
     }
     FlValue* args = fl_method_call_get_args(call);
     g_autoptr(FlMethodResponse) response = nullptr;
-    if (method == Method::kDisplays) {
-      response = Displays::List();
+    if (method == Method::kUnknown) {
+      response = FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
+    } else if (method == Method::kDisplays) {
+      response = ListDisplays();
     } else if (bar_.window() == nullptr) {
       response = FL_METHOD_RESPONSE(
-          fl_method_error_response_new("no-window", "no window yet", nullptr));
+          fl_method_error_response_new("noWindow", "no window yet", nullptr));
     } else {
       switch (method) {
         case Method::kEnterBar:
@@ -121,9 +124,6 @@ class CephalonPlugin {
           bar_.ShowAfterCapture();
           break;
         case Method::kUnknown:
-          response =
-              FL_METHOD_RESPONSE(fl_method_not_implemented_response_new());
-          break;
         case Method::kEncode:
         case Method::kDisplays:
           break;

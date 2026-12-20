@@ -4,6 +4,7 @@ import "dart:math";
 
 import "package:dbus/dbus.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
+import "package:entoli_core/model/log.dart";
 
 import "accessibility.dart";
 import "linux_native.dart";
@@ -66,7 +67,11 @@ class LinuxDesktopHost implements DesktopHost {
       await Future<void>.delayed(settle);
       return await work();
     } finally {
-      await _native.showAfterCapture();
+      try {
+        await _native.showAfterCapture();
+      } catch (e) {
+        logFailure("cephalon", "could not show the bar again", e);
+      }
     }
   }
 

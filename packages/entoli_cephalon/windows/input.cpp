@@ -32,10 +32,6 @@ FlutterError OwnWindow() {
   return FlutterError("ownWindow", "Only Entoli's own window is there");
 }
 
-FlutterError DeliveryFailed() {
-  return FlutterError("invalid", "The input could not be sent");
-}
-
 LPARAM ClientParam(HWND window, POINT screen) {
   POINT client = screen;
   ScreenToClient(window, &client);
@@ -197,10 +193,16 @@ INPUT MouseInput(DWORD flags, LONG data = 0) {
   return input;
 }
 
+UINT InsertInput(std::vector<INPUT> inputs) {
+  const UINT wanted = static_cast<UINT>(inputs.size());
+  if (wanted == 0) return 0;
+  return SendInput(wanted, inputs.data(), sizeof(INPUT));
+}
+
 bool Send(std::vector<INPUT> inputs) {
-  if (inputs.empty()) return true;
-  return SendInput(static_cast<UINT>(inputs.size()), inputs.data(),
-                   sizeof(INPUT)) == inputs.size();
+  const UINT wanted = static_cast<UINT>(inputs.size());
+  if (wanted == 0) return true;
+  return SendInput(wanted, inputs.data(), sizeof(INPUT)) == wanted;
 }
 
 bool SendMoveTo(POINT at) {
@@ -220,23 +222,20 @@ bool SendMoveTo(POINT at) {
 ErrorOr<InputOperation> InputOperation::Parse(const CephalonAction& action) {
   InputOperation op;
   op.kind = action.kind();
-  op.pointer =
-      op.kind != CephalonActionKind::kKey && op.kind != CephalonActionKind::kText;
-  if (op.pointer) {
-    if (!action.x() || !action.y()) return Invalid("The action needs a point");
-    op.at = ToPixels(*action.x(), *action.y());
-  }
+  if (action.x() && action.y()) op.at = ToPixels(*action.x(), *action.y());
+  if (op.pointer() && !op.at) return Invalid("The action needs a point");
   op.button = action.button().value_or(CephalonButton::kLeft);
   op.hold = action.hold().value_or(false);
-  op.count = std::max<int64_t>(1, action.count().value_or(1));
+  op.count = std::clamp<int64_t>(action.count().value_or(1), 1, 3);
   op.dy = action.dy().value_or(0);
   op.dx = action.dx().value_or(0);
   op.text = Widen(action.text().value_or(""));
   switch (op.kind) {
     case CephalonActionKind::kKey: {
-      if (!action.key()) return Invalid("Unknown key ");
-      op.chord = ParseChord(*action.key());
-      if (!op.chord) return Invalid("Unknown key " + *action.key());
+      const std::string key = action.key().value_or("");
+      if (key.empty()) return Invalid("Unknown key ");
+      op.chord = ParseChord(key);
+      if (!op.chord) return Invalid("Unknown key " + key);
       break;
     }
     case CephalonActionKind::kButton:
@@ -270,6 +269,12 @@ bool HeldInput::HoldsRealButton() const {
 const HeldInput::Button* HeldInput::FindButton(CephalonButton button) const {
   const auto it = buttons_.find(button);
   return it == buttons_.end() ? nullptr : &it->second;
+}
+
+void HeldInput::MoveRealButtons(POINT at) {
+  for (auto& [button, held] : buttons_) {
+    if (held.real) held.at = at;
+  }
 }
 
 std::optional<POINT> HeldInput::TakeHome() {
@@ -313,6 +318,15 @@ ErrorOr<CephalonPath> Input::Act(const CephalonAction& action,
 
   // A press made the real way is moved and let go of the real way too.
   const bool real_press = held_.ContinuesRealPress(op);
+  const bool over_own = op.pointer() && OverOwnWindow(*op.at);
+  if (real_press && over_own) {
+    // Never send to Entoli's own window, but let a held button go at its last
+    // point outside it rather than leaving it stuck.
+    if (op.kind == CephalonActionKind::kButton && !op.down) {
+      ReleaseHeldButton(op.button);
+    }
+    return OwnWindow();
+  }
   if (!real_press) {
     if (allows(CephalonPath::kAccessibility) && ViaAccessibility(op)) {
       return CephalonPath::kAccessibility;
@@ -321,7 +335,7 @@ ErrorOr<CephalonPath> Input::Act(const CephalonAction& action,
       return CephalonPath::kTargeted;
     }
     // Only Entoli is there: nothing else to reach, by any path.
-    if (op.pointer && !WindowAt(*op.at) && OverOwnWindow(*op.at)) {
+    if (op.pointer() && !WindowAt(*op.at) && over_own) {
       return OwnWindow();
     }
   }
@@ -329,9 +343,8 @@ ErrorOr<CephalonPath> Input::Act(const CephalonAction& action,
     return FlutterError("needsRealPointer",
                         "Only the real pointer would do this");
   }
-  // The real pointer clicks whatever is on top, which may be the bar,
-  // except a held button's own drag or release.
-  if (!real_press && op.pointer && OverOwnWindow(*op.at)) return OwnWindow();
+  // The real pointer clicks whatever is on top, which may be the bar.
+  if (!real_press && over_own) return OwnWindow();
   if (auto error = Real(op)) return *error;
   return CephalonPath::kRealPointer;
 }
@@ -507,17 +520,24 @@ bool Input::Targeted(const InputOperation& op) {
         held_.AddKey({false, window, {key}});
         return true;
       }
-      return PostMessageW(window, WM_KEYUP, key, KeyParam(key, false)) != 0;
+      if (!PostMessageW(window, WM_KEYUP, key, KeyParam(key, false))) {
+        // The key is down in the target; keep it so ReleaseAll lifts it.
+        held_.AddKey({false, window, {key}});
+      }
+      // The key-down was delivered: do not fall back and send it twice.
+      return true;
     }
     case CephalonActionKind::kText: {
       HWND window = KeyWindow(op.at ? &*op.at : nullptr);
       if (!window) return false;
       window = FocusOf(window);
-      bool sent = true;
+      bool sent = false;
       for (wchar_t unit : op.text) {
         if (unit == L'\n') unit = L'\r';
-        sent = PostMessageW(window, WM_CHAR, unit, 1) != 0 && sent;
+        if (PostMessageW(window, WM_CHAR, unit, 1)) sent = true;
       }
+      // Any character posted is delivered; falling back would duplicate the
+      // prefix.
       return sent;
     }
     default: {
@@ -539,10 +559,14 @@ bool Input::PostPointer(const InputOperation& op, HWND window, POINT at) {
   }
   // While a button is down, the window it went down in keeps the mouse.
   if (captured && IsWindow(captured)) window = captured;
-  bool ok = true;
+  bool any = false;
+  const auto post_at = [&](UINT message, WPARAM flags, LPARAM lparam) {
+    const bool ok = PostMessageW(window, message, flags, lparam) != 0;
+    any = any || ok;
+    return ok;
+  };
   const auto post = [&](UINT message, WPARAM flags) {
-    ok = PostMessageW(window, message, flags, ClientParam(window, at)) != 0 &&
-         ok;
+    return post_at(message, flags, ClientParam(window, at));
   };
   switch (op.kind) {
     case CephalonActionKind::kMove:
@@ -551,8 +575,9 @@ bool Input::PostPointer(const InputOperation& op, HWND window, POINT at) {
     case CephalonActionKind::kButton:
       post(WM_MOUSEMOVE, held);
       if (op.down) {
-        post(DownMessage(button), held | ButtonFlag(button));
-        if (ok) held_.SetButton(button, {false, window, at});
+        if (post(DownMessage(button), held | ButtonFlag(button))) {
+          held_.SetButton(button, {false, window, at});
+        }
         break;
       }
       held_.RemoveButton(button);
@@ -575,24 +600,22 @@ bool Input::PostPointer(const InputOperation& op, HWND window, POINT at) {
           MAKELPARAM(static_cast<short>(at.x), static_cast<short>(at.y));
       if (op.dy != 0) {
         const auto delta = static_cast<short>(-WheelDelta(op.dy));
-        ok = PostMessageW(window, WM_MOUSEWHEEL,
-                          MAKEWPARAM(static_cast<WORD>(held), delta),
-                          screen) != 0 &&
-             ok;
+        post_at(WM_MOUSEWHEEL, MAKEWPARAM(static_cast<WORD>(held), delta),
+                screen);
       }
       if (op.dx != 0) {
         const auto delta = static_cast<short>(WheelDelta(op.dx));
-        ok = PostMessageW(window, WM_MOUSEHWHEEL,
-                          MAKEWPARAM(static_cast<WORD>(held), delta),
-                          screen) != 0 &&
-             ok;
+        post_at(WM_MOUSEHWHEEL, MAKEWPARAM(static_cast<WORD>(held), delta),
+                screen);
       }
       break;
     }
     default:
       break;
   }
-  return ok;
+  // Any posted event means the path delivered something: do not fall back and
+  // duplicate it.
+  return any;
 }
 
 HWND Input::KeyWindow(const POINT* at) const {
@@ -607,8 +630,7 @@ HWND Input::KeyWindow(const POINT* at) const {
 // Real
 
 std::optional<FlutterError> Input::Real(const InputOperation& op) {
-  if (op.kind == CephalonActionKind::kKey ||
-      op.kind == CephalonActionKind::kText) {
+  if (op.keyboard()) {
     // The keyboard's focus is the foreground window's: hand it over first,
     // and send nothing where it stayed elsewhere (it may be the bar).
     HWND window = KeyWindow(op.at ? &*op.at : nullptr);
@@ -628,7 +650,9 @@ std::optional<FlutterError> Input::Real(const InputOperation& op) {
         inputs.push_back(CharInput(unit, true));
         inputs.push_back(CharInput(unit, false));
       }
-      if (!Send(std::move(inputs))) return DeliveryFailed();
+      const UINT wanted = static_cast<UINT>(inputs.size());
+      const UINT inserted = InsertInput(std::move(inputs));
+      if (inserted != wanted) return Invalid("The input could not be sent");
       return std::nullopt;
     }
     std::vector<WORD> keys = op.chord->modifiers;
@@ -636,18 +660,33 @@ std::optional<FlutterError> Input::Real(const InputOperation& op) {
     std::vector<INPUT> inputs;
     for (WORD key : keys) inputs.push_back(KeyInput(key, true));
     if (op.hold) {
-      if (!Send(std::move(inputs))) return DeliveryFailed();
-      held_.AddKey({true, window, std::move(keys)});
+      const UINT wanted = static_cast<UINT>(inputs.size());
+      const UINT inserted = InsertInput(std::move(inputs));
+      if (inserted == 0) return Invalid("The input could not be sent");
+      // Record the keys: a partial insert can leave the modifier prefix down.
+      held_.AddKey({true, window, keys});
+      if (inserted != wanted) return Invalid("The input could not be sent");
       return std::nullopt;
     }
     for (auto key = keys.rbegin(); key != keys.rend(); ++key) {
       inputs.push_back(KeyInput(*key, false));
     }
-    if (!Send(std::move(inputs))) return DeliveryFailed();
+    const UINT wanted = static_cast<UINT>(inputs.size());
+    const UINT inserted = InsertInput(std::move(inputs));
+    if (inserted == 0) return Invalid("The input could not be sent");
+    if (inserted != wanted) {
+      // A partial chord can leave keys down; keep them so ReleaseAll lifts
+      // them.
+      held_.AddKey({true, window, std::move(keys)});
+      return Invalid("The input could not be sent");
+    }
     return std::nullopt;
   }
 
-  if (!SendPointer(op, *op.at)) return DeliveryFailed();
+  if (!SendPointer(op, *op.at)) {
+    if (!held_.HoldsRealButton()) ScheduleHome();
+    return Invalid("The input could not be sent");
+  }
   if (!held_.HoldsRealButton()) ScheduleHome();
   return std::nullopt;
 }
@@ -660,22 +699,31 @@ bool Input::SendPointer(const InputOperation& op, POINT at) {
   timers_->Stop(kHomeTimer);
   if (!SendMoveTo(at)) return false;
   switch (op.kind) {
+    case CephalonActionKind::kMove:
+      held_.MoveRealButtons(at);
+      return true;
     case CephalonActionKind::kButton:
       if (op.down) {
         if (!Send({MouseInput(SendFlag(op.button, true))})) return false;
         held_.SetButton(op.button, {true, nullptr, at});
-      } else {
-        held_.RemoveButton(op.button);
-        if (!Send({MouseInput(SendFlag(op.button, false))})) return false;
+        return true;
       }
-      return true;
+      held_.RemoveButton(op.button);
+      return Send({MouseInput(SendFlag(op.button, false))});
     case CephalonActionKind::kClick: {
       std::vector<INPUT> inputs;
       for (int64_t i = 0; i < op.count; ++i) {
         inputs.push_back(MouseInput(SendFlag(op.button, true)));
         inputs.push_back(MouseInput(SendFlag(op.button, false)));
       }
-      return Send(std::move(inputs));
+      const UINT wanted = static_cast<UINT>(inputs.size());
+      const UINT inserted = InsertInput(std::move(inputs));
+      if (inserted < wanted) {
+        // A partial click batch that ends on a down leaves the button held.
+        if (inserted % 2 == 1) held_.SetButton(op.button, {true, nullptr, at});
+        return false;
+      }
+      return true;
     }
     case CephalonActionKind::kScroll: {
       std::vector<INPUT> inputs;
@@ -686,10 +734,25 @@ bool Input::SendPointer(const InputOperation& op, POINT at) {
       if (op.dx != 0) {
         inputs.push_back(MouseInput(MOUSEEVENTF_HWHEEL, WheelDelta(op.dx)));
       }
-      return Send(std::move(inputs));
+      const UINT wanted = static_cast<UINT>(inputs.size());
+      return InsertInput(std::move(inputs)) == wanted;
     }
     default:
       return true;
+  }
+}
+
+void Input::ReleaseHeldButton(CephalonButton button) {
+  const auto* found = held_.FindButton(button);
+  if (!found) return;
+  const HeldInput::Button state = *found;
+  held_.RemoveButton(button);
+  if (state.real) {
+    if (SendMoveTo(state.at)) Send({MouseInput(SendFlag(button, false))});
+    if (!held_.HoldsRealButton()) ScheduleHome();
+  } else if (IsWindow(state.window)) {
+    PostMessageW(state.window, UpMessage(button), 0,
+                 ClientParam(state.window, state.at));
   }
 }
 

@@ -189,11 +189,14 @@ class CephalonExecutor {
       return path;
     } finally {
       if (_held.remove(button.name)) {
-        // Best effort: let go of the button, without masking the failure that
-        // brought us here.
+        // Best effort: let go of the button, without prompting again or
+        // masking the failure that brought us here.
         final at = _cursor ?? to;
         try {
-          await _act(run, PointerButton(at.x, at.y, button, down: false));
+          await host.act(
+            PointerButton(at.x, at.y, button, down: false),
+            allowed: {...ActPath.background, ActPath.realPointer},
+          );
         } catch (e) {
           logFailure("cephalon", "could not let go of ${button.name}", e);
         }

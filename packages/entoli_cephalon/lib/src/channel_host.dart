@@ -19,13 +19,6 @@ class CephalonCallbacks implements CephalonFlutterApi {
   Stream<CephalonPicture> get frames => _frames.stream;
   Stream<void> get hotkeys => _hotkey.stream;
 
-  /// Lets the channel go and clears the one Pigeon handler.
-  void dispose() {
-    CephalonFlutterApi.setUp(null);
-    unawaited(_frames.close());
-    unawaited(_hotkey.close());
-  }
-
   @override
   void frame(CephalonPicture picture) => _frames.add(picture);
 
@@ -49,6 +42,42 @@ class ChannelDesktopHost implements DesktopHost {
   /// it.
   final _frameSinks = <StreamController<DesktopPicture>>[];
   StreamSubscription<DesktopPicture>? _nativeFrames;
+  int _frameEpoch = 0;
+
+  void _deliverFrames(void Function(StreamController<DesktopPicture>) add) {
+    for (final sink in [..._frameSinks]) {
+      if (!sink.isClosed) add(sink);
+    }
+  }
+
+  /// The native feed ended on its own: close every listener and let a new
+  /// start begin again.
+  void _finishFrames(int epoch) {
+    if (epoch != _frameEpoch) return;
+    _frameEpoch++;
+    _nativeFrames = null;
+    final sinks = [..._frameSinks];
+    _frameSinks.clear();
+    for (final sink in sinks) {
+      if (!sink.isClosed) sink.close();
+    }
+  }
+
+  /// The feed failed: tell every listener and close them, so a later start is
+  /// not stuck behind stale sinks.
+  void _failFrames(int epoch, Object error) {
+    if (epoch != _frameEpoch) return;
+    _frameEpoch++;
+    _nativeFrames = null;
+    final sinks = [..._frameSinks];
+    _frameSinks.clear();
+    for (final sink in sinks) {
+      if (!sink.isClosed) {
+        sink.addError(error);
+        sink.close();
+      }
+    }
+  }
 
   @override
   final ChannelGhost ghost;
@@ -68,38 +97,37 @@ class ChannelDesktopHost implements DesktopHost {
   @override
   Stream<DesktopPicture> frames({int? display, int? maxWidth, double fps = 1}) {
     late final StreamController<DesktopPicture> out;
-    void broadcast(void Function(StreamController<DesktopPicture>) add) {
-      for (final sink in [..._frameSinks]) {
-        if (!sink.isClosed) add(sink);
-      }
-    }
-
     out = StreamController(
       onListen: () {
         _frameSinks.add(out);
         if (_frameSinks.length != 1) return;
+        final epoch = ++_frameEpoch;
         _nativeFrames = _callbacks.frames
             .map(pictureOf)
             .listen(
-              (picture) => broadcast((sink) => sink.add(picture)),
-              onError: (Object error) =>
-                  broadcast((sink) => sink.addError(error)),
+              (picture) => _deliverFrames((sink) => sink.add(picture)),
+              onError: (Object error) => _failFrames(epoch, error),
+              onDone: () => _finishFrames(epoch),
             );
         unawaited(
           _api
               .startFrames(display, maxWidth, fps)
               .then(
                 (_) {},
-                onError: (Object error) =>
-                    broadcast((sink) => sink.addError(error)),
+                onError: (Object error) => _failFrames(epoch, error),
               ),
         );
       },
       onCancel: () async {
         _frameSinks.remove(out);
         if (_frameSinks.isNotEmpty) return;
-        await _nativeFrames?.cancel();
+        final epoch = _frameEpoch;
+        final native = _nativeFrames;
         _nativeFrames = null;
+        _frameEpoch++;
+        await native?.cancel();
+        // A new listener may have started a feed while this cancel awaited.
+        if (_frameSinks.isNotEmpty || epoch + 1 != _frameEpoch) return;
         await _api.stopFrames();
       },
     );

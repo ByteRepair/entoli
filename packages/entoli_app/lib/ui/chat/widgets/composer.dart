@@ -239,10 +239,7 @@ class ComposerState extends ConsumerState<Composer> {
     _focus.requestFocus();
   }
 
-  void _submit({bool queue = false}) {
-    if (!widget.binding.enabled || widget.binding.listening) return;
-    _model.submit(queue: queue);
-  }
+  void _submit({bool queue = false}) => _model.submit(queue: queue);
 
   /// How many lines the field grows to before it scrolls: two more per embed,
   /// each taller than a line, up to four of them.
@@ -256,23 +253,12 @@ class ComposerState extends ConsumerState<Composer> {
     }
   }
 
-  bool _offered(ComposerAction action) => switch (action) {
-    ComposerAction.attachImage ||
-    ComposerAction.takePhoto ||
-    ComposerAction.attachFile => widget.binding.attachments,
-    ComposerAction.insertSkill ||
-    ComposerAction.insertAgent ||
-    ComposerAction.newGoal => widget.binding.commands,
-    _ => true,
-  };
-
   List<PopupMenuEntry<ComposerAction>> _plusMenu(BuildContext context) {
     final theme = Theme.of(context);
     final entries = <PopupMenuEntry<ComposerAction>>[];
     int? group;
     for (final action in ComposerAction.values) {
-      if (action == ComposerAction.takePhoto && !_model.camera) continue;
-      if (!_offered(action)) continue;
+      if (!_model.offers(action)) continue;
       if (_place(action) case final _Plus entry) {
         if (group != null && entry.group != group) {
           entries.add(const PopupMenuDivider());
@@ -334,6 +320,7 @@ class ComposerState extends ConsumerState<Composer> {
             key: _field,
             focusNode: _focus,
             enabled: widget.binding.enabled && !_model.listening,
+            completions: widget.binding.commands,
             controller: _controller,
             project: widget.binding.project,
             device: widget.binding.device,
@@ -368,10 +355,7 @@ class ComposerState extends ConsumerState<Composer> {
             actions: {
               PasteTextIntent: _PasteAction(_pasteFiles),
               _SendIntent: CallbackAction<_SendIntent>(
-                onInvoke: (_) =>
-                    widget.binding.listening || !widget.binding.enabled
-                    ? null
-                    : _submit(),
+                onInvoke: (_) => _submit(),
               ),
               _QueueIntent: CallbackAction<_QueueIntent>(
                 onInvoke: (_) => _submit(queue: true),
@@ -417,15 +401,14 @@ class ComposerState extends ConsumerState<Composer> {
                           ),
                         ),
                       Expanded(child: field),
-                      if (widget.binding.dictation)
-                        if (_model.dictation case final dictation?)
-                          Tucked(
-                            shown: _model.offersDictation,
-                            child: DictationButton(
-                              dictation,
-                              key: ObjectKey(dictation),
-                            ),
+                      if (_model.dictation case final dictation?)
+                        Tucked(
+                          shown: _model.offersDictation,
+                          child: DictationButton(
+                            dictation,
+                            key: ObjectKey(dictation),
                           ),
+                        ),
                       ValueListenableBuilder<bool>(
                         valueListenable: _model.offersLaunch,
                         builder: (context, offered, child) => Tucked(

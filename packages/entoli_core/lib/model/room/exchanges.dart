@@ -44,11 +44,12 @@ final class Exchanges {
   /// What was spoken to the user in a live conversation, for the agent to read
   /// with the say it led to.
   List<ChatExchange> takeSpoken() {
-    final taken = [
-      for (final held in _held)
-        if (held.spoken) held.exchange,
-    ];
-    _held.removeWhere((held) => held.spoken);
+    final taken = <ChatExchange>[];
+    _held.removeWhere((held) {
+      if (!held.spoken) return false;
+      taken.add(held.exchange);
+      return true;
+    });
     return taken;
   }
 

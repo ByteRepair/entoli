@@ -9,9 +9,14 @@ enum EventRoute: Equatable {
 /// Builds and posts Cephalon's events, marked so anything watching the event
 /// stream can tell them from the user's.
 final class EventPoster {
+  init(held: HeldInput) {
+    self.held = held
+  }
+
   /// Set on every event posted. "Cephalon" in ASCII.
   static let marker: Int64 = 0x4365_7068_616C_6F6E
 
+  private let held: HeldInput
   private let privateSource = CGEventSource(stateID: .privateState)
   private let realSource = CGEventSource(stateID: .combinedSessionState)
 
@@ -58,7 +63,7 @@ final class EventPoster {
 
   func mouse(
     _ type: CGEventType, button: CephalonButton, at point: CGPoint, to route: EventRoute,
-    flags: CGEventFlags, clicks: Int64 = 1
+    clicks: Int64 = 1
   ) {
     let mouseButton: CGMouseButton =
       switch button {
@@ -71,7 +76,7 @@ final class EventPoster {
         mouseEventSource: source(for: route), mouseType: type, mouseCursorPosition: point,
         mouseButton: mouseButton)
     else { return }
-    event.flags = flags
+    event.flags = held.flags
     event.setIntegerValueField(.mouseEventClickState, value: clicks)
     if case .process(_, let window) = route, window != 0 {
       event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(window))
@@ -87,11 +92,16 @@ final class EventPoster {
     guard
       let event = CGEvent(
         scrollWheelEvent2Source: source(for: route), units: .line, wheelCount: 2,
-        wheel1: Int32(clamping: -(action.dy ?? 0)), wheel2: Int32(clamping: -(action.dx ?? 0)),
-        wheel3: 0)
+        wheel1: Self.wheel(action.dy), wheel2: Self.wheel(action.dx), wheel3: 0)
     else { return }
     event.location = point
     post(event, to: route)
+  }
+
+  /// [value] negated and clamped without overflowing `Int64`.
+  private static func wheel(_ value: Int64?) -> Int32 {
+    let bounded = min(max(value ?? 0, Int64(Int32.min)), Int64(Int32.max))
+    return Int32(clamping: -bounded)
   }
 
   private func post(_ event: CGEvent, to route: EventRoute) {

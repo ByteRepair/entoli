@@ -29,8 +29,10 @@ class BarWindow {
 
   FlPluginRegistrar* registrar_;
   gboolean in_bar_ = FALSE;
-  gboolean hidden_ = FALSE;
+  gint hide_depth_ = 0;
   gboolean was_active_ = FALSE;
+  gboolean keep_above_ = FALSE;
+  gboolean fullscreen_ = FALSE;
   // The window as it was before the bar.
   gint x_ = 0;
   gint y_ = 0;

@@ -42,7 +42,7 @@ class CephalonSeat extends Notifier<SeatedCephalon?> {
   /// on, or has said why it is not.
   Future<void> open(String? chatId, {ChatMeta? meta}) async {
     if (state?.state.isOn ?? false) return;
-    close();
+    await close();
     ref.read(voiceSeatProvider.notifier).close();
     final session = _session = CephalonController(
       ref,
@@ -53,17 +53,20 @@ class CephalonSeat extends Notifier<SeatedCephalon?> {
     await session.start();
   }
 
-  void close() {
+  Future<void> close() {
     final session = _session;
     _session = null;
     state = null;
-    if (session != null) unawaited(session.stop());
+    return session?.stop() ?? Future.value();
   }
 
   void _changed(CephalonController session) {
     if (!ref.mounted || session != _session) return;
     // Stopped from outside: the notification, or the driver ending.
-    if (session.state.status == CephalonStatus.off) return close();
+    if (session.state.status == CephalonStatus.off) {
+      unawaited(close());
+      return;
+    }
     state = (session: session, state: session.state);
   }
 }

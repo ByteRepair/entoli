@@ -124,7 +124,6 @@ class ComposerBinding {
     this.enabled = true,
     this.listening = false,
     this.attachments = true,
-    this.dictation = true,
     this.commands = true,
     this.project,
     this.device,
@@ -145,9 +144,6 @@ class ComposerBinding {
 
   /// Whether attachments and their `+` menu are offered.
   final bool attachments;
-
-  /// Whether the composer draws its own dictation button.
-  final bool dictation;
 
   /// Whether `/` commands, `!` shell mode and their menu entries are offered.
   final bool commands;
@@ -232,16 +228,26 @@ class ComposerModel extends ChangeNotifier {
         binding.enabled != _turn.enabled ||
         binding.listening != _turn.listening ||
         binding.attachments != _turn.attachments ||
-        binding.dictation != _turn.dictation ||
         binding.commands != _turn.commands ||
         (binding.onVoice == null) != (_turn.onVoice == null) ||
         (binding.onCephalon == null) != (_turn.onCephalon == null);
     _turn = binding;
     if (changed) {
-      _sync();
-      _changed();
+      _sync(notify: false);
+      notifyListeners();
     }
   }
+
+  /// Whether [action] is offered under this binding and model.
+  bool offers(ComposerAction action) => switch (action) {
+    ComposerAction.attachImage ||
+    ComposerAction.attachFile => _turn.attachments,
+    ComposerAction.takePhoto => _turn.attachments && camera,
+    ComposerAction.insertSkill ||
+    ComposerAction.insertAgent ||
+    ComposerAction.newGoal => _turn.commands,
+    _ => true,
+  };
 
   /// A participant is speaking: an empty field's button is Stop.
   bool get speaking => _turn.agentSpeaking;
@@ -301,6 +307,7 @@ class ComposerModel extends ChangeNotifier {
   /// Run [action]. Exhaustive, so a new action does not compile until it
   /// does something here.
   Future<void> run(ComposerAction action) async {
+    if (!offers(action)) return;
     switch (action) {
       case ComposerAction.send:
         submit();
@@ -313,22 +320,18 @@ class ComposerModel extends ChangeNotifier {
       case ComposerAction.cephalon:
         _turn.onCephalon?.call();
       case ComposerAction.attachImage:
-        if (_turn.attachments) attach(await pick(AttachmentKind.image));
+        attach(await pick(AttachmentKind.image));
       case ComposerAction.takePhoto:
-        if (_turn.attachments && camera) {
-          attach(await pick(AttachmentKind.photo));
-        }
+        attach(await pick(AttachmentKind.photo));
       case ComposerAction.attachFile:
-        if (_turn.attachments) attach(await pick(AttachmentKind.file));
+        attach(await pick(AttachmentKind.file));
       case ComposerAction.insertSkill:
-        if (_turn.commands) _openTrigger(CompletionKind.skill);
+        _openTrigger(CompletionKind.skill);
       case ComposerAction.insertAgent:
-        if (_turn.commands) _openTrigger(CompletionKind.agent);
+        _openTrigger(CompletionKind.agent);
       case ComposerAction.newGoal:
-        if (_turn.commands) {
-          final goal = goalStarted(field.text);
-          field.edit(goal, goal.length);
-        }
+        final goal = goalStarted(field.text);
+        field.edit(goal, goal.length);
     }
   }
 
@@ -337,7 +340,7 @@ class ComposerModel extends ChangeNotifier {
     field.edit(text, caret);
   }
 
-  void _sync() {
+  void _sync({bool notify = true}) {
     _refresh();
     // The field's text rather than the message: an embed is never `!` or a
     // `/skill`, so the answer is the same without writing the message out.
@@ -354,7 +357,7 @@ class ComposerModel extends ChangeNotifier {
     _mode = mode;
     _callback = wired;
     _embeds = embeds;
-    if (reshaped) notifyListeners();
+    if (reshaped && notify) notifyListeners();
   }
 
   void _refresh() {
@@ -392,7 +395,7 @@ class ComposerModel extends ChangeNotifier {
   void restore(Draft said) {
     final (:text, :attachments) = said;
     field.prepend(text);
-    _attachments.insertAll(0, attachments);
+    if (_turn.attachments) _attachments.insertAll(0, attachments);
     _changed();
   }
 
@@ -401,7 +404,7 @@ class ComposerModel extends ChangeNotifier {
   /// nothing is worth sending, since a key reaches here without passing the
   /// button.
   void submit({bool queue = false}) {
-    if (!worthSending) return;
+    if (!_turn.enabled || _turn.listening || !worthSending) return;
     // What is still being transcribed belonged to the message that has gone.
     unawaited(dictation?.cancel());
     final send = queue && queues.value ? _turn.onQueue! : _turn.onSend;

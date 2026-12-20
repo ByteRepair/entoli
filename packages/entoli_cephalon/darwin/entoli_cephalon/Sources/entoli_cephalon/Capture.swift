@@ -63,9 +63,11 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
   /// still be seen. A failure after this returns stops the frames and is
   /// reported through [CephalonFlutterApi.frameError].
   func start(display: Int64?, maxWidth: Int64?, fps: Double) throws {
-    // A failed new start stops the old stream rather than leaving it running.
-    stop()
+    guard fps.isFinite, fps > 0 else {
+      throw Failures.invalid("fps must be positive")
+    }
     let found = try Self.checked(display)
+    stop()
     let mine = generation
     let interval = 1 / min(max(fps, 0.1), 30)
     target(found) { [weak self] result in

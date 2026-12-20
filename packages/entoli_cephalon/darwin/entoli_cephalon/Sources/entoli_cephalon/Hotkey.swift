@@ -28,7 +28,10 @@ final class Hotkey {
     let status = RegisterEventHotKey(
       UInt32(chord.code), chord.carbonModifiers, id, GetApplicationEventTarget(), 0, &fresh)
     guard status == noErr, let fresh else {
-      throw Failures.shortcutTaken(shortcut, status)
+      if status == OSStatus(eventHotKeyExistsErr) {
+        throw Failures.shortcutTaken(shortcut, status)
+      }
+      throw Failures.hotkey(status)
     }
     unregister()
     hotKey = fresh

@@ -47,45 +47,40 @@ class _CephalonBarState extends ConsumerState<CephalonBar> {
   Widget build(BuildContext context) {
     final SeatedCephalon(:session, :state) = widget.seated;
     final chatId = state.chatId;
-    final ComposerBinding binding;
+    String? project;
+    String? device;
     Widget? surface;
     void tell(String text, List<Object> _) => session.tell(text);
     if (chatId == null) {
       final at = ref.watch(selectedProjectProvider);
-      binding = ComposerBinding(
-        agentSpeaking: false,
-        onSend: tell,
-        enabled: state.ready,
-        listening: state.listening,
-        attachments: false,
-        dictation: false,
-        commands: false,
-        project: at.project,
-        device: at.device,
-      );
+      project = at.project;
+      device = at.device;
     } else {
       final on = ref.watch(deviceChatProvider(chatId));
       final view = ref.watch(on.view);
       final driver = ref.watch(on.driver);
-      binding = ComposerBinding(
-        agentSpeaking: false,
-        onSend: tell,
-        enabled: state.ready,
-        listening: state.listening,
-        attachments: false,
-        dictation: false,
-        commands: false,
-        project: view.chat?.state.project,
-        device: on.runsOn,
-      );
+      project = view.chat?.state.project;
+      device = on.runsOn;
       if (driver != null && view.chat != null) {
         surface = TurnSurface(
           view: view,
           notifier: driver,
-          onWithdrawn: _composer.restore,
+          onWithdrawn: (draft) {
+            if (mounted) _composer.restore(draft);
+          },
         );
       }
     }
+    final binding = ComposerBinding(
+      agentSpeaking: false,
+      onSend: tell,
+      enabled: state.ready,
+      listening: state.listening,
+      attachments: false,
+      commands: false,
+      project: project,
+      device: device,
+    );
     final tr = context.tr;
     return Scaffold(
       body: SafeArea(

@@ -81,9 +81,14 @@ class Selection {
  public:
   Selection(HDC dc, HBITMAP bitmap)
       : dc_(dc), original_(SelectObject(dc, bitmap)) {}
-  ~Selection() { SelectObject(dc_, original_); }
+  ~Selection() {
+    if (valid()) SelectObject(dc_, original_);
+  }
   Selection(const Selection&) = delete;
   Selection& operator=(const Selection&) = delete;
+  bool valid() const {
+    return original_ != nullptr && original_ != HGDI_ERROR;
+  }
 
  private:
   HDC dc_;
@@ -222,6 +227,7 @@ ErrorOr<CephalonPicture> Capture::Still(const int64_t* display,
     return Failed("The screen could not be read");
   }
   const Selection selection(memory.get(), bitmap.get());
+  if (!selection.valid()) return Failed("The screen could not be read");
   SetStretchBltMode(memory.get(), HALFTONE);
   SetBrushOrgEx(memory.get(), 0, 0, nullptr);
   // CAPTUREBLT takes in layered windows; the real cursor is not drawn.
@@ -256,13 +262,14 @@ ErrorOr<CephalonPicture> Capture::Still(const int64_t* display,
 std::optional<FlutterError> Capture::StartFrames(const int64_t* display,
                                                  const int64_t* max_width,
                                                  double fps) {
+  // A failed new start stops the old stream rather than leaving it running.
+  StopFrames();
   if (!std::isfinite(fps) || fps <= 0) {
     return FlutterError("invalid", "fps must be positive");
   }
   const auto monitors = Monitors();
   int64_t id = 0;
   if (!MonitorById(monitors, display, &id)) return Failed("No such display");
-  StopFrames();
   has_display_ = display != nullptr;
   display_ = display ? *display : 0;
   has_max_width_ = max_width != nullptr;

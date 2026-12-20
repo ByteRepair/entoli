@@ -19,7 +19,6 @@ namespace entoli_cephalon {
 // One action, normalised once: its kind, point, defaults and parsed key.
 struct InputOperation {
   CephalonActionKind kind = CephalonActionKind::kMove;
-  bool pointer = false;
   std::optional<POINT> at;
   std::optional<Chord> chord;
   CephalonButton button = CephalonButton::kLeft;
@@ -29,6 +28,12 @@ struct InputOperation {
   int64_t dy = 0;
   int64_t dx = 0;
   std::wstring text;
+
+  bool keyboard() const {
+    return kind == CephalonActionKind::kKey ||
+           kind == CephalonActionKind::kText;
+  }
+  bool pointer() const { return !keyboard(); }
 
   // Parses [action], completing its defaults and validating what it needs.
   static ErrorOr<InputOperation> Parse(const CephalonAction& action);
@@ -58,6 +63,7 @@ class HeldInput {
   }
   void RemoveButton(CephalonButton button) { buttons_.erase(button); }
   const Button* FindButton(CephalonButton button) const;
+  void MoveRealButtons(POINT at);
   const std::map<CephalonButton, Button>& buttons() const { return buttons_; }
   void ClearButtons() { buttons_.clear(); }
 
@@ -105,6 +111,7 @@ class Input {
 
   bool PostPointer(const InputOperation& op, HWND window, POINT at);
   bool SendPointer(const InputOperation& op, POINT at);
+  void ReleaseHeldButton(CephalonButton button);
   // The window keys go to: the one under [at], or the last other app's.
   HWND KeyWindow(const POINT* at) const;
   void ScheduleHome();

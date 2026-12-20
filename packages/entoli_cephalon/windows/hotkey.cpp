@@ -29,13 +29,13 @@ Hotkey::~Hotkey() {
 
 std::optional<FlutterError> Hotkey::Register(const std::string& shortcut) {
   const auto chord = ParseChord(shortcut);
-  if (!chord || IsModifier(chord->key)) {
+  if (!chord || IsModifier(chord->key) || HotkeyModifiers(*chord) == 0) {
     return FlutterError("invalid", "Unknown shortcut: " + shortcut);
   }
   if (!window_) return FlutterError("hotkey", "No window for the shortcut");
   // Register the new one before letting the old one go, so a refused
   // shortcut leaves the previous one held.
-  const int id = registered_ ? (current_id_ == kId ? kId + 1 : kId) : kId;
+  const int id = current_id_ == kId ? kId + 1 : kId;
   if (!RegisterHotKey(window_, id, HotkeyModifiers(*chord) | MOD_NOREPEAT,
                       chord->key)) {
     if (GetLastError() == ERROR_HOTKEY_ALREADY_REGISTERED) {
@@ -43,15 +43,17 @@ std::optional<FlutterError> Hotkey::Register(const std::string& shortcut) {
     }
     return FlutterError("hotkey", "Could not register " + shortcut);
   }
-  if (registered_) UnregisterHotKey(window_, current_id_);
+  if (current_id_ != 0) UnregisterHotKey(window_, current_id_);
   current_id_ = id;
-  registered_ = true;
   return std::nullopt;
 }
 
 std::optional<FlutterError> Hotkey::Unregister() {
-  if (registered_) UnregisterHotKey(window_, current_id_);
-  registered_ = false;
+  if (current_id_ == 0) return std::nullopt;
+  if (!UnregisterHotKey(window_, current_id_)) {
+    return FlutterError("hotkey", "Could not release the shortcut");
+  }
+  current_id_ = 0;
   return std::nullopt;
 }
 
@@ -64,7 +66,8 @@ LRESULT CALLBACK Hotkey::WndProc(HWND window, UINT message, WPARAM wparam,
   } else if (message == WM_HOTKEY) {
     auto* self =
         reinterpret_cast<Hotkey*>(GetWindowLongPtrW(window, GWLP_USERDATA));
-    if (self && static_cast<int>(wparam) == self->current_id_) {
+    if (self && self->current_id_ != 0 &&
+        static_cast<int>(wparam) == self->current_id_) {
       if (self->pressed_) self->pressed_();
       return 0;
     }

@@ -8,12 +8,13 @@ import AppKit
 final class Input {
   private let ownPid = ProcessInfo.processInfo.processIdentifier
   private let accessibility: Accessibility
-  private let poster = EventPoster()
-  private let resolver: TargetResolver
   private let held = HeldInput()
+  private let poster: EventPoster
+  private let resolver: TargetResolver
 
   init() {
     accessibility = Accessibility(ownPid: ownPid)
+    poster = EventPoster(held: held)
     resolver = TargetResolver(ownPid: ownPid)
   }
 
@@ -24,38 +25,50 @@ final class Input {
     do {
       guard AXIsProcessTrusted() else { throw Failures.denied("Accessibility") }
       // A held button's drag and release go where it went down, whatever is
-      // under the point now.
+      // under the point now — but never onto Entoli's own window.
       let heldRoute = held.route(for: action)
       let keyPid =
         action.kind == .key || action.kind == .text ? resolver.keyTarget(at: Self.point(action))
         : nil
       if let heldRoute {
         if heldRoute == .real {
-          guard allowed.contains(.realPointer) else {
-            completion(.failure(Failures.needsRealPointer))
+          let point = try Self.required(action)
+          if resolver.ownWindow(at: point) {
+            if action.kind == .button, action.down == false {
+              releaseHeldReal(action.button ?? .left)
+            }
+            completion(.failure(Failures.ownWindow))
             return
-          }
-          try real(action, keyPid: keyPid, held: true) { error in
-            completion(error.map { .failure($0) } ?? .success(.realPointer))
           }
         } else {
           pointer(action, at: try Self.required(action), to: heldRoute)
           completion(.success(.targeted))
+          return
         }
       } else if allowed.contains(.accessibility), viaAccessibility(action, keyPid: keyPid) {
         completion(.success(.accessibility))
+        return
       } else if allowed.contains(.targeted), try targeted(action, keyPid: keyPid) {
         completion(.success(.targeted))
-      } else if allowed.contains(.realPointer) {
-        try real(action, keyPid: keyPid, held: false) { error in
-          completion(error.map { .failure($0) } ?? .success(.realPointer))
-        }
-      } else {
+        return
+      }
+      guard allowed.contains(.realPointer) else {
         completion(.failure(Failures.needsRealPointer))
+        return
+      }
+      try real(action, keyPid: keyPid) { error in
+        completion(error.map { .failure($0) } ?? .success(.realPointer))
       }
     } catch {
       completion(.failure(error))
     }
+  }
+
+  /// Lets go of a real held button at its last point outside Entoli.
+  private func releaseHeldReal(_ button: CephalonButton) {
+    guard let prior = held.releaseButton(button) else { return }
+    poster.mouse(Self.types(button).up, button: button, at: prior.at, to: .real)
+    held.endRealPointerIfNoneHeld()
   }
 
   func releaseAll() {
@@ -64,7 +77,7 @@ final class Input {
       poster.key(key.chord, down: false, flags: [], to: key.route)
     }
     for (button, state) in released.buttons {
-      poster.mouse(Self.types(button).up, button: button, at: state.at, to: state.route, flags: [])
+      poster.mouse(Self.types(button).up, button: button, at: state.at, to: state.route)
     }
     held.goHome()
   }
@@ -100,18 +113,15 @@ final class Input {
     }
   }
 
-  /// [held] is true for a drag or release of a button that went down the
-  /// real way: it stays on the real pointer even over Entoli's own window.
   private func real(
-    _ action: CephalonAction, keyPid: pid_t?, held: Bool, done: @escaping (Error?) -> Void
+    _ action: CephalonAction, keyPid: pid_t?, done: @escaping (Error?) -> Void
   ) throws {
     switch action.kind {
     case .move, .button, .click, .scroll:
       let point = try Self.required(action)
-      // The real pointer clicks whatever is on top, which may be the bar,
-      // unless this is a held button's own drag or release.
-      if !held && resolver.ownWindow(at: point) { throw Failures.ownWindow }
-      self.held.beginRealPointer()
+      // The real pointer clicks whatever is on top, which may be the bar.
+      guard !resolver.ownWindow(at: point) else { throw Failures.ownWindow }
+      held.beginRealPointer()
       pointer(action, at: point, to: .real)
       // A beat for the app to read the pointer where the event put it.
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
@@ -160,34 +170,32 @@ final class Input {
     switch action.kind {
     case .move:
       let dragged = held.dragged(on: route, to: point)
-      if let draggedButton = dragged.first {
-        poster.mouse(
-          Self.types(draggedButton).drag, button: draggedButton, at: point, to: route,
-          flags: held.flags)
+      if dragged.isEmpty {
+        poster.mouse(.mouseMoved, button: .left, at: point, to: route)
       } else {
-        poster.mouse(.mouseMoved, button: .left, at: point, to: route, flags: held.flags)
+        for button in dragged {
+          poster.mouse(Self.types(button).drag, button: button, at: point, to: route)
+        }
       }
     case .button:
       if action.down == true {
-        poster.mouse(.mouseMoved, button: .left, at: point, to: route, flags: held.flags)
-        poster.mouse(types.down, button: button, at: point, to: route, flags: held.flags)
+        poster.mouse(.mouseMoved, button: .left, at: point, to: route)
+        poster.mouse(types.down, button: button, at: point, to: route)
         held.pressButton(button, at: point, on: route)
         return
       }
       if let prior = held.releaseButton(button), prior.at != point {
-        poster.mouse(types.drag, button: button, at: point, to: prior.route, flags: held.flags)
+        poster.mouse(types.drag, button: button, at: point, to: prior.route)
       }
-      poster.mouse(types.up, button: button, at: point, to: route, flags: held.flags)
+      poster.mouse(types.up, button: button, at: point, to: route)
     case .click:
-      poster.mouse(.mouseMoved, button: .left, at: point, to: route, flags: held.flags)
-      for click in 1...max(Int64(1), action.count ?? 1) {
-        poster.mouse(
-          types.down, button: button, at: point, to: route, flags: held.flags, clicks: click)
-        poster.mouse(
-          types.up, button: button, at: point, to: route, flags: held.flags, clicks: click)
+      poster.mouse(.mouseMoved, button: .left, at: point, to: route)
+      for click in 1...min(max(Int64(1), action.count ?? 1), 3) {
+        poster.mouse(types.down, button: button, at: point, to: route, clicks: click)
+        poster.mouse(types.up, button: button, at: point, to: route, clicks: click)
       }
     case .scroll:
-      poster.mouse(.mouseMoved, button: .left, at: point, to: route, flags: held.flags)
+      poster.mouse(.mouseMoved, button: .left, at: point, to: route)
       poster.scroll(action, at: point, to: route)
     case .key, .text:
       break
