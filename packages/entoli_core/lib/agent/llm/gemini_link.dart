@@ -1,4 +1,5 @@
 import "dart:async";
+import "dart:convert";
 import "dart:typed_data";
 
 import "../../model/l10n/translation.dart";
@@ -45,19 +46,6 @@ Map<String, dynamic> geminiSetup(
   ],
   "inputAudioTranscription": <String, dynamic>{},
   "outputAudioTranscription": <String, dynamic>{},
-};
-
-/// The answer to call [id] of [tool].
-Map<String, dynamic> geminiToolResponse(
-  String id,
-  String tool,
-  Map<String, dynamic> response,
-) => {
-  "toolResponse": {
-    "functionResponses": [
-      {"id": id, "name": tool, "response": response},
-    ],
-  },
 };
 
 /// The connection of a Gemini Live conversation: one after another, the
@@ -129,7 +117,29 @@ class GeminiLink {
 
   void hear(Uint8List samples) => _say((socket) => socket.hear(samples));
   void endAudio() => _say((socket) => socket.endAudio());
-  void send(Map<String, dynamic> message) =>
+
+  /// Says [text] to the model as the user's.
+  void tell(String text) => _send({
+    "realtimeInput": {"text": text},
+  });
+
+  /// Shows the model [jpeg], the next frame of its video.
+  void show(Uint8List jpeg) => _send({
+    "realtimeInput": {
+      "video": {"data": base64Encode(jpeg), "mimeType": "image/jpeg"},
+    },
+  });
+
+  /// Answers call [id] of [tool].
+  void answer(String id, String tool, Map<String, dynamic> response) => _send({
+    "toolResponse": {
+      "functionResponses": [
+        {"id": id, "name": tool, "response": response},
+      ],
+    },
+  });
+
+  void _send(Map<String, dynamic> message) =>
       _say((socket) => socket.send(message));
 
   void _say(void Function(GeminiLiveSocket socket) say) {

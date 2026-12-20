@@ -99,13 +99,9 @@ class GeminiLiveSession implements LiveSession {
   }
 
   @override
-  void report(String result, {ToolCalled? to}) => _send(
-    to == null
-        ? {
-            "realtimeInput": {"text": result},
-          }
-        : geminiToolResponse(to.id, to.tool, {"result": result}),
-  );
+  void report(String result, {ToolCalled? to}) => to == null
+      ? _link?.tell(result)
+      : _link?.answer(to.id, to.tool, {"result": result});
 
   @override
   void hush() {
@@ -125,8 +121,6 @@ class GeminiLiveSession implements LiveSession {
     _end();
   }
 
-  void _send(Map<String, dynamic> message) => _link?.send(message);
-
   void _read(Map<String, dynamic> message) {
     switch (message) {
       case {"serverContent": final Map content}:
@@ -139,12 +133,10 @@ class GeminiLiveSession implements LiveSession {
               // A response has the model go on, aloud, unless it is marked
               // not to; a model that knows no marks reads it as part of the
               // result.
-              _send(
-                geminiToolResponse(id, SilenceTool.name, {
-                  "result": SilenceTool.result,
-                  "scheduling": "SILENT",
-                }),
-              );
+              _link?.answer(id, SilenceTool.name, {
+                "result": SilenceTool.result,
+                "scheduling": "SILENT",
+              });
             case {
               "id": final String id,
               "name":

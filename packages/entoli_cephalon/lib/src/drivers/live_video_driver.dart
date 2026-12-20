@@ -1,5 +1,4 @@
 import "dart:async";
-import "dart:convert";
 import "dart:typed_data";
 
 import "package:entoli_core/agent/llm/gemini_link.dart";
@@ -135,9 +134,7 @@ class LiveVideoDriver implements CephalonDriver {
   @override
   void report(String text) {
     if (_closed) return;
-    _gemini?.send({
-      "realtimeInput": {"text": text},
-    });
+    _gemini?.tell(text);
   }
 
   @override
@@ -168,11 +165,7 @@ class LiveVideoDriver implements CephalonDriver {
 
   void _see(DesktopPicture picture) {
     _latest = picture;
-    _gemini?.send({
-      "realtimeInput": {
-        "video": {"data": base64Encode(picture.jpeg), "mimeType": "image/jpeg"},
-      },
-    });
+    _gemini?.show(picture.jpeg);
   }
 
   void _read(Map<String, dynamic> message) {
@@ -267,5 +260,5 @@ class LiveVideoDriver implements CephalonDriver {
   }
 
   void _respond(String id, String tool, String result) =>
-      _gemini?.send(geminiToolResponse(id, tool, {"result": result}));
+      _gemini?.answer(id, tool, {"result": result});
 }
