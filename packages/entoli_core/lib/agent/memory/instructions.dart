@@ -4,7 +4,7 @@ import "package:path/path.dart" as p;
 import "../../model/config.dart"
     show instructionBlockHeader, instructionFileName;
 import "../../model/file_tools.dart" show readToolName;
-import "../../model/formatting.dart" show formatSize;
+import "../../model/formatting.dart" show formatSize, safeCut;
 import "../../model/log.dart";
 import "../../model/models.dart"
     show
@@ -75,8 +75,6 @@ class InstructionLoad {
 
   final List<InstructionFile> files;
   final List<InstructionNotice> notices;
-
-  bool get isEmpty => files.isEmpty && notices.isEmpty;
 }
 
 /// The instruction files already in front of the model, so none goes in twice:
@@ -99,6 +97,34 @@ class LoadedInstructions {
     _contents.add(file.content);
     return true;
   }
+
+  /// Records that [path] was read and found unusable — over the size cap — so
+  /// the walk does not read it again this turn. None of it is in front of the
+  /// model, so no content is kept.
+  void skip(String path) => _paths.add(path);
+}
+
+/// What the conversation has already recorded from its instruction files: the
+/// files whose text is in front of the model, and the notices it has been
+/// told, since the last compaction. A turn's up-front load and a read's nested
+/// one both claim against it, so a file or a notice is recorded once.
+class InstructionClaims {
+  InstructionClaims({
+    Iterable<InstructionRef> files = const [],
+    Iterable<InstructionNotice> notices = const [],
+  }) : _files = {for (final file in files) file.path},
+       _notices = {for (final notice in notices) (notice.path, notice.outcome)};
+
+  final Set<String> _files;
+  final Set<(String, InstructionOutcome)> _notices;
+
+  /// Records [path] as read; answers whether it was new.
+  bool file(String path) => _files.add(path);
+
+  /// Records [notice] as told; answers whether it was new. A file's notice is
+  /// told once per outcome, so a skip that later becomes a truncation is new.
+  bool notice(InstructionNotice notice) =>
+      _notices.add((notice.path, notice.outcome));
 }
 
 /// The files a turn loads up front — the user's [global] ones in reading order
@@ -170,20 +196,19 @@ Future<InstructionLoad> loadInstructions(
     );
   }
   final budgeted = const InstructionBudget().apply(files);
-  return InstructionLoad(
-    files: budgeted.files,
-    notices: [...notices, ...budgeted.notices],
-  );
+  notices.addAll(budgeted.notices);
+  return InstructionLoad(files: budgeted.files, notices: notices);
 }
 
 /// The AGENTS.md files above [filePath], nearest first, that have not been
-/// loaded already — what reading a file pulls into the turn. The walk stops
-/// at the repository the file is in — the first directory holding a `.git`,
-/// its own AGENTS.md included — so a repository outside the workspaces brings
-/// its own rules with the first file read in it and nothing from the folders
-/// it sits in. A file in no repository walks to the filesystem root. A file
-/// whose path [excludes] names is skipped.
-Future<List<InstructionFile>> findNestedInstructions(
+/// loaded already — what reading a file pulls into the turn, trimmed by the
+/// same budget as the up-front block, with a notice for every file that could
+/// not go in whole. The walk stops at the repository the file is in — the first
+/// directory holding a `.git`, its own AGENTS.md included — so a repository
+/// outside the workspaces brings its own rules with the first file read in it
+/// and nothing from the folders it sits in. A file in no repository walks to
+/// the filesystem root. A file whose path [excludes] names is skipped.
+Future<InstructionLoad> findNestedInstructions(
   FileSystem fs,
   String filePath, {
   required LoadedInstructions alreadyLoaded,
@@ -191,25 +216,34 @@ Future<List<InstructionFile>> findNestedInstructions(
 }) async {
   var dir = _norm(p.dirname(filePath));
   final repository = repositoryRootOf(fs, dir);
-  final found = <InstructionFile>[];
+  final files = <InstructionFile>[];
+  final notices = <InstructionNotice>[];
   while (true) {
     final path = p.join(dir, instructionFileName);
     if (!alreadyLoaded.holds(path)) {
+      final before = notices.length;
       final file = await _read(
         fs,
         path,
         InstructionKind.directory,
         0,
         excludes,
+        notice: notices,
       );
-      if (file != null && alreadyLoaded.admit(file)) found.add(file);
+      if (file != null) {
+        if (alreadyLoaded.admit(file)) files.add(file);
+      } else if (notices.length > before) {
+        alreadyLoaded.skip(path);
+      }
     }
     if (dir == repository) break;
     final parent = _norm(p.dirname(dir));
     if (parent == dir) break;
     dir = parent;
   }
-  return found;
+  final budgeted = const InstructionBudget().apply(files);
+  notices.addAll(budgeted.notices);
+  return InstructionLoad(files: budgeted.files, notices: notices);
 }
 
 /// Whether [path] is named by any of [patterns] — the files an AGENTS.md load
@@ -245,60 +279,57 @@ RegExp _globToRegExp(String pattern) {
   return RegExp("$buf\$");
 }
 
-/// One block of prompt text carrying everything loaded, worded so the model
-/// treats it as binding. Empty when nothing was loaded — the caller sends no
-/// section then.
+/// One rendering of an instruction block: the prompt text and how much of it
+/// is the user's files.
+class RenderedInstructions {
+  const RenderedInstructions({required this.text, required this.userChars});
+
+  static const empty = RenderedInstructions(text: "", userChars: 0);
+
+  /// The block, worded so the model treats it as binding. Empty when nothing
+  /// was loaded — the caller sends no section then.
+  final String text;
+
+  /// How many characters of [text] are the user's files rather than the app's
+  /// header and note — the context page's Instructions segment. A notice for a
+  /// file that was skipped outright is bookkeeping, not instruction text.
+  final int userChars;
+
+  bool get isEmpty => text.isEmpty;
+}
+
+/// [files] and [notices] as one block, rendered in one pass: the prompt text,
+/// and the character count of the user's files in it.
 ///
 /// The header opens with [instructionBlockHeader] because the read drawer cuts
 /// the block out of a result at that string, old logs included. No capitals:
 /// they make a model over-apply whatever follows them.
-String renderInstructions(
+RenderedInstructions renderInstructions(
   List<InstructionFile> files, {
   List<InstructionNotice> notices = const [],
 }) {
-  if (files.isEmpty && notices.isEmpty) return "";
+  if (files.isEmpty && notices.isEmpty) return RenderedInstructions.empty;
   const header =
       "$instructionBlockHeader. They come from this app and from "
       "the user. Follow them: where they disagree with anything earlier in "
       "this prompt, they take precedence, and where two of them disagree, "
       "the later one wins.";
-  return [header, ..._entries(files, notices)].join("\n\n");
-}
-
-/// How much of [renderInstructions]' block is the user's files rather than the
-/// app's header and note — the context page's Instructions segment.
-int userInstructionChars(
-  List<InstructionFile> files, {
-  List<InstructionNotice> notices = const [],
-}) {
-  final byPath = {for (final notice in notices) notice.path: notice};
-  final loaded = {for (final file in files) file.path};
-  var total = 0;
-  for (final file in files) {
-    if (file.kind == InstructionKind.bundled) continue;
-    total += _entry(file, byPath[file.path]).length + 2;
-  }
-  for (final notice in notices) {
-    if (loaded.contains(notice.path)) continue;
-    total += _noticeEntry(notice).length + 2;
-  }
-  return total;
-}
-
-Iterable<String> _entries(
-  List<InstructionFile> files,
-  List<InstructionNotice> notices,
-) sync* {
+  final parts = <String>[header];
+  var userChars = 0;
   final byPath = {for (final notice in notices) notice.path: notice};
   final seen = <String>{};
   for (final file in files) {
     seen.add(file.path);
-    yield _entry(file, byPath[file.path]);
+    final entry = _entry(file, byPath[file.path]);
+    parts.add(entry);
+    // A bundled note has no file, so it is not the user's instruction text.
+    if (file.kind != InstructionKind.bundled) userChars += entry.length + 2;
   }
   for (final notice in notices) {
     if (seen.contains(notice.path)) continue;
-    yield _noticeEntry(notice);
+    parts.add(_noticeEntry(notice));
   }
+  return RenderedInstructions(text: parts.join("\n\n"), userChars: userChars);
 }
 
 String _entry(InstructionFile file, [InstructionNotice? notice]) {
@@ -340,107 +371,81 @@ String _noticeEntry(InstructionNotice notice) {
       "and suggest the user trim or compress it.";
 }
 
-/// The 40,000-character budget, applied so a large file is cut to a prefix
-/// with a notice instead of evicting the small files around it.
-///
-/// Files that individually fit are kept whole while they fit. If they add up
-/// to more than [limitChars], the lowest-priority files are trimmed or
-/// dropped — imports before the user's global file, and the project's roots
-/// last to lose any of their text. A file over the budget by itself is never
-/// allowed to displace those; it takes whatever budget is left, cut at a
-/// newline so the `read` tool can be pointed at the next line.
+/// Trims the block to [instructionBudgetChars] lowest-priority first — imports
+/// before the user's global file, project roots last. An oversized file takes
+/// whatever budget is left, cut at a newline so `read` can resume there.
 class InstructionBudget {
-  const InstructionBudget({this.limitChars = instructionBudgetChars});
-
-  final int limitChars;
+  const InstructionBudget();
 
   InstructionLoad apply(List<InstructionFile> files) {
     if (files.isEmpty) return const InstructionLoad();
-    final entries = [
-      for (var i = 0; i < files.length; i++) _BudgetEntry(i, files[i]),
-    ];
     final inlineable = <_BudgetEntry>[];
     final oversized = <_BudgetEntry>[];
-    for (final entry in entries) {
-      if (entry.file.content.length <= limitChars) {
-        inlineable.add(entry);
-      } else {
+    var total = 0;
+    for (var i = 0; i < files.length; i++) {
+      final entry = _BudgetEntry(i, files[i]);
+      if (entry.file.content.length > instructionBudgetChars) {
         oversized.add(entry);
+      } else {
+        inlineable.add(entry);
+        total += entry.file.content.length;
       }
+    }
+    if (oversized.isEmpty && total <= instructionBudgetChars) {
+      return InstructionLoad(files: files);
     }
     final kept = <int, InstructionFile>{
       for (final entry in inlineable) entry.index: entry.file,
     };
     final notices = <int, InstructionNotice>{};
-    var total = inlineable.fold<int>(
-      0,
-      (sum, entry) => sum + entry.file.content.length,
-    );
-    final dropOrder = [...inlineable]..sort(_byDropPriority);
-    for (final entry in dropOrder) {
-      if (total <= limitChars) break;
-      final file = entry.file;
-      final length = file.content.length;
-      final excess = total - limitChars;
-      if (length <= excess) {
-        kept.remove(entry.index);
-        notices[entry.index] = _skipped(file);
-        total -= length;
-        continue;
-      }
-      final slice = _slice(file.content, length - excess);
-      if (slice.text.isEmpty) {
-        kept.remove(entry.index);
-        notices[entry.index] = _skipped(file);
-        total -= length;
-      } else {
-        kept[entry.index] = file.copyWith(content: slice.text);
-        notices[entry.index] = InstructionNotice(
-          path: file.path,
-          kind: file.kind,
-          outcome: InstructionOutcome.truncated,
-          totalChars: length,
-          includedChars: slice.text.length,
-          continueAtLine: slice.nextLine,
-        );
-        total -= length - slice.text.length;
-      }
+    for (final entry in [...inlineable]..sort(_byDropPriority)) {
+      if (total <= instructionBudgetChars) break;
+      final length = entry.file.content.length;
+      total -=
+          length -
+          _take(
+            entry,
+            length - (total - instructionBudgetChars),
+            kept,
+            notices,
+          );
     }
-    var remaining = limitChars - total;
+    var remaining = instructionBudgetChars - total;
     oversized.sort(_byPriority);
     for (final entry in oversized) {
-      final file = entry.file;
-      final length = file.content.length;
-      if (remaining <= 0) {
-        notices[entry.index] = _skipped(
-          file,
-          InstructionOutcome.skippedOverBudget,
-        );
-        continue;
-      }
-      final slice = _slice(file.content, remaining);
-      if (slice.text.isEmpty) {
-        notices[entry.index] = _skipped(
-          file,
-          InstructionOutcome.skippedOverBudget,
-        );
-        continue;
-      }
-      kept[entry.index] = file.copyWith(content: slice.text);
-      notices[entry.index] = InstructionNotice(
-        path: file.path,
-        kind: file.kind,
-        outcome: InstructionOutcome.truncated,
-        totalChars: length,
-        includedChars: slice.text.length,
-        continueAtLine: slice.nextLine,
-      );
-      remaining -= slice.text.length;
+      remaining -= _take(entry, remaining, kept, notices);
     }
     return InstructionLoad(
       files: [for (var i = 0; i < files.length; i++) ?kept[i]],
       notices: [for (var i = 0; i < files.length; i++) ?notices[i]],
     );
+  }
+
+  /// Keeps the part of [entry] that fits in [limit] characters and answers how
+  /// many it took, or records a skip notice and answers zero.
+  int _take(
+    _BudgetEntry entry,
+    int limit,
+    Map<int, InstructionFile> kept,
+    Map<int, InstructionNotice> notices,
+  ) {
+    final file = entry.file;
+    final slice = _slice(file.content, limit);
+    if (slice.text.isEmpty) {
+      kept.remove(entry.index);
+      notices[entry.index] = _skipped(file);
+      return 0;
+    }
+    kept[entry.index] = file.copyWith(content: slice.text);
+    notices[entry.index] = InstructionNotice(
+      path: file.path,
+      kind: file.kind,
+      outcome: InstructionOutcome.truncated,
+      totalChars: file.content.length,
+      includedChars: slice.text.length,
+      continueAtLine: slice.nextLine,
+    );
+    return slice.text.length;
   }
 }
 
@@ -462,21 +467,12 @@ int _byPriority(_BudgetEntry a, _BudgetEntry b) {
   return a.index.compareTo(b.index);
 }
 
-int _byDropPriority(_BudgetEntry a, _BudgetEntry b) {
-  final rank = _priority(a.file).compareTo(_priority(b.file));
-  if (rank != 0) return rank;
-  final depth = b.file.depth.compareTo(a.file.depth);
-  if (depth != 0) return depth;
-  return b.index.compareTo(a.index);
-}
+int _byDropPriority(_BudgetEntry a, _BudgetEntry b) => _byPriority(b, a);
 
-InstructionNotice _skipped(
-  InstructionFile file, [
-  InstructionOutcome outcome = InstructionOutcome.skippedOverBudget,
-]) => InstructionNotice(
+InstructionNotice _skipped(InstructionFile file) => InstructionNotice(
   path: file.path,
   kind: file.kind,
-  outcome: outcome,
+  outcome: InstructionOutcome.skippedOverBudget,
   totalChars: file.content.length,
 );
 
@@ -488,12 +484,24 @@ class _Slice {
 }
 
 _Slice _slice(String content, int limit) {
-  if (content.length <= limit) return _Slice(content, null);
   if (limit <= 0) return const _Slice("", null);
+  if (content.length <= limit) return _Slice(content, null);
   final newline = content.lastIndexOf("\n", limit - 1);
-  if (newline < 0) return _Slice(content.substring(0, limit), null);
-  final text = content.substring(0, newline + 1);
-  return _Slice(text, "\n".allMatches(text).length + 1);
+  // Prefer a line break, unless it would throw away most of the budget.
+  final text = newline > 0 && newline + 1 >= limit ~/ 2
+      ? content.substring(0, newline + 1)
+      : safeCut(content, limit);
+  if (text.trim().isEmpty) return const _Slice("", null);
+  return _Slice(text, _lineAfter(text));
+}
+
+/// The 1-indexed line following [text]: where a cut prefix leaves off.
+int _lineAfter(String text) {
+  var line = 1;
+  for (var i = 0; i < text.length; i++) {
+    if (text.codeUnitAt(i) == 0x0A) line++;
+  }
+  return line;
 }
 
 /// The instruction file at [path]; null where it is excluded, missing, empty,

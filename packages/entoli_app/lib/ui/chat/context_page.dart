@@ -6,6 +6,8 @@ import "package:path/path.dart" as p;
 import "package:entoli_core/model/formatting.dart" show formatSize, tokenCount;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart" show nameOf;
+import "package:entoli_core/transcript/activity.dart" show TranscriptGlyph;
+import "package:entoli_core/view/chat/activity/glyphs.dart" show iconOf;
 import "package:entoli_core/view/edition.dart" show Edition;
 import "package:entoli_core/view/translation.dart";
 import "../../core/l10n/translation.dart";
@@ -17,6 +19,7 @@ import "package:entoli_core/view/widgets/empty_pane.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "../widgets/section_header.dart" show mutedParagraph;
 import "../widgets/segmented_meter.dart";
+import "../widgets/settings_warning_banner.dart";
 
 /// Open what fills [chatId]'s context, its participants' faces looked up in
 /// [project].
@@ -190,12 +193,7 @@ class _ParticipantCard extends StatelessWidget {
               const SizedBox(height: 12),
               _InstructionNotices(
                 notices: usage.instructionNotices,
-                failed:
-                    usage.instructions == 0 &&
-                    usage.instructionNotices.every(
-                      (notice) =>
-                          notice.outcome != InstructionOutcome.truncated,
-                    ),
+                failed: usage.instructions == 0,
               ),
             ],
           ],
@@ -221,40 +219,20 @@ class _InstructionNotices extends StatelessWidget {
     final color = failed
         ? theme.colorScheme.error
         : Edition.of(context).warning;
+    final icon = iconOf(
+      failed ? TranscriptGlyph.error : TranscriptGlyph.warning,
+    );
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 6,
       children: [
-        for (var i = 0; i < notices.length; i++) ...[
-          if (i > 0) const SizedBox(height: 6),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                failed ? Icons.error_outline : Icons.warning_amber_rounded,
-                size: 18,
-                color: color,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _noticeText(tr, notices[i]),
-                      style: theme.textTheme.bodySmall?.copyWith(color: color),
-                    ),
-                    Text(
-                      notices[i].path,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+        for (final notice in notices)
+          SettingsWarningBanner(
+            icon: icon,
+            color: color,
+            text: _noticeText(tr, notice),
+            detail: notice.path,
+            padding: EdgeInsets.zero,
           ),
-        ],
       ],
     );
   }

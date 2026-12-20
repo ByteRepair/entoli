@@ -1091,6 +1091,38 @@ void main() {
       );
       expect(find.byIcon(Icons.error_outline), findsOneWidget);
     });
+
+    testWidgets("a file skipped over budget is not called too large", (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        _message(MessageRole.assistant, const [
+          MessagePart.instructions(
+            files: [
+              InstructionRef(
+                path: "/ws/AGENTS.md",
+                kind: InstructionKind.project,
+              ),
+            ],
+            notices: [
+              InstructionNotice(
+                path: "/ws/a.md",
+                kind: InstructionKind.imported,
+                outcome: InstructionOutcome.skippedOverBudget,
+                totalChars: 500,
+              ),
+            ],
+          ),
+        ]),
+      );
+
+      expect(
+        find.text("/ws/a.md is over the instruction budget"),
+        findsOneWidget,
+      );
+      expect(find.textContaining("too large"), findsNothing);
+    });
   });
 
   group("file-tool diffs", () {

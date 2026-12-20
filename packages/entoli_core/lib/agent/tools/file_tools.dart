@@ -13,6 +13,7 @@ import "../../model/shell.dart";
 import "../../model/tool_arg.dart";
 import "../../model/workspace.dart" show isUnder;
 import "../../model/mime.dart";
+import "../../model/models.dart" show InstructionNotice;
 import "../approval_gate.dart";
 import "../compact_prompt.dart" show charsPerToken;
 import "../llm/llm_client.dart";
@@ -213,7 +214,7 @@ class ReadTool extends AgentTool {
     // Held beside the run rather than in it, for the event below: what the
     // read pulled in, if anything. Empty is the honest "nothing" — a denied
     // or gated read never ran, so it pulled nothing in.
-    var nested = const <InstructionFile>[];
+    var load = const InstructionLoad();
     // An image or PDF read, saved the way a screenshot is so it rides this
     // call's result on every reading of the conversation.
     ImageEvent? attached;
@@ -295,33 +296,35 @@ class ReadTool extends AgentTool {
               alreadyLoaded: turn.loadedInstructions,
               excludes: turn.memory.excludes,
             )
-          : const <InstructionFile>[];
+          : const InstructionLoad();
       // Once per conversation, not once per turn: a file the conversation
       // has already been shown — since its last compaction, which is where
       // the claim set starts — is in front of the model in that earlier
       // result, and a second copy is context spent on nothing. An AGENTS.md
       // read on purpose is claimed and not appended to itself.
-      final claim = turn.claimInstruction;
-      final big = <InstructionFile>[];
-      nested = [];
-      for (final file in found) {
-        if (file.content.length > instructionBudgetChars) {
-          big.add(file);
-        } else if ((claim == null || claim(file.path)) && file.path != path) {
-          nested.add(file);
+      final claims = turn.instructionClaims;
+      final files = <InstructionFile>[];
+      for (final file in found.files) {
+        if (file.path == path) {
+          claims?.file(file.path);
+        } else if (claims?.file(file.path) ?? true) {
+          files.add(file);
         }
       }
-      final parts = [
-        if (result.isEmpty && nested.isEmpty) "(empty file)" else result,
-        if (nested.isNotEmpty) renderInstructions(nested),
-        // Over the budget a turn's instructions are held to: named, not
-        // sent, so one read cannot spend a fifth of the window on rules.
-        for (final file in big)
-          "(${file.path} holds rules for this directory too, "
-              "${formatSize(file.content.length)} — too large to include. "
-              "Read the sections relevant to your task with $readToolName.)",
+      final notices = <InstructionNotice>[
+        for (final notice in found.notices)
+          if (notice.path != path && (claims?.notice(notice) ?? true)) notice,
       ];
-      return ShellResult(returnCode: 0, output: parts.join("\n\n"));
+      load = InstructionLoad(files: files, notices: notices);
+      final parts = [
+        if (result.isNotEmpty) result,
+        if (files.isNotEmpty || notices.isNotEmpty)
+          renderInstructions(files, notices: notices).text,
+      ];
+      return ShellResult(
+        returnCode: 0,
+        output: parts.isEmpty ? "(empty file)" : parts.join("\n\n"),
+      );
     }
 
     final outcome = GateOutcome();
@@ -341,10 +344,12 @@ class ReadTool extends AgentTool {
     // for a tool's files.
     if (attached != null) yield attached!;
     yield ToolResultEvent(outcome.resultOf(call));
-    // A successful read reports what it reached here: [nested] is already
-    // the claim's answer, the conversation's first reach of each.
-    if (nested.isNotEmpty) {
-      yield InstructionsReadEvent([for (final file in nested) file.ref]);
+    // A successful read reports what it reached here: [load] is already the
+    // claim's answer, the conversation's first reach of each file and notice.
+    if (load.files.isNotEmpty || load.notices.isNotEmpty) {
+      yield InstructionsReadEvent([
+        for (final file in load.files) file.ref,
+      ], notices: load.notices);
     }
   }
 }

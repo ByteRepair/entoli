@@ -16,7 +16,7 @@ import "../approval_gate.dart";
 import "../background_jobs.dart";
 import "../builtin_options.dart";
 import "../llm/llm_client.dart";
-import "../memory/instructions.dart" show LoadedInstructions;
+import "../memory/instructions.dart" show InstructionClaims, LoadedInstructions;
 import "../memory/store.dart";
 import "grant_nudge.dart";
 
@@ -93,9 +93,10 @@ abstract interface class Turn {
   /// pulls in, so the same file is never injected twice.
   LoadedInstructions get loadedInstructions;
 
-  /// Marks an instruction file first reached by this conversation; null
-  /// treats every finding as new.
-  bool Function(String path)? get claimInstruction;
+  /// What this conversation has already recorded of its instruction files;
+  /// null — a sub-agent's turn, with no conversation to claim against — treats
+  /// every finding as new.
+  InstructionClaims? get instructionClaims;
 
   MemoryStore? get memoryStore;
 

@@ -35,11 +35,7 @@ final class InstructionsActivity extends Activity {
         this,
         run,
         glyph: TranscriptGlyph.warning,
-        text: notices.length == 1
-            ? tr.transcript.instructionFileTooLarge(
-                name: _basenameOf(notices.single.path),
-              )
-            : tr.transcript.instructionFilesTooLarge(n: notices.length),
+        text: _noticeLabel(tr, notices),
         isError: files.isEmpty,
         isWarning: files.isNotEmpty,
       );
@@ -62,6 +58,8 @@ final class InstructionsActivity extends Activity {
       title: reader.tr.transcript.instructions,
       glyph: part.notices.isEmpty
           ? TranscriptGlyph.file
+          : part.files.isEmpty
+          ? TranscriptGlyph.error
           : TranscriptGlyph.warning,
       sections: [
         for (final ref in part.files)
@@ -71,7 +69,7 @@ final class InstructionsActivity extends Activity {
           ),
         for (final notice in part.notices)
           DetailSection(
-            label: _outcomePhrase(notice.outcome).said(reader.tr),
+            label: instructionOutcomePhrase(notice.outcome).said(reader.tr),
             body: notice.path,
           ),
       ],
@@ -79,17 +77,20 @@ final class InstructionsActivity extends Activity {
   }
 }
 
-Phrase _outcomePhrase(InstructionOutcome outcome) => switch (outcome) {
-  InstructionOutcome.truncated => Phrase(
-    (tr) => tr.transcript.instructionsTruncated,
-  ),
-  InstructionOutcome.skippedTooLarge => Phrase(
-    (tr) => tr.transcript.instructionsSkippedTooLarge,
-  ),
-  InstructionOutcome.skippedOverBudget => Phrase(
-    (tr) => tr.transcript.instructionsSkippedOverBudget,
-  ),
-};
+String _noticeLabel(Translations tr, List<InstructionNotice> notices) {
+  final sized = notices.any(
+    (notice) => notice.outcome != InstructionOutcome.skippedOverBudget,
+  );
+  if (notices.length > 1) {
+    return sized
+        ? tr.transcript.instructionFilesTooLarge(n: notices.length)
+        : tr.transcript.instructionFilesOverBudget(n: notices.length);
+  }
+  final name = _basenameOf(notices.single.path);
+  return sized
+      ? tr.transcript.instructionFileTooLarge(name: name)
+      : tr.transcript.instructionFileOverBudget(name: name);
+}
 
 /// What the user and the voice said that went to the agent with a spoken say.
 /// It holds what it is drawn from, being about a message and no part of one.

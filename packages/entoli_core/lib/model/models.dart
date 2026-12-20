@@ -125,7 +125,7 @@ abstract class InstructionNotice with _$InstructionNotice {
     /// How many leading characters were included; zero when skipped.
     @Default(0) int includedChars,
 
-    /// For a truncated file, the 1-indexed line the rest starts on, for the
+    /// For a truncated file, the 1-indexed line to resume reading at, for the
     /// `read` tool's offset.
     int? continueAtLine,
   }) = _InstructionNotice;
@@ -151,6 +151,20 @@ Phrase instructionKindPhrase(InstructionKind kind) => switch (kind) {
   ),
   InstructionKind.bundled => Phrase((tr) => tr.transcript.theAppsOwnNoteOn),
 };
+
+/// What [InstructionOutcome] reads as in an activity's drawer.
+Phrase instructionOutcomePhrase(InstructionOutcome outcome) =>
+    switch (outcome) {
+      InstructionOutcome.truncated => Phrase(
+        (tr) => tr.transcript.instructionsTruncated,
+      ),
+      InstructionOutcome.skippedTooLarge => Phrase(
+        (tr) => tr.transcript.instructionsSkippedTooLarge,
+      ),
+      InstructionOutcome.skippedOverBudget => Phrase(
+        (tr) => tr.transcript.instructionsSkippedOverBudget,
+      ),
+    };
 
 @freezed
 abstract class ChatState with _$ChatState {
@@ -803,8 +817,9 @@ sealed class MessagePart with _$MessagePart {
   /// history already records. The content itself is not here — it rides the
   /// per-turn system message, rewritten every turn — so this is the record
   /// of the read, drawn as an activity label, and never part of what the
-  /// conversation says. [notices] records the files the budget could not
-  /// carry whole, so the label can warn about them.
+  /// conversation says. [notices] records what the budget could not carry
+  /// whole, so the label can warn about it; a file skipped outright appears
+  /// only there and still counts as unread.
   const factory MessagePart.instructions({
     required List<InstructionRef> files,
     @Default([]) List<InstructionNotice> notices,
