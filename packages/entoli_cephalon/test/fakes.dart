@@ -34,6 +34,9 @@ class FakeHost implements DesktopHost {
   /// Whether an action takes the real pointer to do.
   var needsRealPointer = false;
 
+  /// Whether the pointer cannot be moved.
+  var failsMoves = false;
+
   /// Whether it can say so before the action is tried.
   var foresees = false;
   var captures = 0;
@@ -64,6 +67,7 @@ class FakeHost implements DesktopHost {
     DesktopAction action, {
     Set<ActPath> allowed = ActPath.background,
   }) async {
+    if (failsMoves && action is PointerMove) throw StateError("stuck");
     paths.add(allowed);
     if (needsRealPointer && !allowed.contains(ActPath.realPointer)) {
       log.add("refused $action");
@@ -190,19 +194,13 @@ class FakeLiveAudio implements LiveAudio {
   Stream<bool> get speaking => const Stream.empty();
 
   @override
-  void play(Uint8List samples) {}
-
-  @override
-  void hush() {}
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 
   @override
   final ValueNotifier<double> level = ValueNotifier(0);
 
   @override
   void setMicrophone(bool on) => microphone = on;
-
-  @override
-  void releaseMicrophone() => microphone = false;
 
   @override
   Future<void> close() async => closed = true;
@@ -220,5 +218,5 @@ class FakeLiveDevices implements LiveDevices {
   LiveAudio audio() => audioDevice;
 
   @override
-  LiveCall call() => throw UnsupportedError("no call");
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

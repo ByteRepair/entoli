@@ -55,48 +55,19 @@ class FakeDesktopHost implements DesktopHost {
   @override
   Future<void> end() async => ended++;
 
+  /// The rest is the drivers', which are faked.
   @override
-  Future<List<DesktopDisplay>> displays() async => const [];
-
-  @override
-  Future<DesktopPicture> capture({int? display, int? maxWidth}) =>
-      throw UnimplementedError();
-
-  @override
-  Stream<DesktopPicture> frames({
-    int? display,
-    int? maxWidth,
-    double fps = 1,
-  }) => const Stream.empty();
-
-  @override
-  Future<ActPath> act(
-    DesktopAction action, {
-    Set<ActPath> allowed = ActPath.background,
-  }) => throw UnimplementedError();
-
-  @override
-  Future<bool> onlyRealPointer(
-    DesktopAction action, {
-    Set<ActPath> allowed = ActPath.background,
-  }) async => false;
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class FakeGhost implements GhostCursor {
-  bool hidden = false;
-
-  @override
-  Future<void> show() async => hidden = false;
-
-  @override
-  Future<void> moveTo(
-    double x,
-    double y, {
-    Duration over = Duration.zero,
-  }) async {}
+  var hidden = false;
 
   @override
   Future<void> hide() async => hidden = true;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class FakeCephalonWindow implements CephalonWindow {

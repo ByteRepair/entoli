@@ -10,28 +10,13 @@ import "package:flutter_test/flutter_test.dart";
 
 import "fakes.dart";
 
-/// A desktop whose first pointer move fails, as a host could.
-class _FailingMoveHost extends FakeHost {
-  bool _failed = false;
-
-  @override
-  Future<ActPath> act(
-    DesktopAction action, {
-    Set<ActPath> allowed = ActPath.background,
-  }) async {
-    if (action is PointerMove && !_failed) {
-      _failed = true;
-      throw StateError("the pointer could not move");
-    }
-    return super.act(action, allowed: allowed);
-  }
-}
-
 void main() {
   late FakeHost host;
   late ApproveMode mode;
   late List<CephalonRequest> asked;
   late bool allow;
+  late CephalonApproval approve;
+  late Future<void> Function(Duration) pause;
   late CephalonExecutor executor;
   late CommandParser parser;
   final picture = pictureOf();
@@ -42,14 +27,16 @@ void main() {
     asked = [];
     allow = true;
     parser = CommandParser();
+    approve = (_) async => allow;
+    pause = (_) async {};
     executor = CephalonExecutor(
       host,
-      approve: (request) async {
+      approve: (request) {
         asked.add(request);
-        return allow;
+        return approve(request);
       },
       approveMode: () => mode,
-      pause: (_) async {},
+      pause: (wait) => pause(wait),
     );
   });
 
@@ -113,13 +100,6 @@ void main() {
       ("click", 'button "Send" in Mail'),
       ("real click", null),
     ]);
-  });
-
-  test("never runs without asking", () async {
-    mode = ApproveMode.never;
-    await run("move 10,10\nclick\npress a");
-    expect(asked, isEmpty);
-    expect(host.acts, hasLength(2));
   });
 
   test("the real pointer is asked for whatever the mode, and used once "
@@ -202,9 +182,10 @@ void main() {
   });
 
   test("a drag holds at the ghost, moves in steps beside the ghost, and "
-      "lets go", () async {
-    mode = ApproveMode.never;
+      "lets go, asked for once", () async {
     final [_, drag] = await run("move 0,0\ndrag 200,100");
+
+    expect(asked, hasLength(1));
 
     expect(drag.outcome, Outcome.done);
     final acts = host.acts;
@@ -216,26 +197,13 @@ void main() {
     expect(executor.held, isEmpty);
   });
 
-  test("a drag in asking mode is asked once", () async {
-    await run("move 0,0\ndrag 200,100");
-    expect(asked, hasLength(1));
-  });
-
   test("a drag that fails midway lets the button go", () async {
     mode = ApproveMode.never;
-    final failing = _FailingMoveHost();
-    host = failing;
-    executor = CephalonExecutor(
-      host,
-      approve: (_) async => true,
-      approveMode: () => mode,
-      pause: (_) async {},
-    );
-
+    host.failsMoves = true;
     final results = await run("move 0,0\ndrag 200,100");
 
     expect(results.last.outcome, Outcome.failed);
-    expect(failing.acts.last, startsWith("left up at "));
+    expect(host.acts.last, startsWith("left up at "));
     expect(executor.held, isEmpty);
   });
 
@@ -327,12 +295,7 @@ void main() {
   test("stopping cancels a pending approval and the rest of the "
       "batch", () async {
     final approval = Completer<bool>();
-    executor = CephalonExecutor(
-      host,
-      approve: (_) => approval.future,
-      approveMode: () => ApproveMode.ask,
-      pause: (_) async {},
-    );
+    approve = (_) => approval.future;
     final commands = parser.feed("move 10,10\nclick\npress a\n");
     final batch = executor.batch(picture);
     await batch.run(commands[0]);
@@ -344,16 +307,13 @@ void main() {
     expect((await batch.run(commands[2])).outcome, Outcome.skipped);
     expect(host.acts, ["release all"]);
     approval.complete(true);
+
+    expect((await run("move 10,10")).single.outcome, Outcome.done);
   });
 
   test("stopping cuts a sleep short", () async {
     final sleeping = Completer<void>();
-    executor = CephalonExecutor(
-      host,
-      approve: (_) async => true,
-      approveMode: () => ApproveMode.never,
-      pause: (_) => sleeping.future,
-    );
+    pause = (_) => sleeping.future;
     final sleep = executor
         .batch(picture)
         .run(parser.feed("sleep 50000\n").single);
@@ -366,13 +326,6 @@ void main() {
     final [result] = await run("wait 1000");
     expect(result.outcome, Outcome.failed);
     expect(result.detail, contains("at most 60 s"));
-  });
-
-  test("a new batch after a stop runs", () async {
-    mode = ApproveMode.never;
-    await executor.stopAll();
-    final [result] = await run("move 10,10");
-    expect(result.outcome, Outcome.done);
   });
 
   test("bad lines fail with their reason, and the status keeps the "

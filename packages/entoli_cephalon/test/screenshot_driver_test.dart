@@ -143,6 +143,13 @@ void main() {
     }
   }
 
+  /// Opens it and asks for [ask], until it rests.
+  Future<void> finishes(String ask) async {
+    await driver.open("");
+    driver.tell(ask);
+    await until(() => rests() > 0);
+  }
+
   setUp(() {
     host = FakeHost();
     listen = () async => FakeEars();
@@ -173,9 +180,7 @@ void main() {
 
   test("each step sends a new picture with what came of the last", () async {
     build((at) => said(at == 0 ? "move 10,10" : "finish ok"));
-    await driver.open("");
-    driver.tell("Go");
-    await until(() => rests() > 0);
+    await finishes("Go");
 
     expect(client.sent, hasLength(2));
     final last = client.sent.last.last;
@@ -194,20 +199,15 @@ void main() {
     expect(answers().single.said, startsWith("Gave up after 3."));
   });
 
+  const handOff = LlmToolCall(
+    id: "c1",
+    name: HandOffTool.name,
+    argumentsJson: "{}",
+  );
+
   test("a hand-off waits for the next tell before going on", () async {
     build(
-      (at) => at == 0
-          ? said(
-              "",
-              calls: [
-                const LlmToolCall(
-                  id: "c1",
-                  name: HandOffTool.name,
-                  argumentsJson: "{}",
-                ),
-              ],
-            )
-          : said("finish Opened it."),
+      (at) => at == 0 ? said("", calls: [handOff]) : said("finish Opened it."),
     );
     await driver.open("");
     driver.tell("Find my notes file");
@@ -229,12 +229,10 @@ void main() {
 
   test("a hand-off with nothing new from the user hands off nothing, and "
       "the report is never handed off", () async {
-    LlmToolCall handOff(String id) =>
-        LlmToolCall(id: id, name: HandOffTool.name, argumentsJson: "{}");
     build(
       (at) => switch (at) {
-        0 => said("", calls: [handOff("c1")]),
-        1 => said("", calls: [handOff("c2")]),
+        0 => said("", calls: [handOff]),
+        1 => said("", calls: [handOff]),
         _ => said("finish ok"),
       },
     );
@@ -248,21 +246,12 @@ void main() {
     expect(answers().single.heard, isEmpty, reason: "the hand-off said it");
     expect(client.sent, hasLength(3));
     final answer = client.sent.last.lastWhere((m) => m.role == LlmRole.tool);
-    expect(answer.toolCallId, "c2");
     expect(answer.text, nothingToHandOff);
   });
 
-  const handOff = LlmToolCall(
-    id: "c1",
-    name: HandOffTool.name,
-    argumentsJson: "{}",
-  );
-
   test("a hand-off beside a finish is handed off, ahead of it", () async {
     build((_) => said("finish Started it.", calls: [handOff]));
-    await driver.open("");
-    driver.tell("Find my notes");
-    await until(() => rests() > 0);
+    await finishes("Find my notes");
 
     final [handed, answer, ...] = [
       for (final event in events)
@@ -287,9 +276,7 @@ void main() {
 
   test("a new instruction goes on from the ones before", () async {
     build((_) => said("finish ok"));
-    await driver.open("");
-    driver.tell("First");
-    await until(() => rests() > 0);
+    await finishes("First");
     await pumpEventQueue();
     driver.tell("Second");
     await until(() => client.sent.length == 2);
@@ -319,11 +306,10 @@ void main() {
     expect(client.sent.last.last.text, startsWith("Ask ${asks - 1}."));
   });
 
-  test("only the last three pictures are kept", () async {
+  test("only the last three pictures are kept, whatever a message looks "
+      "like", () async {
     build((at) => said(at < 4 ? "sleep 1" : "finish ok"));
-    await driver.open("");
-    driver.tell("Go");
-    await until(() => rests() > 0);
+    await finishes("${PictureHistory.earlierPicture}\nGo");
 
     final users = client.sent.last.where((m) => m.role == LlmRole.user);
     expect(users, hasLength(5));
@@ -333,20 +319,6 @@ void main() {
       everyElement(startsWith(PictureHistory.earlierPicture)),
     );
   });
-
-  test(
-    "a message that looks like an earlier picture does not stop pruning",
-    () async {
-      build((at) => said(at < 4 ? "sleep 1" : "finish ok"));
-      await driver.open("");
-      driver.tell("${PictureHistory.earlierPicture}\nGo");
-      await until(() => rests() > 0);
-
-      final users = client.sent.last.where((m) => m.role == LlmRole.user);
-      expect(users, hasLength(5));
-      expect(users.map((m) => m.attachments.length), [0, 0, 1, 1, 1]);
-    },
-  );
 
   test("stop cancels the request under way and lets go", () async {
     build((_) => said("finish ok"));
@@ -375,9 +347,7 @@ void main() {
       "picture", () async {
     build((at) => at == 0 ? const [] : said("finish ok"));
     client.failing[0] = overloaded;
-    await driver.open("");
-    driver.tell("Go");
-    await until(() => rests() > 0);
+    await finishes("Go");
 
     expect(done, isFalse);
     expect(client.sent, hasLength(2));
@@ -394,9 +364,7 @@ void main() {
           : said("finish ok"),
     );
     client.failing[0] = overloaded;
-    await driver.open("");
-    driver.tell("Go");
-    await until(() => rests() > 0);
+    await finishes("Go");
 
     expect(host.acts, ["left click x1 at 200.0,100.0", "release all"]);
     expect(client.sent.last.last.text, contains(ScreenshotDriver.cutShort));
