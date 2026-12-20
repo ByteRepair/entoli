@@ -25,7 +25,7 @@ std::optional<WORD> ModifierOf(const std::string& name) {
 
 std::optional<WORD> KeyOf(const std::string& name,
                           std::vector<WORD>* modifiers) {
-  static const std::map<std::string, WORD> kNamed = {
+  static const std::map<std::string, int> kNamed = {
       {"enter", VK_RETURN},     {"return", VK_RETURN},
       {"tab", VK_TAB},          {"space", VK_SPACE},
       {"escape", VK_ESCAPE},    {"esc", VK_ESCAPE},
@@ -44,7 +44,7 @@ std::optional<WORD> KeyOf(const std::string& name,
       {"minus", VK_OEM_MINUS},
   };
   if (auto named = kNamed.find(name); named != kNamed.end()) {
-    return named->second;
+    return static_cast<WORD>(named->second);
   }
   if (name.size() >= 2 && name.size() <= 3 && name[0] == 'f') {
     int number = 0;

@@ -2,6 +2,8 @@
 #define ENTOLI_CEPHALON_INPUT_H_
 
 #include <windows.h>
+// Left out of windows.h by WIN32_LEAN_AND_MEAN, and uiautomation.h needs it.
+#include <ole2.h>
 #include <uiautomation.h>
 #include <wrl/client.h>
 
