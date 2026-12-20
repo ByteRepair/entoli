@@ -75,7 +75,7 @@ final class CephalonSaid extends CephalonEvent {
 }
 
 /// The model handed the agent [words], the user's own, as work that is not on
-/// the desktop. Answered by [CephalonDriver.tell].
+/// the desktop. Answered by [CephalonDriver.report].
 final class CephalonHandedOff extends CephalonEvent {
   const CephalonHandedOff(this.words);
   final String words;

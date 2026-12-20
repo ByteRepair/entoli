@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:math";
 
 import "package:dbus/dbus.dart";
+import "package:entoli_core/model/brand.dart" show appId;
 
 /// The portal ended a request some way other than success: the user
 /// cancelled it (1), or it ended otherwise (2).
@@ -21,15 +22,12 @@ class PortalCancelled implements Exception {
 /// with a request object; its result comes later, in that object's
 /// `Response` signal.
 class Portal {
-  Portal(this.bus, {this.appId = "io.byterepair.entoli"});
+  Portal(this.bus);
 
   static const name = "org.freedesktop.portal.Desktop";
   static final path = DBusObjectPath("/org/freedesktop/portal/desktop");
 
   final DBusClient bus;
-
-  /// What the portal knows this app by: the desktop entry's basename.
-  final String appId;
 
   final _random = Random.secure();
   Future<String>? _owner;
@@ -51,7 +49,8 @@ class Portal {
   Future<String> _connect() async {
     // An unsandboxed app names itself before its first portal call, since
     // the portal cannot tell it from its process. A portal before 1.19 has
-    // no registry and guesses from the systemd scope.
+    // no registry and guesses from the systemd scope. The id is the desktop
+    // entry's basename.
     try {
       await bus.callMethod(
         destination: name,
@@ -136,12 +135,8 @@ class Portal {
   }
 
   /// Opens a session of [interface] by its `CreateSession`.
-  Future<PortalSession> createSession(
-    String interface, [
-    Map<String, DBusValue> options = const {},
-  ]) async {
+  Future<PortalSession> createSession(String interface) async {
     final results = await request(interface, "CreateSession", const [], {
-      ...options,
       "session_handle_token": DBusString(token()),
     });
     // Declared an object path, but sent as a string by every portal.

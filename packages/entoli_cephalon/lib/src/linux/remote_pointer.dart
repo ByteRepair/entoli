@@ -57,16 +57,14 @@ class RemotePointer {
 
   /// Opens the session if none is open, which may wait on the user. Throws
   /// [RemotePointerStopped] where stopped since [since].
-  Future<void> start([int? since]) async {
-    final stop = since ?? _stops;
-    await _start(stop);
-    _check(stop);
+  Future<void> start(int since) async {
+    await _start(since);
+    _check(since);
   }
 
-  /// Throws [RemotePointerStopped] where stopped since [since], before
+  /// Throws [RemotePointerStopped] where stopped since [stop], before
   /// anything more is sent.
-  Future<void> run(DesktopAction action, [int? since]) async {
-    final stop = since ?? _stops;
+  Future<void> run(DesktopAction action, int stop) async {
     await start(stop);
     switch (action) {
       case PointerMove(:final x, :final y):

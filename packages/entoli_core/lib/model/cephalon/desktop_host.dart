@@ -163,6 +163,15 @@ class DesktopPicture {
       y: bounds.top + y * bounds.height / height,
     );
   }
+
+  /// The picture pixel at desktop point ([x], [y]).
+  ({double x, double y}) fromDesktop(double x, double y) {
+    final bounds = display.bounds;
+    return (
+      x: (x - bounds.left) * width / bounds.width,
+      y: (y - bounds.top) * height / bounds.height,
+    );
+  }
 }
 
 enum MouseButton { left, right, middle }
@@ -246,9 +255,6 @@ abstract interface class GhostCursor {
   Future<void> show();
   Future<void> moveTo(double x, double y, {Duration over = Duration.zero});
   Future<void> hide();
-
-  /// Where it is, in desktop points. Null while hidden.
-  ({double x, double y})? get position;
 }
 
 enum DesktopPermission { screen, input }
@@ -333,7 +339,4 @@ class _NoGhost implements GhostCursor {
 
   @override
   Future<void> hide() async {}
-
-  @override
-  ({double x, double y})? get position => null;
 }

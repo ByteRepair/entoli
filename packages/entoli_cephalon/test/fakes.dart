@@ -107,9 +107,6 @@ class FakeGhost implements GhostCursor {
   final List<String> log;
 
   @override
-  ({double x, double y})? position;
-
-  @override
   Future<void> show() async => log.add("ghost show");
 
   @override
@@ -120,10 +117,7 @@ class FakeGhost implements GhostCursor {
     double x,
     double y, {
     Duration over = Duration.zero,
-  }) async {
-    position = (x: x, y: y);
-    log.add("ghost $x,$y over ${over.inMilliseconds}");
-  }
+  }) async => log.add("ghost $x,$y over ${over.inMilliseconds}");
 }
 
 /// The service's end of a live socket: [receive] is what it sends, and [sent]

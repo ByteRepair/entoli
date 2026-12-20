@@ -2,8 +2,6 @@ import "dart:async";
 
 import "package:entoli_core/model/cephalon/cephalon_window.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
-import "package:flutter/foundation.dart"
-    show TargetPlatform, defaultTargetPlatform;
 
 import "cephalon_api.g.dart";
 import "native_failure.dart";
@@ -34,40 +32,18 @@ class CephalonCallbacks implements CephalonFlutterApi {
 
 /// A [DesktopHost] whose every call is the native half's.
 class ChannelDesktopHost implements DesktopHost {
-  ChannelDesktopHost(this._api, this._callbacks) : ghost = ChannelGhost(_api);
+  ChannelDesktopHost(
+    this._api,
+    CephalonCallbacks callbacks, {
+    this._chordsTakeRealPointer = false,
+  }) : ghost = ChannelGhost(_api),
+       _feed = _FrameFeed(_api, callbacks);
 
   final CephalonHostApi _api;
-  final CephalonCallbacks _callbacks;
+  final _FrameFeed _feed;
 
-  /// The one native frame feed serves every frame listener of this host. The
-  /// first listener starts it with its parameters; the last to cancel stops
-  /// it.
-  final _frameSinks = <StreamController<DesktopPicture>>[];
-  StreamSubscription<DesktopPicture>? _nativeFrames;
-  int _frameEpoch = 0;
-
-  void _deliverFrame(DesktopPicture picture) {
-    for (final sink in [..._frameSinks]) {
-      if (!sink.isClosed) sink.add(picture);
-    }
-  }
-
-  /// Ends the feed [epoch] started: drops its native subscription and closes
-  /// every listener, after reporting [error] where there was one.
-  void _endFrames(int epoch, {Object? error}) {
-    if (epoch != _frameEpoch) return;
-    _frameEpoch++;
-    final native = _nativeFrames;
-    _nativeFrames = null;
-    unawaited(native?.cancel());
-    final sinks = [..._frameSinks];
-    _frameSinks.clear();
-    for (final sink in sinks) {
-      if (sink.isClosed) continue;
-      if (error != null) sink.addError(error);
-      sink.close();
-    }
-  }
+  /// Windows cannot post a chord to an app: a message holds no modifier down.
+  final bool _chordsTakeRealPointer;
 
   @override
   final ChannelGhost ghost;
@@ -86,44 +62,11 @@ class ChannelDesktopHost implements DesktopHost {
       pictureOf(await _api.capture(display, maxWidth).orDesktopFailure);
 
   @override
-  Stream<DesktopPicture> frames({int? display, int? maxWidth, double fps = 1}) {
-    late final StreamController<DesktopPicture> out;
-    out = StreamController(
-      onListen: () {
-        _frameSinks.add(out);
-        if (_frameSinks.length != 1) return;
-        final epoch = ++_frameEpoch;
-        _nativeFrames = _callbacks.frames
-            .map(pictureOf)
-            .listen(
-              _deliverFrame,
-              onError: (Object error) => _endFrames(epoch, error: error),
-              onDone: () => _endFrames(epoch),
-            );
-        unawaited(
-          _api
-              .startFrames(display, maxWidth, fps)
-              .orDesktopFailure
-              .then(
-                (_) {},
-                onError: (Object error) => _endFrames(epoch, error: error),
-              ),
-        );
-      },
-      onCancel: () async {
-        _frameSinks.remove(out);
-        if (_frameSinks.isNotEmpty) return;
-        final epoch = ++_frameEpoch;
-        final native = _nativeFrames;
-        _nativeFrames = null;
-        await native?.cancel();
-        // A new listener may have started a feed while this cancel awaited.
-        if (epoch != _frameEpoch || native == null) return;
-        await _api.stopFrames();
-      },
-    );
-    return out.stream;
-  }
+  Stream<DesktopPicture> frames({
+    int? display,
+    int? maxWidth,
+    double fps = 1,
+  }) => _feed.listen(display, maxWidth, fps);
 
   @override
   Future<ActPath> act(
@@ -141,13 +84,12 @@ class ChannelDesktopHost implements DesktopHost {
     }
   }
 
-  /// Windows cannot post a chord to an app: a message holds no modifier down.
   @override
   Future<bool> onlyRealPointer(
     DesktopAction action, {
     Set<ActPath> allowed = ActPath.background,
   }) async =>
-      defaultTargetPlatform == TargetPlatform.windows &&
+      _chordsTakeRealPointer &&
       action is KeyPress &&
       action.key.contains(_chord);
 
@@ -170,28 +112,95 @@ class ChannelDesktopHost implements DesktopHost {
       _api.request(permissionOf(permission)).orDesktopFailure;
 }
 
+/// The one native frame feed, which serves every listener: the first starts it
+/// with its parameters, and the last to cancel stops it.
+class _FrameFeed {
+  _FrameFeed(this._api, this._callbacks);
+
+  final CephalonHostApi _api;
+  final CephalonCallbacks _callbacks;
+
+  final _sinks = <StreamController<DesktopPicture>>[];
+  StreamSubscription<DesktopPicture>? _native;
+  int _epoch = 0;
+
+  void _deliver(DesktopPicture picture) {
+    for (final sink in [..._sinks]) {
+      if (!sink.isClosed) sink.add(picture);
+    }
+  }
+
+  /// Ends the feed [epoch] started: drops its native subscription and closes
+  /// every listener, after reporting [error] where there was one.
+  void _end(int epoch, {Object? error}) {
+    if (epoch != _epoch) return;
+    _epoch++;
+    final native = _native;
+    _native = null;
+    unawaited(native?.cancel());
+    final sinks = [..._sinks];
+    _sinks.clear();
+    for (final sink in sinks) {
+      if (sink.isClosed) continue;
+      if (error != null) sink.addError(error);
+      sink.close();
+    }
+  }
+
+  Stream<DesktopPicture> listen(int? display, int? maxWidth, double fps) {
+    late final StreamController<DesktopPicture> out;
+    out = StreamController(
+      onListen: () {
+        _sinks.add(out);
+        if (_sinks.length != 1) return;
+        final epoch = ++_epoch;
+        _native = _callbacks.frames
+            .map(pictureOf)
+            .listen(
+              _deliver,
+              onError: (Object error) => _end(epoch, error: error),
+              onDone: () => _end(epoch),
+            );
+        unawaited(
+          _api
+              .startFrames(display, maxWidth, fps)
+              .orDesktopFailure
+              .then(
+                (_) {},
+                onError: (Object error) => _end(epoch, error: error),
+              ),
+        );
+      },
+      onCancel: () async {
+        _sinks.remove(out);
+        if (_sinks.isNotEmpty) return;
+        final epoch = ++_epoch;
+        final native = _native;
+        _native = null;
+        await native?.cancel();
+        // A new listener may have started a feed while this cancel awaited.
+        if (epoch != _epoch || native == null) return;
+        await _api.stopFrames();
+      },
+    );
+    return out.stream;
+  }
+}
+
 class ChannelGhost implements GhostCursor {
   ChannelGhost(this._api);
 
   final CephalonHostApi _api;
 
   @override
-  ({double x, double y})? position;
-
-  @override
   Future<void> show() => _api.showGhost().orDesktopFailure;
 
   @override
-  Future<void> moveTo(double x, double y, {Duration over = Duration.zero}) {
-    position = (x: x, y: y);
-    return _api.moveGhost(x, y, over.inMilliseconds).orDesktopFailure;
-  }
+  Future<void> moveTo(double x, double y, {Duration over = Duration.zero}) =>
+      _api.moveGhost(x, y, over.inMilliseconds).orDesktopFailure;
 
   @override
-  Future<void> hide() {
-    position = null;
-    return _api.hideGhost().orDesktopFailure;
-  }
+  Future<void> hide() => _api.hideGhost().orDesktopFailure;
 }
 
 class ChannelCephalonWindow implements CephalonWindow {

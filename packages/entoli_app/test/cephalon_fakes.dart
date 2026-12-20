@@ -87,9 +87,6 @@ class FakeGhost implements GhostCursor {
 
   @override
   Future<void> hide() async => hidden = true;
-
-  @override
-  ({double x, double y})? get position => null;
 }
 
 class FakeCephalonWindow implements CephalonWindow {

@@ -57,7 +57,11 @@ Cephalon platformCephalon({required String Function() describeShortcut}) {
   final api = CephalonHostApi();
   final callbacks = CephalonCallbacks();
   return Cephalon(
-    host: ChannelDesktopHost(api, callbacks),
+    host: ChannelDesktopHost(
+      api,
+      callbacks,
+      chordsTakeRealPointer: defaultTargetPlatform == TargetPlatform.windows,
+    ),
     window: ChannelCephalonWindow(api),
     hotkey: ChannelHotkey(api, callbacks, fallback: fallback),
   );

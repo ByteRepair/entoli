@@ -48,11 +48,8 @@ class CephalonExecutor {
   ({int x, int y})? cursorIn(DesktopPicture picture) {
     final at = _cursor;
     if (at == null) return null;
-    final bounds = picture.display.bounds;
-    return (
-      x: ((at.x - bounds.left) * picture.width / bounds.width).round(),
-      y: ((at.y - bounds.top) * picture.height / bounds.height).round(),
-    );
+    final (:x, :y) = picture.fromDesktop(at.x, at.y);
+    return (x: x.round(), y: y.round());
   }
 
   /// The status block to send with [picture].
@@ -261,11 +258,10 @@ class CephalonExecutor {
 
   /// The ghost cursor put where the next pointer action lands.
   Future<({double x, double y})> _ghostAhead() async {
-    final at = _cursor ?? host.ghost.position;
+    final at = _cursor;
     if (at == null) {
       throw const _Halt(Outcome.failed, "no cursor yet: move first");
     }
-    _cursor = at;
     await host.ghost.moveTo(at.x, at.y);
     return at;
   }
@@ -296,7 +292,7 @@ class CephalonExecutor {
 
   ({double x, double y}) _desktopPoint(PicturePoint point, DesktopPicture on) {
     if (!point.relative) return on.toDesktop(point.x, point.y);
-    final from = _cursor ?? host.ghost.position;
+    final from = _cursor;
     if (from == null) {
       throw const _Halt(
         Outcome.failed,

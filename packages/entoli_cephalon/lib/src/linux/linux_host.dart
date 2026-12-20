@@ -4,6 +4,7 @@ import "dart:math";
 
 import "package:dbus/dbus.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
+import "package:entoli_core/model/keyed_queue.dart";
 import "package:entoli_core/model/log.dart";
 
 import "accessibility.dart";
@@ -20,10 +21,9 @@ class LinuxDesktopHost implements DesktopHost {
     required Portal portal,
     required this._native,
     required this._accessibility,
-    RemotePointer? pointer,
     this.settle = const Duration(milliseconds: 60),
   }) : _portal = portal,
-       _pointer = pointer ?? RemotePointer(portal);
+       _pointer = RemotePointer(portal);
 
   final Portal _portal;
   final LinuxCapture _native;
@@ -40,7 +40,7 @@ class LinuxDesktopHost implements DesktopHost {
   /// disk. Video would be a PipeWire stream through the ScreenCast portal.
   static const _maxFps = 1.0;
 
-  Future<void> _hiding = Future.value();
+  final _hiding = KeyedQueue();
 
   @override
   final LinuxGhost ghost = LinuxGhost();
@@ -53,11 +53,7 @@ class LinuxDesktopHost implements DesktopHost {
 
   /// Runs [work] after whatever else hides the bar, so that one's show
   /// cannot bring the bar back in the middle of [work].
-  Future<T> _inTurn<T>(Future<T> Function() work) {
-    final result = _hiding.then((_) => work());
-    _hiding = result.then((_) {}, onError: (_) {});
-    return result;
-  }
+  Future<T> _inTurn<T>(Future<T> Function() work) => _hiding.run("bar", work);
 
   /// Runs [work] with the bar hidden, and shows it again however [work]
   /// ends.
@@ -320,7 +316,7 @@ class LinuxGhost implements GhostCursor {
   bool _shown = false;
   ({double x, double y})? _at;
 
-  @override
+  /// In desktop points, null while hidden.
   ({double x, double y})? get position => _shown ? _at : null;
 
   @override
