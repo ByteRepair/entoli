@@ -1,10 +1,6 @@
-import "package:entoli_app/app/cephalon/cephalon_seat.dart";
+import "package:entoli_app/app/voice/voice_seat.dart";
 import "package:entoli_app/ui/cephalon/cephalon_bar.dart";
-import "package:entoli_core/agent/llm/providers/google.dart";
-import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
-import "package:entoli_core/model/cephalon/cephalon_style.dart";
-import "package:entoli_core/model/settings/keys.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -31,33 +27,22 @@ void main() {
   });
   tearDown(() => app.dispose());
 
-  SeatedCephalon? seated() => app.container.read(cephalonSeatProvider);
+  SeatedVoice? seated() => app.container.read(voiceSeatProvider);
 
   /// Cephalon running over the new-chat screen, or [existingChat], drawn as
   /// the window is.
   Future<void> pumpBar(WidgetTester tester, {bool existingChat = false}) async {
-    final config = GoogleProvider.preset.copyWith(id: "google");
-    final google = WatchingGoogle(config);
-    final settings = AppSettings(llmProviders: [config])
-      ..cephalonStyle = CephalonStyle.live;
-    settings.doc
-      ..set(SettingKeys.cephalonVideoProviderId, "google")
-      ..set(SettingKeys.cephalonVideoModelId, google.liveModel);
-    await io(tester, () => app.seedSettings(settings));
-    app.backend.providers = () => [google];
+    await io(tester, () => pickLiveCephalon(app));
     String? chatId;
     if (existingChat) {
       final made = await io(tester, () => app.seedChat());
       chatId = made.state.id;
     }
-    await io(
-      tester,
-      () => app.container.read(cephalonSeatProvider.notifier).open(chatId),
-    );
+    await io(tester, () => openCephalonOver(app, chatId));
     await app.pump(
       tester,
       Consumer(
-        builder: (_, ref, _) => switch (ref.watch(cephalonSeatProvider)) {
+        builder: (_, ref, _) => switch (ref.watch(voiceSeatProvider)) {
           final seated? => CephalonBar(seated: seated),
           null => const Text("window restored"),
         },

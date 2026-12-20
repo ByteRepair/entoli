@@ -14,15 +14,12 @@ abstract interface class DesktopVision {
 
 /// The desktop Cephalon drives: pictures of it, input into it, and the ghost
 /// cursor drawn over it. One per app, implemented per platform by
-/// `entoli_cephalon`; phones and the web get one that is not [available].
+/// `entoli_cephalon`; phones and the web have none.
 ///
 /// **The user's pointer is never moved without asking.** [act] tries an
 /// accessibility action first, then input sent to the app under the point;
 /// only an action approved with [ActPath.realPointer] may take the real one.
 abstract interface class DesktopHost implements DesktopVision {
-  /// Whether this device can be driven at all.
-  bool get available;
-
   Future<List<DesktopDisplay>> displays();
 
   /// Runs [action] by the first path [allowed] that works here, and answers
@@ -275,75 +272,4 @@ class DesktopPermissions {
     DesktopPermission.screen => screen,
     DesktopPermission.input => input,
   };
-}
-
-/// The host where nothing can be driven: phones, the web, and tests that do
-/// not drive.
-class NoDesktop implements DesktopHost {
-  const NoDesktop();
-
-  @override
-  bool get available => false;
-
-  @override
-  Future<List<DesktopDisplay>> displays() async => const [];
-
-  @override
-  Future<DesktopPicture> capture({int? display, int? maxWidth}) =>
-      throw UnsupportedError("no desktop to capture");
-
-  @override
-  Stream<DesktopPicture> frames({
-    int? display,
-    int? maxWidth,
-    double fps = 1,
-  }) => const Stream.empty();
-
-  @override
-  Future<ActPath> act(
-    DesktopAction action, {
-    Set<ActPath> allowed = ActPath.background,
-  }) => throw UnsupportedError("no desktop to drive");
-
-  @override
-  Future<bool> onlyRealPointer(
-    DesktopAction action, {
-    Set<ActPath> allowed = ActPath.background,
-  }) async => false;
-
-  @override
-  Future<String?> describe(double x, double y) async => null;
-
-  @override
-  Future<void> releaseAll() async {}
-
-  @override
-  Future<void> end() async {}
-
-  @override
-  GhostCursor get ghost => const _NoGhost();
-
-  @override
-  Future<DesktopPermissions> permissions() async =>
-      const DesktopPermissions(screen: false, input: false);
-
-  @override
-  Future<void> request(DesktopPermission permission) async {}
-}
-
-class _NoGhost implements GhostCursor {
-  const _NoGhost();
-
-  @override
-  Future<void> show() async {}
-
-  @override
-  Future<void> moveTo(
-    double x,
-    double y, {
-    Duration over = Duration.zero,
-  }) async {}
-
-  @override
-  Future<void> hide() async {}
 }

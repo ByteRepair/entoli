@@ -7,7 +7,7 @@ import "../../providers.dart";
 /// The shortcut that brings the bar forward, the platform's own. Empty where
 /// nothing can be driven.
 String cephalonShortcut(WidgetRef ref) =>
-    ref.watch(cephalonProvider).hotkey?.fallback ?? "";
+    ref.watch(cephalonProvider)?.hotkey.fallback ?? "";
 
 /// The keys of [shortcut], written like `ctrl+alt+space`, as this platform
 /// prints them: symbols on a Mac, words elsewhere.

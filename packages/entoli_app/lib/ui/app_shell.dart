@@ -6,7 +6,7 @@ import "settings/settings_sync_choice.dart" show SettingsSyncPrompt;
 import "settings/welcome_page.dart" show openFirstRun;
 import "chat/chat_page.dart";
 import "cephalon/cephalon_bar.dart";
-import "../app/cephalon/cephalon_seat.dart";
+import "../app/cephalon/drive_style.dart" show runningCephalonProvider;
 import "app_command.dart";
 import "app_menu.dart";
 import "command_intents.dart";
@@ -59,8 +59,8 @@ class _AppShellState extends ConsumerState<AppShell> {
   @override
   Widget build(BuildContext context) => AppMenuSync(
     // The window is Cephalon's bar while it runs, sidebar and all.
-    child: switch (ref.watch(cephalonSeatProvider)) {
-      final seated? when seated.state.isOn => CephalonBar(seated: seated),
+    child: switch (ref.watch(runningCephalonProvider)) {
+      final seated? => CephalonBar(seated: seated),
       _ => _shell(),
     },
   );

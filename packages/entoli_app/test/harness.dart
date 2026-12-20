@@ -238,7 +238,7 @@ class TestApp {
     AppleFm? appleFm,
     AppConfig? config,
     List<SetupSource> setupSources = builtInSetupSources,
-    Cephalon cephalon = Cephalon.none,
+    Cephalon? cephalon,
     CephalonDrivers? cephalonDrivers,
   }) {
     config ??= tempConfig();

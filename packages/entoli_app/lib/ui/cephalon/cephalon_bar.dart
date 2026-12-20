@@ -4,7 +4,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "../../app/cephalon/cephalon_seat.dart";
+import "../../app/cephalon/cephalon_dialogue.dart";
 import "../../app/composer.dart"
     show
         ComposerBinding,
@@ -14,6 +14,8 @@ import "../../app/composer.dart"
         WordsInput,
         composerTextProvider;
 import "../../app/devices/chat.dart";
+import "../../app/voice/voice_seat.dart";
+import "../../app/voice/voice_state.dart";
 import "../../core/l10n/translation.dart";
 import "../chat/widgets/composer.dart";
 import "../chat/widgets/turn_surface.dart";
@@ -25,7 +27,7 @@ import "../widgets/approval_frame.dart";
 class CephalonBar extends ConsumerStatefulWidget {
   const CephalonBar({super.key, required this.seated});
 
-  final SeatedCephalon seated;
+  final SeatedVoice seated;
 
   @override
   ConsumerState<CephalonBar> createState() => _CephalonBarState();
@@ -51,18 +53,23 @@ class _CephalonBarState extends ConsumerState<CephalonBar> {
 
   @override
   Widget build(BuildContext context) {
-    final SeatedCephalon(:session, :state) = widget.seated;
-    final binding = ComposerBinding(
-      agentSpeaking: false,
-      onSend: (text, _) => session.tell(text),
-      input: WordsInput(
-        state.listening
-            ? Intake.listening
-            : state.ready
-            ? Intake.open
-            : Intake.closed,
+    final (:session, :state) = widget.seated;
+    return switch (session.dialogue) {
+      final CephalonDialogue dialogue => ValueListenableBuilder(
+        valueListenable: dialogue.request,
+        builder: (context, request, _) => _bar(context, dialogue, request),
       ),
-    );
+      _ => const Scaffold(),
+    };
+  }
+
+  Widget _bar(
+    BuildContext context,
+    CephalonDialogue dialogue,
+    CephalonRequest? request,
+  ) {
+    final (:session, :state) = widget.seated;
+    final ready = state.status != VoiceStatus.starting;
     final tr = context.tr;
     return Scaffold(
       body: SafeArea(
@@ -75,10 +82,10 @@ class _CephalonBarState extends ConsumerState<CephalonBar> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (state.request case final request?)
+                    if (request != null)
                       CephalonApprovalPanel(
                         request: request,
-                        onAnswer: session.answer,
+                        onAnswer: dialogue.answer,
                       ),
                     if (state.chatId case final chatId?)
                       _ChatTurn(
@@ -91,25 +98,35 @@ class _CephalonBarState extends ConsumerState<CephalonBar> {
                 ),
               ),
             ),
-            _StatusLine(state: state),
+            _StatusLine(state: state, approving: request != null),
             Composer(
               model: _composer,
-              binding: binding,
+              binding: ComposerBinding(
+                agentSpeaking: false,
+                onSend: (text, _) => dialogue.tell(text),
+                input: WordsInput(
+                  !ready
+                      ? Intake.closed
+                      : state.paused
+                      ? Intake.open
+                      : Intake.listening,
+                ),
+              ),
               extra: [
                 Padding(
                   padding: const EdgeInsets.only(left: 4),
                   child: IconButton(
-                    onPressed: state.ready ? session.toggleListening : null,
-                    isSelected: state.listening,
+                    onPressed: ready ? session.togglePaused : null,
+                    isSelected: !state.paused,
                     icon: const Icon(Icons.mic_none),
                     selectedIcon: const Icon(Icons.mic),
-                    tooltip: state.listening ? tr.chat.mute : tr.chat.listen,
+                    tooltip: state.paused ? tr.chat.listen : tr.chat.mute,
                   ),
                 ),
                 Padding(
                   padding: const EdgeInsets.only(left: 4),
                   child: IconButton.outlined(
-                    onPressed: ref.read(cephalonSeatProvider.notifier).close,
+                    onPressed: ref.read(voiceSeatProvider.notifier).close,
                     icon: const Icon(Icons.stop),
                     tooltip: tr.common.stop,
                   ),
@@ -142,36 +159,30 @@ class _ChatTurn extends ConsumerWidget {
 }
 
 class _StatusLine extends StatelessWidget {
-  const _StatusLine({required this.state});
+  const _StatusLine({required this.state, required this.approving});
 
-  final CephalonViewState state;
+  final VoiceViewState state;
+  final bool approving;
 
   @override
   Widget build(BuildContext context) {
     final tr = context.tr.chat;
     final theme = Theme.of(context);
     final words = switch (state.status) {
-      CephalonStatus.starting => tr.cephalonStarting,
-      CephalonStatus.watching => tr.cephalonWatching,
-      CephalonStatus.acting => tr.cephalonActing,
-      CephalonStatus.approving => tr.cephalonApproving,
-      CephalonStatus.failed => state.error ?? tr.cephalonStopped,
-      CephalonStatus.off => tr.cephalonStopped,
+      _ when approving => tr.cephalonApproving,
+      VoiceStatus.starting => tr.cephalonStarting,
+      VoiceStatus.listening => tr.cephalonWatching,
+      VoiceStatus.thinking || VoiceStatus.speaking => tr.cephalonActing,
+      VoiceStatus.failed || VoiceStatus.off => tr.cephalonStopped,
     };
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
       child: Text(
-        [
-          words,
-          if (state.listening) tr.listening,
-          ?state.listenError,
-        ].join(" · "),
+        [words, if (!state.paused) tr.listening, ?state.error].join(" · "),
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: theme.textTheme.labelMedium?.copyWith(
-          color: state.status == CephalonStatus.failed
-              ? theme.colorScheme.error
-              : theme.colorScheme.onSurfaceVariant,
+          color: theme.colorScheme.onSurfaceVariant,
         ),
       ),
     );

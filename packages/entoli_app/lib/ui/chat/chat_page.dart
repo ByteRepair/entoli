@@ -54,7 +54,6 @@ import "widgets/view_only_bar.dart";
 import "../../app/voice/voice_seat.dart";
 import "../voice/voice_dock.dart";
 import "../cephalon/launch_dialog.dart";
-import "../cephalon/cephalon_hint.dart";
 import "../voice/widgets/dock_rise.dart";
 import "package:entoli_core/view/widgets/edge_drawer.dart";
 import "package:entoli_core/view/widgets/dialogs.dart" show notify, sayLater;
@@ -133,7 +132,6 @@ class _NewChatState extends ConsumerState<_NewChat> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const CephalonHint(),
           const _CommandHint(),
           switch (slot) {
             ComposerReady(:final binding) => Composer(
@@ -751,15 +749,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     Widget docked(Widget child) => DockRise(dock: dock, child: child);
     return switch (slot) {
       ComposerReady(:final binding) => over(
-        docked(
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const CephalonHint(),
-              Composer(key: _composer, model: _model, binding: binding),
-            ],
-          ),
-        ),
+        docked(Composer(key: _composer, model: _model, binding: binding)),
       ),
       ComposerAnswering() => over(
         Column(

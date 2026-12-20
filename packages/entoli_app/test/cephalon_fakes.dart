@@ -1,19 +1,28 @@
 import "dart:async";
 
+import "package:entoli_app/app/cephalon/drive_style.dart";
+import "package:entoli_app/app/voice/voice_seat.dart";
 import "package:entoli_cephalon/entoli_cephalon.dart"
     show Cephalon, CephalonDrivers;
-import "package:entoli_core/agent/llm/hosted_models.dart" show HostedChatModel;
-import "package:entoli_core/agent/llm/hosted_models.dart" show ModelHost;
+import "package:entoli_core/agent/llm/hosted_models.dart"
+    show HostedChatModel, ModelHost;
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/providers/google.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
+import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/cephalon/cephalon_style.dart";
 import "package:entoli_core/model/cephalon/cephalon_window.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
-import "package:entoli_core/model/live_voice.dart" show LiveDevices;
+import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/model_info.dart";
 import "package:entoli_core/model/permission.dart" show ApproveMode;
 import "package:entoli_core/model/room/chat_room.dart" show RetryPolicy;
+import "package:entoli_core/model/settings/keys.dart";
+import "package:entoli_core/model/voice.dart" show ListeningSession;
+import "package:flutter/foundation.dart";
+
+import "harness.dart";
 
 /// A desktop that is there, with nothing on it.
 class FakeDesktopHost implements DesktopHost {
@@ -26,9 +35,6 @@ class FakeDesktopHost implements DesktopHost {
 
   @override
   final FakeGhost ghost = FakeGhost();
-
-  @override
-  bool get available => true;
 
   @override
   Future<DesktopPermissions> permissions() async =>
@@ -146,47 +152,59 @@ class FakeHotkey implements CephalonHotkey {
   Stream<void> get activated => presses.stream;
 }
 
-/// A driver with no model behind it: [told] is what reached it, and
-/// [events] what it says back.
+/// A driver with no model behind it: [told] is what reached it, and [said]
+/// what it says back.
 class FakeCephalonDriver implements CephalonDriver {
-  FakeCephalonDriver({this.hears = true});
-
-  @override
-  bool hears;
-
   String? instructions;
   final told = <String>[];
-  bool microphone = false;
-  bool stopped = false;
-  bool closed = false;
-  final said = StreamController<CephalonEvent>.broadcast();
+  final reported = <String>[];
+  var microphone = false;
+  var closed = false;
+  final said = StreamController<LiveEvent>();
 
   late CephalonApproval approve;
   late ApproveMode Function() approveMode;
+
+  @override
+  String get asking => told.join("\n");
+
+  @override
+  Stream<LiveEvent> get events => said.stream;
+
+  @override
+  ValueListenable<double>? get level => null;
+
+  @override
+  bool get canBeSpokenOver => true;
 
   @override
   Future<void> open(String instructions) async =>
       this.instructions = instructions;
 
   @override
-  void tell(String text) => told.add(text);
+  void tell(String text) {
+    told.add(text);
+    said.add(const Working(true));
+  }
 
-  final reported = <String>[];
+  /// The answer to a hand-off as it is made is not among [reported].
+  @override
+  void report(String result, {ToolCalled? to}) {
+    if (to == null) reported.add(result);
+  }
 
   @override
-  void report(String text) => reported.add(text);
+  void setMicrophone(bool on, {bool finish = false}) => microphone = on;
 
   @override
-  void setMicrophone(bool on) => microphone = on;
+  void hush() {}
 
   @override
-  Stream<CephalonEvent> get events => said.stream;
-
-  @override
-  Future<void> stop() async => stopped = true;
-
-  @override
-  Future<void> close() async => closed = true;
+  Future<void> close() async {
+    if (closed) return;
+    closed = true;
+    unawaited(said.close());
+  }
 }
 
 /// Hands every session [driver], whichever style asks.
@@ -203,6 +221,8 @@ class FakeCephalonDrivers extends CephalonDrivers {
     required CephalonApproval approve,
     required ApproveMode Function() approveMode,
     required RetryPolicy Function() retry,
+    required Future<ListeningSession> Function() listen,
+    required String Function(int steps) gaveUp,
   }) => driver
     ..approve = approve
     ..approveMode = approveMode;
@@ -263,3 +283,21 @@ Cephalon fakeCephalon(
   FakeCephalonWindow window,
   FakeHotkey hotkey,
 ) => Cephalon(host: host, window: window, hotkey: hotkey);
+
+/// Picks live video for [app]'s Cephalon, Google's live model watching.
+Future<void> pickLiveCephalon(TestApp app) async {
+  final config = GoogleProvider.preset.copyWith(id: "google");
+  final google = WatchingGoogle(config);
+  final settings = AppSettings(licenceAccepted: true, llmProviders: [config])
+    ..cephalonStyle = CephalonStyle.live;
+  settings.doc
+    ..set(SettingKeys.cephalonVideoProviderId, "google")
+    ..set(SettingKeys.cephalonVideoModelId, google.liveModel);
+  await app.seedSettings(settings);
+  app.backend.providers = () => [google];
+}
+
+/// Cephalon over [chatId], as its launch opens it.
+Future<void> openCephalonOver(TestApp app, String? chatId) => app.container
+    .read(voiceSeatProvider.notifier)
+    .open(chatId, style: const LiveStyle());

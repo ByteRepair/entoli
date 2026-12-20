@@ -5,8 +5,9 @@ import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "../../app/cephalon/cephalon_seat.dart";
 import "../../app/cephalon/drive_style.dart";
+import "../../app/voice/voice_seat.dart";
+import "../../providers.dart" show appSettingsProvider;
 import "../../core/l10n/translation.dart";
 import "../settings/settings_category.dart";
 
@@ -29,7 +30,10 @@ Future<void> openCephalon(
     return openSettings(context, category: SettingsCategory.cephalon);
   }
   if (!await confirmLaunch(context) || !context.mounted) return;
-  await ref.read(cephalonSeatProvider.notifier).open(chatId, meta: meta);
+  final style = DriveStyle.of(ref.read(appSettingsProvider).cephalonStyle);
+  await ref
+      .read(voiceSeatProvider.notifier)
+      .open(chatId, meta: meta, style: style);
 }
 
 /// The question Cephalon is launched past, true for Launch.

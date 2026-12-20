@@ -44,9 +44,6 @@ class FakeHost implements DesktopHost {
   late final ghost = FakeGhost(log);
 
   @override
-  bool get available => true;
-
-  @override
   Future<List<DesktopDisplay>> displays() async {
     displaysAsked++;
     return screens;

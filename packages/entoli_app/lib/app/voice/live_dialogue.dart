@@ -1,13 +1,11 @@
-import "dart:async";
-
 import "package:entoli_core/agent/live_prompt.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/speech_text.dart";
 import "package:entoli_core/model/system_notification.dart";
-import "package:flutter/foundation.dart" show ValueListenable;
 
+import "session_dialogue.dart";
 import "voice_dialogue.dart";
 import "voice_prompts.dart";
 import "voice_state.dart";
@@ -17,13 +15,10 @@ import "voice_state.dart";
 /// rest as the user's own words, an ordinary spoken turn whose result the
 /// voice is told and says. What the work stops on is asked and answered
 /// aloud, by its [VoicePrompts].
-class LiveDialogue implements VoiceDialogue {
-  LiveDialogue(this._stage, this._session);
+class LiveDialogue extends SessionDialogue<LiveSession> {
+  LiveDialogue(super.stage, super.session);
 
-  final VoiceStage _stage;
-  final LiveSession _session;
-  late final _prompts = VoicePrompts(_stage, onUpdate: _tellHeld);
-  StreamSubscription<LiveEvent>? _events;
+  late final _prompts = VoicePrompts(stage, onUpdate: _tellHeld);
 
   /// What the agent said as it works that the voice has not been told: held
   /// while the voice speaks, so it hears the lot at once.
@@ -33,89 +28,65 @@ class LiveDialogue implements VoiceDialogue {
   final _typed = <String>[];
 
   @override
+  String get instructions =>
+      liveInstructions(stage.view?.chat?.messages ?? const []);
+
+  @override
+  bool get spoken => true;
+
+  @override
   Future<void> open() async {
-    await _session.open(
-      liveInstructions(_stage.view?.chat?.messages ?? const []),
-    );
-    _events = _session.events.listen(_onLive);
+    await super.open();
     _prompts.follow();
     _tellHeld();
   }
 
   @override
-  ValueListenable<double>? get level => _session.level;
-
-  @override
-  bool hearsDuring(VoiceStatus status) =>
-      _session.canBeSpokenOver || status != VoiceStatus.speaking;
-
-  @override
-  void setMicrophone(bool on, {required bool finish}) =>
-      _session.setMicrophone(on, finish: finish);
-
-  @override
-  Future<void> hush() async => _session.hush();
-
-  @override
-  Future<void> close() async {
-    await _events?.cancel();
-    await _session.close();
-  }
-
-  void _onLive(LiveEvent event) {
-    if (!_stage.isOn) return;
+  void onLive(LiveEvent event) {
+    if (!stage.isOn) return;
     switch (event) {
       case VoiceSpeaking(:final speaking):
-        _stage.show(speaking ? VoiceStatus.speaking : _stage.unspoken);
+        stage.show(speaking ? VoiceStatus.speaking : stage.unspoken);
         if (!speaking) _prompts.voiceFellSilent();
         _tellHeld();
-      case Answered(:final heard, :final said):
-        _prompts.wordsAnswered();
-        unawaited(_exchanged(ChatExchange(heard: heard, said: said)));
-      case HandedOff():
-        unawaited(_handOff(event));
       case PromptAnswered():
-        _session.report(_prompts.answer(event), to: event);
-      case LiveEnded(:final error):
-        _stage.fail(error);
+        session.report(_prompts.answer(event), to: event);
+      case Answered():
+        _prompts.wordsAnswered();
+        super.onLive(event);
+      default:
+        super.onLive(event);
     }
   }
 
   /// One side alone matters only to a turn that runs, as what the next
   /// hand-off follows from.
-  Future<void> _exchanged(ChatExchange exchange) async {
+  @override
+  Future<void> exchanged(ChatExchange exchange) async {
     final ChatExchange(:heard, :said) = exchange;
-    if (_stage.isWorking
+    if (stage.isWorking
         ? heard.isEmpty && said.isEmpty
         : heard.isEmpty || said.isEmpty) {
       return;
     }
-    await (await _stage.chat())?.exchange(exchange, spoken: true);
+    await super.exchanged(exchange);
   }
 
-  /// The user's own words go to the agent, into the turn that is running
-  /// where one is. The voice hears back at once, so it is never left waiting
-  /// on work that may take minutes; what came of it follows in [chatChanged].
-  Future<void> _handOff(HandedOff call) async {
+  /// What came of it follows in [chatChanged].
+  @override
+  Future<void> handOff(HandedOff call, String words) async {
     final heard = _prompts.wordsOf(call);
     if (_prompts.refusal case final refusal?) {
-      return _session.report(refusal, to: call);
+      return session.report(refusal, to: call);
     }
     _prompts.wordsAnswered();
-    if (heard.isEmpty) return _session.report(liveNothingHeard, to: call);
-    final chat = await _stage.chat();
-    if (chat == null) return;
-    final steered = _stage.isWorking;
-    if (_stage.isOn && _stage.status != VoiceStatus.speaking) {
-      _stage.show(VoiceStatus.thinking);
-    }
-    _session.report(steered ? liveAgentSteered : liveAgentStarted, to: call);
-    await chat.send(heard, spoken: true);
+    if (heard.isEmpty) return session.report(liveNothingHeard, to: call);
+    await super.handOff(call, heard);
   }
 
   @override
   void chatChanged(ChatViewState? was, ChatViewState now) {
-    if (!_stage.isOn || was == null) return;
+    if (!stage.isOn || was == null) return;
     _typed.addAll(_newlyTyped(was.chat, now.chat));
     if (now.isRunning) _progress.addAll(_newlySaid(was.chat, now.chat));
     _prompts.follow();
@@ -127,8 +98,8 @@ class LiveDialogue implements VoiceDialogue {
         ..._prompts.updates(),
         liveReport(now.chat?.messages.lastOrNull),
       ]);
-      if (_stage.status == VoiceStatus.thinking) {
-        _stage.show(VoiceStatus.listening);
+      if (stage.status == VoiceStatus.thinking) {
+        stage.show(VoiceStatus.listening);
       }
     } else {
       _tellHeld();
@@ -136,7 +107,7 @@ class LiveDialogue implements VoiceDialogue {
   }
 
   void _tellHeld() {
-    if (!_stage.isOn || _stage.status == VoiceStatus.speaking) return;
+    if (!stage.isOn || stage.status == VoiceStatus.speaking) return;
     _report([
       ..._heldTyped(),
       if (_progress.isNotEmpty) liveProgress(_taken(_progress).join("\n")),
@@ -150,7 +121,7 @@ class LiveDialogue implements VoiceDialogue {
 
   /// All of [updates] at once, since each report costs a reply.
   void _report(List<String> updates) {
-    if (updates.isNotEmpty) _session.report(updates.join("\n\n"));
+    if (updates.isNotEmpty) session.report(updates.join("\n\n"));
   }
 
   /// What [held] holds, which it then holds no more.

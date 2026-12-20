@@ -1,27 +1,27 @@
 import "dart:async";
-import "dart:typed_data";
 
-import "package:entoli_core/agent/llm/gemini_link.dart";
+import "package:entoli_core/agent/llm/gemini_live_session.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart"
     show DesktopFailure, DesktopPicture, DesktopVision;
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/model_capability.dart" show LiveVideoLink;
+import "package:flutter/foundation.dart" show ValueListenable;
 
 import "../command/command.dart";
 import "../command/parser.dart";
 import "../executor.dart";
 import "../prompt.dart";
 import "../status.dart";
-import "events.dart";
+import "reports.dart";
 
-/// Drives the desktop with a model watching it over Gemini's Live API: the
-/// desktop goes up as video and the user's voice as audio, and the model acts
-/// by calling [DesktopTool].
+/// Drives the desktop with a model watching it: voice mode's
+/// [GeminiLiveSession], given the desktop as its video and [DesktopTool] to
+/// act on it with. What it says is shown rather than played.
 ///
-/// Video is JPEG frames, at most one a second, and a reply is audio with its
-/// transcript: https://ai.google.dev/gemini-api/docs/live-api
+/// Video is JPEG frames, at most one a second:
+/// https://ai.google.dev/gemini-api/docs/live-api
 class LiveVideoDriver implements CephalonDriver {
   LiveVideoDriver({
     required this._link,
@@ -34,16 +34,32 @@ class LiveVideoDriver implements CephalonDriver {
   final DesktopVision _vision;
   static const _maxWidth = 1024;
 
-  static const handedOff =
-      "Started. You will be told what came of it, so carry on meanwhile.";
   static const noPicture = "Nothing was done: no picture of the screen yet.";
   static const stopped = "Nothing was done: the user stopped it.";
 
-  final _events = CephalonEvents();
+  final _reports = DriverReports();
   final _parser = CommandParser();
-  LiveAudio? _audio;
-  GeminiLink? _gemini;
-  StreamSubscription<Uint8List>? _hearing;
+  late final _session = GeminiLiveSession(
+    _link.devices.audio(),
+    model: _link.model,
+    endpoint: _link.endpoint,
+    dial: _link.devices.dial,
+    speaks: false,
+    tools: const [
+      (
+        name: DesktopTool.name,
+        description: DesktopTool.description,
+        schema: DesktopTool.schema,
+      ),
+      (
+        name: HandOffTool.name,
+        description: HandOffTool.description,
+        schema: HandOffTool.schema,
+      ),
+    ],
+    run: _call,
+  );
+  StreamSubscription<LiveEvent>? _conversing;
   StreamSubscription<DesktopPicture>? _watching;
 
   /// The newest frame sent, which a call of [DesktopTool] was decided on.
@@ -52,63 +68,37 @@ class LiveVideoDriver implements CephalonDriver {
   /// Calls of [DesktopTool] run one after another.
   var _driving = Future<void>.value();
 
-  /// Bumped by [stop]: a call queued under an older one is not run.
+  /// Bumped by [hush]: a call queued under an older one is not run.
   var _generation = 0;
 
-  /// What the user has said this turn, which a hand-off carries.
-  final _heard = StringBuffer();
-
-  /// The part of [_heard] not yet reported.
-  final _unreported = StringBuffer();
-  final _said = StringBuffer();
-  String _lastTold = "";
-  var _microphone = false;
+  /// What the user typed last, for a hand-off with nothing heard.
+  String _typed = "";
   var _closed = false;
 
   @override
-  bool get hears => true;
+  Stream<LiveEvent> get events => _reports.stream;
 
   @override
-  Stream<CephalonEvent> get events => _events.stream;
+  ValueListenable<double> get level => _session.level;
+
+  @override
+  bool get canBeSpokenOver => true;
+
+  @override
+  String get asking =>
+      [_reports.asking, _session.hearing].where((s) => s.isNotEmpty).join("\n");
 
   @override
   Future<void> open(String instructions) async {
-    final audio = _audio = _link.devices.audio();
-    // Not played: what the model says is shown, as its transcript.
-    await audio.open(speaker: false);
-    if (_closed) throw LiveFailure.over;
-    // The microphone may have been toggled while the device opened; settle it
-    // once the recorder exists.
-    audio.setMicrophone(false);
-    audio.setMicrophone(_microphone);
-    final gemini = _gemini = GeminiLink(
-      _link.endpoint,
-      setup: geminiSetup(
-        _link.model,
-        cephalonPrompt(CommandChannel.tool, instructions),
-        const [
-          (
-            name: DesktopTool.name,
-            description: DesktopTool.description,
-            schema: DesktopTool.schema,
-          ),
-          (
-            name: HandOffTool.name,
-            description: HandOffTool.description,
-            schema: HandOffTool.schema,
-          ),
-        ],
-      ),
-      onMessage: _read,
-      onEnded: (why) => _events.end(LiveFailure(why)),
-      dial: _link.devices.dial,
-    );
-    await gemini.connect();
-    _hearing = audio.heard.listen(gemini.hear, onError: _events.end);
+    await _session.open(cephalonPrompt(CommandChannel.tool, instructions));
+    _conversing = _session.events.listen(_onLive);
     _watching = _vision
         .frames(fps: 1, maxWidth: _maxWidth)
         .listen(
-          _see,
+          (picture) {
+            _latest = picture;
+            _session.show(picture.jpeg);
+          },
           onError: _blinded,
           onDone: () => _blinded(const DesktopFailure("capture")),
         );
@@ -117,36 +107,34 @@ class LiveVideoDriver implements CephalonDriver {
   /// The feed ended, as when the user stops sharing the screen. Nothing more
   /// is done to a desktop the model cannot see.
   void _blinded(Object why) {
-    if (_closed || _events.ended) return;
+    if (_closed || _reports.ended) return;
     logFailure("cephalon", "the desktop can no longer be seen", why);
     _latest = null;
-    unawaited(stop());
-    _events.end(why);
+    unawaited(hush());
+    _reports.end(why);
   }
 
   @override
   void tell(String text) {
     if (_closed) return;
-    _lastTold = text;
-    report(text);
+    _typed = text;
+    _reports.typed(text);
+    _session.type(text);
   }
 
   @override
-  void report(String text) {
+  void report(String result, {ToolCalled? to}) {
     if (_closed) return;
-    _gemini?.tell(text);
+    if (to == null) _reports.handedBack();
+    _session.report(result, to: to);
   }
 
   @override
-  void setMicrophone(bool on) {
-    if (on == _microphone) return;
-    _microphone = on;
-    _audio?.setMicrophone(on);
-    if (!on) _gemini?.endAudio();
-  }
+  void setMicrophone(bool on, {bool finish = false}) =>
+      _session.setMicrophone(on, finish: finish);
 
   @override
-  Future<void> stop() {
+  Future<void> hush() {
     _generation++;
     return _executor.stopAll();
   }
@@ -155,110 +143,65 @@ class LiveVideoDriver implements CephalonDriver {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
-    await _hearing?.cancel();
+    await _conversing?.cancel();
     await _watching?.cancel();
-    _gemini?.close();
-    await stop();
-    await _audio?.close();
-    _events.end();
+    await hush();
+    await _session.close();
+    _reports.end();
   }
 
-  void _see(DesktopPicture picture) {
-    _latest = picture;
-    _gemini?.show(picture.jpeg);
-  }
-
-  void _read(Map<String, dynamic> message) {
-    switch (message) {
-      case {"serverContent": final Map content}:
-        _readContent(content);
-      case {"toolCall": {"functionCalls": final List calls}}:
-        for (final call in calls) {
-          switch (call) {
-            case {"id": final String id, "name": DesktopTool.name}:
-              _reportHeard();
-              final commands = "${(call["args"] as Map?)?["commands"] ?? ""}";
-              final generation = _generation;
-              _driving = _driving.then((_) => _drive(id, commands, generation));
-            case {"id": final String id, "name": HandOffTool.name}:
-              final heard = "$_heard".trim();
-              final words = heard.isEmpty ? _lastTold : heard;
-              _heard.clear();
-              _unreported.clear();
-              _lastTold = "";
-              if (words.isEmpty) {
-                _respond(id, HandOffTool.name, nothingToHandOff);
-              } else {
-                _respond(id, HandOffTool.name, handedOff);
-                _events.add(CephalonHandedOff(words));
-              }
-          }
-        }
+  void _onLive(LiveEvent event) {
+    switch (event) {
+      case Answered(:final heard, :final said):
+        _reports
+          ..heard(heard)
+          ..said(said);
+        // Behind the commands still running, whose results belong to this
+        // turn.
+        _driving = _driving.then((_) => _reports.rest());
+      case HandedOff(:final id, :final heard):
+        final words = heard.isEmpty ? _typed : heard;
+        _typed = "";
+        words.isEmpty
+            ? _session.report(nothingToHandOff, to: event)
+            : _reports.handOff(id, words);
+      case LiveEnded(:final error):
+        _reports.end(error == null ? null : LiveFailure(error));
+      default:
     }
   }
 
-  void _readContent(Map content) {
-    if (content case {"inputTranscription": {"text": final String text}}) {
-      _heard.write(text);
-      _unreported.write(text);
-    }
-    if (content case {"outputTranscription": {"text": final String text}}) {
-      _said.write(text);
-    }
-    if (content case {"modelTurn": {"parts": final List parts}}) {
-      for (final part in parts) {
-        if (part case {"text": final String text}) _said.write(text);
-      }
-    }
-    if (content["turnComplete"] != true) return;
-    _reportHeard();
-    final said = "$_said".trim();
-    _said.clear();
-    _heard.clear();
-    if (said.isNotEmpty) _events.add(CephalonSaid(said));
-    // Behind the commands still running, whose results belong to this turn.
-    _driving = _driving.then((_) => _events.add(const CephalonIdle()));
+  Future<String> _call(String tool, Map<dynamic, dynamic> arguments) {
+    if (tool != DesktopTool.name) return Future.value("Unknown tool.");
+    final generation = _generation;
+    final result = _driving.then(
+      (_) => _drive("${arguments["commands"] ?? ""}", generation),
+    );
+    _driving = result;
+    return result;
   }
 
-  void _reportHeard() {
-    final heard = "$_unreported".trim();
-    _unreported.clear();
-    if (heard.isNotEmpty) _events.add(CephalonHeard(heard));
-  }
-
-  /// Runs [lines], decided on the newest frame, and answers call [id] with
-  /// what came of them. A call queued before a stop is not run.
-  Future<void> _drive(String id, String lines, int generation) async {
-    if (generation != _generation) {
-      return _respond(id, DesktopTool.name, stopped);
-    }
+  /// Runs [lines], decided on the newest frame, and answers what came of
+  /// them. A call queued before a stop is not run.
+  Future<String> _drive(String lines, int generation) async {
+    if (generation != _generation) return stopped;
     final picture = _latest;
-    if (picture == null || _closed) {
-      return _respond(id, DesktopTool.name, noPicture);
-    }
-    final commands = [..._parser.feed("$lines\n"), ..._parser.close()];
+    if (picture == null || _closed) return noPicture;
     final batch = _executor.batch(picture);
     final reports = <String>[];
-    for (final command in commands) {
+    for (final command in [..._parser.feed("$lines\n"), ..._parser.close()]) {
       if (generation != _generation || _closed) {
-        return _respond(id, DesktopTool.name, [...reports, stopped].join("\n"));
+        return [...reports, stopped].join("\n");
       }
       final result = await batch.run(command);
-      _events.report(result);
+      _reports.ran(result);
       reports.add(result.report);
       if (command is FinishCommand && result.outcome == Outcome.done) break;
     }
-    _respond(
-      id,
-      DesktopTool.name,
-      [
-        if (reports.isEmpty) "No commands were given.",
-        ...reports,
-        "Status:\n${_executor.statusBlock(_latest ?? picture)}",
-      ].join("\n"),
-    );
+    return [
+      if (reports.isEmpty) "No commands were given.",
+      ...reports,
+      "Status:\n${_executor.statusBlock(_latest ?? picture)}",
+    ].join("\n");
   }
-
-  void _respond(String id, String tool, String result) =>
-      _gemini?.answer(id, tool, {"result": result});
 }

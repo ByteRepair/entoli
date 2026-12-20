@@ -2,15 +2,15 @@ import "dart:async";
 import "dart:convert";
 
 import "package:entoli_cephalon/src/drivers/live_video_driver.dart";
-import "package:entoli_cephalon/src/drivers/events.dart" show nothingToHandOff;
+import "package:entoli_cephalon/src/drivers/reports.dart" show nothingToHandOff;
 import "package:entoli_cephalon/src/executor.dart";
 import "package:entoli_cephalon/src/prompt.dart";
-import "package:entoli_core/model/cephalon/cephalon_driver.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart"
     show DesktopFailure;
-import "package:entoli_core/model/live_voice.dart" show HandOffTool;
+import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/model_capability.dart" show LiveVideoLink;
 import "package:entoli_core/model/permission.dart" show ApproveMode;
+import "package:fake_async/fake_async.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "fakes.dart";
@@ -20,7 +20,8 @@ void main() {
   late FakeLiveAudio audio;
   late List<FakeSocket> sockets;
   late LiveVideoDriver driver;
-  late List<CephalonEvent> events;
+  late List<LiveEvent> events;
+  late List<Object> errors;
 
   Future<FakeSocket> dial(Uri _, {List<String>? protocols}) async {
     final socket = FakeSocket();
@@ -29,7 +30,7 @@ void main() {
     return socket;
   }
 
-  setUp(() async {
+  void build() {
     host = FakeHost();
     audio = FakeLiveAudio();
     sockets = [];
@@ -48,11 +49,28 @@ void main() {
       vision: host,
     );
     events = [];
-    driver.events.listen(events.add);
+    errors = [];
+    driver.events.listen(events.add, onError: errors.add);
+  }
+
+  setUp(() async {
+    build();
     await driver.open("Mind the user's mail.");
   });
 
   tearDown(() => driver.close());
+
+  Map<String, dynamic> call(String id, String tool, [String? commands]) => {
+    "toolCall": {
+      "functionCalls": [
+        {
+          "id": id,
+          "name": tool,
+          if (commands != null) "args": {"commands": commands},
+        },
+      ],
+    },
+  };
 
   /// Everything sent since the setup.
   List<Map<String, dynamic>> sent() => sockets.last.sent.skip(1).toList();
@@ -79,7 +97,6 @@ void main() {
     expect(setup["outputAudioTranscription"], isEmpty);
     expect(audio.speaker, isFalse);
     expect(host.framesAsked, (maxWidth: 1024, fps: 1.0));
-    expect(driver.hears, isTrue);
   });
 
   test("each frame goes up as a JPEG", () async {
@@ -100,25 +117,12 @@ void main() {
       "came of it", () async {
     host.frameFeed.add(pictureOf());
     await pumpEventQueue();
-    sockets.last.receive({
-      "toolCall": {
-        "functionCalls": [
-          {
-            "id": "d1",
-            "name": DesktopTool.name,
-            "args": {"commands": "move 400,200\nclick\nsay Done that"},
-          },
-        ],
-      },
-    });
+    sockets.last.receive(
+      call("d1", DesktopTool.name, "move 400,200\nclick\nsay Done that"),
+    );
     await pumpEventQueue();
 
     expect(host.acts, ["left click x1 at 200.0,100.0"]);
-    expect(events.map((e) => e.runtimeType), [
-      CephalonActed,
-      CephalonActed,
-      CephalonSaid,
-    ]);
     final response =
         ((sent().last["toolResponse"] as Map)["functionResponses"] as List)
                 .single
@@ -132,60 +136,37 @@ void main() {
   });
 
   test("a desktop call before any frame does nothing and says so", () async {
-    sockets.last.receive({
-      "toolCall": {
-        "functionCalls": [
-          {
-            "id": "d1",
-            "name": DesktopTool.name,
-            "args": {"commands": "click"},
-          },
-        ],
-      },
-    });
+    sockets.last.receive(call("d1", DesktopTool.name, "click"));
     await pumpEventQueue();
 
     expect(host.acts, isEmpty);
     expect(jsonEncode(sent().last), contains(LiveVideoDriver.noPicture));
   });
 
-  test("a hand-off is answered at once and carries what was heard", () async {
-    sockets.last
-      ..receive({
-        "serverContent": {
-          "inputTranscription": {"text": "Find the report"},
-        },
-      })
-      ..receive({
-        "toolCall": {
-          "functionCalls": [
-            {"id": "h1", "name": HandOffTool.name},
-          ],
-        },
-      });
-    await pumpEventQueue();
+  // The call waits a moment for its words to be written down.
+  test("a hand-off carries what was typed, and one with nothing new hands "
+      "off nothing", () {
+    fakeAsync((async) {
+      build();
+      unawaited(driver.open(""));
+      async.flushMicrotasks();
+      driver.tell("Open the report");
+      sockets.last.receive(call("h1", HandOffTool.name));
+      async.elapse(const Duration(seconds: 1));
+      final handed = events.whereType<HandedOff>().single;
+      expect(handed.heard, "Open the report");
+      driver.report("Started.", to: handed);
+      expect(jsonEncode(sent().last), contains("Started."));
 
-    expect((events.single as CephalonHandedOff).words, "Find the report");
-    expect(jsonEncode(sent().last), contains(LiveVideoDriver.handedOff));
-  });
+      driver.report("The agent opened it");
+      sockets.last.receive(call("h2", HandOffTool.name));
+      async.elapse(const Duration(seconds: 1));
+      expect(jsonEncode(sent().last), contains(nothingToHandOff));
+      expect(events.whereType<HandedOff>(), hasLength(1));
 
-  test("a second hand-off with nothing new from the user hands off "
-      "nothing", () async {
-    Map<String, dynamic> handOff(String id) => {
-      "toolCall": {
-        "functionCalls": [
-          {"id": id, "name": HandOffTool.name},
-        ],
-      },
-    };
-    driver.tell("Open the report");
-    sockets.last.receive(handOff("h1"));
-    driver.report("The agent opened it");
-    sockets.last.receive(handOff("h2"));
-    await pumpEventQueue();
-
-    expect((events.single as CephalonHandedOff).words, "Open the report");
-    expect(jsonEncode(sent().last), contains(nothingToHandOff));
+      unawaited(driver.close());
+      async.flushMicrotasks();
+    });
   });
 
   test("stop drops desktop calls still queued", () async {
@@ -203,7 +184,7 @@ void main() {
         ],
       },
     });
-    await driver.stop();
+    await driver.hush();
     await pumpEventQueue();
 
     expect(host.acts, ["release all"]);
@@ -215,46 +196,18 @@ void main() {
     );
   });
 
-  test("what the model says is reported once its turn is complete", () async {
-    sockets.last
-      ..receive({
-        "serverContent": {
-          "outputTranscription": {"text": "On "},
-        },
-      })
-      ..receive({
-        "serverContent": {
-          "outputTranscription": {"text": "it."},
-          "turnComplete": true,
-        },
-      });
-    await pumpEventQueue();
-
-    expect((events.first as CephalonSaid).text, "On it.");
-    expect(events.last, isA<CephalonIdle>());
-  });
-
-  test("what the user says is reported once, ahead of what it led "
-      "to", () async {
+  test("what it heard, did and said is one answer, once its turn is "
+      "complete", () async {
     host.frameFeed.add(pictureOf());
     await pumpEventQueue();
+    sockets.last.receive({
+      "serverContent": {
+        "inputTranscription": {"text": "Click it"},
+      },
+    });
+    expect(driver.asking, "Click it");
     sockets.last
-      ..receive({
-        "serverContent": {
-          "inputTranscription": {"text": "Click it"},
-        },
-      })
-      ..receive({
-        "toolCall": {
-          "functionCalls": [
-            {
-              "id": "d1",
-              "name": DesktopTool.name,
-              "args": {"commands": "move 10,10"},
-            },
-          ],
-        },
-      })
+      ..receive(call("d1", DesktopTool.name, "move 10,10"))
       ..receive({
         "serverContent": {
           "outputTranscription": {"text": "Done."},
@@ -263,10 +216,11 @@ void main() {
       });
     await pumpEventQueue();
 
-    expect((events.first as CephalonHeard).text, "Click it");
-    expect(events.whereType<CephalonHeard>(), hasLength(1));
-    expect(events.whereType<CephalonActed>(), hasLength(1));
-    expect(events.last, isA<CephalonIdle>());
+    final answer = events.whereType<Answered>().single;
+    expect(answer.heard, "Click it");
+    expect(answer.said, "Done.\n\n- `move 10,10`: done");
+    expect((events.last as Working).working, isFalse);
+    expect(driver.asking, isEmpty);
   });
 
   for (final (how, end) in [
@@ -278,20 +232,10 @@ void main() {
       await pumpEventQueue();
       end();
       await pumpEventQueue();
-      sockets.last.receive({
-        "toolCall": {
-          "functionCalls": [
-            {
-              "id": "d1",
-              "name": DesktopTool.name,
-              "args": {"commands": "move 400,200\nclick"},
-            },
-          ],
-        },
-      });
+      sockets.last.receive(call("d1", DesktopTool.name, "move 400,200\nclick"));
       await pumpEventQueue();
 
-      expect((events.single as CephalonEnded).error, isNotNull);
+      expect(errors.single, isA<DesktopFailure>());
       expect(host.acts, ["release all"]);
     });
   }
@@ -328,7 +272,7 @@ void main() {
     await driver.close();
     await pumpEventQueue();
 
-    expect(events.whereType<CephalonEnded>(), hasLength(1));
+    expect(events.whereType<LiveEnded>(), hasLength(1));
     expect(audio.closed, isTrue);
     expect(sockets.last.closed, isTrue);
     expect(host.log, contains("release all"));

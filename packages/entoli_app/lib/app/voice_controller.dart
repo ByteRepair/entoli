@@ -4,7 +4,6 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/l10n/translation.dart" show Phrase;
-import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/transcript/translation.dart";
@@ -14,29 +13,34 @@ import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "devices/chat.dart";
 import "hosted_chat.dart";
+import "selection.dart";
 import "read_aloud.dart";
-import "session_chat.dart";
 import "voice/microphone.dart";
-import "voice/talk_style.dart";
+import "voice/session_failure.dart";
+import "voice/session_style.dart";
 import "voice/voice_dialogue.dart";
 import "voice/voice_state.dart";
 
 export "voice/voice_state.dart";
 
-/// One session of voice mode over one chat, from [start] to [stop]; the
-/// `VoiceSeat` makes it and ends it. **It has no conversation of its own**:
-/// what is said and answered is the chat's, so leaving voice mode leaves a
+/// One session of voice mode or Cephalon over one chat, from [start] to
+/// [stop]; the `VoiceSeat` makes it and ends it. **It has no conversation of
+/// its own**: what is said and answered is the chat's, so leaving it leaves a
 /// chat to read. How the two talk is its [VoiceDialogue]'s, which the
-/// [TalkStyle] makes; this is the session every dialogue is held in.
+/// [SessionStyle] makes; this is the session every dialogue is held in.
 class VoiceController implements VoiceStage, MicrophoneHolder {
   VoiceController(
     this._ref, {
+    required this.style,
     required String? chatId,
     required this._meta,
     required this._onChanged,
   }) : _state = VoiceViewState(chatId: chatId);
 
   final Ref _ref;
+
+  /// How it is held: voice mode's, or Cephalon's.
+  final SessionStyle style;
 
   /// Told of every change of [state].
   final void Function(VoiceController session) _onChanged;
@@ -56,19 +60,13 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
   /// What it follows while it is on: its chat, and a message read aloud.
   final _following = <ProviderSubscription<Object?>>[];
 
-  late final _chat = SessionChat(
-    _ref,
-    meta: _meta,
-    current: () => _chatId,
-    isOn: () => isOn,
-    fail: fail,
-    adopt: (id) {
-      _listenToChat(id);
-      _show(_state.status, chatId: id);
-    },
-  );
+  /// The chat being made, while it is being made — see [_startChat].
+  Future<String?>? _creating;
 
   VoiceDialogue? _dialogue;
+
+  /// What is being held, null before it starts and once it is over.
+  VoiceDialogue? get dialogue => _dialogue;
   StreamSubscription<BackgroundJob>? _stops;
 
   /// Held rather than read when it is needed: the app closing ends a session
@@ -90,15 +88,31 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
   bool get isOn => _ref.mounted && _state.isOn;
 
   @override
-  ChatViewState? get view => _chat.view;
+  ChatViewState? get view => switch (_held) {
+    final held? => _ref.read(held.view),
+    null => null,
+  };
 
   @override
-  TurnDriver? get driver => _chat.held?.hosted;
+  TurnDriver? get driver => _held?.hosted;
+
+  /// The chat spoken into, null before there is one.
+  HeldChat? get _held => switch (_chatId) {
+    final id? when _ref.mounted => _ref.read(heldChatProvider(id)),
+    _ => null,
+  };
 
   /// Nothing once the session has ended.
   @override
   void show(VoiceStatus status) {
     if (isOn) _show(status);
+  }
+
+  @override
+  void deafen(Phrase why) {
+    if (!isOn) return;
+    final tr = _ref.read(translationProvider);
+    _show(_state.status, error: why.said(tr), paused: true);
   }
 
   /// The devices go at once, the dock still there to say why.
@@ -156,11 +170,11 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
   Future<void> start() async {
     final taken = _ref.read(microphoneProvider).take(this);
     final settings = _ref.read(appSettingsProvider);
-    _show(VoiceStatus.starting, paused: settings.voiceTouchToSpeak);
-    final dialogue = TalkStyle.of(settings.voiceStyle).dialogue(_ref, this);
+    _show(VoiceStatus.starting, paused: style.startsMuted(settings));
+    final dialogue = style.dialogue(_ref, this);
     if (dialogue == null) {
       voiceFailed("no models picked");
-      return fail(Phrase((tr) => tr.chat.pickHowYouTalkAnd));
+      return fail(style.notReady);
     }
 
     // Held before it opens, so whatever ends the session meanwhile closes it
@@ -191,7 +205,7 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
       // Closed while it opened, which is no failure.
       if (_dialogue != dialogue) return;
       voiceFailed("session did not start: $e");
-      fail(LiveFailure.wordsOf(e));
+      fail(sessionFailure(e));
     }
   }
 
@@ -268,5 +282,38 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
   }
 
   @override
-  Future<HostedChat?> chat() => _chat.hosted();
+  Future<HostedChat?> chat() async {
+    final id = _chatId ?? await _startChat();
+    return id != null && _ref.mounted
+        ? _ref.read(heldChatProvider(id)).hosted
+        : null;
+  }
+
+  /// The first word of a session started with nothing to speak into, and one
+  /// at a time — a second utterance arrives while this is still writing. See
+  /// "How a session talks".
+  Future<String?> _startChat() async {
+    final id = await (_creating ??= _ref
+        .read(selectedChatIdProvider.notifier)
+        .create(
+          _ref.read(selectedProjectProvider),
+          meta: _meta,
+          select: false,
+        ));
+    // Made by the utterance that asked first, and its chat is this one's too.
+    if (_chatId != null || !_ref.mounted) return id;
+    if (id == null) {
+      _creating = null;
+      fail(Phrase((tr) => tr.shell.couldNotStartAChat));
+      return null;
+    }
+    // Over meanwhile: what was heard is still said, into a chat the user has
+    // moved on from.
+    if (!_state.isOn) return id;
+    _listenToChat(id);
+    // Published before it is selected: the seat closes over any other chat.
+    _show(_state.status, chatId: id);
+    _ref.read(selectedChatIdProvider.notifier).select(id);
+    return id;
+  }
 }

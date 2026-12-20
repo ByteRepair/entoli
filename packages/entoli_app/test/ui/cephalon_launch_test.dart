@@ -66,20 +66,17 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
   });
 
-  testWidgets("Cancel answers no", (tester) async {
-    final answer = await ask(tester);
-    await tester.tap(find.text("Cancel"));
-    await tester.pumpAndSettle();
+  testWidgets("Cancel and a tap outside answer no", (tester) async {
+    for (final leave in [
+      () => tester.tap(find.text("Cancel")),
+      () => tester.tapAt(const Offset(5, 5)),
+    ]) {
+      final answer = await ask(tester);
+      await leave();
+      await tester.pumpAndSettle();
 
-    expect(await answer(), isFalse);
-    expect(find.byType(AlertDialog), findsNothing);
-  });
-
-  testWidgets("dismissed is no", (tester) async {
-    final answer = await ask(tester);
-    await tester.tapAt(const Offset(5, 5));
-    await tester.pumpAndSettle();
-
-    expect(await answer(), isFalse);
+      expect(await answer(), isFalse);
+      expect(find.byType(AlertDialog), findsNothing);
+    }
   });
 }

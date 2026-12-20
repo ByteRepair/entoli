@@ -3,17 +3,20 @@ import "dart:async";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
-import "package:entoli_core/model/live_voice.dart" show HandOffTool;
+import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/room/chat_room.dart" show RetryPolicy;
+import "package:entoli_core/model/voice.dart" show ListeningSession;
+import "package:flutter/foundation.dart" show ValueListenable;
 
 import "../command/command.dart";
 import "../command/parser.dart";
 import "../executor.dart";
 import "../prompt.dart";
 import "../status.dart";
-import "events.dart";
+import "ears.dart";
 import "picture_history.dart";
+import "reports.dart";
 
 /// Drives the desktop with any chat model that reads images: a picture and
 /// the status go up, commands come down and run as each line completes, and
@@ -25,8 +28,12 @@ class ScreenshotDriver implements CephalonDriver {
     required this._executor,
     required this._vision,
     required this._retry,
+    required Future<ListeningSession> Function() listen,
+    required this._gaveUp,
     this.maxSteps = 50,
-  });
+  }) {
+    _ears = Ears(listen, heard: tell, deafened: _reports.add);
+  }
 
   final LlmClient _client;
   final String _model;
@@ -35,6 +42,10 @@ class ScreenshotDriver implements CephalonDriver {
 
   /// What a provider's passing failure gets, read at each one.
   final RetryPolicy Function() _retry;
+
+  /// What the user is told on stopping it after so many steps.
+  final String Function(int steps) _gaveUp;
+  late final Ears _ears;
 
   /// Pictures asked for per instruction, a model that never finishes being
   /// stopped there.
@@ -45,7 +56,7 @@ class ScreenshotDriver implements CephalonDriver {
       "Your last reply was cut off. Go on from what this picture shows.";
   static const handedOff = "Started. What came of it comes in a later message.";
 
-  final _events = CephalonEvents();
+  final _reports = DriverReports();
   final _parser = CommandParser();
   var _system = "";
   final _history = PictureHistory();
@@ -65,23 +76,30 @@ class ScreenshotDriver implements CephalonDriver {
   var _running = false;
   var _closed = false;
 
-  /// Bumped by [stop]: a loop begun under an older one ends.
+  /// Bumped by [hush]: a loop begun under an older one ends.
   var _generation = 0;
   StreamSubscription<LlmChunk>? _reply;
   Completer<void>? _replied;
   Completer<void>? _told;
 
-  /// Completed by [stop], to cut a wait before a retry short.
+  /// Completed by [hush], to cut a wait before a retry short.
   var _stopped = Completer<void>();
 
   @override
-  bool get hears => false;
+  Stream<LiveEvent> get events => _reports.stream;
 
   @override
-  void setMicrophone(bool on) {}
+  ValueListenable<double>? get level => _ears.level;
 
   @override
-  Stream<CephalonEvent> get events => _events.stream;
+  bool get canBeSpokenOver => true;
+
+  @override
+  String get asking => _reports.asking;
+
+  @override
+  void setMicrophone(bool on, {bool finish = false}) =>
+      unawaited(_ears.set(on, finish: finish));
 
   @override
   Future<void> open(String instructions) async {
@@ -90,21 +108,29 @@ class ScreenshotDriver implements CephalonDriver {
 
   @override
   void tell(String text) {
-    if (_closed || _events.ended) return;
+    if (_closed || _reports.ended || text.trim().isEmpty) return;
     _asks.add(text);
-    report(text);
+    _reports.typed(text);
+    _add(text);
   }
 
+  /// A hand-off was answered as it was made.
   @override
-  void report(String text) {
-    if (_closed || _events.ended) return;
+  void report(String result, {ToolCalled? to}) {
+    if (to != null) return;
+    _reports.handedBack();
+    _add(result);
+  }
+
+  void _add(String text) {
+    if (_closed || _reports.ended) return;
     _inbox.add(text);
     if (_told case final told? when !told.isCompleted) return told.complete();
     if (!_running) unawaited(_loop());
   }
 
   @override
-  Future<void> stop() async {
+  Future<void> hush() async {
     _generation++;
     _inbox.clear();
     _asks.clear();
@@ -119,8 +145,9 @@ class ScreenshotDriver implements CephalonDriver {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
-    await stop();
-    _events.end();
+    await _ears.close();
+    await hush();
+    _reports.end();
   }
 
   /// Lets go of whatever the loop waits on.
@@ -138,14 +165,14 @@ class ScreenshotDriver implements CephalonDriver {
     _history.trim();
     final generation = _generation;
     final stopped = _stopped.future;
-    bool live() => generation == _generation && !_closed && !_events.ended;
+    bool live() => generation == _generation && !_closed && !_reports.ended;
     var failures = 0;
     try {
       for (var step = 0; live(); step++) {
         if (step >= maxSteps) {
           logFailure("cephalon", "stopped after $maxSteps pictures");
           await _executor.stopAll();
-          _events.add(CephalonGaveUp(maxSteps));
+          _reports.finish(_gaveUp(maxSteps));
           break;
         }
         final _Next next;
@@ -170,12 +197,12 @@ class ScreenshotDriver implements CephalonDriver {
     } catch (e) {
       if (live()) {
         logFailure("cephalon", "driving failed", e);
-        _events.end(e);
+        _reports.end(e);
       }
     } finally {
       _running = false;
     }
-    if (_inbox.isNotEmpty && !_closed && !_events.ended) unawaited(_loop());
+    if (_inbox.isNotEmpty && !_closed && !_reports.ended) unawaited(_loop());
   }
 
   Future<_Next> _step(bool Function() live) async {
@@ -211,7 +238,7 @@ class ScreenshotDriver implements CephalonDriver {
           if (command is FinishCommand && result.outcome == Outcome.done) {
             finish = result;
           } else {
-            _events.report(result);
+            _reports.ran(result);
           }
         });
       }
@@ -305,10 +332,10 @@ class ScreenshotDriver implements CephalonDriver {
         words.isNotEmpty && calls.any((c) => c.name == HandOffTool.name);
     if (handsOff) {
       _request = "";
-      _events.add(CephalonHandedOff(words));
+      _reports.handOff(calls.first.id, words);
     }
     if (finish case final done?) {
-      _events.report(done);
+      _reports.ran(done);
       return _Next.finished;
     }
     if (cut != null) {

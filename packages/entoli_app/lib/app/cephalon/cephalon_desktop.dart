@@ -1,7 +1,7 @@
-import "package:entoli_cephalon/entoli_cephalon.dart" show Cephalon;
+import "dart:async";
 
-import "cephalon_shortcut.dart";
-import "quietly.dart";
+import "package:entoli_cephalon/entoli_cephalon.dart" show Cephalon;
+import "package:entoli_core/model/log.dart";
 
 /// How tall the bar is, in logical pixels.
 const cephalonBarHeight = 220.0;
@@ -9,44 +9,60 @@ const cephalonBarHeight = 220.0;
 /// What a session holds of this desktop: the window as the bar, the shortcut
 /// that raises it, and whatever keys, buttons and pictures the driver took.
 class CephalonDesktop {
-  CephalonDesktop(this._cephalon)
-    : _shortcut = CephalonShortcut(
-        hotkey: _cephalon.hotkey,
-        window: _cephalon.window,
-      );
+  CephalonDesktop(this._cephalon);
 
   final Cephalon _cephalon;
-  final CephalonShortcut _shortcut;
+  StreamSubscription<void>? _presses;
   bool _inBar = false;
+  bool _released = false;
 
   /// Makes the window the bar and holds the shortcut, giving back what it
-  /// took where the session [closed] meanwhile.
-  Future<void> take({required bool Function() closed}) async {
-    if (_cephalon.window case final window?) {
-      await window.enterBar(height: cephalonBarHeight);
-      // Stopped meanwhile: the close has gone by without the bar.
-      if (closed()) return quietly("leave the bar", window.leaveBar);
-      _inBar = true;
+  /// took where it was [release]d meanwhile.
+  Future<void> take() async {
+    final Cephalon(:window, :hotkey) = _cephalon;
+    await window.enterBar(height: cephalonBarHeight);
+    if (_released) return await _quietly("leave the bar", window.leaveBar);
+    _inBar = true;
+    try {
+      await hotkey.register(hotkey.fallback);
+      if (_released) {
+        return await _quietly("drop the shortcut", hotkey.unregister);
+      }
+      _presses = hotkey.activated.listen((_) => unawaited(raise()));
+    } catch (e) {
+      // The bar still works; it is only harder to reach.
+      logFailure("cephalon", "the shortcut ${hotkey.fallback} was refused", e);
     }
-    await _shortcut.hold(closed: closed);
   }
 
   /// Brings the bar forward, for something the user has to answer.
-  Future<void> raise() async => _cephalon.window?.focusBar();
+  Future<void> raise() async => _cephalon.window.focusBar();
 
-  /// The shortcut no longer raises the bar.
-  Future<void> dropShortcut() => _shortcut.release();
-
-  /// Lets go of everything else: the keys and buttons, the ghost cursor, the
-  /// bar and the desktop session.
-  Future<void> release() async {
-    final host = _cephalon.host;
-    await quietly("let go of the keys", host.releaseAll);
-    await quietly("hide the ghost cursor", host.ghost.hide);
-    if (_inBar) {
-      _inBar = false;
-      await quietly("leave the bar", () => _cephalon.window!.leaveBar());
+  /// Lets go of it all, done once [driver] has been closed. The shortcut goes
+  /// first, so nothing raises the bar while the rest lets go.
+  Future<void> release(Future<void> Function() driver) async {
+    _released = true;
+    final Cephalon(:host, :window, :hotkey) = _cephalon;
+    if (_presses case final presses?) {
+      await presses.cancel();
+      await _quietly("drop the shortcut", hotkey.unregister);
     }
-    await quietly("end the desktop session", host.end);
+    await _quietly("stop the driver", driver);
+    await _quietly("let go of the keys", host.releaseAll);
+    await _quietly("hide the ghost cursor", host.ghost.hide);
+    if (_inBar) await _quietly("leave the bar", window.leaveBar);
+    await _quietly("end the desktop session", host.end);
+  }
+
+  /// One step of letting go, which does not keep the next from running.
+  static Future<void> _quietly(
+    String what,
+    Future<void> Function() step,
+  ) async {
+    try {
+      await step();
+    } catch (e) {
+      logFailure("cephalon", "could not $what", e);
+    }
   }
 }

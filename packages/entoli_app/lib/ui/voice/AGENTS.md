@@ -147,11 +147,13 @@ spoken say is typed, and is not marked.
 ## How a session talks
 
 `VoiceController` is the session: the chat it makes, mute, and the state the
-dock draws. **How it talks with the chat is a `VoiceDialogue`** (`app/voice/`),
-made by the style the user set (`VoiceStyle`, never read off which models are
-picked). A style is one class, `TalkStyle`: its name, the model settings it
-talks with (`slots`, which Settings > Voice draws), and the dialogue over them.
-`_found` is its one answer to which models it needs: `ready`
+dock draws. `VoiceSeat` holds the one there is, voice mode's or Cephalon's.
+**How it talks with the chat is a `VoiceDialogue`** (`app/voice/`), made by a
+`SessionStyle`: its name, the model settings it needs (`slots`, which its
+Settings page draws), whether it starts muted, and the dialogue over its
+models. Voice mode's are `TalkStyle`s, picked by `VoiceStyle` and never read
+off which models are picked; Cephalon's are `DriveStyle`s (see
+`packages/entoli_cephalon/lib/AGENTS.md`). `found` is a style's one answer to which models it needs: `ready`
 (`voiceReadyProvider`) asks it of the settings as they change, `dialogue` of the
 backend, which has the clients to run them. The dialogue is held before it opens, so ending a session that is still connecting lets its
 microphone go at once:
@@ -160,7 +162,8 @@ microphone go at once:
   true)`, an ordinary turn, and the reply is read back out of the chat a
   sentence at a time. The microphone is open only while it is the user's turn.
 - **`LiveDialogue`**, over a `LiveSession`: a voice that holds the
-  conversation itself. `VoiceStyle.realtime` is a speech-to-speech model's,
+  conversation itself. Its base, `SessionDialogue`, is what any `LiveSession`
+  over a chat does: an answer lands as an exchange, a hand-off as a turn. `VoiceStyle.realtime` is a speech-to-speech model's,
   `VoiceStyle.conversation` one put together from a model that hears, a chat
   model and one that speaks (see "A live conversation" in
   `packages/entoli_core/lib/agent/llm/AGENTS.md`).

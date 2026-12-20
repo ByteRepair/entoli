@@ -3,6 +3,7 @@ import "dart:async";
 import "package:entoli_core/model/cephalon/cephalon_window.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
 
+import "cephalon.dart";
 import "cephalon_api.g.dart";
 import "native_failure.dart";
 
@@ -30,26 +31,41 @@ class CephalonCallbacks implements CephalonFlutterApi {
   void hotkey() => _hotkey.add(null);
 }
 
+/// The [Cephalon] of a platform whose native half is behind the channel. The
+/// channel's enums are named as the core's are.
+Cephalon channelCephalon({
+  required String fallback,
+  bool chordsTakeRealPointer = false,
+}) {
+  final api = CephalonHostApi();
+  final callbacks = CephalonCallbacks();
+  return Cephalon(
+    host: ChannelDesktopHost(
+      api,
+      callbacks,
+      chordsTakeRealPointer: chordsTakeRealPointer,
+    ),
+    window: ChannelCephalonWindow(api),
+    hotkey: ChannelHotkey(api, callbacks, fallback: fallback),
+  );
+}
+
 /// A [DesktopHost] whose every call is the native half's.
 class ChannelDesktopHost implements DesktopHost {
   ChannelDesktopHost(
     this._api,
-    CephalonCallbacks callbacks, {
+    this._callbacks, {
     this._chordsTakeRealPointer = false,
-  }) : ghost = ChannelGhost(_api),
-       _feed = _FrameFeed(_api, callbacks);
+  });
 
   final CephalonHostApi _api;
-  final _FrameFeed _feed;
+  final CephalonCallbacks _callbacks;
 
   /// Windows cannot post a chord to an app: a message holds no modifier down.
   final bool _chordsTakeRealPointer;
 
   @override
-  final ChannelGhost ghost;
-
-  @override
-  bool get available => true;
+  late final ghost = ChannelGhost(_api);
 
   @override
   Future<List<DesktopDisplay>> displays() async => [
@@ -61,12 +77,34 @@ class ChannelDesktopHost implements DesktopHost {
   Future<DesktopPicture> capture({int? display, int? maxWidth}) async =>
       pictureOf(await _api.capture(display, maxWidth).orDesktopFailure);
 
+  /// The native half has one feed, so one listener at a time.
   @override
-  Stream<DesktopPicture> frames({
-    int? display,
-    int? maxWidth,
-    double fps = 1,
-  }) => _feed.listen(display, maxWidth, fps);
+  Stream<DesktopPicture> frames({int? display, int? maxWidth, double fps = 1}) {
+    StreamSubscription<DesktopPicture>? native;
+    late final StreamController<DesktopPicture> out;
+    void fail(Object error) {
+      if (out.isClosed) return;
+      out.addError(error);
+      unawaited(out.close());
+    }
+
+    out = StreamController(
+      onListen: () {
+        native = _callbacks.frames
+            .map(pictureOf)
+            .listen(out.add, onError: fail);
+        _api
+            .startFrames(display, maxWidth, fps)
+            .orDesktopFailure
+            .catchError(fail);
+      },
+      onCancel: () async {
+        await native?.cancel();
+        await _api.stopFrames();
+      },
+    );
+    return out.stream;
+  }
 
   @override
   Future<ActPath> act(
@@ -75,9 +113,9 @@ class ChannelDesktopHost implements DesktopHost {
   }) async {
     try {
       final path = await _api.act(actionOf(action), [
-        for (final path in allowed) pathOf(path),
+        for (final path in allowed) CephalonPath.values.byName(path.name),
       ]).orDesktopFailure;
-      return actPathOf(path);
+      return ActPath.values.byName(path.name);
     } on DesktopFailure catch (e) {
       if (e.code == "needsRealPointer") throw NeedsRealPointer(action);
       rethrow;
@@ -112,83 +150,9 @@ class ChannelDesktopHost implements DesktopHost {
   }
 
   @override
-  Future<void> request(DesktopPermission permission) =>
-      _api.request(permissionOf(permission)).orDesktopFailure;
-}
-
-/// The one native frame feed, which serves every listener: the first starts it
-/// with its parameters, and the last to cancel stops it.
-class _FrameFeed {
-  _FrameFeed(this._api, this._callbacks);
-
-  final CephalonHostApi _api;
-  final CephalonCallbacks _callbacks;
-
-  final _sinks = <StreamController<DesktopPicture>>[];
-  StreamSubscription<DesktopPicture>? _native;
-  int _epoch = 0;
-
-  void _deliver(DesktopPicture picture) {
-    for (final sink in [..._sinks]) {
-      if (!sink.isClosed) sink.add(picture);
-    }
-  }
-
-  /// Ends the feed [epoch] started: drops its native subscription and closes
-  /// every listener, after reporting [error] where there was one.
-  void _end(int epoch, {Object? error}) {
-    if (epoch != _epoch) return;
-    _epoch++;
-    final native = _native;
-    _native = null;
-    unawaited(native?.cancel());
-    final sinks = [..._sinks];
-    _sinks.clear();
-    for (final sink in sinks) {
-      if (sink.isClosed) continue;
-      if (error != null) sink.addError(error);
-      sink.close();
-    }
-  }
-
-  Stream<DesktopPicture> listen(int? display, int? maxWidth, double fps) {
-    late final StreamController<DesktopPicture> out;
-    out = StreamController(
-      onListen: () {
-        _sinks.add(out);
-        if (_sinks.length != 1) return;
-        final epoch = ++_epoch;
-        _native = _callbacks.frames
-            .map(pictureOf)
-            .listen(
-              _deliver,
-              onError: (Object error) => _end(epoch, error: error),
-              onDone: () => _end(epoch),
-            );
-        unawaited(
-          _api
-              .startFrames(display, maxWidth, fps)
-              .orDesktopFailure
-              .then(
-                (_) {},
-                onError: (Object error) => _end(epoch, error: error),
-              ),
-        );
-      },
-      onCancel: () async {
-        _sinks.remove(out);
-        if (_sinks.isNotEmpty) return;
-        final epoch = ++_epoch;
-        final native = _native;
-        _native = null;
-        await native?.cancel();
-        // A new listener may have started a feed while this cancel awaited.
-        if (epoch != _epoch || native == null) return;
-        await _api.stopFrames();
-      },
-    );
-    return out.stream;
-  }
+  Future<void> request(DesktopPermission permission) => _api
+      .request(CephalonPermission.values.byName(permission.name))
+      .orDesktopFailure;
 }
 
 class ChannelGhost implements GhostCursor {
@@ -269,7 +233,7 @@ CephalonAction actionOf(DesktopAction action) => switch (action) {
       kind: CephalonActionKind.button,
       x: x,
       y: y,
-      button: buttonOf(button),
+      button: CephalonButton.values.byName(button.name),
       down: down,
     ),
   PointerClick(:final x, :final y, :final button, :final count) =>
@@ -277,7 +241,7 @@ CephalonAction actionOf(DesktopAction action) => switch (action) {
       kind: CephalonActionKind.click,
       x: x,
       y: y,
-      button: buttonOf(button),
+      button: CephalonButton.values.byName(button.name),
       count: count,
     ),
   PointerScroll(:final x, :final y, :final dy, :final dx) => CephalonAction(
@@ -301,27 +265,3 @@ CephalonAction actionOf(DesktopAction action) => switch (action) {
     y: at?.y,
   ),
 };
-
-CephalonPath pathOf(ActPath path) => switch (path) {
-  ActPath.accessibility => CephalonPath.accessibility,
-  ActPath.targeted => CephalonPath.targeted,
-  ActPath.realPointer => CephalonPath.realPointer,
-};
-
-ActPath actPathOf(CephalonPath path) => switch (path) {
-  CephalonPath.accessibility => ActPath.accessibility,
-  CephalonPath.targeted => ActPath.targeted,
-  CephalonPath.realPointer => ActPath.realPointer,
-};
-
-CephalonButton buttonOf(MouseButton button) => switch (button) {
-  MouseButton.left => CephalonButton.left,
-  MouseButton.right => CephalonButton.right,
-  MouseButton.middle => CephalonButton.middle,
-};
-
-CephalonPermission permissionOf(DesktopPermission permission) =>
-    switch (permission) {
-      DesktopPermission.screen => CephalonPermission.screen,
-      DesktopPermission.input => CephalonPermission.input,
-    };

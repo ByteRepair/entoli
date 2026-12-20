@@ -11,8 +11,7 @@ import "gemini_live_socket.dart";
 Map<String, dynamic> geminiSetup(
   String model,
   String instructions,
-  Iterable<({String name, String description, Map<String, dynamic> schema})>
-  tools, {
+  Iterable<LiveTool> tools, {
   String? voice,
 }) => {
   "model": "models/$model",

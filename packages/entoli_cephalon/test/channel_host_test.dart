@@ -56,30 +56,21 @@ void main() {
     await frames;
   });
 
-  test("concurrent frame listeners share one native feed", () async {
-    final callbacks = CephalonCallbacks();
+  test("the native feed runs while it is listened to", () async {
     final api = _FramesApi();
-    final host = ChannelDesktopHost(api, callbacks);
-    final first = host.frames().listen((_) {});
-    final second = host.frames().listen((_) {});
+    final host = ChannelDesktopHost(api, CephalonCallbacks());
+    final frames = host.frames().listen((_) {});
     await pumpEventQueue();
-    expect(api.starts, 1);
+    expect((api.starts, api.stops), (1, 0));
 
-    await first.cancel();
-    await pumpEventQueue();
-    expect(api.stops, 0);
-
-    await second.cancel();
-    await pumpEventQueue();
-    expect(api.stops, 1);
+    await frames.cancel();
+    expect((api.starts, api.stops), (1, 1));
   });
 
-  test("paths, buttons and permissions map explicitly", () {
-    expect(pathOf(ActPath.accessibility), CephalonPath.accessibility);
-    expect(pathOf(ActPath.targeted), CephalonPath.targeted);
-    expect(pathOf(ActPath.realPointer), CephalonPath.realPointer);
-    expect(actPathOf(CephalonPath.realPointer), ActPath.realPointer);
-    expect(buttonOf(MouseButton.right), CephalonButton.right);
-    expect(permissionOf(DesktopPermission.input), CephalonPermission.input);
+  test("the channel's enums are named as the core's", () {
+    Iterable<String> names(List<Enum> values) => values.map((v) => v.name);
+    expect(names(CephalonPath.values), names(ActPath.values));
+    expect(names(CephalonButton.values), names(MouseButton.values));
+    expect(names(CephalonPermission.values), names(DesktopPermission.values));
   });
 }

@@ -4,6 +4,7 @@ import "package:dbus/dbus.dart";
 import "package:entoli_core/model/cephalon/cephalon_window.dart";
 import "package:flutter/foundation.dart";
 
+import "../cephalon.dart";
 import "accessibility.dart";
 import "linux_host.dart";
 import "linux_native.dart";
@@ -31,11 +32,9 @@ class LinuxCephalonWindow implements CephalonWindow {
 }
 
 /// Linux's host, window and shortcut, over one session bus connection.
-class LinuxCephalon {
-  LinuxCephalon._(this.host, this.window, this.hotkey);
-
+abstract final class LinuxCephalon {
   /// Null where there is no session bus to reach the portals by.
-  static LinuxCephalon? create({
+  static Cephalon? create({
     required String fallback,
     required String Function() describeShortcut,
   }) {
@@ -54,16 +53,19 @@ class LinuxCephalon {
       fallback: fallback,
       describe: describeShortcut,
     );
-    return LinuxCephalon._(
-      LinuxDesktopHost(
+    return Cephalon(
+      host: LinuxDesktopHost(
         portal: portal,
         native: native,
         accessibility: onWayland(Platform.environment)
             ? null
             : Accessibility(session),
       ),
-      LinuxCephalonWindow(native, activationToken: hotkey.takeActivationToken),
-      hotkey,
+      window: LinuxCephalonWindow(
+        native,
+        activationToken: hotkey.takeActivationToken,
+      ),
+      hotkey: hotkey,
     );
   }
 
@@ -111,8 +113,4 @@ class LinuxCephalon {
 
   static bool _exists(String path) =>
       FileSystemEntity.typeSync(path) != FileSystemEntityType.notFound;
-
-  final LinuxDesktopHost host;
-  final LinuxCephalonWindow window;
-  final PortalHotkey hotkey;
 }

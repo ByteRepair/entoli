@@ -1,18 +1,20 @@
 import "dart:async";
 
-import "package:entoli_app/app/cephalon/cephalon_errors.dart";
-import "package:entoli_app/app/cephalon/cephalon_seat.dart";
+import "package:entoli_app/app/cephalon/cephalon_desktop.dart";
+import "package:entoli_app/app/cephalon/cephalon_dialogue.dart";
+import "package:entoli_app/app/voice/session_failure.dart";
+import "package:entoli_app/app/voice/voice_seat.dart";
+import "package:entoli_app/app/voice_controller.dart";
 import "package:entoli_app/app/chat_controller.dart";
 import "package:entoli_core/transcript/translation.dart"
     show translationProvider;
 import "package:entoli_app/providers.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
-import "package:entoli_core/agent/llm/providers/google.dart";
-import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
-import "package:entoli_core/model/cephalon/cephalon_style.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart"
     show DesktopFailure;
+import "package:entoli_core/model/l10n/translation.dart" show Verbatim;
+import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart" show ApproveMode;
 import "package:entoli_core/model/settings/keys.dart";
@@ -41,34 +43,22 @@ void main() {
   });
   tearDown(() => app.dispose());
 
-  CephalonSeat seat() => app.container.read(cephalonSeatProvider.notifier);
-  SeatedCephalon? seated() => app.container.read(cephalonSeatProvider);
-  CephalonController session() => seated()!.session;
-  CephalonViewState state() => seated()!.state;
-
-  /// Live video picked, with Google's live model watching the desktop.
-  Future<void> pickLive() async {
-    final config = GoogleProvider.preset.copyWith(id: "google");
-    final google = WatchingGoogle(config);
-    final settings = AppSettings(llmProviders: [config])
-      ..cephalonStyle = CephalonStyle.live;
-    settings.doc
-      ..set(SettingKeys.cephalonVideoProviderId, "google")
-      ..set(SettingKeys.cephalonVideoModelId, google.liveModel);
-    await app.seedSettings(settings);
-    app.backend.providers = () => [google];
-  }
+  VoiceSeat seat() => app.container.read(voiceSeatProvider.notifier);
+  SeatedVoice? seated() => app.container.read(voiceSeatProvider);
+  VoiceController session() => seated()!.session;
+  VoiceViewState state() => seated()!.state;
+  CephalonDialogue dialogue() => session().dialogue! as CephalonDialogue;
 
   /// Cephalon on over a chat that exists and has loaded.
   Future<String> startOverChat() async {
-    await pickLive();
+    await pickLiveCephalon(app);
     final chat = await app.seedChat();
     final id = chat.state.id;
     await waitFor(
       () => app.container.read(chatControllerProvider(id)).chat != null,
       what: "the chat to load",
     );
-    await seat().open(id);
+    await openCephalonOver(app, id);
     return id;
   }
 
@@ -79,7 +69,7 @@ void main() {
     test("enters the bar, holds the shortcut and opens the driver", () async {
       await startOverChat();
 
-      expect(state().status, CephalonStatus.watching);
+      expect(state().status, VoiceStatus.listening);
       expect(window.inBar, isTrue);
       expect(window.height, cephalonBarHeight);
       expect(hotkey.registered, "ctrl+alt+space");
@@ -87,17 +77,17 @@ void main() {
     });
 
     test("says it is not set up, with no model picked", () async {
-      await seat().open(null);
+      await openCephalonOver(app, null);
 
-      expect(state().status, CephalonStatus.failed);
+      expect(state().status, VoiceStatus.failed);
       expect(state().error, "Cephalon is not set up");
       expect(window.inBar, isFalse);
     });
 
     test("a Stop while the bar comes up leaves no bar", () async {
       final hold = window.hold = Completer<void>();
-      await pickLive();
-      final opening = seat().open(null);
+      await pickLiveCephalon(app);
+      final opening = openCephalonOver(app, null);
       await pumpEventQueue();
       seat().close();
       hold.complete();
@@ -110,8 +100,8 @@ void main() {
 
     test("a Stop while the shortcut is taken leaves no shortcut", () async {
       final hold = hotkey.hold = Completer<void>();
-      await pickLive();
-      final opening = seat().open(null);
+      await pickLiveCephalon(app);
+      final opening = openCephalonOver(app, null);
       await pumpEventQueue();
       seat().close();
       hold.complete();
@@ -124,7 +114,7 @@ void main() {
     });
 
     test("tells the driver the conversation, capped at its end", () async {
-      await pickLive();
+      await pickLiveCephalon(app);
       final made = await app.repo.createChat();
       await app.writeChat(
         made.copyWith(
@@ -141,7 +131,7 @@ void main() {
       );
       final id = made.state.id;
       await waitFor(() => messages(id).length == 20, what: "the chat to load");
-      await seat().open(id);
+      await openCephalonOver(app, id);
 
       final told = driver.instructions!;
       expect(told, startsWith("The conversation so far:\n"));
@@ -154,26 +144,26 @@ void main() {
       hotkey.refuse = const DesktopFailure("taken");
       await startOverChat();
 
-      expect(state().status, CephalonStatus.watching);
+      expect(state().status, VoiceStatus.listening);
       expect(hotkey.registered, isNull);
     });
 
     test("takes no input or microphone until the driver is open", () async {
-      await pickLive();
+      await pickLiveCephalon(app);
       final hold = window.hold = Completer<void>();
-      final opening = seat().open(null);
+      final opening = openCephalonOver(app, null);
       await pumpEventQueue();
-      expect(state().status, CephalonStatus.starting);
+      expect(state().status, VoiceStatus.starting);
 
-      await session().tell("open the mail");
-      await session().toggleListening();
+      await dialogue().tell("open the mail");
+      session().togglePaused();
       expect(driver.told, isEmpty);
       expect(driver.microphone, isFalse);
 
       hold.complete();
       await opening;
-      expect(state().status, CephalonStatus.watching);
-      await session().tell("open the mail");
+      expect(state().status, VoiceStatus.listening);
+      await dialogue().tell("open the mail");
       expect(driver.told, ["open the mail"]);
     });
   });
@@ -201,7 +191,7 @@ void main() {
         window.refuse = DesktopFailure(code);
         await startOverChat();
 
-        expect(state().status, CephalonStatus.failed);
+        expect(state().status, VoiceStatus.failed);
         expect(state().error, words);
         expect(window.inBar, isFalse);
         expect(hotkey.registered, isNull);
@@ -210,9 +200,9 @@ void main() {
 
     test("a failure once it runs is said in the same words", () async {
       await startOverChat();
-      driver.said.add(const CephalonEnded(DesktopFailure("capture")));
+      driver.said.addError(const DesktopFailure("capture"));
       await waitFor(
-        () => state().status == CephalonStatus.failed,
+        () => state().status == VoiceStatus.failed,
         what: "the failure",
       );
 
@@ -224,180 +214,86 @@ void main() {
     });
 
     test("any other code reads as the native half's message", () {
+      const failure = DesktopFailure("invalid", "No such key: fn");
       final tr = app.container.read(translationProvider);
-      expect(
-        cephalonFailure(
-          const DesktopFailure("invalid", "No such key: fn"),
-        )?.said(tr),
-        "No such key: fn",
-      );
-    });
-
-    test("taken and hotkey are the shortcut's", () {
-      final tr = app.container.read(translationProvider);
-      expect(
-        cephalonFailure(const DesktopFailure("taken"))?.said(tr),
-        "Another app already uses this shortcut. Pick another.",
-      );
-      expect(
-        cephalonFailure(const DesktopFailure("hotkey"))?.said(tr),
-        "The system did not accept this shortcut.",
-      );
+      expect(sessionFailure(failure).said(tr), "No such key: fn");
     });
   });
 
   test("what is typed reaches the driver", () async {
     await startOverChat();
-    await session().tell("  open the mail  ");
+    await dialogue().tell("  open the mail  ");
+
+    await dialogue().tell("   ");
+    await pumpEventQueue();
 
     expect(driver.told, ["open the mail"]);
-    expect(state().status, CephalonStatus.acting);
+    expect(state().status, VoiceStatus.thinking);
   });
 
-  test("nothing typed reaches nothing", () async {
-    await startOverChat();
-    await session().tell("   ");
-
-    expect(driver.told, isEmpty);
-  });
-
-  test("an answer lands in the chat with what was asked", () async {
-    final id = await startOverChat();
-    await session().tell("open the mail");
-    driver.said
-      ..add(const CephalonActed("click Mail", "done"))
-      ..add(const CephalonFinished("Mail is open."));
-    await waitFor(() => messages(id).length >= 2, what: "the exchange");
-
-    final text = messages(id).map((m) => m.plainText).join("\n");
-    expect(text, contains("open the mail"));
-    expect(text, contains("Mail is open."));
-    expect(state().status, CephalonStatus.watching);
-    expect(messages(id).first.spoken, isNull);
-    expect(messages(id).first.voiceContext, isNull);
-  });
-
-  test("a driver stopped at its step limit says so in the chat", () async {
-    final id = await startOverChat();
-    await session().tell("open the mail");
-    driver.said.add(const CephalonGaveUp(50));
-    await waitFor(() => messages(id).length >= 2, what: "the exchange");
-
-    final text = messages(id).map((m) => m.plainText).join("\n");
-    expect(text, contains("Stopped after 50 steps"));
-    expect(state().status, CephalonStatus.watching);
-  });
-
-  test("the first words make the chat a new session writes into", () async {
-    await pickLive();
-    await seat().open(null);
-    expect(state().chatId, isNull);
-
-    await session().tell("open the mail");
-
-    expect(state().chatId, isNotNull);
-    expect(driver.told, ["open the mail"]);
-  });
-
-  test("a hand-off is sent into the chat, and its end told back", () async {
-    final id = await startOverChat();
-    driver.said.add(const CephalonHandedOff("Summarise this page"));
-    await waitFor(
-      () => messages(id).any(
-        (m) =>
-            m.role == MessageRole.user && m.plainText == "Summarise this page",
-      ),
-      what: "the hand-off",
-    );
-    await waitFor(() => driver.reported.isNotEmpty, what: "the report");
-    expect(driver.told, isEmpty);
-
-    expect(seated(), isNotNull);
-  });
-
-  test("a hand-off after the driver spoke and acted says the user's words "
-      "once", () async {
-    final id = await startOverChat();
-    await session().tell("find my notes");
-    driver.said
-      ..add(const CephalonSaid("Let me look."))
-      ..add(const CephalonActed("click", "done"))
-      ..add(const CephalonHandedOff("find my notes"));
-    await waitFor(() => driver.reported.isNotEmpty, what: "the report");
-    driver.said.add(const CephalonFinished("Found them."));
-    await waitFor(
-      () => messages(id).lastOrNull?.plainText.contains("Found them.") ?? false,
-      what: "the answer",
-    );
-
-    final asked = messages(id).where((m) => m.role == MessageRole.user);
-    expect(asked.map((m) => m.plainText), ["find my notes"]);
-    expect(messages(id).last.plainText, contains("Let me look."));
-  });
-
-  test("what a driver hears lands with its answer, when it rests", () async {
+  test("an answer lands in the chat with what was asked, nothing marked "
+      "as spoken", () async {
     final id = await startOverChat();
     driver.said
-      ..add(const CephalonHeard("open the mail"))
-      ..add(const CephalonActed("click", "done"))
-      ..add(const CephalonSaid("Mail is open."))
-      ..add(const CephalonIdle());
+      ..add(const Answered(heard: "open the mail", said: "Mail is open."))
+      ..add(const Working(false));
     await waitFor(() => messages(id).length >= 2, what: "the exchange");
 
     final [asked, answer] = messages(id);
     expect(asked.role, MessageRole.user);
     expect(asked.plainText, "open the mail");
-    expect(answer.plainText, startsWith("Mail is open."));
-    expect(state().status, CephalonStatus.watching);
+    expect(asked.spoken, isNull);
+    expect(asked.voiceContext, isNull);
+    expect(answer.plainText, "Mail is open.");
+    expect(state().status, VoiceStatus.listening);
   });
 
-  test("an answer after a hand-off lands on its own, before the next "
-      "ask", () async {
+  test("the first words make the chat a new session writes into", () async {
+    await pickLiveCephalon(app);
+    await openCephalonOver(app, null);
+    expect(state().chatId, isNull);
+
+    await dialogue().tell("open the mail");
+
+    expect(state().chatId, isNotNull);
+    expect(driver.told, ["open the mail"]);
+  });
+
+  test("a hand-off is sent into the chat and its end told back, the answer "
+      "after it landing on its own", () async {
     final id = await startOverChat();
-    await session().tell("first");
-    driver.said.add(const CephalonHandedOff("first"));
+    driver.said.add(const HandedOff("h1", heard: "Summarise this page"));
     await waitFor(() => driver.reported.isNotEmpty, what: "the report");
-    driver.said.add(const CephalonFinished("Answer one."));
+    driver.said.add(const Answered(heard: "", said: "It is about tea."));
     await waitFor(
-      () => messages(id).lastOrNull?.plainText == "Answer one.",
-      what: "the first answer",
-    );
-    await session().tell("second");
-    driver.said.add(const CephalonFinished("Answer two."));
-    await waitFor(
-      () => messages(id).lastOrNull?.plainText == "Answer two.",
-      what: "the second answer",
+      () => messages(id).lastOrNull?.plainText == "It is about tea.",
+      what: "the answer",
     );
 
-    expect(messages(id).map((m) => m.plainText).toList().reversed.take(3), [
-      "Answer two.",
-      "second",
-      "Answer one.",
-    ]);
+    final asked = messages(id).where((m) => m.role == MessageRole.user);
+    expect(asked.map((m) => m.plainText), ["Summarise this page"]);
+    expect(driver.told, isEmpty);
+    expect(state().isOn, isTrue);
   });
 
-  group("listening", () {
-    test("says why it did not begin, and goes on", () async {
-      driver.hears = false;
-      await startOverChat();
-      await session().toggleListening();
+  test("Listen opens the driver's microphone, and Mute closes it", () async {
+    await startOverChat();
+    expect(driver.microphone, isFalse);
+    session().togglePaused();
+    expect(driver.microphone, isTrue);
+    session().togglePaused();
+    expect(driver.microphone, isFalse);
+  });
 
-      expect(state().listening, isFalse);
-      expect(state().listenError, isNotEmpty);
-      expect(state().status, CephalonStatus.watching);
-    });
+  test("a microphone that cannot be had mutes it, saying why", () async {
+    await startOverChat();
+    session().togglePaused();
+    driver.said.add(const Deafened(Verbatim("No microphone here.")));
+    await pumpEventQueue();
 
-    test("opens the driver's own microphone, and Mute closes it", () async {
-      await startOverChat();
-
-      await session().toggleListening();
-      expect(driver.microphone, isTrue);
-      expect(state().listening, isTrue);
-
-      await session().toggleListening();
-      expect(driver.microphone, isFalse);
-      expect(state().listening, isFalse);
-    });
+    expect(state().paused, isTrue);
+    expect(state().error, "No microphone here.");
+    expect(state().isOn, isTrue);
   });
 
   group("approvals", () {
@@ -410,14 +306,12 @@ void main() {
       );
       await pumpEventQueue();
 
-      expect(state().status, CephalonStatus.approving);
-      expect(state().request?.realPointer, isTrue);
+      expect(dialogue().request.value?.realPointer, isTrue);
       expect(window.focused, greaterThan(0));
 
-      session().answer(true);
+      dialogue().answer(true);
       expect(await asked, isTrue);
-      expect(state().status, CephalonStatus.acting);
-      expect(state().request, isNull);
+      expect(dialogue().request.value, isNull);
     });
 
     test("the classifier lets an action run, and leaves the rest to the "
@@ -443,7 +337,7 @@ void main() {
               ..classifierProviderId = "google"
               ..classifierModelId = "judge",
           );
-      await session().tell("open the mail");
+      await dialogue().tell("open the mail");
       const request = CephalonRequest(
         "click",
         realPointer: false,
@@ -451,16 +345,16 @@ void main() {
       );
 
       expect(await driver.approve(request), isTrue);
-      expect(state().status, isNot(CephalonStatus.approving));
+      expect(dialogue().request.value, isNull);
       expect(judge.sent.single.last.text, contains("open the mail"));
       expect(judge.sent.single.last.text, contains("Inbox"));
 
       final asked = driver.approve(request);
       await waitFor(
-        () => state().status == CephalonStatus.approving,
+        () => dialogue().request.value != null,
         what: "the approval",
       );
-      session().answer(false);
+      dialogue().answer(false);
       expect(await asked, isFalse);
     });
 
@@ -471,7 +365,7 @@ void main() {
       );
       await pumpEventQueue();
 
-      session().answer(false);
+      dialogue().answer(false);
       expect(await asked, isFalse);
     });
 
@@ -500,13 +394,12 @@ void main() {
 
   group("stopping", () {
     Future<void> expectLetGo() async {
-      expect(seated(), isNull);
+      expect(seated()?.state.isOn ?? false, isFalse);
       expect(window.inBar, isFalse);
       expect(hotkey.registered, isNull);
       expect(host.released, 1);
       expect(host.ghost.hidden, isTrue);
       expect(host.ended, 1);
-      expect(driver.stopped, isTrue);
       expect(driver.closed, isTrue);
     }
 
@@ -522,11 +415,21 @@ void main() {
     test("the driver ending ends it", () async {
       await startOverChat();
       final running = session();
-      driver.said.add(const CephalonEnded());
+      driver.said.add(const LiveEnded());
       await pumpEventQueue();
+      expect(state().status, VoiceStatus.failed);
       await running.stop();
 
       await expectLetGo();
+    });
+
+    test("what it last did still lands", () async {
+      final id = await startOverChat();
+      final running = session();
+      driver.said.add(const Answered(heard: "stop there", said: "Stopped."));
+      seat().close();
+      await running.stop();
+      await waitFor(() => messages(id).length >= 2, what: "the exchange");
     });
 
     test("the shortcut only brings the bar forward", () async {

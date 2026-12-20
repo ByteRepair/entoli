@@ -131,7 +131,7 @@ class _PermissionsSectionState extends ConsumerState<_PermissionsSection> {
   }
 
   Future<void> _grant(DesktopPermission permission) async {
-    await ref.read(cephalonProvider).host.request(permission);
+    await ref.read(cephalonProvider)?.host.request(permission);
     if (mounted) ref.invalidate(cephalonPermissionsProvider);
   }
 

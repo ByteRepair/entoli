@@ -50,9 +50,6 @@ class LinuxDesktopHost implements DesktopHost {
   final LinuxGhost ghost = LinuxGhost();
 
   @override
-  bool get available => true;
-
-  @override
   Future<List<DesktopDisplay>> displays() => _native.displays();
 
   /// Runs [work] after whatever else hides the bar, so that one's show

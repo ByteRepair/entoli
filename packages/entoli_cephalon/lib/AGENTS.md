@@ -8,8 +8,25 @@ everything the model does or says lands in the chat as ordinary exchanges.
 The ports are the core's `model/cephalon/`: `DesktopHost` (displays, pictures,
 frames, actions), `CephalonWindow` (the bar), `CephalonHotkey` and
 `CephalonDriver`. This package is their implementations, behind
-`entoli_cephalon.dart`: `platformCephalon`, which the app's root calls once,
-and `CephalonDrivers`, which makes either driver.
+`entoli_cephalon.dart`: `platformCephalon`, which the app's root calls once and
+which is null where there is no desktop to drive, and `CephalonDrivers`, which
+makes either driver.
+
+## A session is voice mode's
+
+Cephalon has no session of its own: it plugs into voice mode's (see "How a
+session talks" in `packages/entoli_app/lib/ui/voice/AGENTS.md`). What is its
+own is three things:
+
+- `DriveStyle`, a `SessionStyle` beside voice mode's `TalkStyle`s: the model it
+  drives with and the driver over it.
+- `CephalonDialogue`, a `SessionDialogue` beside `LiveDialogue`: what the user
+  types, the action waiting on an approval, and `CephalonDesktop`, the bar and
+  the shortcut held while it is on.
+- `CephalonDriver`, a `LiveSession` that can be typed to. `DriverReports`
+  gathers what a driver says and does into one answer to what was asked, which
+  lands as the driver rests. After a hand-off it waits for what came of it, and
+  has no words of its own: the hand-off's turn said them.
 
 ## Two drivers, one executor
 
@@ -19,15 +36,18 @@ Settings > Cephalon picks a style, the way Settings > Voice picks engines:
   images. Each step captures a picture, sends it with the status block of the
   last results, and streams the reply through `CommandParser` into the
   executor, one line per command. A provider failure that may pass gets the
-  retry rounds a chat's turn does (`RetryPolicy`), each with a new picture. It ends on `finish`, Stop or the step limit.
-- **Live video** (`LiveVideoDriver`): a `DesktopVideoModel` over a live socket.
+  retry rounds a chat's turn does (`RetryPolicy`), each with a new picture. It
+  ends on `finish`, Stop or the step limit. It hears through `Ears`, over
+  whatever dictation listens with; a microphone that cannot be had mutes the
+  session rather than ending it.
+- **Live video** (`LiveVideoDriver`): a `DesktopVideoModel` over voice mode's
+  `GeminiLiveSession`, given the desktop as video and tools of its own.
   JPEG frames go up as video at most once a second, with the microphone; the
   model acts through the `desktop` function call. Live models answer in audio
   only, so the driver asks for audio with its transcript and reads the
   transcript; the audio is not played, since the desktops cancel no echo and
-  the model would hear itself. What it hears the user say is reported
-  (`CephalonHeard`), so the chat holds both sides. The frame feed ending, as
-  when the user stops sharing the screen, ends the session.
+  the model would hear itself. The frame feed ending, as when the user stops
+  sharing the screen, ends the session.
 
 Both share `CephalonExecutor`, which runs commands on the host, keeps what is
 held so Stop can let go, and asks for approval. The command language and the

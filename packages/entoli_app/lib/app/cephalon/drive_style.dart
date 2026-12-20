@@ -1,6 +1,9 @@
 import "package:entoli_cephalon/entoli_cephalon.dart" show CephalonDrivers;
 import "package:entoli_core/agent/llm/hosted_models.dart" show HostedChatModel;
+import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
+import "package:entoli_core/model/live_voice.dart" show LiveFailure;
+import "package:entoli_core/transcript/translation.dart";
 import "package:entoli_core/model/cephalon/cephalon_style.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
 import "package:entoli_core/model/l10n/translation.dart";
@@ -12,12 +15,19 @@ import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../model_role.dart";
 import "../settings/model_roles.dart" show ModelSlot;
+import "../voice/dictation_models.dart" show dictationStart;
+import "../voice/session_style.dart";
+import "../voice/voice_dialogue.dart";
 import "../voice/voice_models.dart";
+import "../voice/voice_seat.dart";
+import "cephalon_classifier.dart";
+import "cephalon_desktop.dart";
+import "cephalon_dialogue.dart";
 import "cephalon_slots.dart";
 
 /// What one [CephalonStyle] is: the model it drives with, [M] once found,
 /// and the driver it makes over it.
-sealed class DriveStyle<M extends Model> {
+sealed class DriveStyle<M extends Model> extends SessionStyle<M> {
   const DriveStyle();
 
   static DriveStyle of(CephalonStyle style) => switch (style) {
@@ -25,27 +35,24 @@ sealed class DriveStyle<M extends Model> {
     CephalonStyle.live => const LiveStyle(),
   };
 
-  String name(Translations tr);
-  String about(Translations tr);
+  @override
+  Phrase get notReady => Phrase((tr) => tr.chat.cephalonIsNotSetUp);
 
-  /// The model settings it drives with, which Settings > Cephalon draws.
-  List<ModelSlot> get slots;
+  @override
+  bool startsMuted(AppSettings settings) => true;
 
-  /// Its model out of [models], null where it is missing. The one answer to
-  /// what it needs, for [ready] and [driver] both.
-  M? _found(SlotModels models);
+  CephalonDriver driver(M model, Ref ref, CephalonApproval approve);
 
-  CephalonDriver _over(M model, Ref ref, CephalonApproval approve);
-
-  /// Whether its model is picked, and served on this platform.
-  bool ready(Ref ref) => _found(watchedModels(ref)) != null;
-
-  /// A driver for one session, not yet open. Null where it is not [ready].
-  CephalonDriver? driver(Ref ref, CephalonApproval approve) =>
-      switch (_found(runnableModels(ref))) {
-        final model? => _over(model, ref, approve),
-        null => null,
-      };
+  @override
+  CephalonDialogue over(M models, Ref ref, VoiceStage stage) {
+    late final CephalonDialogue dialogue;
+    return dialogue = CephalonDialogue(
+      stage,
+      driver(models, ref, (request) => dialogue.approve(request)),
+      desktop: CephalonDesktop(ref.read(cephalonProvider)!),
+      judge: (request, asked) => classifierAllows(ref, request, asked),
+    );
+  }
 }
 
 class ScreenshotStyle extends DriveStyle<HostedChatModel> {
@@ -61,26 +68,31 @@ class ScreenshotStyle extends DriveStyle<HostedChatModel> {
   List<ModelSlot> get slots => const [cephalonVisionSlot];
 
   @override
-  HostedChatModel? _found(SlotModels models) =>
+  HostedChatModel? found(SlotModels models) =>
       switch (models<HostedChatModel>(cephalonVisionSlot)) {
         final model? when ModelRole.vision.offers(model) => model,
         _ => null,
       };
 
   @override
-  CephalonDriver _over(
+  CephalonDriver driver(
     HostedChatModel model,
     Ref ref,
     CephalonApproval approve,
   ) => ref
       .read(cephalonDriversProvider)
       .screenshot(
-        host: ref.read(cephalonProvider).host,
+        host: ref.read(cephalonProvider)!.host,
         client: model.client,
         model: model.ref.modelId,
         approve: approve,
         approveMode: _approveMode(ref),
         retry: () => ref.read(retryPolicyProvider),
+        listen: () =>
+            dictationStart(ref, context: () => null)?.call() ??
+            (throw LiveFailure(Phrase((tr) => tr.chat.pickHowYouTalkAnd))),
+        gaveUp: (steps) =>
+            ref.read(translationProvider).chat.cephalonGaveUp(steps: steps),
       );
 }
 
@@ -97,17 +109,17 @@ class LiveStyle extends DriveStyle<DesktopVideoModel> {
   List<ModelSlot> get slots => const [cephalonVideoSlot];
 
   @override
-  DesktopVideoModel? _found(SlotModels models) => models(cephalonVideoSlot);
+  DesktopVideoModel? found(SlotModels models) => models(cephalonVideoSlot);
 
   @override
-  CephalonDriver _over(
+  CephalonDriver driver(
     DesktopVideoModel model,
     Ref ref,
     CephalonApproval approve,
   ) => ref
       .read(cephalonDriversProvider)
       .live(
-        host: ref.read(cephalonProvider).host,
+        host: ref.read(cephalonProvider)!.host,
         link: model.link(ref.read(liveDevicesProvider)),
         approve: approve,
         approveMode: _approveMode(ref),
@@ -127,7 +139,8 @@ final cephalonDriversProvider = Provider<CephalonDrivers>(
 /// back to the front: the user grants it in the system's settings.
 final cephalonPermissionsProvider = FutureProvider<DesktopPermissions>((ref) {
   ref.watch(appResumesProvider);
-  return ref.watch(cephalonProvider).host.permissions();
+  return ref.watch(cephalonProvider)?.host.permissions() ??
+      const DesktopPermissions(screen: false, input: false);
 });
 
 /// Whether asking for Cephalon launches it: the style picked has its model,
@@ -140,3 +153,13 @@ final cephalonReadyProvider = Provider<bool>((ref) {
   return style.ready(ref) &&
       (ref.watch(cephalonPermissionsProvider).value?.all ?? false);
 });
+
+/// The session, where it is Cephalon driving the desktop now.
+final runningCephalonProvider = Provider<SeatedVoice?>(
+  (ref) => switch (ref.watch(voiceSeatProvider)) {
+    final seated?
+        when seated.session.style is DriveStyle && seated.state.isOn =>
+      seated,
+    _ => null,
+  },
+);

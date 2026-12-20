@@ -1,3 +1,4 @@
+import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/voice.dart";
@@ -8,14 +9,14 @@ import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../settings/model_roles.dart" show ModelSlot;
 import "live_dialogue.dart";
+import "session_style.dart";
 import "turns_dialogue.dart";
 import "voice_dialogue.dart";
 import "voice_models.dart";
 import "voice_slots.dart";
 
-/// What one [VoiceStyle] is: the models it talks with, [M] once they are
-/// found, and the dialogue it holds with them.
-sealed class TalkStyle<M extends Object> {
+/// What one [VoiceStyle] is.
+sealed class TalkStyle<M extends Object> extends SessionStyle<M> {
   const TalkStyle();
 
   static TalkStyle of(VoiceStyle style) => switch (style) {
@@ -24,42 +25,25 @@ sealed class TalkStyle<M extends Object> {
     VoiceStyle.realtime => const RealtimeStyle(),
   };
 
-  String name(Translations tr);
-  String about(Translations tr);
-
   /// What its user is heard by.
   ModelSlot get hearsWith;
 
-  /// The model settings it talks with, in the order they are offered.
-  List<ModelSlot> get slots;
+  @override
+  Phrase get notReady => Phrase((tr) => tr.chat.pickHowYouTalkAnd);
 
-  /// Its models out of [models], null where any is missing. The one answer to
-  /// what it needs, for [ready] and [dialogue] both.
-  M? _found(SlotModels models);
-
-  VoiceDialogue _over(M models, Ref ref, VoiceStage stage);
-
-  /// Whether every model it needs is picked, and served on this platform.
-  bool ready(Ref ref) => _found(watchedModels(ref)) != null;
-
-  /// A dialogue for one session on [stage], not yet open. Null where it is
-  /// not [ready].
-  VoiceDialogue? dialogue(Ref ref, VoiceStage stage) =>
-      switch (_found(runnableModels(ref))) {
-        final models? => _over(models, ref, stage),
-        null => null,
-      };
+  @override
+  bool startsMuted(AppSettings settings) => settings.voiceTouchToSpeak;
 }
 
 /// A model that hears and one that speaks, which a voice session is opened
 /// with.
-class _Engines {
-  const _Engines(this._hears, this._speaks);
+class VoiceEngines {
+  const VoiceEngines(this._hears, this._speaks);
 
-  static _Engines? found(SlotModels models) {
+  static VoiceEngines? found(SlotModels models) {
     final hears = models<TranscriptionModel>(voiceRecognitionSlot);
     final speaks = models<SynthesisModel>(voiceSpeechSlot);
-    return hears == null || speaks == null ? null : _Engines(hears, speaks);
+    return hears == null || speaks == null ? null : VoiceEngines(hears, speaks);
   }
 
   final TranscriptionModel _hears;
@@ -80,7 +64,7 @@ class _Engines {
   }
 }
 
-class TurnsStyle extends TalkStyle<_Engines> {
+class TurnsStyle extends TalkStyle<VoiceEngines> {
   const TurnsStyle();
 
   @override
@@ -96,17 +80,17 @@ class TurnsStyle extends TalkStyle<_Engines> {
   List<ModelSlot> get slots => const [voiceRecognitionSlot, voiceSpeechSlot];
 
   @override
-  _Engines? _found(SlotModels models) => _Engines.found(models);
+  VoiceEngines? found(SlotModels models) => VoiceEngines.found(models);
 
   @override
-  VoiceDialogue _over(_Engines models, Ref ref, VoiceStage stage) =>
+  VoiceDialogue over(VoiceEngines models, Ref ref, VoiceStage stage) =>
       TurnsDialogue(stage, models.opening(ref));
 }
 
 /// A chat model that talks through the two.
-typedef _Talker = ({ChatModel model, _Engines engines});
+typedef VoiceTalker = ({ChatModel model, VoiceEngines engines});
 
-class ConversationStyle extends TalkStyle<_Talker> {
+class ConversationStyle extends TalkStyle<VoiceTalker> {
   const ConversationStyle();
 
   @override
@@ -126,16 +110,16 @@ class ConversationStyle extends TalkStyle<_Talker> {
   ];
 
   @override
-  _Talker? _found(SlotModels models) {
+  VoiceTalker? found(SlotModels models) {
     final model = models<ChatModel>(voiceTalkerSlot);
-    final engines = _Engines.found(models);
+    final engines = VoiceEngines.found(models);
     return model == null || engines == null
         ? null
         : (model: model, engines: engines);
   }
 
   @override
-  VoiceDialogue _over(_Talker models, Ref ref, VoiceStage stage) =>
+  VoiceDialogue over(VoiceTalker models, Ref ref, VoiceStage stage) =>
       LiveDialogue(stage, models.model.converse(models.engines.opening(ref)));
 }
 
@@ -155,10 +139,10 @@ class RealtimeStyle extends TalkStyle<SpeechToSpeechModel> {
   List<ModelSlot> get slots => const [voiceLiveSlot];
 
   @override
-  SpeechToSpeechModel? _found(SlotModels models) => models(voiceLiveSlot);
+  SpeechToSpeechModel? found(SlotModels models) => models(voiceLiveSlot);
 
   @override
-  VoiceDialogue _over(SpeechToSpeechModel models, Ref ref, VoiceStage stage) =>
+  VoiceDialogue over(SpeechToSpeechModel models, Ref ref, VoiceStage stage) =>
       LiveDialogue(
         stage,
         models.converse(

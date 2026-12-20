@@ -5,10 +5,10 @@ import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 
 import "../../core/l10n/translation.dart";
 
-/// What the user can do about a host's failure, by the code its native half
-/// gave. Any other code, `invalid` among them, has nothing to act on and
+/// What the user is told of a session's failure. A desktop host's goes by the
+/// code its native half gave: one with nothing to act on, such as `invalid`,
 /// reads as the native half's own message.
-Phrase? cephalonFailure(Object error) => switch (error) {
+Phrase sessionFailure(Object error) => switch (error) {
   DesktopFailure(code: "ownWindow") => Phrase(
     (tr) => tr.chat.cephalonOwnWindow,
   ),

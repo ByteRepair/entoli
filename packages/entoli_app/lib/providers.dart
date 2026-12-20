@@ -1123,11 +1123,11 @@ final backgroundWorkProvider = Provider<BackgroundWork>(
 
 /// What Cephalon reaches of this device, bound in `main` to the platform's.
 /// None until then, as on a phone or the web.
-final cephalonProvider = Provider<Cephalon>((ref) => Cephalon.none);
+final cephalonProvider = Provider<Cephalon?>((ref) => null);
 
 /// Whether this device can be driven by Cephalon at all.
 final cephalonAvailableProvider = Provider<bool>(
-  (ref) => ref.watch(cephalonProvider).host.available,
+  (ref) => ref.watch(cephalonProvider) != null,
 );
 
 final syncHubProvider = Provider<SyncHub>((ref) => throw UnimplementedError());

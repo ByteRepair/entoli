@@ -129,7 +129,8 @@ abstract interface class LiveSession {
   /// first; closing is the caller's either way.
   Future<void> open(String instructions);
 
-  /// Done after the one [LiveEnded], where it ends by itself.
+  /// Done after the one [LiveEnded], where it ends by itself, or after the
+  /// error it ended on.
   Stream<LiveEvent> get events;
 
   /// How loud the microphone is, 0 to 1. Null where that is not known.
@@ -174,6 +175,19 @@ final class Answered extends LiveEvent {
 
   /// Empty where it chose to say nothing.
   final String said;
+}
+
+/// The session is at work on something itself, or rests again.
+final class Working extends LiveEvent {
+  const Working(this.working);
+  final bool working;
+}
+
+/// The microphone cannot be had, for the reason [why]. The conversation goes
+/// on without it.
+final class Deafened extends LiveEvent {
+  const Deafened(this.why);
+  final Phrase why;
 }
 
 /// The voice called a tool, and waits to be answered by [LiveSession.report].
@@ -296,8 +310,14 @@ abstract final class SilenceTool {
   static const result = "Nothing was said.";
 }
 
-/// Every tool a [LiveSession] gives its model.
-const liveTools = [
+typedef LiveTool = ({
+  String name,
+  String description,
+  Map<String, dynamic> schema,
+});
+
+/// Every tool a [LiveSession] gives its model, where it is given no others.
+const List<LiveTool> liveTools = [
   (
     name: HandOffTool.name,
     description: HandOffTool.description,

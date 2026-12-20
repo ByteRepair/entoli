@@ -52,6 +52,9 @@ abstract interface class VoiceStage {
 
   void show(VoiceStatus status);
 
+  /// The microphone cannot be had, for [why]: the session goes on, muted.
+  void deafen(Phrase why);
+
   /// The session cannot go on: it is closed, saying [why], or that the
   /// conversation ended where nothing gave a reason.
   void fail([Phrase? why]);

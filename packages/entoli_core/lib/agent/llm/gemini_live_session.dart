@@ -22,6 +22,9 @@ class GeminiLiveSession implements LiveSession {
     required this._endpoint,
     required this._dial,
     this._voice,
+    this._tools = liveTools,
+    this._run,
+    this._speaks = true,
   });
 
   final LiveAudio _audio;
@@ -29,6 +32,15 @@ class GeminiLiveSession implements LiveSession {
   final Uri _endpoint;
   final String? _voice;
   final LiveDial _dial;
+  final List<LiveTool> _tools;
+
+  /// Runs a call of a tool that is none of [liveTools], and answers what came
+  /// of it.
+  final Future<String> Function(String tool, Map<dynamic, dynamic> arguments)?
+  _run;
+
+  /// Whether what it says is played, rather than only written down.
+  final bool _speaks;
 
   final _events = LiveEvents();
   GeminiLink? _link;
@@ -71,11 +83,11 @@ class GeminiLiveSession implements LiveSession {
 
   @override
   Future<void> open(String instructions) async {
-    await _audio.open();
+    await _audio.open(speaker: _speaks);
     if (_closed) throw LiveFailure.over;
     final link = _link = GeminiLink(
       _endpoint,
-      setup: geminiSetup(_model, instructions, liveTools, voice: _voice),
+      setup: geminiSetup(_model, instructions, _tools, voice: _voice),
       onMessage: _read,
       onEnded: _end,
       dial: _dial,
@@ -97,6 +109,18 @@ class GeminiLiveSession implements LiveSession {
     _audio.setMicrophone(on);
     if (!on) _link?.endAudio();
   }
+
+  /// The words heard that have no answer yet.
+  String get hearing => "$_heard".trim();
+
+  /// Says [text] as the user's, who typed it: no words are to be heard.
+  void type(String text) {
+    _wordsTaken = true;
+    _link?.tell(text);
+  }
+
+  /// Shows the model [jpeg], the next frame of what it watches.
+  void show(Uint8List jpeg) => _link?.show(jpeg);
 
   @override
   void report(String result, {ToolCalled? to}) => to == null
@@ -148,9 +172,19 @@ class GeminiLiveSession implements LiveSession {
                     ToolCalled.of(tool, id, arguments: arguments, heard: heard),
               );
               _awaitWords();
+            case {"id": final String id, "name": final String tool}
+                when _run != null:
+              unawaited(_runs(id, tool, call["args"] as Map? ?? const {}));
           }
         }
     }
+  }
+
+  Future<void> _runs(String id, String tool, Map arguments) async {
+    // Acting is an answer, with nothing said beside it.
+    _silent = true;
+    final result = await _run!(tool, arguments);
+    _link?.answer(id, tool, {"result": result});
   }
 
   /// Holds the calls until their words have stopped coming, or were never
@@ -188,7 +222,7 @@ class GeminiLiveSession implements LiveSession {
       _answering = true;
       for (final part in parts) {
         if (part case {"inlineData": {"data": final String samples}}) {
-          if (!_stopped) _audio.play(base64Decode(samples));
+          if (_speaks && !_stopped) _audio.play(base64Decode(samples));
         }
       }
     }

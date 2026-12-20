@@ -2,13 +2,15 @@ import "dart:async";
 
 import "package:entoli_cephalon/src/drivers/picture_history.dart";
 import "package:entoli_cephalon/src/drivers/screenshot_driver.dart";
-import "package:entoli_cephalon/src/drivers/events.dart" show nothingToHandOff;
+import "package:entoli_cephalon/src/drivers/reports.dart" show nothingToHandOff;
 import "package:entoli_cephalon/src/executor.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
-import "package:entoli_core/model/cephalon/cephalon_driver.dart";
-import "package:entoli_core/model/live_voice.dart" show HandOffTool;
+import "package:entoli_core/model/l10n/translation.dart" show Verbatim;
+import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/permission.dart" show ApproveMode;
 import "package:entoli_core/model/room/chat_room.dart" show RetryPolicy;
+import "package:entoli_core/model/voice.dart";
+import "package:flutter/foundation.dart";
 import "package:flutter_test/flutter_test.dart";
 
 import "fakes.dart";
@@ -72,11 +74,34 @@ List<LlmChunk> said(String lines, {List<LlmToolCall> calls = const []}) {
   ];
 }
 
+/// A microphone whose words are [heard]'s.
+class FakeEars implements ListeningSession {
+  final heard = StreamController<VoiceEvent>();
+  var listening = false;
+  var disposed = false;
+
+  @override
+  Stream<VoiceEvent> get events => heard.stream;
+
+  @override
+  final ValueNotifier<double> level = ValueNotifier(0);
+
+  @override
+  Future<void> setListening(bool on, {bool finish = false}) async =>
+      listening = on;
+
+  @override
+  Future<void> dispose() async => disposed = true;
+}
+
 void main() {
   late FakeHost host;
   late FakeLlmClient client;
   late ScreenshotDriver driver;
-  late List<CephalonEvent> events;
+  late List<LiveEvent> events;
+  late List<Object> errors;
+  late bool done;
+  late Future<ListeningSession> Function() listen;
   late RetryPolicy retry;
 
   void build(List<LlmChunk> Function(int at) reply, {int maxSteps = 50}) {
@@ -86,6 +111,8 @@ void main() {
       model: "vision",
       vision: host,
       retry: () => retry,
+      listen: () => listen(),
+      gaveUp: (steps) => "Gave up after $steps.",
       maxSteps: maxSteps,
       executor: CephalonExecutor(
         host,
@@ -95,8 +122,19 @@ void main() {
       ),
     );
     events = [];
-    driver.events.listen(events.add);
+    errors = [];
+    done = false;
+    driver.events.listen(
+      events.add,
+      onError: errors.add,
+      onDone: () => done = true,
+    );
   }
+
+  /// How many times it came to rest, its task done.
+  int rests() => events.where((e) => e is Working && !e.working).length;
+  List<Answered> answers() => events.whereType<Answered>().toList();
+  List<HandedOff> handOffs() => events.whereType<HandedOff>().toList();
 
   /// Lets the driver run until [done], or gives up.
   Future<void> until(bool Function() done) async {
@@ -107,6 +145,7 @@ void main() {
 
   setUp(() {
     host = FakeHost();
+    listen = () async => FakeEars();
     retry = RetryPolicy(rounds: 2, wait: (_, _) async {});
   });
 
@@ -115,16 +154,12 @@ void main() {
     build((_) => said("move 400,200\nclick\nsay Clicking it\nfinish Done."));
     await driver.open("Be careful.");
     driver.tell("Click the button");
-    await until(() => events.any((e) => e is CephalonFinished));
+    await until(() => rests() > 0);
 
     expect(host.acts, ["left click x1 at 200.0,100.0", "release all"]);
-    expect(events.map((e) => e.runtimeType), [
-      CephalonActed,
-      CephalonActed,
-      CephalonSaid,
-      CephalonFinished,
-    ]);
-    expect((events.last as CephalonFinished).summary, "Done.");
+    final answer = answers().single;
+    expect(answer.heard, "Click the button");
+    expect(answer.said, startsWith("Clicking it\n\nDone.\n\n- `move 400,200`"));
     expect(client.sent, hasLength(1));
 
     final [system, user] = client.sent.single;
@@ -134,14 +169,13 @@ void main() {
     expect(user.text, contains("Status:\nDate: "));
     expect(user.attachments.single.mimeType, "image/jpeg");
     expect(client.tools.single.single.name, HandOffTool.name);
-    expect(driver.hears, isFalse);
   });
 
   test("each step sends a new picture with what came of the last", () async {
     build((at) => said(at == 0 ? "move 10,10" : "finish ok"));
     await driver.open("");
     driver.tell("Go");
-    await until(() => events.any((e) => e is CephalonFinished));
+    await until(() => rests() > 0);
 
     expect(client.sent, hasLength(2));
     final last = client.sent.last.last;
@@ -157,7 +191,7 @@ void main() {
     await pumpEventQueue();
 
     expect(client.sent, hasLength(3));
-    expect((events.last as CephalonGaveUp).steps, 3);
+    expect(answers().single.said, startsWith("Gave up after 3."));
   });
 
   test("a hand-off waits for the next tell before going on", () async {
@@ -177,14 +211,14 @@ void main() {
     );
     await driver.open("");
     driver.tell("Find my notes file");
-    await until(() => events.any((e) => e is CephalonHandedOff));
+    await until(() => handOffs().isNotEmpty);
     await pumpEventQueue();
 
-    expect((events.single as CephalonHandedOff).words, "Find my notes file");
+    expect(handOffs().single.heard, "Find my notes file");
     expect(client.sent, hasLength(1));
 
     driver.tell("It is at ~/notes.txt");
-    await until(() => events.any((e) => e is CephalonFinished));
+    await until(() => rests() > 0);
 
     expect(client.sent, hasLength(2));
     final messages = client.sent.last;
@@ -206,14 +240,12 @@ void main() {
     );
     await driver.open("");
     driver.tell("Find my notes file");
-    await until(() => events.any((e) => e is CephalonHandedOff));
+    await until(() => handOffs().isNotEmpty);
     driver.report("The agent found ~/notes.txt");
-    await until(() => events.any((e) => e is CephalonFinished));
+    await until(() => rests() > 0);
 
-    expect(
-      events.whereType<CephalonHandedOff>().single.words,
-      "Find my notes file",
-    );
+    expect(handOffs().single.heard, "Find my notes file");
+    expect(answers().single.heard, isEmpty, reason: "the hand-off said it");
     expect(client.sent, hasLength(3));
     final answer = client.sent.last.lastWhere((m) => m.role == LlmRole.tool);
     expect(answer.toolCallId, "c2");
@@ -230,11 +262,14 @@ void main() {
     build((_) => said("finish Started it.", calls: [handOff]));
     await driver.open("");
     driver.tell("Find my notes");
-    await until(() => events.any((e) => e is CephalonFinished));
+    await until(() => rests() > 0);
 
-    final [handed, finished] = events;
-    expect((handed as CephalonHandedOff).words, "Find my notes");
-    expect((finished as CephalonFinished).summary, "Started it.");
+    final [handed, answer, ...] = [
+      for (final event in events)
+        if (event is! Working) event,
+    ];
+    expect((handed as HandedOff).heard, "Find my notes");
+    expect((answer as Answered).said, "Started it.");
   });
 
   test("a hand-off carries what was asked, not what was typed since the "
@@ -245,19 +280,16 @@ void main() {
     });
     await driver.open("");
     driver.tell("Find my notes");
-    await until(() => events.whereType<CephalonHandedOff>().length == 2);
+    await until(() => handOffs().length == 2);
 
-    expect(events.whereType<CephalonHandedOff>().map((e) => e.words), [
-      "Find my notes",
-      "And be quick",
-    ]);
+    expect(handOffs().map((e) => e.heard), ["Find my notes", "And be quick"]);
   });
 
   test("a new instruction goes on from the ones before", () async {
     build((_) => said("finish ok"));
     await driver.open("");
     driver.tell("First");
-    await until(() => events.any((e) => e is CephalonFinished));
+    await until(() => rests() > 0);
     await pumpEventQueue();
     driver.tell("Second");
     await until(() => client.sent.length == 2);
@@ -276,7 +308,7 @@ void main() {
     const asks = PictureHistory.keptMessages;
     for (var i = 0; i < asks; i++) {
       driver.tell("Ask $i.");
-      await until(() => events.whereType<CephalonFinished>().length == i + 1);
+      await until(() => rests() == i + 1);
       await pumpEventQueue();
     }
 
@@ -291,7 +323,7 @@ void main() {
     build((at) => said(at < 4 ? "sleep 1" : "finish ok"));
     await driver.open("");
     driver.tell("Go");
-    await until(() => events.any((e) => e is CephalonFinished));
+    await until(() => rests() > 0);
 
     final users = client.sent.last.where((m) => m.role == LlmRole.user);
     expect(users, hasLength(5));
@@ -308,7 +340,7 @@ void main() {
       build((at) => said(at < 4 ? "sleep 1" : "finish ok"));
       await driver.open("");
       driver.tell("${PictureHistory.earlierPicture}\nGo");
-      await until(() => events.any((e) => e is CephalonFinished));
+      await until(() => rests() > 0);
 
       final users = client.sent.last.where((m) => m.role == LlmRole.user);
       expect(users, hasLength(5));
@@ -322,14 +354,14 @@ void main() {
     await driver.open("");
     driver.tell("Go");
     await until(() => client.sent.isNotEmpty);
-    await driver.stop();
+    await driver.hush();
     await pumpEventQueue();
 
     expect(client.cancelled, 1);
     expect(host.log, contains("release all"));
 
     driver.tell("Again");
-    await until(() => events.any((e) => e is CephalonFinished));
+    await until(() => rests() > 0);
     expect(client.sent, hasLength(2));
   });
 
@@ -345,9 +377,9 @@ void main() {
     client.failing[0] = overloaded;
     await driver.open("");
     driver.tell("Go");
-    await until(() => events.any((e) => e is CephalonFinished));
+    await until(() => rests() > 0);
 
-    expect(events.whereType<CephalonEnded>(), isEmpty);
+    expect(done, isFalse);
     expect(client.sent, hasLength(2));
     final [_, user] = client.sent.last;
     expect(user.text, startsWith("Go"));
@@ -364,7 +396,7 @@ void main() {
     client.failing[0] = overloaded;
     await driver.open("");
     driver.tell("Go");
-    await until(() => events.any((e) => e is CephalonFinished));
+    await until(() => rests() > 0);
 
     expect(host.acts, ["left click x1 at 200.0,100.0", "release all"]);
     expect(client.sent.last.last.text, contains(ScreenshotDriver.cutShort));
@@ -375,10 +407,10 @@ void main() {
     client.failing.addAll({for (var i = 0; i < 9; i++) i: overloaded});
     await driver.open("");
     driver.tell("Go");
-    await until(() => events.any((e) => e is CephalonEnded));
+    await until(() => done);
 
     expect(client.sent, hasLength(3));
-    expect((events.single as CephalonEnded).error, isNotNull);
+    expect(errors.single, overloaded);
   });
 
   test("a failure that cannot pass is not tried again", () async {
@@ -386,7 +418,7 @@ void main() {
     client.failing[0] = const LlmException("bad key", statusCode: 401);
     await driver.open("");
     driver.tell("Go");
-    await until(() => events.any((e) => e is CephalonEnded));
+    await until(() => done);
 
     expect(client.sent, hasLength(1));
   });
@@ -405,11 +437,68 @@ void main() {
     await driver.open("");
     driver.tell("Go");
     await waiting.future;
-    await driver.stop();
+    await driver.hush();
     await pumpEventQueue();
 
     expect(client.sent, hasLength(1));
-    expect(events, isEmpty);
+    expect(errors, isEmpty);
+  });
+
+  group("the microphone", () {
+    test("opens ears whose words are told, and shuts them", () async {
+      final ears = FakeEars();
+      listen = () async => ears;
+      build((_) => said("finish ok"));
+      await driver.open("");
+      driver.setMicrophone(true);
+      await pumpEventQueue();
+      expect(ears.listening, isTrue);
+
+      ears.heard.add(const VoiceHeard("Click it"));
+      await until(() => rests() > 0);
+      expect(answers().single.heard, "Click it");
+
+      driver.setMicrophone(false, finish: true);
+      await pumpEventQueue();
+      expect(ears.listening, isFalse);
+
+      await driver.close();
+      expect(ears.disposed, isTrue);
+    });
+
+    test("that cannot be had says why and ends nothing, and may be tried "
+        "again", () async {
+      final ears = FakeEars();
+      listen = () async =>
+          throw const LiveFailure(Verbatim("No microphone here."));
+      build((_) => said("finish ok"));
+      await driver.open("");
+      driver.setMicrophone(true);
+      await pumpEventQueue();
+
+      expect("${(events.single as Deafened).why}", "No microphone here.");
+      expect(done, isFalse);
+
+      listen = () async => ears;
+      driver.setMicrophone(true);
+      await pumpEventQueue();
+      expect(ears.listening, isTrue);
+    });
+
+    test("that arrives once the driver closed is let go", () async {
+      final ears = FakeEars();
+      final late = Completer<ListeningSession>();
+      listen = () => late.future;
+      build((_) => said("finish ok"));
+      await driver.open("");
+      driver.setMicrophone(true);
+      await driver.close();
+      late.complete(ears);
+      await pumpEventQueue();
+
+      expect(ears.disposed, isTrue);
+      expect(ears.listening, isFalse);
+    });
   });
 
   test("close ends the events once", () async {
@@ -419,7 +508,8 @@ void main() {
     await driver.close();
     await pumpEventQueue();
 
-    expect(events.whereType<CephalonEnded>(), hasLength(1));
+    expect(events.whereType<LiveEnded>(), hasLength(1));
+    expect(done, isTrue);
     expect(host.log, isNot(contains("ghost hide")), reason: "the app's to do");
   });
 }

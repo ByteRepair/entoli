@@ -10,7 +10,7 @@ import "package:entoli_core/view/chat/plan_page.dart";
 import "package:entoli_core/view/translation.dart";
 
 import "app_command.dart";
-import "../app/cephalon/cephalon_seat.dart";
+import "../app/cephalon/drive_style.dart" show runningCephalonProvider;
 import "../app/devices/chat.dart";
 import "../app/devices/project.dart";
 import "chat/chat_settings_page.dart";
@@ -81,9 +81,7 @@ class Commands {
         hasWorkspace: pages.hasWorkspace,
         hasMemories: get(pages.hasMemories),
         hasSettings: pages.hasSettings,
-        cephalon: get(
-          cephalonSeatProvider.select((s) => s?.state.isOn ?? false),
-        ),
+        cephalon: get(runningCephalonProvider) != null,
       ),
     );
   }
