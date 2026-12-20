@@ -18,6 +18,7 @@ class ApproveModeField extends ConsumerWidget {
     required this.setting,
     required this.at,
     required this.title,
+    this.options,
     this.description,
     this.aboutAuto,
   });
@@ -25,6 +26,9 @@ class ApproveModeField extends ConsumerWidget {
   final Setting<ApproveMode> setting;
   final ScopeAddress at;
   final String title;
+
+  /// What each mode is called, the agent's commands' words where null.
+  final Map<ApproveMode, String>? options;
 
   /// Said under it where auto has nothing to add.
   final String? description;
@@ -42,7 +46,7 @@ class ApproveModeField extends ConsumerWidget {
       setting: setting,
       at: at,
       title: title,
-      options: approveModeLabels.said(context.tr),
+      options: options ?? approveModeLabels.said(context.tr),
       disabled: {if (noClassifier) ApproveMode.auto},
       description: !auto
           ? description

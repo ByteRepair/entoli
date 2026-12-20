@@ -5,9 +5,7 @@ import "package:entoli_app/ui/settings/settings_category.dart";
 import "package:entoli_app/ui/settings/settings_page.dart";
 import "package:entoli_core/model/cephalon/cephalon_style.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
-import "package:entoli_core/model/permission.dart"
-    show ApproveMode, approveModeLabels;
-import "package:entoli_core/model/l10n/translation.dart" show englishWords;
+import "package:entoli_core/model/permission.dart" show ApproveMode;
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -80,7 +78,7 @@ void main() {
 
     await tester.tap(field);
     await settleIo(tester);
-    await tester.tap(find.textContaining("Run everything without asking").last);
+    await tester.tap(find.text("Don't ask").last);
     await settleIo(tester);
 
     expect(
@@ -107,9 +105,7 @@ void main() {
     await scrollTo(tester, field);
     await tester.tap(field);
     await settleIo(tester);
-    await tester.tap(
-      find.text(approveModeLabels[ApproveMode.auto]!.said(englishWords)).last,
-    );
+    await tester.tap(find.text("Classifier decides").last);
     await settleIo(tester);
 
     expect(

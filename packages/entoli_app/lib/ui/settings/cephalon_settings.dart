@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:entoli_core/model/cephalon/cephalon_style.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
+import "package:entoli_core/model/permission.dart" show ApproveMode;
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/translation.dart";
@@ -94,6 +95,11 @@ class _ApprovalsSection extends StatelessWidget {
         setting: SettingKeys.cephalonApproveMode,
         at: _app,
         title: context.tr.settings.eachAction,
+        options: {
+          ApproveMode.ask: context.tr.settings.askEveryTime,
+          ApproveMode.auto: context.tr.settings.letTheClassifierDecide,
+          ApproveMode.never: context.tr.settings.dontAsk,
+        },
         description: context.tr.settings.cephalonApprovalsAbout,
         aboutAuto: context.tr.settings.cephalonClassifierAbout,
       ),
