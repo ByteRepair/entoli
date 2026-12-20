@@ -1,16 +1,28 @@
 import "mcp_types.dart";
 
+/// What a failed handshake says of the protocol version it was made in.
+enum McpVerdict {
+  /// The server turned the version down.
+  refused,
+
+  /// It said nothing: it may only be slow.
+  silent,
+
+  /// It failed as it would have in any version.
+  failed,
+}
+
 /// What went wrong reaching an MCP server, worded for the user and the model.
 sealed class McpException implements Exception {
   const McpException();
 
   String get message;
 
-  /// Whether a handshake that failed with this may have failed because of
-  /// the protocol version it was made in. An older server has no one way to
-  /// say so: it answers with an error of its choosing, a bare 4xx, or
-  /// nothing, and may end. The specification reads them all as its era.
-  bool get mayBeOfVersion => false;
+  /// What a handshake that failed with this says of the version it was made
+  /// in, which an [McpProtocol] may read otherwise of its own. An older server
+  /// has no one way to refuse: it answers with an error of its choosing, a
+  /// bare 4xx, or nothing, and may end.
+  McpVerdict get verdict => McpVerdict.failed;
 
   @override
   String toString() => message;
@@ -44,38 +56,34 @@ class McpRpcError extends McpException {
   final Object? data;
 
   @override
-  bool get mayBeOfVersion => true;
+  McpVerdict get verdict => McpVerdict.refused;
 
   @override
   String get message => "The server answered with error $code: $reason";
 }
 
-/// The server does not speak the protocol version this client does.
+/// The server does not speak the protocol version it was asked in, and may
+/// name those it does.
 class McpUnsupportedVersion extends McpRpcError {
-  const McpUnsupportedVersion(this.supported, {this.asked = const []})
+  const McpUnsupportedVersion(this.supported)
     : super(McpRpcError.unsupportedVersion, "Unsupported protocol version");
 
   final List<String> supported;
+}
 
-  /// The versions it was asked in.
+/// The server speaks none of the versions it was asked in.
+class McpNoSharedVersion extends McpException {
+  const McpNoSharedVersion(this.supported, {required this.asked});
+
+  /// The versions the server named, where it named any.
+  final List<String> supported;
   final List<String> asked;
 
   @override
-  String get message {
-    final wanted = asked.isEmpty ? "the version asked for" : asked.join(" or ");
-    return supported.isEmpty
-        ? "The server does not speak MCP $wanted."
-        : "The server speaks MCP ${supported.join(", ")}, not $wanted.";
-  }
-}
-
-/// The server is of the stateless era and speaks no version of it that this
-/// client does. The specification has it asked in no older one.
-class McpNoSharedVersion extends McpUnsupportedVersion {
-  const McpNoSharedVersion(super.supported, {super.asked});
-
-  @override
-  bool get mayBeOfVersion => false;
+  String get message => supported.isEmpty
+      ? "The server does not speak MCP ${asked.join(" or ")}."
+      : "The server speaks MCP ${supported.join(", ")}, "
+            "not ${asked.join(" or ")}.";
 }
 
 /// The server wants a sign-in this client cannot give without the user.
@@ -128,10 +136,11 @@ class McpConnectionError extends McpException {
   final int? status;
 
   @override
-  bool get mayBeOfVersion => switch (status) {
+  McpVerdict get verdict => switch (status) {
     // A timeout and a rate limit pass, whatever version was asked in.
-    null || 408 || 429 => false,
-    final status => status >= 400 && status < 500,
+    null || 408 || 429 => McpVerdict.failed,
+    final status when status >= 400 && status < 500 => McpVerdict.refused,
+    _ => McpVerdict.failed,
   };
 }
 
@@ -141,18 +150,23 @@ class McpUnanswered extends McpConnectionError {
   const McpUnanswered(super.message);
 
   @override
-  bool get mayBeOfVersion => true;
+  McpVerdict get verdict => McpVerdict.refused;
 }
 
-/// The server stayed silent too long. It may only be slow, so this says less
-/// of the version it was asked in than any answer does.
+/// The server stayed silent too long.
 class McpTimedOut extends McpUnanswered {
   const McpTimedOut(super.message);
+
+  @override
+  McpVerdict get verdict => McpVerdict.silent;
 }
 
 /// A request stopped before its answer, because nobody waits for it.
 class McpRequestCancelled extends McpException {
   const McpRequestCancelled();
+
+  @override
+  McpVerdict get verdict => McpVerdict.silent;
 
   @override
   String get message => "The request was stopped.";

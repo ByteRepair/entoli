@@ -17,8 +17,8 @@ const _ended = McpUnanswered("The server's program ended.");
 
 /// A server's program that takes [wakes] to start, and then answers each
 /// handshake it was sent, in order, with what [answers] holds for it: a
-/// result, an error, or nothing at all. Started over, it answers with
-/// [afterRestart] at once.
+/// result, an error, or nothing at all. Started over, where it can be, it
+/// answers with [afterRestart] at once.
 class _Server implements McpTransport {
   _Server(this.answers, {this.wakes = Duration.zero, this.afterRestart})
     : _awake = Future.delayed(wakes);
@@ -30,6 +30,9 @@ class _Server implements McpTransport {
 
   final asked = <String>[];
   var restarts = 0;
+
+  /// How many it was asked since it started, as the stdio transport counts.
+  var _handshakes = 0;
   var closed = false;
 
   @override
@@ -40,6 +43,7 @@ class _Server implements McpTransport {
       return out.stream;
     }
     asked.add(message.method);
+    _handshakes++;
     _awake.then((_) {
       final answer = answers[message.method];
       if (answer == null) return;
@@ -55,9 +59,10 @@ class _Server implements McpTransport {
 
   @override
   Future<bool> restart() async {
-    restarts++;
     final after = afterRestart;
-    if (after == null) return false;
+    if (after == null || _handshakes < 2) return false;
+    restarts++;
+    _handshakes = 0;
     answers = after;
     _awake = Future.value();
     return true;
@@ -176,6 +181,21 @@ void main() {
       },
     );
   }
+
+  test("a server that names only other versions is not started over", () {
+    late _Server server;
+    final result = _negotiate(
+      () => server = _Server({
+        "server/discover": _refusal,
+        "initialize": {"protocolVersion": "2024-11-05"},
+      }, afterRestart: {}),
+    );
+    expect(
+      "${result.error}",
+      "The server speaks MCP 2024-11-05, not 2026-07-28 or 2025-06-18.",
+    );
+    expect(server.restarts, 0);
+  });
 
   test("a version the user picked is the only one asked", () {
     late _Server server;

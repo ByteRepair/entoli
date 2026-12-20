@@ -38,24 +38,23 @@ class McpVersionMemory {
   /// newer ones.
   Future<void> learn(McpServerConfig server, McpAgreement agreed) async {
     final (:session, :newerRefused) = agreed;
-    final version = session.version;
-    if (version == mcpProtocols.first.version) return forget(server.id);
     final entries = await _entries;
     final release = session.discovery.server?.version;
-    if (await versionOf(server) != version) {
-      if (!newerRefused) return;
-      entries[server.id] = _SpokenVersion(
-        version: version,
-        server: server,
-        release: release,
-        appVersion: appVersion,
-        checkedAt: clock.now(),
-      );
-      return _save(entries);
+    if (await versionOf(server) == session.version) {
+      // An updated server may speak a newer version, which only asking in the
+      // usual order finds out.
+      if (entries[server.id]?.release != release) await forget(server.id);
+      return;
     }
-    // An updated server may speak a newer version, which only asking in the
-    // usual order finds out.
-    if (entries[server.id]?.release != release) return forget(server.id);
+    if (!newerRefused) return forget(server.id);
+    entries[server.id] = _SpokenVersion(
+      version: session.version,
+      server: server,
+      release: release,
+      appVersion: appVersion,
+      checkedAt: clock.now(),
+    );
+    await _save(entries);
   }
 
   Future<void> forget(String id) async {

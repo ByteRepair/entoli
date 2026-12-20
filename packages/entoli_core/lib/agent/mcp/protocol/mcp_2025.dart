@@ -15,6 +15,9 @@ class Mcp2025Protocol implements McpProtocol {
   bool get opensAlone => true;
 
   @override
+  McpVerdict verdictOn(McpException failure) => failure.verdict;
+
+  @override
   Future<McpSession> connect(
     McpTransport transport,
     McpClientInfo client, {

@@ -40,13 +40,13 @@ class McpNegotiator {
   }) async {
     final negotiation = _Negotiation(transport, client);
     try {
-      final agreed = await negotiation.agree([
+      final session = await negotiation.agree([
         ...protocols.where((protocol) => protocol.version == first),
         ...protocols.where((protocol) => protocol.version != first),
       ]);
-      final newer = protocols.takeWhile((p) => p != agreed.protocol);
+      final newer = protocols.takeWhile((p) => p.version != session.version);
       return (
-        session: agreed.session!,
+        session: session,
         newerRefused: newer.isNotEmpty && newer.every(negotiation.refused),
       );
     } on Object {
@@ -86,27 +86,27 @@ class _Negotiation {
     (attempt) => attempt.protocol == protocol && attempt.refused,
   );
 
-  /// The first attempt in [order] that the server agrees to.
-  Future<_Attempt> agree(List<McpProtocol> order) async {
+  /// A session in the first version of [order] that the server agrees to.
+  Future<McpSession> agree(List<McpProtocol> order) async {
     try {
       for (final protocol in order) {
         final patience = protocol == order.last || protocol.opensAlone
             ? null
             : _patience;
         var attempt = await _ask(protocol, patience);
-        // It may have been the version asked before this one that upset it.
         if (!_outcome.isCompleted &&
-            attempt.refused &&
+            attempt.mayBeUpset &&
             await _transport.restart()) {
           attempt = await _ask(protocol, patience);
         }
-        if (_outcome.isCompleted) return await _settle(await _outcome.future);
-        // Still unanswered, so nothing else may be asked.
-        if (protocol.opensAlone && !attempt.refused) break;
+        // Still unanswered, one that opens alone lets nothing else be asked.
+        if (_outcome.isCompleted || protocol.opensAlone && !attempt.refused) {
+          break;
+        }
       }
-      await _heard(Future.wait([for (final a in _attempts) a.ended]));
-      if (_outcome.isCompleted) return await _settle(await _outcome.future);
-      throw _mostTelling([for (final protocol in order) protocol.version]);
+      await _outcomeOr(Future.wait([for (final a in _attempts) a.ended]));
+      if (!_outcome.isCompleted) throw _mostTelling();
+      return await _settle(await _outcome.future);
     } finally {
       for (final attempt in _attempts) {
         attempt.abandon();
@@ -114,16 +114,15 @@ class _Negotiation {
     }
   }
 
-  /// [agreed], begun again on a program asked in nothing else where the server
-  /// was asked in a later version meanwhile: an older version's handshake
-  /// commits the program to that version.
-  Future<_Attempt> _settle(_Attempt agreed) async {
-    if (agreed == _attempts.last || !await _transport.restart()) return agreed;
-    final again = _Attempt(agreed.protocol, _transport, _client);
-    _attempts.add(again);
-    await again.ended;
-    if (again.failure case final failure?) throw failure;
-    return again;
+  /// The session of [agreed], begun again on a new program where the server
+  /// was meanwhile asked in a version that commits it to that one.
+  Future<McpSession> _settle(_Attempt agreed) async {
+    final committed = _attempts
+        .skip(_attempts.indexOf(agreed) + 1)
+        .any((attempt) => attempt.protocol.opensAlone);
+    return committed && await _transport.restart()
+        ? await agreed.protocol.connect(_transport, _client)
+        : agreed.session!;
   }
 
   /// Asks in [protocol], and waits until that ends or another attempt is
@@ -131,43 +130,49 @@ class _Negotiation {
   Future<_Attempt> _ask(McpProtocol protocol, Duration? patience) async {
     final attempt = _Attempt(protocol, _transport, _client);
     _attempts.add(attempt);
-    final heard = _heard(
+    final done = _outcomeOr(
       attempt.ended.then((_) {
         if (_outcome.isCompleted) return;
         if (attempt.session != null) _outcome.complete(attempt);
-        if (attempt.conclusive) _outcome.completeError(attempt.failure!);
+        if (attempt.verdict == McpVerdict.failed) {
+          _outcome.completeError(_worded(attempt.failure!));
+        }
       }),
     );
-    await (patience == null
-        ? heard
-        : heard.timeout(patience, onTimeout: () {}));
+    await (patience == null ? done : done.timeout(patience, onTimeout: () {}));
     return attempt;
   }
 
-  Future<void> _heard(Future<void> ended) =>
+  /// Waits for [ended] or the outcome, whichever is first, and throws where
+  /// the outcome is a failure.
+  Future<void> _outcomeOr(Future<void> ended) =>
       Future.any([_outcome.future, ended]);
 
   /// What the server last said of itself, which is of a program started over
-  /// where there was one; or, where it only turned versions down, which were
-  /// [asked].
-  McpException _mostTelling(List<String> asked) {
-    final failures = [
-      for (final attempt in _attempts)
-        if (attempt.failure case final McpException e
-            when e is! McpRequestCancelled)
-          e,
-    ];
-    final unsupported = failures.whereType<McpUnsupportedVersion>();
+  /// where there was one; or, where it only turned versions down, that none is
+  /// shared.
+  Object _mostTelling() {
+    final failures = [for (final attempt in _attempts) ?attempt.failure];
     return failures.lastWhereOrNull(
-          (e) =>
-              e is! McpUnsupportedVersion &&
-              !(e is McpRpcError && e.code == McpRpcError.methodNotFound),
+          (e) => switch (e) {
+            McpRequestCancelled() || McpUnsupportedVersion() => false,
+            McpRpcError(:final code) => code != McpRpcError.methodNotFound,
+            _ => true,
+          },
         ) ??
-        McpUnsupportedVersion(
-          unsupported.firstOrNull?.supported ?? const [],
-          asked: asked,
+        _worded(
+          failures.whereType<McpUnsupportedVersion>().firstOrNull ??
+              const McpUnsupportedVersion([]),
         );
   }
+
+  /// [failure], saying which versions were asked where the server speaks none.
+  Object _worded(Object failure) => failure is! McpUnsupportedVersion
+      ? failure
+      : McpNoSharedVersion(
+          failure.supported,
+          asked: {for (final a in _attempts) a.protocol.version}.toList(),
+        );
 }
 
 /// One version asked of the server, and what came of it.
@@ -189,19 +194,18 @@ class _Attempt {
   McpSession? session;
   Object? failure;
 
-  /// Whether the server turned the version down, which silence does not say.
-  bool get refused => switch (failure) {
-    McpTimedOut() => false,
-    final McpException e => e.mayBeOfVersion,
-    _ => false,
+  /// What its failure says of the version, or null where it has not failed.
+  McpVerdict? get verdict => switch (failure) {
+    null => null,
+    final McpException e => protocol.verdictOn(e),
+    _ => McpVerdict.failed,
   };
 
-  /// Whether it failed in a way another version would too.
-  bool get conclusive => switch (failure) {
-    null || McpRequestCancelled() => false,
-    final McpException e => !e.mayBeOfVersion,
-    _ => true,
-  };
+  bool get refused => verdict == McpVerdict.refused;
+
+  /// Whether the version asked before this one may be what had it refused. A
+  /// server that says which versions it speaks is in order.
+  bool get mayBeUpset => refused && failure is! McpUnsupportedVersion;
 
   /// Stops waiting for an answer, where there is none yet.
   void abandon() {

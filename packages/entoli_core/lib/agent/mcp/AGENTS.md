@@ -51,12 +51,13 @@ again by the session itself and the request sent once more.
 
 `McpNegotiator` finds the version: it asks in each, in order, over one
 transport, so a local program is started once. What sends it on to the next is
-`McpException.mayBeOfVersion`: any JSON-RPC error, any 4xx but a timeout or a
+an `McpVerdict` of refused: any JSON-RPC error, any 4xx but a timeout or a
 rate limit, and no answer at all, as the specification's dual-era rules have
 it, since older servers refuse a request sent before `initialize` each in their
 own way (the Python SDK with -32602). Anything else is the connection's own
-failure, and so is an error only a 2026 server gives (`McpNoSharedVersion`),
-which the specification has asked in no older version.
+failure. Each `McpProtocol` judges its own handshake (`verdictOn`): an error
+only a 2026 server gives is final, since the specification has such a server
+asked in no older version.
 
 - **Silence is not a refusal.** A silent server may only be slow to start, as
   `npx` downloading is, so after ten seconds it is asked in the next version
@@ -68,7 +69,8 @@ which the specification has asked in no older version.
   where the newer version is answered late, after `initialize` was sent, the
   program is started over and asked in the newer one only.
 - **A program upset by the first question** refuses the next too, or ended, so
-  `McpTransport.restart` gives that version a program nothing was asked of.
+  `McpTransport.restart` gives that version a program nothing was asked of. One
+  that names the versions it speaks is not upset, and is not started over.
 
 `McpVersionMemory` keeps the version of a server that speaks an older one and
 refused the newer (`<dataDir>/mcp_versions.json`), never of one that was only

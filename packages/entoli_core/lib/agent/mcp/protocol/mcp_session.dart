@@ -1,4 +1,5 @@
 import "mcp_elicitation.dart";
+import "mcp_errors.dart";
 import "mcp_transport.dart";
 import "mcp_types.dart";
 
@@ -78,8 +79,12 @@ abstract interface class McpSession {
 abstract interface class McpProtocol {
   String get version;
 
-  /// Whether nothing else may be sent until the server answers its handshake.
+  /// Whether its handshake commits a program to it, so nothing else may be
+  /// sent until it is answered, nor another version spoken after.
   bool get opensAlone;
+
+  /// What a handshake in this version that failed with [failure] says of it.
+  McpVerdict verdictOn(McpException failure);
 
   /// A session with the server [transport] reaches, after asking it what it
   /// offers. Where the server will not speak it, fails with an `McpException`

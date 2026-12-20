@@ -18,6 +18,17 @@ class Mcp2026Protocol implements McpProtocol {
   @override
   bool get opensAlone => false;
 
+  /// An error only this era's servers give is no sign of an older one, which
+  /// the specification then forbids asking for.
+  @override
+  McpVerdict verdictOn(McpException failure) => switch (failure) {
+    McpRpcError(
+      code: McpRpcError.unsupportedVersion || McpRpcError.headerMismatch,
+    ) =>
+      McpVerdict.failed,
+    _ => failure.verdict,
+  };
+
   @override
   Future<McpSession> connect(
     McpTransport transport,
@@ -46,33 +57,18 @@ class Mcp2026Session extends McpSessionBase {
 
   @override
   Future<void> begin({Future<void>? cancel}) async {
-    final result = await _discover(cancel);
+    final result = await handshake("server/discover", {}, cancel: cancel);
     final versions = [
       if (result["supportedVersions"] case final List all)
         for (final v in all) "$v",
     ];
-    if (!versions.contains(version)) {
-      throw McpNoSharedVersion(versions, asked: [version]);
-    }
+    if (!versions.contains(version)) throw McpUnsupportedVersion(versions);
     final meta = jsonObject(result["_meta"]);
     discovered(
       result,
       versions: versions,
       server: meta["io.modelcontextprotocol/serverInfo"],
     );
-  }
-
-  /// The answer to `server/discover`. An error only this era's servers give
-  /// is the server's own failure, not a sign of an older one.
-  Future<Json> _discover(Future<void>? cancel) async {
-    try {
-      return await handshake("server/discover", {}, cancel: cancel);
-    } on McpUnsupportedVersion catch (e) {
-      throw McpNoSharedVersion(e.supported, asked: [version]);
-    } on McpRpcError catch (e) {
-      if (e.code != McpRpcError.headerMismatch) rethrow;
-      throw McpConnectionError(e.message);
-    }
   }
 
   @override

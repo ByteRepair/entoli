@@ -99,8 +99,7 @@ void main() {
     Future<void> pick(String from, String to) async {
       await tester.tap(find.text("github"));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text(from));
-      await tester.pumpAndSettle();
+      await scrollTo(tester, find.text(from));
       await tester.tap(find.text(from));
       await tester.pumpAndSettle();
       await tester.tap(find.text(to).last);

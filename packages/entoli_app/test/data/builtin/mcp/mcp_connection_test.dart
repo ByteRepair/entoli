@@ -56,8 +56,9 @@ class _Transports implements McpTransports {
 McpConnection _connection(
   _Transports transports, [
   McpVersionMemory? versions,
+  McpServerConfig? config,
 ]) => McpConnection(
-  _config,
+  config ?? _config,
   transports,
   const McpClientInfo(name: "Entoli", version: "1"),
   versions ?? noVersions(),
@@ -70,7 +71,7 @@ void main() {
     await expectLater(
       connection.session(),
       throwsA(
-        isA<McpUnsupportedVersion>().having((e) => e.supported, "supported", [
+        isA<McpNoSharedVersion>().having((e) => e.supported, "supported", [
           "2025-06-18",
         ]),
       ),
@@ -105,14 +106,15 @@ void main() {
 
   test("a server whose version the user picked is asked in it alone", () async {
     final server = FakeMcpServer.legacy();
-    final connection = McpConnection(
-      McpServerConfig.fromJson({
-        ..._config.toJson(),
-        "protocolVersion": "2025-06-18",
-      })!,
+    final connection = _connection(
       _Transports(server),
-      const McpClientInfo(name: "Entoli", version: "1"),
-      noVersions(),
+      null,
+      RemoteMcpServer(
+        id: _config.id,
+        name: _config.name,
+        url: _config.url,
+        protocolVersion: "2025-06-18",
+      ),
     );
     expect((await connection.session()).version, "2025-06-18");
     expect(server.paramsOf("server/discover"), isEmpty);
@@ -135,7 +137,7 @@ void main() {
     await expectLater(
       _connection(_Transports(server)).session(),
       throwsA(
-        isA<McpUnsupportedVersion>().having(
+        isA<McpNoSharedVersion>().having(
           (e) => e.supported,
           "supported",
           isEmpty,
