@@ -11,7 +11,7 @@ import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../widgets/section_header.dart";
-import "llm_settings.dart" show ApproveModeField;
+import "approve_mode_field.dart";
 import "scoped.dart";
 import "settings_category.dart";
 import "settings_part_page.dart";
@@ -29,7 +29,7 @@ class CephalonSettings extends SettingsCategoryPage {
 
   @override
   bool supported(SettingReader reader) =>
-      reader.watch(cephalonProvider).host.available;
+      reader.watch(cephalonAvailableProvider);
 
   @override
   List<SettingsSection> get sections => const [

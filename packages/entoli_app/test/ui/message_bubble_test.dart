@@ -860,7 +860,7 @@ void main() {
                 TextPart(text: "the second"),
               ]).copyWith(
                 voiceContext: const [
-                  VoiceExchange(heard: "stop the uh", said: "Which one?"),
+                  ChatExchange(heard: "stop the uh", said: "Which one?"),
                 ],
               ),
         ),
@@ -886,7 +886,7 @@ void main() {
       tester,
       _message(MessageRole.user, const [
         TextPart(text: "the second"),
-      ]).copyWith(voiceContext: const [VoiceExchange(heard: "stop the uh")]),
+      ]).copyWith(voiceContext: const [ChatExchange(heard: "stop the uh")]),
     );
     expect(
       tester.getTopLeft(find.text("Transcript context")).dy,

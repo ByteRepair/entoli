@@ -21,6 +21,7 @@ import "../widgets/prompted_row.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 import "advanced_row.dart";
+import "approve_mode_field.dart";
 import "scoped.dart";
 import "settings_category.dart";
 import "settings_part_page.dart";
@@ -219,52 +220,6 @@ class ApproveModeChoice extends OneSettingRow<ApproveMode> {
     at: at,
     title: context.tr.settings.runningCommands,
   );
-}
-
-/// An [ApproveMode] at [at], whichever gate it is: the agent's commands, or
-/// Cephalon's actions. Auto is off with no classifier to judge, and says so.
-class ApproveModeField extends ConsumerWidget {
-  const ApproveModeField({
-    super.key,
-    required this.setting,
-    required this.at,
-    required this.title,
-    this.description,
-    this.classified = true,
-  });
-
-  final Setting<ApproveMode> setting;
-  final ScopeAddress at;
-  final String title;
-
-  /// Said under it where auto has nothing to add.
-  final String? description;
-
-  /// False where no classifier judges what it gates, so auto asks like ask.
-  final bool classified;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final scope = scopeOf(ref, at);
-    final noClassifier =
-        !classified ||
-        ref.watch(resolvedSettingsProvider).classifierProviderId == null;
-    final auto = scope.resolve(setting) == ApproveMode.auto;
-    return ScopedChoice(
-      setting: setting,
-      at: at,
-      title: title,
-      options: approveModeLabels.said(context.tr),
-      disabled: {if (noClassifier) ApproveMode.auto},
-      description: !auto
-          ? description
-          : !classified
-          ? context.tr.settings.autoAsksWithoutClassifier
-          : noClassifier
-          ? context.tr.settings.noClassifierModelSetAuto
-          : context.tr.settings.theClassifierCanAlsoRefuse,
-    );
-  }
 }
 
 /// How a turn runs and is bounded: the retry rounds, the step limit, the

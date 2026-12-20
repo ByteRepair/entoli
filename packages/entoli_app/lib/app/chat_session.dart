@@ -97,7 +97,7 @@ class ChatSession {
         // A mirror's voice, and its files, are its home device's.
         onVoice: on.runsHere ? openVoice : null,
         // The desktop is this device's, as the chat must be.
-        onCephalon: on.runsHere && reader.watch(cephalonProvider).host.available
+        onCephalon: on.runsHere && reader.watch(cephalonAvailableProvider)
             ? openCephalon
             : null,
         workspace: workspace?.own,

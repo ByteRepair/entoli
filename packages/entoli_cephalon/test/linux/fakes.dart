@@ -216,15 +216,13 @@ class FakeAccessible extends DBusObject {
 }
 
 /// The GTK half, noting what it was asked in [log].
-class FakeNative implements LinuxNative {
+class FakeNative implements LinuxBar, LinuxCapture {
   FakeNative(this.log);
 
   final List<String> log;
   String? encodedPath;
   ({double x, double y})? ghost;
-
-  @override
-  Future<List<DesktopDisplay>> displays() async => const [
+  List<DesktopDisplay> monitors = const [
     DesktopDisplay(
       id: 0,
       bounds: DesktopRect(0, 0, 1920, 1080),
@@ -234,12 +232,18 @@ class FakeNative implements LinuxNative {
   ];
 
   @override
+  Future<List<DesktopDisplay>> displays() async => monitors;
+
+  Crop? crop;
+
+  @override
   Future<EncodedPicture> encode(
     String path, {
-    DesktopRect crop = const DesktopRect(0, 0, 1, 1),
+    Crop crop = Crop.whole,
     int? maxWidth,
     ({double x, double y})? ghost,
   }) async {
+    this.crop = crop;
     log.add("encode");
     encodedPath = path;
     this.ghost = ghost;

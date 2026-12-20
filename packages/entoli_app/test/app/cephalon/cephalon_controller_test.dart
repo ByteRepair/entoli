@@ -154,6 +154,25 @@ void main() {
       expect(state().status, CephalonStatus.watching);
       expect(hotkey.registered, isNull);
     });
+
+    test("takes no input or microphone until the driver is open", () async {
+      await pickLive();
+      final hold = window.hold = Completer<void>();
+      final opening = seat().open(null);
+      await pumpEventQueue();
+      expect(state().status, CephalonStatus.starting);
+
+      await session().tell("open the mail");
+      await session().toggleListening();
+      expect(driver.told, isEmpty);
+      expect(driver.microphone, isFalse);
+
+      hold.complete();
+      await opening;
+      expect(state().status, CephalonStatus.watching);
+      await session().tell("open the mail");
+      expect(driver.told, ["open the mail"]);
+    });
   });
 
   group("a host failure", () {
@@ -236,6 +255,8 @@ void main() {
     expect(text, contains("open the mail"));
     expect(text, contains("Mail is open."));
     expect(state().status, CephalonStatus.watching);
+    expect(messages(id).first.spoken, isNull);
+    expect(messages(id).first.voiceContext, isNull);
   });
 
   test("a driver stopped at its step limit says so in the chat", () async {

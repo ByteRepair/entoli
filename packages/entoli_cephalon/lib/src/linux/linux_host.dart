@@ -25,7 +25,7 @@ class LinuxDesktopHost implements DesktopHost {
        _pointer = pointer ?? RemotePointer(portal);
 
   final Portal _portal;
-  final LinuxNative _native;
+  final LinuxCapture _native;
   final Accessibility _accessibility;
   final RemotePointer _pointer;
 
@@ -123,10 +123,7 @@ class LinuxDesktopHost implements DesktopHost {
 
   /// [display]'s part of a screenshot of every monitor, which spans their
   /// bounding box.
-  static DesktopRect _cropOf(
-    DesktopDisplay display,
-    List<DesktopDisplay> displays,
-  ) {
+  static Crop _cropOf(DesktopDisplay display, List<DesktopDisplay> displays) {
     final left = displays.map((d) => d.bounds.left).reduce(min);
     final top = displays.map((d) => d.bounds.top).reduce(min);
     final right = displays
@@ -136,7 +133,7 @@ class LinuxDesktopHost implements DesktopHost {
         .map((d) => d.bounds.top + d.bounds.height)
         .reduce(max);
     final bounds = display.bounds;
-    return DesktopRect(
+    return Crop(
       (bounds.left - left) / (right - left),
       (bounds.top - top) / (bottom - top),
       bounds.width / (right - left),

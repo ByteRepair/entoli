@@ -121,7 +121,11 @@ class ComposerBinding {
     this.steers,
     this.onVoice,
     this.onCephalon,
+    this.enabled = true,
     this.listening = false,
+    this.attachments = true,
+    this.dictation = true,
+    this.commands = true,
     this.project,
     this.device,
     this.workspace,
@@ -131,9 +135,23 @@ class ComposerBinding {
   /// A participant is speaking: Send becomes Stop.
   final bool agentSpeaking;
 
+  /// Whether the composer takes input at all. Cephalon's bar is disabled
+  /// while its driver starts.
+  final bool enabled;
+
   /// A microphone outside the composer has the message, as Cephalon's bar
   /// listens: no typing and no Send meanwhile.
   final bool listening;
+
+  /// Whether attachments and their `+` menu are offered.
+  final bool attachments;
+
+  /// Whether the composer draws its own dictation button.
+  final bool dictation;
+
+  /// Whether `/` commands, `!` shell mode and their menu entries are offered.
+  final bool commands;
+
   final SendCallback onSend;
 
   /// Stop; nothing where there is no turn to stop.
@@ -211,11 +229,18 @@ class ComposerModel extends ChangeNotifier {
   void bind(ComposerBinding binding) {
     final changed =
         binding.agentSpeaking != _turn.agentSpeaking ||
+        binding.enabled != _turn.enabled ||
         binding.listening != _turn.listening ||
+        binding.attachments != _turn.attachments ||
+        binding.dictation != _turn.dictation ||
+        binding.commands != _turn.commands ||
         (binding.onVoice == null) != (_turn.onVoice == null) ||
         (binding.onCephalon == null) != (_turn.onCephalon == null);
     _turn = binding;
-    if (changed) _changed();
+    if (changed) {
+      _sync();
+      _changed();
+    }
   }
 
   /// A participant is speaking: an empty field's button is Stop.
@@ -288,18 +313,22 @@ class ComposerModel extends ChangeNotifier {
       case ComposerAction.cephalon:
         _turn.onCephalon?.call();
       case ComposerAction.attachImage:
-        attach(await pick(AttachmentKind.image));
+        if (_turn.attachments) attach(await pick(AttachmentKind.image));
       case ComposerAction.takePhoto:
-        if (camera) attach(await pick(AttachmentKind.photo));
+        if (_turn.attachments && camera) {
+          attach(await pick(AttachmentKind.photo));
+        }
       case ComposerAction.attachFile:
-        attach(await pick(AttachmentKind.file));
+        if (_turn.attachments) attach(await pick(AttachmentKind.file));
       case ComposerAction.insertSkill:
-        _openTrigger(CompletionKind.skill);
+        if (_turn.commands) _openTrigger(CompletionKind.skill);
       case ComposerAction.insertAgent:
-        _openTrigger(CompletionKind.agent);
+        if (_turn.commands) _openTrigger(CompletionKind.agent);
       case ComposerAction.newGoal:
-        final goal = goalStarted(field.text);
-        field.edit(goal, goal.length);
+        if (_turn.commands) {
+          final goal = goalStarted(field.text);
+          field.edit(goal, goal.length);
+        }
     }
   }
 
@@ -313,8 +342,8 @@ class ComposerModel extends ChangeNotifier {
     // The field's text rather than the message: an embed is never `!` or a
     // `/skill`, so the answer is the same without writing the message out.
     final text = field.text;
-    final shell = shellBypassCommand(text) != null;
-    final wired = shell ? null : wiredSkillFromText(text);
+    final shell = _turn.commands && shellBypassCommand(text) != null;
+    final wired = shell || !_turn.commands ? null : wiredSkillFromText(text);
     final mode = shell
         ? ComposerMode.shell
         : wired != null

@@ -967,7 +967,7 @@ class ChatRepository {
     String? project,
     List<MessagePart> files = const [],
     bool spoken = false,
-    List<VoiceExchange> voiceContext = const [],
+    List<ChatExchange> voiceContext = const [],
     MessageSender? sender,
   }) => Message(
     id: const Uuid().v4(),

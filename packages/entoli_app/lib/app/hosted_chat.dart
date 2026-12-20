@@ -20,8 +20,9 @@ abstract interface class HostedChat implements TurnDriver {
 
   /// What the user said aloud and the voice of a live conversation said back
   /// by itself: kept as a message and its reply with no turn, or read by the
-  /// agent with the next spoken say where a turn runs.
-  Future<void> exchange(VoiceExchange exchange);
+  /// agent with the next spoken say where a turn runs. A desktop-control
+  /// exchange is the same, with [spoken] false.
+  Future<void> exchange(ChatExchange exchange, {bool spoken = false});
 
   /// What a sub-session is told by the chat that started it, and its answer.
   Future<Answer> ask(Message say);

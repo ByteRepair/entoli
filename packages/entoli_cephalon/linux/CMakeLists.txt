@@ -9,7 +9,9 @@ set(PLUGIN_NAME "${PROJECT_NAME}_plugin")
 # Linux answers its own channel rather than the Pigeon contract, so the
 # generated cephalon_api.g.cc is not built.
 add_library(${PLUGIN_NAME} SHARED
+  "bar_window.cc"
   "entoli_cephalon_plugin.cc"
+  "screen_encoder.cc"
 )
 apply_standard_settings(${PLUGIN_NAME})
 set_target_properties(${PLUGIN_NAME} PROPERTIES

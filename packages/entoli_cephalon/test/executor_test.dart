@@ -10,6 +10,23 @@ import "package:flutter_test/flutter_test.dart";
 
 import "fakes.dart";
 
+/// A desktop whose first pointer move fails, as a host could.
+class _FailingMoveHost extends FakeHost {
+  bool _failed = false;
+
+  @override
+  Future<ActPath> act(
+    DesktopAction action, {
+    Set<ActPath> allowed = ActPath.background,
+  }) async {
+    if (action is PointerMove && !_failed) {
+      _failed = true;
+      throw StateError("the pointer could not move");
+    }
+    return super.act(action, allowed: allowed);
+  }
+}
+
 void main() {
   late FakeHost host;
   late ApproveMode mode;
@@ -36,10 +53,13 @@ void main() {
     );
   });
 
-  Future<List<CommandResult>> run(String lines) async => [
-    for (final command in [...parser.feed("$lines\n")])
-      await executor.run(command, picture),
-  ];
+  Future<List<CommandResult>> run(String lines) async {
+    final batch = executor.batch(picture);
+    return [
+      for (final command in [...parser.feed("$lines\n")])
+        await batch.run(command),
+    ];
+  }
 
   test("a move only moves the ghost, at picture pixels mapped to points, "
       "timed by its speed", () async {
@@ -173,6 +193,24 @@ void main() {
     expect(asked, hasLength(1));
   });
 
+  test("a drag that fails midway lets the button go", () async {
+    mode = ApproveMode.never;
+    final failing = _FailingMoveHost();
+    host = failing;
+    executor = CephalonExecutor(
+      host,
+      approve: (_) async => true,
+      approveMode: () => mode,
+      pause: (_) async {},
+    );
+
+    final results = await run("move 0,0\ndrag 200,100");
+
+    expect(results.last.outcome, Outcome.failed);
+    expect(failing.acts.last, startsWith("left up at "));
+    expect(executor.held, isEmpty);
+  });
+
   test("held keys are tracked and release lets go of all", () async {
     mode = ApproveMode.never;
     await run("hold shift\nhold cmd");
@@ -195,13 +233,14 @@ void main() {
       pause: (_) async {},
     );
     final commands = parser.feed("move 10,10\nclick\npress a\n");
-    await executor.run(commands[0], picture);
-    final click = executor.run(commands[1], picture);
+    final batch = executor.batch(picture);
+    await batch.run(commands[0]);
+    final click = batch.run(commands[1]);
     await pumpEventQueue();
     await executor.stopAll();
 
     expect((await click).outcome, Outcome.skipped);
-    expect((await executor.run(commands[2], picture)).outcome, Outcome.skipped);
+    expect((await batch.run(commands[2])).outcome, Outcome.skipped);
     expect(host.acts, ["release all"]);
     approval.complete(true);
   });
@@ -214,7 +253,9 @@ void main() {
       approveMode: () => ApproveMode.never,
       pause: (_) => sleeping.future,
     );
-    final sleep = executor.run(parser.feed("sleep 50000\n").single, picture);
+    final sleep = executor
+        .batch(picture)
+        .run(parser.feed("sleep 50000\n").single);
     await pumpEventQueue();
     await executor.stopAll();
     expect((await sleep).outcome, Outcome.skipped);

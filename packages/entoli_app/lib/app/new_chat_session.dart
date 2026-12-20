@@ -7,7 +7,7 @@ import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
-import "../providers.dart" show cephalonProvider;
+import "../providers.dart" show cephalonAvailableProvider;
 import "composer.dart";
 import "devices/project.dart";
 import "selection.dart";
@@ -87,7 +87,7 @@ class NewChatSession {
         onCephalon:
             startCephalon != null &&
                 project.startsHere &&
-                reader.watch(cephalonProvider).host.available
+                reader.watch(cephalonAvailableProvider)
             ? () => startCephalon(meta.value)
             : null,
       ),

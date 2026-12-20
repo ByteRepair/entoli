@@ -18,20 +18,20 @@ final class Hotkey {
   }
 
   func register(_ shortcut: String) throws {
-    guard let chord = KeyChord(shortcut), chord.carbonModifiers != 0 else {
-      throw CephalonError(
-        code: "invalid", message: "\(shortcut) is not a shortcut", details: nil)
+    guard let chord = KeyChord(shortcut), !chord.modifierOnly, chord.carbonModifiers != 0
+    else {
+      throw Failures.invalid("\(shortcut) is not a shortcut")
     }
-    unregister()
     try installHandler()
     let id = EventHotKeyID(signature: OSType(0x4345_5048), id: 1)  // "CEPH"
+    var fresh: EventHotKeyRef?
     let status = RegisterEventHotKey(
-      UInt32(chord.code), chord.carbonModifiers, id, GetApplicationEventTarget(), 0, &hotKey)
-    guard status == noErr else {
-      hotKey = nil
-      throw CephalonError(
-        code: "taken", message: "\(shortcut) is taken by another app", details: Int(status))
+      UInt32(chord.code), chord.carbonModifiers, id, GetApplicationEventTarget(), 0, &fresh)
+    guard status == noErr, let fresh else {
+      throw Failures.shortcutTaken(shortcut, status)
     }
+    unregister()
+    hotKey = fresh
   }
 
   func unregister() {
@@ -51,8 +51,7 @@ final class Hotkey {
         return noErr
       }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
     guard status == noErr else {
-      throw CephalonError(
-        code: "hotkey", message: "The shortcut could not be listened for", details: Int(status))
+      throw Failures.hotkey(status)
     }
   }
 }

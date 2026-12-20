@@ -39,12 +39,3 @@ extension NSScreen {
       .map { CGDirectDisplayID($0.uint32Value) }
   }
 }
-
-extension CephalonError {
-  static let needsRealPointer = CephalonError(
-    code: "needsRealPointer", message: "Only the real pointer would do", details: nil)
-
-  static func denied(_ what: String) -> CephalonError {
-    CephalonError(code: "denied", message: "\(what) is not allowed", details: nil)
-  }
-}

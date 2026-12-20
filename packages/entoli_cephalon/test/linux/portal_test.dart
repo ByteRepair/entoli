@@ -18,6 +18,7 @@ void main() {
   late FakePortal fake;
   late Portal portal;
   late List<String> log;
+  late FakeNative native;
   late LinuxDesktopHost host;
 
   setUp(() async {
@@ -31,9 +32,10 @@ void main() {
     await (await bus.connect(
       "org.a11y.atspi.Registry",
     )).registerObject(FakeAccessible("/org/a11y/atspi/accessible/root"));
+    native = FakeNative(log);
     host = LinuxDesktopHost(
       portal: portal,
-      native: FakeNative(log),
+      native: native,
       accessibility: Accessibility(session, bus: await bus.connect()),
       settle: Duration.zero,
     );
@@ -66,6 +68,30 @@ void main() {
       fake.screenshotResponse = 1;
       await expectLater(host.capture(), throwsA(isA<PortalCancelled>()));
       expect(log, ["hide", "screenshot", "show"]);
+    });
+
+    test("crops a monitor out of the screenshot in fractions", () async {
+      native.monitors = const [
+        DesktopDisplay(
+          id: 0,
+          bounds: DesktopRect(0, 0, 1000, 500),
+          scale: 1,
+          primary: true,
+        ),
+        DesktopDisplay(id: 1, bounds: DesktopRect(1000, 0, 500, 500), scale: 1),
+      ];
+      final dir = await Directory.systemTemp.createTemp("cephalon_shot");
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File("${dir.path}/shot.png")..writeAsBytesSync([1]);
+      fake.uri = file.uri.toString();
+
+      await host.capture(display: 1);
+
+      final crop = native.crop!;
+      expect(crop.left, closeTo(1000 / 1500, 1e-9));
+      expect(crop.top, 0);
+      expect(crop.width, closeTo(500 / 1500, 1e-9));
+      expect(crop.height, 1);
     });
   });
 

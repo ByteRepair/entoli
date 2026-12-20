@@ -40,7 +40,7 @@ import "steers.dart";
 import "thread_changes.dart";
 import "turn.dart";
 import "turn_waits.dart";
-import "voice_exchanges.dart";
+import "exchanges.dart";
 import "withdrawals.dart";
 
 export "room_host.dart";
@@ -60,7 +60,7 @@ export "turn.dart" show Backoff, RetryPolicy, exponentialBackoff;
 /// [Steers] what is said to a running turn, [Roster] who a message addresses,
 /// and [Answers], [HeldStops], [Withdrawals], [RoomReactions], [TurnWaits],
 /// [CallNotes], [IntegrationAnswers], [GoalChanges], [Compactions],
-/// [ThreadChanges], [Rewrites], [VoiceExchanges] and [Background] each own the
+/// [ThreadChanges], [Rewrites], [Exchanges] and [Background] each own the
 /// one thing they are named for.
 /// See "The room and its participants" in
 /// `packages/entoli_core/lib/model/room/AGENTS.md`.
@@ -164,11 +164,12 @@ class ChatRoom {
     _loading,
     newId: _uuid.v4,
   );
-  late final VoiceExchanges _exchanges = VoiceExchanges(
+  late final Exchanges _exchanges = Exchanges(
     _view,
     _floor,
     _loading,
-    compose: (said) => _compose(state.chat!, said, const [], spoken: true),
+    compose: (heard, {required spoken}) =>
+        _compose(state.chat!, heard, const [], spoken: spoken),
     newId: _uuid.v4,
     firstSaid: _host.firstSaid,
   );
@@ -239,7 +240,7 @@ class ChatRoom {
   /// A report waits to wake the agent: the room has to stay open to hear it.
   bool get owesAWake => _background.owesAWake;
 
-  /// See [VoiceExchanges.isHolding].
+  /// See [Exchanges.isHolding].
   bool get holdsExchanges => _exchanges.isHolding;
 
   /// Take a state written elsewhere — the sidebar pinning this chat — in
@@ -290,7 +291,9 @@ class ChatRoom {
         text,
         [...files, ?prompt],
         spoken: spoken,
-        voiceContext: spoken && _view.isRunning ? _exchanges.take() : const [],
+        voiceContext: spoken && _view.isRunning
+            ? _exchanges.takeSpoken()
+            : const [],
       ),
       steer: !queue,
     );
@@ -323,8 +326,10 @@ class ChatRoom {
     return answer;
   }
 
-  /// See [VoiceExchanges.add].
-  Future<void> exchange(VoiceExchange exchange) => _exchanges.add(exchange);
+  /// See [Exchanges.add]. A voice exchange is [spoken]; a desktop-control one
+  /// is an ordinary exchange in the chat.
+  Future<void> exchange(ChatExchange exchange, {bool spoken = false}) =>
+      _exchanges.add(exchange, spoken: spoken);
 
   /// See [Withdrawals.beforeItsTurn].
   Future<void> withdraw(Message say) => _withdrawals.beforeItsTurn(say);
@@ -537,7 +542,7 @@ class ChatRoom {
     String text,
     List<MessagePart> files, {
     bool spoken = false,
-    List<VoiceExchange> voiceContext = const [],
+    List<ChatExchange> voiceContext = const [],
     MessageSender? sender,
   }) => _repo.composeUserPrompt(
     text,

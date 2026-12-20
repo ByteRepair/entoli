@@ -96,7 +96,7 @@ sealed class ChatRecord with _$ChatRecord {
     bool? spoken,
 
     /// See [Message.voiceContext]. About the message, like [references].
-    @JsonKey(includeIfNull: false) List<VoiceExchange>? voiceContext,
+    @JsonKey(includeIfNull: false) List<ChatExchange>? voiceContext,
 
     /// See [Message.sender]. About the message, like [references].
     MessageSender? sender,

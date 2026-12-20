@@ -16,6 +16,67 @@
 
 namespace entoli_cephalon {
 
+// One action, normalised once: its kind, point, defaults and parsed key.
+struct InputOperation {
+  CephalonActionKind kind = CephalonActionKind::kMove;
+  bool pointer = false;
+  std::optional<POINT> at;
+  std::optional<Chord> chord;
+  CephalonButton button = CephalonButton::kLeft;
+  bool down = true;
+  bool hold = false;
+  int64_t count = 1;
+  int64_t dy = 0;
+  int64_t dx = 0;
+  std::wstring text;
+
+  // Parses [action], completing its defaults and validating what it needs.
+  static ErrorOr<InputOperation> Parse(const CephalonAction& action);
+};
+
+// The keys and buttons Cephalon holds down, where each went, and where the
+// user's pointer was before a real button went down and stayed down.
+class HeldInput {
+ public:
+  struct Button {
+    bool real;
+    HWND window;
+    POINT at;
+  };
+  struct Key {
+    bool real;
+    HWND window;
+    std::vector<WORD> keys;  // Modifiers first.
+  };
+
+  // Whether [op] moves or lets go of a button held the real way.
+  bool ContinuesRealPress(const InputOperation& op) const;
+  bool HoldsRealButton() const;
+
+  void SetButton(CephalonButton button, Button held) {
+    buttons_[button] = held;
+  }
+  void RemoveButton(CephalonButton button) { buttons_.erase(button); }
+  const Button* FindButton(CephalonButton button) const;
+  const std::map<CephalonButton, Button>& buttons() const { return buttons_; }
+  void ClearButtons() { buttons_.clear(); }
+
+  void AddKey(Key key) { keys_.push_back(std::move(key)); }
+  const std::vector<Key>& keys() const { return keys_; }
+  void ClearKeys() { keys_.clear(); }
+
+  bool HasHome() const { return home_.has_value(); }
+  void SaveHome(POINT at) {
+    if (!home_) home_ = at;
+  }
+  std::optional<POINT> TakeHome();
+
+ private:
+  std::map<CephalonButton, Button> buttons_;
+  std::vector<Key> keys_;
+  std::optional<POINT> home_;
+};
+
 // Runs actions by the first allowed path that can: UI Automation, then
 // messages posted to the window under the point (which leave the user's
 // pointer alone), then SendInput, with the pointer put back afterwards.
@@ -33,32 +94,17 @@ class Input {
   void ReleaseAll();
 
  private:
-  struct HeldButton {
-    bool real;
-    HWND window;
-    POINT at;
-  };
-  struct HeldKey {
-    bool real;
-    HWND window;
-    std::vector<WORD> keys;  // Modifiers first.
-  };
-
-  bool ViaAccessibility(const CephalonAction& action);
+  bool ViaAccessibility(const InputOperation& op);
   bool Press(POINT at);
   bool Insert(const std::wstring& text, const POINT* at);
   IUIAutomation* Automation();
 
-  // [chord] is the parsed key of a key action, else null.
-  // Answers false where there is nothing to send to.
-  bool Targeted(const CephalonAction& action, const Chord* chord);
-  std::optional<FlutterError> Real(const CephalonAction& action,
-                                   const Chord* chord);
-  // Whether [action] moves or lets go of a button held the real way.
-  bool ContinuesRealPress(const CephalonAction& action) const;
+  // Answers false where there is nothing to send to or the post failed.
+  bool Targeted(const InputOperation& op);
+  std::optional<FlutterError> Real(const InputOperation& op);
 
-  void PostPointer(const CephalonAction& action, HWND window, POINT at);
-  void SendPointer(const CephalonAction& action, POINT at);
+  bool PostPointer(const InputOperation& op, HWND window, POINT at);
+  bool SendPointer(const InputOperation& op, POINT at);
   // The window keys go to: the one under [at], or the last other app's.
   HWND KeyWindow(const POINT* at) const;
   void ScheduleHome();
@@ -68,12 +114,12 @@ class Input {
                                     LONG object, LONG child, DWORD thread,
                                     DWORD time);
 
+  // One Input per process: the WinEvent hook has no context pointer.
+  static Input* active_;
   Timers* timers_;
   Microsoft::WRL::ComPtr<IUIAutomation> automation_;
   bool automation_tried_ = false;
-  std::map<CephalonButton, HeldButton> held_buttons_;
-  std::vector<HeldKey> held_keys_;
-  std::optional<POINT> home_;
+  HeldInput held_;
   HWINEVENTHOOK hook_ = nullptr;
   HWND last_app_ = nullptr;
 };

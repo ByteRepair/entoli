@@ -43,6 +43,7 @@ void main() {
         approveMode: () => ApproveMode.never,
         pause: (_) async {},
       ),
+      vision: host,
     );
     events = [];
     driver.events.listen(events.add);

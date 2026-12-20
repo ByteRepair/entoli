@@ -4,7 +4,8 @@ import "dart:typed_data";
 
 import "package:entoli_core/agent/llm/gemini_link.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
-import "package:entoli_core/model/cephalon/desktop_host.dart";
+import "package:entoli_core/model/cephalon/desktop_host.dart"
+    show DesktopPicture, DesktopVision;
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/model_capability.dart" show LiveVideoLink;
@@ -23,10 +24,15 @@ import "events.dart";
 /// Video is JPEG frames, at most one a second, and a reply is audio with its
 /// transcript: https://ai.google.dev/gemini-api/docs/live-api
 class LiveVideoDriver implements CephalonDriver {
-  LiveVideoDriver({required this._link, required this._executor});
+  LiveVideoDriver({
+    required this._link,
+    required this._executor,
+    required this._vision,
+  });
 
   final LiveVideoLink _link;
   final CephalonExecutor _executor;
+  final DesktopVision _vision;
   static const _maxWidth = 1024;
 
   static const handedOff =
@@ -68,6 +74,7 @@ class LiveVideoDriver implements CephalonDriver {
     // Not played: what the model says is shown, as its transcript.
     await audio.open(speaker: false);
     if (_closed) throw LiveFailure.over;
+    if (_microphone) audio.setMicrophone(true);
     final gemini = _gemini = GeminiLink(
       _link.endpoint,
       setup: geminiSetup(
@@ -95,7 +102,7 @@ class LiveVideoDriver implements CephalonDriver {
       gemini.hear,
       onError: (Object e) => _events.end(LiveFailure.wordsOf(e)),
     );
-    _watching = _executor.host
+    _watching = _vision
         .frames(fps: 1, maxWidth: _maxWidth)
         .listen(
           _see,
@@ -211,10 +218,13 @@ class LiveVideoDriver implements CephalonDriver {
       return _respond(id, DesktopTool.name, noPicture);
     }
     final commands = [..._parser.feed("$lines\n"), ..._parser.close()];
-    _executor.begin(picture);
+    final batch = _executor.batch(picture);
     final reports = <String>[];
     for (final command in commands) {
-      final result = await _executor.run(command, picture);
+      if (generation != _generation || _closed) {
+        return _respond(id, DesktopTool.name, stopped);
+      }
+      final result = await batch.run(command);
       _events.report(result);
       reports.add(result.report);
       if (command is FinishCommand && result.outcome == Outcome.done) break;

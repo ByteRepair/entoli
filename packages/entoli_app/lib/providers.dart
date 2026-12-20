@@ -1119,6 +1119,11 @@ final backgroundWorkProvider = Provider<BackgroundWork>(
 /// None until then, as on a phone or the web.
 final cephalonProvider = Provider<Cephalon>((ref) => Cephalon.none);
 
+/// Whether this device can be driven by Cephalon at all.
+final cephalonAvailableProvider = Provider<bool>(
+  (ref) => ref.watch(cephalonProvider).host.available,
+);
+
 final syncHubProvider = Provider<SyncHub>((ref) => throw UnimplementedError());
 
 /// A [ValueListenable] made watchable: Riverpod has nothing that watches one.

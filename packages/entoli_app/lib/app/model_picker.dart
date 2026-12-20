@@ -117,7 +117,8 @@ CatalogEntry _listedEntry(ModelOption o) {
 }
 
 /// What a model pick's field reads as, [nullLabel] where it comes to nothing.
-/// A [ModelRole.live] model is named by what its provider says of it, since
+/// A [ModelRole.providerNamed] model is named by what its provider says of
+/// it, since
 /// no endpoint lists one, and nothing serving it is as good as nothing
 /// chosen. A Default that names no model has nothing
 /// to resolve to and reads as the null entry; a model is named by what the
@@ -135,7 +136,7 @@ String modelFieldLabel({
   required Translations tr,
 }) {
   // A provider's Default reads as one, below, whatever the role.
-  if (role.live && choice.modelId != null) {
+  if (role.providerNamed && choice.modelId != null) {
     final pick = refOf(choice);
     return (pick == null
                 ? null

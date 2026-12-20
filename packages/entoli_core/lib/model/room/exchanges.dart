@@ -4,12 +4,15 @@ import "loading.dart";
 import "room_host.dart";
 import "room_view.dart";
 
-/// What the user and the voice of a live conversation say to each other with
-/// no turn. Kept as messages of the chat once they part no reply from its
-/// turn, and take no place from one Continue could carry on: that is offered
-/// only on the chat's last message. Held until then.
-final class VoiceExchanges {
-  VoiceExchanges(
+/// What the user and an assistant said to each other outside a turn, kept as
+/// messages of the chat once they part no reply from its turn, and taking no
+/// place from one Continue could carry on: that is offered only on the chat's
+/// last message. Held until then.
+///
+/// A voice exchange is spoken and carries what was said to the voice; a
+/// desktop-control exchange is an ordinary exchange in the chat.
+final class Exchanges {
+  Exchanges(
     this._view,
     this._floor,
     this._loading, {
@@ -21,27 +24,31 @@ final class VoiceExchanges {
   final RoomView _view;
   final Floor _floor;
   final Loading _loading;
-  final Message Function(String said) _compose;
+  final Message Function(String heard, {required bool spoken}) _compose;
   final String Function() _newId;
 
   /// See [RoomHost.firstSaid]: a chat can open on an exchange.
   final void Function(String text) _firstSaid;
 
-  final _held = <VoiceExchange>[];
+  final _held = <({ChatExchange exchange, bool spoken})>[];
 
   /// Something is held, which goes with the room.
   bool get isHolding => _held.isNotEmpty;
 
-  Future<void> add(VoiceExchange exchange) async {
-    _held.add(exchange);
+  Future<void> add(ChatExchange exchange, {bool spoken = false}) async {
+    _held.add((exchange: exchange, spoken: spoken));
     await _loading.done;
     await landIfQuiet();
   }
 
-  /// What is held, for the agent to read with the say it led to.
-  List<VoiceExchange> take() {
-    final taken = [..._held];
-    _held.clear();
+  /// What was spoken to the user in a live conversation, for the agent to read
+  /// with the say it led to.
+  List<ChatExchange> takeSpoken() {
+    final taken = [
+      for (final held in _held)
+        if (held.spoken) held.exchange,
+    ];
+    _held.removeWhere((held) => held.spoken);
     return taken;
   }
 
@@ -61,13 +68,22 @@ final class VoiceExchanges {
     final chat = _view.chat;
     if (_held.isEmpty || _view.isClosed || chat == null) return;
     final exchanges = [
-      for (final VoiceExchange(:heard, :said) in take())
-        if (heard.isNotEmpty && said.isNotEmpty)
-          _answered(_floor.stamped(_compose(heard)), said),
+      for (final (:exchange, :spoken) in _takeAll())
+        if (exchange.heard.isNotEmpty && exchange.said.isNotEmpty)
+          _answered(
+            _floor.stamped(_compose(exchange.heard, spoken: spoken)),
+            exchange.said,
+          ),
     ];
     if (exchanges.isEmpty) return;
     await _floor.landAnswered(exchanges);
     if (chat.messages.isEmpty) _firstSaid(exchanges.first.say.plainText);
+  }
+
+  List<({ChatExchange exchange, bool spoken})> _takeAll() {
+    final taken = [..._held];
+    _held.clear();
+    return taken;
   }
 
   /// [say] and the voice's answer, by whoever would have answered.

@@ -77,6 +77,7 @@ class CephalonDrivers {
   }) => ScreenshotDriver(
     client: client,
     model: model,
+    vision: host,
     executor: CephalonExecutor(
       host,
       approve: approve,
@@ -93,6 +94,7 @@ class CephalonDrivers {
     required ApproveMode Function() approveMode,
   }) => LiveVideoDriver(
     link: link,
+    vision: host,
     executor: CephalonExecutor(
       host,
       approve: approve,

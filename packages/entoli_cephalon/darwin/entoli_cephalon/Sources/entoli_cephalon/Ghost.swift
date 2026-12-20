@@ -50,8 +50,9 @@ final class Ghost {
   private var shown: CGPoint?
   private var at = CGPoint(x: 0, y: 0)
 
-  /// Where the arrow's tip is, in desktop points, while shown. Read from
-  /// capture's queue.
+  /// The arrow's target, in desktop points, while shown: mid-animation this
+  /// is where it is headed, matching the ghost cursor's logical position.
+  /// Read from capture's queue.
   var position: CGPoint? {
     lock.lock()
     defer { lock.unlock() }

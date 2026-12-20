@@ -556,7 +556,7 @@ abstract class Message with _$Message {
     /// the two said that the agent had not been given, which the projection
     /// puts before it. A field rather than a part, which a paired device on
     /// an older build could not read.
-    @JsonKey(includeIfNull: false) List<VoiceExchange>? voiceContext,
+    @JsonKey(includeIfNull: false) List<ChatExchange>? voiceContext,
 
     /// Who said a user's message where the user did not. Null on the user's
     /// own and on replies.
@@ -588,17 +588,18 @@ abstract class Message with _$Message {
       _$MessageFromJson(json);
 }
 
-/// What the user said to the voice of a live conversation, and what it said
-/// aloud to that. Either is empty where that side said nothing.
+/// What the user said and what the assistant said back outside a turn: a
+/// voice exchange or a desktop-control one. Either side is empty where that
+/// side said nothing.
 @freezed
-abstract class VoiceExchange with _$VoiceExchange {
-  const factory VoiceExchange({
+abstract class ChatExchange with _$ChatExchange {
+  const factory ChatExchange({
     @Default("") String heard,
     @Default("") String said,
-  }) = _VoiceExchange;
+  }) = _ChatExchange;
 
-  factory VoiceExchange.fromJson(Map<String, dynamic> json) =>
-      _$VoiceExchangeFromJson(json);
+  factory ChatExchange.fromJson(Map<String, dynamic> json) =>
+      _$ChatExchangeFromJson(json);
 }
 
 /// Who said a message in the user's place.

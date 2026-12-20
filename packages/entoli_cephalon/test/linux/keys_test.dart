@@ -5,7 +5,7 @@ void main() {
   group("a shortcut as a portal trigger", () {
     test("names the modifiers as xkbcommon does and the key by its keysym", () {
       expect(Keys.trigger("ctrl+alt+space"), "CTRL+ALT+space");
-      expect(Keys.trigger("Shift+Cmd+K"), "SHIFT+LOGO+k");
+      expect(Keys.trigger("Shift+Cmd+K"), "SHIFT+CTRL+k");
       expect(Keys.trigger("ctrl+alt+enter"), "CTRL+ALT+Return");
       expect(Keys.trigger("alt+f12"), "ALT+F12");
       expect(Keys.trigger("ctrl+pageup"), "CTRL+Page_Up");

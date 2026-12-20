@@ -3,7 +3,8 @@
 /// GlobalShortcuts portal binds).
 abstract final class Keys {
   /// Each modifier's trigger name (the XKB_MOD_NAME_* of xkbcommon) and
-  /// keysym.
+  /// keysym. `cmd`/`command` is the shortcut key written for a Mac: Control
+  /// here and on Windows, so `cmd+c` copies on every desktop.
   static const _modifiers = <String, (String, int)>{
     "ctrl": ("CTRL", 0xffe3),
     "control": ("CTRL", 0xffe3),
@@ -11,8 +12,8 @@ abstract final class Keys {
     "opt": ("ALT", 0xffe9),
     "option": ("ALT", 0xffe9),
     "shift": ("SHIFT", 0xffe1),
-    "cmd": ("LOGO", 0xffeb),
-    "command": ("LOGO", 0xffeb),
+    "cmd": ("CTRL", 0xffe3),
+    "command": ("CTRL", 0xffe3),
     "super": ("LOGO", 0xffeb),
     "meta": ("LOGO", 0xffeb),
     "win": ("LOGO", 0xffeb),

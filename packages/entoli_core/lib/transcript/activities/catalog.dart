@@ -58,6 +58,6 @@ class TranscriptActivities implements ActivityCatalog {
   };
 
   @override
-  Activity ofVoiceContext(List<VoiceExchange> context) =>
+  Activity ofVoiceContext(List<ChatExchange> context) =>
       VoiceContextActivity(context);
 }

@@ -557,7 +557,7 @@ void main() {
         return say != null;
       }, what: "the say");
       expect(say!.voiceContext, const [
-        VoiceExchange(heard: "stop the uh", said: "Stop which one?"),
+        ChatExchange(heard: "stop the uh", said: "Stop which one?"),
       ]);
       // It went with the say, so it is not kept a second time.
       expect(

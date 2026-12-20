@@ -541,8 +541,8 @@ void main() {
     final say = asked("the second").copyWith(
       spoken: true,
       voiceContext: const [
-        VoiceExchange(heard: "stop the uh", said: "Which one?"),
-        VoiceExchange(heard: "hm"),
+        ChatExchange(heard: "stop the uh", said: "Which one?"),
+        ChatExchange(heard: "hm"),
       ],
     );
     final read = (await project([say])).single.text;

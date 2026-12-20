@@ -17,7 +17,7 @@ import "portal_hotkey.dart";
 class LinuxCephalonWindow implements CephalonWindow {
   LinuxCephalonWindow(this._native, {this._activationToken});
 
-  final LinuxNative _native;
+  final LinuxBar _native;
   final String? Function()? _activationToken;
 
   @override

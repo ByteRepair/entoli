@@ -4,6 +4,7 @@ import "../model/live_voice.dart" show AnswerTool, HandOffTool, SilenceTool;
 import "../model/models.dart";
 import "../model/speech_text.dart";
 import "../model/tool_arg.dart";
+import "conversation_prompt.dart";
 
 /// What the voice of a live conversation is told as it starts, over the
 /// conversation [soFar] where voice mode was entered on one.
@@ -182,41 +183,12 @@ String liveTyped(String typed) =>
     "There is nothing to hand off, and `${SilenceTool.name}` will do unless "
     "it is worth a word:\n${safeCut(typed, _maxProgress)}";
 
+final _voicePrompt = ConversationPrompt(clean: speakable);
+
 /// What the voice is told came of the agent's work on [reply], the reply a
 /// turn ended on.
-String liveReport(Message? reply) {
-  if (reply == null || reply.role != MessageRole.assistant) {
-    return "The work stopped without a result.";
-  }
-  if (reply.parts.lastOrNull case ErrorPart(:final message)) {
-    return "The work failed: $message";
-  }
-  // The answer, not what it said between its tools.
-  final said = speakable(reply.finalText).trim();
-  return said.isEmpty
-      ? "The work finished, with nothing to say of it."
-      : "The work finished. Your written reply, which the user sees on screen:\n"
-            "${safeCut(said, _maxReport)}";
-}
+String liveReport(Message? reply) => _voicePrompt.report(reply);
 
-const _maxReport = 4000;
-const _maxTalk = 4000;
-
-/// The user's and the assistant's words in [soFar], one line each. Read from
-/// the end, so a long chat costs no more than its last words.
-String liveTalk(List<Message> soFar) {
-  var talk = "";
-  for (final message in soFar.reversed) {
-    if (talk.length >= _maxTalk) break;
-    final who = switch (message.role) {
-      MessageRole.user => "User",
-      MessageRole.assistant => "Assistant",
-      _ => null,
-    };
-    if (who == null) continue;
-    final said = speakable(message.plainText).trim();
-    if (said.isEmpty) continue;
-    talk = talk.isEmpty ? "$who: $said" : "$who: $said\n$talk";
-  }
-  return safeTail(talk, _maxTalk);
-}
+/// The user's and the assistant's words in [soFar], one line each, with what
+/// is written for the screen left out of what the voice reads.
+String liveTalk(List<Message> soFar) => _voicePrompt.talk(soFar);

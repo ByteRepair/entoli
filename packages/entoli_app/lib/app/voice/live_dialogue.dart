@@ -71,7 +71,7 @@ class LiveDialogue implements VoiceDialogue {
         _tellHeld();
       case Answered(:final heard, :final said):
         _prompts.wordsAnswered();
-        unawaited(_exchanged(VoiceExchange(heard: heard, said: said)));
+        unawaited(_exchanged(ChatExchange(heard: heard, said: said)));
       case HandedOff():
         unawaited(_handOff(event));
       case PromptAnswered():
@@ -83,14 +83,14 @@ class LiveDialogue implements VoiceDialogue {
 
   /// One side alone matters only to a turn that runs, as what the next
   /// hand-off follows from.
-  Future<void> _exchanged(VoiceExchange exchange) async {
-    final VoiceExchange(:heard, :said) = exchange;
+  Future<void> _exchanged(ChatExchange exchange) async {
+    final ChatExchange(:heard, :said) = exchange;
     if (_stage.isWorking
         ? heard.isEmpty && said.isEmpty
         : heard.isEmpty || said.isEmpty) {
       return;
     }
-    await (await _stage.chat())?.exchange(exchange);
+    await (await _stage.chat())?.exchange(exchange, spoken: true);
   }
 
   /// The user's own words go to the agent, into the turn that is running

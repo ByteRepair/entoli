@@ -59,7 +59,7 @@ enum ModelRole {
 
   /// Whether its models are ones no endpoint lists, named only by what their
   /// provider says of them: the voice roles and the desktop's live video.
-  bool get live => voice || this == desktopVideo;
+  bool get providerNamed => voice || this == desktopVideo;
 
   /// What the picker's page is called.
   String title(Translations tr) => switch (this) {

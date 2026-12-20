@@ -33,8 +33,9 @@ void main() {
 
   SeatedCephalon? seated() => app.container.read(cephalonSeatProvider);
 
-  /// Cephalon running over the new-chat screen, drawn as the window is.
-  Future<void> pumpBar(WidgetTester tester) async {
+  /// Cephalon running over the new-chat screen, or [existingChat], drawn as
+  /// the window is.
+  Future<void> pumpBar(WidgetTester tester, {bool existingChat = false}) async {
     final config = GoogleProvider.preset.copyWith(id: "google");
     final google = WatchingGoogle(config);
     final settings = AppSettings(llmProviders: [config])
@@ -44,9 +45,14 @@ void main() {
       ..set(SettingKeys.cephalonVideoModelId, google.liveModel);
     await io(tester, () => app.seedSettings(settings));
     app.backend.providers = () => [google];
+    String? chatId;
+    if (existingChat) {
+      final made = await io(tester, () => app.seedChat());
+      chatId = made.state.id;
+    }
     await io(
       tester,
-      () => app.container.read(cephalonSeatProvider.notifier).open(null),
+      () => app.container.read(cephalonSeatProvider.notifier).open(chatId),
     );
     await app.pump(
       tester,
@@ -105,6 +111,23 @@ void main() {
 
     expect(driver.told, ["open the mail"]);
   });
+
+  testWidgets(
+    "over an existing chat the bar is text-only with one microphone",
+    (tester) async {
+      await pumpBar(tester, existingChat: true);
+      expect(find.byIcon(Icons.add), findsNothing);
+      expect(find.byIcon(Icons.mic_none), findsOneWidget);
+
+      await tester.enterText(field(), "open the mail");
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.send));
+      await settleIo(tester);
+
+      expect(driver.told, ["open the mail"]);
+      expect(seated()?.state.chatId, isNotNull);
+    },
+  );
 
   for (final (label, allowed) in [("Allow", true), ("Deny", false)]) {
     testWidgets("an action waits on $label", (tester) async {

@@ -49,10 +49,15 @@ class EntoliCephalonPlugin : public flutter::Plugin, public CephalonHostApi {
       : messenger_(registrar->messenger()),
         flutter_(messenger_),
         ghost_(&timers_),
-        capture_(&timers_, &ghost_,
-                 [this](const CephalonPicture& picture) {
-                   flutter_.Frame(picture, [] {}, [](const FlutterError&) {});
-                 }),
+        capture_(
+            &timers_, &ghost_,
+            [this](const CephalonPicture& picture) {
+              flutter_.Frame(picture, [] {}, [](const FlutterError&) {});
+            },
+            [this](const FlutterError& error) {
+              flutter_.FrameError(error.message(), [],
+                                  [](const FlutterError&) {});
+            }),
         input_(&timers_),
         bar_(TopLevelWindow(registrar)),
         hotkey_([this] { flutter_.Hotkey([] {}, [](const FlutterError&) {}); }) {

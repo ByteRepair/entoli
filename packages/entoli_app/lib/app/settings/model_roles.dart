@@ -66,8 +66,8 @@ class ModelSlot {
   final String? Function(LlmProviderConfig) suggested;
 
   /// Whether a provider's own list of models names every one it has for
-  /// this role: not a [ModelRole.live] one, which no endpoint lists.
-  bool get listed => !role.live;
+  /// this role: not a [ModelRole.providerNamed] one, which no endpoint lists.
+  bool get listed => !role.providerNamed;
 
   /// Whether a chat model answers it, so the chat's own can where its
   /// provider suggests nothing lighter.

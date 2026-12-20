@@ -28,7 +28,7 @@ class CephalonExecutor {
   final _since = Stopwatch()..start();
   final Future<void> Function(Duration) _pause;
 
-  final status = CephalonStatus();
+  final status = CephalonStatusBlock();
 
   static const dragSteps = 10;
 
@@ -40,7 +40,6 @@ class CephalonExecutor {
   /// Bumped by [stopAll]: a batch begun under an older one runs no further.
   var _generation = 0;
   var _stop = Completer<void>();
-  _Batch? _batch;
 
   /// The keys and buttons held, as the model named them.
   Set<String> get held => Set.unmodifiable(_held);
@@ -64,17 +63,15 @@ class CephalonExecutor {
     cursor: cursorIn(picture),
   );
 
-  /// Starts a batch of commands decided on [decidedOn]. [run] starts one
-  /// itself for a picture it has not seen.
-  void begin(DesktopPicture decidedOn) =>
-      _batch = _Batch(decidedOn, _generation);
+  /// A batch of commands decided on [decidedOn]. Commands in it run in the
+  /// order they are given; [stopAll] stops the rest.
+  CephalonBatch batch(DesktopPicture decidedOn) =>
+      CephalonBatch._(this, decidedOn);
 
-  Future<CommandResult> run(
+  Future<CommandResult> _run(
     CephalonCommand command,
-    DesktopPicture decidedOn,
+    CephalonBatch batch,
   ) async {
-    if (!identical(_batch?.picture, decidedOn)) begin(decidedOn);
-    final batch = _batch!;
     var outcome = Outcome.done;
     ActPath? path;
     var detail = "";
@@ -107,10 +104,13 @@ class CephalonExecutor {
     await _releaseAll();
   }
 
-  Future<ActPath?> _execute(CephalonCommand command, _Batch batch) async {
+  Future<ActPath?> _execute(
+    CephalonCommand command,
+    CephalonBatch batch,
+  ) async {
     _checkRunning(batch);
     if (command.touchesDesktop || command is MoveCommand) {
-      final stale = await (batch.stale ??= _staleness(batch.picture));
+      final stale = await batch._staleness();
       if (stale != null) throw _Halt(Outcome.skipped, stale);
       _checkRunning(batch);
     }
@@ -175,17 +175,30 @@ class CephalonExecutor {
       PointerButton(from.x, from.y, button, down: true),
     );
     _held.add(button.name);
-    final step = Speed.balanced.over ~/ dragSteps;
-    for (var i = 1; i <= dragSteps; i++) {
-      final t = i / dragSteps;
-      final x = from.x + (to.x - from.x) * t;
-      final y = from.y + (to.y - from.y) * t;
-      await _glide((x: x, y: y), step, run.batch);
-      await _act(run, PointerMove(x, y));
+    try {
+      final step = Speed.balanced.over ~/ dragSteps;
+      for (var i = 1; i <= dragSteps; i++) {
+        final t = i / dragSteps;
+        final x = from.x + (to.x - from.x) * t;
+        final y = from.y + (to.y - from.y) * t;
+        await _glide((x: x, y: y), step, run.batch);
+        await _act(run, PointerMove(x, y));
+      }
+      await _act(run, PointerButton(to.x, to.y, button, down: false));
+      _held.remove(button.name);
+      return path;
+    } finally {
+      if (_held.remove(button.name)) {
+        // Best effort: let go of the button, without masking the failure that
+        // brought us here.
+        final at = _cursor ?? to;
+        try {
+          await _act(run, PointerButton(at.x, at.y, button, down: false));
+        } catch (e) {
+          logFailure("cephalon", "could not let go of ${button.name}", e);
+        }
+      }
     }
-    await _act(run, PointerButton(to.x, to.y, button, down: false));
-    _held.remove(button.name);
-    return path;
   }
 
   /// Runs [action] by a background path, asking first where the mode says
@@ -239,7 +252,7 @@ class CephalonExecutor {
   Future<void> _glide(
     ({double x, double y}) to,
     Duration over,
-    _Batch batch,
+    CephalonBatch batch,
   ) async {
     if (!_shown) {
       _shown = true;
@@ -252,7 +265,7 @@ class CephalonExecutor {
     ]);
   }
 
-  Future<void> _wait(Duration duration, _Batch batch) async {
+  Future<void> _wait(Duration duration, CephalonBatch batch) async {
     if (duration > Duration.zero) {
       final done = await _unlessStopped(_pause(duration).then((_) => true));
       if (done == null) throw _stopped;
@@ -304,27 +317,40 @@ class CephalonExecutor {
   Future<T?> _unlessStopped<T extends Object>(Future<T> work) =>
       Future.any<T?>([work, _stop.future.then((_) => null)]);
 
-  void _checkRunning(_Batch batch) {
-    if (batch.generation != _generation) throw _stopped;
+  void _checkRunning(CephalonBatch batch) {
+    if (!batch.running) throw _stopped;
   }
 
   static const _stopped = _Halt(Outcome.skipped, "stopped");
 }
 
-class _Batch {
-  _Batch(this.picture, this.generation);
+/// A batch of commands decided on one picture. Commands in it run in order,
+/// and stop when [CephalonExecutor.stopAll] bumps the executor's generation.
+final class CephalonBatch {
+  CephalonBatch._(this._executor, this.picture)
+    : _generation = _executor._generation;
+
+  final CephalonExecutor _executor;
   final DesktopPicture picture;
-  final int generation;
+  final int _generation;
+
+  /// Whether this batch can still run: a stop bumps the generation.
+  bool get running => _generation == _executor._generation;
 
   /// Asked once, by the batch's first command that needs it.
-  Future<String?>? stale;
+  Future<String?>? _stale;
+
+  Future<String?> _staleness() => _stale ??= _executor._staleness(picture);
+
+  Future<CommandResult> run(CephalonCommand command) =>
+      _executor._run(command, this);
 }
 
 /// One command's run: what it was cleared for so far.
 class _Run {
   _Run(this.command, this.batch);
   final CephalonCommand command;
-  final _Batch batch;
+  final CephalonBatch batch;
   var cleared = false;
   var realPointer = false;
 }

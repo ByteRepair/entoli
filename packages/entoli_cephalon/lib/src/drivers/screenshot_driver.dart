@@ -2,6 +2,7 @@ import "dart:async";
 
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
+import "package:entoli_core/model/cephalon/desktop_host.dart";
 import "package:entoli_core/model/live_voice.dart"
     show HandOffTool, LiveFailure;
 import "package:entoli_core/model/log.dart";
@@ -20,12 +21,14 @@ class ScreenshotDriver implements CephalonDriver {
     required this._client,
     required this._model,
     required this._executor,
+    required this._vision,
     this.maxSteps = 50,
   });
 
   final LlmClient _client;
   final String _model;
   final CephalonExecutor _executor;
+  final DesktopVision _vision;
 
   /// Pictures asked for per instruction, a model that never finishes being
   /// stopped there.
@@ -153,9 +156,9 @@ class ScreenshotDriver implements CephalonDriver {
   }
 
   Future<_Next> _step(bool Function() live) async {
-    final picture = await _executor.host.capture(maxWidth: _maxWidth);
+    final picture = await _vision.capture(maxWidth: _maxWidth);
     if (!live()) return _Next.stopped;
-    _executor.begin(picture);
+    final batch = _executor.batch(picture);
     final told = [..._inbox];
     _inbox.clear();
     _history.add(
@@ -186,7 +189,7 @@ class ScreenshotDriver implements CephalonDriver {
         commands++;
         running = running.then((_) async {
           if (finished || !live()) return;
-          final result = await _executor.run(command, picture);
+          final result = await batch.run(command);
           if (!live()) return;
           _events.report(result);
           if (command is FinishCommand) finished = true;
@@ -273,8 +276,6 @@ class ScreenshotDriver implements CephalonDriver {
     var kept = 0;
     for (var i = _history.length - 1; i >= 0; i--) {
       final message = _history[i];
-      // Every picture before a stubbed one was stubbed with it or earlier.
-      if (message.text.startsWith("$earlierPicture\n")) break;
       if (message.attachments.isEmpty) continue;
       if (++kept <= keptPictures) continue;
       _history[i] = message.copyWith(

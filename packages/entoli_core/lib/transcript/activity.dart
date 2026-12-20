@@ -52,7 +52,7 @@ abstract interface class ActivityCatalog {
   Activity? of(MessagePart part);
 
   /// The kind [context] is, what the agent was given with a spoken say.
-  Activity ofVoiceContext(List<VoiceExchange> context);
+  Activity ofVoiceContext(List<ChatExchange> context);
 }
 
 final activityCatalogProvider = Provider<ActivityCatalog>(

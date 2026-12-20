@@ -160,7 +160,8 @@ class ChatController extends Notifier<ChatViewState>
   );
 
   @override
-  Future<void> exchange(VoiceExchange exchange) => _room.exchange(exchange);
+  Future<void> exchange(ChatExchange exchange, {bool spoken = false}) =>
+      _room.exchange(exchange, spoken: spoken);
 
   @override
   Future<void> queueSteer(String id) => _room.queueSteer(id);

@@ -22,8 +22,10 @@ namespace entoli_cephalon {
 class Capture {
  public:
   using FrameSink = std::function<void(const CephalonPicture&)>;
+  using FrameErrorSink = std::function<void(const FlutterError&)>;
 
-  Capture(Timers* timers, const Ghost* ghost, FrameSink frames);
+  Capture(Timers* timers, const Ghost* ghost, FrameSink frames,
+          FrameErrorSink frame_error);
   ~Capture();
 
   Capture(const Capture&) = delete;
@@ -48,6 +50,7 @@ class Capture {
   Timers* timers_;
   const Ghost* ghost_;
   FrameSink frames_;
+  FrameErrorSink frame_error_;
   Microsoft::WRL::ComPtr<IWICImagingFactory> wic_;
   std::optional<CursorImage> cursor_;
   double cursor_scale_ = 0;

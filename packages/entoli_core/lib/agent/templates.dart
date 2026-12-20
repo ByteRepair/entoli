@@ -7,7 +7,7 @@ import "../model/agent_backend.dart" show taskToolName;
 import "../model/bundled_prompt_file.dart";
 import "../model/bundled_project_prompts.dart" show bundledSystemPrompts;
 import "../model/file_tools.dart";
-import "../model/models.dart" show CompletionKind, ReactionPart, VoiceExchange;
+import "../model/models.dart" show ChatExchange, CompletionKind, ReactionPart;
 import "../model/quote.dart" show blockquoted;
 import "../model/reaction.dart" show Reaction;
 import "../model/profile.dart";
@@ -367,9 +367,9 @@ const spokenNote =
 
 /// What was said between the user and the voice before a say it handed on,
 /// the voice having spoken in the agent's place: "yes" answers nothing alone.
-String voiceContextText(List<VoiceExchange> context) {
+String voiceContextText(List<ChatExchange> context) {
   final lines = [
-    for (final VoiceExchange(:heard, :said) in context) ...[
+    for (final ChatExchange(:heard, :said) in context) ...[
       if (heard.isNotEmpty) "User: $heard",
       if (said.isNotEmpty) "You, aloud: $said",
     ],

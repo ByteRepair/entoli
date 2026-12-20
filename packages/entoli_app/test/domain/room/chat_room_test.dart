@@ -16,7 +16,7 @@ import "package:entoli_core/model/models.dart"
         MessageParts,
         MessageRole,
         Retraction,
-        VoiceExchange,
+        ChatExchange,
         jobEndedEvent;
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/shell_job.dart";
@@ -207,7 +207,7 @@ void main() {
   });
 
   group("what is said to the voice", () {
-    const exchange = VoiceExchange(heard: "how long", said: "Not long.");
+    const exchange = ChatExchange(heard: "how long", said: "Not long.");
 
     List<String> textsOf(ChatRoom room) => [
       for (final message in room.state.chat!.messages) message.plainText,
@@ -248,7 +248,7 @@ void main() {
       await room.send("fix it");
       await room.exchange(exchange);
       // With one side it is kept only for the agent.
-      await room.exchange(const VoiceExchange(said: "Still going."));
+      await room.exchange(const ChatExchange(said: "Still going."));
       expect(textsOf(room), hasLength(2));
       expect(room.holdsExchanges, isTrue);
 

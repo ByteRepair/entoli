@@ -328,18 +328,20 @@ the turn itself (the spinner, editability, the `ResumeBar`'s `unfinished`)
 keep reading `isRunning`. Approvals are not a phase — they overlay an open
 composer, and stay their own list.
 
-**A spoken exchange is the one reply no turn makes.** `ChatRoom.exchange`
-takes what the user said aloud and what a live conversation's voice answered by
-itself, and `VoiceExchanges` decides when it is kept: a `spoken` user message
-and a reply by whoever would have answered, closed with a `turnEnd`
-(`Floor.landAnswered`). One that opens the chat names it, as a first prompt
-does. It is held while a turn runs, so it parts no reply from
-its turn, and after one Continue could carry on, which is offered only on the
-chat's last message. A spoken say made during a turn takes what is held along
-as its `voiceContext`; one made with no turn running, spoken or typed, has it
-land first, Continue going either way. What is held lives with the room, which
-is kept open for it, and is lost where the app quits. See "How a session talks"
-in `packages/entoli_app/lib/ui/voice/AGENTS.md`.
+**An exchange is the one reply no turn makes.** `ChatRoom.exchange` takes what
+the user said and what the assistant said back outside a turn — spoken in
+voice mode, ordinary for Cephalon — and `Exchanges` decides when it is kept: a
+user message and a reply by whoever would have answered, closed with a
+`turnEnd` (`Floor.landAnswered`). A spoken exchange carries `spoken: true` on
+its user message; a desktop-control exchange is ordinary. One that opens the
+chat names it, as a first prompt does. It is held while a turn runs, so it
+parts no reply from its turn, and after one Continue could carry on, which is
+offered only on the chat's last message. A spoken say made during a turn takes
+the spoken exchanges held along as its `voiceContext`; one made with no turn
+running, spoken or typed, has them land first, Continue going either way. What
+is held lives with the room, which is kept open for it, and is lost where the
+app quits. See "How a session talks" in
+`packages/entoli_app/lib/ui/voice/AGENTS.md`.
 
 ## When a turn is over
 

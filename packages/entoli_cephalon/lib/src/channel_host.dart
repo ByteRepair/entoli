@@ -19,6 +19,13 @@ class CephalonCallbacks implements CephalonFlutterApi {
   Stream<CephalonPicture> get frames => _frames.stream;
   Stream<void> get hotkeys => _hotkey.stream;
 
+  /// Lets the channel go and clears the one Pigeon handler.
+  void dispose() {
+    CephalonFlutterApi.setUp(null);
+    unawaited(_frames.close());
+    unawaited(_hotkey.close());
+  }
+
   @override
   void frame(CephalonPicture picture) => _frames.add(picture);
 
@@ -36,6 +43,12 @@ class ChannelDesktopHost implements DesktopHost {
 
   final CephalonHostApi _api;
   final CephalonCallbacks _callbacks;
+
+  /// The one native frame feed serves every frame listener of this host. The
+  /// first listener starts it with its parameters; the last to cancel stops
+  /// it.
+  final _frameSinks = <StreamController<DesktopPicture>>[];
+  StreamSubscription<DesktopPicture>? _nativeFrames;
 
   @override
   final ChannelGhost ghost;
@@ -55,20 +68,38 @@ class ChannelDesktopHost implements DesktopHost {
   @override
   Stream<DesktopPicture> frames({int? display, int? maxWidth, double fps = 1}) {
     late final StreamController<DesktopPicture> out;
-    StreamSubscription<DesktopPicture>? frames;
+    void broadcast(void Function(StreamController<DesktopPicture>) add) {
+      for (final sink in [..._frameSinks]) {
+        if (!sink.isClosed) add(sink);
+      }
+    }
+
     out = StreamController(
       onListen: () {
-        frames = _callbacks.frames
+        _frameSinks.add(out);
+        if (_frameSinks.length != 1) return;
+        _nativeFrames = _callbacks.frames
             .map(pictureOf)
-            .listen(out.add, onError: out.addError);
+            .listen(
+              (picture) => broadcast((sink) => sink.add(picture)),
+              onError: (Object error) =>
+                  broadcast((sink) => sink.addError(error)),
+            );
         unawaited(
           _api
               .startFrames(display, maxWidth, fps)
-              .then((_) {}, onError: out.addError),
+              .then(
+                (_) {},
+                onError: (Object error) =>
+                    broadcast((sink) => sink.addError(error)),
+              ),
         );
       },
       onCancel: () async {
-        await frames?.cancel();
+        _frameSinks.remove(out);
+        if (_frameSinks.isNotEmpty) return;
+        await _nativeFrames?.cancel();
+        _nativeFrames = null;
         await _api.stopFrames();
       },
     );
@@ -82,9 +113,9 @@ class ChannelDesktopHost implements DesktopHost {
   }) async {
     try {
       final path = await _api.act(actionOf(action), [
-        for (final path in allowed) CephalonPath.values[path.index],
+        for (final path in allowed) pathOf(path),
       ]);
-      return ActPath.values[path.index];
+      return actPathOf(path);
     } on PlatformException catch (e) {
       if (e.code == "needsRealPointer") throw NeedsRealPointer(action);
       rethrow;
@@ -105,7 +136,7 @@ class ChannelDesktopHost implements DesktopHost {
 
   @override
   Future<void> request(DesktopPermission permission) =>
-      _api.request(CephalonPermission.values[permission.index]);
+      _api.request(permissionOf(permission));
 }
 
 class ChannelGhost implements GhostCursor {
@@ -192,7 +223,7 @@ CephalonAction actionOf(DesktopAction action) => switch (action) {
       kind: CephalonActionKind.button,
       x: x,
       y: y,
-      button: CephalonButton.values[button.index],
+      button: buttonOf(button),
       down: down,
     ),
   PointerClick(:final x, :final y, :final button, :final count) =>
@@ -200,7 +231,7 @@ CephalonAction actionOf(DesktopAction action) => switch (action) {
       kind: CephalonActionKind.click,
       x: x,
       y: y,
-      button: CephalonButton.values[button.index],
+      button: buttonOf(button),
       count: count,
     ),
   PointerScroll(:final x, :final y, :final dy, :final dx) => CephalonAction(
@@ -224,3 +255,27 @@ CephalonAction actionOf(DesktopAction action) => switch (action) {
     y: at?.y,
   ),
 };
+
+CephalonPath pathOf(ActPath path) => switch (path) {
+  ActPath.accessibility => CephalonPath.accessibility,
+  ActPath.targeted => CephalonPath.targeted,
+  ActPath.realPointer => CephalonPath.realPointer,
+};
+
+ActPath actPathOf(CephalonPath path) => switch (path) {
+  CephalonPath.accessibility => ActPath.accessibility,
+  CephalonPath.targeted => ActPath.targeted,
+  CephalonPath.realPointer => ActPath.realPointer,
+};
+
+CephalonButton buttonOf(MouseButton button) => switch (button) {
+  MouseButton.left => CephalonButton.left,
+  MouseButton.right => CephalonButton.right,
+  MouseButton.middle => CephalonButton.middle,
+};
+
+CephalonPermission permissionOf(DesktopPermission permission) =>
+    switch (permission) {
+      DesktopPermission.screen => CephalonPermission.screen,
+      DesktopPermission.input => CephalonPermission.input,
+    };

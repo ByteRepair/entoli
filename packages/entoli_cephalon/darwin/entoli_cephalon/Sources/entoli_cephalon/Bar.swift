@@ -62,7 +62,7 @@ final class Bar {
   }
 
   func enter(height: Double) throws {
-    guard let window = mainWindow() else { throw Self.noWindow }
+    guard let window = mainWindow() else { throw Failures.noWindow }
     // A full-screen window keeps its own space and size, so it leaves
     // full screen first and becomes the bar once out.
     if window.styleMask.contains(.fullScreen) {
@@ -108,7 +108,7 @@ final class Bar {
   }
 
   func focus() throws {
-    guard let window = self.window ?? mainWindow() else { throw Self.noWindow }
+    guard let window = self.window ?? mainWindow() else { throw Failures.noWindow }
     NSApp.unhide(nil)
     NSApp.activate()
     window.makeKeyAndOrderFront(nil)
@@ -149,6 +149,4 @@ final class Bar {
       ?? NSApp.windows.first { !($0 is NSPanel) && $0.contentViewController != nil }
   }
 
-  private static let noWindow = CephalonError(
-    code: "noWindow", message: "Entoli's window is not open", details: nil)
 }

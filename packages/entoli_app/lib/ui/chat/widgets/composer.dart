@@ -204,6 +204,7 @@ class ComposerState extends ConsumerState<Composer> {
   /// Attach what the clipboard holds other than text. False where it held
   /// none, and the paste is the field's.
   Future<bool> _pasteFiles() async {
+    if (!widget.binding.attachments) return false;
     final files = await ref.read(clipboardFilesProvider).read();
     _add(files);
     return files.isNotEmpty;
@@ -212,6 +213,7 @@ class ComposerState extends ConsumerState<Composer> {
   /// A keyboard's image, which Android's keyboards hand over as content
   /// rather than through the clipboard.
   void _inserted(KeyboardInsertedContent content) {
+    if (!widget.binding.attachments) return;
     final bytes = content.data;
     if (bytes == null) return;
     final name = Uri.tryParse(content.uri)?.pathSegments.lastOrNull;
@@ -237,7 +239,10 @@ class ComposerState extends ConsumerState<Composer> {
     _focus.requestFocus();
   }
 
-  void _submit({bool queue = false}) => _model.submit(queue: queue);
+  void _submit({bool queue = false}) {
+    if (!widget.binding.enabled || widget.binding.listening) return;
+    _model.submit(queue: queue);
+  }
 
   /// How many lines the field grows to before it scrolls: two more per embed,
   /// each taller than a line, up to four of them.
@@ -251,12 +256,23 @@ class ComposerState extends ConsumerState<Composer> {
     }
   }
 
+  bool _offered(ComposerAction action) => switch (action) {
+    ComposerAction.attachImage ||
+    ComposerAction.takePhoto ||
+    ComposerAction.attachFile => widget.binding.attachments,
+    ComposerAction.insertSkill ||
+    ComposerAction.insertAgent ||
+    ComposerAction.newGoal => widget.binding.commands,
+    _ => true,
+  };
+
   List<PopupMenuEntry<ComposerAction>> _plusMenu(BuildContext context) {
     final theme = Theme.of(context);
     final entries = <PopupMenuEntry<ComposerAction>>[];
     int? group;
     for (final action in ComposerAction.values) {
       if (action == ComposerAction.takePhoto && !_model.camera) continue;
+      if (!_offered(action)) continue;
       if (_place(action) case final _Plus entry) {
         if (group != null && entry.group != group) {
           entries.add(const PopupMenuDivider());
@@ -317,7 +333,7 @@ class ComposerState extends ConsumerState<Composer> {
           child: CompletionField(
             key: _field,
             focusNode: _focus,
-            enabled: !_model.listening,
+            enabled: widget.binding.enabled && !_model.listening,
             controller: _controller,
             project: widget.binding.project,
             device: widget.binding.device,
@@ -352,7 +368,10 @@ class ComposerState extends ConsumerState<Composer> {
             actions: {
               PasteTextIntent: _PasteAction(_pasteFiles),
               _SendIntent: CallbackAction<_SendIntent>(
-                onInvoke: (_) => widget.binding.listening ? null : _submit(),
+                onInvoke: (_) =>
+                    widget.binding.listening || !widget.binding.enabled
+                    ? null
+                    : _submit(),
               ),
               _QueueIntent: CallbackAction<_QueueIntent>(
                 onInvoke: (_) => _submit(queue: true),
@@ -370,7 +389,8 @@ class ComposerState extends ConsumerState<Composer> {
                 children: [
                   menu,
                   if (shell) _cwdBar(theme),
-                  if (_model.attachments.isNotEmpty)
+                  if (widget.binding.attachments &&
+                      _model.attachments.isNotEmpty)
                     AttachmentStrip(
                       children: [
                         for (final (i, attachment)
@@ -383,27 +403,29 @@ class ComposerState extends ConsumerState<Composer> {
                     ),
                   Row(
                     children: [
-                      Tucked(
-                        shown: !_model.dictating,
-                        alignment: Alignment.centerLeft,
-                        // Each entry carries its action as its value, so it
-                        // runs once the menu has closed rather than under it.
-                        child: PopupMenuButton<ComposerAction>(
-                          icon: const Icon(Icons.add),
-                          tooltip: context.tr.chat.attachOrInsert,
-                          onSelected: _run,
-                          itemBuilder: _plusMenu,
-                        ),
-                      ),
-                      Expanded(child: field),
-                      if (_model.dictation case final dictation?)
+                      if (widget.binding.attachments || widget.binding.commands)
                         Tucked(
-                          shown: _model.offersDictation,
-                          child: DictationButton(
-                            dictation,
-                            key: ObjectKey(dictation),
+                          shown: !_model.dictating,
+                          alignment: Alignment.centerLeft,
+                          // Each entry carries its action as its value, so it
+                          // runs once the menu has closed rather than under it.
+                          child: PopupMenuButton<ComposerAction>(
+                            icon: const Icon(Icons.add),
+                            tooltip: context.tr.chat.attachOrInsert,
+                            onSelected: _run,
+                            itemBuilder: _plusMenu,
                           ),
                         ),
+                      Expanded(child: field),
+                      if (widget.binding.dictation)
+                        if (_model.dictation case final dictation?)
+                          Tucked(
+                            shown: _model.offersDictation,
+                            child: DictationButton(
+                              dictation,
+                              key: ObjectKey(dictation),
+                            ),
+                          ),
                       ValueListenableBuilder<bool>(
                         valueListenable: _model.offersLaunch,
                         builder: (context, offered, child) => Tucked(
@@ -473,7 +495,8 @@ class ComposerState extends ConsumerState<Composer> {
                             : IconButton.filled(
                                 onPressed:
                                     _model.canSend.value &&
-                                        !widget.binding.listening
+                                        !widget.binding.listening &&
+                                        widget.binding.enabled
                                     ? () => _run(ComposerAction.send)
                                     : null,
                                 icon: Icon(

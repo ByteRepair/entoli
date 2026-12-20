@@ -1,18 +1,8 @@
 import "dart:typed_data";
 
-/// The desktop Cephalon drives: pictures of it, input into it, and the ghost
-/// cursor drawn over it. One per app, implemented per platform by
-/// `entoli_cephalon`; phones and the web get one that is not [available].
-///
-/// **The user's pointer is never moved without asking.** [act] tries an
-/// accessibility action first, then input sent to the app under the point;
-/// only an action approved with [ActPath.realPointer] may take the real one.
-abstract interface class DesktopHost {
-  /// Whether this device can be driven at all.
-  bool get available;
-
-  Future<List<DesktopDisplay>> displays();
-
+/// What sees the desktop: stills and frames. Cephalon's drivers take only
+/// this much of a [DesktopHost].
+abstract interface class DesktopVision {
   /// A still of [display], at most [maxWidth] pixels wide. Entoli's own
   /// windows are left out, and the ghost cursor is drawn in.
   Future<DesktopPicture> capture({int? display, int? maxWidth});
@@ -20,6 +10,20 @@ abstract interface class DesktopHost {
   /// Pictures of [display] at [fps], for a model that watches. Closing the
   /// subscription stops the capture.
   Stream<DesktopPicture> frames({int? display, int? maxWidth, double fps = 1});
+}
+
+/// The desktop Cephalon drives: pictures of it, input into it, and the ghost
+/// cursor drawn over it. One per app, implemented per platform by
+/// `entoli_cephalon`; phones and the web get one that is not [available].
+///
+/// **The user's pointer is never moved without asking.** [act] tries an
+/// accessibility action first, then input sent to the app under the point;
+/// only an action approved with [ActPath.realPointer] may take the real one.
+abstract interface class DesktopHost implements DesktopVision {
+  /// Whether this device can be driven at all.
+  bool get available;
+
+  Future<List<DesktopDisplay>> displays();
 
   /// Runs [action] by the first path [allowed] that works here, and answers
   /// which one it took. Throws [NeedsRealPointer] where only the real pointer
@@ -84,6 +88,9 @@ class DesktopDisplay {
 
   /// In desktop points.
   final DesktopRect bounds;
+
+  /// Pixels per desktop point, which native hosts use to map points to
+  /// capture pixels and draw in the right size.
   final double scale;
   final bool primary;
 }
@@ -125,6 +132,8 @@ class DesktopPicture {
 
   /// What was captured, in desktop points.
   final DesktopDisplay display;
+
+  /// When the host took the picture, so a driver can tell its age.
   final DateTime capturedAt;
 
   /// The desktop point at picture pixel ([x], [y]).
@@ -186,7 +195,9 @@ final class PointerScroll extends DesktopAction {
   String toString() => "scroll $dy,$dx at $x,$y";
 }
 
-/// A key by its name, such as `enter`, `a` or `cmd+c`.
+/// A key by its name, such as `enter`, `a` or `cmd+c`. `cmd`/`command` is
+/// Command on macOS and Control on the other desktops, so `cmd+c` copies
+/// everywhere; `super`/`meta` is each desktop's own logo key.
 final class KeyPress extends DesktopAction {
   const KeyPress(this.key, {this.hold = false, this.at});
   final String key;

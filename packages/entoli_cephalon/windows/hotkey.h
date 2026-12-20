@@ -32,6 +32,7 @@ class Hotkey {
   std::function<void()> pressed_;
   HWND window_ = nullptr;
   bool registered_ = false;
+  int current_id_ = 1;
 };
 
 }  // namespace entoli_cephalon

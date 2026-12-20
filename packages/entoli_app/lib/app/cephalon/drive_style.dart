@@ -142,7 +142,7 @@ final cephalonPermissionsProvider = FutureProvider<DesktopPermissions>((ref) {
 /// Whether asking for Cephalon launches it: the style picked has its model,
 /// and the system has granted what it needs. Otherwise Settings > Cephalon.
 final cephalonReadyProvider = Provider<bool>((ref) {
-  if (!ref.watch(cephalonProvider).host.available) return false;
+  if (!ref.watch(cephalonAvailableProvider)) return false;
   final style = DriveStyle.of(
     ref.watch(appSettingsProvider.select((s) => s.cephalonStyle)),
   );

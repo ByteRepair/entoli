@@ -40,7 +40,7 @@ class CommandResult {
 
 /// The text sent with each picture: when it is, what Cephalon holds, where
 /// its cursor is, and what came of the last commands.
-class CephalonStatus {
+class CephalonStatusBlock {
   static const keep = 10;
   final _recent = ListQueue<CommandResult>();
 

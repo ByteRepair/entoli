@@ -73,6 +73,7 @@ void main() {
     driver = ScreenshotDriver(
       client: client,
       model: "vision",
+      vision: host,
       maxSteps: maxSteps,
       executor: CephalonExecutor(
         host,
@@ -232,6 +233,20 @@ void main() {
       everyElement(startsWith(ScreenshotDriver.earlierPicture)),
     );
   });
+
+  test(
+    "a message that looks like an earlier picture does not stop pruning",
+    () async {
+      build((at) => said(at < 4 ? "sleep 1" : "finish ok"));
+      await driver.open("");
+      driver.tell("${ScreenshotDriver.earlierPicture}\nGo");
+      await until(() => events.any((e) => e is CephalonFinished));
+
+      final users = client.sent.last.where((m) => m.role == LlmRole.user);
+      expect(users, hasLength(5));
+      expect(users.map((m) => m.attachments.length), [0, 0, 1, 1, 1]);
+    },
+  );
 
   test("stop cancels the request under way and lets go", () async {
     build((_) => said("finish ok"));

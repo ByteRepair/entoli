@@ -19,6 +19,8 @@ using Microsoft::WRL::ComPtr;
 
 constexpr UINT_PTR kFrameTimer = 2;
 constexpr float kQuality = 0.7f;
+constexpr double kMaxFps = 30.0;
+constexpr double kMinFps = 0.1;
 
 FlutterError Failed(const std::string& what) {
   return FlutterError("capture", what);
@@ -30,10 +32,88 @@ int64_t NowMs() {
       .count();
 }
 
+// GDI handles hold the screen and the bitmap until the scope ends, rather
+// than at each early return.
+class ScreenDc {
+ public:
+  ScreenDc() : dc_(GetDC(nullptr)) {}
+  ~ScreenDc() {
+    if (dc_) ReleaseDC(nullptr, dc_);
+  }
+  ScreenDc(const ScreenDc&) = delete;
+  ScreenDc& operator=(const ScreenDc&) = delete;
+  HDC get() const { return dc_; }
+
+ private:
+  HDC dc_;
+};
+
+class MemoryDc {
+ public:
+  explicit MemoryDc(HDC screen) : dc_(CreateCompatibleDC(screen)) {}
+  ~MemoryDc() {
+    if (dc_) DeleteDC(dc_);
+  }
+  MemoryDc(const MemoryDc&) = delete;
+  MemoryDc& operator=(const MemoryDc&) = delete;
+  HDC get() const { return dc_; }
+
+ private:
+  HDC dc_;
+};
+
+class Bitmap {
+ public:
+  Bitmap(HDC screen, BITMAPINFO* info, void** bits)
+      : bitmap_(CreateDIBSection(screen, info, DIB_RGB_COLORS, bits, nullptr, 0)) {}
+  ~Bitmap() {
+    if (bitmap_) DeleteObject(bitmap_);
+  }
+  Bitmap(const Bitmap&) = delete;
+  Bitmap& operator=(const Bitmap&) = delete;
+  HBITMAP get() const { return bitmap_; }
+
+ private:
+  HBITMAP bitmap_;
+};
+
+class Selection {
+ public:
+  Selection(HDC dc, HBITMAP bitmap)
+      : dc_(dc), original_(SelectObject(dc, bitmap)) {}
+  ~Selection() { SelectObject(dc_, original_); }
+  Selection(const Selection&) = delete;
+  Selection& operator=(const Selection&) = delete;
+
+ private:
+  HDC dc_;
+  HGDIOBJ original_;
+};
+
+class LockedGlobal {
+ public:
+  explicit LockedGlobal(HGLOBAL global)
+      : global_(global), data_(GlobalLock(global)) {}
+  ~LockedGlobal() {
+    if (data_) GlobalUnlock(global_);
+  }
+  LockedGlobal(const LockedGlobal&) = delete;
+  LockedGlobal& operator=(const LockedGlobal&) = delete;
+  const void* data() const { return data_; }
+
+ private:
+  HGLOBAL global_;
+  void* data_;
+};
+
 }  // namespace
 
-Capture::Capture(Timers* timers, const Ghost* ghost, FrameSink frames)
-    : timers_(timers), ghost_(ghost), frames_(std::move(frames)) {}
+Capture::Capture(Timers* timers, const Ghost* ghost, FrameSink frames,
+                 FrameErrorSink frame_error)
+    : timers_(timers),
+      ghost_(ghost),
+      frames_(std::move(frames)),
+      frame_error_(std::move(frame_error)) {}
 
 Capture::~Capture() { StopFrames(); }
 
@@ -94,12 +174,10 @@ std::optional<std::vector<uint8_t>> Capture::Jpeg(const uint8_t* bgra,
   STATSTG stat{};
   if (FAILED(stream->Stat(&stat, STATFLAG_NONAME))) return std::nullopt;
   const auto size = static_cast<size_t>(stat.cbSize.QuadPart);
-  const void* data = GlobalLock(global);
-  if (!data) return std::nullopt;
-  const auto* bytes = static_cast<const uint8_t*>(data);
-  std::vector<uint8_t> out(bytes, bytes + size);
-  GlobalUnlock(global);
-  return out;
+  const LockedGlobal locked(global);
+  if (!locked.data()) return std::nullopt;
+  const auto* bytes = static_cast<const uint8_t*>(locked.data());
+  return std::vector<uint8_t>(bytes, bytes + size);
 }
 
 const CursorImage& Capture::CursorAt(double scale) {
@@ -136,26 +214,23 @@ ErrorOr<CephalonPicture> Capture::Still(const int64_t* display,
   info.bmiHeader.biBitCount = 32;
   info.bmiHeader.biCompression = BI_RGB;
   void* bits = nullptr;
-  HDC screen = GetDC(nullptr);
-  HDC memory = CreateCompatibleDC(screen);
-  HBITMAP bitmap =
-      CreateDIBSection(screen, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
-  bool copied = false;
-  if (memory && bitmap) {
-    HGDIOBJ original = SelectObject(memory, bitmap);
-    SetStretchBltMode(memory, HALFTONE);
-    SetBrushOrgEx(memory, 0, 0, nullptr);
-    // CAPTUREBLT takes in layered windows; the real cursor is not drawn.
-    copied = StretchBlt(memory, 0, 0, width, height, screen, bounds.left,
-                        bounds.top, source_width, source_height,
-                        SRCCOPY | CAPTUREBLT) != 0;
-    GdiFlush();
-    SelectObject(memory, original);
+  const ScreenDc screen;
+  if (!screen.get()) return Failed("The screen could not be read");
+  const MemoryDc memory(screen.get());
+  const Bitmap bitmap(screen.get(), &info, &bits);
+  if (!memory.get() || !bitmap.get() || !bits) {
+    return Failed("The screen could not be read");
   }
-  ReleaseDC(nullptr, screen);
-  if (memory) DeleteDC(memory);
+  const Selection selection(memory.get(), bitmap.get());
+  SetStretchBltMode(memory.get(), HALFTONE);
+  SetBrushOrgEx(memory.get(), 0, 0, nullptr);
+  // CAPTUREBLT takes in layered windows; the real cursor is not drawn.
+  const bool copied = StretchBlt(memory.get(), 0, 0, width, height,
+                                 screen.get(), bounds.left, bounds.top,
+                                 source_width, source_height,
+                                 SRCCOPY | CAPTUREBLT) != 0;
+  GdiFlush();
   if (!copied) {
-    if (bitmap) DeleteObject(bitmap);
     // Fails on the secure desktop (UAC, the lock screen).
     return Failed("The screen could not be read");
   }
@@ -173,7 +248,6 @@ ErrorOr<CephalonPicture> Capture::Still(const int64_t* display,
                 width * 4);
   }
   auto jpeg = Jpeg(pixels, width, height);
-  DeleteObject(bitmap);
   if (!jpeg) return Failed("The picture could not be encoded");
   return CephalonPicture(*jpeg, width, height, ToDisplay(*monitor, id),
                          NowMs());
@@ -182,17 +256,29 @@ ErrorOr<CephalonPicture> Capture::Still(const int64_t* display,
 std::optional<FlutterError> Capture::StartFrames(const int64_t* display,
                                                  const int64_t* max_width,
                                                  double fps) {
-  if (fps <= 0) return FlutterError("invalid", "fps must be positive");
+  if (!std::isfinite(fps) || fps <= 0) {
+    return FlutterError("invalid", "fps must be positive");
+  }
+  const auto monitors = Monitors();
+  int64_t id = 0;
+  if (!MonitorById(monitors, display, &id)) return Failed("No such display");
+  StopFrames();
   has_display_ = display != nullptr;
   display_ = display ? *display : 0;
   has_max_width_ = max_width != nullptr;
   max_width_ = max_width ? *max_width : 0;
-  const auto interval = static_cast<UINT>(std::max(1.0, 1000.0 / fps));
+  const double bounded = std::clamp(fps, kMinFps, kMaxFps);
+  const auto interval =
+      static_cast<UINT>(std::lround(std::max(1.0, 1000.0 / bounded)));
   timers_->Start(kFrameTimer, interval, [this] {
     auto picture = Still(has_display_ ? &display_ : nullptr,
                          has_max_width_ ? &max_width_ : nullptr);
-    // A missed frame is skipped; the next tick tries again.
-    if (!picture.has_error()) frames_(picture.value());
+    if (picture.has_error()) {
+      StopFrames();
+      if (frame_error_) frame_error_(picture.error());
+      return;
+    }
+    frames_(picture.value());
   });
   return std::nullopt;
 }

@@ -1,7 +1,8 @@
 import "dart:async";
 
 import "package:entoli_cephalon/entoli_cephalon.dart" show Cephalon;
-import "package:entoli_core/agent/live_prompt.dart" show liveReport, liveTalk;
+import "package:entoli_core/agent/conversation_prompt.dart"
+    show conversationSoFar, workReport;
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/l10n/translation.dart" show Phrase;
@@ -18,7 +19,10 @@ import "../hosted_chat.dart";
 import "../session_chat.dart";
 import "../voice/dictation.dart";
 import "../voice/microphone.dart";
+import "cephalon_approval.dart";
 import "cephalon_errors.dart";
+import "cephalon_shortcut.dart";
+import "cephalon_transcript.dart";
 import "drive_style.dart";
 
 /// What Cephalon is doing, which the bar's status line says.
@@ -65,6 +69,25 @@ class CephalonViewState {
 
   bool get isOn =>
       status != CephalonStatus.off && status != CephalonStatus.failed;
+
+  /// The driver is open and the bar can take the user's words or microphone.
+  bool get ready => isOn && status != CephalonStatus.starting;
+
+  CephalonViewState copyWith({
+    CephalonStatus? status,
+    String? error,
+    bool clearError = false,
+    String? chatId,
+    bool? listening,
+    CephalonRequest? request,
+    bool clearRequest = false,
+  }) => CephalonViewState(
+    status: status ?? this.status,
+    error: clearError ? null : error ?? this.error,
+    chatId: chatId ?? this.chatId,
+    listening: listening ?? this.listening,
+    request: clearRequest ? null : request ?? this.request,
+  );
 }
 
 /// How tall the bar is, in logical pixels.
@@ -97,34 +120,41 @@ class CephalonController implements MicrophoneHolder {
 
   CephalonDriver? _driver;
   StreamSubscription<CephalonEvent>? _events;
-  StreamSubscription<void>? _hotkeyPresses;
   ProviderSubscription<ChatViewState>? _following;
-  Completer<bool>? _approval;
   bool _inBar = false;
-  bool _hotkeyHeld = false;
 
   /// What hears the user for a driver that does not hear by itself.
   late final Dictation _dictation = Dictation(_ref, _HeardPad(this))
     ..addListener(_dictationChanged);
   bool _dictationMade = false;
 
-  /// What the user asked, and what the driver said and did since: one
-  /// exchange in the chat once both sides are there.
-  final _asked = <String>[];
-  final _answer = <String>[];
-  final _acted = <String>[];
+  final _transcript = CephalonTranscript();
 
   /// A hand-off's turn is running, and its end is told to the driver.
   bool _reporting = false;
+  bool get _closed => _closing != null;
+
+  late final CephalonApprovalGate _approvals = CephalonApprovalGate(
+    onAsked: (request) {
+      _show(CephalonStatus.approving, request: request);
+      unawaited(_cephalon.window?.focusBar());
+    },
+    onAnswered: () {
+      if (isOn && _state.status == CephalonStatus.approving) {
+        _show(CephalonStatus.acting);
+      }
+    },
+  );
+
+  late final CephalonShortcut _shortcut = CephalonShortcut(
+    hotkey: _cephalon.hotkey,
+    window: _cephalon.window,
+  );
 
   /// The approval being asked, which the bar answers through [answer].
   CephalonApproval get _approve => (request) {
-    if (!isOn) return Future.value(false);
-    _approval?.complete(false);
-    final asked = _approval = Completer<bool>();
-    _show(CephalonStatus.approving, request: request);
-    unawaited(_cephalon.window?.focusBar());
-    return asked.future;
+    if (!isOn || !_state.ready) return Future.value(false);
+    return _approvals.ask(request);
   };
 
   void _show(
@@ -134,14 +164,16 @@ class CephalonController implements MicrophoneHolder {
     bool? listening,
     CephalonRequest? request,
   }) {
-    _state = CephalonViewState(
+    _state = _state.copyWith(
       status: status,
       error: error,
-      chatId: chatId ?? _chatId,
-      listening: listening ?? _state.listening,
+      clearError: error == null,
+      chatId: chatId,
+      listening: listening,
       request: status == CephalonStatus.approving
           ? request ?? _state.request
           : null,
+      clearRequest: status != CephalonStatus.approving,
     );
     _onChanged(this);
   }
@@ -163,7 +195,7 @@ class CephalonController implements MicrophoneHolder {
         if (_closed) return await _quietly("leave the bar", window.leaveBar);
         _inBar = true;
       }
-      await _holdHotkey();
+      await _shortcut.hold(closed: () => _closed);
       if (_closed) return;
       await driver.open(_instructions());
       if (_closed) return;
@@ -176,29 +208,9 @@ class CephalonController implements MicrophoneHolder {
     }
   }
 
-  Future<void> _holdHotkey() async {
-    final hotkey = _cephalon.hotkey;
-    final window = _cephalon.window;
-    if (hotkey == null || window == null) return;
-    final shortcut = hotkey.fallback;
-    _hotkeyPresses = hotkey.activated.listen(
-      (_) => unawaited(window.focusBar()),
-    );
-    try {
-      await hotkey.register(shortcut);
-      if (_closed) {
-        return await _quietly("drop the shortcut", hotkey.unregister);
-      }
-      _hotkeyHeld = true;
-    } catch (e) {
-      // The bar still works; it is only harder to reach.
-      logFailure("cephalon", "the shortcut $shortcut was refused", e);
-    }
-  }
-
   /// The conversation so far, which the driver starts from.
   String _instructions() {
-    final talk = liveTalk(_view?.chat?.messages ?? const <Message>[]);
+    final talk = conversationSoFar(_view?.chat?.messages ?? const <Message>[]);
     return talk.isEmpty ? "" : "The conversation so far:\n$talk";
   }
 
@@ -232,7 +244,7 @@ class CephalonController implements MicrophoneHolder {
     if (!isOn || !_reporting || was == null) return;
     if (was.isRunning && !now.isRunning) {
       _reporting = false;
-      _driver?.report(liveReport(now.chat?.messages.lastOrNull));
+      _driver?.report(workReport(now.chat?.messages.lastOrNull));
     }
   }
 
@@ -240,19 +252,19 @@ class CephalonController implements MicrophoneHolder {
     if (!isOn) return;
     switch (event) {
       case CephalonActed(:final command, :final outcome):
-        _acted.add("- `$command`: $outcome");
+        _transcript.acted(command, outcome);
         if (_state.status != CephalonStatus.approving) {
           _show(CephalonStatus.acting);
         }
       case CephalonSaid(:final text):
-        _answer.add(text);
+        _transcript.answered(text);
       case CephalonFinished(:final summary):
-        _answer.add(summary);
+        _transcript.answered(summary);
         unawaited(_land());
         _show(CephalonStatus.watching);
       case CephalonGaveUp(:final steps):
         final tr = _ref.read(translationProvider);
-        _answer.add(tr.chat.cephalonGaveUp(steps: steps));
+        _transcript.answered(tr.chat.cephalonGaveUp(steps: steps));
         unawaited(_land());
         _show(CephalonStatus.watching);
       case CephalonHandedOff(:final words):
@@ -267,7 +279,7 @@ class CephalonController implements MicrophoneHolder {
   Future<void> _handOff(String words) async {
     await _land();
     // Those words are the turn's say now, not an exchange's.
-    _asked.clear();
+    _transcript.clearAsked();
     final chat = await _chat();
     if (chat == null || !isOn) return;
     _reporting = true;
@@ -284,9 +296,9 @@ class CephalonController implements MicrophoneHolder {
   /// in the chat with what the driver answers.
   Future<void> tell(String text) async {
     final words = text.trim();
-    if (!isOn || words.isEmpty) return;
-    if (_answer.isNotEmpty || _acted.isNotEmpty) await _land();
-    _asked.add(words);
+    if (!isOn || !_state.ready || words.isEmpty) return;
+    if (_transcript.hasAnswer) await _land();
+    _transcript.asked(words);
     _driver?.tell(words);
     if (_state.status == CephalonStatus.watching) {
       _show(CephalonStatus.acting);
@@ -297,33 +309,19 @@ class CephalonController implements MicrophoneHolder {
   /// What is held, as one exchange: the user's words and the driver's
   /// answer, with what it did under it.
   Future<void> _land() async {
-    final heard = _asked.join("\n");
-    final said = [
-      ..._answer,
-      if (_acted.isNotEmpty) _acted.join("\n"),
-    ].join("\n\n");
-    if (heard.isEmpty || said.isEmpty) return;
-    _asked.clear();
-    _answer.clear();
-    _acted.clear();
-    await (await _chat())?.exchange(VoiceExchange(heard: heard, said: said));
+    final exchange = _transcript.take();
+    if (exchange == null) return;
+    await (await _chat())?.exchange(exchange);
   }
 
   /// The bar's answer to the approval asked.
-  void answer(bool allow) {
-    final asked = _approval;
-    _approval = null;
-    asked?.complete(allow);
-    if (isOn && _state.status == CephalonStatus.approving) {
-      _show(CephalonStatus.acting);
-    }
-  }
+  void answer(bool allow) => _approvals.answer(allow);
 
   /// Listen, or Mute: the driver's own microphone where it hears, else the
   /// voice recognition model's, transcribing each utterance.
   Future<void> toggleListening() async {
     final driver = _driver;
-    if (!isOn || driver == null) return;
+    if (!isOn || !_state.ready || driver == null) return;
     if (!driver.hears) {
       _dictationMade = true;
       return _dictation.isOn ? _dictation.stop() : _dictation.start();
@@ -372,16 +370,13 @@ class CephalonController implements MicrophoneHolder {
   }
 
   Future<void>? _closing;
-  bool get _closed => _closing != null;
   Future<void> _shutdown() => _closing ??= _close();
 
   Future<void> _close() async {
-    _approval?.complete(false);
-    _approval = null;
+    _approvals.cancel();
     final driver = _driver;
     _driver = null;
     unawaited(_events?.cancel());
-    unawaited(_hotkeyPresses?.cancel());
     // First, so nothing more is done to the desktop while the rest lets go.
     await _quietly("stop the driver", () async {
       await driver?.stop();
@@ -397,10 +392,9 @@ class CephalonController implements MicrophoneHolder {
     final host = _cephalon.host;
     await _quietly("let go of the keys", host.releaseAll);
     await _quietly("hide the ghost cursor", host.ghost.hide);
-    if (_hotkeyHeld) {
-      await _quietly("drop the shortcut", () => _cephalon.hotkey!.unregister());
-    }
+    await _shortcut.release();
     if (_inBar) {
+      _inBar = false;
       await _quietly("leave the bar", () => _cephalon.window!.leaveBar());
     }
     await _quietly("end the desktop session", host.end);

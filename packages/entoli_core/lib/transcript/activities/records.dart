@@ -57,7 +57,7 @@ final class InstructionsActivity extends Activity {
 final class VoiceContextActivity extends Activity {
   const VoiceContextActivity(this.context);
 
-  final List<VoiceExchange> context;
+  final List<ChatExchange> context;
 
   @override
   ActivityNode node(SettingReader reader, Run run) => LabelNode(
@@ -74,7 +74,7 @@ final class VoiceContextActivity extends Activity {
       title: tr.transcriptContext,
       glyph: TranscriptGlyph.voice,
       sections: [
-        for (final VoiceExchange(:heard, :said) in context) ...[
+        for (final ChatExchange(:heard, :said) in context) ...[
           if (heard.isNotEmpty) DetailSection(label: tr.you, body: heard),
           if (said.isNotEmpty) DetailSection(label: tr.voice, body: said),
         ],

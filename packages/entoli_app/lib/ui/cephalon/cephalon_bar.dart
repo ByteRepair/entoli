@@ -4,10 +4,9 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/cephalon/cephalon_seat.dart";
-import "../../app/chat_session.dart";
-import "../../app/composer.dart" show ComposerBinding, ComposerModel;
+import "../../app/composer.dart"
+    show ComposerBinding, ComposerModel, ComposerText, composerTextProvider;
 import "../../app/devices/chat.dart";
-import "../../app/new_chat_session.dart";
 import "../../app/selection.dart";
 import "../../core/l10n/translation.dart";
 import "../chat/widgets/composer.dart";
@@ -15,40 +14,67 @@ import "../chat/widgets/turn_surface.dart";
 import "../widgets/approval_frame.dart";
 
 /// The whole window while Cephalon runs: its status, what it asks the user
-/// to approve, and the chat's own composer, with Listen and Stop beside Send.
+/// to approve, and a text-only composer with Listen and Stop beside Send.
 /// What is typed goes to Cephalon, which keeps it in the chat.
-class CephalonBar extends ConsumerWidget {
+class CephalonBar extends ConsumerStatefulWidget {
   const CephalonBar({super.key, required this.seated});
 
   final SeatedCephalon seated;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final SeatedCephalon(:session, :state) = seated;
+  ConsumerState<CephalonBar> createState() => _CephalonBarState();
+}
+
+class _CephalonBarState extends ConsumerState<CephalonBar> {
+  late final ComposerText _text;
+  late final ComposerModel _composer;
+
+  @override
+  void initState() {
+    super.initState();
+    _text = ref.read(composerTextProvider)();
+    _composer = ComposerModel(_text, pick: (_) async => const []);
+  }
+
+  @override
+  void dispose() {
+    _composer.dispose();
+    if (_text case final ChangeNotifier field) field.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final SeatedCephalon(:session, :state) = widget.seated;
     final chatId = state.chatId;
-    final ComposerModel model;
     final ComposerBinding binding;
     Widget? surface;
     void tell(String text, List<Object> _) => session.tell(text);
     if (chatId == null) {
-      model = ref.watch(newChatSessionProvider).composer;
       final at = ref.watch(selectedProjectProvider);
       binding = ComposerBinding(
         agentSpeaking: false,
         onSend: tell,
+        enabled: state.ready,
         listening: state.listening,
+        attachments: false,
+        dictation: false,
+        commands: false,
         project: at.project,
         device: at.device,
       );
     } else {
-      model = ref.watch(chatSessionProvider(chatId)).composer;
       final on = ref.watch(deviceChatProvider(chatId));
       final view = ref.watch(on.view);
       final driver = ref.watch(on.driver);
       binding = ComposerBinding(
         agentSpeaking: false,
         onSend: tell,
+        enabled: state.ready,
         listening: state.listening,
+        attachments: false,
+        dictation: false,
+        commands: false,
         project: view.chat?.state.project,
         device: on.runsOn,
       );
@@ -56,7 +82,7 @@ class CephalonBar extends ConsumerWidget {
         surface = TurnSurface(
           view: view,
           notifier: driver,
-          onWithdrawn: model.restore,
+          onWithdrawn: _composer.restore,
         );
       }
     }
@@ -84,13 +110,13 @@ class CephalonBar extends ConsumerWidget {
             ),
             _StatusLine(state: state),
             Composer(
-              model: model,
+              model: _composer,
               binding: binding,
               extra: [
                 Padding(
                   padding: const EdgeInsets.only(left: 4),
                   child: IconButton(
-                    onPressed: session.toggleListening,
+                    onPressed: state.ready ? session.toggleListening : null,
                     isSelected: state.listening,
                     icon: const Icon(Icons.mic_none),
                     selectedIcon: const Icon(Icons.mic),
