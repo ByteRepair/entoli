@@ -17,12 +17,17 @@ abstract class McpSessionBase implements McpSession {
   @protected
   final McpClientInfo client;
 
+  /// The client as it travels in each request, built once.
+  @protected
+  late final Json clientJson = client.toJson();
+
   /// The protocol version this session speaks.
   @protected
   String get version;
 
   var _nextId = 0;
   var _closed = false;
+  var _generation = 0;
 
   McpDiscovery? _discovery;
   final _changes = StreamController<McpList>.broadcast();
@@ -54,6 +59,49 @@ abstract class McpSessionBase implements McpSession {
   /// Records what the handshake found, once.
   @protected
   void discovered(McpDiscovery value) => _discovery = value;
+
+  /// The handshake [method], a method the server does not know — or whose
+  /// version it rejects before reading — meaning it does not speak this
+  /// version.
+  @protected
+  Future<Json> handshake(String method, Json params) async {
+    try {
+      return await request(method, params);
+    } on McpRpcError catch (e) {
+      if (e.code == McpRpcError.methodNotFound ||
+          e.code == McpRpcError.headerMismatch ||
+          e.code == McpRpcError.unsupportedVersion) {
+        throw const McpUnsupportedVersion([]);
+      }
+      rethrow;
+    } on McpConnectionError catch (e) {
+      // A 2025-06-18 server rejects an unknown MCP-Protocol-Version header
+      // with 400 before reading the method.
+      if (e.status == 400) throw const McpUnsupportedVersion([]);
+      rethrow;
+    }
+  }
+
+  /// Records the discovery [result] of a handshake that answered [versions].
+  @protected
+  void discoveredFrom(
+    Json result, {
+    required List<String> versions,
+    required Object? server,
+  }) {
+    discovered(
+      McpDiscovery(
+        versions: versions,
+        capabilities: McpCapabilities.fromJson(
+          jsonObject(result["capabilities"]),
+        ),
+        server: server is Map
+            ? McpServerInfo.fromJson(server.cast<String, Object?>())
+            : null,
+        instructions: jsonAs<String>(result["instructions"]),
+      ),
+    );
+  }
 
   /// Begins the session: the handshake, called once by its protocol before
   /// the session is handed out.
@@ -168,9 +216,12 @@ abstract class McpSessionBase implements McpSession {
   @override
   Future<void> close() async {
     _closed = true;
-    await listening?.cancel();
-    await _changes.close();
-    await transport.close();
+    try {
+      await listening?.cancel();
+      await _changes.close();
+    } finally {
+      await transport.close();
+    }
   }
 
   /// Tells the server [method] happened, and waits for the transport to take
@@ -178,11 +229,23 @@ abstract class McpSessionBase implements McpSession {
   @protected
   Future<void> notify(String method, [Json params = const {}]) async {
     if (_closed) throw const McpConnectionError("The connection is closed.");
-    await transport
-        .send(
-          McpOutgoing(method: method, params: params, protocolVersion: version),
-        )
-        .drain<void>();
+    try {
+      await transport
+          .send(
+            McpOutgoing(
+              method: method,
+              params: paramsFor(params, asks: false),
+              protocolVersion: version,
+              requestHeaders: namesRequests,
+            ),
+          )
+          .drain<void>()
+          .timeout(listTimeout);
+    } on TimeoutException {
+      throw McpConnectionError(
+        "The server did not take $method in ${listTimeout.inSeconds}s.",
+      );
+    }
   }
 
   /// [kind]'s list: the copy kept, while it is fresh, or [fetch]'s.
@@ -193,8 +256,11 @@ abstract class McpSessionBase implements McpSession {
     if (_lists[kind] case final kept? when kept.fresh) {
       return kept.value as List<T>;
     }
+    final generation = _generation;
     final (items, ttl) = await fetch();
-    if (ttl > Duration.zero) _lists[kind] = _Fresh(items, ttl);
+    if (ttl > Duration.zero && generation == _generation) {
+      _lists[kind] = _Fresh(items, ttl);
+    }
     return items;
   }
 
@@ -219,10 +285,9 @@ abstract class McpSessionBase implements McpSession {
     for (var page = 0; page < _maxPages; page++) {
       final result = await request(method, {"cursor": ?cursor});
       take(result);
-      final pageTtl = jsonAs<int>(result["ttlMs"]) ?? 0;
-      if (pageTtl < ttl.inMilliseconds) {
-        ttl = Duration(milliseconds: pageTtl < 0 ? 0 : pageTtl);
-      }
+      final pageMs = jsonAs<int>(result["ttlMs"]) ?? 0;
+      final pageTtl = Duration(milliseconds: pageMs < 0 ? 0 : pageMs);
+      if (pageTtl < ttl) ttl = pageTtl;
       cursor = result["nextCursor"] as String?;
       if (cursor == null) return ttl;
     }
@@ -329,11 +394,13 @@ abstract class McpSessionBase implements McpSession {
             }
           },
         );
-    cancel?.then((_) {
+    void stop() {
       if (done.isCompleted) return;
       done.completeError(const McpRequestCancelled());
-      subscription.cancel();
-    });
+      subscription.cancel().ignore();
+    }
+
+    cancel?.then((_) => stop(), onError: (Object _) => stop());
     try {
       return await done.future.timeout(timeout);
     } on TimeoutException {
@@ -341,13 +408,14 @@ abstract class McpSessionBase implements McpSession {
         "The server did not answer ${message.method} in ${timeout.inSeconds}s.",
       );
     } finally {
-      unawaited(subscription.cancel());
+      subscription.cancel().ignore();
     }
   }
 
   /// Drops the copy of [list] and tells whoever listens that it changed.
   @protected
   void listChanged(McpList list) {
+    _generation++;
     _lists.remove(list);
     if (!_changes.isClosed) _changes.add(list);
   }

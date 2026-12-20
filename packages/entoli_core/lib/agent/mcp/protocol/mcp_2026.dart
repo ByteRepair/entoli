@@ -32,37 +32,29 @@ class Mcp2026Session extends McpSessionBase {
   @override
   String get version => _version;
 
+  Timer? _retry;
+
   @override
   Future<void> begin() async {
-    final Json result;
-    try {
-      result = await request("server/discover", {});
-    } on McpRpcError catch (e) {
-      if (e.code == McpRpcError.methodNotFound) {
-        throw const McpUnsupportedVersion([]);
-      }
-      rethrow;
-    }
+    final result = await handshake("server/discover", {});
     final versions = [
       if (result["supportedVersions"] case final List all)
         for (final v in all) "$v",
     ];
     if (!versions.contains(version)) throw McpUnsupportedVersion(versions);
     final meta = jsonObject(result["_meta"]);
-    final server = meta["io.modelcontextprotocol/serverInfo"];
-    discovered(
-      McpDiscovery(
-        versions: versions,
-        capabilities: McpCapabilities.fromJson(
-          jsonObject(result["capabilities"]),
-        ),
-        server: server is Map
-            ? McpServerInfo.fromJson(server.cast<String, Object?>())
-            : null,
-        instructions: jsonAs<String>(result["instructions"]),
-      ),
+    discoveredFrom(
+      result,
+      versions: versions,
+      server: meta["io.modelcontextprotocol/serverInfo"],
     );
     if (discovery.capabilities.saysChanges) _listen();
+  }
+
+  @override
+  Future<void> close() async {
+    _retry?.cancel();
+    await super.close();
   }
 
   @override
@@ -75,7 +67,7 @@ class Mcp2026Session extends McpSessionBase {
     ...params,
     "_meta": {
       "io.modelcontextprotocol/protocolVersion": version,
-      "io.modelcontextprotocol/clientInfo": client.toJson(),
+      "io.modelcontextprotocol/clientInfo": clientJson,
       "io.modelcontextprotocol/clientCapabilities": {
         if (asks)
           "elicitation": {
@@ -106,7 +98,7 @@ class Mcp2026Session extends McpSessionBase {
               },
             }, asks: false),
             protocolVersion: version,
-            requestHeaders: true,
+            requestHeaders: namesRequests,
           ),
         )
         .listen(
@@ -137,6 +129,6 @@ class Mcp2026Session extends McpSessionBase {
         : waited * 2 > const Duration(minutes: 5)
         ? const Duration(minutes: 5)
         : waited * 2;
-    Timer(next, () => _listen(wait: next));
+    _retry = Timer(next, () => _listen(wait: next));
   }
 }

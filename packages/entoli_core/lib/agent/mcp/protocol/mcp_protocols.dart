@@ -1,3 +1,4 @@
+import "../../../model/log.dart" show logFailure;
 import "mcp_2025.dart";
 import "mcp_2026.dart";
 import "mcp_session.dart";
@@ -24,12 +25,12 @@ class McpNegotiator {
       final transport = open();
       try {
         return await protocol.connect(transport, client);
-      } on McpUnsupportedVersion catch (e) {
-        refused = e;
+      } on Object catch (e) {
         await _close(transport);
-      } on Object {
-        await _close(transport);
-        rethrow;
+        if (e is! McpUnsupportedVersion) rethrow;
+        // Keep the first refusal that names versions the server speaks; a
+        // later attempt with nothing to say leaves that answer standing.
+        if (refused == null || refused.supported.isEmpty) refused = e;
       }
     }
     throw refused ?? const McpUnsupportedVersion([]);
@@ -38,8 +39,9 @@ class McpNegotiator {
   static Future<void> _close(McpTransport transport) async {
     try {
       await transport.close();
-    } on Object {
+    } on Object catch (e) {
       // The refused attempt has nothing left to give; the refusal stands.
+      logFailure("mcp", "closing the refused transport failed", e);
     }
   }
 }

@@ -66,18 +66,25 @@ class AppMcpTransports implements McpTransports {
       "PATH": ?loginPath,
       ..._secrets(server),
     };
+    final workingDirectory =
+        server.directory ??
+        LocalShell.machineHomeDir() ??
+        Directory.current.path;
     // A bare command is looked for on the PATH the program is given, since
-    // the app's own may miss what the login shell adds.
+    // the app's own may miss what the login shell adds. Relative PATH entries
+    // are resolved where the program starts, as the OS will resolve them.
     final executable =
-        ExecutableOnPath(server.command, environment).locate() ??
+        ExecutableOnPath(
+          server.command,
+          environment,
+          windows: isWindows,
+          directory: workingDirectory,
+        ).locate() ??
         server.command;
     return launch(
       executable,
       server.arguments,
-      workingDirectory:
-          server.directory ??
-          LocalShell.machineHomeDir() ??
-          Directory.current.path,
+      workingDirectory: workingDirectory,
       environment: environment,
     );
   }

@@ -240,8 +240,9 @@ abstract class CliProvider extends LlmProvider with KeyFree {
         }
         await packages;
         for (final file in release.files) {
-          await File(p.join(_bin, "${file.name}.new"))
-              .rename(p.join(_bin, file.name));
+          await File(
+            p.join(_bin, "${file.name}.new"),
+          ).rename(p.join(_bin, file.name));
         }
       },
     ).stream;

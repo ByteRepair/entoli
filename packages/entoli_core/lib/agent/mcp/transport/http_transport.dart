@@ -3,6 +3,7 @@ import "dart:convert";
 
 import "package:http/http.dart" as http;
 
+import "../../../model/log.dart" show logFailure;
 import "../../llm/http_stream.dart" show decodeSse;
 import "../protocol/mcp_session.dart";
 
@@ -76,6 +77,9 @@ class HttpMcpTransport implements McpTransport {
   String? _protocolVersion;
   var _closed = false;
 
+  /// How long ending the session waits for a server that may be gone.
+  static const _closeTimeout = Duration(seconds: 2);
+
   @override
   Stream<Json> send(McpOutgoing message) {
     final abort = Completer<void>();
@@ -99,7 +103,6 @@ class HttpMcpTransport implements McpTransport {
         _protocolVersion = version;
       }
       var response = await _postOnce(message, abort);
-      _remember(response);
       if (response.statusCode case 401 || 403) {
         final challenge = McpChallenge.from(response);
         await response.stream.drain<void>();
@@ -113,7 +116,6 @@ class HttpMcpTransport implements McpTransport {
           throw e.pointingTo(challenge.resourceMetadata, challenge.scope);
         }
         response = await _postOnce(message, abort);
-        _remember(response);
         if (response.statusCode case 401 || 403) {
           final again = McpChallenge.from(response);
           await response.stream.drain<void>();
@@ -124,6 +126,12 @@ class HttpMcpTransport implements McpTransport {
           );
         }
       }
+      if (response.statusCode == 404 && _sessionId != null) {
+        await response.stream.drain<void>();
+        _sessionId = null;
+        throw const McpSessionExpired();
+      }
+      if (message.method == "initialize") _remember(response);
       await for (final incoming in _read(response)) {
         if (out.isClosed) return;
         out.add(incoming);
@@ -161,33 +169,43 @@ class HttpMcpTransport implements McpTransport {
     return {
       "Content-Type": "application/json",
       "Accept": "application/json, text/event-stream",
-      "MCP-Protocol-Version": ?message.protocolVersion,
-      "Mcp-Session-Id": ?_sessionId,
+      ..._sessionHeaders(
+        sessionId: _sessionId,
+        version: message.protocolVersion,
+        authorization: authorization,
+      ),
       if (message.requestHeaders) ...{
         "Mcp-Method": message.method,
         "Mcp-Name": ?headerValue(message.name),
         for (final MapEntry(:key, :value) in message.paramHeaders.entries)
           "Mcp-Param-$key": headerValue(value)!,
       },
-      "Authorization": ?authorization,
     };
   }
 
+  /// The headers that name the session and its sign-in, shared by requests
+  /// and the `DELETE` that ends the session.
+  static Map<String, String> _sessionHeaders({
+    String? sessionId,
+    String? version,
+    String? authorization,
+  }) => {
+    "MCP-Protocol-Version": ?version,
+    "Mcp-Session-Id": ?sessionId,
+    "Authorization": ?authorization,
+  };
+
+  /// The session the server assigned on the `initialize` answer.
   void _remember(http.BaseResponse response) {
-    if (_sessionId != null) return;
-    for (final MapEntry(:key, :value) in response.headers.entries) {
-      if (key.toLowerCase() == "mcp-session-id" && value.trim().isNotEmpty) {
-        _sessionId = value.trim();
-        return;
-      }
-    }
+    final id = response.headers["mcp-session-id"]?.trim();
+    if (id != null && id.isNotEmpty) _sessionId = id;
   }
 
   /// What [response] carries: nothing for an accepted notification, one
   /// object, or each event of a stream.
   Stream<Json> _read(http.StreamedResponse response) async* {
     final type = response.headers["content-type"] ?? "";
-    if (response.statusCode == 202) {
+    if (response.statusCode == 202 || response.statusCode == 204) {
       await response.stream.drain<void>();
       return;
     }
@@ -196,6 +214,7 @@ class HttpMcpTransport implements McpTransport {
       throw McpConnectionError(
         "The server answered ${response.statusCode}"
         "${response.reasonPhrase == null ? "" : " ${response.reasonPhrase}"}.",
+        status: response.statusCode,
       );
     }
     if (type.contains("text/event-stream")) {
@@ -206,6 +225,7 @@ class HttpMcpTransport implements McpTransport {
       return;
     }
     final body = await response.stream.bytesToString();
+    if (body.trim().isEmpty) return;
     if (jsonDecode(body) case final Map message) yield message.cast();
   }
 
@@ -214,22 +234,32 @@ class HttpMcpTransport implements McpTransport {
     if (_closed) return;
     _closed = true;
     final sessionId = _sessionId;
-    if (sessionId != null) {
-      try {
-        final authorization = await credentials?.authorization();
-        await _client.delete(
-          url,
-          headers: {
-            "Mcp-Session-Id": sessionId,
-            "MCP-Protocol-Version": ?_protocolVersion,
-            "Authorization": ?authorization,
-          },
-        );
-      } on Object {
-        // Ending a session is the server's to refuse; the client still closes.
+    final version = _protocolVersion;
+    try {
+      if (sessionId != null) {
+        await _end(sessionId, version).timeout(_closeTimeout);
       }
+    } on Object catch (e) {
+      // Ending a session is the server's to refuse; the client still closes.
+      logFailure("mcp", "ending the HTTP session failed", e);
+    } finally {
+      _client.close();
     }
-    _client.close();
+  }
+
+  Future<void> _end(String sessionId, String? version) async {
+    final authorization = await credentials?.authorization();
+    await _client.delete(
+      url,
+      headers: {
+        ...headers,
+        ..._sessionHeaders(
+          sessionId: sessionId,
+          version: version,
+          authorization: authorization,
+        ),
+      },
+    );
   }
 }
 

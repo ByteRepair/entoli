@@ -31,6 +31,9 @@ class FakeMcpServer {
   /// the 2025-06-18 handshake.
   factory FakeMcpServer.legacy({
     Map<String, Object?> capabilities = const {"tools": {}},
+    String protocolVersion = "2025-06-18",
+    String serverName = "legacy",
+    String? instructions,
   }) {
     final server = FakeMcpServer(capabilities: capabilities);
     server
@@ -38,9 +41,10 @@ class FakeMcpServer {
       ..on(
         "initialize",
         (_) => {
-          "protocolVersion": "2025-06-18",
+          "protocolVersion": protocolVersion,
           "capabilities": capabilities,
-          "serverInfo": {"name": "legacy", "version": "1"},
+          "serverInfo": {"name": serverName, "version": "1"},
+          "instructions": ?instructions,
         },
       );
     return server;
@@ -67,6 +71,17 @@ class FakeMcpServer {
   /// The session id the server assigns in its response headers, where one is
   /// to be used.
   String? sessionId;
+
+  /// The HTTP status to refuse `server/discover` with, with no JSON body, as a
+  /// server that checks the protocol-version header before the method does.
+  int? discoverStatus;
+
+  /// The HTTP status an accepted notification is answered with.
+  var notificationStatus = 202;
+
+  /// Answers 404 to a request carrying a session id, as a server that has
+  /// forgotten the session does.
+  var sessionExpired = false;
 
   /// [method]'s result, or a future of it to hold the answer; a handler
   /// answering an [RpcError] sends it as the JSON-RPC error.
@@ -96,7 +111,14 @@ class FakeMcpServer {
       return http.Response("", 204);
     }
     final message = jsonDecode(request.body) as Map<String, Object?>;
-    if (message["id"] == null) return http.Response("", 202);
+    if (sessionExpired && request.headers["Mcp-Session-Id"] != null) {
+      return http.Response("", 404);
+    }
+    if (message["id"] == null) return http.Response("", notificationStatus);
+    if (message["method"] == "initialize") sessionExpired = false;
+    if (message["method"] == "server/discover" && discoverStatus != null) {
+      return http.Response("", discoverStatus!);
+    }
     final handler = _handlers[message["method"]];
     final answer = handler == null
         ? {

@@ -42,9 +42,12 @@ The 2025 session shares the lists, calls, prompts and reads with the 2026 one
 answers, and leaves its params bare: no `_meta`, no request-name headers, no
 elicitation capability and no list-change subscription. Its lists have no
 `ttlMs`, so they are read fresh, and its HTTP transport carries the
-`Mcp-Session-Id` the server assigns. A connection tries the versions in order,
-closing the attempt a server refuses before opening the next; any failure
-other than a refused version is the connection's own.
+`Mcp-Session-Id` the server assigns. A session the server has forgotten (a
+404 answer to that id) is started again and the request sent once more. A
+connection tries the versions in order, closing the attempt a server refuses
+before opening the next; a refusal is a method the server does not know, a
+rejected version header, or a 400 answer to the handshake, and any other
+failure is the connection's own.
 
 The transports (`transport/`) are HTTP, with SSE where the server streams,
 and stdio, newline-delimited JSON to a program this machine runs, which is

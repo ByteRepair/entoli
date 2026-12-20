@@ -60,7 +60,11 @@ void main() {
     final connection = _connection(transports);
     await expectLater(
       connection.session(),
-      throwsA(isA<McpUnsupportedVersion>()),
+      throwsA(
+        isA<McpUnsupportedVersion>().having((e) => e.supported, "supported", [
+          "2025-06-18",
+        ]),
+      ),
     );
     expect(transports.opened, hasLength(2));
     expect(
@@ -83,6 +87,36 @@ void main() {
     expect(transports.opened.first.closed, 1);
     expect(transports.opened.last.closed, 0);
   });
+
+  test(
+    "a session the server has ended is started again and the request retried",
+    () async {
+      final server = FakeMcpServer.legacy()
+        ..sessionId = "session-1"
+        ..on("tools/list", (_) => {"tools": <Object?>[]});
+      final connection = _connection(_Transports(server));
+
+      expect(await connection.listTools(), isEmpty);
+      server.sessionExpired = true;
+      expect(await connection.listTools(), isEmpty);
+      expect(server.paramsOf("initialize"), hasLength(2));
+      expect(connection.status, isA<McpConnected>());
+    },
+  );
+
+  test(
+    "a legacy server that refuses the 2026 probe at the HTTP layer is still reached",
+    () async {
+      final server = FakeMcpServer.legacy()..discoverStatus = 400;
+      final transports = _Transports(server);
+      final connection = _connection(transports);
+
+      final session = await connection.session();
+
+      expect(session.discovery.versions, ["2025-06-18"]);
+      expect(connection.status, isA<McpConnected>());
+    },
+  );
 
   test(
     "an answer of a shape nothing expected fails as the server's, and is tried again",

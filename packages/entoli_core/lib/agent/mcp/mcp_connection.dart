@@ -1,6 +1,7 @@
 import "dart:async";
 
 import "../../model/link_launcher.dart";
+import "../../model/log.dart" show logFailure;
 import "../connectors/connector.dart";
 import "protocol/mcp_protocols.dart";
 import "protocol/mcp_session.dart";
@@ -90,6 +91,7 @@ class McpConnection {
     _set(const McpConnecting());
     try {
       final session = await const McpNegotiator().connect(() {
+        if (_closed) throw const McpConnectionError("The server was closed.");
         final transport = _transports.transportTo(config);
         if (transport == null) {
           throw const McpConnectionError(
@@ -121,17 +123,46 @@ class McpConnection {
   }
 
   /// [request] on the session, with a sign-in the server asks for in the
-  /// middle of it marked on the status.
+  /// middle of it marked on the status. A session the server has ended is
+  /// started again and the request sent once more.
   Future<T> use<T>(Future<T> Function(McpSession session) request) async {
+    for (var attempt = 0; ; attempt++) {
+      final session = await this.session();
+      try {
+        return await request(session);
+      } on McpSessionExpired {
+        if (attempt > 0 || _closed) rethrow;
+        await _renew(session);
+      } on McpSignInNeeded catch (e) {
+        _set(McpNeedsSignIn(e));
+        rethrow;
+      } on McpException {
+        rethrow;
+      } on Object catch (e) {
+        throw _unreadable(e);
+      }
+    }
+  }
+
+  Future<McpSession>? _renewing;
+
+  /// Starts a fresh session where [expired] is the connection's current one;
+  /// another caller asking at the same time shares the renewal.
+  Future<McpSession> _renew(McpSession expired) =>
+      _renewing ??= _renewSession(expired);
+
+  Future<McpSession> _renewSession(McpSession expired) async {
     try {
-      return await request(await session());
-    } on McpSignInNeeded catch (e) {
-      _set(McpNeedsSignIn(e));
-      rethrow;
-    } on McpException {
-      rethrow;
-    } on Object catch (e) {
-      throw _unreadable(e);
+      if (!identical(await _session, expired)) return await session();
+      _session = null;
+      try {
+        await expired.close();
+      } on Object catch (e) {
+        logFailure("mcp", "closing an expired session failed", e);
+      }
+      return await session();
+    } finally {
+      _renewing = null;
     }
   }
 

@@ -83,13 +83,25 @@ class McpSignInFailed extends McpException {
   final String message;
 }
 
+/// The server no longer knows the session the client holds, which the 2025
+/// HTTP transport answers with 404.
+class McpSessionExpired extends McpException {
+  const McpSessionExpired();
+
+  @override
+  String get message => "The server ended the session.";
+}
+
 /// The server could not be reached, or answered with something that is not
 /// MCP.
 class McpConnectionError extends McpException {
-  const McpConnectionError(this.message);
+  const McpConnectionError(this.message, {this.status});
 
   @override
   final String message;
+
+  /// The HTTP status the server answered with, where that is what failed.
+  final int? status;
 }
 
 /// A request stopped before its answer, because the turn was.

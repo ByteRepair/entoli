@@ -13,23 +13,13 @@ McpProtocol get _old =>
     mcpProtocols.firstWhere((protocol) => protocol.version == "2025-06-18");
 
 Future<McpSession> _connect(FakeMcpServer server) => _old.connect(
-  HttpMcpTransport(Uri.parse("https://mcp.example/mcp"), client: server.client),
+  HttpMcpTransport(
+    Uri.parse("https://mcp.example/mcp"),
+    headers: const {"X-Team": "core"},
+    client: server.client,
+  ),
   _client,
 );
-
-FakeMcpServer _legacy({
-  Map<String, Object?> capabilities = const {"tools": {}},
-}) => FakeMcpServer()
-  ..on("server/discover", (_) => const RpcError(-32601, "Method not found"))
-  ..on(
-    "initialize",
-    (_) => {
-      "protocolVersion": "2025-06-18",
-      "capabilities": capabilities,
-      "serverInfo": {"name": "old", "version": "1"},
-      "instructions": "read me",
-    },
-  );
 
 Map<String, Object?> _tool(String name) => {
   "name": name,
@@ -40,11 +30,12 @@ void main() {
   test(
     "the handshake sends initialize, checks the version and sends initialized",
     () async {
-      final server = _legacy(
+      final server = FakeMcpServer.legacy(
         capabilities: {
           "tools": {"listChanged": true},
           "resources": {},
         },
+        instructions: "read me",
       );
       final session = await _connect(server);
 
@@ -62,13 +53,13 @@ void main() {
       expect(session.discovery.capabilities.tools, isTrue);
       expect(session.discovery.capabilities.toolsChange, isTrue);
       expect(session.discovery.capabilities.resources, isTrue);
-      expect(session.discovery.server!.name, "old");
+      expect(session.discovery.server!.name, "legacy");
       expect(session.discovery.instructions, "read me");
     },
   );
 
   test("its requests carry no 2026 metadata or request headers", () async {
-    final server = _legacy()
+    final server = FakeMcpServer.legacy()
       ..on(
         "tools/list",
         (_) => {
@@ -85,7 +76,7 @@ void main() {
   });
 
   test("a list is read across its pages and read fresh each time", () async {
-    final server = _legacy()
+    final server = FakeMcpServer.legacy()
       ..on(
         "tools/list",
         (params) => params["cursor"] == null
@@ -105,7 +96,7 @@ void main() {
   });
 
   test("a tool call, prompt and resource read use the shared shapes", () async {
-    final server = _legacy()
+    final server = FakeMcpServer.legacy()
       ..on(
         "tools/call",
         (_) => {
@@ -160,19 +151,7 @@ void main() {
   test(
     "an answer of another protocol version is refused with that version",
     () async {
-      final server = FakeMcpServer()
-        ..on(
-          "server/discover",
-          (_) => const RpcError(-32601, "Method not found"),
-        )
-        ..on(
-          "initialize",
-          (_) => {
-            "protocolVersion": "2024-11-05",
-            "capabilities": <String, Object?>{},
-            "serverInfo": {"name": "older", "version": "1"},
-          },
-        );
+      final server = FakeMcpServer.legacy(protocolVersion: "2024-11-05");
       await expectLater(
         _connect(server),
         throwsA(
@@ -185,11 +164,8 @@ void main() {
   );
 
   test("a server that does not answer initialize speaks no version", () async {
-    final server = FakeMcpServer()
-      ..on(
-        "server/discover",
-        (_) => const RpcError(-32601, "Method not found"),
-      );
+    final server = FakeMcpServer.legacy()
+      ..on("initialize", (_) => const RpcError(-32601, "Method not found"));
     await expectLater(
       _connect(server),
       throwsA(
@@ -220,6 +196,13 @@ void main() {
       final delete = server.deleted.single;
       expect(delete.headers["Mcp-Session-Id"], "session-1");
       expect(delete.headers["MCP-Protocol-Version"], "2025-06-18");
+      expect(delete.headers["X-Team"], "core");
     },
   );
+
+  test("a notification answered 200 with no body is accepted", () async {
+    final server = FakeMcpServer.legacy()..notificationStatus = 200;
+    final session = await _connect(server);
+    expect(session.discovery.capabilities.tools, isTrue);
+  });
 }

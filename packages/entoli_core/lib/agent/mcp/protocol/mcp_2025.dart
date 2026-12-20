@@ -30,36 +30,16 @@ class Mcp2025Session extends McpSessionBase {
 
   @override
   Future<void> begin() async {
-    final Json result;
-    try {
-      result = await request("initialize", {
-        "protocolVersion": version,
-        "capabilities": <String, Object?>{},
-        "clientInfo": client.toJson(),
-      });
-    } on McpRpcError catch (e) {
-      if (e.code == McpRpcError.methodNotFound) {
-        throw const McpUnsupportedVersion([]);
-      }
-      rethrow;
-    }
+    final result = await handshake("initialize", {
+      "protocolVersion": version,
+      "capabilities": <String, Object?>{},
+      "clientInfo": clientJson,
+    });
     final spoken = jsonAs<String>(result["protocolVersion"]);
     if (spoken != version) {
       throw McpUnsupportedVersion([?spoken]);
     }
-    final server = result["serverInfo"];
-    discovered(
-      McpDiscovery(
-        versions: [version],
-        capabilities: McpCapabilities.fromJson(
-          jsonObject(result["capabilities"]),
-        ),
-        server: server is Map
-            ? McpServerInfo.fromJson(server.cast<String, Object?>())
-            : null,
-        instructions: jsonAs<String>(result["instructions"]),
-      ),
-    );
+    discoveredFrom(result, versions: [version], server: result["serverInfo"]);
     await notify("notifications/initialized");
   }
 }

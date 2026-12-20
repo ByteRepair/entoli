@@ -23,6 +23,18 @@ import "package:flutter_test/flutter_test.dart";
 
 import "../../../harness.dart" show tempDir;
 
+/// Marks [file] as a program a test may start: the lookup, like the OS, only
+/// takes a file with an execute bit on POSIX.
+File _executable(File file) {
+  if (!Platform.isWindows) {
+    final result = Process.runSync("chmod", ["+x", file.path]);
+    if (result.exitCode != 0) {
+      throw StateError("chmod failed for ${file.path}: ${result.stderr}");
+    }
+  }
+  return file;
+}
+
 /// A session that answers every exchange with one text reply, recording what
 /// it was fed.
 class _ScriptedSession extends CliSession {
@@ -436,7 +448,7 @@ void main() {
     setUp(() {
       dir = Directory.systemTemp.createTempSync("claude-cli-");
       CliProvider.cacheRoot = p.join(dir.path, "cache");
-      final exe = File(p.join(dir.path, "claude"))..createSync();
+      final exe = _executable(File(p.join(dir.path, "claude"))..createSync());
       launch = _FakeLaunch();
       bridge = _FakeBridge();
       provider = ClaudeCliProvider.over(
@@ -653,7 +665,7 @@ void main() {
     setUp(() {
       dir = Directory.systemTemp.createTempSync("codex-cli-");
       CliProvider.cacheRoot = p.join(dir.path, "cache");
-      final exe = File(p.join(dir.path, "codex"))..createSync();
+      final exe = _executable(File(p.join(dir.path, "codex"))..createSync());
       // The user's own Codex config, as the ChatGPT app leaves it.
       final home = Directory(p.join(dir.path, "codex-home"))..createSync();
       File(p.join(home.path, "config.toml")).writeAsStringSync(
@@ -1072,7 +1084,7 @@ void main() {
     setUp(() {
       dir = Directory.systemTemp.createTempSync("acp-cli-");
       CliProvider.cacheRoot = p.join(dir.path, "cache");
-      final exe = File(p.join(dir.path, "copilot"))..createSync();
+      final exe = _executable(File(p.join(dir.path, "copilot"))..createSync());
       launch = _FakeLaunch();
       bridge = _FakeBridge();
       provider = CopilotCliProvider.over(
@@ -1546,7 +1558,7 @@ void main() {
     test("finds a bare name on the environment's PATH", () {
       final dir = Directory.systemTemp.createTempSync("cli-path-");
       addTearDown(() => dir.deleteSync(recursive: true));
-      File(p.join(dir.path, "claude")).writeAsStringSync("");
+      _executable(File(p.join(dir.path, "claude"))..writeAsStringSync(""));
       final provider = ClaudeCliProvider(
         LlmProviderConfig(
           id: "c",
@@ -1789,7 +1801,7 @@ void main() {
       }
       // Ahead of one on PATH: the copy the tour signed in.
       final path = Directory(p.join(dir.path, "path"))..createSync();
-      File(p.join(path.path, "codex")).writeAsStringSync("");
+      _executable(File(p.join(path.path, "codex"))..writeAsStringSync(""));
       final withPath = codexOn(Abi.linuxX64, env: {"PATH": path.path});
       expect(withPath.locate(), codex.ownCopy);
 
