@@ -108,6 +108,65 @@ void main() {
     );
   }, skip: skip);
 
+  /// Sends a datagram to an address of documentation, which nothing answers:
+  /// the kernel refuses it or not, with no network needed to tell.
+  const reachOut = "echo x > /dev/udp/192.0.2.1/9";
+
+  test("localhost is open and the network is not, unless granted", () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    final accepted = server.first.then((socket) => socket.destroy());
+    final sandbox = CommandSandbox(workspace: workspace);
+
+    final local = await run(
+      sandbox,
+      "echo x > /dev/tcp/127.0.0.1/${server.port}",
+    );
+    expect(local.exitCode, 0, reason: "${local.stderr}");
+    await accepted;
+
+    final refused = await run(sandbox, reachOut);
+    expect(refused.stderr, contains("Operation not permitted"));
+    final granted = await run(sandbox.copyWith(network: true), reachOut);
+    expect(granted.stderr, isNot(contains("Operation not permitted")));
+  }, skip: skip);
+
+  test("a unix socket opens inside the grant alone, the network or "
+      "not", () async {
+    final inside = p.join(root.path, "in");
+    Directory(inside).createSync();
+    for (final (directory, opens) in [(inside, true), (outside, false)]) {
+      final server = await ServerSocket.bind(
+        InternetAddress(p.join(directory, "s"), type: InternetAddressType.unix),
+        0,
+      );
+      addTearDown(server.close);
+      server.listen((socket) => socket.destroy());
+      for (final network in [false, true]) {
+        final result = await run(
+          CommandSandbox(
+            workspace: workspace,
+            extraWrites: [inside],
+            network: network,
+          ),
+          'nc -U "$directory/s" </dev/null',
+        );
+        expect(result.exitCode == 0, opens, reason: "$directory $network");
+      }
+    }
+  }, skip: skip);
+
+  test("only its own processes can be signalled", () async {
+    final other = await Process.start("/bin/sleep", ["60"]);
+    addTearDown(() => other.kill(ProcessSignal.sigkill));
+    final result = await run(
+      CommandSandbox(workspace: workspace),
+      "sleep 60 & kill \$! && echo own; kill ${other.pid}",
+    );
+    expect(result.stdout, "own\n");
+    expect(result.stderr, contains("Operation not permitted"));
+  }, skip: skip);
+
   test("a missing binary fails closed", () async {
     final helper = SeatbeltSandboxHelper(binary: p.join(root.path, "none"));
 

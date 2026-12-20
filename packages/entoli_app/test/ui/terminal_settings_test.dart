@@ -267,7 +267,7 @@ void main() {
       expect(find.text(enforced), findsOneWidget);
     });
 
-    testWidgets("a picked Linux does not enforce it, whatever the host can", (
+    testWidgets("a picked Linux is held by the phone, whatever the host can", (
       tester,
     ) async {
       app = TestApp.create(
@@ -283,7 +283,10 @@ void main() {
       );
       await pumpTerminal(tester);
 
-      expect(find.text(unsupported), findsOneWidget);
+      expect(
+        find.textContaining("The phone's own sandbox holds every command"),
+        findsOneWidget,
+      );
     });
   });
 

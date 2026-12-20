@@ -66,6 +66,8 @@ class ApprovalBanner extends StatelessWidget {
   static (IconData, String) headingOf(ToolApproval approval, Translations tr) =>
       approval.unsandboxed
       ? (Icons.shield_outlined, tr.chat.runWithoutTheSandbox)
+      : approval.network
+      ? (Icons.public, tr.chat.runWithNetworkAccess)
       : _asked(toolActivityFor(approval.toolName).approval(tr));
 
   static (IconData, String) _asked((TranscriptGlyph, String) asked) =>

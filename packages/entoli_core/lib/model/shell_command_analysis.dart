@@ -1,205 +1,45 @@
-/// What a shell command parses to, decided before anything asks a model about
-/// it. The approval regime reads command text, and a command's text can lie —
-/// an `eval` built out of pieces, a redirect buried in a substitution — so the
-/// deterministic layer answers for the commands it can model and names what
-/// it cannot. What it cannot answer for is not run on the parse's word: it is
-/// judged whole — at the banner, or by auto mode's classifier told the
-/// findings — and refused where nothing judges it, the reason worded so the
-/// model can rewrite around it.
+/// What a shell command parses to: the pieces the permission rules match, and
+/// the words the read-only check reads. It answers for what it can read and
+/// says nothing of the rest; what a command may do is the sandbox's to hold.
 library;
 
 import "log.dart" show logFailure;
 import "file_tools.dart" show workspaceVariableNames;
 
-/// One command's parse. [isWindows] is the answer of a platform whose shell
-/// this does not model: nothing is classified there statically, which is what
-/// a driver without a parse owes the user (issue #248 carries the real one).
+/// One command's parse.
 class ShellCommandAnalysis {
-  ShellCommandAnalysis._({
-    required this.modelable,
-    required this.unmodelableReasons,
-    required this.escalationReasons,
-    required this.command,
-    this._tokens = const [],
-  });
+  ShellCommandAnalysis._(this.modelableSegments);
 
+  /// [isWindows] is a platform whose shell this does not model: nothing there
+  /// is read.
   factory ShellCommandAnalysis.parse(String command, {bool isWindows = false}) {
-    if (isWindows) {
-      return ShellCommandAnalysis._(
-        modelable: false,
-        unmodelableReasons: const [
-          "commands on this platform are not analyzed",
-        ],
-        escalationReasons: const [],
-        command: command,
-      );
-    }
-
+    if (isWindows) return ShellCommandAnalysis._(null);
     try {
-      return ShellCommandAnalysis._parse(command);
+      final reasons = <String>[];
+      final tokens = _tokenize(command, reasons);
+      return ShellCommandAnalysis._(
+        reasons.isEmpty ? _segmentsOf(command, tokens) : null,
+      );
     } catch (e, trace) {
-      // A bug in this parser must not take the turn down with it: a command
-      // it cannot answer for is refused, which is the safe side.
+      // A bug in this parser must not take the turn down with it.
       logFailure("shell", "command parse failed", "$e\n$trace");
-      return ShellCommandAnalysis._(
-        modelable: false,
-        unmodelableReasons: ["the command parser failed on it ($e)"],
-        escalationReasons: const [],
-        command: command,
-      );
+      return ShellCommandAnalysis._(null);
     }
   }
 
-  factory ShellCommandAnalysis._parse(String command) {
-    final reasons = <String>[];
-    final escalations = <String>[];
-    final tokens = _tokenize(command, reasons);
-    if (reasons.isNotEmpty ||
-        !_escalate(_Pipeline._of(tokens), escalations, reasons, "")) {
-      return ShellCommandAnalysis._(
-        modelable: false,
-        unmodelableReasons: List.unmodifiable(reasons),
-        escalationReasons: const [],
-        command: command,
-      );
-    }
-    return ShellCommandAnalysis._(
-      modelable: true,
-      unmodelableReasons: const [],
-      escalationReasons: List.unmodifiable(escalations),
-      command: command,
-      tokens: tokens,
-    );
-  }
+  /// The top-level pieces of the command, each what a rule is matched
+  /// against. Null where it does not parse: an unterminated quote, a
+  /// substitution never closed, a form this parser does not take.
+  final List<String>? modelableSegments;
 
-  /// False where the parse is not complete enough to answer for the command:
-  /// an unterminated quote, an unbalanced substitution, a form this parser
-  /// does not take. False means escalate, never guess.
-  final bool modelable;
-
-  /// Why [modelable] is false, worded so a model can rewrite around it.
-  final List<String> unmodelableReasons;
-
-  /// What the parse found that an automatic decision cannot stand on.
-  final List<String> escalationReasons;
-
-  /// The sentence the model reads when this was refused unjudged, or null
-  /// where nothing needs saying. A command with findings is judged whole —
-  /// by the user at the banner, or by auto mode's classifier told what the
-  /// parse found — and this is what reaches the model where neither did:
-  /// never mode, or an allow rule in it, with nobody to judge. Not a bare
-  /// refusal: the reasons are named, the command's segments are offered
-  /// where the parse saw them, and the way out — split the command, or
-  /// write the script to the workspace — is spelled out, so the model
-  /// rewrites instead of retrying the same shape.
-  String? get escalationNote => escalationNoteBecause(
-    "Run as one piece, a command like this needs judging whole — by the "
-    "user, or by auto mode's classifier — and nothing was there to judge "
-    "it.",
-  );
-
-  /// [escalationNote] with [why] in place of its account of why the whole
-  /// command was not judged: a classifier that judged and refused it, or a
-  /// deny rule that kept it from being judged at all.
-  String? escalationNoteBecause(String why) {
-    final all = [...unmodelableReasons, ...escalationReasons];
-    if (all.isEmpty) return null;
-    final segments = modelableSegments;
-    final segmentAdvice = segments == null || segments.length < 2
-        ? ""
-        : "\nSegments the command parses to, run each as its own bash "
-              "call instead:\n${[for (final s in segments) "- $s"].join("\n")}";
-    return "Not run: this command cannot be checked as one piece. The parse "
-        "found:\n${[for (final r in all) "- $r"].join("\n")}\n"
-        "A compound command is checked segment by segment. $why Rewrite it "
-        "so what it does is plain, or split it into separate bash calls, one "
-        "per step."
-        "$segmentAdvice"
-        "\nA script too long to inline may be written to the workspace with "
-        "the write tool and run by its path.";
-  }
-
-  /// The top-level pieces the parse could see, where it got far enough to see
-  /// them. Null where the tokenizer failed outright — an unterminated quote,
-  /// a substitution never closed — there being nothing reliable to name.
-  /// Computed on first read, from the parse's own tokens.
-  List<String>? get modelableSegments {
-    if (unmodelableReasons.isNotEmpty) return null;
-    return _segments ??= _segmentsOf(command, _tokens);
-  }
-
-  /// The command the parse ran over, and its tokens, kept for the lazy split
-  /// above.
-  final String command;
-  final List<_Tok> _tokens;
-  List<String>? _segments;
-}
-
-/// Adds to [out] what in [parsed] an automatic decision cannot stand on, and
-/// walks every substitution in its words as a command of its own — so `echo
-/// $(cat ~/.ssh/id_ed25519)` is a read the parse can name, and a redirect or
-/// assignment inside one counts too. [where] says where it was found. False
-/// where a substitution does not tokenize; [reasons] then says why.
-bool _escalate(
-  _Pipeline parsed,
-  List<String> out,
-  List<String> reasons,
-  String where,
-) {
-  // An assignment to a write-deciding name rewrites the environment the
-  // parse answered for; one to a git include redirects git's configuration.
-  for (final name in parsed.assignments.keys) {
-    if (writeTargetVars.contains(name)) {
-      out.add("sets $name$where, which changes where writes and tools land");
-    }
-  }
-  for (final redirect in parsed.redirects) {
-    // An input redirect is a read; a here-document's "target" is a delimiter
-    // word, not a path. Both are the sandbox's to answer for.
-    if (redirect.fromInput) continue;
-    final target = redirect.target;
-    if (target == null) {
-      // `&>` with no file, or a target the parse could not resolve.
-      if (!redirect.fdOnly) {
-        out.add("cannot tell where the redirect$where writes");
-      }
-    } else if (target.any((piece) => piece is _Substitution)) {
-      out.add(
-        "redirects$where through a substitution, so the parse cannot "
-        "name the file",
-      );
-    } else if (target.whereType<_Expansion>().firstOrNull case final e?) {
-      // Where the file lands depends on the environment: the sandbox's
-      // answer to make, not the parse's guess.
-      out.add(
-        "redirects$where through \$${e.name}, so the parse cannot "
-        "name the file",
-      );
-    }
-  }
-  for (final word in parsed.words) {
-    for (final piece in word.whereType<_Substitution>()) {
-      final inner = _tokenize(piece.source, reasons);
-      if (reasons.isNotEmpty ||
-          !_escalate(
-            _Pipeline._of(inner),
-            out,
-            reasons,
-            " inside a substitution",
-          )) {
-        return false;
-      }
-    }
-  }
-  return true;
+  bool get modelable => modelableSegments != null;
 }
 
 /// The top-level pieces [command] parses to: cut at the separators [tokens]
 /// found outside a group, so a quote or a substitution stays in the segment
 /// it belongs to. A here-document body is cut out of wherever it lies and put
 /// back after the segment whose `<<` it feeds, so `cat <<EOF |` followed by a
-/// body and `rm x` is `rm x` to a rule, not the body. For the refusal note
-/// and per-segment rule matching.
+/// body and `rm x` is `rm x` to a rule, not the body.
 List<String> _segmentsOf(String command, List<_Tok> tokens) {
   final texts = <String>[];
   final starts = <int>[];
@@ -253,15 +93,7 @@ List<String> _segmentsOf(String command, List<_Tok> tokens) {
 /// expansion, a substitution, a group — or the segment does not tokenize,
 /// the same answer the whole-command parse gives. A word led by a workspace
 /// variable is kept as written: see [_plainWord].
-///
-/// [expandedTargets] lets a redirect target through that names its file by
-/// a variable (`> $B/out`), its write then null: the words are what a rule
-/// reads, and a variable in where they write hides no command from it. A
-/// substitution in a target is still null, being a command of its own.
-({List<String> words, List<String?> writes})? plainCommand(
-  String segment, {
-  bool expandedTargets = false,
-}) {
+({List<String> words, List<String?> writes})? plainCommand(String segment) {
   final reasons = <String>[];
   final tokens = _tokenize(segment, reasons);
   if (reasons.isNotEmpty ||
@@ -280,29 +112,36 @@ List<String> _segmentsOf(String command, List<_Tok> tokens) {
   final writes = <String?>[];
   for (final redirect in parsed.redirects) {
     final target = redirect.target == null ? null : _plain(redirect.target!);
-    if (redirect.target != null &&
-        target == null &&
-        !(expandedTargets &&
-            redirect.target!.every(
-              (piece) => piece is String || piece is _Expansion,
-            ))) {
-      return null;
-    }
+    if (redirect.target != null && target == null) return null;
     if (!redirect.fromInput && !redirect.fdOnly) writes.add(target);
   }
   return (words: words, writes: writes);
 }
 
-/// The words of [segment] that stand where a command does: the first, and
-/// the first after an operator, a reserved word (`{`, `then`, `do`, …), a
-/// leading assignment or `command`/`builtin` — so `cd` is one in `{ cd x; }`
-/// and not in `echo cd`. Null for one that is not plain text, whose command
-/// nothing can name. As far as [segment] tokenizes.
-List<String?> commandWords(String segment) {
-  final commands = <String?>[];
-  var head = true;
+/// One command a segment runs, as far as its words are plain text: [text]
+/// is them joined, and [whole] whether that is all of them.
+typedef CommandHead = ({String text, bool whole});
+
+/// Every command [segment] runs, wherever it stands in it: at its start,
+/// after an operator or a reserved word (`do rm x`), or inside a substitution.
+/// For the rules, which match a segment from its first word and would miss
+/// these. One nothing can name has an empty [CommandHead.text].
+List<CommandHead> commandHeads(String segment) {
+  final reasons = <String>[];
+  final heads = <CommandHead>[];
+  var words = <String>[];
+  var whole = true;
   var target = false;
-  for (final tok in _tokenize(segment, <String>[])) {
+
+  void end() {
+    if (words.isNotEmpty || !whole) {
+      heads.add((text: words.join(" "), whole: whole));
+    }
+    words = [];
+    whole = true;
+  }
+
+  for (final tok in _tokenize(segment, reasons)) {
     switch (tok.kind) {
       case _TokKind.body:
         break;
@@ -310,21 +149,31 @@ List<String?> commandWords(String segment) {
         if (_redirectOps.contains(tok.text)) {
           target = true;
         } else {
-          head = true;
+          end();
         }
       case _TokKind.word:
+        for (final piece in tok.pieces!.whereType<_Substitution>()) {
+          heads.addAll(commandHeads(piece.source));
+        }
         if (target) {
           target = false;
-        } else if (head) {
-          final text = _plainOf(tok);
-          commands.add(text);
-          head =
-              text != null &&
-              (_commandPrefixes.contains(text) || _isAssignmentWord(text));
+        } else if (words.isNotEmpty || !whole || !_leadsCommand(tok)) {
+          final text = _plainWord(tok.pieces!);
+          if (text == null) whole = false;
+          if (whole) words.add(text!);
         }
     }
   }
-  return commands;
+  end();
+  if (reasons.isNotEmpty) heads.add((text: "", whole: false));
+  return heads;
+}
+
+/// Whether the word after [tok] still stands where a command does. An
+/// assignment's value need not be plain for that.
+bool _leadsCommand(_Tok tok) {
+  final lead = tok.pieces!.takeWhile((piece) => piece is String).join();
+  return _commandPrefixes.contains(_plainOf(tok)) || _isAssignmentWord(lead);
 }
 
 const _redirectOps = {">", ">>", "&>", "&>>", ">&", "<", "<<", "<<<", "<&"};
@@ -401,40 +250,11 @@ bool isFileToolWork(String command) {
   return judge();
 }
 
-/// Variables that decide where a command's writes, reads or tools land.
-/// Assigning one in a command is an escalation, because the parse answers for
-/// what the command does under the environment it was handed and one of these
-/// rewrites that environment under the parse.
-///
-/// `TMPDIR` is not one. It picks no program, no configuration and no profile
-/// — only where a program puts its scratch — and the parse never answered
-/// for that: a tool's own temp files are the sandbox's to bound, which it
-/// does whatever `TMPDIR` names, and this gate stands only where there is a
-/// sandbox. Refusing it turned away the commands that set it to get past a
-/// denied temp folder, and changed nothing they could write.
-const writeTargetVars = {
-  "HOME",
-  "CDPATH",
-  "XDG_CONFIG_HOME",
-  "GIT_DIR",
-  "GIT_WORK_TREE",
-  "GIT_COMMON_DIR",
-  "GIT_OBJECT_DIRECTORY",
-  "GIT_INDEX_FILE",
-  "GIT_CONFIG_COUNT",
-  "PATH",
-  "LD_PRELOAD",
-  "SHELL",
-  "BASH_ENV",
-  "ENV",
-  "ZDOTDIR",
-};
-
 // ---------------------------------------------------------------------------
 // The parser. POSIX enough for the commands this app's models write: words,
 // quotes, variables, redirects, pipes, sequencing operators, command and
 // arithmetic substitutions, here-documents. Deliberately not a whole shell:
-// anything outside this shape is an escalation, not a guess.
+// anything outside this shape is left unread, not guessed at.
 // ---------------------------------------------------------------------------
 
 enum _TokKind { word, op, body }
@@ -472,93 +292,54 @@ class _Substitution {
   final String source;
 }
 
-/// One parsed pipeline: the commands a pipe/`;`/`&&`/`||` sequence separates,
-/// their redirects and their leading assignments.
+/// What a run of commands is made of, its separators dropped: every word
+/// that is not a redirect's target, assignments included, and the redirects.
 class _Pipeline {
-  _Pipeline._(this.words, this.argv, this.redirects, this.assignments);
+  _Pipeline._(this.argv, this.redirects);
 
   factory _Pipeline._of(List<_Tok> tokens) {
-    final words = <List<Object>>[];
     final argv = <List<Object>>[];
     final redirects = <_Redirect>[];
-    final assignments = <String, String>{};
-    var current = _Simple();
     var expectWord = false;
-
-    void endCommand() {
-      // A redirect the separator cut off before its target (`>|`, or a
-      // here-document body full of `>` and `|`) keeps its null target, which
-      // escalates; the next command's first word is not it.
-      expectWord = false;
-      if (current.words.isNotEmpty ||
-          current.redirects.isNotEmpty ||
-          current.assignments.isNotEmpty) {
-        words.addAll(current.words);
-        argv.addAll(current.argv);
-        redirects.addAll(current.redirects);
-        assignments.addAll(current.assignments);
-        current = _Simple();
-      }
-    }
-
     for (final tok in tokens) {
       if (tok.kind == _TokKind.word) {
         if (expectWord) {
-          final last = current.redirects.removeLast();
+          final last = redirects.removeLast();
           // A duplication names a descriptor, or `-` to close one; anything
           // else after `>&` is a file it writes.
           final fdOnly =
               last.fdOnly && _descriptor.hasMatch(_plain(tok.pieces!) ?? "");
-          current.redirects.add(_Redirect(tok.pieces!, last.fromInput, fdOnly));
+          redirects.add(_Redirect(tok.pieces!, last.fromInput, fdOnly));
           expectWord = false;
-          continue;
-        }
-        current.argv.add(tok.pieces!);
-        if (current.words.isEmpty &&
-            current.redirects.isEmpty &&
-            _isAssignmentWord(_plain(tok.pieces!) ?? "")) {
-          final text = _plain(tok.pieces!)!;
-          final eq = text.indexOf("=");
-          assignments[text.substring(0, eq)] = text.substring(eq + 1);
         } else {
-          current.words.add(tok.pieces!);
+          argv.add(tok.pieces!);
         }
-      } else {
-        switch (tok.text) {
-          case "||" || "&&" || "|" || ";" || "&" || ";;" || "\n":
-            endCommand();
-          case ">" || ">>" || "&>" || "&>>":
-            expectWord = true;
-            current.redirects.add(_Redirect(null, false, false));
-          case ">&":
-            expectWord = true;
-            current.redirects.add(_Redirect(null, false, true));
-          case "<" || "<<" || "<<<":
-            expectWord = true;
-            current.redirects.add(_Redirect(null, true, false));
-          case "<&":
-            expectWord = true;
-            current.redirects.add(_Redirect(null, true, true));
-          default:
-            // `(`, `)` and the rest: a group or subshell's insides are read
-            // as words by this same loop, which is flat but answers for
-            // everything in them — the conservative shape for a checker.
-            break;
-        }
+        continue;
+      }
+      switch (tok.text) {
+        case "||" || "&&" || "|" || ";" || "&" || ";;" || "\n":
+          // A redirect cut off before its target (`>|`) keeps a null one:
+          // the next command's first word is not it.
+          expectWord = false;
+        case ">" || ">>" || "&>" || "&>>":
+          expectWord = true;
+          redirects.add(const _Redirect(null, false, false));
+        case ">&":
+          expectWord = true;
+          redirects.add(const _Redirect(null, false, true));
+        case "<" || "<<" || "<<<":
+          expectWord = true;
+          redirects.add(const _Redirect(null, true, false));
+        case "<&":
+          expectWord = true;
+          redirects.add(const _Redirect(null, true, true));
       }
     }
-    endCommand();
-    return _Pipeline._(words, argv, redirects, assignments);
+    return _Pipeline._(argv, redirects);
   }
 
-  /// The command words, leading assignments taken out into [assignments].
-  final List<List<Object>> words;
-
-  /// Every word that is not a redirect's target, assignments included, in
-  /// order: the command as the read-only tier reads it.
   final List<List<Object>> argv;
   final List<_Redirect> redirects;
-  final Map<String, String> assignments;
 }
 
 /// A redirect with its target as written, or [fdOnly] where it names a file
@@ -568,13 +349,6 @@ class _Redirect {
   final List<Object>? target;
   final bool fromInput;
   final bool fdOnly;
-}
-
-class _Simple {
-  final words = <List<Object>>[];
-  final argv = <List<Object>>[];
-  final redirects = <_Redirect>[];
-  final assignments = <String, String>{};
 }
 
 /// An assignment is a word of name=value shape whose name is a valid variable
@@ -615,7 +389,7 @@ final _descriptor = RegExp(r"^(\d+|-)$");
 
 /// Splits [source] into words and operators. Incomplete — an unterminated
 /// quote, a `$( ` never closed — appends to [reasons] and stops: the caller
-/// escalates rather than guessing what the rest meant.
+/// leaves it unread rather than guessing what the rest meant.
 ///
 /// A here-document's body is text, not shell: it is skipped, and only the
 /// substitutions an unquoted delimiter leaves live in it come out, as a word

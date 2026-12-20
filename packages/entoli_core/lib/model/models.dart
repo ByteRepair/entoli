@@ -50,6 +50,9 @@ enum PermissionSource {
   /// The command parse vouched for it — every segment provably
   /// non-modifying — decided before any rule, model or person was asked.
   parse,
+
+  /// The sandbox holds the run, so nothing judged it, in auto mode.
+  sandbox,
 }
 
 /// Which tier carried the decision. A compound command's segments can be
@@ -957,6 +960,10 @@ abstract class ToolApproval with _$ToolApproval {
     /// Whether the call asks to run outside the sandbox (`bash`'s
     /// `unsandboxed`): its "always" is a no-sandbox rule for the command.
     @Default(false) bool unsandboxed,
+
+    /// Whether the call asks for the network (`bash`'s `network`), its writes
+    /// still confined.
+    @Default(false) bool network,
 
     /// The sub-agent asking, as `@explore s1`; null where the chat's own
     /// agent asks.

@@ -776,7 +776,8 @@ class BuiltinAgent implements Turn {
         calls: _callsBefore(callId),
       );
 
-  /// [asked], with what the user steered into the running turn.
+  /// [asked], with what the user steered into the running turn and answered
+  /// in it.
   late Asked _asked = asked;
 
   /// The session's calls, every step since the last compaction but the one
@@ -1397,6 +1398,10 @@ class BuiltinAgent implements Turn {
           event = _withNotes(event, pathNote);
           if (event.result.violations.isNotEmpty) {
             _refused[event.result.callId] = event.result.violations;
+          }
+          if (UserAnswer.to(call.name, call.argumentsJson, event.result)
+              case final answer?) {
+            _asked = _asked.answer(answer);
           }
         }
         yield event;

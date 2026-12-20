@@ -556,9 +556,7 @@ void main() {
       await openModeDropdown(tester);
 
       // The item is there but greyed out — tapping it does nothing.
-      final autoItem = find.textContaining(
-        "Auto: run what the classifier rates safe",
-      );
+      final autoItem = find.textContaining("Auto: run sandboxed commands");
       expect(autoItem, findsOneWidget);
       await tester.tap(autoItem);
       await settleIo(tester);

@@ -4,6 +4,7 @@ import "../model/agent_backend.dart";
 import "../model/file_tools.dart";
 import "../model/models.dart";
 import "../model/permission.dart";
+import "../model/sandbox_exit.dart";
 import "../model/sandbox_grant.dart";
 import "../model/safe_command.dart" show SegmentReach, profileSegment;
 import "../model/shell.dart";
@@ -27,10 +28,10 @@ class GateOutcome {
 }
 
 /// What stands between a call and its run: the standing rules, then the
-/// approval mode — the banner, the classifier, or nothing. One per turn,
-/// holding what is the turn's: the policy as this call reads it, the
-/// directories granted mid-turn, and auto mode's circuit breaker. See
-/// "Approvals" in AGENTS.md.
+/// sandbox where one holds the call, then the approval mode — the banner, the
+/// classifier, or nothing. One per turn,
+/// holding what is the turn's: the policy as this call reads it and the
+/// directories granted mid-turn. See "Approvals" in AGENTS.md.
 class ApprovalGate {
   ApprovalGate({
     required this.policy,
@@ -93,12 +94,6 @@ class ApprovalGate {
   /// turn — the tier's copy of an "always" is read too, and a mirrored
   /// chat's plain Allow writes none.
   final Set<String> _runtimeDirs = {};
-
-  /// Circuit breaker for auto mode: too many escalations means the classifier
-  /// is not confident enough to be useful, so the turn falls back to asking.
-  int _consecutiveAsks = 0;
-  int _totalAsks = 0;
-  bool _autoPaused = false;
 
   /// [policy] as this call reads it: once per tool call, so the gate and the
   /// run it decides see one answer; `~` read the way a file-tool path is, so
@@ -246,19 +241,19 @@ class ApprovalGate {
           );
   }
 
-  /// Run [run] gated by the rules, then the mode, into [outcome]. Rules are
-  /// the standing decision, so they are consulted first in every mode: an
-  /// allow runs, a deny refuses without running or asking, an ask escalates —
-  /// and no match falls through to what the mode answers.
+  /// Run [run] gated by the rules, then the sandbox, then the mode, into
+  /// [outcome]. Rules are the standing decision, so they are consulted first
+  /// in every mode: an allow runs, a deny refuses without running or asking,
+  /// an ask raises the banner. With no match, a command its sandbox holds
+  /// runs, whatever it says: what it could do wrong, the system refuses. Only
+  /// the rest is the mode's — a command asking for an [exit], one with no
+  /// sandbox, another tool — but for `ask`, which is asked for everything.
   ///
   /// What a rule is matched against is the caller's to say: [ruleSubject] —
   /// the path for a file tool, the URL for a fetch, null where the rules
   /// match the tool alone — or [analysis] for a command, judged segment by
   /// segment, so an allow that covers the head but not the tail escalates
-  /// the whole. The rule's reach stops where the parse's does: a command
-  /// with findings, where a sandbox would confine it, is judged whole even
-  /// under an allow rule — the banner in `ask`, the classifier in `auto` —
-  /// and refused in `never` mode, where nobody is there to judge it.
+  /// the whole.
   ///
   /// [argumentsText] is what the banner shows, worded where the call is in
   /// hand rather than parsed back out of the JSON by whoever draws it. [mode]
@@ -272,96 +267,72 @@ class ApprovalGate {
     String? ruleSubject,
     ShellCommandAnalysis? analysis,
     ApproveMode? mode,
-    bool unsandboxed = false,
+    SandboxExit? exit,
   }) async* {
     final policy = await permissions();
     final rules = policy.permissions;
-    final turnMode = approveMode ?? policy.approveMode;
-    final verdict = rulesDecideTraced(
+    final sandbox = analysis == null ? null : await confinementOf(analysis);
+    final segments = analysis?.modelableSegments;
+    final ruled = rulesDecideTraced(
       rules,
       toolName,
       path: ruleSubject,
       url: ruleSubject,
-      segments: analysis?.modelableSegments,
+      segments: segments,
     );
-    if (verdict?.decision == PermissionDecision.deny) {
-      outcome.decision = (
+    // Whether a sandbox holds the command: its own, or the OS's on the app.
+    final held = sandbox != null || (analysis != null && shell.heldByOs);
+    // No mode judges a held command, so a rule that could match a part it
+    // cannot read has to stand here.
+    bool hides(PermissionDecision decision) =>
+        held && rulesMayMatch(rules, segments, decision);
+
+    final verdict = switch (ruled?.decision) {
+      // Allowing a command is not allowing it out of the sandbox.
+      PermissionDecision.allow when exit == SandboxExit.unsandboxed => null,
+      null when exit != SandboxExit.unsandboxed && analysis != null =>
+        _deterministicVerdict(analysis, rules),
+      null => null,
+      final decided => (
         source: PermissionSource.rule,
-        tiers: verdict!.tiers,
-        decided: PermissionDecision.deny,
-      );
+        tiers: ruled!.tiers,
+        decided: decided,
+      ),
+    };
+
+    if (verdict?.decided == PermissionDecision.deny) {
+      outcome.decision = verdict;
       outcome.result = const ShellResult.failed(_deniedByRule);
       return;
     }
-    final callMode = mode ?? turnMode;
-    // What the sandbox would let this command write, for the classifier to
-    // weigh: a write there is one the sandbox holds, however it is asked.
-    final sandbox = analysis == null ? null : await confinementOf(analysis);
-    final sandboxWrites = sandbox?.writes.skip(1).toList();
-    // A command the parse has findings on, where a sandbox would hold the
-    // run to them: decided here, once, for every rule and mode short of a
-    // deny. An allow rule is a standing decision only for commands the parse
-    // can vouch for; past that the command is judged whole — by the banner
-    // in ask, by the classifier in auto — and refused in never, where nothing
-    // is there to judge it. Without a sandbox the parse has nothing to hold
-    // the run to, and the mode decides as for any command.
-    if (analysis?.escalationNote case final note?
-        when !unsandboxed && sandbox != null) {
-      switch (callMode) {
-        case ApproveMode.never:
-          outcome.result = ShellResult.failed(note);
-        case ApproveMode.ask:
-          yield* _ask(call, toolName, run, outcome, argumentsText);
-        case ApproveMode.auto:
-          yield* _judgeWhole(
-            call,
-            toolName,
-            run,
-            outcome,
-            argumentsText,
-            analysis!,
-            rules,
-            sandboxWrites,
-          );
-      }
+    if (hides(PermissionDecision.deny)) {
+      outcome.result = const ShellResult.failed(_hiddenFromDenyRule);
       return;
     }
-    // Allowing a command is not allowing it out of the sandbox.
-    if (verdict?.decision == PermissionDecision.allow && !unsandboxed) {
+    if (verdict?.decided == PermissionDecision.ask ||
+        hides(PermissionDecision.ask)) {
+      yield* _ask(call, toolName, run, outcome, argumentsText, exit: exit);
+      return;
+    }
+    if (verdict != null) {
+      outcome.decision = verdict;
+      outcome.result = await run();
+      return;
+    }
+
+    final decidingMode = mode ?? approveMode ?? policy.approveMode;
+    if (held && exit == null && decidingMode == ApproveMode.auto) {
       outcome.decision = (
-        source: PermissionSource.rule,
-        tiers: verdict!.tiers,
+        source: PermissionSource.sandbox,
+        tiers: const [],
         decided: PermissionDecision.allow,
       );
       outcome.result = await run();
       return;
     }
-    // Where the rules left the command uncovered, the deterministic tiers
-    // answer before any mode does: a segment the parse proves
-    // non-modifying, or a fetch the network rules allow — every segment
-    // covered, or none is. An "always show me" ask rule on any segment
-    // outranks the tier that would cover it, the banner being what the user
-    // asked for there.
-    if (verdict == null && analysis != null && !unsandboxed) {
-      final tiered = _deterministicVerdict(analysis, rules);
-      if (tiered != null) {
-        outcome.decision = tiered;
-        outcome.result = tiered.decided == PermissionDecision.allow
-            ? await run()
-            : const ShellResult.failed(_deniedByRule);
-        return;
-      }
-    }
-    switch (callMode) {
+    switch (decidingMode) {
       case ApproveMode.ask:
-        yield* _ask(
-          call,
-          toolName,
-          run,
-          outcome,
-          argumentsText,
-          unsandboxed: unsandboxed,
-        );
+        yield* _ask(call, toolName, run, outcome, argumentsText, exit: exit);
       case ApproveMode.auto:
         yield* _classify(
           call,
@@ -369,10 +340,11 @@ class ApprovalGate {
           run,
           outcome,
           argumentsText,
-          unsandboxed: unsandboxed,
-          sandboxWrites: sandboxWrites,
+          exit: exit,
+          alsoWritable:
+              sandbox?.writes.skip(1).toList() ?? _alsoGranted(policy),
         );
-      case ApproveMode.never when unsandboxed:
+      case ApproveMode.never when exit == SandboxExit.unsandboxed:
         // Nobody to ask, and the sandbox is the one guard an unwatched turn
         // has: only a rule takes it away.
         outcome.result = const ShellResult.failed(_unsandboxedRefused);
@@ -441,14 +413,15 @@ class ApprovalGate {
     Future<ShellResult> Function() run,
     GateOutcome outcome,
     String? argumentsText, {
-    bool unsandboxed = false,
+    SandboxExit? exit,
   }) async* {
     final approval = ToolApproval(
       id: call.id,
       toolName: toolName,
       argumentsJson: call.argumentsJson,
       argumentsText: argumentsText,
-      unsandboxed: unsandboxed,
+      unsandboxed: exit == SandboxExit.unsandboxed,
+      network: exit == SandboxExit.network,
     );
     yield ApprovalRequestEvent(approval);
     // An "always" answer's rule is written by the repository before the
@@ -471,76 +444,19 @@ class ApprovalGate {
         : const ShellResult.failed(_deniedByUser);
   }
 
-  /// A command [analysis] has findings on, in auto mode: judged whole by the
-  /// classifier, told what the parse found, where the rules allow that. A
-  /// deny rule that could match a part the parse cannot read keeps the
-  /// refusal, and an ask rule there keeps the banner — the rules are the
-  /// user's, and a model's reading of text they never saw does not stand in
-  /// for them. A classifier deny answers with the parse's split advice and
-  /// what the classifier said, so the model can rewrite rather than retry.
-  Stream<AgentEvent> _judgeWhole(
-    LlmToolCall call,
-    String toolName,
-    Future<ShellResult> Function() run,
-    GateOutcome outcome,
-    String? argumentsText,
-    ShellCommandAnalysis analysis,
-    List<PermissionRule> rules,
-    List<String>? sandboxWrites,
-  ) async* {
-    final segments = analysis.modelableSegments;
-    if (rulesBlindTo(rules, segments, PermissionDecision.deny)) {
-      outcome.result = ShellResult.failed(
-        analysis.escalationNoteBecause(_blindDenyRule)!,
-      );
-      return;
-    }
-    if (rulesBlindTo(rules, segments, PermissionDecision.ask)) {
-      yield* _ask(call, toolName, run, outcome, argumentsText);
-      return;
-    }
-    yield* _classify(
-      call,
-      toolName,
-      run,
-      outcome,
-      argumentsText,
-      findings: [...analysis.unmodelableReasons, ...analysis.escalationReasons],
-      refusal: analysis.escalationNoteBecause(_classifierDenied),
-      sandboxWrites: sandboxWrites,
-    );
-  }
-
   /// Classify the call, then allow (run), deny (refuse), or ask (escalate to
-  /// the banner). [findings] are what the command parse could not answer for,
-  /// handed to the classifier beside the call. [refusal] is what a deny
-  /// answers with, where the caller has something better to say than that
-  /// the call was dangerous.
+  /// the banner).
   Stream<AgentEvent> _classify(
     LlmToolCall call,
     String toolName,
     Future<ShellResult> Function() run,
     GateOutcome outcome,
     String? argumentsText, {
-    bool unsandboxed = false,
-    List<String> findings = const [],
-    String? refusal,
-    List<String>? sandboxWrites,
+    required SandboxExit? exit,
+    required List<String> alsoWritable,
   }) async* {
     final policy = await permissions();
     final judge = _judgeFor(policy);
-    if (_autoPaused) {
-      yield* _ask(
-        call,
-        toolName,
-        run,
-        outcome,
-        argumentsText,
-        unsandboxed: unsandboxed,
-      );
-      return;
-    }
-
     // NoClassifier reads none of it.
     final asked = judge == null ? null : await request?.call(call.id);
     // Raced with a stop: a turn outliving its abort ran on into the next
@@ -550,8 +466,8 @@ class ApprovalGate {
         toolName,
         call.argumentsJson,
         workspace: workspace,
-        alsoWritable: sandboxWrites ?? _alsoGranted(policy),
-        findings: findings,
+        alsoWritable: alsoWritable,
+        exit: exit,
         request: asked,
       ),
       stopped.then((_) => ClassifierVerdict.ask),
@@ -562,7 +478,6 @@ class ApprovalGate {
     }
 
     if (decision != ClassifierVerdict.ask) {
-      _consecutiveAsks = 0;
       outcome.decision = (
         source: PermissionSource.classifier,
         tiers: const [],
@@ -572,46 +487,19 @@ class ApprovalGate {
     switch (decision) {
       case ClassifierVerdict.allow:
         outcome.result = await run();
-      case ClassifierVerdict.sandbox when unsandboxed:
-        outcome.result = const ShellResult.failed(_stayInSandbox);
+      case ClassifierVerdict.sandbox when exit != null:
+        outcome.result = ShellResult.failed(_stayInSandbox(exit));
       case ClassifierVerdict.deny || ClassifierVerdict.sandbox:
-        outcome.result = ShellResult.failed(
-          refusal ??
-              "Denied by auto mode as dangerous. Do not retry this command; "
-                  "tell the user what you were trying to do and let them "
-                  "decide.",
-        );
+        outcome.result = const ShellResult.failed(_deniedByClassifier);
       case ClassifierVerdict.ask:
-        _consecutiveAsks++;
-        _totalAsks++;
-        if (_consecutiveAsks >= 3 || _totalAsks >= 20) {
-          _autoPaused = true;
-          yield InfoEvent(
-            "Auto mode paused: too many uncertain commands. "
-            "Asking for every command for the rest of this turn.",
-          );
-        }
-        yield* _ask(
-          call,
-          toolName,
-          run,
-          outcome,
-          argumentsText,
-          unsandboxed: unsandboxed,
-        );
+        yield* _ask(call, toolName, run, outcome, argumentsText, exit: exit);
     }
   }
 
-  /// A newly picked model closes the breaker, so it is asked even after
-  /// auto mode paused.
   PermissionClassifier? _judgeFor(StandingPermissions policy) {
     if (policy.classifier != _model) {
       _model = policy.classifier;
       _judge = classifierFor?.call(policy.classifier);
-      if (_judge != null) {
-        _consecutiveAsks = 0;
-        _autoPaused = false;
-      }
     }
     return _judge;
   }
@@ -620,28 +508,27 @@ class ApprovalGate {
       "The user denied this command. Ask them what "
       "to do instead, or try something else.";
 
-  /// What the classifier's sandbox verdict says: it judged the sandbox can
-  /// run the call, and the rerun is judged as any command.
-  static const _stayInSandbox =
-      "Auto mode refused to run this outside the sandbox: it judged the "
-      "sandbox can run it. Run it again without `unsandboxed`. If the sandbox "
-      "then refuses a write, ask to leave it again.";
+  static const _deniedByClassifier =
+      "Denied by auto mode as dangerous. Do not retry this command; tell the "
+      "user what you were trying to do and let them decide.";
+
+  /// What the classifier's sandbox verdict says: it judged the call does not
+  /// need [exit].
+  static String _stayInSandbox(SandboxExit exit) =>
+      "Auto mode refused this `${exit.name}` request: it judged the sandbox "
+      "can run the command as it is. Run it again without `${exit.name}`. If "
+      "the sandbox then refuses something the command needs, ask again.";
 
   static const _unsandboxedRefused =
       "Running this outside the sandbox needs "
       "the user's approval, and nobody is here to give it. Do it inside the "
       "workspaces, or tell the user what needs to run unsandboxed.";
 
-  static const _blindDenyRule =
-      "A deny rule the user set could match a part of it the parse cannot "
-      "read, so it was not judged whole: the rules are the user's, and only a "
-      "command whose every segment they can read is decided past them.";
-
-  static const _classifierDenied =
-      "Auto mode's classifier read the whole command and judged it "
-      "dangerous. If what it does is ordinary, rewritten as below each step "
-      "is judged on its own; if it is what the classifier feared, do not "
-      "retry it — tell the user what you were trying to do.";
+  static const _hiddenFromDenyRule =
+      "Not run: the user has a deny rule that could match a part of this "
+      "command it cannot read. Write the command so it can: no variable or "
+      "substitution in the words that say what runs, and a separate bash "
+      "call for each step of a loop or a compound command.";
 
   static const _deniedByRule =
       "Denied by a permission rule you set. Do not "

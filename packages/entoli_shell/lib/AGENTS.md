@@ -172,6 +172,15 @@ What a shell is spawned with — its command and environment — is fingerprinte
 and a change respawns the shell cold: a variable added in settings, or a Linux
 installed or deleted, reaches the next command rather than the next launch.
 
+**What the sandbox takes on Linux** is 6.12, whose Landlock (ABI 6) scopes
+signals, and unprivileged user namespaces: Landlock's network rules name ports
+and not addresses, so localhost alone is a network namespace of the command's
+own (`landlock.dart`). Older kernels are not supported, and Ubuntu 24.04 and
+later refuse the namespaces unless
+`kernel.apparmor_restrict_unprivileged_userns` is 0. There the command is not
+run, and says why. CI lifts the restriction, so the helper's tests run there
+and fail, rather than skip, where it does not work.
+
 **A sandboxed command still moves the chat.** Under the sandbox every command is
 a confined subshell of its own (see "Approvals" in
 `packages/entoli_core/lib/agent/AGENTS.md`), so it cannot stand in the session

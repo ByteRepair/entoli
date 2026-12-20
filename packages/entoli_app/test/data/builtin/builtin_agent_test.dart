@@ -2435,57 +2435,12 @@ void main() {
     });
   });
 
-  group("the static gate", () {
-    /// A helper the agent reads through `sandboxFor`, so the gate is on. The
-    /// fake shell never runs anything confined; these tests are about what
-    /// the agent refuses and what it hands the shell, not what the kernel
-    /// does — the landlock tests answer for that.
+  group("the sandbox", () {
+    // The fake shell confines nothing: the helpers' own tests answer for what
+    // the kernel does.
     final helper = _StubSandboxHelper();
 
-    test("a command the gate escalates is not run and says why", () async {
-      // Unmodelable: no tool of the shell can carry it.
-      final client = FakeLlmClient([
-        [bashCall(r'echo "unclosed')],
-        [finish],
-      ]);
-      final events = await agentOver(
-        client,
-        sandboxHelper: helper,
-      ).run(userMessage("go")).toList();
-      final results = events.whereType<ToolResultEvent>().toList();
-      expect(results, isNotEmpty);
-      final text = results
-          .map((r) => [r.result.output, r.result.exceptionInfo ?? ""].join(" "))
-          .join();
-      expect(text.toLowerCase(), contains("cannot be checked as one piece"));
-      expect(
-        shell.ran,
-        isEmpty,
-        reason: "an unmodelable command never reaches the shell",
-      );
-
-      // An assignment that rewrites where writes land: refused by name.
-      final assignment = FakeLlmClient([
-        [bashCall("HOME=/tmp/evil git commit")],
-        [finish],
-      ]);
-      final assignmentEvents = await agentOver(
-        assignment,
-        sandboxHelper: helper,
-      ).run(userMessage("go")).toList();
-      expect(
-        assignmentEvents
-            .whereType<ToolResultEvent>()
-            .map(
-              (r) => [r.result.output, r.result.exceptionInfo ?? ""].join(" "),
-            )
-            .join(),
-        contains("HOME"),
-      );
-      expect(shell.ran, isEmpty);
-    });
-
-    test("a modeled command runs and reaches the shell sandboxed", () async {
+    test("a command reaches the shell sandboxed", () async {
       final client = FakeLlmClient([
         [bashCall("echo hi")],
         [finish],
@@ -2498,41 +2453,6 @@ void main() {
       expect(shell.sandboxes.single, isNotNull);
       expect(shell.sandboxes.single!.workspace, isNotEmpty);
     });
-
-    test("with no sandbox behind it, the gate is off", () async {
-      final client = FakeLlmClient([
-        [bashCall(r'echo "unclosed')],
-        [finish],
-      ]);
-      await agentOver(client).run(userMessage("go")).toList();
-      // No sandbox means no parse to trust and nothing to enforce with: the
-      // command runs, and the approval regime is what answered for it.
-      expect(shell.ran, hasLength(1));
-    });
-
-    test(
-      "in auto mode the banner judges what the classifier asks about",
-      () async {
-        // The classifier asks: the banner is the decision, as in ask mode.
-        final client = FakeLlmClient([
-          [bashCall(r'echo "unclosed')],
-          [finish],
-        ]);
-        await agentOver(
-          client,
-          sandboxHelper: _StubSandboxHelper(),
-          approveMode: ApproveMode.auto,
-          classifier: FakeClassifier(decision: ClassifierVerdict.ask),
-          approvals: [ApprovalResponse.allow, ApprovalResponse.allow],
-        ).run(userMessage("go")).toList();
-
-        expect(
-          shell.ran,
-          hasLength(1),
-          reason: "the banner is the decision, in auto mode as in ask",
-        );
-      },
-    );
   });
 
   group("what the classifier is told the user asked for", () {
@@ -2622,6 +2542,25 @@ void main() {
         ["npm install", "npm run build"],
         reason: "a call earlier in the same step counts, a later one does not",
       );
+    });
+
+    test("a call the user allowed is known to the next one", () async {
+      final classifier = FakeClassifier(decision: ClassifierVerdict.ask);
+      await agentOver(
+        FakeLlmClient([
+          [bashCall("git push", id: "c1")],
+          [bashCall("git push origin", id: "c2")],
+          [finish],
+        ]),
+        approveMode: ApproveMode.auto,
+        classifier: classifier,
+      ).run(userMessage("go")).toList();
+      List<String> answeredBefore(int i) => [
+        for (final answer in classifier.requests[i]?.asked.answered ?? const [])
+          jsonDecode(answer.argumentsJson)["command"] as String,
+      ];
+      expect(answeredBefore(0), isEmpty);
+      expect(answeredBefore(1), ["git push"]);
     });
 
     test("a sub-agent's is its task, not the chat's plan", () async {

@@ -16,7 +16,10 @@ permissions are the app's own approvals; the OS-level isolation anyone has is
 a per-command child sandbox built by the helper. That third is Seatbelt:
 `SeatbeltSandboxHelper` (`packages/entoli_shell/lib/seatbelt.dart`) prefixes each confined
 command with `/usr/bin/sandbox-exec` and a profile of the turn's grant, in the
-slot `HostTerminal.driverFor` keeps for Linux's Landlock helper. `sandbox-exec`
+slot `HostTerminal.driverFor` keeps for Linux's Landlock helper. The profile
+also closes the network but for localhost, signals past the command's own
+processes, and the ways to have something outside do the work: opening or
+scripting an app, a launchd job, a unix socket outside the grant. `sandbox-exec`
 is deprecated and still works; it is probed once, and where it will not apply a
 profile a confined command is not run. A Mac App Store build, being under App
 Sandbox, could not apply a second profile, and would be `appSandbox` the way

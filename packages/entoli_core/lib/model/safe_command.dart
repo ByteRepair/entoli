@@ -166,6 +166,14 @@ const _gitNonModifyingSubcommands = {
   "ls-remote",
   "ls-tree",
   "cat-file",
+  "merge-base",
+  "rev-list",
+  "check-ignore",
+  "shortlog",
+  "diff-tree",
+  "for-each-ref",
+  "show-ref",
+  "name-rev",
   "symbolic-ref",
   "reflog",
   "remote",
@@ -199,6 +207,9 @@ const gitGuardedArgs = {
   "diff": {"--output"},
   "log": {"--output"},
   "show": {"--output"},
+  "rev-list": {"--output"},
+  "shortlog": {"--output"},
+  "diff-tree": {"--output"},
   "reflog": {"delete", "-delete", "expire"},
   // Re-running `git init` on an existing repository copies the template's
   // files — the hooks the wholesale grant covers — and a vouch would do it
@@ -314,6 +325,15 @@ SegmentProfile profileSegment(String segment) {
   if (program == "git") {
     return _gitProfile(program, words);
   }
+  if (program == "sed") {
+    return SegmentProfile._(
+      true,
+      _sedReadsOnly(words) ? SegmentReach.nonModifying : SegmentReach.other,
+      program,
+      words,
+      null,
+    );
+  }
   // `uniq IN OUT` writes OUT; with one file or none it only reads.
   if (program == "uniq" &&
       words.skip(1).where((w) => !w.startsWith("-")).length > 1) {
@@ -332,6 +352,55 @@ SegmentProfile profileSegment(String segment) {
   return SegmentProfile._(true, SegmentReach.other, program, words, null);
 }
 
+/// Whether `sed` [words] only print: every script one [_sedScript] matches,
+/// and no option but the ones that change how it reads. An allowlist, since
+/// a script can write files (`w`, `s///w`) and run programs (`e`, `s///e`)
+/// and `-i` is spelled many ways. An option after the first operand is one
+/// to GNU and a file to BSD, so it stands down.
+bool _sedReadsOnly(List<String> words) {
+  final scripts = <String>[];
+  var i = 1;
+  for (; i < words.length && words[i].startsWith("-"); i++) {
+    final word = words[i];
+    if (_sedFlags.hasMatch(word)) continue;
+    if (!_sedScriptFlag.hasMatch(word) || i + 1 >= words.length) return false;
+    scripts.add(words[++i]);
+  }
+  if (scripts.isEmpty) {
+    if (i >= words.length) return false;
+    scripts.add(words[i++]);
+  }
+  return scripts.every(_sedScript.hasMatch) &&
+      !words.skip(i).any((w) => w.startsWith("-"));
+}
+
+final _sedFlags = RegExp(r"^(-[nErsuz]+|--quiet|--silent)$");
+final _sedScriptFlag = RegExp(r"^(-[nErsuz]*e|--expression)$");
+
+/// Commands that print, delete, quit or substitute, each under at most two
+/// addresses: `1,80p`, `/a/,/b/p;$d`, `s/x/y/gp`.
+final _sedScript = () {
+  // A bracket holding the delimiter ends in one sed and not in another, so
+  // none is read here.
+  String regex(String d) =>
+      r"(?:[^\\\[\n"
+      "$d"
+      r"]|\\.|\[\^?\]?(?:\[:[a-z]+:\]|[^\[\]\\\n"
+      "$d"
+      r"])*\])*";
+  String substitute(String d) =>
+      "s$d${regex(d)}$d"
+      r"(?:[^\\\n"
+      "$d"
+      r"]|\\.)*"
+      "$d[gpI0-9]*";
+  final address = "(?:\\d+(?:~\\d+)?|\\\$|/${regex("/")}/I?)";
+  final command =
+      "(?:$address\\s*(?:,\\s*(?:$address|[+~]\\d+)\\s*)?!?\\s*)?"
+      "(?:[pdq=]|${["/", "|", "#", ",", ":", "@"].map((d) => substitute(d == "|" ? r"\|" : d)).join("|")})";
+  return RegExp("^\\s*$command\\s*(?:[;\\n]\\s*$command\\s*)*;?\\s*\$");
+}();
+
 /// Whether [segment] is proven to read and write nothing: the one answer to
 /// "only reads" that the sandbox's rules and the read-only shell share.
 bool readsOnly(String segment) {
@@ -343,9 +412,9 @@ bool readsOnly(String segment) {
 /// (configuration in the command decides what later git tools run), no
 /// guarded argument, and no bare name after `branch` or `tag` — `git branch
 /// feature` writes a ref as surely as `-d` deletes one, and the guard table
-/// cannot name a shape a flag never carries.
+/// cannot name a shape a flag never carries. [words] are [_gitWords]'.
 bool plainGitUse(List<String> words, Set<String> subcommands) {
-  if (words.length < 2 || words[1] == "-c") return false;
+  if (words.length < 2) return false;
   final sub = words[1].toLowerCase();
   if (!subcommands.contains(sub)) return false;
   final tail = words.skip(2);
@@ -354,9 +423,26 @@ bool plainGitUse(List<String> words, Set<String> subcommands) {
       tail.any((w) => !w.startsWith("-")));
 }
 
-SegmentProfile _gitProfile(String program, List<String> words) {
+/// `git` [words] less the options before the subcommand that only say where
+/// to look and how to print: `git -C dir log` is `git log` after a `cd`.
+List<String> _gitWords(List<String> words) {
+  var i = 1;
+  while (i < words.length) {
+    if (words[i] == "-C" && i + 1 < words.length) {
+      i += 2;
+    } else if (words[i] == "--no-pager") {
+      i++;
+    } else {
+      break;
+    }
+  }
+  return [words.first, ...words.skip(i)];
+}
+
+SegmentProfile _gitProfile(String program, List<String> written) {
+  final words = _gitWords(written);
   if (!plainGitUse(words, _gitNonModifyingSubcommands)) {
-    return SegmentProfile._(true, SegmentReach.other, program, words, null);
+    return SegmentProfile._(true, SegmentReach.other, program, written, null);
   }
   final sub = words[1].toLowerCase();
   final tail = words.sublist(2);
@@ -364,16 +450,16 @@ SegmentProfile _gitProfile(String program, List<String> words) {
   // `symbolic-ref` with a target all write through the guard list; the read
   // shapes name nothing to write to.
   if (sub == "symbolic-ref" && tail.length >= 2) {
-    return SegmentProfile._(true, SegmentReach.other, program, words, null);
+    return SegmentProfile._(true, SegmentReach.other, program, written, null);
   }
   if (sub == "worktree" && tail.isNotEmpty && tail.first != "list") {
-    return SegmentProfile._(true, SegmentReach.other, program, words, null);
+    return SegmentProfile._(true, SegmentReach.other, program, written, null);
   }
   return SegmentProfile._(
     true,
     SegmentReach.nonModifying,
     program,
-    words,
+    written,
     null,
   );
 }

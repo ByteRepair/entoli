@@ -12,6 +12,7 @@ import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart";
+import "package:entoli_core/model/sandbox_exit.dart";
 import "package:entoli_core/model/project_folder.dart"
     show ProjectFolder, RepositoryFolder;
 import "package:entoli_core/model/sandbox_grant.dart";
@@ -78,6 +79,7 @@ void main() {
     FakeWebSearch? webSearch,
     AgentCapabilities caps = AgentCapabilities.full,
     ProjectFolder? projectFolder,
+    String? guestRoot,
   }) {
     final tempDir = Directory.systemTemp.createTempSync("agent-gate-test");
     final project = p.join(tempDir.path, "project-ws");
@@ -89,6 +91,7 @@ void main() {
       respond ?? (_) => ok(""),
       canRunCommands: true,
       home: "/home/u",
+      guestRoot: guestRoot,
     );
     final allowed = [...approvals];
     liveRules = [...permissions];
@@ -264,30 +267,6 @@ void main() {
         expect(events.whereType<ApprovalRequestEvent>(), isNotEmpty);
       },
     );
-
-    test("a rule-allow with findings in never mode is refused", () async {
-      final client = FakeLlmClient([
-        [bashCall(r'echo "unclosed')],
-        [finish],
-      ]);
-      final events = await agentOver(
-        client,
-        approveMode: ApproveMode.never,
-        permissions: [
-          const PermissionRule(
-            tool: "bash",
-            pattern: "echo *",
-            decision: PermissionDecision.allow,
-          ),
-        ],
-      ).run(userMessage("go")).toList();
-      final text = events
-          .whereType<ToolResultEvent>()
-          .map((r) => [r.result.output, r.result.exceptionInfo ?? ""].join(" "))
-          .join();
-      expect(text.toLowerCase(), contains("cannot be checked as one piece"));
-      expect(shell.ran, isEmpty);
-    });
 
     test(
       "a bare command an Always answer covered is not asked again",
@@ -466,24 +445,31 @@ void main() {
       expect(result.decidedTier, isEmpty);
     });
 
-    test("the classifier records itself", () async {
-      // A command the parse does not cover: the classifier decides it.
-      final client = FakeLlmClient([
-        [bashCall("python3 build.py")],
-        [finish],
-      ]);
-      final events = await agentOver(
-        client,
-        approveMode: ApproveMode.auto,
-        classifier: _StubClassifier(ClassifierVerdict.allow),
-      ).run(userMessage("go")).toList();
-      final result = results(events);
-      expect(result.decidedBy, PermissionSource.classifier);
-      expect(result.decidedTier, isEmpty);
-    });
+    test(
+      "auto mode records the sandbox, or the classifier without one",
+      () async {
+        for (final (sandboxed, source) in [
+          (true, PermissionSource.sandbox),
+          (false, PermissionSource.classifier),
+        ]) {
+          final client = FakeLlmClient([
+            [bashCall("python3 build.py")],
+            [finish],
+          ]);
+          final events = await agentOver(
+            client,
+            approveMode: ApproveMode.auto,
+            sandboxed: sandboxed,
+            classifier: _StubClassifier(ClassifierVerdict.allow),
+          ).run(userMessage("go")).toList();
+          expect(results(events).decidedBy, source);
+          expect(results(events).decidedTier, isEmpty);
+        }
+      },
+    );
   });
 
-  group("auto mode", () {
+  group("auto mode with no sandbox", () {
     test("a read the parse proves non-modifying runs silently", () async {
       // The live shape this pins: chat with no rules, app mode auto, the
       // parse rates `git status` non-modifying before any model is asked —
@@ -497,6 +483,7 @@ void main() {
       final events = await agentOver(
         client,
         approveMode: ApproveMode.auto,
+        sandboxed: false,
         classifier: classifier,
       ).run(userMessage("go")).toList();
       expect(shell.ran, ["git status"]);
@@ -520,16 +507,15 @@ void main() {
         await agentOver(
           client,
           approveMode: ApproveMode.auto,
+          sandboxed: false,
           classifier: classifier,
           writableDirs: [repo],
         ).run(userMessage("go")).toList();
 
-        // The sandbox's whole write set beside the workspace: its tmp, the
-        // project's workspace and the grants, then the defaults.
-        expect(
-          classifier.alsoWritable.single,
-          containsAllInOrder([p.dirname(p.dirname(workspaceDir)), repo]),
-        );
+        expect(classifier.alsoWritable.single, [
+          p.dirname(p.dirname(workspaceDir)),
+          repo,
+        ]);
       },
     );
 
@@ -541,6 +527,7 @@ void main() {
       final events = await agentOver(
         client,
         approveMode: ApproveMode.auto,
+        sandboxed: false,
         classifier: FakeClassifier()..decide = (_, _) => ClassifierVerdict.deny,
       ).run(userMessage("clean")).toList();
 
@@ -557,6 +544,7 @@ void main() {
       await agentOver(
         client,
         approveMode: ApproveMode.auto,
+        sandboxed: false,
         approvals: [ApprovalResponse.deny],
         classifier: _StubClassifier(ClassifierVerdict.ask),
       ).run(userMessage("go")).toList();
@@ -571,6 +559,7 @@ void main() {
       final allowedEvents = await agentOver(
         allowedClient,
         approveMode: ApproveMode.auto,
+        sandboxed: false,
         approvals: [ApprovalResponse.allow],
         classifier: _StubClassifier(ClassifierVerdict.ask),
       ).run(userMessage("go")).toList();
@@ -578,35 +567,36 @@ void main() {
       expect(shell.ran.last, contains("cp notes.txt"));
     });
 
-    test("a classifier model picked mid-turn judges the next call, paused "
-        "or not", () async {
+    /// One message calling `bash` once per name in [names].
+    List<LlmChunk> commands(List<String> names) => [
+      LlmCompletion(
+        message: LlmMessage(
+          role: LlmRole.assistant,
+          toolCalls: [
+            for (final name in names)
+              LlmToolCall(
+                id: name,
+                name: "bash",
+                argumentsJson: '{"command":"$name"}',
+              ),
+          ],
+        ),
+      ),
+    ];
+
+    test("a classifier model picked mid-turn judges the next call", () async {
       final client = FakeLlmClient([
-        [
-          LlmCompletion(
-            message: LlmMessage(
-              role: LlmRole.assistant,
-              toolCalls: [
-                for (final name in ["a", "b", "c", "d", "e"])
-                  LlmToolCall(
-                    id: name,
-                    name: "bash",
-                    argumentsJson: '{"command":"$name"}',
-                  ),
-              ],
-            ),
-          ),
-        ],
+        commands(["a", "b", "c", "d", "e"]),
         [finish],
       ]);
       var banners = 0;
       var judged = 0;
-      final events = await agentOver(
+      await agentOver(
         client,
         approveMode: ApproveMode.auto,
+        sandboxed: false,
         classifierFor: (model) =>
             model.providerId == null ? null : _SpyClassifier(() => judged++),
-        // No model asks for every call, which pauses auto mode at the third;
-        // the model picked at that banner judges the rest.
         onBanner: () {
           if (++banners == 3) {
             liveClassifier = (providerId: "judge", modelId: null);
@@ -614,80 +604,29 @@ void main() {
         },
       ).run(userMessage("go")).toList();
 
-      expect(
-        events.whereType<InfoEvent>().single.message,
-        contains("Auto mode paused"),
-      );
       expect(banners, 3);
       expect(judged, 2);
       expect(shell.ran, hasLength(5));
     });
 
-    test(
-      "three consecutive asks pause auto mode for the rest of the turn",
-      () async {
-        final client = FakeLlmClient([
-          [
-            LlmCompletion(
-              message: LlmMessage(
-                role: LlmRole.assistant,
-                toolCalls: [
-                  for (final name in ["a", "b", "c", "d"])
-                    LlmToolCall(
-                      id: name,
-                      name: "bash",
-                      argumentsJson: '{"command":"$name"}',
-                    ),
-                ],
-              ),
-            ),
-          ],
-          [finish],
-        ]);
-        final events = await agentOver(
-          client,
-          approveMode: ApproveMode.auto,
-          approvals: List.filled(4, ApprovalResponse.allow),
-          classifier: _StubClassifier(ClassifierVerdict.ask),
-        ).run(userMessage("test")).toList();
+    test("asks in a row do not make the calls after them ask", () async {
+      final client = FakeLlmClient([
+        commands(["a", "b", "c", "d", "e"]),
+        [finish],
+      ]);
+      final events = await agentOver(
+        client,
+        approveMode: ApproveMode.auto,
+        sandboxed: false,
+        classifier: FakeClassifier()
+          ..decide = (_, arguments) => arguments.contains(RegExp('"[abc]"'))
+              ? ClassifierVerdict.ask
+              : ClassifierVerdict.allow,
+      ).run(userMessage("go")).toList();
 
-        expect(
-          events.whereType<InfoEvent>().single.message,
-          contains("Auto mode paused"),
-        );
-        // All four commands got approval banners; the finish is a text reply,
-        // so it is not classified.
-        expect(events.whereType<ApprovalRequestEvent>().length, 4);
-
-        // And all allowed instead: the pause has nothing to pause for.
-        final allowedClient = FakeLlmClient([
-          [
-            LlmCompletion(
-              message: LlmMessage(
-                role: LlmRole.assistant,
-                toolCalls: [
-                  for (final name in ["a", "b", "c", "d"])
-                    LlmToolCall(
-                      id: name,
-                      name: "bash",
-                      argumentsJson: '{"command":"$name"}',
-                    ),
-                ],
-              ),
-            ),
-          ],
-          [finish],
-        ]);
-        final allowedEvents = await agentOver(
-          allowedClient,
-          approveMode: ApproveMode.auto,
-          classifier: _StubClassifier(ClassifierVerdict.allow),
-        ).run(userMessage("test")).toList();
-
-        expect(allowedEvents.whereType<InfoEvent>(), isEmpty);
-        expect(allowedEvents.whereType<ApprovalRequestEvent>(), isEmpty);
-      },
-    );
+      expect(events.whereType<ApprovalRequestEvent>(), hasLength(3));
+      expect(shell.ran, hasLength(5));
+    });
 
     test("no classifier falls back to asking for every command", () async {
       // A command the parse does not cover: `auto` without a classifier is
@@ -700,6 +639,7 @@ void main() {
       final events = await agentOver(
         client,
         approveMode: ApproveMode.auto,
+        sandboxed: false,
       ).run(userMessage("list")).toList();
 
       // Only the bash command asks — the finish is a text reply.
@@ -717,6 +657,7 @@ void main() {
       final events = await agentOver(
         client,
         approveMode: ApproveMode.auto,
+        sandboxed: false,
         classifier: _StubClassifier(ClassifierVerdict.deny),
         webSearch: web,
       ).run(userMessage("fetch")).toList();
@@ -734,6 +675,7 @@ void main() {
       await agentOver(
         client,
         approveMode: ApproveMode.auto,
+        sandboxed: false,
         classifier: _StubClassifier(ClassifierVerdict.allow),
         permissions: [
           const PermissionRule(
@@ -1348,15 +1290,23 @@ void main() {
       });
     });
 
-    test("is offered only where a sandbox is enforced, and never to a "
-        "sub-agent", () {
-      bool offers(ToolOffer offer) =>
-          (BashTool(offer).schema["properties"] as Map).containsKey(
-            "unsandboxed",
-          );
-      expect(offers(const ToolOffer(sandboxed: true)), isTrue);
-      expect(offers(const ToolOffer()), isFalse);
-      expect(offers(const ToolOffer(sandboxed: true, oneShot: true)), isFalse);
+    test("is offered only where a sandbox is enforced, and a sub-agent is "
+        "offered the network alone", () {
+      List<String> offers(ToolOffer offer) => [
+        for (final exit in SandboxExit.values)
+          if ((BashTool(offer).schema["properties"] as Map).containsKey(
+            exit.name,
+          ))
+            exit.name,
+      ];
+      expect(offers(const ToolOffer(sandboxed: true)), [
+        "network",
+        "unsandboxed",
+      ]);
+      expect(offers(const ToolOffer()), isEmpty);
+      expect(offers(const ToolOffer(sandboxed: true, oneShot: true)), [
+        "network",
+      ]);
     });
 
     test("the machine's temp folders reach the sandbox", () async {
@@ -1436,113 +1386,168 @@ void main() {
     });
   });
 
-  group("a command the parse cannot check, in auto mode", () {
-    /// Every tool result's text, joined: the refusal rides on either half.
-    String resultText(List<AgentEvent> events) => events
-        .whereType<ToolResultEvent>()
-        .map((r) => [r.result.output, r.result.exceptionInfo ?? ""].join(" "))
-        .join();
+  group("a sandboxed command, in auto mode", () {
+    const denyRm = PermissionRule(
+      tool: "bash",
+      pattern: "rm *",
+      decision: PermissionDecision.deny,
+    );
 
-    test("is judged whole by the classifier, and runs on its allow", () async {
-      final command = r"cat notes.txt > $B/out.txt";
-      final classifier = FakeClassifier(decision: ClassifierVerdict.allow);
-      final client = FakeLlmClient([
+    late FakeClassifier classifier;
+    setUp(() => classifier = FakeClassifier(decision: ClassifierVerdict.deny));
+
+    Future<List<AgentEvent>> run(
+      String command, {
+      List<PermissionRule> permissions = const [],
+      List<ApprovalResponse> approvals = const [],
+    }) => agentOver(
+      FakeLlmClient([
         [bashCall(command)],
         [finish],
-      ]);
-      final events = await agentOver(
-        client,
-        approveMode: ApproveMode.auto,
-        classifier: classifier,
-        permissions: [
-          // A deny rule the command's words are plain to: nothing hides
-          // from it, so it does not hold the command back.
-          const PermissionRule(
-            tool: "bash",
-            pattern: "git push *",
-            decision: PermissionDecision.deny,
-          ),
-        ],
-      ).run(userMessage("go")).toList();
-      expect(shell.ran, [command]);
-      expect(shell.sandboxes.single, isNotNull, reason: "still confined");
-      expect(classifier.findings.single, [
-        contains(r"redirects through $B"),
-      ], reason: "the classifier is told what the parse found");
-      expect(results(events).decidedBy, PermissionSource.classifier);
-      expect(events.whereType<ApprovalRequestEvent>(), isEmpty);
-    });
+      ]),
+      approveMode: ApproveMode.auto,
+      classifier: classifier,
+      permissions: permissions,
+      approvals: approvals,
+    ).run(userMessage("go")).toList();
 
-    test("a classifier deny answers with the split advice", () async {
-      final client = FakeLlmClient([
-        [bashCall(r"mkdir -p out && cat notes.txt > $B/out.txt")],
-        [finish],
-      ]);
-      final events = await agentOver(
-        client,
-        approveMode: ApproveMode.auto,
-        classifier: FakeClassifier(decision: ClassifierVerdict.deny),
-      ).run(userMessage("go")).toList();
-      final text = resultText(events);
-      expect(shell.ran, isEmpty);
-      expect(text, contains("cannot be checked as one piece"));
-      expect(text, contains("classifier read the whole command"));
-      expect(text, contains("- mkdir -p out"), reason: "the segments named");
-    });
-
-    test("a deny rule the parse hides the command from keeps it refused, "
-        "unasked", () async {
-      final classifier = FakeClassifier(decision: ClassifierVerdict.allow);
+    test("runs unjudged, whatever it looks like", () async {
       for (final command in [
-        // The words are plain, the redirect is not: the rule matches them.
-        r"rm -rf build > $B/log",
-        // Nothing the rule could read at all.
-        r'rm -rf "build',
+        "python3 build.py",
+        r"for f in *.dart; do sed -n '1,5p' $f > $B/$f; done",
+        "git reset --hard",
+        "HOME=/tmp/x make `uname`",
+        'echo "unclosed',
       ]) {
-        final client = FakeLlmClient([
-          [bashCall(command)],
-          [finish],
-        ]);
-        final events = await agentOver(
-          client,
-          approveMode: ApproveMode.auto,
-          classifier: classifier,
-          permissions: [
-            const PermissionRule(
-              tool: "bash",
-              pattern: "rm *",
-              decision: PermissionDecision.deny,
-            ),
-          ],
-        ).run(userMessage("go")).toList();
-        expect(shell.ran, isEmpty, reason: command);
-        expect(resultText(events), contains("deny rule"), reason: command);
+        final events = await run(command);
+        expect(shell.ran, [command]);
+        expect(shell.sandboxes.single!.network, isFalse, reason: command);
+        expect(events.whereType<ApprovalRequestEvent>(), isEmpty);
       }
       expect(classifier.classified, isEmpty);
     });
 
-    test("an ask rule the parse hides the command from still asks", () async {
-      final classifier = FakeClassifier(decision: ClassifierVerdict.allow);
-      final client = FakeLlmClient([
-        [bashCall(r"git commit -m wip > $B/log")],
-        [finish],
-      ]);
+    test("is one on a phone too, the OS holding the whole app", () async {
       final events = await agentOver(
-        client,
+        FakeLlmClient([
+          [bashCall("apk add ripgrep")],
+          [bashCall(r"rm -rf $DIR")],
+          [finish],
+        ]),
+        approveMode: ApproveMode.auto,
+        sandboxed: false,
+        guestRoot: "/root",
+        classifier: classifier,
+        permissions: [denyRm],
+      ).run(userMessage("go")).toList();
+      expect(shell.ran, ["apk add ripgrep"]);
+      expect(results(events).decidedBy, PermissionSource.sandbox);
+      expect(results(events, which: 1).exceptionInfo, contains("deny rule"));
+      expect(classifier.classified, isEmpty);
+    });
+
+    test("a deny rule that could match what it cannot read refuses", () async {
+      for (final command in [
+        r"rm -rf build > $B/log",
+        r"rm -rf $DIR",
+        r"for f in *; do rm $f; done",
+        r"echo $(rm -rf build)",
+        r"$TOOL -rf build",
+        'rm -rf "build',
+      ]) {
+        final events = await run(command, permissions: [denyRm]);
+        expect(shell.ran, isEmpty, reason: command);
+        expect(
+          results(events).exceptionInfo,
+          contains("deny rule"),
+          reason: command,
+        );
+      }
+    });
+
+    test("a deny rule holds back nothing it could not match", () async {
+      for (final command in [
+        r"cat notes.txt > $B/out.txt",
+        r"for f in *; do head $f; done",
+        r"OUT=$B make",
+      ]) {
+        await run(command, permissions: [denyRm]);
+        expect(shell.ran, [command]);
+      }
+    });
+
+    test("an ask rule raises the banner, where it can read the command and "
+        "where it cannot", () async {
+      for (final command in ["git commit -m wip", r"git commit -m $MESSAGE"]) {
+        final events = await run(
+          command,
+          approvals: [ApprovalResponse.deny],
+          permissions: [
+            const PermissionRule(
+              tool: "bash",
+              pattern: "git commit *",
+              decision: PermissionDecision.ask,
+            ),
+          ],
+        );
+        expect(events.whereType<ApprovalRequestEvent>(), hasLength(1));
+        expect(shell.ran, isEmpty);
+      }
+      expect(classifier.classified, isEmpty);
+    });
+  });
+
+  group("asking for the network", () {
+    LlmCompletion networked(String command) =>
+        bashCall(command, extra: {"network": true});
+
+    test("is judged, and runs confined but for it", () async {
+      final classifier = FakeClassifier();
+      final events = await agentOver(
+        FakeLlmClient([
+          [networked("flutter pub get")],
+          [finish],
+        ]),
         approveMode: ApproveMode.auto,
         classifier: classifier,
-        approvals: [ApprovalResponse.deny],
-        permissions: [
-          const PermissionRule(
-            tool: "bash",
-            pattern: "git commit *",
-            decision: PermissionDecision.ask,
-          ),
-        ],
       ).run(userMessage("go")).toList();
-      expect(events.whereType<ApprovalRequestEvent>(), hasLength(1));
-      expect(classifier.classified, isEmpty);
+      expect(classifier.exits, [SandboxExit.network]);
+      expect(results(events).decidedBy, PermissionSource.classifier);
+      expect(shell.sandboxes.single!.network, isTrue);
+      expect(shell.sandboxes.single!.workspace, workspaceDir);
+    });
+
+    test("a verdict that the sandbox can run it says so", () async {
+      final events = await agentOver(
+        FakeLlmClient([
+          [networked("make")],
+          [finish],
+        ]),
+        approveMode: ApproveMode.auto,
+        classifier: FakeClassifier(decision: ClassifierVerdict.sandbox),
+      ).run(userMessage("go")).toList();
       expect(shell.ran, isEmpty);
+      expect(results(events).exceptionInfo, contains("without `network`"));
+    });
+
+    test("an Always answer covers the next one", () async {
+      final events = await agentOver(
+        FakeLlmClient([
+          [networked("git push origin main")],
+          [networked("git push origin main")],
+          [finish],
+        ]),
+        approveMode: ApproveMode.auto,
+        classifier: FakeClassifier(decision: ClassifierVerdict.ask),
+        approvals: [ApprovalResponse.alwaysAllowChat],
+      ).run(userMessage("go")).toList();
+      final asked = events.whereType<ApprovalRequestEvent>().single.approval;
+      expect(asked.network, isTrue);
+      expect(asked.unsandboxed, isFalse);
+      expect(
+        [for (final sandbox in shell.sandboxes) sandbox!.network],
+        [true, true],
+      );
     });
   });
 
@@ -1603,32 +1608,6 @@ void main() {
       expect(told(client), isNot(contains("## Project folder")));
     });
   });
-
-  group("the verbose veto note", () {
-    test(
-      "a command with a backtick substitution is refused verbosely",
-      () async {
-        final helper = _StubHelper();
-        final client = FakeLlmClient([
-          [bashCall("cd ~/Projects/x && echo `evil`")],
-          [finish],
-        ]);
-        final events = await agentOver(
-          client,
-          sandboxHelper: helper,
-        ).run(userMessage("go")).toList();
-        final text = events
-            .whereType<ToolResultEvent>()
-            .map(
-              (r) => [r.result.output, r.result.exceptionInfo ?? ""].join(" "),
-            )
-            .join();
-        expect(text, contains("a backtick substitution"));
-        expect(text, contains("separate bash calls"));
-        expect(shell.ran, isEmpty);
-      },
-    );
-  });
 }
 
 /// A stub helper so the gate is on, without a kernel in the loop.
@@ -1655,7 +1634,7 @@ class _StubClassifier implements PermissionClassifier {
     String argumentsJson, {
     required String workspace,
     List<String> alsoWritable = const [],
-    List<String> findings = const [],
+    SandboxExit? exit,
     ClassifierRequest? request,
   }) async => decision;
 }
@@ -1672,7 +1651,7 @@ class _SpyClassifier implements PermissionClassifier {
     String argumentsJson, {
     required String workspace,
     List<String> alsoWritable = const [],
-    List<String> findings = const [],
+    SandboxExit? exit,
     ClassifierRequest? request,
   }) async {
     ask();

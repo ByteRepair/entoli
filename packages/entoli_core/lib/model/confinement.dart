@@ -20,6 +20,11 @@ enum Confinement {
   /// A desktop host shell with no sandbox: Windows.
   none;
 
+  /// Whether the OS holds every command to the app's own sandbox, a guest
+  /// running on a phone alone.
+  bool get heldByOs =>
+      this == Confinement.appSandbox || this == Confinement.guest;
+
   /// Whether the sandbox half of the permission policy is enforced here.
   bool get enforcesSandbox =>
       this == Confinement.landlock || this == Confinement.seatbelt;

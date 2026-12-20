@@ -4,6 +4,7 @@ import "../../model/models.dart" show ToolResult;
 import "../../model/permission.dart"
     show PermissionDecision, PermissionSource, addDirectoryName;
 import "../../model/safe_command.dart" show readsOnly;
+import "../../model/sandbox_exit.dart";
 import "../../model/shell.dart";
 import "../../model/shell_command_analysis.dart";
 import "../../model/shell_job.dart" show backgroundLog;
@@ -25,13 +26,12 @@ final runningCommand = Phrase((tr) => tr.transcript.runningACommand);
 /// The only tool for doing anything to the machine. Everything else — reading
 /// a file, editing it, running the tests — is a command.
 ///
-/// One tool, worded three ways: in the chat's persistent shell; with an
-/// `unsandboxed` argument where the terminal environment enforces a sandbox,
-/// the one place leaving it means anything; and one-shot for a sub-agent,
-/// whose commands keep no state for a `restart` to drop and none the
-/// description could promise. A sub-agent is offered no way out of the
-/// sandbox, having nobody to approve one, and no background job, nobody
-/// hearing how it ended.
+/// One tool, worded three ways: in the chat's persistent shell; confined to a
+/// fresh subshell where the terminal environment enforces a sandbox, with the
+/// arguments that ask for what it holds back ([exits]); and one-shot for a
+/// sub-agent, whose commands keep no state for a `restart` to drop and none
+/// the description could promise. A sub-agent is offered no background job,
+/// nobody hearing how it ended.
 class BashTool extends AgentTool {
   BashTool(super.offer);
 
@@ -64,7 +64,7 @@ class BashTool extends AgentTool {
             "starts in the workspace directory, so a `cd` or an export does not "
             "carry over to the next command: prefix what it needs, or use "
             "absolute paths."
-      : leavesSandbox
+      : offer.sandboxed
       ? "Execute a bash command. Commands start in the workspace directory, "
             "and a `cd` made by one command is where the next one starts. "
             "Each command runs sandboxed in a fresh subshell, so an export, "
@@ -76,9 +76,13 @@ class BashTool extends AgentTool {
             "in the workspace directory and keeps its state between commands: a "
             "`cd` or an export made by one command is still there for the next.";
 
-  /// Whether a call may ask to leave the sandbox: only where there is one to
-  /// leave, and a person to approve leaving it.
-  bool get leavesSandbox => !offer.oneShot && offer.sandboxed;
+  /// What a call may ask for past its sandbox: nothing where there is none,
+  /// and never all of it for a sub-agent.
+  List<SandboxExit> get exits => !offer.sandboxed
+      ? const []
+      : offer.oneShot
+      ? const [SandboxExit.network]
+      : SandboxExit.values;
 
   /// Why [analysis] is not run at all, ahead of the gate; null runs it.
   String? refusalOf(ShellCommandAnalysis analysis) => null;
@@ -91,7 +95,8 @@ class BashTool extends AgentTool {
       "description": _description,
       "timeout": _timeout(background: !offer.oneShot && offer.background),
       if (!offer.oneShot) ..._restart,
-      if (leavesSandbox) ..._unsandboxed,
+      for (final exit in exits)
+        exit.name: {"type": "boolean", "description": _exitDescription(exit)},
       if (!offer.oneShot && offer.background) ..._background,
     },
     "required": ["command"],
@@ -153,11 +158,19 @@ class BashTool extends AgentTool {
     },
   };
 
-  static const _unsandboxed = {
-    "unsandboxed": {
-      "type": "boolean",
-      "description":
-          "Run this command outside the sandbox. Commands normally run "
+  static String _exitDescription(SandboxExit exit) => switch (exit) {
+    SandboxExit.network =>
+      "Give this command the network. Commands normally run with localhost "
+          "alone, and anything else fails to connect or to resolve its host. "
+          "Set this for a command that has to reach a server: git push, pull, "
+          "fetch and clone, gh, curl, downloading packages. It stays "
+          "sandboxed otherwise. The request is judged, and the user may be "
+          "asked, so leave it off a command that does not need it and keep "
+          "the part that does in a call of its own. On Linux each command has "
+          "a localhost of its own: to reach a server another command started, "
+          "set this on both.",
+    SandboxExit.unsandboxed =>
+      "Run this command outside the sandbox. Commands normally run "
           "sandboxed: they can write only to the workspaces and the folders "
           "the user granted, and a write anywhere else fails with "
           "\"Permission denied\" or \"Operation not permitted\". "
@@ -166,14 +179,15 @@ class BashTool extends AgentTool {
           "calls for `$addDirectoryName` on that folder once: after one "
           "approval every command there runs sandboxed without asking. "
           "{{/$addDirectoryName}}Set this for a one-off need to write "
-          "elsewhere: container tools like podman or toolbox, installers, "
-          "caches under ~. Package and build caches (~/.cache, ~/.pub-cache, "
-          "~/.npm, the Flutter SDK's cache and the like) are already writable. "
+          "elsewhere or to act on something outside: container tools like "
+          "podman or toolbox, installers, opening an app, stopping a process "
+          "this command did not start. Package and build caches (~/.cache, "
+          "~/.pub-cache, ~/.npm, the Flutter SDK's cache and the like) are "
+          "already writable, and the network alone is `network`. "
           "A setuid program such as `ps` cannot start sandboxed at all: use "
           "`pgrep`, or set this. The user is asked to approve it unless a "
           "rule already allows it. Never set it to get around a failure the "
           "sandbox did not cause.",
-    },
   };
 
   static const _background = {
@@ -186,8 +200,8 @@ class BashTool extends AgentTool {
           "would kill it in the foreground. It runs in a fresh shell that starts in the "
           "directory your commands are standing in, with no input, and "
           "everything it prints goes to a log file the answer names: read it "
-          "with `tail` or the read tool. The answer gives its process id to "
-          "stop it with. When it exits you are told how it ended, even after "
+          "with `tail` or the read tool. `$stopToolName` with the job's number "
+          "stops it. When it exits you are told how it ended, even after "
           "your turn is over, so do not poll it with `sleep`. Use this rather than "
           "`&`, `nohup` or `setsid`, which leave a command holding the call "
           "open.",
@@ -216,25 +230,25 @@ class BashTool extends AgentTool {
       yield toolFailed(call, refused);
       return;
     }
-    // Leaving the sandbox is part of what is asked: where one would confine
-    // the run and no no-sandbox rule covers it, the call goes to the mode.
     // Where the command starts, worked out once: the gate's sandbox, the run
     // and the grant note all read it.
     final standing = turn.shell.standingIn(turn.workspace) ?? turn.workspace;
-    final leave = leavesSandbox && boolArg(call.argumentsJson, "unsandboxed");
-    final escaping =
-        leave &&
-        await turn.gate.confinementOf(analysis, standing: standing) != null;
+    final asked = SandboxExit.askedBy(call.argumentsJson, offered: exits);
+    // Nothing is asked for where no sandbox would hold the run: it is off, or
+    // a no-sandbox rule covers the command.
+    final confined = asked == null
+        ? null
+        : await turn.gate.confinementOf(analysis, standing: standing);
+    final exit = confined == null ? null : asked;
     final outcome = GateOutcome();
     yield* turn.gate.decide(
       call,
       bashToolName,
-      () =>
-          _execute(turn, call, command, analysis, standing, unconfined: leave),
+      () => _execute(turn, call, command, analysis, standing, exit: exit),
       outcome,
       argumentsText: command,
       analysis: analysis,
-      unsandboxed: escaping,
+      exit: exit,
     );
     final result = outcome.resultOf(call);
     final note = await _grantNote(
@@ -242,7 +256,7 @@ class BashTool extends AgentTool {
       analysis,
       result,
       standing,
-      unsandboxed: escaping,
+      unsandboxed: exit == SandboxExit.unsandboxed,
     );
     yield ToolResultEvent(
       note == null ? result : result.copyWith(notes: [...result.notes, note]),
@@ -272,7 +286,7 @@ class BashTool extends AgentTool {
         result.decided == PermissionDecision.deny) {
       return null;
     }
-    if (!leavesSandbox || !grantsDirectories(offer)) return null;
+    if (offer.oneShot || !grantsDirectories(offer)) return null;
     final folder = grantFolder(
       turn.fs,
       unsandboxed
@@ -307,7 +321,7 @@ class BashTool extends AgentTool {
     String command,
     ShellCommandAnalysis analysis,
     String standing, {
-    bool unconfined = false,
+    required SandboxExit? exit,
   }) async {
     if (turn.cancelled) {
       return const ShellResult.failed(
@@ -324,12 +338,13 @@ class BashTool extends AgentTool {
           ? turn.options.commandTimeout.inMilliseconds.clamp(0, cap)
           : requested.clamp(0, cap),
     );
-    // Whether the parse's findings let the command run is the gate's to
-    // have decided: by here it has been allowed, by a rule the parse could
-    // vouch for, a person, or the classifier judging it whole.
-    final sandbox = unconfined
-        ? null
-        : await turn.gate.confinementOf(analysis, standing: standing);
+    final confined = await turn.gate.confinementOf(
+      analysis,
+      standing: standing,
+    );
+    final sandbox = confined == null || exit == null
+        ? confined
+        : exit.from(confined);
     final jobs = turn.backgroundJobs;
     if (jobs != null && boolArg(call.argumentsJson, "background")) {
       return _startBackground(turn, jobs, call.id, command, sandbox, standing);
@@ -404,17 +419,13 @@ class BashTool extends AgentTool {
       projectWorkspace: turn.projectWorkspace,
       guestRoot: turn.shell.guestRoot,
     );
-    final pid = job.pid;
-    final stop = pid == null
-        ? ""
-        : " Its process id is $pid, the leader of its group: "
-              "`kill -- -$pid` stops it and everything it started.";
     return ShellResult(
       returnCode: 0,
       jobId: job.id,
       output:
-          "Started in the background as job ${job.id}.$stop Its output "
-          "goes to $log: read it with `tail` or the read tool. You are told "
+          "Started in the background as job ${job.id}: `$stopToolName` with "
+          "that number stops it and everything it started. Its output goes "
+          "to $log: read it with `tail` or the read tool. You are told "
           "how it ended when it exits, even after this turn is over.",
     );
   }
@@ -438,10 +449,10 @@ class ReadOnlyBashTool extends BashTool {
   @override
   String get fragment => "`bash` to run a command that only reads";
 
-  /// The sandbox confines writes, and nothing this runs writes: leaving it
-  /// would only put a banner in front of the user.
+  /// Nothing this runs writes or fetches: asking for more would only put a
+  /// banner in front of the user.
   @override
-  bool get leavesSandbox => false;
+  List<SandboxExit> get exits => const [];
 
   @override
   String get description =>
