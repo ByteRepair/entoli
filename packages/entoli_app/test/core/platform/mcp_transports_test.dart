@@ -71,21 +71,17 @@ LocalMcpServer _server({String? directory}) => LocalMcpServer(
   directory: directory,
 );
 
-/// Has [transport] start its program, which its first message does.
-Future<void> _start(McpTransport transport) async {
-  final sent = transport
-      .send(
-        const McpOutgoing(
-          id: 1,
-          method: "tools/list",
-          params: {},
-          framing: McpFraming(version: "2026-07-28"),
-        ),
-      )
-      .listen((_) {});
-  addTearDown(sent.cancel);
-  await pumpEventQueue();
-}
+/// Has [transport] start its program, which its first message does. A
+/// notification is done once it is written.
+Future<void> _start(McpTransport transport) => transport
+    .send(
+      const McpOutgoing(
+        method: "notifications/initialized",
+        params: {},
+        framing: McpFraming(version: "2026-07-28"),
+      ),
+    )
+    .drain();
 
 void main() {
   test("a desktop finds a bare command on the PATH the program gets", () async {
