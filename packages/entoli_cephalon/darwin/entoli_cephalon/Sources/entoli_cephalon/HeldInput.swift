@@ -31,9 +31,7 @@ final class HeldInput {
   func route(for action: CephalonAction) -> EventRoute? {
     switch action.kind {
     case .move:
-      return [CephalonButton.left, .right, .middle]
-        .compactMap { buttons[$0]?.route }
-        .first
+      return buttons[.left]?.route ?? buttons[.right]?.route ?? buttons[.middle]?.route
     case .button where action.down == false: return buttons[action.button ?? .left]?.route
     default: return nil
     }

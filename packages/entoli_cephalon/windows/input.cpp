@@ -201,8 +201,7 @@ UINT InsertInput(std::vector<INPUT> inputs) {
 
 bool Send(std::vector<INPUT> inputs) {
   const UINT wanted = static_cast<UINT>(inputs.size());
-  if (wanted == 0) return true;
-  return SendInput(wanted, inputs.data(), sizeof(INPUT)) == wanted;
+  return InsertInput(std::move(inputs)) == wanted;
 }
 
 bool SendMoveTo(POINT at) {
@@ -266,15 +265,24 @@ bool HeldInput::HoldsRealButton() const {
                      [](const auto& entry) { return entry.second.real; });
 }
 
-const HeldInput::Button* HeldInput::FindButton(CephalonButton button) const {
+std::optional<HeldInput::Button> HeldInput::TakeButton(CephalonButton button) {
   const auto it = buttons_.find(button);
-  return it == buttons_.end() ? nullptr : &it->second;
+  if (it == buttons_.end()) return std::nullopt;
+  const Button held = it->second;
+  buttons_.erase(it);
+  return held;
 }
 
 void HeldInput::MoveRealButtons(POINT at) {
   for (auto& [button, held] : buttons_) {
     if (held.real) held.at = at;
   }
+}
+
+void HeldInput::RememberHome() {
+  if (home_) return;
+  POINT now;
+  if (GetCursorPos(&now)) home_ = now;
 }
 
 std::optional<POINT> HeldInput::TakeHome() {
@@ -318,16 +326,16 @@ ErrorOr<CephalonPath> Input::Act(const CephalonAction& action,
 
   // A press made the real way is moved and let go of the real way too.
   const bool real_press = held_.ContinuesRealPress(op);
-  const bool over_own = op.pointer() && OverOwnWindow(*op.at);
-  if (real_press && over_own) {
-    // Never send to Entoli's own window, but let a held button go at its last
-    // point outside it rather than leaving it stuck.
-    if (op.kind == CephalonActionKind::kButton && !op.down) {
-      ReleaseHeldButton(op.button);
+  if (real_press) {
+    if (op.pointer() && OverOwnWindow(*op.at)) {
+      // Never send to Entoli's own window, but let a held button go at its
+      // last point outside it rather than leaving it stuck.
+      if (op.kind == CephalonActionKind::kButton && !op.down) {
+        ReleaseHeldButton(op.button);
+      }
+      return OwnWindow();
     }
-    return OwnWindow();
-  }
-  if (!real_press) {
+  } else {
     if (allows(CephalonPath::kAccessibility) && ViaAccessibility(op)) {
       return CephalonPath::kAccessibility;
     }
@@ -335,7 +343,7 @@ ErrorOr<CephalonPath> Input::Act(const CephalonAction& action,
       return CephalonPath::kTargeted;
     }
     // Only Entoli is there: nothing else to reach, by any path.
-    if (op.pointer() && !WindowAt(*op.at) && over_own) {
+    if (op.pointer() && OverOwnWindow(*op.at) && !WindowAt(*op.at)) {
       return OwnWindow();
     }
   }
@@ -344,7 +352,7 @@ ErrorOr<CephalonPath> Input::Act(const CephalonAction& action,
                         "Only the real pointer would do this");
   }
   // The real pointer clicks whatever is on top, which may be the bar.
-  if (!real_press && over_own) return OwnWindow();
+  if (!real_press && op.pointer() && OverOwnWindow(*op.at)) return OwnWindow();
   if (auto error = Real(op)) return *error;
   return CephalonPath::kRealPointer;
 }
@@ -650,52 +658,38 @@ std::optional<FlutterError> Input::Real(const InputOperation& op) {
         inputs.push_back(CharInput(unit, true));
         inputs.push_back(CharInput(unit, false));
       }
-      const UINT wanted = static_cast<UINT>(inputs.size());
-      const UINT inserted = InsertInput(std::move(inputs));
-      if (inserted != wanted) return Invalid("The input could not be sent");
+      if (!Send(std::move(inputs))) return Invalid("The input could not be sent");
       return std::nullopt;
     }
     std::vector<WORD> keys = op.chord->modifiers;
     keys.push_back(op.chord->key);
     std::vector<INPUT> inputs;
     for (WORD key : keys) inputs.push_back(KeyInput(key, true));
-    if (op.hold) {
-      const UINT wanted = static_cast<UINT>(inputs.size());
-      const UINT inserted = InsertInput(std::move(inputs));
-      if (inserted == 0) return Invalid("The input could not be sent");
-      // Record the keys: a partial insert can leave the modifier prefix down.
-      held_.AddKey({true, window, keys});
-      if (inserted != wanted) return Invalid("The input could not be sent");
-      return std::nullopt;
-    }
-    for (auto key = keys.rbegin(); key != keys.rend(); ++key) {
-      inputs.push_back(KeyInput(*key, false));
+    if (!op.hold) {
+      for (auto key = keys.rbegin(); key != keys.rend(); ++key) {
+        inputs.push_back(KeyInput(*key, false));
+      }
     }
     const UINT wanted = static_cast<UINT>(inputs.size());
     const UINT inserted = InsertInput(std::move(inputs));
     if (inserted == 0) return Invalid("The input could not be sent");
-    if (inserted != wanted) {
-      // A partial chord can leave keys down; keep them so ReleaseAll lifts
-      // them.
-      held_.AddKey({true, window, std::move(keys)});
-      return Invalid("The input could not be sent");
+    if (op.hold || inserted != wanted) {
+      // A held or partial chord can leave keys down; keep them so ReleaseAll
+      // lifts them.
+      held_.AddKey({true, window, keys});
     }
+    if (inserted != wanted) return Invalid("The input could not be sent");
     return std::nullopt;
   }
 
-  if (!SendPointer(op, *op.at)) {
-    if (!held_.HoldsRealButton()) ScheduleHome();
-    return Invalid("The input could not be sent");
-  }
+  const bool sent = SendPointer(op, *op.at);
   if (!held_.HoldsRealButton()) ScheduleHome();
+  if (!sent) return Invalid("The input could not be sent");
   return std::nullopt;
 }
 
 bool Input::SendPointer(const InputOperation& op, POINT at) {
-  if (!held_.HasHome()) {
-    POINT now;
-    if (GetCursorPos(&now)) held_.SaveHome(now);
-  }
+  held_.RememberHome();
   timers_->Stop(kHomeTimer);
   if (!SendMoveTo(at)) return false;
   switch (op.kind) {
@@ -734,8 +728,7 @@ bool Input::SendPointer(const InputOperation& op, POINT at) {
       if (op.dx != 0) {
         inputs.push_back(MouseInput(MOUSEEVENTF_HWHEEL, WheelDelta(op.dx)));
       }
-      const UINT wanted = static_cast<UINT>(inputs.size());
-      return InsertInput(std::move(inputs)) == wanted;
+      return Send(std::move(inputs));
     }
     default:
       return true;
@@ -743,16 +736,14 @@ bool Input::SendPointer(const InputOperation& op, POINT at) {
 }
 
 void Input::ReleaseHeldButton(CephalonButton button) {
-  const auto* found = held_.FindButton(button);
-  if (!found) return;
-  const HeldInput::Button state = *found;
-  held_.RemoveButton(button);
-  if (state.real) {
-    if (SendMoveTo(state.at)) Send({MouseInput(SendFlag(button, false))});
+  const auto state = held_.TakeButton(button);
+  if (!state) return;
+  if (state->real) {
+    if (SendMoveTo(state->at)) Send({MouseInput(SendFlag(button, false))});
     if (!held_.HoldsRealButton()) ScheduleHome();
-  } else if (IsWindow(state.window)) {
-    PostMessageW(state.window, UpMessage(button), 0,
-                 ClientParam(state.window, state.at));
+  } else if (IsWindow(state->window)) {
+    PostMessageW(state->window, UpMessage(button), 0,
+                 ClientParam(state->window, state->at));
   }
 }
 

@@ -7,7 +7,6 @@ import "../../app/cephalon/cephalon_seat.dart";
 import "../../app/composer.dart"
     show ComposerBinding, ComposerModel, ComposerText, composerTextProvider;
 import "../../app/devices/chat.dart";
-import "../../app/selection.dart";
 import "../../core/l10n/translation.dart";
 import "../chat/widgets/composer.dart";
 import "../chat/widgets/turn_surface.dart";
@@ -47,20 +46,12 @@ class _CephalonBarState extends ConsumerState<CephalonBar> {
   Widget build(BuildContext context) {
     final SeatedCephalon(:session, :state) = widget.seated;
     final chatId = state.chatId;
-    String? project;
-    String? device;
     Widget? surface;
     void tell(String text, List<Object> _) => session.tell(text);
-    if (chatId == null) {
-      final at = ref.watch(selectedProjectProvider);
-      project = at.project;
-      device = at.device;
-    } else {
+    if (chatId != null) {
       final on = ref.watch(deviceChatProvider(chatId));
       final view = ref.watch(on.view);
       final driver = ref.watch(on.driver);
-      project = view.chat?.state.project;
-      device = on.runsOn;
       if (driver != null && view.chat != null) {
         surface = TurnSurface(
           view: view,
@@ -78,8 +69,6 @@ class _CephalonBarState extends ConsumerState<CephalonBar> {
       listening: state.listening,
       attachments: false,
       commands: false,
-      project: project,
-      device: device,
     );
     final tr = context.tr;
     return Scaffold(

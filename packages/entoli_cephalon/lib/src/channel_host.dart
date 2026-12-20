@@ -44,38 +44,26 @@ class ChannelDesktopHost implements DesktopHost {
   StreamSubscription<DesktopPicture>? _nativeFrames;
   int _frameEpoch = 0;
 
-  void _deliverFrames(void Function(StreamController<DesktopPicture>) add) {
+  void _deliverFrame(DesktopPicture picture) {
     for (final sink in [..._frameSinks]) {
-      if (!sink.isClosed) add(sink);
+      if (!sink.isClosed) sink.add(picture);
     }
   }
 
-  /// The native feed ended on its own: close every listener and let a new
-  /// start begin again.
-  void _finishFrames(int epoch) {
+  /// Ends the feed [epoch] started: drops its native subscription and closes
+  /// every listener, after reporting [error] where there was one.
+  void _endFrames(int epoch, {Object? error}) {
     if (epoch != _frameEpoch) return;
     _frameEpoch++;
+    final native = _nativeFrames;
     _nativeFrames = null;
+    unawaited(native?.cancel());
     final sinks = [..._frameSinks];
     _frameSinks.clear();
     for (final sink in sinks) {
-      if (!sink.isClosed) sink.close();
-    }
-  }
-
-  /// The feed failed: tell every listener and close them, so a later start is
-  /// not stuck behind stale sinks.
-  void _failFrames(int epoch, Object error) {
-    if (epoch != _frameEpoch) return;
-    _frameEpoch++;
-    _nativeFrames = null;
-    final sinks = [..._frameSinks];
-    _frameSinks.clear();
-    for (final sink in sinks) {
-      if (!sink.isClosed) {
-        sink.addError(error);
-        sink.close();
-      }
+      if (sink.isClosed) continue;
+      if (error != null) sink.addError(error);
+      sink.close();
     }
   }
 
@@ -105,29 +93,28 @@ class ChannelDesktopHost implements DesktopHost {
         _nativeFrames = _callbacks.frames
             .map(pictureOf)
             .listen(
-              (picture) => _deliverFrames((sink) => sink.add(picture)),
-              onError: (Object error) => _failFrames(epoch, error),
-              onDone: () => _finishFrames(epoch),
+              _deliverFrame,
+              onError: (Object error) => _endFrames(epoch, error: error),
+              onDone: () => _endFrames(epoch),
             );
         unawaited(
           _api
               .startFrames(display, maxWidth, fps)
               .then(
                 (_) {},
-                onError: (Object error) => _failFrames(epoch, error),
+                onError: (Object error) => _endFrames(epoch, error: error),
               ),
         );
       },
       onCancel: () async {
         _frameSinks.remove(out);
         if (_frameSinks.isNotEmpty) return;
-        final epoch = _frameEpoch;
+        final epoch = ++_frameEpoch;
         final native = _nativeFrames;
         _nativeFrames = null;
-        _frameEpoch++;
         await native?.cancel();
         // A new listener may have started a feed while this cancel awaited.
-        if (_frameSinks.isNotEmpty || epoch + 1 != _frameEpoch) return;
+        if (epoch != _frameEpoch || native == null) return;
         await _api.stopFrames();
       },
     );

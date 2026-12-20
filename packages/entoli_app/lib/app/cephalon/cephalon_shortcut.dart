@@ -12,7 +12,6 @@ class CephalonShortcut {
   final CephalonWindow? window;
 
   StreamSubscription<void>? _presses;
-  bool _held = false;
 
   /// Holds the fallback shortcut and brings the bar forward when it is
   /// pressed.
@@ -27,7 +26,6 @@ class CephalonShortcut {
         await _drop();
         return;
       }
-      _held = true;
       _presses = hotkey.activated.listen((_) => unawaited(window.focusBar()));
     } catch (e) {
       // The bar still works; it is only harder to reach.
@@ -37,10 +35,10 @@ class CephalonShortcut {
 
   /// Stops listening and drops the shortcut where it is held.
   Future<void> release() async {
-    await _presses?.cancel();
+    final presses = _presses;
     _presses = null;
-    if (!_held) return;
-    _held = false;
+    if (presses == null) return;
+    await presses.cancel();
     await _drop();
   }
 

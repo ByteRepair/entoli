@@ -10,24 +10,13 @@
 // Linux answers this channel rather than the Pigeon contract: the portals and
 // AT-SPI are Dart over D-Bus, and this is only what needs GTK.
 
+namespace channel = entoli_cephalon::channel_args::names;
+
 namespace {
 
 using entoli_cephalon::BarWindow;
 using entoli_cephalon::ScreenEncoder;
 using namespace entoli_cephalon::channel_args;
-
-namespace channel {
-constexpr char kName[] = "agent_chat/cephalon_linux";
-constexpr char kEncode[] = "encode";
-constexpr char kDisplays[] = "displays";
-constexpr char kEnterBar[] = "enterBar";
-constexpr char kLeaveBar[] = "leaveBar";
-constexpr char kFocusBar[] = "focusBar";
-constexpr char kHideForCapture[] = "hideForCapture";
-constexpr char kShowAfterCapture[] = "showAfterCapture";
-constexpr char kHeight[] = "height";
-constexpr char kToken[] = "token";
-}  // namespace channel
 
 enum class Method {
   kEncode,

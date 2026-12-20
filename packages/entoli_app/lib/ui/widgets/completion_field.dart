@@ -240,7 +240,7 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
     final ProjectRef project = (device: widget.device, project: widget.project);
     // Held while the field is up, so a paired device's menu is there by the
     // time a `/` is typed.
-    if (widget.device != null) {
+    if (widget.completions && widget.device != null) {
       ref.watch(ref.watch(projectProvider(project)).library);
     }
     final options = token == null

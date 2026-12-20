@@ -291,6 +291,9 @@ class ComposerModel extends ChangeNotifier {
   /// edits it meanwhile.
   bool get listening => dictating || _turn.listening;
 
+  /// Whether the composer takes input: enabled and not held by a microphone.
+  bool get acceptsInput => _turn.enabled && !_turn.listening;
+
   /// Whether the dictation button is drawn.
   bool get offersDictation => dictation != null && (dictating || !speaking);
 
@@ -379,7 +382,7 @@ class ComposerModel extends ChangeNotifier {
       field.text.trim().isNotEmpty || _attachments.isNotEmpty;
 
   void attach(List<Attachment> files) {
-    if (files.isEmpty) return;
+    if (!_turn.attachments || files.isEmpty) return;
     _attachments.addAll(files);
     _changed();
   }
@@ -404,7 +407,7 @@ class ComposerModel extends ChangeNotifier {
   /// nothing is worth sending, since a key reaches here without passing the
   /// button.
   void submit({bool queue = false}) {
-    if (!_turn.enabled || _turn.listening || !worthSending) return;
+    if (!acceptsInput || !worthSending) return;
     // What is still being transcribed belonged to the message that has gone.
     unawaited(dictation?.cancel());
     final send = queue && queues.value ? _turn.onQueue! : _turn.onSend;

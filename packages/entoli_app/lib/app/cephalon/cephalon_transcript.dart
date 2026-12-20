@@ -23,7 +23,7 @@ class CephalonTranscript {
   /// The words and the answer as one exchange, clearing both, or null where
   /// either side is empty.
   ChatExchange? take() {
-    if (_asked.isEmpty || (_answer.isEmpty && _acted.isEmpty)) return null;
+    if (_asked.isEmpty || !hasAnswer) return null;
     final heard = _asked.join("\n");
     final said = [
       ..._answer,

@@ -319,7 +319,7 @@ class ComposerState extends ConsumerState<Composer> {
           child: CompletionField(
             key: _field,
             focusNode: _focus,
-            enabled: widget.binding.enabled && !_model.listening,
+            enabled: _model.acceptsInput && !_model.dictating,
             completions: widget.binding.commands,
             controller: _controller,
             project: widget.binding.project,
@@ -477,9 +477,7 @@ class ComposerState extends ConsumerState<Composer> {
                               )
                             : IconButton.filled(
                                 onPressed:
-                                    _model.canSend.value &&
-                                        !widget.binding.listening &&
-                                        widget.binding.enabled
+                                    _model.canSend.value && _model.acceptsInput
                                     ? () => _run(ComposerAction.send)
                                     : null,
                                 icon: Icon(

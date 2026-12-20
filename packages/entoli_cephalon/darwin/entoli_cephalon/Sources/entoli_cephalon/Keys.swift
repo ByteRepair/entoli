@@ -10,8 +10,11 @@ struct KeyChord {
   /// layout does not change it. Left off with a modifier, whose shortcut
   /// apps match by key code.
   let character: String?
+
   /// Whether the chord names a modifier alone, which is no shortcut.
-  let modifierOnly: Bool
+  var modifierOnly: Bool {
+    Self.modifiers.values.contains { $0.code == code }
+  }
 
   /// The modifiers in Carbon's terms, for `RegisterEventHotKey`.
   var carbonModifiers: UInt32 {
@@ -41,7 +44,6 @@ struct KeyChord {
       code = modifier.code
       self.flags = flags.union(modifier.flag)
       character = nil
-      modifierOnly = true
       return
     }
     guard let key = Self.keys[last] ?? Self.shifted[last].map({ (code: $0, typed: true) })
@@ -56,7 +58,6 @@ struct KeyChord {
     }
     code = key.code
     self.flags = flags
-    modifierOnly = false
     let plain = flags.isDisjoint(with: [.maskCommand, .maskControl, .maskAlternate])
     self.character = plain ? character : nil
   }

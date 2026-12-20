@@ -129,7 +129,7 @@ final class Input {
         done(nil)
       }
     case .key, .text:
-      let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+      let front = resolver.front()
       guard let wanted = keyPid else { throw Failures.ownWindow }
       if front == wanted {
         try keys(action, to: .real)
@@ -148,7 +148,7 @@ final class Input {
           done(Failures.released)
           return
         }
-        guard NSWorkspace.shared.frontmostApplication?.processIdentifier == wanted else {
+        guard self.resolver.front() == wanted else {
           done(Failures.notFront)
           return
         }

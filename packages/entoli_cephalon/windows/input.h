@@ -62,7 +62,7 @@ class HeldInput {
     buttons_[button] = held;
   }
   void RemoveButton(CephalonButton button) { buttons_.erase(button); }
-  const Button* FindButton(CephalonButton button) const;
+  std::optional<Button> TakeButton(CephalonButton button);
   void MoveRealButtons(POINT at);
   const std::map<CephalonButton, Button>& buttons() const { return buttons_; }
   void ClearButtons() { buttons_.clear(); }
@@ -71,10 +71,7 @@ class HeldInput {
   const std::vector<Key>& keys() const { return keys_; }
   void ClearKeys() { keys_.clear(); }
 
-  bool HasHome() const { return home_.has_value(); }
-  void SaveHome(POINT at) {
-    if (!home_) home_ = at;
-  }
+  void RememberHome();
   std::optional<POINT> TakeHome();
 
  private:

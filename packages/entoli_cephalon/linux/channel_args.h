@@ -35,6 +35,29 @@ inline const gchar* string(FlValue* args, const char* key) {
              : nullptr;
 }
 
+/// The channel's method and argument names, shared by the plugin and encoder
+/// and mirrored by Dart's `LinuxChannel`.
+namespace names {
+constexpr char kName[] = "agent_chat/cephalon_linux";
+constexpr char kEncode[] = "encode";
+constexpr char kDisplays[] = "displays";
+constexpr char kEnterBar[] = "enterBar";
+constexpr char kLeaveBar[] = "leaveBar";
+constexpr char kFocusBar[] = "focusBar";
+constexpr char kHideForCapture[] = "hideForCapture";
+constexpr char kShowAfterCapture[] = "showAfterCapture";
+constexpr char kHeight[] = "height";
+constexpr char kToken[] = "token";
+constexpr char kPath[] = "path";
+constexpr char kCropLeft[] = "cropLeft";
+constexpr char kCropTop[] = "cropTop";
+constexpr char kCropWidth[] = "cropWidth";
+constexpr char kCropHeight[] = "cropHeight";
+constexpr char kMaxWidth[] = "maxWidth";
+constexpr char kGhostX[] = "ghostX";
+constexpr char kGhostY[] = "ghostY";
+}  // namespace names
+
 }  // namespace entoli_cephalon::channel_args
 
 #endif  // ENTOLI_CEPHALON_LINUX_CHANNEL_ARGS_H_

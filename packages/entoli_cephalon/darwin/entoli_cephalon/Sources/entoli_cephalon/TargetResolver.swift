@@ -11,8 +11,7 @@ final class TargetResolver {
 
   init(ownPid: pid_t) {
     self.ownPid = ownPid
-    let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-    if front != ownPid { lastApp = front }
+    lastApp = keyApp()
     observer = NSWorkspace.shared.notificationCenter.addObserver(
       forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
     ) { [weak self] note in
@@ -53,10 +52,15 @@ final class TargetResolver {
     point.flatMap { window(at: $0)?.pid } ?? keyApp()
   }
 
+  /// The frontmost app, this one included.
+  func front() -> pid_t? {
+    NSWorkspace.shared.frontmostApplication?.processIdentifier
+  }
+
   /// The app keys with no point go to: the active one, or the last other
   /// one active while Entoli is in front.
   func keyApp() -> pid_t? {
-    let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+    let front = front()
     return front != ownPid ? front : lastApp
   }
 

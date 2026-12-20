@@ -25,12 +25,20 @@ final class EventPoster {
   }
 
   func key(_ chord: KeyChord, down: Bool, flags: CGEventFlags, to route: EventRoute) {
+    keyboardEvent(
+      virtualKey: chord.code, down: down, flags: flags, character: chord.character, to: route)
+  }
+
+  private func keyboardEvent(
+    virtualKey: CGKeyCode, down: Bool, flags: CGEventFlags, character: String?,
+    to route: EventRoute
+  ) {
     guard
       let event = CGEvent(
-        keyboardEventSource: source(for: route), virtualKey: chord.code, keyDown: down)
+        keyboardEventSource: source(for: route), virtualKey: virtualKey, keyDown: down)
     else { return }
     event.flags = flags
-    if let character = chord.character {
+    if let character {
       let units = Array(character.utf16)
       event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
     }
@@ -48,15 +56,9 @@ final class EventPoster {
         self.key(key, down: false, flags: [], to: route)
         continue
       }
-      let units = Array(String(character).utf16)
       for down in [true, false] {
-        guard
-          let event = CGEvent(
-            keyboardEventSource: source(for: route), virtualKey: 0, keyDown: down)
-        else { continue }
-        event.flags = []
-        event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
-        post(event, to: route)
+        keyboardEvent(
+          virtualKey: 0, down: down, flags: [], character: String(character), to: route)
       }
     }
   }

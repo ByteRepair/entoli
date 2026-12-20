@@ -11,9 +11,16 @@ class CephalonApprovalGate {
 
   Completer<bool>? _pending;
 
+  /// Answers the waiting action with [allow], if there is one.
+  void _settle(bool allow) {
+    final asked = _pending;
+    _pending = null;
+    asked?.complete(allow);
+  }
+
   /// Asks the user, answering false the one that was waiting.
   Future<bool> ask(CephalonRequest request) {
-    _pending?.complete(false);
+    _settle(false);
     final asked = _pending = Completer<bool>();
     onAsked(request);
     return asked.future;
@@ -21,16 +28,10 @@ class CephalonApprovalGate {
 
   /// The user's answer to the action waiting, if any.
   void answer(bool allow) {
-    final asked = _pending;
-    _pending = null;
-    asked?.complete(allow);
+    _settle(allow);
     onAnswered();
   }
 
   /// No longer waiting on the user: the action is answered no.
-  void cancel() {
-    final asked = _pending;
-    _pending = null;
-    asked?.complete(false);
-  }
+  void cancel() => _settle(false);
 }

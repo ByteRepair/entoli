@@ -10,6 +10,8 @@ namespace {
 
 using channel_args::number;
 
+namespace channel = entoli_cephalon::channel_args::names;
+
 gint fraction_of(double fraction, gint whole, gint low, gint high) {
   if (!std::isfinite(fraction)) return low;
   const double value = std::clamp(fraction * whole, static_cast<double>(low),
@@ -164,20 +166,22 @@ void encoded(GObject*, GAsyncResult* result, gpointer user) {
 
 void ScreenEncoder::Start(FlMethodCall* call) {
   FlValue* args = fl_method_call_get_args(call);
-  const gchar* path = channel_args::string(args, "path");
+  const gchar* path = channel_args::string(args, channel::kPath);
   if (path == nullptr) {
     g_autoptr(FlMethodResponse) response = FL_METHOD_RESPONSE(
-        fl_method_error_response_new("invalid", "path", nullptr));
+        fl_method_error_response_new("invalid", channel::kPath, nullptr));
     fl_method_call_respond(call, response, nullptr);
     return;
   }
   auto* job = new Job{};
   job->path = g_strdup(path);
-  job->crop = Crop{number(args, "cropLeft", 0), number(args, "cropTop", 0),
-                   number(args, "cropWidth", 1),
-                   number(args, "cropHeight", 1)};
-  job->max_width = number(args, "maxWidth", 0);
-  job->ghost = Ghost{number(args, "ghostX", -1), number(args, "ghostY", -1)};
+  job->crop = Crop{number(args, channel::kCropLeft, 0),
+                   number(args, channel::kCropTop, 0),
+                   number(args, channel::kCropWidth, 1),
+                   number(args, channel::kCropHeight, 1)};
+  job->max_width = number(args, channel::kMaxWidth, 0);
+  job->ghost = Ghost{number(args, channel::kGhostX, -1),
+                     number(args, channel::kGhostY, -1)};
   GTask* task = g_task_new(nullptr, nullptr, encoded, g_object_ref(call));
   g_task_set_task_data(task, job, free_job);
   g_task_run_in_thread(task, run_encode);
