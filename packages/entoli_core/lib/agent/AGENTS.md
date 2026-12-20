@@ -1373,12 +1373,13 @@ is one key with modifiers held, the shortcut path; a Control or Meta letter
 inserts nothing and names its editing command (`editingCommand`), as the
 card's keyboard does.
 
-**Gating is the browser's own, and off by default.** A banner at every click
-made a task unusable, and scoping by URL fails the tasks that cross sites;
-picking a browser is the consent. Settings > Agent Browser's "Before the
-agent acts" (`agentBrowserApproval`) is `never`, `classifier` or `always`,
-mapped onto the gate's modes and used *in place of* the turn's
-`approveMode` for the browser's tools alone. What it gates: opening a page, a
+**Gating is the browser's own, and the classifier by default.** A banner at
+every click made a task unusable, and scoping by URL fails the tasks that
+cross sites; the classifier lets an ordinary action through and puts an
+uncertain one to the user. Settings > Agent Browser's "Before the agent
+acts" (`agentBrowserApproval`) is `never`, `classifier` or `always`, mapped
+onto the gate's modes and used *in place of* the turn's `approveMode` for the
+browser's tools alone. What it gates: opening a page, a
 `webfetch` of its URL so a host rule covers both, and a click, a typed field,
 a key or a drag, with the element and page it acts on as the banner's text
 and the classifier's `action` argument — `{"ref": 12}` says nothing to
