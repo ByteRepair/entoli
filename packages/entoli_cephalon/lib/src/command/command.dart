@@ -108,6 +108,16 @@ final class HoldCommand extends CephalonCommand {
   bool get touchesDesktop => true;
 }
 
+/// [command] done with the user's own pointer and keyboard, for an app that
+/// ignored it as background input. The user is asked each time.
+final class RealCommand extends CephalonCommand {
+  const RealCommand(super.id, super.line, this.command);
+  final CephalonCommand command;
+
+  @override
+  bool get touchesDesktop => true;
+}
+
 /// Lets go of every key and button held. Not gated: letting go is always
 /// safe.
 final class ReleaseCommand extends CephalonCommand {

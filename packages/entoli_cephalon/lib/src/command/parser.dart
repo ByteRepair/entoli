@@ -34,15 +34,19 @@ class CommandParser {
   CephalonCommand? parseLine(String line) {
     line = line.replaceAll("\r", "").trimLeft();
     if (line.trim().isEmpty || line.startsWith("```")) return null;
-    final id = _nextId++;
-    final space = line.indexOf(" ");
-    final verb = (space < 0 ? line : line.substring(0, space)).toLowerCase();
+    return _parse(_nextId++, line.trimRight(), line);
+  }
+
+  /// [body] as command [id], written as [line]: all of it, or what follows
+  /// `real`.
+  CephalonCommand _parse(int id, String line, String body) {
+    final space = body.indexOf(" ");
+    final verb = (space < 0 ? body : body.substring(0, space)).toLowerCase();
     // Text keeps its own spacing; the rest of the commands do not care.
-    final raw = space < 0 ? "" : line.substring(space + 1);
+    final raw = space < 0 ? "" : body.substring(space + 1);
     final rest = raw.trim();
     final words = rest.isEmpty ? const <String>[] : rest.split(_spaces);
-    CephalonCommand bad(String reason) => BadCommand(id, line.trim(), reason);
-    line = line.trimRight();
+    CephalonCommand bad(String reason) => BadCommand(id, line, reason);
 
     switch (verb) {
       case "move":
@@ -103,6 +107,15 @@ class CommandParser {
                 words.single,
                 button: _button(words.single),
               );
+      case "real":
+        final command = _parse(id, line, raw.trimLeft());
+        if (command is BadCommand) return command;
+        if (command is RealCommand || !command.touchesDesktop) {
+          return bad(
+            "real goes before click, drag, scroll, press, hold or text",
+          );
+        }
+        return RealCommand(id, line, command);
       case "release":
         if (words.isNotEmpty) return bad("release takes nothing");
         return ReleaseCommand(id, line);

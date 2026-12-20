@@ -11,6 +11,8 @@ class PortalCancelled implements Exception {
   final String method;
   final int response;
 
+  bool get byUser => response == 1;
+
   @override
   String toString() => "$method ended with response $response";
 }

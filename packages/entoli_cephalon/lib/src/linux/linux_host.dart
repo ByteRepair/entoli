@@ -76,12 +76,19 @@ class LinuxDesktopHost implements DesktopHost {
   }
 
   @override
-  Future<DesktopPicture> capture({int? display, int? maxWidth}) =>
-      _inTurn(() => _capture(display, maxWidth));
+  Future<DesktopPicture> capture({int? display, int? maxWidth}) async {
+    try {
+      return await _inTurn(() => _capture(display, maxWidth));
+    } on PortalCancelled catch (e) {
+      throw DesktopFailure(e.byUser ? "denied" : "capture", "$e");
+    }
+  }
 
   Future<DesktopPicture> _capture(int? id, int? maxWidth) async {
     final displays = await this.displays();
-    if (displays.isEmpty) throw StateError("No monitor to capture.");
+    if (displays.isEmpty) {
+      throw const DesktopFailure("capture", "No monitor to capture.");
+    }
     final display = id == null
         ? displays.firstWhere((d) => d.primary, orElse: () => displays.first)
         : displays.firstWhere(
@@ -92,7 +99,9 @@ class LinuxDesktopHost implements DesktopHost {
     // The portal writes every screenshot to a file of its own choosing, in
     // the user's pictures on GNOME, so each is removed once read.
     final file = uri.isScheme("file") ? File.fromUri(uri) : null;
-    if (file == null) throw StateError("The screenshot is not a file: $uri");
+    if (file == null) {
+      throw DesktopFailure("capture", "The screenshot is not a file: $uri");
+    }
     try {
       final picture = await _native.encode(
         file.path,
@@ -122,7 +131,9 @@ class LinuxDesktopHost implements DesktopHost {
       {"interactive": const DBusBoolean(false)},
     );
     final uri = results["uri"];
-    if (uri == null) throw StateError("The portal named no screenshot.");
+    if (uri == null) {
+      throw const DesktopFailure("capture", "The portal named no screenshot.");
+    }
     return Uri.parse(uri.asString());
   });
 
@@ -215,21 +226,54 @@ class LinuxDesktopHost implements DesktopHost {
     throw NeedsRealPointer(action);
   }
 
-  Future<bool> _accessibly(DesktopAction action, {required bool real}) async {
+  @override
+  Future<bool> onlyRealPointer(
+    DesktopAction action, {
+    Set<ActPath> allowed = ActPath.background,
+  }) async =>
+      !allowed.contains(ActPath.accessibility) ||
+      !await _answered(
+        () async => switch (action) {
+          PointerMove() => true,
+          PointerClick(
+            :final x,
+            :final y,
+            button: MouseButton.left,
+            count: 1,
+          ) =>
+            await _accessibility.clickableAt(x, y) != null,
+          TypeText(:final at?) =>
+            await _accessibility.editableAt(at.x, at.y) != null,
+          _ => false,
+        },
+      );
+
+  Future<bool> _accessibly(DesktopAction action, {required bool real}) =>
+      _answered(
+        () async => switch (action) {
+          // Nothing moves but the ghost, which is drawn into each picture; a
+          // drag on the real pointer needs the motion.
+          PointerMove() => !real,
+          PointerClick(
+            :final x,
+            :final y,
+            button: MouseButton.left,
+            count: 1,
+          ) =>
+            await _accessibility.click(x, y),
+          TypeText(:final text, :final at?) => await _accessibility.insertText(
+            at.x,
+            at.y,
+            text,
+          ),
+          _ => false,
+        },
+      );
+
+  /// What the accessibility tree answers, false where it does not.
+  static Future<bool> _answered(Future<bool> Function() ask) async {
     try {
-      return switch (action) {
-        // Nothing moves but the ghost, which is drawn into each picture; a
-        // drag on the real pointer needs the motion.
-        PointerMove() => !real,
-        PointerClick(:final x, :final y, button: MouseButton.left, count: 1) =>
-          await _accessibility.click(x, y),
-        TypeText(:final text, :final at?) => await _accessibility.insertText(
-          at.x,
-          at.y,
-          text,
-        ),
-        _ => false,
-      };
+      return await ask();
     } on DBusMethodResponseException catch (_) {
       return false;
     } on DBusClosedException catch (_) {

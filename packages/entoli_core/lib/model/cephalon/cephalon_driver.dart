@@ -1,5 +1,3 @@
-import "../l10n/translation.dart";
-
 /// A model that drives the desktop: it sees it, acts on it, and hands the
 /// agent what is not desktop work. The counterpart of `LiveSession`; nothing
 /// above it knows whether it watches a video feed or asks for pictures.
@@ -99,5 +97,7 @@ final class CephalonGaveUp extends CephalonEvent {
 /// Driving is over, with [error] where it did not end by being closed.
 final class CephalonEnded extends CephalonEvent {
   const CephalonEnded([this.error]);
-  final Phrase? error;
+
+  /// As it was thrown: the app has the words for it.
+  final Object? error;
 }

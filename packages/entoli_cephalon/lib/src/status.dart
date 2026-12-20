@@ -29,7 +29,8 @@ class CommandResult {
 
   /// The outcome as the chat and the model are told it.
   String get summary => [
-    outcome.name,
+    // Whether the app heeded what it was sent cannot be told from here.
+    outcome == Outcome.done && path == ActPath.targeted ? "sent" : outcome.name,
     if (path != null) "via ${path!.name}",
     if (detail.isNotEmpty) "($detail)",
   ].join(" ");

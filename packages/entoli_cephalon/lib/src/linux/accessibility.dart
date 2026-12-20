@@ -84,32 +84,53 @@ class Accessibility {
     );
   }
 
-  /// Clicks what is at ([x], [y]) through its action, or the nearest of its
-  /// parents with one. False where nothing there has an action.
+  /// Clicks what is at ([x], [y]) through its action. False where nothing
+  /// there has one.
   Future<bool> click(double x, double y) async {
+    final target = await clickableAt(x, y);
+    if (target == null) return false;
+    final reply = await _call(
+      await _connect(),
+      target.element,
+      _action,
+      "DoAction",
+      [DBusInt32(target.action)],
+      "b",
+    );
+    return reply.single.asBoolean();
+  }
+
+  /// What a click at ([x], [y]) lands on and the action that clicks it: the
+  /// element there, or the nearest of its parents with one.
+  Future<({AccessibleRef element, int action})?> clickableAt(
+    double x,
+    double y,
+  ) async {
     final bus = await _connect();
     var element = await elementAt(x, y);
     for (var i = 0; element != null && i < 4; i++) {
-      final index = await _clickAction(bus, element);
-      if (index != null) {
-        final reply = await _call(bus, element, _action, "DoAction", [
-          DBusInt32(index),
-        ], "b");
-        return reply.single.asBoolean();
-      }
+      final action = await _clickAction(bus, element);
+      if (action != null) return (element: element, action: action);
       element = await _parent(bus, element);
     }
-    return false;
+    return null;
+  }
+
+  /// The editable text at ([x], [y]), null where what is there is not.
+  Future<AccessibleRef?> editableAt(double x, double y) async {
+    final element = await elementAt(x, y);
+    if (element == null) return null;
+    final interfaces = await _interfaces(await _connect(), element);
+    return interfaces.contains(_editable) ? element : null;
   }
 
   /// Inserts [text] at the caret of the editable text at ([x], [y]). False
   /// where what is there is not editable.
   Future<bool> insertText(double x, double y, String text) async {
-    final bus = await _connect();
-    final element = await elementAt(x, y);
+    final element = await editableAt(x, y);
     if (element == null) return false;
+    final bus = await _connect();
     final interfaces = await _interfaces(bus, element);
-    if (!interfaces.contains(_editable)) return false;
     var position = 0;
     if (interfaces.contains(_text)) {
       final object = _object(bus, element);

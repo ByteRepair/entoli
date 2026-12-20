@@ -33,6 +33,9 @@ class FakeHost implements DesktopHost {
 
   /// Whether an action takes the real pointer to do.
   var needsRealPointer = false;
+
+  /// Whether it can say so before the action is tried.
+  var foresees = false;
   var captures = 0;
   final frameFeed = StreamController<DesktopPicture>.broadcast();
   ({int? maxWidth, double fps})? framesAsked;
@@ -70,8 +73,16 @@ class FakeHost implements DesktopHost {
       throw NeedsRealPointer(action);
     }
     log.add("$action");
-    return needsRealPointer ? ActPath.realPointer : ActPath.targeted;
+    return needsRealPointer || !allowed.contains(ActPath.targeted)
+        ? ActPath.realPointer
+        : ActPath.targeted;
   }
+
+  @override
+  Future<bool> onlyRealPointer(
+    DesktopAction action, {
+    Set<ActPath> allowed = ActPath.background,
+  }) async => foresees && needsRealPointer;
 
   /// The actions done, without the cursor's moves.
   List<String> get acts =>

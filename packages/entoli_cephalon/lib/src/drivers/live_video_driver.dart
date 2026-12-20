@@ -101,14 +101,11 @@ class LiveVideoDriver implements CephalonDriver {
         ],
       ),
       onMessage: _read,
-      onEnded: _events.end,
+      onEnded: (why) => _events.end(LiveFailure(why)),
       dial: _link.devices.dial,
     );
     await gemini.connect();
-    _hearing = audio.heard.listen(
-      gemini.hear,
-      onError: (Object e) => _events.end(LiveFailure.wordsOf(e)),
-    );
+    _hearing = audio.heard.listen(gemini.hear, onError: _events.end);
     _watching = _vision
         .frames(fps: 1, maxWidth: _maxWidth)
         .listen(
@@ -125,7 +122,7 @@ class LiveVideoDriver implements CephalonDriver {
     logFailure("cephalon", "the desktop can no longer be seen", why);
     _latest = null;
     unawaited(stop());
-    _events.end(LiveFailure.wordsOf(why));
+    _events.end(why);
   }
 
   @override

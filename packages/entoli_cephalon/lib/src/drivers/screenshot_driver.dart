@@ -3,8 +3,7 @@ import "dart:async";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
-import "package:entoli_core/model/live_voice.dart"
-    show HandOffTool, LiveFailure;
+import "package:entoli_core/model/live_voice.dart" show HandOffTool;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/room/chat_room.dart" show RetryPolicy;
 
@@ -42,6 +41,10 @@ class ScreenshotDriver implements CephalonDriver {
 
   /// Pictures kept in what the model is sent; older ones become a stub.
   static const keptPictures = 3;
+
+  /// Messages of earlier instructions kept as a new one starts, so it can
+  /// refer to them.
+  static const keptMessages = 40;
   static const earlierPicture = "[earlier picture]";
   static const cutShort =
       "Your last reply was cut off. Go on from what this picture shows.";
@@ -92,8 +95,6 @@ class ScreenshotDriver implements CephalonDriver {
   @override
   void tell(String text) {
     if (_closed || _events.ended) return;
-    // A new instruction, not an answer to a hand-off or a steer mid-task.
-    if (!_running) _history.clear();
     _lastTold = text;
     report(text);
   }
@@ -137,6 +138,7 @@ class ScreenshotDriver implements CephalonDriver {
 
   Future<void> _loop() async {
     _running = true;
+    _trim();
     final generation = _generation;
     final stopped = _stopped.future;
     bool live() => generation == _generation && !_closed && !_events.ended;
@@ -171,7 +173,7 @@ class ScreenshotDriver implements CephalonDriver {
     } catch (e) {
       if (live()) {
         logFailure("cephalon", "driving failed", e);
-        _events.end(LiveFailure.wordsOf(e));
+        _events.end(e);
       }
     } finally {
       _running = false;
@@ -317,6 +319,15 @@ class ScreenshotDriver implements CephalonDriver {
       _note = "Your last reply had no commands. Act, or finish.";
     }
     return _Next.more;
+  }
+
+  /// Forgets the oldest of what went before this instruction, from a picture
+  /// on, so no reply is kept without what it answered.
+  void _trim() {
+    final over = _history.length - keptMessages;
+    if (over <= 0) return;
+    final from = _history.indexWhere((m) => m.role == LlmRole.user, over);
+    _history.removeRange(0, from < 0 ? _history.length : from);
   }
 
   /// Takes the bytes out of all but the last [keptPictures] pictures.

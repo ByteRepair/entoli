@@ -1,7 +1,6 @@
 import "dart:async";
 
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
-import "package:entoli_core/model/l10n/translation.dart";
 
 import "../command/command.dart";
 import "../status.dart";
@@ -34,7 +33,7 @@ class CephalonEvents {
     _ => CephalonActed(result.command.line, result.summary),
   });
 
-  void end([Phrase? error]) {
+  void end([Object? error]) {
     if (_events.isClosed) return;
     _events.add(CephalonEnded(error));
     unawaited(_events.close());

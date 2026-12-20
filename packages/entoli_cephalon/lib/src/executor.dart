@@ -115,7 +115,9 @@ class CephalonExecutor {
       _checkRunning(batch);
     }
     final run = _Run(command, batch);
-    switch (command) {
+    switch (run.work) {
+      case RealCommand():
+        throw StateError("real within real: the parser refuses it");
       case BadCommand(:final reason):
         throw _Halt(Outcome.failed, reason);
       case SayCommand():
@@ -208,28 +210,42 @@ class CephalonExecutor {
   /// to, and for the real pointer whatever the mode, once per command.
   /// Auto asks too: Cephalon has no classifier to decide for the user.
   Future<ActPath> _act(_Run run, DesktopAction action) async {
-    if (!run.cleared && _approveMode() != ApproveMode.never) {
-      await _ask(run, realPointer: false);
+    final background = _background(run, action);
+    if (!run.cleared) {
+      run.realPointer =
+          run.wantsReal ||
+          await host.onlyRealPointer(action, allowed: background);
+      _checkRunning(run.batch);
+      if (run.realPointer || _approveMode() != ApproveMode.never) {
+        await _ask(run);
+      }
     }
     run.cleared = true;
     _checkRunning(run.batch);
-    // Pressing a control through accessibility would lose what is held: a
-    // click with cmd held has to arrive as input.
-    final background = action is PointerClick && _held.isNotEmpty
-        ? const {ActPath.targeted}
-        : ActPath.background;
     if (!run.realPointer) {
       try {
         return await host.act(action, allowed: background);
       } on NeedsRealPointer {
-        await _ask(run, realPointer: true);
         run.realPointer = true;
+        await _ask(run);
       }
     }
     return host.act(action, allowed: {...background, ActPath.realPointer});
   }
 
-  Future<void> _ask(_Run run, {required bool realPointer}) async {
+  /// The paths [action] may take without the user's pointer.
+  Set<ActPath> _background(_Run run, DesktopAction action) {
+    if (run.wantsReal) return const {};
+    // Pressing a control through accessibility would lose what is held: a
+    // click with cmd held has to arrive as input.
+    if (action is PointerClick && _held.isNotEmpty) {
+      return const {ActPath.targeted};
+    }
+    return ActPath.background;
+  }
+
+  Future<void> _ask(_Run run) async {
+    final realPointer = run.realPointer;
     final allowed = await _unlessStopped(
       _approve(CephalonRequest(run.command.line, realPointer: realPointer)),
     );
@@ -356,6 +372,16 @@ class _Run {
   _Run(this.command, this.batch);
   final CephalonCommand command;
   final CephalonBatch batch;
+
+  /// The model asked for the real pointer itself.
+  bool get wantsReal => command is RealCommand;
+
+  /// What is to be done, by whichever pointer.
+  CephalonCommand get work => switch (command) {
+    RealCommand(:final command) => command,
+    _ => command,
+  };
+
   var cleared = false;
   var realPointer = false;
 }

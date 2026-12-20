@@ -127,7 +127,7 @@ void main() {
     expect(response["name"], DesktopTool.name);
     final result = (response["response"] as Map)["result"] as String;
     expect(result, contains("#1 move 400,200 -> done"));
-    expect(result, contains("#2 click -> done via targeted"));
+    expect(result, contains("#2 click -> sent via targeted"));
     expect(result, contains("Cursor: 400,200"));
   });
 

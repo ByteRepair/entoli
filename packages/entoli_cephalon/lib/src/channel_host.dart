@@ -2,6 +2,8 @@ import "dart:async";
 
 import "package:entoli_core/model/cephalon/cephalon_window.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
+import "package:flutter/foundation.dart"
+    show TargetPlatform, defaultTargetPlatform;
 
 import "cephalon_api.g.dart";
 import "native_failure.dart";
@@ -138,6 +140,18 @@ class ChannelDesktopHost implements DesktopHost {
       rethrow;
     }
   }
+
+  /// Windows cannot post a chord to an app: a message holds no modifier down.
+  @override
+  Future<bool> onlyRealPointer(
+    DesktopAction action, {
+    Set<ActPath> allowed = ActPath.background,
+  }) async =>
+      defaultTargetPlatform == TargetPlatform.windows &&
+      action is KeyPress &&
+      action.key.contains(_chord);
+
+  static final _chord = RegExp(r".\+.");
 
   @override
   Future<void> releaseAll() => _api.releaseAll().orDesktopFailure;

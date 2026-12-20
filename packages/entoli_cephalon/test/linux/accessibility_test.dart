@@ -70,6 +70,8 @@ void main() {
       ownPid: 100,
     );
 
+    expect(await accessibility.clickableAt(40, 50), isNotNull);
+    expect(other.button.done, isEmpty);
     expect(await accessibility.click(40, 50), isTrue);
     expect(other.button.done, [1]);
     expect(ours.button.done, isEmpty);

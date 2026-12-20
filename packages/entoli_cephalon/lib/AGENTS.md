@@ -45,12 +45,18 @@ window fails with `ownWindow`.
 
 **The real pointer is a last resort.** Input goes, in order:
 
-1. accessibility (AX, UI Automation, AT-SPI): press a control, insert text;
+1. accessibility (AX, UI Automation, AT-SPI): press a control, insert text.
    A click while a key is held skips this, since a press would lose the key;
 2. targeted events to the app under the point (`postToPid`, `PostMessage`),
    which leave the user's pointer alone; Linux has no such route;
-3. the real pointer and keyboard, only after the approval banner asks
-   (`needsRealPointer`). The pointer is put back afterwards.
+3. the real pointer and keyboard, only after the approval banner asks. The
+   pointer is put back afterwards.
+
+A host says beforehand where only the third will do (`onlyRealPointer`), so
+the user is asked once; where it finds out only by trying it raises
+`needsRealPointer`, and the user is asked again. An app may ignore a targeted
+event and nothing reports it, so such a command reads `sent` rather than
+`done`, and the model, seeing nothing change, may put `real` in front of it.
 
 No private APIs on any platform. The ghost cursor (white, blue-black border)
 is the only cursor that moves in the first two tiers, and the user's own input

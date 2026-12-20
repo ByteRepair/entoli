@@ -134,6 +134,30 @@ void main() {
     ]);
   });
 
+  test("is asked once where the host can say beforehand that only the real "
+      "pointer will do", () async {
+    mode = ApproveMode.ask;
+    host
+      ..needsRealPointer = true
+      ..foresees = true;
+    final [_, click] = await run("move 10,10\nclick");
+
+    expect(asked.map((r) => r.realPointer), [true]);
+    expect(click.path, ActPath.realPointer);
+    expect(host.acts, ["left click x1 at 5.0,5.0"]);
+  });
+
+  test("real takes the user's pointer at once, asked for whatever the "
+      "mode", () async {
+    mode = ApproveMode.never;
+    final [_, click] = await run("move 10,10\nreal click");
+
+    expect(asked.single.command, "real click");
+    expect(asked.single.realPointer, isTrue);
+    expect(click.path, ActPath.realPointer);
+    expect(host.paths.last, {ActPath.realPointer});
+  });
+
   test("a denied action is not done", () async {
     allow = false;
     final [_, click] = await run("move 10,10\nclick");

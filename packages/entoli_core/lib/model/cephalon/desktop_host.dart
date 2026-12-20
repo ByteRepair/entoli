@@ -33,6 +33,14 @@ abstract interface class DesktopHost implements DesktopVision {
     Set<ActPath> allowed = ActPath.background,
   });
 
+  /// Whether only the real pointer would do [action], as far as can be told
+  /// without doing it: the user is then asked once, for that. False where it
+  /// cannot be told, and [act] throws [NeedsRealPointer] if it comes to it.
+  Future<bool> onlyRealPointer(
+    DesktopAction action, {
+    Set<ActPath> allowed = ActPath.background,
+  });
+
   /// Lets go of every key and button Cephalon holds.
   Future<void> releaseAll();
 
@@ -286,6 +294,12 @@ class NoDesktop implements DesktopHost {
     DesktopAction action, {
     Set<ActPath> allowed = ActPath.background,
   }) => throw UnsupportedError("no desktop to drive");
+
+  @override
+  Future<bool> onlyRealPointer(
+    DesktopAction action, {
+    Set<ActPath> allowed = ActPath.background,
+  }) async => false;
 
   @override
   Future<void> releaseAll() async {}

@@ -219,7 +219,7 @@ void main() {
     expect(answer.text, nothingToHandOff);
   });
 
-  test("a new instruction starts a fresh conversation", () async {
+  test("a new instruction goes on from the ones before", () async {
     build((_) => said("finish ok"));
     await driver.open("");
     driver.tell("First");
@@ -228,9 +228,29 @@ void main() {
     driver.tell("Second");
     await until(() => client.sent.length == 2);
 
-    final [system, user] = client.sent.last;
+    final [system, first, answer, second] = client.sent.last;
     expect(system.role, LlmRole.system);
-    expect(user.text, startsWith("Second"));
+    expect(first.text, startsWith("First"));
+    expect(answer.role, LlmRole.assistant);
+    expect(second.text, startsWith("Second"));
+  });
+
+  test("the oldest of many instructions are forgotten, from a picture "
+      "on", () async {
+    build((_) => said("finish ok"));
+    await driver.open("");
+    const asks = ScreenshotDriver.keptMessages;
+    for (var i = 0; i < asks; i++) {
+      driver.tell("Ask $i.");
+      await until(() => events.whereType<CephalonFinished>().length == i + 1);
+      await pumpEventQueue();
+    }
+
+    final [system, oldest, ...] = client.sent.last;
+    expect(system.role, LlmRole.system);
+    expect(oldest.role, LlmRole.user);
+    expect(client.sent.last, hasLength(ScreenshotDriver.keptMessages + 2));
+    expect(client.sent.last.last.text, startsWith("Ask ${asks - 1}."));
   });
 
   test("only the last three pictures are kept", () async {

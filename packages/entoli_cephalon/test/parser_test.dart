@@ -69,6 +69,19 @@ void main() {
     expect(one("text"), isA<BadCommand>());
   });
 
+  test("real goes in front of what touches the desktop", () {
+    final real = one("real click right") as RealCommand;
+    expect(real.line, "real click right");
+    expect((real.command as ClickCommand).button, MouseButton.right);
+    expect(
+      ((one("real text  hi") as RealCommand).command as TextCommand).text,
+      " hi",
+    );
+    for (final line in ["real", "real wait 5", "real real click", "real nap"]) {
+      expect(one(line), isA<BadCommand>(), reason: line);
+    }
+  });
+
   test("a line that is not a command is told back, never thrown", () {
     final bad = one("I will click the button now.") as BadCommand;
     expect(bad.line, "I will click the button now.");

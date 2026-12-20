@@ -66,7 +66,10 @@ void main() {
     test("fails as the portal's answer when the user refuses, the bar shown "
         "again", () async {
       fake.screenshotResponse = 1;
-      await expectLater(host.capture(), throwsA(isA<PortalCancelled>()));
+      await expectLater(
+        host.capture(),
+        throwsA(isA<DesktopFailure>().having((e) => e.code, "code", "denied")),
+      );
       expect(log, ["hide", "screenshot", "show"]);
     });
 
@@ -96,6 +99,18 @@ void main() {
   });
 
   group("the real pointer", () {
+    test("is known to be needed before anything is tried", () async {
+      expect(
+        await host.onlyRealPointer(
+          const PointerClick(10, 20, MouseButton.left),
+        ),
+        isTrue,
+      );
+      expect(await host.onlyRealPointer(const KeyPress("enter")), isTrue);
+      expect(await host.onlyRealPointer(const PointerMove(10, 20)), isFalse);
+      expect(fake.calls.where((c) => c.startsWith("RemoteDesktop.")), isEmpty);
+    });
+
     bool touchedRemoteDesktop() =>
         fake.calls.any((call) => call.startsWith("RemoteDesktop."));
 

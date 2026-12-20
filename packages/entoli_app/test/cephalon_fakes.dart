@@ -64,6 +64,12 @@ class FakeDesktopHost implements DesktopHost {
     DesktopAction action, {
     Set<ActPath> allowed = ActPath.background,
   }) => throw UnimplementedError();
+
+  @override
+  Future<bool> onlyRealPointer(
+    DesktopAction action, {
+    Set<ActPath> allowed = ActPath.background,
+  }) async => false;
 }
 
 class FakeGhost implements GhostCursor {

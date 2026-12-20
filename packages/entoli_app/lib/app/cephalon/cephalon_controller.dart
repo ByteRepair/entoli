@@ -267,7 +267,7 @@ class CephalonController implements MicrophoneHolder {
       case CephalonHandedOff(:final words):
         unawaited(_handOff(words));
       case CephalonEnded(:final error):
-        error == null ? unawaited(stop()) : fail(error);
+        error == null ? unawaited(stop()) : fail(cephalonFailure(error));
     }
   }
 

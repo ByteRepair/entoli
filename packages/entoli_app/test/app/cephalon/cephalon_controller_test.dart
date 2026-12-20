@@ -188,7 +188,7 @@ void main() {
         "That would click on Entoli's own window, which Cephalon never "
             "touches.",
       ),
-      ("noWindow", "There is no window there to act on."),
+      ("noWindow", "Entoli's window is not open."),
       (
         "capture",
         "The screen could not be captured. Check Screen recording in "
@@ -205,6 +205,21 @@ void main() {
         expect(hotkey.registered, isNull);
       });
     }
+
+    test("a failure once it runs is said in the same words", () async {
+      await startOverChat();
+      driver.said.add(const CephalonEnded(DesktopFailure("capture")));
+      await waitFor(
+        () => state().status == CephalonStatus.failed,
+        what: "the failure",
+      );
+
+      expect(
+        state().error,
+        "The screen could not be captured. Check Screen recording in "
+        "Settings > Cephalon.",
+      );
+    });
 
     test("any other code reads as the native half's message", () {
       final tr = app.container.read(translationProvider);
