@@ -76,6 +76,17 @@ final class NeedsRealPointer implements Exception {
   String toString() => "needs the real pointer: $action";
 }
 
+/// The desktop's native half refused or failed, by the [code] it gave. The
+/// codes are listed in `packages/entoli_cephalon/lib/AGENTS.md`.
+final class DesktopFailure implements Exception {
+  const DesktopFailure(this.code, [this.message = ""]);
+  final String code;
+  final String message;
+
+  @override
+  String toString() => message.isEmpty ? code : message;
+}
+
 class DesktopDisplay {
   const DesktopDisplay({
     required this.id,

@@ -103,18 +103,18 @@ final class Floor {
   }
 
   /// Put [exchanges] no turn made on screen and on the log, each reply closed
-  /// as a turn closes one. Shown before they are written, so a turn opening
+  /// as a turn closes one. One with no say is a reply alone. Shown before they are written, so a turn opening
   /// meanwhile follows them.
   Future<void> landAnswered(
-    List<({Message say, Message reply})> exchanges,
+    List<({Message? say, Message reply})> exchanges,
   ) async {
     _show([
-      for (final (:say, :reply) in exchanges) ...[say, reply],
+      for (final (:say, :reply) in exchanges) ...[?say, reply],
     ]);
     _view.updateChat((chat) => chat.copyWith(unfinished: false, cutOff: false));
     await _log.append([
       for (final (:say, :reply) in exchanges) ...[
-        ...recordsOf([say, reply]),
+        ...recordsOf([?say, reply]),
         ChatRecord.turnEnd(messageId: reply.id, reason: TurnEnd.done),
       ],
     ]);

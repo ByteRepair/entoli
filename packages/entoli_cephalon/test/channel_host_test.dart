@@ -36,7 +36,7 @@ void main() {
     await expectLater(
       host.frames(),
       emitsError(
-        isA<PlatformException>().having((e) => e.code, "code", "capture"),
+        isA<DesktopFailure>().having((e) => e.code, "code", "capture"),
       ),
     );
   });
@@ -47,7 +47,7 @@ void main() {
     final frames = expectLater(
       host.frames(),
       emitsError(
-        isA<PlatformException>().having((e) => e.message, "message", "gone"),
+        isA<DesktopFailure>().having((e) => e.message, "message", "gone"),
       ),
     );
     await pumpEventQueue();

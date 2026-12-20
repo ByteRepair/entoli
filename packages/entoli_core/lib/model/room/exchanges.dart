@@ -63,14 +63,16 @@ final class Exchanges {
   }
 
   /// Put what is held on the log, and on screen at once, so what is said next
-  /// follows it. Only what has both sides: with nothing heard, the voice was
-  /// telling what the agent did, which the chat holds as the agent's reply.
+  /// follows it. A spoken one needs both sides: with nothing heard, the voice
+  /// was telling what the agent did, which the chat holds as the agent's
+  /// reply. A desktop-control one with nothing heard lands as a reply alone,
+  /// being what Cephalon did after a hand-off.
   Future<void> land() async {
     final chat = _view.chat;
     if (_held.isEmpty || _view.isClosed || chat == null) return;
     final exchanges = [
       for (final (:exchange, :spoken) in _takeAll())
-        if (exchange.heard.isNotEmpty && exchange.said.isNotEmpty)
+        if (exchange.said.isNotEmpty && (exchange.heard.isNotEmpty || !spoken))
           _answered(
             _floor.stamped(_compose(exchange.heard, spoken: spoken)),
             exchange.said,
@@ -78,7 +80,9 @@ final class Exchanges {
     ];
     if (exchanges.isEmpty) return;
     await _floor.landAnswered(exchanges);
-    if (chat.messages.isEmpty) _firstSaid(exchanges.first.say.plainText);
+    if (chat.messages.isNotEmpty) return;
+    final opening = exchanges.map((e) => e.say).nonNulls.firstOrNull;
+    if (opening != null) _firstSaid(opening.plainText);
   }
 
   List<({ChatExchange exchange, bool spoken})> _takeAll() {
@@ -87,9 +91,10 @@ final class Exchanges {
     return taken;
   }
 
-  /// [say] and the voice's answer, by whoever would have answered.
-  ({Message say, Message reply}) _answered(Message say, String answer) => (
-    say: say,
+  /// [say], where anything was said, and the answer, by whoever would have
+  /// answered.
+  ({Message? say, Message reply}) _answered(Message say, String answer) => (
+    say: say.plainText.isEmpty ? null : say,
     reply: Message(
       id: _newId(),
       role: MessageRole.assistant,

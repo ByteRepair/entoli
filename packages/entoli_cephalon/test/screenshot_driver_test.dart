@@ -7,6 +7,7 @@ import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
 import "package:entoli_core/model/live_voice.dart" show HandOffTool;
 import "package:entoli_core/model/permission.dart" show ApproveMode;
+import "package:entoli_core/model/room/chat_room.dart" show RetryPolicy;
 import "package:flutter_test/flutter_test.dart";
 
 import "fakes.dart";
@@ -23,6 +24,9 @@ class FakeLlmClient implements LlmClient {
   final silent = <int>{};
   var cancelled = 0;
 
+  /// Calls that fail once their reply is out, and with what.
+  final failing = <int, LlmException>{};
+
   @override
   Stream<LlmChunk> stream(
     List<LlmMessage> messages, {
@@ -38,7 +42,12 @@ class FakeLlmClient implements LlmClient {
     if (silent.contains(at)) {
       return StreamController<LlmChunk>(onCancel: () => cancelled++).stream;
     }
-    return Stream.fromIterable(reply(at));
+    return _replied(at);
+  }
+
+  Stream<LlmChunk> _replied(int at) async* {
+    yield* Stream.fromIterable(reply(at));
+    if (failing[at] case final error?) throw error;
   }
 
   @override
@@ -67,6 +76,7 @@ void main() {
   late FakeLlmClient client;
   late ScreenshotDriver driver;
   late List<CephalonEvent> events;
+  late RetryPolicy retry;
 
   void build(List<LlmChunk> Function(int at) reply, {int maxSteps = 50}) {
     client = FakeLlmClient(reply);
@@ -74,6 +84,7 @@ void main() {
       client: client,
       model: "vision",
       vision: host,
+      retry: () => retry,
       maxSteps: maxSteps,
       executor: CephalonExecutor(
         host,
@@ -93,7 +104,10 @@ void main() {
     }
   }
 
-  setUp(() => host = FakeHost());
+  setUp(() {
+    host = FakeHost();
+    retry = RetryPolicy(rounds: 2, wait: (_, _) async {});
+  });
 
   test("commands run as their lines complete, until the model "
       "finishes", () async {
@@ -102,7 +116,7 @@ void main() {
     driver.tell("Click the button");
     await until(() => events.any((e) => e is CephalonFinished));
 
-    expect(host.acts, ["left click x1 at 200.0,100.0"]);
+    expect(host.acts, ["left click x1 at 200.0,100.0", "release all"]);
     expect(events.map((e) => e.runtimeType), [
       CephalonActed,
       CephalonActed,
@@ -263,6 +277,85 @@ void main() {
     driver.tell("Again");
     await until(() => events.any((e) => e is CephalonFinished));
     expect(client.sent, hasLength(2));
+  });
+
+  const overloaded = LlmException(
+    "overloaded",
+    statusCode: 529,
+    retryable: true,
+  );
+
+  test("a passing failure asks again, with the same words and a new "
+      "picture", () async {
+    build((at) => at == 0 ? const [] : said("finish ok"));
+    client.failing[0] = overloaded;
+    await driver.open("");
+    driver.tell("Go");
+    await until(() => events.any((e) => e is CephalonFinished));
+
+    expect(events.whereType<CephalonEnded>(), isEmpty);
+    expect(client.sent, hasLength(2));
+    final [_, user] = client.sent.last;
+    expect(user.text, startsWith("Go"));
+    expect(user.attachments.single.bytes, [2]);
+  });
+
+  test("a reply cut short keeps what it did, and drops its unfinished "
+      "line", () async {
+    build(
+      (at) => at == 0
+          ? const [LlmTextChunk("move 400,200\nclick\ntext hel")]
+          : said("finish ok"),
+    );
+    client.failing[0] = overloaded;
+    await driver.open("");
+    driver.tell("Go");
+    await until(() => events.any((e) => e is CephalonFinished));
+
+    expect(host.acts, ["left click x1 at 200.0,100.0", "release all"]);
+    expect(client.sent.last.last.text, contains(ScreenshotDriver.cutShort));
+  });
+
+  test("a failure that does not pass ends it", () async {
+    build((_) => const []);
+    client.failing.addAll({for (var i = 0; i < 9; i++) i: overloaded});
+    await driver.open("");
+    driver.tell("Go");
+    await until(() => events.any((e) => e is CephalonEnded));
+
+    expect(client.sent, hasLength(3));
+    expect((events.single as CephalonEnded).error, isNotNull);
+  });
+
+  test("a failure that cannot pass is not tried again", () async {
+    build((_) => const []);
+    client.failing[0] = const LlmException("bad key", statusCode: 401);
+    await driver.open("");
+    driver.tell("Go");
+    await until(() => events.any((e) => e is CephalonEnded));
+
+    expect(client.sent, hasLength(1));
+  });
+
+  test("stop cuts the wait before a retry short", () async {
+    final waiting = Completer<void>();
+    retry = RetryPolicy(
+      rounds: 2,
+      wait: (_, stopped) {
+        waiting.complete();
+        return stopped;
+      },
+    );
+    build((_) => const []);
+    client.failing[0] = overloaded;
+    await driver.open("");
+    driver.tell("Go");
+    await waiting.future;
+    await driver.stop();
+    await pumpEventQueue();
+
+    expect(client.sent, hasLength(1));
+    expect(events, isEmpty);
   });
 
   test("close ends the events once", () async {

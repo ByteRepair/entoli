@@ -80,6 +80,7 @@ class ScreenshotStyle extends DriveStyle<ChatModel> {
           model: model.ref.modelId,
           approve: approve,
           approveMode: _approveMode(ref),
+          retry: () => ref.read(retryPolicyProvider),
         );
   }
 }

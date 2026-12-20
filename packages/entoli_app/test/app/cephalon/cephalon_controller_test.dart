@@ -10,10 +10,11 @@ import "package:entoli_core/agent/llm/providers/google.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
 import "package:entoli_core/model/cephalon/cephalon_style.dart";
+import "package:entoli_core/model/cephalon/desktop_host.dart"
+    show DesktopFailure;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart" show ApproveMode;
 import "package:entoli_core/model/settings/keys.dart";
-import "package:flutter/services.dart" show PlatformException;
 import "package:flutter_test/flutter_test.dart";
 
 import "../../cephalon_fakes.dart";
@@ -148,7 +149,7 @@ void main() {
     });
 
     test("runs on with a shortcut another app holds", () async {
-      hotkey.refuse = PlatformException(code: "taken");
+      hotkey.refuse = const DesktopFailure("taken");
       await startOverChat();
 
       expect(state().status, CephalonStatus.watching);
@@ -195,7 +196,7 @@ void main() {
       ),
     ]) {
       test("$code is said in words the user can act on", () async {
-        window.refuse = PlatformException(code: code);
+        window.refuse = DesktopFailure(code);
         await startOverChat();
 
         expect(state().status, CephalonStatus.failed);
@@ -209,7 +210,7 @@ void main() {
       final tr = app.container.read(translationProvider);
       expect(
         cephalonFailure(
-          PlatformException(code: "invalid", message: "No such key: fn"),
+          const DesktopFailure("invalid", "No such key: fn"),
         )?.said(tr),
         "No such key: fn",
       );
@@ -218,11 +219,11 @@ void main() {
     test("taken and hotkey are the shortcut's", () {
       final tr = app.container.read(translationProvider);
       expect(
-        cephalonFailure(PlatformException(code: "taken"))?.said(tr),
+        cephalonFailure(const DesktopFailure("taken"))?.said(tr),
         "Another app already uses this shortcut. Pick another.",
       );
       expect(
-        cephalonFailure(PlatformException(code: "hotkey"))?.said(tr),
+        cephalonFailure(const DesktopFailure("hotkey"))?.said(tr),
         "The system did not accept this shortcut.",
       );
     });
@@ -295,6 +296,47 @@ void main() {
     expect(driver.told, isEmpty);
 
     expect(seated(), isNotNull);
+  });
+
+  test("what a driver hears lands with its answer, when it rests", () async {
+    final id = await startOverChat();
+    driver.said
+      ..add(const CephalonHeard("open the mail"))
+      ..add(const CephalonActed("click", "done"))
+      ..add(const CephalonSaid("Mail is open."))
+      ..add(const CephalonIdle());
+    await waitFor(() => messages(id).length >= 2, what: "the exchange");
+
+    final [asked, answer] = messages(id);
+    expect(asked.role, MessageRole.user);
+    expect(asked.plainText, "open the mail");
+    expect(answer.plainText, startsWith("Mail is open."));
+    expect(state().status, CephalonStatus.watching);
+  });
+
+  test("an answer after a hand-off lands on its own, before the next "
+      "ask", () async {
+    final id = await startOverChat();
+    await session().tell("first");
+    driver.said.add(const CephalonHandedOff("first"));
+    await waitFor(() => driver.reported.isNotEmpty, what: "the report");
+    driver.said.add(const CephalonFinished("Answer one."));
+    await waitFor(
+      () => messages(id).lastOrNull?.plainText == "Answer one.",
+      what: "the first answer",
+    );
+    await session().tell("second");
+    driver.said.add(const CephalonFinished("Answer two."));
+    await waitFor(
+      () => messages(id).lastOrNull?.plainText == "Answer two.",
+      what: "the second answer",
+    );
+
+    expect(messages(id).map((m) => m.plainText).toList().reversed.take(3), [
+      "Answer two.",
+      "second",
+      "Answer one.",
+    ]);
   });
 
   group("listening", () {

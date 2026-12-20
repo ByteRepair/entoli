@@ -58,6 +58,18 @@ final class CephalonActed extends CephalonEvent {
   final String outcome;
 }
 
+/// The driver heard the user say [text] itself. Only one that
+/// [CephalonDriver.hears] says so.
+final class CephalonHeard extends CephalonEvent {
+  const CephalonHeard(this.text);
+  final String text;
+}
+
+/// The model has answered and waits for the user, the task finished or not.
+final class CephalonIdle extends CephalonEvent {
+  const CephalonIdle();
+}
+
 /// The model said something to the user.
 final class CephalonSaid extends CephalonEvent {
   const CephalonSaid(this.text);

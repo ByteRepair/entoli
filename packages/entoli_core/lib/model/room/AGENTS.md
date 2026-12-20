@@ -333,7 +333,9 @@ the user said and what the assistant said back outside a turn — spoken in
 voice mode, ordinary for Cephalon — and `Exchanges` decides when it is kept: a
 user message and a reply by whoever would have answered, closed with a
 `turnEnd` (`Floor.landAnswered`). A spoken exchange carries `spoken: true` on
-its user message; a desktop-control exchange is ordinary. One that opens the
+its user message; a desktop-control exchange is ordinary, and one with nothing
+heard lands as a reply alone: what Cephalon did after a hand-off, whose turn
+said the user's words. One that opens the
 chat names it, as a first prompt does. It is held while a turn runs, so it
 parts no reply from its turn, and after one Continue could carry on, which is
 offered only on the chat's last message. A spoken say made during a turn takes

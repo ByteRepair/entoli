@@ -4,6 +4,7 @@ import "package:entoli_core/model/cephalon/cephalon_window.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
 import "package:entoli_core/model/model_capability.dart" show LiveVideoLink;
 import "package:entoli_core/model/permission.dart" show ApproveMode;
+import "package:entoli_core/model/room/chat_room.dart" show RetryPolicy;
 import "package:flutter/foundation.dart"
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 
@@ -74,10 +75,12 @@ class CephalonDrivers {
     required String model,
     required CephalonApproval approve,
     required ApproveMode Function() approveMode,
+    required RetryPolicy Function() retry,
   }) => ScreenshotDriver(
     client: client,
     model: model,
     vision: host,
+    retry: retry,
     executor: CephalonExecutor(
       host,
       approve: approve,

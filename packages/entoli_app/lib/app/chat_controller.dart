@@ -353,10 +353,7 @@ class _ChatSettings implements RoomSettings {
       _ref.read(appSettingsProvider).omadaMaxGenerations;
 
   @override
-  RetryPolicy get retry => RetryPolicy(
-    rounds: _ref.read(appSettingsProvider).turnRetries,
-    wait: _ref.read(retryBackoffProvider),
-  );
+  RetryPolicy get retry => _ref.read(retryPolicyProvider);
 }
 
 /// What a turn passes on its way to the room: an automatic compaction under

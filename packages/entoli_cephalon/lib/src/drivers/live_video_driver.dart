@@ -5,7 +5,7 @@ import "dart:typed_data";
 import "package:entoli_core/agent/llm/gemini_link.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart"
-    show DesktopPicture, DesktopVision;
+    show DesktopFailure, DesktopPicture, DesktopVision;
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/model_capability.dart" show LiveVideoLink;
@@ -56,7 +56,11 @@ class LiveVideoDriver implements CephalonDriver {
   /// Bumped by [stop]: a call queued under an older one is not run.
   var _generation = 0;
 
+  /// What the user has said this turn, which a hand-off carries.
   final _heard = StringBuffer();
+
+  /// The part of [_heard] not yet reported.
+  final _unreported = StringBuffer();
   final _said = StringBuffer();
   String _lastTold = "";
   var _microphone = false;
@@ -109,9 +113,19 @@ class LiveVideoDriver implements CephalonDriver {
         .frames(fps: 1, maxWidth: _maxWidth)
         .listen(
           _see,
-          onError: (Object e) =>
-              logFailure("cephalon", "a frame was not captured", e),
+          onError: _blinded,
+          onDone: () => _blinded(const DesktopFailure("capture")),
         );
+  }
+
+  /// The feed ended, as when the user stops sharing the screen. Nothing more
+  /// is done to a desktop the model cannot see.
+  void _blinded(Object why) {
+    if (_closed || _events.ended) return;
+    logFailure("cephalon", "the desktop can no longer be seen", why);
+    _latest = null;
+    unawaited(stop());
+    _events.end(LiveFailure.wordsOf(why));
   }
 
   @override
@@ -172,6 +186,7 @@ class LiveVideoDriver implements CephalonDriver {
         for (final call in calls) {
           switch (call) {
             case {"id": final String id, "name": DesktopTool.name}:
+              _reportHeard();
               final commands = "${(call["args"] as Map?)?["commands"] ?? ""}";
               final generation = _generation;
               _driving = _driving.then((_) => _drive(id, commands, generation));
@@ -179,6 +194,7 @@ class LiveVideoDriver implements CephalonDriver {
               final heard = "$_heard".trim();
               final words = heard.isEmpty ? _lastTold : heard;
               _heard.clear();
+              _unreported.clear();
               _lastTold = "";
               if (words.isEmpty) {
                 _respond(id, HandOffTool.name, nothingToHandOff);
@@ -194,6 +210,7 @@ class LiveVideoDriver implements CephalonDriver {
   void _readContent(Map content) {
     if (content case {"inputTranscription": {"text": final String text}}) {
       _heard.write(text);
+      _unreported.write(text);
     }
     if (content case {"outputTranscription": {"text": final String text}}) {
       _said.write(text);
@@ -204,10 +221,19 @@ class LiveVideoDriver implements CephalonDriver {
       }
     }
     if (content["turnComplete"] != true) return;
+    _reportHeard();
     final said = "$_said".trim();
     _said.clear();
     _heard.clear();
     if (said.isNotEmpty) _events.add(CephalonSaid(said));
+    // Behind the commands still running, whose results belong to this turn.
+    _driving = _driving.then((_) => _events.add(const CephalonIdle()));
+  }
+
+  void _reportHeard() {
+    final heard = "$_unreported".trim();
+    _unreported.clear();
+    if (heard.isNotEmpty) _events.add(CephalonHeard(heard));
   }
 
   /// Runs [lines], decided on the newest frame, and answers call [id] with

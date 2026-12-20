@@ -18,13 +18,16 @@ Settings > Cephalon picks a style, the way Settings > Voice picks engines:
 - **Screenshot** (`ScreenshotDriver`, the default): any chat model that reads
   images. Each step captures a picture, sends it with the status block of the
   last results, and streams the reply through `CommandParser` into the
-  executor, one line per command. It ends on `finish`, Stop or the step limit.
+  executor, one line per command. A provider failure that may pass gets the
+  retry rounds a chat's turn does (`RetryPolicy`), each with a new picture. It ends on `finish`, Stop or the step limit.
 - **Live video** (`LiveVideoDriver`): a `DesktopVideoModel` over a live socket.
   JPEG frames go up as video at most once a second, with the microphone; the
   model acts through the `desktop` function call. Live models answer in audio
   only, so the driver asks for audio with its transcript and reads the
   transcript; the audio is not played, since the desktops cancel no echo and
-  the model would hear itself.
+  the model would hear itself. What it hears the user say is reported
+  (`CephalonHeard`), so the chat holds both sides. The frame feed ending, as
+  when the user stops sharing the screen, ends the session.
 
 Both share `CephalonExecutor`, which runs commands on the host, keeps what is
 held so Stop can let go, and asks for approval. The command language and the
@@ -43,6 +46,7 @@ window fails with `ownWindow`.
 **The real pointer is a last resort.** Input goes, in order:
 
 1. accessibility (AX, UI Automation, AT-SPI): press a control, insert text;
+   A click while a key is held skips this, since a press would lose the key;
 2. targeted events to the app under the point (`postToPid`, `PostMessage`),
    which leave the user's pointer alone; Linux has no such route;
 3. the real pointer and keyboard, only after the approval banner asks
@@ -70,6 +74,7 @@ through the same banner as the agent's tools.
   is not pinned on Wayland: gtk-layer-shell cannot be undone when the bar is
   left, and GNOME lacks it.
 
-Error codes a host raises: `needsRealPointer`, `denied`, `ownWindow`,
+A host raises `DesktopFailure`, never the channel's own exception, which the
+app's layers do not know. Its codes: `needsRealPointer`, `denied`, `ownWindow`,
 `invalid`, `noWindow`, `taken` (the shortcut is in use), `hotkey`, `capture`.
 Positive `dy` scrolls down and positive `dx` right, as on the web.

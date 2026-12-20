@@ -20,10 +20,11 @@ class CephalonTranscript {
   /// Whether the driver has answered or acted since the last exchange.
   bool get hasAnswer => _answer.isNotEmpty || _acted.isNotEmpty;
 
-  /// The words and the answer as one exchange, clearing both, or null where
-  /// either side is empty.
+  /// The words and the answer as one exchange, clearing both, or null with no
+  /// answer yet. An answer that follows a hand-off has no words of its own:
+  /// the hand-off's turn said them.
   ChatExchange? take() {
-    if (_asked.isEmpty || !hasAnswer) return null;
+    if (!hasAnswer) return null;
     final heard = _asked.join("\n");
     final said = [
       ..._answer,

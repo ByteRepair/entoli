@@ -241,6 +241,18 @@ class CephalonController implements MicrophoneHolder {
         if (_state.status != CephalonStatus.approving) {
           _show(CephalonStatus.acting);
         }
+      case CephalonHeard(:final text):
+        _transcript.asked(text);
+        if (_state.status == CephalonStatus.watching) {
+          _show(CephalonStatus.acting);
+        }
+      case CephalonIdle():
+        // A word said over a hand-off's work goes with what comes of it.
+        if (_reporting) return;
+        unawaited(_land());
+        if (_state.status == CephalonStatus.acting) {
+          _show(CephalonStatus.watching);
+        }
       case CephalonSaid(:final text):
         _transcript.answered(text);
       case CephalonFinished(:final summary):

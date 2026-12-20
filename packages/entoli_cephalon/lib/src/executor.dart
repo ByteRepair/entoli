@@ -118,7 +118,10 @@ class CephalonExecutor {
     switch (command) {
       case BadCommand(:final reason):
         throw _Halt(Outcome.failed, reason);
-      case SayCommand() || FinishCommand():
+      case SayCommand():
+        return null;
+      case FinishCommand() || ReleaseCommand():
+        await _releaseAll();
         return null;
       case SleepCommand(:final duration):
         await _wait(duration, batch);
@@ -132,9 +135,6 @@ class CephalonExecutor {
           );
         }
         await _wait(ahead, batch);
-        return null;
-      case ReleaseCommand():
-        await _releaseAll();
         return null;
       case MoveCommand(:final to, :final speed):
         await _glide(_desktopPoint(to, batch.picture), speed.over, batch);
@@ -213,18 +213,20 @@ class CephalonExecutor {
     }
     run.cleared = true;
     _checkRunning(run.batch);
+    // Pressing a control through accessibility would lose what is held: a
+    // click with cmd held has to arrive as input.
+    final background = action is PointerClick && _held.isNotEmpty
+        ? const {ActPath.targeted}
+        : ActPath.background;
     if (!run.realPointer) {
       try {
-        return await host.act(action);
+        return await host.act(action, allowed: background);
       } on NeedsRealPointer {
         await _ask(run, realPointer: true);
         run.realPointer = true;
       }
     }
-    return host.act(
-      action,
-      allowed: {...ActPath.background, ActPath.realPointer},
-    );
+    return host.act(action, allowed: {...background, ActPath.realPointer});
   }
 
   Future<void> _ask(_Run run, {required bool realPointer}) async {

@@ -79,7 +79,7 @@ import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
 import "package:entoli_core/model/room/turn.dart"
-    show Backoff, exponentialBackoff;
+    show Backoff, RetryPolicy, exponentialBackoff;
 import "package:entoli_core/agent/llm/providers/provider.dart" show LlmProvider;
 import "package:entoli_core/agent/builtin_backend.dart";
 import "package:entoli_core/store/linked_instructions_store.dart";
@@ -1343,6 +1343,14 @@ final reminderAlarmsProvider = Provider<ReminderAlarms>(
 /// can hold a round or let it go at once, a real backoff being a bet on the
 /// clock.
 final retryBackoffProvider = Provider<Backoff>((ref) => exponentialBackoff);
+
+/// What a provider's passing failure gets: a chat's turn, or Cephalon's step.
+final retryPolicyProvider = Provider<RetryPolicy>(
+  (ref) => RetryPolicy(
+    rounds: ref.watch(appSettingsProvider.select((s) => s.turnRetries)),
+    wait: ref.watch(retryBackoffProvider),
+  ),
+);
 
 /// Whether the app is out of the user's sight, which a turn's tail reads from
 /// outside the widget tree. An `AppLifecycleListener` writes it from the app

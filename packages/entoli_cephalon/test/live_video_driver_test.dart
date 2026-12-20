@@ -6,6 +6,8 @@ import "package:entoli_cephalon/src/drivers/events.dart" show nothingToHandOff;
 import "package:entoli_cephalon/src/executor.dart";
 import "package:entoli_cephalon/src/prompt.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
+import "package:entoli_core/model/cephalon/desktop_host.dart"
+    show DesktopFailure;
 import "package:entoli_core/model/live_voice.dart" show HandOffTool;
 import "package:entoli_core/model/model_capability.dart" show LiveVideoLink;
 import "package:entoli_core/model/permission.dart" show ApproveMode;
@@ -228,8 +230,71 @@ void main() {
       });
     await pumpEventQueue();
 
-    expect((events.single as CephalonSaid).text, "On it.");
+    expect((events.first as CephalonSaid).text, "On it.");
+    expect(events.last, isA<CephalonIdle>());
   });
+
+  test("what the user says is reported once, ahead of what it led "
+      "to", () async {
+    host.frameFeed.add(pictureOf());
+    await pumpEventQueue();
+    sockets.last
+      ..receive({
+        "serverContent": {
+          "inputTranscription": {"text": "Click it"},
+        },
+      })
+      ..receive({
+        "toolCall": {
+          "functionCalls": [
+            {
+              "id": "d1",
+              "name": DesktopTool.name,
+              "args": {"commands": "move 10,10"},
+            },
+          ],
+        },
+      })
+      ..receive({
+        "serverContent": {
+          "outputTranscription": {"text": "Done."},
+          "turnComplete": true,
+        },
+      });
+    await pumpEventQueue();
+
+    expect((events.first as CephalonHeard).text, "Click it");
+    expect(events.whereType<CephalonHeard>(), hasLength(1));
+    expect(events.whereType<CephalonActed>(), hasLength(1));
+    expect(events.last, isA<CephalonIdle>());
+  });
+
+  for (final (how, end) in [
+    ("fails", () => host.frameFeed.addError(const DesktopFailure("capture"))),
+    ("ends", () => unawaited(host.frameFeed.close())),
+  ]) {
+    test("nothing more is done once the picture feed $how", () async {
+      host.frameFeed.add(pictureOf());
+      await pumpEventQueue();
+      end();
+      await pumpEventQueue();
+      sockets.last.receive({
+        "toolCall": {
+          "functionCalls": [
+            {
+              "id": "d1",
+              "name": DesktopTool.name,
+              "args": {"commands": "move 400,200\nclick"},
+            },
+          ],
+        },
+      });
+      await pumpEventQueue();
+
+      expect((events.single as CephalonEnded).error, isNotNull);
+      expect(host.acts, ["release all"]);
+    });
+  }
 
   test("tell and the microphone reach the call", () async {
     driver.tell("Open the browser");

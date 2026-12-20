@@ -6,6 +6,7 @@ import "package:entoli_core/model/cephalon/desktop_host.dart";
 import "package:entoli_core/model/live_voice.dart"
     show HandOffTool, LiveFailure;
 import "package:entoli_core/model/log.dart";
+import "package:entoli_core/model/room/chat_room.dart" show RetryPolicy;
 
 import "../command/command.dart";
 import "../command/parser.dart";
@@ -22,6 +23,7 @@ class ScreenshotDriver implements CephalonDriver {
     required this._model,
     required this._executor,
     required this._vision,
+    required this._retry,
     this.maxSteps = 50,
   });
 
@@ -29,6 +31,9 @@ class ScreenshotDriver implements CephalonDriver {
   final String _model;
   final CephalonExecutor _executor;
   final DesktopVision _vision;
+
+  /// What a provider's passing failure gets, read at each one.
+  final RetryPolicy Function() _retry;
 
   /// Pictures asked for per instruction, a model that never finishes being
   /// stopped there.
@@ -38,6 +43,8 @@ class ScreenshotDriver implements CephalonDriver {
   /// Pictures kept in what the model is sent; older ones become a stub.
   static const keptPictures = 3;
   static const earlierPicture = "[earlier picture]";
+  static const cutShort =
+      "Your last reply was cut off. Go on from what this picture shows.";
   static const handedOff = "Started. What came of it comes in a later message.";
 
   final _events = CephalonEvents();
@@ -61,6 +68,9 @@ class ScreenshotDriver implements CephalonDriver {
   StreamSubscription<LlmChunk>? _reply;
   Completer<void>? _replied;
   Completer<void>? _told;
+
+  /// Completed by [stop], to cut a wait before a retry short.
+  var _stopped = Completer<void>();
 
   @override
   bool get hears => false;
@@ -101,6 +111,8 @@ class ScreenshotDriver implements CephalonDriver {
     _generation++;
     _inbox.clear();
     _note = null;
+    _stopped.complete();
+    _stopped = Completer<void>();
     _wake();
     await _executor.stopAll();
   }
@@ -126,7 +138,9 @@ class ScreenshotDriver implements CephalonDriver {
   Future<void> _loop() async {
     _running = true;
     final generation = _generation;
+    final stopped = _stopped.future;
     bool live() => generation == _generation && !_closed && !_events.ended;
+    var failures = 0;
     try {
       for (var step = 0; live(); step++) {
         if (step >= maxSteps) {
@@ -135,7 +149,17 @@ class ScreenshotDriver implements CephalonDriver {
           _events.add(CephalonGaveUp(maxSteps));
           break;
         }
-        final next = await _step(live);
+        final _Next next;
+        try {
+          next = await _step(live);
+          failures = 0;
+        } on _CutShort catch (cut) {
+          final retry = _retry();
+          if (failures >= retry.rounds) throw cut.why;
+          logFailure("cephalon", "the model is asked again", cut.why);
+          await retry.wait(failures++, stopped);
+          continue;
+        }
         if (next == _Next.finished) break;
         if (next == _Next.handedOff && live()) {
           final told = _told = Completer<void>();
@@ -160,13 +184,14 @@ class ScreenshotDriver implements CephalonDriver {
     if (!live()) return _Next.stopped;
     final batch = _executor.batch(picture);
     final told = [..._inbox];
+    final note = _note;
     _inbox.clear();
     _history.add(
       LlmMessage(
         role: LlmRole.user,
         text: [
           ...told,
-          ?_note,
+          ?note,
           "Status:\n${_executor.statusBlock(picture)}",
         ].join("\n\n"),
         attachments: [
@@ -231,13 +256,32 @@ class ScreenshotDriver implements CephalonDriver {
           },
           cancelOnError: true,
         );
-    await replied.future;
+    LlmException? cut;
+    try {
+      await replied.future;
+    } on LlmException catch (e) {
+      if (!e.retryable) rethrow;
+      cut = e;
+    }
     _reply = null;
     final reply = completion?.message;
     // A provider that streams nothing still sends its whole reply at the end.
     if (text.isEmpty && reply != null) take(_parser.feed(reply.text));
-    take(_parser.close());
+    // A reply cut short may end midway through a command, which is dropped.
+    final rest = _parser.close();
+    if (cut == null) take(rest);
     await running;
+
+    if (cut != null && text.isEmpty) {
+      // Nothing came of this picture: what went with it goes with the next.
+      _history.removeLast();
+      if (live()) {
+        _inbox.insertAll(0, told);
+        _note = note;
+        throw _CutShort(cut);
+      }
+      return _Next.stopped;
+    }
 
     final calls = reply?.toolCalls ?? const <LlmToolCall>[];
     final words = _lastTold;
@@ -260,6 +304,10 @@ class ScreenshotDriver implements CephalonDriver {
     }
     if (!live()) return _Next.stopped;
     if (finished) return _Next.finished;
+    if (cut != null) {
+      _note = cutShort;
+      throw _CutShort(cut);
+    }
     if (words.isNotEmpty && calls.any((c) => c.name == HandOffTool.name)) {
       _lastTold = "";
       _events.add(CephalonHandedOff(words));
@@ -284,6 +332,13 @@ class ScreenshotDriver implements CephalonDriver {
       );
     }
   }
+}
+
+/// A reply ended by a failure that may pass, with the conversation left ready
+/// to ask again.
+class _CutShort implements Exception {
+  const _CutShort(this.why);
+  final LlmException why;
 }
 
 enum _Next { more, finished, handedOff, stopped }

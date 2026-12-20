@@ -2,9 +2,9 @@ import "dart:async";
 
 import "package:entoli_core/model/cephalon/cephalon_window.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart";
-import "package:flutter/services.dart" show PlatformException;
 
 import "cephalon_api.g.dart";
+import "native_failure.dart";
 
 /// The one receiver of what the native half calls back with: frames and the
 /// shortcut. Pigeon takes a single handler per API.
@@ -24,7 +24,7 @@ class CephalonCallbacks implements CephalonFlutterApi {
 
   @override
   void frameError(String message) =>
-      _frames.addError(PlatformException(code: "capture", message: message));
+      _frames.addError(DesktopFailure("capture", message));
 
   @override
   void hotkey() => _hotkey.add(null);
@@ -75,12 +75,13 @@ class ChannelDesktopHost implements DesktopHost {
 
   @override
   Future<List<DesktopDisplay>> displays() async => [
-    for (final display in await _api.displays()) displayOf(display),
+    for (final display in await _api.displays().orDesktopFailure)
+      displayOf(display),
   ];
 
   @override
   Future<DesktopPicture> capture({int? display, int? maxWidth}) async =>
-      pictureOf(await _api.capture(display, maxWidth));
+      pictureOf(await _api.capture(display, maxWidth).orDesktopFailure);
 
   @override
   Stream<DesktopPicture> frames({int? display, int? maxWidth, double fps = 1}) {
@@ -100,6 +101,7 @@ class ChannelDesktopHost implements DesktopHost {
         unawaited(
           _api
               .startFrames(display, maxWidth, fps)
+              .orDesktopFailure
               .then(
                 (_) {},
                 onError: (Object error) => _endFrames(epoch, error: error),
@@ -129,29 +131,29 @@ class ChannelDesktopHost implements DesktopHost {
     try {
       final path = await _api.act(actionOf(action), [
         for (final path in allowed) pathOf(path),
-      ]);
+      ]).orDesktopFailure;
       return actPathOf(path);
-    } on PlatformException catch (e) {
+    } on DesktopFailure catch (e) {
       if (e.code == "needsRealPointer") throw NeedsRealPointer(action);
       rethrow;
     }
   }
 
   @override
-  Future<void> releaseAll() => _api.releaseAll();
+  Future<void> releaseAll() => _api.releaseAll().orDesktopFailure;
 
   @override
   Future<void> end() async {}
 
   @override
   Future<DesktopPermissions> permissions() async {
-    final granted = await _api.permissions();
+    final granted = await _api.permissions().orDesktopFailure;
     return DesktopPermissions(screen: granted.screen, input: granted.input);
   }
 
   @override
   Future<void> request(DesktopPermission permission) =>
-      _api.request(permissionOf(permission));
+      _api.request(permissionOf(permission)).orDesktopFailure;
 }
 
 class ChannelGhost implements GhostCursor {
@@ -163,18 +165,18 @@ class ChannelGhost implements GhostCursor {
   ({double x, double y})? position;
 
   @override
-  Future<void> show() => _api.showGhost();
+  Future<void> show() => _api.showGhost().orDesktopFailure;
 
   @override
   Future<void> moveTo(double x, double y, {Duration over = Duration.zero}) {
     position = (x: x, y: y);
-    return _api.moveGhost(x, y, over.inMilliseconds);
+    return _api.moveGhost(x, y, over.inMilliseconds).orDesktopFailure;
   }
 
   @override
   Future<void> hide() {
     position = null;
-    return _api.hideGhost();
+    return _api.hideGhost().orDesktopFailure;
   }
 }
 
@@ -184,13 +186,14 @@ class ChannelCephalonWindow implements CephalonWindow {
   final CephalonHostApi _api;
 
   @override
-  Future<void> enterBar({required double height}) => _api.enterBar(height);
+  Future<void> enterBar({required double height}) =>
+      _api.enterBar(height).orDesktopFailure;
 
   @override
-  Future<void> leaveBar() => _api.leaveBar();
+  Future<void> leaveBar() => _api.leaveBar().orDesktopFailure;
 
   @override
-  Future<void> focusBar() => _api.focusBar();
+  Future<void> focusBar() => _api.focusBar().orDesktopFailure;
 }
 
 class ChannelHotkey implements CephalonHotkey {
@@ -203,10 +206,11 @@ class ChannelHotkey implements CephalonHotkey {
   final String fallback;
 
   @override
-  Future<void> register(String shortcut) => _api.registerHotkey(shortcut);
+  Future<void> register(String shortcut) =>
+      _api.registerHotkey(shortcut).orDesktopFailure;
 
   @override
-  Future<void> unregister() => _api.unregisterHotkey();
+  Future<void> unregister() => _api.unregisterHotkey().orDesktopFailure;
 
   @override
   Stream<void> get activated => _callbacks.hotkeys;

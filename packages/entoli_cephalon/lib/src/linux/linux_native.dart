@@ -1,6 +1,8 @@
 import "package:entoli_core/model/cephalon/desktop_host.dart";
 import "package:flutter/services.dart";
 
+import "../native_failure.dart";
+
 /// A JPEG the GTK half made of a screenshot.
 typedef EncodedPicture = ({Uint8List jpeg, int width, int height});
 
@@ -80,10 +82,16 @@ class LinuxNative implements LinuxBar, LinuxCapture {
 
   final MethodChannel _channel;
 
+  Future<void> _call(String method, [Map<String, Object?>? arguments]) =>
+      _channel.invokeMethod<void>(method, arguments).orDesktopFailure;
+
   @override
   Future<List<DesktopDisplay>> displays() async {
     final monitors =
-        await _channel.invokeListMethod<Map>(LinuxChannel.displays) ?? [];
+        await _channel
+            .invokeListMethod<Map>(LinuxChannel.displays)
+            .orDesktopFailure ??
+        [];
     double number(Map monitor, String key) => (monitor[key] as num).toDouble();
     return [
       for (final monitor in monitors)
@@ -102,25 +110,21 @@ class LinuxNative implements LinuxBar, LinuxCapture {
   }
 
   @override
-  Future<void> enterBar(double height) => _channel.invokeMethod(
-    LinuxChannel.enterBar,
-    {LinuxChannel.height: height},
-  );
+  Future<void> enterBar(double height) =>
+      _call(LinuxChannel.enterBar, {LinuxChannel.height: height});
 
   @override
-  Future<void> leaveBar() => _channel.invokeMethod(LinuxChannel.leaveBar);
+  Future<void> leaveBar() => _call(LinuxChannel.leaveBar);
 
   @override
   Future<void> focusBar([String? token]) =>
-      _channel.invokeMethod(LinuxChannel.focusBar, {LinuxChannel.token: token});
+      _call(LinuxChannel.focusBar, {LinuxChannel.token: token});
 
   @override
-  Future<void> hideForCapture() =>
-      _channel.invokeMethod(LinuxChannel.hideForCapture);
+  Future<void> hideForCapture() => _call(LinuxChannel.hideForCapture);
 
   @override
-  Future<void> showAfterCapture() =>
-      _channel.invokeMethod(LinuxChannel.showAfterCapture);
+  Future<void> showAfterCapture() => _call(LinuxChannel.showAfterCapture);
 
   @override
   Future<EncodedPicture> encode(
@@ -129,8 +133,8 @@ class LinuxNative implements LinuxBar, LinuxCapture {
     int? maxWidth,
     ({double x, double y})? ghost,
   }) async {
-    final result = (await _channel
-        .invokeMapMethod<String, Object?>(LinuxChannel.encode, {
+    final result =
+        (await _channel.invokeMapMethod<String, Object?>(LinuxChannel.encode, {
           LinuxChannel.path: path,
           LinuxChannel.cropLeft: crop.left,
           LinuxChannel.cropTop: crop.top,
@@ -139,7 +143,7 @@ class LinuxNative implements LinuxBar, LinuxCapture {
           LinuxChannel.maxWidth: maxWidth,
           LinuxChannel.ghostX: ghost?.x,
           LinuxChannel.ghostY: ghost?.y,
-        }))!;
+        }).orDesktopFailure)!;
     return (
       jpeg: result["jpeg"]! as Uint8List,
       width: result["width"]! as int,

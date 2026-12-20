@@ -1,6 +1,7 @@
+import "package:entoli_core/model/cephalon/desktop_host.dart"
+    show DesktopFailure;
 import "package:entoli_core/model/l10n/translation.dart" show Phrase, Verbatim;
 import "package:entoli_core/model/live_voice.dart" show LiveFailure;
-import "package:flutter/services.dart" show PlatformException;
 
 import "../../core/l10n/translation.dart";
 
@@ -8,22 +9,16 @@ import "../../core/l10n/translation.dart";
 /// gave. Any other code, `invalid` among them, has nothing to act on and
 /// reads as the native half's own message.
 Phrase? cephalonFailure(Object error) => switch (error) {
-  PlatformException(code: "ownWindow") => Phrase(
+  DesktopFailure(code: "ownWindow") => Phrase(
     (tr) => tr.chat.cephalonOwnWindow,
   ),
-  PlatformException(code: "noWindow") => Phrase(
-    (tr) => tr.chat.cephalonNoWindow,
-  ),
-  PlatformException(code: "capture") => Phrase(
+  DesktopFailure(code: "noWindow") => Phrase((tr) => tr.chat.cephalonNoWindow),
+  DesktopFailure(code: "capture") => Phrase(
     (tr) => tr.chat.cephalonCannotCapture,
   ),
-  PlatformException(code: "denied") => Phrase((tr) => tr.chat.cephalonDenied),
-  PlatformException(code: "taken") => Phrase((tr) => tr.settings.shortcutTaken),
-  PlatformException(code: "hotkey") => Phrase(
-    (tr) => tr.settings.shortcutRefused,
-  ),
-  PlatformException(:final message?) when message.isNotEmpty => Verbatim(
-    message,
-  ),
+  DesktopFailure(code: "denied") => Phrase((tr) => tr.chat.cephalonDenied),
+  DesktopFailure(code: "taken") => Phrase((tr) => tr.settings.shortcutTaken),
+  DesktopFailure(code: "hotkey") => Phrase((tr) => tr.settings.shortcutRefused),
+  DesktopFailure(:final message) when message.isNotEmpty => Verbatim(message),
   _ => LiveFailure.wordsOf(error),
 };

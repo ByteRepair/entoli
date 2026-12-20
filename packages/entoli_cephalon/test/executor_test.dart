@@ -223,6 +223,26 @@ void main() {
     expect(host.acts.last, "release all");
   });
 
+  test("finishing lets go of what is held", () async {
+    await run("hold shift\nfinish Done.");
+
+    expect(executor.held, isEmpty);
+    expect(host.acts, ["key shift down", "release all"]);
+  });
+
+  test("a click with a key held is never an accessibility press, which "
+      "would lose the key", () async {
+    await run("move 10,10\nclick\nhold cmd\nclick\nrelease\nclick");
+
+    const held = {ActPath.targeted};
+    expect(host.paths, [
+      ActPath.background,
+      ActPath.background,
+      held,
+      ActPath.background,
+    ]);
+  });
+
   test("stopping cancels a pending approval and the rest of the "
       "batch", () async {
     final approval = Completer<bool>();

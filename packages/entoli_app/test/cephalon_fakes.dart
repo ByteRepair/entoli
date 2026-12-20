@@ -12,6 +12,7 @@ import "package:entoli_core/model/live_voice.dart" show LiveDevices;
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/model_info.dart";
 import "package:entoli_core/model/permission.dart" show ApproveMode;
+import "package:entoli_core/model/room/chat_room.dart" show RetryPolicy;
 
 /// A desktop that is there, with nothing on it.
 class FakeDesktopHost implements DesktopHost {
@@ -194,6 +195,7 @@ class FakeCephalonDrivers extends CephalonDrivers {
     required String model,
     required CephalonApproval approve,
     required ApproveMode Function() approveMode,
+    required RetryPolicy Function() retry,
   }) => driver
     ..approve = approve
     ..approveMode = approveMode;

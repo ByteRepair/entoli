@@ -25,6 +25,9 @@ DesktopPicture pictureOf([DesktopDisplay of = display, int at = 0]) =>
 /// A desktop that writes down everything done to it, in order.
 class FakeHost implements DesktopHost {
   final log = <String>[];
+
+  /// The paths each action was let take, in order.
+  final paths = <Set<ActPath>>[];
   var screens = [display];
   var displaysAsked = 0;
 
@@ -61,6 +64,7 @@ class FakeHost implements DesktopHost {
     DesktopAction action, {
     Set<ActPath> allowed = ActPath.background,
   }) async {
+    paths.add(allowed);
     if (needsRealPointer && !allowed.contains(ActPath.realPointer)) {
       log.add("refused $action");
       throw NeedsRealPointer(action);
