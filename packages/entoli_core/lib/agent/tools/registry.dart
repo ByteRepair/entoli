@@ -1,8 +1,9 @@
 import "package:collection/collection.dart";
 
+import "../../model/prompt_library.dart" show resolveBlocks;
 import "../connectors/connector.dart" show connectorTools;
 import "../llm/llm_client.dart";
-import "../templates.dart" show hiddenTool, unknownTool, whereHanded;
+import "../templates.dart" show hiddenTool, unknownTool;
 import "agent_tool.dart";
 import "artifact_tool.dart";
 import "ask_tool.dart";
@@ -100,7 +101,7 @@ String notHanded(String name, ToolOffer offer) {
 String Function(String) handedProse(ToolOffer offer, List<AgentTool> tools) {
   final known = {for (final tool in agentTools(offer)) tool.name};
   final handed = {for (final tool in tools) tool.name};
-  return (text) => whereHanded(text, known: known, handed: handed);
+  return (text) => resolveBlocks(text, known: known, kept: handed);
 }
 
 /// [tools], offered under [offer], as the request carries them.

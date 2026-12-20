@@ -145,6 +145,7 @@ void main() {
     List<PermissionRule> permissions = const [],
     String participant = "athena",
     bool omada = false,
+    bool madeUsingEntoli = AppSettings.defaultMadeUsingEntoli,
     List<ConversationCompaction> compactions = const [],
   }) => backend
       .sendPrompt(
@@ -171,6 +172,7 @@ void main() {
           bundledInstructions: bundledInstructions,
           includesUserInstructions: includesUserInstructions,
           omada: omada,
+          madeUsingEntoli: madeUsingEntoli,
         ),
       )
       .toList();
@@ -1226,6 +1228,58 @@ void main() {
 
       expect(client.sent.first[2].text, contains("Review this:\n\nthe parser"));
       expect(client.sent.first[2].text, isNot(contains(r"$ARGUMENTS")));
+    });
+
+    group("a skill's {{#signed}} block", () {
+      const trailer = "Co-authored-by: Entoli";
+      final signedSkill = libraryWith(
+        CompletionKind.skill,
+        "ship",
+        "Commit.\n{{#signed}}$trailer\n{{/signed}}Push.",
+      );
+
+      test("is kept by default", () async {
+        final backend = backendOver([
+          [finish],
+        ], library: signedSkill);
+        await send(
+          backend,
+          "/ship",
+          references: promptReferences("/ship", signedSkill),
+        );
+
+        expect(client.sent.first[2].text, contains("Commit.\n$trailer\nPush."));
+      });
+
+      test("is dropped with Made using Entoli off", () async {
+        final backend = backendOver([
+          [finish],
+        ], library: signedSkill);
+        await send(
+          backend,
+          "/ship",
+          references: promptReferences("/ship", signedSkill),
+          madeUsingEntoli: false,
+        );
+
+        expect(client.sent.first[2].text, contains("Commit.\nPush."));
+        expect(client.sent.first[2].text, isNot(contains("signed")));
+      });
+
+      test("is dropped from what the skill tool hands over too", () async {
+        final backend = backendOver([
+          [
+            fileCall("skill", {"skill": "ship"}),
+          ],
+          [finish],
+        ], library: signedSkill);
+        await send(backend, "ship it", madeUsingEntoli: false);
+
+        final result =
+            (jsonDecode(client.sent[1].last.text) as Map)["output"] as String;
+        expect(result, contains("Commit.\nPush."));
+        expect(result, isNot(contains(trailer)));
+      });
     });
 
     test("a command with no placeholder gets its arguments appended", () async {
