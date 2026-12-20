@@ -7,7 +7,8 @@ import "package:entoli_core/agent/mcp/transport/http_transport.dart";
 import "package:entoli_core/agent/mcp/transport/stdio_transport.dart";
 import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
-import "package:entoli_shell/cli_guest.dart" show launchProcess;
+import "package:entoli_shell/cli_guest.dart" show LaunchCli, launchProcess;
+import "package:entoli_shell/executable_on_path.dart" show ExecutableOnPath;
 import "package:entoli_shell/local_shell.dart" show LocalShell;
 
 import "form_factor.dart";
@@ -19,6 +20,7 @@ class AppMcpTransports implements McpTransports {
     required this.secrets,
     required this.signIn,
     required this.loginPath,
+    this.launch = launchProcess,
   });
 
   final AppSecrets secrets;
@@ -27,6 +29,10 @@ class AppMcpTransports implements McpTransports {
   /// The login shell's `PATH`, which a program started from the dock would
   /// otherwise miss; null keeps the inherited one.
   final String? loginPath;
+
+  /// How this device starts a local program; a test names one that records
+  /// what it was asked for.
+  final LaunchCli launch;
 
   @override
   bool get runsLocal => isDesktop;
@@ -54,17 +60,25 @@ class AppMcpTransports implements McpTransports {
       name: secrets.mcpSecret(server.secretKeyOf(name)) ?? "",
   };
 
-  Future<McpProcess> _start(LocalMcpServer server) => launchProcess(
-    server.command,
-    server.arguments,
-    workingDirectory:
-        server.directory ??
-        LocalShell.machineHomeDir() ??
-        Directory.current.path,
-    environment: {
+  Future<McpProcess> _start(LocalMcpServer server) {
+    final environment = <String, String>{
       ...Platform.environment,
       "PATH": ?loginPath,
       ..._secrets(server),
-    },
-  );
+    };
+    // A bare command is looked for on the PATH the program is given, since
+    // the app's own may miss what the login shell adds.
+    final executable =
+        ExecutableOnPath(server.command, environment).locate() ??
+        server.command;
+    return launch(
+      executable,
+      server.arguments,
+      workingDirectory:
+          server.directory ??
+          LocalShell.machineHomeDir() ??
+          Directory.current.path,
+      environment: environment,
+    );
+  }
 }

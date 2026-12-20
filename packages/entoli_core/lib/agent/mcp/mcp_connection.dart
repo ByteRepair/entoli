@@ -88,15 +88,16 @@ class McpConnection {
 
   Future<McpSession> _connect() async {
     _set(const McpConnecting());
-    McpTransport? transport;
     try {
-      transport = _transports.transportTo(config);
-      if (transport == null) {
-        throw const McpConnectionError(
-          "This device does not run local MCP servers.",
-        );
-      }
-      final session = await mcpProtocols.first.connect(transport, _client);
+      final session = await const McpNegotiator().connect(() {
+        final transport = _transports.transportTo(config);
+        if (transport == null) {
+          throw const McpConnectionError(
+            "This device does not run local MCP servers.",
+          );
+        }
+        return transport;
+      }, _client);
       if (_closed) {
         await session.close();
         throw const McpConnectionError("The server was closed.");
@@ -108,8 +109,6 @@ class McpConnection {
       return session;
     } on Object catch (e) {
       _session = null;
-      // A program started for a session that never was would run on.
-      await transport?.close().catchError((_) {});
       final failure = _unreadable(e);
       _set(
         failure is McpSignInNeeded

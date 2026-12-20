@@ -62,8 +62,26 @@ void main() {
       connection.session(),
       throwsA(isA<McpUnsupportedVersion>()),
     );
-    expect(transports.opened.single.closed, 1);
+    expect(transports.opened, hasLength(2));
+    expect(
+      transports.opened.every((transport) => transport.closed == 1),
+      isTrue,
+    );
     expect(connection.status, isA<McpFailed>());
+  });
+
+  test("a legacy server is negotiated without choosing a version", () async {
+    final server = FakeMcpServer.legacy();
+    final transports = _Transports(server);
+    final connection = _connection(transports);
+
+    final session = await connection.session();
+
+    expect(session.discovery.versions, ["2025-06-18"]);
+    expect(connection.status, isA<McpConnected>());
+    expect(transports.opened, hasLength(2));
+    expect(transports.opened.first.closed, 1);
+    expect(transports.opened.last.closed, 0);
   });
 
   test(

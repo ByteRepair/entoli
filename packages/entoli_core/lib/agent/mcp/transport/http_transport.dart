@@ -70,6 +70,12 @@ class HttpMcpTransport implements McpTransport {
   final McpCredentials? credentials;
   final http.Client _client;
 
+  /// The session the server assigned on `initialize`, sent with every later
+  /// request and ended with a `DELETE` on [close].
+  String? _sessionId;
+  String? _protocolVersion;
+  var _closed = false;
+
   @override
   Stream<Json> send(McpOutgoing message) {
     final abort = Completer<void>();
@@ -89,7 +95,11 @@ class HttpMcpTransport implements McpTransport {
     StreamController<Json> out,
   ) async {
     try {
+      if (message.protocolVersion case final version?) {
+        _protocolVersion = version;
+      }
       var response = await _postOnce(message, abort);
+      _remember(response);
       if (response.statusCode case 401 || 403) {
         final challenge = McpChallenge.from(response);
         await response.stream.drain<void>();
@@ -103,6 +113,7 @@ class HttpMcpTransport implements McpTransport {
           throw e.pointingTo(challenge.resourceMetadata, challenge.scope);
         }
         response = await _postOnce(message, abort);
+        _remember(response);
         if (response.statusCode case 401 || 403) {
           final again = McpChallenge.from(response);
           await response.stream.drain<void>();
@@ -150,13 +161,26 @@ class HttpMcpTransport implements McpTransport {
     return {
       "Content-Type": "application/json",
       "Accept": "application/json, text/event-stream",
-      "Mcp-Method": message.method,
       "MCP-Protocol-Version": ?message.protocolVersion,
-      "Mcp-Name": ?headerValue(message.name),
-      for (final MapEntry(:key, :value) in message.paramHeaders.entries)
-        "Mcp-Param-$key": headerValue(value)!,
+      "Mcp-Session-Id": ?_sessionId,
+      if (message.requestHeaders) ...{
+        "Mcp-Method": message.method,
+        "Mcp-Name": ?headerValue(message.name),
+        for (final MapEntry(:key, :value) in message.paramHeaders.entries)
+          "Mcp-Param-$key": headerValue(value)!,
+      },
       "Authorization": ?authorization,
     };
+  }
+
+  void _remember(http.BaseResponse response) {
+    if (_sessionId != null) return;
+    for (final MapEntry(:key, :value) in response.headers.entries) {
+      if (key.toLowerCase() == "mcp-session-id" && value.trim().isNotEmpty) {
+        _sessionId = value.trim();
+        return;
+      }
+    }
   }
 
   /// What [response] carries: nothing for an accepted notification, one
@@ -186,7 +210,27 @@ class HttpMcpTransport implements McpTransport {
   }
 
   @override
-  Future<void> close() async => _client.close();
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    final sessionId = _sessionId;
+    if (sessionId != null) {
+      try {
+        final authorization = await credentials?.authorization();
+        await _client.delete(
+          url,
+          headers: {
+            "Mcp-Session-Id": sessionId,
+            "MCP-Protocol-Version": ?_protocolVersion,
+            "Authorization": ?authorization,
+          },
+        );
+      } on Object {
+        // Ending a session is the server's to refuse; the client still closes.
+      }
+    }
+    _client.close();
+  }
 }
 
 /// [value] as a header carries it: as it is where it is plain visible ASCII,

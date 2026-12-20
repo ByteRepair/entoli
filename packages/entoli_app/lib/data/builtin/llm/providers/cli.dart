@@ -23,7 +23,7 @@ import "../../../tls.dart";
 import "../../../download.dart";
 
 import "package:entoli_shell/entoli_shell.dart"
-    show CliGuest, CliProcess, HostCliGuest;
+    show CliGuest, CliProcess, ExecutableOnPath, HostCliGuest;
 
 import "cli_release.dart";
 export "cli_release.dart";
@@ -240,9 +240,8 @@ abstract class CliProvider extends LlmProvider with KeyFree {
         }
         await packages;
         for (final file in release.files) {
-          await File(
-            p.join(_bin, "${file.name}.new"),
-          ).rename(p.join(_bin, file.name));
+          await File(p.join(_bin, "${file.name}.new"))
+              .rename(p.join(_bin, file.name));
         }
       },
     ).stream;
@@ -379,26 +378,7 @@ abstract class CliProvider extends LlmProvider with KeyFree {
             _onPath() ??
             bundledCopies.where((path) => File(path).existsSync()).firstOrNull;
 
-  String? _onPath() {
-    final name = command;
-    final windows = Platform.isWindows;
-    bool runnable(String path) => File(path).existsSync();
-    if (p.isAbsolute(name) || name.contains(p.separator)) {
-      return runnable(name) ? name : null;
-    }
-    final env = environment;
-    final extensions = windows
-        ? ["", ...(env["PATHEXT"] ?? ".EXE;.CMD;.BAT").toLowerCase().split(";")]
-        : const [""];
-    for (final dir in (env["PATH"] ?? "").split(windows ? ";" : ":")) {
-      if (dir.isEmpty) continue;
-      for (final ext in extensions) {
-        final candidate = p.join(dir, "$name$ext");
-        if (runnable(candidate)) return candidate;
-      }
-    }
-    return null;
-  }
+  String? _onPath() => ExecutableOnPath(command, environment).locate();
 
   /// [locate], or an [LlmException] saying what was not found and where it
   /// was looked for.

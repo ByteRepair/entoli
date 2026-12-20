@@ -9,6 +9,8 @@ class McpOutgoing {
     this.id,
     this.name,
     this.paramHeaders = const {},
+    this.protocolVersion,
+    this.requestHeaders = false,
   });
 
   /// Null for a notification, which nothing answers.
@@ -24,12 +26,12 @@ class McpOutgoing {
 
   bool get isRequest => id != null;
 
-  /// The protocol version the message carries.
-  String? get protocolVersion => switch (params["_meta"]) {
-    final Map meta =>
-      meta["io.modelcontextprotocol/protocolVersion"] as String?,
-    _ => null,
-  };
+  /// The protocol version the message speaks, sent as a header over HTTP.
+  final String? protocolVersion;
+
+  /// Whether the request also carries the 2026 `Mcp-Method`, `Mcp-Name` and
+  /// `Mcp-Param-*` headers.
+  final bool requestHeaders;
 
   Json toJson() => {
     "jsonrpc": "2.0",

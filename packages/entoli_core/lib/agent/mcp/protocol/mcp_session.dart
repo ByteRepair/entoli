@@ -29,7 +29,8 @@ class McpClientInfo {
 
 /// A server as one protocol version speaks to it: what the rest of the app
 /// asks of a server, whichever version answers. Each version is an
-/// [McpProtocol], and `Mcp2026Session` is the one this build speaks.
+/// [McpProtocol], and `Mcp2026Session` and `Mcp2025Session` are the ones this
+/// build speaks.
 abstract interface class McpSession {
   McpDiscovery get discovery;
 

@@ -7,14 +7,14 @@ skill, gated like any call that changes something.
 
 ## One standard, behind an interface
 
-Entoli speaks MCP 2026-07-28 and nothing older. That was a choice, not an
-oversight: the stateless revision has no `initialize` and no session to keep,
-which is most of what would otherwise be hard here. What the rest of the app
-uses is `McpSession` (`protocol/mcp_session.dart`): discovery, the lists, a
-call, a prompt, a read, the changes. `McpProtocol` opens one over a transport,
-and `mcpProtocols` lists the protocols this build speaks; today that is
-`Mcp2026Protocol` alone. A later revision is another `McpProtocol` beside it,
-and nothing above the session changes.
+Entoli speaks MCP 2026-07-28 and MCP 2025-06-18: the stateless revision it
+prefers, and the handshake-based one before it for servers that do not yet
+speak 2026. What the rest of the app uses is `McpSession`
+(`protocol/mcp_session.dart`): discovery, the lists, a call, a prompt, a read,
+the changes. `McpProtocol` opens one over a transport, and `mcpProtocols`
+lists the protocols this build speaks, `Mcp2026Protocol` then
+`Mcp2025Protocol`. A later revision is another `McpProtocol` beside it, and
+nothing above the session changes.
 
 What the 2026 handler does that a reader of the code may not expect:
 
@@ -35,6 +35,16 @@ What the 2026 handler does that a reader of the code may not expect:
   whose marks break the rules (not reached through `properties` alone, not a
   string, integer or boolean, a name that is not a token or repeats ignoring
   case) is left out rather than called wrongly: `McpInvalidTool`.
+
+The 2025 session shares the lists, calls, prompts and reads with the 2026 one
+(`McpSessionBase`), but begins with `initialize` and
+`notifications/initialized`, verifies the `2025-06-18` version the server
+answers, and leaves its params bare: no `_meta`, no request-name headers, no
+elicitation capability and no list-change subscription. Its lists have no
+`ttlMs`, so they are read fresh, and its HTTP transport carries the
+`Mcp-Session-Id` the server assigns. A connection tries the versions in order,
+closing the attempt a server refuses before opening the next; any failure
+other than a refused version is the connection's own.
 
 The transports (`transport/`) are HTTP, with SSE where the server streams,
 and stdio, newline-delimited JSON to a program this machine runs, which is

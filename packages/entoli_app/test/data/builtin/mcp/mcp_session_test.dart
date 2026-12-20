@@ -80,6 +80,7 @@ void main() {
       final request = server.requests.single;
       expect(request.headers["MCP-Protocol-Version"], "2026-07-28");
       expect(request.headers["Mcp-Method"], "server/discover");
+      expect(request.headers["Mcp-Session-Id"], isNull);
       expect(request.headers["X-Team"], "core");
       final meta = (jsonDecode(request.body)["params"] as Map)["_meta"] as Map;
       expect(meta["io.modelcontextprotocol/protocolVersion"], "2026-07-28");
@@ -330,6 +331,13 @@ void main() {
       await expectLater(_connect(server), throwsA(isA<McpSignInNeeded>()));
     },
   );
+
+  test("a session the server gave no id has nothing to end", () async {
+    final server = FakeMcpServer();
+    final session = await _connect(server);
+    await session.close();
+    expect(server.deleted, isEmpty);
+  });
 
   test("a stopped call stops waiting", () async {
     final answer = Completer<void>();
