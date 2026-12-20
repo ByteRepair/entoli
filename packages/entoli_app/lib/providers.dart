@@ -589,12 +589,29 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     void catalogChanged() => unawaited(_keepModelsListed());
     ModelCatalog.notifier.addListener(catalogChanged);
     ref.onDispose(() => ModelCatalog.notifier.removeListener(catalogChanged));
-    if (loaded.llmProviders.isEmpty) return loaded;
-    // The presets' current default models, unsaved: the next save writes them.
-    return loaded.copy()
-      ..llmProviders = [
+    ref.listen(deviceModelsProvider, (_, device) => _dropUnavailable(device));
+    final next = loaded.copy();
+    if (loaded.llmProviders.isNotEmpty) {
+      // The presets' current default models, unsaved: the next save writes them.
+      next.llmProviders = [
         for (final p in loaded.llmProviders) withPresetDefaults(p),
       ];
+    }
+    // A pick on an on-device model this device no longer has goes back to
+    // Automatic, so the chosen provider's suggestion answers the role again.
+    modelRoles.dropUnavailable(next, ref.read(deviceModelsProvider));
+    return next;
+  }
+
+  void _dropUnavailable(DeviceModels device) =>
+      unawaited(_dropIf((s) => modelRoles.dropUnavailable(s, device)));
+
+  /// Applies [drop] to a copy of the settings and saves it when anything
+  /// changed.
+  Future<void> _dropIf(bool Function(AppSettings) drop) async {
+    final next = state.copy();
+    if (!drop(next)) return;
+    await commit(next);
   }
 
   /// Stars [model], or takes its star back.
@@ -878,14 +895,16 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   /// Automatic, as the catalog changes.
   Future<void> _keepModelsListed() async {
     final listed = _listed(state);
-    bool drop(AppSettings s) => modelRoles.drop(
-      s,
-      (slot, held) =>
-          slot.listed &&
-          held.modelId != null &&
-          listed[held.providerId]?.contains(held.modelId) == false,
+    if (listed.isEmpty) return;
+    await _dropIf(
+      (s) => modelRoles.drop(
+        s,
+        (slot, held) =>
+            slot.listed &&
+            held.modelId != null &&
+            listed[held.providerId]?.contains(held.modelId) == false,
+      ),
     );
-    if (listed.isNotEmpty && drop(state.copy())) await _update(drop);
   }
 
   /// The whole of what each provider offers, for those that list from
@@ -1017,6 +1036,9 @@ final deviceModelsProvider = Provider<DeviceModels>((ref) {
     // A provider transcribes whole utterances, which a device that cannot cut
     // the microphone into them has none of.
     ownOnly: {if (!voice.hasModelCatalog) voiceRecognitionSlot.keys},
+    installedText: texts,
+    installedVoice: voices,
+    hasApple: apple != null,
   );
 });
 

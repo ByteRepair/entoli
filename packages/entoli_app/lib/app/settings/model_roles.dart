@@ -2,11 +2,13 @@ import "package:collection/collection.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/local_model.dart"
-    show appleProviderId, localProviderId;
+    show appleProviderId, isShortAskModel, localProviderId;
 import "package:entoli_core/model/model_capability.dart" show ModelRef;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
+import "package:entoli_core/model/voice_model.dart"
+    show RecognitionModel, SpeechModel, voiceModelById;
 
 import "../model_role.dart";
 
@@ -95,7 +97,13 @@ class ModelSlot {
 
 /// What this device brings to the model settings.
 class DeviceModels {
-  const DeviceModels({this.own = const {}, this.ownOnly = const {}});
+  const DeviceModels({
+    this.own = const {},
+    this.ownOnly = const {},
+    this.installedText = const {},
+    this.installedVoice = const {},
+    this.hasApple = false,
+  });
 
   /// Its model for each role it has one for: a downloaded one, else the
   /// system's.
@@ -103,6 +111,45 @@ class DeviceModels {
 
   /// The roles no provider can answer here, whatever is picked.
   final Set<ModelRoleKeys> ownOnly;
+
+  /// The ids of the on-device text models on disk.
+  final Set<String> installedText;
+
+  /// The ids of the on-device voice models on disk, and of the system engines
+  /// this device has.
+  final Set<String> installedVoice;
+
+  /// Whether Apple's on-device model is reachable here.
+  final bool hasApple;
+
+  /// Whether [choice], held for [slot], names a model this device has. A pick
+  /// on a configured provider is left to that provider's own settings; a pick
+  /// on the on-device provider stands only where the model is actually here,
+  /// so one left by an old build or carried from another device falls back to
+  /// Automatic instead of shadowing the chosen provider's suggestion.
+  bool holds(ModelSlot slot, ModelChoice choice) => switch (choice.providerId) {
+    localProviderId when slot.role.voice => _voiceHere(
+      slot.role,
+      choice.modelId,
+    ),
+    localProviderId => slot.chats && installedText.contains(choice.modelId),
+    appleProviderId =>
+      hasApple &&
+          slot.role == ModelRole.shortAsk &&
+          isShortAskModel(choice.providerId, choice.modelId),
+    _ => true,
+  };
+
+  /// Whether the on-device provider has voice model [id] to answer [role].
+  bool _voiceHere(ModelRole role, String? id) {
+    if (id == null || !installedVoice.contains(id)) return false;
+    final model = voiceModelById(id);
+    return switch (role) {
+      ModelRole.transcription => model is RecognitionModel,
+      ModelRole.speech => model is SpeechModel,
+      _ => false,
+    };
+  }
 }
 
 /// Every model setting, and the one order each is answered in; see "The
@@ -128,7 +175,9 @@ class ModelRoles {
 
   ModelChoice _answering(AppSettings s, ModelSlot slot, DeviceModels device) {
     final held = slot.of(s);
-    if (held == noModel || device.ownOnly.contains(slot.keys)) {
+    if (held == noModel ||
+        device.ownOnly.contains(slot.keys) ||
+        !device.holds(slot, held)) {
       return automatic(s, slot, device);
     }
     return held == modelOff ? noModel : held;
@@ -179,4 +228,9 @@ class ModelRoles {
     }
     return dropped;
   }
+
+  /// Puts back to Automatic each setting naming an on-device model this device
+  /// does not have. Whether any did.
+  bool dropUnavailable(AppSettings s, DeviceModels device) =>
+      drop(s, (slot, held) => !device.holds(slot, held));
 }

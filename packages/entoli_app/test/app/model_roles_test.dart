@@ -84,11 +84,60 @@ void main() {
     test("a chat on this device keeps what it can here", () {
       const local = (providerId: localProviderId, modelId: "tiny");
       final s = settings([google], local);
-      expect(automatic(s, titleRole), local);
-      expect(automatic(s, voiceSpeechSlot.keys, speaks), system);
+      final device = DeviceModels(
+        own: {voiceSpeechSlot.keys: system},
+        installedText: const {"tiny"},
+      );
+      expect(automatic(s, titleRole, device), local);
+      expect(automatic(s, voiceSpeechSlot.keys, device), system);
       // Nothing here makes images.
-      expect(automatic(s, imageRole).providerId, google.id);
+      expect(automatic(s, imageRole, device).providerId, google.id);
     });
+
+    test(
+      "an on-device model this device has not got falls back to Automatic",
+      () {
+        final s = settings([google], (providerId: google.id, modelId: null));
+        assignRole(s, titleRole, (
+          providerId: localProviderId,
+          modelId: "gone",
+        ));
+        expect(
+          modelRoles
+              .slotOf(titleRole)
+              .of(modelRoles.resolve(s, const DeviceModels())),
+          (providerId: google.id, modelId: null),
+        );
+
+        assignRole(s, titleRole, (
+          providerId: localProviderId,
+          modelId: "tiny",
+        ));
+        final here = DeviceModels(installedText: const {"tiny"});
+        expect(modelRoles.slotOf(titleRole).of(modelRoles.resolve(s, here)), (
+          providerId: localProviderId,
+          modelId: "tiny",
+        ));
+      },
+    );
+
+    test(
+      "an on-device voice model this device has not got falls back to Automatic",
+      () {
+        final s = settings([google]);
+        assignRole(s, voiceSpeechSlot.keys, onDevice(speechModels.first.id));
+        expect(
+          voiceSpeechSlot.of(modelRoles.resolve(s, const DeviceModels())),
+          (providerId: google.id, modelId: null),
+        );
+
+        final here = DeviceModels(installedVoice: {speechModels.first.id});
+        expect(voiceSpeechSlot.of(modelRoles.resolve(s, here)), (
+          providerId: localProviderId,
+          modelId: speechModels.first.id,
+        ));
+      },
+    );
 
     test("the chat's own model answers where its provider suggests none", () {
       const bare = LlmProviderConfig(
@@ -152,15 +201,19 @@ void main() {
     });
 
     test("a pick and an Off stand while providers come and go", () async {
-      start();
+      start(voiceModels: {speechModels.first.id});
       await notifier.upsertProvider(google);
-      await notifier.setVoiceModel(voiceSpeechSlot, onDevice("amy"));
+      await notifier.setVoiceModel(
+        voiceSpeechSlot,
+        onDevice(speechModels.first.id),
+      );
       await notifier.setVoiceModel(voiceLiveSlot, modelOff);
 
       await notifier.upsertProvider(openAi);
       await notifier.setProviders([openAi]);
 
-      expect(answers(voiceSpeechSlot.keys), onDevice("amy"));
+      expect(held(voiceSpeechSlot.keys), onDevice(speechModels.first.id));
+      expect(answers(voiceSpeechSlot.keys), onDevice(speechModels.first.id));
       expect(held(voiceLiveSlot.keys), modelOff);
       expect(answers(voiceLiveSlot.keys), none);
     });
@@ -175,6 +228,23 @@ void main() {
       await notifier.upsertProvider(testProvider);
       expect(answers(titleRole).providerId, testProviderId);
     });
+
+    test(
+      "a saved on-device model that is gone falls back to the provider",
+      () async {
+        app = TestApp.create(config: memoryConfig());
+        addTearDown(app.dispose);
+        final s = AppSettings(llmProviders: [google]);
+        for (final slot in modelRoles.slots) {
+          assignRole(s, slot.keys, onDevice("gone"));
+        }
+        await app.seedSettings(s);
+        for (final slot in modelRoles.slots) {
+          expect(held(slot.keys), none);
+          expect(answers(slot.keys), (providerId: google.id, modelId: null));
+        }
+      },
+    );
 
     test("a downloaded voice comes before the system's", () {
       start(voiceModels: {speechModels.first.id});
@@ -234,9 +304,15 @@ void main() {
     });
 
     test("a deleted model's picks go back to Automatic", () async {
-      start();
-      await notifier.setVoiceModel(voiceSpeechSlot, onDevice("amy"));
-      await notifier.forgetModel((providerId: localProviderId, modelId: "amy"));
+      start(voiceModels: {speechModels.first.id});
+      await notifier.setVoiceModel(
+        voiceSpeechSlot,
+        onDevice(speechModels.first.id),
+      );
+      await notifier.forgetModel((
+        providerId: localProviderId,
+        modelId: speechModels.first.id,
+      ));
       expect(held(voiceSpeechSlot.keys), none);
     });
 

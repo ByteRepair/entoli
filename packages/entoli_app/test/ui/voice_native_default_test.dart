@@ -30,7 +30,10 @@ void main() {
     });
 
     test("a settings file naming a sherpa model is left as it is", () async {
-      final app = TestApp.create(nativeVoice: bothEngines);
+      final app = TestApp.create(
+        nativeVoice: bothEngines,
+        voiceModels: const {"piper-en_US-amy"},
+      );
       addTearDown(app.dispose);
       await app.seedSettings(
         AppSettings(
@@ -45,6 +48,10 @@ void main() {
       final settings = app.container.read(resolvedSettingsProvider);
       expect(voiceSpeechSlot.of(settings).modelId, "piper-en_US-amy");
       expect(voiceRecognitionSlot.of(settings).modelId, nativeRecognition.id);
+      expect(
+        voiceSpeechSlot.of(app.container.read(appSettingsProvider)).modelId,
+        "piper-en_US-amy",
+      );
     });
 
     test("a provider's Default is left as it is", () async {
