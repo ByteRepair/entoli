@@ -10,9 +10,9 @@ import "package:entoli_core/model/shell.dart";
 import "temp_dir.dart";
 
 void main() {
-  // The helper is compiled and run for real: Landlock is a kernel API, and
-  // the whole of what it denies is decided there. A kernel older than 5.13
-  // skips the confinement assertions; everything else still holds.
+  // The helper is compiled and run for real: the whole of what it denies is
+  // decided in the kernel. Where the sandbox cannot be set up, every confined
+  // assertion is skipped, except on CI, whose runner has to support it.
   late Directory cache;
   late Directory tmp;
   late LandlockSandboxHelper helper;
@@ -38,8 +38,15 @@ void main() {
     final prefix = await helper0.prefixFor(sandbox);
     helper = helper0;
     if (!Platform.isLinux) return;
-    landlockUsable = prefix != null;
     if (prefix == null) return;
+    final probe = await Process.run(prefix.first, [
+      ...prefix.skip(1),
+      "/bin/true",
+    ]);
+    landlockUsable = probe.exitCode == 0;
+    if (Platform.environment["CI"] != null) {
+      expect(probe.exitCode, 0, reason: "${probe.stderr}");
+    }
     // The helper's own shape: helper exec --workspace ... -- argv...
     Future<({int code, String out, String err})> confinedRun(
       String script, {
@@ -160,6 +167,56 @@ void main() {
     );
     expect(r.err, contains("Permission denied"));
     expect(File(p.join(home.path, ".bashrc")).readAsStringSync(), "orig\n");
+  });
+
+  test("a command has a localhost of its own and no network", () async {
+    if (!landlockUsable) return;
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    final own = await run0(
+      "python3 -c 'import socket; s = socket.create_server((\"127.0.0.1\", 0)); "
+      "socket.create_connection(s.getsockname()); print(\"own\")'",
+    );
+    expect(own.out, "own\n", reason: own.err);
+
+    final connect = "bash -c 'echo x > /dev/tcp/127.0.0.1/${server.port}'";
+    expect((await run0(connect)).code, isNot(0));
+    final accepted = server.first.then((socket) => socket.destroy());
+    final granted = await run0(
+      connect,
+      sandboxOverride: CommandSandbox(
+        workspace: p.join(cache.path, "ws"),
+        tmp: tmp.path,
+        network: true,
+      ),
+    );
+    expect(granted.code, 0, reason: granted.err);
+    await accepted;
+  });
+
+  test("only its own processes can be signalled", () async {
+    if (!landlockUsable) return;
+    final other = await Process.start("sleep", ["60"]);
+    addTearDown(() => other.kill(ProcessSignal.sigkill));
+    final r = await run0("sleep 60 & kill \$! && echo own; kill ${other.pid}");
+    expect(r.out, "own\n");
+    expect(r.err, contains("not permitted"));
+  });
+
+  test("it is still the same user, and the user's bus is hidden", () async {
+    if (!landlockUsable) return;
+    final uid = (await Process.run("id", ["-u"])).stdout as String;
+    final r = await run0("id -u; test ! -S /run/user/${uid.trim()}/bus");
+    expect(r.out, uid);
+    expect(r.code, 0);
+  });
+
+  test("a terminal left open outside cannot be reached", () async {
+    if (!landlockUsable) return;
+    // Where screen listens, in the home the commands here are given.
+    final screens = Directory(p.join(cache.path, ".screen"))..createSync();
+    File(p.join(screens.path, "session")).createSync();
+    expect((await run0("ls -A ${screens.path}")).out, isEmpty);
   });
 
   test("a write into tmp is allowed", () async {

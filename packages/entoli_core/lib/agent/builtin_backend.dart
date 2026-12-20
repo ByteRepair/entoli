@@ -632,10 +632,7 @@ class BuiltinBackend implements AgentBackend {
           prompt ?? history.lastWhereOrNull((m) => m.role == MessageRole.user);
       final agent = BuiltinAgent(
         fs: config.fs,
-        asked: Asked.fromLog(
-          history.skip(verbatimFrom(history, compactions).from),
-          said,
-        ),
+        asked: Asked.fromLog(history, said),
         session: session,
         viewer: participant,
         agent: AgentDefinition.of(file),

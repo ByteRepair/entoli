@@ -184,9 +184,15 @@ class SandboxStatusCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
-    final supported = ref.watch(sandboxSupportedProvider);
+    final confinement = ref.watch(pickedConfinementProvider);
     final enabled = scopeOf(ref, _defaultProject).resolve(SettingKeys.sandbox)!;
-    final (icon, colour, text) = !supported
+    final (icon, colour, text) = confinement.heldByOs
+        ? (
+            Icons.shield_outlined,
+            scheme.primary,
+            context.tr.settings.thePhoneHoldsEveryCommand,
+          )
+        : !confinement.enforcesSandbox
         ? (
             Icons.warning_amber_rounded,
             scheme.error,

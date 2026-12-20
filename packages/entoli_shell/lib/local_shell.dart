@@ -1233,7 +1233,7 @@ class _OneShotRun extends ShellRun {
     if (sandbox != null) {
       final prefix = sandboxHelper == null
           ? null
-          : await sandboxHelper!.prefixFor(sandbox!);
+          : await sandboxHelper!.prefixFor(sandbox!, environment: environment);
       if (prefix == null) {
         throw const ShellUnavailable(
           "No sandbox is available on this machine "

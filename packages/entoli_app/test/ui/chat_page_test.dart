@@ -510,7 +510,7 @@ void main() {
         await tester.tap(find.byType(DropdownButtonFormField<ApproveMode?>));
         await settleIo(tester);
         await tester.tap(
-          find.textContaining("Run everything without asking").last,
+          find.textContaining("Run without approval (dangerous)").last,
         );
         await settleIo(tester);
       }

@@ -113,13 +113,15 @@ class ShellResult {
 /// are *inside* [home] where the desktop's real home is reachable, which is
 /// why the sandbox's write side is an allowlist rather than a denylist: read
 /// everything, write the workspace and tmp, and those files fall outside the
-/// granted set without being named.
+/// granted set without being named. Nor may it signal a process it did not
+/// start, or ask one outside to act for it.
 class CommandSandbox {
   const CommandSandbox({
     required this.workspace,
     this.tmp,
     this.home,
     this.extraWrites = const [],
+    this.network = false,
   });
 
   /// The one directory writes are granted, at its host path.
@@ -138,6 +140,10 @@ class CommandSandbox {
   /// Granted the full write set the workspace gets.
   final List<String> extraWrites;
 
+  /// Whether the command may reach past this machine. Without it, it has
+  /// localhost alone.
+  final bool network;
+
   /// Every directory (or file) the command may write to: [workspace], [tmp]
   /// and [extraWrites]. What each helper grants and what a refusal is
   /// checked against. The devices the helpers also open (`/dev/null` and
@@ -151,14 +157,14 @@ class CommandSandbox {
       "are outside the folders commands may write to, so the failure there "
       "is the sandbox's, not the command's own.";
 
-  /// This one with [extraWrites] replacing its own — the rules' folders
-  /// composed on the run's sandbox.
-  CommandSandbox copyWith({List<String>? extraWrites}) => CommandSandbox(
-    workspace: workspace,
-    tmp: tmp,
-    home: home,
-    extraWrites: extraWrites ?? this.extraWrites,
-  );
+  CommandSandbox copyWith({List<String>? extraWrites, bool? network}) =>
+      CommandSandbox(
+        workspace: workspace,
+        tmp: tmp,
+        home: home,
+        extraWrites: extraWrites ?? this.extraWrites,
+        network: network ?? this.network,
+      );
 }
 
 /// Whether [path] is spelled from the home, `~` or `~/…`: a path the reader
@@ -287,7 +293,10 @@ abstract class SandboxHelper {
   /// and the chat's persistent shell appends its shell with the dispatcher —
   /// the session's `cd` and exports live *inside* the confined shell, which
   /// is the shape that keeps the state a session exists to keep.
-  Future<List<String>?> prefixFor(CommandSandbox sandbox);
+  Future<List<String>?> prefixFor(
+    CommandSandbox sandbox, {
+    Map<String, String> environment = const {},
+  });
 }
 
 /// The machine's folders a `SandboxGrant` opens beside the workspace, which
@@ -442,6 +451,10 @@ abstract class Shell {
   /// or null on the machine itself. The file tools translate paths under it
   /// back to the host's, and the system prompt uses `~` in its place.
   String? get guestRoot => null;
+
+  /// Whether the OS already holds every command to the app's own sandbox: a
+  /// phone, the one place commands run in a guest.
+  bool get heldByOs => guestRoot != null;
 
   /// Host path prefixes mapped to their guest equivalents, for translating
   /// paths the model is told into the guest's vocabulary. Empty on the machine.

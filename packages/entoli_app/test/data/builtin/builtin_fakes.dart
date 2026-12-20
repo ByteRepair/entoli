@@ -24,6 +24,7 @@ import "package:entoli_core/model/artifact.dart";
 import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/goal.dart";
 import "package:entoli_core/model/permission.dart";
+import "package:entoli_core/model/sandbox_exit.dart";
 import "package:entoli_core/model/project_folder.dart" show ProjectFolders;
 import "package:entoli_core/model/prompt_library.dart" show PromptDocument;
 import "package:entoli_core/model/shell.dart";
@@ -255,6 +256,7 @@ class FakeShell extends Shell {
     this.home,
     this.canRunInBackground = false,
     this.folders = const ProjectFolders.none(),
+    this.guestRoot,
   });
 
   final ShellResult Function(String command) respond;
@@ -264,6 +266,10 @@ class FakeShell extends Shell {
 
   @override
   String? get machineHome => home;
+
+  /// Set for a phone's shell, whose commands run in the app's Linux.
+  @override
+  final String? guestRoot;
 
   /// What every project's commands can do with its folder.
   final ProjectFolders folders;
@@ -701,8 +707,8 @@ class FakeClassifier implements PermissionClassifier {
   /// The writable set each call was told, beside the workspace.
   final List<List<String>> alsoWritable = [];
 
-  /// The parse's findings each call was told.
-  final List<List<String>> findings = [];
+  /// What each call was told it asks for past its sandbox.
+  final List<SandboxExit?> exits = [];
 
   /// What the user asked for, as each call was told it.
   final List<ClassifierRequest?> requests = [];
@@ -713,12 +719,12 @@ class FakeClassifier implements PermissionClassifier {
     String argumentsJson, {
     required String workspace,
     List<String> alsoWritable = const [],
-    List<String> findings = const [],
+    SandboxExit? exit,
     ClassifierRequest? request,
   }) async {
     classified.add((tool: toolName, args: argumentsJson));
     this.alsoWritable.add(alsoWritable);
-    this.findings.add(findings);
+    exits.add(exit);
     requests.add(request);
     return decide?.call(toolName, argumentsJson) ?? decision;
   }

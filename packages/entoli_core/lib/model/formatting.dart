@@ -78,6 +78,14 @@ String safeTail(String text, int count) {
   return text.substring(first >= 0xDC00 && first <= 0xDFFF ? at + 1 : at);
 }
 
+/// [text] as its two ends, [keep] code units of it between them, with [gap]
+/// of the number dropped in place of the middle.
+String safeMiddleCut(String text, int keep, String Function(int) gap) {
+  final head = safeCut(text, keep ~/ 2);
+  final tail = safeTail(text, keep - keep ~/ 2);
+  return "$head${gap(text.length - head.length - tail.length)}$tail";
+}
+
 /// "1 chat", "3 chats".
 String plural(int count, String unit) => "$count $unit${count == 1 ? "" : "s"}";
 

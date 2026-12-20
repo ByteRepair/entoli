@@ -203,11 +203,10 @@ message's calls to it together (`runAll`), after the message's other calls,
 so a fan-out is the tool's business rather than the loop's.
 
 **The gate is `ApprovalGate`** (`approval_gate.dart`), one per turn, holding
-what is the turn's: the policy as the current call reads it, the directories
-granted mid-turn, and auto mode's circuit breaker. It hands a call's outcome
-back on a `GateOutcome` the caller made — the result and what decided it —
-rather than on state any other call could read. What a rule is matched against
-is the caller's to say: a subject (the path for the file tools, the URL for a
+what is the turn's: the policy as the current call reads it and the directories
+granted mid-turn. It hands a call's outcome back on a `GateOutcome` the caller
+made — the result and what decided it — rather than on state any other call
+could read. What a rule is matched against is the caller's to say: a subject (the path for the file tools, the URL for a
 fetch) or the parse for a command.
 
 Adding a tool is a class beside its kin and a line in the registry; where the
@@ -334,9 +333,9 @@ sandboxed like any call, whose script first points its output at
 The log is named by the call that started the job (`backgroundLog`), not by
 the job's number: the number starts again with the app, and a reused one
 would write over a log the chat still points at.
-The answer gives the job's number, its pid (the group leader, so
-`kill -- -<pid>` takes everything it started) and the log, by the absolute
-path the shell sees (`shellPath`, as a saved result's), which the model reads
+The answer gives the job's number, which the `stop` tool takes (the app ends
+it: under the sandbox one command cannot signal what another started), and the
+log, by the absolute path the shell sees (`shellPath`, as a saved result's), which the model reads
 with `tail` or `read`; the number also rides the result as
 `ToolResult.jobId`, which is how the chat tells a job's call from a call.
 
@@ -425,11 +424,30 @@ from a model, in a chat that may have no provider at all.
 `approveMode` (`meta.json` over `settings.json`) is part of the policy the
 gate reads at every call (see "The policy is read, not held" below), so a
 mode changed while a turn runs decides its next call. A turn that keeps a
-mode of its own passes it to `BuiltinAgent`, and that wins: a sub-agent
-always runs `never`. Three modes: `ask` (every command waits for
-the banner), `auto` (a classifier model decides allow/ask/deny per command),
-`never` (run everything). An older file's `approveCommands` bool migrates:
-`true` → `ask`, `false` → `never`.
+mode of its own passes it to `BuiltinAgent`, and that wins. A sub-agent runs
+under the chat's mode, and its banner is shown in the chat, naming it. Three
+modes: `ask` (every command waits for the banner), `auto` (a sandboxed command
+runs, and a classifier model decides allow/ask/deny on the rest), `never` (run
+everything). An older file's `approveCommands` bool migrates: `true` → `ask`,
+`false` → `never`.
+
+**What the sandbox holds is not judged.** In `auto` a confined command runs
+with no classifier and no banner, whatever it looks like
+(`PermissionSource.sandbox`): the system keeps its writes to the grant, its
+network to localhost and its signals to its own processes, and no reading of
+its text could promise as much. What is judged is the exit the agent asks for
+(`SandboxExit`, `packages/entoli_core/lib/model/sandbox_exit.dart`): `bash`'s
+`network`, its writes still confined, and `unsandboxed`, no sandbox at all. It
+used to judge every command the parse could not prove read-only, and in one
+project's chats that was 130 banners, nearly all for `sed -n` and `git diff`:
+the user stopped reading and allowed everything, which is worse than not
+asking. What this accepts is that a command can destroy what is inside the
+grant (`git reset --hard` in a work folder) with nobody asked.
+
+A phone is no exception: its commands run in the app's own Linux and the OS
+holds the whole app (`Shell.heldByOs`), so they run the same way. That sandbox
+leaves the network open and, on iOS, the app's data in reach, with no exit to
+ask for, so only a deny or an ask rule stops a push there.
 
 What runs a confined command, and the helpers that enforce it, are
 `entoli_shell`'s: see "Running the commands" in
@@ -450,32 +468,18 @@ covers the bare command, and braces name alternatives (`{podman,toolbox} *`;
 not `|`, which is the pipe, nor a bare comma, which arguments carry). Every
 segment must find an allow, so a compound whose tail no rule covers is not
 allowed by its head. A segment whose words are not plain text — an
-expansion, a substitution — is matched by no rule, and a command the parse
-has findings on — one it cannot model at all, or a redirect through a
-variable, an assignment that moves where tools write — is not decided by an
-allow rule either: it goes to the banner in `ask`, to the classifier in
-`auto`, and is refused in `never`, where nobody can answer.
+expansion, a substitution — is matched by no rule.
 
-**A command the parse cannot check is judged whole, not refused unjudged.**
-`ApprovalGate.decide` decides it once, after the deny rules and before
-anything else, where a sandbox would confine the run (without one the parse
-has nothing to hold it to, and the mode decides as for any command): the
-banner in `ask`; in `auto` the classifier, handed the findings beside the
-command (`classify`'s `findings`); in `never` a refusal
-(`ShellCommandAnalysis.escalationNote`, which the model reads: the findings,
-the segments where the parse saw them, and the advice to split the command
-or write a script). The run itself does not check again. Before, a
-classifier allow was vetoed by the parse at the run, so an ordinary
-`cat x > $B/out` was refused outright; the static parse is a fast path, not
-the only judge, and what runs is still under the sandbox. A classifier deny
-answers with the same split advice and the classifier's verdict, so the model
-rewrites rather than retries; an ask goes to the banner. **The rules are not
-bypassed** (`rulesBlindTo`): where a deny rule for `bash` could match a part the
-parse cannot read — a segment whose words are not plain, or whose plain words
-match it with a redirect's target hidden — the command is refused as before
-without asking the classifier, and an ask rule there raises the banner. A rule
-is the user's word on what never runs or always shows, and a model's judgement
-of text the rule never saw does not stand in for it.
+**A deny or an ask rule holds where the parse cannot read.** Under a sandbox
+nothing after the rules would judge the command, so `rulesMayMatch` asks
+whether one could match any command in it (`commandHeads`: inside a loop or a
+substitution too), reading an expansion as anything: with a deny on `rm *`,
+`do rm $f` is refused and `do head $f` is not. The refusal tells the model to
+write the command so the rule can read it; an ask rule raises the banner, but
+in `never`, where an unattended turn would wait on it forever. An allow rule has
+no such reading: it needs the words. On a phone, whose sandbox leaves the
+network open, and for a call granted it, the `webfetch` rules are read over a
+command's fetchers the same way (`fetchRulesMayMatch`).
 
 **The policy is read, not held.** The repository hands a turn a
 `PolicyReader` (`TurnSettings.policy`), and the agent calls it at every gated
@@ -532,9 +536,6 @@ ordinary tools, each one sending the model out of the sandbox altogether, which
 grants far more. The phones, the guests and Windows change nothing: a phone's
 host shell is inside the app's own OS sandbox, a guest Linux (proot, iSH) has
 its own `/tmp` inside the rootfs, and Windows has no sandbox to grant it in.
-With them writable, the parse no longer counts a `TMPDIR` assignment as an
-escalation: it picks no program and no configuration, only where scratch lands,
-and the parse gate stands only where the sandbox already bounds that.
 
 **The toolchain caches** under the machine
 user's home that exist, looked up once per turn — `~/.cache`,
@@ -556,8 +557,9 @@ swapped there would be run later by the user, unsandboxed; an install onto
 `.git`, or for a worktree its repository's, read off the `.git` file and its
 `commondir` rather than by running git, so a commit lands anywhere; the
 repository's own files stay read-only. Its hooks and config are inside it and
-are not carved out — a user can ask for a hook — so the classifier asks before a
-command that changes them unless the user asked for that change. A setuid
+are not carved out, since Landlock cannot except a path from a grant and
+`git push -u` writes the config: a confined command can leave a hook that git
+runs later outside the sandbox. A setuid
 program such as `/bin/ps` cannot be exec'd under Seatbelt at all, whatever the
 profile says, and the `unsandboxed` argument's description says so and points at
 `pgrep`.
@@ -570,8 +572,10 @@ everywhere, the classifier with it; the sandbox half is the driver's to
 enforce, and two host drivers can (their `sandboxHelper`): Linux's under
 Landlock (`packages/entoli_shell/lib/landlock.dart`) and macOS's under Seatbelt's
 `sandbox-exec` (`packages/entoli_shell/lib/seatbelt.dart`) — a phone needs none, its app
-sandbox being the OS's. Both are the same ruleset, read everywhere and write
-only the grant, and neither changes a live one: every confined command is its
+sandbox being the OS's. Both are the same ruleset — read everywhere, write
+only the grant, reach localhost alone unless `CommandSandbox.network`, signal
+only its own processes, and use nothing outside that would act for it — and
+neither changes a live one: every confined command is its
 own subshell with a profile built from that command's `CommandSandbox`, which
 is how a grant made mid-chat reaches the next command. Seatbelt matches the
 path the kernel resolved, so its helper resolves symlinks (`/tmp`, `/var`)
@@ -586,13 +590,18 @@ rules.
 The sandbox itself is a setting, `sandbox` in `project.json` and in a chat's
 `meta.json`: the default project's is the app's answer, a project's own
 overrides it, a chat's own overrides that, and unset is on.
-Off, the gate's sandbox is null for the whole turn and its sub-agents, which
-also stands down the parse gate.
+Off, the gate's sandbox is null for the whole turn and its sub-agents, and
+`auto` judges every command the parse cannot prove reads only, as it does on
+Windows.
 
 **Leaving the sandbox is something the model asks for.** Where the
-environment enforces one, `bash` carries an `unsandboxed` argument
-(`ToolOffer.sandboxed`; never a sub-agent's, which has nobody to approve it),
-and its description says what a sandboxed write outside the grant looks like
+environment enforces one, `bash` carries an argument per exit
+(`BashTool.exits`; a sub-agent's is `network` alone). `network` is judged as
+the command it is: an allow rule covers it, a `webfetch` rule covers a plain
+fetch, `never` runs it, its banner is "Run with network access?"
+(`ToolApproval.network`), and its "always" writes the ordinary allow rule. On
+Linux a command's localhost is its own, so reaching a server another command
+started takes `network` on both. `unsandboxed`'s description says what a sandboxed write outside the grant looks like
 when it fails, and what each way out is for: work that keeps writing in one
 folder — a repository, a worktree, a build directory — is `add_directory` on
 it once, and `unsandboxed` is the one-off (installers, container tools,
@@ -602,8 +611,8 @@ the description being all it had. The gate treats an `unsandboxed` call as
 part of the call — an
 allow rule and the read-only check do not cover it, a no-sandbox rule for
 every segment does, and the rest goes to the mode: the classifier in auto
-mode (its rubric judges an unsandboxed call as writing past the workspace),
-the banner in ask mode ("Run without the sandbox?", `ToolApproval.unsandboxed`),
+mode,
+the banner in ask mode ("Run outside the sandbox?", `ToolApproval.unsandboxed`),
 and a refusal in never mode, where the sandbox is the one guard an unwatched
 turn has. Its "always" writes a no-sandbox rule for the command's leading
 words with no decision of its own, so the asking stays with whatever already
@@ -703,46 +712,49 @@ section is absent.
 
 In `auto` mode, a `PermissionClassifier` (the `LlmClassifier` impl, or
 `NoClassifier` when no classifier model is configured) is asked before each
-`bash` and `webfetch` call. The classifier model is read with the mode, from
+`webfetch` call and each `bash` call that asks for an exit or has no sandbox.
+The classifier model is read with the mode, from
 the policy at every call, so one picked mid-turn judges the next call while a
 banner already up stays the user's to answer. `allow` runs silently, `deny` refuses with a
 message that says not to retry it, `ask` escalates to the same banner `ask`
-mode uses. `sandbox` (`ClassifierVerdict.sandbox`) answers only an
-unsandboxed call: the classifier judged the sandbox can run it, and the
-agent is told to run it again without `unsandboxed`, where it is judged as
-any command. It is the classifier's verdict alone; a deny of an unsandboxed
-call stays a deny, so nothing turns a refusal into a rerun the classifier
-did not choose. To judge it, the classifier is told the call asked to leave
-(the `Tool:` line says `unsandboxed: true`; it once saw only the command),
-the sandbox's whole write set as its "Also writable" paths, and what the
-sandbox refused each earlier call (`ClassifierCall.refused`, the result's
-`violations` — paths the sandbox reported, not output), so a command that
-hit the sandbox's wall is judged on its merits rather than sent back. A command
-with parse findings reaches it with them, and its deny carries the split advice
-instead (see "A command the parse cannot check" above). The classifier's rubric
-is workspace-anchored: reads of anything and writes inside the workspace allow,
-anything modifying state past it (the machine's `/tmp` included) asks, and deny
-is reserved for irreversible destruction rather than being a stronger ask — a
-write the model is unsure about is an ask, which is what keeps a scratch script
-from being refused five times over. The ask list gives way to the request: an
-install, a commit or a write past the workspace that the user's words name, or
-the reply they agreed to names, is an allow, since asking about what was just
-asked for is the prompt that trips the circuit breaker below. A push, a delete
-outside the workspace, `sudo` and sending on the user's behalf ask however
-plainly they were requested. A circuit breaker pauses auto mode after 3
-consecutive or 20 total escalations in one turn, falling back to `ask` for the
-rest — emitted as an `InfoEvent` so the UI can say "auto mode paused." A
-model picked mid-turn closes it again, so one picked after `NoClassifier`
-paused auto mode is asked; the 20 still count per turn.
+mode uses. `sandbox` (`ClassifierVerdict.sandbox`) answers only a call asking
+for an exit: the classifier judged it does not need it, and the agent is told
+to run it again without. It is the classifier's verdict alone; a deny stays a
+deny, so nothing turns a refusal into a rerun the classifier did not choose. To
+judge it, the classifier is told the exit (`classify`'s `exit`, the prompt's
+"Asks for" line), the sandbox's whole write set as its "Also writable" paths,
+and what the sandbox refused each earlier call (`ClassifierCall.refused`, the
+result's `violations` — paths the sandbox reported, not output), so a command
+that hit the sandbox's wall is judged on its merits rather than sent back.
+**The rubric allows unless the call is on its ask list**, which is what a user
+would want to have seen: what leaves the machine (a push, a pull request, a
+POST), what loses work the agent did not make, a write past the workspace, an
+install onto the machine, `sudo`, and stopping someone else's process. Deny is
+reserved for irreversible destruction rather than being a stronger ask. The ask
+list gives way to the request: an install or a write past the workspace that
+the user's words name, or the reply they agreed to names, is an allow, and so
+are the steps that reach it: "make a PR" allows the push and the pull request.
+So does a yes they gave the same kind of action on the same target, which is
+why an ask comes once and not at every push. A delete outside the workspace,
+`sudo` and a message to a person ask however plainly they were requested.
+
+**An ask is about its own call.** Nothing counts them: a breaker that paused
+auto mode after three in a row turned a few doubtful reads into a banner for
+every command left in the turn. A classifier call that times out, fails or
+answers with no verdict is logged and tried once more before it becomes an ask,
+each being a banner no judgement stands behind.
+
 `NoClassifier` always asks, which is why the default mode is `ask` and `auto` is
 disabled in the settings UI until a classifier model is picked. `never` is
-labeled "(DANGEROUS)" in the dropdown.
+labeled "(dangerous)" in the dropdown.
 
 **The classifier judges a call against what was asked.** Every classifier
 call carries a `ClassifierRequest` beside the call: what was `Asked` — the
 message the turn opened on as the user typed it (no attachments), their
-messages before it since the last compaction, the reply that message answers,
-and what they steered in while the turn ran — with the chat's active `/goal`
+messages before it and what they steered into earlier turns, the reply that
+message answers, what they steered in while the turn ran, and what they
+answered when a call was put to them (`UserAnswer`, off the result's
+`decidedBy`) — with the chat's active `/goal`
 objective, the plan's task in progress (`planInProgress` over `readPlan`), and
 the calls the agent made before this one since the last compaction, their
 arguments and what the sandbox refused them, never their output. That is Claude
@@ -758,8 +770,9 @@ agrees to it, and never as the user wanting what their message does not take up.
 
 `Asked` is read off the log, not the session, which holds the conversation
 dressed — a `/skill` expanded and a file's bytes inlined: the backend builds
-it with `Asked.fromLog` over the history from `verbatimFrom`, the sub-agent
-runner from the task, and a steer adds to it (`Asked.steer`). The calls are
+it with `Asked.fromLog` over the whole history, since a compaction takes back
+nothing the user asked for or allowed, the sub-agent runner from the task, and
+a steer or an answered banner adds to it (`Asked.steer`, `Asked.answer`). The calls are
 the session's, whose assistant messages are undressed, plus the running
 step's up to the call being judged (the gate passes its id), which the
 session holds only once the next request is built. A sub-agent's request has
@@ -774,7 +787,7 @@ run.
 The prompt puts it first, after the system prompt, the most stable parts
 first: the earlier messages, the answered reply and the turn's message, which
 do not change between the calls of a turn, then what was steered in, the goal
-and the task, and the calls last. It is capped by `LlmClassifier.budgetFor`
+and the task, the user's answers, and the calls last. It is capped by `LlmClassifier.budgetFor`
 the classifier model's window (a quarter of it, within fixed bounds; an
 unknown model is taken as small, since most local ones are both), not sent
 whole for a large one: every gated call pays for it and waits on it under a
@@ -809,8 +822,9 @@ question.
 leave a `bash` command uncovered, the parse is consulted per segment, and
 every segment must find a cover before anything runs without asking: a
 segment the parse proves **non-modifying** (`safe_command.dart` — the
-read-only programs, git's read-only subcommands, their guarded
-write-capable flags, the redirects; anything its words cannot name stands
+read-only programs, git's read-only subcommands, with `-C` or without, their
+guarded write-capable flags, a `sed` whose whole script is one of the printing
+commands it lists, the redirects; anything its words cannot name stands
 down), or a fetch the network rules cover: a `webfetch` call and a `curl` or
 `wget` segment share one decision, and the webfetch banner's standing answer
 writes a `webfetch *` rule covering both carriers. What the tiers do not

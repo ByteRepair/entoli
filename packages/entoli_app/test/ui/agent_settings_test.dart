@@ -528,14 +528,14 @@ void main() {
         app.container.read(appSettingsProvider).approveMode,
         ApproveMode.auto,
       );
-      expect(find.textContaining("No classifier model set"), findsOneWidget);
+      expect(find.textContaining("No classifier model is set"), findsOneWidget);
     });
 
     testWidgets("can be switched to run without asking", (tester) async {
       await pumpSettings(tester, app, SettingsCategory.llms);
       await openModeDropdown(tester);
       await tester.tap(
-        find.textContaining("Run everything without asking").last,
+        find.textContaining("Run without approval (dangerous)").last,
       );
       await settleIo(tester);
 
@@ -551,14 +551,12 @@ void main() {
     ) async {
       await pumpSettings(tester, app, SettingsCategory.llms);
       await openModeDropdown(tester);
-      await tester.tap(find.textContaining("Ask before every command").last);
+      await tester.tap(find.textContaining("Ask before commands").last);
       await settleIo(tester);
       await openModeDropdown(tester);
 
       // The item is there but greyed out — tapping it does nothing.
-      final autoItem = find.textContaining(
-        "Auto: run what the classifier rates safe",
-      );
+      final autoItem = find.textContaining("Auto: run sandboxed commands");
       expect(autoItem, findsOneWidget);
       await tester.tap(autoItem);
       await settleIo(tester);
@@ -579,7 +577,7 @@ void main() {
       await openCategory(tester, SettingsCategory.llms);
       await openModeDropdown(tester);
       await tester.tap(
-        find.textContaining("Run everything without asking").last,
+        find.textContaining("Run without approval (dangerous)").last,
       );
       await settleIo(tester);
 
@@ -612,9 +610,9 @@ void main() {
       await scrollTo(tester, find.text("Permissions"));
 
       expect(find.text("Shell commands (bash): git *"), findsOneWidget);
-      expect(find.text("Block it"), findsOneWidget);
+      expect(find.text("Block"), findsOneWidget);
       expect(find.text("Reading files (read): /home/x/doc"), findsOneWidget);
-      expect(find.text("Run without asking"), findsOneWidget);
+      expect(find.text("Run without approval"), findsOneWidget);
     });
 
     testWidgets("a rule can set the sandbox and leave asking to the mode", (
@@ -630,12 +628,12 @@ void main() {
         "podman *",
       );
       await tester.pump();
-      await tester.tap(find.text("Run without asking").last);
+      await tester.tap(find.text("Run without approval").last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text("Default (the approval mode decides)").last);
+      await tester.tap(find.text("Default (approval mode)").last);
       await tester.pumpAndSettle();
       // Both questions on Default: the rule would say nothing.
-      expect(find.textContaining("would change nothing"), findsOneWidget);
+      expect(find.textContaining("has no effect"), findsOneWidget);
       expect(
         tester
             .widget<FilledButton>(find.widgetWithText(FilledButton, "Save"))
@@ -716,13 +714,13 @@ void main() {
       await scrollTo(tester, row);
       await tester.tap(row);
       await tester.pumpAndSettle();
-      await tester.tap(find.text("Run without asking").last);
+      await tester.tap(find.text("Run without approval").last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text("Default (the approval mode decides)").last);
+      await tester.tap(find.text("Default (approval mode)").last);
       await tester.pumpAndSettle();
 
       expect(
-        find.text("On Default, this rule would change nothing."),
+        find.text("Set to Default, this rule has no effect."),
         findsOneWidget,
       );
       expect(
