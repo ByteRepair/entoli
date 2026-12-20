@@ -3,7 +3,7 @@
 `entoli_links` is the adapter for a URL crossing the app's edge, either way.
 `entoli_links.dart` is its Dart, bound in `main`:
 
-- `PluginLinkLauncher` answers the core's `LinkLauncher` with `url_launcher`:
+- `PluginLinkLauncher` answers the core's `LinkLauncher`: with `url_launcher`,
   `openExternal` hands a URL to the app its scheme belongs to, and
   `openInAppBrowser` to the system's in-app browser (SFSafariViewController, a
   Custom Tab; see below). It vets nothing. Which schemes reach it, and which route a link

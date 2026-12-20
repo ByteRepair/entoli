@@ -25,6 +25,7 @@ public final class EntoliLinksPlugin: NSObject, FlutterPlugin, NativeSignInBrows
   }
 
   func close() throws {
-    shown?.dismiss(animated: true)
+    // Asked of the browser itself, it would close only a sheet over it.
+    shown?.presentingViewController?.dismiss(animated: true)
   }
 }

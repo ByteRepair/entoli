@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_app/data/builtin/llm/providers/cli_sign_in.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart"
     show ClaudeCliProvider, CodexCliProvider;
 import "package:entoli_core/model/llm_provider.dart";
@@ -340,7 +341,7 @@ void main() {
       expect(app.linkOpener.signIns, isEmpty);
       claude.processes.single.say("$cliOpenMarker $asked");
       await frames(tester);
-      await tester.pump(CliSignInDialog.askGrace);
+      await tester.pump(CliSignIn.askGrace);
       expect(app.linkOpener.signIns, [asked]);
       expect(codeField, findsNothing);
     }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
@@ -350,10 +351,45 @@ void main() {
       final claude = await signIn(tester, opensItself: false);
       claude.processes.single.say("$printed");
       await frames(tester);
-      await tester.pump(CliSignInDialog.askGrace);
+      await tester.pump(CliSignIn.askGrace);
       await frames(tester);
       expect(app.linkOpener.signIns, [printed]);
       expect(codeField, findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+    testWidgets("waits for the app to be on screen", (tester) async {
+      final claude = await signIn(tester, opensItself: false);
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      claude.processes.single.say("$cliOpenMarker $asked");
+      await frames(tester);
+      expect(app.linkOpener.signIns, isEmpty);
+
+      for (final state in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await frames(tester);
+      expect(app.linkOpener.signIns, [asked]);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+    testWidgets("gives its link to copy where nothing opens it", (
+      tester,
+    ) async {
+      final claude = await signIn(tester, opensItself: false);
+      app.linkOpener.opensSignIns = false;
+      claude.processes.single.say("$cliOpenMarker $asked");
+      await frames(tester);
+      expect(find.textContaining("No browser opened."), findsOneWidget);
+      expect(find.text("Copy the link"), findsOneWidget);
     }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
     testWidgets("asks in plain sight for a code that is always needed", (

@@ -84,11 +84,14 @@ class WebLinkOpener implements LinkOpener {
   }
 
   @override
-  Future<void> openSignIn(
+  Future<bool> openSignIn(
     BuildContext context,
     Uri url, {
     required String title,
-  }) => open(context, url);
+  }) async {
+    await open(context, url);
+    return true;
+  }
 
   @override
   Future<void> openArtifact(

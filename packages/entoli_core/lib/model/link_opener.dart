@@ -13,7 +13,8 @@ abstract interface class LinkOpener {
   /// app on the phones, since iOS suspends an app in the background and the
   /// callback would reach nobody — and in the external browser on desktop.
   /// [title] is what the page is for, said by the browser on the phones.
-  Future<void> openSignIn(
+  /// False where nothing opened it.
+  Future<bool> openSignIn(
     BuildContext context,
     Uri url, {
     required String title,

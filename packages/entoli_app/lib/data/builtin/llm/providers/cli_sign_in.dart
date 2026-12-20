@@ -28,6 +28,7 @@ class CliSignIn {
     final ended = _process.exitCode.then((code) {
       final said = _errors.rest.trim();
       _scan(said);
+      _grace?.cancel();
       for (final sub in _subs) {
         unawaited(sub.cancel());
       }
@@ -59,6 +60,12 @@ class CliSignIn {
   final _errors = _Lines();
   final _page = ValueNotifier<SignInPage?>(null);
 
+  /// How long a link only printed is held, where the app is the browser, for
+  /// the page the program may yet ask to open: asking starts a script in the
+  /// phone's Linux, seconds under an emulator.
+  static const askGrace = Duration(seconds: 5);
+  Timer? _grace;
+
   var _cancelled = false;
 
   /// What the program said on its error output as it ended, for a failed
@@ -72,8 +79,8 @@ class CliSignIn {
   /// The page to sign in on, null until the program names one: the page it
   /// asked to open, where its browser is the app's ([cliOpenMarker]), since
   /// that page's callback finishes the sign-in with no code to paste; else
-  /// the first link it prints. Either may come first, so a page it asked to
-  /// open replaces a link it printed.
+  /// the first link it prints. Either may come first, so a printed link
+  /// waits out [askGrace], and one asked for even later replaces it.
   ValueListenable<SignInPage?> get page => _page;
 
   /// Whether the program exited 0 of itself: the page's callback reached
@@ -97,12 +104,19 @@ class CliSignIn {
   void _scan(String text) {
     final asked = _asked.firstMatch(text)?[1];
     if (asked != null) {
+      _grace?.cancel();
       _page.value = (url: Uri.parse(asked), asked: true);
       return;
     }
-    if (_page.value != null) return;
+    if (_page.value != null || _grace != null) return;
     final link = _link.firstMatch(text)?[0];
-    if (link != null) _page.value = (url: Uri.parse(link), asked: false);
+    if (link == null) return;
+    final printed = (url: Uri.parse(link), asked: false);
+    if (_provider.opensSignInPage || _provider.signInNeedsCode) {
+      _page.value = printed;
+    } else {
+      _grace = Timer(askGrace, () => _page.value = printed);
+    }
   }
 
   /// A page the program's browser was asked to open.

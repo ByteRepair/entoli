@@ -19,7 +19,8 @@ Stream<Uri> incomingLinks() => AppLinks().stringLinkStream.expand(
   ],
 );
 
-/// `url_launcher` under every platform's route out of the app.
+/// The platform's routes out of the app: `url_launcher`'s, and the phones'
+/// in-app browser.
 class PluginLinkLauncher implements LinkLauncher {
   const PluginLinkLauncher();
 

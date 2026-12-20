@@ -142,12 +142,18 @@ class FakeLinkOpener implements LinkOpener {
   /// Every sign-in page opened, apart from [opened].
   final List<Uri> signIns = [];
 
+  /// False is a device with no browser to open one in.
+  var opensSignIns = true;
+
   @override
-  Future<void> openSignIn(
+  Future<bool> openSignIn(
     BuildContext context,
     Uri url, {
     required String title,
-  }) async => signIns.add(url);
+  }) async {
+    signIns.add(url);
+    return opensSignIns;
+  }
 
   @override
   Future<void> openArtifact(

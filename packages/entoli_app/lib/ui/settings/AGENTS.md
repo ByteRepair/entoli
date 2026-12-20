@@ -298,11 +298,12 @@ closes when the program exits.
 there. The page opens without a button for it, since the service was just
 picked. On a desktop the program opens it itself (`opensSignInPage`) and the
 app must not: that is a second tab, and the link Claude CLI prints is a
-different page, one that ends in a code. On the phones the app opens it, the
-page the program asked for, or the link it only printed once
-`CliSignInDialog.askGrace` has passed with none asked for. Copying the link and
-pasting a code are under "Having trouble?", which unfolds by itself when the app
-opens a page that was only printed. Google's sign-in always ends in a code
+different page, one that ends in a code. On the phones the app opens it, once it
+is on screen, since Android drops what an app opens from behind another. Which
+page is `CliSignIn`'s to settle: the one the program asked for, or the link it
+only printed once `askGrace` has passed with none asked for. Copying the link
+and pasting a code are under "Having trouble?", which unfolds by itself when the
+app opens a page that was only printed, or when nothing would open it. Google's sign-in always ends in a code
 (`signInNeedsCode`), so its field is in plain sight.
 
 The default and title model pickers are drawn

@@ -468,7 +468,7 @@ void main() {
     },
   );
 
-  // The welcome tour's Local Model way through picks nothing, so where
+  // The welcome tour's On This Device way through picks nothing, so where
   // nothing answers new chats yet the model that landed does.
   testWidgets("the first model downloaded answers where nothing does", (
     tester,
