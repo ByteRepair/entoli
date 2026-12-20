@@ -239,7 +239,7 @@ class BuiltinAgent implements Turn {
     this.seesPdfs = false,
     this.attachmentsDir,
     this.readOnlyDirs = const [],
-    this.browserApprove = ApproveMode.never,
+    this.browserApprove = ApproveMode.auto,
     this.browserUploads = BrowserUploadPolicy.classifier,
     this.profile,
     this.tone = Tone.none,
