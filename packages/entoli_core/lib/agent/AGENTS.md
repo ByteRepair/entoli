@@ -267,8 +267,8 @@ naming a file on the home device only the home device's turns are ever given.
 The projection words the notice from the fact, so a reload words what the live
 turn did. A result with no file — a log from before this, or a save that failed
 — is worded whole up to 50,000 characters and cut to its ends past that,
-upstream's elision kept as the fallback. The user's `!` command saves on
-`bash`'s terms, onto `ShellRunPart.outputFile`.
+upstream's elision kept as the fallback; a `read`'s is always whole. The user's
+`!` command saves on `bash`'s terms, onto `ShellRunPart.outputFile`.
 
 What this replaced was the elision alone, at 10,000: a build log's middle was
 gone with no way back but running it again, and every result up to the
@@ -2035,12 +2035,13 @@ after its importer, to a depth of five, and only inside the project workspace
 — on by default, and the settings page is where a user takes it back. The
 global file's references are left as text: a file that stands for every
 project importing one of a project's files would be a project leaking into the
-rest. A file bigger than 4 MiB is skipped rather
-than sent. The whole block has a budget of 40,000 characters, trimmed
-deepest first: what was imported by an import matters least, the user's global
-file next, and the project's root last to go. Claude Code's budget
-is `max(40k, 5% of the model's context window)`; the window half waits on a
-provider reporting one (issue #135), so until then it is the floor alone.
+rest. Every file loads whole whatever its size: rules cut short or left out are
+rules silently broken. One over `largeInstructionChars` is warned about
+instead, an ochre label where it was read and a line on the Context page
+(`ContextUsage.largeInstructions`), so the user can trim it. Where they leave a
+small model no room, the turn ends on an error saying so before a request is
+made (`BuiltinAgent._noRoom`): compacting shrinks only the conversation, and
+would run again after every turn.
 
 A nested `AGENTS.md` found above a file the agent reads mid-turn joins the
 turn where the nested switch is on, and that one defaults on too: a
@@ -2059,11 +2060,8 @@ carries is not sent again; it is counted from the last compaction, so the
 rules a summary stands in for come back with the next read that reaches
 them. Per turn, as it was, a long session of reads in one repository sent
 the same 150 KB of rules with every turn's first read, and that alone was
-most of the context. A file over `instructionBudgetChars` is named in the
-result with its size, not sent — one read must not spend a fifth of a window
-on rules — and the model reads the sections it needs.
-`Turn.loadedInstructions` still holds what this turn has met, the up-front
-files with it. They render as
+most of the context. `Turn.loadedInstructions` still holds what this turn has
+met, the up-front files with it. They render as
 "## Workspace instructions" — the one section of the second message with no
 preamble of its own, because these are the instructions.
 

@@ -191,6 +191,7 @@ chat.theContextIsMeasuredOn,"The context is measured on each request. Send a mes
 chat.theTotalIsTheProviders,"The total is the provider's count where it reports one. The split is estimated at four characters a token."
 chat.autoCompactPercent,"Auto-compact {percent}%"
 chat.tokens,"tokens"
+chat.instructionFileLarge,"{name} is large ({chars} characters) and fills context on every request. Consider trimming it."
 chat.systemPrompt,"System prompt"
 chat.toolDefinitions,"Tool definitions"
 chat.profile,"Profile"

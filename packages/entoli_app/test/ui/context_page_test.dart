@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/view/edition.dart" show Edition;
 import "package:entoli_app/ui/chat/context_page.dart";
 
 import "../harness.dart";
@@ -61,6 +62,7 @@ void main() {
     expect(find.text("Auto-compact 80%"), findsNWidgets(2));
     expect(find.byTooltip("Instructions: 3K tokens"), findsOneWidget);
     expect(find.textContaining("four characters a token"), findsOneWidget);
+    expect(find.byIcon(Icons.warning_amber_rounded), findsNothing);
   });
 
   testWidgets("nothing measured says so", (tester) async {
@@ -69,5 +71,47 @@ void main() {
 
     expect(find.text("Nothing measured yet"), findsOneWidget);
     expect(find.byType(Card), findsNothing);
+  });
+
+  testWidgets("a card warns about a large instruction file", (tester) async {
+    final chat = await io(tester, () => app.seedChat());
+    await io(
+      tester,
+      () => app.writeChat(
+        chat.copyWith(
+          messages: [
+            reply(
+              "a1",
+              const ContextUsage(
+                system: 4000,
+                tools: 6000,
+                profile: 200,
+                instructions: 3000,
+                largeInstructions: [
+                  InstructionRef(
+                    path: "/ws/AGENTS.md",
+                    kind: InstructionKind.project,
+                    chars: 50000,
+                  ),
+                ],
+                chat: 20000,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await app.pump(tester, ContextPage(chatId: chat.state.id));
+    await pumpUntil(tester, find.text("@athena"));
+
+    final text = find.text(
+      "AGENTS.md is large (50K characters) and fills context on every "
+      "request. Consider trimming it.",
+    );
+    expect(text, findsOneWidget);
+    expect(find.text("/ws/AGENTS.md"), findsOneWidget);
+    final label = tester.widget<Text>(text);
+    expect(label.style?.color, Edition.of(tester.element(text)).warning);
+    expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
   });
 }

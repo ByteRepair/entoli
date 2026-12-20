@@ -184,6 +184,7 @@ chat.theContextIsMeasuredOn,"Τα συμφραζόμενα μετριούντα�
 chat.theTotalIsTheProviders,"Το σύνολο είναι η καταμέτρηση του παρόχου, όταν την αναφέρει. Η κατανομή εκτιμάται σε τέσσερις χαρακτήρες ανά token."
 chat.autoCompactPercent,"Αυτόματη συμπύκνωση {percent}%"
 chat.tokens,"token"
+chat.instructionFileLarge,"Το {name} είναι μεγάλο ({chars} χαρακτήρες) και γεμίζει τα συμφραζόμενα σε κάθε αίτημα. Σκεφτείτε να το συντομεύσετε."
 chat.systemPrompt,"Προτροπή συστήματος"
 chat.toolDefinitions,"Ορισμοί εργαλείων"
 chat.profile,"Προφίλ"

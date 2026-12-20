@@ -1,6 +1,5 @@
 import "dart:async";
 import "server_prompts.dart";
-import "dart:math" show min;
 import "dart:typed_data";
 
 import "package:file/file.dart" show FileSystemException;
@@ -689,21 +688,16 @@ class ChatRepository {
   /// Context, or Total Context where the catalog does not know it.
   Future<int> contextWindowOf(String chatId) async {
     final settings = _settings();
-    final window = _backend.contextWindowOf(
-      chatModelOf(await loadMeta(chatId), settings),
+    return settings.contextWindow(
+      _backend.contextWindowOf(chatModelOf(await loadMeta(chatId), settings)),
     );
-    return window == null
-        ? settings.totalContext
-        : min(window, settings.totalContext);
   }
 
   /// Whether [used] tokens reach the Auto Compact share of chat [chatId]'s
   /// window, past which a conversation in it compacts on its own.
   Future<bool> fillsContext(String chatId, int used) async {
-    final settings = _settings();
-    if (!settings.autoCompact) return false;
-    return used >=
-        settings.autoCompactPercent * await contextWindowOf(chatId) ~/ 100;
+    final limit = _settings().compactsAt(await contextWindowOf(chatId));
+    return limit != null && used >= limit;
   }
 
   /// Summarize the conversation through the backend, resolved under the same

@@ -22,6 +22,7 @@ class LabelNodeView extends StatelessWidget {
       icon: iconOf(node.shownGlyph),
       text: node.text,
       isError: node.isError,
+      isWarning: node.isWarning,
       iconWidget: node.busy ? labelSpinner(context) : null,
       onTap: onTap,
     );

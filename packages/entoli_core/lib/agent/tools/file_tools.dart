@@ -302,24 +302,13 @@ class ReadTool extends AgentTool {
       // result, and a second copy is context spent on nothing. An AGENTS.md
       // read on purpose is claimed and not appended to itself.
       final claim = turn.claimInstruction;
-      final big = <InstructionFile>[];
-      nested = [];
-      for (final file in found) {
-        if (file.content.length > instructionBudgetChars) {
-          big.add(file);
-        } else if ((claim == null || claim(file.path)) && file.path != path) {
-          nested.add(file);
-        }
-      }
+      nested = [
+        for (final file in found)
+          if ((claim == null || claim(file.path)) && file.path != path) file,
+      ];
       final parts = [
         if (result.isEmpty && nested.isEmpty) "(empty file)" else result,
         if (nested.isNotEmpty) renderInstructions(nested),
-        // Over the budget a turn's instructions are held to: named, not
-        // sent, so one read cannot spend a fifth of the window on rules.
-        for (final file in big)
-          "(${file.path} holds rules for this directory too, "
-              "${formatSize(file.content.length)} — too large to include. "
-              "Read the sections relevant to your task with $readToolName.)",
       ];
       return ShellResult(returnCode: 0, output: parts.join("\n\n"));
     }

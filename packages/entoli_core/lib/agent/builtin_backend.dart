@@ -565,12 +565,19 @@ class BuiltinBackend implements AgentBackend {
       final cut = compactions.isEmpty
           ? -1
           : history.indexWhere((m) => m.id == compactions.last.upToMessageId);
-      final reached = {
+      final recorded = [
         for (final m in history.skip(cut + 1))
           for (final part in m.parts)
-            if (part is InstructionsPart)
-              for (final ref in part.files) ref.path,
-      };
+            if (part is InstructionsPart) ...part.files,
+      ];
+      final reached = {for (final ref in recorded) ref.path};
+      // A nested file stays in the result that pulled it in; the rest are
+      // loaded again each turn, so this load's word on them wins.
+      final largeInstructions = {
+        for (final ref in recorded)
+          if (ref.kind == InstructionKind.directory) ref.path: ref,
+        for (final file in loaded) file.path: file.ref,
+      }.values.where((ref) => ref.isLarge);
 
       // The read is the turn's own to claim, so it is claimed the moment the
       // load answers: what it claims is what the history does not yet name,
@@ -608,6 +615,8 @@ class BuiltinBackend implements AgentBackend {
           stopped: () => stop.isCompleted,
         );
       }
+      final app = AppSettings.load(config);
+      final window = app.contextWindow(target.info?.context);
       final session = await _sessionOf(
         conversation,
         history,
@@ -693,8 +702,8 @@ class BuiltinBackend implements AgentBackend {
         switchable: switchable,
         seesImages: target.images,
         seesPdfs: target.pdfs,
-        browserUploads: AppSettings.load(config).agentBrowserUploads,
-        browserApprove: switch (AppSettings.load(config).agentBrowserApproval) {
+        browserUploads: app.agentBrowserUploads,
+        browserApprove: switch (app.agentBrowserApproval) {
           BrowserApproval.never => ApproveMode.never,
           BrowserApproval.classifier => ApproveMode.auto,
           BrowserApproval.always => ApproveMode.ask,
@@ -710,6 +719,8 @@ class BuiltinBackend implements AgentBackend {
             ? settings.memory
             : const MemorySettings(nested: false),
         instructions: instructions,
+        largeInstructions: largeInstructions,
+        contextLimit: app.compactsAt(window) ?? window,
         // Claims what a mid-turn read pulls in against the same set the
         // up-front load spent, so a file reached either way is recorded once.
         claimInstruction: reached.add,

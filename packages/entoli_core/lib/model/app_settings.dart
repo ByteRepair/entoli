@@ -1,4 +1,5 @@
 import "dart:convert";
+import "dart:math" show min;
 
 import "config.dart";
 import "agent_browser.dart" show BrowserApproval, BrowserUploadPolicy;
@@ -463,6 +464,15 @@ class AppSettings {
 
   int get totalContext => doc.of(SettingKeys.totalContext);
   set totalContext(int value) => doc.set(SettingKeys.totalContext, value);
+
+  /// The context a model of [window] tokens is let fill: its own held to
+  /// [totalContext], or [totalContext] where the catalog does not know it.
+  int contextWindow(int? window) =>
+      window == null ? totalContext : min(window, totalContext);
+
+  /// How much of [window] a chat compacts at, null where it does not.
+  int? compactsAt(int window) =>
+      autoCompact ? autoCompactPercent * window ~/ 100 : null;
 
   bool get capResponseLength => doc.of(SettingKeys.capResponseLength);
   set capResponseLength(bool value) =>
