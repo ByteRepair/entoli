@@ -1,3 +1,4 @@
+import "package:flutter/gestures.dart" show kDoubleTapTimeout;
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/agent_backend.dart";
@@ -162,11 +163,46 @@ void main() {
 
       // The last of the list answered, the one before it is what is left,
       // with nowhere to move.
+      await tester.pump(kDoubleTapTimeout);
       await tester.tap(find.text("Deny"));
       await tester.pump();
       expect(find.text("echo one"), findsOneWidget);
       expect(find.text("Next"), findsNothing);
       expect(find.text("Approval 1 of 1"), findsNothing);
+    });
+
+    testWidgets("a double click answers one call, not the next with it", (
+      tester,
+    ) async {
+      await askingAll(tester, ["one", "two"]);
+
+      await tester.tap(find.text("Allow"));
+      await tester.pump();
+      expect(find.text("echo two"), findsOneWidget);
+      await tester.tap(find.text("Allow"));
+      await tester.pump();
+      expect(app.backend.approvals.single.approvalId, "one");
+
+      await tester.pump(kDoubleTapTimeout);
+      await tester.tap(find.text("Allow"));
+      await tester.pump();
+      expect(app.backend.approvals.last.approvalId, "two");
+    });
+
+    testWidgets("two sub-agents asking under one id are told apart", (
+      tester,
+    ) async {
+      ToolApproval from(String asker) =>
+          call("one").copyWith(asker: asker, argumentsText: "echo $asker");
+      await asking(tester, from("s1"));
+      app.backend.push(ApprovalRequestEvent(from("s2")));
+      await pumpUntil(tester, find.text("Approval 1 of 2"));
+      await tester.tap(find.text("Next"));
+      await tester.pump();
+
+      app.backend.push(ApprovalRequestEvent(call("three")));
+      await pumpUntil(tester, find.text("Approval 2 of 3"));
+      expect(find.text("echo s2"), findsOneWidget);
     });
 
     testWidgets("another arriving leaves the one being read", (tester) async {

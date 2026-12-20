@@ -89,16 +89,11 @@ class ApprovalBanner extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (pager.several) ...[
-            PromptIndicator(
-              pager: pager,
-              label: context.tr.chat.approvalNOfTotal(
-                n: pager.at + 1,
-                total: pager.pages.length,
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
+          PromptIndicator(
+            pager: pager,
+            label: context.tr.chat.approvalNOfTotal,
+            gap: 8,
+          ),
           Row(
             children: [
               Container(
@@ -167,13 +162,11 @@ class ApprovalBanner extends StatelessWidget {
           // The arrows take a line of their own where the answers leave them
           // no room beside.
           OverflowBar(
-            alignment: pager.several
-                ? MainAxisAlignment.spaceBetween
-                : MainAxisAlignment.end,
+            alignment: MainAxisAlignment.spaceBetween,
             overflowAlignment: OverflowBarAlignment.end,
             overflowSpacing: 4,
             children: [
-              if (pager.several) PromptArrows(pager),
+              PromptArrows(pager),
               // A Wrap, not a Row: four actions on a narrow window overflow a
               // Row past the edge, and the buttons past it are drawn but
               // untappable — how the two always answers went missing in the

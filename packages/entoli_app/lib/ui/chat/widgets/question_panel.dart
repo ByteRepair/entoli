@@ -104,16 +104,11 @@ class _QuestionPanelState extends State<QuestionPanel> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (pager.several) ...[
-              PromptIndicator(
-                pager: pager,
-                label: context.tr.chat.questionNOfTotal(
-                  n: _at + 1,
-                  total: _questions.length,
-                ),
-              ),
-              const SizedBox(height: 14),
-            ],
+            PromptIndicator(
+              pager: pager,
+              label: context.tr.chat.questionNOfTotal,
+              gap: 14,
+            ),
             Text(question.question, style: theme.textTheme.titleMedium),
             if (question.summary != null) ...[
               const SizedBox(height: 4),
@@ -158,7 +153,7 @@ class _QuestionPanelState extends State<QuestionPanel> {
             const SizedBox(height: 8),
             Row(
               children: [
-                if (pager.several) PromptArrows(pager),
+                PromptArrows(pager),
                 const Spacer(),
                 // One button, because there is one action: send what has been
                 // picked. Two names for it would be two promises, and only the

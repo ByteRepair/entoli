@@ -7,7 +7,8 @@ typedef PromptPage = ({String name, bool answered});
 
 /// Several prompts shown one at a time, and the way between them. The question
 /// panel and the approvals each have one, drawn by [PromptIndicator] and
-/// [PromptArrows]. With one prompt there is nowhere to go and neither is drawn.
+/// [PromptArrows]. With one prompt there is nowhere to go and neither draws
+/// anything.
 class PromptPager {
   const PromptPager({
     required this.pages,
@@ -29,28 +30,40 @@ class PromptPager {
   VoidCallback? get next => at < pages.length - 1 ? () => onGoTo(at + 1) : null;
 }
 
-/// Which prompt this is: [label] in words, over a segment for each.
+/// Which prompt this is, in words over a segment for each.
 class PromptIndicator extends StatelessWidget {
-  const PromptIndicator({super.key, required this.pager, required this.label});
+  const PromptIndicator({
+    super.key,
+    required this.pager,
+    required this.label,
+    required this.gap,
+  });
 
   final PromptPager pager;
-  final String label;
+
+  /// "Question 2 of 3", in the reader's language.
+  final String Function({required Object n, required Object total}) label;
+
+  /// Left under it, where it is drawn.
+  final double gap;
 
   @override
   Widget build(BuildContext context) {
+    if (!pager.several) return const SizedBox.shrink();
     final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          label,
+          label(n: pager.at + 1, total: pager.pages.length),
           style: theme.textTheme.labelMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
         const SizedBox(height: 8),
         _Segments(pager),
+        SizedBox(height: gap),
       ],
     );
   }
@@ -124,22 +137,25 @@ class PromptArrows extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      TextButton.icon(
-        onPressed: pager.back,
-        icon: const Icon(Icons.arrow_back, size: 16),
-        label: Text(context.tr.common.back),
-        style: _compact,
-      ),
-      TextButton.icon(
-        onPressed: pager.next,
-        iconAlignment: IconAlignment.end,
-        icon: const Icon(Icons.arrow_forward, size: 16),
-        label: Text(context.tr.common.next),
-        style: _compact,
-      ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    if (!pager.several) return const SizedBox.shrink();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextButton.icon(
+          onPressed: pager.back,
+          icon: const Icon(Icons.arrow_back, size: 16),
+          label: Text(context.tr.common.back),
+          style: _compact,
+        ),
+        TextButton.icon(
+          onPressed: pager.next,
+          iconAlignment: IconAlignment.end,
+          icon: const Icon(Icons.arrow_forward, size: 16),
+          label: Text(context.tr.common.next),
+          style: _compact,
+        ),
+      ],
+    );
+  }
 }

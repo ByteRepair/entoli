@@ -16,10 +16,7 @@ import "steer_strip.dart";
 import "todo_strip.dart";
 
 /// Everything a running turn puts on screen above whatever is used to answer
-/// it, what waits on the user nearest the composer: the chat's goal, the task
-/// list, the says the turn has not read, what is running, what the browser
-/// needs, the calls waiting to be approved, and the offer to carry on an
-/// interrupted turn.
+/// it, what waits on the user nearest the composer.
 ///
 /// The question panel is [TurnQuestions], beside this rather than in it: the
 /// chat page draws it in the composer's place, there being nothing useful to

@@ -827,7 +827,8 @@ stack of them outgrew the page. The way between them is the question panel's:
 `PromptPager` and the segments and arrows drawn from it (`prompt_pager.dart`).
 Only that is shared. The panel stands in the composer's place and the banner is
 a card above it, so each keeps its own frame. The banner stays on the call
-being read as others come and go.
+being read as others come and go, and one that takes an answered call's place
+ignores the second half of a double click.
 
 What it shows is `ToolApproval.argumentsText`, which is the field `ToolCall`
 already carried and is now on both. The banner does not parse: `bash` has the
