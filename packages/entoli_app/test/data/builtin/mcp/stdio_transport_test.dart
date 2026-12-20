@@ -206,7 +206,10 @@ void main() {
         programs.add(_Program(legacy: true, onProbe: onProbe));
         return programs.last;
       }, name: "local");
-      final session = await const McpNegotiator().connect(transport, _client);
+      final (:session, newerRefused: _) = await const McpNegotiator().connect(
+        transport,
+        _client,
+      );
 
       expect(session.version, "2025-06-18");
       expect(await session.tools(), isEmpty);

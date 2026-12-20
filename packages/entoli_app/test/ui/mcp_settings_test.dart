@@ -82,6 +82,43 @@ void main() {
     );
   });
 
+  testWidgets("the protocol version picked is kept, and can be found out "
+      "again", (tester) async {
+    app = TestApp.create();
+    final lists = app.container.read(mcpServerListsProvider);
+    final server = RemoteMcpServer(
+      id: "s1",
+      name: "github",
+      url: Uri.parse("https://mcp.example/mcp"),
+      enabled: false,
+    );
+    await tester.runAsync(() => lists.save(const AppAddress(), server));
+    await pumpSettings(tester, app, SettingsCategory.mcp);
+    String? kept() => lists.own(const AppAddress()).single.protocolVersion;
+
+    Future<void> pick(String from, String to) async {
+      await tester.tap(find.text("github"));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(from));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(from));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(to).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Save"));
+      await settleUntil(
+        tester,
+        () => find.text("Save").evaluate().isEmpty,
+        what: "the page saved and closed",
+      );
+    }
+
+    await pick("Detect automatically", "2025-06-18");
+    expect(kept(), "2025-06-18");
+    await pick("2025-06-18", "Detect automatically");
+    expect(kept(), isNull);
+  });
+
   testWidgets("a name the agent could not say is refused on Save", (
     tester,
   ) async {

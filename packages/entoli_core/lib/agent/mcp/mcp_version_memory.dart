@@ -34,13 +34,16 @@ class McpVersionMemory {
         : null;
   }
 
-  /// Keeps what [session] was found to speak with [server].
-  Future<void> learn(McpServerConfig server, McpSession session) async {
+  /// Keeps the older version [agreed] on with [server], where it refused the
+  /// newer ones.
+  Future<void> learn(McpServerConfig server, McpAgreement agreed) async {
+    final (:session, :newerRefused) = agreed;
     final version = session.version;
     if (version == mcpProtocols.first.version) return forget(server.id);
     final entries = await _entries;
     final release = session.discovery.server?.version;
     if (await versionOf(server) != version) {
+      if (!newerRefused) return;
       entries[server.id] = _SpokenVersion(
         version: version,
         server: server,

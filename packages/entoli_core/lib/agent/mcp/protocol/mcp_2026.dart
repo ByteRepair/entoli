@@ -16,8 +16,14 @@ class Mcp2026Protocol implements McpProtocol {
   String get version => _version;
 
   @override
-  Future<McpSession> connect(McpTransport transport, McpClientInfo client) =>
-      Mcp2026Session._(transport, client).opened();
+  bool get opensAlone => false;
+
+  @override
+  Future<McpSession> connect(
+    McpTransport transport,
+    McpClientInfo client, {
+    Future<void>? cancel,
+  }) => Mcp2026Session._(transport, client).opened(cancel: cancel);
 }
 
 class Mcp2026Session extends McpSessionBase {
@@ -39,20 +45,39 @@ class Mcp2026Session extends McpSessionBase {
   bool get saysToolsChange => discovery.capabilities.toolsChange;
 
   @override
-  Future<void> begin() async {
-    final result = await handshake("server/discover", {});
+  Future<void> begin({Future<void>? cancel}) async {
+    final result = await _discover(cancel);
     final versions = [
       if (result["supportedVersions"] case final List all)
         for (final v in all) "$v",
     ];
-    if (!versions.contains(version)) throw McpUnsupportedVersion(versions);
+    if (!versions.contains(version)) {
+      throw McpNoSharedVersion(versions, asked: [version]);
+    }
     final meta = jsonObject(result["_meta"]);
     discovered(
       result,
       versions: versions,
       server: meta["io.modelcontextprotocol/serverInfo"],
     );
-    if (discovery.capabilities.saysChanges) _listen();
+  }
+
+  /// The answer to `server/discover`. An error only this era's servers give
+  /// is the server's own failure, not a sign of an older one.
+  Future<Json> _discover(Future<void>? cancel) async {
+    try {
+      return await handshake("server/discover", {}, cancel: cancel);
+    } on McpUnsupportedVersion catch (e) {
+      throw McpNoSharedVersion(e.supported, asked: [version]);
+    } on McpRpcError catch (e) {
+      if (e.code != McpRpcError.headerMismatch) rethrow;
+      throw McpConnectionError(e.message);
+    }
+  }
+
+  @override
+  void changesWanted() {
+    if (_listening == null && discovery.capabilities.saysChanges) _listen();
   }
 
   @override

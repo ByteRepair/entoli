@@ -24,6 +24,7 @@ class McpServerDraft {
        enabled = server.enabled,
        name = server.name,
        note = server.note ?? "",
+       protocolVersion = server.protocolVersion,
        kind = switch (server) {
          RemoteMcpServer() => McpServerKindChoice.remote,
          LocalMcpServer() => McpServerKindChoice.local,
@@ -57,6 +58,9 @@ class McpServerDraft {
   String arguments = "";
   String? directory;
 
+  /// The protocol version the server is spoken to in, or null to find out.
+  String? protocolVersion;
+
   /// The headers of a remote server or the variables of a local one, by
   /// name, their values as typed.
   Map<String, String> secrets;
@@ -85,6 +89,7 @@ class McpServerDraft {
         name: name,
         enabled: enabled,
         note: note,
+        protocolVersion: protocolVersion,
         url: Uri.parse(url.trim()),
         headers: secrets.keys.toList(),
         clientId: nonBlank(clientId),
@@ -94,6 +99,7 @@ class McpServerDraft {
         name: name,
         enabled: enabled,
         note: note,
+        protocolVersion: protocolVersion,
         command: command.trim(),
         arguments: [
           for (final line in arguments.split("\n"))

@@ -35,7 +35,9 @@ abstract class McpSessionBase implements McpSession {
   var _generation = 0;
 
   McpDiscovery? _discovery;
-  final _changes = StreamController<McpList>.broadcast();
+  late final _changes = StreamController<McpList>.broadcast(
+    onListen: changesWanted,
+  );
   final _lists = <McpList, _Fresh<Object>>{};
 
   /// How long a request waits for its answer: a tool may take its time, a
@@ -54,16 +56,18 @@ abstract class McpSessionBase implements McpSession {
 
   /// The answer to the handshake [method].
   @protected
-  Future<Json> handshake(String method, Json params) => _send(
-    McpOutgoing(
-      id: nextId(),
-      method: method,
-      params: paramsFor(params, asks: false),
-      framing: framing,
-      begins: true,
-    ),
-    timeout: listTimeout,
-  );
+  Future<Json> handshake(String method, Json params, {Future<void>? cancel}) =>
+      _send(
+        McpOutgoing(
+          id: nextId(),
+          method: method,
+          params: paramsFor(params, asks: false),
+          framing: framing,
+          begins: true,
+        ),
+        cancel: cancel,
+        timeout: listTimeout,
+      );
 
   /// Records what the handshake's [result] says of the server.
   @protected
@@ -82,11 +86,11 @@ abstract class McpSessionBase implements McpSession {
 
   /// Begins the session: the handshake, called once by its protocol before
   /// the session is handed out.
-  Future<void> begin();
+  Future<void> begin({Future<void>? cancel});
 
   /// This session, begun.
-  Future<McpSession> opened() async {
-    await begin();
+  Future<McpSession> opened({Future<void>? cancel}) async {
+    await begin(cancel: cancel);
     return this;
   }
 
@@ -191,6 +195,11 @@ abstract class McpSessionBase implements McpSession {
 
   @override
   Stream<McpList> get changes => _changes.stream;
+
+  /// Called once someone listens to [changes], for a version that has to ask
+  /// the server for them. A session nobody took up then asks for nothing.
+  @protected
+  void changesWanted() {}
 
   @override
   Future<void> close() async {
@@ -335,7 +344,7 @@ abstract class McpSessionBase implements McpSession {
     try {
       return await done.future.timeout(timeout);
     } on TimeoutException {
-      throw McpUnanswered(
+      throw McpTimedOut(
         "The server did not answer ${message.method} in ${timeout.inSeconds}s.",
       );
     } finally {

@@ -103,6 +103,21 @@ void main() {
     },
   );
 
+  test("a server whose version the user picked is asked in it alone", () async {
+    final server = FakeMcpServer.legacy();
+    final connection = McpConnection(
+      McpServerConfig.fromJson({
+        ..._config.toJson(),
+        "protocolVersion": "2025-06-18",
+      })!,
+      _Transports(server),
+      const McpClientInfo(name: "Entoli", version: "1"),
+      noVersions(),
+    );
+    expect((await connection.session()).version, "2025-06-18");
+    expect(server.paramsOf("server/discover"), isEmpty);
+  });
+
   test("a server that left its remembered version is still reached", () async {
     final versions = noVersions();
     await _connection(_Transports(FakeMcpServer.legacy()), versions).session();

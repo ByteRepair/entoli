@@ -52,19 +52,35 @@ again by the session itself and the request sent once more.
 `McpNegotiator` finds the version: it asks in each, in order, over one
 transport, so a local program is started once. What sends it on to the next is
 `McpException.mayBeOfVersion`: any JSON-RPC error, any 4xx but a timeout or a
-rate limit, and no answer at all, as the specification's dual-era rules have it, since older servers refuse
-a request sent before `initialize` each in their own way (the Python SDK with
--32602). Anything else is the connection's own failure. A program that ended at
-the first question is started again by the next. One that stayed
-and refuses the next too may have been upset by the first, so
-`McpTransport.restart` gives that version a program nothing was asked of.
+rate limit, and no answer at all, as the specification's dual-era rules have
+it, since older servers refuse a request sent before `initialize` each in their
+own way (the Python SDK with -32602). Anything else is the connection's own
+failure, and so is an error only a 2026 server gives (`McpNoSharedVersion`),
+which the specification has asked in no older version.
 
-`McpVersionMemory` keeps the version of a server that speaks an older one
-(`<dataDir>/mcp_versions.json`), which is then asked first, the others staying
-behind it. It is a hint that must not outlive an update, since an updated server
-may go on answering the old version: the entry goes when the server gives
-another version of itself, when its configuration or the app's version changes,
-when a connection begun with it fails, and after a week.
+- **Silence is not a refusal.** A silent server may only be slow to start, as
+  `npx` downloading is, so after ten seconds it is asked in the next version
+  while the first question stays open, and whichever is answered counts. The
+  specification asks for "a reasonable timeout" and names none. One that never
+  answers fails after about seventy seconds.
+- **`initialize` is asked alone** (`McpProtocol.opensAlone`): nothing may follow
+  it until it is answered, and it commits a program to the older version. So
+  where the newer version is answered late, after `initialize` was sent, the
+  program is started over and asked in the newer one only.
+- **A program upset by the first question** refuses the next too, or ended, so
+  `McpTransport.restart` gives that version a program nothing was asked of.
+
+`McpVersionMemory` keeps the version of a server that speaks an older one and
+refused the newer (`<dataDir>/mcp_versions.json`), never of one that was only
+silent. It is then asked first, the others staying behind it. It is a hint that
+must not outlive an update, since an updated server may go on answering the old
+version: the entry goes when the server gives another version of itself, when
+its configuration or the app's version changes, when a connection begun with it
+fails, and after a week.
+
+The user may name the version on the server's page
+(`McpServerConfig.protocolVersion`), which is then the only one asked
+(`McpNegotiator.speaking`). One this build does not know is found out instead.
 
 The transports (`transport/`) are HTTP, with SSE where the server streams,
 and stdio, newline-delimited JSON to a program this machine runs, which is

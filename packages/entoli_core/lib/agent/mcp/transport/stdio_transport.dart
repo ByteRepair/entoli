@@ -71,7 +71,10 @@ class StdioMcpTransport implements McpTransport {
         (line) => _route(process, line),
         onDone: () {
           gone();
-          _ended("The server's program ended.", of: process);
+          _ended(
+            const McpUnanswered("The server's program ended."),
+            of: process,
+          );
           unawaited(_awaitEnd(process));
         },
       );
@@ -134,13 +137,14 @@ class StdioMcpTransport implements McpTransport {
   };
 
   /// Fails the requests waiting on the program [of], or on any.
-  void _ended(String why, {McpProcess? of}) => _open.removeWhere((_, request) {
-    if (of != null && request.to != of) return false;
-    request.out
-      ..addError(McpUnanswered(why))
-      ..close();
-    return true;
-  });
+  void _ended(McpException why, {McpProcess? of}) =>
+      _open.removeWhere((_, request) {
+        if (of != null && request.to != of) return false;
+        request.out
+          ..addError(why)
+          ..close();
+        return true;
+      });
 
   @override
   Stream<Json> send(McpOutgoing message) {
@@ -196,21 +200,22 @@ class StdioMcpTransport implements McpTransport {
   @override
   Future<bool> restart() async {
     if (_handshakes < 2) return false;
-    await _stop();
+    await _stop(const McpRequestCancelled());
     return true;
   }
 
   @override
   Future<void> close() async {
     _closed = true;
-    await _stop();
+    await _stop(const McpUnanswered("The server was closed."));
   }
 
-  /// Ends the program: its input closed, then SIGTERM, then SIGKILL.
-  Future<void> _stop() async {
+  /// Ends the program: its input closed, then SIGTERM, then SIGKILL. What
+  /// waits on it fails with [why].
+  Future<void> _stop(McpException why) async {
     final starting = _process;
     _process = null;
-    _ended("The server was closed.");
+    _ended(why);
     if (starting == null) return;
     final McpProcess process;
     try {

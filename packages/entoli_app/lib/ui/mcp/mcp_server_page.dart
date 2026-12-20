@@ -1,5 +1,6 @@
 import "package:entoli_core/agent/mcp/mcp_connection.dart";
 import "package:entoli_core/agent/mcp/mcp_prompts.dart" show mcpPromptCommand;
+import "package:entoli_core/agent/mcp/protocol/mcp_protocols.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/view/translation.dart";
@@ -277,7 +278,46 @@ class _McpServerForm extends StatelessWidget {
               set: (text) => draft.clientSecret = text,
             ),
         ],
+        _ProtocolVersionField(
+          version: draft.protocolVersion,
+          onChanged: (version) =>
+              onChange(() => draft.protocolVersion = version),
+        ),
       ],
+    );
+  }
+}
+
+/// Which protocol version the server is spoken to in: found out, unless the
+/// user names one.
+class _ProtocolVersionField extends StatelessWidget {
+  const _ProtocolVersionField({required this.version, required this.onChanged});
+
+  final String? version;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = context.tr;
+    final versions = [for (final protocol in mcpProtocols) protocol.version];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: DropdownButtonFormField<String?>(
+        // One of a newer build's is found out here, as connecting does.
+        initialValue: versions.contains(version) ? version : null,
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: tr.mcp.protocolVersion,
+          helperText: tr.mcp.protocolVersionHint,
+          helperMaxLines: 3,
+        ),
+        items: [
+          DropdownMenuItem(value: null, child: Text(tr.mcp.detectVersion)),
+          for (final version in versions)
+            DropdownMenuItem(value: version, child: Text(version)),
+        ],
+        onChanged: onChanged,
+      ),
     );
   }
 }

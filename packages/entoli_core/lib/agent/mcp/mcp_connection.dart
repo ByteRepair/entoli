@@ -96,11 +96,10 @@ class McpConnection {
     final first = await _versions.versionOf(config);
     try {
       final transport = _negotiating = _open();
-      final session = await const McpNegotiator().connect(
-        transport,
-        _client,
-        first: first,
-      );
+      final agreed = await McpNegotiator.speaking(
+        config.protocolVersion,
+      ).connect(transport, _client, first: first);
+      final session = agreed.session;
       if (_closed) {
         await session.close();
         throw const McpConnectionError("The server was closed.");
@@ -109,7 +108,7 @@ class McpConnection {
         if (list == McpList.tools) tools = null;
       });
       _set(McpConnected(session.discovery));
-      await _versions.learn(config, session);
+      await _versions.learn(config, agreed);
       return session;
     } on Object catch (e) {
       _session = null;

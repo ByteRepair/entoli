@@ -15,7 +15,7 @@ final _found = DateTime(2026, 12);
 RemoteMcpServer _config({String url = "https://mcp.example/mcp"}) =>
     RemoteMcpServer(id: "id-1", name: "github", url: Uri.parse(url));
 
-Future<McpSession> _session(FakeMcpServer server) =>
+Future<McpAgreement> _agree(FakeMcpServer server) =>
     const McpNegotiator().connect(
       HttpMcpTransport(_config().url, client: server.client),
       const McpClientInfo(name: "Entoli", version: "1"),
@@ -30,7 +30,7 @@ void main() {
       McpVersionMemory(fs, _path, appVersion: appVersion);
 
   Future<void> learn(McpVersionMemory memory, FakeMcpServer server) async =>
-      memory.learn(_config(), await _session(server));
+      memory.learn(_config(), await _agree(server));
 
   Future<String?> versionAfter(
     Duration age, {
@@ -83,6 +83,16 @@ void main() {
     await learn(launch(), FakeMcpServer());
     expect(fs.file(_path).existsSync(), isFalse);
   });
+
+  test(
+    "a server that was only slow to answer is not taken for older",
+    () async {
+      final (:session, newerRefused: _) = await _agree(FakeMcpServer.legacy());
+      final memory = launch();
+      await memory.learn(_config(), (session: session, newerRefused: false));
+      expect(await memory.versionOf(_config()), isNull);
+    },
+  );
 
   test("a file that cannot be read is a memory of nothing", () async {
     fs.file(_path).writeAsStringSync("not json");

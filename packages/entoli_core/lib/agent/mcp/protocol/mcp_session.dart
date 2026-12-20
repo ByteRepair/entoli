@@ -78,8 +78,16 @@ abstract interface class McpSession {
 abstract interface class McpProtocol {
   String get version;
 
+  /// Whether nothing else may be sent until the server answers its handshake.
+  bool get opensAlone;
+
   /// A session with the server [transport] reaches, after asking it what it
   /// offers. Where the server will not speak it, fails with an `McpException`
-  /// and leaves [transport] open, for another version to be tried on.
-  Future<McpSession> connect(McpTransport transport, McpClientInfo client);
+  /// and leaves [transport] open, for another version to be tried on. Stops
+  /// asking where [cancel] completes first.
+  Future<McpSession> connect(
+    McpTransport transport,
+    McpClientInfo client, {
+    Future<void>? cancel,
+  });
 }

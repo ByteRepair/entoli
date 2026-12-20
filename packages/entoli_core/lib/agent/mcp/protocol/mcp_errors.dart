@@ -52,15 +52,30 @@ class McpRpcError extends McpException {
 
 /// The server does not speak the protocol version this client does.
 class McpUnsupportedVersion extends McpRpcError {
-  const McpUnsupportedVersion(this.supported)
+  const McpUnsupportedVersion(this.supported, {this.asked = const []})
     : super(McpRpcError.unsupportedVersion, "Unsupported protocol version");
 
   final List<String> supported;
 
+  /// The versions it was asked in.
+  final List<String> asked;
+
   @override
-  String get message => supported.isEmpty
-      ? "The server does not speak a protocol version Entoli does."
-      : "The server speaks MCP ${supported.join(", ")}, which Entoli does not.";
+  String get message {
+    final wanted = asked.isEmpty ? "the version asked for" : asked.join(" or ");
+    return supported.isEmpty
+        ? "The server does not speak MCP $wanted."
+        : "The server speaks MCP ${supported.join(", ")}, not $wanted.";
+  }
+}
+
+/// The server is of the stateless era and speaks no version of it that this
+/// client does. The specification has it asked in no older one.
+class McpNoSharedVersion extends McpUnsupportedVersion {
+  const McpNoSharedVersion(super.supported, {super.asked});
+
+  @override
+  bool get mayBeOfVersion => false;
 }
 
 /// The server wants a sign-in this client cannot give without the user.
@@ -129,7 +144,13 @@ class McpUnanswered extends McpConnectionError {
   bool get mayBeOfVersion => true;
 }
 
-/// A request stopped before its answer, because the turn was.
+/// The server stayed silent too long. It may only be slow, so this says less
+/// of the version it was asked in than any answer does.
+class McpTimedOut extends McpUnanswered {
+  const McpTimedOut(super.message);
+}
+
+/// A request stopped before its answer, because nobody waits for it.
 class McpRequestCancelled extends McpException {
   const McpRequestCancelled();
 

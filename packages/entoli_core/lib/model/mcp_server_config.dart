@@ -10,6 +10,7 @@ sealed class McpServerConfig {
     required this.name,
     this.enabled = true,
     this.note,
+    this.protocolVersion,
   });
 
   /// The config in [json], or null where it is not one this build reads.
@@ -19,6 +20,9 @@ sealed class McpServerConfig {
     if (id is! String || name is! String || !isMcpServerName(name)) return null;
     final enabled = json["enabled"] != false;
     final note = json["note"] is String ? json["note"] as String : null;
+    final protocolVersion = json["protocolVersion"] is String
+        ? json["protocolVersion"] as String
+        : null;
     List<String> strings(Object? list) => [
       if (list is List)
         for (final item in list)
@@ -30,6 +34,7 @@ sealed class McpServerConfig {
         name: name,
         enabled: enabled,
         note: note,
+        protocolVersion: protocolVersion,
         url: Uri.parse(json["url"] as String),
         headers: strings(json["headers"]),
         clientId: json["clientId"] is String
@@ -41,6 +46,7 @@ sealed class McpServerConfig {
         name: name,
         enabled: enabled,
         note: note,
+        protocolVersion: protocolVersion,
         command: json["command"] as String,
         arguments: strings(json["args"]),
         variables: strings(json["env"]),
@@ -60,6 +66,9 @@ sealed class McpServerConfig {
 
   /// What the user says it is for, which the model reads beside its skill.
   final String? note;
+
+  /// The protocol version the user says it speaks, or null to find out.
+  final String? protocolVersion;
 
   /// The names whose values are its secrets.
   List<String> get secretNames;
@@ -91,6 +100,7 @@ sealed class McpServerConfig {
     "name": name,
     if (!enabled) "enabled": false,
     "note": ?note,
+    "protocolVersion": ?protocolVersion,
   };
 
   static String newId() => const Uuid().v4();
@@ -104,6 +114,7 @@ class RemoteMcpServer extends McpServerConfig {
     required this.url,
     super.enabled,
     super.note,
+    super.protocolVersion,
     this.headers = const [],
     this.clientId,
   });
@@ -147,6 +158,7 @@ class LocalMcpServer extends McpServerConfig {
     required this.command,
     super.enabled,
     super.note,
+    super.protocolVersion,
     this.arguments = const [],
     this.variables = const [],
     this.directory,
