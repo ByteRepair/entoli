@@ -563,8 +563,8 @@ class BuiltinAgent implements Turn {
 
   /// The mode the browser's navigation and actions are gated by, in place
   /// of [approveMode]: Settings > Agent Browser's own answer, since a turn
-  /// asking at every click is no use and picking a browser is the consent.
-  /// The standing rules still decide first, so a denied host stays denied.
+  /// asking at every click is no use. It is the classifier by default. The
+  /// standing rules still decide first, so a denied host stays denied.
   @override
   final ApproveMode browserApprove;
 

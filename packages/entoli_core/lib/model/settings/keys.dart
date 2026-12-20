@@ -968,11 +968,12 @@ abstract final class SettingKeys {
   );
 
   /// Who is asked before the browser's agent opens a page or acts on one.
-  /// Nobody by default: picking a browser is the consent.
+  /// The classifier by default: the ordinary action runs, and anything
+  /// uncertain is put to the user.
   static const agentBrowserApproval = DefaultedSetting<BrowserApproval>(
     "agentBrowserApproval",
     EnumCodec(BrowserApproval.values),
-    fallback: BrowserApproval.never,
+    fallback: BrowserApproval.classifier,
   );
 
   /// Who picks what the agent uploads: its own scope, so the user can take
