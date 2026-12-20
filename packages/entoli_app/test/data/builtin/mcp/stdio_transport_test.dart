@@ -208,20 +208,22 @@ void main() {
   test(
     "a transport closed while a version is agreed on starts nothing",
     () async {
-      final programs = <_Program>[];
+      var launched = 0;
+      final started = Completer<void>();
       final transport = StdioMcpTransport(() async {
-        programs.add(_Program());
-        return programs.last;
+        launched++;
+        started.complete();
+        return _Program();
       }, name: "local");
       final connecting = const McpNegotiator().connect(transport, _client);
       final failed = expectLater(
         connecting,
         throwsA(isA<McpConnectionError>()),
       );
-      await pumpEventQueue();
+      await started.future;
       await transport.close();
       await failed;
-      expect(programs, hasLength(1));
+      expect(launched, 1);
     },
   );
 }
