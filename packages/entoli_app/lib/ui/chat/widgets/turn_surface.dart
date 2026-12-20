@@ -17,9 +17,10 @@ import "steer_strip.dart";
 import "todo_strip.dart";
 
 /// Everything a running turn puts on screen above whatever is used to answer
-/// it: the offer to carry on an interrupted one, the chat's goal, the
-/// sub-agents and browser still going, the task list, and the commands
-/// waiting to be approved.
+/// it, what waits on the user nearest the composer: the chat's goal, the task
+/// list, the says the turn has not read, what is running, what the browser
+/// needs, the calls waiting to be approved, and the offer to carry on an
+/// interrupted turn.
 ///
 /// The question panel is [TurnQuestions], beside this rather than in it: the
 /// chat page draws it in the composer's place, there being nothing useful to
@@ -45,15 +46,7 @@ class TurnSurface extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (surface.resume case (:final startedAt, :final notice))
-          ResumeBar(
-            startedAt: startedAt,
-            onContinue: notifier.resume,
-            notice: notice,
-          ),
-        if (chat != null) BrowserPrompts(chatId: chat.state.id),
         GoalStrip(goal: chat?.goal, onCommand: notifier.send),
-        RunningStrip(view: view),
         TodoStrip(list: chat?.todos),
         SteerStrip(
           steering: view.steering,
@@ -63,7 +56,15 @@ class TurnSurface extends StatelessWidget {
             if (said != null) onWithdrawn(said);
           },
         ),
+        RunningStrip(view: view),
+        if (chat != null) BrowserPrompts(chatId: chat.state.id),
         for (final approval in surface.approvals) _banner(approval),
+        if (surface.resume case (:final startedAt, :final notice))
+          ResumeBar(
+            startedAt: startedAt,
+            onContinue: notifier.resume,
+            notice: notice,
+          ),
       ],
     );
   }

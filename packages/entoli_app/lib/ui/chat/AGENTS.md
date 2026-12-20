@@ -193,6 +193,10 @@ built from disk. Disposal writes the chat's `sm.json` and drops its copy.
 
 ## What is running, on screen
 
+`TurnSurface` stacks what stands above the composer, what waits on the user
+nearest it: the goal, the task list, the says the turn has not read, what is
+running, what the browser needs, the approvals, and Continue.
+
 `RunningStrip` is one row in `TurnSurface` above the composer. What is on it
 comes from `runningSources` in `packages/entoli_app/lib/app/running.dart`, a
 `RunningSource` function per kind of thing a chat can have running — the
