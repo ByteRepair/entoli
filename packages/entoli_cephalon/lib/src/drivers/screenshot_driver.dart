@@ -12,6 +12,7 @@ import "../command/parser.dart";
 import "../executor.dart";
 import "../prompt.dart";
 import "events.dart";
+import "picture_history.dart";
 
 /// Drives the desktop with any chat model that reads images: a picture and
 /// the status go up, commands come down and run as each line completes, and
@@ -39,13 +40,6 @@ class ScreenshotDriver implements CephalonDriver {
   final int maxSteps;
   static const _maxWidth = 1280;
 
-  /// Pictures kept in what the model is sent; older ones become a stub.
-  static const keptPictures = 3;
-
-  /// Messages of earlier instructions kept as a new one starts, so it can
-  /// refer to them.
-  static const keptMessages = 40;
-  static const earlierPicture = "[earlier picture]";
   static const cutShort =
       "Your last reply was cut off. Go on from what this picture shows.";
   static const handedOff = "Started. What came of it comes in a later message.";
@@ -53,7 +47,7 @@ class ScreenshotDriver implements CephalonDriver {
   final _events = CephalonEvents();
   final _parser = CommandParser();
   var _system = "";
-  final _history = <LlmMessage>[];
+  final _history = PictureHistory();
 
   /// What was told since the model was last sent anything.
   final _inbox = <String>[];
@@ -63,7 +57,6 @@ class ScreenshotDriver implements CephalonDriver {
   String? _note;
 
   var _running = false;
-  var _pictures = 0;
   var _closed = false;
 
   /// Bumped by [stop]: a loop begun under an older one ends.
@@ -83,9 +76,6 @@ class ScreenshotDriver implements CephalonDriver {
 
   @override
   Stream<CephalonEvent> get events => _events.stream;
-
-  /// What the model is sent next, for tests.
-  List<LlmMessage> get history => List.unmodifiable(_history);
 
   @override
   Future<void> open(String instructions) async {
@@ -138,7 +128,7 @@ class ScreenshotDriver implements CephalonDriver {
 
   Future<void> _loop() async {
     _running = true;
-    _trim();
+    _history.trim();
     final generation = _generation;
     final stopped = _stopped.future;
     bool live() => generation == _generation && !_closed && !_events.ended;
@@ -188,25 +178,15 @@ class ScreenshotDriver implements CephalonDriver {
     final told = [..._inbox];
     final note = _note;
     _inbox.clear();
-    _history.add(
-      LlmMessage(
-        role: LlmRole.user,
-        text: [
-          ...told,
-          ?note,
-          "Status:\n${_executor.statusBlock(picture)}",
-        ].join("\n\n"),
-        attachments: [
-          LlmAttachment(
-            filename: "screen-${++_pictures}.jpg",
-            mimeType: "image/jpeg",
-            bytes: picture.jpeg,
-          ),
-        ],
-      ),
+    _history.show(
+      picture,
+      [
+        ...told,
+        ?note,
+        "Status:\n${_executor.statusBlock(picture)}",
+      ].join("\n\n"),
     );
     _note = null;
-    _prune();
 
     var finished = false;
     var commands = 0;
@@ -229,7 +209,10 @@ class ScreenshotDriver implements CephalonDriver {
     final replied = _replied = Completer<void>();
     _reply = _client
         .stream(
-          [LlmMessage(role: LlmRole.system, text: _system), ..._history],
+          [
+            LlmMessage(role: LlmRole.system, text: _system),
+            ..._history.messages,
+          ],
           model: _model,
           tools: const [
             LlmTool(
@@ -276,7 +259,7 @@ class ScreenshotDriver implements CephalonDriver {
 
     if (cut != null && text.isEmpty) {
       // Nothing came of this picture: what went with it goes with the next.
-      _history.removeLast();
+      _history.takeBack();
       if (live()) {
         _inbox.insertAll(0, told);
         _note = note;
@@ -319,29 +302,6 @@ class ScreenshotDriver implements CephalonDriver {
       _note = "Your last reply had no commands. Act, or finish.";
     }
     return _Next.more;
-  }
-
-  /// Forgets the oldest of what went before this instruction, from a picture
-  /// on, so no reply is kept without what it answered.
-  void _trim() {
-    final over = _history.length - keptMessages;
-    if (over <= 0) return;
-    final from = _history.indexWhere((m) => m.role == LlmRole.user, over);
-    _history.removeRange(0, from < 0 ? _history.length : from);
-  }
-
-  /// Takes the bytes out of all but the last [keptPictures] pictures.
-  void _prune() {
-    var kept = 0;
-    for (var i = _history.length - 1; i >= 0; i--) {
-      final message = _history[i];
-      if (message.attachments.isEmpty) continue;
-      if (++kept <= keptPictures) continue;
-      _history[i] = message.copyWith(
-        text: "$earlierPicture\n${message.text}",
-        attachments: const [],
-      );
-    }
   }
 }
 

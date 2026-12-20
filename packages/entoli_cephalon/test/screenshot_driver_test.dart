@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_cephalon/src/drivers/picture_history.dart";
 import "package:entoli_cephalon/src/drivers/screenshot_driver.dart";
 import "package:entoli_cephalon/src/drivers/events.dart" show nothingToHandOff;
 import "package:entoli_cephalon/src/executor.dart";
@@ -239,7 +240,7 @@ void main() {
       "on", () async {
     build((_) => said("finish ok"));
     await driver.open("");
-    const asks = ScreenshotDriver.keptMessages;
+    const asks = PictureHistory.keptMessages;
     for (var i = 0; i < asks; i++) {
       driver.tell("Ask $i.");
       await until(() => events.whereType<CephalonFinished>().length == i + 1);
@@ -249,7 +250,7 @@ void main() {
     final [system, oldest, ...] = client.sent.last;
     expect(system.role, LlmRole.system);
     expect(oldest.role, LlmRole.user);
-    expect(client.sent.last, hasLength(ScreenshotDriver.keptMessages + 2));
+    expect(client.sent.last, hasLength(PictureHistory.keptMessages + 2));
     expect(client.sent.last.last.text, startsWith("Ask ${asks - 1}."));
   });
 
@@ -264,7 +265,7 @@ void main() {
     expect(users.map((m) => m.attachments.length), [0, 0, 1, 1, 1]);
     expect(
       users.take(2).map((m) => m.text),
-      everyElement(startsWith(ScreenshotDriver.earlierPicture)),
+      everyElement(startsWith(PictureHistory.earlierPicture)),
     );
   });
 
@@ -273,7 +274,7 @@ void main() {
     () async {
       build((at) => said(at < 4 ? "sleep 1" : "finish ok"));
       await driver.open("");
-      driver.tell("${ScreenshotDriver.earlierPicture}\nGo");
+      driver.tell("${PictureHistory.earlierPicture}\nGo");
       await until(() => events.any((e) => e is CephalonFinished));
 
       final users = client.sent.last.where((m) => m.role == LlmRole.user);
