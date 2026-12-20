@@ -9,14 +9,8 @@ import "../../providers.dart";
 String cephalonShortcut(WidgetRef ref) =>
     ref.watch(cephalonProvider).hotkey?.fallback ?? "";
 
-/// [shortcut], written like `ctrl+alt+space`, as this platform prints keys:
-/// symbols on a Mac, words joined by `+` elsewhere.
-String shortcutLabel(String shortcut, {TargetPlatform? platform}) {
-  final mac = (platform ?? defaultTargetPlatform) == TargetPlatform.macOS;
-  return shortcutCaps(shortcut, platform: platform).join(mac ? "" : "+");
-}
-
-/// [shortcut]'s keys, each as this platform prints it.
+/// The keys of [shortcut], written like `ctrl+alt+space`, as this platform
+/// prints them: symbols on a Mac, words elsewhere.
 List<String> shortcutCaps(String shortcut, {TargetPlatform? platform}) {
   final mac = (platform ?? defaultTargetPlatform) == TargetPlatform.macOS;
   return [

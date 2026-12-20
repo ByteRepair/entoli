@@ -4,63 +4,36 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../app/cephalon/cephalon_seat.dart";
 import "../../core/l10n/translation.dart";
-import "shortcut_label.dart";
 
-/// A line over the composer about a Cephalon session: running over another
-/// chat, and how to reach its bar; or why the last one stopped.
+/// Why the last Cephalon session stopped, on a line over the composer. One that
+/// runs takes the whole window, so there is nothing else to say here.
 class CephalonHint extends ConsumerWidget {
-  const CephalonHint({super.key, required this.chatId});
-
-  final String? chatId;
+  const CephalonHint({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final seated = ref.watch(cephalonSeatProvider);
-    if (seated == null) return const SizedBox.shrink();
-    final state = seated.state;
+    final state = ref.watch(cephalonSeatProvider)?.state;
+    if (state?.status != CephalonStatus.failed) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    if (state.status == CephalonStatus.failed) {
-      return _line(
-        theme,
-        state.error ?? context.tr.chat.cephalonStopped,
-        color: theme.colorScheme.error,
-        onClose: ref.read(cephalonSeatProvider.notifier).close,
-        closeLabel: context.tr.common.close,
-      );
-    }
-    if (!state.isOn || state.chatId == chatId) return const SizedBox.shrink();
-    return _line(
-      theme,
-      context.tr.chat.cephalonRunning(
-        shortcut: shortcutLabel(cephalonShortcut(ref)),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 4, 12, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              state?.error ?? context.tr.chat.cephalonStopped,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ),
+          IconButton(
+            onPressed: ref.read(cephalonSeatProvider.notifier).close,
+            icon: const Icon(Icons.close, size: 16),
+            tooltip: context.tr.common.close,
+          ),
+        ],
       ),
-      color: theme.colorScheme.onSurfaceVariant,
     );
   }
-
-  Widget _line(
-    ThemeData theme,
-    String text, {
-    required Color color,
-    VoidCallback? onClose,
-    String? closeLabel,
-  }) => Padding(
-    padding: const EdgeInsets.fromLTRB(24, 4, 12, 0),
-    child: Row(
-      children: [
-        Expanded(
-          child: Text(
-            text,
-            style: theme.textTheme.bodySmall?.copyWith(color: color),
-          ),
-        ),
-        if (onClose != null)
-          IconButton(
-            onPressed: onClose,
-            icon: const Icon(Icons.close, size: 16),
-            tooltip: closeLabel,
-          ),
-      ],
-    ),
-  );
 }

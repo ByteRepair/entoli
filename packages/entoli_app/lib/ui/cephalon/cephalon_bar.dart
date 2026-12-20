@@ -1,4 +1,5 @@
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
+import "package:entoli_core/model/models.dart" show Draft;
 import "package:entoli_core/view/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -51,26 +52,9 @@ class _CephalonBarState extends ConsumerState<CephalonBar> {
   @override
   Widget build(BuildContext context) {
     final SeatedCephalon(:session, :state) = widget.seated;
-    final chatId = state.chatId;
-    Widget? surface;
-    void tell(String text, List<Object> _) => session.tell(text);
-    if (chatId != null) {
-      final on = ref.watch(deviceChatProvider(chatId));
-      final view = ref.watch(on.view);
-      final driver = ref.watch(on.driver);
-      if (driver != null && view.chat != null) {
-        surface = TurnSurface(
-          view: view,
-          notifier: driver,
-          onWithdrawn: (draft) {
-            if (mounted) _composer.restore(draft);
-          },
-        );
-      }
-    }
     final binding = ComposerBinding(
       agentSpeaking: false,
-      onSend: tell,
+      onSend: (text, _) => session.tell(text),
       input: WordsInput(
         state.listening
             ? Intake.listening
@@ -96,7 +80,13 @@ class _CephalonBarState extends ConsumerState<CephalonBar> {
                         request: request,
                         onAnswer: session.answer,
                       ),
-                    ?surface,
+                    if (state.chatId case final chatId?)
+                      _ChatTurn(
+                        chatId: chatId,
+                        onWithdrawn: (draft) {
+                          if (mounted) _composer.restore(draft);
+                        },
+                      ),
                   ],
                 ),
               ),
@@ -130,6 +120,24 @@ class _CephalonBarState extends ConsumerState<CephalonBar> {
         ),
       ),
     );
+  }
+}
+
+/// What the chat's own turn asks the user, where a hand-off runs one. Apart
+/// from the bar, since it alone follows the reply as it streams.
+class _ChatTurn extends ConsumerWidget {
+  const _ChatTurn({required this.chatId, required this.onWithdrawn});
+
+  final String chatId;
+  final ValueChanged<Draft> onWithdrawn;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final on = ref.watch(deviceChatProvider(chatId));
+    final view = ref.watch(on.view);
+    final driver = ref.watch(on.driver);
+    if (driver == null || view.chat == null) return const SizedBox.shrink();
+    return TurnSurface(view: view, notifier: driver, onWithdrawn: onWithdrawn);
   }
 }
 

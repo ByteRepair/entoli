@@ -133,7 +133,7 @@ class _NewChatState extends ConsumerState<_NewChat> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const CephalonHint(chatId: null),
+          const CephalonHint(),
           const _CommandHint(),
           switch (slot) {
             ComposerReady(:final binding) => Composer(
@@ -755,7 +755,7 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
           Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              CephalonHint(chatId: widget.chatId),
+              const CephalonHint(),
               Composer(key: _composer, model: _model, binding: binding),
             ],
           ),
