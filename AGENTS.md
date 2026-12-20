@@ -363,8 +363,9 @@ which of this device's integrations the user switched on, and what was filled in
 for those that sign in to an account, its passwords in the secret store — out of
 backups and sync, like the instruction files; see
 `packages/entoli_core/lib/agent/integrations/AGENTS.md`.
-`<dataDir>/mcp_versions.json` is which older protocol version each MCP server
-speaks, machine-local too; see `packages/entoli_core/lib/agent/mcp/AGENTS.md`.
+`<dataDir>/mcp_versions.json` is the protocol version some MCP servers speak, kept so
+the next connection begins in it, machine-local too; see
+`packages/entoli_core/lib/agent/mcp/AGENTS.md`.
 `<dataDir>/bot_avatars.json` is the Bot Avatar definitions the user imported,
 one JSON list, offered in the avatar editor beside the presets; see
 `packages/entoli_core/lib/model/bot_avatar/AGENTS.md`. `<dataDir>/models.json`

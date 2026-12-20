@@ -11,10 +11,11 @@ import "mcp_session.dart";
 /// version is another [McpProtocol] here, and nothing above it changes.
 const List<McpProtocol> mcpProtocols = [Mcp2026Protocol(), Mcp2025Protocol()];
 
-/// The session agreed on with a server, and whether the server refused every
-/// version preferred to its own. One that was only slow to answer them may
+/// The session agreed on with a server, and whether the next connection is
+/// [worthBeginning] in its version: the server refused those preferred to it,
+/// or was slow to answer in it. One only slow to answer the preferred ones may
 /// speak them yet.
-typedef McpAgreement = ({McpSession session, bool newerRefused});
+typedef McpAgreement = ({McpSession session, bool worthBeginning});
 
 /// Finds the version a server speaks: asks in each over the same transport
 /// until one is answered, as the specification has a client do.
@@ -31,23 +32,25 @@ class McpNegotiator {
   final List<McpProtocol> protocols;
 
   /// A session over [transport], which is closed where no version is agreed
-  /// on. [first] is the version to begin with, where the server is known to
-  /// have spoken it.
+  /// on. [known] is the version the server is known to have spoken: it is
+  /// asked first, and no other while that is unanswered.
   Future<McpAgreement> connect(
     McpTransport transport,
     McpClientInfo client, {
-    String? first,
+    String? known,
   }) async {
     final negotiation = _Negotiation(transport, client);
     try {
       final session = await negotiation.agree([
-        ...protocols.where((protocol) => protocol.version == first),
-        ...protocols.where((protocol) => protocol.version != first),
-      ]);
+        ...protocols.where((protocol) => protocol.version == known),
+        ...protocols.where((protocol) => protocol.version != known),
+      ], known: known);
       final newer = protocols.takeWhile((p) => p.version != session.version);
       return (
         session: session,
-        newerRefused: newer.isNotEmpty && newer.every(negotiation.refused),
+        worthBeginning:
+            (newer.isNotEmpty || negotiation.movedOnFrom(session.version)) &&
+            newer.every(negotiation.refused),
       );
     } on Object {
       await _close(transport);
@@ -81,28 +84,30 @@ class _Negotiation {
   /// it.
   static const _patience = Duration(seconds: 10);
 
+  /// Whether the server was so slow to answer [version] that it was asked in
+  /// another after it.
+  bool movedOnFrom(String version) =>
+      _attempts.last.protocol.version != version;
+
   /// Whether the server turned [protocol] down, rather than not answering.
   bool refused(McpProtocol protocol) => _attempts.any(
     (attempt) => attempt.protocol == protocol && attempt.refused,
   );
 
   /// A session in the first version of [order] that the server agrees to.
-  Future<McpSession> agree(List<McpProtocol> order) async {
+  Future<McpSession> agree(List<McpProtocol> order, {String? known}) async {
     try {
       for (final protocol in order) {
-        final patience = protocol == order.last || protocol.opensAlone
-            ? null
-            : _patience;
+        final alone = protocol.opensAlone || protocol.version == known;
+        final patience = alone || protocol == order.last ? null : _patience;
         var attempt = await _ask(protocol, patience);
         if (!_outcome.isCompleted &&
             attempt.mayBeUpset &&
             await _transport.restart()) {
           attempt = await _ask(protocol, patience);
         }
-        // Still unanswered, one that opens alone lets nothing else be asked.
-        if (_outcome.isCompleted || protocol.opensAlone && !attempt.refused) {
-          break;
-        }
+        // Still unanswered, one asked alone lets nothing else be asked.
+        if (_outcome.isCompleted || alone && !attempt.refused) break;
       }
       await _outcomeOr(Future.wait([for (final a in _attempts) a.ended]));
       if (!_outcome.isCompleted) throw _mostTelling();

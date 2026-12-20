@@ -87,12 +87,21 @@ void main() {
   test(
     "a server that was only slow to answer is not taken for older",
     () async {
-      final (:session, newerRefused: _) = await _agree(FakeMcpServer.legacy());
+      final (:session, worthBeginning: _) = await _agree(
+        FakeMcpServer.legacy(),
+      );
       final memory = launch();
-      await memory.learn(_config(), (session: session, newerRefused: false));
+      await memory.learn(_config(), (session: session, worthBeginning: false));
       expect(await memory.versionOf(_config()), isNull);
     },
   );
+
+  test("a server slow to speak the preferred version is remembered", () async {
+    final (:session, worthBeginning: _) = await _agree(FakeMcpServer());
+    final memory = launch();
+    await memory.learn(_config(), (session: session, worthBeginning: true));
+    expect(await launch().versionOf(_config()), "2026-07-28");
+  });
 
   test("a file that cannot be read is a memory of nothing", () async {
     fs.file(_path).writeAsStringSync("not json");

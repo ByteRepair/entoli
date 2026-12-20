@@ -93,12 +93,12 @@ class McpConnection {
 
   Future<McpSession> _connect() async {
     _set(const McpConnecting());
-    final first = await _versions.versionOf(config);
+    final known = await _versions.versionOf(config);
     try {
       final transport = _negotiating = _open();
       final agreed = await McpNegotiator.speaking(
         config.protocolVersion,
-      ).connect(transport, _client, first: first);
+      ).connect(transport, _client, known: known);
       final session = agreed.session;
       if (_closed) {
         await session.close();
@@ -113,7 +113,7 @@ class McpConnection {
     } on Object catch (e) {
       _session = null;
       // It may be what went wrong, so the next attempt does without it.
-      if (first != null) await _versions.forget(config.id);
+      if (known != null) await _versions.forget(config.id);
       final failure = _unreadable(e);
       _set(
         failure is McpSignInNeeded

@@ -206,7 +206,7 @@ void main() {
         programs.add(_Program(legacy: true, onProbe: onProbe));
         return programs.last;
       }, name: "local");
-      final (:session, newerRefused: _) = await const McpNegotiator().connect(
+      final (:session, worthBeginning: _) = await const McpNegotiator().connect(
         transport,
         _client,
       );

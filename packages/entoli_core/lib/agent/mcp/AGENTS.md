@@ -72,13 +72,15 @@ asked in no older version.
   `McpTransport.restart` gives that version a program nothing was asked of. One
   that names the versions it speaks is not upset, and is not started over.
 
-`McpVersionMemory` keeps the version of a server that speaks an older one and
-refused the newer (`<dataDir>/mcp_versions.json`), never of one that was only
-silent. It is then asked first, the others staying behind it. It is a hint that
-must not outlive an update, since an updated server may go on answering the old
-version: the entry goes when the server gives another version of itself, when
-its configuration or the app's version changes, when a connection begun with it
-fails, and after a week.
+`McpVersionMemory` keeps the version of a server that the usual order is slow to
+find (`<dataDir>/mcp_versions.json`): an older one that refused the newer, or
+one that speaks the newer but is slow to start, which would be started over at
+every connection. An older one whose newer was only met with silence is not
+kept. A version kept is asked first and alone, the others following only where
+it is refused. It is a hint that must not outlive an update, since an updated
+server may go on answering the old version: the entry goes when the server gives
+another version of itself, when its configuration or the app's version changes,
+when a connection begun with it fails, and after a week.
 
 The user may name the version on the server's page
 (`McpServerConfig.protocolVersion`), which is then the only one asked

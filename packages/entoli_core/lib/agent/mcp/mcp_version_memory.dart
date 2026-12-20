@@ -9,11 +9,11 @@ import "../../model/mcp_server_config.dart";
 import "protocol/mcp_protocols.dart";
 import "protocol/mcp_session.dart";
 
-/// Which older protocol version each server was found to speak, kept in a
-/// file so the next connection asks in that version first. A server that
-/// speaks the preferred one is asked in it first anyway, and has no entry.
+/// Which protocol version a server was found to speak, kept in a file so the
+/// next connection begins in it. A server that answers the preferred one at
+/// once has no entry: only an older one, or one slow to start.
 ///
-/// An entry is dropped once the server may speak a newer version: it or the
+/// An entry is dropped once the server may speak another version: it or the
 /// app was updated, its configuration changed, or a week has passed.
 class McpVersionMemory {
   McpVersionMemory(this._fs, this._path, {required this.appVersion})
@@ -26,7 +26,7 @@ class McpVersionMemory {
 
   late final Future<Map<String, _SpokenVersion>> _entries = _load();
 
-  /// The version to ask [server] in first, or null for the usual order.
+  /// The version [server] is known to speak, or null for the usual order.
   Future<String?> versionOf(McpServerConfig server) async {
     final entry = (await _entries)[server.id];
     return entry != null && entry.holdsFor(server, appVersion)
@@ -34,10 +34,10 @@ class McpVersionMemory {
         : null;
   }
 
-  /// Keeps the older version [agreed] on with [server], where it refused the
-  /// newer ones.
+  /// Keeps the version [agreed] on with [server], where the next connection
+  /// is worth beginning in it.
   Future<void> learn(McpServerConfig server, McpAgreement agreed) async {
-    final (:session, :newerRefused) = agreed;
+    final (:session, :worthBeginning) = agreed;
     final entries = await _entries;
     final release = session.discovery.server?.version;
     if (await versionOf(server) == session.version) {
@@ -46,7 +46,7 @@ class McpVersionMemory {
       if (entries[server.id]?.release != release) await forget(server.id);
       return;
     }
-    if (!newerRefused) return forget(server.id);
+    if (!worthBeginning) return forget(server.id);
     entries[server.id] = _SpokenVersion(
       version: session.version,
       server: server,

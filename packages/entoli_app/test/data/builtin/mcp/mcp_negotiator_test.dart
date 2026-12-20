@@ -76,13 +76,13 @@ class _Server implements McpTransport {
 ({McpAgreement? agreed, Object? error, Duration took}) _negotiate(
   _Server Function() server, {
   McpNegotiator negotiator = const McpNegotiator(),
-  String? first,
+  String? known,
 }) => fakeAsync((async) {
   McpAgreement? agreed;
   Object? error;
   Duration? took;
   negotiator
-      .connect(server(), _client, first: first)
+      .connect(server(), _client, known: known)
       .then<void>((a) => agreed = a, onError: (Object e) => error = e)
       .whenComplete(() => took = async.elapsed);
   async.elapse(const Duration(minutes: 5));
@@ -102,8 +102,31 @@ void main() {
       ),
     );
     expect(result.agreed!.session.version, "2026-07-28");
+    expect(result.agreed!.worthBeginning, isTrue);
     expect(server.asked, ["server/discover", "initialize", "server/discover"]);
     expect(result.took, const Duration(seconds: 40));
+  });
+
+  test("a slow server known to speak a version is given its time in it", () {
+    late _Server server;
+    final result = _negotiate(
+      () => server = _Server({
+        "server/discover": _speaks2026,
+      }, wakes: const Duration(seconds: 40)),
+      known: "2026-07-28",
+    );
+    expect(result.agreed!.session.version, "2026-07-28");
+    expect(result.took, const Duration(seconds: 40));
+    expect(server.asked, ["server/discover"]);
+  });
+
+  test("a server that left its known version is asked in the next", () {
+    final result = _negotiate(
+      () => _Server({"server/discover": _refusal, "initialize": _speaks2025}),
+      known: "2026-07-28",
+    );
+    expect(result.agreed!.session.version, "2025-06-18");
+    expect(result.agreed!.worthBeginning, isTrue);
   });
 
   test("an older server slow to start is known to be older", () {
@@ -114,13 +137,13 @@ void main() {
       }, wakes: const Duration(seconds: 40)),
     );
     expect(result.agreed!.session.version, "2025-06-18");
-    expect(result.agreed!.newerRefused, isTrue);
+    expect(result.agreed!.worthBeginning, isTrue);
   });
 
   test("a server silent in one version is asked in the next meanwhile", () {
     final result = _negotiate(() => _Server({"initialize": _speaks2025}));
     expect(result.agreed!.session.version, "2025-06-18");
-    expect(result.agreed!.newerRefused, isFalse);
+    expect(result.agreed!.worthBeginning, isFalse);
     expect(result.took, const Duration(seconds: 10));
   });
 
@@ -148,7 +171,7 @@ void main() {
 
   test("nothing is sent beside a handshake that has to open alone", () {
     late _Server server;
-    final result = _negotiate(() => server = _Server({}), first: "2025-06-18");
+    final result = _negotiate(() => server = _Server({}), known: "2025-06-18");
     expect(result.error, isA<McpTimedOut>());
     expect(result.took, const Duration(seconds: 60));
     expect(server.asked, ["initialize"]);
