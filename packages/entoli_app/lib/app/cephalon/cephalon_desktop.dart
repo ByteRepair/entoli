@@ -1,7 +1,7 @@
 import "package:entoli_cephalon/entoli_cephalon.dart" show Cephalon;
-import "package:entoli_core/model/log.dart";
 
 import "cephalon_shortcut.dart";
+import "quietly.dart";
 
 /// How tall the bar is, in logical pixels.
 const cephalonBarHeight = 220.0;
@@ -48,14 +48,5 @@ class CephalonDesktop {
       await quietly("leave the bar", () => _cephalon.window!.leaveBar());
     }
     await quietly("end the desktop session", host.end);
-  }
-}
-
-/// One step of letting go, which does not keep the next from running.
-Future<void> quietly(String what, Future<void> Function() step) async {
-  try {
-    await step();
-  } catch (e) {
-    logFailure("cephalon", "could not $what", e);
   }
 }

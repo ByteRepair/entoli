@@ -63,11 +63,9 @@ class CephalonConversation {
 
   /// The conversation so far, which the driver starts from.
   String get soFar {
-    final view = switch (_session.held) {
-      final held? => _ref.read(held.view),
-      null => null,
-    };
-    final talk = conversationSoFar(view?.chat?.messages ?? const <Message>[]);
+    final talk = conversationSoFar(
+      _session.view?.chat?.messages ?? const <Message>[],
+    );
     return talk.isEmpty ? "" : "The conversation so far:\n$talk";
   }
 

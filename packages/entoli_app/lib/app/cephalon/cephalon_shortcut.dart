@@ -3,6 +3,8 @@ import "dart:async";
 import "package:entoli_core/model/cephalon/cephalon_window.dart";
 import "package:entoli_core/model/log.dart";
 
+import "quietly.dart";
+
 /// The system-wide shortcut that raises Cephalon's bar, where this desktop
 /// has one. Failing to hold it never fails the session: the bar still works.
 class CephalonShortcut {
@@ -42,16 +44,8 @@ class CephalonShortcut {
     await _drop();
   }
 
-  Future<void> _drop() async {
+  Future<void> _drop() {
     final hotkey = this.hotkey!;
-    try {
-      await hotkey.unregister();
-    } catch (e) {
-      logFailure(
-        "cephalon",
-        "could not drop the shortcut ${hotkey.fallback}",
-        e,
-      );
-    }
+    return quietly("drop the shortcut ${hotkey.fallback}", hotkey.unregister);
   }
 }

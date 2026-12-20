@@ -16,6 +16,7 @@ import "cephalon_ears.dart";
 import "cephalon_errors.dart";
 import "cephalon_state.dart";
 import "drive_style.dart";
+import "quietly.dart";
 
 /// One session of Cephalon over one chat, from [start] to [stop]; the
 /// `CephalonSeat` makes it and ends it. It runs the driver and says what it

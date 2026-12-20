@@ -1,5 +1,6 @@
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/l10n/translation.dart" show Phrase;
+import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../core/l10n/translation.dart";
@@ -38,6 +39,12 @@ class SessionChat {
   HeldChat? get held => switch (_current()) {
     final id? when _ref.mounted => _ref.read(heldChatProvider(id)),
     _ => null,
+  };
+
+  /// What [held] shows.
+  ChatViewState? get view => switch (held) {
+    final held? => _ref.read(held.view),
+    null => null,
   };
 
   /// The chat to write into, made first where there is none.

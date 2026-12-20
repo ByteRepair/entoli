@@ -90,10 +90,7 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
   bool get isOn => _ref.mounted && _state.isOn;
 
   @override
-  ChatViewState? get view => switch (_chat.held) {
-    final held? => _ref.read(held.view),
-    null => null,
-  };
+  ChatViewState? get view => _chat.view;
 
   @override
   TurnDriver? get driver => _chat.held?.hosted;
