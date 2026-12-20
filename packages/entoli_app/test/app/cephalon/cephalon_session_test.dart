@@ -10,6 +10,7 @@ import "package:entoli_core/transcript/translation.dart"
     show translationProvider;
 import "package:entoli_app/providers.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
+import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/cephalon/cephalon_driver.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart"
     show DesktopFailure;
@@ -307,7 +308,8 @@ void main() {
       await pumpEventQueue();
 
       expect(dialogue().request.value?.realPointer, isTrue);
-      expect(window.focused, greaterThan(0));
+      expect(window.revealed, 1);
+      expect(window.focused, 0, reason: "it would close what is acted on");
 
       dialogue().answer(true);
       expect(await asked, isTrue);
@@ -356,6 +358,66 @@ void main() {
       );
       dialogue().answer(false);
       expect(await asked, isFalse);
+    });
+
+    Future<void> say(String answer, {required String heard, int prompt = 1}) {
+      driver.said.add(
+        PromptAnswered("c", heard: heard, prompt: prompt, answer: answer),
+      );
+      return pumpEventQueue();
+    }
+
+    test("are answered by speaking, each by words of its own", () async {
+      await startOverChat();
+      final first = driver.approve(
+        const CephalonRequest("press cmd+space", realPointer: false),
+      );
+      await pumpEventQueue();
+      expect(driver.asked.single, contains("press cmd+space"));
+
+      await say("allow", heard: "");
+      expect(driver.answers.single, contains("Not answered"));
+      expect(dialogue().request.value, isNotNull);
+
+      await say("allow", heard: "yes, go on");
+      expect(await first, isTrue);
+      expect(dialogue().request.value, isNull);
+      expect(driver.asked.last, isNull);
+
+      final second = driver.approve(
+        const CephalonRequest("text calculator", realPointer: false),
+      );
+      await pumpEventQueue();
+      await say("allow", heard: "", prompt: 2);
+      expect(dialogue().request.value, isNotNull);
+      await say("deny", heard: "no", prompt: 2);
+      expect(await second, isFalse);
+    });
+
+    test("of a hand-off's turn are answered by speaking too", () async {
+      final hold = app.backend.hold = Completer<void>();
+      addTearDown(hold.complete);
+      app.backend.scriptedEvents = const [
+        ToolCallEvent(ToolCall(id: "c1", name: "bash")),
+      ];
+      final id = await startOverChat();
+      driver.said.add(const HandedOff("h", heard: "push it"));
+      await waitFor(
+        () => messages(id).any((m) => m.parts.any((p) => p is ToolCallPart)),
+        what: "the turn",
+      );
+      await pumpEventQueue();
+      app.backend.push(
+        const ApprovalRequestEvent(
+          ToolApproval(id: "a1", toolName: "bash", argumentsJson: "{}"),
+        ),
+      );
+      await waitFor(() => driver.asked.isNotEmpty, what: "the prompt");
+
+      await say("allow", heard: "yes");
+      expect(app.backend.approvals, [
+        (approvalId: "a1", response: ApprovalResponse.allow),
+      ]);
     });
 
     test("Deny is a no", () async {

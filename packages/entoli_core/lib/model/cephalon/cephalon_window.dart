@@ -8,6 +8,11 @@ abstract interface class CephalonWindow {
   /// Puts the window back where and as it was.
   Future<void> leaveBar();
 
+  /// Brings the bar into view where something may cover it. The focus stays
+  /// where the system lets it: taking it closes whatever menu or search field
+  /// is being acted on.
+  Future<void> reveal();
+
   /// Brings the bar forward with its keyboard focus.
   Future<void> focusBar();
 }

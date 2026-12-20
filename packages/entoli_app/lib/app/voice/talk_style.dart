@@ -84,7 +84,11 @@ class TurnsStyle extends TalkStyle<VoiceEngines> {
 
   @override
   VoiceDialogue over(VoiceEngines models, Ref ref, VoiceStage stage) =>
-      TurnsDialogue(stage, models.opening(ref));
+      TurnsDialogue(
+        stage,
+        models.opening(ref),
+        converse: runnableModels(ref)<ChatModel>(voiceTalkerSlot)?.converse,
+      );
 }
 
 /// A chat model that talks through the two.

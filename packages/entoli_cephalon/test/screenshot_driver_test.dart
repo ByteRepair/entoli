@@ -469,6 +469,71 @@ void main() {
     });
   });
 
+  group("what is said while a prompt waits", () {
+    /// The model's call of [AnswerTool].
+    List<LlmChunk> answering(String answer) => said(
+      "",
+      calls: [
+        LlmToolCall(
+          id: "a",
+          name: AnswerTool.name,
+          argumentsJson: '{"prompt":1,"answer":"$answer"}',
+        ),
+      ],
+    );
+
+    test("is read as their answer, the driving model not told", () async {
+      build((_) => answering("allow"));
+      await driver.open("");
+      driver.ask("Prompt 1: may it click?");
+      expect(client.sent, isEmpty);
+
+      driver.tell("yes please");
+      await until(() => events.whereType<PromptAnswered>().isNotEmpty);
+
+      final answer = events.whereType<PromptAnswered>().single;
+      expect(answer.heard, "yes please");
+      expect((answer.prompt, answer.answer), (1, "allow"));
+      expect(client.sent.single.first.text, contains("may it click?"));
+      expect(host.captures, 0);
+    });
+
+    test("goes to the driving model where it is no answer", () async {
+      build(
+        (at) => at == 0
+            ? said(
+                "",
+                calls: [
+                  const LlmToolCall(
+                    id: "h",
+                    name: HandOffTool.name,
+                    argumentsJson: "{}",
+                  ),
+                ],
+              )
+            : said("finish ok"),
+      );
+      await driver.open("");
+      driver.ask("Prompt 1: may it click?");
+      driver.tell("Use Safari instead");
+      await until(() => rests() > 0);
+
+      expect(events.whereType<PromptAnswered>(), isEmpty);
+      expect(answers().single.heard, "Use Safari instead");
+    });
+
+    test("is the driving model's again once none waits", () async {
+      build((_) => said("finish ok"));
+      await driver.open("");
+      driver
+        ..ask("Prompt 1: may it click?")
+        ..ask(null)
+        ..tell("Click it");
+      await until(() => rests() > 0);
+      expect(host.captures, 1);
+    });
+  });
+
   test("close ends the events once", () async {
     build((_) => said("finish ok"));
     await driver.open("");

@@ -7,18 +7,15 @@ import "package:entoli_core/model/system_notification.dart";
 
 import "session_dialogue.dart";
 import "voice_dialogue.dart";
-import "voice_prompts.dart";
 import "voice_state.dart";
 
 /// A conversation a [LiveSession] holds: its voice answers what it can, which
 /// the chat keeps as the user's message and a reply, and hands the agent the
 /// rest as the user's own words, an ordinary spoken turn whose result the
 /// voice is told and says. What the work stops on is asked and answered
-/// aloud, by its [VoicePrompts].
+/// aloud, by its [prompts].
 class LiveDialogue extends SessionDialogue<LiveSession> {
   LiveDialogue(super.stage, super.session);
-
-  late final _prompts = VoicePrompts(stage, onUpdate: _tellHeld);
 
   /// What the agent said as it works that the voice has not been told: held
   /// while the voice speaks, so it hears the lot at once.
@@ -37,8 +34,8 @@ class LiveDialogue extends SessionDialogue<LiveSession> {
   @override
   Future<void> open() async {
     await super.open();
-    _prompts.follow();
-    _tellHeld();
+    prompts.follow();
+    tellPrompts();
   }
 
   @override
@@ -47,13 +44,13 @@ class LiveDialogue extends SessionDialogue<LiveSession> {
     switch (event) {
       case VoiceSpeaking(:final speaking):
         stage.show(speaking ? VoiceStatus.speaking : stage.unspoken);
-        if (!speaking) _prompts.voiceFellSilent();
-        _tellHeld();
+        if (!speaking) prompts.voiceFellSilent();
+        tellPrompts();
       case PromptAnswered():
-        session.report(_prompts.answer(event), to: event);
-      case Answered():
-        _prompts.wordsAnswered();
-        super.onLive(event);
+        session.report(
+          [prompts.answer(event), ...prompts.updates()].join("\n\n"),
+          to: event,
+        );
       default:
         super.onLive(event);
     }
@@ -75,11 +72,11 @@ class LiveDialogue extends SessionDialogue<LiveSession> {
   /// What came of it follows in [chatChanged].
   @override
   Future<void> handOff(HandedOff call, String words) async {
-    final heard = _prompts.wordsOf(call);
-    if (_prompts.refusal case final refusal?) {
+    final heard = prompts.wordsOf(call);
+    if (prompts.refusal case final refusal?) {
       return session.report(refusal, to: call);
     }
-    _prompts.wordsAnswered();
+    prompts.wordsAnswered();
     if (heard.isEmpty) return session.report(liveNothingHeard, to: call);
     await super.handOff(call, heard);
   }
@@ -89,29 +86,31 @@ class LiveDialogue extends SessionDialogue<LiveSession> {
     if (!stage.isOn || was == null) return;
     _typed.addAll(_newlyTyped(was.chat, now.chat));
     if (now.isRunning) _progress.addAll(_newlySaid(was.chat, now.chat));
-    _prompts.follow();
+    prompts.follow();
     if (was.isRunning && !now.isRunning) {
       // What came of it says it all.
       _progress.clear();
       _report([
         ..._heldTyped(),
-        ..._prompts.updates(),
+        ...prompts.updates(),
         liveReport(now.chat?.messages.lastOrNull),
       ]);
       if (stage.status == VoiceStatus.thinking) {
         stage.show(VoiceStatus.listening);
       }
     } else {
-      _tellHeld();
+      tellPrompts();
     }
   }
 
-  void _tellHeld() {
+  /// Told with whatever else was held.
+  @override
+  void tellPrompts() {
     if (!stage.isOn || stage.status == VoiceStatus.speaking) return;
     _report([
       ..._heldTyped(),
       if (_progress.isNotEmpty) liveProgress(_taken(_progress).join("\n")),
-      ..._prompts.updates(),
+      ...prompts.updates(),
     ]);
   }
 

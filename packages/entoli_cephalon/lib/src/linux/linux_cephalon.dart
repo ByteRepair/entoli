@@ -16,9 +16,14 @@ import "portal_hotkey.dart";
 /// undecorated window of the bar's size wherever the compositor puts it;
 /// on X11 it goes to the bottom centre and stays on top.
 class LinuxCephalonWindow implements CephalonWindow {
-  LinuxCephalonWindow(this._native, {this._activationToken});
+  LinuxCephalonWindow(
+    this._native, {
+    required this._staysOnTop,
+    this._activationToken,
+  });
 
   final LinuxBar _native;
+  final bool _staysOnTop;
   final String? Function()? _activationToken;
 
   @override
@@ -26,6 +31,11 @@ class LinuxCephalonWindow implements CephalonWindow {
 
   @override
   Future<void> leaveBar() => _native.leaveBar();
+
+  @override
+  Future<void> reveal() async {
+    if (!_staysOnTop) await _native.focusBar();
+  }
 
   @override
   Future<void> focusBar() => _native.focusBar(_activationToken?.call());
@@ -63,6 +73,7 @@ abstract final class LinuxCephalon {
       ),
       window: LinuxCephalonWindow(
         native,
+        staysOnTop: !onWayland(Platform.environment),
         activationToken: hotkey.takeActivationToken,
       ),
       hotkey: hotkey,

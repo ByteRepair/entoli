@@ -5,6 +5,7 @@ import "package:entoli_cephalon/src/drivers/live_video_driver.dart";
 import "package:entoli_cephalon/src/drivers/reports.dart" show nothingToHandOff;
 import "package:entoli_cephalon/src/executor.dart";
 import "package:entoli_cephalon/src/prompt.dart";
+import "package:entoli_core/model/cephalon/cephalon_driver.dart";
 import "package:entoli_core/model/cephalon/desktop_host.dart"
     show DesktopFailure;
 import "package:entoli_core/model/live_voice.dart";
@@ -22,6 +23,8 @@ void main() {
   late LiveVideoDriver driver;
   late List<LiveEvent> events;
   late List<Object> errors;
+  late ApproveMode mode;
+  late CephalonApproval approve;
 
   Future<FakeSocket> dial(Uri _, {List<String>? protocols}) async {
     final socket = FakeSocket();
@@ -42,8 +45,8 @@ void main() {
       ),
       executor: CephalonExecutor(
         host,
-        approve: (_) async => true,
-        approveMode: () => ApproveMode.never,
+        approve: (request) => approve(request),
+        approveMode: () => mode,
         pause: (_) async {},
       ),
       vision: host,
@@ -54,6 +57,8 @@ void main() {
   }
 
   setUp(() async {
+    mode = ApproveMode.never;
+    approve = (_) async => true;
     build();
     await driver.open("Mind the user's mail.");
   });
@@ -93,6 +98,11 @@ void main() {
         "parameters": DesktopTool.schema,
       },
       {"name": HandOffTool.name, "description": HandOffTool.description},
+      {
+        "name": AnswerTool.name,
+        "description": AnswerTool.description,
+        "parameters": AnswerTool.schema,
+      },
     ]);
     expect(setup["outputAudioTranscription"], isEmpty);
     expect(audio.speaker, isFalse);
@@ -163,6 +173,65 @@ void main() {
       async.elapse(const Duration(seconds: 1));
       expect(jsonEncode(sent().last), contains(nothingToHandOff));
       expect(events.whereType<HandedOff>(), hasLength(1));
+
+      unawaited(driver.close());
+      async.flushMicrotasks();
+    });
+  });
+
+  // The model may hear nothing while a call of it is open.
+  test("a call that waits on the user answers with the prompt, and what came "
+      "of it follows their words", () {
+    fakeAsync((async) {
+      build();
+      mode = ApproveMode.ask;
+      final allowed = Completer<bool>();
+      approve = (_) {
+        driver.ask("Prompt 1: may it click?");
+        return allowed.future;
+      };
+      unawaited(driver.open(""));
+      async.flushMicrotasks();
+      host.frameFeed.add(pictureOf());
+      driver.tell("Click it");
+      sockets.last.receive(call("d1", DesktopTool.name, "move 10,10\nclick"));
+      async.flushMicrotasks();
+      expect(jsonEncode(sent().last), contains("Prompt 1"));
+
+      sockets.last.receive(call("d2", DesktopTool.name, "click"));
+      async.flushMicrotasks();
+      expect(jsonEncode(sent().last), contains(LiveVideoDriver.unfinished));
+
+      // What was typed before it was asked is no answer to it.
+      void answers(String id) {
+        sockets.last.receive({
+          "toolCall": {
+            "functionCalls": [
+              {
+                "id": id,
+                "name": AnswerTool.name,
+                "args": {"prompt": 1, "answer": "allow"},
+              },
+            ],
+          },
+        });
+        async.elapse(const Duration(seconds: 6));
+      }
+
+      answers("a1");
+      expect(events.whereType<PromptAnswered>().last.heard, isEmpty);
+      sockets.last.receive({
+        "serverContent": {
+          "inputTranscription": {"text": "Yes"},
+        },
+      });
+      answers("a2");
+      expect(events.whereType<PromptAnswered>().last.heard, "Yes");
+
+      allowed.complete(true);
+      async.flushMicrotasks();
+      expect(host.acts, ["left click x1 at 5.0,5.0"]);
+      expect(jsonEncode(sent().last), contains("#2 click -> sent"));
 
       unawaited(driver.close());
       async.flushMicrotasks();

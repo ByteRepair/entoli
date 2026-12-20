@@ -2,24 +2,28 @@ import "package:collection/collection.dart";
 import "package:entoli_core/agent/live_prompt.dart";
 import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/transcript/turn_driver.dart";
 
 import "../approvals.dart";
 import "../turn_surface.dart";
+import "voice_dialogue.dart";
 
 /// Something the work waits on the user for, as a voice puts it to them: what
 /// it asks, the answers it takes, and what each of them does.
-sealed class VoicePrompt {
+abstract class VoicePrompt {
   const VoicePrompt();
 
-  /// Everything [view] waits on, in the order it is asked.
-  static List<VoicePrompt> waitingIn(ChatViewState view, TurnDriver driver) {
+  /// Everything the chat [stage] speaks into waits on, in the order it is
+  /// asked.
+  static List<VoicePrompt> waitingIn(VoiceStage stage) {
+    final view = stage.view;
+    final driver = stage.driver;
+    if (view == null || driver == null) return const [];
     final surface = TurnSurfaceModel(view);
     return [
       for (final approval in surface.approvals)
-        PermissionPrompt(approval, approvalAnswers(driver, approval)),
-      if (surface.asked case final request?) QuestionPrompt(request),
+        PermissionPrompt(driver, approval, approvalAnswers(driver, approval)),
+      if (surface.asked case final request?) QuestionPrompt(driver, request),
     ];
   }
 
@@ -50,16 +54,17 @@ final class AsksMore extends PromptStep {
   final VoicePrompt next;
 }
 
-/// The prompt has its answer, which [give] hands the turn.
+/// The prompt has its answer, which [give] hands what waits.
 final class Settled extends PromptStep {
   const Settled(super.told, this.give);
-  final Future<void> Function(TurnDriver driver) give;
+  final Future<void> Function() give;
 }
 
 /// A call waiting to be allowed, with the answers its banner offers.
 final class PermissionPrompt extends VoicePrompt {
-  PermissionPrompt(this._approval, this._offered);
+  PermissionPrompt(this._driver, this._approval, this._offered);
 
+  final TurnDriver _driver;
   final ToolApproval _approval;
   final Set<ApprovalResponse> _offered;
 
@@ -89,7 +94,7 @@ final class PermissionPrompt extends VoicePrompt {
     if (response == null) return null;
     return Settled(
       response.isAllow ? livePromptAllowed : livePromptDenied,
-      (driver) => driver.answer(_approval, response),
+      () => _driver.answer(_approval, response),
     );
   }
 }
@@ -97,8 +102,13 @@ final class PermissionPrompt extends VoicePrompt {
 /// One question of a request, asked after those [_answered]. The turn is
 /// given the answers once the last has its own.
 final class QuestionPrompt extends VoicePrompt {
-  const QuestionPrompt(this._request, [this._answered = const []]);
+  const QuestionPrompt(
+    this._driver,
+    this._request, [
+    this._answered = const [],
+  ]);
 
+  final TurnDriver _driver;
   final AskRequest _request;
   final List<String?> _answered;
 
@@ -139,10 +149,13 @@ final class QuestionPrompt extends VoicePrompt {
   PromptStep _answer(String? answer) {
     final answers = [..._answered, answer];
     return answers.length < _request.questions.length
-        ? AsksMore(liveQuestionAnswered, QuestionPrompt(_request, answers))
+        ? AsksMore(
+            liveQuestionAnswered,
+            QuestionPrompt(_driver, _request, answers),
+          )
         : Settled(
             liveQuestionAnswered,
-            (driver) => driver.answerQuestions(id, answers),
+            () => _driver.answerQuestions(id, answers),
           );
   }
 }

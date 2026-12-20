@@ -160,7 +160,8 @@ microphone go at once:
 
 - **`TurnsDialogue`**, taking turns. What is heard is `HostedChat.send(spoken:
   true)`, an ordinary turn, and the reply is read back out of the chat a
-  sentence at a time. The microphone is open only while it is the user's turn.
+  sentence at a time. The microphone is open only while it is the user's turn, which a prompt is
+  too.
 - **`LiveDialogue`**, over a `LiveSession`: a voice that holds the
   conversation itself. Its base, `SessionDialogue`, is what any `LiveSession`
   over a chat does: an answer lands as an exchange, a hand-off as a turn. `VoiceStyle.realtime` is a speech-to-speech model's,
@@ -177,14 +178,27 @@ argument**, so nothing a model wrote is ever shown as the user's. The voice
 hears back at once, and when the turn ends it is told the reply (`liveReport`)
 and says it; that summary is not logged, the reply being on screen.
 
-**A permission or a question is answered aloud**, on screen still being the
-other way. `VoicePrompts` (`app/voice/voice_prompts.dart`) holds what the work
-waits on and puts it to the user through the voice one at a time, numbered; a
+**A permission or a question is answered by speaking in every session**, on
+screen still being the other way. `VoicePrompts`
+(`app/voice/voice_prompts.dart`) holds what the work waits on and puts it to
+the user one at a time, numbered; a
 `VoicePrompt` is one of them, which words itself, names the answers it takes
 (a permission's are the ones its banner offers) and gives the turn the one
 chosen. The voice is told the call whole and says only what it is for, so it
 can explain more when asked. It answers with `answer_prompt` (`PromptAnswered`),
 and `hand_off` is refused until it has, the agent being stopped.
+
+Who hears the answer is what differs:
+
+- Under `LiveDialogue` it is the voice that holds the conversation.
+- **Taking turns**, the turn is stopped and nothing else listens, so
+  `TurnsPrompts` holds a live conversation about the prompts alone, with voice
+  mode's talker model over the session's own microphone and speaker
+  (`BorrowedVoice`). It has the floor until the last is answered and it has had
+  its say, which is when "no, use npm" is handed into the turn. Where it fails,
+  or there is no such model, the prompt is left to the screen.
+- **Cephalon** shows its prompts rather than saying them (`VoicePrompts.shown`);
+  see "Answering a prompt" in `packages/entoli_cephalon/lib/AGENTS.md`.
 
 **Only the user answers, and that is checked rather than asked of the model**:
 what a call says reaches the voice and could talk it into agreeing. An answer
@@ -252,7 +266,8 @@ written**. Those words were spoken while it was on, and dropping them there
 would leave the empty chat this whole path exists not to make.
 
 **Taking turns, the microphone is open only when it is the user's turn to
-speak** — not while a turn runs, not while the reply is read out.
+speak** — not while a turn runs, but for what it stops to ask, and not while
+the reply is read out.
 `TurnsDialogue.hearsDuring` is the rule, `VoiceController._wantsMicrophone`
 asks it and `_holdMicrophone` the only thing that acts on it,
 running after every state write, so turn-taking is a consequence of the status

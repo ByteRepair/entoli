@@ -74,6 +74,7 @@ class FakeCephalonWindow implements CephalonWindow {
   bool inBar = false;
   double? height;
   int focused = 0;
+  int revealed = 0;
 
   /// What entering the bar throws, as the native half would.
   Object? refuse;
@@ -91,6 +92,9 @@ class FakeCephalonWindow implements CephalonWindow {
 
   @override
   Future<void> leaveBar() async => inBar = false;
+
+  @override
+  Future<void> reveal() async => revealed++;
 
   @override
   Future<void> focusBar() async => focused++;
@@ -129,6 +133,12 @@ class FakeCephalonDriver implements CephalonDriver {
   String? instructions;
   final told = <String>[];
   final reported = <String>[];
+
+  /// The prompts it was given, null where the last was over.
+  final asked = <String?>[];
+
+  /// What it was told of the answers it took.
+  final answers = <String>[];
   var microphone = false;
   var closed = false;
   final said = StreamController<LiveEvent>();
@@ -158,10 +168,14 @@ class FakeCephalonDriver implements CephalonDriver {
     said.add(const Working(true));
   }
 
+  @override
+  void ask(String? prompt) => asked.add(prompt);
+
   /// The answer to a hand-off as it is made is not among [reported].
   @override
   void report(String result, {ToolCalled? to}) {
     if (to == null) reported.add(result);
+    if (to is PromptAnswered) answers.add(result);
   }
 
   @override

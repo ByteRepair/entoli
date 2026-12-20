@@ -35,8 +35,12 @@ class CephalonDesktop {
     }
   }
 
-  /// Brings the bar forward, for something the user has to answer.
+  /// Brings the bar forward with the keyboard, as the shortcut asks.
   Future<void> raise() async => _cephalon.window.focusBar();
+
+  /// Has the user see the bar, for something they have to answer.
+  Future<void> reveal() async =>
+      _quietly("show the bar", _cephalon.window.reveal);
 
   /// Lets go of it all, done once [driver] has been closed. The shortcut goes
   /// first, so nothing raises the bar while the rest lets go.

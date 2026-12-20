@@ -1189,6 +1189,131 @@ void main() {
     await waitFor(() => _finished(app, id), what: "the turn");
   });
 
+  group("a prompt while taking turns", () {
+    late FakeLiveSession asker;
+
+    /// The turn stopped on a permission, which was put to the user aloud.
+    Future<String> stopOnPermission() async {
+      asker = app.backend.composed = FakeLiveSession();
+      final hold = app.backend.hold = Completer<void>();
+      addTearDown(hold.complete);
+      app.backend.scriptedEvents = const [
+        ToolCallEvent(ToolCall(id: "c1", name: "bash")),
+      ];
+      await app.seedSettings(
+        AppSettings(
+          voiceTalkerProviderId: "anthropic",
+          voiceTalkerModelId: "quick",
+        ),
+      );
+      final id = await startVoice();
+      app.voice.session!.hear("push the fix");
+      await waitFor(
+        () =>
+            app.container
+                .read(chatControllerProvider(id))
+                .chat!
+                .messages
+                .lastOrNull
+                ?.parts
+                .any((part) => part is ToolCallPart) ??
+            false,
+        what: "the turn",
+      );
+      await pumpEventQueue();
+      expect(app.voice.session!.listening, isFalse);
+      app.backend.push(
+        const ApprovalRequestEvent(
+          ToolApproval(
+            id: "a1",
+            toolName: "bash",
+            argumentsJson: '{"command":"git push"}',
+          ),
+        ),
+      );
+      await waitFor(() => asker.reports.isNotEmpty, what: "the prompt");
+      expect(asker.reports.single.result, contains("git push"));
+      asker
+        ..say(const VoiceSpeaking(true))
+        ..say(const VoiceSpeaking(false));
+      await pumpEventQueue();
+      return id;
+    }
+
+    test("opens the microphone, and what is said answers it", () async {
+      final id = await stopOnPermission();
+      expect(app.voice.session!.listening, isTrue);
+
+      app.voice.session!.hear("yes, go ahead");
+      await pumpEventQueue();
+      expect(app.voice.session!.listening, isFalse);
+      expect(app.container.read(chatControllerProvider(id)).isRunning, isTrue);
+
+      asker
+        ..say(
+          const PromptAnswered(
+            "c",
+            heard: "yes, go ahead",
+            prompt: 1,
+            answer: "allow",
+          ),
+        )
+        ..say(const Answered(heard: "", said: ""));
+      await pumpEventQueue();
+      expect(app.backend.approvals.single.response, ApprovalResponse.allow);
+      expect(asker.closed, isTrue);
+      expect(voiceState().status, VoiceStatus.thinking);
+    });
+
+    test("sends what was asked for beside the answer into the turn", () async {
+      final id = await stopOnPermission();
+      asker
+        ..say(
+          const PromptAnswered(
+            "c",
+            heard: "no, open a pull request",
+            prompt: 1,
+            answer: "deny",
+          ),
+        )
+        ..say(const HandedOff("h", heard: ""));
+      await pumpEventQueue();
+
+      expect(app.backend.approvals.single.response, ApprovalResponse.deny);
+      expect(
+        app.container
+            .read(chatControllerProvider(id))
+            .steering
+            .map((say) => say.plainText),
+        ["no, open a pull request"],
+      );
+    });
+
+    test("answered on screen, gives the turn back", () async {
+      final id = await stopOnPermission();
+      await app.container
+          .read(chatControllerProvider(id).notifier)
+          .respondApproval("a1", ApprovalResponse.allow);
+      await pumpEventQueue();
+
+      expect(asker.closed, isTrue);
+      expect(voiceState().status, VoiceStatus.thinking);
+      expect(app.voice.session!.listening, isFalse);
+    });
+
+    test("that cannot be asked aloud is left to the screen", () async {
+      final id = await stopOnPermission();
+      asker.say(const LiveEnded());
+      await pumpEventQueue();
+
+      expect(voiceState().status, VoiceStatus.thinking);
+      expect(
+        app.container.read(chatControllerProvider(id)).approvals,
+        hasLength(1),
+      );
+    });
+  });
+
   test("opened over a turn still running, it waits for it to end", () async {
     final held = Completer<void>();
     app.backend

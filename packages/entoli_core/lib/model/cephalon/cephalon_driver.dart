@@ -1,4 +1,4 @@
-import "../live_voice.dart" show LiveSession;
+import "../live_voice.dart" show LiveSession, PromptAnswered;
 
 /// A [LiveSession] that drives the desktop: it sees it, acts on it, and
 /// hands the agent what is not desktop work. Nothing above it knows whether
@@ -6,6 +6,11 @@ import "../live_voice.dart" show LiveSession;
 abstract interface class CephalonDriver implements LiveSession {
   /// The user typed [text], which is answered as if it had been heard.
   void tell(String text);
+
+  /// Puts [prompt] to the user, who sees it on screen: what they say or type
+  /// next may be their answer, reported as a [PromptAnswered]. Null once none
+  /// waits.
+  void ask(String? prompt);
 
   /// What the user asked that has no answer yet.
   String get asking;

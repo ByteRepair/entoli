@@ -10,7 +10,9 @@ import "package:entoli_core/model/room/room_state.dart";
 import "package:flutter/foundation.dart";
 
 import "../voice/session_dialogue.dart";
+import "../voice/voice_prompt.dart";
 import "../voice/voice_state.dart";
+import "action_prompt.dart";
 import "cephalon_desktop.dart";
 
 /// Whether the chat's classifier lets an action run, for what was asked.
@@ -19,6 +21,7 @@ typedef CephalonJudge =
 
 /// A session whose driver acts on the desktop: the window is its bar while it
 /// is on, and an action waits there on the user where nothing else allows it.
+/// The prompts are on screen, so nothing says them; speaking answers them.
 class CephalonDialogue extends SessionDialogue<CephalonDriver> {
   CephalonDialogue(
     super.stage,
@@ -34,6 +37,10 @@ class CephalonDialogue extends SessionDialogue<CephalonDriver> {
   ValueListenable<CephalonRequest?> get request => _request;
   final _request = ValueNotifier<CephalonRequest?>(null);
   Completer<bool>? _answer;
+  var _requests = 0;
+
+  /// What the driver was last told is being asked.
+  String? _asking;
 
   /// The agent is at work on what the driver handed it.
   var _handedOff = false;
@@ -41,6 +48,31 @@ class CephalonDialogue extends SessionDialogue<CephalonDriver> {
 
   @override
   bool get spoken => false;
+
+  @override
+  List<VoicePrompt> get waiting => [
+    if (_request.value case final request?)
+      ActionPrompt("action-$_requests", request, _settle),
+    ...super.waiting,
+  ];
+
+  @override
+  void tellPrompts() {
+    if (!stage.isOn) return;
+    prompts.follow();
+    final asking = prompts.shown();
+    if (asking == _asking) return;
+    _asking = asking;
+    session.ask(asking);
+  }
+
+  @override
+  void onLive(LiveEvent event) {
+    super.onLive(event);
+    if (event is! PromptAnswered || !stage.isOn) return;
+    session.report(prompts.answer(event), to: event);
+    tellPrompts();
+  }
 
   @override
   String get instructions {
@@ -53,12 +85,13 @@ class CephalonDialogue extends SessionDialogue<CephalonDriver> {
     await _desktop.take();
     if (_closed) throw LiveFailure.over;
     await super.open();
+    tellPrompts();
   }
 
   @override
   Future<void> close() {
     _closed = true;
-    answer(false);
+    _settle(false);
     return _desktop.release(closeHeardOut);
   }
 
@@ -80,6 +113,7 @@ class CephalonDialogue extends SessionDialogue<CephalonDriver> {
 
   @override
   void chatChanged(ChatViewState? was, ChatViewState now) {
+    tellPrompts();
     if (!stage.isOn || !_handedOff || was == null) return;
     if (!was.isRunning || now.isRunning) return;
     _handedOff = false;
@@ -101,15 +135,22 @@ class CephalonDialogue extends SessionDialogue<CephalonDriver> {
 
   /// Asks the user, answering no to the one that was waiting.
   Future<bool> _ask(CephalonRequest request) {
-    answer(false);
+    _settle(false);
     final asked = _answer = Completer<bool>();
+    _requests++;
     _request.value = request;
-    unawaited(_desktop.raise());
+    tellPrompts();
+    unawaited(_desktop.reveal());
     return asked.future;
   }
 
-  /// The user's answer to [request].
+  /// The user's answer to [request], given on screen.
   void answer(bool allow) {
+    _settle(allow);
+    tellPrompts();
+  }
+
+  void _settle(bool allow) {
     _answer?.complete(allow);
     _answer = null;
     _request.value = null;

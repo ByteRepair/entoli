@@ -183,6 +183,10 @@ class ChannelCephalonWindow implements CephalonWindow {
   @override
   Future<void> leaveBar() => _api.leaveBar().orDesktopFailure;
 
+  /// It is always on top.
+  @override
+  Future<void> reveal() async {}
+
   @override
   Future<void> focusBar() => _api.focusBar().orDesktopFailure;
 }

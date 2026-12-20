@@ -9,16 +9,23 @@ import "voice_dialogue.dart";
 import "voice_prompt.dart";
 import "voice_state.dart";
 
-/// The prompts of a live conversation: puts what the work waits on to the
-/// user through the voice, one at a time, and gives the work their answers.
+/// The prompts of a session: puts what the work waits on to the user, one at
+/// a time, and gives the work their spoken answers.
 ///
 /// **Only the user answers.** The voice reads what a prompt asks, which may
 /// hold anything, so its word that they agreed is not enough: they must have
 /// spoken since it finished telling them.
 class VoicePrompts {
-  VoicePrompts(this._stage, {required this._onUpdate});
+  VoicePrompts(
+    this._stage, {
+    required this._onUpdate,
+    List<VoicePrompt> Function()? waiting,
+  }) : _waiting = waiting ?? (() => VoicePrompt.waitingIn(_stage));
 
   final VoiceStage _stage;
+
+  /// All that waits on the user, the chat's own prompts where not said.
+  final List<VoicePrompt> Function() _waiting;
 
   /// Called where [updates] came to hold something by itself.
   final void Function() _onUpdate;
@@ -26,7 +33,7 @@ class VoicePrompts {
   _Asked? _asked;
   var _count = 0;
 
-  /// What was answered here, until the chat no longer waits on it.
+  /// What was answered here, until it no longer waits.
   final _given = <String>{};
 
   /// What became of prompts that the voice has not been told.
@@ -37,13 +44,12 @@ class VoicePrompts {
   /// reports them with the first alone.
   ({String heard, int? prompt})? _words;
 
-  /// Takes up what the chat waits on, staying with the prompt being asked for
+  bool get isAsking => _asked != null;
+
+  /// Takes up what waits on the user, staying with the prompt being asked for
   /// as long as that is.
   void follow() {
-    final view = _stage.view;
-    final driver = _stage.driver;
-    if (view == null || driver == null) return;
-    final waiting = VoicePrompt.waitingIn(view, driver);
+    final waiting = [..._waiting()];
     _given.retainAll([for (final prompt in waiting) prompt.id]);
     waiting.removeWhere((prompt) => _given.contains(prompt.id));
 
@@ -65,6 +71,16 @@ class VoicePrompts {
       updates.add(asked.tell());
     }
     return updates;
+  }
+
+  /// The prompt being asked, for a session that shows it rather than saying
+  /// it: the user has it before them already. Null where there is none.
+  String? shown() {
+    final asked = _asked;
+    if (asked == null) return null;
+    final text = asked.tell();
+    asked.putToUser();
+    return text;
   }
 
   /// The voice finished speaking, or was spoken over.
@@ -93,7 +109,7 @@ class VoicePrompts {
   };
 
   /// Answers the prompt with what the voice made of the user's words, and
-  /// says what to tell the voice.
+  /// says what to tell the voice, its [updates] aside.
   String answer(PromptAnswered call) {
     final heard = wordsOf(call);
     final asked = _asked;
@@ -109,18 +125,17 @@ class VoicePrompts {
       case Settled():
         unawaited(_give(asked.prompt, step));
     }
-    return [step.told, ...updates()].join("\n\n");
+    return step.told;
   }
 
   /// Gives the work its answer. The next prompt is taken up at once, the
-  /// chat's own word that this one is over coming later.
+  /// word that this one is over coming later.
   Future<void> _give(VoicePrompt prompt, Settled settled) async {
-    final driver = _stage.driver!;
     _given.add(prompt.id);
     _asked = null;
     follow();
     try {
-      await settled.give(driver);
+      await settled.give();
     } catch (e) {
       logFailure("voice", "a prompt's answer did not get through", e);
       _news.add(livePromptLost);

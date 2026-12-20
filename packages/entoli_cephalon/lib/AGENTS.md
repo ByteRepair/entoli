@@ -53,6 +53,26 @@ Both share `CephalonExecutor`, which runs commands on the host, keeps what is
 held so Stop can let go, and asks for approval. The command language and the
 prompt are in `command/` and `prompt.dart`.
 
+## Answering a prompt
+
+What waits on the user, an action of Cephalon's own (`ActionPrompt`) or a
+hand-off's permission or question, is shown in the bar and answered by a click,
+by typing or by speaking. **The bar never takes the focus to ask**
+(`CephalonWindow.reveal`): that closes the menu or search field being acted on.
+A click on Allow still takes it, so speaking is the way that leaves the desktop
+as it was.
+
+`CephalonDriver.ask` gives the driver the prompt, and the answer comes back as
+voice mode's `PromptAnswered`, checked by the same `VoicePrompts`:
+
+- **Live video**: the model that watches hears it. It may hear nothing while a
+  call of it is open, so a `desktop` call that comes to wait answers at once
+  with the prompt, and what came of its commands follows in a report. Calls
+  until then are refused. What was said before the prompt is no answer to it.
+- **Screenshot**: the driving model is held by the action, so `PromptHearing`
+  asks it apart, in a conversation about the prompt alone, and only once the
+  user says something. Words that are no answer go to the driving model.
+
 ## What the model cannot touch
 
 **The model never sees or clicks Entoli.** This is the security constraint the
@@ -72,7 +92,7 @@ window fails with `ownWindow`.
    A click while a key is held skips this, since a press would lose the key;
 2. targeted events to the app under the point (`postToPid`, `PostMessage`),
    which leave the user's pointer alone; Linux has no such route;
-3. the real pointer and keyboard, only after the approval banner asks. The
+3. the real pointer and keyboard, only after the user allows it. The
    pointer is put back afterwards.
 
 A host says beforehand where only the third will do (`onlyRealPointer`), so

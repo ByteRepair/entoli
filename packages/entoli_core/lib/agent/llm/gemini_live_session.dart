@@ -113,6 +113,10 @@ class GeminiLiveSession implements LiveSession {
   /// The words heard that have no answer yet.
   String get hearing => "$_heard".trim();
 
+  /// [hearing], which no answer or call reported from here on carries. Empty
+  /// where a call held is still to report it.
+  String takeHearing() => _calls.isEmpty ? _taken(_heard) : "";
+
   /// Says [text] as the user's, who typed it: no words are to be heard.
   void type(String text) {
     _wordsTaken = true;

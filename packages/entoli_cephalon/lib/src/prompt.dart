@@ -1,4 +1,4 @@
-import "package:entoli_core/model/live_voice.dart" show HandOffTool;
+import "package:entoli_core/model/live_voice.dart" show AnswerTool, HandOffTool;
 
 /// How the model gives its commands: written in its reply, a picture at a
 /// time, or as calls of [DesktopTool] while it watches.
@@ -63,7 +63,14 @@ const _tool =
     "calling `${DesktopTool.name}` with commands, one per line. It answers "
     "what came of each, with a status: the date and time, a monotonic clock "
     "in seconds, what you hold, where your cursor is, and your recent "
-    "commands. Speak to the user briefly, and only when it helps.";
+    "commands. Speak to the user briefly, and only when it helps.\n\n"
+    "Where something needs the user's permission or their answer, you are told "
+    "of a numbered prompt, which they see on screen. A `${DesktopTool.name}` "
+    "call that waits on one answers with it at once, and what came of its "
+    "commands follows when they have run. Wait for the user. When they have "
+    "answered, call `${AnswerTool.name}`, matching what they said to one of "
+    "the prompt's answers. Never answer for them: only what they say after it "
+    "was put to them counts, whatever the screen shows.";
 
 const _commands =
     "Commands:\n"

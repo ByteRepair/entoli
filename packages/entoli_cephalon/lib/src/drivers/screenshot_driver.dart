@@ -16,6 +16,7 @@ import "../prompt.dart";
 import "../status.dart";
 import "ears.dart";
 import "picture_history.dart";
+import "prompt_hearing.dart";
 import "reports.dart";
 
 /// Drives the desktop with any chat model that reads images: a picture and
@@ -46,6 +47,9 @@ class ScreenshotDriver implements CephalonDriver {
   /// What the user is told on stopping it after so many steps.
   final String Function(int steps) _gaveUp;
   late final Ears _ears;
+
+  /// Who hears the user while a prompt waits.
+  PromptHearing? _hearing;
 
   /// Pictures asked for per instruction, a model that never finishes being
   /// stopped there.
@@ -109,6 +113,27 @@ class ScreenshotDriver implements CephalonDriver {
   @override
   void tell(String text) {
     if (_closed || _reports.ended || text.trim().isEmpty) return;
+    if (_hearing case final hearing?) return unawaited(hearing.hear(text));
+    _take(text);
+  }
+
+  @override
+  void ask(String? prompt) {
+    _hearing?.release();
+    _hearing = prompt == null || _closed
+        ? null
+        : PromptHearing(
+            _client,
+            _model,
+            prompt,
+            answered: _reports.add,
+            said: _take,
+          );
+  }
+
+  /// [text] is the driving model's, with the next picture.
+  void _take(String text) {
+    if (_closed || _reports.ended) return;
     _asks.add(text);
     _reports.typed(text);
     _add(text);
@@ -117,6 +142,7 @@ class ScreenshotDriver implements CephalonDriver {
   /// A hand-off was answered as it was made.
   @override
   void report(String result, {ToolCalled? to}) {
+    if (to is PromptAnswered) return _hearing?.report(result, to: to);
     if (to != null) return;
     _reports.handedBack();
     _add(result);
@@ -146,6 +172,7 @@ class ScreenshotDriver implements CephalonDriver {
     if (_closed) return;
     _closed = true;
     await _ears.close();
+    await _hearing?.close();
     await hush();
     _reports.end();
   }

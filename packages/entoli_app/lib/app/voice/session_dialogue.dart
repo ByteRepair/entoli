@@ -8,6 +8,8 @@ import "package:flutter/foundation.dart" show ValueListenable;
 
 import "session_failure.dart";
 import "voice_dialogue.dart";
+import "voice_prompt.dart";
+import "voice_prompts.dart";
 import "voice_state.dart";
 
 /// A [LiveSession] held over a chat: what it answers by itself the chat keeps
@@ -18,6 +20,18 @@ abstract class SessionDialogue<S extends LiveSession> implements VoiceDialogue {
 
   final VoiceStage stage;
   final S session;
+
+  /// What waits on the user, which they may answer by speaking.
+  late final prompts = VoicePrompts(
+    stage,
+    waiting: () => waiting,
+    onUpdate: tellPrompts,
+  );
+
+  List<VoicePrompt> get waiting => VoicePrompt.waitingIn(stage);
+
+  /// Tells the session what became of the [prompts].
+  void tellPrompts();
 
   StreamSubscription<LiveEvent>? _events;
   final _over = Completer<void>();
@@ -66,6 +80,7 @@ abstract class SessionDialogue<S extends LiveSession> implements VoiceDialogue {
 
   void onLive(LiveEvent event) {
     if (event case Answered(:final heard, :final said)) {
+      prompts.wordsAnswered();
       unawaited(exchanged(ChatExchange(heard: heard, said: said)));
     }
     if (!stage.isOn) return;

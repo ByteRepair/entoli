@@ -36,6 +36,9 @@ class LiveVideoDriver implements CephalonDriver {
 
   static const noPicture = "Nothing was done: no picture of the screen yet.";
   static const stopped = "Nothing was done: the user stopped it.";
+  static const unfinished =
+      "Nothing was done: the commands before these are not finished. What came "
+      "of them follows.";
 
   final _reports = DriverReports();
   final _parser = CommandParser();
@@ -56,6 +59,11 @@ class LiveVideoDriver implements CephalonDriver {
         description: HandOffTool.description,
         schema: HandOffTool.schema,
       ),
+      (
+        name: AnswerTool.name,
+        description: AnswerTool.description,
+        schema: AnswerTool.schema,
+      ),
     ],
     run: _call,
   );
@@ -68,11 +76,15 @@ class LiveVideoDriver implements CephalonDriver {
   /// Calls of [DesktopTool] run one after another.
   var _driving = Future<void>.value();
 
+  /// The answers to the calls not yet through. One waiting on the user is
+  /// answered early, since the model may hear nothing while a call is open.
+  final _calls = <Completer<String>>[];
+
   /// Bumped by [hush]: a call queued under an older one is not run.
   var _generation = 0;
 
-  /// What the user typed last, for a hand-off with nothing heard.
-  String _typed = "";
+  /// What the user said or typed last, for a call with nothing heard.
+  String _words = "";
   var _closed = false;
 
   @override
@@ -117,9 +129,22 @@ class LiveVideoDriver implements CephalonDriver {
   @override
   void tell(String text) {
     if (_closed) return;
-    _typed = text;
+    _words = text;
     _reports.typed(text);
     _session.type(text);
+  }
+
+  @override
+  void ask(String? prompt) {
+    if (_closed || prompt == null) return;
+    // Said before it was asked, so no answer to it.
+    _reports.heard(_session.takeHearing());
+    _words = "";
+    final open = _calls.where((call) => !call.isCompleted).toList();
+    if (open.isEmpty) return _session.report(prompt);
+    for (final call in open) {
+      call.complete(prompt);
+    }
   }
 
   @override
@@ -160,11 +185,21 @@ class LiveVideoDriver implements CephalonDriver {
         // turn.
         _driving = _driving.then((_) => _reports.rest());
       case HandedOff(:final id, :final heard):
-        final words = heard.isEmpty ? _typed : heard;
-        _typed = "";
+        final words = heard.isEmpty ? _words : heard;
+        _words = "";
         words.isEmpty
             ? _session.report(nothingToHandOff, to: event)
             : _reports.handOff(id, words);
+      case PromptAnswered(
+        :final id,
+        :final heard,
+        :final prompt,
+        :final answer,
+      ):
+        if (heard.isNotEmpty) _words = heard;
+        _reports.add(
+          PromptAnswered(id, heard: _words, prompt: prompt, answer: answer),
+        );
       case LiveEnded(:final error):
         _reports.end(error == null ? null : LiveFailure(error));
       default:
@@ -173,12 +208,17 @@ class LiveVideoDriver implements CephalonDriver {
 
   Future<String> _call(String tool, Map<dynamic, dynamic> arguments) {
     if (tool != DesktopTool.name) return Future.value("Unknown tool.");
+    if (_calls.any((call) => call.isCompleted)) return Future.value(unfinished);
     final generation = _generation;
-    final result = _driving.then(
-      (_) => _drive("${arguments["commands"] ?? ""}", generation),
-    );
-    _driving = result;
-    return result;
+    final answer = Completer<String>();
+    _calls.add(answer);
+    _driving = _driving.then((_) async {
+      final result = await _drive("${arguments["commands"] ?? ""}", generation);
+      _calls.remove(answer);
+      if (!answer.isCompleted) return answer.complete(result);
+      if (!_closed) _session.report(result);
+    });
+    return answer.future;
   }
 
   /// Runs [lines], decided on the newest frame, and answers what came of

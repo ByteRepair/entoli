@@ -7,6 +7,7 @@ import "package:entoli_core/model/speech_text.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:flutter/foundation.dart" show ValueListenable;
 
+import "turns_prompts.dart";
 import "voice_dialogue.dart";
 import "voice_state.dart";
 
@@ -14,10 +15,14 @@ import "voice_state.dart";
 /// an ordinary turn, and the reply is read back out of the chat, so leaving
 /// voice mode leaves a chat to read.
 class TurnsDialogue implements VoiceDialogue {
-  TurnsDialogue(this._stage, this._start);
+  TurnsDialogue(this._stage, this._start, {Converse? converse})
+    : _prompts = TurnsPrompts(_stage, converse);
 
   final VoiceStage _stage;
   final Future<VoiceSession> Function() _start;
+
+  /// What the turn stops on, asked and answered aloud.
+  final TurnsPrompts _prompts;
 
   VoiceSession? _session;
   StreamSubscription<VoiceEvent>? _events;
@@ -53,13 +58,14 @@ class TurnsDialogue implements VoiceDialogue {
     }
     _session = session;
     _events = session.events.listen(_onVoice);
+    _prompts.follow(session);
   }
 
   @override
   ValueListenable<double>? get level => _session?.level;
 
   /// **Open only when it is the user's turn to speak**: not while a turn
-  /// runs, not while the reply is read out. A recogniser cannot tell the reply
+  /// runs but for what it stops to ask, not while the reply is read out. A recogniser cannot tell the reply
   /// from the room, and not listening cannot be wrong about it. The cost is
   /// that talking over a reply does not stop it; Stop does.
   @override
@@ -73,6 +79,7 @@ class TurnsDialogue implements VoiceDialogue {
   /// has more to say: what is heard meanwhile is said in the turn's place.
   @override
   Future<void> hush() async {
+    _prompts.hush();
     await _session?.stopSpeaking();
     _sentences.reset();
     if (_stage.status == VoiceStatus.speaking) {
@@ -86,12 +93,15 @@ class TurnsDialogue implements VoiceDialogue {
     _due?.cancel();
     _due = null;
     await _events?.cancel();
+    await _prompts.close();
     await _session?.dispose();
   }
 
   void _onVoice(VoiceEvent event) {
     if (!_stage.isOn) return;
     switch (event) {
+      case VoiceHeard() when _prompts.hasTheFloor:
+        _prompts.heard(event);
       case VoiceHeard(:final text):
         unawaited(_say(text));
       case VoiceHearing() || VoiceHeardOut():
@@ -100,6 +110,7 @@ class TurnsDialogue implements VoiceDialogue {
         if (_stage.status == VoiceStatus.speaking) {
           _stage.show(_stage.unspoken);
         }
+        _prompts.fellSilent();
       case VoiceFailed(:final message):
         _stage.fail(message);
     }
@@ -131,6 +142,7 @@ class TurnsDialogue implements VoiceDialogue {
   @override
   void chatChanged(ChatViewState? was, ChatViewState now) {
     if (!_stage.isOn) return;
+    if (_session case final session?) _prompts.follow(session);
     final last = now.chat?.messages.lastOrNull;
     if (last == null || last.role != MessageRole.assistant) return;
 
