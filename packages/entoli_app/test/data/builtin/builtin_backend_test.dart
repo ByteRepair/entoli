@@ -904,6 +904,32 @@ void main() {
         },
       );
 
+      test(
+        "instructions a model has no room for end the turn unasked",
+        () async {
+          final backend = backendOver([
+            [finish],
+          ]);
+          await (AppSettings.load(config)..totalContext = 32000).save(config);
+          final project = File(config.projectInstructionsFile());
+          project.writeAsStringSync("p" * 120000);
+
+          final refused = await send(backend, "hi");
+
+          expect(
+            refused.whereType<ErrorEvent>().single.message,
+            startsWith("This model is too small for your instruction files."),
+          );
+          expect(client.sent, isEmpty);
+
+          project.writeAsStringSync("project rules");
+          final answered = await send(backend, "hi");
+
+          expect(answered.whereType<ErrorEvent>(), isEmpty);
+          expect(client.sent, hasLength(1));
+        },
+      );
+
       test("a file read before a resume can be written after it", () async {
         // A resume rebuilds the session from the log, which is what the step
         // limit's Continue and a stopped turn's carry-on both do; the read

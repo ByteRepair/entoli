@@ -13,6 +13,7 @@ import "../model/agent_definition.dart";
 import "../model/agent_browser.dart";
 import "../model/ask.dart";
 import "../model/file_tools.dart";
+import "../model/formatting.dart" show tokenCount;
 import "../model/goal.dart";
 import "../model/todo.dart";
 import "../model/models.dart";
@@ -34,7 +35,7 @@ import "approval_gate.dart";
 import "background_jobs.dart";
 import "../model/background_report.dart" show ChatInbox;
 import "../model/delegation.dart";
-import "compact_prompt.dart" show estimateTokens;
+import "compact_prompt.dart" show charsPerToken, estimateTokens;
 import "saved_output.dart";
 import "goal_reviewer.dart";
 import "llm/llm_client.dart";
@@ -259,6 +260,7 @@ class BuiltinAgent implements Turn {
     this.memory = MemorySettings.off,
     this.instructions = const [],
     Iterable<InstructionRef> largeInstructions = const [],
+    this.contextLimit,
     this.recall = "",
     this.pinned = "",
     this.index = "",
@@ -715,6 +717,9 @@ class BuiltinAgent implements Turn {
   /// [_tools] as the request carries them, their prose resolved.
   List<LlmTool> _definitions = const [];
 
+  /// What [_definitions] take of the context.
+  int _toolTokens = 0;
+
   /// Which persisted writable directories grant anything this turn, each
   /// looked up once: the policy is read at every call, and a folder does not
   /// come and go under one turn often enough to stat it per call.
@@ -1089,6 +1094,22 @@ class BuiltinAgent implements Turn {
       _queryError = null;
       _tools = offeredTools(offer);
       _definitions = toolDefinitions(offer, _tools);
+      _toolTokens =
+          jsonEncode([
+            for (final t in _definitions)
+              {
+                "name": t.name,
+                "description": t.description,
+                "schema": t.schema,
+              },
+          ]).length ~/
+          charsPerToken;
+      if (step == 0) {
+        if (_noRoom case final why?) {
+          yield ErrorEvent(why);
+          break;
+        }
+      }
       yield* _query();
       if (_cancelled) break;
       if (_queryError case (:final error, :final trace)?) {
@@ -1517,19 +1538,39 @@ class BuiltinAgent implements Turn {
   /// any a read pulls in.
   final Set<InstructionRef> _largeInstructions;
 
+  /// How many tokens this chat may hold: where it compacts, or the model's
+  /// whole window where it does not. Null is no limit known.
+  final int? contextLimit;
+
+  int get _systemTokens => estimateTokens(
+    session.messages.takeWhile((m) => m.role == LlmRole.system).toList(),
+  );
+
+  /// Why the instruction files leave the conversation no room in this model,
+  /// or null where they do not. Compacting cannot help, since they are sent
+  /// whole on every request: it would only run again after every turn. Files
+  /// that would fit but for a system prompt and tools that fill the model by
+  /// themselves are not to blame.
+  String? get _noRoom {
+    final limit = contextLimit;
+    if (limit == null) return null;
+    final fixed = _systemTokens + _toolTokens;
+    if (_instructionTokens < limit &&
+        (fixed < limit || fixed - _instructionTokens >= limit)) {
+      return null;
+    }
+    return "This model is too small for your instruction files. They take "
+        "about ${tokenCount(_instructionTokens)} tokens, which leaves no room "
+        "for the conversation. Choose a model with a larger context window, "
+        "or trim your AGENTS.md files.";
+  }
+
   /// What the request [completion] answered held, its reply counted in the
   /// chat so the estimate covers what the provider's count does.
   ContextUsage _contextOf(LlmCompletion completion) {
-    final system = session.messages
-        .takeWhile((m) => m.role == LlmRole.system)
-        .toList();
-    final tools = [
-      for (final t in _definitions)
-        {"name": t.name, "description": t.description, "schema": t.schema},
-    ];
     return ContextUsage(
-      system: estimateTokens(system) - _profileTokens - _instructionTokens,
-      tools: jsonEncode(tools).length ~/ 4,
+      system: _systemTokens - _profileTokens - _instructionTokens,
+      tools: _toolTokens,
       profile: _profileTokens,
       instructions: _instructionTokens,
       largeInstructions: [..._largeInstructions],

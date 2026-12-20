@@ -615,6 +615,8 @@ class BuiltinBackend implements AgentBackend {
           stopped: () => stop.isCompleted,
         );
       }
+      final app = AppSettings.load(config);
+      final window = app.contextWindow(target.info?.context);
       final session = await _sessionOf(
         conversation,
         history,
@@ -700,8 +702,8 @@ class BuiltinBackend implements AgentBackend {
         switchable: switchable,
         seesImages: target.images,
         seesPdfs: target.pdfs,
-        browserUploads: AppSettings.load(config).agentBrowserUploads,
-        browserApprove: switch (AppSettings.load(config).agentBrowserApproval) {
+        browserUploads: app.agentBrowserUploads,
+        browserApprove: switch (app.agentBrowserApproval) {
           BrowserApproval.never => ApproveMode.never,
           BrowserApproval.classifier => ApproveMode.auto,
           BrowserApproval.always => ApproveMode.ask,
@@ -718,6 +720,7 @@ class BuiltinBackend implements AgentBackend {
             : const MemorySettings(nested: false),
         instructions: instructions,
         largeInstructions: largeInstructions,
+        contextLimit: app.compactsAt(window) ?? window,
         // Claims what a mid-turn read pulls in against the same set the
         // up-front load spent, so a file reached either way is recorded once.
         claimInstruction: reached.add,

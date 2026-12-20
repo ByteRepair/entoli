@@ -2038,7 +2038,10 @@ project importing one of a project's files would be a project leaking into the
 rest. Every file loads whole whatever its size: rules cut short or left out are
 rules silently broken. One over `largeInstructionChars` is warned about
 instead, an ochre label where it was read and a line on the Context page
-(`ContextUsage.largeInstructions`), so the user can trim it.
+(`ContextUsage.largeInstructions`), so the user can trim it. Where they leave a
+small model no room, the turn ends on an error saying so before a request is
+made (`BuiltinAgent._noRoom`): compacting shrinks only the conversation, and
+would run again after every turn.
 
 A nested `AGENTS.md` found above a file the agent reads mid-turn joins the
 turn where the nested switch is on, and that one defaults on too: a
