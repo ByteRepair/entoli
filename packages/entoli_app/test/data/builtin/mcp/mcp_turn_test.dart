@@ -63,6 +63,7 @@ McpServer _server(FakeMcpServer fake, {bool attended = true}) => McpServer(
     _config,
     _Transports(fake),
     const McpClientInfo(name: "Entoli", version: "1"),
+    noVersions(),
   ),
   attended: attended,
   launcher: FakeLinkLauncher(),

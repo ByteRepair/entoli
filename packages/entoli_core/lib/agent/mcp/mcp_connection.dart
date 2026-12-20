@@ -3,6 +3,7 @@ import "dart:async";
 import "../../model/link_launcher.dart";
 import "../../model/log.dart" show logFailure;
 import "../connectors/connector.dart";
+import "mcp_version_memory.dart";
 import "protocol/mcp_protocols.dart";
 import "protocol/mcp_session.dart";
 import "../../model/mcp_server_config.dart";
@@ -56,13 +57,17 @@ class McpFailed extends McpStatus {
 /// One server, connected on first use and kept: its session, what it was
 /// last heard to offer, and where it stands.
 class McpConnection {
-  McpConnection(this.config, this._transports, this._client);
+  McpConnection(this.config, this._transports, this._client, this._versions);
 
   final McpServerConfig config;
   final McpTransports _transports;
   final McpClientInfo _client;
+  final McpVersionMemory _versions;
 
   Future<McpSession>? _session;
+
+  /// What a session is being agreed on over, until one is.
+  McpTransport? _negotiating;
   StreamSubscription<McpList>? _changes;
   var _closed = false;
 
@@ -89,7 +94,13 @@ class McpConnection {
   Future<McpSession> _connect() async {
     _set(const McpConnecting());
     try {
-      final session = await const McpNegotiator().connect(_open, _client);
+      final first = await _versions.versionOf(config);
+      final transport = _negotiating = _open();
+      final session = await const McpNegotiator().connect(
+        transport,
+        _client,
+        first: first,
+      );
       if (_closed) {
         await session.close();
         throw const McpConnectionError("The server was closed.");
@@ -98,6 +109,7 @@ class McpConnection {
         if (list == McpList.tools) tools = null;
       });
       _set(McpConnected(session.discovery));
+      await _versions.learn(config, session);
       return session;
     } on Object catch (e) {
       _session = null;
@@ -109,6 +121,8 @@ class McpConnection {
       );
       if (identical(failure, e)) rethrow;
       throw failure;
+    } finally {
+      _negotiating = null;
     }
   }
 
@@ -171,6 +185,7 @@ class McpConnection {
 
   Future<void> close() async {
     _closed = true;
+    await _negotiating?.close();
     await _changes?.cancel();
     final session = _session;
     _session = null;

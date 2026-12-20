@@ -41,25 +41,46 @@ class StdioMcpTransport implements McpTransport {
 
   /// Whether the program that knew the session has ended.
   var _sessionLost = false;
-  final _open = <Object, StreamController<Json>>{};
+  var _closed = false;
+
+  /// The requests not answered yet, by id, with the program each was sent to.
+  final _open = <Object, ({McpProcess to, StreamController<Json> out})>{};
 
   /// How long a program is given to end on its own once its input closes,
   /// and again after SIGTERM.
   static const _grace = Duration(seconds: 2);
 
-  Future<McpProcess> _started() => _process ??= _launch().then((process) {
-    process.lines.listen(
-      (line) => _route(process, line),
-      onDone: () => _ended("The server's program ended."),
-    );
-    process.errors.listen((text) => logDetail("mcp:$name", () => text.trim()));
-    process.exitCode.then((code) {
+  Future<McpProcess> _started() => _process ??= _start();
+
+  Future<McpProcess> _start() {
+    late final Future<McpProcess> starting;
+    // Its output ends and it exits in either order, and by the second another
+    // program may be running.
+    void gone() {
+      if (!identical(_process, starting)) return;
       _process = null;
       _sessionLost = true;
-      if (code != 0) logFailure("mcp", "$name's program exited with $code");
+    }
+
+    return starting = _launch().then((process) {
+      process.lines.listen(
+        (line) => _route(process, line),
+        onDone: () {
+          gone();
+          _ended("The server's program ended.", of: process);
+          unawaited(_awaitEnd(process));
+        },
+      );
+      process.errors.listen(
+        (text) => logDetail("mcp:$name", () => text.trim()),
+      );
+      process.exitCode.then((code) {
+        gone();
+        if (code != 0) logFailure("mcp", "$name's program exited with $code");
+      });
+      return process;
     });
-    return process;
-  });
+  }
 
   void _route(McpProcess process, String line) {
     if (line.trim().isEmpty) return;
@@ -85,7 +106,7 @@ class StdioMcpTransport implements McpTransport {
     final to =
         message["id"] ??
         (meta is Map ? meta["io.modelcontextprotocol/subscriptionId"] : null);
-    final out = _open[to];
+    final out = _open[to]?.out;
     if (out == null) return;
     out.add(message);
     if (message.containsKey("result") || message.containsKey("error")) {
@@ -108,19 +129,25 @@ class StdioMcpTransport implements McpTransport {
       },
   };
 
-  void _ended(String why) {
-    for (final out in _open.values) {
-      out.addError(McpUnanswered(why));
-      out.close();
-    }
-    _open.clear();
-  }
+  /// Fails the requests waiting on the program [of], or on any.
+  void _ended(String why, {McpProcess? of}) => _open.removeWhere((_, request) {
+    if (of != null && request.to != of) return false;
+    request.out
+      ..addError(McpUnanswered(why))
+      ..close();
+    return true;
+  });
 
   @override
   Stream<Json> send(McpOutgoing message) {
     late final StreamController<Json> out;
     out = StreamController<Json>(
       onListen: () async {
+        if (_closed) {
+          out.addError(const McpConnectionError("The connection is closed."));
+          await out.close();
+          return;
+        }
         if (message.begins) {
           _sessionLost = false;
         } else if (_sessionLost && message.framing.keepsSession) {
@@ -130,7 +157,9 @@ class StdioMcpTransport implements McpTransport {
         }
         try {
           final process = await _started();
-          if (message.isRequest) _open[message.id!] = out;
+          if (message.isRequest) {
+            _open[message.id!] = (to: process, out: out);
+          }
           process.writeLine(jsonEncode(message.toJson()));
           if (!message.isRequest) await out.close();
         } on Object catch (e) {
@@ -146,23 +175,45 @@ class StdioMcpTransport implements McpTransport {
   }
 
   /// A request given up on before its answer is said to be cancelled, since
-  /// one program carries every request and none of them can be closed.
+  /// one program carries every request and none of them can be closed. A
+  /// handshake is not: no version lets it be cancelled.
   Future<void> _cancel(McpOutgoing message, StreamController<Json> out) async {
-    if (_open[message.id] != out) return;
+    if (_open[message.id]?.out != out) return;
     _open.remove(message.id);
+    if (message.begins) return;
     final process = await _process;
     process?.writeLine(jsonEncode(message.cancellation.toJson()));
   }
 
-  /// Ends the program: its input closed, then SIGTERM, then SIGKILL.
+  @override
+  Future<bool> restart() async {
+    await _stop();
+    return true;
+  }
+
   @override
   Future<void> close() async {
+    _closed = true;
+    await _stop();
+  }
+
+  /// Ends the program: its input closed, then SIGTERM, then SIGKILL.
+  Future<void> _stop() async {
     final starting = _process;
     _process = null;
     _ended("The server was closed.");
     if (starting == null) return;
-    final process = await starting;
+    final McpProcess process;
+    try {
+      process = await starting;
+    } on Object {
+      return; // It never started, which its request was told.
+    }
     await process.closeInput();
+    await _awaitEnd(process);
+  }
+
+  static Future<void> _awaitEnd(McpProcess process) async {
     for (final force in [false, true]) {
       final ended = await process.exitCode
           .then((_) => true)

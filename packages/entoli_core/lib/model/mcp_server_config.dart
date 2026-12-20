@@ -139,8 +139,7 @@ class RemoteMcpServer extends McpServerConfig {
   };
 }
 
-/// A program on this machine, spoken to over its standard input and output.
-/// Desktop only: a phone's battery and iOS's rules leave no room for one.
+/// A program on this device, spoken to over its standard input and output.
 class LocalMcpServer extends McpServerConfig {
   const LocalMcpServer({
     required super.id,

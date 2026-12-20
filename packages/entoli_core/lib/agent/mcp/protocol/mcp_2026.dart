@@ -16,8 +16,14 @@ class Mcp2026Protocol implements McpProtocol {
   String get version => _version;
 
   @override
-  Future<McpSession> connect(McpTransport transport, McpClientInfo client) =>
-      Mcp2026Session._(transport, client).opened();
+  Future<McpSession> connect(
+    McpTransport transport,
+    McpClientInfo client,
+  ) async {
+    final session = Mcp2026Session._(transport, client);
+    await session.begin();
+    return session;
+  }
 }
 
 class Mcp2026Session extends McpSessionBase {
@@ -31,15 +37,8 @@ class Mcp2026Session extends McpSessionBase {
   StreamSubscription<Json>? _listening;
   Timer? _retry;
 
-  /// An older server has no one way to refuse a method sent before
-  /// `initialize`: it answers with an error of its choosing, a bare 4xx, or
-  /// nothing, and may end. The specification reads them all as its era.
   @override
-  bool refusal(McpException failure) => switch (failure) {
-    McpRpcError() || McpUnanswered() => true,
-    McpConnectionError(:final status?) => status >= 400 && status < 500,
-    _ => false,
-  };
+  bool refusal(McpException failure) => failure.mayBeOfVersion;
 
   /// How many times a request is sent again with what the server asked for,
   /// before it is given up on as a loop.

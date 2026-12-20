@@ -1,3 +1,6 @@
+import "package:collection/collection.dart";
+
+import "../../../model/log.dart" show logFailure;
 import "mcp_2025.dart";
 import "mcp_2026.dart";
 import "mcp_session.dart";
@@ -6,32 +9,67 @@ import "mcp_session.dart";
 /// version is another [McpProtocol] here, and nothing above it changes.
 const List<McpProtocol> mcpProtocols = [Mcp2026Protocol(), Mcp2025Protocol()];
 
-/// Tries the protocols this build speaks, in order, until one answers. Each
-/// protocol closes the transport it refuses, so the next is tried on a fresh
-/// one; any other failure is the connection's own.
+/// Finds the version a server speaks: asks in each over the same transport
+/// until one is answered, as the specification has a client do.
 class McpNegotiator {
   const McpNegotiator([this.protocols = mcpProtocols]);
 
   final List<McpProtocol> protocols;
 
-  /// A session over the transport [open] makes fresh for each attempt.
+  /// A session over [transport], which is closed where no version is agreed
+  /// on. [first] is the version to begin with, where the server is known to
+  /// have spoken it.
   Future<McpSession> connect(
-    McpTransport Function() open,
-    McpClientInfo client,
-  ) async {
-    McpUnsupportedVersion? refused;
-    for (final protocol in protocols) {
+    McpTransport transport,
+    McpClientInfo client, {
+    String? first,
+  }) async {
+    final order = [
+      ...protocols.where((protocol) => protocol.version == first),
+      ...protocols.where((protocol) => protocol.version != first),
+    ];
+    final failures = <McpException>[];
+
+    Future<McpSession?> ask(McpProtocol protocol) async {
       try {
-        return await protocol.connect(open(), client);
-      } on McpUnsupportedVersion catch (e) {
-        // The preferred version's refusal says most, unless only a later one
-        // names the versions the server speaks.
-        if (refused == null ||
-            (refused.supported.isEmpty && e.supported.isNotEmpty)) {
-          refused = e;
-        }
+        return await protocol.connect(transport, client);
+      } on McpException catch (e) {
+        if (!e.mayBeOfVersion) rethrow;
+        failures.add(e);
+        return null;
       }
     }
-    throw refused ?? const McpUnsupportedVersion([]);
+
+    try {
+      for (final protocol in order) {
+        if (await ask(protocol) case final session?) return session;
+      }
+      // A server may answer a version only where no other was tried on it.
+      for (final protocol in order.skip(1)) {
+        if (!await transport.restart()) break;
+        if (await ask(protocol) case final session?) return session;
+      }
+      throw _mostTelling(failures);
+    } on Object {
+      await _close(transport);
+      rethrow;
+    }
+  }
+
+  /// A failure that is no refusal of a version, then a refusal that names
+  /// the versions the server speaks, then the first.
+  static McpException _mostTelling(List<McpException> failures) =>
+      failures.firstWhereOrNull((e) => e is! McpUnsupportedVersion) ??
+      failures.firstWhereOrNull(
+        (e) => e is McpUnsupportedVersion && e.supported.isNotEmpty,
+      ) ??
+      failures.first;
+
+  static Future<void> _close(McpTransport transport) async {
+    try {
+      await transport.close();
+    } on Object catch (e) {
+      logFailure("mcp", "closing a transport nothing was agreed on failed", e);
+    }
   }
 }

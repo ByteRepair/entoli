@@ -86,6 +86,10 @@ abstract interface class McpTransport {
   /// wants a sign-in.
   Stream<Json> send(McpOutgoing message);
 
+  /// Starts the server over where what it was asked so far may have upset
+  /// it, and says whether it did: a program, and nothing reached over HTTP.
+  Future<bool> restart();
+
   /// Ends what the transport holds open: a program, its connections.
   Future<void> close();
 }

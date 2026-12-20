@@ -1,4 +1,5 @@
 import "package:entoli_core/agent/mcp/mcp_connection.dart";
+import "package:entoli_core/agent/mcp/mcp_version_memory.dart";
 import "package:entoli_core/agent/mcp/protocol/mcp_session.dart";
 import "package:entoli_core/agent/mcp/transport/http_transport.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
@@ -21,6 +22,9 @@ class _Counted implements McpTransport {
 
   @override
   Stream<Json> send(McpOutgoing message) => _inner.send(message);
+
+  @override
+  Future<bool> restart() => _inner.restart();
 
   @override
   Future<void> close() async {
@@ -48,10 +52,14 @@ class _Transports implements McpTransports {
   }
 }
 
-McpConnection _connection(_Transports transports) => McpConnection(
+McpConnection _connection(
+  _Transports transports, [
+  McpVersionMemory? versions,
+]) => McpConnection(
   _config,
   transports,
   const McpClientInfo(name: "Entoli", version: "1"),
+  versions ?? noVersions(),
 );
 
 void main() {
@@ -66,11 +74,7 @@ void main() {
         ]),
       ),
     );
-    expect(transports.opened, hasLength(2));
-    expect(
-      transports.opened.every((transport) => transport.closed == 1),
-      isTrue,
-    );
+    expect(transports.opened.single.closed, 1);
     expect(connection.status, isA<McpFailed>());
   });
 
@@ -83,9 +87,30 @@ void main() {
 
     expect(session.discovery.versions, ["2025-06-18"]);
     expect(connection.status, isA<McpConnected>());
-    expect(transports.opened, hasLength(2));
-    expect(transports.opened.first.closed, 1);
-    expect(transports.opened.last.closed, 0);
+    expect(transports.opened.single.closed, 0);
+  });
+
+  test(
+    "a server found to be older is asked in its version next time",
+    () async {
+      final server = FakeMcpServer.legacy();
+      final versions = noVersions();
+      await _connection(_Transports(server), versions).session();
+      await _connection(_Transports(server), versions).session();
+      expect(server.paramsOf("server/discover"), hasLength(1));
+      expect(server.paramsOf("initialize"), hasLength(2));
+    },
+  );
+
+  test("a server that left its remembered version is still reached", () async {
+    final versions = noVersions();
+    await _connection(_Transports(FakeMcpServer.legacy()), versions).session();
+    final session = await _connection(
+      _Transports(FakeMcpServer()),
+      versions,
+    ).session();
+    expect(session.version, "2026-07-28");
+    expect(await versions.versionOf(_config), isNull);
   });
 
   test("a server neither version reaches says what it answered", () async {

@@ -6,6 +6,12 @@ sealed class McpException implements Exception {
 
   String get message;
 
+  /// Whether a handshake that failed with this may have failed because of
+  /// the protocol version it was made in. An older server has no one way to
+  /// say so: it answers with an error of its choosing, a bare 4xx, or
+  /// nothing, and may end. The specification reads them all as its era.
+  bool get mayBeOfVersion => false;
+
   @override
   String toString() => message;
 }
@@ -36,6 +42,9 @@ class McpRpcError extends McpException {
   final int code;
   final String reason;
   final Object? data;
+
+  @override
+  bool get mayBeOfVersion => true;
 
   @override
   String get message => "The server answered with error $code: $reason";
@@ -106,12 +115,18 @@ class McpConnectionError extends McpException {
 
   /// The HTTP status the server answered with, where that is what failed.
   final int? status;
+
+  @override
+  bool get mayBeOfVersion => status != null && status! >= 400 && status! < 500;
 }
 
 /// The server was reached and never answered: it stayed silent too long, or
 /// ended instead.
 class McpUnanswered extends McpConnectionError {
   const McpUnanswered(super.message);
+
+  @override
+  bool get mayBeOfVersion => true;
 }
 
 /// A request stopped before its answer, because the turn was.

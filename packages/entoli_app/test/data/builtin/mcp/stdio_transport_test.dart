@@ -2,17 +2,25 @@ import "dart:async";
 import "dart:convert";
 
 import "package:entoli_core/agent/mcp/protocol/mcp_2025.dart";
+import "package:entoli_core/agent/mcp/protocol/mcp_protocols.dart";
 import "package:entoli_core/agent/mcp/protocol/mcp_session.dart";
 import "package:entoli_core/agent/mcp/transport/stdio_transport.dart";
 import "package:flutter_test/flutter_test.dart";
 
+/// How an older program takes `server/discover`.
+enum _Probed { refuses, ends, isUpset }
+
 /// A local server's program: what it was sent, and [answer] to reply to it
 /// when the test says.
 class _Program implements McpProcess {
-  _Program({this.legacy = false});
+  _Program({this.legacy = false, this.onProbe = _Probed.refuses});
 
   /// Answers each request itself, as a 2025-06-18 server offering no tools.
   final bool legacy;
+
+  /// What a [legacy] one does when asked in a version it does not know.
+  final _Probed onProbe;
+  var _upset = false;
 
   final _out = StreamController<String>();
   final _exit = Completer<int>();
@@ -23,6 +31,12 @@ class _Program implements McpProcess {
 
   void answer(Object? id, Object? result) =>
       say({"jsonrpc": "2.0", "id": id, "result": result});
+
+  void _refuse(Object? id) => say({
+    "jsonrpc": "2.0",
+    "id": id,
+    "error": {"code": -32602, "message": "Invalid request parameters"},
+  });
 
   @override
   Stream<String> get lines => _out.stream;
@@ -35,12 +49,20 @@ class _Program implements McpProcess {
     final message = jsonDecode(line) as Map<String, Object?>;
     sent.add(message);
     if (!legacy || message["id"] == null) return;
-    answer(
-      message["id"],
-      message["method"] == "initialize"
-          ? {"protocolVersion": "2025-06-18"}
-          : {"tools": <Object?>[]},
-    );
+    final id = message["id"];
+    switch (message["method"]) {
+      case "server/discover" when onProbe == _Probed.ends:
+        unawaited(closeInput());
+      case "server/discover":
+        _upset = onProbe == _Probed.isUpset;
+        _refuse(id);
+      case _ when _upset:
+        _refuse(id);
+      case "initialize":
+        answer(id, {"protocolVersion": "2025-06-18"});
+      default:
+        answer(id, {"tools": <Object?>[]});
+    }
   }
 
   @override
@@ -56,6 +78,8 @@ class _Program implements McpProcess {
   @override
   void kill({bool force = false}) {}
 }
+
+const _client = McpClientInfo(name: "Entoli", version: "1");
 
 McpOutgoing _request(int id) => McpOutgoing(
   id: id,
@@ -143,10 +167,7 @@ void main() {
       programs.add(_Program(legacy: true));
       return programs.last;
     }, name: "local");
-    final session = await const Mcp2025Protocol().connect(
-      transport,
-      const McpClientInfo(name: "Entoli", version: "1"),
-    );
+    final session = await const Mcp2025Protocol().connect(transport, _client);
     await session.tools();
     await programs.single.closeInput();
     await pumpEventQueue();
@@ -162,4 +183,45 @@ void main() {
     ]);
     await session.close();
   });
+
+  for (final (how, onProbe, starts) in [
+    ("refuses the probe is not started again", _Probed.refuses, 1),
+    ("ends at the probe is started again", _Probed.ends, 2),
+    ("is upset by the probe is started over", _Probed.isUpset, 2),
+  ]) {
+    test("an older program that $how", () async {
+      final programs = <_Program>[];
+      final transport = StdioMcpTransport(() async {
+        programs.add(_Program(legacy: true, onProbe: onProbe));
+        return programs.last;
+      }, name: "local");
+      final session = await const McpNegotiator().connect(transport, _client);
+
+      expect(session.version, "2025-06-18");
+      expect(await session.tools(), isEmpty);
+      expect(programs, hasLength(starts));
+      await session.close();
+      expect(programs.every((program) => program.inputClosed), isTrue);
+    });
+  }
+
+  test(
+    "a transport closed while a version is agreed on starts nothing",
+    () async {
+      final programs = <_Program>[];
+      final transport = StdioMcpTransport(() async {
+        programs.add(_Program());
+        return programs.last;
+      }, name: "local");
+      final connecting = const McpNegotiator().connect(transport, _client);
+      final failed = expectLater(
+        connecting,
+        throwsA(isA<McpConnectionError>()),
+      );
+      await pumpEventQueue();
+      await transport.close();
+      await failed;
+      expect(programs, hasLength(1));
+    },
+  );
 }

@@ -25,11 +25,12 @@ abstract class McpSessionBase implements McpSession {
   @protected
   McpFraming get framing;
 
-  /// The protocol version this session speaks.
-  @protected
+  @override
   String get version => framing.version;
 
-  var _nextId = 0;
+  /// Counted over every session: one begun on a transport another version was
+  /// refused on must not take that one's late answer for its own.
+  static var _nextId = 0;
   var _closed = false;
   var _generation = 0;
 
@@ -97,26 +98,6 @@ abstract class McpSessionBase implements McpSession {
   /// Begins the session: the handshake, called once by its protocol before
   /// the session is handed out.
   Future<void> begin();
-
-  /// This session, begun, or with its transport closed again where [begin]
-  /// fails: the protocol owns the transport it is handed.
-  Future<McpSession> opened() async {
-    try {
-      await begin();
-      return this;
-    } on Object {
-      try {
-        await close();
-      } on Object catch (e) {
-        logFailure(
-          "mcp",
-          "closing the session after a failed handshake failed",
-          e,
-        );
-      }
-      rethrow;
-    }
-  }
 
   @protected
   int nextId() => _nextId++;

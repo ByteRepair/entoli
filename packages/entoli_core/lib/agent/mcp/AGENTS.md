@@ -47,12 +47,24 @@ server assigns and cancels with a `notifications/cancelled`, a closed stream
 not being a cancellation in that version. A ping a local server sends is
 answered, as that version requires. A session the server has forgotten (a
 404 answer to that id, or a local program that has been started again) is begun
-again by the session itself and the request sent once more. A connection tries the versions in order, closing the attempt a server refuses
-before opening the next. What counts as one is each session's `refusal`. The
-2026 probe takes any JSON-RPC error, any 4xx and no answer at all for one, as
-the specification's dual-era rules do, since older servers refuse a request
-sent before `initialize` each in their own way (the Python SDK with -32602);
-anything else is the connection's own failure.
+again by the session itself and the request sent once more.
+
+`McpNegotiator` finds the version: it asks in each, in order, over one
+transport, so a local program is started once. What sends it on to the next is
+`McpException.mayBeOfVersion`: any JSON-RPC error, any 4xx and no answer at
+all, as the specification's dual-era rules have it, since older servers refuse
+a request sent before `initialize` each in their own way (the Python SDK with
+-32602). Anything else is the connection's own failure. A program that ended at
+the first question is started again by the next. One that stayed and then
+refused them all may have been upset by the first, so `McpTransport.restart`
+gives the later versions a program nothing was asked of.
+
+`McpVersionMemory` keeps the version of a server that speaks an older one
+(`<dataDir>/mcp_versions.json`), which is then asked first, the others staying
+behind it. It is a hint that must not outlive an update, since an updated server
+may go on answering the old version: the entry goes when the server gives
+another version of itself, when its configuration or the app's version changes,
+and after a week.
 
 The transports (`transport/`) are HTTP, with SSE where the server streams,
 and stdio, newline-delimited JSON to a program this machine runs, which is

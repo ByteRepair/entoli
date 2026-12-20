@@ -1,8 +1,14 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:entoli_core/agent/mcp/mcp_version_memory.dart";
+import "package:file/memory.dart";
 import "package:http/http.dart" as http;
 import "package:http/testing.dart";
+
+/// A memory of the servers' versions that starts empty.
+McpVersionMemory noVersions() =>
+    McpVersionMemory(MemoryFileSystem(), "/mcp_versions.json", appVersion: "1");
 
 /// An MCP server over a `MockClient`: each method answered by a handler of
 /// the test's, every request it got kept with its headers. It speaks
@@ -33,6 +39,7 @@ class FakeMcpServer {
     Map<String, Object?> capabilities = const {"tools": {}},
     String protocolVersion = "2025-06-18",
     String serverName = "legacy",
+    String release = "1",
     String? instructions,
   }) {
     final server = FakeMcpServer(capabilities: capabilities);
@@ -43,7 +50,7 @@ class FakeMcpServer {
         (_) => {
           "protocolVersion": protocolVersion,
           "capabilities": capabilities,
-          "serverInfo": {"name": serverName, "version": "1"},
+          "serverInfo": {"name": serverName, "version": release},
           "instructions": ?instructions,
         },
       );

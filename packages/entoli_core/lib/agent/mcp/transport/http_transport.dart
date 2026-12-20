@@ -118,7 +118,9 @@ class HttpMcpTransport implements McpTransport {
     StreamController<Json> out,
   ) async {
     try {
-      final session = message.begins ? null : _session?.id;
+      final session = message.framing.keepsSession && !message.begins
+          ? _session?.id
+          : null;
       var response = await _postOnce(message, session, abort);
       if (response.statusCode case 401 || 403) {
         final challenge = McpChallenge.from(response);
@@ -252,6 +254,9 @@ class HttpMcpTransport implements McpTransport {
       status: response.statusCode,
     );
   }
+
+  @override
+  Future<bool> restart() async => false;
 
   @override
   Future<void> close() async {

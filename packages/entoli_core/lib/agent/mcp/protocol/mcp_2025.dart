@@ -12,8 +12,14 @@ class Mcp2025Protocol implements McpProtocol {
   String get version => _version;
 
   @override
-  Future<McpSession> connect(McpTransport transport, McpClientInfo client) =>
-      Mcp2025Session._(transport, client).opened();
+  Future<McpSession> connect(
+    McpTransport transport,
+    McpClientInfo client,
+  ) async {
+    final session = Mcp2025Session._(transport, client);
+    await session.begin();
+    return session;
+  }
 }
 
 class Mcp2025Session extends McpSessionBase {
