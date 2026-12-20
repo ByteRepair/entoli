@@ -38,6 +38,9 @@ class StdioMcpTransport implements McpTransport {
   final String name;
 
   Future<McpProcess>? _process;
+
+  /// Whether the program that knew the session has ended.
+  var _sessionLost = false;
   final _open = <Object, StreamController<Json>>{};
 
   /// How long a program is given to end on its own once its input closes,
@@ -46,18 +49,19 @@ class StdioMcpTransport implements McpTransport {
 
   Future<McpProcess> _started() => _process ??= _launch().then((process) {
     process.lines.listen(
-      _route,
+      (line) => _route(process, line),
       onDone: () => _ended("The server's program ended."),
     );
     process.errors.listen((text) => logDetail("mcp:$name", () => text.trim()));
     process.exitCode.then((code) {
       _process = null;
+      _sessionLost = true;
       if (code != 0) logFailure("mcp", "$name's program exited with $code");
     });
     return process;
   });
 
-  void _route(String line) {
+  void _route(McpProcess process, String line) {
     if (line.trim().isEmpty) return;
     final Object? decoded;
     try {
@@ -68,6 +72,13 @@ class StdioMcpTransport implements McpTransport {
     }
     if (decoded is! Map) return;
     final message = decoded.cast<String, Object?>();
+    // Told apart first: a server numbers its requests as it likes, so one may
+    // carry the id of a request of ours.
+    if (message["id"] != null && message["method"] != null) {
+      // A program being closed has had its input closed already.
+      if (_process != null) process.writeLine(jsonEncode(_answerTo(message)));
+      return;
+    }
     final meta = message["params"] is Map
         ? (message["params"] as Map)["_meta"]
         : null;
@@ -83,9 +94,23 @@ class StdioMcpTransport implements McpTransport {
     }
   }
 
+  /// The answer to a [request] of the server's: a ping is answered, and
+  /// nothing else is offered to it.
+  static Json _answerTo(Json request) => {
+    "jsonrpc": "2.0",
+    "id": request["id"],
+    if (request["method"] == "ping")
+      "result": <String, Object?>{}
+    else
+      "error": {
+        "code": McpRpcError.methodNotFound,
+        "message": "Method not found",
+      },
+  };
+
   void _ended(String why) {
     for (final out in _open.values) {
-      out.addError(McpConnectionError(why));
+      out.addError(McpUnanswered(why));
       out.close();
     }
     _open.clear();
@@ -96,6 +121,13 @@ class StdioMcpTransport implements McpTransport {
     late final StreamController<Json> out;
     out = StreamController<Json>(
       onListen: () async {
+        if (message.begins) {
+          _sessionLost = false;
+        } else if (_sessionLost && message.framing.keepsSession) {
+          out.addError(const McpSessionExpired());
+          await out.close();
+          return;
+        }
         try {
           final process = await _started();
           if (message.isRequest) _open[message.id!] = out;
@@ -119,13 +151,7 @@ class StdioMcpTransport implements McpTransport {
     if (_open[message.id] != out) return;
     _open.remove(message.id);
     final process = await _process;
-    process?.writeLine(
-      jsonEncode({
-        "jsonrpc": "2.0",
-        "method": "notifications/cancelled",
-        "params": {"requestId": message.id},
-      }),
-    );
+    process?.writeLine(jsonEncode(message.cancellation.toJson()));
   }
 
   /// Ends the program: its input closed, then SIGTERM, then SIGKILL.

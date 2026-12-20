@@ -39,7 +39,7 @@ class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
       "voxtral-mini-transcribe-realtime-2602";
 
   @override
-  String get serviceName => "Mistral Le Chat";
+  String get serviceName => "Mistral";
 
   @override
   Phrase get connectHint => Phrase((tr) => tr.catalog.useYourLeChatPlan);

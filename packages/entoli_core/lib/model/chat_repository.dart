@@ -1,6 +1,5 @@
 import "dart:async";
 import "server_prompts.dart";
-import "dart:math" show min;
 import "dart:typed_data";
 
 import "package:file/file.dart" show FileSystemException;
@@ -693,21 +692,18 @@ class ChatRepository {
   /// Context, or Total Context where the catalog does not know it.
   Future<int> contextWindowOf(String chatId) async {
     final settings = _settings();
-    final window = _backend.contextWindowOf(
-      chatModelOf(await loadMeta(chatId), settings, here: _modelHere),
+    return settings.contextWindow(
+      _backend.contextWindowOf(
+        chatModelOf(await loadMeta(chatId), settings, here: _modelHere),
+      ),
     );
-    return window == null
-        ? settings.totalContext
-        : min(window, settings.totalContext);
   }
 
   /// Whether [used] tokens reach the Auto Compact share of chat [chatId]'s
   /// window, past which a conversation in it compacts on its own.
   Future<bool> fillsContext(String chatId, int used) async {
-    final settings = _settings();
-    if (!settings.autoCompact) return false;
-    return used >=
-        settings.autoCompactPercent * await contextWindowOf(chatId) ~/ 100;
+    final limit = _settings().compactsAt(await contextWindowOf(chatId));
+    return limit != null && used >= limit;
   }
 
   /// Summarize the conversation through the backend, resolved under the same
@@ -815,7 +811,7 @@ class ChatRepository {
               meta.memoryOff == true ||
               projectSettings.memory == Tristate.off
           ? MemorySettings.off
-          : await _resolveMemory(settings, project),
+          : await _resolveMemory(settings, project, projectSettings.memory),
       sharedWorkspace: builtIn?.sharedWorkspace ?? true,
       disabled: disabled,
       bundledInstructions: instructions.note,
@@ -835,6 +831,7 @@ class ChatRepository {
       // The project's wording answers over the app's, like the step limit.
       tone: projectSettings.tone ?? settings.tone,
       citations: projectSettings.citations ?? settings.citations,
+      madeUsingEntoli: settings.madeUsingEntoli,
     );
   }
 
@@ -901,24 +898,21 @@ class ChatRepository {
   }
 
   /// Which memories a turn reads and writes: the app-level gates over which
-  /// project's store answers. A non-default project set to [Tristate.on]
-  /// keeps a store of its own; every other chat shares the default project's.
-  /// Both halves of the background model travel together or not at all, and
-  /// until one is picked nothing in the subsystem writes. With the master
-  /// off there is no store and the value carries nothing, but it is built
-  /// rather than skipped: the AGENTS.md files a turn reads do not ride on it.
+  /// project's store answers, resolved by [memoryOwner] from [memory], the
+  /// setting the turn already read. A project with its memory off carries no
+  /// store and never reaches here. Both halves of the background model travel
+  /// together or not at all, and until one is picked nothing in the subsystem
+  /// writes. With the master off there is no store and the value carries
+  /// nothing, but it is built rather than skipped: the AGENTS.md files a turn
+  /// reads do not ride on it.
   Future<MemorySettings> _resolveMemory(
     AppSettings settings,
     String? project,
+    Tristate memory,
   ) async {
     String? dir;
     if (settings.autoMemory) {
-      var owner = project;
-      if (owner != null &&
-          ProjectSettings.load(_config, project: owner).memory != Tristate.on) {
-        owner = null;
-      }
-      dir = _config.memoryDir(project: owner);
+      dir = _config.memoryDir(project: memoryOwner(project, memory));
     }
     return MemorySettings(
       imports: settings.instructionImports,

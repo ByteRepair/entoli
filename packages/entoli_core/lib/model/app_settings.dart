@@ -1,4 +1,5 @@
 import "dart:convert";
+import "dart:math" show min;
 
 import "config.dart";
 import "agent_browser.dart" show BrowserApproval, BrowserUploadPolicy;
@@ -54,6 +55,7 @@ class AppSettings {
     Profile? profile,
     Tone? tone,
     bool? citations,
+    bool? madeUsingEntoli,
     AppTheme? appTheme,
     AppLanguage? language,
     bool? showCommandChips,
@@ -141,6 +143,7 @@ class AppSettings {
       ..set(SettingKeys.profile, profile)
       ..set(SettingKeys.tone, tone)
       ..set(SettingKeys.citations, citations)
+      ..set(SettingKeys.madeUsingEntoli, madeUsingEntoli)
       ..set(SettingKeys.appTheme, appTheme)
       ..set(SettingKeys.language, language)
       ..set(SettingKeys.showCommandChips, showCommandChips)
@@ -327,6 +330,10 @@ class AppSettings {
   bool get citations => doc.of(SettingKeys.citations);
   set citations(bool value) => doc.set(SettingKeys.citations, value);
 
+  bool get madeUsingEntoli => doc.of(SettingKeys.madeUsingEntoli);
+  set madeUsingEntoli(bool value) =>
+      doc.set(SettingKeys.madeUsingEntoli, value);
+
   AppTheme get appTheme => doc.of(SettingKeys.appTheme);
   set appTheme(AppTheme value) => doc.set(SettingKeys.appTheme, value);
 
@@ -458,6 +465,15 @@ class AppSettings {
   int get totalContext => doc.of(SettingKeys.totalContext);
   set totalContext(int value) => doc.set(SettingKeys.totalContext, value);
 
+  /// The context a model of [window] tokens is let fill: its own held to
+  /// [totalContext], or [totalContext] where the catalog does not know it.
+  int contextWindow(int? window) =>
+      window == null ? totalContext : min(window, totalContext);
+
+  /// How much of [window] a chat compacts at, null where it does not.
+  int? compactsAt(int window) =>
+      autoCompact ? autoCompactPercent * window ~/ 100 : null;
+
   bool get capResponseLength => doc.of(SettingKeys.capResponseLength);
   set capResponseLength(bool value) =>
       doc.set(SettingKeys.capResponseLength, value);
@@ -521,6 +537,7 @@ class AppSettings {
   static const minResponseLength = SettingKeys.minResponseLength;
   static const maxResponseLength = SettingKeys.maxResponseLength;
   static const defaultKvCachePrompts = SettingKeys.defaultKvCachePrompts;
+  static const defaultMadeUsingEntoli = SettingKeys.defaultMadeUsingEntoli;
 
   static AppSettings load(AppConfig config) {
     final text = config.documents.read(config.settingsFile);

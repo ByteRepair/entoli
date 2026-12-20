@@ -8,6 +8,7 @@ import "../../model/shell.dart" show ShellResult, bashToolName;
 import "../../model/tool_arg.dart";
 import "../../model/web_search.dart";
 import "../approval_gate.dart";
+import "../background_jobs.dart" show ChatJobs;
 import "../llm/llm_client.dart";
 import "../templates.dart"
     show notStarted, substitute, systemProse, turnStopped;
@@ -400,15 +401,20 @@ class StopTool extends AgentTool {
   String get name => stopToolName;
 
   @override
-  bool get offered => offer.caps.task;
+  bool get offered => offer.caps.task || offer.background;
 
   @override
-  String get description =>
+  String get description => [
+    if (offer.caps.task)
       "Stop a sub-agent{{#$startSessionToolName}} or sub-session"
-      "{{/$startSessionToolName}} at work, by its id, when its work is no "
-      "longer needed. What it did so far is kept, `$sendMessageToolName` "
-      "carries it on. Its stop is noted on your next tool result; it does "
-      "not wake you.";
+          "{{/$startSessionToolName}} at work, by its id, when its work is no "
+          "longer needed. What it did so far is kept, `$sendMessageToolName` "
+          "carries it on. Its stop is noted on your next tool result; it does "
+          "not wake you.",
+    if (offer.background)
+      "Stop a background job, by its number: the command and everything it "
+          "started.",
+  ].join(" ");
 
   @override
   Map<String, dynamic> get schema => {
@@ -418,7 +424,7 @@ class StopTool extends AgentTool {
         "type": "string",
         "description":
             "The sub-agent's{{#$startSessionToolName}} or sub-session's"
-            "{{/$startSessionToolName}} id.",
+            "{{/$startSessionToolName}} id, or the job's number.",
       },
     },
     "required": ["id"],
@@ -426,12 +432,31 @@ class StopTool extends AgentTool {
 
   @override
   Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {
-    final id = stringArg(call.argumentsJson, "id");
+    final id =
+        stringArg(call.argumentsJson, "id") ??
+        intArg(call.argumentsJson, "id")?.toString();
     yield toolCalled(call, id);
     if (id == null) {
       yield toolFailed(call, 'The $stopToolName tool takes {"id": "..."}.');
       return;
     }
-    yield ToolResultEvent(toolRan(call, await turn.delegation!.stop(id)));
+    final stopped = switch (int.tryParse(id)) {
+      final job? when turn.backgroundJobs != null => await _stopJob(
+        turn.backgroundJobs!,
+        job,
+      ),
+      _ =>
+        await turn.delegation?.stop(id) ??
+            ShellResult.failed("Nothing at work has the id $id."),
+    };
+    yield ToolResultEvent(toolRan(call, stopped));
+  }
+
+  Future<ShellResult> _stopJob(ChatJobs jobs, int id) async {
+    if (!jobs.jobs.value.any((job) => job.id == id)) {
+      return ShellResult.failed("No background job $id is running.");
+    }
+    await jobs.stop(id);
+    return ShellResult(returnCode: 0, output: "Stopped job $id.");
   }
 }

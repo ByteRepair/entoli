@@ -214,11 +214,9 @@ void main() {
   });
 
   group("the sandbox status card", () {
-    const unsupported =
-        "This environment does not support sandboxing. Sandbox is not "
-        "enforced.";
+    const unsupported = "Sandboxing is not supported in this environment.";
     const disabled =
-        "This environment supports sandboxing, but it is disabled. "
+        "Sandboxing is disabled. "
         "Enable it in Settings > Terminal > Sandbox.";
     const enforced = "Sandboxing is enforced.";
 
@@ -267,7 +265,7 @@ void main() {
       expect(find.text(enforced), findsOneWidget);
     });
 
-    testWidgets("a picked Linux does not enforce it, whatever the host can", (
+    testWidgets("a picked Linux is held by the phone, whatever the host can", (
       tester,
     ) async {
       app = TestApp.create(
@@ -283,7 +281,10 @@ void main() {
       );
       await pumpTerminal(tester);
 
-      expect(find.text(unsupported), findsOneWidget);
+      expect(
+        find.textContaining("The operating system confines commands"),
+        findsOneWidget,
+      );
     });
   });
 

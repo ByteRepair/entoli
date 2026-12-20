@@ -125,8 +125,18 @@ class BuiltinBackend implements AgentBackend {
   final Map<String?, PromptLibrary> _libraries = {};
   void setLibrary(String? project, PromptLibrary library) =>
       _libraries[project] = library;
-  PromptLibrary? libraryFor(String? project) =>
-      _libraries[project] ?? _libraries[null];
+
+  /// [project]'s library as a turn under [madeUsingEntoli] reads it: skill
+  /// bodies with their attribution blocks resolved the way the turn's
+  /// settings say. The stored library itself is kept raw.
+  PromptLibrary? libraryFor(String? project, {required bool madeUsingEntoli}) =>
+      (_libraries[project] ?? _libraries[null])?.withAttribution(
+        credit: madeUsingEntoli,
+      );
+
+  /// [settings]'s project library as its turn reads it.
+  PromptLibrary? _turnLibrary(TurnSettings settings) =>
+      libraryFor(settings.project, madeUsingEntoli: settings.madeUsingEntoli);
 
   /// Web search and fetch: `DuckDuckGoSearch`, or a test's fake.
   final WebSearch webSearch;
@@ -332,6 +342,9 @@ class BuiltinBackend implements AgentBackend {
       maxDepth: AppSettings.load(config).subAgentMaxDepth,
     );
     final project = settings.project;
+    // One library for the turn, as it stood when the turn began: a reload
+    // mid-turn does not reword the turn it is in.
+    final library = _turnLibrary(settings);
     // Registered up front and removed by key in the finally: a parallel
     // round runs several turns of one chat, and a chat-keyed map would drop
     // the earlier kill. A signal rather than a kill, so whatever the turn
@@ -356,6 +369,7 @@ class BuiltinBackend implements AgentBackend {
           project: project,
           sharedWorkspace: settings.sharedWorkspace,
           environment: settings.environment,
+          library: library,
         );
         return;
       }
@@ -384,13 +398,13 @@ class BuiltinBackend implements AgentBackend {
         return;
       }
 
-      // A turn runs as its participant's file, as the library stands now.
+      // A turn runs as its participant's file, as the turn's library holds it.
       // The roster routes only to agents the library holds, so a file that is
       // missing went since the turn was asked for — a member deleted while
       // their turn was queued, or a reply carried on after its agent was
       // deleted. Nobody else can answer as them. A sub-agent was started
       // under a name the library held, or under no file at all.
-      final file = libraryFor(project)?.find(CompletionKind.agent, participant);
+      final file = library?.find(CompletionKind.agent, participant);
       if (file == null && seat.attended) {
         _fail(
           controller,
@@ -551,12 +565,19 @@ class BuiltinBackend implements AgentBackend {
       final cut = compactions.isEmpty
           ? -1
           : history.indexWhere((m) => m.id == compactions.last.upToMessageId);
-      final reached = {
+      final recorded = [
         for (final m in history.skip(cut + 1))
           for (final part in m.parts)
-            if (part is InstructionsPart)
-              for (final ref in part.files) ref.path,
-      };
+            if (part is InstructionsPart) ...part.files,
+      ];
+      final reached = {for (final ref in recorded) ref.path};
+      // A nested file stays in the result that pulled it in; the rest are
+      // loaded again each turn, so this load's word on them wins.
+      final largeInstructions = {
+        for (final ref in recorded)
+          if (ref.kind == InstructionKind.directory) ref.path: ref,
+        for (final file in loaded) file.path: file.ref,
+      }.values.where((ref) => ref.isLarge);
 
       // The read is the turn's own to claim, so it is claimed the moment the
       // load answers: what it claims is what the history does not yet name,
@@ -594,12 +615,15 @@ class BuiltinBackend implements AgentBackend {
           stopped: () => stop.isCompleted,
         );
       }
+      final app = AppSettings.load(config);
+      final window = app.contextWindow(target.info?.context);
       final session = await _sessionOf(
         conversation,
         history,
         rebuild: prompt == null,
         viewer: participant,
         compactions: compactions,
+        library: library,
       );
       // A resumed turn has no prompt of its own to read `@agent` mentions out
       // of, or to tell the classifier what was asked, so both come off the
@@ -608,10 +632,7 @@ class BuiltinBackend implements AgentBackend {
           prompt ?? history.lastWhereOrNull((m) => m.role == MessageRole.user);
       final agent = BuiltinAgent(
         fs: config.fs,
-        asked: Asked.fromLog(
-          history.skip(verbatimFrom(history, compactions).from),
-          said,
-        ),
+        asked: Asked.fromLog(history, said),
         session: session,
         viewer: participant,
         agent: AgentDefinition.of(file),
@@ -639,15 +660,13 @@ class BuiltinBackend implements AgentBackend {
             ? options.copyWith(maxAttempts: 1, stepLimit: settings.turnMaxSteps)
             : options,
         oneShot: seat.oneShot,
-        library: libraryFor(settings.project),
+        library: library,
         // An Omada room's participants: the library's agents, already
         // tier-walked (the default set under My Team's under the project's
         // own). Null — a direct room, Athena alone — keeps the roster tool
         // and `end_turn` off the list.
         roomParticipants: seat.ifAttended(
-          () => settings.omada
-              ? libraryFor(settings.project)?.entries(CompletionKind.agent)
-              : null,
+          () => settings.omada ? library?.entries(CompletionKind.agent) : null,
         ),
         // A sub-agent asks as the chat's agent does: its banner is shown in
         // the chat, naming it.
@@ -680,8 +699,8 @@ class BuiltinBackend implements AgentBackend {
         switchable: switchable,
         seesImages: target.images,
         seesPdfs: target.pdfs,
-        browserUploads: AppSettings.load(config).agentBrowserUploads,
-        browserApprove: switch (AppSettings.load(config).agentBrowserApproval) {
+        browserUploads: app.agentBrowserUploads,
+        browserApprove: switch (app.agentBrowserApproval) {
           BrowserApproval.never => ApproveMode.never,
           BrowserApproval.classifier => ApproveMode.auto,
           BrowserApproval.always => ApproveMode.ask,
@@ -697,6 +716,8 @@ class BuiltinBackend implements AgentBackend {
             ? settings.memory
             : const MemorySettings(nested: false),
         instructions: instructions,
+        largeInstructions: largeInstructions,
+        contextLimit: app.compactsAt(window) ?? window,
         // Claims what a mid-turn read pulls in against the same set the
         // up-front load spent, so a file reached either way is recorded once.
         claimInstruction: reached.add,
@@ -878,6 +899,7 @@ class BuiltinBackend implements AgentBackend {
     required String participant,
     required String? project,
     required bool sharedWorkspace,
+    required PromptLibrary? library,
     Map<String, String> environment = const {},
   }) async {
     final command = shellBypassCommand(prompt.plainText)!;
@@ -912,6 +934,7 @@ class BuiltinBackend implements AgentBackend {
       ConversationRef.chat(chatId),
       history,
       viewer: participant,
+      library: library,
     );
     final result = await run.result;
     final session = await filling;
@@ -944,7 +967,13 @@ class BuiltinBackend implements AgentBackend {
     final dress = mayDress(session, history, participant);
     session.messages
       ..addAll(
-        await _projected(chatId, [prompt], first: dress, viewer: participant),
+        await _projected(
+          chatId,
+          [prompt],
+          first: dress,
+          viewer: participant,
+          library: library,
+        ),
       )
       ..addAll(assistantMessages([part]));
   }
@@ -976,6 +1005,7 @@ class BuiltinBackend implements AgentBackend {
     List<Message> history, {
     bool rebuild = false,
     required String viewer,
+    required PromptLibrary? library,
     List<ConversationCompaction> compactions = const [],
   }) async {
     final chatId = conversation.chatId;
@@ -990,12 +1020,19 @@ class BuiltinBackend implements AgentBackend {
           history,
           viewer: viewer,
           compactions: compactions,
+          library: library,
         ),
       );
       session.coveredBy(history);
       return session;
     }
-    await _syncSession(session, chatId, history, viewer: viewer);
+    await _syncSession(
+      session,
+      chatId,
+      history,
+      viewer: viewer,
+      library: library,
+    );
     return session;
   }
 
@@ -1023,6 +1060,7 @@ class BuiltinBackend implements AgentBackend {
     String chatId,
     List<Message> history, {
     required String viewer,
+    required PromptLibrary? library,
   }) async {
     // No history is the caller saying nothing about the room — the held
     // words stand, whatever they are. The room's own dispatches always pass
@@ -1033,7 +1071,12 @@ class BuiltinBackend implements AgentBackend {
     // the caller words a room with and the log says it again.
     for (var i = 0; i < covered.length; i++) {
       if (i >= history.length || history[i].id != covered[i]) {
-        return _refillFromLog(session, chatId, viewer: viewer);
+        return _refillFromLog(
+          session,
+          chatId,
+          viewer: viewer,
+          library: library,
+        );
       }
     }
     final gained = history.sublist(covered.length);
@@ -1064,6 +1107,7 @@ class BuiltinBackend implements AgentBackend {
           [message],
           first: mine && !ownBefore,
           viewer: viewer,
+          library: library,
         );
         if (_sameSlice(tail, confirmed, entries)) {
           confirmed += entries.length;
@@ -1071,7 +1115,12 @@ class BuiltinBackend implements AgentBackend {
           ownBefore = ownBefore || mine;
           continue;
         }
-        return _refillFromLog(session, chatId, viewer: viewer);
+        return _refillFromLog(
+          session,
+          chatId,
+          viewer: viewer,
+          library: library,
+        );
       }
       // Past the tail: the whole span from here words as it stands, first
       // own-mail inside and all.
@@ -1084,6 +1133,7 @@ class BuiltinBackend implements AgentBackend {
         fresh,
         first: !ownBefore,
         viewer: viewer,
+        library: library,
       );
       session.messages.addAll(wordings);
       confirmedIds.addAll([for (final message in fresh) message.id]);
@@ -1100,6 +1150,7 @@ class BuiltinBackend implements AgentBackend {
     BuiltinSession session,
     String chatId, {
     required String viewer,
+    required PromptLibrary? library,
   }) async {
     final replayed = replayTree(await store.readRecords(chatId));
     if (replayed.messages.isEmpty) return;
@@ -1109,6 +1160,7 @@ class BuiltinBackend implements AgentBackend {
         replayed.messages,
         viewer: viewer,
         compactions: replayed.compactions,
+        library: library,
       ),
     );
     session.coveredBy(replayed.messages);
@@ -1172,14 +1224,15 @@ class BuiltinBackend implements AgentBackend {
   }
 
   /// [messages] of this chat as the model reads them, the attachments read
-  /// and named from its own `resources/`, its skills from its project's
-  /// library. The one way the backend projects,
+  /// and named from its own `resources/`, its skills from the turn's
+  /// [library]. The one way the backend projects,
   /// so no rebuild words an attachment's note differently from another.
   Future<List<LlmMessage>> _projected(
     String chatId,
     List<Message> messages, {
     bool first = true,
     required String viewer,
+    required PromptLibrary? library,
     List<ConversationCompaction> compactions = const [],
   }) async {
     final project = await store.projectOf(chatId);
@@ -1190,7 +1243,7 @@ class BuiltinBackend implements AgentBackend {
       compactions: compactions,
       load: _resourcesOf(chatId),
       resourcesDir: config.resourcesDir(chatId, project: project),
-      library: libraryFor(project),
+      library: library,
     );
   }
 
@@ -1344,6 +1397,7 @@ class BuiltinBackend implements AgentBackend {
     final window =
         target.info?.context ?? AppSettings.load(config).totalContext;
     final budget = window ~/ 2;
+    final library = _turnLibrary(settings);
     // Summarized as Athena reads the room: the default route's view, in
     // which the room's says to nobody else are her own.
     final projected = await _projected(
@@ -1351,6 +1405,7 @@ class BuiltinBackend implements AgentBackend {
       history,
       viewer: viewer,
       compactions: compactions,
+      library: library,
     );
     if (projected.isEmpty) return fail("There is nothing to summarize yet.");
     // What does not fit one ask is read in pieces, in order, each folded into
@@ -1422,6 +1477,7 @@ class BuiltinBackend implements AgentBackend {
       history,
       viewer: viewer,
       compactions: [...compactions, marker],
+      library: library,
     );
     return Compacted(marker.copyWith(chatTokens: estimateTokens(after)));
   }

@@ -15,6 +15,7 @@ import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/builtin_project.dart" show AgentCapability;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart";
+import "package:entoli_core/model/sandbox_exit.dart";
 import "package:entoli_core/model/prompt_library.dart";
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/web_search.dart";
@@ -248,7 +249,7 @@ class _StubClassifier implements PermissionClassifier {
     String argumentsJson, {
     required String workspace,
     List<String> alsoWritable = const [],
-    List<String> findings = const [],
+    SandboxExit? exit,
     ClassifierRequest? request,
   }) async {
     asked.add((toolName, argumentsJson));

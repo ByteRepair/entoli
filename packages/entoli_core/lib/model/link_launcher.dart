@@ -7,7 +7,7 @@ abstract interface class LinkLauncher {
   Future<bool> openExternal(Uri url);
 
   /// Opens [url] in the system's in-app browser — SFSafariViewController, a
-  /// Custom Tab — so the app stays in the foreground. False where nothing
-  /// took it.
-  Future<bool> openInAppBrowser(Uri url);
+  /// Custom Tab — so the app stays in the foreground, with [title] beside
+  /// the page. False where nothing took it.
+  Future<bool> openInAppBrowser(Uri url, {required String title});
 }

@@ -55,8 +55,7 @@ class CodexCliProvider extends CliProvider with OfferedByName {
   String get serviceName => "ChatGPT";
 
   @override
-  Phrase get connectHint =>
-      Phrase((tr) => tr.devices.useYourChatGPTPlanThrough);
+  Phrase get connectHint => Phrase((tr) => tr.devices.signInWithYourChatGPT);
 
   @override
   String get workFolder => "codex-cli";

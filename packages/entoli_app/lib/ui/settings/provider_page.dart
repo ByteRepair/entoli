@@ -5,12 +5,12 @@ import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
-import "package:entoli_core/view/widgets/unfold.dart";
 
 import "../../app/settings/provider_edit.dart";
 import "../../core/l10n/translation.dart";
 import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
+import "../widgets/disclosure.dart";
 import "../widgets/environment_section.dart";
 import "cli_sign_in_dialog.dart" show CliAccountSection;
 
@@ -390,27 +390,12 @@ class _AdvancedState extends State<_Advanced> {
   var _open = false;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      TextButton.icon(
-        style: TextButton.styleFrom(padding: EdgeInsets.zero),
-        icon: UnfoldTurn(
-          open: _open,
-          turns: 0.5,
-          child: const Icon(Icons.expand_more),
-        ),
-        label: Text(context.tr.models.advanced),
-        onPressed: () => setState(() => _open = !_open),
-      ),
-      Unfold(
-        open: _open,
-        builder: (_) => Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: widget.child,
-        ),
-      ),
-    ],
+  Widget build(BuildContext context) => Disclosure(
+    label: context.tr.models.advanced,
+    open: _open,
+    onToggle: () => setState(() => _open = !_open),
+    builder: (_) =>
+        Padding(padding: const EdgeInsets.only(top: 8), child: widget.child),
   );
 }
 

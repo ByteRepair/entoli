@@ -3,6 +3,7 @@ import "dart:convert";
 
 import "package:http/http.dart" as http;
 
+import "../../../model/log.dart" show logFailure;
 import "../../llm/http_stream.dart" show decodeSse;
 import "../protocol/mcp_session.dart";
 
@@ -70,17 +71,45 @@ class HttpMcpTransport implements McpTransport {
   final McpCredentials? credentials;
   final http.Client _client;
 
+  /// The session the server assigned as it began, sent with every later
+  /// request and ended with a `DELETE` on [close], and its protocol version.
+  ({String id, String version})? _session;
+  var _closed = false;
+
+  /// The requests sent and not answered yet, by id.
+  final _unanswered = <Object>{};
+
+  /// How long ending the session waits for a server that may be gone.
+  static const _closeTimeout = Duration(seconds: 2);
+
   @override
   Stream<Json> send(McpOutgoing message) {
     final abort = Completer<void>();
     late final StreamController<Json> out;
     out = StreamController<Json>(
-      onListen: () => _post(message, abort.future, out),
+      onListen: () {
+        if (message.id case final id?) _unanswered.add(id);
+        unawaited(_post(message, abort.future, out));
+      },
       onCancel: () {
         if (!abort.isCompleted) abort.complete();
+        if (_unanswered.remove(message.id) &&
+            message.framing.saysCancelled &&
+            !message.begins) {
+          _sayCancelled(message);
+        }
       },
     );
     return out.stream;
+  }
+
+  void _sayCancelled(McpOutgoing message) {
+    if (_closed) return;
+    send(message.cancellation).listen(
+      null,
+      onError: (Object e) =>
+          logFailure("mcp", "cancelling a request failed", e),
+    );
   }
 
   Future<void> _post(
@@ -89,7 +118,8 @@ class HttpMcpTransport implements McpTransport {
     StreamController<Json> out,
   ) async {
     try {
-      var response = await _postOnce(message, abort);
+      final session = message.begins ? null : _session?.id;
+      var response = await _postOnce(message, session, abort);
       if (response.statusCode case 401 || 403) {
         final challenge = McpChallenge.from(response);
         await response.stream.drain<void>();
@@ -102,7 +132,7 @@ class HttpMcpTransport implements McpTransport {
         } on McpSignInNeeded catch (e) {
           throw e.pointingTo(challenge.resourceMetadata, challenge.scope);
         }
-        response = await _postOnce(message, abort);
+        response = await _postOnce(message, session, abort);
         if (response.statusCode case 401 || 403) {
           final again = McpChallenge.from(response);
           await response.stream.drain<void>();
@@ -113,8 +143,16 @@ class HttpMcpTransport implements McpTransport {
           );
         }
       }
+      if (response.statusCode == 404 && session != null) {
+        await response.stream.drain<void>();
+        throw const McpSessionExpired();
+      }
+      if (message.begins && message.framing.keepsSession) {
+        _remember(response, message.framing.version);
+      }
       await for (final incoming in _read(response)) {
         if (out.isClosed) return;
+        if (incoming["id"] == message.id) _unanswered.remove(message.id);
         out.add(incoming);
       }
     } on http.RequestAbortedException {
@@ -130,50 +168,59 @@ class HttpMcpTransport implements McpTransport {
         );
       }
     } finally {
+      _unanswered.remove(message.id);
       if (!out.isClosed) await out.close();
     }
   }
 
   Future<http.StreamedResponse> _postOnce(
     McpOutgoing message,
+    String? session,
     Future<void> abort,
   ) async {
     final request = http.AbortableRequest("POST", url, abortTrigger: abort)
       ..headers.addAll(headers)
-      ..headers.addAll(await _headersOf(message))
+      ..headers.addAll(await _headersOf(message, session))
       ..body = jsonEncode(message.toJson());
     return _client.send(request);
   }
 
-  Future<Map<String, String>> _headersOf(McpOutgoing message) async {
+  Future<Map<String, String>> _headersOf(
+    McpOutgoing message,
+    String? session,
+  ) async {
     final authorization = await credentials?.authorization();
+    final framing = message.framing;
     return {
       "Content-Type": "application/json",
       "Accept": "application/json, text/event-stream",
-      "Mcp-Method": message.method,
-      "MCP-Protocol-Version": ?message.protocolVersion,
-      "Mcp-Name": ?headerValue(message.name),
-      for (final MapEntry(:key, :value) in message.paramHeaders.entries)
-        "Mcp-Param-$key": headerValue(value)!,
+      "MCP-Protocol-Version": framing.version,
+      "Mcp-Session-Id": ?session,
       "Authorization": ?authorization,
+      if (framing.mirrorsRequest) ...{
+        "Mcp-Method": message.method,
+        "Mcp-Name": ?headerValue(message.name),
+        for (final MapEntry(:key, :value) in message.paramHeaders.entries)
+          "Mcp-Param-$key": headerValue(value)!,
+      },
     };
+  }
+
+  /// The session [response] names as the server begins it, if it does.
+  void _remember(http.BaseResponse response, String version) {
+    final id = response.headers["mcp-session-id"]?.trim();
+    _session = id == null || id.isEmpty ? null : (id: id, version: version);
   }
 
   /// What [response] carries: nothing for an accepted notification, one
   /// object, or each event of a stream.
   Stream<Json> _read(http.StreamedResponse response) async* {
     final type = response.headers["content-type"] ?? "";
-    if (response.statusCode == 202) {
+    if (response.statusCode == 202 || response.statusCode == 204) {
       await response.stream.drain<void>();
       return;
     }
-    if (response.statusCode >= 400 && !type.contains("json")) {
-      await response.stream.drain<void>();
-      throw McpConnectionError(
-        "The server answered ${response.statusCode}"
-        "${response.reasonPhrase == null ? "" : " ${response.reasonPhrase}"}.",
-      );
-    }
+    if (response.statusCode >= 400) throw await _refusalIn(response);
     if (type.contains("text/event-stream")) {
       await for (final data in decodeSse(response.stream)) {
         if (data.trim().isEmpty) continue;
@@ -182,11 +229,58 @@ class HttpMcpTransport implements McpTransport {
       return;
     }
     final body = await response.stream.bytesToString();
+    if (body.trim().isEmpty) return;
     if (jsonDecode(body) case final Map message) yield message.cast();
   }
 
+  /// Why [response] refused: the JSON-RPC error in its body, whose id is not
+  /// looked at, a server that refuses before reading the request having none
+  /// to give, or else its status.
+  static Future<McpException> _refusalIn(http.StreamedResponse response) async {
+    final body = await response.stream.bytesToString();
+    try {
+      if (jsonDecode(body) case {"error": final Map error}) {
+        return McpRpcError.fromJson(error.cast());
+      }
+    } on FormatException {
+      // Not JSON: the status is all it says.
+    }
+    final reason = response.reasonPhrase;
+    return McpConnectionError(
+      "The server answered ${response.statusCode}"
+      "${reason == null ? "" : " $reason"}.",
+      status: response.statusCode,
+    );
+  }
+
   @override
-  Future<void> close() async => _client.close();
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    try {
+      if (_session case final session?) {
+        await _end(session).timeout(_closeTimeout);
+      }
+    } on Object catch (e) {
+      // Ending a session is the server's to refuse; the client still closes.
+      logFailure("mcp", "ending the HTTP session failed", e);
+    } finally {
+      _client.close();
+    }
+  }
+
+  Future<void> _end(({String id, String version}) session) async {
+    final authorization = await credentials?.authorization();
+    await _client.delete(
+      url,
+      headers: {
+        ...headers,
+        "MCP-Protocol-Version": session.version,
+        "Mcp-Session-Id": session.id,
+        "Authorization": ?authorization,
+      },
+    );
+  }
 }
 
 /// [value] as a header carries it: as it is where it is plain visible ASCII,

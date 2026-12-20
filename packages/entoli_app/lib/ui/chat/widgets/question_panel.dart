@@ -3,6 +3,7 @@ import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/view/translation.dart";
 
 import "../../../core/l10n/translation.dart";
+import "prompt_pager.dart";
 
 /// What stands where the composer does while the agent is waiting on an answer.
 /// One question at a time, its options there to be clicked, and a bar of
@@ -81,11 +82,14 @@ class _QuestionPanelState extends State<QuestionPanel> {
     final theme = Theme.of(context);
     final question = _questions[_at].shown(context.tr);
     final answeredNothing = _answers.every((a) => a == null);
-    // Asked one thing, there is nowhere to move and nothing to count: a
-    // `Question 1 of 1` over a single segment and two dead arrows is the `1/1`
-    // and the two dead thread arrows the message actions leave out for the
-    // same reason.
-    final several = _questions.length > 1;
+    final pager = PromptPager(
+      pages: [
+        for (final (i, question) in _questions.indexed)
+          (name: question.question, answered: _answers[i] != null),
+      ],
+      at: _at,
+      onGoTo: _goTo,
+    );
     return Container(
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerLow,
@@ -100,25 +104,11 @@ class _QuestionPanelState extends State<QuestionPanel> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (several) ...[
-              Text(
-                context.tr.chat.questionNOfTotal(
-                  n: _at + 1,
-                  total: _questions.length,
-                ),
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 8),
-              _Segments(
-                questions: _questions,
-                answers: _answers,
-                at: _at,
-                onJump: _goTo,
-              ),
-              const SizedBox(height: 14),
-            ],
+            PromptIndicator(
+              pager: pager,
+              label: context.tr.chat.questionNOfTotal,
+              gap: 14,
+            ),
             Text(question.question, style: theme.textTheme.titleMedium),
             if (question.summary != null) ...[
               const SizedBox(height: 4),
@@ -163,25 +153,7 @@ class _QuestionPanelState extends State<QuestionPanel> {
             const SizedBox(height: 8),
             Row(
               children: [
-                if (several) ...[
-                  // Dead at either end rather than wrapping round, the way the
-                  // arrows under a message with several threads are.
-                  TextButton.icon(
-                    onPressed: _at > 0 ? () => _goTo(_at - 1) : null,
-                    icon: const Icon(Icons.arrow_back, size: 16),
-                    label: Text(context.tr.common.back),
-                    style: _compact,
-                  ),
-                  TextButton.icon(
-                    onPressed: _at < _questions.length - 1
-                        ? () => _goTo(_at + 1)
-                        : null,
-                    iconAlignment: IconAlignment.end,
-                    icon: const Icon(Icons.arrow_forward, size: 16),
-                    label: Text(context.tr.common.next),
-                    style: _compact,
-                  ),
-                ],
+                PromptArrows(pager),
                 const Spacer(),
                 // One button, because there is one action: send what has been
                 // picked. Two names for it would be two promises, and only the
@@ -202,76 +174,6 @@ class _QuestionPanelState extends State<QuestionPanel> {
     );
   }
 }
-
-/// One segment per question: filled once it has an answer, and wider under the
-/// one being asked. Tapping jumps, which is what makes an answer already given
-/// something the user can go back and change.
-///
-/// The two facts are on two channels — colour for answered, height for where
-/// you are — so neither is read out of the other.
-class _Segments extends StatelessWidget {
-  const _Segments({
-    required this.questions,
-    required this.answers,
-    required this.at,
-    required this.onJump,
-  });
-
-  final List<AskQuestion> questions;
-  final List<String?> answers;
-  final int at;
-  final ValueChanged<int> onJump;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    // The panel paints its own background over the page's `Material`, so an
-    // `InkWell` splashing on that one would splash underneath it. This is the
-    // surface the ripple has to land on.
-    return Material(
-      type: MaterialType.transparency,
-      child: Row(
-        children: [
-          for (var i = 0; i < questions.length; i++)
-            Expanded(
-              child: Tooltip(
-                message: questions[i].question,
-                child: InkWell(
-                  onTap: () => onJump(i),
-                  // The bar itself is a few pixels tall, which nothing could
-                  // hit; the row it sits in is what takes the tap.
-                  child: SizedBox(
-                    height: 20,
-                    child: Center(
-                      child: Container(
-                        height: i == at ? 6 : 3,
-                        margin: const EdgeInsets.symmetric(horizontal: 2),
-                        decoration: BoxDecoration(
-                          color: answers[i] != null
-                              ? theme.colorScheme.primary
-                              : theme.colorScheme.outlineVariant,
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Every button in the row sits on one line, so none of them takes the height a
-/// button would rather have.
-final ButtonStyle _compact = TextButton.styleFrom(
-  visualDensity: VisualDensity.compact,
-  padding: const EdgeInsets.symmetric(horizontal: 8),
-  minimumSize: Size.zero,
-  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-);
 
 class _OptionTile extends StatelessWidget {
   const _OptionTile({

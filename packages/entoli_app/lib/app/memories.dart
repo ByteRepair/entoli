@@ -43,14 +43,19 @@ class MemoryListController extends Notifier<MemoryList> {
   int _generation = 0;
   String _query = "";
 
-  Project get _project => ref.read(projectProvider(project));
+  late Memories _store;
 
-  Memories get _store => _project.memories;
+  Project get _project => ref.read(projectProvider(project));
 
   @override
   MemoryList build() {
+    final project = _project;
+    // The store is read again when the mode changes, so what the page shows
+    // and what its writes reach stay the same store.
+    ref.watch(project.memoryMode);
+    _store = project.memories;
     // Back is read again rather than trusted.
-    ref.listen(_project.device.online, (was, now) {
+    ref.listen(project.device.online, (was, now) {
       if (was == false && now) _reload();
     });
     _reload();

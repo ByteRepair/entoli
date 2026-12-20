@@ -478,6 +478,18 @@ abstract final class SettingKeys {
     fallback: false,
   );
 
+  /// Whether the coding skill credits github.com/Entoli as a co-author on
+  /// commits. Off, it adds no attribution at all. App-level only: it is the
+  /// user's say, not a project's.
+  static const madeUsingEntoli = DefaultedSetting<bool>(
+    "madeUsingEntoli",
+    BoolCodec(),
+    fallback: defaultMadeUsingEntoli,
+  );
+
+  /// Whether Made using Entoli starts on.
+  static const defaultMadeUsingEntoli = true;
+
   /// Whether the app is light, dark, or follows the system. App-level only:
   /// a palette is the app's, not a chat's.
   static const appTheme = DefaultedSetting<AppTheme>(
@@ -968,11 +980,12 @@ abstract final class SettingKeys {
   );
 
   /// Who is asked before the browser's agent opens a page or acts on one.
-  /// Nobody by default: picking a browser is the consent.
+  /// The classifier by default: the ordinary action runs, and anything
+  /// uncertain is put to the user.
   static const agentBrowserApproval = DefaultedSetting<BrowserApproval>(
     "agentBrowserApproval",
     EnumCodec(BrowserApproval.values),
-    fallback: BrowserApproval.never,
+    fallback: BrowserApproval.classifier,
   );
 
   /// Who picks what the agent uploads: its own scope, so the user can take

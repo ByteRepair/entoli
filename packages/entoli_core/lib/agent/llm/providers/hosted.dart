@@ -93,8 +93,7 @@ class OllamaCloudProvider extends OpenAiCompatibleProvider
   String get serviceName => "Ollama Cloud";
 
   @override
-  Phrase get connectHint =>
-      Phrase((tr) => tr.catalog.hostedOpenModelsConnectedWith);
+  Phrase get connectHint => Phrase((tr) => tr.catalog.openModelsRunOnline);
 
   /// `/api/balance`, documented: the plan's monthly credits and what was
   /// bought on top of them, both in dollars. A plan from before credits

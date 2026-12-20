@@ -12,8 +12,9 @@ changed.
   every project gets, and the project's own. Each line says whether it is
   on and which values it still needs.
 - `mcp_add` adds one. A remote server takes its `url`; a local program its
-  `command` and `args`, on a desktop only. `name` is how its tools are
-  known: short, lowercase, dashes. `level` is `app` (the default, every
+  `command` and `args`, which on a phone run in the app's Linux and need
+  what they use, such as Node.js, installed there. `name` is how its tools
+  are known: short, lowercase, dashes. `level` is `app` (the default, every
   project) or `project` (this chat's project alone).
 - `mcp_delete` removes one by `name`, with everything kept for it.
 

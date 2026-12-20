@@ -98,7 +98,7 @@ class McpServer extends McpConnector {
   @override
   Future<String?> prepare(Turn turn) async {
     try {
-      if (connection.tools == null) await connection.listTools();
+      await connection.readyTools();
       final instructions = (await connection.session()).discovery.instructions;
       return instructions == null || instructions.trim().isEmpty
           ? null

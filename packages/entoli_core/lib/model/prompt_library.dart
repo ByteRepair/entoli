@@ -69,6 +69,25 @@ class PromptDocument {
     argumentHint: argumentHint,
   );
 
+  /// This document with the fields given replaced, the rest as they are.
+  PromptDocument copyWith({
+    CompletionKind? kind,
+    String? name,
+    Map<String, String>? frontmatter,
+    String? body,
+    Map<String, String>? metadata,
+    Map<String, SkillCard>? cards,
+    SkillListing? listing,
+  }) => PromptDocument(
+    kind: kind ?? this.kind,
+    name: name ?? this.name,
+    frontmatter: frontmatter ?? this.frontmatter,
+    body: body ?? this.body,
+    metadata: metadata ?? this.metadata,
+    cards: cards ?? this.cards,
+    listing: listing ?? this.listing,
+  );
+
   /// Only the top-level scalars and one nested `metadata:` map are read,
   /// because `description`, an agent's `tools` and the metadata keys are all
   /// the menu and the tool gates need. Everything else — lists of maps,
@@ -170,6 +189,35 @@ class PromptLibrary {
   List<PromptDocument> get all => [
     for (final kind in CompletionKind.values) ...entries(kind),
   ];
+
+  /// The block a skill marks what only a turn that credits Entoli reads:
+  /// `{{#signed}}…{{/signed}}`, or the `{{^signed}}` inverse.
+  static const _attributionBlock = "signed";
+
+  /// This library as a turn reads skill bodies: each skill's attribution
+  /// block kept where [credit] and dropped where not. Agents are untouched,
+  /// and a library with nothing to change is returned as it is.
+  PromptLibrary withAttribution({required bool credit}) {
+    final kept = {if (credit) _attributionBlock};
+    var changed = false;
+    final documents = <PromptDocument>[];
+    for (final document in all) {
+      final body = document.kind == CompletionKind.skill
+          ? resolveBlocks(
+              document.body,
+              known: const {_attributionBlock},
+              kept: kept,
+            )
+          : document.body;
+      if (body == document.body) {
+        documents.add(document);
+      } else {
+        changed = true;
+        documents.add(document.copyWith(body: body));
+      }
+    }
+    return changed ? PromptLibrary(documents) : this;
+  }
 }
 
 /// A message that is nothing but `/name` plus arguments runs that skill. The
@@ -248,6 +296,86 @@ String withArguments(String body, String arguments) {
     return body.replaceAll(r"$ARGUMENTS", arguments);
   }
   return arguments.isEmpty ? body : "$body\n\n$arguments";
+}
+
+final _blockTag = RegExp(r"\{\{([#^/])(\w+)\}\}");
+
+/// [content] with each `{{#name}}…{{/name}}` block kept where [name] is in
+/// [kept] and each `{{^name}}…{{/name}}` kept where it is not, the other
+/// dropped. Only [known] names are blocks; anything else is text, tags and
+/// all. Blocks nest, same-name ones included, and an unclosed tag is text.
+String resolveBlocks(
+  String content, {
+  required Set<String> known,
+  required Set<String> kept,
+}) {
+  // A lone closing tag or a slot is left as it is.
+  if (!content.contains("{{#") && !content.contains("{{^")) return content;
+  // The root is the block nothing closes; the rest are the blocks still open.
+  final blocks = <_Block>[_Block.root()];
+  var at = 0;
+  for (final tag in _blockTag.allMatches(content)) {
+    final name = tag[2]!;
+    final sigil = tag[1]!;
+    final top = blocks.last;
+    top.text.write(content.substring(at, tag.start));
+    if (!top.block) {
+      // Inside a name that is not a block, text stays as it was written.
+      if (sigil == "/" && name == top.name) {
+        blocks.removeLast();
+        blocks.last.text.write("${top.tag}${top.text}${tag[0]}");
+      } else if (sigil != "/" && name == top.name) {
+        blocks.add(_Block(name, tag[0]!, block: false));
+      } else {
+        top.text.write(tag[0]!);
+      }
+    } else if (sigil == "/") {
+      if (top.name == name) {
+        blocks.removeLast();
+        if (top.keep) blocks.last.text.write(top.text);
+      } else {
+        top.text.write(tag[0]!);
+      }
+    } else {
+      final block = known.contains(name);
+      blocks.add(
+        _Block(
+          name,
+          tag[0]!,
+          block: block,
+          keep:
+              block &&
+              (sigil == "#" ? kept.contains(name) : !kept.contains(name)),
+        ),
+      );
+    }
+    at = tag.end;
+  }
+  // Whatever is still open never closed: its tags were only ever text.
+  final out = blocks.first.text;
+  for (final block in blocks.skip(1)) {
+    out
+      ..write(block.tag)
+      ..write(block.text);
+  }
+  out.write(content.substring(at));
+  return out.toString();
+}
+
+/// One open block: the tag it opened with, whether its name is a block or
+/// text, whether what a known block holds is kept, and what it holds so far.
+class _Block {
+  _Block(this.name, this.tag, {required this.block, this.keep = false});
+
+  /// The root every write starts from. Its empty name matches no tag, so no
+  /// closing tag ever closes it.
+  _Block.root() : this("", "", block: true);
+
+  final String name;
+  final String tag;
+  final bool block;
+  final bool keep;
+  final StringBuffer text = StringBuffer();
 }
 
 /// The agents the message asked to hand the work to, sigils off, in the order

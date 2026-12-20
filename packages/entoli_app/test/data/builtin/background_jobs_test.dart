@@ -87,7 +87,30 @@ void main() {
     expect(bashProperties(withheld), isNot(contains("background")));
   });
 
-  test("a background call answers at once with its pid and log", () async {
+  test("stop ends a job by its number, and says where there is none", () async {
+    final client = FakeLlmClient([
+      [
+        bashCall("npm run dev", extra: {"background": true}),
+      ],
+      [
+        fileCall(stopToolName, {"id": "1"}),
+      ],
+      [
+        fileCall(stopToolName, {"id": 7}),
+      ],
+      [finish],
+    ]);
+    final agent = agentOver(client);
+    shell.hang.add(backgroundScript("call-1", "npm run dev"));
+    final ended = endsOf("chat-1").first;
+    final answers = results(await agent.run(userMessage("go")).toList());
+
+    expect(answers[1].output, "Stopped job 1.");
+    expect((await ended).end.jobId, 1);
+    expect(answers[2].exceptionInfo, contains("No background job 7"));
+  });
+
+  test("a background call answers at once with its number and log", () async {
     final client = FakeLlmClient([
       [
         bashCall("npm run dev", extra: {"background": true}),
@@ -106,7 +129,7 @@ void main() {
     expect(result.jobId, 1);
     final output = result.output;
     expect(output, contains("job 1"));
-    expect(output, contains("kill -- -4000"));
+    expect(output, contains("`stop` with that number"));
     // Named the way a saved result is: the absolute path the shell sees.
     expect(
       output,

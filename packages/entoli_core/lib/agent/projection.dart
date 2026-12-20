@@ -5,6 +5,7 @@ import "package:path/path.dart" as p;
 
 import "../model/ask.dart";
 import "../model/end_turn.dart";
+import "../model/file_tools.dart" show readToolName;
 import "../model/goal.dart";
 import "../model/models.dart";
 import "../model/prompt_library.dart";
@@ -615,7 +616,7 @@ String? _responseIdOf(MessagePart part) => switch (part) {
 String _toolResultText(String tool, ToolResult result) {
   final text = tool == askToolName && result.returnCode == 0
       ? result.output
-      : _observed(result);
+      : _observed(tool, result);
   return result.notes.isEmpty ? text : "${result.notes.join("\n")}\n\n$text";
 }
 
@@ -627,18 +628,19 @@ String _toolResultText(String tool, ToolResult result) {
 /// builds is fresh and simply misses.
 ///
 /// Only this branch is memoised, and that is deliberate: it is the expensive
-/// one, and it is the one that does not depend on which tool was called, so
-/// the result alone is the whole of the key.
-String _observed(ToolResult result) =>
-    _observations[result] ??= _worded(result);
+/// one. A result is one call's, so it alone is the whole of the key.
+String _observed(String tool, ToolResult result) =>
+    _observations[result] ??= _worded(tool, result);
 
-String _worded(ToolResult result) {
+String _worded(String tool, ToolResult result) {
   final text = observation(
     returnCode: result.returnCode,
     output: result.output,
     exceptionInfo: result.exceptionInfo,
     violations: result.violations,
     outputFile: result.outputFile,
+    // It pages itself, and the instructions it pulls in go in whole.
+    whole: tool == readToolName,
   );
   // A failure's reason is the app's own words.
   return result.untrusted && result.returnCode == 0

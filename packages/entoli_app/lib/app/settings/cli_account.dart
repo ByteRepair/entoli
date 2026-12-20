@@ -103,7 +103,7 @@ final class CliStarting extends CliAccountStage {
 final class CliWaiting extends CliAccountStage {
   const CliWaiting(this.page);
 
-  final Uri page;
+  final SignInPage page;
 
   @override
   bool get signingIn => true;

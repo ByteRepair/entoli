@@ -5,9 +5,8 @@ import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/todo.dart" show ChatTodos;
 import "package:entoli_core/transcript/turn_driver.dart";
 
-import "../../../app/approvals.dart";
 import "../../../app/turn_surface.dart";
-import "approval_banner.dart";
+import "approval_prompts.dart";
 import "browser_strip.dart";
 import "goal_strip.dart";
 import "question_panel.dart";
@@ -17,9 +16,7 @@ import "steer_strip.dart";
 import "todo_strip.dart";
 
 /// Everything a running turn puts on screen above whatever is used to answer
-/// it: the offer to carry on an interrupted one, the chat's goal, the
-/// sub-agents and browser still going, the task list, and the commands
-/// waiting to be approved.
+/// it, what waits on the user nearest the composer.
 ///
 /// The question panel is [TurnQuestions], beside this rather than in it: the
 /// chat page draws it in the composer's place, there being nothing useful to
@@ -45,15 +42,7 @@ class TurnSurface extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (surface.resume case (:final startedAt, :final notice))
-          ResumeBar(
-            startedAt: startedAt,
-            onContinue: notifier.resume,
-            notice: notice,
-          ),
-        if (chat != null) BrowserPrompts(chatId: chat.state.id),
         GoalStrip(goal: chat?.goal, onCommand: notifier.send),
-        RunningStrip(view: view),
         TodoStrip(list: chat?.todos),
         SteerStrip(
           steering: view.steering,
@@ -63,23 +52,19 @@ class TurnSurface extends StatelessWidget {
             if (said != null) onWithdrawn(said);
           },
         ),
-        for (final approval in surface.approvals) _banner(approval),
+        RunningStrip(view: view),
+        if (chat != null) BrowserPrompts(chatId: chat.state.id),
+        ApprovalPrompts(
+          approvals: surface.approvals.toList(),
+          driver: notifier,
+        ),
+        if (surface.resume case (:final startedAt, :final notice))
+          ResumeBar(
+            startedAt: startedAt,
+            onContinue: notifier.resume,
+            notice: notice,
+          ),
       ],
-    );
-  }
-
-  Widget _banner(ToolApproval approval) {
-    final offered = approvalAnswers(notifier, approval);
-    void answer(ApprovalResponse response) =>
-        notifier.answer(approval, response);
-    VoidCallback? on(ApprovalResponse response) =>
-        offered.contains(response) ? () => answer(response) : null;
-    return ApprovalBanner(
-      approval: approval,
-      onAllow: on(ApprovalResponse.allow),
-      onDeny: () => answer(ApprovalResponse.deny),
-      onAlwaysAllowChat: on(ApprovalResponse.alwaysAllowChat),
-      onAlwaysAllowProject: on(ApprovalResponse.alwaysAllowProject),
     );
   }
 }

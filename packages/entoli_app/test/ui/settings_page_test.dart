@@ -60,7 +60,7 @@ void main() {
       await tester.runAsync(
         () => app.container
             .read(appSettingsProvider.notifier)
-            .setReplyStyle(
+            .saveProfileSettings(
               profile: const Profile(name: "Ada Lovelace", profession: "Poet"),
             ),
       );
@@ -436,7 +436,7 @@ void main() {
     expect(find.text("Sign in to ChatGPT"), findsOneWidget);
     codex.processes.single.say("https://auth.openai.com/oauth/authorize?x=1");
     await frames(tester);
-    expect(find.text("Open the sign-in page"), findsOneWidget);
+    expect(find.text("Open it again"), findsOneWidget);
 
     codex.finishSignIn();
     await frames(tester);

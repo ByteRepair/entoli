@@ -251,16 +251,6 @@ class AppSession {
       launcher: launcher,
       catcher: const LoopbackMcpRedirectCatcher(),
     );
-    final mcp = McpServers(
-      config: config,
-      transports: AppMcpTransports(
-        secrets: secrets,
-        signIn: mcpSignIn,
-        loginPath: await loginPath,
-      ),
-      client: McpClientInfo(name: "Entoli", version: await version ?? "0"),
-      launcher: launcher,
-    );
     // The registry the trigger tools run against, assigned like
     // [settingsHome] is: read only from a running app, after the container
     // exists.
@@ -295,11 +285,23 @@ class AppSession {
     );
     final terminal = environment.open(setup);
     final linux = terminal.linux;
-    CliProvider.cacheRoot = environment.cliCacheRoot(
+    final cliCacheRoot = environment.cliCacheRoot(
       cache: cache,
       dataDir: config.dataDir,
     );
+    CliProvider.cacheRoot = cliCacheRoot;
     CliProvider.platformGuest = terminal.cliGuest;
+    final mcp = McpServers(
+      config: config,
+      transports: AppMcpTransports(
+        secrets: secrets,
+        signIn: mcpSignIn,
+        guest: terminal.cliGuest,
+        workFolder: p.join(cliCacheRoot, "mcp"),
+      ),
+      client: McpClientInfo(name: "Entoli", version: await version ?? "0"),
+      launcher: launcher,
+    );
     final backend = platform.createBackend(
       config,
       libraries,

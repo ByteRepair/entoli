@@ -73,6 +73,9 @@ jobs:
       - run: flutter build web --release
         working-directory: packages/entoli_share_viewer
 
+      # Ubuntu refuses the namespaces the command sandbox is made of.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       # So is each adapter, and one with tests of its own runs them here.
       - run: |
           for dir in packages/entoli_*/; do

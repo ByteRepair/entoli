@@ -5,11 +5,23 @@ import "models.dart"
         MessageParts,
         MessageRole,
         PermissionDecision,
+        PermissionSource,
         PermissionTier,
-        ToolApproval;
-import "safe_command.dart" show SegmentReach, profileSegment, readsOnly;
+        SteerPart,
+        ToolApproval,
+        ToolCallPart,
+        ToolResult;
+import "safe_command.dart"
+    show
+        SegmentReach,
+        fetchFamilyPrograms,
+        fetchUrls,
+        profileSegment,
+        readsOnly;
 import "shell.dart" show bashToolName, pathInside;
-import "shell_command_analysis.dart" show ShellCommandAnalysis, plainCommand;
+import "sandbox_exit.dart";
+import "shell_command_analysis.dart"
+    show CommandHead, ShellCommandAnalysis, commandHeads, plainCommand;
 import "web_search.dart" show webfetchToolName;
 export "models.dart" show PermissionDecision, PermissionSource, PermissionTier;
 
@@ -20,12 +32,14 @@ const writableDirectoriesName = "writable_directories";
 
 /// How a chat handles a command before it runs.
 enum ApproveMode {
-  /// Every command waits for the user to allow or deny it.
+  /// Every command waits for the user to allow or deny it, one that only
+  /// reads aside.
   ask,
 
-  /// A classifier model decides: safe commands run, dangerous ones are denied,
-  /// and anything uncertain is escalated to the user. Falls back to [ask]
-  /// when no classifier model is configured.
+  /// A sandboxed command runs. What asks to leave the sandbox, and every
+  /// call where there is none, goes to a classifier model: safe ones run,
+  /// dangerous ones are denied, and anything uncertain is escalated to the
+  /// user, as is everything where no classifier model is configured.
   auto,
 
   /// Every command runs without asking.
@@ -48,9 +62,8 @@ final approveModeLabels = {
 /// implementation reaches a provider; [NoClassifier] is the safe fallback
 /// that asks for everything, used when no classifier model is configured.
 ///
-/// [findings] are what the command parse could not answer for in a `bash`
-/// call — a redirect through a variable, an unterminated quote — handed over
-/// so the classifier judges the whole command knowing why it was asked.
+/// [exit] is what a `bash` call asks for past its sandbox, null where it runs
+/// under none.
 /// [request] is what the user asked the turn for, so a call is judged
 /// against the work it serves; null where the turn has nothing to say.
 abstract class PermissionClassifier {
@@ -59,15 +72,15 @@ abstract class PermissionClassifier {
     String argumentsJson, {
     required String workspace,
     List<String> alsoWritable,
-    List<String> findings,
+    SandboxExit? exit,
     ClassifierRequest? request,
   });
 }
 
 /// What the user asked a turn for, in the words they typed: the message the
 /// turn opened on ([said]; a sub-agent's is its task), their messages before
-/// it, the reply it answers, and what they steered in while it ran. Read off
-/// the log rather than the session, where a `/skill` is expanded and a
+/// it, the reply it answers, what they steered in while it ran, and what they
+/// [answered] when a call was put to them. Read off the log rather than the session, where a `/skill` is expanded and a
 /// file's bytes inlined.
 ///
 /// [answering] is the one piece of the agent's prose the classifier reads:
@@ -80,25 +93,39 @@ class Asked {
     Iterable<String> earlier = const [],
     String? answering,
     Iterable<String> steered = const [],
+    this.answered = const [],
   }) : said = _kept(said),
        earlier = earlier.map(_kept).nonNulls.toList(),
        answering = _kept(answering),
        steered = steered.map(_kept).nonNulls.toList();
 
-  /// From [since], the log after the last compaction, up to [said]: a
-  /// resumed turn's [said] is in it, a new turn's is not yet.
-  factory Asked.fromLog(Iterable<Message> since, Message? said) {
-    final before = since.takeWhile((m) => m.id != said?.id).toList();
+  /// From the whole [log] up to [said], a compaction taking back nothing the
+  /// user said: a resumed turn's [said] is in it, a new turn's is not yet.
+  factory Asked.fromLog(Iterable<Message> log, Message? said) {
+    final before = log.takeWhile((m) => m.id != said?.id).toList();
     return Asked(
       said: said?.plainText,
       earlier: [
         for (final m in before)
-          if (m.role == MessageRole.user) m.plainText,
+          if (m.role == MessageRole.user)
+            m.plainText
+          else
+            for (final steer in m.parts.whereType<SteerPart>())
+              steer.message.plainText,
       ],
       answering: before.reversed
           .where((m) => m.role == MessageRole.assistant)
           .firstOrNull
           ?.plainText,
+      answered: [
+        for (final m in log)
+          for (final call in m.parts.whereType<ToolCallPart>())
+            ?UserAnswer.to(
+              call.toolCall.name,
+              call.toolCall.argumentsJson ?? "",
+              m.toolResults[call.toolCall.id],
+            ),
+      ],
     );
   }
 
@@ -107,20 +134,58 @@ class Asked {
   final String? answering;
   final List<String> steered;
 
-  Asked steer(String text) => Asked(
+  /// Oldest first.
+  final List<UserAnswer> answered;
+
+  Asked steer(String text) => _with(steered: [...steered, text]);
+
+  Asked answer(UserAnswer answer) => _with(answered: [...answered, answer]);
+
+  Asked _with({List<String>? steered, List<UserAnswer>? answered}) => Asked(
     said: said,
     earlier: earlier,
     answering: answering,
-    steered: [...steered, text],
+    steered: steered ?? this.steered,
+    answered: answered ?? this.answered,
   );
 
   bool get isEmpty =>
-      said == null && answering == null && earlier.isEmpty && steered.isEmpty;
+      said == null &&
+      answering == null &&
+      earlier.isEmpty &&
+      steered.isEmpty &&
+      answered.isEmpty;
 
   static String? _kept(String? text) {
     final trimmed = text?.trim();
     return trimmed == null || trimmed.isEmpty ? null : trimmed;
   }
+}
+
+/// What the user said when a call was put to them.
+class UserAnswer {
+  const UserAnswer({
+    required this.tool,
+    required this.argumentsJson,
+    required this.allowed,
+  });
+
+  /// The answer [result] records, or null where the user was not asked.
+  static UserAnswer? to(
+    String tool,
+    String argumentsJson,
+    ToolResult? result,
+  ) => result?.decidedBy != PermissionSource.human
+      ? null
+      : UserAnswer(
+          tool: tool,
+          argumentsJson: argumentsJson,
+          allowed: result!.decided == PermissionDecision.allow,
+        );
+
+  final String tool;
+  final String argumentsJson;
+  final bool allowed;
 }
 
 /// What the classifier reads beside a call: what was [asked], the chat's
@@ -181,7 +246,7 @@ typedef ClassifierCall = ({
 });
 
 /// What the classifier answers about a call. [sandbox] is for a call asking
-/// to leave the sandbox that the sandbox can run: refused, with the agent
+/// for a [SandboxExit] it does not need: refused, with the agent
 /// told to run it sandboxed. Only the classifier says so; a [deny] of such a
 /// call is a deny.
 enum ClassifierVerdict {
@@ -200,8 +265,7 @@ enum ClassifierVerdict {
 }
 
 /// Always asks. What auto mode falls back to when no classifier model is
-/// configured: every command escalates to the banner, which is the same as
-/// [ApproveMode.ask].
+/// configured, for whatever a sandbox does not hold.
 class NoClassifier implements PermissionClassifier {
   const NoClassifier();
 
@@ -211,7 +275,7 @@ class NoClassifier implements PermissionClassifier {
     String argumentsJson, {
     required String workspace,
     List<String> alsoWritable = const [],
-    List<String> findings = const [],
+    SandboxExit? exit,
     ClassifierRequest? request,
   }) async => ClassifierVerdict.ask;
 }
@@ -434,8 +498,7 @@ RegExp _compileGlob(String glob) {
 /// A `bash` command is matched segment by segment — [segments] are the
 /// pieces a top-level operator splits it into, from the parse — and every
 /// one must find an allow: a compound command whose tail no rule covers is
-/// not allowed by its head. [command] is the whole string, the fallback
-/// where no parse is offered.
+/// not allowed by its head, while one segment's ask or deny is the whole's.
 ///
 /// The verdict and where it came from, together: a deny carries the tier
 /// that denied; an allow carries the tiers of every rule that covered a
@@ -451,27 +514,22 @@ RuleVerdict? rulesDecideTraced(
   String? url,
 }) {
   if (toolName == bashToolName && segments != null && segments.isNotEmpty) {
-    PermissionDecision? verdict;
-    final tiers = <PermissionTier>{};
-    for (final segment in segments) {
-      final found = segmentVerdict(rules, segment);
-      final d = found?.decision;
-      if (d == PermissionDecision.deny) {
-        return (
-          decision: PermissionDecision.deny,
-          tiers: found!.tiers.toList(),
-        );
-      }
-      if (d == null) {
-        verdict = PermissionDecision.ask;
-        continue;
-      }
-      verdict = _stronger(verdict, d);
-      tiers.addAll(found!.tiers);
+    final found = [for (final s in segments) segmentVerdict(rules, s)];
+    final strongest = found.nonNulls.fold<PermissionDecision?>(
+      null,
+      (strongest, verdict) => _stronger(strongest, verdict.decision),
+    );
+    if (strongest == null ||
+        (strongest == PermissionDecision.allow && found.contains(null))) {
+      return null;
     }
-    return verdict == PermissionDecision.ask
-        ? null
-        : (decision: verdict!, tiers: tiers.toList());
+    return (
+      decision: strongest,
+      tiers: {
+        for (final verdict in found.nonNulls)
+          if (verdict.decision == strongest) ...verdict.tiers,
+      }.toList(),
+    );
   }
   final subject = switch (toolName) {
     // A command the parse could not split is matched by no rule: the mode
@@ -493,39 +551,61 @@ RuleVerdict? segmentVerdict(List<PermissionRule> rules, String segment) {
       : _strongestTraced(rules, bashToolName, subject);
 }
 
-/// Whether a `bash` rule deciding [decision] could match some part of a
-/// command the rules cannot read — the reason a command with parse findings
-/// is not handed to the classifier where a deny or an ask rule is the
-/// user's: those are the user's word on what never runs or always shows,
-/// and a model's judgement of text the rule never saw does not stand in for
-/// it. [segments] are the parse's, null where it saw none.
-///
-/// A part is unread where its words are not plain text — an expansion, a
-/// substitution — or where its words are plain but a redirect's target is
-/// not: the rule then reads the words alone, and one matching them is a
-/// rule the command's text was hiding from. A command whose every segment
-/// the rules read in full has already met them, and hides nothing.
-bool rulesBlindTo(
+/// Whether a `bash` rule deciding [decision] could match a command of
+/// [segments] that [segmentVerdict] does not see: one standing inside a loop
+/// or a substitution, or one whose words are not all plain text, which could
+/// be anything past the words that are. Null [segments] could hold anything.
+bool rulesMayMatch(
   List<PermissionRule> rules,
   List<String>? segments,
   PermissionDecision decision,
 ) {
-  final speaking = [
+  final patterns = [
     for (final rule in rules)
       if (rule.decision == decision && PermissionRule.takesSandbox(rule.tool))
-        rule,
+        ...expandBraces(rule.pattern),
   ];
-  if (speaking.isEmpty) return false;
-  if (segments == null || segments.isEmpty) return true;
-  for (final segment in segments) {
-    if (_subjectOf(segment) != null) continue;
-    final words = plainCommand(segment, expandedTargets: true)?.words;
-    if (words == null) return true;
-    if (_strongestTraced(speaking, bashToolName, words.join(" ")) != null) {
-      return true;
-    }
+  if (patterns.isEmpty || segments == null) return patterns.isNotEmpty;
+  return segments
+      .expand(commandHeads)
+      .any((head) => patterns.any((glob) => _globMayMatch(glob, head)));
+}
+
+/// Whether a `webfetch` rule deciding [decision] could match a host a fetcher
+/// command (`curl`) in [segments] reaches: every URL of it, wherever it stands,
+/// one that cannot be read being any host.
+bool fetchRulesMayMatch(
+  List<PermissionRule> rules,
+  List<String>? segments,
+  PermissionDecision decision,
+) {
+  if (!rules.any((r) => r.tool == webfetchToolName && r.decision == decision)) {
+    return false;
   }
-  return false;
+  if (segments == null) return true;
+  return segments.expand(commandHeads).any((head) {
+    final words = head.text.split(" ");
+    if (head.text.isNotEmpty &&
+        !fetchFamilyPrograms.contains(words.first.toLowerCase())) {
+      return false;
+    }
+    final urls = fetchUrls(words);
+    return !head.whole ||
+        urls.isEmpty ||
+        urls.any(
+          (url) =>
+              rulesDecideTraced(rules, webfetchToolName, url: url)?.decision ==
+              decision,
+        );
+  });
+}
+
+/// [globMatch], for a command read only as far as [head].
+bool _globMayMatch(String glob, CommandHead head) {
+  if (head.whole) return globMatch(glob, head.text);
+  final literal = glob.trim().split("*").first.toLowerCase();
+  final read = head.text.isEmpty ? "" : "${head.text.toLowerCase()} ";
+  return literal.startsWith(read) || read.startsWith(literal);
 }
 
 /// The verdict [rules] makes of one subject, with the tiers of the rules

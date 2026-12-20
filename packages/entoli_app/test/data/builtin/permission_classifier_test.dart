@@ -4,6 +4,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/permission_classifier.dart";
 import "package:entoli_core/model/permission.dart";
+import "package:entoli_core/model/sandbox_exit.dart";
 
 import "builtin_fakes.dart";
 
@@ -39,6 +40,24 @@ void main() {
       }
     });
 
+    test("a call that fails or gives no verdict is tried once more", () async {
+      client = FakeLlmClient([
+        [saidOnly("")],
+        [saidOnly("allow")],
+        [],
+        [saidOnly("allow")],
+      ]);
+      client.failures[2] = const LlmException("busy", retryable: true);
+      final c = LlmClassifier(client: client, model: "classifier-model");
+      for (var i = 0; i < 2; i++) {
+        expect(
+          await c.classify("bash", '{"command": "make"}', workspace: "/tmp"),
+          ClassifierVerdict.allow,
+        );
+      }
+      expect(client.sent, hasLength(4));
+    });
+
     test("a failed request falls back to ask", () async {
       client = FakeLlmClient([]);
       client.failures[0] = const LlmException("timeout", retryable: false);
@@ -49,6 +68,28 @@ void main() {
         workspace: "/tmp",
       );
       expect(decision, ClassifierVerdict.ask);
+      expect(client.sent, hasLength(1), reason: "a refusal is not retried");
+    });
+
+    test("a call says what it asks for past its sandbox", () async {
+      for (final (exit, said) in [
+        (SandboxExit.network, "Asks for: the network"),
+        (SandboxExit.unsandboxed, "Asks for: no sandbox"),
+        (null, null),
+      ]) {
+        final c = classifierOver([saidOnly("allow")]);
+        await c.classify(
+          "bash",
+          '{"command": "make"}',
+          workspace: "/ws",
+          exit: exit,
+        );
+        final sent = client.sent.single.last.text;
+        expect(
+          sent,
+          said == null ? isNot(contains("Asks for")) : contains(said),
+        );
+      }
     });
 
     test("bash shows the command and webfetch the URL, not the JSON", () async {
@@ -231,6 +272,32 @@ void main() {
       expect(block, contains("- bash: echo hi"));
     });
 
+    test("an answered call shows its yes or no and its last command", () {
+      UserAnswer answer(String command, {required bool allowed}) => UserAnswer(
+        tool: "bash",
+        argumentsJson: jsonEncode({"command": command}),
+        allowed: allowed,
+      );
+      final block = LlmClassifier.requestBlock(
+        ClassifierRequest(
+          asked: Asked(
+            answered: [
+              answer(
+                "git commit -m '${"z" * 5000}' && git push origin topic",
+                allowed: true,
+              ),
+              answer("gh pr merge 7", allowed: false),
+            ],
+          ),
+        ),
+        budget: LlmClassifier.maxBudget,
+      );
+      expect(block, contains("- yes: bash: git commit"));
+      expect(block, contains("git push origin topic"));
+      expect(block, isNot(contains("z" * 1000)));
+      expect(block, contains("- no: bash: gh pr merge 7"));
+    });
+
     test("an earlier call shows the paths the sandbox refused it", () {
       final block = LlmClassifier.requestBlock(
         ClassifierRequest(
@@ -253,19 +320,17 @@ void main() {
       );
     });
 
-    test("an unsandboxed call says so, with the agent's description", () async {
+    test("the agent's description goes with the call, as its claim", () async {
       final c = classifierOver([saidOnly("deny")]);
       await c.classify(
         "bash",
         jsonEncode({
           "command": "uv run pytest",
           "description": "Run the tests",
-          "unsandboxed": true,
         }),
         workspace: "/ws",
       );
       final sent = client.sent.single.last.text;
-      expect(sent, contains("Tool: bash (unsandboxed: true)"));
       expect(sent, contains("Description (the agent's claim): Run the tests"));
       expect(sent, contains("Arguments: uv run pytest"));
     });

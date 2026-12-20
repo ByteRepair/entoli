@@ -13,7 +13,8 @@ import "tool_run.dart";
 /// The instruction files a turn was the first to read into the model's
 /// context — the up-front `AGENTS.md` load, or a nested one a file read
 /// pulled in. One label per read; the detail says what was read and where
-/// each file sat, never what the files said.
+/// each file sat, never what the files said. One with a large file in it is a
+/// warning that names it.
 final class InstructionsActivity extends Activity {
   const InstructionsActivity();
 
@@ -27,13 +28,23 @@ final class InstructionsActivity extends Activity {
   ActivityNode node(SettingReader reader, Run run) {
     final tr = reader.tr;
     final files = (run.part! as InstructionsPart).files;
+    final large = [
+      for (final file in files)
+        if (file.isLarge) file,
+    ];
     return LabelNode(
       this,
       run,
-      glyph: TranscriptGlyph.file,
-      text: switch (files) {
-        [final only] => tr.transcript.readName(name: _basenameOf(only.path)),
-        final several => tr.transcript.readNInstructionFiles(n: several.length),
+      glyph: large.isEmpty ? TranscriptGlyph.file : TranscriptGlyph.warning,
+      text: switch ((large, files)) {
+        ([final only], _) => tr.transcript.instructionFileTooLarge(
+          name: _basenameOf(only.path),
+        ),
+        ([], [final only]) => tr.transcript.readName(
+          name: _basenameOf(only.path),
+        ),
+        ([], _) => tr.transcript.readNInstructionFiles(n: files.length),
+        _ => tr.transcript.instructionFilesTooLarge(n: large.length),
       },
     );
   }

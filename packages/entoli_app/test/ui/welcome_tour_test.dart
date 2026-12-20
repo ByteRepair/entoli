@@ -254,8 +254,10 @@ void main() {
       codex.processes.single
         ..complain("Open https://auth.openai.com/oauth/auth")
         ..complain("orize?client_id=x\nWaiting…");
-      final open = find.text("Open the sign-in page");
+      final open = find.text("Open it again");
       await pumpTill(tester, () => open.evaluate().isNotEmpty);
+      // The program opened its page itself: a second tab is asked for.
+      expect(app.linkOpener.signIns, isEmpty);
       await tester.tap(open);
       await tester.pump();
       expect(app.linkOpener.signIns, [
@@ -282,7 +284,7 @@ void main() {
       await app.pump(tester, const WelcomePage());
       await next(tester);
 
-      await tester.tap(find.text("Claude Pro"));
+      await tester.tap(find.text("Claude"));
       await pumpTill(tester, () => claude.processes.isNotEmpty);
       await tester.tap(find.text("Cancel"));
       await settleIo(tester, least: 10);
@@ -304,7 +306,7 @@ void main() {
 
       // Nowhere to run a program: no service that is one is offered.
       expect(find.text("ChatGPT"), findsNothing);
-      expect(find.text("Claude Pro"), findsNothing);
+      expect(find.text("Claude"), findsNothing);
       await tester.tap(find.text("Ollama Cloud"));
       await tester.pumpAndSettle();
       expect(find.byType(KeyedProviderPage), findsOneWidget);
@@ -318,7 +320,12 @@ void main() {
       await app.pump(tester, const WelcomePage());
       await next(tester);
 
-      expect(find.text("Set one up to continue."), findsOneWidget);
+      expect(
+        find.text(
+          "Choose one you already have an account with, or download a free model.",
+        ),
+        findsOneWidget,
+      );
       expect(tester.widget<FilledButton>(button("Next")).onPressed, isNull);
       await tester.drag(find.byType(PageView), const Offset(-400, 0));
       await tester.pumpAndSettle();

@@ -64,7 +64,8 @@ class McpCapabilities {
   bool get saysChanges => toolsChange || promptsChange || resourcesChange;
 }
 
-/// What `server/discover` answers.
+/// What the handshake found: the versions the server speaks, what it offers,
+/// who it is and what it asks to be told about it.
 class McpDiscovery {
   const McpDiscovery({
     required this.versions,

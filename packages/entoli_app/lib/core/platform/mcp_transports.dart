@@ -7,29 +7,29 @@ import "package:entoli_core/agent/mcp/transport/http_transport.dart";
 import "package:entoli_core/agent/mcp/transport/stdio_transport.dart";
 import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
-import "package:entoli_shell/cli_guest.dart" show launchProcess;
-import "package:entoli_shell/local_shell.dart" show LocalShell;
-
-import "form_factor.dart";
+import "package:entoli_shell/cli_guest.dart" show CliGuest;
 
 /// This device's way to each server: HTTP signed in with what its sign-in
-/// left, and on a desktop a local program.
+/// left, and a local program in the device's [CliGuest].
 class AppMcpTransports implements McpTransports {
   AppMcpTransports({
     required this.secrets,
     required this.signIn,
-    required this.loginPath,
+    required this.guest,
+    required this.workFolder,
   });
 
   final AppSecrets secrets;
   final McpSignIn signIn;
 
-  /// The login shell's `PATH`, which a program started from the dock would
-  /// otherwise miss; null keeps the inherited one.
-  final String? loginPath;
+  /// Where a local server's program runs; null where the build has nowhere.
+  final CliGuest? guest;
+
+  /// Where a local server starts in a Linux of the app's own.
+  final String workFolder;
 
   @override
-  bool get runsLocal => isDesktop;
+  bool get runsLocal => guest != null;
 
   @override
   McpTransport? transportTo(McpServerConfig server) => switch (server) {
@@ -42,11 +42,13 @@ class AppMcpTransports implements McpTransports {
         signIn: signIn,
       ),
     ),
-    LocalMcpServer() when runsLocal => StdioMcpTransport(
-      () => _start(server),
-      name: server.name,
-    ),
-    LocalMcpServer() => null,
+    LocalMcpServer() => switch (guest) {
+      final guest? => StdioMcpTransport(
+        () => _start(server, guest),
+        name: server.name,
+      ),
+      null => null,
+    },
   };
 
   Map<String, String> _secrets(McpServerConfig server) => {
@@ -54,17 +56,19 @@ class AppMcpTransports implements McpTransports {
       name: secrets.mcpSecret(server.secretKeyOf(name)) ?? "",
   };
 
-  Future<McpProcess> _start(LocalMcpServer server) => launchProcess(
-    server.command,
-    server.arguments,
-    workingDirectory:
-        server.directory ??
-        LocalShell.machineHomeDir() ??
-        Directory.current.path,
-    environment: {
-      ...Platform.environment,
-      "PATH": ?loginPath,
-      ..._secrets(server),
-    },
-  );
+  Future<McpProcess> _start(LocalMcpServer server, CliGuest guest) async {
+    final folder = server.directory ?? guest.startFolder(workFolder);
+    if (server.directory == null) {
+      await Directory(folder).create(recursive: true);
+    }
+    return guest.start(
+      [server.command, ...server.arguments],
+      cwd: folder,
+      environment: {
+        ...guest.environment(host: Platform.environment, linux: const {}),
+        ..._secrets(server),
+      },
+      shared: [folder],
+    );
+  }
 }
