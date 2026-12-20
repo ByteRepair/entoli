@@ -1265,7 +1265,7 @@ mcp.nameInvalid,"Use lowercase letters, digits and dashes, starting with a lette
 mcp.nameTaken,"Another server here has this name."
 mcp.remote,"Remote"
 mcp.local,"Local program"
-mcp.localOnDesktop,"Local programs run on the desktop apps only."
+mcp.localOnPhone,"Runs in the Linux under Settings > Terminal, which needs what the command uses installed, such as Node.js for npx."
 mcp.url,"URL"
 mcp.urlInvalid,"Enter an http or https URL."
 mcp.headers,"Headers"

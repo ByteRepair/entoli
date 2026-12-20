@@ -1,13 +1,13 @@
 import "mcp_types.dart";
 
 /// How one protocol version frames its messages on the wire: the version it
-/// names, whether HTTP mirrors the request into headers, and whether the
-/// server keeps a session the client carries and ends.
+/// names, and what it asks of a transport beyond carrying the message.
 class McpFraming {
   const McpFraming({
     required this.version,
     this.mirrorsRequest = false,
     this.keepsSession = false,
+    this.saysCancelled = false,
   });
 
   /// The protocol version the message speaks, named in `MCP-Protocol-Version`.
@@ -20,6 +20,10 @@ class McpFraming {
   /// Whether the server assigns an `Mcp-Session-Id` on `initialize`, which
   /// later requests carry and `close` ends with a `DELETE`.
   final bool keepsSession;
+
+  /// Whether a request given up on over HTTP is cancelled by a
+  /// `notifications/cancelled`, closing its stream not being enough.
+  final bool saysCancelled;
 }
 
 /// One JSON-RPC message to a server, with what a transport over HTTP mirrors

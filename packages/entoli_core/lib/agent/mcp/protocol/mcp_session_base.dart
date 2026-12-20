@@ -37,11 +37,6 @@ abstract class McpSessionBase implements McpSession {
   final _changes = StreamController<McpList>.broadcast();
   final _lists = <McpList, _Fresh<Object>>{};
 
-  /// The change subscription the 2026 version keeps open, which [close]
-  /// cancels with the rest.
-  @protected
-  StreamSubscription<Json>? listening;
-
   /// How long a request waits for its answer: a tool may take its time, a
   /// list should not.
   @protected
@@ -60,52 +55,39 @@ abstract class McpSessionBase implements McpSession {
   McpDiscovery get discovery =>
       _discovery ?? (throw StateError("The session has not begun."));
 
-  /// Records what the handshake found, once.
-  @protected
-  void discovered(McpDiscovery value) => _discovery = value;
-
-  /// The handshake [method], a method the server does not know — or whose
-  /// version it rejects before reading — meaning it does not speak this
-  /// version.
+  /// The answer to the handshake [method], or [McpUnsupportedVersion] where
+  /// it failed in a way that is [refusal] of this version.
   @protected
   Future<Json> handshake(String method, Json params) async {
     try {
       return await request(method, params);
-    } on McpRpcError catch (e) {
-      if (e.code == McpRpcError.methodNotFound ||
-          e.code == McpRpcError.headerMismatch ||
-          e.code == McpRpcError.unsupportedVersion) {
-        throw const McpUnsupportedVersion([]);
-      }
+    } on McpUnsupportedVersion {
       rethrow;
-    } on McpConnectionError catch (e) {
-      // A 2025-06-18 server rejects an unknown MCP-Protocol-Version header
-      // with 400 before reading the method.
-      if (e.status == 400) throw const McpUnsupportedVersion([]);
+    } on McpException catch (e) {
+      if (refusal(e)) throw const McpUnsupportedVersion([]);
       rethrow;
     }
   }
 
-  /// Records the discovery [result] of a handshake that answered [versions].
+  /// Whether a handshake that failed with [failure] says the server does not
+  /// speak this version, rather than that something went wrong.
   @protected
-  void discoveredFrom(
+  bool refusal(McpException failure);
+
+  /// Records what the handshake's [result] says of the server.
+  @protected
+  void discovered(
     Json result, {
     required List<String> versions,
     required Object? server,
-  }) {
-    discovered(
-      McpDiscovery(
-        versions: versions,
-        capabilities: McpCapabilities.fromJson(
-          jsonObject(result["capabilities"]),
-        ),
-        server: server is Map
-            ? McpServerInfo.fromJson(server.cast<String, Object?>())
-            : null,
-        instructions: jsonAs<String>(result["instructions"]),
-      ),
-    );
-  }
+  }) => _discovery = McpDiscovery(
+    versions: versions,
+    capabilities: McpCapabilities.fromJson(jsonObject(result["capabilities"])),
+    server: server is Map
+        ? McpServerInfo.fromJson(server.cast<String, Object?>())
+        : null,
+    instructions: jsonAs<String>(result["instructions"]),
+  );
 
   /// Begins the session: the handshake, called once by its protocol before
   /// the session is handed out.
@@ -237,7 +219,6 @@ abstract class McpSessionBase implements McpSession {
   Future<void> close() async {
     _closed = true;
     try {
-      await listening?.cancel();
       await _changes.close();
     } finally {
       await transport.close();
@@ -405,9 +386,7 @@ abstract class McpSessionBase implements McpSession {
           onDone: () {
             if (!done.isCompleted) {
               done.completeError(
-                McpConnectionError(
-                  "The server ended ${message.method} unanswered.",
-                ),
+                McpUnanswered("The server ended ${message.method} unanswered."),
               );
             }
           },
@@ -422,7 +401,7 @@ abstract class McpSessionBase implements McpSession {
     try {
       return await done.future.timeout(timeout);
     } on TimeoutException {
-      throw McpConnectionError(
+      throw McpUnanswered(
         "The server did not answer ${message.method} in ${timeout.inSeconds}s.",
       );
     } finally {

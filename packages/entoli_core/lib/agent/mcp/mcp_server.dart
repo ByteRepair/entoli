@@ -98,7 +98,9 @@ class McpServer extends McpConnector {
   @override
   Future<String?> prepare(Turn turn) async {
     try {
-      if (connection.tools == null) await connection.listTools();
+      // Listed at each load: only a 2026 server says when its list changes,
+      // and the session keeps its copy for as long as that is fresh.
+      await connection.listTools();
       final instructions = (await connection.session()).discovery.instructions;
       return instructions == null || instructions.trim().isEmpty
           ? null

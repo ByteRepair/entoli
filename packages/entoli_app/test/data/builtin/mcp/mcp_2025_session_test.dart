@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:convert";
 
 import "package:entoli_core/agent/mcp/protocol/mcp_protocols.dart";
@@ -205,4 +206,39 @@ void main() {
     final session = await _connect(server);
     expect(session.discovery.capabilities.tools, isTrue);
   });
+
+  test(
+    "a stopped call is said to be cancelled, an answered one is not",
+    () async {
+      final answer = Completer<void>();
+      addTearDown(answer.complete);
+      var held = false;
+      final server = FakeMcpServer.legacy()
+        ..on("tools/call", (_) async {
+          if (held) await answer.future;
+          return {"content": <Object?>[]};
+        });
+      final session = await _connect(server);
+      const tool = McpToolInfo(name: "slow", inputSchema: {});
+
+      await session.callTool(tool, {});
+      await pumpEventQueue();
+      expect(server.paramsOf("notifications/cancelled"), isEmpty);
+
+      held = true;
+      final stop = Completer<void>();
+      final call = expectLater(
+        session.callTool(tool, {}, cancel: stop.future),
+        throwsA(isA<McpRequestCancelled>()),
+      );
+      await pumpEventQueue();
+      final id = jsonDecode(server.requests.last.body)["id"];
+      stop.complete();
+      await call;
+      await pumpEventQueue();
+      expect(server.paramsOf("notifications/cancelled").single, {
+        "requestId": id,
+      });
+    },
+  );
 }

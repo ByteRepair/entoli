@@ -46,7 +46,7 @@ class StdioMcpTransport implements McpTransport {
 
   Future<McpProcess> _started() => _process ??= _launch().then((process) {
     process.lines.listen(
-      _route,
+      (line) => _route(process, line),
       onDone: () => _ended("The server's program ended."),
     );
     process.errors.listen((text) => logDetail("mcp:$name", () => text.trim()));
@@ -57,7 +57,7 @@ class StdioMcpTransport implements McpTransport {
     return process;
   });
 
-  void _route(String line) {
+  void _route(McpProcess process, String line) {
     if (line.trim().isEmpty) return;
     final Object? decoded;
     try {
@@ -68,6 +68,12 @@ class StdioMcpTransport implements McpTransport {
     }
     if (decoded is! Map) return;
     final message = decoded.cast<String, Object?>();
+    // Told apart first: a server numbers its requests as it likes, so one may
+    // carry the id of a request of ours.
+    if (message["id"] != null && message["method"] != null) {
+      process.writeLine(jsonEncode(_answerTo(message)));
+      return;
+    }
     final meta = message["params"] is Map
         ? (message["params"] as Map)["_meta"]
         : null;
@@ -83,9 +89,23 @@ class StdioMcpTransport implements McpTransport {
     }
   }
 
+  /// The answer to a [request] of the server's: a ping is answered, and
+  /// nothing else is offered to it.
+  static Json _answerTo(Json request) => {
+    "jsonrpc": "2.0",
+    "id": request["id"],
+    if (request["method"] == "ping")
+      "result": <String, Object?>{}
+    else
+      "error": {
+        "code": McpRpcError.methodNotFound,
+        "message": "Method not found",
+      },
+  };
+
   void _ended(String why) {
     for (final out in _open.values) {
-      out.addError(McpConnectionError(why));
+      out.addError(McpUnanswered(why));
       out.close();
     }
     _open.clear();

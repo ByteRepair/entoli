@@ -104,6 +104,12 @@ class McpConnectionError extends McpException {
   final int? status;
 }
 
+/// The server was reached and never answered: it stayed silent too long, or
+/// ended instead.
+class McpUnanswered extends McpConnectionError {
+  const McpUnanswered(super.message);
+}
+
 /// A request stopped before its answer, because the turn was.
 class McpRequestCancelled extends McpException {
   const McpRequestCancelled();

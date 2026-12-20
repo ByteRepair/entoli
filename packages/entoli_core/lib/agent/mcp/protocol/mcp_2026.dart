@@ -27,7 +27,19 @@ class Mcp2026Session extends McpSessionBase {
   McpFraming get framing =>
       const McpFraming(version: _version, mirrorsRequest: true);
 
+  /// The change subscription, and the wait before it is opened again.
+  StreamSubscription<Json>? _listening;
   Timer? _retry;
+
+  /// An older server has no one way to refuse a method sent before
+  /// `initialize`: it answers with an error of its choosing, a bare 4xx, or
+  /// nothing, and may end. The specification reads them all as its era.
+  @override
+  bool refusal(McpException failure) => switch (failure) {
+    McpRpcError() || McpUnanswered() => true,
+    McpConnectionError(:final status?) => status >= 400 && status < 500,
+    _ => false,
+  };
 
   @override
   Future<void> begin() async {
@@ -38,7 +50,7 @@ class Mcp2026Session extends McpSessionBase {
     ];
     if (!versions.contains(version)) throw McpUnsupportedVersion(versions);
     final meta = jsonObject(result["_meta"]);
-    discoveredFrom(
+    discovered(
       result,
       versions: versions,
       server: meta["io.modelcontextprotocol/serverInfo"],
@@ -49,7 +61,11 @@ class Mcp2026Session extends McpSessionBase {
   @override
   Future<void> close() async {
     _retry?.cancel();
-    await super.close();
+    try {
+      await _listening?.cancel();
+    } finally {
+      await super.close();
+    }
   }
 
   /// [params] as this version sends them: with who is asking and what it
@@ -77,7 +93,7 @@ class Mcp2026Session extends McpSessionBase {
     if (closed) return;
     final capabilities = discovery.capabilities;
     final id = nextId();
-    listening = transport
+    _listening = transport
         .send(
           McpOutgoing(
             id: id,

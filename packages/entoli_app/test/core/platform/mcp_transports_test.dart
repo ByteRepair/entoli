@@ -5,107 +5,146 @@ import "package:entoli_core/agent/mcp/auth/mcp_sign_in.dart";
 import "package:entoli_core/agent/mcp/protocol/mcp_session.dart";
 import "package:entoli_core/model/app_secrets.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
-import "package:entoli_shell/cli_guest.dart" show CliProcess;
-import "package:flutter/foundation.dart"
-    show TargetPlatform, debugDefaultTargetPlatformOverride;
+import "package:entoli_shell/cli_guest.dart";
+import "package:entoli_shell/ish_pipe.dart" show IshCliGuest;
 import "package:flutter_test/flutter_test.dart";
 import "package:http/testing.dart";
 import "package:path/path.dart" as p;
 
 import "../../fakes.dart";
+import "../../harness.dart" show tempDir;
 
 class _NoRedirects implements McpRedirectCatcher {
   @override
   Future<McpRedirect> open() => throw UnimplementedError();
 }
 
-/// What a start asked for, and a program that quietly runs.
-class _Launcher {
-  final calls =
-      <
-        ({
-          String executable,
-          List<String> arguments,
-          String workingDirectory,
-          Map<String, String> environment,
-        })
-      >[];
+typedef _Start = ({
+  List<String> argv,
+  String cwd,
+  Map<String, String> environment,
+  List<String> shared,
+});
 
-  Future<CliProcess> call(
-    String executable,
-    List<String> arguments, {
-    required String workingDirectory,
+/// A phone's Linux that records what it was asked to start.
+class _Phone extends IshCliGuest {
+  _Phone() : super(rootfsDir: () => "/linux", dataDir: "/data");
+
+  final starts = <_Start>[];
+
+  @override
+  Future<CliProcess> spawn(
+    List<String> argv, {
+    required String cwd,
     required Map<String, String> environment,
+    required List<String> shared,
+    required bool terminal,
   }) async {
-    calls.add((
-      executable: executable,
-      arguments: arguments,
-      workingDirectory: workingDirectory,
+    starts.add((
+      argv: argv,
+      cwd: cwd,
       environment: environment,
+      shared: shared,
     ));
-    return FakeCliProcess(arguments);
+    return FakeCliProcess(argv);
   }
 }
 
+AppMcpTransports _transports(CliGuest? guest, {String workFolder = "/work"}) =>
+    AppMcpTransports(
+      secrets: AppSecrets(FakeSecretStore()),
+      signIn: McpSignIn(
+        httpClient: MockClient((_) => throw UnimplementedError()),
+        launcher: FakeLinkLauncher(),
+        catcher: _NoRedirects(),
+      ),
+      guest: guest,
+      workFolder: workFolder,
+    );
+
+LocalMcpServer _server({String? directory}) => LocalMcpServer(
+  id: "id",
+  name: "playcanvas",
+  command: "bunx",
+  arguments: const ["@playcanvas/editor-mcp-server"],
+  directory: directory,
+);
+
+/// Has [transport] start its program, which its first message does.
+Future<void> _start(McpTransport transport) async {
+  final sent = transport
+      .send(
+        const McpOutgoing(
+          id: 1,
+          method: "tools/list",
+          params: {},
+          framing: McpFraming(version: "2026-07-28"),
+        ),
+      )
+      .listen((_) {});
+  addTearDown(sent.cancel);
+  await pumpEventQueue();
+}
+
 void main() {
-  setUp(() => debugDefaultTargetPlatformOverride = TargetPlatform.macOS);
-  tearDown(() => debugDefaultTargetPlatformOverride = null);
+  test("a desktop finds a bare command on the PATH the program gets", () async {
+    final root = tempDir("mcp_transports_");
+    final bunx = File(p.join(root.path, "bin", "bunx"))
+      ..createSync(recursive: true);
+    if (!Platform.isWindows) Process.runSync("chmod", ["+x", bunx.path]);
+
+    final launched = <(String, List<String>, String, String?)>[];
+    final guest = HostCliGuest(
+      loginPath: "bin",
+      launch:
+          (
+            executable,
+            arguments, {
+            required workingDirectory,
+            required environment,
+          }) async {
+            launched.add((
+              executable,
+              arguments,
+              workingDirectory,
+              environment["PATH"],
+            ));
+            return FakeCliProcess(arguments);
+          },
+    );
+    await _start(
+      _transports(guest).transportTo(_server(directory: root.path))!,
+    );
+
+    final (executable, arguments, folder, path) = launched.single;
+    expect(executable, bunx.path);
+    expect(arguments, ["@playcanvas/editor-mcp-server"]);
+    expect(folder, root.path);
+    expect(path, "bin");
+  });
 
   test(
-    "a local server's bare command is found on the login PATH it is given",
+    "a phone runs it in its Linux, with none of the app's environment",
     () async {
-      final root = Directory.systemTemp.createTempSync("mcp_transports_");
-      addTearDown(() => root.deleteSync(recursive: true));
-      final bin = Directory(p.join(root.path, "bin"))..createSync();
-      final bunx = File(p.join(bin.path, "bunx"))..writeAsStringSync("");
-      if (!Platform.isWindows) {
-        final chmod = Process.runSync("chmod", ["+x", bunx.path]);
-        if (chmod.exitCode != 0) {
-          throw StateError("chmod failed for ${bunx.path}: ${chmod.stderr}");
-        }
-      }
-      const loginPath = "bin";
+      final work = p.join(tempDir("mcp_transports_").path, "mcp");
+      final phone = _Phone();
+      final transports = _transports(phone, workFolder: work);
+      expect(transports.runsLocal, isTrue);
 
-      final launcher = _Launcher();
-      final transports = AppMcpTransports(
-        secrets: AppSecrets(FakeSecretStore()),
-        signIn: McpSignIn(
-          httpClient: MockClient((_) => throw UnimplementedError()),
-          launcher: FakeLinkLauncher(),
-          catcher: _NoRedirects(),
-        ),
-        loginPath: loginPath,
-        launch: launcher.call,
-      );
-      final transport = transports.transportTo(
-        LocalMcpServer(
-          id: "id",
-          name: "playcanvas",
-          command: "bunx",
-          arguments: const ["@playcanvas/editor-mcp-server"],
-          directory: root.path,
-        ),
-      )!;
+      await _start(transports.transportTo(_server())!);
 
-      final sent = transport
-          .send(
-            const McpOutgoing(
-              id: 1,
-              method: "tools/list",
-              params: {},
-              framing: McpFraming(version: "2026-07-28"),
-            ),
-          )
-          .listen((_) {});
-      addTearDown(() async {
-        await sent.cancel();
-        await transport.close();
-      });
-      await pumpEventQueue();
-
-      expect(launcher.calls.single.executable, bunx.path);
-      expect(launcher.calls.single.workingDirectory, root.path);
-      expect(launcher.calls.single.environment["PATH"], loginPath);
+      final start = phone.starts.single;
+      expect(start.argv, ["bunx", "@playcanvas/editor-mcp-server"]);
+      expect(start.cwd, work);
+      expect(start.shared, [work]);
+      expect(Directory(work).existsSync(), isTrue);
+      expect(start.environment, LinuxCliGuest.basics);
     },
   );
+
+  test("a build with nowhere to run a program reaches no local server", () {
+    final transports = _transports(null);
+    expect(transports.runsLocal, isFalse);
+    expect(transports.transportTo(_server()), isNull);
+  });
 }

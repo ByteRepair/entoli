@@ -13,8 +13,10 @@ class _Program implements McpProcess {
   final sent = <Map<String, Object?>>[];
   var inputClosed = false;
 
+  void say(Map<String, Object?> message) => _out.add(jsonEncode(message));
+
   void answer(Object? id, Object? result) =>
-      _out.add(jsonEncode({"jsonrpc": "2.0", "id": id, "result": result}));
+      say({"jsonrpc": "2.0", "id": id, "result": result});
 
   @override
   Stream<String> get lines => _out.stream;
@@ -96,5 +98,22 @@ void main() {
     await transport.close();
     expect(program.inputClosed, isTrue);
     await pending;
+  });
+
+  test("a ping is answered, whatever id it carries", () async {
+    final program = _Program();
+    final transport = StdioMcpTransport(() async => program, name: "local");
+    final answer = transport.send(_request(1)).toList();
+    await pumpEventQueue();
+    program.say({"jsonrpc": "2.0", "id": 1, "method": "ping"});
+    await pumpEventQueue();
+    expect(program.sent.last, {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": <String, Object?>{},
+    });
+    program.answer(1, {"ok": true});
+    expect((await answer).single["result"], {"ok": true});
+    await transport.close();
   });
 }

@@ -104,19 +104,47 @@ void main() {
     },
   );
 
-  test(
-    "a legacy server that refuses the 2026 probe at the HTTP layer is still reached",
-    () async {
-      final server = FakeMcpServer.legacy()..discoverStatus = 400;
-      final transports = _Transports(server);
-      final connection = _connection(transports);
+  // The Python SDK answers a request it cannot read with the first, and the
+  // SDKs' HTTP servers refuse one outside a session with the rest.
+  for (final (how, refuse) in <(String, void Function(FakeMcpServer))>[
+    (
+      "an error of its own",
+      (server) => server.on(
+        "server/discover",
+        (_) => const RpcError(-32602, "Invalid request parameters"),
+      ),
+    ),
+    ("a bare 400", (server) => server.discoverStatus = 400),
+    (
+      "a 400 whose error names another id",
+      (server) => server
+        ..discoverStatus = 400
+        ..discoverBody =
+            '{"jsonrpc":"2.0","id":"server-error",'
+            '"error":{"code":-32600,"message":"Missing session ID"}}',
+    ),
+  ]) {
+    test(
+      "a legacy server that refuses the probe with $how is reached",
+      () async {
+        final server = FakeMcpServer.legacy();
+        refuse(server);
+        final session = await _connection(_Transports(server)).session();
+        expect(session.discovery.versions, ["2025-06-18"]);
+      },
+    );
+  }
 
-      final session = await connection.session();
-
-      expect(session.discovery.versions, ["2025-06-18"]);
-      expect(connection.status, isA<McpConnected>());
-    },
-  );
+  test("a server that fails the probe is not taken for a legacy one", () async {
+    final transports = _Transports(
+      FakeMcpServer.legacy()..discoverStatus = 503,
+    );
+    await expectLater(
+      _connection(transports).session(),
+      throwsA(isA<McpConnectionError>().having((e) => e.status, "status", 503)),
+    );
+    expect(transports.opened, hasLength(1));
+  });
 
   test(
     "an answer of a shape nothing expected fails as the server's, and is tried again",

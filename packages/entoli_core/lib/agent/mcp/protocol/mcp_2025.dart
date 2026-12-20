@@ -20,8 +20,15 @@ class Mcp2025Session extends McpSessionBase {
   Mcp2025Session._(super.transport, super.client);
 
   @override
-  McpFraming get framing =>
-      const McpFraming(version: _version, keepsSession: true);
+  McpFraming get framing => const McpFraming(
+    version: _version,
+    keepsSession: true,
+    saysCancelled: true,
+  );
+
+  @override
+  bool refusal(McpException failure) =>
+      failure is McpRpcError && failure.code == McpRpcError.methodNotFound;
 
   @override
   Future<void> begin() async {
@@ -34,7 +41,7 @@ class Mcp2025Session extends McpSessionBase {
     if (spoken != version) {
       throw McpUnsupportedVersion([?spoken]);
     }
-    discoveredFrom(result, versions: [version], server: result["serverInfo"]);
+    discovered(result, versions: [version], server: result["serverInfo"]);
     await notify("notifications/initialized");
   }
 }

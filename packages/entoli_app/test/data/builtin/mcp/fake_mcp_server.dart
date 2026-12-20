@@ -72,9 +72,10 @@ class FakeMcpServer {
   /// to be used.
   String? sessionId;
 
-  /// The HTTP status to refuse `server/discover` with, with no JSON body, as a
-  /// server that checks the protocol-version header before the method does.
+  /// The HTTP status to refuse `server/discover` with, as a server that
+  /// checks the headers before the method does, and the body it says why in.
   int? discoverStatus;
+  var discoverBody = "";
 
   /// The HTTP status an accepted notification is answered with.
   var notificationStatus = 202;
@@ -117,7 +118,11 @@ class FakeMcpServer {
     if (message["id"] == null) return http.Response("", notificationStatus);
     if (message["method"] == "initialize") sessionExpired = false;
     if (message["method"] == "server/discover" && discoverStatus != null) {
-      return http.Response("", discoverStatus!);
+      return http.Response(
+        discoverBody,
+        discoverStatus!,
+        headers: {"content-type": "application/json"},
+      );
     }
     final handler = _handlers[message["method"]];
     final answer = handler == null
