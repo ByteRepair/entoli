@@ -18,6 +18,11 @@ import "llm_client.dart";
 ///
 /// It speaks and hears through one [VoiceSession], which takes nothing it
 /// plays out of what it hears: the microphone is shut while it speaks.
+///
+/// Given sight, it is shown the screen afresh with every ask, the picture
+/// before alone, and a lent tool's answer is an ask of its own: a model
+/// working the screen goes on, a picture at a time, until it answers without
+/// one.
 class ComposedSession implements LiveSession {
   ComposedSession(this._client, this._model, this._openVoice);
 
@@ -25,10 +30,12 @@ class ComposedSession implements LiveSession {
   final String _model;
   final Future<VoiceSession> Function() _openVoice;
 
-  static final _tools = [
-    for (final (:name, :description, :schema) in liveTools)
-      LlmTool(name: name, description: description, schema: schema),
-  ];
+  var _brief = const LiveBrief("");
+  var _tools = const <LlmTool>[];
+
+  /// The conversation is started over, its instructions and the user's words
+  /// replayed with a fresh picture, once it is this long.
+  static const _resetAt = 400000;
 
   VoiceSession? _voice;
   StreamSubscription<VoiceEvent>? _hearing;
@@ -48,6 +55,17 @@ class ComposedSession implements LiveSession {
   /// between the call and its answer, or while it was answering.
   final _told = <LlmMessage>[];
 
+  /// Everything the user said, which a reset replays.
+  final _said = <String>[];
+
+  /// Which ask is the newest: one that waited on its picture past a newer
+  /// one is dropped.
+  var _ask = 0;
+
+  /// Whether an ask is waiting on its picture, which is answering as much
+  /// as a reply being written is.
+  var _looking = false;
+
   final _sentences = SentenceSplitter();
   var _speaking = false;
 
@@ -58,11 +76,19 @@ class ComposedSession implements LiveSession {
   ValueListenable<double>? get level => _voice?.level;
 
   @override
+  bool get watches => false;
+
+  @override
   bool get canBeSpokenOver => false;
 
   @override
-  Future<void> open(String instructions) async {
-    _log.add(LlmMessage(role: LlmRole.system, text: instructions));
+  Future<void> open(LiveBrief brief) async {
+    _brief = brief;
+    _tools = [
+      for (final (:name, :description, :schema) in brief.declared)
+        LlmTool(name: name, description: description, schema: schema),
+    ];
+    _log.add(LlmMessage(role: LlmRole.system, text: brief.instructions));
     final voice = await _openVoice();
     if (_closing != null) {
       await voice.dispose();
@@ -89,13 +115,15 @@ class ComposedSession implements LiveSession {
         ),
       );
       // Left to finish what it is saying, it reads this after.
-      if (_answering != null) return;
+      if (_answering != null || _looking) return;
     }
     _answer();
   }
 
   @override
   void hush() {
+    _ask++;
+    _looking = false;
     unawaited(_answering?.cancel());
     _answering = null;
     _sentences.reset();
@@ -120,6 +148,7 @@ class ComposedSession implements LiveSession {
       case VoiceHeard(:final text):
         if (text.trim().isEmpty) return;
         _heard.add(text.trim());
+        _said.add(text.trim());
         _answer();
       case VoiceHearing() || VoiceHeardOut():
         break;
@@ -137,8 +166,23 @@ class ComposedSession implements LiveSession {
     _log.addAll(_told);
     _told.clear();
     unawaited(_answering?.cancel());
+    _answering = null;
     _sentences.reset();
+    final ask = ++_ask;
     final heard = _heard.join(" ");
+    unawaited(_lookThenAsk(ask, heard));
+  }
+
+  Future<void> _lookThenAsk(int ask, String heard) async {
+    _resetIfFull();
+    _looking = true;
+    final LivePicture? picture;
+    try {
+      picture = await _brief.sight?.look();
+    } finally {
+      if (ask == _ask) _looking = false;
+    }
+    if (ask != _ask || _closing != null || _unanswered.isNotEmpty) return;
     final said = StringBuffer();
     final speech = SpeakableText();
     _answering = _client
@@ -146,6 +190,18 @@ class ComposedSession implements LiveSession {
           [
             ..._log,
             if (heard.isNotEmpty) LlmMessage(role: LlmRole.user, text: heard),
+            if (picture != null)
+              LlmMessage(
+                role: LlmRole.user,
+                text: picture.caption,
+                attachments: [
+                  LlmAttachment(
+                    filename: "screen.jpg",
+                    mimeType: "image/jpeg",
+                    bytes: picture.jpeg,
+                  ),
+                ],
+              ),
           ],
           model: _model,
           tools: _tools,
@@ -179,8 +235,12 @@ class ComposedSession implements LiveSession {
     _say(_sentences.flush());
 
     final calls = <String, ToolCalled>{};
+    final lent = <String>{};
     for (final LlmToolCall(:id, :name, :argumentsJson) in reply.toolCalls) {
       switch (name) {
+        case _ when _brief.lent(name) != null && lent.add(name):
+          _unanswered.add(id);
+          unawaited(_run(id, _brief.lent(name)!, argumentsJson));
         case HandOffTool.name || AnswerTool.name when !calls.containsKey(name):
           calls[name] = ToolCalled.of(
             name,
@@ -197,11 +257,51 @@ class ComposedSession implements LiveSession {
     if (calls.isNotEmpty) {
       _unanswered.addAll(calls.values.map((call) => call.id));
       calls.values.forEach(_events.add);
+    } else if (lent.isNotEmpty) {
+      // Its words went with the work, which answers them.
+      if (heard.isNotEmpty || reply.text.trim().isNotEmpty) {
+        _events.add(Answered(heard: heard, said: reply.text.trim()));
+      }
     } else if (reply.text.trim().isNotEmpty ||
         reply.toolCalls.any((call) => call.name == SilenceTool.name)) {
       _events.add(Answered(heard: heard, said: reply.text.trim()));
     }
     if (_told.isNotEmpty) _answer();
+  }
+
+  /// Runs the lent [tool] for call [id], then asks again: what came of it
+  /// is the model's to look at.
+  Future<void> _run(String id, LiveTool tool, String argumentsJson) async {
+    String result;
+    try {
+      result = await tool.run(decodeArgs(argumentsJson) ?? const {});
+    } catch (e) {
+      logFailure("voice", "${tool.name} failed", e.runtimeType);
+      result = "Failed: $e";
+    }
+    if (_closing != null || !_unanswered.remove(id)) return;
+    _settle(id, result);
+    _answer();
+  }
+
+  /// Starts the conversation over where it has grown too long, its
+  /// instructions and what the user said replayed: the picture that comes
+  /// with the next ask shows where things stand.
+  void _resetIfFull() {
+    final length = _log.fold(0, (sum, m) => sum + m.text.length);
+    if (length < _resetAt || _unanswered.isNotEmpty) return;
+    final instructions = _log.first;
+    _log
+      ..clear()
+      ..add(instructions)
+      ..add(
+        LlmMessage(
+          role: LlmRole.user,
+          text:
+              "Replaying submitted instructions with a new picture. "
+              "What the user said so far:\n${_said.join("\n")}",
+        ),
+      );
   }
 
   /// Answers the model's call [id].

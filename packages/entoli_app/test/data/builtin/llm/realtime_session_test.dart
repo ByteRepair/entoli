@@ -38,7 +38,7 @@ void main() {
     call = devices.calls.single;
     events = [];
     session.events.listen(events.add);
-    await session.open("Be brief.");
+    await session.open(const LiveBrief("Be brief."));
   }
 
   tearDown(() => session.close());

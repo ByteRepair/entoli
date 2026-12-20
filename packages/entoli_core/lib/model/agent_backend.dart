@@ -786,6 +786,9 @@ abstract class AgentBackend {
   /// [ref] as a [T], ready to run, where a provider serves one: voice mode's
   /// models, on the device or a provider's.
   T? resolveModel<T extends Model>(ModelRef ref);
+
+  /// The permission classifier on [model], null where none is named.
+  PermissionClassifier? classifier(ModelChoice model);
 }
 
 /// What a compaction came back with: the marker to land, or why there is

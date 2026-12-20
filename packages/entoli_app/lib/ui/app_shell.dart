@@ -4,6 +4,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "settings/settings_sync_choice.dart" show SettingsSyncPrompt;
 import "settings/welcome_page.dart" show openFirstRun;
+import "../app/cephalon/cephalon.dart";
 import "chat/chat_page.dart";
 import "app_command.dart";
 import "app_menu.dart";
@@ -60,7 +61,8 @@ class _AppShellState extends ConsumerState<AppShell> {
       child: SidePanelFrame(
         panel: const Sidebar(),
         panelWidth: sidebarWidth,
-        shown: ref.watch(sidebarShownProvider),
+        // Cephalon's bar is the conversation alone.
+        shown: ref.watch(sidebarShownProvider) && !ref.watch(cephalonProvider),
         onShow: () => ref.read(sidebarShownProvider.notifier).set(true),
         child: const ChatPage(),
       ),

@@ -48,6 +48,17 @@ const voiceTalkerSlot = ModelSlot(
   suggested: LlmProviderConfig.lightDefaultOf,
 );
 
+/// The chat model that sees the screen when Cephalon drives it a picture at
+/// a time.
+const cephalonModelSlot = ModelSlot(
+  (
+    provider: SettingKeys.cephalonModelProviderId,
+    model: SettingKeys.cephalonModelId,
+  ),
+  ModelRole.agent,
+  suggested: LlmProviderConfig.chatDefaultOf,
+);
+
 /// The model each provider suggests for one of voice mode's pickers, which is
 /// what its Default entry there resolves to.
 String? _suggestedRecognition(LlmProviderConfig config) =>

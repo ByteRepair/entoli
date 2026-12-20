@@ -18,7 +18,7 @@ void main() {
     session = ComposedSession(model, "quick", () async => voice);
     events = [];
     session.events.listen(events.add);
-    await session.open("Be brief.");
+    await session.open(const LiveBrief("Be brief."));
   }
 
   tearDown(() => session.close());
@@ -240,5 +240,42 @@ void main() {
     await pumpEventQueue();
     expect(model.dropped, 1);
     expect(voice.hushed, 1);
+  });
+
+  test("a lent tool runs, and the model is asked again with a fresh "
+      "picture, the one before it dropped", () async {
+    voice = FakeVoiceSession();
+    model = FakeLlmClient([
+      [
+        said("Opening it.", const [
+          LlmToolCall(
+            id: "call_d",
+            name: "desktop",
+            argumentsJson: '{"commands":"click left"}',
+          ),
+        ]),
+      ],
+      [said("It is open.")],
+    ]);
+    final tool = FakeLentTool(result: "#1 click left -> done");
+    session = ComposedSession(model, "seeing", () async => voice);
+    events = [];
+    session.events.listen(events.add);
+    await session.open(LiveBrief("Drive.", tools: [tool], sight: FakeSight()));
+    voice.hear("open the calculator");
+    await pumpEventQueue();
+
+    expect(tool.runs.single["commands"], "click left");
+    expect(model.calls.first.tools.map((t) => t.name), contains("desktop"));
+    final [first, second] = model.sent;
+    expect(first.last.text, "picture 1");
+    expect(first.last.attachments.single.bytes, [1]);
+    expect(second.where((m) => m.attachments.isNotEmpty), hasLength(1));
+    expect(second.last.text, "picture 2");
+    expect(
+      second.firstWhere((m) => m.role == LlmRole.tool).text,
+      "#1 click left -> done",
+    );
+    expect(voice.spoken, ["Opening it.", "It is open."]);
   });
 }

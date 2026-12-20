@@ -10,6 +10,9 @@ import "package:entoli_core/view/chat/plan_page.dart";
 import "package:entoli_core/view/translation.dart";
 
 import "app_command.dart";
+import "../app/cephalon/cephalon.dart";
+import "../providers.dart";
+import "cephalon/drive_desktop.dart";
 import "../app/devices/chat.dart";
 import "../app/devices/project.dart";
 import "chat/chat_settings_page.dart";
@@ -80,6 +83,8 @@ class Commands {
         hasWorkspace: pages.hasWorkspace,
         hasMemories: get(pages.hasMemories),
         hasSettings: pages.hasSettings,
+        drivesDesktop: get(desktopHostProvider).available,
+        driving: get(cephalonProvider),
       ),
     );
   }
@@ -134,6 +139,8 @@ class Commands {
       case AppAction.stopTurn:
         final chat = ref.read(deviceChatProvider(chatId!));
         await ref.read(chat.driver)?.abort();
+      case AppAction.driveDesktop:
+        await driveDesktop(context, ref);
     }
   }
 

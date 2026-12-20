@@ -53,6 +53,7 @@ class RealtimeSession implements LiveSession {
 
   var _userSpeaking = false;
   var _playing = false;
+  var _brief = const LiveBrief("");
 
   @override
   Stream<LiveEvent> get events => _events.stream;
@@ -61,15 +62,19 @@ class RealtimeSession implements LiveSession {
   ValueListenable<double> get level => _call.level;
 
   @override
+  bool get watches => false;
+
+  @override
   bool get canBeSpokenOver => true;
 
   @override
-  Future<void> open(String instructions) async {
+  Future<void> open(LiveBrief brief) async {
+    _brief = brief;
     final request =
         http.MultipartRequest("POST", under(_baseUrl, "realtime/calls"))
           ..headers.addAll({..._headers, "accept": "application/sdp"})
           ..fields["sdp"] = await _call.offer("oai-events")
-          ..fields["session"] = jsonEncode(_settings(instructions));
+          ..fields["session"] = jsonEncode(_settings(brief.instructions));
     final response = await sendChecked(_client, request);
     await _call.accept(await response.stream.bytesToString());
     _call.messages.listen(
@@ -78,6 +83,44 @@ class RealtimeSession implements LiveSession {
       onDone: _end,
       cancelOnError: true,
     );
+    // It takes no video: it is shown the screen as it starts and with what
+    // came of each lent tool.
+    await _showScreen();
+  }
+
+  /// Puts the screen now into the conversation, where there is sight.
+  Future<void> _showScreen() async {
+    final picture = await _brief.sight?.look();
+    if (picture == null) return;
+    _send({
+      "type": "conversation.item.create",
+      "item": {
+        "type": "message",
+        "role": "user",
+        "content": [
+          {"type": "input_text", "text": picture.caption},
+          {
+            "type": "input_image",
+            "image_url": "data:image/jpeg;base64,${base64Encode(picture.jpeg)}",
+          },
+        ],
+      },
+    });
+  }
+
+  /// Runs the lent [tool] for call [id], answers the call, shows the screen
+  /// as it now is, and asks for the reply that follows from it.
+  Future<void> _run(String id, LiveTool tool, String? arguments) async {
+    String result;
+    try {
+      result = await tool.run(decodeArgs(arguments) ?? const {});
+    } catch (e) {
+      logFailure("voice", "${tool.name} failed", e.runtimeType);
+      result = "Failed: $e";
+    }
+    _send({"type": "conversation.item.create", "item": _outputOf(id, result)});
+    await _showScreen();
+    _askToSpeak();
   }
 
   Map<String, dynamic> _settings(String instructions) => {
@@ -93,7 +136,7 @@ class RealtimeSession implements LiveSession {
       "output": {"voice": ?_voice},
     },
     "tools": [
-      for (final (:name, :description, :schema) in liveTools)
+      for (final (:name, :description, :schema) in _brief.declared)
         {
           "type": "function",
           "name": name,
@@ -244,6 +287,13 @@ class RealtimeSession implements LiveSession {
           final arguments = decodeArgs(item["arguments"] as String?);
           calls[tool] ??= (heard) =>
               ToolCalled.of(tool, id, arguments: arguments, heard: heard);
+        case {
+              "type": "function_call",
+              "name": final String tool,
+              "call_id": final String id,
+            }
+            when _brief.lent(tool) != null:
+          unawaited(_run(id, _brief.lent(tool)!, item["arguments"] as String?));
       }
     }
     if (calls.isNotEmpty) return calls.values.forEach(_heard.answered);

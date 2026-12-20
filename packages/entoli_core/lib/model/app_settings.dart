@@ -371,6 +371,14 @@ class AppSettings {
   set voiceLiveVoice(String? value) =>
       doc.set(SettingKeys.voiceLiveVoice, value);
 
+  DeskDriver get cephalonDriver => doc.of(SettingKeys.cephalonDriver);
+  set cephalonDriver(DeskDriver value) =>
+      doc.set(SettingKeys.cephalonDriver, value);
+
+  String get cephalonShortcut => doc.of(SettingKeys.cephalonShortcut);
+  set cephalonShortcut(String value) =>
+      doc.set(SettingKeys.cephalonShortcut, value);
+
   bool get voiceTouchToSpeak => doc.of(SettingKeys.voiceTouchToSpeak);
   set voiceTouchToSpeak(bool value) =>
       doc.set(SettingKeys.voiceTouchToSpeak, value);

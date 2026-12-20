@@ -17,6 +17,8 @@ done
 (cd packages/entoli_core && dart run build_runner build)
 # The menu bar's protocol, both ends.
 (cd packages/entoli_menu && dart run pigeon --input pigeons/menu.dart)
+# Cephalon's contract, both ends.
+(cd packages/entoli_cephalon && dart run pigeon --input pigeons/cephalon.dart)
 # CloudKit's contract, both ends.
 (cd packages/entoli_cloud && dart run pigeon --input pigeons/cloud.dart)
 # The phones' sign-in browser, both ends.

@@ -1993,6 +1993,10 @@ class BuiltinBackend implements AgentBackend {
 
   @override
   T? resolveModel<T extends Model>(ModelRef ref) => registry.resolve<T>(ref);
+
+  @override
+  PermissionClassifier? classifier(ModelChoice model) =>
+      _resolveClassifier(model);
 }
 
 /// The turns in flight, and which chats they belong to as that changes. One

@@ -17,11 +17,15 @@ import "voice_state.dart";
 /// rest as the user's own words, an ordinary spoken turn whose result the
 /// voice is told and says. What the work stops on is asked and answered
 /// aloud, by its [VoicePrompts].
+///
+/// Held for [work], the session is lent its tools and sight too: Cephalon is
+/// this dialogue at the desk.
 class LiveDialogue implements VoiceDialogue {
-  LiveDialogue(this._stage, this._session);
+  LiveDialogue(this._stage, this._session, {this._work});
 
   final VoiceStage _stage;
   final LiveSession _session;
+  final LiveWork? _work;
   late final _prompts = VoicePrompts(_stage, onUpdate: _tellHeld);
   StreamSubscription<LiveEvent>? _events;
 
@@ -34,8 +38,19 @@ class LiveDialogue implements VoiceDialogue {
 
   @override
   Future<void> open() async {
+    final work = _work;
+    await work?.begin(watches: _session.watches);
+    final instructions = liveInstructions(
+      _stage.view?.chat?.messages ?? const [],
+    );
     await _session.open(
-      liveInstructions(_stage.view?.chat?.messages ?? const []),
+      work == null
+          ? LiveBrief(instructions)
+          : LiveBrief(
+              "$instructions\n\n${work.instructions}",
+              tools: work.tools,
+              sight: work.sight,
+            ),
     );
     _events = _session.events.listen(_onLive);
     _prompts.follow();
@@ -60,6 +75,7 @@ class LiveDialogue implements VoiceDialogue {
   Future<void> close() async {
     await _events?.cancel();
     await _session.close();
+    await _work?.end();
   }
 
   void _onLive(LiveEvent event) {

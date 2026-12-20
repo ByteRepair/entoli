@@ -41,7 +41,8 @@ enum AppAction implements AppItem {
   moveChat,
   shareChat,
   deleteChat,
-  stopTurn(key: AppKey("."));
+  stopTurn(key: AppKey(".")),
+  driveDesktop;
 
   const AppAction({this.key});
 
@@ -59,6 +60,7 @@ enum AppAction implements AppItem {
       shareChat => tr.shell.shareChat,
       deleteChat => tr.shell.deleteChat,
       stopTurn => tr.shell.stopTurn,
+      driveDesktop => tr.shell.driveTheDesktop,
     },
   );
   @override
@@ -135,6 +137,7 @@ const List<AppItem> appItems = [
   Destination.chatSettings,
   Destination.showPlan,
   Destination.voiceMode,
+  AppAction.driveDesktop,
   AppAction.stopTurn,
   Destination.projectWorkspace,
   Destination.projectMemories,
@@ -154,6 +157,10 @@ typedef AppFacts = ({
   bool hasWorkspace,
   bool hasMemories,
   bool hasSettings,
+
+  /// This device's desktop can be driven, and is being.
+  bool drivesDesktop,
+  bool driving,
 });
 
 /// Whether [item] can run now, and why not where it cannot: the one answer
@@ -193,6 +200,10 @@ Availability availabilityOf(AppItem item, AppFacts facts) {
       facts.hasSettings,
       Phrase((tr) => tr.shell.thisProjectHasNoSettings),
     ),
+    AppAction.driveDesktop => needs(
+      facts.drivesDesktop,
+      Phrase((tr) => tr.shell.thisDeviceCannotBeDriven),
+    ),
     _ => const Available(),
   };
 }
@@ -213,6 +224,9 @@ Availability onPairedChat(AppItem item) => switch (item) {
 /// [item]'s title, saying which way a toggle goes.
 Phrase titleOf(AppItem item, AppFacts facts) => switch (item) {
   AppAction.pinChat when facts.pinned => Phrase((tr) => tr.shell.unpinChat),
+  AppAction.driveDesktop when facts.driving => Phrase(
+    (tr) => tr.shell.stopDrivingTheDesktop,
+  ),
   Destination.toggleSidebar =>
     facts.sidebarShown
         ? Phrase((tr) => tr.shell.hideSidebar)
@@ -252,6 +266,7 @@ final List<AppMenu> appMenus = [
       Destination.chatSettings,
       Destination.showPlan,
       Destination.voiceMode,
+      AppAction.driveDesktop,
       AppAction.stopTurn,
     ],
     [AppAction.deleteChat],

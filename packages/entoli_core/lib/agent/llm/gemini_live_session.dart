@@ -2,7 +2,7 @@ import "dart:async";
 import "dart:convert";
 import "dart:typed_data";
 
-import "package:flutter/foundation.dart" show ValueListenable;
+import "package:flutter/foundation.dart" show ValueListenable, listEquals;
 
 import "../../model/l10n/translation.dart";
 import "../../model/live_voice.dart";
@@ -14,7 +14,8 @@ import "live_events.dart";
 /// audio inside it as samples both ways.
 ///
 /// The service hears where an utterance ends, answers it, writes down both
-/// sides, and stops answering where the user speaks over it.
+/// sides, and stops answering where the user speaks over it. Given sight, it
+/// watches the screen as video, a picture every [LiveSight.cadence].
 class GeminiLiveSession implements LiveSession {
   GeminiLiveSession(
     this._audio, {
@@ -31,6 +32,11 @@ class GeminiLiveSession implements LiveSession {
   final LiveDial _dial;
 
   final _events = LiveEvents();
+  var _brief = const LiveBrief("");
+  Timer? _watching;
+
+  /// The last picture shown, which a still screen does not send again.
+  Uint8List? _shown;
   GeminiLink? _link;
   StreamSubscription<Uint8List>? _hearing;
   StreamSubscription<bool>? _playing;
@@ -67,15 +73,19 @@ class GeminiLiveSession implements LiveSession {
   ValueListenable<double> get level => _audio.level;
 
   @override
+  bool get watches => true;
+
+  @override
   bool get canBeSpokenOver => _audio.cancelsEcho;
 
   @override
-  Future<void> open(String instructions) async {
+  Future<void> open(LiveBrief brief) async {
+    _brief = brief;
     await _audio.open();
     if (_closed) throw LiveFailure.over;
     final link = _link = GeminiLink(
       _endpoint,
-      setup: _setup(instructions),
+      setup: _setup(brief),
       onMessage: _read,
       onEnded: _end,
       dial: _dial,
@@ -88,9 +98,24 @@ class GeminiLiveSession implements LiveSession {
     _playing = _audio.speaking.listen(
       (speaking) => _events.add(VoiceSpeaking(speaking)),
     );
+    if (brief.sight case final sight?) {
+      unawaited(_show(sight));
+      _watching = Timer.periodic(sight.cadence, (_) => unawaited(_show(sight)));
+    }
   }
 
-  Map<String, dynamic> _setup(String instructions) => {
+  Future<void> _show(LiveSight sight) async {
+    final picture = await sight.look();
+    if (_closed || picture == null || listEquals(picture.jpeg, _shown)) return;
+    _shown = picture.jpeg;
+    _send({
+      "realtimeInput": {
+        "video": {"mimeType": "image/jpeg", "data": base64Encode(picture.jpeg)},
+      },
+    });
+  }
+
+  Map<String, dynamic> _setup(LiveBrief brief) => {
     "model": "models/$_model",
     "generationConfig": {
       "responseModalities": ["AUDIO"],
@@ -103,13 +128,16 @@ class GeminiLiveSession implements LiveSession {
     },
     "systemInstruction": {
       "parts": [
-        {"text": instructions},
+        {"text": brief.instructions},
       ],
     },
+    // Video fills the window in minutes, which ends a session that keeps it.
+    if (brief.sight != null)
+      "contextWindowCompression": {"slidingWindow": <String, dynamic>{}},
     "tools": [
       {
         "functionDeclarations": [
-          for (final tool in liveTools)
+          for (final tool in brief.declared)
             {
               "name": tool.name,
               "description": tool.description,
@@ -163,6 +191,7 @@ class GeminiLiveSession implements LiveSession {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _watching?.cancel();
     _wordsDue?.cancel();
     await _hearing?.cancel();
     await _playing?.cancel();
@@ -202,9 +231,25 @@ class GeminiLiveSession implements LiveSession {
                     ToolCalled.of(tool, id, arguments: arguments, heard: heard),
               );
               _awaitWords();
+            case {"id": final String id, "name": final String tool}
+                when _brief.lent(tool) != null:
+              unawaited(_run(id, _brief.lent(tool)!, call["args"] as Map?));
           }
         }
     }
+  }
+
+  /// Runs the lent [tool] for call [id] and answers the call with what came
+  /// of it.
+  Future<void> _run(String id, LiveTool tool, Map? arguments) async {
+    String result;
+    try {
+      result = await tool.run(arguments ?? const {});
+    } catch (e) {
+      logFailure("voice", "${tool.name} failed", e.runtimeType);
+      result = "Failed: $e";
+    }
+    if (!_closed) _send(_responseTo(id, tool.name, {"result": result}));
   }
 
   /// Holds the calls until their words have stopped coming, or were never

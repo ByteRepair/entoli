@@ -4,6 +4,7 @@ import "package:entoli_core/model/chat_meta.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../selection.dart";
+import "talk_style.dart";
 import "../voice_controller.dart";
 
 /// Voice mode, where it is on: the session, and what it shows.
@@ -35,18 +36,32 @@ class VoiceSeat extends Notifier<SeatedVoice?> {
   }
 
   /// Voice mode over [chatId], or over the new-chat screen for null, whose
-  /// chat is made with [meta]. It takes the place of a session over another
-  /// chat. Done once the session is on, or has said why it is not.
-  Future<void> open(String? chatId, {ChatMeta? meta}) async {
-    if (state case final seated? when seated.state.chatId == chatId) return;
-    _end((session) => session.giveWay());
+  /// chat is made with [meta], talking in [style] where it is not the
+  /// user's. It takes the place of a session over another chat, or in
+  /// another style. Done once the session is on, or has said why it is not.
+  Future<VoiceController> open(
+    String? chatId, {
+    ChatMeta? meta,
+    TalkStyle? style,
+  }) async {
+    if (state case final seated?
+        when seated.state.chatId == chatId && style == null) {
+      return seated.session;
+    }
+    // Over the same chat, its turn is this session's to carry on.
+    _end(
+      (session) =>
+          session.state.chatId == chatId ? session.stop() : session.giveWay(),
+    );
     final session = _session = VoiceController(
       ref,
       chatId: chatId,
       meta: meta,
       onChanged: _changed,
+      style: style,
     );
     await session.start();
+    return session;
   }
 
   /// Back to typing.

@@ -39,6 +39,7 @@ import "package:entoli_files/entoli_files.dart"
     show platformBackupHandoff, platformFileHandoff, platformFilePicker;
 import "package:entoli_links/entoli_links.dart"
     show InAppSignInPages, PluginLinkLauncher, incomingLinks;
+import "package:entoli_cephalon/entoli_cephalon.dart" show MacDesktop;
 import "package:entoli_menu/entoli_menu.dart" show nativeMenuBar;
 import "package:entoli_scanner/entoli_scanner.dart" show PluginCodeScanner;
 import "package:entoli_share/entoli_share.dart" show PluginShareSheet;
@@ -98,6 +99,9 @@ var _updateChecked = false;
 
 /// The menu bar's, once per process: it answers the platform's channel.
 HostAppMenus? _menus;
+
+/// Cephalon's macOS half, once per process for the same reason.
+MacDesktop? _desktop;
 
 /// [own] with [app]'s in place of those for the same providers: a
 /// container that binds one twice fails.
@@ -459,6 +463,10 @@ class AppSession {
         ),
         if (isPhone)
           signInPagesProvider.overrideWithValue(const InAppSignInPages()),
+        if (defaultTargetPlatform == TargetPlatform.macOS) ...[
+          desktopHostProvider.overrideWithValue(_desktop ??= MacDesktop()),
+          cephalonWindowProvider.overrideWithValue(_desktop!),
+        ],
         appMenusProvider.overrideWithValue(
           isApple
               ? _menus ??= HostAppMenus(nativeMenuBar())

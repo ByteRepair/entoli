@@ -51,6 +51,7 @@ import "widgets/imported_bar.dart";
 import "widgets/sync_indicator.dart";
 import "widgets/chat_strip.dart";
 import "widgets/view_only_bar.dart";
+import "../../app/cephalon/cephalon.dart";
 import "../../app/voice/voice_seat.dart";
 import "../voice/voice_dock.dart";
 import "../voice/widgets/dock_rise.dart";
@@ -119,9 +120,11 @@ class _NewChatState extends ConsumerState<_NewChat> {
     // goes with it.
     final seat = ref.watch(voiceSeatProvider);
     return DockRise(
+      keepsChild: ref.watch(cephalonProvider),
       dock: switch (seat) {
         final seated? when seated.state.chatId == null => VoiceDock(
           seated: seated,
+          compact: ref.watch(cephalonProvider),
         ),
         _ => null,
       },
@@ -736,10 +739,13 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     // is answered on screen either way. Whatever else stands there, a session
     // that is on can be ended.
     final seat = ref.watch(voiceSeatProvider);
+    final atDesk = ref.watch(cephalonProvider);
     final dock = seat != null && seat.state.chatId == widget.chatId
-        ? VoiceDock(seated: seat, compact: slot is ComposerAnswering)
+        ? VoiceDock(seated: seat, compact: atDesk || slot is ComposerAnswering)
         : null;
-    Widget docked(Widget child) => DockRise(dock: dock, child: child);
+    // At the desk, voice first and typing second: the composer stays.
+    Widget docked(Widget child) =>
+        DockRise(dock: dock, keepsChild: atDesk, child: child);
     return switch (slot) {
       ComposerReady(:final binding) => over(
         docked(Composer(key: _composer, model: _model, binding: binding)),

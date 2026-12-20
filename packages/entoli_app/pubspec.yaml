@@ -48,6 +48,8 @@ dependencies:
   # The menu bar on macOS and iPadOS.
   entoli_menu:
     path: ../entoli_menu
+  entoli_cephalon:
+    path: ../entoli_cephalon
   # The user's iCloud, which their own devices find each other through.
   entoli_cloud:
     path: ../entoli_cloud

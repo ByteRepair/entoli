@@ -595,6 +595,31 @@ abstract final class SettingKeys {
     fallback: VoiceStyle.turns,
   );
 
+  /// How Cephalon sees the screen.
+  static const cephalonDriver = DefaultedSetting<DeskDriver>(
+    "cephalonDriver",
+    EnumCodec(DeskDriver.values),
+    fallback: DeskDriver.screenshots,
+  );
+
+  /// The chat model that sees the screen for [DeskDriver.screenshots].
+  static const cephalonModelProviderId = Setting<String>(
+    "cephalonModelProviderId",
+    StringCodec(),
+  );
+
+  static const cephalonModelId = Setting<String>(
+    "cephalonModelId",
+    StringCodec(),
+  );
+
+  /// The shortcut that starts and ends Cephalon from any app.
+  static const cephalonShortcut = DefaultedSetting<String>(
+    "cephalonShortcut",
+    StringCodec(),
+    fallback: "ctrl+alt+space",
+  );
+
   /// The chat model that talks in [VoiceStyle.conversation].
   static const voiceTalkerProviderId = Setting<String>(
     "voiceTalkerProviderId",

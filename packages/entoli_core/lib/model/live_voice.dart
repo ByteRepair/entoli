@@ -125,15 +125,19 @@ abstract interface class LiveCall {
 /// does it all, or several put together; nothing above knows which.
 abstract interface class LiveSession {
   /// Opens the devices, the microphone shut, and starts the conversation
-  /// under [instructions]. Throws where something refused, or [close] came
+  /// [brief] describes. Throws where something refused, or [close] came
   /// first; closing is the caller's either way.
-  Future<void> open(String instructions);
+  Future<void> open(LiveBrief brief);
 
   /// Done after the one [LiveEnded], where it ends by itself.
   Stream<LiveEvent> get events;
 
   /// How loud the microphone is, 0 to 1. Null where that is not known.
   ValueListenable<double>? get level;
+
+  /// Whether it watches what it is shown as video, rather than a picture at a
+  /// time.
+  bool get watches;
 
   /// Whether the microphone may stay open while the voice speaks, the echo of
   /// it taken out before it is heard. Where it may not, an open microphone
@@ -152,6 +156,76 @@ abstract interface class LiveSession {
   void hush();
 
   Future<void> close();
+}
+
+/// What a [LiveSession] is opened on: its [instructions], and beyond voice
+/// mode's own tools, the [tools] its model is lent and the [sight] it sees
+/// through. Voice mode lends none and shows nothing.
+class LiveBrief {
+  const LiveBrief(this.instructions, {this.tools = const [], this.sight});
+
+  final String instructions;
+  final List<LiveTool> tools;
+  final LiveSight? sight;
+
+  /// Every tool the model is given: voice mode's own, then those lent.
+  List<({String name, String description, Map<String, dynamic> schema})>
+  get declared => [
+    ...liveTools,
+    for (final tool in tools)
+      (name: tool.name, description: tool.description, schema: tool.schema),
+  ];
+
+  /// The lent tool named [name], null for voice mode's own.
+  LiveTool? lent(String name) =>
+      tools.where((tool) => tool.name == name).firstOrNull;
+}
+
+/// What a live conversation is held for beyond talking: its own
+/// [instructions], the [tools] its model is lent and the [sight] it sees
+/// through, from [begin] to [end]. Voice mode has none; Cephalon's is the
+/// desk it drives the desktop at.
+abstract interface class LiveWork {
+  /// Read after [begin].
+  String get instructions;
+  List<LiveTool> get tools;
+  LiveSight? get sight;
+
+  /// Before the session opens, for one that [watches] what it sees as video.
+  /// Throws where it cannot be done here.
+  Future<void> begin({required bool watches});
+
+  Future<void> end();
+}
+
+/// A tool lent to a session's model, run here when the model calls it. The
+/// session answers the call with what [run] returns, and the model goes on.
+abstract interface class LiveTool {
+  String get name;
+  String get description;
+  Map<String, dynamic> get schema;
+
+  /// What came of the call, in words for the model.
+  Future<String> run(Map<dynamic, dynamic> arguments);
+}
+
+/// What a session's model sees. A model that is shown a picture at a time
+/// gets a fresh one with every ask; one that watches is shown one every
+/// [cadence].
+abstract interface class LiveSight {
+  /// The screen now, null where it cannot be seen.
+  Future<LivePicture?> look();
+
+  Duration get cadence;
+}
+
+/// One picture, and the words that go with it: what a model shown a picture
+/// at a time reads beside it.
+class LivePicture {
+  const LivePicture(this.jpeg, {this.caption = ""});
+
+  final Uint8List jpeg;
+  final String caption;
 }
 
 /// What a [LiveSession] reports.

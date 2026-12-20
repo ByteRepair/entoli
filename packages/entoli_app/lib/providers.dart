@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_core/model/desktop/desktop_host.dart";
 import "package:entoli_core/agent/mcp/mcp_prompts.dart";
 import "package:clock/clock.dart";
 import "package:collection/collection.dart" show IterableExtension;
@@ -411,6 +412,17 @@ final terminalConfinementProvider = Provider<Confinement>(
 /// Overridden in `main` beside the rest of the platform ports.
 final appUpdateHostProvider = Provider<AppUpdateHost>(
   (ref) => const UnavailableAppUpdateHost(),
+);
+
+/// The desktop Cephalon drives, and Entoli's window as its bar: macOS's
+/// own, nothing elsewhere. Overridden in `main` beside the rest of the
+/// platform ports.
+final desktopHostProvider = Provider<DesktopHost>(
+  (ref) => const UnavailableDesktopHost(),
+);
+
+final cephalonWindowProvider = Provider<CephalonWindow>(
+  (ref) => const NoCephalonWindow(),
 );
 
 /// The menu bar, where the platform has one. Overridden in `main` beside the

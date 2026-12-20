@@ -13,6 +13,8 @@ void main() {
     hasWorkspace: true,
     hasMemories: true,
     hasSettings: true,
+    drivesDesktop: true,
+    driving: false,
   );
 
   test("every action and destination is listed once", () {
@@ -50,6 +52,8 @@ void main() {
       hasWorkspace: true,
       hasMemories: true,
       hasSettings: true,
+      drivesDesktop: true,
+      driving: false,
     );
     expect(availabilityOf(AppAction.shareChat, elsewhere), isA<Unavailable>());
     expect(availabilityOf(AppAction.moveChat, elsewhere), isA<Unavailable>());
@@ -67,6 +71,8 @@ void main() {
       hasWorkspace: true,
       hasMemories: true,
       hasSettings: true,
+      drivesDesktop: true,
+      driving: false,
     );
     expect(availabilityOf(Destination.settings, covered), isA<Available>());
     expect(availabilityOf(AppAction.stopTurn, covered), isA<Unavailable>());
@@ -85,6 +91,8 @@ void main() {
         hasWorkspace: true,
         hasMemories: true,
         hasSettings: true,
+        drivesDesktop: true,
+        driving: false,
       )).english,
       "Unpin Chat",
     );

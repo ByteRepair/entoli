@@ -39,7 +39,7 @@ void main() {
     );
     events = [];
     session.events.listen(events.add);
-    await session.open("Be brief.");
+    await session.open(const LiveBrief("Be brief."));
   });
 
   tearDown(() => session.close());
@@ -356,7 +356,7 @@ void main() {
       endpoint: Uri.parse("wss://example.test/live"),
       dial: dial,
     );
-    final opening = late.open("Be brief.");
+    final opening = late.open(const LiveBrief("Be brief."));
     await pumpEventQueue();
     await late.close();
     sockets.last.receive({"setupComplete": {}});
@@ -387,7 +387,7 @@ void main() {
       );
       final events = <LiveEvent>[];
       held.events.listen(events.add);
-      unawaited(held.open("Be brief."));
+      unawaited(held.open(const LiveBrief("Be brief.")));
       async.flushMicrotasks();
       return (held, events);
     }

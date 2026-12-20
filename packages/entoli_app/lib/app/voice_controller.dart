@@ -34,7 +34,12 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
     required String? chatId,
     required this._meta,
     required this._onChanged,
+    this._style,
   }) : _state = VoiceViewState(chatId: chatId);
+
+  /// How it talks: the user's voice style, unless it was opened with
+  /// another, as Cephalon is.
+  final TalkStyle? _style;
 
   final Ref _ref;
 
@@ -157,7 +162,8 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
     final taken = _ref.read(microphoneProvider).take(this);
     final settings = _ref.read(appSettingsProvider);
     _show(VoiceStatus.starting, paused: settings.voiceTouchToSpeak);
-    final dialogue = TalkStyle.of(settings.voiceStyle).dialogue(_ref, this);
+    final style = _style ?? TalkStyle.of(settings.voiceStyle);
+    final dialogue = style.dialogue(_ref, this);
     if (dialogue == null) {
       voiceFailed("no models picked");
       return fail(Phrase((tr) => tr.chat.pickHowYouTalkAnd));

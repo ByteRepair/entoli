@@ -12,3 +12,13 @@ enum VoiceStyle {
   /// its work.
   realtime,
 }
+
+/// How Cephalon's model sees the screen it drives.
+enum DeskDriver {
+  /// A chat model shown a picture with each ask, talking through voice
+  /// mode's models that hear and speak.
+  screenshots,
+
+  /// A speech-to-speech model watching the screen as video.
+  live,
+}

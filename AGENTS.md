@@ -115,6 +115,9 @@ named in a cross-reference is findable from this list.
   halves: one Pigeon contract per platform's integration, Android's
   permissions, Apple Events on macOS, Linux's Evolution and MPRIS, the
   accounts over IMAP and CalDAV where a platform has no source
+- `packages/entoli_cephalon/lib/AGENTS.md` — Cephalon, a voice session
+  driving the desktop: the two drivers, the desk and its safety check, the
+  macOS half
 - `packages/entoli_menu/lib/AGENTS.md` — The menu bar on macOS and iPadOS:
   the core's port, the Pigeon contract, the SwiftUI commands and their traps
 - `packages/entoli_cloud/lib/AGENTS.md` — The user's iCloud, which their
@@ -208,7 +211,7 @@ app, the core, the adapters and the viewer are one pub workspace with one
 `packages/entoli_<capability>/` is one platform capability: the core's
 interfaces for it implemented with the Flutter plugins it takes, and nothing
 else — voice, files, links, share, scanner, webview, sync_transport, shell,
-paths, menu, browser, integrations, cloud. An adapter depends on the core and its plugins, never
+paths, menu, browser, integrations, cloud, cephalon. An adapter depends on the core and its plugins, never
 on a front end, and on another adapter only where it builds on one. It may
 carry a plugin that only registers itself and that no Dart imports:
 `cryptography_flutter` in `entoli_sync_transport`, which puts the platform's

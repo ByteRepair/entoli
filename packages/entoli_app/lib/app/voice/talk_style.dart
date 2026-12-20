@@ -1,4 +1,5 @@
 import "package:entoli_core/model/l10n/translation.dart";
+import "package:entoli_core/model/live_voice.dart" show LiveWork;
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_style.dart";
@@ -13,6 +14,9 @@ import "voice_dialogue.dart";
 import "voice_models.dart";
 import "voice_slots.dart";
 
+/// What a work a live style is held for is made of: one for each session.
+typedef WorkFor = LiveWork Function(Ref ref);
+
 /// What one [VoiceStyle] is: the models it talks with, [M] once they are
 /// found, and the dialogue it holds with them.
 sealed class TalkStyle<M extends Object> {
@@ -22,6 +26,17 @@ sealed class TalkStyle<M extends Object> {
     VoiceStyle.turns => const TurnsStyle(),
     VoiceStyle.conversation => const ConversationStyle(),
     VoiceStyle.realtime => const RealtimeStyle(),
+  };
+
+  /// Cephalon over [driver]: the conversation, its chat model seeing the
+  /// screen a picture at a time, or the realtime model watching it, each
+  /// held for the [work] at the desk.
+  static TalkStyle desk(DeskDriver driver, WorkFor work) => switch (driver) {
+    DeskDriver.screenshots => ConversationStyle(
+      talker: cephalonModelSlot,
+      work: work,
+    ),
+    DeskDriver.live => RealtimeStyle(work: work),
   };
 
   String name(Translations tr);
@@ -107,7 +122,13 @@ class TurnsStyle extends TalkStyle<_Engines> {
 typedef _Talker = ({ChatModel model, _Engines engines});
 
 class ConversationStyle extends TalkStyle<_Talker> {
-  const ConversationStyle();
+  const ConversationStyle({this.talker = voiceTalkerSlot, this.work});
+
+  /// Where its chat model is picked.
+  final ModelSlot talker;
+
+  /// What it is held for beyond talking, null for voice mode.
+  final WorkFor? work;
 
   @override
   String name(Translations tr) => tr.settings.aConversation;
@@ -119,15 +140,11 @@ class ConversationStyle extends TalkStyle<_Talker> {
   ModelSlot get hearsWith => voiceRecognitionSlot;
 
   @override
-  List<ModelSlot> get slots => const [
-    voiceTalkerSlot,
-    voiceRecognitionSlot,
-    voiceSpeechSlot,
-  ];
+  List<ModelSlot> get slots => [talker, voiceRecognitionSlot, voiceSpeechSlot];
 
   @override
   _Talker? _found(SlotModels models) {
-    final model = models<ChatModel>(voiceTalkerSlot);
+    final model = models<ChatModel>(talker);
     final engines = _Engines.found(models);
     return model == null || engines == null
         ? null
@@ -136,11 +153,18 @@ class ConversationStyle extends TalkStyle<_Talker> {
 
   @override
   VoiceDialogue _over(_Talker models, Ref ref, VoiceStage stage) =>
-      LiveDialogue(stage, models.model.converse(models.engines.opening(ref)));
+      LiveDialogue(
+        stage,
+        models.model.converse(models.engines.opening(ref)),
+        work: work?.call(ref),
+      );
 }
 
 class RealtimeStyle extends TalkStyle<SpeechToSpeechModel> {
-  const RealtimeStyle();
+  const RealtimeStyle({this.work});
+
+  /// What it is held for beyond talking, null for voice mode.
+  final WorkFor? work;
 
   @override
   String name(Translations tr) => tr.settings.realtime;
@@ -165,6 +189,7 @@ class RealtimeStyle extends TalkStyle<SpeechToSpeechModel> {
           ref.read(liveDevicesProvider),
           voice: ref.read(resolvedSettingsProvider).voiceLiveVoice,
         ),
+        work: work?.call(ref),
       );
 }
 

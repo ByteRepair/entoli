@@ -63,6 +63,7 @@ import "package:entoli_core/model/trigger.dart";
 import "package:entoli_core/model/trigger_runner.dart";
 import "package:entoli_core/model/turn_sender.dart";
 import "package:entoli_core/model/live_voice.dart";
+import "package:entoli_core/model/permission.dart" show PermissionClassifier;
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/download.dart";
@@ -1169,6 +1170,9 @@ class FakeBackend implements AgentBackend {
   final resolved = <ModelRef>[];
 
   @override
+  PermissionClassifier? classifier(ModelChoice model) => null;
+
+  @override
   T? resolveModel<T extends Model>(ModelRef ref) {
     resolved.add(ref);
     if (speechToSpeech case final T model) return model;
@@ -1530,6 +1534,12 @@ class FakeLiveSession implements LiveSession {
   /// What it was opened under. Null until it is.
   String? instructions;
 
+  /// What it was opened on, its lent tools and sight with the instructions.
+  LiveBrief? brief;
+
+  @override
+  var watches = false;
+
   /// What it was told, [call] being the id of the one that answered.
   final reports = <({String result, String? call})>[];
   var microphone = false;
@@ -1553,9 +1563,10 @@ class FakeLiveSession implements LiveSession {
   final ValueNotifier<double> level = ValueNotifier(0);
 
   @override
-  Future<void> open(String instructions) async {
+  Future<void> open(LiveBrief brief) async {
     if (refusal != null) throw StateError(refusal!);
-    this.instructions = instructions;
+    this.brief = brief;
+    instructions = brief.instructions;
     await connecting?.future;
     if (closed) throw LiveFailure.over;
   }
@@ -2780,4 +2791,45 @@ class FakeLocation extends LocationIntegration {
 
   @override
   Future<DeviceLocation> read() async => reading;
+}
+
+/// A tool lent to a live session: [runs] is what it was called with, and it
+/// answers [result].
+class FakeLentTool implements LiveTool {
+  FakeLentTool({this.result = "done"});
+
+  final String result;
+  final runs = <Map<dynamic, dynamic>>[];
+
+  @override
+  String get name => "desktop";
+
+  @override
+  String get description => "Acts.";
+
+  @override
+  Map<String, dynamic> get schema => const {
+    "type": "object",
+    "properties": {
+      "commands": {"type": "string"},
+    },
+  };
+
+  @override
+  Future<String> run(Map<dynamic, dynamic> arguments) async {
+    runs.add(arguments);
+    return result;
+  }
+}
+
+/// A screen that shows a new picture, numbered, each time it is looked at.
+class FakeSight implements LiveSight {
+  var looks = 0;
+
+  @override
+  Duration get cadence => const Duration(seconds: 1);
+
+  @override
+  Future<LivePicture?> look() async =>
+      LivePicture(Uint8List.fromList([++looks]), caption: "picture $looks");
 }

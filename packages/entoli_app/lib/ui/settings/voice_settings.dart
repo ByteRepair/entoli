@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/assistant_view.dart";
+import "package:entoli_core/model/desktop/desktop_host.dart";
 import "package:entoli_core/model/model_capability.dart"
     show speakerAmong, voiceAmong;
 import "package:entoli_core/model/settings/keys.dart";
@@ -10,6 +11,7 @@ import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 
+import "../../app/cephalon/cephalon.dart";
 import "../../app/settings/model_roles.dart" show ModelSlot;
 import "../../app/settings/scope.dart";
 import "../../app/voice/talk_style.dart";
@@ -41,8 +43,19 @@ class VoiceSettings extends SettingsCategoryPage {
   @override
   List<SettingsSection> get sections => const [
     SettingsSection("voice.voiceMode", _VoiceSection()),
+    _CephalonPart(),
     _AssistantPart(),
   ];
+}
+
+/// Cephalon, voice mode at the desk, where this device's desktop can be
+/// driven.
+class _CephalonPart extends SettingsSection {
+  const _CephalonPart() : super("voice.cephalon", const CephalonSection());
+
+  @override
+  bool supported(SettingReader reader) =>
+      reader.watch(desktopHostProvider).available;
 }
 
 /// Where the system's assistant gesture lands, on a platform that has one.
@@ -54,6 +67,65 @@ class _AssistantPart extends SettingsSection {
       reader.watch(assistantLaunchProvider).hasGesture;
 }
 
+/// The field picking each of voice mode's models, by the slot it sets, for
+/// [style]: a style asks for the slots it talks with, and Cephalon's for
+/// those voice mode above does not already.
+Map<ModelSlot, List<Widget>> _modelFields(
+  BuildContext context,
+  WidgetRef ref,
+  TalkStyle style,
+) {
+  final voice = ref.watch(voiceProvider);
+  final tr = context.tr.settings;
+  final systemHears = ref.watch(systemEngineProvider(style.hearsWith));
+  return {
+    cephalonModelSlot: [
+      _VoiceModelField(
+        label: tr.seesTheScreen,
+        off: tr.nothingSeesTheScreen,
+        slot: cephalonModelSlot,
+      ),
+    ],
+    voiceTalkerSlot: [
+      _VoiceModelField(
+        label: tr.talksWithYou,
+        off: tr.nothingToTalkWithVoice,
+        slot: voiceTalkerSlot,
+      ),
+    ],
+    voiceRecognitionSlot: [
+      // Where neither a download nor a provider can listen, the system's
+      // engine is the only answer, and a picker of one says nothing.
+      if (voice.hasModelCatalog)
+        _VoiceModelField(
+          label: tr.recognitionModel,
+          off: tr.nothingToListenWithVoice,
+          slot: voiceRecognitionSlot,
+        )
+      else if (systemHears)
+        const _LanguageField(),
+    ],
+    voiceSpeechSlot: [
+      _VoiceModelField(
+        label: tr.speechModel,
+        off: tr.nothingToSpeakWithReplies,
+        slot: voiceSpeechSlot,
+        voices: [const _SpeakerField(), _VoiceField(readingVoiceProvider)],
+        // One language is heard and spoken, so it is asked once.
+        asksLanguage: !systemHears,
+      ),
+    ],
+    voiceLiveSlot: [
+      _VoiceModelField(
+        label: tr.hearsAndAnswersYou,
+        off: tr.nothingToTalkWithVoice,
+        slot: voiceLiveSlot,
+        voices: [_VoiceField(answeringVoiceProvider)],
+      ),
+    ],
+  };
+}
+
 class _VoiceSection extends ConsumerWidget {
   const _VoiceSection();
 
@@ -63,46 +135,7 @@ class _VoiceSection extends ConsumerWidget {
     final settings = ref.watch(appSettingsProvider);
     final tr = context.tr.settings;
     final style = TalkStyle.of(settings.voiceStyle);
-    final systemHears = ref.watch(systemEngineProvider(style.hearsWith));
-    final fields = {
-      voiceTalkerSlot: [
-        _VoiceModelField(
-          label: tr.talksWithYou,
-          off: tr.nothingToTalkWithVoice,
-          slot: voiceTalkerSlot,
-        ),
-      ],
-      voiceRecognitionSlot: [
-        // Where neither a download nor a provider can listen, the system's
-        // engine is the only answer, and a picker of one says nothing.
-        if (voice.hasModelCatalog)
-          _VoiceModelField(
-            label: tr.recognitionModel,
-            off: tr.nothingToListenWithVoice,
-            slot: voiceRecognitionSlot,
-          )
-        else if (systemHears)
-          const _LanguageField(),
-      ],
-      voiceSpeechSlot: [
-        _VoiceModelField(
-          label: tr.speechModel,
-          off: tr.nothingToSpeakWithReplies,
-          slot: voiceSpeechSlot,
-          voices: [const _SpeakerField(), _VoiceField(readingVoiceProvider)],
-          // One language is heard and spoken, so it is asked once.
-          asksLanguage: !systemHears,
-        ),
-      ],
-      voiceLiveSlot: [
-        _VoiceModelField(
-          label: tr.hearsAndAnswersYou,
-          off: tr.nothingToTalkWithVoice,
-          slot: voiceLiveSlot,
-          voices: [_VoiceField(answeringVoiceProvider)],
-        ),
-      ],
-    };
+    final fields = _modelFields(context, ref, style);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -135,6 +168,103 @@ class _VoiceSection extends ConsumerWidget {
         ],
         if (voice.hasEngineInstalls) const _MissingEngines(),
       ],
+    );
+  }
+}
+
+/// Cephalon's own: which driver sees the screen, the models it needs that
+/// voice mode above does not pick already, the permissions it drives with,
+/// and the shortcut that starts it.
+class CephalonSection extends ConsumerWidget {
+  const CephalonSection({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(appSettingsProvider);
+    final tr = context.tr.settings;
+    final style = ref.watch(cephalonProvider.notifier).style;
+    final voiceSlots = TalkStyle.of(settings.voiceStyle).slots;
+    final fields = _modelFields(context, ref, style);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(tr.cephalon, description: tr.cephalonDrivesYourDesktop),
+        ScopedRadios(
+          setting: SettingKeys.cephalonDriver,
+          at: _app,
+          title: tr.howItSeesTheScreen,
+          options: {
+            DeskDriver.screenshots: (
+              name: tr.screenshots,
+              about: tr.aChatModelIsShown,
+            ),
+            DeskDriver.live: (name: tr.liveVideo, about: tr.aRealtimeModel),
+          },
+        ),
+        for (final slot in style.slots)
+          if (!voiceSlots.contains(slot)) ...fields[slot]!,
+        const _DesktopPermissions(),
+        PromptedRow(
+          label: tr.shortcut,
+          shown: settings.cephalonShortcut,
+          subtitle: tr.startsAndEndsCephalon,
+          initial: settings.cephalonShortcut,
+          hint: "ctrl+alt+space",
+          onSaved: (chord) => guarded(
+            context,
+            () => scopeOf(
+              ref,
+              _app,
+            ).write(SettingKeys.cephalonShortcut, chord.trim().toLowerCase()),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Screen Recording and Accessibility, each granted or a button that asks.
+/// A grant is seen once the app is restarted, which macOS asks for.
+class _DesktopPermissions extends ConsumerStatefulWidget {
+  const _DesktopPermissions();
+
+  @override
+  ConsumerState<_DesktopPermissions> createState() =>
+      _DesktopPermissionsState();
+}
+
+class _DesktopPermissionsState extends ConsumerState<_DesktopPermissions> {
+  late var _granted = ref.read(desktopHostProvider).permissions();
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = context.tr.settings;
+    return FutureBuilder(
+      future: _granted,
+      builder: (context, snapshot) {
+        final granted = snapshot.data;
+        Widget row(DesktopPermission permission, String title) => ListTile(
+          title: Text(title),
+          trailing: granted?.has(permission) ?? false
+              ? Text(tr.granted)
+              : OutlinedButton(
+                  onPressed: () async {
+                    final host = ref.read(desktopHostProvider);
+                    await host.request(permission);
+                    if (mounted) {
+                      setState(() => _granted = host.permissions());
+                    }
+                  },
+                  child: Text(tr.grant),
+                ),
+        );
+        return Column(
+          children: [
+            row(DesktopPermission.screen, tr.screenRecording),
+            row(DesktopPermission.input, tr.accessibility),
+          ],
+        );
+      },
     );
   }
 }

@@ -24,6 +24,7 @@ workspace:
   - packages/entoli_shell
   - packages/entoli_paths
   - packages/entoli_menu
+  - packages/entoli_cephalon
   - packages/entoli_browser
   - packages/entoli_integrations
   - packages/entoli_cloud
