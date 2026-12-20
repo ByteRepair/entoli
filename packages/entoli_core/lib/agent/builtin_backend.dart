@@ -510,7 +510,7 @@ class BuiltinBackend implements AgentBackend {
                 excludes: settings.memory.excludes,
               ),
             )
-          : Future.value(const <InstructionFile>[]);
+          : Future.value(const InstructionLoad());
       // The project's memory store, when the subsystem runs at all. Which
       // project's is on the settings; the dir is never built twice for a
       // turn, so recall and the agent's tools share one.
@@ -568,8 +568,10 @@ class BuiltinBackend implements AgentBackend {
       final reached = {
         for (final m in history.skip(cut + 1))
           for (final part in m.parts)
-            if (part is InstructionsPart)
+            if (part is InstructionsPart) ...[
               for (final ref in part.files) ref.path,
+              for (final notice in part.notices) notice.path,
+            ],
       };
 
       // The read is the turn's own to claim, so it is claimed the moment the
@@ -581,21 +583,33 @@ class BuiltinBackend implements AgentBackend {
       // claim set answers for what the log can say, not for a window nobody
       // else on this path guards.
       // `add` answers what was new, and what was new is exactly what the
-      // event says.
-      final fresh = [
-        for (final file in loaded)
-          if (reached.add(file.path)) file.ref,
+      // event says. A truncated file is in both lists, so the notice rides
+      // the fresh file instead of being swallowed by its own path.
+      final fresh = <InstructionRef>[];
+      final freshPaths = <String>{};
+      for (final file in loaded.files) {
+        if (reached.add(file.path)) {
+          fresh.add(file.ref);
+          freshPaths.add(file.path);
+        }
+      }
+      final freshNotices = <InstructionNotice>[
+        for (final notice in loaded.notices)
+          if (freshPaths.contains(notice.path) || reached.add(notice.path))
+            notice,
       ];
-      if (fresh.isNotEmpty) controller.add(InstructionsReadEvent(fresh));
+      if (fresh.isNotEmpty || freshNotices.isNotEmpty) {
+        controller.add(InstructionsReadEvent(fresh, notices: freshNotices));
+      }
       final instructions = bundled == null
-          ? loaded
+          ? loaded.files
           : [
               InstructionFile(
                 path: homeProject(settings.project) ?? defaultProjectDir,
                 kind: InstructionKind.bundled,
                 content: bundled,
               ),
-              if (settings.includesUserInstructions) ...loaded,
+              if (settings.includesUserInstructions) ...loaded.files,
             ];
       // Before the session is built, so the revived results are in the history
       // it is projected from rather than patched in afterwards.
@@ -710,6 +724,7 @@ class BuiltinBackend implements AgentBackend {
             ? settings.memory
             : const MemorySettings(nested: false),
         instructions: instructions,
+        instructionNotices: loaded.notices,
         // Claims what a mid-turn read pulls in against the same set the
         // up-front load spent, so a file reached either way is recorded once.
         claimInstruction: reached.add,

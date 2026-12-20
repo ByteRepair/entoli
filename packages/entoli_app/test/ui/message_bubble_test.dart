@@ -22,6 +22,7 @@ import "package:entoli_core/model/todo.dart";
 import "package:entoli_core/model/quote.dart";
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/view/theme.dart";
+import "package:entoli_core/view/edition.dart" show Edition;
 import "package:entoli_core/view/chat/activity/card.dart"
     show ActivitySource, LiveMessage;
 import "package:entoli_core/view/chat/activity/label.dart" show ActivityGroup;
@@ -1014,6 +1015,82 @@ void main() {
         expect(find.textContaining("sub rules"), findsNothing);
       },
     );
+
+    testWidgets("a truncated read is an ochre warning with its reason", (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        _message(MessageRole.assistant, const [
+          MessagePart.instructions(
+            files: [
+              InstructionRef(
+                path: "/ws/AGENTS.md",
+                kind: InstructionKind.project,
+              ),
+            ],
+            notices: [
+              InstructionNotice(
+                path: "/ws/AGENTS.md",
+                kind: InstructionKind.project,
+                outcome: InstructionOutcome.truncated,
+                totalChars: 100,
+                includedChars: 40,
+                continueAtLine: 2,
+              ),
+            ],
+          ),
+        ]),
+      );
+
+      final label = find.text("AGENTS.md is too large");
+      expect(label, findsOneWidget);
+      final button = tester.widget<TextButton>(
+        find.ancestor(of: label, matching: find.byType(TextButton)).first,
+      );
+      final context = tester.element(label);
+      expect(
+        button.style?.foregroundColor?.resolve(const <WidgetState>{}),
+        Edition.of(context).warning,
+      );
+      expect(find.byIcon(Icons.warning_amber_rounded), findsOneWidget);
+
+      await tester.tap(label);
+      await tester.pumpAndSettle();
+      expect(find.text("truncated"), findsOneWidget);
+      expect(find.text("/ws/AGENTS.md"), findsNWidgets(2));
+    });
+
+    testWidgets("nothing loaded is an error label", (tester) async {
+      await pump(
+        tester,
+        _message(MessageRole.assistant, const [
+          MessagePart.instructions(
+            files: [],
+            notices: [
+              InstructionNotice(
+                path: "/ws/AGENTS.md",
+                kind: InstructionKind.project,
+                outcome: InstructionOutcome.skippedTooLarge,
+                totalChars: 5000000,
+              ),
+            ],
+          ),
+        ]),
+      );
+
+      final label = find.text("AGENTS.md is too large");
+      expect(label, findsOneWidget);
+      final button = tester.widget<TextButton>(
+        find.ancestor(of: label, matching: find.byType(TextButton)).first,
+      );
+      final context = tester.element(label);
+      expect(
+        button.style?.foregroundColor?.resolve(const <WidgetState>{}),
+        Theme.of(context).colorScheme.error,
+      );
+      expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    });
   });
 
   group("file-tool diffs", () {

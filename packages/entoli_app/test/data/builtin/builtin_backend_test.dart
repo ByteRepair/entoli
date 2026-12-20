@@ -611,7 +611,7 @@ void main() {
         createdAt: sentAt,
         parts: [
           for (final read in first.whereType<InstructionsReadEvent>())
-            MessagePart.instructions(files: read.files),
+            MessagePart.instructions(files: read.files, notices: read.notices),
           const MessagePart.text(text: "done", responseId: "r1"),
         ],
       );
@@ -657,6 +657,53 @@ void main() {
           expect(
             events.indexOf(reads.single),
             lessThan(events.indexOf(events.whereType<ResponseStart>().first)),
+          );
+        },
+      );
+
+      test(
+        "a large up-front file is truncated and warned about once",
+        () async {
+          final backend = backendOver([
+            [finish],
+            [finish],
+          ]);
+          File(config.globalInstructionsFile).writeAsStringSync("global rules");
+          final project = config.projectInstructionsFile();
+          File(project).writeAsStringSync(
+            "${List.filled(3000, "project rule line").join("\n")}\n",
+          );
+
+          final first = await send(backend, "hi");
+
+          final reads = first.whereType<InstructionsReadEvent>().toList();
+          expect(reads, hasLength(1));
+          expect(reads.single.files.map((file) => file.path), [
+            config.globalInstructionsFile,
+            project,
+          ]);
+          expect(reads.single.notices, hasLength(1));
+          final notice = reads.single.notices.single;
+          expect(notice.outcome, InstructionOutcome.truncated);
+          expect(notice.path, project);
+          expect(notice.continueAtLine, greaterThan(1));
+          final system = client.sent.first[1].text;
+          expect(system, contains("global rules"));
+          expect(system, contains("Only the start of this file is shown"));
+          expect(system, contains("offset=${notice.continueAtLine}"));
+
+          final events = await send(
+            backend,
+            "again",
+            history: [
+              userMessage("hi", at: sentAt),
+              replyRecording(first),
+            ],
+          );
+          expect(events.whereType<InstructionsReadEvent>(), isEmpty);
+          expect(
+            client.sent.last[1].text,
+            contains("Only the start of this file is shown"),
           );
         },
       );

@@ -77,9 +77,12 @@ class ToolResultEvent extends AgentEvent {
 /// turn-scoped view state: the read is a fact about the conversation, and a
 /// reloaded chat redraws the label it makes. Emitted only for files the
 /// history does not already record, so one conversation labels a file once.
+/// [notices] carries the files the budget could not send whole on the same
+/// first reach, so the label can warn about them.
 class InstructionsReadEvent extends AgentEvent {
-  const InstructionsReadEvent(this.files);
+  const InstructionsReadEvent(this.files, {this.notices = const []});
   final List<InstructionRef> files;
+  final List<InstructionNotice> notices;
 }
 
 /// A command the user ran themselves finished — the whole of a `!` turn, which

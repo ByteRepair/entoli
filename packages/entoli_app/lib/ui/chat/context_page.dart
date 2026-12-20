@@ -1,10 +1,12 @@
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:path/path.dart" as p;
 
-import "package:entoli_core/model/formatting.dart" show tokenCount;
+import "package:entoli_core/model/formatting.dart" show formatSize, tokenCount;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart" show nameOf;
+import "package:entoli_core/view/edition.dart" show Edition;
 import "package:entoli_core/view/translation.dart";
 import "../../core/l10n/translation.dart";
 import "../../app/devices/chat.dart";
@@ -184,9 +186,101 @@ class _ParticipantCard extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             _meter(usage, window, context.tr, threshold: threshold),
+            if (usage.instructionNotices.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _InstructionNotices(
+                notices: usage.instructionNotices,
+                failed:
+                    usage.instructions == 0 &&
+                    usage.instructionNotices.every(
+                      (notice) =>
+                          notice.outcome != InstructionOutcome.truncated,
+                    ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
+}
+
+/// The instruction files the last request could not carry whole, drawn inside
+/// the participant's card. An error colour is used only when no instruction
+/// content reached the model at all; otherwise it is the warning ochre.
+class _InstructionNotices extends StatelessWidget {
+  const _InstructionNotices({required this.notices, required this.failed});
+
+  final List<InstructionNotice> notices;
+  final bool failed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tr = context.tr;
+    final color = failed
+        ? theme.colorScheme.error
+        : Edition.of(context).warning;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < notices.length; i++) ...[
+          if (i > 0) const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                failed ? Icons.error_outline : Icons.warning_amber_rounded,
+                size: 18,
+                color: color,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _noticeText(tr, notices[i]),
+                      style: theme.textTheme.bodySmall?.copyWith(color: color),
+                    ),
+                    Text(
+                      notices[i].path,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+String _noticeText(Translations tr, InstructionNotice notice) {
+  final name = p.basename(notice.path);
+  return switch (notice.outcome) {
+    InstructionOutcome.truncated => switch (notice.continueAtLine) {
+      final line? => tr.chat.instructionTruncatedAtLine(
+        name: name,
+        included: notice.includedChars,
+        total: notice.totalChars,
+        line: line,
+      ),
+      null => tr.chat.instructionTruncated(
+        name: name,
+        included: notice.includedChars,
+        total: notice.totalChars,
+      ),
+    },
+    InstructionOutcome.skippedTooLarge => tr.chat.instructionSkippedTooLarge(
+      name: name,
+      size: formatSize(notice.totalChars),
+    ),
+    InstructionOutcome.skippedOverBudget =>
+      tr.chat.instructionSkippedOverBudget(name: name),
+  };
 }

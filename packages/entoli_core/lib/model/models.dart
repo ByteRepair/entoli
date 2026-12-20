@@ -96,6 +96,44 @@ enum InstructionKind {
   bundled,
 }
 
+/// Why an instruction file did not go into the prompt whole.
+enum InstructionOutcome {
+  /// Only the start of the file went in; the rest is left to `read`.
+  truncated,
+
+  /// The file is over the hard byte cap and was not read.
+  skippedTooLarge,
+
+  /// The instruction budget was exhausted before this file could be sent.
+  skippedOverBudget,
+}
+
+/// An instruction file the budget could not carry whole. Kept beside the
+/// files that were loaded so the activity label, the model's prompt and the
+/// Context page all describe the same outcome.
+@freezed
+abstract class InstructionNotice with _$InstructionNotice {
+  const factory InstructionNotice({
+    required String path,
+    required InstructionKind kind,
+    required InstructionOutcome outcome,
+
+    /// The file's length in characters. For a file skipped before it was
+    /// read — one over the hard byte cap — its size in bytes.
+    required int totalChars,
+
+    /// How many leading characters were included; zero when skipped.
+    @Default(0) int includedChars,
+
+    /// For a truncated file, the 1-indexed line the rest starts on, for the
+    /// `read` tool's offset.
+    int? continueAtLine,
+  }) = _InstructionNotice;
+
+  factory InstructionNotice.fromJson(Map<String, dynamic> json) =>
+      _$InstructionNoticeFromJson(json);
+}
+
 /// What [InstructionKind] reads as, on a label's drawer and in the model's
 /// prompt. One table so the two cannot disagree — the `outcomeText` pattern.
 Phrase instructionKindPhrase(InstructionKind kind) => switch (kind) {
@@ -221,6 +259,11 @@ abstract class ContextUsage with _$ContextUsage {
     /// message they are rendered into. Zero on a reply from before it was
     /// counted, whose instructions are still in [system].
     @Default(0) int instructions,
+
+    /// The instruction files the last request could not carry whole. Kept on
+    /// the usage so the Context page can show what the model was not given
+    /// after the activity label has scrolled away.
+    @Default([]) List<InstructionNotice> instructionNotices,
     required int chat,
     int? reported,
   }) = _ContextUsage;
@@ -760,9 +803,11 @@ sealed class MessagePart with _$MessagePart {
   /// history already records. The content itself is not here — it rides the
   /// per-turn system message, rewritten every turn — so this is the record
   /// of the read, drawn as an activity label, and never part of what the
-  /// conversation says.
+  /// conversation says. [notices] records the files the budget could not
+  /// carry whole, so the label can warn about them.
   const factory MessagePart.instructions({
     required List<InstructionRef> files,
+    @Default([]) List<InstructionNotice> notices,
   }) = InstructionsPart;
 
   /// A message the user sent while this turn ran, read by the model at the

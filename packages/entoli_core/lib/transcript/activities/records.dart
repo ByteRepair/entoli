@@ -13,7 +13,8 @@ import "tool_run.dart";
 /// The instruction files a turn was the first to read into the model's
 /// context — the up-front `AGENTS.md` load, or a nested one a file read
 /// pulled in. One label per read; the detail says what was read and where
-/// each file sat, never what the files said.
+/// each file sat, never what the files said. A read with notices is drawn as
+/// a warning when some content went in, and as an error when none did.
 final class InstructionsActivity extends Activity {
   const InstructionsActivity();
 
@@ -26,7 +27,23 @@ final class InstructionsActivity extends Activity {
   @override
   ActivityNode node(SettingReader reader, Run run) {
     final tr = reader.tr;
-    final files = (run.part! as InstructionsPart).files;
+    final part = run.part! as InstructionsPart;
+    final files = part.files;
+    final notices = part.notices;
+    if (notices.isNotEmpty) {
+      return LabelNode(
+        this,
+        run,
+        glyph: TranscriptGlyph.warning,
+        text: notices.length == 1
+            ? tr.transcript.instructionFileTooLarge(
+                name: _basenameOf(notices.single.path),
+              )
+            : tr.transcript.instructionFilesTooLarge(n: notices.length),
+        isError: files.isEmpty,
+        isWarning: files.isNotEmpty,
+      );
+    }
     return LabelNode(
       this,
       run,
@@ -39,18 +56,40 @@ final class InstructionsActivity extends Activity {
   }
 
   @override
-  ActivityDetail detail(SettingReader reader, Run run) => ActivityDetail(
-    title: reader.tr.transcript.instructions,
-    glyph: TranscriptGlyph.file,
-    sections: [
-      for (final ref in (run.part! as InstructionsPart).files)
-        DetailSection(
-          label: instructionKindPhrase(ref.kind).said(reader.tr),
-          body: ref.path,
-        ),
-    ],
-  );
+  ActivityDetail detail(SettingReader reader, Run run) {
+    final part = run.part! as InstructionsPart;
+    return ActivityDetail(
+      title: reader.tr.transcript.instructions,
+      glyph: part.notices.isEmpty
+          ? TranscriptGlyph.file
+          : TranscriptGlyph.warning,
+      sections: [
+        for (final ref in part.files)
+          DetailSection(
+            label: instructionKindPhrase(ref.kind).said(reader.tr),
+            body: ref.path,
+          ),
+        for (final notice in part.notices)
+          DetailSection(
+            label: _outcomePhrase(notice.outcome).said(reader.tr),
+            body: notice.path,
+          ),
+      ],
+    );
+  }
 }
+
+Phrase _outcomePhrase(InstructionOutcome outcome) => switch (outcome) {
+  InstructionOutcome.truncated => Phrase(
+    (tr) => tr.transcript.instructionsTruncated,
+  ),
+  InstructionOutcome.skippedTooLarge => Phrase(
+    (tr) => tr.transcript.instructionsSkippedTooLarge,
+  ),
+  InstructionOutcome.skippedOverBudget => Phrase(
+    (tr) => tr.transcript.instructionsSkippedOverBudget,
+  ),
+};
 
 /// What the user and the voice said that went to the agent with a spoken say.
 /// It holds what it is drawn from, being about a message and no part of one.

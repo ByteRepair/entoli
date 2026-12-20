@@ -258,6 +258,7 @@ class BuiltinAgent implements Turn {
     this.steers,
     this.memory = MemorySettings.off,
     this.instructions = const [],
+    this.instructionNotices = const [],
     this.recall = "",
     this.pinned = "",
     this.index = "",
@@ -368,6 +369,10 @@ class BuiltinAgent implements Turn {
   /// second system message either way, so the cacheable body above it never
   /// changes.
   final List<InstructionFile> instructions;
+
+  /// The instruction files the budget could not send whole, rendered into
+  /// the same system message and recorded on the reply's context usage.
+  final List<InstructionNotice> instructionNotices;
 
   /// The memories recalled for this turn, already rendered as a block. Empty
   /// when the gate is off, nothing matched, or the store was empty. The
@@ -1327,7 +1332,10 @@ class BuiltinAgent implements Turn {
                 if (name != viewer) name,
             ]
           : const [],
-      instructions: renderInstructions(instructions),
+      instructions: renderInstructions(
+        instructions,
+        notices: instructionNotices,
+      ),
       pinned: pinned,
       index: index,
       recall: recall,
@@ -1506,7 +1514,8 @@ class BuiltinAgent implements Turn {
   /// call measures again.
   late final _profileTokens =
       (profileSection(profile) + styleSection(tone, citations)).length ~/ 4;
-  late final _instructionTokens = userInstructionChars(instructions) ~/ 4;
+  late final _instructionTokens =
+      userInstructionChars(instructions, notices: instructionNotices) ~/ 4;
 
   /// What the request [completion] answered held, its reply counted in the
   /// chat so the estimate covers what the provider's count does.
@@ -1523,6 +1532,7 @@ class BuiltinAgent implements Turn {
       tools: jsonEncode(tools).length ~/ 4,
       profile: _profileTokens,
       instructions: _instructionTokens,
+      instructionNotices: instructionNotices,
       chat: estimateTokens([...session.conversation, completion.message]),
       reported: completion.usage?.contextTokens,
     );

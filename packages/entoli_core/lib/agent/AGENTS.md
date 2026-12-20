@@ -2036,11 +2036,23 @@ after its importer, to a depth of five, and only inside the project workspace
 global file's references are left as text: a file that stands for every
 project importing one of a project's files would be a project leaking into the
 rest. A file bigger than 4 MiB is skipped rather
-than sent. The whole block has a budget of 40,000 characters, trimmed
-deepest first: what was imported by an import matters least, the user's global
-file next, and the project's root last to go. Claude Code's budget
+than sent. The whole block has a budget of 40,000 characters, applied by
+`InstructionBudget`: files that individually fit are kept whole while they
+fit, and if they add up to more than that, the lowest-priority file is trimmed
+first — imports before the user's global file, and the project's roots last to
+lose any of their text. A file over the budget by itself never evicts the
+small files around it: it takes whatever budget is left, cut at a newline so
+the `read` tool can be pointed at the next line. Claude Code's budget
 is `max(40k, 5% of the model's context window)`; the window half waits on a
 provider reporting one (issue #135), so until then it is the floor alone.
+
+Every file the budget could not carry whole leaves an `InstructionNotice`:
+truncated (with the line the rest starts on), over the 4 MiB cap, or skipped
+because the budget was full. The up-front notices ride the reply's
+`InstructionsPart` and are drawn as an `InstructionsActivity` label — ochre
+`Edition.warning` when some instruction text loaded, `colorScheme.error` when
+none did — and the same notices are kept on `ContextUsage` so the Context page
+keeps showing them after the label scrolls away.
 
 A nested `AGENTS.md` found above a file the agent reads mid-turn joins the
 turn where the nested switch is on, and that one defaults on too: a
