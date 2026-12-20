@@ -41,7 +41,10 @@ class LandlockSandboxHelper implements SandboxHelper {
   bool _attempted = false;
 
   @override
-  Future<List<String>?> prefixFor(CommandSandbox sandbox) async {
+  Future<List<String>?> prefixFor(
+    CommandSandbox sandbox, {
+    Map<String, String> environment = const {},
+  }) async {
     final binary = await _ensureBinary();
     if (binary == null) return null;
     return [
@@ -50,7 +53,6 @@ class LandlockSandboxHelper implements SandboxHelper {
       "--workspace",
       sandbox.workspace,
       if (sandbox.tmp != null) ...["--tmp", sandbox.tmp!],
-      if (sandbox.home != null) ...["--home", sandbox.home!],
       for (final dir in sandbox.extraWrites) ...["--write", dir],
       if (sandbox.network) "--network",
       "--",
@@ -90,13 +92,14 @@ class LandlockSandboxHelper implements SandboxHelper {
 const helperSource = r"""
 /* entoli-landlock: run a command confined: read everywhere, write only the
  * paths given, signal only its own processes, reach only localhost. Usage:
- *   entoli-landlock exec --workspace DIR [--tmp DIR] [--home DIR]
+ *   entoli-landlock exec --workspace DIR [--tmp DIR]
  *                    [--write DIR]... [--network] -- CMD...
  * Exit 91 where the confinement cannot be set up; the caller fails closed.
  */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <linux/landlock.h>
 #include <net/if.h>
 #include <sched.h>
@@ -190,20 +193,31 @@ static void hide(const char *path) {
   if (hidden != 0) fail(path);
 }
 
-/* What would run something outside the sandbox for whoever asks. */
+/* What would run something outside the sandbox for whoever asks: a bus, a
+ * container or machine manager, a terminal or editor left open. */
 static void hide_brokers(void) {
   static const char *const shared[] = {
     "/run/dbus", "/run/systemd/private", "/run/docker.sock", "/run/podman",
-    "/run/containerd", "/tmp/.X11-unix",
+    "/run/containerd", "/run/libvirt", "/run/incus", "/var/lib/incus",
+    "/var/lib/lxd", "/var/snap/lxd/common/lxd", "/run/screen", "/run/screens",
+    "/tmp/screens", "/tmp/.X11-unix",
   };
   static const char *const own[] = {
-    "bus", "systemd", "docker.sock", "podman",
+    "/run/user/%u/bus", "/run/user/%u/systemd", "/run/user/%u/docker.sock",
+    "/run/user/%u/podman", "/run/user/%u/libvirt", "/run/user/%u/zellij",
+    "/run/user/%u/emacs", "/tmp/tmux-%u", "/tmp/zellij-%u", "/tmp/emacs%u",
   };
   for (size_t i = 0; i < sizeof(shared) / sizeof(*shared); i++)
     hide(shared[i]);
   for (size_t i = 0; i < sizeof(own) / sizeof(*own); i++) {
     char path[64];
-    snprintf(path, sizeof(path), "/run/user/%u/%s", getuid(), own[i]);
+    snprintf(path, sizeof(path), own[i], getuid());
+    hide(path);
+  }
+  const char *home = getenv("HOME");
+  if (home) {
+    char path[PATH_MAX];
+    snprintf(path, sizeof(path), "%s/.screen", home);
     hide(path);
   }
 }
@@ -244,7 +258,7 @@ static void allow_writes(int ruleset, const char *path) {
 
 int main(int argc, char **argv) {
   static const char usage[] =
-      "usage: entoli-landlock exec --workspace DIR [--tmp DIR] [--home DIR]"
+      "usage: entoli-landlock exec --workspace DIR [--tmp DIR]"
       " [--write DIR]... [--network] -- CMD...\n";
   const char *writes[argc > 0 ? argc : 1];
   const char *workspace = NULL;
@@ -260,8 +274,7 @@ int main(int argc, char **argv) {
     if (!strcmp(name, "--workspace")) writes[count++] = workspace = value;
     else if (!strcmp(name, "--tmp") || !strcmp(name, "--write"))
       writes[count++] = value;
-    /* Readable like everything else; named for whoever reads the command. */
-    else if (strcmp(name, "--home") != 0) { fputs(usage, stderr); return 2; }
+    else { fputs(usage, stderr); return 2; }
   }
   if (!workspace || i + 1 >= argc) { fputs(usage, stderr); return 2; }
 

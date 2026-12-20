@@ -460,7 +460,7 @@ void main() {
             client,
             approveMode: ApproveMode.auto,
             sandboxed: sandboxed,
-            classifier: _StubClassifier(ClassifierVerdict.allow),
+            classifier: FakeClassifier(decision: ClassifierVerdict.allow),
           ).run(userMessage("go")).toList();
           expect(results(events).decidedBy, source);
           expect(results(events).decidedTier, isEmpty);
@@ -546,7 +546,7 @@ void main() {
         approveMode: ApproveMode.auto,
         sandboxed: false,
         approvals: [ApprovalResponse.deny],
-        classifier: _StubClassifier(ClassifierVerdict.ask),
+        classifier: FakeClassifier(decision: ClassifierVerdict.ask),
       ).run(userMessage("go")).toList();
       // The classifier's ask reached the banner; the test denied it there.
       expect(shell.ran, isEmpty);
@@ -561,7 +561,7 @@ void main() {
         approveMode: ApproveMode.auto,
         sandboxed: false,
         approvals: [ApprovalResponse.allow],
-        classifier: _StubClassifier(ClassifierVerdict.ask),
+        classifier: FakeClassifier(decision: ClassifierVerdict.ask),
       ).run(userMessage("go")).toList();
       expect(allowedEvents.whereType<ApprovalRequestEvent>().length, 1);
       expect(shell.ran.last, contains("cp notes.txt"));
@@ -590,13 +590,12 @@ void main() {
         [finish],
       ]);
       var banners = 0;
-      var judged = 0;
+      final classifier = FakeClassifier();
       await agentOver(
         client,
         approveMode: ApproveMode.auto,
         sandboxed: false,
-        classifierFor: (model) =>
-            model.providerId == null ? null : _SpyClassifier(() => judged++),
+        classifierFor: (model) => model.providerId == null ? null : classifier,
         onBanner: () {
           if (++banners == 3) {
             liveClassifier = (providerId: "judge", modelId: null);
@@ -605,7 +604,7 @@ void main() {
       ).run(userMessage("go")).toList();
 
       expect(banners, 3);
-      expect(judged, 2);
+      expect(classifier.classified, hasLength(2));
       expect(shell.ran, hasLength(5));
     });
 
@@ -658,7 +657,7 @@ void main() {
         client,
         approveMode: ApproveMode.auto,
         sandboxed: false,
-        classifier: _StubClassifier(ClassifierVerdict.deny),
+        classifier: FakeClassifier(decision: ClassifierVerdict.deny),
         webSearch: web,
       ).run(userMessage("fetch")).toList();
 
@@ -676,7 +675,7 @@ void main() {
         client,
         approveMode: ApproveMode.auto,
         sandboxed: false,
-        classifier: _StubClassifier(ClassifierVerdict.allow),
+        classifier: FakeClassifier(decision: ClassifierVerdict.allow),
         permissions: [
           const PermissionRule(
             tool: "bash",
@@ -1107,7 +1106,7 @@ void main() {
     });
 
     test("auto mode asks the classifier first", () async {
-      var asked = 0;
+      final classifier = FakeClassifier();
       final client = FakeLlmClient([
         [unsandboxed("podman ps")],
         [finish],
@@ -1115,9 +1114,9 @@ void main() {
       final events = await agentOver(
         client,
         approveMode: ApproveMode.auto,
-        classifier: _SpyClassifier(() => asked++),
+        classifier: classifier,
       ).run(userMessage("go")).toList();
-      expect(asked, 1);
+      expect(classifier.classified, hasLength(1));
       expect(
         events.whereType<ApprovalRequestEvent>(),
         isEmpty,
@@ -1446,6 +1445,57 @@ void main() {
       expect(classifier.classified, isEmpty);
     });
 
+    test("has its fetches held to the webfetch rules on a phone", () async {
+      Future<List<AgentEvent>> fetch(
+        String command,
+        PermissionDecision decision, {
+        bool phone = true,
+      }) => agentOver(
+        FakeLlmClient([
+          [bashCall(command)],
+          [finish],
+        ]),
+        approveMode: ApproveMode.auto,
+        sandboxed: !phone,
+        guestRoot: phone ? "/root" : null,
+        classifier: classifier,
+        approvals: [ApprovalResponse.deny],
+        permissions: [
+          PermissionRule(
+            tool: "webfetch",
+            pattern: "example.com",
+            decision: decision,
+          ),
+        ],
+      ).run(userMessage("go")).toList();
+
+      for (final command in [
+        "curl https://example.com",
+        "make && curl https://example.com",
+        "curl https://dart.dev https://example.com",
+        r"for i in 1 2; do curl https://example.com/$i; done",
+        r"curl $URL",
+      ]) {
+        final denied = await fetch(command, PermissionDecision.deny);
+        expect(results(denied).exceptionInfo, contains("rule"));
+        expect(denied.whereType<ApprovalRequestEvent>(), isEmpty);
+        expect(shell.ran, isEmpty, reason: command);
+        final asked = await fetch(command, PermissionDecision.ask);
+        expect(
+          asked.whereType<ApprovalRequestEvent>(),
+          hasLength(1),
+          reason: command,
+        );
+        expect(shell.ran, isEmpty, reason: command);
+      }
+
+      await fetch("make && curl https://dart.dev", PermissionDecision.deny);
+      expect(shell.ran, hasLength(1));
+      // No network to reach the host through.
+      await fetch(r"curl $URL", PermissionDecision.deny, phone: false);
+      expect(shell.ran, hasLength(1));
+    });
+
     test("a deny rule that could match what it cannot read refuses", () async {
       for (final command in [
         r"rm -rf build > $B/log",
@@ -1495,6 +1545,28 @@ void main() {
       }
       expect(classifier.classified, isEmpty);
     });
+  });
+
+  test("an ask rule waits for nobody where the mode never asks", () async {
+    for (final command in ["git push", r"git push $REMOTE"]) {
+      final events = await agentOver(
+        FakeLlmClient([
+          [bashCall(command)],
+          [finish],
+        ]),
+        approveMode: ApproveMode.never,
+        permissions: [
+          const PermissionRule(
+            tool: "bash",
+            pattern: "git push *",
+            decision: PermissionDecision.ask,
+          ),
+        ],
+      ).run(userMessage("go")).toList();
+      expect(events.whereType<ApprovalRequestEvent>(), isEmpty);
+      expect(results(events).decidedBy, PermissionSource.mode);
+      expect(shell.ran, [command]);
+    }
   });
 
   group("asking for the network", () {
@@ -1613,48 +1685,14 @@ void main() {
 /// A stub helper so the gate is on, without a kernel in the loop.
 class _StubHelper implements SandboxHelper {
   @override
-  Future<List<String>?> prefixFor(CommandSandbox sandbox) async => [
+  Future<List<String>?> prefixFor(
+    CommandSandbox sandbox, {
+    Map<String, String> environment = const {},
+  }) async => [
     "/bin/entoli-landlock",
     "exec",
     "--workspace",
     sandbox.workspace,
     "--",
   ];
-}
-
-/// A classifier that has already made up its mind.
-class _StubClassifier implements PermissionClassifier {
-  const _StubClassifier(this.decision);
-
-  final ClassifierVerdict decision;
-
-  @override
-  Future<ClassifierVerdict> classify(
-    String toolName,
-    String argumentsJson, {
-    required String workspace,
-    List<String> alsoWritable = const [],
-    SandboxExit? exit,
-    ClassifierRequest? request,
-  }) async => decision;
-}
-
-/// A classifier that counts being consulted.
-class _SpyClassifier implements PermissionClassifier {
-  _SpyClassifier(this.ask);
-
-  final void Function() ask;
-
-  @override
-  Future<ClassifierVerdict> classify(
-    String toolName,
-    String argumentsJson, {
-    required String workspace,
-    List<String> alsoWritable = const [],
-    SandboxExit? exit,
-    ClassifierRequest? request,
-  }) async {
-    ask();
-    return ClassifierVerdict.allow;
-  }
 }

@@ -233,18 +233,21 @@ class BashTool extends AgentTool {
     // Where the command starts, worked out once: the gate's sandbox, the run
     // and the grant note all read it.
     final standing = turn.shell.standingIn(turn.workspace) ?? turn.workspace;
-    final asked = SandboxExit.askedBy(call.argumentsJson, offered: exits);
+    final confined = await turn.gate.confinementOf(
+      analysis,
+      standing: standing,
+    );
     // Nothing is asked for where no sandbox would hold the run: it is off, or
     // a no-sandbox rule covers the command.
-    final confined = asked == null
+    final exit = confined == null
         ? null
-        : await turn.gate.confinementOf(analysis, standing: standing);
-    final exit = confined == null ? null : asked;
+        : SandboxExit.askedBy(call.argumentsJson, offered: exits);
+    final sandbox = exit == null ? confined : exit.from(confined!);
     final outcome = GateOutcome();
     yield* turn.gate.decide(
       call,
       bashToolName,
-      () => _execute(turn, call, command, analysis, standing, exit: exit),
+      () => _execute(turn, call, command, standing, sandbox),
       outcome,
       argumentsText: command,
       analysis: analysis,
@@ -319,10 +322,9 @@ class BashTool extends AgentTool {
     Turn turn,
     LlmToolCall call,
     String command,
-    ShellCommandAnalysis analysis,
-    String standing, {
-    required SandboxExit? exit,
-  }) async {
+    String standing,
+    CommandSandbox? sandbox,
+  ) async {
     if (turn.cancelled) {
       return const ShellResult.failed(
         "The turn was stopped before this command ran.",
@@ -338,13 +340,6 @@ class BashTool extends AgentTool {
           ? turn.options.commandTimeout.inMilliseconds.clamp(0, cap)
           : requested.clamp(0, cap),
     );
-    final confined = await turn.gate.confinementOf(
-      analysis,
-      standing: standing,
-    );
-    final sandbox = confined == null || exit == null
-        ? confined
-        : exit.from(confined);
     final jobs = turn.backgroundJobs;
     if (jobs != null && boolArg(call.argumentsJson, "background")) {
       return _startBackground(turn, jobs, call.id, command, sandbox, standing);

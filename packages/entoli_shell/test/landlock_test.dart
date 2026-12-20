@@ -211,6 +211,14 @@ void main() {
     expect(r.code, 0);
   });
 
+  test("a terminal left open outside cannot be reached", () async {
+    if (!landlockUsable) return;
+    // Where screen listens, in the home the commands here are given.
+    final screens = Directory(p.join(cache.path, ".screen"))..createSync();
+    File(p.join(screens.path, "session")).createSync();
+    expect((await run0("ls -A ${screens.path}")).out, isEmpty);
+  });
+
   test("a write into tmp is allowed", () async {
     if (!landlockUsable) return;
     final r = await run0("echo scratch > ${tmp.path}/x.txt");

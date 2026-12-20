@@ -178,7 +178,9 @@ and not addresses, so localhost alone is a network namespace of the command's
 own (`landlock.dart`). Older kernels are not supported, and Ubuntu 24.04 and
 later refuse the namespaces unless
 `kernel.apparmor_restrict_unprivileged_userns` is 0. There the command is not
-run, and says why. CI lifts the restriction, so the helper's tests run there
+run, and says why. Path sockets are outside Landlock's reach, so the helper
+hides the ones something listens on that would run a command for whoever asks
+(`hide_brokers`). CI lifts the restriction, so the helper's tests run there
 and fail, rather than skip, where it does not work.
 
 **A sandboxed command still moves the chat.** Under the sandbox every command is

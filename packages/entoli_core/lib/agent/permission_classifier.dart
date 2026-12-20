@@ -2,7 +2,7 @@ import "dart:math" show min;
 
 import "package:flutter/foundation.dart" show visibleForTesting;
 
-import "../model/formatting.dart" show safeCut, safeTail;
+import "../model/formatting.dart" show safeCut, safeMiddleCut, safeTail;
 import "../model/log.dart";
 import "../model/permission.dart";
 import "../model/sandbox_exit.dart";
@@ -322,9 +322,8 @@ call matches; where there is none, the answer is allow.
 
   /// [text] without its middle: what a chained command was asked about, such
   /// as a push, is often its last part.
-  static String _ends(String text, int most) => text.length <= most
-      ? text
-      : "${safeCut(text, most ~/ 2)} … ${safeTail(text, most ~/ 2)}";
+  static String _ends(String text, int most) =>
+      text.length <= most ? text : safeMiddleCut(text, most, (_) => " … ");
 
   /// [text]'s end, quoted, in at most [most] characters.
   static String _quoted(String text, int most) =>

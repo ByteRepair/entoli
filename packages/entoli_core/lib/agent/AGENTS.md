@@ -475,8 +475,11 @@ nothing after the rules would judge the command, so `rulesMayMatch` asks
 whether one could match any command in it (`commandHeads`: inside a loop or a
 substitution too), reading an expansion as anything: with a deny on `rm *`,
 `do rm $f` is refused and `do head $f` is not. The refusal tells the model to
-write the command so the rule can read it; an ask rule raises the banner, in
-every mode. An allow rule has no such reading: it needs the words.
+write the command so the rule can read it; an ask rule raises the banner, but
+in `never`, where an unattended turn would wait on it forever. An allow rule has
+no such reading: it needs the words. On a phone, whose sandbox leaves the
+network open, and for a call granted it, the `webfetch` rules are read over a
+command's fetchers the same way (`fetchRulesMayMatch`).
 
 **The policy is read, not held.** The repository hands a turn a
 `PolicyReader` (`TurnSettings.policy`), and the agent calls it at every gated
@@ -609,7 +612,7 @@ part of the call — an
 allow rule and the read-only check do not cover it, a no-sandbox rule for
 every segment does, and the rest goes to the mode: the classifier in auto
 mode,
-the banner in ask mode ("Run without the sandbox?", `ToolApproval.unsandboxed`),
+the banner in ask mode ("Run outside the sandbox?", `ToolApproval.unsandboxed`),
 and a refusal in never mode, where the sandbox is the one guard an unwatched
 turn has. Its "always" writes a no-sandbox rule for the command's leading
 words with no decision of its own, so the asking stays with whatever already
@@ -743,7 +746,7 @@ each being a banner no judgement stands behind.
 
 `NoClassifier` always asks, which is why the default mode is `ask` and `auto` is
 disabled in the settings UI until a classifier model is picked. `never` is
-labeled "(DANGEROUS)" in the dropdown.
+labeled "(dangerous)" in the dropdown.
 
 **The classifier judges a call against what was asked.** Every classifier
 call carries a `ClassifierRequest` beside the call: what was `Asked` — the

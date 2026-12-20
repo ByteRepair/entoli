@@ -31,27 +31,28 @@ class SeatbeltSandboxHelper implements SandboxHelper {
   bool? _usable;
 
   @override
-  Future<List<String>?> prefixFor(CommandSandbox sandbox) async {
+  Future<List<String>?> prefixFor(
+    CommandSandbox sandbox, {
+    Map<String, String> environment = const {},
+  }) async {
     if (!await _probe()) return null;
     final writes = sandbox.writes;
-    final agent = sandbox.network
-        ? Platform.environment["SSH_AUTH_SOCK"]
-        : null;
+    final agents = keyAgentSockets({...Platform.environment, ...environment});
     return [
       binary,
       "-p",
       seatbeltProfile(
         writes.length,
         network: sandbox.network,
-        sshAgent: agent != null,
+        agents: agents.length,
       ),
       for (final (i, path) in writes.indexed) ...[
         "-D",
         "W$i=${realPath(const LocalFileSystem(), path)}",
       ],
-      if (agent != null) ...[
+      for (final (i, path) in agents.indexed) ...[
         "-D",
-        "SSH_AGENT=${realPath(const LocalFileSystem(), agent)}",
+        "A$i=${realPath(const LocalFileSystem(), path)}",
       ],
       "--",
     ];
@@ -74,6 +75,44 @@ class SeatbeltSandboxHelper implements SandboxHelper {
   }
 }
 
+/// Where the programs that hold the user's keys listen: the SSH agent
+/// [environment] names and those `~/.ssh/config` does, and GnuPG's. Not its
+/// `dirmngr`, which fetches what it is told to.
+List<String> keyAgentSockets(Map<String, String> environment) {
+  final home = environment["HOME"];
+  final gnupg =
+      environment["GNUPGHOME"] ?? (home == null ? null : "$home/.gnupg");
+  return {
+    ?environment["SSH_AUTH_SOCK"],
+    if (home != null)
+      for (final named in _identityAgents(home))
+        ?switch (named) {
+          "none" || "SSH_AUTH_SOCK" => null,
+          _ when named.startsWith(r"$") => environment[named.substring(1)],
+          _ => named.replaceFirst(RegExp("^(~|%d)(?=/)"), home),
+        },
+    if (gnupg != null)
+      for (final name in const ["S.gpg-agent", "S.gpg-agent.ssh", "S.keyboxd"])
+        "$gnupg/$name",
+  }.where((path) => path.startsWith("/")).toList();
+}
+
+Iterable<String> _identityAgents(String home) {
+  try {
+    return _identityAgent
+        .allMatches(File("$home/.ssh/config").readAsStringSync())
+        .map((match) => match[1] ?? match[2]!);
+  } on FileSystemException {
+    return const [];
+  }
+}
+
+final _identityAgent = RegExp(
+  r'^[ \t]*IdentityAgent(?:[ \t]*=[ \t]*|[ \t]+)(?:"([^"\n]+)"|(\S+))',
+  caseSensitive: false,
+  multiLine: true,
+);
+
 /// The profile for [writes] granted directories, read from parameters `W0`
 /// onward. The paths travel as `-D` parameters rather than in the source, so
 /// a quote or a bracket in a directory name cannot change what the profile
@@ -85,15 +124,12 @@ class SeatbeltSandboxHelper implements SandboxHelper {
 /// or talk to their terminal; writing to them grants nothing a file would.
 ///
 /// A unix socket is a way to have a program outside do the work (Docker's, for
-/// one), so only those in the granted directories open, and with [network]
-/// the two it needs: the resolver's and, with [sshAgent], the SSH agent's at
-/// the parameter `SSH_AGENT`. Opening an app, scripting one and submitting a
-/// launchd job are the same way out.
-String seatbeltProfile(
-  int writes, {
-  bool network = false,
-  bool sshAgent = false,
-}) {
+/// one), so only those in the granted directories open, the [agents] at the
+/// parameters `A0` onward, which sign and run nothing, and with [network] the
+/// resolver's. A terminal multiplexer or an editor keeps its own in a granted
+/// temp folder, and is refused there. Opening an app, scripting one and
+/// submitting a launchd job are the same way out.
+String seatbeltProfile(int writes, {bool network = false, int agents = 0}) {
   final granted = [for (var i = 0; i < writes; i++) '(subpath (param "W$i"))'];
   final files = [
     ...granted,
@@ -107,7 +143,7 @@ String seatbeltProfile(
   final sockets = [
     ...granted,
     if (network) '(literal "/private/var/run/mDNSResponder")',
-    if (network && sshAgent) '(literal (param "SSH_AGENT"))',
+    for (var i = 0; i < agents; i++) '(literal (param "A$i"))',
   ];
   return """
 (version 1)
@@ -121,6 +157,8 @@ String seatbeltProfile(
 ${[
     for (final socket in sockets) ...["(allow network-bind network-inbound (local unix-socket $socket))", "(allow network-outbound (remote unix-socket $socket))"],
   ].join("\n")}
+(deny file-write* $_servers)
+(deny network-outbound (remote unix-socket $_servers))
 (deny signal)
 (allow signal (target same-sandbox))
 (deny lsopen)
@@ -128,3 +166,8 @@ ${[
 (deny job-creation)
 """;
 }
+
+/// Where tmux, screen, zellij and Emacs listen in the temp folders.
+const _servers =
+    r'(regex #"^/private/(tmp|var/folders/.+)/'
+    r'(tmux-[0-9]+|u?screens|\.screen|zellij-[0-9]+|emacs[0-9]+)(/|$)")';

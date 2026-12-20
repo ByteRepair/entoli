@@ -242,12 +242,13 @@ class ApprovalGate {
   }
 
   /// Run [run] gated by the rules, then the sandbox, then the mode, into
-  /// [outcome]. Rules are the standing decision, so they are consulted first
-  /// in every mode: an allow runs, a deny refuses without running or asking,
-  /// an ask raises the banner. With no match, a command its sandbox holds
-  /// runs, whatever it says: what it could do wrong, the system refuses. Only
-  /// the rest is the mode's — a command asking for an [exit], one with no
-  /// sandbox, another tool — but for `ask`, which is asked for everything.
+  /// [outcome]. Rules are the standing decision, so they are consulted first in
+  /// every mode: an allow runs, a deny refuses without running or asking, an
+  /// ask raises the banner, but in `never`. With no match, a command its
+  /// sandbox holds runs, whatever it says: what it could do wrong, the system
+  /// refuses. Only the rest is the mode's — a command asking for an [exit], one
+  /// with no sandbox, another tool — but for `ask`, which is asked for
+  /// everything.
   ///
   /// What a rule is matched against is the caller's to say: [ruleSubject] —
   /// the path for a file tool, the URL for a fetch, null where the rules
@@ -280,13 +281,6 @@ class ApprovalGate {
       url: ruleSubject,
       segments: segments,
     );
-    // Whether a sandbox holds the command: its own, or the OS's on the app.
-    final held = sandbox != null || (analysis != null && shell.heldByOs);
-    // No mode judges a held command, so a rule that could match a part it
-    // cannot read has to stand here.
-    bool hides(PermissionDecision decision) =>
-        held && rulesMayMatch(rules, segments, decision);
-
     final verdict = switch (ruled?.decision) {
       // Allowing a command is not allowing it out of the sandbox.
       PermissionDecision.allow when exit == SandboxExit.unsandboxed => null,
@@ -300,6 +294,19 @@ class ApprovalGate {
       ),
     };
 
+    // Whether a sandbox holds the command: its own, or the OS's on the app.
+    final held = sandbox != null || (analysis != null && shell.heldByOs);
+    // The OS's holds nothing back from the network.
+    final online = sandbox == null || exit != null;
+    // No mode judges a held command, so a rule that could match a part it
+    // cannot read has to stand here.
+    bool hides(PermissionDecision decision) =>
+        held &&
+        (rulesMayMatch(rules, segments, decision) ||
+            (online &&
+                verdict == null &&
+                fetchRulesMayMatch(rules, segments, decision)));
+
     if (verdict?.decided == PermissionDecision.deny) {
       outcome.decision = verdict;
       outcome.result = const ShellResult.failed(_deniedByRule);
@@ -309,18 +316,20 @@ class ApprovalGate {
       outcome.result = const ShellResult.failed(_hiddenFromDenyRule);
       return;
     }
-    if (verdict?.decided == PermissionDecision.ask ||
-        hides(PermissionDecision.ask)) {
+    final decidingMode = mode ?? approveMode ?? policy.approveMode;
+    // In `never` there may be nobody to answer, and the turn would wait.
+    if (decidingMode != ApproveMode.never &&
+        (verdict?.decided == PermissionDecision.ask ||
+            hides(PermissionDecision.ask))) {
       yield* _ask(call, toolName, run, outcome, argumentsText, exit: exit);
       return;
     }
-    if (verdict != null) {
+    if (verdict?.decided == PermissionDecision.allow) {
       outcome.decision = verdict;
       outcome.result = await run();
       return;
     }
 
-    final decidingMode = mode ?? approveMode ?? policy.approveMode;
     if (held && exit == null && decidingMode == ApproveMode.auto) {
       outcome.decision = (
         source: PermissionSource.sandbox,
@@ -535,75 +544,56 @@ class ApprovalGate {
       "retry this command; tell the user what you were trying to do and let "
       "them decide.";
 
-  /// The deterministic command tiers the rules leave standing: every segment
-  /// covered by a rule allow, proven non-modifying by its own text, or
-  /// allowed by the network rules as a fetch. Null where any segment is
-  /// uncovered, and where an ask rule wanted to see any of it — the mode's own
-  /// path decides those, every time. A deny from the network rules is
-  /// returned as one, refusal being what the rule said.
+  /// What stands for a command no rule covers whole: an allow where every
+  /// segment is covered by a rule, proven non-modifying by its own text, or a
+  /// fetch the network rules allow, and their deny or ask where any segment is
+  /// a fetch they refuse or want shown. Null leaves it to the mode.
   Decision? _deterministicVerdict(
     ShellCommandAnalysis analysis,
     List<PermissionRule> rules,
   ) {
     final segments = analysis.modelableSegments;
     if (segments == null || segments.isEmpty) return null;
-    final tiers = <PermissionTier>{};
+    final allowed = <PermissionTier>{};
+    final asking = <PermissionTier>{};
     var ruled = false;
+    var asked = false;
+    var covered = true;
     for (final segment in segments) {
       final profile = profileSegment(segment);
-      if (!profile.modelable) return null;
-      final verdict = segmentVerdict(rules, segment);
+      // The same consult a `webfetch` call takes: one standing answer covers
+      // the tool and the fetcher commands alike.
+      final verdict =
+          segmentVerdict(rules, segment) ??
+          rulesDecideTraced(rules, webfetchToolName, url: profile.url);
       switch (verdict?.decision) {
         case PermissionDecision.deny:
           return (
             source: PermissionSource.rule,
-            tiers: verdict!.tiers.toList(),
+            tiers: verdict!.tiers,
             decided: PermissionDecision.deny,
           );
         case PermissionDecision.ask:
-          return null;
+          asked = true;
+          asking.addAll(verdict!.tiers);
         case PermissionDecision.allow:
-          tiers.addAll(verdict!.tiers);
           ruled = true;
-          continue;
+          allowed.addAll(verdict!.tiers);
         case null:
-          break;
-      }
-      switch (profile.reach) {
-        case SegmentReach.nonModifying:
-          continue;
-        case SegmentReach.network:
-          // The same consult a `webfetch` call takes — one standing answer
-          // covers the tool and the fetcher commands alike — with the
-          // segment's host as the subject. A fetch whose host no rule speaks
-          // for is uncovered, wherever the mode asks about it next.
-          final network = rulesDecideTraced(
-            rules,
-            webfetchToolName,
-            url: profile.url,
-          );
-          switch (network?.decision) {
-            case PermissionDecision.deny:
-              return (
-                source: PermissionSource.rule,
-                tiers: network!.tiers.toList(),
-                decided: PermissionDecision.deny,
-              );
-            case PermissionDecision.allow:
-              tiers.addAll(network!.tiers);
-              ruled = true;
-              continue;
-            case PermissionDecision.ask:
-            case null:
-              return null;
-          }
-        case SegmentReach.other:
-          return null;
+          covered &= profile.reach == SegmentReach.nonModifying;
       }
     }
+    if (asked) {
+      return (
+        source: PermissionSource.rule,
+        tiers: asking.toList(),
+        decided: PermissionDecision.ask,
+      );
+    }
+    if (!covered) return null;
     return (
       source: ruled ? PermissionSource.rule : PermissionSource.parse,
-      tiers: ruled ? tiers.toList() : const <PermissionTier>[],
+      tiers: allowed.toList(),
       decided: PermissionDecision.allow,
     );
   }

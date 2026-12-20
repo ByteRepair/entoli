@@ -214,11 +214,9 @@ void main() {
   });
 
   group("the sandbox status card", () {
-    const unsupported =
-        "This environment does not support sandboxing. Sandbox is not "
-        "enforced.";
+    const unsupported = "Sandboxing is not supported in this environment.";
     const disabled =
-        "This environment supports sandboxing, but it is disabled. "
+        "Sandboxing is disabled. "
         "Enable it in Settings > Terminal > Sandbox.";
     const enforced = "Sandboxing is enforced.";
 
@@ -284,7 +282,7 @@ void main() {
       await pumpTerminal(tester);
 
       expect(
-        find.textContaining("The phone's own sandbox holds every command"),
+        find.textContaining("The operating system confines commands"),
         findsOneWidget,
       );
     });

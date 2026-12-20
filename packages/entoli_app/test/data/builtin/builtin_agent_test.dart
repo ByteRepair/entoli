@@ -3145,7 +3145,10 @@ void main() {
 /// shape the real helper's is; what runs it is the test's business.
 class _StubSandboxHelper implements SandboxHelper {
   @override
-  Future<List<String>?> prefixFor(CommandSandbox sandbox) async => [
+  Future<List<String>?> prefixFor(
+    CommandSandbox sandbox, {
+    Map<String, String> environment = const {},
+  }) async => [
     "/bin/entoli-landlock",
     "exec",
     "--workspace",

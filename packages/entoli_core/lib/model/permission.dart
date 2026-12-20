@@ -11,7 +11,13 @@ import "models.dart"
         ToolApproval,
         ToolCallPart,
         ToolResult;
-import "safe_command.dart" show SegmentReach, profileSegment, readsOnly;
+import "safe_command.dart"
+    show
+        SegmentReach,
+        fetchFamilyPrograms,
+        fetchUrls,
+        profileSegment,
+        readsOnly;
 import "shell.dart" show bashToolName, pathInside;
 import "sandbox_exit.dart";
 import "shell_command_analysis.dart"
@@ -259,8 +265,7 @@ enum ClassifierVerdict {
 }
 
 /// Always asks. What auto mode falls back to when no classifier model is
-/// configured: every command escalates to the banner, which is the same as
-/// [ApproveMode.ask].
+/// configured, for whatever a sandbox does not hold.
 class NoClassifier implements PermissionClassifier {
   const NoClassifier();
 
@@ -564,6 +569,35 @@ bool rulesMayMatch(
   return segments
       .expand(commandHeads)
       .any((head) => patterns.any((glob) => _globMayMatch(glob, head)));
+}
+
+/// Whether a `webfetch` rule deciding [decision] could match a host a fetcher
+/// command (`curl`) in [segments] reaches: every URL of it, wherever it stands,
+/// one that cannot be read being any host.
+bool fetchRulesMayMatch(
+  List<PermissionRule> rules,
+  List<String>? segments,
+  PermissionDecision decision,
+) {
+  if (!rules.any((r) => r.tool == webfetchToolName && r.decision == decision)) {
+    return false;
+  }
+  if (segments == null) return true;
+  return segments.expand(commandHeads).any((head) {
+    final words = head.text.split(" ");
+    if (head.text.isNotEmpty &&
+        !fetchFamilyPrograms.contains(words.first.toLowerCase())) {
+      return false;
+    }
+    final urls = fetchUrls(words);
+    return !head.whole ||
+        urls.isEmpty ||
+        urls.any(
+          (url) =>
+              rulesDecideTraced(rules, webfetchToolName, url: url)?.decision ==
+              decision,
+        );
+  });
 }
 
 /// [globMatch], for a command read only as far as [head].

@@ -293,7 +293,10 @@ abstract class SandboxHelper {
   /// and the chat's persistent shell appends its shell with the dispatcher —
   /// the session's `cd` and exports live *inside* the confined shell, which
   /// is the shape that keeps the state a session exists to keep.
-  Future<List<String>?> prefixFor(CommandSandbox sandbox);
+  Future<List<String>?> prefixFor(
+    CommandSandbox sandbox, {
+    Map<String, String> environment = const {},
+  });
 }
 
 /// The machine's folders a `SandboxGrant` opens beside the workspace, which

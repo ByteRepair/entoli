@@ -156,6 +156,40 @@ void main() {
     }
   }, skip: skip);
 
+  test("a key agent's socket opens outside the grant, and a terminal's is "
+      "refused inside it", () async {
+    final home = p.join(root.path, "h");
+    final ssh = Directory(p.join(home, ".ssh"))..createSync(recursive: true);
+    File(
+      p.join(ssh.path, "config"),
+    ).writeAsStringSync('Host *\n  IdentityAgent "~/a b.sock"\n');
+    final tmux = Directory(p.join(root.path, "tmux-1"))..createSync();
+    for (final (path, opens) in [
+      (p.join(home, "a b.sock"), true),
+      (p.join(home, "env.sock"), true),
+      (p.join(home, "other.sock"), false),
+      (p.join(tmux.path, "default"), false),
+    ]) {
+      final server = await ServerSocket.bind(
+        InternetAddress(path, type: InternetAddressType.unix),
+        0,
+      );
+      addTearDown(server.close);
+      server.listen((socket) => socket.destroy());
+      final prefix = await SeatbeltSandboxHelper().prefixFor(
+        CommandSandbox(workspace: workspace, extraWrites: [tmux.path]),
+        environment: {"HOME": home, "SSH_AUTH_SOCK": p.join(home, "env.sock")},
+      );
+      final result = await Process.run(prefix!.first, [
+        ...prefix.skip(1),
+        "/bin/bash",
+        "-c",
+        'nc -U "$path" </dev/null',
+      ]);
+      expect(result.exitCode == 0, opens, reason: path);
+    }
+  }, skip: skip);
+
   test("only its own processes can be signalled", () async {
     final other = await Process.start("/bin/sleep", ["60"]);
     addTearDown(() => other.kill(ProcessSignal.sigkill));

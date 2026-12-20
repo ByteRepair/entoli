@@ -19,8 +19,9 @@ command with `/usr/bin/sandbox-exec` and a profile of the turn's grant, in the
 slot `HostTerminal.driverFor` keeps for Linux's Landlock helper. The profile
 also closes the network but for localhost, signals past the command's own
 processes, and the ways to have something outside do the work: opening or
-scripting an app, a launchd job, a unix socket outside the grant. `sandbox-exec`
-is deprecated and still works; it is probed once, and where it will not apply a
+scripting an app, a launchd job, a unix socket outside the grant but for the
+user's key agents', and a tmux, screen, zellij or Emacs server's inside it.
+`sandbox-exec` is deprecated and still works; it is probed once, and where it will not apply a
 profile a confined command is not run. A Mac App Store build, being under App
 Sandbox, could not apply a second profile, and would be `appSandbox` the way
 the phones are.

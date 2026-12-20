@@ -15,10 +15,9 @@ class ShellCommandAnalysis {
   factory ShellCommandAnalysis.parse(String command, {bool isWindows = false}) {
     if (isWindows) return ShellCommandAnalysis._(null);
     try {
-      final reasons = <String>[];
-      final tokens = _tokenize(command, reasons);
+      final (:tokens, :complete) = _tokenize(command);
       return ShellCommandAnalysis._(
-        reasons.isEmpty ? _segmentsOf(command, tokens) : null,
+        complete ? _segmentsOf(command, tokens) : null,
       );
     } catch (e, trace) {
       // A bug in this parser must not take the turn down with it.
@@ -94,9 +93,8 @@ List<String> _segmentsOf(String command, List<_Tok> tokens) {
 /// the same answer the whole-command parse gives. A word led by a workspace
 /// variable is kept as written: see [_plainWord].
 ({List<String> words, List<String?> writes})? plainCommand(String segment) {
-  final reasons = <String>[];
-  final tokens = _tokenize(segment, reasons);
-  if (reasons.isNotEmpty ||
+  final (:tokens, :complete) = _tokenize(segment);
+  if (!complete ||
       tokens.any(
         (t) => t.kind == _TokKind.op && (t.text == "(" || t.text == ")"),
       )) {
@@ -127,7 +125,7 @@ typedef CommandHead = ({String text, bool whole});
 /// For the rules, which match a segment from its first word and would miss
 /// these. One nothing can name has an empty [CommandHead.text].
 List<CommandHead> commandHeads(String segment) {
-  final reasons = <String>[];
+  final (:tokens, :complete) = _tokenize(segment);
   final heads = <CommandHead>[];
   var words = <String>[];
   var whole = true;
@@ -141,7 +139,7 @@ List<CommandHead> commandHeads(String segment) {
     whole = true;
   }
 
-  for (final tok in _tokenize(segment, reasons)) {
+  for (final tok in tokens) {
     switch (tok.kind) {
       case _TokKind.body:
         break;
@@ -165,7 +163,7 @@ List<CommandHead> commandHeads(String segment) {
     }
   }
   end();
-  if (reasons.isNotEmpty) heads.add((text: "", whole: false));
+  if (!complete) heads.add((text: "", whole: false));
   return heads;
 }
 
@@ -201,7 +199,7 @@ const _commandPrefixes = {
 bool isFileToolWork(String command) {
   const readers = {"cat", "head", "tail", "nl", "less", "more"};
   const writers = {"echo", "printf", "cat"};
-  final tokens = _tokenize(command, <String>[]);
+  final tokens = _tokenize(command).tokens;
   var words = <String?>[];
   var piped = false;
   var redirected = false;
@@ -387,15 +385,17 @@ String? _plainWord(List<Object> pieces) {
 
 final _descriptor = RegExp(r"^(\d+|-)$");
 
-/// Splits [source] into words and operators. Incomplete — an unterminated
-/// quote, a `$( ` never closed — appends to [reasons] and stops: the caller
-/// leaves it unread rather than guessing what the rest meant.
+/// Splits [source] into words and operators. Not `complete` where it stopped
+/// at something it does not read — an unterminated quote, a `$( ` never
+/// closed: the caller leaves that unread rather than guessing what the rest
+/// meant.
 ///
 /// A here-document's body is text, not shell: it is skipped, and only the
 /// substitutions an unquoted delimiter leaves live in it come out, as a word
 /// of the command it feeds, which ends after the body's closing line.
-List<_Tok> _tokenize(String source, List<String> reasons) {
+({List<_Tok> tokens, bool complete}) _tokenize(String source) {
   final tokens = <_Tok>[];
+  var complete = true;
   var pieces = <Object>[];
   var wordOpen = false;
   var quoted = false;
@@ -424,7 +424,7 @@ List<_Tok> _tokenize(String source, List<String> reasons) {
         delimiterNext = false;
         final delimiter = _plainOf(word);
         if (delimiter == null) {
-          reasons.add("a here-document delimiter with an expansion in it");
+          complete = false;
         }
         pending.add(
           _Heredoc(
@@ -451,8 +451,7 @@ List<_Tok> _tokenize(String source, List<String> reasons) {
       case "\n":
         flush();
         if (delimiterNext) {
-          reasons.add("a here-document with no delimiter");
-          return tokens;
+          return (tokens: tokens, complete: false);
         }
         // After an operator that wants more, or before anything, a newline is
         // a line break rather than the end of a command.
@@ -462,8 +461,8 @@ List<_Tok> _tokenize(String source, List<String> reasons) {
             (last.kind == _TokKind.op && _carriesOn.contains(last.text));
         var end = i;
         if (pending.isNotEmpty) {
-          final read = _readBodies(source, i + 1, pending, tokens, reasons);
-          if (read == null) return tokens;
+          final read = _readBodies(source, i + 1, pending, tokens);
+          if (read == null) return (tokens: tokens, complete: false);
           pending.clear();
           end = read;
         }
@@ -535,8 +534,8 @@ List<_Tok> _tokenize(String source, List<String> reasons) {
             }
           }
           if (source[i] == "\$") {
-            final read = _readExpansion(source, i, reasons);
-            if (read == null) return tokens;
+            final read = _readExpansion(source, i);
+            if (read == null) return (tokens: tokens, complete: false);
             if (read.$1 is! String) pieces.add(read.$1);
             i = read.$2;
             continue;
@@ -545,8 +544,7 @@ List<_Tok> _tokenize(String source, List<String> reasons) {
           i++;
         }
         if (i >= source.length) {
-          reasons.add("an unterminated double quote");
-          return tokens;
+          return (tokens: tokens, complete: false);
         }
         i++;
       case "'":
@@ -555,20 +553,18 @@ List<_Tok> _tokenize(String source, List<String> reasons) {
         i++;
         final end = source.indexOf("'", i);
         if (end < 0) {
-          reasons.add("an unterminated single quote");
-          return tokens;
+          return (tokens: tokens, complete: false);
         }
         pieces.add(source.substring(i, end));
         i = end + 1;
       case "\$":
-        final read = _readExpansion(source, i, reasons);
-        if (read == null) return tokens;
+        final read = _readExpansion(source, i);
+        if (read == null) return (tokens: tokens, complete: false);
         wordOpen = true;
         pieces.add(read.$1);
         i = read.$2;
       case "`":
-        reasons.add("a backtick substitution");
-        return tokens;
+        return (tokens: tokens, complete: false);
       case "#":
         if (!wordOpen) {
           final end = source.indexOf("\n", i);
@@ -579,8 +575,7 @@ List<_Tok> _tokenize(String source, List<String> reasons) {
         }
       case "\\":
         if (i + 1 >= source.length) {
-          reasons.add("a trailing backslash");
-          return tokens;
+          return (tokens: tokens, complete: false);
         }
         // A line continuation joins the lines; it is no character at all.
         if (source[i + 1] != "\n") {
@@ -597,9 +592,9 @@ List<_Tok> _tokenize(String source, List<String> reasons) {
   }
   flush();
   if (delimiterNext || pending.isNotEmpty) {
-    reasons.add("a here-document with no closing delimiter");
+    complete = false;
   }
-  return tokens;
+  return (tokens: tokens, complete: complete);
 }
 
 /// What a newline after them continues rather than ends.
@@ -634,7 +629,6 @@ int? _readBodies(
   int i,
   List<_Heredoc> pending,
   List<_Tok> tokens,
-  List<String> reasons,
 ) {
   for (final doc in pending) {
     final start = i;
@@ -653,7 +647,6 @@ int? _readBodies(
       i = lineEnd + 1;
     }
     if (bodyEnd == null) {
-      reasons.add("a here-document with no closing ${doc.delimiter}");
       return null;
     }
     tokens.add(_Tok.body(start - 1, i - 1, doc.at));
@@ -665,10 +658,9 @@ int? _readBodies(
         case "\\":
           j += 2;
         case "`":
-          reasons.add("a backtick substitution");
           return null;
         case "\$":
-          final read = _readExpansion(body, j, reasons);
+          final read = _readExpansion(body, j);
           if (read == null) return null;
           if (read.$1 is _Substitution) live.add(read.$1);
           j = read.$2;
@@ -685,7 +677,7 @@ int? _readBodies(
 /// a [String] for a plain expansion, a [_Substitution] for `$( … )` — and the
 /// index past it. An expansion is carried as the name read, never as a value:
 /// a parse that guesses values is a parse that lies.
-(Object, int)? _readExpansion(String source, int i, List<String> reasons) {
+(Object, int)? _readExpansion(String source, int i) {
   i++; // past '$'
   if (i >= source.length) return ("", i);
   final c = source[i];
@@ -706,7 +698,6 @@ int? _readBodies(
       i++;
     }
     if (depth != 0) {
-      reasons.add("an unterminated \$( ) substitution");
       return null;
     }
     return (_Substitution(inner.toString()), i);
@@ -714,7 +705,6 @@ int? _readBodies(
   if (c == "{") {
     final end = source.indexOf("}", i);
     if (end < 0) {
-      reasons.add("an unterminated \${ } expansion");
       return null;
     }
     final inner = source.substring(i + 1, end);

@@ -79,6 +79,8 @@ void main() {
         "sed 's/[/]/w out/' a",
         "sed '/[[:]/p;w out/p]/p' a",
         "sed -f script a",
+        // Read one way alone: tried both ways, each bracket doubles the time.
+        "sed 's/${"[^,]*," * 60}/x/w out' a",
         "sed -n 1p a > out",
         "sed",
         "sed -n",
