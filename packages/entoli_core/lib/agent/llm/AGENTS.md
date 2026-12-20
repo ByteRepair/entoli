@@ -109,7 +109,7 @@ takes `KeyFree`, whose `needsKey` is what the dialog and the provider list
 read.
 
 The welcome tour offers a few of them by the service's name rather than the
-API's — ChatGPT is Codex CLI, Claude Pro is Claude CLI — to someone who knows
+API's — ChatGPT is Codex CLI, Claude is Claude CLI — to someone who knows
 what they pay for and not what answers for it; no API key is asked for there,
 the APIs being Advanced's. A class offered there takes `OfferedByName`, whose
 `serviceName` and `connectHint` are its words on the tour, and

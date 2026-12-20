@@ -1963,7 +1963,7 @@ void main() {
       );
       await pumpEventQueue();
       expect(
-        signIn.page.value,
+        signIn.page.value?.url,
         Uri.parse("https://auth.openai.com/oauth/authorize?x=1"),
       );
       login.exit(0);
@@ -1989,7 +1989,7 @@ void main() {
           login._stdout.add(line);
         }
         await pumpEventQueue();
-        expect(signIn.page.value, Uri.parse(opened));
+        expect(signIn.page.value, (url: Uri.parse(opened), asked: true));
         login.exit(0);
         expect(await signIn.result, isTrue);
       });

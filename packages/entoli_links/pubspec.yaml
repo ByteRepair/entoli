@@ -17,8 +17,21 @@ dependencies:
     path: ../entoli_core
   url_launcher: ^6.3.2
   app_links: ^7.2.2
+  # The generated contract's annotations.
+  meta: any
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # The contract's generator, run by tool/prepare.sh.
+  pigeon: ^27.3.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: io.byterepair.entoli.links
+        pluginClass: EntoliLinksPlugin
+      ios:
+        pluginClass: EntoliLinksPlugin
