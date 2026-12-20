@@ -503,7 +503,8 @@ void main() {
       await pumpSettings(tester, app, SettingsCategory.llms);
 
       expect(tester.takeException(), isNull);
-      expect(find.text(noneOptionLabel.english), findsOneWidget);
+      // An empty id is no model, so it is passed by.
+      expect(find.text("Automatic (None)"), findsOneWidget);
     },
   );
 

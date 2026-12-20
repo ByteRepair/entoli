@@ -23,7 +23,7 @@ T? servedPick<T extends Model>(
   final pick = ref.watch(resolvedSettingsProvider.select(setting));
   if (pick == null) return null;
   final host = ModelHost.resolving(
-    cutsUtterances: ref.watch(voiceProvider).hasModelCatalog,
+    cutsUtterances: ref.watch(deviceModelsProvider).cutsUtterances,
   );
   return resolveIn<T>(ref.watch(modelProvidersProvider), pick, (_) => host);
 }

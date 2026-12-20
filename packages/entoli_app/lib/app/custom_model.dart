@@ -143,12 +143,19 @@ class CustomModelDraft {
 }
 
 /// The providers a picker of [role] offers anything through
-/// ([DeviceModels.providersAnswer]), so none offers a Default entry or a
-/// model to add where it cannot answer.
+/// ([DeviceModels.mayServe]), so none offers a Default entry or a model to
+/// add where it cannot answer.
 List<LlmProviderConfig> pickerProviders(SettingReader ref, ModelRole role) {
-  return ref.read(deviceModelsProvider).providersAnswer(role)
-      ? ref.read(appSettingsProvider).llmProviders
-      : const [];
+  final device = ref.read(deviceModelsProvider);
+  return [
+    for (final provider in device.serving)
+      if (ref
+              .read(appSettingsProvider)
+              .llmProviders
+              .contains(provider.config) &&
+          device.mayServe(provider, role))
+        provider.config,
+  ];
 }
 
 /// The draft adding a model to a picker of [role] — on [providerId] where

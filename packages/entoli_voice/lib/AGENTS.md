@@ -197,8 +197,7 @@ anything remembers; the next launch re-probes. Endpointing is the level rather
 than the transcription, a shortcut the Touch-to-speak toggle covers the way it
 does on Android. `Voice.hasModelCatalog` is false here, which takes the downloads
 off the settings page and the providers out of what can listen
-(`DeviceModels.providersAnswer`, the one check the pickers and the resolver
-share): the system recognizer is what listens, or nothing where it is Off. The simulator cannot exercise any of it —
+(what a provider serves where nothing cuts utterances, `DeviceModels.serves`): the system recognizer is what listens, or nothing where it is Off. The simulator cannot exercise any of it —
 iOS 26's Speech framework will not initialize without the dictation assets
 simulators do not ship (`kLSRErrorDomain 300`) — so iOS voice is hand-run on a
 real device by construction.

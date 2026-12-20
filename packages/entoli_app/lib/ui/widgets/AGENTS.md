@@ -303,27 +303,38 @@ does not turn up among the chat models. A starred model whose provider has gone
 is simply not listed; the pair stays until it is unstarred, should the provider
 come back.
 
-**Every model setting is answered in one order** (`ModelRoles`,
+**Every model job is answered in one order** (`ModelRoles`,
 `app/settings/model_roles.dart`):
 
-1. What the user picked, Off included.
-2. The default chat model's provider, where it suggests a model for the role.
-   Where it suggests none, a role a chat model answers takes the chat model
-   itself, and a chat on this device keeps the role on this device.
-3. The other providers, as Settings lists them.
+1. What the user picked, where it can do the job here; Off turns it off.
+2. The provider new chats run on: its own pick for the job, or for a job a chat
+   model does, new chats' model itself. A chat on this device keeps the job on
+   this device.
+3. The other providers' own picks, as Settings lists them.
 4. This device: a downloaded model, the catalog's first, else the system's own
    (its voice engines, Apple's model for titles, suggestions and verdicts).
 5. Nothing, which is off.
+
+"Can do the job here" is one question, `DeviceModels.serves`: the provider
+runs here (set up, or this device's own) and serves the model, or for its
+Default entry the one it suggests, as what the job takes (`ModelRole.offers`).
+Every step asks it, a chat's own pick too, and the pickers ask the same of a
+provider. So a listener a provider cannot be fed on iOS, or Apple's model for
+anything but a short ask, is ruled out by what the provider serves rather than
+by a rule beside it. A model nothing describes, such as one a local server
+lists, is taken for a chat model, as its picker entry is.
+
+Dictation is one more job (`dictation_models.dart`), with no setting of its
+own: what the user picked to listen with in voice mode stands for it, as that
+provider's streaming model; with nothing picked, steps 2 to 4 find one. Where
+none streams, it listens as voice mode does.
 
 Steps 2 to 5 are **Automatic**, which is what a setting holding nothing is, and
 they are worked out when the settings are read (`resolvedSettingsProvider`)
 rather than written down, so adding or removing a provider takes effect at once.
 `appSettingsProvider` holds what the user picked and is what a picker shows and
 a save writes; anything that runs a model reads the resolved one. Off is stored
-as `modelOff`. Where the providers cannot answer a role on this device
-(listening, where nothing cuts the microphone into utterances), none of them is
-in steps 2 and 3, the pickers or a pick (`DeviceModels.providersAnswer`), which
-leaves this device's own; Off is still Off.
+as `modelOff`.
 
 A picker's reset goes back to Automatic, and so does a pick whose provider is
 removed, whose provider no longer lists the model, or whose download is deleted.

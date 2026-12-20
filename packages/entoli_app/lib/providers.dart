@@ -1019,10 +1019,8 @@ final deviceModelsProvider = Provider<DeviceModels>((ref) {
         ?native?.speech,
       ], voices),
     },
+    serving: ref.watch(modelProvidersProvider),
     cutsUtterances: voice.hasModelCatalog,
-    installedText: texts,
-    installedVoice: voices,
-    hasApple: apple != null,
   );
 });
 
@@ -1605,7 +1603,6 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     projectFolders: (project) => shell.projectFolders(project: project),
     serverPrompts: McpServerPrompts(ref.watch(mcpServersProvider)),
     modelHere: (pick) => modelRoles.isHere(
-      ref.read(appSettingsProvider),
       modelRoles.slotOf(defaultRole),
       pick,
       ref.read(deviceModelsProvider),

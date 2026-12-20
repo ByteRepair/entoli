@@ -30,16 +30,28 @@ enum ModelRole {
 
   /// Voice mode held by one model: only those that take speech and answer
   /// in it.
-  speechToSpeech;
+  speechToSpeech,
+
+  /// Dictation's ears: only models that transcribe as the words come.
+  dictation;
 
   bool offers(Model m) => switch (this) {
-    agent => m is ChatModel && m.info.answersTurns,
-    text || shortAsk => m is ChatModel,
+    agent || text || shortAsk =>
+      m is ChatModel &&
+          takesChatOf(m) &&
+          (this != agent || m.info.answersTurns),
     image => m is ImageModel,
     transcription => m is TranscriptionModel,
     speech => m is SynthesisModel,
     speechToSpeech => m is SpeechToSpeechModel,
+    dictation => m is StreamingTranscriptionModel,
   };
+
+  /// Whether chat model [m] does for it, whatever is known of it: a model
+  /// that answers nothing longer than a title ([isShortAskModel]) does only
+  /// for [shortAsk].
+  bool takesChatOf(Model m) =>
+      this == shortAsk || !isShortAskModel(m.ref.providerId, m.ref.modelId);
 
   /// Whether its models are chat models: the ones only an endpoint's own list
   /// names are offered, being taken for chat models since nothing says
@@ -47,7 +59,10 @@ enum ModelRole {
   bool get chat => this == agent || this == text || this == shortAsk;
 
   bool get voice =>
-      this == transcription || this == speech || this == speechToSpeech;
+      this == transcription ||
+      this == speech ||
+      this == speechToSpeech ||
+      this == dictation;
 
   /// What the picker's page is called.
   String title(Translations tr) => switch (this) {

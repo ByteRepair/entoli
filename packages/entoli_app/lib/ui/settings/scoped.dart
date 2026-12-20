@@ -443,7 +443,6 @@ class ScopedModel extends ConsumerWidget {
       modelId: scope.own(keys.model),
     );
     final here = modelRoles.isHere(
-      settings,
       modelRoles.slotOf(defaultRole),
       pick,
       ref.watch(deviceModelsProvider),

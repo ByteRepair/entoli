@@ -1,7 +1,7 @@
 import "package:entoli_app/app/settings/model_roles.dart";
 import "package:entoli_app/app/voice/voice_slots.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart"
-    show AnthropicProvider, GoogleProvider, OpenAiProvider;
+    show AnthropicProvider, GoogleProvider, OpenAiProvider, providerOf;
 import "package:entoli_app/data/local/apple_fm.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_core/model/app_settings.dart";
@@ -41,14 +41,26 @@ void main() {
       return s;
     }
 
+    /// A device running the providers [s] sets up, with [own] its own.
+    DeviceModels deviceOf(
+      AppSettings s, {
+      Map<ModelRoleKeys, ModelChoice> own = const {},
+      bool cutsUtterances = true,
+    }) => DeviceModels(
+      own: own,
+      serving: [for (final config in s.llmProviders) providerOf(config)],
+      cutsUtterances: cutsUtterances,
+    );
+
     ModelChoice automatic(
       AppSettings s,
-      ModelRoleKeys keys, [
-      DeviceModels device = const DeviceModels(),
-    ]) => modelRoles.automatic(s, modelRoles.slotOf(keys), device);
+      ModelRoleKeys keys, {
+      Map<ModelRoleKeys, ModelChoice> own = const {},
+    }) =>
+        modelRoles.automatic(s, modelRoles.slotOf(keys), deviceOf(s, own: own));
 
     const system = (providerId: localProviderId, modelId: "system");
-    final speaks = DeviceModels(own: {voiceSpeechSlot.keys: system});
+    final speaks = {voiceSpeechSlot.keys: system};
 
     test("the chat model's provider comes before those listed ahead", () {
       final s = settings(
@@ -72,26 +84,39 @@ void main() {
 
     test("this device comes after every provider", () {
       expect(
-        automatic(settings([google]), voiceSpeechSlot.keys, speaks).providerId,
+        automatic(
+          settings([google]),
+          voiceSpeechSlot.keys,
+          own: speaks,
+        ).providerId,
         google.id,
       );
       expect(
-        automatic(settings([anthropic]), voiceSpeechSlot.keys, speaks),
+        automatic(settings([anthropic]), voiceSpeechSlot.keys, own: speaks),
         system,
       );
     });
 
-    test("a chat on this device keeps what it can here", () {
+    test("a chat on this device keeps what it can here", () async {
+      final app = TestApp.create(
+        config: memoryConfig(),
+        localModels: {"tiny"},
+        localRuntime: FakeLocalRuntime(),
+      );
+      addTearDown(app.dispose);
       const local = (providerId: localProviderId, modelId: "tiny");
       final s = settings([google], local);
-      final device = DeviceModels(
+      final device = app.container.read(deviceModelsProvider);
+      final withOwn = DeviceModels(
         own: {voiceSpeechSlot.keys: system},
-        installedText: const {"tiny"},
+        serving: [...device.serving, providerOf(google)],
       );
-      expect(automatic(s, titleRole, device), local);
-      expect(automatic(s, voiceSpeechSlot.keys, device), system);
+      ModelChoice of(ModelRoleKeys keys) =>
+          modelRoles.automatic(s, modelRoles.slotOf(keys), withOwn);
+      expect(of(titleRole), local);
+      expect(of(voiceSpeechSlot.keys), system);
       // Nothing here makes images.
-      expect(automatic(s, imageRole, device).providerId, google.id);
+      expect(of(imageRole).providerId, google.id);
     });
 
     test("the chat's own model answers where its provider suggests none", () {
@@ -107,18 +132,44 @@ void main() {
     });
 
     test("a role no provider can answer here passes them by", () {
-      final device = DeviceModels(
+      final s = settings([google]);
+      final device = deviceOf(
+        s,
         own: {voiceRecognitionSlot.keys: system},
         cutsUtterances: false,
       );
-      final s = settings([google]);
-      expect(automatic(s, voiceRecognitionSlot.keys, device), system);
+      expect(
+        modelRoles.automatic(
+          s,
+          modelRoles.slotOf(voiceRecognitionSlot.keys),
+          device,
+        ),
+        system,
+      );
       // Nor is a pick carried from another device followed.
       voiceRecognitionSlot.assign(s, (providerId: google.id, modelId: null));
       expect(voiceRecognitionSlot.of(modelRoles.resolve(s, device)), system);
       // Off is Off here as anywhere.
       voiceRecognitionSlot.assign(s, modelOff);
       expect(voiceRecognitionSlot.of(modelRoles.resolve(s, device)), none);
+    });
+
+    test("a pick that cannot do the job is passed by for the next", () {
+      final s = settings([anthropic, google]);
+      final device = deviceOf(s);
+      ModelChoice answers(ModelRoleKeys keys) =>
+          modelRoles.slotOf(keys).of(modelRoles.resolve(s, device));
+      // Anthropic suggests no image model, and its chat model does not speak.
+      assignRole(s, imageRole, (providerId: anthropic.id, modelId: null));
+      voiceSpeechSlot.assign(s, (
+        providerId: anthropic.id,
+        modelId: "claude-sonnet-4",
+      ));
+      expect(answers(imageRole), (providerId: google.id, modelId: null));
+      expect(answers(voiceSpeechSlot.keys), (
+        providerId: google.id,
+        modelId: null,
+      ));
     });
 
     test("nothing to answer is nothing", () {
