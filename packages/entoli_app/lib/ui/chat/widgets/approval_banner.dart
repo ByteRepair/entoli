@@ -10,6 +10,7 @@ import "package:entoli_core/view/translation.dart";
 import "../../../app/approvals.dart" show approvalPurpose;
 import "../../../core/l10n/translation.dart";
 import "../../widgets/approval_frame.dart";
+import "prompt_pager.dart";
 
 /// What the turn stops on: the agent wants to run something, and nothing moves
 /// until this is answered. It sits above the composer rather than in the
@@ -31,6 +32,7 @@ class ApprovalBanner extends StatelessWidget {
   const ApprovalBanner({
     super.key,
     required this.approval,
+    required this.pager,
     required this.onAllow,
     required this.onDeny,
     this.onAlwaysAllowChat,
@@ -38,6 +40,9 @@ class ApprovalBanner extends StatelessWidget {
   });
 
   final ToolApproval approval;
+
+  /// Where [approval] is among the calls waiting.
+  final PromptPager pager;
 
   /// Null where a this-turn-only answer would mislead: an `add_directory`
   /// grant is asked for because the work there recurs, and a plain Allow
@@ -71,12 +76,18 @@ class ApprovalBanner extends StatelessWidget {
     final tr = context.tr;
     final (icon, title) = headingOf(approval, tr);
     return ApprovalFrame(
+      header: PromptIndicator(
+        pager: pager,
+        label: tr.chat.approvalNOfTotal,
+        gap: 8,
+      ),
       icon: icon,
       title: title,
       label: [?approval.asker, approval.toolName].join(" · "),
       note: approvalPurpose(approval),
       detail: approval.argumentsText ?? approval.argumentsJson,
       mostHeight: mostHeight,
+      leading: PromptArrows(pager),
       actions: [
         TextButton(
           onPressed: onDeny,

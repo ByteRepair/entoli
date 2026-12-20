@@ -12,6 +12,7 @@ import "../model/quote.dart" show blockquoted;
 import "../model/reaction.dart" show Reaction;
 import "../model/profile.dart";
 import "../model/project_folder.dart";
+import "../model/prompt_library.dart";
 import "../model/shell.dart" show CommandSandbox, shellQuoted;
 import "../model/tone.dart";
 
@@ -26,7 +27,7 @@ String systemProse(String name) =>
 /// Substitutes [values] into [content]'s `{{name}}` slots. Every placeholder
 /// in the markdown must be named here: one left over ships the literal
 /// `{{name}}` to the model, so an unknown name is a broken build, not a
-/// prompt. A `{{#tool}}` block is not a slot: [whereHanded] reads those.
+/// prompt. A `{{#tool}}` block is not a slot: [resolveBlocks] reads those.
 String substitute(String content, Map<String, String> values) {
   var result = content;
   values.forEach((name, value) {
@@ -46,33 +47,6 @@ String sentenceList(List<String> items, String word) => switch (items) {
   [final a, final b] => "$a $word $b",
   _ => "${items.sublist(0, items.length - 1).join(", ")}, $word ${items.last}",
 };
-
-/// [content] with each `{{#name}}…{{/name}}` kept where the turn is handed
-/// the tool [name] and each `{{^name}}…{{/name}}` where it is not, the
-/// other dropped: prose names only the tools the turn can call. Blocks nest.
-/// Only [known] tool names are blocks, and nothing throws: the prompt carries
-/// user text too (a skill's description), and a stray brace there is text.
-String whereHanded(
-  String content, {
-  required Set<String> known,
-  required Set<String> handed,
-}) {
-  if (!content.contains("{{")) return content;
-  final block = RegExp(r"\{\{([#^])(\w+)\}\}(.*?)\{\{/\2\}\}", dotAll: true);
-  var result = content;
-  while (true) {
-    final next = result.replaceAllMapped(
-      block,
-      (m) => !known.contains(m[2])
-          ? m[0]!
-          : (m[1] == "#") == handed.contains(m[2])
-          ? m[3]!
-          : "",
-    );
-    if (next == result) return result;
-    result = next;
-  }
-}
 
 /// The half that changes: where this conversation's files are, and whom an
 /// `@agent` mention hands the work to. Its own system message so the body above it is

@@ -811,7 +811,7 @@ class ChatRepository {
               meta.memoryOff == true ||
               projectSettings.memory == Tristate.off
           ? MemorySettings.off
-          : await _resolveMemory(settings, project),
+          : await _resolveMemory(settings, project, projectSettings.memory),
       sharedWorkspace: builtIn?.sharedWorkspace ?? true,
       disabled: disabled,
       bundledInstructions: instructions.note,
@@ -831,6 +831,7 @@ class ChatRepository {
       // The project's wording answers over the app's, like the step limit.
       tone: projectSettings.tone ?? settings.tone,
       citations: projectSettings.citations ?? settings.citations,
+      madeUsingEntoli: settings.madeUsingEntoli,
     );
   }
 
@@ -897,24 +898,21 @@ class ChatRepository {
   }
 
   /// Which memories a turn reads and writes: the app-level gates over which
-  /// project's store answers. A non-default project set to [Tristate.on]
-  /// keeps a store of its own; every other chat shares the default project's.
-  /// Both halves of the background model travel together or not at all, and
-  /// until one is picked nothing in the subsystem writes. With the master
-  /// off there is no store and the value carries nothing, but it is built
-  /// rather than skipped: the AGENTS.md files a turn reads do not ride on it.
+  /// project's store answers, resolved by [memoryOwner] from [memory], the
+  /// setting the turn already read. A project with its memory off carries no
+  /// store and never reaches here. Both halves of the background model travel
+  /// together or not at all, and until one is picked nothing in the subsystem
+  /// writes. With the master off there is no store and the value carries
+  /// nothing, but it is built rather than skipped: the AGENTS.md files a turn
+  /// reads do not ride on it.
   Future<MemorySettings> _resolveMemory(
     AppSettings settings,
     String? project,
+    Tristate memory,
   ) async {
     String? dir;
     if (settings.autoMemory) {
-      var owner = project;
-      if (owner != null &&
-          ProjectSettings.load(_config, project: owner).memory != Tristate.on) {
-        owner = null;
-      }
-      dir = _config.memoryDir(project: owner);
+      dir = _config.memoryDir(project: memoryOwner(project, memory));
     }
     return MemorySettings(
       imports: settings.instructionImports,

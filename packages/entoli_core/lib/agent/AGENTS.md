@@ -143,8 +143,12 @@ since a compaction can take the skill out of the conversation, and only where
 the agent can load it (`SkillTool.reaches`), as for any text that names such a
 skill. How to use them is the skill's to say rather than a `fragment` or
 `section`, which would reach the model a turn late and change the prompt under a
-warm prefix; the skill's text is not resolved, so it names only tools every turn
-with the scope has, and the rest say their own part in their descriptions.
+warm prefix; the skill's text is not resolved for tools, so it names only tools
+every turn with the scope has, and the rest say their own part in their
+descriptions. Its one block is `{{#signed}}` (and `{{^signed}}`), kept or
+dropped per turn by `PromptLibrary.withAttribution` from the turn's
+`TurnSettings.madeUsingEntoli` (Settings > Profile's "Made using Entoli"); the
+coding skill's co-author trailer is the one user.
 `SkillTool` leaves out a skill whose scope holds nothing this turn may have. The
 integrations' scopes come from their kinds (see "Behind a skill" in
 `packages/entoli_core/lib/agent/integrations/AGENTS.md`). To add another: the
@@ -155,10 +159,10 @@ cannot call gets guessed around: a description naming `location_get` on a device
 without it had the model invent the user's city. So text that names another tool
 puts the name inside `{{#tool}}…{{/tool}}` (or `{{^tool}}` for the words without
 it), in the markdown prose and in a tool's description and schema alike.
-`handedProse` resolves the blocks against what the turn is handed, for the
-system prompt and for `toolDefinitions`, which is the only way a tool reaches a
-request. A fragment several tools share comes from `sharedFragment`, so it lists
-only the handed members.
+`handedProse` resolves the blocks against what the turn is handed, through the
+model's `resolveBlocks`, for the system prompt and for `toolDefinitions`, which
+is the only way a tool reaches a request. A fragment several tools share comes
+from `sharedFragment`, so it lists only the handed members.
 `packages/entoli_app/test/data/builtin/tool_mentions_test.dart` holds this over
 the offers that differ, every agent list of one tool and of all but one
 included.
@@ -822,6 +826,14 @@ banner, selectable so it can be copied into a terminal or a rule, capped at
 command of any length is readable without the banner burying the conversation it
 is asking about.
 
+Several calls waiting are one banner at a time (`ApprovalPrompts`), since a
+stack of them outgrew the page. The way between them is the question panel's:
+`PromptPager` and the segments and arrows drawn from it (`prompt_pager.dart`).
+Only that is shared. The panel stands in the composer's place and the banner is
+a card above it, so each keeps its own frame. The banner stays on the call
+being read as others come and go, and one that takes an answered call's place
+ignores the second half of a double click.
+
 What it shows is `ToolApproval.argumentsText`, which is the field `ToolCall`
 already carried and is now on both. The banner does not parse: `bash` has the
 command in a local, `webfetch` has the URL, and `add_directory` the resolved
@@ -890,7 +902,7 @@ created when the event is forwarded rather than when it is awaited.
 submit the batch, which made the panel a form with no review: an answer given
 two questions ago could only be reached by pressing Back through the ones after
 it, and reaching it at all was impossible once the last one was picked, because
-picking it was the send. `_Segments` is the fix and the whole of the
+picking it was the send. `PromptIndicator` is the fix and the whole of the
 navigation — one bar per question, tappable, so any of them is one press away.
 Which one you are on and which have been answered are on two channels, height
 and colour, so neither is read out of the other.

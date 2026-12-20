@@ -23,8 +23,7 @@ abstract class PageHandOff implements TranscriptHandOff {
       showActivityDetail(context, detail);
 
   @override
-  Future<void> openPlan(String chatId) async =>
-      plan_page.openPlan(context, chatId);
+  Future<void> openPlan(String chatId) => plan_page.openPlan(context, chatId);
 
   @override
   Future<void> openArtifact(

@@ -81,7 +81,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
         ),
         onPressed: () => openProjectWorkspace(context, ref, project.at),
       ),
-    if (project.hasMemories)
+    if (ref.watch(project.hasMemories))
       _ProjectPageButton(
         icon: Icons.psychology_outlined,
         tooltip: context.tr.shell.memories,

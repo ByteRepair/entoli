@@ -10,6 +10,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/transcript/translation.dart";
 
 import "../../providers.dart";
@@ -45,7 +46,19 @@ abstract class Project {
   bool get hasWorkspace =>
       filesHere && (builtinProjectOf(name)?.sharedWorkspace ?? true);
 
-  bool get hasMemories => builtinProjectOf(name)?.memory != MemoryPolicy.off;
+  /// Which memories its chats keep: none, its device's default project's, or
+  /// its own. A built-in that withholds them says so in its spec.
+  late final ProviderListenable<Tristate> memoryMode = settings.select(
+    (s) => builtinProjectOf(name)?.memory == MemoryPolicy.off
+        ? Tristate.off
+        : s.memory,
+  );
+
+  /// Whether it keeps memories at all, its own or its device's default
+  /// project's.
+  late final ProviderListenable<bool> hasMemories = memoryMode.select(
+    (memory) => memory != Tristate.off,
+  );
 
   bool get hasSettings => projectHasSettingsPage(name);
 
@@ -151,10 +164,14 @@ class LocalProject extends Project {
   ProviderListenable<PromptLibrary> get library => promptLibraryProvider(name);
 
   @override
-  late final Memories memories = () {
+  Memories get memories {
     final config = _ref.read(appConfigProvider);
-    return MemoryStore(config.fs, config.memoryDir(project: name));
-  }();
+    // Shared keeps no store of its own: the default project's answers for it,
+    // the way its turns resolve it; off keeps its own unused store rather than
+    // the shared one.
+    final owner = memoryOwner(name, _ref.read(memoryMode));
+    return MemoryStore(config.fs, config.memoryDir(project: owner));
+  }
 
   @override
   ProviderListenable<bool> get sandboxed => sandboxSupportedProvider;

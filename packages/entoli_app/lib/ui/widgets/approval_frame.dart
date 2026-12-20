@@ -7,6 +7,7 @@ import "package:flutter/material.dart";
 class ApprovalFrame extends StatelessWidget {
   const ApprovalFrame({
     super.key,
+    this.header,
     required this.icon,
     required this.title,
     this.label,
@@ -14,9 +15,12 @@ class ApprovalFrame extends StatelessWidget {
     this.warns = false,
     this.detail,
     this.mostHeight,
+    this.leading,
     required this.actions,
   });
 
+  /// Drawn above the title row, where one approval of several says which.
+  final Widget? header;
   final IconData icon;
   final String title;
 
@@ -30,6 +34,9 @@ class ApprovalFrame extends StatelessWidget {
 
   /// Past this [detail] scrolls; null lets it grow.
   final double? mostHeight;
+
+  /// Drawn before [actions] in the action row, where a pager puts its arrows.
+  final Widget? leading;
   final List<Widget> actions;
 
   @override
@@ -39,6 +46,15 @@ class ApprovalFrame extends StatelessWidget {
     final detail = this.detail;
     final note = this.note;
     final label = this.label;
+    final header = this.header;
+    final leading = this.leading;
+    final actionButtons = Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 4,
+      children: actions,
+    );
     Widget? detailText;
     if (detail != null) {
       // Selectable so a command can be copied out and tried, or a path pasted
@@ -69,6 +85,7 @@ class ApprovalFrame extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          ?header,
           Row(
             children: [
               Container(
@@ -130,13 +147,17 @@ class ApprovalFrame extends StatelessWidget {
           const SizedBox(height: 10),
           // A Wrap, not a Row: four actions on a narrow window overflow a Row
           // past the edge, and the buttons past it are drawn but untappable.
-          Wrap(
-            alignment: WrapAlignment.end,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 4,
-            children: actions,
-          ),
+          // The arrows take a line of their own where the answers leave them
+          // no room beside.
+          if (leading != null)
+            OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              overflowAlignment: OverflowBarAlignment.end,
+              overflowSpacing: 4,
+              children: [leading, actionButtons],
+            )
+          else
+            actionButtons,
         ],
       ),
     );

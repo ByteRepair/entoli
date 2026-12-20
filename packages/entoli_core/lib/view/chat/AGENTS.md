@@ -540,7 +540,8 @@ every task with whether it is done, each opening to its details as markdown.
 It is not a slim activity label, since the plan is what the turn stopped to
 show. The bar carries a checklist button beside the running-turn spinner for
 as long as the chat has a plan, and it opens `PlanPage` (`plan_page.dart`),
-the same list (`PlanTaskList`) with a progress bar over it.
+the same list (`PlanTaskList`) with a progress bar over it. It opens in a
+drawer over the chat, as the chat's settings do, and as a page when narrow.
 
 Both read `PLAN.md` off the chat's workspace through the host's `plan`, not off
 the call: the card shows where the work stands now, ticks included. In the app

@@ -3,6 +3,7 @@ import "dart:io";
 
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:path/path.dart" as p;
+import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/formatting.dart" show nonBlank;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/documents.dart" show RenameWriter;
@@ -38,6 +39,9 @@ class ProfileDraft {
   Tone? tone;
   bool? citations;
 
+  /// The app's alone: a project's page has no switch for it.
+  bool madeUsingEntoli = AppSettings.defaultMadeUsingEntoli;
+
   /// The linked instruction files, in reading order, and which of them and
   /// the general instructions the project switched off; which are not on
   /// disk, said on the row rather than dropped from it, since a file on a
@@ -61,6 +65,7 @@ class ProfileDraft {
     profession,
     tone?.name,
     citations,
+    madeUsingEntoli,
     linked,
     off.toList()..sort(),
   ]);
@@ -87,6 +92,7 @@ class ProfileDraft {
     name = dob = religion = profession = instructions = "";
     if (global) {
       linked = [];
+      madeUsingEntoli = AppSettings.defaultMadeUsingEntoli;
     } else {
       off = {};
     }
@@ -165,7 +171,8 @@ class ProfileEditor {
         ..religion = profile?.religion ?? ""
         ..profession = profile?.profession ?? ""
         ..tone = settings.tone
-        ..citations = settings.citations;
+        ..citations = settings.citations
+        ..madeUsingEntoli = settings.madeUsingEntoli;
     } else {
       final own = _ref.read(projectSettingsProvider(project));
       draft
@@ -210,16 +217,17 @@ class ProfileEditor {
       // One write of settings.json rather than three.
       await _ref
           .read(appSettingsProvider.notifier)
-          .setReplyStyle(
+          .saveProfileSettings(
             profile: profile.isEmpty ? null : profile,
             tone: draft.tone ?? Tone.none,
             citations: draft.citations ?? false,
+            madeUsingEntoli: draft.madeUsingEntoli,
           );
     } else {
       // Null stays null, so a Default inherits again.
       await _ref
           .read(projectSettingsProvider(draft.project).notifier)
-          .setReplyStyle(tone: draft.tone, citations: draft.citations);
+          .saveProfileSettings(tone: draft.tone, citations: draft.citations);
     }
     draft._opened = draft._snapshot();
     return null;

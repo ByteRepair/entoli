@@ -55,6 +55,7 @@ class AppSettings {
     Profile? profile,
     Tone? tone,
     bool? citations,
+    bool? madeUsingEntoli,
     AppTheme? appTheme,
     AppLanguage? language,
     bool? showCommandChips,
@@ -142,6 +143,7 @@ class AppSettings {
       ..set(SettingKeys.profile, profile)
       ..set(SettingKeys.tone, tone)
       ..set(SettingKeys.citations, citations)
+      ..set(SettingKeys.madeUsingEntoli, madeUsingEntoli)
       ..set(SettingKeys.appTheme, appTheme)
       ..set(SettingKeys.language, language)
       ..set(SettingKeys.showCommandChips, showCommandChips)
@@ -327,6 +329,10 @@ class AppSettings {
 
   bool get citations => doc.of(SettingKeys.citations);
   set citations(bool value) => doc.set(SettingKeys.citations, value);
+
+  bool get madeUsingEntoli => doc.of(SettingKeys.madeUsingEntoli);
+  set madeUsingEntoli(bool value) =>
+      doc.set(SettingKeys.madeUsingEntoli, value);
 
   AppTheme get appTheme => doc.of(SettingKeys.appTheme);
   set appTheme(AppTheme value) => doc.set(SettingKeys.appTheme, value);
@@ -531,6 +537,7 @@ class AppSettings {
   static const minResponseLength = SettingKeys.minResponseLength;
   static const maxResponseLength = SettingKeys.maxResponseLength;
   static const defaultKvCachePrompts = SettingKeys.defaultKvCachePrompts;
+  static const defaultMadeUsingEntoli = SettingKeys.defaultMadeUsingEntoli;
 
   static AppSettings load(AppConfig config) {
     final text = config.documents.read(config.settingsFile);

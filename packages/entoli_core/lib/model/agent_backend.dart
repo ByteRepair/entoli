@@ -447,6 +447,10 @@ class TurnSettings {
   /// end of the reply. The project's answer over the app's.
   final bool citations;
 
+  /// Whether this turn credits Entoli in the commits its coding skill makes.
+  /// The app's alone: a project has no answer for it.
+  final bool madeUsingEntoli;
+
   /// Whether the project's workspace is shared between its chats. When false,
   /// the chat's own workspace is also the `HOME` of its commands, a `project:`
   /// path resolves inside it, and the prompt says nothing of a shared one.
@@ -531,6 +535,7 @@ class TurnSettings {
     this.capResponseLength = false,
     this.tone = Tone.none,
     this.citations = false,
+    this.madeUsingEntoli = AppSettings.defaultMadeUsingEntoli,
     this.policy = noPolicy,
     this.goal,
   });

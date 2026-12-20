@@ -79,7 +79,7 @@ class Commands {
         running: open?.running ?? false,
         sidebarShown: get(sidebarShownProvider),
         hasWorkspace: pages.hasWorkspace,
-        hasMemories: pages.hasMemories,
+        hasMemories: get(pages.hasMemories),
         hasSettings: pages.hasSettings,
         cephalon: get(
           cephalonSeatProvider.select((s) => s?.state.isOn ?? false),

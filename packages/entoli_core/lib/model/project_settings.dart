@@ -137,3 +137,10 @@ class ProjectSettings {
 
   ProjectSettings copy() => ProjectSettings.of(doc.copy());
 }
+
+/// Which project's memory store [project]'s chats use under [memory]: its own
+/// unless it shares its device's default project's ([Tristate.inherit]). A
+/// project with its memory off keeps its own unused directory, never the
+/// shared one.
+String? memoryOwner(String? project, Tristate memory) =>
+    memory == Tristate.inherit ? null : project;

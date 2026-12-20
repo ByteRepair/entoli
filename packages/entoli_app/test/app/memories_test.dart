@@ -8,6 +8,7 @@ import "package:entoli_app/app/devices/project.dart";
 import "package:entoli_app/app/memories.dart";
 import "package:entoli_core/agent/memory/store.dart";
 import "package:entoli_core/model/project.dart" show ProjectRef;
+import "package:entoli_core/model/tristate.dart";
 
 class _Online extends Notifier<bool> {
   @override
@@ -28,6 +29,9 @@ class _Project extends Fake implements Project {
 
   @override
   final Memories memories;
+
+  @override
+  final ProviderListenable<Tristate> memoryMode = constant(Tristate.inherit);
 
   @override
   Device get device => _Device();
