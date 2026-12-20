@@ -1849,13 +1849,16 @@ void main() {
           .inboxOf(chat)
           .posted
           .where((r) => r is SubAgentReport)
-          .cast<SubAgentReport>()
-          .take(2)
-          .toList();
+          .cast<SubAgentReport>();
+      final droppedFirst = reports.first;
 
       final stopped = await d.stop("s2");
+      // Its report is posted once its transcript is written, after the stop
+      // returns; s1, still held, cannot report before it.
+      final dropped = await droppedFirst;
+      final doneNext = reports.first;
       hold.complete();
-      final [dropped, done] = (await reports).cast<SubAgentReport>();
+      final done = await doneNext;
 
       expect(stopped.output, "Stopped sub-agent s2.");
       expect((dropped.agentId, dropped.stopped), ("s2", true));
