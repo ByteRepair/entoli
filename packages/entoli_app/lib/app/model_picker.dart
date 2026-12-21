@@ -20,6 +20,7 @@ import "../providers.dart"
         sortedModelsProvider;
 import "model_role.dart";
 import "model_trait.dart";
+import "settings/model_roles.dart" show ModelSlot;
 
 /// One model a picker can offer, with the provider it is reached through.
 class CatalogEntry {
@@ -122,16 +123,15 @@ CatalogEntry _listedEntry(ModelOption o) {
 /// could answer and reads as the null entry too.
 String modelFieldLabel({
   required ModelChoice choice,
-  required ModelRole role,
+  required ModelSlot slot,
   required String nullLabel,
-  required String? Function(LlmProvider) defaultOf,
   required List<LlmProviderConfig> providers,
   required List<ModelOption> listed,
   required List<LlmProvider> serving,
   required Translations tr,
 }) {
   // A provider's Default reads as one, below, whatever the role.
-  if (role.voice && choice.modelId != null) {
+  if (slot.role.voice && choice.modelId != null) {
     final pick = refOf(choice);
     return (pick == null
                 ? null
@@ -143,7 +143,7 @@ String modelFieldLabel({
   final provider = providers.firstWhereOrNull((p) => p.id == choice.providerId);
   if (choice.modelId == null) {
     final served = serving.firstWhereOrNull((p) => p.id == choice.providerId);
-    final model = served == null ? null : defaultOf(served);
+    final model = served == null ? null : slot.suggested(served);
     return model == null
         ? nullLabel
         : tr.models.providerDefaultModel(
@@ -205,17 +205,16 @@ pickerView({
   required List<LlmProvider> providers,
   required List<ModelRef> favourites,
   required ModelChoice choice,
-  required ModelRole role,
+  required ModelSlot slot,
   required String nullLabel,
   String? offLabel,
-  required String? Function(LlmProvider) defaultOf,
   required Translations tr,
   bool searching = false,
 }) {
   bool picked(String? providerId, String? modelId) =>
       choice.providerId == providerId && choice.modelId == modelId;
   final byRef = {for (final e in entries) e.ref: e};
-  final media = searching ? null : role.empty(tr);
+  final media = searching ? null : slot.role.empty(tr);
   return (
     quick: [
       (
@@ -232,7 +231,7 @@ pickerView({
           selected: choice == modelOff,
         ),
       for (final p in providers)
-        if (defaultOf(p) case final model?)
+        if (slot.suggested(p) case final model?)
           (
             providerId: p.id,
             title: tr.models.providerDefault(provider: p.displayName),
@@ -246,7 +245,7 @@ pickerView({
       for (final e in entries) e.providerId: e.providerName,
     }..removeWhere((id, _) => !entries.any((e) => e.providerId == id)),
     noneTitle: media?.title ?? tr.models.noModelMatches,
-    emptyNote: providers.isEmpty && !role.voice
+    emptyNote: providers.isEmpty && !slot.role.voice
         ? tr.models.addAProviderInSettings
         : media?.note ?? tr.models.notEveryModelIsIn,
   );
@@ -269,10 +268,9 @@ class ModelField {
   factory ModelField.watch(
     SettingReader reader, {
     required ModelChoice choice,
-    required ModelRole role,
+    required ModelSlot slot,
     required ModelChoice standsFor,
     String? offLabel,
-    String? Function(LlmProvider) defaultOf = LlmProvider.chatModelOf,
   }) {
     final tr = reader.tr;
     final providers = reader.watch(
@@ -283,9 +281,8 @@ class ModelField {
     final serving = reader.watch(modelProvidersProvider);
     String said(ModelChoice choice, String nothing) => modelFieldLabel(
       choice: choice,
-      role: role,
+      slot: slot,
       nullLabel: nothing,
-      defaultOf: defaultOf,
       providers: providers,
       listed: listed,
       serving: serving,
@@ -299,7 +296,8 @@ class ModelField {
     final model = said((
       providerId: standsFor.providerId,
       modelId:
-          standsFor.modelId ?? (provider == null ? null : defaultOf(provider)),
+          standsFor.modelId ??
+          (provider == null ? null : slot.suggested(provider)),
     ), tr.models.theAppDefault);
     final nullEntry = offLabel == null
         ? tr.models.nameDefault(name: tr.common.defaultLabel, fallback: model)

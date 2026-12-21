@@ -456,9 +456,8 @@ class ScopedModel extends ConsumerWidget {
             ? ref.watch(pickedModelProvider(keys))
             : _ownPick(ref, scope),
         offLabel: offLabel,
-        defaultOf: slot.suggested,
         standsFor: inherited ?? ref.watch(automaticModelProvider(keys)),
-        role: slot.role,
+        slot: slot,
         helperOffText: description,
         onChanged: (choice) => guarded(
           context,

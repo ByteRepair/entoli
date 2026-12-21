@@ -19,10 +19,10 @@ import "../../app/custom_model.dart" show customModelDraft, pickerProviders;
 import "../../core/l10n/translation.dart";
 import "custom_model_page.dart";
 import "../../app/model_picker.dart";
+import "../../app/settings/model_roles.dart" show ModelSlot;
 import "../../app/model_trait.dart";
 import "model_trait_look.dart";
 import "../../data/builtin/llm/providers/presets.dart";
-import "../../app/model_role.dart";
 import "../../providers.dart";
 import "catalog.dart" show InfoTag;
 import "provider_mark.dart";
@@ -40,8 +40,7 @@ class ModelCatalogPage extends ConsumerStatefulWidget {
     required this.choice,
     required this.nullEntry,
     this.offLabel,
-    required this.defaultOf,
-    required this.role,
+    required this.slot,
   });
 
   final ModelChoice choice;
@@ -51,8 +50,9 @@ class ModelCatalogPage extends ConsumerStatefulWidget {
 
   /// What turning the setting off is called, null where it cannot be.
   final String? offLabel;
-  final String? Function(LlmProvider) defaultOf;
-  final ModelRole role;
+
+  /// The setting it picks for.
+  final ModelSlot slot;
 
   @override
   ConsumerState<ModelCatalogPage> createState() => _ModelCatalogPageState();
@@ -87,7 +87,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
         catalog,
         providers,
         listed,
-        role: widget.role,
+        role: widget.slot.role,
         host: ModelHost.resolving(cutsUtterances: cutsUtterances),
       );
     }
@@ -120,7 +120,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
   Future<void> _openModelPage({String? provider, ModelInfo? initial}) async {
     final draft = customModelDraft(
       WidgetReader(ref),
-      widget.role,
+      widget.slot.role,
       providerId: provider,
       model: initial?.id,
     );
@@ -164,7 +164,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
     // Drawn again as the providers change.
     ref.watch(appSettingsProvider.select((s) => s.llmProviders));
     final cutsUtterances = ref.watch(deviceModelsProvider).cutsUtterances;
-    final providers = pickerProviders(WidgetReader(ref), widget.role);
+    final providers = pickerProviders(WidgetReader(ref), widget.slot.role);
     final listed =
         ref.watch(sortedModelsProvider).value ?? const <ModelOption>[];
     final serving = ref.watch(modelProvidersProvider);
@@ -185,10 +185,9 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
           providers: providers,
           favourites: favourites,
           choice: widget.choice,
-          role: widget.role,
+          slot: widget.slot,
           nullLabel: widget.nullEntry,
           offLabel: widget.offLabel,
-          defaultOf: widget.defaultOf,
           tr: tr,
           searching: searching,
         );
@@ -196,7 +195,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
         final starred = view.starred;
         return Scaffold(
           appBar: PageBar(
-            title: widget.role.title(tr),
+            title: widget.slot.role.title(tr),
             actions: [
               PageIconAction(
                 icon: Icons.refresh,

@@ -10,6 +10,7 @@ import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_app/app/settings/model_roles.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/widgets/model_catalog_page.dart"
     show catalogEntries;
@@ -118,9 +119,8 @@ void main() {
     WidgetTester tester, {
     ModelChoice choice = (providerId: null, modelId: null),
     ModelChoice standsFor = (providerId: null, modelId: null),
-    String? Function(LlmProvider)? defaultOf,
+    ModelRoleKeys keys = defaultRole,
     String? offLabel = "None",
-    ModelRole role = ModelRole.agent,
     List<LlmProviderConfig> providers = const [testProvider],
     List<ModelOption>? listed,
   }) async {
@@ -135,8 +135,7 @@ void main() {
           choice: choice,
           offLabel: offLabel,
           standsFor: standsFor,
-          defaultOf: defaultOf ?? LlmProvider.chatModelOf,
-          role: role,
+          slot: modelRoles.slotOf(keys),
           onChanged: (c) => reported = c,
         ),
       ),
@@ -216,7 +215,7 @@ void main() {
   testWidgets("a light picker's Default entry names the light default", (
     tester,
   ) async {
-    await pump(tester, defaultOf: LlmProvider.lightModelOf, offLabel: "Off");
+    await pump(tester, keys: titleRole, offLabel: "Off");
 
     await openModelCatalog(tester);
     expect(catalogLabels(tester), contains("nemotron-3-nano:30b"));
@@ -297,7 +296,7 @@ void main() {
     tester,
   ) async {
     seedKinds();
-    await pump(tester, role: ModelRole.text, offLabel: "Off", listed: const []);
+    await pump(tester, keys: memoryRole, offLabel: "Off", listed: const []);
     await openModelCatalog(tester);
     expect(cards(tester), ["Test · agentic", "Test · chatty"]);
   });
@@ -319,11 +318,7 @@ void main() {
         },
       }),
     );
-    await pump(
-      tester,
-      role: ModelRole.image,
-      defaultOf: (provider) => provider.imageModel,
-    );
+    await pump(tester, keys: imageRole);
     await openModelCatalog(tester);
     // The listed models are not guessed to make images.
     expect(cards(tester), ["Test · painter"]);
@@ -332,11 +327,7 @@ void main() {
   testWidgets("an image picker over providers that make no images says so", (
     tester,
   ) async {
-    await pump(
-      tester,
-      role: ModelRole.image,
-      defaultOf: (provider) => provider.imageModel,
-    );
+    await pump(tester, keys: imageRole);
     await openModelCatalog(tester);
     expect(find.text("No image models"), findsOneWidget);
   });

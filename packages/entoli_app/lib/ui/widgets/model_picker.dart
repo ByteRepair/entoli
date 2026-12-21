@@ -1,10 +1,10 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/agent/llm/providers/provider.dart" show LlmProvider;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 
 import "../../app/model_picker.dart" show ModelField;
+import "../../app/settings/model_roles.dart" show ModelSlot;
 import "enabled_rows.dart";
 import "model_catalog_page.dart";
 import "resettable_field.dart";
@@ -24,20 +24,18 @@ export "model_catalog_page.dart" show ModelRole;
 ///   so it is obvious what picking it means.
 /// - **Specific** — both halves set: one model.
 ///
-/// Reset goes back to nothing. [defaultOf] says which provider field the
-/// Default entries resolve to — the chat default for the LLM field, the light
-/// one for title, memory and classifier. [role] is what the model is for,
-/// which decides what the catalog offers.
+/// Reset goes back to nothing. [slot] is the setting it picks for: its job
+/// decides what the catalog offers, and its suggestion what a provider's
+/// Default entry comes to.
 class ModelPicker extends ConsumerWidget {
   const ModelPicker({
     super.key,
     required this.choice,
     required this.onChanged,
     required this.standsFor,
+    required this.slot,
     this.offLabel,
-    this.defaultOf = LlmProvider.chatModelOf,
     this.helperOffText,
-    this.role = ModelRole.agent,
     this.title,
   });
 
@@ -50,13 +48,11 @@ class ModelPicker extends ConsumerWidget {
   /// "Off" where a feature is optional. Null where it inherits.
   final String? offLabel;
 
-  final String? Function(LlmProvider) defaultOf;
+  final ModelSlot slot;
 
   /// Shown under the field while nothing answers it, saying what the feature
   /// this picker serves does then.
   final String? helperOffText;
-
-  final ModelRole role;
 
   /// The setting's name, for the reset's notice.
   final String? title;
@@ -66,10 +62,9 @@ class ModelPicker extends ConsumerWidget {
     final field = ModelField.watch(
       WidgetReader(ref),
       choice: choice,
-      role: role,
+      slot: slot,
       standsFor: standsFor,
       offLabel: offLabel,
-      defaultOf: defaultOf,
     );
     final unset = choice == noModel;
     final enabled = EnabledRows.of(context);
@@ -93,8 +88,7 @@ class ModelPicker extends ConsumerWidget {
                       choice: choice,
                       nullEntry: field.nullEntry,
                       offLabel: offLabel,
-                      defaultOf: defaultOf,
-                      role: role,
+                      slot: slot,
                     ),
                   ),
                 );
