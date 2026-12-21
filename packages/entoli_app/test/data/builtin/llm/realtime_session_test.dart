@@ -96,7 +96,7 @@ void main() {
     expect(settings["audio"]["output"]["voice"], "marin");
     expect(
       [for (final tool in settings["tools"] as List) tool["name"]],
-      ["hand_off", "answer_prompt", "remain_silent"],
+      ["hand_off", "answer_prompt", "send_now", "remain_silent"],
     );
     expect(call.answer, "answer");
   });

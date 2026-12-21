@@ -12,9 +12,16 @@ abstract interface class TurnDriver {
   /// A say still waiting for its turn to read it, sent after the turn instead.
   Future<void> queueSteer(String id);
 
-  /// Take back a say its turn has not read yet: what it was sent with, or
-  /// null where the turn already has it.
-  Future<Draft?> withdrawSteer(String id);
+  /// A say queued after the running turn, said into it now instead. False
+  /// where it no longer waits, or no running turn would read it.
+  Future<bool> steerQueued(String id);
+
+  /// Take back a say, steering or queued, that no turn has yet: what it was
+  /// sent with, or null where a turn already has it.
+  Future<Draft?> withdrawSay(String id);
+
+  /// Remove a say, steering or queued, that no turn has yet.
+  Future<void> removeSay(String id);
 
   /// Whether [text], sent now, would steer the running turn rather than be
   /// queued after it.

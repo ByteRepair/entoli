@@ -258,7 +258,7 @@ class ConversationViewState extends ConsumerState<ConversationView>
     _outlineFeed?.close();
     _outline.value = _Outline.empty;
     _outlineFeed = ref.listenManual(_source, (_, view) {
-      final chat = view.chat;
+      final chat = view.drawn;
       if (chat == null) return;
       _follow.jumpIfFollowing();
       if (_opened != widget.chatId) {
@@ -466,7 +466,7 @@ class ConversationViewState extends ConsumerState<ConversationView>
   @override
   Widget build(BuildContext context) {
     final view = ref.watch(_source);
-    final chat = view.chat;
+    final chat = view.drawn;
     return ReadableColumn(
       banner: widget.banner,
       bottom: widget.bottom,

@@ -183,8 +183,9 @@ microphone go at once:
 what came of the user's words, each time with those words as heard: `Answered`,
 which `ChatRoom.exchange` lands as the user's spoken message and a reply with no
 turn, and `HandedOff`, where the user's own words are sent as a spoken turn —
-steering the one that is running where one is. **The hand-off tool takes no
-argument**, so nothing a model wrote is ever shown as the user's. The voice
+steering the one that is running where one is, or queued after it. **The
+hand-off tool takes no words**, so nothing a model wrote is ever shown as the
+user's. The voice
 hears back at once, and when the turn ends it is told the reply (`liveReport`)
 and says it; that summary is not logged, the reply being on screen.
 
@@ -196,6 +197,16 @@ waits on and puts it to the user through the voice one at a time, numbered; a
 chosen. The voice is told the call whole and says only what it is for, so it
 can explain more when asked. It answers with `answer_prompt` (`PromptAnswered`),
 and `hand_off` is refused until it has, the agent being stopped.
+
+**What the user asks for after the work is queued, not steered.** `hand_off`
+takes one flag, `later`, set where they asked for it once the work under way is
+over; it is still never words, so nothing a model wrote is shown as the user's.
+With a turn running the say is queued (`liveAgentQueued`) and waits in the tray
+like any other. `send_now` (`SentNow`) moves the newest spoken say still queued
+into the running turn, under the rule answers keep: only where the user has
+spoken since the hand-off, and their words go nowhere else. A spoken say taken
+back, removed or sent now on screen is told to the voice (`liveWaitingChanged`),
+since it was the voice's to say what became of it.
 
 **Only the user answers, and that is checked rather than asked of the model**:
 what a call says reaches the voice and could talk it into agreeing. An answer

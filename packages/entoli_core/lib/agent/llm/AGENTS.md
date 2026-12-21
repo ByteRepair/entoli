@@ -182,12 +182,14 @@ built against a raw client (tests), where the per-agent retry path governs.
 
 `LiveSession` (`model/live_voice.dart`) is a voice that holds a conversation by
 itself: it hears the user, answers aloud what it can, and hands the agent the
-rest through a tool, `hand_off`, which **takes no argument** — the agent is
+rest through a tool, `hand_off`, which **takes no words** — the agent is
 given the user's own words, which the session reports with every outcome
-(`Answered(heard, said)`, `HandedOff(id, heard)`). `answer_prompt` is the same
-for a permission or a question the agent waits on, with the prompt's number and
-the answer chosen (`PromptAnswered`). Both are a `ToolCalled`, answered by
-`report(to:)`; where a reply makes both calls, the first has the words. There
+(`Answered(heard, said)`, `HandedOff(id, heard)`); its one argument is
+`later`, whether to queue them after the work under way. `answer_prompt` is the
+same for a permission or a question the agent waits on, with the prompt's number
+and the answer chosen (`PromptAnswered`), and `send_now` for what was handed off
+for later (`SentNow`). Each is a `ToolCalled`, answered by `report(to:)`; where
+a reply makes several calls, the first has the words. There
 are three sessions, and nothing above them knows which.
 
 - **`RealtimeSession`** is a speech-to-speech model (`SpeechToSpeechModel`,

@@ -194,7 +194,8 @@ class GeminiLiveSession implements LiveSession {
             case {
               "id": final String id,
               "name":
-                  final String tool && (HandOffTool.name || AnswerTool.name),
+                  final String tool &&
+                  (HandOffTool.name || AnswerTool.name || SendNowTool.name),
             }:
               final arguments = call["args"] as Map?;
               _calls.add(

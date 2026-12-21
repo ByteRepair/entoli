@@ -181,7 +181,8 @@ class ComposedSession implements LiveSession {
     final calls = <String, ToolCalled>{};
     for (final LlmToolCall(:id, :name, :argumentsJson) in reply.toolCalls) {
       switch (name) {
-        case HandOffTool.name || AnswerTool.name when !calls.containsKey(name):
+        case HandOffTool.name || AnswerTool.name || SendNowTool.name
+            when !calls.containsKey(name):
           calls[name] = ToolCalled.of(
             name,
             id,

@@ -4,6 +4,8 @@ import "../chat_log.dart";
 import "../models.dart";
 import "../project_settings.dart" show OmadaOrdering;
 import "../prompt_library.dart" show nameOf;
+import "../reaction.dart" show Reactions;
+import "../system_notification.dart" show isNotice;
 import "room_host.dart";
 import "room_log.dart";
 import "room_view.dart";
@@ -86,6 +88,7 @@ final class Floor {
     for (final say in says) {
       _schedule.addPrompt([for (final a in say.addressees) ?nameOf(a)], say);
     }
+    _showQueued();
   }
 
   /// Put [says] on the log with nothing to answer them.
@@ -128,14 +131,21 @@ final class Floor {
   );
 
   /// Take the say [id] off the schedule; false where its turn has opened.
-  bool drop(String id) => _schedule.dropPrompt(id);
+  bool drop(String id) {
+    final dropped = _schedule.dropPrompt(id);
+    if (dropped) _showQueued();
+    return dropped;
+  }
 
   /// [turn] no longer speaks.
   void turnEnded(Turn turn) =>
       _schedule.finished(turn.replyId, turn.generation);
 
   /// The room is let go or started over: nothing waits any more.
-  void clear() => _schedule.clear();
+  void clear() {
+    _schedule.clear();
+    _showQueued();
+  }
 
   /// The room is stopped, at once and not as its turns end. Nothing that
   /// waited is said, and a pass still seating members seats no more. What
@@ -153,6 +163,7 @@ final class Floor {
 
   void _dropWaiting() {
     final waited = _schedule.clear();
+    _showQueued();
     // A say a seated turn answers is answered at that turn's end.
     _unsent([
       for (final say in waited)
@@ -214,9 +225,31 @@ final class Floor {
     ordering: () => _ordering,
     cap: () => _settings.maxGenerations(_view.chat?.state.project),
     busy: () => _turns.speaking,
-    run: (member, item) =>
-        _open(item.prompt, member: member, generation: item.generation),
+    run: (member, item) {
+      // Off the schedule already, and on the page from here.
+      _showQueued();
+      return _open(item.prompt, member: member, generation: item.generation);
+    },
   );
+
+  /// Show what the user said that waits for its turn. What the room says in
+  /// its own name, a reaction or an answer to the app's request, waits
+  /// unseen.
+  void _showQueued() {
+    if (_view.isClosed) return;
+    _view.show(
+      _view.state.copyWith(
+        queued: [
+          for (final say in _schedule.waiting)
+            if (say.reaction == null &&
+                say.sender == null &&
+                !isNotice(say) &&
+                !say.parts.any((p) => p is IntegrationAnswerPart))
+              say,
+        ],
+      ),
+    );
+  }
 
   OmadaOrdering get _ordering => _settings.ordering(_view.chat?.state.project);
 }

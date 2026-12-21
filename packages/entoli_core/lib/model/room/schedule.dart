@@ -9,10 +9,14 @@ import "../project_settings.dart" show OmadaOrdering;
 /// and up is a handoff, the reply that names the member, counted against the
 /// cap.
 class ScheduledItem {
-  const ScheduledItem(this.prompt, {required this.generation});
+  const ScheduledItem(this.prompt, {required this.generation, this.said = 0});
 
   final Message prompt;
   final int generation;
+
+  /// When a user prompt was scheduled, against the others: a say naming
+  /// several members waits in several queues under one count.
+  final int said;
 
   bool get isHandoff => generation > 0;
 }
@@ -43,12 +47,28 @@ class Schedule {
   Completer<void>? _dispatching;
   bool _dispatchPending = false;
 
+  var _said = 0;
+
   bool get isEmpty => _queues.values.every((q) => q.isEmpty);
+
+  /// The user prompts no turn has opened on for every member they name, in
+  /// the order they were scheduled.
+  List<Message> get waiting {
+    final items = <String, ScheduledItem>{
+      for (final queue in _queues.values)
+        for (final item in queue)
+          if (!item.isHandoff) item.prompt.id: item,
+    }.values.toList()..sort((a, b) => a.said.compareTo(b.said));
+    return [for (final item in items) item.prompt];
+  }
 
   /// Queue a user prompt for [members].
   void addPrompt(List<String> members, Message prompt) {
+    final said = _said++;
     for (final member in members) {
-      (_queues[member] ??= []).add(ScheduledItem(prompt, generation: 0));
+      (_queues[member] ??= []).add(
+        ScheduledItem(prompt, generation: 0, said: said),
+      );
     }
   }
 

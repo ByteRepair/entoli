@@ -12,8 +12,8 @@ import "goal_strip.dart";
 import "question_panel.dart";
 import "resume_bar.dart";
 import "running_strip.dart";
-import "steer_strip.dart";
 import "todo_strip.dart";
+import "waiting_tray.dart";
 
 /// Everything a running turn puts on screen above whatever is used to answer
 /// it, what waits on the user nearest the composer.
@@ -44,13 +44,16 @@ class TurnSurface extends StatelessWidget {
       children: [
         GoalStrip(goal: chat?.goal, onCommand: notifier.send),
         TodoStrip(list: chat?.todos),
-        SteerStrip(
+        WaitingTray(
           steering: view.steering,
+          queued: view.queued,
           onQueue: notifier.queueSteer,
+          onSteer: notifier.steerQueued,
           onWithdraw: (id) async {
-            final said = await notifier.withdrawSteer(id);
+            final said = await notifier.withdrawSay(id);
             if (said != null) onWithdrawn(said);
           },
+          onRemove: notifier.removeSay,
         ),
         RunningStrip(view: view),
         if (chat != null) BrowserPrompts(chatId: chat.state.id),

@@ -238,7 +238,9 @@ class RealtimeSession implements LiveSession {
           });
         case {
           "type": "function_call",
-          "name": final String tool && (HandOffTool.name || AnswerTool.name),
+          "name":
+              final String tool &&
+              (HandOffTool.name || AnswerTool.name || SendNowTool.name),
           "call_id": final String id,
         }:
           final arguments = decodeArgs(item["arguments"] as String?);

@@ -180,7 +180,8 @@ final class Answered extends LiveEvent {
 sealed class ToolCalled extends LiveEvent {
   const ToolCalled(this.id, {required this.heard});
 
-  /// The call [id] of [tool], which is [HandOffTool] or [AnswerTool].
+  /// The call [id] of [tool], which is [HandOffTool], [AnswerTool] or
+  /// [SendNowTool].
   factory ToolCalled.of(
     String tool,
     String id, {
@@ -197,7 +198,16 @@ sealed class ToolCalled extends LiveEvent {
       },
       answer: "${arguments?["answer"] ?? ""}",
     ),
-    _ => HandedOff(id, heard: heard),
+    SendNowTool.name => SentNow(id, heard: heard),
+    _ => HandedOff(
+      id,
+      heard: heard,
+      later: switch (arguments?["later"]) {
+        final bool later => later,
+        "true" => true,
+        _ => false,
+      },
+    ),
   };
 
   final String id;
@@ -210,10 +220,23 @@ sealed class ToolCalled extends LiveEvent {
 
 /// The voice takes what the user said for the agent's work.
 final class HandedOff extends ToolCalled {
-  const HandedOff(super.id, {required super.heard});
+  const HandedOff(super.id, {required super.heard, this.later = false});
+
+  /// Where work runs, the user asked for this once it is over rather than
+  /// into it.
+  final bool later;
 
   @override
   String get tool => HandOffTool.name;
+}
+
+/// The voice takes what the user said for asking that what it handed off for
+/// later go into the work under way now.
+final class SentNow extends ToolCalled {
+  const SentNow(super.id, {required super.heard});
+
+  @override
+  String get tool => SendNowTool.name;
 }
 
 /// The voice takes what the user said for their answer to a prompt.
@@ -243,8 +266,8 @@ final class LiveEnded extends LiveEvent {
 }
 
 /// The tool a [LiveSession]'s model hands on what the user asked for with,
-/// which is the agent's to do. It takes nothing, since the agent is given the
-/// user's own words.
+/// which is the agent's to do. It takes no words, since the agent is given the
+/// user's own; only whether they are for after the work under way.
 abstract final class HandOffTool {
   static const name = "hand_off";
   static const description =
@@ -255,9 +278,32 @@ abstract final class HandOffTool {
       "whenever the user speaks to the work under way.";
   static const schema = <String, dynamic>{
     "type": "object",
-    "properties": <String, dynamic>{},
+    "properties": {
+      "later": {
+        "type": "boolean",
+        "description":
+            "True only where the user asked for it once the work under way "
+            "is over, rather than into it.",
+      },
+    },
   };
 }
+
+/// The tool a [LiveSession]'s model sends what it handed off for later into
+/// the work under way with, once the user asked for it now.
+abstract final class SendNowTool {
+  static const name = "send_now";
+  static const description =
+      "Send what you last handed off for later into the work under way now "
+      "instead. Call it only once the user has said so in their own voice, "
+      "after you told them it would wait.";
+  static const schema = _noArguments;
+}
+
+const _noArguments = <String, dynamic>{
+  "type": "object",
+  "properties": <String, dynamic>{},
+};
 
 /// The tool a [LiveSession]'s model answers a prompt with, a permission or a
 /// question the work waits on, once the user has said what their answer is.
@@ -292,7 +338,7 @@ abstract final class SilenceTool {
       "said, or the user is busy with something else or wants quiet. Never "
       "call it when the user is waiting for your answer, or when the work "
       "has ended or needs them.";
-  static const schema = HandOffTool.schema;
+  static const schema = _noArguments;
   static const result = "Nothing was said.";
 }
 
@@ -307,6 +353,11 @@ const liveTools = [
     name: AnswerTool.name,
     description: AnswerTool.description,
     schema: AnswerTool.schema,
+  ),
+  (
+    name: SendNowTool.name,
+    description: SendNowTool.description,
+    schema: SendNowTool.schema,
   ),
   (
     name: SilenceTool.name,

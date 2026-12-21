@@ -1,0 +1,85 @@
+import "package:flutter/material.dart";
+import "package:flutter_test/flutter_test.dart";
+import "package:entoli_app/ui/chat/widgets/waiting_tray.dart";
+import "package:entoli_core/model/models.dart";
+
+import "../fakes.dart";
+
+void main() {
+  final steer = userMessage("use the other file");
+  final queued = userMessage("run the code-review skill");
+
+  Future<List<String>> pump(
+    WidgetTester tester, {
+    List<Message> steering = const [],
+    List<Message> waiting = const [],
+  }) async {
+    final asked = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WaitingTray(
+            steering: steering,
+            queued: waiting,
+            onQueue: (id) => asked.add("queue $id"),
+            onSteer: (id) => asked.add("steer $id"),
+            onWithdraw: (id) => asked.add("withdraw $id"),
+            onRemove: (id) => asked.add("remove $id"),
+          ),
+        ),
+      ),
+    );
+    return asked;
+  }
+
+  testWidgets("draws nothing while nothing waits", (tester) async {
+    await pump(tester);
+    expect(find.byType(Text), findsNothing);
+  });
+
+  testWidgets("a steer moves after the turn, or is taken back or removed", (
+    tester,
+  ) async {
+    final asked = await pump(tester, steering: [steer]);
+    expect(find.text("At the next step"), findsOneWidget);
+    expect(find.text("After this turn"), findsNothing);
+    await tester.tap(find.byTooltip("Send after this turn instead"));
+    await tester.tap(find.byTooltip("Take back"));
+    await tester.tap(find.byTooltip("Remove"));
+    expect(asked, [
+      "queue ${steer.id}",
+      "withdraw ${steer.id}",
+      "remove ${steer.id}",
+    ]);
+  });
+
+  testWidgets("a queued say is sent now, or taken back or removed", (
+    tester,
+  ) async {
+    final asked = await pump(tester, steering: [steer], waiting: [queued]);
+    expect(find.text("After this turn"), findsOneWidget);
+    await tester.tap(find.byTooltip("Send now instead"));
+    await tester.tap(find.byTooltip("Take back").last);
+    await tester.tap(find.byTooltip("Remove").last);
+    expect(asked, [
+      "steer ${queued.id}",
+      "withdraw ${queued.id}",
+      "remove ${queued.id}",
+    ]);
+  });
+
+  testWidgets("its header closes and opens the whole of it", (tester) async {
+    await pump(tester, steering: [steer], waiting: [queued]);
+    expect(find.text("Waiting to send"), findsOneWidget);
+    expect(find.text("use the other file"), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.expand_more));
+    await tester.pump();
+    expect(find.text("use the other file"), findsNothing);
+    expect(find.text("run the code-review skill"), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.expand_less));
+    await tester.pump();
+    expect(find.text("run the code-review skill"), findsOneWidget);
+  });
+}
