@@ -55,7 +55,7 @@ void main() {
   });
 
   test("PDFs over the budget go oldest first", () {
-    final half = pdfBudgetBytes ~/ 2 + 1;
+    final half = fileBudgetBytes ~/ 2 + 1;
     final messages = [
       LlmMessage(
         role: LlmRole.user,
@@ -75,6 +75,33 @@ void main() {
     expect(sent[0].text, contains("old.pdf"));
     expect(identical(sent[1], messages[1]), isTrue);
   });
+
+  test(
+    "images share the budget and go oldest first, saying how to see one",
+    () {
+      final half = fileBudgetBytes ~/ 2 + 1;
+      final messages = [
+        LlmMessage(
+          role: LlmRole.tool,
+          toolCallId: "c1",
+          text: "read",
+          attachments: [file("old.png", "image/png", half)],
+        ),
+        LlmMessage(
+          role: LlmRole.user,
+          text: "two",
+          attachments: [file("new.pdf", "application/pdf", half)],
+        ),
+      ];
+
+      final sent = readable(messages, images: true, pdfs: true);
+
+      expect(sent[0].attachments, isEmpty);
+      expect(sent[0].text, contains("old.png"));
+      expect(sent[0].text, contains("Read it again"));
+      expect(identical(sent[1], messages[1]), isTrue);
+    },
+  );
 
   test("a PDF's pages are counted off its page objects, not its page tree", () {
     LlmAttachment pdf(String body) => LlmAttachment(

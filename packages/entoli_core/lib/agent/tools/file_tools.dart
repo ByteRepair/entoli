@@ -16,7 +16,7 @@ import "../../model/mime.dart";
 import "../approval_gate.dart";
 import "../compact_prompt.dart" show charsPerToken;
 import "../llm/llm_client.dart";
-import "../llm/readable_client.dart" show pdfBudgetBytes;
+import "../llm/readable_client.dart" show fileBudgetBytes;
 import "../memory/instructions.dart";
 import "../templates.dart" show sentenceList, substitute, systemProse;
 import "agent_tool.dart";
@@ -232,7 +232,7 @@ class ReadTool extends AgentTool {
                     "A command can work with it at that path.",
         );
       }
-      final limit = pdf ? pdfBudgetBytes : maxReadImageBytes;
+      final limit = pdf ? fileBudgetBytes : maxReadImageBytes;
       if (bytes.length > limit) {
         return ShellResult.failed(
           "${args.path} is ${formatSize(bytes.length)}, "
