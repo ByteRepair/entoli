@@ -18,6 +18,7 @@ class ChatViewState {
     this.compactFailure,
     this.shellOutput = const {},
     this.steering = const [],
+    this.queued = const [],
     this.runningJobs = const {},
     this.mirrored = false,
   });
@@ -70,6 +71,11 @@ class ChatViewState {
   /// first. Not on the log until it is read, when it lands in the reply.
   final List<Message> steering;
 
+  /// What the user said that waits for a turn after the running ones, in the
+  /// order it will be said. On the log already, but drawn beside [steering]
+  /// rather than in the conversation until its turn opens.
+  final List<Message> queued;
+
   /// The background jobs running, by the call that started each. Not
   /// turn-scoped: a job runs on past its turn. Empty on a mirror, whose jobs
   /// are the other device's.
@@ -86,6 +92,22 @@ class ChatViewState {
     final end = chat?.jobEndOf(callId);
     if (end != null) return JobEnded(end);
     return mirrored ? const JobUnheard() : const JobLost();
+  }
+
+  /// The conversation as the page draws it: without what is [queued], which
+  /// is drawn above the composer until its turn opens.
+  late final Chat? drawn = _drawn();
+
+  Chat? _drawn() {
+    final chat = this.chat;
+    if (chat == null || queued.isEmpty) return chat;
+    final waiting = {for (final say in queued) say.id};
+    return chat.copyWith(
+      messages: [
+        for (final m in chat.messages)
+          if (!waiting.contains(m.id)) m,
+      ],
+    );
   }
 
   /// Who may speak now — see [RoomPhase], whose facts "The room's phase is
@@ -120,6 +142,7 @@ class ChatViewState {
     bool clearCompactFailure = false,
     Map<String, String>? shellOutput,
     List<Message>? steering,
+    List<Message>? queued,
     Map<String, ShellJob>? runningJobs,
   }) => ChatViewState(
     chat: chat ?? this.chat,
@@ -137,6 +160,7 @@ class ChatViewState {
         : (compactFailure ?? this.compactFailure),
     shellOutput: shellOutput ?? this.shellOutput,
     steering: steering ?? this.steering,
+    queued: queued ?? this.queued,
     runningJobs: runningJobs ?? this.runningJobs,
     mirrored: mirrored,
   );

@@ -82,6 +82,9 @@ abstract class ConnectorCallTool<R> extends ConnectorTool {
     void Function(AgentEvent event) show,
   ) => performIn(turn, request);
 
+  /// What the model is told of [error]: whose, what failed, and why.
+  String _failed(Object error) => "${connector.errorSource}: $failure: $error";
+
   @override
   Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {
     final R request;
@@ -93,7 +96,7 @@ abstract class ConnectorCallTool<R> extends ConnectorTool {
       yield* toolRejected(call, e.message);
       return;
     } catch (e) {
-      yield* toolRejected(call, "$failure: $e");
+      yield* toolRejected(call, _failed(e));
       return;
     }
     yield toolCalled(call, described);
@@ -112,7 +115,7 @@ abstract class ConnectorCallTool<R> extends ConnectorTool {
       } on ToolArgError catch (e) {
         return ShellResult.failed(e.message);
       } catch (e) {
-        return ShellResult.failed("$failure: $e");
+        return ShellResult.failed(_failed(e));
       }
     }
 

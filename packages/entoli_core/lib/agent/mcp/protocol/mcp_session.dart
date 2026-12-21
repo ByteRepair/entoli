@@ -1,4 +1,5 @@
 import "mcp_elicitation.dart";
+import "mcp_errors.dart";
 import "mcp_transport.dart";
 import "mcp_types.dart";
 
@@ -32,6 +33,9 @@ class McpClientInfo {
 /// [McpProtocol], and `Mcp2026Session` and `Mcp2025Session` are the ones this
 /// build speaks.
 abstract interface class McpSession {
+  /// The protocol version it speaks.
+  String get version;
+
   McpDiscovery get discovery;
 
   /// Each list, read whole. A copy is kept for as long as the server says it
@@ -75,8 +79,20 @@ abstract interface class McpSession {
 abstract interface class McpProtocol {
   String get version;
 
+  /// Whether its handshake commits a program to it, so nothing else may be
+  /// sent until it is answered, nor another version spoken after.
+  bool get opensAlone;
+
+  /// What a handshake in this version that failed with [failure] says of it.
+  McpVerdict verdictOn(McpException failure);
+
   /// A session with the server [transport] reaches, after asking it what it
-  /// offers, and owns the transport from here on: where it will not speak it
-  /// closes it and fails with an `McpException`.
-  Future<McpSession> connect(McpTransport transport, McpClientInfo client);
+  /// offers. Where the server will not speak it, fails with an `McpException`
+  /// and leaves [transport] open, for another version to be tried on. Stops
+  /// asking where [cancel] completes first.
+  Future<McpSession> connect(
+    McpTransport transport,
+    McpClientInfo client, {
+    Future<void>? cancel,
+  });
 }

@@ -634,8 +634,8 @@ abstract class CliProcessSession extends CliSession {
     _alive = false;
     final said = _stderr.toString();
     final reason = said.isEmpty
-        ? "$name exited ($code)"
-        : "$name exited ($code): $said";
+        ? "The program exited ($code)"
+        : "The program exited ($code): $said";
     gone(reason);
     if (closing) return;
     logFailure("llm", "$name exited with $code");

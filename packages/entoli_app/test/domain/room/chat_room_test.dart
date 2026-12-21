@@ -661,7 +661,7 @@ void main() {
       final answer = room.ask(say);
       await waitFor(() => room.state.steering.isNotEmpty, what: "the steer");
 
-      await room.withdrawSteer(say.id);
+      await room.withdrawSay(say.id);
 
       expect((await answer).reply, isNull);
     });

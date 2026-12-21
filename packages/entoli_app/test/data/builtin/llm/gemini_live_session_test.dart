@@ -69,12 +69,17 @@ void main() {
       ],
     });
     expect(((setup["tools"] as List).single as Map)["functionDeclarations"], [
-      {"name": HandOffTool.name, "description": HandOffTool.description},
+      {
+        "name": HandOffTool.name,
+        "description": HandOffTool.description,
+        "parameters": HandOffTool.schema,
+      },
       {
         "name": AnswerTool.name,
         "description": AnswerTool.description,
         "parameters": AnswerTool.schema,
       },
+      {"name": SendNowTool.name, "description": SendNowTool.description},
       {"name": SilenceTool.name, "description": SilenceTool.description},
     ]);
     expect(setup["inputAudioTranscription"], isEmpty);

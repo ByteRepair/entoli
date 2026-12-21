@@ -1065,9 +1065,9 @@ Two options on `task`, separate questions:
   (`_SubAgent.inTurn`), so one asked again while it waits answers each in its
   own turn rather than the second steering the first. One waiting is listed
   and stoppable like one at work, and stopped, it never runs, reports that it
-  was stopped, and its transcript says so (`ChatRoom.withdraw`: the prompt
-  written as taken back before its turn, which the model never reads, or a
-  cut-off answer closed as aborted), so no later launch asks it. One the app's going left unfinished is
+  was stopped, and its log says so (`ChatRoom.withdraw`: the prompt
+  written as taken back before its turn, which neither the model nor the page
+  reads, or a cut-off answer closed as aborted), so no later launch asks it. One the app's going left unfinished is
   carried on as its chat's room opens (`ChatSubAgents.carryOnBackground`): a
   `task` call answered as started in the background whose transcript ends
   open resumes its turn, one still waiting for a place, never asked, is asked

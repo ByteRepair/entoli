@@ -2670,7 +2670,7 @@ void main() {
       final steering = app.container.read(chatControllerProvider(id)).steering;
       await controller.queueSteer(steering.first.id);
       // Back as the composer held it, the file read back off the chat.
-      final back = await controller.withdrawSteer(steering.last.id);
+      final back = await controller.withdrawSay(steering.last.id);
       expect(back?.text, "never mind");
       expect(back?.attachments.single.filename, "shot.png");
       expect(back?.attachments.single.bytes, [1, 2, 3]);
@@ -2702,6 +2702,119 @@ void main() {
       await waitIdle(id, limit: const Duration(seconds: 5));
       expect(app.backend.prompts, hasLength(2));
       expect(messagesOf(id).map(textOf), isNot(contains("never mind")));
+    });
+
+    test("a queued say waits above the composer until its turn", () async {
+      app.backend.hold = Completer<void>();
+      app.backend.scriptedRounds = [
+        const [TextDelta("thinking")],
+        const [TextDelta("later, done"), DoneEvent()],
+      ];
+      addTearDown(() => app.backend.hold?.complete());
+      final (id, controller) = await startTurn("hello, take your time");
+      await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
+
+      await controller.send("then review it", queue: true);
+
+      // On the log, but drawn above the composer, so the running reply is
+      // still the conversation's last row.
+      var view = app.container.read(chatControllerProvider(id));
+      expect(view.queued.map(textOf), ["then review it"]);
+      expect(view.chat!.messages.last.id, view.queued.single.id);
+      expect(view.drawn!.messages.last.role, MessageRole.assistant);
+
+      app.backend.hold?.complete();
+      app.backend.hold = null;
+      await waitFor(
+        () => app.backend.prompts.length >= 2,
+        what: "the queued say",
+        limit: const Duration(seconds: 5),
+      );
+      await waitIdle(id, limit: const Duration(seconds: 5));
+
+      view = app.container.read(chatControllerProvider(id));
+      expect(view.queued, isEmpty);
+      expect(view.drawn!.messages.map(textOf), contains("then review it"));
+    });
+
+    test("a queued say can be said into the running turn instead", () async {
+      app.backend.hold = Completer<void>();
+      app.backend.scriptedEvents = const [TextDelta("looking")];
+      addTearDown(() => app.backend.hold?.complete());
+      final (id, controller) = await startTurn("hello, take your time");
+      await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
+      await controller.send("do it now", queue: true);
+      final queued = app.container
+          .read(chatControllerProvider(id))
+          .queued
+          .single;
+
+      expect(await controller.steerQueued(queued.id), isTrue);
+
+      final view = app.container.read(chatControllerProvider(id));
+      expect(view.queued, isEmpty);
+      expect(view.steering.map(textOf), ["do it now"]);
+      // The queued one stays on the log, never said and never drawn.
+      final logged = messagesOf(id).singleWhere((m) => m.id == queued.id);
+      expect(logged.retraction, Retraction.beforeItsTurn);
+      expect(drawnAsRow(logged), isFalse);
+
+      app.backend.deliverSteers();
+      await waitFor(
+        () => app.container.read(chatControllerProvider(id)).steering.isEmpty,
+        what: "the steer read",
+      );
+      app.backend.hold?.complete();
+      app.backend.hold = null;
+      await waitIdle(id, limit: const Duration(seconds: 5));
+
+      expect(app.backend.prompts, hasLength(1));
+      final reply = messagesOf(
+        id,
+      ).lastWhere((m) => m.role == MessageRole.assistant);
+      expect(reply.parts.whereType<SteerPart>().map((p) => textOf(p.message)), [
+        "do it now",
+      ]);
+    });
+
+    test("a queued say can be taken back, or removed", () async {
+      app.backend.hold = Completer<void>();
+      app.backend.scriptedEvents = const [TextDelta("thinking")];
+      addTearDown(() => app.backend.hold?.complete());
+      final (id, controller) = await startTurn("hello, take your time");
+      await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
+      final picture = Attachment(
+        filename: "shot.png",
+        mimeType: "image/png",
+        bytes: Uint8List.fromList([1, 2, 3]),
+      );
+      await controller.send(
+        "look at this",
+        attachments: [picture],
+        queue: true,
+      );
+      await controller.send("never mind", queue: true);
+      final queued = app.container.read(chatControllerProvider(id)).queued;
+
+      final back = await controller.withdrawSay(queued.first.id);
+      await controller.removeSay(queued.last.id);
+
+      expect(back?.text, "look at this");
+      expect(back?.attachments.single.bytes, [1, 2, 3]);
+      expect(
+        await app.store.readResource(id, queued.first.files.single.resource),
+        isNull,
+      );
+      expect(app.container.read(chatControllerProvider(id)).queued, isEmpty);
+      app.backend.hold?.complete();
+      app.backend.hold = null;
+      await waitIdle(id, limit: const Duration(seconds: 5));
+      expect(app.backend.prompts, hasLength(1));
+      final view = app.container.read(chatControllerProvider(id));
+      expect(
+        view.drawn!.messages.where(drawnAsRow).map(textOf),
+        isNot(anyOf(contains("look at this"), contains("never mind"))),
+      );
     });
 
     test("a handoff survives a settle the schedule holds something", () async {

@@ -59,28 +59,20 @@ final class Steers {
   }
 
   /// Take back the say [id] its turn has not read yet, as the composer held
-  /// it: its text and its files, read back from where sending saved them and
-  /// removed there, since nothing on the log names them and a resend saves
-  /// its own. Null where the turn already has it; a file whose resource has
-  /// gone is left out.
+  /// it. Null where the turn already has it.
   Future<Draft?> withdraw(String id) async {
     final say = _take(id);
     if (say == null) return null;
     _withdrawn([say]);
-    final attachments = await Future.wait(
-      say.files.map((f) async {
-        final bytes = await _repo.readResource(_chatId, f.resource);
-        await _repo.deleteResource(_chatId, f.resource);
-        return bytes == null
-            ? null
-            : Attachment(
-                filename: f.filename,
-                mimeType: f.mimeType,
-                bytes: bytes,
-              );
-      }),
-    );
-    return (text: say.plainText, attachments: attachments.nonNulls.toList());
+    return draftOf(_repo, _chatId, say);
+  }
+
+  /// Remove the say [id] its turn has not read yet, files and all.
+  Future<void> remove(String id) async {
+    final say = _take(id);
+    if (say == null) return;
+    _withdrawn([say]);
+    await dropFiles(_repo, _chatId, say);
   }
 
   /// [turn] is over: what was said to it and never read, for the room to
@@ -103,3 +95,28 @@ final class Steers {
     return say;
   }
 }
+
+/// [say] as the composer held it: its text and its files, read back from
+/// where sending saved them and removed there, since nothing on the log
+/// reads them any more and a resend saves its own. A file whose resource has
+/// gone is left out.
+Future<Draft> draftOf(ChatRepository repo, String chatId, Message say) async {
+  final attachments = await Future.wait(
+    say.files.map((f) async {
+      final bytes = await repo.readResource(chatId, f.resource);
+      await repo.deleteResource(chatId, f.resource);
+      return bytes == null
+          ? null
+          : Attachment(
+              filename: f.filename,
+              mimeType: f.mimeType,
+              bytes: bytes,
+            );
+    }),
+  );
+  return (text: say.plainText, attachments: attachments.nonNulls.toList());
+}
+
+/// Delete the files [say] was sent with, which nothing reads any more.
+Future<void> dropFiles(ChatRepository repo, String chatId, Message say) =>
+    Future.wait(say.files.map((f) => repo.deleteResource(chatId, f.resource)));

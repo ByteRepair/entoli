@@ -76,7 +76,7 @@ class AppSettings {
     String? voiceLiveVoice,
     String? voiceTalkerProviderId,
     String? voiceTalkerModelId,
-    bool? voiceTouchToSpeak,
+    bool? voiceStartsMuted,
     String? assistantProject,
     AssistantView? assistantView,
     String? rootfsId,
@@ -164,7 +164,7 @@ class AppSettings {
       ..set(SettingKeys.voiceLiveVoice, voiceLiveVoice)
       ..set(SettingKeys.voiceTalkerProviderId, voiceTalkerProviderId)
       ..set(SettingKeys.voiceTalkerModelId, voiceTalkerModelId)
-      ..set(SettingKeys.voiceTouchToSpeak, voiceTouchToSpeak)
+      ..set(SettingKeys.voiceStartsMuted, voiceStartsMuted)
       ..set(SettingKeys.assistantProject, assistantProject)
       ..set(SettingKeys.assistantView, assistantView)
       ..set(SettingKeys.rootfsId, rootfsId)
@@ -371,9 +371,9 @@ class AppSettings {
   set voiceLiveVoice(String? value) =>
       doc.set(SettingKeys.voiceLiveVoice, value);
 
-  bool get voiceTouchToSpeak => doc.of(SettingKeys.voiceTouchToSpeak);
-  set voiceTouchToSpeak(bool value) =>
-      doc.set(SettingKeys.voiceTouchToSpeak, value);
+  bool get voiceStartsMuted => doc.of(SettingKeys.voiceStartsMuted);
+  set voiceStartsMuted(bool value) =>
+      doc.set(SettingKeys.voiceStartsMuted, value);
 
   String? get assistantProject => doc.read(SettingKeys.assistantProject);
   set assistantProject(String? value) =>

@@ -16,6 +16,7 @@ import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show localProject;
+import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/app/voice/talk_style.dart";
 import "package:entoli_app/app/chat_controller.dart";
@@ -27,6 +28,7 @@ import "package:entoli_app/ui/selection.dart";
 import "package:entoli_app/ui/voice/read_aloud.dart";
 import "package:entoli_app/app/voice_controller.dart";
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/agent/live_prompt.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice_style.dart";
 import "package:entoli_app/app/voice/voice_seat.dart";
@@ -415,6 +417,49 @@ void main() {
       expect(
         live.reports.where((r) => r.result.contains("now delete it")),
         isEmpty,
+      );
+    });
+
+    test("what is asked for after the work waits, until wanted now", () async {
+      final id = await startWork(Completer<void>());
+      ChatViewState view() => app.container.read(chatControllerProvider(id));
+
+      live.say(
+        const HandedOff("call_2", heard: "then run the review", later: true),
+      );
+      await waitFor(() => view().queued.isNotEmpty, what: "the queued say");
+      expect(view().queued.single.plainText, "then run the review");
+      expect(live.reports.last.call, "call_2");
+      expect(live.reports.last.result, liveAgentQueued);
+
+      // The voice cannot send it on by itself: the user must ask.
+      live.say(const SentNow("call_3", heard: ""));
+      await pumpEventQueue();
+      expect(live.reports.last.result, liveSendNowUnasked);
+      expect(view().queued, hasLength(1));
+
+      live.say(const SentNow("call_4", heard: "no, do it now"));
+      await waitFor(() => live.reports.last.call == "call_4", what: "sent");
+      expect(view().queued, isEmpty);
+      expect(view().steering.single.plainText, "then run the review");
+      expect(live.reports.last.result, liveAgentSteered);
+    });
+
+    test("what was asked for after is told when changed on screen", () async {
+      final id = await startWork(Completer<void>());
+      ChatViewState view() => app.container.read(chatControllerProvider(id));
+      live.say(
+        const HandedOff("call_2", heard: "then run the review", later: true),
+      );
+      await waitFor(() => view().queued.isNotEmpty, what: "the queued say");
+
+      await app.container
+          .read(chatControllerProvider(id).notifier)
+          .removeSay(view().queued.single.id);
+
+      await waitFor(
+        () => live.reports.last.result.contains(liveWaitingChanged),
+        what: "the change told",
       );
     });
 
@@ -1381,12 +1426,13 @@ void main() {
       WidgetTester tester,
       VoiceViewState state, {
       VoidCallback? onDone,
+      ValueChanged<bool>? onPaused,
     }) => app.pump(
       tester,
       Scaffold(
         body: VoiceControls(
           state: state,
-          onMute: () {},
+          onPaused: onPaused ?? (_) {},
           onStop: () {},
           onDone: onDone ?? () {},
         ),
@@ -1421,6 +1467,59 @@ void main() {
       );
       expect(find.text("Listen"), findsOneWidget);
       expect(find.byIcon(Icons.mic_off_outlined), findsOneWidget);
+    });
+
+    group("the microphone button", () {
+      Future<List<bool>> pressMic(
+        WidgetTester tester, {
+        required bool paused,
+        required Duration for_,
+      }) async {
+        final asked = <bool>[];
+        await pumpControls(
+          tester,
+          VoiceViewState(status: VoiceStatus.listening, paused: paused),
+          onPaused: asked.add,
+        );
+        final press = await tester.startGesture(
+          tester.getCenter(
+            find.byIcon(paused ? Icons.mic_off_outlined : Icons.mic_none),
+          ),
+        );
+        await tester.pump(for_);
+        await press.up();
+        await tester.pump();
+        return asked;
+      }
+
+      testWidgets("held, it is open for as long as the finger is down", (
+        tester,
+      ) async {
+        final asked = await pressMic(
+          tester,
+          paused: true,
+          for_: const Duration(seconds: 2),
+        );
+        expect(asked, [false, true]);
+      });
+
+      testWidgets("tapped, it opens and stays open", (tester) async {
+        final asked = await pressMic(
+          tester,
+          paused: true,
+          for_: const Duration(milliseconds: 80),
+        );
+        expect(asked, [false]);
+      });
+
+      testWidgets("pressed while open, it mutes, however long", (tester) async {
+        final asked = await pressMic(
+          tester,
+          paused: false,
+          for_: const Duration(seconds: 2),
+        );
+        expect(asked, [true]);
+      });
     });
 
     testWidgets("done is offered whatever the session is doing", (
@@ -1513,10 +1612,10 @@ void main() {
     await pumpUntil(tester, find.text("Paused"));
   });
 
-  group("touch to speak", () {
+  group("starting muted", () {
     Future<void> turnOn() => app.container
         .read(appSettingsProvider.notifier)
-        .put(SettingKeys.voiceTouchToSpeak, true);
+        .put(SettingKeys.voiceStartsMuted, true);
 
     test("a session opens muted, and is otherwise any other", () async {
       app.backend.scriptedEvents = [
@@ -1529,7 +1628,7 @@ void main() {
       expect(voiceState().paused, isTrue);
       expect(session.listening, isFalse);
 
-      voice().togglePaused();
+      voice().setPaused(false);
       expect(session.listening, isTrue);
 
       session.hear("go on then");
@@ -1547,8 +1646,8 @@ void main() {
       await startVoice();
 
       voice()
-        ..togglePaused()
-        ..togglePaused();
+        ..setPaused(false)
+        ..setPaused(true);
 
       expect(app.voice.session!.listening, isFalse);
       expect(app.voice.session!.finished, 1);

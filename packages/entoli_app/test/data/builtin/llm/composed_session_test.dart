@@ -56,6 +56,7 @@ void main() {
     expect(model.calls.single.tools.map((tool) => tool.name), [
       "hand_off",
       "answer_prompt",
+      "send_now",
       "remain_silent",
     ]);
     expect(model.sent.single.map((m) => (m.role, m.text)), [
@@ -130,6 +131,40 @@ void main() {
       expect(model.sent.last.last.text, "and run the tests");
     },
   );
+
+  test("a hand-off may ask for later", () async {
+    await open([
+      [
+        said("", const [
+          LlmToolCall(
+            id: "call_1",
+            name: HandOffTool.name,
+            argumentsJson: '{"later": true}',
+          ),
+        ]),
+      ],
+    ]);
+    voice.hear("then run the review");
+    await pumpEventQueue();
+    expect((events.single as HandedOff).later, isTrue);
+  });
+
+  test("sending now carries the words that asked for it", () async {
+    await open([
+      [
+        said("", const [
+          LlmToolCall(
+            id: "call_1",
+            name: SendNowTool.name,
+            argumentsJson: "{}",
+          ),
+        ]),
+      ],
+    ]);
+    voice.hear("no, do it now");
+    await pumpEventQueue();
+    expect((events.single as SentNow).heard, "no, do it now");
+  });
 
   test("two calls of one reply are both answered before it goes on", () async {
     await open([

@@ -673,7 +673,7 @@ class CodexCliSession extends CliProcessSession {
   };
 
   Future<Object?> _request(String method, Map<String, dynamic> params) {
-    if (!alive) return Future.error(const LlmException("Codex CLI is gone"));
+    if (!alive) return Future.error(const LlmException("The program is gone"));
     final id = ++_nextId;
     final done = Completer<Object?>();
     _waiting[id] = done;

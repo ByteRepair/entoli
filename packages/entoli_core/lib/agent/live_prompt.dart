@@ -1,6 +1,7 @@
 import "../model/ask.dart";
 import "../model/formatting.dart" show safeCut, safeTail;
-import "../model/live_voice.dart" show AnswerTool, HandOffTool, SilenceTool;
+import "../model/live_voice.dart"
+    show AnswerTool, HandOffTool, SendNowTool, SilenceTool;
 import "../model/models.dart";
 import "../model/speech_text.dart";
 import "../model/tool_arg.dart";
@@ -43,6 +44,10 @@ const _voice =
     "- The user may go on talking while the work runs. Where they correct it, "
     "add to it, ask for something next or want it stopped, call "
     "`${HandOffTool.name}` again: it reaches the work under way.\n"
+    "- Where they ask for something once the work under way is done, rather "
+    "than now, call `${HandOffTool.name}` with `later` set. It waits on screen "
+    "until the work is over; tell them so. Where they then say they want it "
+    "now, call `${SendNowTool.name}`.\n"
     "- You are told how the work goes in messages that are not the user's. "
     "When it starts, say so in a few words. When it ends, say what came of it "
     "in plain speech, briefly, and keep to what it says.\n"
@@ -70,6 +75,27 @@ const liveNothingHeard =
 
 const liveAgentStarted =
     "The work has started. You will be told what came of it.";
+
+/// Handed off for later while the agent was working.
+const liveAgentQueued =
+    "That waits until the work under way is over, and is on screen as "
+    "waiting. Tell them so, and that it is best done once the work is.";
+
+/// Told on [SendNowTool] with nothing handed off for later still waiting.
+const liveNothingWaiting =
+    "Nothing handed off for later is waiting: it has started, or the user "
+    "took it back on screen.";
+
+/// Told on [SendNowTool] with no words from the user since it was handed off.
+const liveSendNowUnasked =
+    "Not sent: the user has said nothing since. Ask them whether they want it "
+    "now.";
+
+/// Told when the user changed on screen what was handed off for later.
+const liveWaitingChanged =
+    "The user changed on screen what waits for the work under way to be "
+    "over: something handed off for later was taken back, removed or sent "
+    "into the work now.";
 
 /// Handed off while the agent was already working.
 const liveAgentSteered =

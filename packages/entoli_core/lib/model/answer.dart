@@ -28,7 +28,7 @@ class Answer {
     }
     final error = reply.parts.whereType<ErrorPart>().lastOrNull;
     final why = switch (end) {
-      _ when error != null => error.message,
+      _ when error != null => "$who: ${error.message}",
       TurnEnd.done when said.isEmpty => "$who produced no output.",
       TurnEnd.done => null,
       TurnEnd.error => "$who stopped on an error.",

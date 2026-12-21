@@ -627,12 +627,13 @@ abstract final class SettingKeys {
   /// as a BCP-47 tag. Null is the device's own — see `Voice.systemLanguages`.
   static const voiceLanguage = Setting<String>("voiceLanguage", StringCodec());
 
-  /// Whether voice mode opens muted, its microphone button opening and
-  /// shutting it. Off is voice mode listening for as long as it is on screen,
-  /// which is what it is for; on is for a room where that does not work — a
-  /// recogniser transcribes whatever is loud enough, and somewhere noisy
-  /// enough the only reliable answer is for the user to say when.
-  static const voiceTouchToSpeak = DefaultedSetting<bool>(
+  /// Whether voice mode opens muted. Off is voice mode listening for as long
+  /// as it is on screen, which is what it is for; on is for a room where that
+  /// does not work — a recogniser transcribes whatever is loud enough, and
+  /// somewhere noisy enough the only reliable answer is for the user to say
+  /// when, by holding the microphone button. The key is the name it had when
+  /// it was called touch to speak.
+  static const voiceStartsMuted = DefaultedSetting<bool>(
     "voiceTouchToSpeak",
     BoolCodec(),
     fallback: false,

@@ -1762,7 +1762,9 @@ class BuiltinBackend implements AgentBackend {
     final images = info?.readsImages ?? true;
     final pdfs = (info?.readsPdfs ?? false) && endpoint.takesPdfs;
     return (
-      client: ReadableClient(client, images: images, pdfs: pdfs),
+      client: endpoint.naming(
+        ReadableClient(client, images: images, pdfs: pdfs),
+      ),
       modelId: modelId,
       info: info,
       images: images,

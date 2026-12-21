@@ -376,20 +376,20 @@ void main() {
     expect(find.text("Voice 2"), findsNothing);
   });
 
-  testWidgets("touch to speak is offered, and off until it is asked for", (
+  testWidgets("starting muted is offered, and off until it is asked for", (
     tester,
   ) async {
     app = TestApp.create(voiceModels: const {"whisper-tiny"});
     await pick(tester, recognition: "whisper-tiny");
     await pumpVoice(tester);
 
-    final toggle = settingSwitch("Touch to speak");
+    final toggle = settingSwitch("Start voice mode muted");
     await scrollTo(tester, toggle);
-    expect(app.container.read(appSettingsProvider).voiceTouchToSpeak, isFalse);
+    expect(app.container.read(appSettingsProvider).voiceStartsMuted, isFalse);
 
     await tester.tap(toggle);
     await settleIo(tester);
-    expect(app.container.read(appSettingsProvider).voiceTouchToSpeak, isTrue);
+    expect(app.container.read(appSettingsProvider).voiceStartsMuted, isTrue);
   });
 
   testWidgets("the preview reads one line in the voice picked", (tester) async {
@@ -643,7 +643,7 @@ void main() {
       expect(find.text("Whisper tiny"), findsNothing);
       expect(find.text("Android system"), findsNothing);
       expect(find.text("Assistant"), findsNothing);
-      expect(find.text("Touch to speak"), findsOneWidget);
+      expect(find.text("Start voice mode muted"), findsOneWidget);
       expect(find.text("Language"), findsOneWidget);
       expect(find.text("Device language"), findsOneWidget);
     });
@@ -652,7 +652,7 @@ void main() {
       await pumpIos(tester);
 
       expect(find.text("Language"), findsNothing);
-      expect(find.text("Touch to speak"), findsOneWidget);
+      expect(find.text("Start voice mode muted"), findsOneWidget);
     });
   });
 

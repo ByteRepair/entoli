@@ -12,8 +12,17 @@ class Mcp2025Protocol implements McpProtocol {
   String get version => _version;
 
   @override
-  Future<McpSession> connect(McpTransport transport, McpClientInfo client) =>
-      Mcp2025Session._(transport, client).opened();
+  bool get opensAlone => true;
+
+  @override
+  McpVerdict verdictOn(McpException failure) => failure.verdict;
+
+  @override
+  Future<McpSession> connect(
+    McpTransport transport,
+    McpClientInfo client, {
+    Future<void>? cancel,
+  }) => Mcp2025Session._(transport, client).opened(cancel: cancel);
 }
 
 class Mcp2025Session extends McpSessionBase {
@@ -26,10 +35,6 @@ class Mcp2025Session extends McpSessionBase {
     saysCancelled: true,
   );
 
-  @override
-  bool refusal(McpException failure) =>
-      failure is McpRpcError && failure.code == McpRpcError.methodNotFound;
-
   /// No stream of changes is opened in this version.
   @override
   bool get saysToolsChange => false;
@@ -39,7 +44,7 @@ class Mcp2025Session extends McpSessionBase {
   Future<void>? _begun;
 
   @override
-  Future<void> begin() => _begun ??= _initialize();
+  Future<void> begin({Future<void>? cancel}) => _begun ??= _initialize(cancel);
 
   /// [method]'s result, sent again in a new session where the server has
   /// ended this one.
@@ -73,21 +78,21 @@ class Mcp2025Session extends McpSessionBase {
     }
   }
 
-  Future<void> _initialize() async {
+  Future<void> _initialize(Future<void>? cancel) async {
     try {
-      await _handshake();
+      await _handshake(cancel);
     } on Object {
       _begun = null;
       rethrow;
     }
   }
 
-  Future<void> _handshake() async {
+  Future<void> _handshake(Future<void>? cancel) async {
     final result = await handshake("initialize", {
       "protocolVersion": version,
       "capabilities": <String, Object?>{},
       "clientInfo": clientJson,
-    });
+    }, cancel: cancel);
     final spoken = jsonAs<String>(result["protocolVersion"]);
     if (spoken != version) {
       throw McpUnsupportedVersion([?spoken]);

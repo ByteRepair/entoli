@@ -22,6 +22,9 @@ abstract class Connector implements ToolSource {
   /// location is. What is not reaches the model marked untrusted.
   bool get trusted => false;
 
+  /// What its tools' failures start with.
+  String get errorSource => kind.label.english;
+
   Future<ConnectorAccess> access();
 
   /// Asks where asking still can, and answers what came of it.

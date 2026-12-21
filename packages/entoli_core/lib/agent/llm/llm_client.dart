@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:convert";
 import "dart:typed_data";
 
@@ -338,15 +339,60 @@ class LlmUsage {
 /// A provider said no. [retryable] is the difference between waiting and
 /// giving up: a rate limit clears, a bad key does not.
 class LlmException implements Exception {
-  const LlmException(this.message, {this.statusCode, this.retryable = false});
+  const LlmException(
+    this.message, {
+    this.statusCode,
+    this.retryable = false,
+    this.provider,
+  });
 
   final String message;
   final int? statusCode;
   final bool retryable;
 
+  /// The provider that said it, as `LlmProvider.named` names it; null until
+  /// the error has left one.
+  final String? provider;
+
+  LlmException from(String provider) => LlmException(
+    message,
+    statusCode: statusCode,
+    retryable: retryable,
+    provider: provider,
+  );
+
   @override
-  String toString() =>
-      statusCode == null ? message : "HTTP $statusCode: $message";
+  String toString() => [
+    ?provider,
+    if (statusCode != null) "HTTP $statusCode",
+    message,
+  ].join(": ");
+}
+
+/// Any other failure out of a provider's client, named the same way. Not an
+/// [LlmException], so it is still the bug it was rather than a provider's no.
+class ProviderFailure implements Exception {
+  const ProviderFailure(this.provider, this.error);
+
+  final String provider;
+  final Object error;
+
+  @override
+  String toString() => "$provider: $error";
+}
+
+/// A client that says whose a failure is: a provider's client, which names
+/// it as that provider's.
+abstract interface class NamesFailures {
+  Object named(Object error);
+}
+
+extension FailureOf on LlmClient {
+  /// [error] named as this client's, where it names its failures.
+  Object named(Object error) => switch (this) {
+    final NamesFailures client => client.named(error),
+    _ => error,
+  };
 }
 
 /// How long a reply may be, as the facts behind it rather than one number:
@@ -409,10 +455,13 @@ extension OneCompletion on LlmClient {
     required String model,
     required Duration timeout,
   }) async {
-    final chunks = await stream(
-      messages,
-      model: model,
-    ).timeout(timeout).toList();
+    final List<LlmChunk> chunks;
+    try {
+      chunks = await stream(messages, model: model).timeout(timeout).toList();
+    } on TimeoutException catch (e, trace) {
+      // Raised here rather than by the client, so it is named here.
+      Error.throwWithStackTrace(named(e), trace);
+    }
     return chunks.whereType<LlmCompletion>().lastOrNull?.message.text.trim();
   }
 }

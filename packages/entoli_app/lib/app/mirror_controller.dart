@@ -115,7 +115,13 @@ class MirrorChatController extends Notifier<ChatViewState>
   Future<void> queueSteer(String id) async {}
 
   @override
-  Future<Draft?> withdrawSteer(String id) async => null;
+  Future<bool> steerQueued(String id) async => false;
+
+  @override
+  Future<Draft?> withdrawSay(String id) async => null;
+
+  @override
+  Future<void> removeSay(String id) async {}
 
   /// Who is speaking is the home device's to judge, so anything but a command
   /// is offered both ways and it decides.

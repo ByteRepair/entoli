@@ -1,5 +1,7 @@
 import "dart:async";
 
+import "package:collection/collection.dart";
+
 import "package:entoli_core/agent/live_prompt.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/models.dart";
@@ -31,6 +33,13 @@ class LiveDialogue implements VoiceDialogue {
 
   /// What the user typed that the voice has not been told, held the same way.
   final _typed = <String>[];
+
+  /// The user changed on screen what the voice handed off for later, which
+  /// it has not been told.
+  var _waitingChanged = false;
+
+  /// What the voice sent now itself, which is no change to tell it of.
+  String? _sentByVoice;
 
   @override
   Future<void> open() async {
@@ -74,6 +83,8 @@ class LiveDialogue implements VoiceDialogue {
         unawaited(_exchanged(VoiceExchange(heard: heard, said: said)));
       case HandedOff():
         unawaited(_handOff(event));
+      case SentNow():
+        unawaited(_sendNow(event));
       case PromptAnswered():
         _session.report(_prompts.answer(event), to: event);
       case LiveEnded(:final error):
@@ -94,8 +105,9 @@ class LiveDialogue implements VoiceDialogue {
   }
 
   /// The user's own words go to the agent, into the turn that is running
-  /// where one is. The voice hears back at once, so it is never left waiting
-  /// on work that may take minutes; what came of it follows in [chatChanged].
+  /// where one is, or after it where they asked for that. The voice hears
+  /// back at once, so it is never left waiting on work that may take
+  /// minutes; what came of it follows in [chatChanged].
   Future<void> _handOff(HandedOff call) async {
     final heard = _prompts.wordsOf(call);
     if (_prompts.refusal case final refusal?) {
@@ -105,18 +117,41 @@ class LiveDialogue implements VoiceDialogue {
     if (heard.isEmpty) return _session.report(liveNothingHeard, to: call);
     final chat = await _stage.chat();
     if (chat == null) return;
-    final steered = _stage.isWorking;
+    final working = _stage.isWorking;
+    final queued = working && call.later;
     if (_stage.isOn && _stage.status != VoiceStatus.speaking) {
       _stage.show(VoiceStatus.thinking);
     }
-    _session.report(steered ? liveAgentSteered : liveAgentStarted, to: call);
-    await chat.send(heard, spoken: true);
+    _session.report(
+      queued
+          ? liveAgentQueued
+          : working
+          ? liveAgentSteered
+          : liveAgentStarted,
+      to: call,
+    );
+    await chat.send(heard, spoken: true, queue: queued);
+  }
+
+  /// What was handed off for later goes into the running turn, once the user
+  /// has said so since: their words are what asked, so they go nowhere else.
+  Future<void> _sendNow(SentNow call) async {
+    if (_prompts.wordsOf(call).isEmpty) {
+      return _session.report(liveSendNowUnasked, to: call);
+    }
+    _prompts.wordsAnswered();
+    final say = _stage.view?.queued.lastWhereOrNull((m) => m.spoken == true);
+    final chat = await _stage.chat();
+    _sentByVoice = say?.id;
+    final sent = say != null && chat != null && await chat.steerQueued(say.id);
+    _session.report(sent ? liveAgentSteered : liveNothingWaiting, to: call);
   }
 
   @override
   void chatChanged(ChatViewState? was, ChatViewState now) {
     if (!_stage.isOn || was == null) return;
     _typed.addAll(_newlyTyped(was.chat, now.chat));
+    if (_spokenTakenBack(was, now)) _waitingChanged = true;
     if (now.isRunning) _progress.addAll(_newlySaid(was.chat, now.chat));
     _prompts.follow();
     if (was.isRunning && !now.isRunning) {
@@ -144,9 +179,15 @@ class LiveDialogue implements VoiceDialogue {
     ]);
   }
 
-  List<String> _heldTyped() => [
-    if (_typed.isNotEmpty) liveTyped(_taken(_typed).join("\n")),
-  ];
+  /// What the user did on screen that the voice has not been told.
+  List<String> _heldTyped() {
+    final changed = _waitingChanged;
+    _waitingChanged = false;
+    return [
+      if (_typed.isNotEmpty) liveTyped(_taken(_typed).join("\n")),
+      if (changed) liveWaitingChanged,
+    ];
+  }
 
   /// All of [updates] at once, since each report costs a reply.
   void _report(List<String> updates) {
@@ -172,6 +213,20 @@ class LiveDialogue implements VoiceDialogue {
         .where((m) => m.spoken != true && m.sender == null && !isNotice(m))
         .map((m) => m.plainText.trim())
         .where((typed) => typed.isNotEmpty);
+  }
+
+  /// Whether a spoken say left the queue between [was] and [now] without its
+  /// turn opening: taken back, removed or sent now on screen.
+  bool _spokenTakenBack(ChatViewState was, ChatViewState now) {
+    if (identical(was.queued, now.queued)) return false;
+    final messages = now.chat?.messages ?? const <Message>[];
+    return was.queued.any(
+      (m) =>
+          m.spoken == true &&
+          m.id != _sentByVoice &&
+          messages.firstWhereOrNull((n) => n.id == m.id)?.retraction ==
+              Retraction.beforeItsTurn,
+    );
   }
 
   /// What was said into the turn [chat] ends with.

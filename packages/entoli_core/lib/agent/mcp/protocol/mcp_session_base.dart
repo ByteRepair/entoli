@@ -25,16 +25,19 @@ abstract class McpSessionBase implements McpSession {
   @protected
   McpFraming get framing;
 
-  /// The protocol version this session speaks.
-  @protected
+  @override
   String get version => framing.version;
 
-  var _nextId = 0;
+  /// Counted over every session: one begun on a transport another version was
+  /// refused on must not take that one's late answer for its own.
+  static var _nextId = 0;
   var _closed = false;
   var _generation = 0;
 
   McpDiscovery? _discovery;
-  final _changes = StreamController<McpList>.broadcast();
+  late final _changes = StreamController<McpList>.broadcast(
+    onListen: changesWanted,
+  );
   final _lists = <McpList, _Fresh<Object>>{};
 
   /// How long a request waits for its answer: a tool may take its time, a
@@ -51,12 +54,10 @@ abstract class McpSessionBase implements McpSession {
   McpDiscovery get discovery =>
       _discovery ?? (throw StateError("The session has not begun."));
 
-  /// The answer to the handshake [method], or [McpUnsupportedVersion] where
-  /// it failed in a way that is [refusal] of this version.
+  /// The answer to the handshake [method].
   @protected
-  Future<Json> handshake(String method, Json params) async {
-    try {
-      return await _send(
+  Future<Json> handshake(String method, Json params, {Future<void>? cancel}) =>
+      _send(
         McpOutgoing(
           id: nextId(),
           method: method,
@@ -64,20 +65,9 @@ abstract class McpSessionBase implements McpSession {
           framing: framing,
           begins: true,
         ),
+        cancel: cancel,
         timeout: listTimeout,
       );
-    } on McpUnsupportedVersion {
-      rethrow;
-    } on McpException catch (e) {
-      if (refusal(e)) throw McpUnsupportedVersion(const [], cause: e);
-      rethrow;
-    }
-  }
-
-  /// Whether a handshake that failed with [failure] says the server does not
-  /// speak this version, rather than that something went wrong.
-  @protected
-  bool refusal(McpException failure);
 
   /// Records what the handshake's [result] says of the server.
   @protected
@@ -96,26 +86,12 @@ abstract class McpSessionBase implements McpSession {
 
   /// Begins the session: the handshake, called once by its protocol before
   /// the session is handed out.
-  Future<void> begin();
+  Future<void> begin({Future<void>? cancel});
 
-  /// This session, begun, or with its transport closed again where [begin]
-  /// fails: the protocol owns the transport it is handed.
-  Future<McpSession> opened() async {
-    try {
-      await begin();
-      return this;
-    } on Object {
-      try {
-        await close();
-      } on Object catch (e) {
-        logFailure(
-          "mcp",
-          "closing the session after a failed handshake failed",
-          e,
-        );
-      }
-      rethrow;
-    }
+  /// This session, begun.
+  Future<McpSession> opened({Future<void>? cancel}) async {
+    await begin(cancel: cancel);
+    return this;
   }
 
   @protected
@@ -219,6 +195,11 @@ abstract class McpSessionBase implements McpSession {
 
   @override
   Stream<McpList> get changes => _changes.stream;
+
+  /// Called once someone listens to [changes], for a version that has to ask
+  /// the server for them. A session nobody took up then asks for nothing.
+  @protected
+  void changesWanted() {}
 
   @override
   Future<void> close() async {
@@ -363,7 +344,7 @@ abstract class McpSessionBase implements McpSession {
     try {
       return await done.future.timeout(timeout);
     } on TimeoutException {
-      throw McpUnanswered(
+      throw McpTimedOut(
         "The server did not answer ${message.method} in ${timeout.inSeconds}s.",
       );
     } finally {
