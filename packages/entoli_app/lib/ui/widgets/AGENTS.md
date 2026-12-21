@@ -379,9 +379,10 @@ describing what it lists (`LlmProvider.describeModels`): Ollama says what each
 model can do (`/api/tags`, then `/api/show`), LM Studio the same
 (`/api/v1/models`), unless another list is named. A window is said only where
 it is set — Ollama's `num_ctx`, a loaded LM Studio copy's — since neither says
-the default it runs the rest with. A local server that will not say is
-described by models.dev, under any provider listing the same id, the one guess
-across providers; any other endpoint's list by its own models.dev entry; and
+the default it runs the rest with. What the server says stands, property by
+property, and the rest is models.dev's, under any provider listing the same
+id, the one guess across providers; a local server that will not say at all is
+models.dev's entirely; any other endpoint's list by its own models.dev entry; and
 the on-device providers describe what is installed. The registry hands every
 description to the catalog at once (`ModelCatalog.served`), after the user's
 own and before models.dev's, so every reader of a model reads the same; a

@@ -45,9 +45,34 @@ abstract class LocalServerProvider extends OpenAiCompatibleProvider
           return null;
         }
       });
-      if (own != null) return own;
+      if (own != null) return [for (final said in own) _filled(said)];
     }
     return super.describeModels(apiKey, httpClient: httpClient);
+  }
+
+  /// [said], with what the server does not say from models.dev: it says
+  /// whether a model talks, calls tools, sees images and reasons, and a
+  /// window only where one is set.
+  ModelInfo _filled(ModelInfo said) {
+    final known = describedElsewhere(said.id);
+    return ModelInfo(
+      id: said.id,
+      name: said.name ?? known.name,
+      talks: said.talks,
+      toolCall: said.toolCall,
+      readsImages: said.readsImages,
+      reasoning: said.reasoning,
+      context: said.context ?? known.context,
+      output: known.output,
+      readsPdfs: known.readsPdfs,
+      makesImages: known.makesImages,
+      interleavedField: known.interleavedField,
+      transcribes: known.transcribes,
+      speaks: known.speaks,
+      converses: known.converses,
+      inputCost: known.inputCost,
+      outputCost: known.outputCost,
+    );
   }
 
   /// models.dev has no entry for what a server on this machine runs, so the

@@ -667,6 +667,48 @@ void main() {
       },
     );
 
+    test("what a server does not say of a model is models.dev's", () async {
+      ModelCatalog.notifier.value = ModelCatalog.parse(
+        jsonEncode({
+          "somewhere": {
+            "models": {
+              "plain": {
+                "name": "Plain 7B",
+                "tool_call": true,
+                "limit": {"context": 131072, "output": 8192},
+              },
+            },
+          },
+        }),
+      );
+      addTearDown(() => ModelCatalog.notifier.value = ModelCatalog.empty);
+      final client = MockClient(
+        (request) async => request.url.path == "/api/v1/models"
+            ? http.Response(
+                jsonEncode({
+                  "models": [
+                    {
+                      "type": "llm",
+                      "key": "plain",
+                      "capabilities": {"trained_for_tool_use": false},
+                    },
+                  ],
+                }),
+                200,
+              )
+            : http.Response("", 404),
+      );
+
+      final plain = (await const LmStudioProvider().describeModels(
+        null,
+        httpClient: client,
+      )).single;
+      expect(plain.toolCall, isFalse, reason: "the server said");
+      expect(plain.name, "Plain 7B");
+      expect(plain.context, 131072);
+      expect(plain.output, 8192);
+    });
+
     test("LM Studio says what each model it has can do", () async {
       final client = MockClient((request) async {
         requests.add(request);
