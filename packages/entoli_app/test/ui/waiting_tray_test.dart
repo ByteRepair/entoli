@@ -13,6 +13,7 @@ void main() {
     WidgetTester tester, {
     List<Message> steering = const [],
     List<Message> waiting = const [],
+    bool steerable = true,
   }) async {
     final asked = <String>[];
     await tester.pumpWidget(
@@ -23,6 +24,7 @@ void main() {
             queued: waiting,
             onQueue: (id) => asked.add("queue $id"),
             onSteer: (id) => asked.add("steer $id"),
+            canSteer: (say) => steerable,
             onWithdraw: (id) => asked.add("withdraw $id"),
             onRemove: (id) => asked.add("remove $id"),
           ),
@@ -81,5 +83,13 @@ void main() {
     await tester.tap(find.byIcon(Icons.expand_less));
     await tester.pump();
     expect(find.text("run the code-review skill"), findsOneWidget);
+  });
+
+  testWidgets("a queued say no running turn would read is not offered now", (
+    tester,
+  ) async {
+    await pump(tester, waiting: [queued], steerable: false);
+    expect(find.byTooltip("Send now instead"), findsNothing);
+    expect(find.byTooltip("Take back"), findsOneWidget);
   });
 }

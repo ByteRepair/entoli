@@ -49,6 +49,7 @@ class TurnSurface extends StatelessWidget {
           queued: view.queued,
           onQueue: notifier.queueSteer,
           onSteer: notifier.steerQueued,
+          canSteer: (say) => notifier.steers(say.plainText),
           onWithdraw: (id) async {
             final said = await notifier.withdrawSay(id);
             if (said != null) onWithdrawn(said);

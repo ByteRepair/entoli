@@ -65,6 +65,7 @@ final class QueuedSays {
     final say = _waiting(id);
     if (say == null) return null;
     await _retract(say);
+    _withdrawn([say]);
     return say;
   }
 
@@ -86,7 +87,6 @@ final class QueuedSays {
       (m) => m.copyWith(retraction: Retraction.beforeItsTurn),
     );
     _floor.drop(say.id);
-    _withdrawn([say]);
     await _log.append([
       RetractRecord(messageId: say.id, retraction: Retraction.beforeItsTurn),
     ]);

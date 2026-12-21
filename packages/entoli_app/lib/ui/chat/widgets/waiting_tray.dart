@@ -17,6 +17,7 @@ class WaitingTray extends StatefulWidget {
     required this.queued,
     required this.onQueue,
     required this.onSteer,
+    required this.canSteer,
     required this.onWithdraw,
     required this.onRemove,
   });
@@ -29,6 +30,10 @@ class WaitingTray extends StatefulWidget {
 
   /// A queued say, said into the running turn instead.
   final ValueChanged<String> onSteer;
+
+  /// Whether a queued say would reach a running turn, which is where it can
+  /// be sent now.
+  final bool Function(Message say) canSteer;
 
   final ValueChanged<String> onWithdraw;
   final ValueChanged<String> onRemove;
@@ -85,6 +90,7 @@ class _Group {
     required this.moveIcon,
     required this.moveTooltip,
     required this.onMove,
+    required this.canMove,
     required this.tray,
   });
 
@@ -94,6 +100,9 @@ class _Group {
   final IconData moveIcon;
   final String moveTooltip;
   final ValueChanged<String> onMove;
+
+  /// Whether a say of this kind can move to the other now.
+  final bool Function(Message say) canMove;
   final WaitingTray tray;
 
   /// The groups [tray] has something in, steers first.
@@ -107,6 +116,7 @@ class _Group {
         moveIcon: Icons.schedule_send,
         moveTooltip: tr.sendAfterThisTurnInstead,
         onMove: tray.onQueue,
+        canMove: (_) => true,
         tray: tray,
       ),
       _Group(
@@ -116,6 +126,7 @@ class _Group {
         moveIcon: Icons.send,
         moveTooltip: tr.sendNowInstead,
         onMove: tray.onSteer,
+        canMove: tray.canSteer,
         tray: tray,
       ),
     ].where((g) => g.says.isNotEmpty).toList();
@@ -216,11 +227,12 @@ class _Row extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        ActionIcon(
-          icon: group.moveIcon,
-          tooltip: group.moveTooltip,
-          onPressed: () => group.onMove(say.id),
-        ),
+        if (group.canMove(say))
+          ActionIcon(
+            icon: group.moveIcon,
+            tooltip: group.moveTooltip,
+            onPressed: () => group.onMove(say.id),
+          ),
         ActionIcon(
           icon: Icons.undo,
           tooltip: context.tr.chat.takeBack,
