@@ -12,10 +12,16 @@ export "model_info.dart";
 ///
 /// A model is looked up exactly, inside the models.dev provider a configured
 /// one is: the same id, or failing that the same base URL. A model several
-/// hosts serve differs between them, so nothing is guessed across providers.
-/// A provider's own [LlmProviderConfig.customModels] come first.
+/// hosts serve differs between them, so a lookup guesses nothing across
+/// providers. A provider's own [LlmProviderConfig.customModels] come first,
+/// then what its endpoint said of the models it lists ([served]).
 class ModelCatalog {
-  ModelCatalog._(this._providers, this._apis, [this.fetched]);
+  ModelCatalog._(
+    this._providers,
+    this._apis, [
+    this.fetched,
+    this._served = const {},
+  ]);
 
   /// Anything that is not models.dev's shape is skipped entry by entry rather
   /// than failing the catalog.
@@ -53,6 +59,30 @@ class ModelCatalog {
 
   static final empty = ModelCatalog._(const {}, const {});
 
+  /// [fromModelsDev] in place of the catalog in hand, keeping what the
+  /// endpoints said, which a fetch knows nothing of.
+  static void publish(ModelCatalog fromModelsDev) =>
+      notifier.value = fromModelsDev._serving(current._served);
+
+  /// What [providerId]'s endpoint says of the models it serves, in place of
+  /// what it said before. Nothing is published where nothing changed, since
+  /// a listing is asked again whenever the catalog changes.
+  static void served(String providerId, List<ModelInfo> models) {
+    final was = current._served[providerId];
+    if (was != null &&
+        was.length == models.length &&
+        models.every((m) => _same(was[m.id], m))) {
+      return;
+    }
+    notifier.value = current._serving({
+      ...current._served,
+      providerId: {for (final m in models) m.id: m},
+    });
+  }
+
+  static bool _same(ModelInfo? a, ModelInfo b) =>
+      a != null && jsonEncode(a.toJson()) == jsonEncode(b.toJson());
+
   /// What every lookup reads. A notifier because the readers are synchronous
   /// and some have no container to ask — the projection's gate, the context
   /// bar — while the picker redraws when a fetch lands.
@@ -62,6 +92,12 @@ class ModelCatalog {
   final Map<String, Map<String, ModelInfo>> _providers;
   final Map<String, String> _apis;
 
+  /// By configured provider id, then model id.
+  final Map<String, Map<String, ModelInfo>> _served;
+
+  ModelCatalog _serving(Map<String, Map<String, ModelInfo>> served) =>
+      ModelCatalog._(_providers, _apis, fetched, served);
+
   /// models.dev's entry for [provider]: its models.dev id, or failing that the
   /// same base URL. Which of them a provider offers is its class's to decide — see
   /// `LlmProvider.models`.
@@ -70,10 +106,20 @@ class ModelCatalog {
       _providers[_apis[_normalUrl(provider.baseUrl)]];
 
   ModelInfo? lookup(LlmProviderConfig provider, String model) =>
-      provider.customModel(model) ?? entryOf(provider)?[model];
+      provider.customModel(model) ??
+      _served[provider.id]?[model] ??
+      entryOf(provider)?[model];
+
+  /// What models.dev says of [model], served by [provider]'s endpoint and
+  /// described by nothing nearer: its entry there, else the first provider
+  /// that lists the same id, the one guess across providers.
+  ModelInfo? describe(LlmProviderConfig provider, String model) =>
+      entryOf(provider)?[model] ??
+      _providers.values.map((models) => models[model]).nonNulls.firstOrNull;
 
   /// This catalog, as fetched from models.dev at [at].
-  ModelCatalog fetchedAt(DateTime at) => ModelCatalog._(_providers, _apis, at);
+  ModelCatalog fetchedAt(DateTime at) =>
+      ModelCatalog._(_providers, _apis, at, _served);
 
   /// The same file with only the fields [ModelInfo] reads, for the cache.
   String toJsonText() {

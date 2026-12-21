@@ -333,9 +333,8 @@ memory pass or a sub-agent needs one that holds the agent's prompt and tools
 (`ModelInfo.holdsTurns`), a title or a verdict does not. Apple's model, whose
 window is 8,192 tokens, is kept to the short asks by that and nothing else. A downloaded model's window
 is the one this device plans for it, so a phone short of memory runs no chat on
-it. A model nothing describes, such as one a local server lists, is taken to
-call no tools, so it runs no chat until the user adds it by hand and says it
-does.
+it. A model nothing describes is taken to call no tools, so it runs no chat
+until the user adds it by hand and says it does.
 
 Dictation is one more job (`dictation_models.dart`), with no setting of its
 own: what the user picked to listen with in voice mode stands for it, as that
@@ -375,9 +374,15 @@ Models endpoint (`LlmProviderConfig.modelsEndpoint`), empty by default. The
 hosted providers' `/models` add nothing to models.dev's entry — ids alone, plus
 retired and non-chat ones — so an empty field lists the catalog's entry, a
 filled one lists the endpoint's instead, and a provider models.dev does not know
-offers nothing until one is named. Listing is the provider's
-(`LlmProvider.listModels`), not the chat client's: a local server asks its own
-`/models` unless another is named, and the on-device providers list what is
-installed. What such a list has and the catalog does not know is offered as a
-chat model with nothing known of it; one the catalog does know is offered by
-what the catalog says.
+offers nothing until one is named. Listing is the provider's, and so is
+describing what it lists (`LlmProvider.describeModels`): Ollama says what each
+model can do and the window it runs with (`/api/tags`, then `/api/show`), LM
+Studio the same (`/api/v1/models`), unless another list is named; a server
+that will not say, and any other endpoint's list, is described by models.dev,
+its own entry first and then any provider listing the same id, the one guess
+across providers; and the on-device providers describe what is installed. The
+registry hands each description to the catalog (`ModelCatalog.served`), after
+the user's own and before models.dev's, so every reader of a model reads the
+same; a fetch of models.dev keeps them (`ModelCatalog.publish`). The listing
+runs at launch, so a pick of a listed model is known for what it is as soon
+as its server answers.

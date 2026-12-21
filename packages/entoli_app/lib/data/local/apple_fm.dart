@@ -127,10 +127,10 @@ class AppleFmProvider extends LlmProvider with KeyFree {
   List<ModelInfo> models(ModelCatalog catalog) => [?modelInfo(appleModelId)];
 
   @override
-  Future<List<String>> listModels(
+  Future<List<ModelInfo>> describeModels(
     String? apiKey, {
     http.Client? httpClient,
-  }) async => [appleModelId];
+  }) async => models(ModelCatalog.current);
 }
 
 /// The Apple system model, gated on its own availability. Nothing is held

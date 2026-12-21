@@ -14,6 +14,7 @@ import "package:entoli_core/model/models.dart" show ChatState, CompletionKind;
 import "package:entoli_core/agent/builtin_agent.dart" show BuiltinSession;
 import "package:entoli_core/agent/goal_reviewer.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
+import "package:entoli_core/model/model_info.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/agent/tools/registry.dart" show offeredTools;
@@ -45,10 +46,10 @@ class FakeProvider extends LlmProvider {
   LlmClient client(String? apiKey) => build(config, apiKey);
 
   @override
-  Future<List<String>> listModels(
+  Future<List<ModelInfo>> describeModels(
     String? apiKey, {
     http.Client? httpClient,
-  }) async => const ["fake-model"];
+  }) async => const [ModelInfo(id: "fake-model")];
 
   @override
   Future<bool> checkKey(String apiKey, {http.Client? httpClient}) async => true;

@@ -81,9 +81,8 @@ class ModelCatalogRefresher {
     try {
       if (file.existsSync()) {
         // Off the UI isolate, as the fetch's parse is: the cache is most of it.
-        ModelCatalog.notifier.value = await compute(
-          ModelCatalog.parse,
-          await file.readAsString(),
+        ModelCatalog.publish(
+          await compute(ModelCatalog.parse, await file.readAsString()),
         );
       }
     } catch (e) {
@@ -107,7 +106,7 @@ class ModelCatalogRefresher {
         ModelCatalog.parse,
         response.body,
       )).fetchedAt(DateTime.now());
-      ModelCatalog.notifier.value = catalog;
+      ModelCatalog.publish(catalog);
       await _cache(catalog);
       return true;
     } catch (e) {

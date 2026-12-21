@@ -138,18 +138,33 @@ abstract class LlmProvider {
   /// The headers a request to it carries [apiKey] in.
   Map<String, String> authOf(String? apiKey) => OpenAiClient.authOf(apiKey);
 
-  /// [modelsUrl]'s models where one is set, else [models] from models.dev.
-  Future<List<String>> listModels(
+  /// The models it serves, each as described as anything can: [modelsUrl]'s
+  /// where one is set, as models.dev describes them, else [models].
+  Future<List<ModelInfo>> describeModels(
     String? apiKey, {
     http.Client? httpClient,
   }) async {
     final url = modelsUrl;
-    if (url == null) {
-      return [for (final m in models(ModelCatalog.current)) m.id];
-    }
+    if (url == null) return models(ModelCatalog.current);
+    final ids = await LlmProvider.using(
+      httpClient,
+      (client) => listModelIds(client, url, headers: authOf(apiKey)),
+    );
+    return [for (final id in ids) describedElsewhere(id)];
+  }
+
+  /// [id] as models.dev describes it, with nothing more where it does not.
+  ModelInfo describedElsewhere(String id) =>
+      ModelCatalog.current.describe(config, id) ?? ModelInfo(id: id);
+
+  /// [ask] over [httpClient], or a client of its own it closes after.
+  static Future<T> using<T>(
+    http.Client? httpClient,
+    Future<T> Function(http.Client client) ask,
+  ) async {
     final client = httpClient ?? http.Client();
     try {
-      return await listModelIds(client, url, headers: authOf(apiKey));
+      return await ask(client);
     } finally {
       if (httpClient == null) client.close();
     }
