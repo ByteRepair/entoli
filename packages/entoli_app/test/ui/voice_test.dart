@@ -14,6 +14,7 @@ import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show localProject;
+import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/app/voice/talk_style.dart";
 import "package:entoli_app/app/chat_controller.dart";
@@ -25,6 +26,7 @@ import "package:entoli_app/ui/selection.dart";
 import "package:entoli_app/ui/voice/read_aloud.dart";
 import "package:entoli_app/app/voice_controller.dart";
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/agent/live_prompt.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice_style.dart";
 import "package:entoli_app/app/voice/voice_seat.dart";
@@ -408,6 +410,49 @@ void main() {
       expect(
         live.reports.where((r) => r.result.contains("now delete it")),
         isEmpty,
+      );
+    });
+
+    test("what is asked for after the work waits, until wanted now", () async {
+      final id = await startWork(Completer<void>());
+      ChatViewState view() => app.container.read(chatControllerProvider(id));
+
+      live.say(
+        const HandedOff("call_2", heard: "then run the review", later: true),
+      );
+      await waitFor(() => view().queued.isNotEmpty, what: "the queued say");
+      expect(view().queued.single.plainText, "then run the review");
+      expect(live.reports.last.call, "call_2");
+      expect(live.reports.last.result, liveAgentQueued);
+
+      // The voice cannot send it on by itself: the user must ask.
+      live.say(const SentNow("call_3", heard: ""));
+      await pumpEventQueue();
+      expect(live.reports.last.result, liveSendNowUnasked);
+      expect(view().queued, hasLength(1));
+
+      live.say(const SentNow("call_4", heard: "no, do it now"));
+      await waitFor(() => live.reports.last.call == "call_4", what: "sent");
+      expect(view().queued, isEmpty);
+      expect(view().steering.single.plainText, "then run the review");
+      expect(live.reports.last.result, liveAgentSteered);
+    });
+
+    test("what was asked for after is told when changed on screen", () async {
+      final id = await startWork(Completer<void>());
+      ChatViewState view() => app.container.read(chatControllerProvider(id));
+      live.say(
+        const HandedOff("call_2", heard: "then run the review", later: true),
+      );
+      await waitFor(() => view().queued.isNotEmpty, what: "the queued say");
+
+      await app.container
+          .read(chatControllerProvider(id).notifier)
+          .removeSay(view().queued.single.id);
+
+      await waitFor(
+        () => live.reports.last.result.contains(liveWaitingChanged),
+        what: "the change told",
       );
     });
 

@@ -17,6 +17,9 @@ bool endedSilently(Message message) =>
     );
 
 /// Whether [message] is a row on the page. A silent reply is on the log
-/// alone, and a reaction shows on the message it answers.
+/// alone, a reaction shows on the message it answers, and a say taken back
+/// before its turn was never said.
 bool drawnAsRow(Message message) =>
-    !endedSilently(message) && message.reaction == null;
+    !endedSilently(message) &&
+    message.reaction == null &&
+    message.retraction != Retraction.beforeItsTurn;

@@ -27,6 +27,7 @@ import "held_stops.dart";
 import "integration_answers.dart";
 import "loading.dart";
 import "opening.dart";
+import "queued_says.dart";
 import "rewrites.dart";
 import "room_command.dart";
 import "room_host.dart";
@@ -156,6 +157,16 @@ class ChatRoom {
     _floor,
     _settings,
     withdrawn: _answers.unsent,
+  );
+  late final QueuedSays _queued = QueuedSays(
+    _view,
+    _log,
+    _repo,
+    chatId,
+    _floor,
+    _steers,
+    withdrawn: _answers.unsent,
+    newId: _uuid.v4,
   );
   late final RoomReactions _reactions = RoomReactions(
     _view,
@@ -361,8 +372,19 @@ class ChatRoom {
   /// See [Steers.queue].
   Future<void> queueSteer(String id) => _steers.queue(id);
 
-  /// See [Steers.withdraw].
-  Future<Draft?> withdrawSteer(String id) => _steers.withdraw(id);
+  /// See [QueuedSays.steer].
+  Future<bool> steerQueued(String id) => _queued.steer(id);
+
+  /// Take back the say [id], steering or queued, as the composer held it.
+  /// Null where a turn already has it.
+  Future<Draft?> withdrawSay(String id) async =>
+      await _steers.withdraw(id) ?? await _queued.withdraw(id);
+
+  /// Remove the say [id], steering or queued, before a turn has it.
+  Future<void> removeSay(String id) async {
+    await _steers.remove(id);
+    await _queued.remove(id);
+  }
 
   // Carrying on, and answering again.
 

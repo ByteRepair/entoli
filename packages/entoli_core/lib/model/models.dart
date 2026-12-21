@@ -587,7 +587,8 @@ abstract class Message with _$Message {
     int? outputTokens,
 
     /// A reaction the user took back, and whether that was before its turn
-    /// started (`RetractRecord`). Null on everything else.
+    /// started, or a say taken back before its turn (`RetractRecord`). Null
+    /// on everything else.
     Retraction? retraction,
   }) = _Message;
 

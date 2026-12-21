@@ -28,7 +28,9 @@ each under `model/room/`:
   `waitsForWave`, rather than a scheduler per ordering. It holds the
   current **`Sitting`**; see "When a turn is over".
 - **`Steers`** — what is said to a turn while it runs: offered to the
-  turn it addresses, sent after it instead, or taken back.
+  turn it addresses, sent after it instead, taken back or removed.
+- **`QueuedSays`** — what the user said that waits for a turn after the
+  running ones: said into the running turn instead, taken back or removed.
 - **`RoomReactions`** — a reaction made or taken back.
 - **`TurnWaits`** — what waits on the user, an approval or an answer, for a
   running turn or for one of the conversation's sub-agents: listed and
@@ -248,7 +250,12 @@ one, and is not offered it either.
 below for the default. A queued say — `send(queue: true)`, the outlined button
 beside Send or Alt+Enter, and every say no running turn can read — lands on the
 log the moment it is said and takes its place in the schedule, which is the one
-queue, and dispatches when the room settles. The composer names what is on
+queue, and dispatches when the room settles. Until its turn opens it is drawn in
+the tray above the composer, under the steers, and not in the conversation
+(`ChatViewState.queued`, which `drawn` leaves out): the conversation is what has
+happened, and the running reply stays its last row, the one the caret is on.
+What the room says in its own name — a reaction, an answer to the app's request
+— waits unseen. The composer names what is on
 offer: an empty field while the agent speaks shows Stop; anything typed shows
 Send, and the queue button beside it where the say would steer — the room's
 `steers`, asked rather than copied, since only the room knows who is speaking.
@@ -265,7 +272,7 @@ FIFO.
 **Send over a running turn steers it.** `Steers.offer` hands the say to the
 running turn it addresses — Athena's for a say naming nobody, a member's
 for a say naming that one member — through the turn's `SteerInbox`, and the
-composer shows it in a strip above the field until the turn reads it
+composer shows it in the tray above the field until the turn reads it
 (`ChatViewState.steering`). It is not on the log yet. The agent takes the
 inbox at each step boundary after a step that ran tools, never before the
 first (the prompt has just gone), and reports each say as a `SteerEvent`;
@@ -287,15 +294,30 @@ true end the room closes the inbox and lands what is left as queued says, ahead
 of anything sent while it closes. They dispatch at the settle like any queued
 say, or stay on the log unsent where the turn failed or the room was
 stopped. A `!` command, a say naming several members, or one whose addressee
-is not speaking is queued from the start. The strip's buttons are `queueSteer`
-(send it after the turn instead) and `withdrawSteer` (take it back into the
-composer, its files read back from the chat's `resources/` where sending saved
-them and deleted there, ahead of anything typed since; a resend saves its own).
+is not speaking is queued from the start.
+
+**The tray is one group, framed as the task strip is.** Its header counts
+each kind and opens or closes the whole of it; open, the steers and then the
+queued says follow, each kind under its label.
+
+**The tray offers the same three things on every row.** A steer can be sent
+after the turn instead (`queueSteer`), a queued say said into the running turn
+now (`steerQueued`); either can be taken back into the composer (`withdrawSay`,
+its files read back from the chat's `resources/` where sending saved them and
+deleted there, ahead of anything typed since; a resend saves its own) or removed
+(`removeSay`, its files deleted). A steer is not on the log, so nothing is
+written. A queued say is, so it is written down as taken back before its turn
+(`RetractRecord`, `Retraction.beforeItsTurn`): the projection skips it and the
+page draws no row for it. Sent now, the steer is a copy under an id of its own,
+since the queued one stays on the log. Unsent says left by a stop or a failure
+are no longer waiting, and are drawn in the conversation, which the next turn
+reads.
 
 A mirror sends the queue flag with the prompt (`SyncPromptSend.queue`); an
-older home device ignores it and queues everything. The strip is the home
+older home device ignores it and queues everything. The tray is the home
 device's view state and is not sent, so on a mirror a steer shows nothing
-until it lands in the reply.
+until it lands in the reply, and a queued say is drawn in the conversation as
+it lands.
 
 **Abort stops the room whole.** Every running turn is ended `aborted`, the
 queue of unsaid says is dropped, and the schedule is cleared — whatever
