@@ -224,15 +224,11 @@ class Schedule {
   /// Nothing queued, nothing parked to hand off from: what was stopped or
   /// failed is over. The says that waited, which nothing answers now.
   List<Message> clear() {
-    final waited = {
-      for (final queue in _queues.values)
-        for (final item in queue)
-          if (!item.isHandoff) item.prompt.id: item.prompt,
-    };
+    final waited = waiting;
     _queues.clear();
     _parked.clear();
     _finished.clear();
-    return [...waited.values];
+    return waited;
   }
 
   bool _oneHandoffEach() =>

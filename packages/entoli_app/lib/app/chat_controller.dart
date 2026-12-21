@@ -175,7 +175,6 @@ class ChatController extends Notifier<ChatViewState>
   Future<void> removeSay(String id) => _room.removeSay(id);
 
   @override
-  @override
   bool steers(String text) => _room.steers(text);
 
   @override

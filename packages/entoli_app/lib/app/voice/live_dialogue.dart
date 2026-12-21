@@ -218,17 +218,14 @@ class LiveDialogue implements VoiceDialogue {
   /// Whether a spoken say left the queue between [was] and [now] without its
   /// turn opening: taken back, removed or sent now on screen.
   bool _spokenTakenBack(ChatViewState was, ChatViewState now) {
-    final still = {for (final m in now.queued) m.id};
-    final taken = {
-      for (final m in now.chat?.messages ?? const <Message>[])
-        if (m.retraction == Retraction.beforeItsTurn) m.id,
-    };
+    if (identical(was.queued, now.queued)) return false;
+    final messages = now.chat?.messages ?? const <Message>[];
     return was.queued.any(
       (m) =>
           m.spoken == true &&
           m.id != _sentByVoice &&
-          !still.contains(m.id) &&
-          taken.contains(m.id),
+          messages.firstWhereOrNull((n) => n.id == m.id)?.retraction ==
+              Retraction.beforeItsTurn,
     );
   }
 

@@ -180,8 +180,10 @@ final class Answered extends LiveEvent {
 sealed class ToolCalled extends LiveEvent {
   const ToolCalled(this.id, {required this.heard});
 
-  /// The call [id] of [tool], which is [HandOffTool], [AnswerTool] or
-  /// [SendNowTool].
+  /// The tools whose call is one of these.
+  static const tools = {HandOffTool.name, AnswerTool.name, SendNowTool.name};
+
+  /// The call [id] of [tool], one of [tools].
   factory ToolCalled.of(
     String tool,
     String id, {

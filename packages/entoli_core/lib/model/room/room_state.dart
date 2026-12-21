@@ -96,7 +96,9 @@ class ChatViewState {
 
   /// The conversation as the page draws it: without what is [queued], which
   /// is drawn above the composer until its turn opens.
-  Chat? get drawn {
+  late final Chat? drawn = _drawn();
+
+  Chat? _drawn() {
     final chat = this.chat;
     if (chat == null || queued.isEmpty) return chat;
     final waiting = {for (final say in queued) say.id};

@@ -237,18 +237,16 @@ final class Floor {
   /// unseen.
   void _showQueued() {
     if (_view.isClosed) return;
-    _view.show(
-      _view.state.copyWith(
-        queued: [
-          for (final say in _schedule.waiting)
-            if (say.reaction == null &&
-                say.sender == null &&
-                !isNotice(say) &&
-                !say.parts.any((p) => p is IntegrationAnswerPart))
-              say,
-        ],
-      ),
-    );
+    final queued = [
+      for (final say in _schedule.waiting)
+        if (say.isPrompt &&
+            say.sender == null &&
+            !isNotice(say) &&
+            !say.parts.any((p) => p is IntegrationAnswerPart))
+          say,
+    ];
+    if (queued.isEmpty && _view.state.queued.isEmpty) return;
+    _view.show(_view.state.copyWith(queued: queued));
   }
 
   OmadaOrdering get _ordering => _settings.ordering(_view.chat?.state.project);

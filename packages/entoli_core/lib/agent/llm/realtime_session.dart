@@ -237,12 +237,11 @@ class RealtimeSession implements LiveSession {
             "item": _outputOf(id, SilenceTool.result),
           });
         case {
-          "type": "function_call",
-          "name":
-              final String tool &&
-              (HandOffTool.name || AnswerTool.name || SendNowTool.name),
-          "call_id": final String id,
-        }:
+              "type": "function_call",
+              "name": final String tool,
+              "call_id": final String id,
+            }
+            when ToolCalled.tools.contains(tool):
           final arguments = decodeArgs(item["arguments"] as String?);
           calls[tool] ??= (heard) =>
               ToolCalled.of(tool, id, arguments: arguments, heard: heard);

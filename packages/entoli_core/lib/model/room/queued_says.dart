@@ -1,3 +1,5 @@
+import "package:collection/collection.dart";
+
 import "../chat_log.dart";
 import "../chat_repository.dart";
 import "../models.dart";
@@ -69,12 +71,8 @@ final class QueuedSays {
     return say;
   }
 
-  Message? _waiting(String id) {
-    for (final say in _view.state.queued) {
-      if (say.id == id) return say;
-    }
-    return null;
-  }
+  Message? _waiting(String id) =>
+      _view.state.queued.firstWhereOrNull((say) => say.id == id);
 
   /// Off the schedule, and written down as taken back before its turn: shown
   /// taken back before it leaves the queue, so whoever watches sees why it

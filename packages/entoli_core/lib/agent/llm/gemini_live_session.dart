@@ -191,12 +191,8 @@ class GeminiLiveSession implements LiveSession {
                   "scheduling": "SILENT",
                 }),
               );
-            case {
-              "id": final String id,
-              "name":
-                  final String tool &&
-                  (HandOffTool.name || AnswerTool.name || SendNowTool.name),
-            }:
+            case {"id": final String id, "name": final String tool}
+                when ToolCalled.tools.contains(tool):
               final arguments = call["args"] as Map?;
               _calls.add(
                 (heard) =>
