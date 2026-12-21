@@ -124,15 +124,29 @@ button gives the field its width back the moment there is a message in it.
 ## Touch to speak
 
 Voice mode listens for as long as it is on screen, which is the point of it.
-Touch to speak, in `_VoiceSection`, is the answer for a room where that does not
-work: a recogniser transcribes whatever is loud enough, and past some amount of
-room the only reliable way to say what was meant for the phone is to say when.
+Touch to speak is the answer for a room where that does not work — a car with
+passengers, a noisy room: a recogniser transcribes whatever is loud enough,
+and past some amount of room the only reliable way to say what was meant for
+the phone is to say when.
 
-**It is Mute, and nothing else.** A session started with it on opens muted, and
-the button is the same one every session has. Voice mode itself is no
-different: what the microphone may hear, who may speak over whom and what Stop
-does are the style's, with it or without. So there is no state for it but
-`paused`, and a change of the setting is the next session's.
+**It is Mute, and nothing else**, so it is in every session rather than a
+mode. The microphone button (`_TalkKey` in `widgets/voice_controls.dart`)
+opens a shut microphone on the press, held or tapped alike, so the first word
+is never clipped, and only the release tells them apart: a press longer than
+`kLongPressTimeout` (500 ms, iOS's and Flutter's long press) shuts it again
+on letting go, a shorter one leaves it open, the toggle. A press on an open microphone mutes it. Letting go is the
+end of the utterance, since muting hands over what was being said (see "Mute
+is the user, not the conversation" in `packages/entoli_voice/lib/AGENTS.md`),
+so nothing waits for silence, which is when someone else's reply got in. A
+held press glows round the button in the accent, swelling with the level, so
+it is plain the microphone is open under the finger; a long press shows no
+tooltip. A key or a screen reader activating it still toggles.
+
+Settings > Voice > Start voice mode muted opens a session muted, which is
+what makes it usable with company. Its key in `settings.json` is
+`voiceTouchToSpeak`, the name it had, kept rather than migrated. There is no
+state for any of it but `paused`, and a change of the setting is the next
+session's.
 
 ## Taking turns
 

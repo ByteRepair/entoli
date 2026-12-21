@@ -122,9 +122,9 @@ class _VoiceSection extends ConsumerWidget {
         for (final slot in style.slots) ...fields[slot]!,
         // For a room where listening the whole time does not work.
         ScopedSwitch(
-          setting: SettingKeys.voiceTouchToSpeak,
+          setting: SettingKeys.voiceStartsMuted,
           at: _app,
-          title: tr.touchToSpeak,
+          title: tr.startVoiceModeMuted,
           subtitle: tr.voiceModeStartsMuted,
         ),
         // A style that answers in a voice of its own leaves the speech model to

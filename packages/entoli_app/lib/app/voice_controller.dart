@@ -156,7 +156,7 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
   Future<void> start() async {
     final taken = _ref.read(microphoneProvider).take(this);
     final settings = _ref.read(appSettingsProvider);
-    _show(VoiceStatus.starting, paused: settings.voiceTouchToSpeak);
+    _show(VoiceStatus.starting, paused: settings.voiceStartsMuted);
     final dialogue = TalkStyle.of(settings.voiceStyle).dialogue(_ref, this);
     if (dialogue == null) {
       voiceFailed("no models picked");
@@ -221,9 +221,6 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
     }
     return stopped;
   }
-
-  /// Mute, in `VoiceControls`.
-  void togglePaused() => setPaused(!_state.paused);
 
   /// Mute the microphone, or open it again.
   ///
