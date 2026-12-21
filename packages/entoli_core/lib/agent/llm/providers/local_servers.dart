@@ -3,7 +3,7 @@ import "dart:convert";
 import "package:http/http.dart" as http;
 
 import "../../../model/llm_provider.dart";
-import "../../../model/model_info.dart";
+import "../../../model/model_registry.dart";
 import "../http_stream.dart";
 import "provider.dart";
 
@@ -20,7 +20,10 @@ abstract class LocalServerProvider extends OpenAiCompatibleProvider
   /// The server's own API, beside the OpenAI one at [baseUrl]'s `/v1`.
   Uri get root {
     final url = baseUrl.toString();
-    return Uri.parse(url.replaceFirst(RegExp(r"/v1/?$"), ""));
+    final bare = url.endsWith("/") ? url.substring(0, url.length - 1) : url;
+    return Uri.parse(
+      bare.endsWith("/v1") ? bare.substring(0, bare.length - 3) : bare,
+    );
   }
 
   /// What the server's own API says of each model it serves, or null where
@@ -46,7 +49,16 @@ abstract class LocalServerProvider extends OpenAiCompatibleProvider
     }
     return super.describeModels(apiKey, httpClient: httpClient);
   }
+
+  /// models.dev has no entry for what a server on this machine runs, so the
+  /// same id anywhere in it is the best there is.
+  @override
+  ModelInfo describedElsewhere(String id) =>
+      ModelCatalog.current.anywhere(id) ?? ModelInfo(id: id);
 }
+
+/// [n] where it is a whole number.
+int? _int(Object? n) => n is int ? n : null;
 
 class OllamaProvider extends LocalServerProvider with OllamaCompat {
   const OllamaProvider([LlmProviderConfig config = preset])
@@ -73,15 +85,16 @@ class OllamaProvider extends LocalServerProvider with OllamaCompat {
       httpClient: client,
     );
     if (tags["models"] case final List models) {
-      final names = [
+      return Future.wait([
         for (final m in models)
-          if (m is Map && m["model"] is String) m["model"] as String,
-      ];
-      return Future.wait(names.map((name) => _show(client, name)));
+          if (m case {"model": final String name}) _show(client, name),
+      ]);
     }
     return null;
   }
 
+  /// [name] as `/api/show` describes it, else as models.dev does: an Ollama
+  /// from before 0.6.4 says nothing of what a model can do.
   Future<ModelInfo> _show(http.Client client, String name) async {
     try {
       final response = await sendChecked(
@@ -89,31 +102,34 @@ class OllamaProvider extends LocalServerProvider with OllamaCompat {
         http.Request("POST", under(root, "api/show"))
           ..headers["content-type"] = "application/json"
           ..body = jsonEncode({"model": name}),
-      );
+      ).timeout(const Duration(seconds: 5));
       final json = jsonDecode(await response.stream.bytesToString());
-      return json is Map ? ollamaModel(name, json) : describedElsewhere(name);
+      if (json case {"capabilities": final List can}) {
+        return _described(name, can.toSet(), json);
+      }
     } on Exception {
-      return describedElsewhere(name);
+      // As models.dev has it.
     }
+    return describedElsewhere(name);
   }
 
-  /// [show], `/api/show`'s answer for [name]. Its window is the one the
-  /// model is set to run with (`num_ctx`), else the most it takes.
-  static ModelInfo ollamaModel(String name, Map show) {
-    final can = (show["capabilities"] as List? ?? const []).toSet();
-    final info = show["model_info"] is Map ? show["model_info"] as Map : {};
+  /// The window is the one the model is set to run with (`num_ctx`), and
+  /// none is known where it is not set: the server's own default is not said.
+  static ModelInfo _described(String name, Set<Object?> can, Map show) {
+    final parameters = show["parameters"] is String
+        ? show["parameters"] as String
+        : "";
     final numCtx = RegExp(
       r"^num_ctx\s+(\d+)",
       multiLine: true,
-    ).firstMatch("${show["parameters"] ?? ""}")?.group(1);
-    final most = info["${info["general.architecture"]}.context_length"];
+    ).firstMatch(parameters)?.group(1);
     return ModelInfo(
       id: name,
       talks: can.contains("completion"),
       toolCall: can.contains("tools"),
       readsImages: can.contains("vision"),
       reasoning: can.contains("thinking"),
-      context: numCtx != null ? int.parse(numCtx) : (most is int ? most : null),
+      context: numCtx == null ? null : int.parse(numCtx),
     );
   }
 }
@@ -147,32 +163,34 @@ class LmStudioProvider extends LocalServerProvider {
     if (json["models"] case final List models) {
       return [
         for (final m in models)
-          if (m is Map && m["key"] is String) lmStudioModel(m),
+          if (m case {"key": final String key}) _described(key, m),
       ];
     }
     return null;
   }
 
-  /// One of `/api/v1/models`' [model]s. Its window is the one a loaded copy
-  /// runs with, else the most it takes.
-  static ModelInfo lmStudioModel(Map model) {
+  /// The window is the one a loaded copy runs with, and none is known where
+  /// none is loaded: one loaded on demand takes LM Studio's default.
+  static ModelInfo _described(String key, Map model) {
     final can = model["capabilities"] is Map
         ? model["capabilities"] as Map
         : const {};
-    final loaded = model["loaded_instances"] as List? ?? const [];
-    final running = switch (loaded.firstOrNull) {
-      {"config": {"context_length": final int n}} => n,
-      _ => null,
-    };
-    final most = model["max_context_length"];
+    final loaded = model["loaded_instances"] is List
+        ? model["loaded_instances"] as List
+        : const [];
     return ModelInfo(
-      id: model["key"] as String,
-      name: model["display_name"] as String?,
+      id: key,
+      name: model["display_name"] is String
+          ? model["display_name"] as String
+          : null,
       talks: model["type"] == "llm",
       toolCall: can["trained_for_tool_use"] == true,
       readsImages: can["vision"] == true,
       reasoning: can["reasoning"] is Map,
-      context: running is int ? running : (most is int ? most : null),
+      context: switch (loaded.firstOrNull) {
+        {"config": {"context_length": final Object? n}} => _int(n),
+        _ => null,
+      },
     );
   }
 }

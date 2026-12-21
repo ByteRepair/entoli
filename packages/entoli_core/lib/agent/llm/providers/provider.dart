@@ -153,9 +153,10 @@ abstract class LlmProvider {
     return [for (final id in ids) describedElsewhere(id)];
   }
 
-  /// [id] as models.dev describes it, with nothing more where it does not.
+  /// [id] as models.dev describes it here, with nothing more where it does
+  /// not.
   ModelInfo describedElsewhere(String id) =>
-      ModelCatalog.current.describe(config, id) ?? ModelInfo(id: id);
+      ModelCatalog.current.entryOf(config)?[id] ?? ModelInfo(id: id);
 
   /// [ask] over [httpClient], or a client of its own it closes after.
   static Future<T> using<T>(
@@ -236,21 +237,16 @@ abstract class LlmProvider {
     http.BaseRequest request, {
     http.Client? httpClient,
     Set<int> rejecting = const {401, 403},
-  }) async {
-    final client = httpClient ?? http.Client();
-    try {
-      final response = await sendOrUnreachable(client, request);
-      final status = response.statusCode;
-      await response.stream.drain<void>();
-      if (status >= 200 && status < 300 || status == 402 || status == 429) {
-        return true;
-      }
-      if (rejecting.contains(status)) return false;
-      throw LlmException("Could not check the key", statusCode: status);
-    } finally {
-      if (httpClient == null) client.close();
+  }) => using(httpClient, (client) async {
+    final response = await sendOrUnreachable(client, request);
+    final status = response.statusCode;
+    await response.stream.drain<void>();
+    if (status >= 200 && status < 300 || status == 402 || status == 429) {
+      return true;
     }
-  }
+    if (rejecting.contains(status)) return false;
+    throw LlmException("Could not check the key", statusCode: status);
+  });
 
   /// The JSON object at [url], asked with [headers]. Throws on anything but
   /// a 200 with an object in it, since a usage endpoint that answers
@@ -275,18 +271,13 @@ abstract class LlmProvider {
     Uri url, {
     Map<String, String> headers = const {},
     http.Client? httpClient,
-  }) async {
-    final client = httpClient ?? http.Client();
-    try {
-      final response = await sendChecked(
-        client,
-        http.Request("GET", url)..headers.addAll(headers),
-      );
-      return await response.stream.bytesToString();
-    } finally {
-      if (httpClient == null) client.close();
-    }
-  }
+  }) => using(httpClient, (client) async {
+    final response = await sendChecked(
+      client,
+      http.Request("GET", url)..headers.addAll(headers),
+    );
+    return response.stream.bytesToString();
+  });
 }
 
 /// A provider's client, its failures named as the provider's.

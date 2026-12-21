@@ -102,20 +102,20 @@ class LlmRegistry {
     return config.resolveKeyWith(lookupEnv);
   }
 
-  /// Every model the configured endpoints offer: a models endpoint's where one
-  /// is set, models.dev's otherwise. All asked at once, since one slow host
+  /// Every model the configured endpoints offer, as each describes them
+  /// ([LlmProvider.describeModels]). All asked at once, since one slow host
   /// should not hold up the rest, and one that cannot answer contributes
   /// nothing rather than failing the whole list. What each says of its
   /// models goes to the catalog, which every reader of a model asks.
   Future<List<ModelOption>> models() async {
     final configured = endpoints();
     final lists = await Future.wait(configured.map(_listFrom));
-    for (final (i, provider) in configured.indexed) {
-      ModelCatalog.served(provider.id, lists[i]);
-    }
+    ModelCatalog.served({
+      for (final (i, provider) in configured.indexed) provider.id: lists[i],
+    });
     return [
       for (final (i, provider) in configured.indexed)
-        for (final m in lists[i])
+        for (final m in lists[i] ?? const <ModelInfo>[])
           ModelOption(
             providerId: provider.id,
             modelId: m.id,
@@ -126,15 +126,16 @@ class LlmRegistry {
 
   /// Bounded: an endpoint configured but unreachable — a stale localhost, a
   /// host that drops packets — would otherwise hold the model picker for the
-  /// whole OS connect timeout.
-  Future<List<ModelInfo>> _listFrom(LlmProvider provider) async {
+  /// whole OS connect timeout. Null where it could not be asked, which keeps
+  /// what it said last time.
+  Future<List<ModelInfo>?> _listFrom(LlmProvider provider) async {
     try {
       return await provider
           .describeModels(resolveKeyFor(provider.config))
-          .timeout(const Duration(seconds: 10), onTimeout: () => const []);
+          .timeout(const Duration(seconds: 10));
     } catch (e) {
       logFailure("llm", "listing ${provider.id}'s models failed", e);
-      return const [];
+      return null;
     }
   }
 

@@ -64,24 +64,26 @@ class ModelCatalog {
   static void publish(ModelCatalog fromModelsDev) =>
       notifier.value = fromModelsDev._serving(current._served);
 
-  /// What [providerId]'s endpoint says of the models it serves, in place of
-  /// what it said before. Nothing is published where nothing changed, since
-  /// a listing is asked again whenever the catalog changes.
-  static void served(String providerId, List<ModelInfo> models) {
-    final was = current._served[providerId];
-    if (was != null &&
-        was.length == models.length &&
-        models.every((m) => _same(was[m.id], m))) {
-      return;
-    }
-    notifier.value = current._serving({
-      ...current._served,
-      providerId: {for (final m in models) m.id: m},
+  /// What each configured provider's endpoint says of the models it serves,
+  /// by provider id, in place of what was said before: a provider that could
+  /// not be asked (null) keeps it, and one no longer configured loses it.
+  /// Nothing is published where nothing changed, since a listing is asked
+  /// again whenever the catalog changes.
+  static void served(Map<String, List<ModelInfo>?> byProvider) {
+    final served = {
+      for (final MapEntry(key: id, value: models) in byProvider.entries)
+        id: ?(models == null
+            ? current._served[id]
+            : {for (final m in models) m.id: m}),
+    };
+    String text(Map<String, Map<String, ModelInfo>> s) => jsonEncode({
+      for (final MapEntry(key: id, value: models) in s.entries)
+        id: {for (final m in models.values) m.id: m.toJson()},
     });
+    if (text(served) != text(current._served)) {
+      notifier.value = current._serving(served);
+    }
   }
-
-  static bool _same(ModelInfo? a, ModelInfo b) =>
-      a != null && jsonEncode(a.toJson()) == jsonEncode(b.toJson());
 
   /// What every lookup reads. A notifier because the readers are synchronous
   /// and some have no container to ask — the projection's gate, the context
@@ -110,11 +112,10 @@ class ModelCatalog {
       _served[provider.id]?[model] ??
       entryOf(provider)?[model];
 
-  /// What models.dev says of [model], served by [provider]'s endpoint and
-  /// described by nothing nearer: its entry there, else the first provider
-  /// that lists the same id, the one guess across providers.
-  ModelInfo? describe(LlmProviderConfig provider, String model) =>
-      entryOf(provider)?[model] ??
+  /// The first models.dev provider that lists [model], for a server whose
+  /// models models.dev knows under no entry of its own: the one guess across
+  /// providers.
+  ModelInfo? anywhere(String model) =>
       _providers.values.map((models) => models[model]).nonNulls.firstOrNull;
 
   /// This catalog, as fetched from models.dev at [at].

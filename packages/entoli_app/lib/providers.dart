@@ -1649,9 +1649,10 @@ final modelCatalogRefresherProvider = Provider<ModelCatalogRefresher>((ref) {
   return refresher;
 });
 
-/// Asked again when models.dev's catalog arrives, since a provider with no
-/// models endpoint lists from it, and when an on-device model is downloaded or
-/// deleted, since the on-device provider lists what is on disk.
+/// Asked again whenever the catalog changes, since a provider with no models
+/// endpoint lists from models.dev and an endpoint's description of what it
+/// lists lands there, and when an on-device model is downloaded or deleted,
+/// since the on-device provider lists what is on disk.
 final availableModelsProvider = FutureProvider<List<ModelOption>>((ref) {
   void catalogChanged() => ref.invalidateSelf();
   ModelCatalog.notifier.addListener(catalogChanged);

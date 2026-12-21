@@ -6,6 +6,7 @@ import "package:http/testing.dart";
 import "package:entoli_core/agent/llm/gemini_client.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
+import "package:entoli_core/agent/llm/llm_registry.dart";
 import "package:entoli_core/agent/llm/openai_client.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart";
 import "package:entoli_core/model/llm_provider.dart";
@@ -625,9 +626,46 @@ void main() {
       // What the model is set to run with, not the most it takes.
       expect(qwen.context, 32768);
       expect(models.last.talks, isFalse);
-      expect(models.last.context, 2048);
+      // Nothing set, so the server's own default, which it does not say.
+      expect(models.last.context, isNull);
       expect(requests.map((r) => r.url.path), isNot(contains("/v1/models")));
     });
+
+    test(
+      "an Ollama that says nothing of what a model can do is models.dev's",
+      () async {
+        ModelCatalog.notifier.value = ModelCatalog.parse(
+          jsonEncode({
+            "somewhere": {
+              "models": {
+                "qwen3:8b": {"tool_call": true},
+              },
+            },
+          }),
+        );
+        addTearDown(() => ModelCatalog.notifier.value = ModelCatalog.empty);
+        final client = MockClient(
+          (request) async => switch (request.url.path) {
+            "/api/tags" => http.Response(
+              jsonEncode({
+                "models": [
+                  {"model": "qwen3:8b"},
+                ],
+              }),
+              200,
+            ),
+            "/api/show" => http.Response(jsonEncode({"parameters": ""}), 200),
+            _ => http.Response("", 404),
+          },
+        );
+
+        final models = await const OllamaProvider().describeModels(
+          null,
+          httpClient: client,
+        );
+        expect(models.single.toolCall, isTrue);
+      },
+    );
 
     test("LM Studio says what each model it has can do", () async {
       final client = MockClient((request) async {
@@ -677,7 +715,8 @@ void main() {
       // A loaded copy's window, not the most it takes.
       expect(models.first.context, 8192);
       expect(models.last.toolCall, isFalse);
-      expect(models.last.context, 4096);
+      // Not loaded, so loaded on demand with LM Studio's default.
+      expect(models.last.context, isNull);
     });
 
     test("an endpoint that will not say contributes nothing", () async {
@@ -696,4 +735,34 @@ void main() {
       );
     });
   });
+
+  test("a listing that cannot be had keeps what was said before", () async {
+    addTearDown(() => ModelCatalog.notifier.value = ModelCatalog.empty);
+    final server = _Listing();
+    final registry = LlmRegistry(
+      endpoints: () => [server],
+      lookupEnv: (_) => null,
+      lookupKey: (_) => null,
+    );
+    await registry.models();
+    expect(server.modelInfo("qwen3")?.toolCall, isTrue);
+
+    server.down = true;
+    expect(await registry.models(), isEmpty);
+    expect(server.modelInfo("qwen3")?.toolCall, isTrue);
+  });
+}
+
+class _Listing extends OpenAiProvider {
+  _Listing() : super(OpenAiProvider.preset);
+
+  var down = false;
+
+  @override
+  Future<List<ModelInfo>> describeModels(
+    String? apiKey, {
+    http.Client? httpClient,
+  }) async => down
+      ? throw http.ClientException("refused")
+      : const [ModelInfo(id: "qwen3", toolCall: true)];
 }

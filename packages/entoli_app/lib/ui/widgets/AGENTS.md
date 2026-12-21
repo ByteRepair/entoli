@@ -376,13 +376,16 @@ retired and non-chat ones — so an empty field lists the catalog's entry, a
 filled one lists the endpoint's instead, and a provider models.dev does not know
 offers nothing until one is named. Listing is the provider's, and so is
 describing what it lists (`LlmProvider.describeModels`): Ollama says what each
-model can do and the window it runs with (`/api/tags`, then `/api/show`), LM
-Studio the same (`/api/v1/models`), unless another list is named; a server
-that will not say, and any other endpoint's list, is described by models.dev,
-its own entry first and then any provider listing the same id, the one guess
-across providers; and the on-device providers describe what is installed. The
-registry hands each description to the catalog (`ModelCatalog.served`), after
-the user's own and before models.dev's, so every reader of a model reads the
-same; a fetch of models.dev keeps them (`ModelCatalog.publish`). The listing
-runs at launch, so a pick of a listed model is known for what it is as soon
-as its server answers.
+model can do (`/api/tags`, then `/api/show`), LM Studio the same
+(`/api/v1/models`), unless another list is named. A window is said only where
+it is set — Ollama's `num_ctx`, a loaded LM Studio copy's — since neither says
+the default it runs the rest with. A local server that will not say is
+described by models.dev, under any provider listing the same id, the one guess
+across providers; any other endpoint's list by its own models.dev entry; and
+the on-device providers describe what is installed. The registry hands every
+description to the catalog at once (`ModelCatalog.served`), after the user's
+own and before models.dev's, so every reader of a model reads the same; a
+provider that could not be asked keeps what it said last, and a fetch of
+models.dev keeps them all (`ModelCatalog.publish`). The listing runs at
+launch, so a pick of a listed model is known for what it is as soon as its
+server answers.
