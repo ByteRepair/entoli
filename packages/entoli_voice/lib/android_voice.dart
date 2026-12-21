@@ -118,7 +118,7 @@ Future<NativeVoiceEngines> probeNativeEngines() async {
   } catch (e) {
     // Neither, for this launch: a pick naming one is passed by, not cleared.
     logFailure("voice", "could not ask for the system's engines", e);
-    return NativeVoiceEngines.none;
+    return NativeVoiceEngines.unanswered;
   }
 }
 

@@ -60,6 +60,10 @@ const appleChannel = MethodChannel("agent_chat/apple_fm");
 class AppleFmProbe {
   const AppleFmProbe(this.reason, {this.mlx = false, this.memory});
 
+  /// The handshake failed: neither the Apple model nor MLX for this launch,
+  /// which the user is told of.
+  static const unanswered = AppleFmProbe("unanswered");
+
   final String reason;
 
   /// What the device can give an MLX model, from what Metal and the OS said

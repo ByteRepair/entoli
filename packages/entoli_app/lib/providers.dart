@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:entoli_core/model/l10n/translation.dart" show Phrase;
 import "package:entoli_core/agent/mcp/mcp_prompts.dart";
 import "package:clock/clock.dart";
 import "package:flutter/foundation.dart";
@@ -286,6 +287,10 @@ final startupToolsInstallProvider = Provider<void>((ref) {
 /// Apple's on-device model: null where this device has none. Overridden in
 /// `main`.
 final appleFmProvider = Provider<AppleFm?>((ref) => null);
+
+/// What failed to answer as this launch started, each said once the app is
+/// up. Overridden in `main`.
+final launchFailuresProvider = Provider<List<Phrase>>((ref) => const []);
 
 /// This device's models as one provider, built once: it reads the settings
 /// and what is installed when asked, so the client the registry caches from

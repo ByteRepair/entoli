@@ -38,6 +38,7 @@ export "host.dart"
         hostToolsDirIn,
         captureLoginPath,
         createAgentBrowser,
+        appleHandshakeFailed,
         createAppleFm,
         createAppUpdateHost,
         createAssistantLaunch,

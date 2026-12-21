@@ -251,7 +251,7 @@ int? linuxTotalMemory(String? meminfo) => procBytes(meminfo, "MemTotal");
 Future<AppleFm?> createAppleFm() async {
   final probe = await _appleProbe();
   return switch (probe?.reason) {
-    null || "device-not-eligible" || "os" => null,
+    null || "device-not-eligible" || "os" || "unanswered" => null,
     _ => AppleFm(probe!),
   };
 }
@@ -263,6 +263,10 @@ Future<AppleFmProbe?> _appleProbe() async => Platform.isIOS || Platform.isMacOS
     : null;
 
 Future<AppleFmProbe?>? _appleHandshake;
+
+/// Whether the handshake was asked and failed.
+Future<bool> appleHandshakeFailed() async =>
+    identical(await _appleProbe(), AppleFmProbe.unanswered);
 
 /// Waited on with no limit, Swift answering it on the spot. A failure is a
 /// device with neither, for this launch: a pick naming one is passed by, not
@@ -278,7 +282,7 @@ Future<AppleFmProbe?> askAppleHandshake() async {
     );
   } catch (e) {
     logFailure("apple-fm", "handshake failed", e);
-    return null;
+    return AppleFmProbe.unanswered;
   }
 }
 

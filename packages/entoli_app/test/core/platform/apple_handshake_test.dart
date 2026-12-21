@@ -18,8 +18,8 @@ void main() {
     expect(probe?.mlx, isFalse);
   });
 
-  test("a failed handshake is a device with neither", () async {
+  test("a failed handshake is said as unanswered", () async {
     channel.answer = (_) => throw PlatformException(code: "broken");
-    expect(await askAppleHandshake(), isNull);
+    expect(await askAppleHandshake(), same(AppleFmProbe.unanswered));
   });
 }

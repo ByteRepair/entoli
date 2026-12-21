@@ -11,7 +11,11 @@ import "command_intents.dart";
 import "commands.dart";
 import "sidebar/sidebar.dart";
 import "selection.dart";
+import "package:entoli_core/view/translation.dart";
+import "package:entoli_core/view/widgets/notice.dart" show say;
 import "package:entoli_core/view/widgets/side_panel_frame.dart";
+
+import "../providers.dart" show launchFailuresProvider;
 
 /// The sidebar and the chat pane, in a [SidePanelFrame]: beside each other
 /// where the window is wide and the sidebar is shown, the sidebar a drawer
@@ -35,7 +39,11 @@ class _AppShellState extends ConsumerState<AppShell> {
     _scope.attach(_commands);
     // A first launch's setup and tour, over the shell once it is up.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) openFirstRun(context, ref);
+      if (!mounted) return;
+      for (final failure in ref.read(launchFailuresProvider)) {
+        say(context, failure.said(context.tr));
+      }
+      openFirstRun(context, ref);
     });
   }
 

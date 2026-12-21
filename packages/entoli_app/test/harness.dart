@@ -16,6 +16,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:re_editor/re_editor.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:http/http.dart" as http;
+import "package:entoli_core/model/l10n/translation.dart" show Phrase;
 import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:http/testing.dart" show MockClient;
@@ -231,6 +232,7 @@ class TestApp {
     List<Integration> integrations = const [],
     List<CliProvider>? clis,
     AppleFm? appleFm,
+    List<Phrase> launchFailures = const [],
     AppConfig? config,
     List<SetupSource> setupSources = builtInSetupSources,
   }) {
@@ -340,6 +342,7 @@ class TestApp {
           shellProvider.overrideWithValue(shell ?? _defaultShell(linuxHost)),
           appConfigProvider.overrideWithValue(config),
           if (appleFm != null) appleFmProvider.overrideWithValue(appleFm),
+          launchFailuresProvider.overrideWithValue(launchFailures),
           // Installed and signed in unless a test says otherwise, and running
           // nothing either way.
           cliProgramsProvider.overrideWithValue(

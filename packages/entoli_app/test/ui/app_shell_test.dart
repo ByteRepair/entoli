@@ -8,7 +8,9 @@ import "package:entoli_app/ui/app_shell.dart";
 import "package:entoli_app/app/chat_groups.dart" show pinnedHeading;
 import "package:entoli_app/ui/sidebar/sidebar.dart";
 import "package:entoli_app/ui/selection.dart";
+import "package:entoli_core/model/l10n/translation.dart" show Phrase;
 import "package:entoli_core/view/theme.dart";
+import "package:entoli_app/core/l10n/translation.dart";
 
 import "../fakes.dart";
 import "../harness.dart";
@@ -30,6 +32,24 @@ void main() {
     await app.pump(tester, const AppShell());
     await tester.pump();
   }
+
+  testWidgets("what failed to answer at launch is said as an error", (
+    tester,
+  ) async {
+    app.dispose();
+    app = TestApp.create(
+      launchFailures: [Phrase((tr) => tr.models.appleUnanswered)],
+    );
+    await pumpAt(tester, const Size(1200, 800));
+
+    expect(
+      find.text(
+        "Apple's on-device models are off for this launch: the system did "
+        "not answer.",
+      ),
+      findsOneWidget,
+    );
+  });
 
   testWidgets("wide, the sidebar sits beside the chat", (tester) async {
     await pumpAt(tester, const Size(1200, 800));
