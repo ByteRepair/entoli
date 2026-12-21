@@ -82,7 +82,7 @@ class _TalkKeyState extends State<_TalkKey> with TickerProviderStateMixin {
   late final _glow = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 180),
-  );
+  )..addStatusListener(_glowed);
   late final _breath = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1400),
@@ -92,6 +92,10 @@ class _TalkKeyState extends State<_TalkKey> with TickerProviderStateMixin {
   bool _opened = false;
   bool _held = false;
   Timer? _holding;
+
+  /// Whether the glow is drawn, and so whether it follows the level: an idle
+  /// button repaints nothing as the microphone hears.
+  bool _glowing = false;
 
   /// A pointer's press is settled on its release, which `onPressed` would
   /// otherwise settle a second time. Cleared once the release's dispatch is
@@ -111,6 +115,7 @@ class _TalkKeyState extends State<_TalkKey> with TickerProviderStateMixin {
     // The platform's long press: well past a slow tap, and short of a held
     // "yes", the answer most often given this way.
     _holding = Timer(kLongPressTimeout, () => _held = true);
+    setState(() => _glowing = true);
     _glow.forward();
     if (!MediaQuery.disableAnimationsOf(context)) {
       unawaited(_breath.repeat(reverse: true));
@@ -119,34 +124,31 @@ class _TalkKeyState extends State<_TalkKey> with TickerProviderStateMixin {
 
   void _up(PointerEvent event) {
     if (event.pointer != _pointer) return;
-    _pointer = null;
-    _holding?.cancel();
-    _holding = null;
-    _letGo();
+    _release();
     scheduleMicrotask(() => _pressing = false);
     if (!_live) return;
-    if (!_opened) {
-      // A press on an open microphone is Mute, however long it lasted.
-      widget.onPaused(true);
-    } else if (_held || event is PointerCancelEvent) {
-      widget.onPaused(true);
-    }
+    // A press on an open microphone is Mute, however long it lasted.
+    if (!_opened || _held || event is PointerCancelEvent) widget.onPaused(true);
   }
 
-  void _letGo() {
+  void _release() {
+    _pointer = null;
+    _holding?.cancel();
     _glow.reverse();
     _breath.stop();
+  }
+
+  void _glowed(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed) {
+      setState(() => _glowing = false);
+    }
   }
 
   @override
   void didUpdateWidget(_TalkKey old) {
     super.didUpdateWidget(old);
     // The session went off under the finger.
-    if (!_live && _pointer != null) {
-      _pointer = null;
-      _holding?.cancel();
-      _letGo();
-    }
+    if (!_live && _pointer != null) _release();
   }
 
   @override
@@ -161,34 +163,36 @@ class _TalkKeyState extends State<_TalkKey> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     final tr = context.tr;
     final state = widget.state;
-    return CustomPaint(
-      painter: _Glow(
-        colour: Theme.of(context).colorScheme.primary,
-        glow: _glow,
-        breath: _breath,
-        level: state.level ?? const AlwaysStoppedAnimation<double>(0),
-      ),
-      child: Listener(
-        onPointerDown: _down,
-        onPointerUp: _up,
-        onPointerCancel: _up,
-        // A long press is talking, not asking what the button is.
-        child: TooltipTheme(
-          data: TooltipTheme.of(
-            context,
-          ).copyWith(triggerMode: TooltipTriggerMode.manual),
-          child: _Key(
-            icon: state.paused ? Icons.mic_off_outlined : Icons.mic_none,
-            label: state.paused ? tr.chat.listen : tr.chat.mute,
-            tooltip: state.paused
-                ? tr.chat.openTheMicrophone
-                : tr.chat.shutTheMicrophone,
-            held: state.paused,
-            onPressed: _live
-                ? () {
-                    if (!_pressing) widget.onPaused(!state.paused);
-                  }
-                : null,
+    return RepaintBoundary(
+      child: CustomPaint(
+        painter: _Glow(
+          colour: voiceColour(state, Theme.of(context)),
+          glow: _glow,
+          breath: _breath,
+          level: _glowing ? state.level : null,
+        ),
+        child: Listener(
+          onPointerDown: _down,
+          onPointerUp: _up,
+          onPointerCancel: _up,
+          // A long press is talking, not asking what the button is.
+          child: TooltipTheme(
+            data: TooltipTheme.of(
+              context,
+            ).copyWith(triggerMode: TooltipTriggerMode.manual),
+            child: _Key(
+              icon: state.paused ? Icons.mic_off_outlined : Icons.mic_none,
+              label: state.paused ? tr.chat.listen : tr.chat.mute,
+              tooltip: state.paused
+                  ? tr.chat.openTheMicrophone
+                  : tr.chat.shutTheMicrophone,
+              held: state.paused,
+              onPressed: _live
+                  ? () {
+                      if (!_pressing) widget.onPaused(!state.paused);
+                    }
+                  : null,
+            ),
           ),
         ),
       ),
@@ -209,7 +213,9 @@ class _Glow extends CustomPainter {
   final Color colour;
   final Animation<double> glow;
   final Animation<double> breath;
-  final ValueListenable<double> level;
+
+  /// Null while no glow is drawn.
+  final ValueListenable<double>? level;
 
   /// The button's own radius: `_Key` is 52 across, at the top of its column.
   static const _button = 26.0;
@@ -219,7 +225,7 @@ class _Glow extends CustomPainter {
     final on = glow.value;
     if (on == 0) return;
     final centre = Offset(size.width / 2, _button);
-    final heard = level.value.clamp(0.0, 1.0);
+    final heard = (level?.value ?? 0).clamp(0.0, 1.0);
     final reach = _button + (8 + 14 * heard + 3 * breath.value) * on;
     canvas.drawCircle(
       centre,
