@@ -15,6 +15,10 @@ class RemoteWorkspaceFailure implements Exception {
 
   final String message;
 
+  /// This failure as [device]'s.
+  RemoteWorkspaceFailure on(String device) =>
+      RemoteWorkspaceFailure("$device: $message");
+
   @override
   String toString() => message;
 }

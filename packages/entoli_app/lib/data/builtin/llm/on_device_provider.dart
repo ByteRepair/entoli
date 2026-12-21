@@ -64,8 +64,7 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
     final ref = (providerId: localProviderId, modelId: id);
     final voice = voices().contains(id) ? voiceModelById(id) : null;
     return [
-      if (modelInfo(id) case final chat?)
-        HostedChatModel(ref, chat, host.client),
+      if (modelInfo(id) case final chat?) chatModel(ref, chat, host),
       if (voice is RecognitionModel) OnDeviceTranscriptionModel(ref, voice),
       if (voice is SpeechModel) OnDeviceSynthesisModel(ref, voice),
     ];

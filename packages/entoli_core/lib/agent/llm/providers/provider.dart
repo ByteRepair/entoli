@@ -99,6 +99,32 @@ abstract class LlmProvider {
 
   LlmClient client(String? apiKey);
 
+  /// What its errors start with: the user's name for it and its id, which
+  /// tells two providers of one service apart.
+  String get errorSource =>
+      id.isEmpty || id == displayName ? displayName : "$displayName $id";
+
+  /// [error] as this provider's. A provider's no stays an [LlmException], its
+  /// retryability kept; anything else stays the bug it was, named.
+  Object named(Object error) => switch (error) {
+    LlmException(provider: null) => error.from(errorSource),
+    LlmException() || ProviderFailure() => error,
+    _ => ProviderFailure(errorSource, error),
+  };
+
+  /// [client] with every failure [named].
+  LlmClient naming(LlmClient client) => _NamedClient(this, client);
+
+  /// [ref] as a chat model over [host]'s client, its failures [named]: what
+  /// every chat model a provider serves is.
+  HostedChatModel chatModel(ModelRef ref, ModelInfo info, ModelHost host) =>
+      HostedChatModel(ref, info, () => naming(host.client()));
+
+  /// [call], failing with its error [named].
+  Future<T> namingFailure<T>(Future<T> call) => call.catchError(
+    (Object e, StackTrace trace) => Error.throwWithStackTrace(named(e), trace),
+  );
+
   /// The headers a request to it carries [apiKey] in.
   Map<String, String> authOf(String? apiKey) => OpenAiClient.authOf(apiKey);
 
@@ -158,10 +184,10 @@ abstract class LlmProvider {
   /// taken to be anything the API answers, since it was picked for that.
   List<Model> serve(String id, ModelInfo? info, ModelHost host) => [
     if (info?.talks ?? true)
-      HostedChatModel(
+      chatModel(
         (providerId: this.id, modelId: id),
         info ?? ModelInfo(id: id),
-        host.client,
+        host,
       ),
   ];
 
@@ -237,6 +263,42 @@ abstract class LlmProvider {
   }
 }
 
+/// A provider's client, its failures named as the provider's.
+class _NamedClient implements LlmClient, NamesFailures {
+  _NamedClient(this.provider, this.inner);
+
+  final LlmProvider provider;
+  final LlmClient inner;
+
+  @override
+  Object named(Object error) => provider.named(error);
+
+  @override
+  Stream<LlmChunk> stream(
+    List<LlmMessage> messages, {
+    required String model,
+    List<LlmTool> tools = const [],
+    double? temperature,
+    String? reasoningEffort,
+    LlmOutputLimit outputLimit = const LlmOutputLimit(),
+  }) => inner
+      .stream(
+        messages,
+        model: model,
+        tools: tools,
+        temperature: temperature,
+        reasoningEffort: reasoningEffort,
+        outputLimit: outputLimit,
+      )
+      .handleError(
+        (Object e, StackTrace trace) =>
+            Error.throwWithStackTrace(named(e), trace),
+      );
+
+  @override
+  void close() => inner.close();
+}
+
 /// [ref] as a [T] from the first of [providers] with its id, the one that
 /// shadows any later, made with what [host] gives that provider.
 T? resolveIn<T extends Model>(
@@ -309,15 +371,17 @@ class OpenAiCompatibleProvider extends LlmProvider {
           ref,
           known,
           ({quality}) =>
-              (prompt) =>
-                  client().generateImage(prompt, model: id, quality: quality),
+              (prompt) => namingFailure(
+                client().generateImage(prompt, model: id, quality: quality),
+              ),
         ),
       if (transcribes(id, info) && host.cutsUtterances)
         HostedTranscriptionModel(
           ref,
           known,
-          (wav, {context}) =>
-              client().transcribe(wav, model: id, context: context),
+          (wav, {context}) => namingFailure(
+            client().transcribe(wav, model: id, context: context),
+          ),
         ),
       if (id == streamingTranscriptionModel)
         HostedStreamingTranscriptionModel(
@@ -331,7 +395,8 @@ class OpenAiCompatibleProvider extends LlmProvider {
           ref,
           known,
           ({voice}) =>
-              (text) => client().speak(text, model: id, voice: voice),
+              (text) =>
+                  namingFailure(client().speak(text, model: id, voice: voice)),
           voices: speechVoices,
         ),
       // One added by hand is what the user says it is.

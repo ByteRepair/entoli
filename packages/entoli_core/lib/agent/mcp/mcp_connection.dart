@@ -212,6 +212,9 @@ abstract class McpConnector extends Connector {
   LinkLauncher get launcher;
 
   String get name => connection.config.name;
+
+  @override
+  String get errorSource => name;
 }
 
 /// A device that reaches no server: where nothing binds transports.

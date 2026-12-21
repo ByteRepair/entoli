@@ -1041,6 +1041,10 @@ class BuiltinAgent implements Turn {
     return stop == LlmStop.unfinished ? saidButNotDone : null;
   }
 
+  static const _refusal = LlmException(
+    "The provider refused to answer this request.",
+  );
+
   /// Why a reply that ended [stop] is not one the turn can go on from, or
   /// null for one it can.
   String? _endedShort(LlmStop stop) => switch (stop) {
@@ -1053,7 +1057,7 @@ class BuiltinAgent implements Turn {
         "The reply was cut off at the model's maximum response length. "
             "Press Continue to carry on.",
     },
-    LlmStop.refused => "The provider refused to answer this request.",
+    LlmStop.refused => "${client.named(_refusal)}",
     _ => null,
   };
 
@@ -1717,9 +1721,11 @@ class BuiltinAgent implements Turn {
         if (_cancelled) return;
         // The stream ended without a completion: nothing was said and nothing
         // failed, which is a stall rather than a reply.
-        throw const LlmException(
-          "The provider closed the stream without a reply.",
-          retryable: true,
+        throw client.named(
+          const LlmException(
+            "The provider closed the stream without a reply.",
+            retryable: true,
+          ),
         );
       } on LlmException catch (e) {
         // A request that produced chunks is not retried — the reply would be

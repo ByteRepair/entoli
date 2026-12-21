@@ -51,7 +51,7 @@ class DuckDuckGoSearch extends WebSearch {
       }
       return WebSearchResult(_parseResults(response.body));
     } catch (e) {
-      return WebSearchResult.failed("Search failed: $e");
+      return WebSearchResult.failed("DuckDuckGo search failed: $e");
     }
   }
 

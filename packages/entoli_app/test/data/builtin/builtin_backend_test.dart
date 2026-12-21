@@ -425,6 +425,40 @@ void main() {
       );
     });
 
+    test("a provider's error names the provider and its id", () async {
+      providers = const [
+        LlmProviderConfig(
+          id: "fake",
+          name: "Fake API",
+          api: LlmApi.openai,
+          baseUrl: "https://example.test/v1",
+          defaultModelId: "fake-model",
+        ),
+      ];
+      final backend = backendOver([]);
+      client.failures[0] = const LlmException("no", statusCode: 500);
+
+      final events = await send(backend, "hi");
+
+      expect(
+        events.whereType<ErrorEvent>().single.message,
+        "Fake API fake: HTTP 500: no",
+      );
+    });
+
+    test("a refusal names the provider that refused", () async {
+      final backend = backendOver([
+        [saidOnly("", stop: LlmStop.refused)],
+      ]);
+
+      final events = await send(backend, "hi");
+
+      expect(
+        events.whereType<ErrorEvent>().single.message,
+        "fake: The provider refused to answer this request.",
+      );
+    });
+
     test("a provider that names a default does not need it pinned", () async {
       final backend = backendOver([
         [finish],

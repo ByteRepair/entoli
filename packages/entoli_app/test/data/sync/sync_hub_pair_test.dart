@@ -936,7 +936,13 @@ void main() {
 
       await expectLater(
         files.readText("/notes.md"),
-        throwsA(RemoteWorkspaceFailure.outOfReach),
+        throwsA(
+          isA<RemoteWorkspaceFailure>().having(
+            (e) => "$e",
+            "text",
+            "${home.hub.deviceName}: The device is out of reach.",
+          ),
+        ),
       );
 
       await reconnect(state.id);
