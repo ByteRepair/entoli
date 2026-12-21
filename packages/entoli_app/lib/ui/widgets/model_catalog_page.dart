@@ -1,7 +1,6 @@
 import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/models.dart";
@@ -52,7 +51,7 @@ class ModelCatalogPage extends ConsumerStatefulWidget {
 
   /// What turning the setting off is called, null where it cannot be.
   final String? offLabel;
-  final String? Function(LlmProviderConfig) defaultOf;
+  final String? Function(LlmProvider) defaultOf;
   final ModelRole role;
 
   @override

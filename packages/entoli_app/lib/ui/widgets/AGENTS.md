@@ -308,21 +308,31 @@ come back.
 
 1. What the user picked, where it can do the job here; Off turns it off.
 2. The provider new chats run on: its own pick for the job, or for a job a chat
-   model does, new chats' model itself. A chat on this device keeps the job on
-   this device.
+   model does, new chats' model itself.
 3. The other providers' own picks, as Settings lists them.
-4. This device: a downloaded model, the catalog's first, else the system's own
-   (its voice engines, Apple's model for titles, suggestions and verdicts).
+4. This device's providers' own picks: the on-device one's, then Apple's.
 5. Nothing, which is off.
+
+A provider's own pick for a job is the provider's to answer (`chatModel`,
+`lightModel`, `speechModel` and the rest on `LlmProvider`), this device's
+included: the on-device provider picks the catalog's first downloaded model,
+then one added by link, and for a voice the system's engine last; Apple's names
+its model. So a chat on this device keeps every other job on it at step 2,
+with no rule of its own. A provider Settings lists is written as its Default
+entry, the rest by the model's name, which is how a device's models are picked.
 
 "Can do the job here" is one question, `DeviceModels.serves`: the provider
 runs here (set up, or this device's own) and serves the model, or for its
 Default entry the one it suggests, as what the job takes (`ModelRole.offers`).
 Every step asks it, a chat's own pick too, and the pickers ask the same of a
-provider. So a listener a provider cannot be fed on iOS, or Apple's model for
-anything but a short ask, is ruled out by what the provider serves rather than
-by a rule beside it. A model nothing describes, such as one a local server
-lists, is taken for a chat model, as its picker entry is.
+provider. So a listener a provider cannot be fed on iOS is ruled out by what
+the provider serves rather than by a rule beside it. Whether a model is too
+small for turns is the same kind of question, asked of its window: a chat, a
+memory pass or a sub-agent needs one that holds the agent's prompt and tools
+(`ModelInfo.holdsTurns`), a title or a verdict does not. Apple's model, whose
+window is 8,192 tokens, is kept to the short asks by that and nothing else. A
+model nothing describes, such as one a local server lists, is taken for a chat
+model, as its picker entry is.
 
 Dictation is one more job (`dictation_models.dart`), with no setting of its
 own: what the user picked to listen with in voice mode stands for it, as that

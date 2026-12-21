@@ -4,7 +4,6 @@ import "package:entoli_core/model/models.dart" show modelOff, noModel;
 import "package:entoli_core/model/voice.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "../../data/builtin/llm/providers/presets.dart" show providerOf;
 import "../../providers.dart";
 import "../model_role.dart";
 import "../settings/model_roles.dart" show DeviceModels, ModelSlot;
@@ -58,7 +57,7 @@ Future<ListeningSession> Function()? dictationStart(
 final _dictation = ModelSlot(
   voiceRecognitionSlot.keys,
   ModelRole.dictation,
-  suggested: (config) => providerOf(config).streamingTranscriptionModel,
+  suggested: (provider) => provider.streamingTranscriptionModel,
 );
 
 ModelRef? _streamingPick(AppSettings s, DeviceModels device) {

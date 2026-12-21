@@ -1,3 +1,4 @@
+import "package:collection/collection.dart";
 import "package:http/http.dart" as http;
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/local_llm.dart" show onDeviceConfig;
@@ -32,6 +33,38 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
 
   @override
   LlmClient client(String? apiKey) => _engine.client(_settings);
+
+  /// Its own picks, where Settings has nothing to say: the catalog's first
+  /// model that is downloaded, then one added by link, which is in no catalog.
+  /// A voice's last choice is the system's engine, which is in no catalog
+  /// either.
+  @override
+  String? get chatModel => _firstOf([
+    for (final m in _engine.catalog) m.id,
+    ..._engine.installed.sorted((a, b) => a.compareTo(b)),
+  ], _engine.installed.toSet());
+
+  @override
+  String? get lightModel => chatModel;
+
+  @override
+  String? get transcriptionModel =>
+      _firstVoice<RecognitionModel>(recognitionModels);
+
+  @override
+  String? get speechModel => _firstVoice<SpeechModel>(speechModels);
+
+  String? _firstVoice<T extends VoiceModel>(List<T> catalog) {
+    final here = voices();
+    return _firstOf([
+      for (final m in catalog) m.id,
+      for (final id in here)
+        if (voiceModelById(id) is T) id,
+    ], here);
+  }
+
+  static String? _firstOf(Iterable<String> ids, Set<String> here) =>
+      ids.firstWhereOrNull(here.contains);
 
   /// The text models alone, which are what a chat lists. Answered from what is
   /// on disk rather than by asking the engine, since asking would mean loading

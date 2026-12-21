@@ -114,6 +114,15 @@ class ModelInfo {
   /// [talks].
   bool get answersTurns => talks && toolCall;
 
+  /// Whether its window, where known, holds the agent's own prompt and tools
+  /// with room to work, which a chat, a memory pass or a sub-agent needs. A
+  /// title or a verdict is one short ask and needs none of it.
+  bool get holdsTurns => (context ?? turnContext) >= turnContext;
+
+  /// The window [holdsTurns] asks for: the agent's prompt and tools are about
+  /// 6k tokens before the first message, so less would compact every turn.
+  static const turnContext = 16384;
+
   Map<String, dynamic> toJson() => {
     if (name != null) "name": name,
     "reasoning": reasoning,

@@ -42,26 +42,35 @@ void main() {
       return s;
     }
 
-    /// A device running the providers [s] sets up, with [own] its own.
+    /// A device running the providers [s] sets up, and its own with [voices]
+    /// downloaded.
     DeviceModels deviceOf(
       AppSettings s, {
-      Map<ModelRoleKeys, ModelChoice> own = const {},
+      Set<String> voices = const {},
       bool cutsUtterances = true,
-    }) => DeviceModels(
-      own: own,
-      serving: [for (final config in s.llmProviders) providerOf(config)],
-      cutsUtterances: cutsUtterances,
-    );
+    }) {
+      final app = TestApp.create(config: memoryConfig(), voiceModels: voices);
+      addTearDown(app.dispose);
+      return DeviceModels(
+        serving: [
+          for (final config in s.llmProviders) providerOf(config),
+          ...app.container.read(deviceModelsProvider).serving,
+        ],
+        cutsUtterances: cutsUtterances,
+      );
+    }
 
     ModelChoice automatic(
       AppSettings s,
       ModelRoleKeys keys, {
-      Map<ModelRoleKeys, ModelChoice> own = const {},
-    }) =>
-        modelRoles.automatic(s, modelRoles.slotOf(keys), deviceOf(s, own: own));
+      Set<String> voices = const {},
+    }) => modelRoles.automatic(
+      s,
+      modelRoles.slotOf(keys),
+      deviceOf(s, voices: voices),
+    );
 
-    const system = (providerId: localProviderId, modelId: "system");
-    final speaks = {voiceSpeechSlot.keys: system};
+    final speaker = (providerId: localProviderId, modelId: amy);
 
     test("the chat model's provider comes before those listed ahead", () {
       final s = settings(
@@ -88,13 +97,13 @@ void main() {
         automatic(
           settings([google]),
           voiceSpeechSlot.keys,
-          own: speaks,
+          voices: {amy},
         ).providerId,
         google.id,
       );
       expect(
-        automatic(settings([anthropic]), voiceSpeechSlot.keys, own: speaks),
-        system,
+        automatic(settings([anthropic]), voiceSpeechSlot.keys, voices: {amy}),
+        speaker,
       );
     });
 
@@ -102,20 +111,22 @@ void main() {
       final app = TestApp.create(
         config: memoryConfig(),
         localModels: {"tiny"},
+        voiceModels: {amy},
         localRuntime: FakeLocalRuntime(),
       );
       addTearDown(app.dispose);
       const local = (providerId: localProviderId, modelId: "tiny");
       final s = settings([google], local);
-      final device = app.container.read(deviceModelsProvider);
-      final withOwn = DeviceModels(
-        own: {voiceSpeechSlot.keys: system},
-        serving: [...device.serving, providerOf(google)],
+      final device = DeviceModels(
+        serving: [
+          providerOf(google),
+          ...app.container.read(deviceModelsProvider).serving,
+        ],
       );
       ModelChoice of(ModelRoleKeys keys) =>
-          modelRoles.automatic(s, modelRoles.slotOf(keys), withOwn);
+          modelRoles.automatic(s, modelRoles.slotOf(keys), device);
       expect(of(titleRole), local);
-      expect(of(voiceSpeechSlot.keys), system);
+      expect(of(voiceSpeechSlot.keys), speaker);
       // Nothing here makes images.
       expect(of(imageRole).providerId, google.id);
     });
@@ -134,11 +145,9 @@ void main() {
 
     test("a role no provider can answer here passes them by", () {
       final s = settings([google]);
-      final device = deviceOf(
-        s,
-        own: {voiceRecognitionSlot.keys: system},
-        cutsUtterances: false,
-      );
+      final listener = recognitionModels.first.id;
+      final system = (providerId: localProviderId, modelId: listener);
+      final device = deviceOf(s, voices: {listener}, cutsUtterances: false);
       expect(
         modelRoles.automatic(
           s,

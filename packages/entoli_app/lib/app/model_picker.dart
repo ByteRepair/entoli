@@ -12,6 +12,8 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
+import "../data/builtin/llm/providers/presets.dart" show providerOf;
+import "settings/model_roles.dart" show suggestedChat;
 import "../providers.dart"
     show
         appSettingsProvider,
@@ -90,9 +92,7 @@ List<CatalogEntry> catalogEntries(
     // chat models, since nothing says otherwise: no image model is guessed.
     if (role.chat)
       for (final o in listed)
-        if (!known.containsKey((o.providerId, o.modelId)) &&
-            role.takesChat((providerId: o.providerId, modelId: o.modelId)))
-          _listedEntry(o),
+        if (!known.containsKey((o.providerId, o.modelId))) _listedEntry(o),
   ]..sort((a, b) {
     final byName = a.info.displayName.toLowerCase().compareTo(
       b.info.displayName.toLowerCase(),
@@ -126,7 +126,7 @@ String modelFieldLabel({
   required ModelChoice choice,
   required ModelRole role,
   required String nullLabel,
-  required String? Function(LlmProviderConfig) defaultOf,
+  required String? Function(LlmProvider) defaultOf,
   required List<LlmProviderConfig> providers,
   required List<ModelOption> listed,
   required List<LlmProvider> serving,
@@ -144,7 +144,7 @@ String modelFieldLabel({
   }
   final provider = providers.firstWhereOrNull((p) => p.id == choice.providerId);
   if (choice.modelId == null) {
-    final model = provider == null ? null : defaultOf(provider);
+    final model = provider == null ? null : defaultOf(providerOf(provider));
     return model == null
         ? nullLabel
         : tr.models.providerDefaultModel(
@@ -209,7 +209,7 @@ pickerView({
   required ModelRole role,
   required String nullLabel,
   String? offLabel,
-  required String? Function(LlmProviderConfig) defaultOf,
+  required String? Function(LlmProvider) defaultOf,
   required Translations tr,
   bool searching = false,
 }) {
@@ -233,7 +233,7 @@ pickerView({
           selected: choice == modelOff,
         ),
       for (final p in providers)
-        if (defaultOf(p) case final model?)
+        if (defaultOf(providerOf(p)) case final model?)
           (
             providerId: p.id,
             title: tr.models.providerDefault(provider: p.displayName),
@@ -273,8 +273,7 @@ class ModelField {
     required ModelRole role,
     required ModelChoice standsFor,
     String? offLabel,
-    String? Function(LlmProviderConfig) defaultOf =
-        LlmProviderConfig.chatDefaultOf,
+    String? Function(LlmProvider) defaultOf = suggestedChat,
   }) {
     final tr = reader.tr;
     final providers = reader.watch(
@@ -301,8 +300,7 @@ class ModelField {
     final model = said((
       providerId: standsFor.providerId,
       modelId:
-          standsFor.modelId ??
-          (provider == null ? null : defaultOf(provider.config)),
+          standsFor.modelId ?? (provider == null ? null : defaultOf(provider)),
     ), tr.models.theAppDefault);
     final nullEntry = offLabel == null
         ? tr.models.nameDefault(name: tr.common.defaultLabel, fallback: model)

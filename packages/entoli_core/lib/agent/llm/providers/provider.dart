@@ -74,6 +74,11 @@ abstract class LlmProvider {
   /// one.
   bool get takesPdfs => false;
 
+  /// What its Default resolves to for new chats, and for short asks and
+  /// background work, which want a lighter one. Null where it has none.
+  String? get chatModel => config.defaultModelId;
+  String? get lightModel => config.defaultLightModelId;
+
   /// What the Image LLM's Default resolves to. Null where it makes no images.
   String? get imageModel => null;
 

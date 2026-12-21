@@ -3,12 +3,13 @@ import "dart:convert";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_app/data/builtin/llm/on_device_provider.dart";
+import "package:entoli_app/data/local/apple_fm.dart";
 import "package:entoli_app/data/local/local_engine.dart";
+import "package:entoli_app/app/settings/model_roles.dart"
+    show suggestedChat, suggestedLight;
 import "package:entoli_app/data/builtin/llm/providers/presets.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
-import "package:entoli_core/model/local_model.dart"
-    show appleModelId, appleProviderId;
 import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_app/providers.dart";
@@ -30,7 +31,8 @@ void main() {
 
   // The Apple system model is listed by the device before anything is set
   // up; only the short-ask pickers offer it.
-  test("a short-ask model is offered for short asks alone", () {
+  test("a model too small for turns is offered for short asks alone", () {
+    final apple = const AppleFm(AppleFmProbe("available")).endpoint;
     const listed = [
       ModelOption(
         providerId: appleProviderId,
@@ -42,7 +44,7 @@ void main() {
     List<String> offered(ModelRole role) => [
       for (final e in catalogEntries(
         ModelCatalog.empty,
-        const [],
+        [apple],
         listed,
         role: role,
       ))
@@ -117,7 +119,7 @@ void main() {
     WidgetTester tester, {
     ModelChoice choice = (providerId: null, modelId: null),
     ModelChoice standsFor = (providerId: null, modelId: null),
-    String? Function(LlmProviderConfig)? defaultOf,
+    String? Function(LlmProvider)? defaultOf,
     String? offLabel = "None",
     ModelRole role = ModelRole.agent,
     List<LlmProviderConfig> providers = const [testProvider],
@@ -134,7 +136,7 @@ void main() {
           choice: choice,
           offLabel: offLabel,
           standsFor: standsFor,
-          defaultOf: defaultOf ?? (config) => config.defaultModelId,
+          defaultOf: defaultOf ?? suggestedChat,
           role: role,
           onChanged: (c) => reported = c,
         ),
@@ -215,11 +217,7 @@ void main() {
   testWidgets("a light picker's Default entry names the light default", (
     tester,
   ) async {
-    await pump(
-      tester,
-      defaultOf: LlmProviderConfig.lightDefaultOf,
-      offLabel: "Off",
-    );
+    await pump(tester, defaultOf: suggestedLight, offLabel: "Off");
 
     await openModelCatalog(tester);
     expect(catalogLabels(tester), contains("nemotron-3-nano:30b"));
@@ -325,7 +323,7 @@ void main() {
     await pump(
       tester,
       role: ModelRole.image,
-      defaultOf: (config) => providerOf(config).imageModel,
+      defaultOf: (provider) => provider.imageModel,
     );
     await openModelCatalog(tester);
     // The listed models are not guessed to make images.
@@ -338,7 +336,7 @@ void main() {
     await pump(
       tester,
       role: ModelRole.image,
-      defaultOf: (config) => providerOf(config).imageModel,
+      defaultOf: (provider) => provider.imageModel,
     );
     await openModelCatalog(tester);
     expect(find.text("No image models"), findsOneWidget);

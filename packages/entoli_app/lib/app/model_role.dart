@@ -1,4 +1,3 @@
-import "package:entoli_core/model/local_model.dart" show isShortAskModel;
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart" show ImageModel;
 import "package:entoli_core/model/l10n/translation.dart";
@@ -8,15 +7,15 @@ import "../core/l10n/translation.dart";
 /// What a picker's model is for, which decides what it is offered.
 enum ModelRole {
   /// Answers turns, which the agent does through tools: only models that call
-  /// them.
+  /// them, with a window that holds a turn.
   agent,
 
-  /// A background completion — a classifier verdict, a memory pass — which
-  /// needs only text in and text out.
+  /// A background completion — a memory pass — which needs only text in and
+  /// text out, but a window that holds a turn.
   text,
 
-  /// A chat's title or a command's verdict: [text], plus the models that
-  /// answer nothing longer ([isShortAskModel]).
+  /// A chat's title or a command's verdict: any chat model, a small window
+  /// included.
   shortAsk,
 
   /// Answers `image_generation`: only models that make images.
@@ -36,20 +35,15 @@ enum ModelRole {
   dictation;
 
   bool offers(Model m) => switch (this) {
-    agent => m is ChatModel && takesChat(m.ref) && m.info.answersTurns,
-    text || shortAsk => m is ChatModel && takesChat(m.ref),
+    agent => m is ChatModel && m.info.answersTurns && m.info.holdsTurns,
+    text => m is ChatModel && m.info.holdsTurns,
+    shortAsk => m is ChatModel,
     image => m is ImageModel,
     transcription => m is TranscriptionModel,
     speech => m is SynthesisModel,
     speechToSpeech => m is SpeechToSpeechModel,
     dictation => m is StreamingTranscriptionModel,
   };
-
-  /// Whether the chat model [ref] names does for it, whatever is known of it:
-  /// one that answers nothing longer than a title ([isShortAskModel]) does
-  /// only for [shortAsk].
-  bool takesChat(ModelRef ref) =>
-      this == shortAsk || !isShortAskModel(ref.providerId, ref.modelId);
 
   /// Whether its models are chat models: the ones only an endpoint's own list
   /// names are offered, being taken for chat models since nothing says

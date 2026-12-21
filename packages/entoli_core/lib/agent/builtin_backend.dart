@@ -21,7 +21,6 @@ import "../model/chat_log.dart" show replayTree;
 import "../model/chat_store.dart";
 import "../model/file_tools.dart";
 import "../model/llm_provider.dart";
-import "../model/local_model.dart" show isShortAskModel;
 import "../model/model_capability.dart";
 import "../model/models.dart";
 import "../model/model_registry.dart";
@@ -388,8 +387,8 @@ class BuiltinBackend implements AgentBackend {
               // another device): the id is all that is left to name it by.
               : endpoint == null
               ? missingProviderMessage(englishWords, settings.model, provider)
-              : isShortAskModel(provider, settings.model)
-              ? "The Apple on-device model only names chats and checks "
+              : endpoint.modelInfo(settings.model)?.holdsTurns == false
+              ? "${endpoint.config.name}'s model only names chats and checks "
                     "commands: its context is too small for the agent. Pick "
                     "another model for this chat."
               : "${endpoint.config.name} has no default model. Pick a model "
@@ -1736,8 +1735,9 @@ class BuiltinBackend implements AgentBackend {
   /// roles. None is None: a provider without that field leaves nothing to
   /// answer with, which is the caller's error, not a guess from a model list.
   ///
-  /// [shortAsk] is a title's or a verdict's ask, the roles a short-ask model
-  /// answers ([isShortAskModel]); everything else resolves one to nothing,
+  /// [shortAsk] is a title's or a verdict's ask, which a model whose window
+  /// is too small for turns answers ([ModelInfo.holdsTurns]); everything else
+  /// resolves one to nothing,
   /// so a setting naming one leaves its feature off rather than compacting
   /// on every turn.
   _Target? _resolveModel(
@@ -1753,9 +1753,9 @@ class BuiltinBackend implements AgentBackend {
     final config = endpoint.config;
     final modelId = model ?? defaultOf(config);
     if (modelId == null || modelId.isEmpty) return null;
-    if (!shortAsk && isShortAskModel(provider, modelId)) return null;
-    final client = registry.clientOf(endpoint);
     final info = endpoint.modelInfo(modelId);
+    if (!shortAsk && info?.holdsTurns == false) return null;
+    final client = registry.clientOf(endpoint);
     // Here rather than at each request: everything that asks the model
     // resolves it through this, the compaction's one-shot read included.
     // Unknown passes images through: a model only the endpoint lists is

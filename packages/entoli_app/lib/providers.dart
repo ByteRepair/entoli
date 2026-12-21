@@ -2,7 +2,6 @@ import "dart:async";
 
 import "package:entoli_core/agent/mcp/mcp_prompts.dart";
 import "package:clock/clock.dart";
-import "package:collection/collection.dart" show IterableExtension;
 import "package:flutter/foundation.dart";
 import "package:flutter/services.dart" show rootBundle;
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -72,8 +71,6 @@ import "package:entoli_core/model/tristate.dart";
 import "package:entoli_core/model/turn_keep_alive.dart";
 import "package:entoli_core/model/live_voice.dart";
 import "package:entoli_core/model/voice.dart";
-import "package:entoli_core/model/voice_model.dart"
-    show recognitionModels, speechModels;
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
 export "package:entoli_core/transcript/handoff.dart";
@@ -959,26 +956,14 @@ const List<ModelRoleKeys> _shortAskRoles = [
 
 /// Every setting that names a model, with what a provider suggests for it.
 final modelRoles = ModelRoles([
-  const ModelSlot(
-    defaultRole,
-    ModelRole.agent,
-    suggested: LlmProviderConfig.chatDefaultOf,
-  ),
+  const ModelSlot(defaultRole, ModelRole.agent, suggested: suggestedChat),
   for (final keys in _shortAskRoles)
-    ModelSlot(
-      keys,
-      ModelRole.shortAsk,
-      suggested: LlmProviderConfig.lightDefaultOf,
-    ),
-  const ModelSlot(
-    memoryRole,
-    ModelRole.text,
-    suggested: LlmProviderConfig.lightDefaultOf,
-  ),
+    ModelSlot(keys, ModelRole.shortAsk, suggested: suggestedLight),
+  const ModelSlot(memoryRole, ModelRole.text, suggested: suggestedLight),
   ModelSlot(
     imageRole,
     ModelRole.image,
-    suggested: (config) => providerOf(config).imageModel,
+    suggested: (provider) => provider.imageModel,
   ),
   voiceRecognitionSlot,
   voiceSpeechSlot,
@@ -986,45 +971,15 @@ final modelRoles = ModelRoles([
   voiceTalkerSlot,
 ]);
 
-/// What this device has for each model setting: a downloaded model, the
-/// catalog's first of them, else the system's own.
+/// What can run models here, which every model setting asks.
 final deviceModelsProvider = Provider<DeviceModels>((ref) {
   // Which hosted model can do what is the catalog's word, which lands late.
   void catalogChanged() => ref.invalidateSelf();
   ModelCatalog.notifier.addListener(catalogChanged);
   ref.onDispose(() => ModelCatalog.notifier.removeListener(catalogChanged));
-  final texts = ref.watch(installedLocalModelsProvider);
-  final voices = ref.watch(installedVoiceModelsProvider);
-  final voice = ref.watch(voiceProvider);
-  final engine = ref.watch(localEngineProvider);
-  final apple = ref.watch(appleFmProvider)?.shortAsks;
-  ModelChoice? first(Iterable<String> ids, Set<String> installed) =>
-      switch (ids.firstWhereOrNull(installed.contains)) {
-        final id? => (providerId: localProviderId, modelId: id),
-        null => null,
-      };
-  // One added by link is in no catalog.
-  final text = first([
-    for (final m in engine.catalog) m.id,
-    ...texts.sorted((a, b) => a.compareTo(b)),
-  ], texts);
-  final native = voice.nativePicks;
   return DeviceModels(
-    own: {
-      for (final role in [defaultRole, memoryRole, voiceTalkerSlot.keys])
-        role: ?text,
-      for (final role in _shortAskRoles) role: ?(text ?? apple),
-      voiceRecognitionSlot.keys: ?first([
-        for (final m in recognitionModels) m.id,
-        ?native?.recognition,
-      ], voices),
-      voiceSpeechSlot.keys: ?first([
-        for (final m in speechModels) m.id,
-        ?native?.speech,
-      ], voices),
-    },
     serving: ref.watch(modelProvidersProvider),
-    cutsUtterances: voice.hasModelCatalog,
+    cutsUtterances: ref.watch(voiceProvider).hasModelCatalog,
   );
 });
 

@@ -1,10 +1,11 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/agent/llm/providers/provider.dart" show LlmProvider;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 
 import "../../app/model_picker.dart" show ModelField;
+import "../../app/settings/model_roles.dart" show suggestedChat;
 import "enabled_rows.dart";
 import "model_catalog_page.dart";
 import "resettable_field.dart";
@@ -35,7 +36,7 @@ class ModelPicker extends ConsumerWidget {
     required this.onChanged,
     required this.standsFor,
     this.offLabel,
-    this.defaultOf = LlmProviderConfig.chatDefaultOf,
+    this.defaultOf = suggestedChat,
     this.helperOffText,
     this.role = ModelRole.agent,
     this.title,
@@ -50,7 +51,7 @@ class ModelPicker extends ConsumerWidget {
   /// "Off" where a feature is optional. Null where it inherits.
   final String? offLabel;
 
-  final String? Function(LlmProviderConfig) defaultOf;
+  final String? Function(LlmProvider) defaultOf;
 
   /// Shown under the field while nothing answers it, saying what the feature
   /// this picker serves does then.

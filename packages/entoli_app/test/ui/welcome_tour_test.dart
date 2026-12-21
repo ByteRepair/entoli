@@ -93,7 +93,10 @@ void main() {
     setUp(() {
       // The model page holds the tour until a model answers new chats, so
       // every walk starts with one downloaded.
-      app = TestApp.create(localModels: {"tiny"});
+      app = TestApp.create(
+        localModels: {"tiny"},
+        localRuntime: FakeLocalRuntime(),
+      );
     });
 
     Future<void> next(WidgetTester tester, [int times = 1]) async {

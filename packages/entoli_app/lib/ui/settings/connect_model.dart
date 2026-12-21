@@ -69,7 +69,7 @@ class ModelSlide extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tr = context.tr;
-    final count = agentModels(ref.watch(availableModelsProvider).value);
+    final count = ref.watch(agentModelCountProvider);
     final unanswered = ref.watch(
       resolvedSettingsProvider.select((s) => s.defaultProviderId == null),
     );
