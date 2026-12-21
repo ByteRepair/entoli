@@ -127,7 +127,7 @@ abstract class LlmProvider {
 
   /// [ref] as a chat model over [host]'s client, its failures [named]: what
   /// every chat model a provider serves is.
-  HostedChatModel chatModel(ModelRef ref, ModelInfo info, ModelHost host) =>
+  HostedChatModel hostedChat(ModelRef ref, ModelInfo info, ModelHost host) =>
       HostedChatModel(ref, info, () => naming(host.client()));
 
   /// [call], failing with its error [named].
@@ -198,7 +198,7 @@ abstract class LlmProvider {
   /// answers, since it was picked for that, a chat model calling no tools.
   List<Model> serve(String id, ModelInfo? info, ModelHost host) => [
     if (info?.talks ?? true)
-      chatModel(
+      hostedChat(
         (providerId: this.id, modelId: id),
         info ?? ModelInfo(id: id),
         host,
