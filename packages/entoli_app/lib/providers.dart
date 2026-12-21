@@ -1001,14 +1001,16 @@ final resolvedSettingsProvider = Provider<AppSettings>(
   ),
 );
 
-/// What the setting at these keys shows as picked, see [ModelRoles.pickOf].
-final pickedModelProvider = Provider.family<ModelChoice, ModelRoleKeys>(
-  (ref, keys) => modelRoles.pickOf(
-    ref.watch(appSettingsProvider),
-    modelRoles.slotOf(keys),
-    ref.watch(deviceModelsProvider),
-  ),
-);
+/// What the setting at these keys shows as picked, see [DeviceModels.here].
+final pickedModelProvider = Provider.family<ModelChoice, ModelRoleKeys>((
+  ref,
+  keys,
+) {
+  final slot = modelRoles.slotOf(keys);
+  return ref
+      .watch(deviceModelsProvider)
+      .here(slot, slot.of(ref.watch(appSettingsProvider)));
+});
 
 /// What Automatic comes to for the setting at these keys.
 final automaticModelProvider = Provider.family<ModelChoice, ModelRoleKeys>(

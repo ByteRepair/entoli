@@ -411,7 +411,7 @@ mixin OllamaCompat on OpenAiCompatibleProvider {
 mixin ChecksKeyByCompletion on OpenAiCompatibleProvider {
   @override
   Future<bool> checkKey(String apiKey, {http.Client? httpClient}) {
-    final model = config.defaultLightModelId ?? config.defaultModelId;
+    final model = lightModel ?? chatModel;
     if (model == null) return super.checkKey(apiKey, httpClient: httpClient);
     return LlmProvider.askWith(
       http.Request("POST", under(baseUrl, "chat/completions"))

@@ -572,7 +572,10 @@ void main() {
   });
 
   testWidgets("Automatic says who it goes to, and with what", (tester) async {
-    await pump(tester, standsFor: (providerId: testProviderId, modelId: null));
+    await pump(
+      tester,
+      standsFor: (providerId: testProviderId, modelId: "glm-5.3-flash"),
+    );
 
     expect(fieldText(tester), "Automatic (Test)");
     expect(find.text("Using glm-5.3-flash"), findsOneWidget);

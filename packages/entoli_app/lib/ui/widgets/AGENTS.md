@@ -350,12 +350,12 @@ as `modelOff`.
 A picker's reset goes back to Automatic, and so does a pick whose provider is
 removed, whose provider no longer lists the model, or whose download is deleted.
 A pick naming a model this device does not have, or a provider that is not
-configured, is passed by when the settings are read (`ModelRoles.pickOf`) and
+configured, is passed by when the settings are read (`DeviceModels.model`) and
 shown as Automatic, but kept, since a system engine can be gone for one launch.
 A launch probe that fails (Apple's handshake, Android's engines) says nothing
 is there, for the same reason: what it names is passed by for that launch, and
 Automatic is never handed something that may not run. A chat's own pick is
-passed by the same way (`chatModelOf`, through `ModelRoles.chatPickOf`): its
+passed by the same way (`chatModelOf`, through `DeviceModels.serves`): its
 turns run on the app default and its field reads as Default, even where that
 default is a hosted provider. Whether a hosted model can do a job is
 models.dev's word, so the settings are read again when its catalog lands.

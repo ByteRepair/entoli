@@ -13,14 +13,10 @@ import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
 import "../providers.dart"
-    show
-        appSettingsProvider,
-        modelProvidersProvider,
-        refOf,
-        sortedModelsProvider;
+    show appSettingsProvider, deviceModelsProvider, refOf, sortedModelsProvider;
 import "model_role.dart";
 import "model_trait.dart";
-import "settings/model_roles.dart" show ModelSlot;
+import "settings/model_roles.dart" show DeviceModels, ModelSlot;
 
 /// One model a picker can offer, with the provider it is reached through.
 class CatalogEntry {
@@ -127,7 +123,7 @@ String modelFieldLabel({
   required String nullLabel,
   required List<LlmProviderConfig> providers,
   required List<ModelOption> listed,
-  required List<LlmProvider> serving,
+  required DeviceModels device,
   required Translations tr,
 }) {
   // A provider's Default reads as one, below, whatever the role.
@@ -135,14 +131,14 @@ String modelFieldLabel({
     final pick = refOf(choice);
     return (pick == null
                 ? null
-                : resolveIn<Model>(serving, pick, (_) => ModelHost.resolving()))
+                : resolveIn<Model>(device.serving, pick, (_) => device.host))
             ?.info
             .displayName ??
         nullLabel;
   }
   final provider = providers.firstWhereOrNull((p) => p.id == choice.providerId);
   if (choice.modelId == null) {
-    final served = serving.firstWhereOrNull((p) => p.id == choice.providerId);
+    final served = device.provider(choice.providerId);
     final model = served == null ? null : slot.suggested(served);
     return model == null
         ? nullLabel
@@ -278,27 +274,19 @@ class ModelField {
     );
     final models = reader.watch(sortedModelsProvider);
     final listed = models.value ?? const <ModelOption>[];
-    final serving = reader.watch(modelProvidersProvider);
+    final device = reader.watch(deviceModelsProvider);
     String said(ModelChoice choice, String nothing) => modelFieldLabel(
       choice: choice,
       slot: slot,
       nullLabel: nothing,
       providers: providers,
       listed: listed,
-      serving: serving,
+      device: device,
       tr: tr,
     );
     final answers = standsFor != noModel;
-    final provider = serving.firstWhereOrNull(
-      (p) => p.id == standsFor.providerId,
-    );
-    // The model itself, not its provider's Default entry.
-    final model = said((
-      providerId: standsFor.providerId,
-      modelId:
-          standsFor.modelId ??
-          (provider == null ? null : slot.suggested(provider)),
-    ), tr.models.theAppDefault);
+    final provider = device.provider(standsFor.providerId);
+    final model = said(standsFor, tr.models.theAppDefault);
     final nullEntry = offLabel == null
         ? tr.models.nameDefault(name: tr.common.defaultLabel, fallback: model)
         // Who it goes to, which the user did not pick.

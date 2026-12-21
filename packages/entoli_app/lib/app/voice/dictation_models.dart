@@ -1,6 +1,6 @@
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/model_capability.dart";
-import "package:entoli_core/model/models.dart" show modelOff, noModel;
+import "package:entoli_core/model/models.dart" show modelOff;
 import "package:entoli_core/model/voice.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
@@ -62,10 +62,11 @@ final _dictation = ModelSlot(
 
 ModelRef? _streamingPick(AppSettings s, DeviceModels device) {
   final hears = TalkStyle.of(s.voiceStyle).hearsWith;
-  final choice = switch (modelRoles.pickOf(s, hears, device)) {
-    noModel => modelRoles.automatic(s, _dictation, device),
-    modelOff => noModel,
-    final picked => (providerId: picked.providerId, modelId: null),
-  };
+  final picked = hears.of(s);
+  if (picked == modelOff) return null;
+  // The provider listening in voice mode, by its own streaming model.
+  final choice = device.serves(hears, picked)
+      ? (providerId: picked.providerId, modelId: null)
+      : modelRoles.automatic(s, _dictation, device);
   return device.model(_dictation, choice);
 }

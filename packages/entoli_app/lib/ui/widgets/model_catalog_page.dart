@@ -10,8 +10,6 @@ import "package:entoli_core/view/widgets/dialogs.dart" show confirm;
 import "package:entoli_core/view/widgets/busy.dart" show BusyBar;
 import "package:entoli_core/view/widgets/notice.dart" show say;
 import "package:entoli_core/view/widgets/page_bar.dart";
-import "package:entoli_core/agent/llm/hosted_models.dart";
-import "package:entoli_core/agent/llm/providers/provider.dart" show LlmProvider;
 import "package:entoli_core/view/translation.dart";
 
 import "../../app/settings/provider_filter.dart" show toggled;
@@ -19,10 +17,9 @@ import "../../app/custom_model.dart" show customModelDraft, pickerProviders;
 import "../../core/l10n/translation.dart";
 import "custom_model_page.dart";
 import "../../app/model_picker.dart";
-import "../../app/settings/model_roles.dart" show ModelSlot;
+import "../../app/settings/model_roles.dart" show DeviceModels, ModelSlot;
 import "../../app/model_trait.dart";
 import "model_trait_look.dart";
-import "../../data/builtin/llm/providers/presets.dart";
 import "../../providers.dart";
 import "catalog.dart" show InfoTag;
 import "provider_mark.dart";
@@ -76,19 +73,18 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
 
   List<CatalogEntry> _entriesOf(
     ModelCatalog catalog,
-    List<LlmProvider> providers,
+    DeviceModels device,
     List<ModelOption> listed,
-    bool cutsUtterances,
   ) {
-    final key = (catalog, providers, listed, cutsUtterances);
+    final key = (catalog, device, listed);
     if (key != _entriesKey) {
       _entriesKey = key;
       _entries = catalogEntries(
         catalog,
-        providers,
+        device.serving,
         listed,
         role: widget.slot.role,
-        host: ModelHost.resolving(cutsUtterances: cutsUtterances),
+        host: device.host,
       );
     }
     return _entries;
@@ -163,16 +159,15 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
     final theme = Theme.of(context);
     // Drawn again as the providers change.
     ref.watch(appSettingsProvider.select((s) => s.llmProviders));
-    final cutsUtterances = ref.watch(deviceModelsProvider).cutsUtterances;
+    final device = ref.watch(deviceModelsProvider);
     final providers = pickerProviders(WidgetReader(ref), widget.slot.role);
     final listed =
         ref.watch(sortedModelsProvider).value ?? const <ModelOption>[];
-    final serving = ref.watch(modelProvidersProvider);
     final refreshing = ref.read(modelCatalogRefresherProvider).refreshing;
     return ValueListenableBuilder(
       valueListenable: ModelCatalog.notifier,
       builder: (context, catalog, _) {
-        final all = _entriesOf(catalog, serving, listed, cutsUtterances);
+        final all = _entriesOf(catalog, device, listed);
         final words = _search.text.toLowerCase().split(RegExp(r"\s+"))
           ..removeWhere((w) => w.isEmpty);
         final shown = all.where((e) => _matches(e, words)).toList();

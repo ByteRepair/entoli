@@ -92,6 +92,11 @@ class ModelCatalog {
       url.endsWith("/") ? url.substring(0, url.length - 1) : url;
 }
 
+/// Whether [modelId] on [provider], as far as is known of it, holds a turn
+/// ([ModelInfo.holdsTurns]).
+bool holdsTurns(LlmProviderConfig? provider, String? modelId) =>
+    modelInfoOf(provider, modelId)?.holdsTurns ?? true;
+
 /// What the app knows of [modelId] at [provider]: the on-device models, kept
 /// here by hand, then the provider's own and models.dev. Null where nothing is
 /// known, which every reader treats as "images pass, the global context guess".
@@ -101,11 +106,6 @@ class ModelCatalog {
 /// constant here is what that is while the reader is the compaction
 /// machinery, which cannot wait on a channel round trip. A null model id is
 /// the provider's default — the system model.
-/// Whether [modelId] on [provider], as far as is known of it, holds a turn
-/// ([ModelInfo.holdsTurns]).
-bool holdsTurns(LlmProviderConfig? provider, String? modelId) =>
-    modelInfoOf(provider, modelId)?.holdsTurns ?? true;
-
 ModelInfo? modelInfoOf(LlmProviderConfig? provider, String? modelId) {
   if (provider == null) return null;
   if (provider.id == appleProviderId) {

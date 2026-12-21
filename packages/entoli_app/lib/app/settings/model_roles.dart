@@ -70,10 +70,6 @@ class ModelSlot {
   /// this role. Not a voice model, which no endpoint lists.
   bool get listed => !role.voice;
 
-  /// Whether a chat model answers it, so the chat's own can where its
-  /// provider suggests nothing lighter.
-  bool get chats => role.chat;
-
   ModelChoice of(AppSettings s) =>
       (providerId: s.doc.read(keys.provider), modelId: s.doc.read(keys.model));
 
@@ -120,7 +116,7 @@ class DeviceModels {
     final info = modelInfoOf(provider.config, id);
     final models = provider.serve(id, info, host);
     // One nothing describes is taken for a chat model, as a picker takes it.
-    final does = info == null && slot.chats
+    final does = info == null && slot.role.chat
         ? models.any((m) => m is ChatModel)
         : models.any(slot.role.offers);
     return does ? (providerId: provider.id, modelId: id) : null;
@@ -130,6 +126,13 @@ class DeviceModels {
   /// adding one by hand to a picker of [role] asks.
   bool mayServe(LlmProvider provider, ModelRole role) =>
       role.chat || provider.serve("", null, host).any(role.offers);
+
+  /// [pick] as its field shows it: nothing where it cannot do [slot]'s job
+  /// here.
+  ModelChoice here(ModelSlot slot, ModelChoice pick) =>
+      pick == modelOff || pick.providerId == null || serves(slot, pick)
+      ? pick
+      : noModel;
 
   /// What a provider serves its models with here.
   ModelHost get host => ModelHost.resolving(cutsUtterances: cutsUtterances);
@@ -153,27 +156,30 @@ class ModelRoles {
     final resolved = s.copy();
     final main = _answering(s, _chat, device);
     for (final slot in slots) {
-      final answer = _answering(s, slot, device, main: main);
-      slot.assign(resolved, device.model(slot, answer) ?? noModel);
+      slot.assign(resolved, _answering(s, slot, device, main: main));
     }
     return resolved;
   }
 
   ModelSlot get _chat => slotOf(defaultRole);
 
+  /// The model that answers [slot]: the user's pick where it can do the job
+  /// here, nothing where they turned it off, else Automatic's. A pick passed
+  /// by is kept, since a system engine can be gone for one launch.
   ModelChoice _answering(
     AppSettings s,
     ModelSlot slot,
     DeviceModels device, {
     ModelChoice? main,
-  }) => switch (pickOf(s, slot, device)) {
-    noModel => automatic(s, slot, device, main: main),
-    modelOff => noModel,
-    final picked => picked,
-  };
+  }) {
+    final pick = slot.of(s);
+    if (pick == modelOff) return noModel;
+    return device.model(slot, pick) ?? automatic(s, slot, device, main: main);
+  }
 
   /// What answers [slot] while nothing it can use is picked: the model the
-  /// first of [_candidates] that can do the job here comes to, else nothing. [main] is what new chats run on, where it is known already.
+  /// first of [_candidates] that can do the job here comes to, else nothing.
+  /// [main] is new chats' model, where it is known.
   ModelChoice automatic(
     AppSettings s,
     ModelSlot slot,
@@ -202,9 +208,7 @@ class ModelRoles {
       final chats = main ?? _answering(s, _chat, device);
       if (chats.providerId case final id?) {
         yield (providerId: id, modelId: null);
-        if (device.model(_chat, chats) case final model? when slot.chats) {
-          yield model;
-        }
+        if (slot.role.chat) yield chats;
       }
     }
     // The serving list puts this device's first, to shadow a saved provider
@@ -230,19 +234,4 @@ class ModelRoles {
     }
     return dropped;
   }
-
-  /// What the user picked for [slot], nothing where it is not a model that
-  /// can do the job here. Passed by rather than cleared: a system engine can
-  /// be gone for one launch.
-  ModelChoice pickOf(AppSettings s, ModelSlot slot, DeviceModels device) =>
-      _here(slot, slot.of(s), device);
-
-  /// A chat's own [pick], as [pickOf] reads a setting's.
-  ModelChoice chatPickOf(ModelChoice pick, DeviceModels device) =>
-      _here(_chat, pick, device);
-
-  ModelChoice _here(ModelSlot slot, ModelChoice pick, DeviceModels device) =>
-      pick == modelOff || pick.providerId == null || device.serves(slot, pick)
-      ? pick
-      : noModel;
 }

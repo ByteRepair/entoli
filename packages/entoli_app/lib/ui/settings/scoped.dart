@@ -442,7 +442,9 @@ class ScopedModel extends ConsumerWidget {
       providerId: provider == null ? null : settings.providerNow(provider),
       modelId: scope.own(keys.model),
     );
-    return modelRoles.chatPickOf(pick, ref.watch(deviceModelsProvider));
+    return ref
+        .watch(deviceModelsProvider)
+        .here(modelRoles.slotOf(defaultRole), pick);
   }
 
   Widget _control(BuildContext context, WidgetRef ref, SettingsScope scope) {
