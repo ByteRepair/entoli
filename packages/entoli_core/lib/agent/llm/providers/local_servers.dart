@@ -28,7 +28,7 @@ abstract class LocalServerProvider extends OpenAiCompatibleProvider
 
   /// What the server's own API says of each model it serves, or null where
   /// it would not say, which leaves them to the OpenAI listing.
-  Future<List<ModelInfo>?> describeOwn(http.Client client);
+  Future<List<ServerModel>?> describeOwn(http.Client client);
 
   /// The server's own description where it gives one, since it knows what it
   /// runs: unless the user named another list to read.
@@ -45,34 +45,11 @@ abstract class LocalServerProvider extends OpenAiCompatibleProvider
           return null;
         }
       });
-      if (own != null) return [for (final said in own) _filled(said)];
+      if (own != null) {
+        return [for (final said in own) said.over(describedElsewhere(said.id))];
+      }
     }
     return super.describeModels(apiKey, httpClient: httpClient);
-  }
-
-  /// [said], with what the server does not say from models.dev: it says
-  /// whether a model talks, calls tools, sees images and reasons, and a
-  /// window only where one is set.
-  ModelInfo _filled(ModelInfo said) {
-    final known = describedElsewhere(said.id);
-    return ModelInfo(
-      id: said.id,
-      name: said.name ?? known.name,
-      talks: said.talks,
-      toolCall: said.toolCall,
-      readsImages: said.readsImages,
-      reasoning: said.reasoning,
-      context: said.context ?? known.context,
-      output: known.output,
-      readsPdfs: known.readsPdfs,
-      makesImages: known.makesImages,
-      interleavedField: known.interleavedField,
-      transcribes: known.transcribes,
-      speaks: known.speaks,
-      converses: known.converses,
-      inputCost: known.inputCost,
-      outputCost: known.outputCost,
-    );
   }
 
   /// models.dev has no entry for what a server on this machine runs, so the
@@ -80,6 +57,48 @@ abstract class LocalServerProvider extends OpenAiCompatibleProvider
   @override
   ModelInfo describedElsewhere(String id) =>
       ModelCatalog.current.anywhere(id) ?? ModelInfo(id: id);
+}
+
+/// What a server says of one of its models, each property null where it says
+/// nothing of it.
+class ServerModel {
+  const ServerModel(
+    this.id, {
+    this.name,
+    this.talks,
+    this.toolCall,
+    this.readsImages,
+    this.reasoning,
+    this.context,
+  });
+
+  final String id;
+  final String? name;
+  final bool? talks;
+  final bool? toolCall;
+  final bool? readsImages;
+  final bool? reasoning;
+  final int? context;
+
+  /// What it says, and [known] for the rest.
+  ModelInfo over(ModelInfo known) => ModelInfo(
+    id: id,
+    name: name ?? known.name,
+    talks: talks ?? known.talks,
+    toolCall: toolCall ?? known.toolCall,
+    readsImages: readsImages ?? known.readsImages,
+    reasoning: reasoning ?? known.reasoning,
+    context: context ?? known.context,
+    output: known.output,
+    readsPdfs: known.readsPdfs,
+    makesImages: known.makesImages,
+    interleavedField: known.interleavedField,
+    transcribes: known.transcribes,
+    speaks: known.speaks,
+    converses: known.converses,
+    inputCost: known.inputCost,
+    outputCost: known.outputCost,
+  );
 }
 
 /// [n] where it is a whole number.
@@ -103,7 +122,7 @@ class OllamaProvider extends LocalServerProvider with OllamaCompat {
   /// `/api/tags` names the models and `/api/show` says what each can do,
   /// asked of every model at once.
   @override
-  Future<List<ModelInfo>?> describeOwn(http.Client client) async {
+  Future<List<ServerModel>?> describeOwn(http.Client client) async {
     final tags = await LlmProvider.getJson(
       under(root, "api/tags"),
       headers: const {},
@@ -118,9 +137,9 @@ class OllamaProvider extends LocalServerProvider with OllamaCompat {
     return null;
   }
 
-  /// [name] as `/api/show` describes it, else as models.dev does: an Ollama
-  /// from before 0.6.4 says nothing of what a model can do.
-  Future<ModelInfo> _show(http.Client client, String name) async {
+  /// [name] as `/api/show` describes it: an Ollama from before 0.6.4 says
+  /// nothing of what a model can do.
+  Future<ServerModel> _show(http.Client client, String name) async {
     try {
       final response = await sendChecked(
         client,
@@ -133,14 +152,14 @@ class OllamaProvider extends LocalServerProvider with OllamaCompat {
         return _described(name, can.toSet(), json);
       }
     } on Exception {
-      // As models.dev has it.
+      // Nothing said.
     }
-    return describedElsewhere(name);
+    return ServerModel(name);
   }
 
   /// The window is the one the model is set to run with (`num_ctx`), and
   /// none is known where it is not set: the server's own default is not said.
-  static ModelInfo _described(String name, Set<Object?> can, Map show) {
+  static ServerModel _described(String name, Set<Object?> can, Map show) {
     final parameters = show["parameters"] is String
         ? show["parameters"] as String
         : "";
@@ -148,8 +167,8 @@ class OllamaProvider extends LocalServerProvider with OllamaCompat {
       r"^num_ctx\s+(\d+)",
       multiLine: true,
     ).firstMatch(parameters)?.group(1);
-    return ModelInfo(
-      id: name,
+    return ServerModel(
+      name,
       talks: can.contains("completion"),
       toolCall: can.contains("tools"),
       readsImages: can.contains("vision"),
@@ -179,7 +198,7 @@ class LmStudioProvider extends LocalServerProvider {
 
   /// `/api/v1/models`, LM Studio 0.4's REST API: an older server has none.
   @override
-  Future<List<ModelInfo>?> describeOwn(http.Client client) async {
+  Future<List<ServerModel>?> describeOwn(http.Client client) async {
     final json = await LlmProvider.getJson(
       under(root, "api/v1/models"),
       headers: const {},
@@ -196,15 +215,15 @@ class LmStudioProvider extends LocalServerProvider {
 
   /// The window is the one a loaded copy runs with, and none is known where
   /// none is loaded: one loaded on demand takes LM Studio's default.
-  static ModelInfo _described(String key, Map model) {
+  static ServerModel _described(String key, Map model) {
     final can = model["capabilities"] is Map
         ? model["capabilities"] as Map
         : const {};
     final loaded = model["loaded_instances"] is List
         ? model["loaded_instances"] as List
         : const [];
-    return ModelInfo(
-      id: key,
+    return ServerModel(
+      key,
       name: model["display_name"] is String
           ? model["display_name"] as String
           : null,
