@@ -252,4 +252,59 @@ void main() {
       },
     );
   });
+
+  group("what an endpoint said", () {
+    tearDown(() => ModelCatalog.notifier.value = ModelCatalog.empty);
+
+    test("stands over models.dev, which says the rest", () {
+      ModelCatalog.publish(ModelCatalog.parse(_source));
+      ModelCatalog.recordServed({
+        "openai": const [ServerModel("gpt-x", toolCall: false)],
+      });
+
+      final gpt = ModelCatalog.current.lookup(_openai, "gpt-x")!;
+      expect(gpt.toolCall, isFalse);
+      expect(gpt.context, 400000);
+    });
+
+    test("is kept over a newer models.dev, which it reads", () {
+      ModelCatalog.recordServed({
+        "openai": const [ServerModel("gpt-x", toolCall: false)],
+      });
+      ModelCatalog.publish(ModelCatalog.parse(_source));
+
+      final gpt = ModelCatalog.current.lookup(_openai, "gpt-x")!;
+      expect(gpt.toolCall, isFalse);
+      expect(gpt.context, 400000);
+    });
+
+    test("changes nothing where it is what was said before", () {
+      var published = 0;
+      void count() => published++;
+      ModelCatalog.notifier.addListener(count);
+      addTearDown(() => ModelCatalog.notifier.removeListener(count));
+      const said = {
+        "openai": [ServerModel("gpt-x", context: 8192)],
+      };
+
+      ModelCatalog.recordServed(said);
+      ModelCatalog.recordServed(said);
+      expect(published, 1);
+    });
+
+    test(
+      "is kept where the endpoint could not be asked, and dropped with it",
+      () {
+        ModelCatalog.recordServed({
+          "openai": const [ServerModel("gpt-x", context: 8192)],
+        });
+
+        ModelCatalog.recordServed({"openai": null});
+        expect(ModelCatalog.current.lookup(_openai, "gpt-x")?.context, 8192);
+
+        ModelCatalog.recordServed({});
+        expect(ModelCatalog.current.lookup(_openai, "gpt-x"), isNull);
+      },
+    );
+  });
 }

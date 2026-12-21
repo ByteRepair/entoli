@@ -491,6 +491,31 @@ void main() {
   group("describeModels", () {
     late List<http.Request> requests;
 
+    /// What [provider] lists, as the app knows each model once the listing
+    /// is recorded.
+    Future<List<ModelInfo>> described(
+      LlmProvider provider,
+      http.Client client, [
+      String? key,
+    ]) async {
+      final said = await provider.describeModels(key, httpClient: client);
+      ModelCatalog.recordServed({provider.id: said});
+      addTearDown(() => ModelCatalog.notifier.value = ModelCatalog.empty);
+      return [
+        for (final m in said) provider.modelInfo(m.id) ?? ModelInfo(id: m.id),
+      ];
+    }
+
+    /// models.dev, describing [models] under a provider of its own.
+    void knownElsewhere(Map<String, Object> models) {
+      ModelCatalog.notifier.value = ModelCatalog.parse(
+        jsonEncode({
+          "somewhere": {"models": models},
+        }),
+      );
+      addTearDown(() => ModelCatalog.notifier.value = ModelCatalog.empty);
+    }
+
     http.Client listing(List<String> ids) => MockClient((request) async {
       requests.add(request);
       return http.Response(
@@ -519,9 +544,10 @@ void main() {
         );
         addTearDown(() => ModelCatalog.notifier.value = ModelCatalog.empty);
 
-        final models = await const OpenAiProvider().describeModels(
+        final models = await described(
+          const OpenAiProvider(),
+          listing(["x"]),
           "k",
-          httpClient: listing(["x"]),
         );
         expect(models.single.id, "gpt-a");
         expect(models.single.toolCall, isTrue);
@@ -536,38 +562,25 @@ void main() {
         ),
       );
 
-      final models = await provider.describeModels(
-        "sk-ant",
-        httpClient: listing(["claude-a"]),
-      );
+      final models = await described(provider, listing(["claude-a"]), "sk-ant");
       expect(models.single.id, "claude-a");
       expect(requests.single.url.toString(), "https://gateway.test/v1/models");
       expect(requests.single.headers["x-api-key"], "sk-ant");
     });
 
     test("a local server lists its own unless another is named", () async {
-      await const OllamaProvider().describeModels(
-        null,
-        httpClient: listing(["qwen3"]),
-      );
+      await described(const OllamaProvider(), listing(["qwen3"]));
       expect(requests.last.url.toString(), "http://localhost:11434/v1/models");
     });
 
     test("a listed model nothing nearer describes is models.dev's", () async {
-      ModelCatalog.notifier.value = ModelCatalog.parse(
-        jsonEncode({
-          "somewhere": {
-            "models": {
-              "qwen3": {"tool_call": true},
-            },
-          },
-        }),
-      );
-      addTearDown(() => ModelCatalog.notifier.value = ModelCatalog.empty);
+      knownElsewhere({
+        "qwen3": {"tool_call": true},
+      });
 
-      final models = await const LmStudioProvider().describeModels(
-        null,
-        httpClient: listing(["qwen3", "mystery"]),
+      final models = await described(
+        const LmStudioProvider(),
+        listing(["qwen3", "mystery"]),
       );
       expect(
         [for (final m in models) (m.id, m.toolCall)],
@@ -614,10 +627,7 @@ void main() {
         };
       });
 
-      final models = await const OllamaProvider().describeModels(
-        null,
-        httpClient: client,
-      );
+      final models = await described(const OllamaProvider(), client);
       final qwen = models.first;
       expect(qwen.id, "qwen3:8b");
       expect(qwen.toolCall, isTrue);
@@ -659,29 +669,19 @@ void main() {
           },
         );
 
-        final models = await const OllamaProvider().describeModels(
-          null,
-          httpClient: client,
-        );
+        final models = await described(const OllamaProvider(), client);
         expect(models.single.toolCall, isTrue);
       },
     );
 
     test("what a server does not say of a model is models.dev's", () async {
-      ModelCatalog.notifier.value = ModelCatalog.parse(
-        jsonEncode({
-          "somewhere": {
-            "models": {
-              "plain": {
-                "name": "Plain 7B",
-                "tool_call": true,
-                "limit": {"context": 131072, "output": 8192},
-              },
-            },
-          },
-        }),
-      );
-      addTearDown(() => ModelCatalog.notifier.value = ModelCatalog.empty);
+      knownElsewhere({
+        "plain": {
+          "name": "Plain 7B",
+          "tool_call": true,
+          "limit": {"context": 131072, "output": 8192},
+        },
+      });
       final client = MockClient(
         (request) async => request.url.path == "/api/v1/models"
             ? http.Response(
@@ -699,10 +699,7 @@ void main() {
             : http.Response("", 404),
       );
 
-      final plain = (await const LmStudioProvider().describeModels(
-        null,
-        httpClient: client,
-      )).single;
+      final plain = (await described(const LmStudioProvider(), client)).single;
       expect(plain.toolCall, isFalse, reason: "the server said");
       expect(plain.name, "Plain 7B");
       expect(plain.context, 131072);
@@ -747,10 +744,7 @@ void main() {
         );
       });
 
-      final models = await const LmStudioProvider().describeModels(
-        null,
-        httpClient: client,
-      );
+      final models = await described(const LmStudioProvider(), client);
       expect(models.first.name, "Gemma 4");
       expect(models.first.toolCall, isTrue);
       expect(models.first.readsImages, isTrue);
@@ -801,10 +795,10 @@ class _Listing extends OpenAiProvider {
   var down = false;
 
   @override
-  Future<List<ModelInfo>> describeModels(
+  Future<List<ServerModel>> describeModels(
     String? apiKey, {
     http.Client? httpClient,
   }) async => down
       ? throw http.ClientException("refused")
-      : const [ModelInfo(id: "qwen3", toolCall: true)];
+      : const [ServerModel("qwen3", toolCall: true)];
 }

@@ -1,6 +1,7 @@
 import "package:flutter/services.dart";
 import "package:http/http.dart" as http;
 
+import "package:entoli_core/model/server_model.dart";
 import "package:entoli_core/model/local_model.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_info.dart";
@@ -127,10 +128,10 @@ class AppleFmProvider extends LlmProvider with KeyFree {
   List<ModelInfo> models(ModelCatalog catalog) => [?modelInfo(appleModelId)];
 
   @override
-  Future<List<ModelInfo>> describeModels(
+  Future<List<ServerModel>> describeModels(
     String? apiKey, {
     http.Client? httpClient,
-  }) async => models(ModelCatalog.current);
+  }) async => const [ServerModel(appleModelId)];
 }
 
 /// The Apple system model, gated on its own availability. Nothing is held

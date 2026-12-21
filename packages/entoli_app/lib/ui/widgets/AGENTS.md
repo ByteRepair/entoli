@@ -375,18 +375,18 @@ hosted providers' `/models` add nothing to models.dev's entry — ids alone, plu
 retired and non-chat ones — so an empty field lists the catalog's entry, a
 filled one lists the endpoint's instead, and a provider models.dev does not know
 offers nothing until one is named. Listing is the provider's, and so is
-describing what it lists (`LlmProvider.describeModels`): Ollama says what each
-model can do (`/api/tags`, then `/api/show`), LM Studio the same
-(`/api/v1/models`), unless another list is named. A window is said only where
-it is set — Ollama's `num_ctx`, a loaded LM Studio copy's — since neither says
-the default it runs the rest with. What the server says stands, property by
-property, and the rest is models.dev's, under any provider listing the same
-id, the one guess across providers; a local server that will not say at all is
-models.dev's entirely; any other endpoint's list by its own models.dev entry; and
-the on-device providers describe what is installed. The registry hands every
-description to the catalog at once (`ModelCatalog.served`), after the user's
-own and before models.dev's, so every reader of a model reads the same; a
-provider that could not be asked keeps what it said last, and a fetch of
-models.dev keeps them all (`ModelCatalog.publish`). The listing runs at
-launch, so a pick of a listed model is known for what it is as soon as its
-server answers.
+saying what it knows of what it lists (`LlmProvider.describeModels`, a
+`ServerModel` each, every property null where it says nothing): Ollama says
+what each model can do (`/api/tags`, then `/api/show`), LM Studio the same
+(`/api/v1/models`), unless another list is named, and an OpenAI listing says
+only the id. A window is said only where it is set (Ollama's `num_ctx`, a
+loaded LM Studio copy's), since neither says the default it runs the rest
+with. The registry records what each said in the catalog
+(`ModelCatalog.recordServed`), and a lookup puts it over models.dev property by
+property: the provider's own entry, or for a model that entry lacks, the same
+id anywhere in models.dev, the one guess across providers. Only what was said
+is kept, so a newer models.dev is read at once; a provider that could not be
+asked keeps what it said last, one no longer configured loses it, and the
+listing is asked again when models.dev changes, not when what it said lands.
+It runs at launch, so a pick of a listed model is known for what it is as soon
+as its server answers.

@@ -110,12 +110,12 @@ class LlmRegistry {
   Future<List<ModelOption>> models() async {
     final configured = endpoints();
     final lists = await Future.wait(configured.map(_listFrom));
-    ModelCatalog.served({
+    ModelCatalog.recordServed({
       for (final (i, provider) in configured.indexed) provider.id: lists[i],
     });
     return [
       for (final (i, provider) in configured.indexed)
-        for (final m in lists[i] ?? const <ModelInfo>[])
+        for (final m in lists[i] ?? const <ServerModel>[])
           ModelOption(
             providerId: provider.id,
             modelId: m.id,
@@ -128,7 +128,7 @@ class LlmRegistry {
   /// host that drops packets — would otherwise hold the model picker for the
   /// whole OS connect timeout. Null where it could not be asked, which keeps
   /// what it said last time.
-  Future<List<ModelInfo>?> _listFrom(LlmProvider provider) async {
+  Future<List<ServerModel>?> _listFrom(LlmProvider provider) async {
     try {
       return await provider
           .describeModels(resolveKeyFor(provider.config))

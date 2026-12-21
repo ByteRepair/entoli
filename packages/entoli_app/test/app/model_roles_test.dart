@@ -128,10 +128,10 @@ void main() {
         modelRoles.slotOf(defaultRole),
         (providerId: ollama.id, modelId: id),
       );
-      ModelCatalog.served({
+      ModelCatalog.recordServed({
         ollama.id: const [
-          ModelInfo(id: "qwen3", toolCall: true, context: 32768),
-          ModelInfo(id: "plain", context: 32768),
+          ServerModel("qwen3", toolCall: true, context: 32768),
+          ServerModel("plain", toolCall: false, context: 32768),
         ],
       });
       expect(runsChats("qwen3"), isTrue);

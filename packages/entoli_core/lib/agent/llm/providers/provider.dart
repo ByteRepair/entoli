@@ -138,28 +138,24 @@ abstract class LlmProvider {
   /// The headers a request to it carries [apiKey] in.
   Map<String, String> authOf(String? apiKey) => OpenAiClient.authOf(apiKey);
 
-  /// The models it serves, each as described as anything can: [modelsUrl]'s
-  /// where one is set, as models.dev describes them, else [models].
-  Future<List<ModelInfo>> describeModels(
+  /// The models it serves and what it says of each: [modelsUrl]'s where one
+  /// is set, else [models]. An OpenAI listing says nothing but the id.
+  Future<List<ServerModel>> describeModels(
     String? apiKey, {
     http.Client? httpClient,
   }) async {
     final url = modelsUrl;
-    if (url == null) return models(ModelCatalog.current);
-    final ids = await LlmProvider.using(
-      httpClient,
-      (client) => listModelIds(client, url, headers: authOf(apiKey)),
-    );
-    return [for (final id in ids) describedElsewhere(id)];
+    final ids = url == null
+        ? [for (final m in models(ModelCatalog.current)) m.id]
+        : await LlmProvider.withClient(
+            httpClient,
+            (client) => listModelIds(client, url, headers: authOf(apiKey)),
+          );
+    return [for (final id in ids) ServerModel(id)];
   }
 
-  /// [id] as models.dev describes it here, with nothing more where it does
-  /// not.
-  ModelInfo describedElsewhere(String id) =>
-      ModelCatalog.current.entryOf(config)?[id] ?? ModelInfo(id: id);
-
   /// [ask] over [httpClient], or a client of its own it closes after.
-  static Future<T> using<T>(
+  static Future<T> withClient<T>(
     http.Client? httpClient,
     Future<T> Function(http.Client client) ask,
   ) async {
@@ -237,7 +233,7 @@ abstract class LlmProvider {
     http.BaseRequest request, {
     http.Client? httpClient,
     Set<int> rejecting = const {401, 403},
-  }) => using(httpClient, (client) async {
+  }) => withClient(httpClient, (client) async {
     final response = await sendOrUnreachable(client, request);
     final status = response.statusCode;
     await response.stream.drain<void>();
@@ -271,7 +267,7 @@ abstract class LlmProvider {
     Uri url, {
     Map<String, String> headers = const {},
     http.Client? httpClient,
-  }) => using(httpClient, (client) async {
+  }) => withClient(httpClient, (client) async {
     final response = await sendChecked(
       client,
       http.Request("GET", url)..headers.addAll(headers),
