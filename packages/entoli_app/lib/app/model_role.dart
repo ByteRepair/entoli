@@ -45,9 +45,8 @@ enum ModelRole {
     dictation => m is StreamingTranscriptionModel,
   };
 
-  /// Whether its models are chat models: the ones only an endpoint's own list
-  /// names are offered, being taken for chat models since nothing says
-  /// otherwise, and whether one sees images is worth filtering on.
+  /// Whether its models are chat models, so whether one sees images is worth
+  /// filtering on.
   bool get chat => this == agent || this == text || this == shortAsk;
 
   bool get voice =>

@@ -6,6 +6,7 @@ import "package:entoli_app/data/local/apple_fm.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/model/model_info.dart";
 import "package:entoli_core/model/local_model.dart"
     show appleProviderId, localProviderId;
 import "package:entoli_core/model/models.dart";
@@ -26,11 +27,18 @@ void main() {
     baseUrl: "https://o.example/v1",
     defaultModelId: "big",
     defaultLightModelId: "small",
+    customModels: [
+      ModelInfo(id: "big", toolCall: true),
+      ModelInfo(id: "small", toolCall: true),
+    ],
   );
   final anthropic = AnthropicProvider.preset.copyWith(id: "anthropic");
   final amy = speechModels.first.id;
   final google = GoogleProvider.preset.copyWith(id: "google");
-  final openAi = OpenAiProvider.preset.copyWith(id: "openai");
+  final openAi = OpenAiProvider.preset.copyWith(
+    id: "openai",
+    customModels: [const ModelInfo(id: "gpt-x", toolCall: true)],
+  );
 
   group("what Automatic comes to", () {
     AppSettings settings(
@@ -131,11 +139,28 @@ void main() {
       expect(of(imageRole).providerId, google.id);
     });
 
+    test(
+      "a download this device runs with too small a window runs no chat",
+      () {
+        final app = TestApp.create(
+          config: memoryConfig(),
+          localModels: {"tiny"},
+          localRuntime: FakeLocalRuntime(context: 8192),
+        );
+        addTearDown(app.dispose);
+        const local = (providerId: localProviderId, modelId: "tiny");
+        final device = app.container.read(deviceModelsProvider);
+        expect(device.serves(modelRoles.slotOf(defaultRole), local), isFalse);
+        expect(device.serves(modelRoles.slotOf(titleRole), local), isTrue);
+      },
+    );
+
     test("the chat's own model answers where its provider suggests none", () {
       const bare = LlmProviderConfig(
         id: "bare",
         api: LlmApi.openai,
         baseUrl: "https://b.example/v1",
+        customModels: [ModelInfo(id: "mine", toolCall: true)],
       );
       const chat = (providerId: "bare", modelId: "mine");
       final s = settings([google, bare], chat);

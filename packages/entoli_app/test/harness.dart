@@ -72,7 +72,7 @@ import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_app/data/builtin/llm/providers/presets.dart"
-    show CliProvider;
+    show CliProvider, llmProviderPresets;
 import "package:entoli_app/data/local/apple_fm.dart" show AppleFm;
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/app/chat_controller.dart";
@@ -235,7 +235,26 @@ class TestApp {
     List<SetupSource> setupSources = builtInSetupSources,
   }) {
     config ??= tempConfig();
-    if (modelCatalogCached) seedCatalog(testProviderModels);
+    if (modelCatalogCached) {
+      seedCatalog([
+        ...testProviderModels,
+        ...FakeBackend().modelList,
+        // Its defaults, described as models.dev would.
+        for (final id in [
+          testProvider.defaultModelId!,
+          testProvider.defaultLightModelId!,
+        ])
+          ModelOption(providerId: testProviderId, modelId: id),
+        // Every preset's suggestions, as models.dev describes them.
+        for (final p in llmProviderPresets)
+          for (final id in {
+            ?p.config.defaultModelId,
+            ?p.config.defaultLightModelId,
+          })
+            if (p.config.catalogId case final catalog?)
+              ModelOption(providerId: catalog, modelId: id),
+      ]);
+    }
     final backend = FakeBackend();
     final subAgents = <String, FakeSubAgents>{};
     final chooser = FakeFilePicker();

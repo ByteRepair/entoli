@@ -2,9 +2,8 @@ import "package:collection/collection.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart" show ModelHost;
 import "package:entoli_core/agent/llm/providers/provider.dart" show LlmProvider;
 import "package:entoli_core/model/app_settings.dart";
-import "package:entoli_core/model/model_capability.dart"
-    show ChatModel, ModelRef;
-import "package:entoli_core/model/model_registry.dart" show modelInfoOf;
+import "package:entoli_core/model/model_capability.dart" show ModelRef;
+import "package:entoli_core/model/model_info.dart" show ModelInfo;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
@@ -113,19 +112,17 @@ class DeviceModels {
     if (provider == null) return null;
     final id = pick.modelId ?? slot.suggested(provider);
     if (id == null) return null;
-    final info = modelInfoOf(provider.config, id);
-    final models = provider.serve(id, info, host);
-    // One nothing describes is taken for a chat model, as a picker takes it.
-    final does = info == null && slot.role.chat
-        ? models.any((m) => m is ChatModel)
-        : models.any(slot.role.offers);
-    return does ? (providerId: provider.id, modelId: id) : null;
+    final served = provider.serve(id, provider.modelInfo(id), host);
+    return served.any(slot.role.offers)
+        ? (providerId: provider.id, modelId: id)
+        : null;
   }
 
-  /// Whether a model [provider] does not describe could do [role] here: what
-  /// adding one by hand to a picker of [role] asks.
-  bool mayServe(LlmProvider provider, ModelRole role) =>
-      role.chat || provider.serve("", null, host).any(role.offers);
+  /// Whether a model added by hand to [provider] could do [role] here, as
+  /// the most the user can say of one: what a picker of [role] asks.
+  bool mayServe(LlmProvider provider, ModelRole role) => provider
+      .serve("", const ModelInfo(id: "", toolCall: true), host)
+      .any(role.offers);
 
   /// [pick] as its field shows it: nothing where it cannot do [slot]'s job
   /// here.

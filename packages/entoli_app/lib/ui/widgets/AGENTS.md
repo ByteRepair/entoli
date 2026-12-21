@@ -331,9 +331,11 @@ the provider serves rather than by a rule beside it. Whether a model is too
 small for turns is the same kind of question, asked of its window: a chat, a
 memory pass or a sub-agent needs one that holds the agent's prompt and tools
 (`ModelInfo.holdsTurns`), a title or a verdict does not. Apple's model, whose
-window is 8,192 tokens, is kept to the short asks by that and nothing else. A
-model nothing describes, such as one a local server lists, is taken for a chat
-model, as its picker entry is.
+window is 8,192 tokens, is kept to the short asks by that and nothing else. A downloaded model's window
+is the one this device plans for it, so a phone short of memory runs no chat on
+it. A model nothing describes, such as one a local server lists, is taken to
+call no tools, so it runs no chat until the user adds it by hand and says it
+does.
 
 Dictation is one more job (`dictation_models.dart`), with no setting of its
 own: what the user picked to listen with in voice mode stands for it, as that

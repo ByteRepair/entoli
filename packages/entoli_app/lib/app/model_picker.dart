@@ -83,11 +83,19 @@ List<CatalogEntry> catalogEntries(
             known[(provider.id, model.info.id)]!.map((d) => d.model),
           ),
         ),
-    // Named by their own listing — `<endpoint> · <model>` — and taken to be
-    // chat models, since nothing says otherwise: no image model is guessed.
-    if (role.chat)
-      for (final o in listed)
-        if (!known.containsKey((o.providerId, o.modelId))) _listedEntry(o),
+    // Named by their own listing, `<endpoint> · <model>`: a chat model with
+    // nothing more said of it.
+    for (final o in listed)
+      if (!known.containsKey((o.providerId, o.modelId)))
+        if (_listedEntry(o) case final entry
+            when role.offers(
+              HostedChatModel(
+                (providerId: o.providerId, modelId: o.modelId),
+                entry.info,
+                host.client,
+              ),
+            ))
+          entry,
   ]..sort((a, b) {
     final byName = a.info.displayName.toLowerCase().compareTo(
       b.info.displayName.toLowerCase(),
@@ -105,7 +113,7 @@ CatalogEntry _listedEntry(ModelOption o) {
   return CatalogEntry(
     o.providerId,
     parts.length > 1 ? parts.first : o.providerId,
-    ModelInfo(id: o.modelId, name: parts.last, toolCall: true),
+    ModelInfo(id: o.modelId, name: parts.last),
   );
 }
 

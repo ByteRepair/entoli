@@ -92,27 +92,11 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
     );
   }
 
-  /// [info] from models.dev says nothing here, and an id it has not got is
-  /// nothing at all. Without a chat model's window, which only [modelInfo]
-  /// works out: that plans the model, and this is asked on every read of the
-  /// settings.
+  /// [info] from models.dev says nothing here: a chat model is what
+  /// [modelInfo] says, the window this device runs it with.
   @override
-  List<Model> serve(String id, ModelInfo? info, ModelHost host) => _serve(
-    id,
-    host,
-    _engine.store.downloadedOfSync(id) == null
-        ? null
-        : ModelInfo(id: id, toolCall: true),
-  );
-
-  /// With each chat model's window, which the catalog page shows.
-  @override
-  Iterable<Model> offered(ModelCatalog catalog, ModelHost host) => [
-    for (final id in {..._engine.installed, ...voices()})
-      ..._serve(id, host, modelInfo(id)),
-  ];
-
-  List<Model> _serve(String id, ModelHost host, ModelInfo? chat) {
+  List<Model> serve(String id, ModelInfo? info, ModelHost host) {
+    final chat = modelInfo(id);
     final ref = (providerId: localProviderId, modelId: id);
     final voice = voices().contains(id) ? voiceModelById(id) : null;
     return [
@@ -121,6 +105,12 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
       if (voice is SpeechModel) OnDeviceSynthesisModel(ref, voice),
     ];
   }
+
+  @override
+  Iterable<Model> offered(ModelCatalog catalog, ModelHost host) => [
+    for (final id in {..._engine.installed, ...voices()})
+      ...serve(id, null, host),
+  ];
 }
 
 /// A voice model on the device, as the platform's [Voice] runs it.

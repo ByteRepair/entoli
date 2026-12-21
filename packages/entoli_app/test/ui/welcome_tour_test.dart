@@ -348,7 +348,7 @@ void main() {
       app = TestApp.create();
       app.seedProviders([
         bareProvider("anthropic"),
-        bareProvider("ollama-cloud"),
+        bareProvider("ollama-cloud", models: ["llama-3"]),
       ]);
       useWindow(tester, const Size(800, 1400));
       await app.pump(tester, const WelcomePage());
@@ -358,7 +358,7 @@ void main() {
       expect(tester.widget<FilledButton>(button("Next")).onPressed, isNull);
       await scrollTo(tester, find.text("Title LLM"));
       await openPickerFor(tester);
-      await tester.tap(find.text("Llama 3").last);
+      await tester.tap(find.textContaining("llama-3").last);
       await settleIo(tester, least: 3);
       expect(tester.widget<FilledButton>(button("Next")).onPressed, isNotNull);
     });
@@ -485,7 +485,9 @@ void main() {
       await io(
         tester,
         () => app.container.read(appSettingsProvider.notifier).putAll({
-          SettingKeys.llmProviders: [bareProvider("anthropic")],
+          SettingKeys.llmProviders: [
+            bareProvider("anthropic", models: ["claude-sonnet"]),
+          ],
           SettingKeys.defaultProviderId: "anthropic",
           SettingKeys.defaultModelId: "claude-sonnet",
         }),

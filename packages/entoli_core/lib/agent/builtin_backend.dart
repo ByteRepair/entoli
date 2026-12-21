@@ -388,7 +388,7 @@ class BuiltinBackend implements AgentBackend {
               // another device): the id is all that is left to name it by.
               : endpoint == null
               ? missingProviderMessage(englishWords, settings.model, provider)
-              : !holdsTurns(endpoint.config, settings.model)
+              : !endpoint.holdsTurns(settings.model)
               ? "${endpoint.config.name}'s model only names chats and checks "
                     "commands: its context is too small for the agent. Pick "
                     "another model for this chat."
@@ -1749,11 +1749,9 @@ class BuiltinBackend implements AgentBackend {
     if (provider == null) return null;
     final endpoint = registry.providerFor(provider);
     if (endpoint == null) return null;
-    final config = endpoint.config;
     final modelId = model ?? defaultOf(endpoint);
     if (modelId == null || modelId.isEmpty) return null;
-    // What the model is, not the window this device plans for it.
-    if (!shortAsk && !holdsTurns(config, modelId)) return null;
+    if (!shortAsk && !endpoint.holdsTurns(modelId)) return null;
     final client = registry.clientOf(endpoint);
     final info = endpoint.modelInfo(modelId);
     // Here rather than at each request: everything that asks the model

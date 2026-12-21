@@ -240,7 +240,9 @@ void main() {
       await app.seedSettings(
         AppSettings(
           voiceStyle: VoiceStyle.conversation,
-          llmProviders: [bareProvider("anthropic")],
+          llmProviders: [
+            bareProvider("anthropic", models: ["quick"]),
+          ],
           voiceTalkerProviderId: "anthropic",
           voiceTalkerModelId: "quick",
         ),

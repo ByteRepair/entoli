@@ -92,11 +92,6 @@ class ModelCatalog {
       url.endsWith("/") ? url.substring(0, url.length - 1) : url;
 }
 
-/// Whether [modelId] on [provider], as far as is known of it, holds a turn
-/// ([ModelInfo.holdsTurns]).
-bool holdsTurns(LlmProviderConfig? provider, String? modelId) =>
-    modelInfoOf(provider, modelId)?.holdsTurns ?? true;
-
 /// What the app knows of [modelId] at [provider]: the on-device models, kept
 /// here by hand, then the provider's own and models.dev. Null where nothing is
 /// known, which every reader treats as "images pass, the global context guess".

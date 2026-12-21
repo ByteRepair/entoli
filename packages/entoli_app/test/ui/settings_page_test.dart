@@ -34,7 +34,9 @@ void main() {
 
   void seedSettings(String providerId, String modelId) => app.seedSettings(
     AppSettings(
-      llmProviders: [bareProvider(providerId)],
+      llmProviders: [
+        bareProvider(providerId, models: [if (modelId.isNotEmpty) modelId]),
+      ],
       defaultProviderId: providerId,
       defaultModelId: modelId,
     ),
@@ -474,18 +476,20 @@ void main() {
   testWidgets("selecting a model persists it with its provider", (
     tester,
   ) async {
+    useWindow(tester, const Size(800, 1400));
+    await io(tester, () => app.seedProviders([testProvider]));
     await pumpSettings(tester, app, SettingsCategory.llms);
 
     await openPickerFor(tester);
-    await tester.tap(find.text("Claude Sonnet 4").last);
+    await tester.tap(find.text("Test · qwen-2.5").last);
     await settleIo(tester);
 
     final settings = app.container.read(appSettingsProvider);
-    expect(settings.defaultProviderId, firstProvider);
-    expect(settings.defaultModelId, "claude-sonnet-4");
+    expect(settings.defaultProviderId, testProviderId);
+    expect(settings.defaultModelId, "qwen-2.5");
     expect(
       File(app.config.settingsFile).readAsStringSync(),
-      contains("claude-sonnet-4"),
+      contains("qwen-2.5"),
     );
   });
 

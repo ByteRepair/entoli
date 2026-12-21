@@ -9,7 +9,6 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/agent_browser.dart" show embeddedBrowserId;
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/download.dart";
-import "package:entoli_core/model/model_registry.dart" show holdsTurns;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/rootfs.dart";
@@ -30,7 +29,7 @@ final agentModelCountProvider = Provider<int>((ref) {
   final models = ref.watch(availableModelsProvider).value ?? const [];
   return models
       .where(
-        (m) => holdsTurns(device.provider(m.providerId)?.config, m.modelId),
+        (m) => device.provider(m.providerId)?.holdsTurns(m.modelId) ?? true,
       )
       .length;
 });

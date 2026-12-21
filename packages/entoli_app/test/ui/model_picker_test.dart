@@ -29,7 +29,8 @@ void main() {
   ModelChoice? reported;
 
   // The Apple system model is listed by the device before anything is set
-  // up; only the short-ask pickers offer it.
+  // up; only the short-ask pickers offer it. A model only listed says no
+  // tools, so no chat runs on it.
   test("a model too small for turns is offered for short asks alone", () {
     final apple = const AppleFm(AppleFmProbe("available")).endpoint;
     const listed = [
@@ -50,7 +51,7 @@ void main() {
         e.info.id,
     ];
 
-    expect(offered(ModelRole.agent), ["qwen"]);
+    expect(offered(ModelRole.agent), isEmpty);
     expect(offered(ModelRole.text), ["qwen"]);
     expect(
       offered(ModelRole.shortAsk),
@@ -170,7 +171,9 @@ void main() {
     expect(cards(tester), [
       "Test · claude-haiku-3",
       "Test · claude-sonnet-4",
+      "Test · glm-5.3-flash",
       "Test · llama-3",
+      "Test · nemotron-3-nano:30b",
       "Test · qwen-2.5",
     ]);
   });
@@ -197,12 +200,14 @@ void main() {
       (providerId: testProviderId, modelId: "llama-3"),
     ]);
     final labels = catalogLabels(tester);
-    expect(labels.indexOf("Favourites"), lessThan(labels.indexOf("4 models")));
+    expect(labels.indexOf("Favourites"), lessThan(labels.indexOf("6 models")));
     expect(cards(tester), [
       "Test · llama-3",
       "Test · claude-haiku-3",
       "Test · claude-sonnet-4",
+      "Test · glm-5.3-flash",
       "Test · llama-3",
+      "Test · nemotron-3-nano:30b",
       "Test · qwen-2.5",
     ]);
 
@@ -271,25 +276,6 @@ void main() {
     await pump(tester, listed: kindsListed);
     await openModelCatalog(tester);
     expect(cards(tester), ["Test · agentic"]);
-  });
-
-  testWidgets("a model only the endpoint lists is offered, once", (
-    tester,
-  ) async {
-    seedKinds();
-    await pump(
-      tester,
-      listed: [
-        ...kindsListed,
-        const ModelOption(
-          providerId: testProviderId,
-          modelId: "my-finetune",
-          label: "Test · my-finetune",
-        ),
-      ],
-    );
-    await openModelCatalog(tester);
-    expect(cards(tester), ["Test · agentic", "Test · my-finetune"]);
   });
 
   testWidgets("a background role is offered any model that talks", (
