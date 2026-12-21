@@ -708,6 +708,11 @@ reasons to drop most of them, is otherwise indistinguishable from nothing
 having happened: sync shipped with nine such places and "it will not pair"
 came with nothing at all to go on, in a log or on screen.
 
+**An error the user or the model sees says where it came from**: a provider's
+by name and id, a connector's, a paired device's. The source's owner names it
+where its errors leave it, never each message by hand; see "Errors, and how
+long the UI waits" in `packages/entoli_core/lib/agent/llm/AGENTS.md`.
+
 `logFailure` in `packages/entoli_core/lib/model/log.dart` is how: a `[tag]`
 prefix naming the layer, one line, the reason and enough to say which thing it
 was about. Nothing calls `debugPrint` directly, so a log reads the same whoever

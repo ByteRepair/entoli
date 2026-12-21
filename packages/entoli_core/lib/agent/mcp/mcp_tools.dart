@@ -132,7 +132,7 @@ class McpTool extends McpServerTool {
   bool get readOnly => info.hints.readOnly;
 
   @override
-  String get failure => "${server.name}'s ${info.name} failed";
+  String get failure => "${info.name} failed";
 
   @override
   Future<String?> describe(Map<String, Object?> request) async =>
@@ -192,7 +192,7 @@ class McpListResourcesTool extends McpServerTool {
   bool get readOnly => true;
 
   @override
-  String get failure => "Listing ${server.name}'s resources failed";
+  String get failure => "Listing resources failed";
 
   @override
   Future<Object?> callOn(

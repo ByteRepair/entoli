@@ -7,7 +7,7 @@ import "caldav.dart";
 
 /// The calendar where the device has none to reach (Windows): the user's
 /// account itself, over CalDAV, with its task lists as the tasks under it.
-class AccountCalendar extends IcalCalendar with NeedsSettings {
+class AccountCalendar extends IcalCalendar with NeedsSettings, _OnServer {
   factory AccountCalendar({http.Client? client}) {
     late final AccountCalendar calendar;
     return calendar = AccountCalendar._(
@@ -17,6 +17,7 @@ class AccountCalendar extends IcalCalendar with NeedsSettings {
 
   AccountCalendar._(CalDav super.store) : _dav = store;
 
+  @override
   final CalDav _dav;
 
   @override
@@ -47,6 +48,17 @@ class AccountCalendar extends IcalCalendar with NeedsSettings {
 
 /// The task lists of the calendar account, under it. iCloud keeps its
 /// reminders out of CalDAV, so there it finds none.
-class AccountTasks extends IcalTasks with NeedsNoPermission {
-  AccountTasks(super.store);
+class AccountTasks extends IcalTasks with NeedsNoPermission, _OnServer {
+  AccountTasks(CalDav super.store) : _dav = store;
+
+  @override
+  final CalDav _dav;
+}
+
+/// An integration over the account's CalDAV server, which its failures name.
+mixin _OnServer on Integration {
+  CalDav get _dav;
+
+  @override
+  String get errorSource => "${super.errorSource} ${_dav.server}";
 }

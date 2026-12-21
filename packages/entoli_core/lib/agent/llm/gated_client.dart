@@ -9,11 +9,14 @@ import "rate_limit_gate.dart";
 /// Each turn's client is wrapped over its chat's gate, which the chat's
 /// sub-agents' turns share, so a fan-out is held to one chat's slots. The [finally] block releases the slot on normal completion, a thrown
 /// [LlmException], or cancel (the consumer stops listening).
-class GatedLlmClient implements LlmClient {
+class GatedLlmClient implements LlmClient, NamesFailures {
   GatedLlmClient(this.inner, this.gate);
 
   final LlmClient inner;
   final RateLimitGate gate;
+
+  @override
+  Object named(Object error) => inner.named(error);
 
   @override
   Stream<LlmChunk> stream(

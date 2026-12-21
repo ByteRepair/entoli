@@ -67,12 +67,14 @@ class SharedWorkspaces implements SyncFeature {
       if (reply == null) throw RemoteWorkspaceFailure.outOfReach;
       final SyncWorkspaceAnswer(:answer, :textBytes, :error) = reply;
       if (answer == null) {
-        throw RemoteWorkspaceFailure(error ?? "The device did not say why.");
+        throw RemoteWorkspaceFailure(error ?? "It did not say why.");
       }
       if (textBytes == null) return answer;
       return answer.copyWith(
         text: await _whole(peer, textBytes, () => peer.wait(text.whole)),
       );
+    } on RemoteWorkspaceFailure catch (e) {
+      throw e.on(peer.deviceName);
     } finally {
       _made.remove(id);
       _transfers.forget(id);

@@ -98,14 +98,14 @@ abstract class AcpProvider extends CliProvider {
 class AcpRefused extends LlmException {
   const AcpRefused(super.message, this.code);
 
-  /// [error], a JSON-RPC error object from [name]; `auth_required` said as
-  /// what to do about it.
-  factory AcpRefused.of(Object? error, String name) {
+  /// [error], a JSON-RPC error object; `auth_required` said as what to do
+  /// about it.
+  factory AcpRefused.of(Object? error) {
     final code = error is Map ? (error["code"] as num?)?.toInt() : null;
     final message = error is Map ? "${error["message"]}" : "$error";
     return AcpRefused(
       code == _authRequired
-          ? "$name is not signed in. Sign it in again."
+          ? "It is not signed in. Sign it in again."
           : message,
       code,
     );
@@ -226,7 +226,7 @@ class AcpSession extends CliProcessSession {
     final tools = spec.tools;
     if (tools.isNotEmpty && _capability("mcpCapabilities")["http"] != true) {
       throw LlmException(
-        "$name cannot reach Entoli's tools: it takes no MCP server over HTTP",
+        "It cannot reach Entoli's tools: it takes no MCP server over HTTP",
       );
     }
     final bridge = tools.isEmpty
@@ -251,7 +251,7 @@ class AcpSession extends CliProcessSession {
         },
     });
     if (opened is! Map || opened["sessionId"] is! String) {
-      throw LlmException("$name opened no session");
+      throw const LlmException("It opened no session");
     }
     _session = opened["sessionId"] as String;
     if (spec.model.isNotEmpty) {
@@ -325,7 +325,7 @@ class AcpSession extends CliProcessSession {
 
   Never _refuse(String category, String value, List<String> offered) =>
       throw LlmException(
-        "$name offers no $category $value. It offers ${offered.join(", ")}.",
+        "It offers no $category $value, only ${offered.join(", ")}.",
       );
 
   /// A bridge's `mcpServers` entry as ACP takes one: named, and its headers
@@ -420,7 +420,7 @@ class AcpSession extends CliProcessSession {
     if (waiting == null) return;
     final error = message["error"];
     if (error != null) {
-      waiting.completeError(AcpRefused.of(error, name));
+      waiting.completeError(AcpRefused.of(error));
     } else {
       waiting.complete(message["result"]);
     }
@@ -565,7 +565,7 @@ class AcpSession extends CliProcessSession {
     Map<String, dynamic> params, {
     Duration? within = _answerWithin,
   }) {
-    if (!alive) return Future.error(LlmException("$name is gone"));
+    if (!alive) return Future.error(const LlmException("The program is gone"));
     final id = ++_nextId;
     final done = Completer<Object?>();
     _waiting[id] = done;
@@ -575,7 +575,7 @@ class AcpSession extends CliProcessSession {
       within,
       onTimeout: () {
         _waiting.remove(id);
-        throw LlmException("$name did not answer $method");
+        throw LlmException("It did not answer $method");
       },
     );
   }

@@ -35,6 +35,9 @@ class AccountMail extends EmailIntegration
   Phrase get description => Phrase((tr) => tr.catalog.emailAccount);
 
   @override
+  String get errorSource => "${super.errorSource} ${_account.address}";
+
+  @override
   List<IntegrationField> get fields => [
     IntegrationField(address, label: Phrase((tr) => tr.catalog.emailAddress)),
     IntegrationField(

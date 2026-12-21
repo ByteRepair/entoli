@@ -28,6 +28,9 @@ class CalDav implements IcalBooks {
   final SettingsDocument Function() _settings;
   final http.Client _client;
 
+  /// The account's server, as the user typed it.
+  String get server => _settings().read(url) ?? "";
+
   /// What was found, and with which settings: a change of them finds again.
   ({String key, Future<List<CalDavBook>> books})? _found;
 
