@@ -91,10 +91,12 @@ void main() {
 
   group("the welcome tour", () {
     setUp(() {
-      app = TestApp.create();
       // The model page holds the tour until a model answers new chats, so
-      // every walk starts with one seeded.
-      app.seedGlobalDefault(providerId: "anthropic", modelId: "claude-sonnet");
+      // every walk starts with one downloaded.
+      app = TestApp.create(
+        localModels: {"tiny"},
+        localRuntime: FakeLocalRuntime(),
+      );
     });
 
     Future<void> next(WidgetTester tester, [int times = 1]) async {
@@ -242,8 +244,10 @@ void main() {
     ) async {
       final codex = FakeCli.codex(installed: false, signedIn: false);
       app.dispose();
-      app = TestApp.create(clis: [FakeCli.claude(), codex]);
-      app.seedGlobalDefault(providerId: "anthropic", modelId: "claude-sonnet");
+      app = TestApp.create(
+        clis: [FakeCli.claude(), codex],
+        localModels: {"tiny"},
+      );
       await app.pump(tester, const WelcomePage());
       await next(tester);
 
@@ -276,8 +280,10 @@ void main() {
     ) async {
       final claude = FakeCli.claude(signedIn: false);
       app.dispose();
-      app = TestApp.create(clis: [claude, FakeCli.codex()]);
-      app.seedGlobalDefault(providerId: "anthropic", modelId: "claude-sonnet");
+      app = TestApp.create(
+        clis: [claude, FakeCli.codex()],
+        localModels: {"tiny"},
+      );
       await app.pump(tester, const WelcomePage());
       await next(tester);
 
@@ -340,6 +346,10 @@ void main() {
     testWidgets("Next is held until a model answers new chats", (tester) async {
       app.dispose();
       app = TestApp.create();
+      app.seedProviders([
+        bareProvider("anthropic"),
+        bareProvider("ollama-cloud", models: ["llama-3"]),
+      ]);
       useWindow(tester, const Size(800, 1400));
       await app.pump(tester, const WelcomePage());
       await next(tester);
@@ -348,7 +358,7 @@ void main() {
       expect(tester.widget<FilledButton>(button("Next")).onPressed, isNull);
       await scrollTo(tester, find.text("Title LLM"));
       await openPickerFor(tester);
-      await tester.tap(find.text("Llama 3").last);
+      await tester.tap(find.textContaining("llama-3").last);
       await settleIo(tester, least: 3);
       expect(tester.widget<FilledButton>(button("Next")).onPressed, isNotNull);
     });
@@ -475,6 +485,9 @@ void main() {
       await io(
         tester,
         () => app.container.read(appSettingsProvider.notifier).putAll({
+          SettingKeys.llmProviders: [
+            bareProvider("anthropic", models: ["claude-sonnet"]),
+          ],
           SettingKeys.defaultProviderId: "anthropic",
           SettingKeys.defaultModelId: "claude-sonnet",
         }),

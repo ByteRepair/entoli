@@ -8,6 +8,7 @@ import "package:entoli_app/app/voice/dictation.dart";
 import "package:entoli_app/app/voice/dictation_models.dart";
 import "package:entoli_app/app/voice/microphone.dart";
 import "package:entoli_app/app/voice/voice_seat.dart";
+import "package:entoli_app/providers.dart" show onDeviceModelsProvider;
 import "package:entoli_core/agent/llm/hosted_models.dart";
 import "package:entoli_core/agent/llm/providers/google.dart";
 import "package:entoli_core/model/app_settings.dart";
@@ -197,6 +198,20 @@ void main() {
       app.backend.providers = () => [google];
       await model.dictation!.start();
       expect(google.session.listening, isTrue);
+    });
+
+    test("a listener picked on this device keeps it here", () async {
+      final config = GoogleProvider.preset.copyWith(id: "google");
+      google = _Streaming(config);
+      await app.seedSettings(AppSettings(llmProviders: [config]));
+      app.backend.providers = () => [
+        google,
+        app.container.read(onDeviceModelsProvider),
+      ];
+      await app.pickVoiceModels();
+      await model.dictation!.start();
+      expect(google.session.listening, isFalse);
+      expect(app.voice.session, isNotNull);
     });
 
     test("lets the microphone go at once, stopped while it opens", () async {

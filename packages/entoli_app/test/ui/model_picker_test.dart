@@ -3,14 +3,14 @@ import "dart:convert";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_app/data/builtin/llm/on_device_provider.dart";
+import "package:entoli_app/data/local/apple_fm.dart";
 import "package:entoli_app/data/local/local_engine.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
-import "package:entoli_core/model/local_model.dart"
-    show appleModelId, appleProviderId;
 import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_app/app/settings/model_roles.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/widgets/model_catalog_page.dart"
     show catalogEntries;
@@ -29,8 +29,10 @@ void main() {
   ModelChoice? reported;
 
   // The Apple system model is listed by the device before anything is set
-  // up; only the short-ask pickers offer it.
-  test("a short-ask model is offered for short asks alone", () {
+  // up; only the short-ask pickers offer it. A model only listed says no
+  // tools, so no chat runs on it.
+  test("a model too small for turns is offered for short asks alone", () {
+    final apple = const AppleFm(AppleFmProbe("available")).endpoint;
     const listed = [
       ModelOption(
         providerId: appleProviderId,
@@ -42,14 +44,14 @@ void main() {
     List<String> offered(ModelRole role) => [
       for (final e in catalogEntries(
         ModelCatalog.empty,
-        const [],
+        [apple],
         listed,
         role: role,
       ))
         e.info.id,
     ];
 
-    expect(offered(ModelRole.agent), ["qwen"]);
+    expect(offered(ModelRole.agent), isEmpty);
     expect(offered(ModelRole.text), ["qwen"]);
     expect(
       offered(ModelRole.shortAsk),
@@ -85,6 +87,7 @@ void main() {
     final onDevice = OnDeviceProvider(
       const NoLocalEngine(),
       () => AppSettings(),
+      texts: () => const {},
       voices: () => const {"whisper-tiny", "piper-en_US-amy"},
     );
     List<String> offered(ModelRole role) => [
@@ -117,9 +120,8 @@ void main() {
     WidgetTester tester, {
     ModelChoice choice = (providerId: null, modelId: null),
     ModelChoice standsFor = (providerId: null, modelId: null),
-    String? Function(LlmProviderConfig)? defaultOf,
+    ModelRoleKeys keys = defaultRole,
     String? offLabel = "None",
-    ModelRole role = ModelRole.agent,
     List<LlmProviderConfig> providers = const [testProvider],
     List<ModelOption>? listed,
   }) async {
@@ -134,8 +136,7 @@ void main() {
           choice: choice,
           offLabel: offLabel,
           standsFor: standsFor,
-          defaultOf: defaultOf ?? (config) => config.defaultModelId,
-          role: role,
+          slot: modelRoles.slotOf(keys),
           onChanged: (c) => reported = c,
         ),
       ),
@@ -170,7 +171,9 @@ void main() {
     expect(cards(tester), [
       "Test · claude-haiku-3",
       "Test · claude-sonnet-4",
+      "Test · glm-5.3-flash",
       "Test · llama-3",
+      "Test · nemotron-3-nano:30b",
       "Test · qwen-2.5",
     ]);
   });
@@ -197,12 +200,14 @@ void main() {
       (providerId: testProviderId, modelId: "llama-3"),
     ]);
     final labels = catalogLabels(tester);
-    expect(labels.indexOf("Favourites"), lessThan(labels.indexOf("4 models")));
+    expect(labels.indexOf("Favourites"), lessThan(labels.indexOf("6 models")));
     expect(cards(tester), [
       "Test · llama-3",
       "Test · claude-haiku-3",
       "Test · claude-sonnet-4",
+      "Test · glm-5.3-flash",
       "Test · llama-3",
+      "Test · nemotron-3-nano:30b",
       "Test · qwen-2.5",
     ]);
 
@@ -215,11 +220,7 @@ void main() {
   testWidgets("a light picker's Default entry names the light default", (
     tester,
   ) async {
-    await pump(
-      tester,
-      defaultOf: LlmProviderConfig.lightDefaultOf,
-      offLabel: "Off",
-    );
+    await pump(tester, keys: titleRole, offLabel: "Off");
 
     await openModelCatalog(tester);
     expect(catalogLabels(tester), contains("nemotron-3-nano:30b"));
@@ -277,30 +278,11 @@ void main() {
     expect(cards(tester), ["Test · agentic"]);
   });
 
-  testWidgets("a model only the endpoint lists is offered, once", (
-    tester,
-  ) async {
-    seedKinds();
-    await pump(
-      tester,
-      listed: [
-        ...kindsListed,
-        const ModelOption(
-          providerId: testProviderId,
-          modelId: "my-finetune",
-          label: "Test · my-finetune",
-        ),
-      ],
-    );
-    await openModelCatalog(tester);
-    expect(cards(tester), ["Test · agentic", "Test · my-finetune"]);
-  });
-
   testWidgets("a background role is offered any model that talks", (
     tester,
   ) async {
     seedKinds();
-    await pump(tester, role: ModelRole.text, offLabel: "Off", listed: const []);
+    await pump(tester, keys: memoryRole, offLabel: "Off", listed: const []);
     await openModelCatalog(tester);
     expect(cards(tester), ["Test · agentic", "Test · chatty"]);
   });
@@ -322,11 +304,7 @@ void main() {
         },
       }),
     );
-    await pump(
-      tester,
-      role: ModelRole.image,
-      defaultOf: (config) => providerOf(config).imageModel,
-    );
+    await pump(tester, keys: imageRole);
     await openModelCatalog(tester);
     // The listed models are not guessed to make images.
     expect(cards(tester), ["Test · painter"]);
@@ -335,11 +313,7 @@ void main() {
   testWidgets("an image picker over providers that make no images says so", (
     tester,
   ) async {
-    await pump(
-      tester,
-      role: ModelRole.image,
-      defaultOf: (config) => providerOf(config).imageModel,
-    );
+    await pump(tester, keys: imageRole);
     await openModelCatalog(tester);
     expect(find.text("No image models"), findsOneWidget);
   });
@@ -478,34 +452,6 @@ void main() {
     expect(fieldText(tester), "gone-1");
   });
 
-  // A turn on a provider that is not here fails, so the field says so
-  // rather than reading as the null entry it would not run on.
-  testWidgets("a model whose provider is not found says so", (tester) async {
-    await pump(tester, choice: (providerId: "removed-id", modelId: "sonnet"));
-
-    expect(fieldText(tester), "Select New Model");
-    expect(
-      find.text(
-        "The sonnet provider (id: 'removed-id') is not found. "
-        "Please pick another model.",
-      ),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets("a missing provider's Default says so too", (tester) async {
-    await pump(tester, choice: (providerId: "removed-id", modelId: null));
-
-    expect(fieldText(tester), "Select New Model");
-    expect(
-      find.text(
-        "The Default provider (id: 'removed-id') is not found. "
-        "Please pick another model.",
-      ),
-      findsOneWidget,
-    );
-  });
-
   testWidgets("a model added by hand is stored on its provider and offered", (
     tester,
   ) async {
@@ -612,7 +558,10 @@ void main() {
   });
 
   testWidgets("Automatic says who it goes to, and with what", (tester) async {
-    await pump(tester, standsFor: (providerId: testProviderId, modelId: null));
+    await pump(
+      tester,
+      standsFor: (providerId: testProviderId, modelId: "glm-5.3-flash"),
+    );
 
     expect(fieldText(tester), "Automatic (Test)");
     expect(find.text("Using glm-5.3-flash"), findsOneWidget);

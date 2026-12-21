@@ -74,6 +74,16 @@ abstract class LlmProvider {
   /// one.
   bool get takesPdfs => false;
 
+  /// What its Default resolves to for new chats, and for short asks and
+  /// background work, which want a lighter one. Null where it has none.
+  String? get chatModel => config.defaultModelId;
+  String? get lightModel => config.defaultLightModelId;
+
+  /// [chatModel] and [lightModel] as what a role's Default entry resolves to,
+  /// named once so the pickers and the backend read the same two rules.
+  static String? chatModelOf(LlmProvider provider) => provider.chatModel;
+  static String? lightModelOf(LlmProvider provider) => provider.lightModel;
+
   /// What the Image LLM's Default resolves to. Null where it makes no images.
   String? get imageModel => null;
 
@@ -117,7 +127,7 @@ abstract class LlmProvider {
 
   /// [ref] as a chat model over [host]'s client, its failures [named]: what
   /// every chat model a provider serves is.
-  HostedChatModel chatModel(ModelRef ref, ModelInfo info, ModelHost host) =>
+  HostedChatModel hostedChat(ModelRef ref, ModelInfo info, ModelHost host) =>
       HostedChatModel(ref, info, () => naming(host.client()));
 
   /// [call], failing with its error [named].
@@ -178,13 +188,17 @@ abstract class LlmProvider {
   /// Null where nothing is known, which is the global context guess.
   ModelInfo? modelInfo(String? modelId) => modelInfoOf(config, modelId);
 
+  /// Whether [modelId], as far as is known of it, holds a turn
+  /// ([ModelInfo.holdsTurns]).
+  bool holdsTurns(String? modelId) => modelInfo(modelId)?.holdsTurns ?? true;
+
   /// [id] as each thing it can do here, which is what its API answers: chat,
   /// unless a class says more. One this provider does not describe — a pick
-  /// made before the catalog arrived, a model only its own list names — is
-  /// taken to be anything the API answers, since it was picked for that.
+  /// made before the catalog arrived — is taken to be anything the API
+  /// answers, since it was picked for that, a chat model calling no tools.
   List<Model> serve(String id, ModelInfo? info, ModelHost host) => [
     if (info?.talks ?? true)
-      chatModel(
+      hostedChat(
         (providerId: this.id, modelId: id),
         info ?? ModelInfo(id: id),
         host,
@@ -197,11 +211,8 @@ abstract class LlmProvider {
   ];
 
   /// [modelId] as a [T], where this provider serves one.
-  T? resolve<T extends Model>(String modelId, ModelHost host) => serve(
-    modelId,
-    ModelCatalog.current.lookup(config, modelId),
-    host,
-  ).whereType<T>().firstOrNull;
+  T? resolve<T extends Model>(String modelId, ModelHost host) =>
+      serve(modelId, modelInfo(modelId), host).whereType<T>().firstOrNull;
 
   /// [request] sent with the key on it, answered by its status: success is
   /// yes, one of [rejecting] is no. A spent balance or a rate limit is a key
@@ -466,7 +477,7 @@ mixin OllamaCompat on OpenAiCompatibleProvider {
 mixin ChecksKeyByCompletion on OpenAiCompatibleProvider {
   @override
   Future<bool> checkKey(String apiKey, {http.Client? httpClient}) {
-    final model = config.defaultLightModelId ?? config.defaultModelId;
+    final model = lightModel ?? chatModel;
     if (model == null) return super.checkKey(apiKey, httpClient: httpClient);
     return LlmProvider.askWith(
       http.Request("POST", under(baseUrl, "chat/completions"))

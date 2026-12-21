@@ -9,7 +9,6 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/agent_browser.dart" show embeddedBrowserId;
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/download.dart";
-import "package:entoli_core/model/local_model.dart" show isShortAskModel;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/rootfs.dart";
@@ -22,18 +21,23 @@ import "downloads/browser_downloads.dart";
 import "downloads/downloads.dart" show DownloadState;
 import "downloads/rootfs_downloads.dart";
 
-/// The models a chat can be answered by: a short-ask one, which an Apple
-/// device lists before anything is set up, does not open the tour's gate.
-int agentModels(List<ModelOption>? models) => (models ?? const [])
-    .where((m) => !isShortAskModel(m.providerId, m.modelId))
-    .length;
+/// How many models a chat can be answered by: one whose window is too small
+/// for turns, which an Apple device lists before anything is set up, does not
+/// open the tour's gate.
+final agentModelCountProvider = Provider<int>((ref) {
+  final device = ref.watch(deviceModelsProvider);
+  final models = ref.watch(availableModelsProvider).value ?? const [];
+  return models
+      .where(
+        (m) => device.provider(m.providerId)?.holdsTurns(m.modelId) ?? true,
+      )
+      .length;
+});
 
 /// Whether some model is reachable and new chats have one to answer them:
 /// what the model page waits on.
 final modelReadyProvider = Provider<bool>((ref) {
-  final reachable = ref.watch(
-    availableModelsProvider.select((m) => agentModels(m.value) > 0),
-  );
+  final reachable = ref.watch(agentModelCountProvider) > 0;
   final chosen = ref.watch(
     resolvedSettingsProvider.select((s) => s.defaultProviderId != null),
   );

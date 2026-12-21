@@ -303,28 +303,64 @@ does not turn up among the chat models. A starred model whose provider has gone
 is simply not listed; the pair stays until it is unstarred, should the provider
 come back.
 
-**Every model setting is answered in one order** (`ModelRoles`,
+**Every model job is answered in one order** (`ModelRoles`,
 `app/settings/model_roles.dart`):
 
-1. What the user picked, Off included.
-2. The default chat model's provider, where it suggests a model for the role.
-   Where it suggests none, a role a chat model answers takes the chat model
-   itself, and a chat on this device keeps the role on this device.
-3. The other providers, as Settings lists them.
-4. This device: a downloaded model, the catalog's first, else the system's own
-   (its voice engines, Apple's model for titles, suggestions and verdicts).
+1. What the user picked, where it can do the job here; Off turns it off.
+2. The provider new chats run on: its own pick for the job, or for a job a chat
+   model does, new chats' model itself.
+3. The other providers' own picks, as Settings lists them.
+4. This device's providers' own picks: the on-device one's, then Apple's.
 5. Nothing, which is off.
+
+A provider's own pick for a job is the provider's to answer (`chatModel`,
+`lightModel`, `speechModel` and the rest on `LlmProvider`), this device's
+included: the on-device provider picks the catalog's first downloaded model,
+then one added by link, and for a voice the system's engine last; Apple's names
+its model. So a chat on this device keeps every other job on it at step 2,
+with no rule of its own. The backend asks a provider the same, so a Default
+entry means one thing wherever it is read. The settings as resolved name the
+model each setting comes to, so a reader never works a Default out again.
+
+"Can do the job here" is one question, `DeviceModels.serves`: the provider
+runs here (set up, or this device's own) and serves the model, or for its
+Default entry the one it suggests, as what the job takes (`ModelRole.offers`).
+Every step asks it, a chat's own pick too, and the pickers ask the same of a
+provider. So a listener a provider cannot be fed on iOS is ruled out by what
+the provider serves rather than by a rule beside it. Whether a model is too
+small for turns is the same kind of question, asked of its window: a chat, a
+memory pass or a sub-agent needs one that holds the agent's prompt and tools
+(`ModelInfo.holdsTurns`), a title or a verdict does not. Apple's model, whose
+window is 8,192 tokens, is kept to the short asks by that and nothing else. A downloaded model's window
+is the one this device plans for it, so a phone short of memory runs no chat on
+it. A model nothing describes, such as one a local server lists, is taken to
+call no tools, so it runs no chat until the user adds it by hand and says it
+does.
+
+Dictation is one more job (`dictation_models.dart`), with no setting of its
+own: what the user picked to listen with in voice mode stands for it, as that
+provider's streaming model; with nothing picked, steps 2 to 4 find one. Where
+none streams, it listens as voice mode does.
 
 Steps 2 to 5 are **Automatic**, which is what a setting holding nothing is, and
 they are worked out when the settings are read (`resolvedSettingsProvider`)
 rather than written down, so adding or removing a provider takes effect at once.
 `appSettingsProvider` holds what the user picked and is what a picker shows and
 a save writes; anything that runs a model reads the resolved one. Off is stored
-as `modelOff`. A role a provider cannot answer on this device (listening, where
-nothing cuts the microphone into utterances) skips to step 4 whatever is picked.
+as `modelOff`.
 
 A picker's reset goes back to Automatic, and so does a pick whose provider is
 removed, whose provider no longer lists the model, or whose download is deleted.
+A pick naming a model this device does not have, or a provider that is not
+configured, is passed by when the settings are read (`DeviceModels.model`) and
+shown as Automatic, but kept, since a system engine can be gone for one launch.
+A launch probe that fails (Apple's handshake, Android's engines) says nothing
+is there, for the same reason: what it names is passed by for that launch, and
+Automatic is never handed something that may not run. A chat's own pick is
+passed by the same way (`chatModelOf`, through `DeviceModels.serves`): its
+turns run on the app default and its field reads as Default, even where that
+default is a hosted provider. Whether a hosted model can do a job is
+models.dev's word, so the settings are read again when its catalog lands.
 "No longer lists" is read off models.dev's catalog alone, once fetched, and
 only for providers that list from it: an endpoint's own list can name just
 what is loaded, and a model added by hand is in the catalog's listing. A voice

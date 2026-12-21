@@ -131,6 +131,7 @@ class ChatRepository {
     PromptLibrary Function(String? project)? libraryFor,
     ProjectFolders Function(String? project)? projectFolders,
     this.serverPrompts = const NoServerPrompts(),
+    this._modelHere = _everywhere,
   }) : _libraryFor = libraryFor ?? ((_) => PromptLibrary.empty),
        _foldersOf = projectFolders ?? ((_) => const ProjectFolders.none());
 
@@ -142,6 +143,9 @@ class ChatRepository {
 
   /// Read on use, not captured: the app default changes while this lives.
   final AppSettings Function() _settings;
+
+  /// Whether a chat's own pick names a model that is here; see [chatModelOf].
+  final bool Function(ModelChoice pick) _modelHere;
 
   /// Where project settings live. Read on use, like [_settings].
   final AppConfig _config;
@@ -689,7 +693,9 @@ class ChatRepository {
   Future<int> contextWindowOf(String chatId) async {
     final settings = _settings();
     return settings.contextWindow(
-      _backend.contextWindowOf(chatModelOf(await loadMeta(chatId), settings)),
+      _backend.contextWindowOf(
+        chatModelOf(await loadMeta(chatId), settings, here: _modelHere),
+      ),
     );
   }
 
@@ -789,7 +795,7 @@ class ChatRepository {
       // device's again.
       disabled.add(AgentCapability.trigger);
     }
-    final model = chatModelOf(meta, settings);
+    final model = chatModelOf(meta, settings, here: _modelHere);
     return TurnSettings(
       model: model.modelId,
       provider: model.providerId,
@@ -1236,11 +1242,27 @@ class ChatRepository {
 /// a combination anyone asked for. The provider decides whose choice it is,
 /// since a null model under a provider is that provider's own Default entry
 /// in the picker — reading it as no choice at all sent the turn to whatever
-/// the app default named instead.
-ModelChoice chatModelOf(ChatMeta meta, AppSettings settings) =>
-    meta.provider != null
-    ? (modelId: meta.model, providerId: settings.providerNow(meta.provider!))
-    : (
-        modelId: meta.model ?? settings.defaultModelId,
-        providerId: meta.model != null ? null : settings.defaultProviderId,
-      );
+/// the app default named instead. A choice [here] says is not here is passed
+/// by for the app default, as the app's own model settings pass theirs by,
+/// and comes back with its model.
+ModelChoice chatModelOf(
+  ChatMeta meta,
+  AppSettings settings, {
+  bool Function(ModelChoice pick) here = _everywhere,
+}) {
+  if (meta.provider case final provider?) {
+    final own = (
+      modelId: meta.model,
+      providerId: settings.providerNow(provider),
+    );
+    if (here(own)) return own;
+  } else if (meta.model case final model?) {
+    return (modelId: model, providerId: null);
+  }
+  return (
+    modelId: settings.defaultModelId,
+    providerId: settings.defaultProviderId,
+  );
+}
+
+bool _everywhere(ModelChoice _) => true;

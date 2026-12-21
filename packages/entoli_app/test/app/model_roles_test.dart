@@ -1,11 +1,12 @@
 import "package:entoli_app/app/settings/model_roles.dart";
 import "package:entoli_app/app/voice/voice_slots.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart"
-    show AnthropicProvider, GoogleProvider, OpenAiProvider;
+    show AnthropicProvider, GoogleProvider, OpenAiProvider, providerOf;
 import "package:entoli_app/data/local/apple_fm.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/model/model_info.dart";
 import "package:entoli_core/model/local_model.dart"
     show appleProviderId, localProviderId;
 import "package:entoli_core/model/models.dart";
@@ -26,10 +27,18 @@ void main() {
     baseUrl: "https://o.example/v1",
     defaultModelId: "big",
     defaultLightModelId: "small",
+    customModels: [
+      ModelInfo(id: "big", toolCall: true),
+      ModelInfo(id: "small", toolCall: true),
+    ],
   );
   final anthropic = AnthropicProvider.preset.copyWith(id: "anthropic");
+  final amy = speechModels.first.id;
   final google = GoogleProvider.preset.copyWith(id: "google");
-  final openAi = OpenAiProvider.preset.copyWith(id: "openai");
+  final openAi = OpenAiProvider.preset.copyWith(
+    id: "openai",
+    customModels: [const ModelInfo(id: "gpt-x", toolCall: true)],
+  );
 
   group("what Automatic comes to", () {
     AppSettings settings(
@@ -41,14 +50,35 @@ void main() {
       return s;
     }
 
+    /// A device running the providers [s] sets up, and its own with [voices]
+    /// downloaded.
+    DeviceModels deviceOf(
+      AppSettings s, {
+      Set<String> voices = const {},
+      bool cutsUtterances = true,
+    }) {
+      final app = TestApp.create(config: memoryConfig(), voiceModels: voices);
+      addTearDown(app.dispose);
+      return DeviceModels(
+        serving: [
+          for (final config in s.llmProviders) providerOf(config),
+          ...app.container.read(deviceModelsProvider).serving,
+        ],
+        cutsUtterances: cutsUtterances,
+      );
+    }
+
     ModelChoice automatic(
       AppSettings s,
-      ModelRoleKeys keys, [
-      DeviceModels device = const DeviceModels(),
-    ]) => modelRoles.automatic(s, modelRoles.slotOf(keys), device);
+      ModelRoleKeys keys, {
+      Set<String> voices = const {},
+    }) => modelRoles.automatic(
+      s,
+      modelRoles.slotOf(keys),
+      deviceOf(s, voices: voices),
+    );
 
-    const system = (providerId: localProviderId, modelId: "system");
-    final speaks = DeviceModels(own: {voiceSpeechSlot.keys: system});
+    final speaker = (providerId: localProviderId, modelId: amy);
 
     test("the chat model's provider comes before those listed ahead", () {
       final s = settings(
@@ -56,7 +86,7 @@ void main() {
         (providerId: openAi.id, modelId: "gpt-x"),
       );
       for (final keys in [titleRole, memoryRole, imageRole]) {
-        expect(automatic(s, keys), (providerId: openAi.id, modelId: null));
+        expect(automatic(s, keys).providerId, openAi.id);
       }
     });
 
@@ -72,29 +102,65 @@ void main() {
 
     test("this device comes after every provider", () {
       expect(
-        automatic(settings([google]), voiceSpeechSlot.keys, speaks).providerId,
+        automatic(
+          settings([google]),
+          voiceSpeechSlot.keys,
+          voices: {amy},
+        ).providerId,
         google.id,
       );
       expect(
-        automatic(settings([anthropic]), voiceSpeechSlot.keys, speaks),
-        system,
+        automatic(settings([anthropic]), voiceSpeechSlot.keys, voices: {amy}),
+        speaker,
       );
     });
 
     test("a chat on this device keeps what it can here", () {
+      final app = TestApp.create(
+        config: memoryConfig(),
+        localModels: {"tiny"},
+        voiceModels: {amy},
+        localRuntime: FakeLocalRuntime(),
+      );
+      addTearDown(app.dispose);
       const local = (providerId: localProviderId, modelId: "tiny");
       final s = settings([google], local);
-      expect(automatic(s, titleRole), local);
-      expect(automatic(s, voiceSpeechSlot.keys, speaks), system);
+      final device = DeviceModels(
+        serving: [
+          providerOf(google),
+          ...app.container.read(deviceModelsProvider).serving,
+        ],
+      );
+      ModelChoice of(ModelRoleKeys keys) =>
+          modelRoles.automatic(s, modelRoles.slotOf(keys), device);
+      expect(of(titleRole), local);
+      expect(of(voiceSpeechSlot.keys), speaker);
       // Nothing here makes images.
-      expect(automatic(s, imageRole).providerId, google.id);
+      expect(of(imageRole).providerId, google.id);
     });
+
+    test(
+      "a download this device runs with too small a window runs no chat",
+      () {
+        final app = TestApp.create(
+          config: memoryConfig(),
+          localModels: {"tiny"},
+          localRuntime: FakeLocalRuntime(context: 8192),
+        );
+        addTearDown(app.dispose);
+        const local = (providerId: localProviderId, modelId: "tiny");
+        final device = app.container.read(deviceModelsProvider);
+        expect(device.serves(modelRoles.slotOf(defaultRole), local), isFalse);
+        expect(device.serves(modelRoles.slotOf(titleRole), local), isTrue);
+      },
+    );
 
     test("the chat's own model answers where its provider suggests none", () {
       const bare = LlmProviderConfig(
         id: "bare",
         api: LlmApi.openai,
         baseUrl: "https://b.example/v1",
+        customModels: [ModelInfo(id: "mine", toolCall: true)],
       );
       const chat = (providerId: "bare", modelId: "mine");
       final s = settings([google, bare], chat);
@@ -102,16 +168,40 @@ void main() {
       expect(automatic(s, voiceSpeechSlot.keys).providerId, google.id);
     });
 
-    test("a role only the device can answer passes the providers by", () {
-      final device = DeviceModels(
-        own: {voiceRecognitionSlot.keys: system},
-        ownOnly: {voiceRecognitionSlot.keys},
-      );
+    test("a role no provider can answer here passes them by", () {
       final s = settings([google]);
-      expect(automatic(s, voiceRecognitionSlot.keys, device), system);
+      final listener = recognitionModels.first.id;
+      final system = (providerId: localProviderId, modelId: listener);
+      final device = deviceOf(s, voices: {listener}, cutsUtterances: false);
+      expect(
+        modelRoles.automatic(
+          s,
+          modelRoles.slotOf(voiceRecognitionSlot.keys),
+          device,
+        ),
+        system,
+      );
       // Nor is a pick carried from another device followed.
       voiceRecognitionSlot.assign(s, (providerId: google.id, modelId: null));
       expect(voiceRecognitionSlot.of(modelRoles.resolve(s, device)), system);
+      // Off is Off here as anywhere.
+      voiceRecognitionSlot.assign(s, modelOff);
+      expect(voiceRecognitionSlot.of(modelRoles.resolve(s, device)), none);
+    });
+
+    test("a pick that cannot do the job is passed by for the next", () {
+      final s = settings([anthropic, google]);
+      final device = deviceOf(s);
+      ModelChoice answers(ModelRoleKeys keys) =>
+          modelRoles.slotOf(keys).of(modelRoles.resolve(s, device));
+      // Anthropic suggests no image model, and its chat model does not speak.
+      assignRole(s, imageRole, (providerId: anthropic.id, modelId: null));
+      voiceSpeechSlot.assign(s, (
+        providerId: anthropic.id,
+        modelId: "claude-sonnet-4",
+      ));
+      expect(answers(imageRole).providerId, google.id);
+      expect(answers(voiceSpeechSlot.keys).providerId, google.id);
     });
 
     test("nothing to answer is nothing", () {
@@ -125,6 +215,8 @@ void main() {
     late AppSettingsNotifier notifier;
     ModelChoice held(ModelRoleKeys keys) =>
         modelRoles.slotOf(keys).of(app.container.read(appSettingsProvider));
+    ModelChoice shown(ModelRoleKeys keys) =>
+        app.container.read(pickedModelProvider(keys));
     ModelChoice answers(ModelRoleKeys keys) => modelRoles
         .slotOf(keys)
         .of(app.container.read(resolvedSettingsProvider));
@@ -151,16 +243,37 @@ void main() {
       expect(answers(defaultRole), none);
     });
 
-    test("a pick and an Off stand while providers come and go", () async {
+    test("a pick is judged again when the catalog lands", () async {
       start();
       await notifier.upsertProvider(google);
-      await notifier.setVoiceModel(voiceSpeechSlot, onDevice("amy"));
+      const speaker = (providerId: "google", modelId: "gemini-3-flash");
+      await notifier.setVoiceModel(voiceSpeechSlot, speaker);
+      expect(answers(voiceSpeechSlot.keys), speaker);
+
+      seedCatalog([
+        const ModelOption(
+          providerId: "google",
+          modelId: "gemini-3-flash",
+          label: "",
+        ),
+      ]);
+      expect(answers(voiceSpeechSlot.keys), (
+        providerId: "google",
+        modelId: "gemini-3.8-flash-lite-tts",
+      ));
+    });
+
+    test("a pick and an Off stand while providers come and go", () async {
+      start(voiceModels: {amy});
+      await notifier.upsertProvider(google);
+      await notifier.setVoiceModel(voiceSpeechSlot, onDevice(amy));
       await notifier.setVoiceModel(voiceLiveSlot, modelOff);
 
       await notifier.upsertProvider(openAi);
       await notifier.setProviders([openAi]);
 
-      expect(answers(voiceSpeechSlot.keys), onDevice("amy"));
+      expect(held(voiceSpeechSlot.keys), onDevice(amy));
+      expect(answers(voiceSpeechSlot.keys), onDevice(amy));
       expect(held(voiceLiveSlot.keys), modelOff);
       expect(answers(voiceLiveSlot.keys), none);
     });
@@ -176,9 +289,41 @@ void main() {
       expect(answers(titleRole).providerId, testProviderId);
     });
 
+    test("a pick passed by is kept for when its model is back", () async {
+      start();
+      await notifier.upsertProvider(google);
+      final pick = onDevice(amy);
+      await notifier.setVoiceModel(voiceSpeechSlot, pick);
+      expect(answers(voiceSpeechSlot.keys).providerId, google.id);
+
+      await notifier.setShowCommandChips(false);
+      expect(voiceSpeechSlot.of(AppSettings.load(app.config)), pick);
+    });
+
+    for (final (what, gone) in [
+      ("an on-device model that is gone", onDevice("gone")),
+      ("a provider not configured", (providerId: "removed", modelId: "x")),
+    ]) {
+      test("a saved pick on $what comes to Automatic", () async {
+        app = TestApp.create(config: memoryConfig());
+        addTearDown(app.dispose);
+        final s = AppSettings(llmProviders: [google]);
+        for (final slot in modelRoles.slots) {
+          slot.assign(s, gone);
+        }
+        voiceLiveSlot.assign(s, modelOff);
+        await app.seedSettings(s);
+        for (final slot in modelRoles.slots) {
+          final off = slot == voiceLiveSlot;
+          expect(shown(slot.keys), off ? modelOff : none);
+          expect(answers(slot.keys).providerId, off ? null : google.id);
+        }
+      });
+    }
+
     test("a downloaded voice comes before the system's", () {
-      start(voiceModels: {speechModels.first.id});
-      expect(answers(voiceSpeechSlot.keys), onDevice(speechModels.first.id));
+      start(voiceModels: {amy});
+      expect(answers(voiceSpeechSlot.keys), onDevice(amy));
     });
 
     test("editing a provider leaves it where it is listed", () async {
@@ -234,9 +379,9 @@ void main() {
     });
 
     test("a deleted model's picks go back to Automatic", () async {
-      start();
-      await notifier.setVoiceModel(voiceSpeechSlot, onDevice("amy"));
-      await notifier.forgetModel((providerId: localProviderId, modelId: "amy"));
+      start(voiceModels: {amy});
+      await notifier.setVoiceModel(voiceSpeechSlot, onDevice(amy));
+      await notifier.forgetModel((providerId: localProviderId, modelId: amy));
       expect(held(voiceSpeechSlot.keys), none);
     });
 

@@ -625,7 +625,7 @@ void main() {
       await pumpVoice(tester);
     }
 
-    testWidgets("only speaking has a choice: a provider's voice", (
+    testWidgets("listening is Apple's or off; speaking takes a provider", (
       tester,
     ) async {
       await pumpIos(
@@ -633,8 +633,12 @@ void main() {
         speaks: const [VoiceLanguage(tag: "en-GB", name: "English")],
       );
 
-      // Listening through a provider needs Silero, which iOS has not got.
-      expect(find.text("Recognition model"), findsNothing);
+      // Listening through a provider needs Silero, which iOS has not got, so
+      // Apple's engine answers, and the field can still turn it off.
+      expect(find.text("Recognition model"), findsOneWidget);
+      expect(find.text("Automatic (On-device)"), findsWidgets);
+      // Listening and speaking both, the engines sharing a name.
+      expect(find.text("Using iOS system"), findsNWidgets(2));
       expect(find.text("Speech model"), findsOneWidget);
       expect(find.text("Whisper tiny"), findsNothing);
       expect(find.text("Android system"), findsNothing);

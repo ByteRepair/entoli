@@ -1,3 +1,4 @@
+import "package:collection/collection.dart";
 import "package:http/http.dart" as http;
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/local_llm.dart" show onDeviceConfig;
@@ -20,18 +21,52 @@ import "../../local/local_engine.dart";
 /// Always there, with nothing in it until something is downloaded — an empty
 /// provider is in no picker, so nothing has to keep it out of one.
 class OnDeviceProvider extends LlmProvider with KeyFree {
-  const OnDeviceProvider(this._engine, this._settings, {required this.voices})
-    : super(onDeviceConfig);
+  const OnDeviceProvider(
+    this._engine,
+    this._settings, {
+    required this.texts,
+    required this.voices,
+  }) : super(onDeviceConfig);
 
   final LocalEngine _engine;
   final AppSettings Function() _settings;
 
-  /// The voice models usable here: downloaded, or a system engine the device
-  /// has. Read when asked, since a download lands while this is held.
+  /// The text models downloaded, and the voice models usable here: downloaded,
+  /// or a system engine the device has. Read when asked, since a download
+  /// lands while this is held, and from what is known rather than the disk,
+  /// since every read of the settings asks.
+  final Set<String> Function() texts;
   final Set<String> Function() voices;
 
   @override
   LlmClient client(String? apiKey) => _engine.client(_settings);
+
+  /// Its own picks, where Settings has nothing to say: the catalog's first
+  /// model that is downloaded, then one added by link, which is in no catalog.
+  /// A voice's last choice is the system's engine, which is in no catalog
+  /// either.
+  @override
+  String? get chatModel {
+    final here = texts();
+    return _engine.catalog.map((m) => m.id).firstWhereOrNull(here.contains) ??
+        here.minOrNull;
+  }
+
+  @override
+  String? get lightModel => chatModel;
+
+  @override
+  String? get transcriptionModel =>
+      _firstVoice<RecognitionModel>(recognitionModels);
+
+  @override
+  String? get speechModel => _firstVoice<SpeechModel>(speechModels);
+
+  String? _firstVoice<T extends VoiceModel>(List<T> catalog) {
+    final here = voices();
+    return catalog.map((m) => m.id).firstWhereOrNull(here.contains) ??
+        here.firstWhereOrNull((id) => voiceModelById(id) is T);
+  }
 
   /// The text models alone, which are what a chat lists. Answered from what is
   /// on disk rather than by asking the engine, since asking would mean loading
@@ -57,14 +92,15 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
     );
   }
 
-  /// [info] from models.dev says nothing here, and an id it has not got is
-  /// nothing at all.
+  /// [info] from models.dev says nothing here: a chat model is what
+  /// [modelInfo] says, the window this device runs it with.
   @override
   List<Model> serve(String id, ModelInfo? info, ModelHost host) {
+    final chat = modelInfo(id);
     final ref = (providerId: localProviderId, modelId: id);
     final voice = voices().contains(id) ? voiceModelById(id) : null;
     return [
-      if (modelInfo(id) case final chat?) chatModel(ref, chat, host),
+      if (chat != null) hostedChat(ref, chat, host),
       if (voice is RecognitionModel) OnDeviceTranscriptionModel(ref, voice),
       if (voice is SpeechModel) OnDeviceSynthesisModel(ref, voice),
     ];

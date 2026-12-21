@@ -7,6 +7,8 @@ import "package:flutter/material.dart";
 import "package:flutter/scheduler.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show Override;
+import "core/l10n/translation.dart";
+import "package:entoli_core/model/l10n/translation.dart" show Phrase;
 import "package:entoli_core/store/chat_files.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/migrations.dart" show deleteLeftovers;
@@ -470,6 +472,12 @@ class AppSession {
         mcpSignInProvider.overrideWithValue(mcpSignIn),
         localEngineProvider.overrideWithValue(engine),
         appleFmProvider.overrideWithValue(apple),
+        launchFailuresProvider.overrideWithValue([
+          if (await platform.appleHandshakeFailed())
+            Phrase((tr) => tr.models.appleUnanswered),
+          if (!engines.answered)
+            Phrase((tr) => tr.models.voiceEnginesUnanswered),
+        ]),
         localPrefillProvider.overrideWithValue(prefill),
         installedLocalModelsProvider.overrideWith(
           () => InstalledLocalModels(scans.last),

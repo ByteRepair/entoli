@@ -32,8 +32,15 @@ void main() {
   setUp(() => app = TestApp.create());
   tearDown(() => app.dispose());
 
-  void seedSettings(String providerId, String modelId) =>
-      app.seedGlobalDefault(providerId: providerId, modelId: modelId);
+  void seedSettings(String providerId, String modelId) => app.seedSettings(
+    AppSettings(
+      llmProviders: [
+        bareProvider(providerId, models: [if (modelId.isNotEmpty) modelId]),
+      ],
+      defaultProviderId: providerId,
+      defaultModelId: modelId,
+    ),
+  );
 
   group("the categories", () {
     testWidgets("sit beside the page where there is room for them", (
@@ -469,18 +476,20 @@ void main() {
   testWidgets("selecting a model persists it with its provider", (
     tester,
   ) async {
+    useWindow(tester, const Size(800, 1400));
+    await io(tester, () => app.seedProviders([testProvider]));
     await pumpSettings(tester, app, SettingsCategory.llms);
 
     await openPickerFor(tester);
-    await tester.tap(find.text("Claude Sonnet 4").last);
+    await tester.tap(find.text("Test · qwen-2.5").last);
     await settleIo(tester);
 
     final settings = app.container.read(appSettingsProvider);
-    expect(settings.defaultProviderId, firstProvider);
-    expect(settings.defaultModelId, "claude-sonnet-4");
+    expect(settings.defaultProviderId, testProviderId);
+    expect(settings.defaultModelId, "qwen-2.5");
     expect(
       File(app.config.settingsFile).readAsStringSync(),
-      contains("claude-sonnet-4"),
+      contains("qwen-2.5"),
     );
   });
 
@@ -498,7 +507,8 @@ void main() {
       await pumpSettings(tester, app, SettingsCategory.llms);
 
       expect(tester.takeException(), isNull);
-      expect(find.text(noneOptionLabel.english), findsOneWidget);
+      // An empty id is no model, so it is passed by.
+      expect(find.text("Automatic (None)"), findsOneWidget);
     },
   );
 
@@ -550,7 +560,11 @@ void main() {
 
     testWidgets("turning it off stores Off", (tester) async {
       app.seedSettings(
-        AppSettings(titleProviderId: otherProvider, titleModelId: "qwen-2.5"),
+        AppSettings(
+          llmProviders: [bareProvider(otherProvider)],
+          titleProviderId: otherProvider,
+          titleModelId: "qwen-2.5",
+        ),
       );
       await pumpSettings(tester, app, SettingsCategory.llms);
       expect(find.text("Qwen 2.5"), findsOneWidget);
@@ -564,9 +578,8 @@ void main() {
       expect(settings.titleModelId, isNull);
     });
 
-    // Its provider is gone, so the field asks for a new model rather than
-    // reading as Off, which is not what is stored.
-    testWidgets("a model whose provider is gone asks for a new one", (
+    // Its provider is gone, so Automatic answers and the field says so.
+    testWidgets("a model whose provider is gone reads as Automatic", (
       tester,
     ) async {
       app.seedSettings(
@@ -581,20 +594,7 @@ void main() {
         matching: find.byType(LabelledField),
       );
       expect(
-        find.descendant(
-          of: titleField,
-          matching: find.text("Select New Model"),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: titleField,
-          matching: find.text(
-            "The vanished provider (id: 'gone') is not found. "
-            "Please pick another model.",
-          ),
-        ),
+        find.descendant(of: titleField, matching: find.text("Automatic (Off)")),
         findsOneWidget,
       );
     });
@@ -653,7 +653,7 @@ void main() {
     await pumpSettings(tester, app, SettingsCategory.llms);
     expect(find.text("Qwen 2.5"), findsOneWidget);
 
-    // No provider is configured in this fixture, so it comes to nothing.
+    // The fixture's provider suggests no model, so it comes to nothing.
     await tester.tap(find.byTooltip("Reset to Automatic (None)"));
     await settleIo(tester);
 

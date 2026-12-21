@@ -1,7 +1,6 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:collection/collection.dart";
 import "package:entoli_core/model/llm_provider.dart";
-import "package:entoli_core/model/local_model.dart" show isShortAskModel;
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/models.dart";
@@ -14,13 +13,10 @@ import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
 import "../providers.dart"
-    show
-        appSettingsProvider,
-        modelProvidersProvider,
-        refOf,
-        sortedModelsProvider;
+    show appSettingsProvider, deviceModelsProvider, refOf, sortedModelsProvider;
 import "model_role.dart";
 import "model_trait.dart";
+import "settings/model_roles.dart" show DeviceModels, ModelSlot;
 
 /// One model a picker can offer, with the provider it is reached through.
 class CatalogEntry {
@@ -87,14 +83,19 @@ List<CatalogEntry> catalogEntries(
             known[(provider.id, model.info.id)]!.map((d) => d.model),
           ),
         ),
-    // Named by their own listing — `<endpoint> · <model>` — and taken to be
-    // chat models, since nothing says otherwise: no image model is guessed.
-    if (role.chat)
-      for (final o in listed)
-        if (!known.containsKey((o.providerId, o.modelId)) &&
-            (role == ModelRole.shortAsk ||
-                !isShortAskModel(o.providerId, o.modelId)))
-          _listedEntry(o),
+    // Named by their own listing, `<endpoint> · <model>`: a chat model with
+    // nothing more said of it.
+    for (final o in listed)
+      if (!known.containsKey((o.providerId, o.modelId)))
+        if (_listedEntry(o) case final entry
+            when role.offers(
+              HostedChatModel(
+                (providerId: o.providerId, modelId: o.modelId),
+                entry.info,
+                host.client,
+              ),
+            ))
+          entry,
   ]..sort((a, b) {
     final byName = a.info.displayName.toLowerCase().compareTo(
       b.info.displayName.toLowerCase(),
@@ -112,7 +113,7 @@ CatalogEntry _listedEntry(ModelOption o) {
   return CatalogEntry(
     o.providerId,
     parts.length > 1 ? parts.first : o.providerId,
-    ModelInfo(id: o.modelId, name: parts.last, toolCall: true),
+    ModelInfo(id: o.modelId, name: parts.last),
   );
 }
 
@@ -126,32 +127,32 @@ CatalogEntry _listedEntry(ModelOption o) {
 /// could answer and reads as the null entry too.
 String modelFieldLabel({
   required ModelChoice choice,
-  required ModelRole role,
+  required ModelSlot slot,
   required String nullLabel,
-  required String? Function(LlmProviderConfig) defaultOf,
   required List<LlmProviderConfig> providers,
   required List<ModelOption> listed,
-  required List<LlmProvider> serving,
+  required DeviceModels device,
   required Translations tr,
 }) {
   // A provider's Default reads as one, below, whatever the role.
-  if (role.voice && choice.modelId != null) {
+  if (slot.role.voice && choice.modelId != null) {
     final pick = refOf(choice);
     return (pick == null
                 ? null
-                : resolveIn<Model>(serving, pick, (_) => ModelHost.resolving()))
+                : resolveIn<Model>(device.serving, pick, (_) => device.host))
             ?.info
             .displayName ??
         nullLabel;
   }
   final provider = providers.firstWhereOrNull((p) => p.id == choice.providerId);
   if (choice.modelId == null) {
-    final model = provider == null ? null : defaultOf(provider);
+    final served = device.provider(choice.providerId);
+    final model = served == null ? null : slot.suggested(served);
     return model == null
         ? nullLabel
         : tr.models.providerDefaultModel(
             model: model,
-            provider: provider!.displayName,
+            provider: served!.displayName,
           );
   }
   final reachable =
@@ -205,20 +206,19 @@ typedef QuickPick = ({
 })
 pickerView({
   required List<CatalogEntry> entries,
-  required List<LlmProviderConfig> providers,
+  required List<LlmProvider> providers,
   required List<ModelRef> favourites,
   required ModelChoice choice,
-  required ModelRole role,
+  required ModelSlot slot,
   required String nullLabel,
   String? offLabel,
-  required String? Function(LlmProviderConfig) defaultOf,
   required Translations tr,
   bool searching = false,
 }) {
   bool picked(String? providerId, String? modelId) =>
       choice.providerId == providerId && choice.modelId == modelId;
   final byRef = {for (final e in entries) e.ref: e};
-  final media = searching ? null : role.empty(tr);
+  final media = searching ? null : slot.role.empty(tr);
   return (
     quick: [
       (
@@ -235,11 +235,11 @@ pickerView({
           selected: choice == modelOff,
         ),
       for (final p in providers)
-        if (defaultOf(p) case final model?)
+        if (slot.suggested(p) case final model?)
           (
             providerId: p.id,
             title: tr.models.providerDefault(provider: p.displayName),
-            subtitle: modelInfoOf(p, model)?.displayName ?? model,
+            subtitle: modelInfoOf(p.config, model)?.displayName ?? model,
             selected: picked(p.id, null),
           ),
     ],
@@ -249,44 +249,18 @@ pickerView({
       for (final e in entries) e.providerId: e.providerName,
     }..removeWhere((id, _) => !entries.any((e) => e.providerId == id)),
     noneTitle: media?.title ?? tr.models.noModelMatches,
-    emptyNote: providers.isEmpty && !role.voice
+    emptyNote: providers.isEmpty && !slot.role.voice
         ? tr.models.addAProviderInSettings
         : media?.note ?? tr.models.notEveryModelIsIn,
   );
 }
 
-/// Why a model pick's field is wrong: the provider it names is not here —
-/// removed from settings, or a device's model this one has not got — said
-/// in the turn error's words, since a turn on it fails and the field must
-/// not claim it would run on something else. Only once the list [loaded],
-/// so a field opened before it is not briefly an error.
-String? modelFieldError({
-  required ModelChoice choice,
-  required ModelRole role,
-  required bool loaded,
-  required List<ModelOption> listed,
-  required List<LlmProvider> serving,
-  required Translations tr,
-}) {
-  final id = choice.providerId;
-  if (role.voice || !loaded || id == null || choice == modelOff) return null;
-  if (serving.any((p) => p.id == id) || listed.any((m) => m.providerId == id)) {
-    return null;
-  }
-  return missingProviderMessage(tr, choice.modelId, id);
-}
-
-/// What a field whose [modelFieldError] says its provider is gone reads as,
-/// translated where it is drawn.
-final missingModelLabel = Phrase((tr) => tr.models.selectNewModel);
-
-/// A model pick as its field reads: what it says, what is wrong with it,
-/// what its entry storing nothing is called, and the line naming what that
-/// entry stands for while it is picked.
+/// A model pick as its field reads: what it says, what its entry storing
+/// nothing is called, and the line naming what that entry stands for while it
+/// is picked.
 class ModelField {
   const ModelField._({
     required this.label,
-    required this.error,
     required this.nullEntry,
     required this.using,
   });
@@ -298,11 +272,9 @@ class ModelField {
   factory ModelField.watch(
     SettingReader reader, {
     required ModelChoice choice,
-    required ModelRole role,
+    required ModelSlot slot,
     required ModelChoice standsFor,
     String? offLabel,
-    String? Function(LlmProviderConfig) defaultOf =
-        LlmProviderConfig.chatDefaultOf,
   }) {
     final tr = reader.tr;
     final providers = reader.watch(
@@ -310,36 +282,19 @@ class ModelField {
     );
     final models = reader.watch(sortedModelsProvider);
     final listed = models.value ?? const <ModelOption>[];
-    final serving = reader.watch(modelProvidersProvider);
-    final error = modelFieldError(
-      choice: choice,
-      role: role,
-      loaded: models.hasValue,
-      listed: listed,
-      serving: serving,
-      tr: tr,
-    );
+    final device = reader.watch(deviceModelsProvider);
     String said(ModelChoice choice, String nothing) => modelFieldLabel(
       choice: choice,
-      role: role,
+      slot: slot,
       nullLabel: nothing,
-      defaultOf: defaultOf,
       providers: providers,
       listed: listed,
-      serving: serving,
+      device: device,
       tr: tr,
     );
     final answers = standsFor != noModel;
-    final provider = serving.firstWhereOrNull(
-      (p) => p.id == standsFor.providerId,
-    );
-    // The model itself, not its provider's Default entry.
-    final model = said((
-      providerId: standsFor.providerId,
-      modelId:
-          standsFor.modelId ??
-          (provider == null ? null : defaultOf(provider.config)),
-    ), tr.models.theAppDefault);
+    final provider = device.provider(standsFor.providerId);
+    final model = said(standsFor, tr.models.theAppDefault);
     final nullEntry = offLabel == null
         ? tr.models.nameDefault(name: tr.common.defaultLabel, fallback: model)
         // Who it goes to, which the user did not pick.
@@ -349,19 +304,13 @@ class ModelField {
           );
     final unset = choice == noModel;
     return ModelField._(
-      label: error != null
-          ? missingModelLabel.said(tr)
-          : unset
-          ? nullEntry
-          : said(choice, offLabel ?? nullEntry),
-      error: error,
+      label: unset ? nullEntry : said(choice, offLabel ?? nullEntry),
       nullEntry: nullEntry,
       using: unset && answers ? tr.models.usingName(name: model) : null,
     );
   }
 
   final String label;
-  final String? error;
   final String nullEntry;
 
   /// What the null entry stands for, while it is the one picked.

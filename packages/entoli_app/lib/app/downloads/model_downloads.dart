@@ -49,8 +49,8 @@ class ModelDownloads extends Downloads<Installable> {
   }
 
   /// Stop using it before it goes, which is the load-bearing half of a
-  /// delete: a pick left naming it resolves to nothing, so voice mode
-  /// would stay off with no word of why; and the server has a text model's
+  /// delete: a pick left naming it would come back with a later download of
+  /// the same model; and the server has a text model's
   /// file open, so deleting under it leaves a model answering out of a file
   /// that is no longer there.
   ///

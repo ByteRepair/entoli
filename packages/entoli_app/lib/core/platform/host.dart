@@ -251,19 +251,29 @@ int? linuxTotalMemory(String? meminfo) => procBytes(meminfo, "MemTotal");
 Future<AppleFm?> createAppleFm() async {
   final probe = await _appleProbe();
   return switch (probe?.reason) {
-    null || "device-not-eligible" || "os" => null,
+    null || "device-not-eligible" || "os" || "unanswered" => null,
     _ => AppleFm(probe!),
   };
 }
 
 /// The channel's handshake, asked once for both the Apple model and the MLX
-/// engine: null where there is no channel to ask.
-Future<AppleFmProbe?> _appleProbe() => _appleHandshake ??= () async {
-  if (!Platform.isIOS && !Platform.isMacOS) return null;
+/// engine: null on a platform with no channel to ask.
+Future<AppleFmProbe?> _appleProbe() async => Platform.isIOS || Platform.isMacOS
+    ? await (_appleHandshake ??= askAppleHandshake())
+    : null;
+
+Future<AppleFmProbe?>? _appleHandshake;
+
+/// Whether the handshake was asked and failed.
+Future<bool> appleHandshakeFailed() async =>
+    identical(await _appleProbe(), AppleFmProbe.unanswered);
+
+/// Waited on with no limit, Swift answering it on the spot. A failure is a
+/// device with neither, for this launch: a pick naming one is passed by, not
+/// cleared.
+Future<AppleFmProbe?> askAppleHandshake() async {
   try {
-    final answer = await appleChannel
-        .invokeMethod<Object?>("handshake")
-        .timeout(const Duration(seconds: 3));
+    final answer = await appleChannel.invokeMethod<Object?>("handshake");
     final handshake = answer as Map<Object?, Object?>? ?? const {};
     return AppleFmProbe(
       handshake["reason"] as String? ?? "other",
@@ -272,11 +282,9 @@ Future<AppleFmProbe?> _appleProbe() => _appleHandshake ??= () async {
     );
   } catch (e) {
     logFailure("apple-fm", "handshake failed", e);
-    return null;
+    return AppleFmProbe.unanswered;
   }
-}();
-
-Future<AppleFmProbe?>? _appleHandshake;
+}
 
 /// The channel's `memory` [answer]: Metal's working set, and on a phone what
 /// the OS still lets the app grow by. A phone's binding limit is the one it

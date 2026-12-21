@@ -1,4 +1,3 @@
-import "package:entoli_core/agent/llm/hosted_models.dart" show ModelHost;
 import "package:entoli_core/agent/llm/providers/provider.dart" show resolveIn;
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/app_settings.dart";
@@ -22,10 +21,8 @@ T? servedPick<T extends Model>(
 ) {
   final pick = ref.watch(resolvedSettingsProvider.select(setting));
   if (pick == null) return null;
-  final host = ModelHost.resolving(
-    cutsUtterances: ref.watch(voiceProvider).hasModelCatalog,
-  );
-  return resolveIn<T>(ref.watch(modelProvidersProvider), pick, (_) => host);
+  final device = ref.watch(deviceModelsProvider);
+  return resolveIn<T>(device.serving, pick, (_) => device.host);
 }
 
 /// What finds the model a slot's setting comes to, as the kind asked for.

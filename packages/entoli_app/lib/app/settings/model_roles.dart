@@ -1,9 +1,9 @@
 import "package:collection/collection.dart";
+import "package:entoli_core/agent/llm/hosted_models.dart" show ModelHost;
+import "package:entoli_core/agent/llm/providers/provider.dart" show LlmProvider;
 import "package:entoli_core/model/app_settings.dart";
-import "package:entoli_core/model/llm_provider.dart";
-import "package:entoli_core/model/local_model.dart"
-    show appleProviderId, localProviderId;
 import "package:entoli_core/model/model_capability.dart" show ModelRef;
+import "package:entoli_core/model/model_info.dart" show ModelInfo;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
@@ -63,46 +63,76 @@ class ModelSlot {
   final ModelRole role;
 
   /// A provider's own pick for this role, null where it has none.
-  final String? Function(LlmProviderConfig) suggested;
+  final String? Function(LlmProvider) suggested;
 
   /// Whether a provider's own list of models names every one it has for
   /// this role. Not a voice model, which no endpoint lists.
   bool get listed => !role.voice;
-
-  /// Whether a chat model answers it, so the chat's own can where its
-  /// provider suggests nothing lighter.
-  bool get chats => role.chat;
-
-  /// Whether [provider] suggests a model for this role.
-  bool suggestedBy(LlmProviderConfig provider) => suggested(provider) != null;
 
   ModelChoice of(AppSettings s) =>
       (providerId: s.doc.read(keys.provider), modelId: s.doc.read(keys.model));
 
   void assign(AppSettings s, ModelChoice choice) => assignRole(s, keys, choice);
 
-  /// The model it comes to in [s], settings [ModelRoles.resolve] answered:
-  /// the one it names, or for a provider's Default entry the one that
-  /// provider suggests. Null where it comes to none.
-  ModelRef? pick(AppSettings s) {
-    final (:providerId, :modelId) = of(s);
-    if (providerId == null) return null;
-    final provider = s.llmProviders.firstWhereOrNull((p) => p.id == providerId);
-    final model = modelId ?? (provider == null ? null : suggested(provider));
-    return model == null ? null : (providerId: providerId, modelId: model);
-  }
+  /// The model it comes to in [s], settings [ModelRoles.resolve] answered,
+  /// which names each one. Null where it comes to none.
+  ModelRef? pick(AppSettings s) => switch (of(s)) {
+    (providerId: final provider?, modelId: final model?) => (
+      providerId: provider,
+      modelId: model,
+    ),
+    _ => null,
+  };
 }
 
-/// What this device brings to the model settings.
+/// What this device can run, which every model setting asks of it.
 class DeviceModels {
-  const DeviceModels({this.own = const {}, this.ownOnly = const {}});
+  const DeviceModels({this.serving = const [], this.cutsUtterances = true});
 
-  /// Its model for each role it has one for: a downloaded one, else the
-  /// system's.
-  final Map<ModelRoleKeys, ModelChoice> own;
+  /// Every provider that runs models here: the user's, this device's own and
+  /// Apple's where it has it.
+  final List<LlmProvider> serving;
 
-  /// The roles no provider can answer here, whatever is picked.
-  final Set<ModelRoleKeys> ownOnly;
+  /// Whether it can cut the microphone into utterances, the whole ones a
+  /// provider transcribes.
+  final bool cutsUtterances;
+
+  LlmProvider? provider(String? id) =>
+      serving.firstWhereOrNull((p) => p.id == id);
+
+  /// Whether [pick] can do [slot]'s job here. The one question every step of
+  /// [ModelRoles] asks.
+  bool serves(ModelSlot slot, ModelChoice pick) => model(slot, pick) != null;
+
+  /// The model [pick] comes to for [slot]'s job here: the one it names, or
+  /// for a provider's Default entry the one that provider suggests, where its
+  /// provider runs here and serves it as the job asks. Null otherwise.
+  ModelRef? model(ModelSlot slot, ModelChoice pick) {
+    final provider = this.provider(pick.providerId);
+    if (provider == null) return null;
+    final id = pick.modelId ?? slot.suggested(provider);
+    if (id == null) return null;
+    final served = provider.serve(id, provider.modelInfo(id), host);
+    return served.any(slot.role.offers)
+        ? (providerId: provider.id, modelId: id)
+        : null;
+  }
+
+  /// Whether a model added by hand to [provider] could do [role] here, as
+  /// the most the user can say of one: what a picker of [role] asks.
+  bool mayServe(LlmProvider provider, ModelRole role) => provider
+      .serve("", const ModelInfo(id: "", toolCall: true), host)
+      .any(role.offers);
+
+  /// [pick] as its field shows it: nothing where it cannot do [slot]'s job
+  /// here.
+  ModelChoice here(ModelSlot slot, ModelChoice pick) =>
+      pick == modelOff || pick.providerId == null || serves(slot, pick)
+      ? pick
+      : noModel;
+
+  /// What a provider serves its models with here.
+  ModelHost get host => ModelHost.resolving(cutsUtterances: cutsUtterances);
 }
 
 /// Every model setting, and the one order each is answered in; see "The
@@ -116,56 +146,78 @@ class ModelRoles {
   ModelSlot slotOf(ModelRoleKeys keys) =>
       slots.firstWhere((s) => s.keys == keys);
 
-  /// [s] with each model setting as what answers it now, null where nothing
-  /// does. For reading: the settings saved are the ones the user made.
+  /// [s] with each model setting as the model that answers it now, null
+  /// where nothing does. For reading: the settings saved are the ones the
+  /// user made.
   AppSettings resolve(AppSettings s, DeviceModels device) {
     final resolved = s.copy();
+    final main = _answering(s, _chat, device);
     for (final slot in slots) {
-      slot.assign(resolved, _answering(s, slot, device));
+      slot.assign(resolved, _answering(s, slot, device, main: main));
     }
     return resolved;
   }
 
-  ModelChoice _answering(AppSettings s, ModelSlot slot, DeviceModels device) {
-    final held = slot.of(s);
-    if (held == noModel || device.ownOnly.contains(slot.keys)) {
-      return automatic(s, slot, device);
-    }
-    return held == modelOff ? noModel : held;
+  ModelSlot get _chat => slotOf(defaultRole);
+
+  /// The model that answers [slot]: the user's pick where it can do the job
+  /// here, nothing where they turned it off, else Automatic's. A pick passed
+  /// by is kept, since a system engine can be gone for one launch.
+  ModelChoice _answering(
+    AppSettings s,
+    ModelSlot slot,
+    DeviceModels device, {
+    ModelChoice? main,
+  }) {
+    final pick = slot.of(s);
+    if (pick == modelOff) return noModel;
+    return device.model(slot, pick) ?? automatic(s, slot, device, main: main);
   }
 
-  /// What answers [slot] while the user has picked nothing: the chat model's
-  /// provider, then the others as they are listed, then this device.
-  ModelChoice automatic(AppSettings s, ModelSlot slot, DeviceModels device) {
-    final own = device.own[slot.keys];
-    if (device.ownOnly.contains(slot.keys)) return own ?? noModel;
-    final chat = slotOf(defaultRole);
-    if (slot.keys != chat.keys) {
-      final main = _answering(s, chat, device);
-      final provider = s.llmProviders.firstWhereOrNull(
-        (p) => p.id == main.providerId,
-      );
-      if (provider != null && slot.suggestedBy(provider)) {
-        return (providerId: provider.id, modelId: null);
-      }
-      if (slot.chats) {
-        final model =
-            main.modelId ??
-            (provider == null ? null : chat.suggested(provider));
-        if (model != null) {
-          return (providerId: main.providerId, modelId: model);
-        }
-      }
-      // A chat on this device keeps the rest here too.
-      if (own != null && _onDevice.contains(main.providerId)) return own;
-    }
-    final suggesting = s.llmProviders.firstWhereOrNull(slot.suggestedBy);
-    return suggesting != null
-        ? (providerId: suggesting.id, modelId: null)
-        : own ?? noModel;
-  }
+  /// What answers [slot] while nothing it can use is picked: the model the
+  /// first of [_candidates] that can do the job here comes to, else nothing.
+  /// [main] is new chats' model, where it is known.
+  ModelChoice automatic(
+    AppSettings s,
+    ModelSlot slot,
+    DeviceModels device, {
+    ModelChoice? main,
+  }) =>
+      _candidates(
+        s,
+        slot,
+        device,
+        main,
+      ).map((pick) => device.model(slot, pick)).nonNulls.firstOrNull ??
+      noModel;
 
-  static const _onDevice = {localProviderId, appleProviderId};
+  /// What Automatic tries for [slot], in order: the provider new chats run on,
+  /// its own pick for the job and then, for a job a chat model does, new
+  /// chats' model; each provider's own pick, the user's as Settings lists them
+  /// and then this device's.
+  Iterable<ModelChoice> _candidates(
+    AppSettings s,
+    ModelSlot slot,
+    DeviceModels device,
+    ModelChoice? main,
+  ) sync* {
+    if (slot.keys != defaultRole) {
+      final chats = main ?? _answering(s, _chat, device);
+      if (chats.providerId case final id?) {
+        yield (providerId: id, modelId: null);
+        if (slot.role.chat) yield chats;
+      }
+    }
+    // The serving list puts this device's first, to shadow a saved provider
+    // that takes one of their ids.
+    final listed = {for (final p in s.llmProviders) p.id};
+    for (final provider in [
+      ...device.serving.where((p) => listed.contains(p.id)),
+      ...device.serving.where((p) => !listed.contains(p.id)),
+    ]) {
+      yield (providerId: provider.id, modelId: null);
+    }
+  }
 
   /// Puts back to Automatic each setting [gone] says names a model that is no
   /// longer there. Whether any did.

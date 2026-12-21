@@ -3,7 +3,8 @@ import "package:http/http.dart" as http;
 
 import "package:entoli_core/model/local_model.dart";
 import "package:entoli_core/model/llm_provider.dart";
-import "package:entoli_core/model/models.dart" show ModelChoice;
+import "package:entoli_core/model/model_info.dart";
+import "package:entoli_core/model/model_registry.dart" show ModelCatalog;
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart";
 import "package:entoli_core/model/model_process.dart";
@@ -59,6 +60,10 @@ const appleChannel = MethodChannel("agent_chat/apple_fm");
 class AppleFmProbe {
   const AppleFmProbe(this.reason, {this.mlx = false, this.memory});
 
+  /// The handshake failed: neither the Apple model nor MLX for this launch,
+  /// which the user is told of.
+  static const unanswered = AppleFmProbe("unanswered");
+
   final String reason;
 
   /// What the device can give an MLX model, from what Metal and the OS said
@@ -106,10 +111,6 @@ class AppleFm {
   );
 
   LlmProvider get endpoint => AppleFmProvider(provider, probe);
-
-  /// What names chats and checks commands by default on this device: this
-  /// model, at its light default.
-  ModelChoice get shortAsks => (providerId: appleProviderId, modelId: null);
 }
 
 class AppleFmProvider extends LlmProvider with KeyFree {
@@ -119,6 +120,11 @@ class AppleFmProvider extends LlmProvider with KeyFree {
 
   @override
   LlmClient client(String? apiKey) => AppleFmClient(probe);
+
+  /// Its one model, which models.dev does not list, with the window that
+  /// keeps it to short asks.
+  @override
+  List<ModelInfo> models(ModelCatalog catalog) => [?modelInfo(appleModelId)];
 
   @override
   Future<List<String>> listModels(

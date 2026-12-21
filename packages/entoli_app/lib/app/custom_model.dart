@@ -1,6 +1,6 @@
 import "package:entoli_core/model/formatting.dart" show nonBlank;
 import "package:entoli_core/model/l10n/translation.dart";
-import "package:entoli_core/model/llm_provider.dart";
+import "package:entoli_core/agent/llm/providers/provider.dart" show LlmProvider;
 import "package:entoli_core/model/model_info.dart";
 import "package:entoli_core/transcript/reader.dart";
 
@@ -142,14 +142,19 @@ class CustomModelDraft {
   }
 }
 
-/// The providers a picker of [role] offers anything through: none for
-/// transcription where the device cannot cut the microphone into utterances,
-/// so no Default entry and no model to add is offered for one there.
-List<LlmProviderConfig> pickerProviders(SettingReader ref, ModelRole role) {
-  final cuts = ref.read(voiceProvider).hasModelCatalog;
-  return role == ModelRole.transcription && !cuts
-      ? const []
-      : ref.read(appSettingsProvider).llmProviders;
+/// The providers a picker of [role] offers anything through
+/// ([DeviceModels.mayServe]), so none offers a Default entry or a model to
+/// add where it cannot answer.
+List<LlmProvider> pickerProviders(SettingReader ref, ModelRole role) {
+  final device = ref.read(deviceModelsProvider);
+  final configured = {
+    for (final p in ref.read(appSettingsProvider).llmProviders) p.id,
+  };
+  return [
+    for (final provider in device.serving)
+      if (configured.contains(provider.id) && device.mayServe(provider, role))
+        provider,
+  ];
 }
 
 /// The draft adding a model to a picker of [role] — on [providerId] where
@@ -168,7 +173,8 @@ CustomModelDraft? customModelDraft(
       : providers
             .where((p) => p.id == providerId)
             .firstOrNull
-            ?.customModel(model);
+            ?.config
+            .customModel(model);
   if (model != null && info == null) return null;
   return CustomModelDraft(
     role: role,

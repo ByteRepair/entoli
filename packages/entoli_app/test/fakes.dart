@@ -207,6 +207,16 @@ const testProvider = LlmProviderConfig(
   defaultLightModelId: "nemotron-3-nano:30b",
 );
 
+/// A provider that suggests no model, so configuring it answers nothing by
+/// itself. [models] are added by hand, able to call tools.
+LlmProviderConfig bareProvider(String id, {List<String> models = const []}) =>
+    LlmProviderConfig(
+      id: id,
+      api: LlmApi.openai,
+      baseUrl: "https://$id.example/v1",
+      customModels: [for (final m in models) ModelInfo(id: m, toolCall: true)],
+    );
+
 /// A library whose skills include two names sharing a prefix, so tests can
 /// assert the menu filters, and whose entries are deliberately out of order.
 PromptLibrary testLibrary() => PromptLibrary([
@@ -1924,7 +1934,11 @@ class FakeLocalRuntime extends LocalRuntime {
     this.restores = false,
     this.keepsUnfinished = true,
     this.usage,
+    this.context = 32768,
   });
+
+  /// The window it plans where the settings name none: room for a turn.
+  final int context;
 
   /// What every loaded model reports it takes up, or null for a runtime that
   /// cannot say.
@@ -1981,7 +1995,7 @@ class FakeLocalRuntime extends LocalRuntime {
 
   @override
   MemoryPlan plan(DownloadedModel model, LocalOptions options) =>
-      FixedContextPlan(options.contextLength ?? 4096);
+      FixedContextPlan(options.contextLength ?? context);
 
   @override
   Future<LocalLoad> resolve(DownloadedModel model, LocalOptions options) async {

@@ -1,20 +1,31 @@
-import "package:collection/collection.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/model_capability.dart";
+import "package:entoli_core/model/models.dart" show modelOff;
 import "package:entoli_core/model/voice.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "../../data/builtin/llm/providers/presets.dart" show providerOf;
 import "../../providers.dart";
+import "../model_role.dart";
+import "../settings/model_roles.dart" show DeviceModels, ModelSlot;
 import "talk_style.dart";
 import "voice_models.dart";
+import "voice_slots.dart" show voiceRecognitionSlot;
 
-/// Whether there is anything to dictate with, which [dictationStart] starts:
-/// a streaming model where the provider that hears voice mode has one, the
-/// recognition model otherwise.
+/// Dictation's streaming model, which no setting names: the provider picked
+/// to listen with, as its own streaming model where it has one; with nothing
+/// picked, what Automatic finds for the job. Null where none streams, and
+/// dictation then listens as voice mode does.
+final _streamingProvider = Provider<ModelRef?>(
+  (ref) => _streamingPick(
+    ref.watch(appSettingsProvider),
+    ref.watch(deviceModelsProvider),
+  ),
+);
+
+/// Whether there is anything to dictate with, which [dictationStart] starts.
 final dictationReadyProvider = Provider<bool>(
   (ref) =>
-      servedPick<StreamingTranscriptionModel>(ref, _streamingPick) != null ||
+      ref.watch(_streamingProvider) != null ||
       ref.watch(pickedRecognitionProvider) != null,
 );
 
@@ -27,7 +38,7 @@ Future<ListeningSession> Function()? dictationStart(
 }) {
   final settings = ref.read(resolvedSettingsProvider);
   final backend = ref.read(agentBackendProvider);
-  final pick = _streamingPick(settings);
+  final pick = ref.read(_streamingProvider);
   final streaming = pick == null
       ? null
       : backend.resolveModel<StreamingTranscriptionModel>(pick);
@@ -41,14 +52,21 @@ Future<ListeningSession> Function()? dictationStart(
   return () => port.start(hearing: hearing, language: settings.voiceLanguage);
 }
 
-ModelRef? _streamingPick(AppSettings s) {
-  final hears = TalkStyle.of(s.voiceStyle).hearsWith.pick(s);
-  final config = s.llmProviders.firstWhereOrNull(
-    (p) => p.id == hears?.providerId,
-  );
-  if (config == null) return null;
-  return refOf((
-    providerId: config.id,
-    modelId: providerOf(config).streamingTranscriptionModel,
-  ));
+/// Dictation's job, which no setting names: what the user picked to listen
+/// with in voice mode stands for it.
+final _dictation = ModelSlot(
+  voiceRecognitionSlot.keys,
+  ModelRole.dictation,
+  suggested: (provider) => provider.streamingTranscriptionModel,
+);
+
+ModelRef? _streamingPick(AppSettings s, DeviceModels device) {
+  final hears = TalkStyle.of(s.voiceStyle).hearsWith;
+  final picked = hears.of(s);
+  if (picked == modelOff) return null;
+  // The provider listening in voice mode, by its own streaming model.
+  final choice = device.serves(hears, picked)
+      ? (providerId: picked.providerId, modelId: null)
+      : modelRoles.automatic(s, _dictation, device);
+  return device.model(_dictation, choice);
 }

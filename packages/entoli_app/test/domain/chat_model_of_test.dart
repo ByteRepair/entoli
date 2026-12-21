@@ -32,4 +32,16 @@ void main() {
       ));
     },
   );
+
+  test("a chat's own model that is not here is passed by for the default", () {
+    final meta = ChatMeta(provider: "local", model: "gone");
+    expect(chatModelOf(meta, settings, here: (_) => false), (
+      modelId: "app-model",
+      providerId: "app",
+    ));
+    expect(chatModelOf(meta, settings, here: (_) => true), (
+      modelId: "gone",
+      providerId: "local",
+    ));
+  });
 }

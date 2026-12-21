@@ -1,7 +1,6 @@
 import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_capability.dart";
 import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/models.dart";
@@ -11,8 +10,6 @@ import "package:entoli_core/view/widgets/dialogs.dart" show confirm;
 import "package:entoli_core/view/widgets/busy.dart" show BusyBar;
 import "package:entoli_core/view/widgets/notice.dart" show say;
 import "package:entoli_core/view/widgets/page_bar.dart";
-import "package:entoli_core/agent/llm/hosted_models.dart";
-import "package:entoli_core/agent/llm/providers/provider.dart" show LlmProvider;
 import "package:entoli_core/view/translation.dart";
 
 import "../../app/settings/provider_filter.dart" show toggled;
@@ -20,10 +17,9 @@ import "../../app/custom_model.dart" show customModelDraft, pickerProviders;
 import "../../core/l10n/translation.dart";
 import "custom_model_page.dart";
 import "../../app/model_picker.dart";
+import "../../app/settings/model_roles.dart" show DeviceModels, ModelSlot;
 import "../../app/model_trait.dart";
 import "model_trait_look.dart";
-import "../../data/builtin/llm/providers/presets.dart";
-import "../../app/model_role.dart";
 import "../../providers.dart";
 import "catalog.dart" show InfoTag;
 import "provider_mark.dart";
@@ -41,8 +37,7 @@ class ModelCatalogPage extends ConsumerStatefulWidget {
     required this.choice,
     required this.nullEntry,
     this.offLabel,
-    required this.defaultOf,
-    required this.role,
+    required this.slot,
   });
 
   final ModelChoice choice;
@@ -52,8 +47,9 @@ class ModelCatalogPage extends ConsumerStatefulWidget {
 
   /// What turning the setting off is called, null where it cannot be.
   final String? offLabel;
-  final String? Function(LlmProviderConfig) defaultOf;
-  final ModelRole role;
+
+  /// The setting it picks for.
+  final ModelSlot slot;
 
   @override
   ConsumerState<ModelCatalogPage> createState() => _ModelCatalogPageState();
@@ -77,19 +73,18 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
 
   List<CatalogEntry> _entriesOf(
     ModelCatalog catalog,
-    List<LlmProvider> providers,
+    DeviceModels device,
     List<ModelOption> listed,
-    bool cutsUtterances,
   ) {
-    final key = (catalog, providers, listed, cutsUtterances);
+    final key = (catalog, device, listed);
     if (key != _entriesKey) {
       _entriesKey = key;
       _entries = catalogEntries(
         catalog,
-        providers,
+        device.serving,
         listed,
-        role: widget.role,
-        host: ModelHost.resolving(cutsUtterances: cutsUtterances),
+        role: widget.slot.role,
+        host: device.host,
       );
     }
     return _entries;
@@ -121,7 +116,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
   Future<void> _openModelPage({String? provider, ModelInfo? initial}) async {
     final draft = customModelDraft(
       WidgetReader(ref),
-      widget.role,
+      widget.slot.role,
       providerId: provider,
       model: initial?.id,
     );
@@ -164,16 +159,15 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
     final theme = Theme.of(context);
     // Drawn again as the providers change.
     ref.watch(appSettingsProvider.select((s) => s.llmProviders));
-    final cutsUtterances = ref.watch(voiceProvider).hasModelCatalog;
-    final providers = pickerProviders(WidgetReader(ref), widget.role);
+    final device = ref.watch(deviceModelsProvider);
+    final providers = pickerProviders(WidgetReader(ref), widget.slot.role);
     final listed =
         ref.watch(sortedModelsProvider).value ?? const <ModelOption>[];
-    final serving = ref.watch(modelProvidersProvider);
     final refreshing = ref.read(modelCatalogRefresherProvider).refreshing;
     return ValueListenableBuilder(
       valueListenable: ModelCatalog.notifier,
       builder: (context, catalog, _) {
-        final all = _entriesOf(catalog, serving, listed, cutsUtterances);
+        final all = _entriesOf(catalog, device, listed);
         final words = _search.text.toLowerCase().split(RegExp(r"\s+"))
           ..removeWhere((w) => w.isEmpty);
         final shown = all.where((e) => _matches(e, words)).toList();
@@ -186,10 +180,9 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
           providers: providers,
           favourites: favourites,
           choice: widget.choice,
-          role: widget.role,
+          slot: widget.slot,
           nullLabel: widget.nullEntry,
           offLabel: widget.offLabel,
-          defaultOf: widget.defaultOf,
           tr: tr,
           searching: searching,
         );
@@ -197,7 +190,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
         final starred = view.starred;
         return Scaffold(
           appBar: PageBar(
-            title: widget.role.title(tr),
+            title: widget.slot.role.title(tr),
             actions: [
               PageIconAction(
                 icon: Icons.refresh,

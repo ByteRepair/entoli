@@ -131,6 +131,7 @@ void main() {
     Future<(String, ChatController)> chatOfFive() async {
       app.seedSettings(
         AppSettings(
+          llmProviders: [bareProvider("anthropic")],
           suggestProviderId: "anthropic",
           suggestModelId: "claude-haiku-3",
         ),
@@ -3285,6 +3286,10 @@ void main() {
     /// resolves. The test library has none, so the write-and-reload is what a
     /// real app's bundled preset is.
     Future<(String, ChatController)> chatWithCompactSkill() async {
+      // The provider the tests below pin a chat's model on.
+      await app.seedProviders([
+        bareProvider("fake", models: ["big", "small"]),
+      ]);
       await writeSkill(app, "compact", metadata: {"invocation": "callback"});
       await app.container.read(promptLibraryProvider(null).notifier).reload();
       final chat = await app.repo.createChat();
@@ -3551,8 +3556,11 @@ void main() {
 
 /// Settings with chat naming turned on. A getter, not a constant: settings are
 /// mutable and each test writes its own copy.
-AppSettings get _withTitleModel =>
-    AppSettings(titleProviderId: "anthropic", titleModelId: "claude-haiku-3");
+AppSettings get _withTitleModel => AppSettings(
+  llmProviders: [bareProvider("anthropic")],
+  titleProviderId: "anthropic",
+  titleModelId: "claude-haiku-3",
+);
 
 /// A project with Omada on, its library the test one — the harness seeds the
 /// test library for every project, so the chat's project is all a test needs.

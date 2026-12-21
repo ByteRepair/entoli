@@ -1,4 +1,6 @@
 import "package:entoli_core/model/l10n/translation.dart";
+import "package:entoli_app/data/builtin/llm/providers/presets.dart"
+    show OpenAiProvider;
 import "package:entoli_app/app/voice/voice_models.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
@@ -240,6 +242,9 @@ void main() {
       await app.seedSettings(
         AppSettings(
           voiceStyle: VoiceStyle.conversation,
+          llmProviders: [
+            bareProvider("anthropic", models: ["quick"]),
+          ],
           voiceTalkerProviderId: "anthropic",
           voiceTalkerModelId: "quick",
         ),
@@ -276,8 +281,10 @@ void main() {
       await app.seedSettings(
         AppSettings(
           voiceStyle: VoiceStyle.realtime,
+          // A provider that serves realtime models.
+          llmProviders: [OpenAiProvider.preset.copyWith(id: "fake")],
           voiceLiveProviderId: "fake",
-          voiceLiveModelId: "live",
+          voiceLiveModelId: "gpt-realtime",
           voiceLiveVoice: "marin",
         ),
       );

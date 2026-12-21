@@ -161,14 +161,29 @@ class VoiceLanguage {
 /// asked as "is this Android" — the real question was always this one, and
 /// off Android it answers itself.
 class NativeVoiceEngines {
-  const NativeVoiceEngines({required this.recognition, required this.speech});
+  const NativeVoiceEngines({
+    required this.recognition,
+    required this.speech,
+    this.answered = true,
+  });
 
   final bool recognition;
   final bool speech;
 
+  /// False where the platform was asked and the asking failed, which the user
+  /// is told of: it has neither for this launch.
+  final bool answered;
+
   /// Nothing of the platform's own: every platform that is not Android, and an
   /// Android one whose channel said nothing.
   static const none = NativeVoiceEngines(recognition: false, speech: false);
+
+  /// Neither, since the asking failed.
+  static const unanswered = NativeVoiceEngines(
+    recognition: false,
+    speech: false,
+    answered: false,
+  );
 }
 
 /// A microphone, and what puts the words spoken into it in writing. Whoever

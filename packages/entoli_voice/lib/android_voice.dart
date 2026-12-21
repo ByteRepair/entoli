@@ -3,6 +3,7 @@ import "dart:async";
 import "package:entoli_core/model/formatting.dart" show nonBlank;
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter/services.dart";
+import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/loudness.dart";
 import "package:entoli_core/model/model_process.dart";
 import "package:entoli_core/model/voice.dart";
@@ -110,10 +111,14 @@ Future<NativeVoiceEngines> probeNativeEngines() async {
       recognition: answer["recognition"] ?? false,
       speech: answer["speech"] ?? false,
     );
-  } catch (_) {
+  } on MissingPluginException {
     // Nothing on the other end of the channel has neither engine, which is
     // what the answer would have said.
     return NativeVoiceEngines.none;
+  } catch (e) {
+    // Neither, for this launch: a pick naming one is passed by, not cleared.
+    logFailure("voice", "could not ask for the system's engines", e);
+    return NativeVoiceEngines.unanswered;
   }
 }
 

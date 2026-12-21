@@ -73,16 +73,11 @@ class _VoiceSection extends ConsumerWidget {
         ),
       ],
       voiceRecognitionSlot: [
-        // Where neither a download nor a provider can listen, the system's
-        // engine is the only answer, and a picker of one says nothing.
-        if (voice.hasModelCatalog)
-          _VoiceModelField(
-            label: tr.recognitionModel,
-            off: tr.nothingToListenWithVoice,
-            slot: voiceRecognitionSlot,
-          )
-        else if (systemHears)
-          const _LanguageField(),
+        _VoiceModelField(
+          label: tr.recognitionModel,
+          off: tr.nothingToListenWithVoice,
+          slot: voiceRecognitionSlot,
+        ),
       ],
       voiceSpeechSlot: [
         _VoiceModelField(

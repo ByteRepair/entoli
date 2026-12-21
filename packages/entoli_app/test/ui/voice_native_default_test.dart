@@ -3,6 +3,8 @@ import "package:entoli_core/model/local_model.dart" show localProviderId;
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/model/voice_model.dart";
+import "package:entoli_app/data/builtin/llm/providers/presets.dart"
+    show GoogleProvider;
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/app/voice/talk_style.dart";
 import "package:entoli_app/app/voice/voice_models.dart";
@@ -30,7 +32,10 @@ void main() {
     });
 
     test("a settings file naming a sherpa model is left as it is", () async {
-      final app = TestApp.create(nativeVoice: bothEngines);
+      final app = TestApp.create(
+        nativeVoice: bothEngines,
+        voiceModels: const {"piper-en_US-amy"},
+      );
       addTearDown(app.dispose);
       await app.seedSettings(
         AppSettings(
@@ -45,17 +50,29 @@ void main() {
       final settings = app.container.read(resolvedSettingsProvider);
       expect(voiceSpeechSlot.of(settings).modelId, "piper-en_US-amy");
       expect(voiceRecognitionSlot.of(settings).modelId, nativeRecognition.id);
+      expect(
+        voiceSpeechSlot.of(app.container.read(appSettingsProvider)).modelId,
+        "piper-en_US-amy",
+      );
     });
 
     test("a provider's Default is left as it is", () async {
       final app = TestApp.create(nativeVoice: bothEngines);
       addTearDown(app.dispose);
-      await app.seedSettings(AppSettings(voiceSpeechProviderId: "google"));
+      await app.seedSettings(
+        AppSettings(
+          llmProviders: [GoogleProvider.preset.copyWith(id: "google")],
+          voiceSpeechProviderId: "google",
+        ),
+      );
       app.container.invalidate(appSettingsProvider);
       final settings = app.container.read(resolvedSettingsProvider);
-      // The engine's name is no model of the provider's.
-      expect(voiceSpeechSlot.of(settings).providerId, "google");
-      expect(voiceSpeechSlot.of(settings).modelId, isNull);
+      // The engine's name is no model of the provider's: it comes to the
+      // provider's own.
+      expect(voiceSpeechSlot.of(settings), (
+        providerId: "google",
+        modelId: GoogleProvider(GoogleProvider.preset).speechModel,
+      ));
     });
 
     test("the default is not written to disk", () async {
