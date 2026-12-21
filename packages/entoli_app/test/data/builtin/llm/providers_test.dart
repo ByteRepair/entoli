@@ -6,6 +6,7 @@ import "package:http/testing.dart";
 import "package:entoli_core/agent/llm/gemini_client.dart";
 import "package:entoli_core/agent/llm/hosted_models.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
+import "package:entoli_core/agent/llm/llm_registry.dart";
 import "package:entoli_core/agent/llm/openai_client.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart";
 import "package:entoli_core/model/llm_provider.dart";
@@ -487,8 +488,33 @@ void main() {
     });
   });
 
-  group("listModels", () {
+  group("describeModels", () {
     late List<http.Request> requests;
+
+    /// What [provider] lists, as the app knows each model once the listing
+    /// is recorded.
+    Future<List<ModelInfo>> described(
+      LlmProvider provider,
+      http.Client client, [
+      String? key,
+    ]) async {
+      final said = await provider.describeModels(key, httpClient: client);
+      ModelCatalog.recordServed({provider.id: said});
+      addTearDown(() => ModelCatalog.notifier.value = ModelCatalog.empty);
+      return [
+        for (final m in said) provider.modelInfo(m.id) ?? ModelInfo(id: m.id),
+      ];
+    }
+
+    /// models.dev, describing [models] under a provider of its own.
+    void knownElsewhere(Map<String, Object> models) {
+      ModelCatalog.notifier.value = ModelCatalog.parse(
+        jsonEncode({
+          "somewhere": {"models": models},
+        }),
+      );
+      addTearDown(() => ModelCatalog.notifier.value = ModelCatalog.empty);
+    }
 
     http.Client listing(List<String> ids) => MockClient((request) async {
       requests.add(request);
@@ -518,13 +544,13 @@ void main() {
         );
         addTearDown(() => ModelCatalog.notifier.value = ModelCatalog.empty);
 
-        expect(
-          await const OpenAiProvider().listModels(
-            "k",
-            httpClient: listing(["x"]),
-          ),
-          ["gpt-a"],
+        final models = await described(
+          const OpenAiProvider(),
+          listing(["x"]),
+          "k",
         );
+        expect(models.single.id, "gpt-a");
+        expect(models.single.toolCall, isTrue);
         expect(requests, isEmpty);
       },
     );
@@ -536,23 +562,197 @@ void main() {
         ),
       );
 
-      expect(
-        await provider.listModels("sk-ant", httpClient: listing(["claude-a"])),
-        ["claude-a"],
-      );
+      final models = await described(provider, listing(["claude-a"]), "sk-ant");
+      expect(models.single.id, "claude-a");
       expect(requests.single.url.toString(), "https://gateway.test/v1/models");
       expect(requests.single.headers["x-api-key"], "sk-ant");
     });
 
     test("a local server lists its own unless another is named", () async {
-      await const OllamaProvider().listModels(
-        null,
-        httpClient: listing(["qwen3"]),
+      await described(const OllamaProvider(), listing(["qwen3"]));
+      expect(requests.last.url.toString(), "http://localhost:11434/v1/models");
+    });
+
+    test("a listed model nothing nearer describes is models.dev's", () async {
+      knownElsewhere({
+        "qwen3": {"tool_call": true},
+      });
+
+      final models = await described(
+        const LmStudioProvider(),
+        listing(["qwen3", "mystery"]),
       );
       expect(
-        requests.single.url.toString(),
-        "http://localhost:11434/v1/models",
+        [for (final m in models) (m.id, m.toolCall)],
+        [("qwen3", true), ("mystery", false)],
       );
+    });
+
+    test("Ollama says what each model it has can do", () async {
+      final client = MockClient((request) async {
+        requests.add(request);
+        return switch (request.url.path) {
+          "/api/tags" => http.Response(
+            jsonEncode({
+              "models": [
+                {"model": "qwen3:8b"},
+                {"model": "nomic-embed-text"},
+              ],
+            }),
+            200,
+          ),
+          "/api/show" when jsonDecode(request.body)["model"] == "qwen3:8b" =>
+            http.Response(
+              jsonEncode({
+                "capabilities": ["completion", "tools", "thinking"],
+                "parameters": "temperature 0.6\nnum_ctx 32768",
+                "model_info": {
+                  "general.architecture": "qwen3",
+                  "qwen3.context_length": 40960,
+                },
+              }),
+              200,
+            ),
+          "/api/show" => http.Response(
+            jsonEncode({
+              "capabilities": ["embedding"],
+              "model_info": {
+                "general.architecture": "nomic-bert",
+                "nomic-bert.context_length": 2048,
+              },
+            }),
+            200,
+          ),
+          _ => http.Response("", 404),
+        };
+      });
+
+      final models = await described(const OllamaProvider(), client);
+      final qwen = models.first;
+      expect(qwen.id, "qwen3:8b");
+      expect(qwen.toolCall, isTrue);
+      expect(qwen.reasoning, isTrue);
+      expect(qwen.readsImages, isFalse);
+      // What the model is set to run with, not the most it takes.
+      expect(qwen.context, 32768);
+      expect(models.last.talks, isFalse);
+      // Nothing set, so the server's own default, which it does not say.
+      expect(models.last.context, isNull);
+      expect(requests.map((r) => r.url.path), isNot(contains("/v1/models")));
+    });
+
+    test(
+      "an Ollama that says nothing of what a model can do is models.dev's",
+      () async {
+        ModelCatalog.notifier.value = ModelCatalog.parse(
+          jsonEncode({
+            "somewhere": {
+              "models": {
+                "qwen3:8b": {"tool_call": true},
+              },
+            },
+          }),
+        );
+        addTearDown(() => ModelCatalog.notifier.value = ModelCatalog.empty);
+        final client = MockClient(
+          (request) async => switch (request.url.path) {
+            "/api/tags" => http.Response(
+              jsonEncode({
+                "models": [
+                  {"model": "qwen3:8b"},
+                ],
+              }),
+              200,
+            ),
+            "/api/show" => http.Response(jsonEncode({"parameters": ""}), 200),
+            _ => http.Response("", 404),
+          },
+        );
+
+        final models = await described(const OllamaProvider(), client);
+        expect(models.single.toolCall, isTrue);
+      },
+    );
+
+    test("what a server does not say of a model is models.dev's", () async {
+      knownElsewhere({
+        "plain": {
+          "name": "Plain 7B",
+          "tool_call": true,
+          "limit": {"context": 131072, "output": 8192},
+        },
+      });
+      final client = MockClient(
+        (request) async => request.url.path == "/api/v1/models"
+            ? http.Response(
+                jsonEncode({
+                  "models": [
+                    {
+                      "type": "llm",
+                      "key": "plain",
+                      "capabilities": {"trained_for_tool_use": false},
+                    },
+                  ],
+                }),
+                200,
+              )
+            : http.Response("", 404),
+      );
+
+      final plain = (await described(const LmStudioProvider(), client)).single;
+      expect(plain.toolCall, isFalse, reason: "the server said");
+      expect(plain.name, "Plain 7B");
+      expect(plain.context, 131072);
+      expect(plain.output, 8192);
+    });
+
+    test("LM Studio says what each model it has can do", () async {
+      final client = MockClient((request) async {
+        requests.add(request);
+        if (request.url.path != "/api/v1/models") {
+          return http.Response("", 404);
+        }
+        return http.Response(
+          jsonEncode({
+            "models": [
+              {
+                "type": "llm",
+                "key": "google/gemma-4",
+                "display_name": "Gemma 4",
+                "max_context_length": 262144,
+                "loaded_instances": [
+                  {
+                    "id": "google/gemma-4",
+                    "config": {"context_length": 8192},
+                  },
+                ],
+                "capabilities": {"vision": true, "trained_for_tool_use": true},
+              },
+              {
+                "type": "llm",
+                "key": "plain",
+                "max_context_length": 4096,
+                "loaded_instances": <Object>[],
+                "capabilities": {
+                  "vision": false,
+                  "trained_for_tool_use": false,
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      });
+
+      final models = await described(const LmStudioProvider(), client);
+      expect(models.first.name, "Gemma 4");
+      expect(models.first.toolCall, isTrue);
+      expect(models.first.readsImages, isTrue);
+      // A loaded copy's window, not the most it takes.
+      expect(models.first.context, 8192);
+      expect(models.last.toolCall, isFalse);
+      // Not loaded, so loaded on demand with LM Studio's default.
+      expect(models.last.context, isNull);
     });
 
     test("an endpoint that will not say contributes nothing", () async {
@@ -563,7 +763,7 @@ void main() {
       );
 
       expect(
-        await provider.listModels(
+        await provider.describeModels(
           "k",
           httpClient: MockClient((_) async => http.Response("nope", 404)),
         ),
@@ -571,4 +771,34 @@ void main() {
       );
     });
   });
+
+  test("a listing that cannot be had keeps what was said before", () async {
+    addTearDown(() => ModelCatalog.notifier.value = ModelCatalog.empty);
+    final server = _Listing();
+    final registry = LlmRegistry(
+      endpoints: () => [server],
+      lookupEnv: (_) => null,
+      lookupKey: (_) => null,
+    );
+    await registry.models();
+    expect(server.modelInfo("qwen3")?.toolCall, isTrue);
+
+    server.down = true;
+    expect(await registry.models(), isEmpty);
+    expect(server.modelInfo("qwen3")?.toolCall, isTrue);
+  });
+}
+
+class _Listing extends OpenAiProvider {
+  _Listing() : super(OpenAiProvider.preset);
+
+  var down = false;
+
+  @override
+  Future<List<ServerModel>> describeModels(
+    String? apiKey, {
+    http.Client? httpClient,
+  }) async => down
+      ? throw http.ClientException("refused")
+      : const [ServerModel("qwen3", toolCall: true)];
 }

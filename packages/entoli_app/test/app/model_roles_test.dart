@@ -1,12 +1,17 @@
 import "package:entoli_app/app/settings/model_roles.dart";
 import "package:entoli_app/app/voice/voice_slots.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart"
-    show AnthropicProvider, GoogleProvider, OpenAiProvider, providerOf;
+    show
+        AnthropicProvider,
+        GoogleProvider,
+        OllamaProvider,
+        OpenAiProvider,
+        providerOf;
 import "package:entoli_app/data/local/apple_fm.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
-import "package:entoli_core/model/model_info.dart";
+import "package:entoli_core/model/model_registry.dart";
 import "package:entoli_core/model/local_model.dart"
     show appleProviderId, localProviderId;
 import "package:entoli_core/model/models.dart";
@@ -113,6 +118,25 @@ void main() {
         automatic(settings([anthropic]), voiceSpeechSlot.keys, voices: {amy}),
         speaker,
       );
+    });
+
+    test("a local server's model runs what its listing says it can", () {
+      addTearDown(() => ModelCatalog.notifier.value = ModelCatalog.empty);
+      final ollama = providerOf(OllamaProvider.preset);
+      final device = DeviceModels(serving: [ollama]);
+      bool runsChats(String id) => device.serves(
+        modelRoles.slotOf(defaultRole),
+        (providerId: ollama.id, modelId: id),
+      );
+      ModelCatalog.recordServed({
+        ollama.id: const [
+          ServerModel("qwen3", toolCall: true, context: 32768),
+          ServerModel("plain", toolCall: false, context: 32768),
+        ],
+      });
+      expect(runsChats("qwen3"), isTrue);
+      expect(runsChats("plain"), isFalse);
+      expect(ollama.modelInfo("qwen3")?.context, 32768);
     });
 
     test("a chat on this device keeps what it can here", () {

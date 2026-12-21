@@ -333,9 +333,8 @@ memory pass or a sub-agent needs one that holds the agent's prompt and tools
 (`ModelInfo.holdsTurns`), a title or a verdict does not. Apple's model, whose
 window is 8,192 tokens, is kept to the short asks by that and nothing else. A downloaded model's window
 is the one this device plans for it, so a phone short of memory runs no chat on
-it. A model nothing describes, such as one a local server lists, is taken to
-call no tools, so it runs no chat until the user adds it by hand and says it
-does.
+it. A model nothing describes is taken to call no tools, so it runs no chat
+until the user adds it by hand and says it does.
 
 Dictation is one more job (`dictation_models.dart`), with no setting of its
 own: what the user picked to listen with in voice mode stands for it, as that
@@ -375,9 +374,19 @@ Models endpoint (`LlmProviderConfig.modelsEndpoint`), empty by default. The
 hosted providers' `/models` add nothing to models.dev's entry — ids alone, plus
 retired and non-chat ones — so an empty field lists the catalog's entry, a
 filled one lists the endpoint's instead, and a provider models.dev does not know
-offers nothing until one is named. Listing is the provider's
-(`LlmProvider.listModels`), not the chat client's: a local server asks its own
-`/models` unless another is named, and the on-device providers list what is
-installed. What such a list has and the catalog does not know is offered as a
-chat model with nothing known of it; one the catalog does know is offered by
-what the catalog says.
+offers nothing until one is named. Listing is the provider's, and so is
+saying what it knows of what it lists (`LlmProvider.describeModels`, a
+`ServerModel` each, every property null where it says nothing): Ollama says
+what each model can do (`/api/tags`, then `/api/show`), LM Studio the same
+(`/api/v1/models`), unless another list is named, and an OpenAI listing says
+only the id. A window is said only where it is set (Ollama's `num_ctx`, a
+loaded LM Studio copy's), since neither says the default it runs the rest
+with. The registry records what each said in the catalog
+(`ModelCatalog.recordServed`), and a lookup puts it over models.dev property by
+property: the provider's own entry, or for a model that entry lacks, the same
+id anywhere in models.dev, the one guess across providers. Only what was said
+is kept, so a newer models.dev is read at once; a provider that could not be
+asked keeps what it said last, one no longer configured loses it, and the
+listing is asked again when models.dev changes, not when what it said lands.
+It runs at launch, so a pick of a listed model is known for what it is as soon
+as its server answers.

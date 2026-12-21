@@ -138,18 +138,30 @@ abstract class LlmProvider {
   /// The headers a request to it carries [apiKey] in.
   Map<String, String> authOf(String? apiKey) => OpenAiClient.authOf(apiKey);
 
-  /// [modelsUrl]'s models where one is set, else [models] from models.dev.
-  Future<List<String>> listModels(
+  /// The models it serves and what it says of each: [modelsUrl]'s where one
+  /// is set, else [models]. An OpenAI listing says nothing but the id.
+  Future<List<ServerModel>> describeModels(
     String? apiKey, {
     http.Client? httpClient,
   }) async {
     final url = modelsUrl;
-    if (url == null) {
-      return [for (final m in models(ModelCatalog.current)) m.id];
-    }
+    final ids = url == null
+        ? [for (final m in models(ModelCatalog.current)) m.id]
+        : await LlmProvider.withClient(
+            httpClient,
+            (client) => listModelIds(client, url, headers: authOf(apiKey)),
+          );
+    return [for (final id in ids) ServerModel(id)];
+  }
+
+  /// [ask] over [httpClient], or a client of its own it closes after.
+  static Future<T> withClient<T>(
+    http.Client? httpClient,
+    Future<T> Function(http.Client client) ask,
+  ) async {
     final client = httpClient ?? http.Client();
     try {
-      return await listModelIds(client, url, headers: authOf(apiKey));
+      return await ask(client);
     } finally {
       if (httpClient == null) client.close();
     }
@@ -221,21 +233,16 @@ abstract class LlmProvider {
     http.BaseRequest request, {
     http.Client? httpClient,
     Set<int> rejecting = const {401, 403},
-  }) async {
-    final client = httpClient ?? http.Client();
-    try {
-      final response = await sendOrUnreachable(client, request);
-      final status = response.statusCode;
-      await response.stream.drain<void>();
-      if (status >= 200 && status < 300 || status == 402 || status == 429) {
-        return true;
-      }
-      if (rejecting.contains(status)) return false;
-      throw LlmException("Could not check the key", statusCode: status);
-    } finally {
-      if (httpClient == null) client.close();
+  }) => withClient(httpClient, (client) async {
+    final response = await sendOrUnreachable(client, request);
+    final status = response.statusCode;
+    await response.stream.drain<void>();
+    if (status >= 200 && status < 300 || status == 402 || status == 429) {
+      return true;
     }
-  }
+    if (rejecting.contains(status)) return false;
+    throw LlmException("Could not check the key", statusCode: status);
+  });
 
   /// The JSON object at [url], asked with [headers]. Throws on anything but
   /// a 200 with an object in it, since a usage endpoint that answers
@@ -260,18 +267,13 @@ abstract class LlmProvider {
     Uri url, {
     Map<String, String> headers = const {},
     http.Client? httpClient,
-  }) async {
-    final client = httpClient ?? http.Client();
-    try {
-      final response = await sendChecked(
-        client,
-        http.Request("GET", url)..headers.addAll(headers),
-      );
-      return await response.stream.bytesToString();
-    } finally {
-      if (httpClient == null) client.close();
-    }
-  }
+  }) => withClient(httpClient, (client) async {
+    final response = await sendChecked(
+      client,
+      http.Request("GET", url)..headers.addAll(headers),
+    );
+    return response.stream.bytesToString();
+  });
 }
 
 /// A provider's client, its failures named as the provider's.

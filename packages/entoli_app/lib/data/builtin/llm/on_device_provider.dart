@@ -72,10 +72,10 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
   /// on disk rather than by asking the engine, since asking would mean loading
   /// one.
   @override
-  Future<List<String>> listModels(
+  Future<List<ServerModel>> describeModels(
     String? apiKey, {
     http.Client? httpClient,
-  }) async => _engine.installed;
+  }) async => [for (final id in _engine.installed) ServerModel(id)];
 
   /// What it has is on the disk, not in models.dev: a downloaded model's
   /// window is what this device has room for, which is what the chat compacts

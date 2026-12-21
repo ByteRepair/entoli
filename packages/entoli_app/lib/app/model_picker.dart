@@ -83,11 +83,11 @@ List<CatalogEntry> catalogEntries(
             known[(provider.id, model.info.id)]!.map((d) => d.model),
           ),
         ),
-    // Named by their own listing, `<endpoint> · <model>`: a chat model with
-    // nothing more said of it.
+    // Named by their own listing, `<endpoint> · <model>`, and described by
+    // what the endpoint said of it.
     for (final o in listed)
       if (!known.containsKey((o.providerId, o.modelId)))
-        if (_listedEntry(o) case final entry
+        if (_listedEntry(o, providers) case final entry
             when role.offers(
               HostedChatModel(
                 (providerId: o.providerId, modelId: o.modelId),
@@ -108,12 +108,14 @@ List<CatalogEntry> catalogEntries(
   });
 }
 
-CatalogEntry _listedEntry(ModelOption o) {
+CatalogEntry _listedEntry(ModelOption o, List<LlmProvider> providers) {
   final parts = (o.label ?? o.modelId).split(" · ");
+  final provider = providers.firstWhereOrNull((p) => p.id == o.providerId);
   return CatalogEntry(
     o.providerId,
     parts.length > 1 ? parts.first : o.providerId,
-    ModelInfo(id: o.modelId, name: parts.last),
+    provider?.modelInfo(o.modelId) ??
+        ModelInfo(id: o.modelId, name: parts.last),
   );
 }
 

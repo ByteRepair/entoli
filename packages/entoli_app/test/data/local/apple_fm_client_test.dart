@@ -241,8 +241,8 @@ void main() {
     // links MLX adds nothing here.
     final models = await AppleFm(
       const AppleFmProbe("available", mlx: true),
-    ).endpoint.listModels(null);
-    expect(models, [appleModelId]);
+    ).endpoint.describeModels(null);
+    expect([for (final m in models) m.id], [appleModelId]);
   });
 
   test(

@@ -3,6 +3,7 @@ import "dart:convert";
 import "../../model/log.dart";
 import "../../model/llm_provider.dart";
 import "../../model/model_capability.dart";
+import "../../model/model_registry.dart";
 import "../../model/models.dart";
 import "../../model/provider_usage.dart";
 import "hosted_models.dart";
@@ -101,34 +102,40 @@ class LlmRegistry {
     return config.resolveKeyWith(lookupEnv);
   }
 
-  /// Every model the configured endpoints offer: a models endpoint's where one
-  /// is set, models.dev's otherwise. All asked at once, since one slow host should not hold up the rest, and one that
-  /// cannot answer contributes nothing rather than failing the whole list.
+  /// Every model the configured endpoints offer, as each describes them
+  /// ([LlmProvider.describeModels]). All asked at once, since one slow host
+  /// should not hold up the rest, and one that cannot answer contributes
+  /// nothing rather than failing the whole list. What each says of its
+  /// models goes to the catalog, which every reader of a model asks.
   Future<List<ModelOption>> models() async {
     final configured = endpoints();
     final lists = await Future.wait(configured.map(_listFrom));
+    ModelCatalog.recordServed({
+      for (final (i, provider) in configured.indexed) provider.id: lists[i],
+    });
     return [
-      for (var i = 0; i < configured.length; i++)
-        for (final id in lists[i])
+      for (final (i, provider) in configured.indexed)
+        for (final m in lists[i] ?? const <ServerModel>[])
           ModelOption(
-            providerId: configured[i].config.id,
-            modelId: id,
-            label: "${configured[i].config.displayName} · $id",
+            providerId: provider.id,
+            modelId: m.id,
+            label: "${provider.config.displayName} · ${m.id}",
           ),
     ];
   }
 
   /// Bounded: an endpoint configured but unreachable — a stale localhost, a
   /// host that drops packets — would otherwise hold the model picker for the
-  /// whole OS connect timeout.
-  Future<List<String>> _listFrom(LlmProvider provider) async {
+  /// whole OS connect timeout. Null where it could not be asked, which keeps
+  /// what it said last time.
+  Future<List<ServerModel>?> _listFrom(LlmProvider provider) async {
     try {
       return await provider
-          .listModels(resolveKeyFor(provider.config))
-          .timeout(const Duration(seconds: 10), onTimeout: () => const []);
+          .describeModels(resolveKeyFor(provider.config))
+          .timeout(const Duration(seconds: 10));
     } catch (e) {
       logFailure("llm", "listing ${provider.id}'s models failed", e);
-      return const [];
+      return null;
     }
   }
 

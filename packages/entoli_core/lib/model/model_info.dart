@@ -123,6 +123,43 @@ class ModelInfo {
   /// 6k tokens before the first message, so less would compact every turn.
   static const turnContext = 16384;
 
+  /// This, with what is given in place of what it says.
+  ModelInfo copyWith({
+    String? id,
+    String? name,
+    bool? readsImages,
+    bool? readsPdfs,
+    bool? makesImages,
+    int? context,
+    int? output,
+    bool? reasoning,
+    bool? toolCall,
+    String? interleavedField,
+    bool? talks,
+    bool? transcribes,
+    bool? speaks,
+    bool? converses,
+    double? inputCost,
+    double? outputCost,
+  }) => ModelInfo(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    readsImages: readsImages ?? this.readsImages,
+    readsPdfs: readsPdfs ?? this.readsPdfs,
+    makesImages: makesImages ?? this.makesImages,
+    context: context ?? this.context,
+    output: output ?? this.output,
+    reasoning: reasoning ?? this.reasoning,
+    toolCall: toolCall ?? this.toolCall,
+    interleavedField: interleavedField ?? this.interleavedField,
+    talks: talks ?? this.talks,
+    transcribes: transcribes ?? this.transcribes,
+    speaks: speaks ?? this.speaks,
+    converses: converses ?? this.converses,
+    inputCost: inputCost ?? this.inputCost,
+    outputCost: outputCost ?? this.outputCost,
+  );
+
   Map<String, dynamic> toJson() => {
     if (name != null) "name": name,
     "reasoning": reasoning,

@@ -2,20 +2,30 @@ import "dart:convert";
 
 import "package:flutter/foundation.dart" show ValueNotifier;
 
+import "package:collection/collection.dart";
+
 import "local_model.dart";
 import "llm_provider.dart";
 import "model_info.dart";
+import "server_model.dart";
 export "model_info.dart";
+export "server_model.dart";
 
 /// models.dev (`https://models.dev/api.json`), or the trimmed copy of it the
 /// app keeps: the same shape with only the fields [ModelInfo] reads.
 ///
 /// A model is looked up exactly, inside the models.dev provider a configured
 /// one is: the same id, or failing that the same base URL. A model several
-/// hosts serve differs between them, so nothing is guessed across providers.
-/// A provider's own [LlmProviderConfig.customModels] come first.
+/// hosts serve differs between them, so a lookup guesses nothing across
+/// providers. A provider's own [LlmProviderConfig.customModels] come first,
+/// then what its endpoint said of the models it lists ([served]).
 class ModelCatalog {
-  ModelCatalog._(this._providers, this._apis, [this.fetched]);
+  ModelCatalog._(
+    this._providers,
+    this._apis, [
+    this.fetched,
+    this._served = const {},
+  ]);
 
   /// Anything that is not models.dev's shape is skipped entry by entry rather
   /// than failing the catalog.
@@ -53,6 +63,32 @@ class ModelCatalog {
 
   static final empty = ModelCatalog._(const {}, const {});
 
+  /// [fromModelsDev] in place of the catalog in hand, keeping what the
+  /// endpoints said, which a fetch knows nothing of.
+  static void publish(ModelCatalog fromModelsDev) =>
+      notifier.value = fromModelsDev._serving(current._served);
+
+  /// What each configured provider's endpoint says of the models it serves,
+  /// by provider id, in place of what was said before: a provider that could
+  /// not be asked (null) keeps it, and one no longer configured loses it.
+  /// Nothing is published where nothing changed, since a listing is asked
+  /// again whenever the catalog changes.
+  static void recordServed(Map<String, List<ServerModel>?> byProvider) {
+    final served = {
+      for (final MapEntry(key: id, value: models) in byProvider.entries)
+        id: ?(models == null
+            ? current._served[id]
+            : {for (final m in models) m.id: m}),
+    };
+    if (!const DeepCollectionEquality().equals(served, current._served)) {
+      notifier.value = current._serving(served);
+    }
+  }
+
+  /// Whether [other] holds the same models.dev, whatever the endpoints said.
+  bool sameModelsDev(ModelCatalog other) =>
+      identical(_providers, other._providers);
+
   /// What every lookup reads. A notifier because the readers are synchronous
   /// and some have no container to ask — the projection's gate, the context
   /// bar — while the picker redraws when a fetch lands.
@@ -62,6 +98,12 @@ class ModelCatalog {
   final Map<String, Map<String, ModelInfo>> _providers;
   final Map<String, String> _apis;
 
+  /// By configured provider id, then model id.
+  final Map<String, Map<String, ServerModel>> _served;
+
+  ModelCatalog _serving(Map<String, Map<String, ServerModel>> served) =>
+      ModelCatalog._(_providers, _apis, fetched, served);
+
   /// models.dev's entry for [provider]: its models.dev id, or failing that the
   /// same base URL. Which of them a provider offers is its class's to decide — see
   /// `LlmProvider.models`.
@@ -69,11 +111,26 @@ class ModelCatalog {
       _providers[provider.catalogId] ??
       _providers[_apis[_normalUrl(provider.baseUrl)]];
 
-  ModelInfo? lookup(LlmProviderConfig provider, String model) =>
-      provider.customModel(model) ?? entryOf(provider)?[model];
+  /// What [provider] has [model] as: the user's own description, else what
+  /// its endpoint said over what models.dev says.
+  ModelInfo? lookup(LlmProviderConfig provider, String model) {
+    if (provider.customModel(model) case final own?) return own;
+    final known = entryOf(provider)?[model];
+    final said = _served[provider.id]?[model];
+    if (said == null) return known;
+    // A model its listing names that its own entry does not: the same id
+    // anywhere in models.dev, the one guess across providers.
+    final described = known ?? _anywhere(model);
+    if (described == null && said.saysNothing) return null;
+    return said.over(described ?? ModelInfo(id: model));
+  }
+
+  ModelInfo? _anywhere(String model) =>
+      _providers.values.map((models) => models[model]).nonNulls.firstOrNull;
 
   /// This catalog, as fetched from models.dev at [at].
-  ModelCatalog fetchedAt(DateTime at) => ModelCatalog._(_providers, _apis, at);
+  ModelCatalog fetchedAt(DateTime at) =>
+      ModelCatalog._(_providers, _apis, at, _served);
 
   /// The same file with only the fields [ModelInfo] reads, for the cache.
   String toJsonText() {
