@@ -61,46 +61,43 @@ List<LlmMessage> readable(
       kept.add(a);
     }
   }
-  bool unread(LlmAttachment a) => (a.isImage || a.isPdf) && !kept.contains(a);
+  bool unread(LlmAttachment a) => a.isBlock && !kept.contains(a);
   return [
     for (final m in messages)
       if (!m.attachments.any(unread))
         m
       else
-        _named(
-          m,
-          m.attachments.where(unread).toList(),
-          images: images,
-          pdfs: pdfs,
-        ),
+        _named(m, unread, images: images, pdfs: pdfs),
   ];
 }
 
 LlmMessage _named(
   LlmMessage m,
-  List<LlmAttachment> unread, {
+  bool Function(LlmAttachment) unread, {
   required bool images,
   required bool pdfs,
 }) {
-  String names(Iterable<LlmAttachment> files) =>
-      files.map((a) => a.filename).join(", ");
+  String names(bool Function(LlmAttachment) kind) => m.attachments
+      .where((a) => kind(a) && unread(a))
+      .map((a) => a.filename)
+      .join(", ");
   const overBudget =
       "the conversation's files are over the size a request can carry";
-  final hiddenImages = unread.where((a) => a.isImage);
-  final hiddenPdfs = unread.where((a) => a.isPdf);
+  final hiddenImages = names((a) => a.isImage);
+  final hiddenPdfs = names((a) => a.isPdf);
+  final imageWhy = images ? overBudget : "this model cannot view images";
+  final pdfWhy = pdfs ? overBudget : "this model cannot read PDFs here";
   return m.copyWith(
     text: [
       m.text,
       if (hiddenImages.isNotEmpty)
-        images
-            ? "(Not sent, as $overBudget: ${names(hiddenImages)}. Read it again to see it.)"
-            : "(Not shown, as this model cannot view images: ${names(hiddenImages)})",
+        "(Not sent, as $imageWhy: $hiddenImages.${images ? " Read it again to see it." : ""})",
       if (hiddenPdfs.isNotEmpty)
-        "(Not sent, as ${pdfs ? overBudget : "this model cannot read PDFs here"}: ${names(hiddenPdfs)}. Read it with a command instead.)",
+        "(Not sent, as $pdfWhy: $hiddenPdfs. Read it with a command instead.)",
     ].join("\n\n"),
     attachments: [
       for (final a in m.attachments)
-        if (!unread.any((u) => identical(u, a))) a,
+        if (!unread(a)) a,
     ],
   );
 }
