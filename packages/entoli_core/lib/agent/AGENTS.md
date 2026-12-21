@@ -1526,10 +1526,15 @@ takes one (`LlmProvider.takesPdfs`: Anthropic's API and OpenAI's own).
 The second is because the model is not the endpoint: Gemini reads PDFs and
 its OpenAI-compatible layer documents no way to send one, and most compatible
 servers reject the part outright. Unknown is no here, unlike images, for the
-same reason. Elsewhere a PDF is named with a pointer to a command. And every
-request resends every PDF in the conversation, so they are kept newest first
-up to `pdfBudgetBytes` and the older ones named: a request over Anthropic's
-32 MB would otherwise fail every turn after it.
+same reason. Elsewhere a PDF is named with a pointer to a command.
+
+**Every request resends every image and PDF in the conversation**, so they
+are kept newest first up to `fileBudgetBytes`, one budget for both, and the
+older ones named; an image so named says to read it again, which attaches it
+as the newest. A request over Anthropic's 32 MB, or Ollama Cloud's, which
+answers 413 at about the same size, would otherwise fail every turn after it:
+`read` caps each image, and a chat that read a few dozen of them was what
+crossed it.
 
 **`read` answers an image or a PDF with the file itself**, saved to
 `resources/` and recorded as an `ImageEvent` between the call and its result,
