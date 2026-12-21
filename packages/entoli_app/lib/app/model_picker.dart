@@ -12,8 +12,6 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
-import "../data/builtin/llm/providers/presets.dart" show providerOf;
-import "settings/model_roles.dart" show suggestedChat;
 import "../providers.dart"
     show
         appSettingsProvider,
@@ -144,12 +142,13 @@ String modelFieldLabel({
   }
   final provider = providers.firstWhereOrNull((p) => p.id == choice.providerId);
   if (choice.modelId == null) {
-    final model = provider == null ? null : defaultOf(providerOf(provider));
+    final served = serving.firstWhereOrNull((p) => p.id == choice.providerId);
+    final model = served == null ? null : defaultOf(served);
     return model == null
         ? nullLabel
         : tr.models.providerDefaultModel(
             model: model,
-            provider: provider!.displayName,
+            provider: served!.displayName,
           );
   }
   final reachable =
@@ -203,7 +202,7 @@ typedef QuickPick = ({
 })
 pickerView({
   required List<CatalogEntry> entries,
-  required List<LlmProviderConfig> providers,
+  required List<LlmProvider> providers,
   required List<ModelRef> favourites,
   required ModelChoice choice,
   required ModelRole role,
@@ -233,11 +232,11 @@ pickerView({
           selected: choice == modelOff,
         ),
       for (final p in providers)
-        if (defaultOf(providerOf(p)) case final model?)
+        if (defaultOf(p) case final model?)
           (
             providerId: p.id,
             title: tr.models.providerDefault(provider: p.displayName),
-            subtitle: modelInfoOf(p, model)?.displayName ?? model,
+            subtitle: modelInfoOf(p.config, model)?.displayName ?? model,
             selected: picked(p.id, null),
           ),
     ],
@@ -273,7 +272,7 @@ class ModelField {
     required ModelRole role,
     required ModelChoice standsFor,
     String? offLabel,
-    String? Function(LlmProvider) defaultOf = suggestedChat,
+    String? Function(LlmProvider) defaultOf = LlmProvider.chatModelOf,
   }) {
     final tr = reader.tr;
     final providers = reader.watch(

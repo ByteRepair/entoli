@@ -318,8 +318,9 @@ A provider's own pick for a job is the provider's to answer (`chatModel`,
 included: the on-device provider picks the catalog's first downloaded model,
 then one added by link, and for a voice the system's engine last; Apple's names
 its model. So a chat on this device keeps every other job on it at step 2,
-with no rule of its own. A provider Settings lists is written as its Default
-entry, the rest by the model's name, which is how a device's models are picked.
+with no rule of its own. The backend asks a provider the same, so a Default
+entry means one thing wherever it is read. The settings as resolved name the
+model each setting comes to, so a reader never works a Default out again.
 
 "Can do the job here" is one question, `DeviceModels.serves`: the provider
 runs here (set up, or this device's own) and serves the model, or for its

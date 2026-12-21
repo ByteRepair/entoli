@@ -46,6 +46,7 @@ import "llm/llm_client.dart";
 import "llm/hosted_models.dart";
 import "llm/readable_client.dart";
 import "llm/llm_registry.dart";
+import "llm/providers/provider.dart" show LlmProvider;
 import "llm/rate_limit_gate.dart";
 import "goal_reviewer.dart";
 import "permission_classifier.dart";
@@ -387,7 +388,8 @@ class BuiltinBackend implements AgentBackend {
               // another device): the id is all that is left to name it by.
               : endpoint == null
               ? missingProviderMessage(englishWords, settings.model, provider)
-              : endpoint.modelInfo(settings.model)?.holdsTurns == false
+              : modelInfoOf(endpoint.config, settings.model)?.holdsTurns ==
+                    false
               ? "${endpoint.config.name}'s model only names chats and checks "
                     "commands: its context is too small for the agent. Pick "
                     "another model for this chat."
@@ -826,7 +828,7 @@ class BuiltinBackend implements AgentBackend {
           ? _resolveModel(
               settings.memory.bgModel,
               settings.memory.bgProvider,
-              defaultOf: LlmProviderConfig.lightDefaultOf,
+              defaultOf: LlmProvider.lightModelOf,
             )
           : null;
       if (memoryStore != null && writer != null) {
@@ -1344,7 +1346,7 @@ class BuiltinBackend implements AgentBackend {
     final target = _resolveModel(
       model,
       provider,
-      defaultOf: LlmProviderConfig.lightDefaultOf,
+      defaultOf: LlmProvider.lightModelOf,
       shortAsk: true,
     );
     if (target == null) return null;
@@ -1737,25 +1739,24 @@ class BuiltinBackend implements AgentBackend {
   ///
   /// [shortAsk] is a title's or a verdict's ask, which a model whose window
   /// is too small for turns answers ([ModelInfo.holdsTurns]); everything else
-  /// resolves one to nothing,
-  /// so a setting naming one leaves its feature off rather than compacting
-  /// on every turn.
+  /// resolves one to nothing, so a setting naming one leaves its feature off
+  /// rather than compacting on every turn.
   _Target? _resolveModel(
     String? model,
     String? provider, {
-    String? Function(LlmProviderConfig) defaultOf =
-        LlmProviderConfig.chatDefaultOf,
+    String? Function(LlmProvider) defaultOf = LlmProvider.chatModelOf,
     bool shortAsk = false,
   }) {
     if (provider == null) return null;
     final endpoint = registry.providerFor(provider);
     if (endpoint == null) return null;
     final config = endpoint.config;
-    final modelId = model ?? defaultOf(config);
+    final modelId = model ?? defaultOf(endpoint);
     if (modelId == null || modelId.isEmpty) return null;
-    final info = endpoint.modelInfo(modelId);
-    if (!shortAsk && info?.holdsTurns == false) return null;
+    // What the model is, not the window this device plans for it.
+    if (!shortAsk && !holdsTurns(config, modelId)) return null;
     final client = registry.clientOf(endpoint);
+    final info = endpoint.modelInfo(modelId);
     // Here rather than at each request: everything that asks the model
     // resolves it through this, the compaction's one-shot read included.
     // Unknown passes images through: a model only the endpoint lists is
@@ -1778,7 +1779,7 @@ class BuiltinBackend implements AgentBackend {
   _Target? _classifierTarget(ModelChoice choice) => _resolveModel(
     choice.modelId,
     choice.providerId,
-    defaultOf: LlmProviderConfig.lightDefaultOf,
+    defaultOf: LlmProvider.lightModelOf,
     shortAsk: true,
   );
 
@@ -1805,7 +1806,7 @@ class BuiltinBackend implements AgentBackend {
     final target = _resolveModel(
       choice.modelId,
       choice.providerId,
-      defaultOf: LlmProviderConfig.lightDefaultOf,
+      defaultOf: LlmProvider.lightModelOf,
     );
     if (target == null) return fallback;
     return LlmGoalReviewer(client: target.client, model: target.modelId);
@@ -1956,11 +1957,7 @@ class BuiltinBackend implements AgentBackend {
     final provider = choice.providerId;
     final endpoint = provider == null ? null : registry.providerFor(provider);
     if (endpoint == null) return null;
-    return endpoint
-        .modelInfo(
-          choice.modelId ?? LlmProviderConfig.chatDefaultOf(endpoint.config),
-        )
-        ?.context;
+    return endpoint.modelInfo(choice.modelId ?? endpoint.chatModel)?.context;
   }
 
   @override

@@ -9,7 +9,6 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/settings/setting.dart";
 
-import "../../data/builtin/llm/providers/presets.dart" show providerOf;
 import "../model_role.dart";
 
 /// A setting that names a model: the provider it is on, and its id there.
@@ -51,10 +50,6 @@ const ModelRoleKeys imageRole = (
   model: SettingKeys.imageModelId,
 );
 
-/// A provider's own pick for new chats, and for the lighter jobs.
-String? suggestedChat(LlmProvider provider) => provider.chatModel;
-String? suggestedLight(LlmProvider provider) => provider.lightModel;
-
 void assignRole(AppSettings s, ModelRoleKeys keys, ModelChoice choice) => s.doc
   ..set(keys.provider, choice.providerId)
   ..set(keys.model, choice.modelId);
@@ -84,21 +79,15 @@ class ModelSlot {
 
   void assign(AppSettings s, ModelChoice choice) => assignRole(s, keys, choice);
 
-  /// The model it comes to in [s], settings [ModelRoles.resolve] answered:
-  /// the one it names, or for a provider's Default entry the one that
-  /// provider suggests. Null where it comes to none.
-  ModelRef? pick(AppSettings s) {
-    final (:providerId, :modelId) = of(s);
-    if (providerId == null) return null;
-    final config = s.llmProviders.firstWhereOrNull((p) => p.id == providerId);
-    final model = modelOf(modelId, config == null ? null : providerOf(config));
-    return model == null ? null : (providerId: providerId, modelId: model);
-  }
-
-  /// The model [modelId] comes to on [provider]: itself, or where it is the
-  /// provider's Default entry, the one the provider suggests.
-  String? modelOf(String? modelId, LlmProvider? provider) =>
-      modelId ?? (provider == null ? null : suggested(provider));
+  /// The model it comes to in [s], settings [ModelRoles.resolve] answered,
+  /// which names each one. Null where it comes to none.
+  ModelRef? pick(AppSettings s) => switch (of(s)) {
+    (providerId: final provider?, modelId: final model?) => (
+      providerId: provider,
+      modelId: model,
+    ),
+    _ => null,
+  };
 }
 
 /// What this device can run, which every model setting asks of it.
@@ -126,7 +115,7 @@ class DeviceModels {
   ModelRef? model(ModelSlot slot, ModelChoice pick) {
     final provider = this.provider(pick.providerId);
     if (provider == null) return null;
-    final id = slot.modelOf(pick.modelId, provider);
+    final id = pick.modelId ?? slot.suggested(provider);
     if (id == null) return null;
     final info = modelInfoOf(provider.config, id);
     final models = provider.serve(id, info, host);
@@ -157,13 +146,15 @@ class ModelRoles {
   ModelSlot slotOf(ModelRoleKeys keys) =>
       slots.firstWhere((s) => s.keys == keys);
 
-  /// [s] with each model setting as what answers it now, null where nothing
-  /// does. For reading: the settings saved are the ones the user made.
+  /// [s] with each model setting as the model that answers it now, null
+  /// where nothing does. For reading: the settings saved are the ones the
+  /// user made.
   AppSettings resolve(AppSettings s, DeviceModels device) {
     final resolved = s.copy();
     final main = _answering(s, _chat, device);
     for (final slot in slots) {
-      slot.assign(resolved, _answering(s, slot, device, main: main));
+      final answer = _answering(s, slot, device, main: main);
+      slot.assign(resolved, device.model(slot, answer) ?? noModel);
     }
     return resolved;
   }
@@ -181,9 +172,8 @@ class ModelRoles {
     final picked => picked,
   };
 
-  /// What answers [slot] while nothing it can use is picked: the first of
-  /// [_candidates] that can do the job here ([DeviceModels.serves]), else
-  /// nothing. [main] is what new chats run on, where it is known already.
+  /// What answers [slot] while nothing it can use is picked: the model the
+  /// first of [_candidates] that can do the job here comes to, else nothing. [main] is what new chats run on, where it is known already.
   ModelChoice automatic(
     AppSettings s,
     ModelSlot slot,
@@ -195,13 +185,13 @@ class ModelRoles {
         slot,
         device,
         main,
-      ).firstWhereOrNull((pick) => device.serves(slot, pick)) ??
+      ).map((pick) => device.model(slot, pick)).nonNulls.firstOrNull ??
       noModel;
 
   /// What Automatic tries for [slot], in order: the provider new chats run on,
   /// its own pick for the job and then, for a job a chat model does, new
-  /// chats' model; each other provider's own pick, as Settings lists them;
-  /// this device's.
+  /// chats' model; each provider's own pick, the user's as Settings lists them
+  /// and then this device's.
   Iterable<ModelChoice> _candidates(
     AppSettings s,
     ModelSlot slot,
@@ -210,32 +200,23 @@ class ModelRoles {
   ) sync* {
     if (slot.keys != defaultRole) {
       final chats = main ?? _answering(s, _chat, device);
-      if (device.provider(chats.providerId) case final provider?) {
-        yield _suggestion(s, slot, provider);
-        if (slot.chats) {
-          if (device.model(_chat, chats) case final model?) yield model;
+      if (chats.providerId case final id?) {
+        yield (providerId: id, modelId: null);
+        if (device.model(_chat, chats) case final model? when slot.chats) {
+          yield model;
         }
       }
     }
+    // The serving list puts this device's first, to shadow a saved provider
+    // that takes one of their ids.
     final listed = {for (final p in s.llmProviders) p.id};
-    for (final provider in device.serving) {
-      if (listed.contains(provider.id)) yield _suggestion(s, slot, provider);
-    }
-    for (final provider in device.serving) {
-      if (!listed.contains(provider.id)) yield _suggestion(s, slot, provider);
+    for (final provider in [
+      ...device.serving.where((p) => listed.contains(p.id)),
+      ...device.serving.where((p) => !listed.contains(p.id)),
+    ]) {
+      yield (providerId: provider.id, modelId: null);
     }
   }
-
-  /// [provider]'s own pick for [slot]: its Default entry where Settings lists
-  /// it, else the model it suggests by name, which is how a device's models
-  /// are picked.
-  ModelChoice _suggestion(
-    AppSettings s,
-    ModelSlot slot,
-    LlmProvider provider,
-  ) => s.llmProviders.any((p) => p.id == provider.id)
-      ? (providerId: provider.id, modelId: null)
-      : (providerId: provider.id, modelId: slot.suggested(provider));
 
   /// Puts back to Automatic each setting [gone] says names a model that is no
   /// longer there. Whether any did.

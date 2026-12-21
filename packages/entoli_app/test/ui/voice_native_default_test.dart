@@ -67,9 +67,12 @@ void main() {
       );
       app.container.invalidate(appSettingsProvider);
       final settings = app.container.read(resolvedSettingsProvider);
-      // The engine's name is no model of the provider's.
-      expect(voiceSpeechSlot.of(settings).providerId, "google");
-      expect(voiceSpeechSlot.of(settings).modelId, isNull);
+      // The engine's name is no model of the provider's: it comes to the
+      // provider's own.
+      expect(voiceSpeechSlot.of(settings), (
+        providerId: "google",
+        modelId: GoogleProvider(GoogleProvider.preset).speechModel,
+      ));
     });
 
     test("the default is not written to disk", () async {

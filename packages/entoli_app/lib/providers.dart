@@ -294,6 +294,7 @@ final onDeviceModelsProvider = Provider<OnDeviceProvider>(
   (ref) => OnDeviceProvider(
     ref.watch(localEngineProvider),
     () => ref.read(appSettingsProvider),
+    texts: () => ref.read(installedLocalModelsProvider),
     voices: () => ref.read(installedVoiceModelsProvider),
   ),
 );
@@ -956,10 +957,18 @@ const List<ModelRoleKeys> _shortAskRoles = [
 
 /// Every setting that names a model, with what a provider suggests for it.
 final modelRoles = ModelRoles([
-  const ModelSlot(defaultRole, ModelRole.agent, suggested: suggestedChat),
+  const ModelSlot(
+    defaultRole,
+    ModelRole.agent,
+    suggested: LlmProvider.chatModelOf,
+  ),
   for (final keys in _shortAskRoles)
-    ModelSlot(keys, ModelRole.shortAsk, suggested: suggestedLight),
-  const ModelSlot(memoryRole, ModelRole.text, suggested: suggestedLight),
+    ModelSlot(keys, ModelRole.shortAsk, suggested: LlmProvider.lightModelOf),
+  const ModelSlot(
+    memoryRole,
+    ModelRole.text,
+    suggested: LlmProvider.lightModelOf,
+  ),
   ModelSlot(
     imageRole,
     ModelRole.image,
@@ -1561,8 +1570,9 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
     libraryFor: (project) => ref.read(promptLibraryProvider(project)),
     projectFolders: (project) => shell.projectFolders(project: project),
     serverPrompts: McpServerPrompts(ref.watch(mcpServersProvider)),
-    modelHere: (pick) =>
-        modelRoles.chatPickOf(pick, ref.read(deviceModelsProvider)) == pick,
+    modelHere: (pick) => ref
+        .read(deviceModelsProvider)
+        .serves(modelRoles.slotOf(defaultRole), pick),
   );
   // A rebuilt repository reads sm.json afresh: this one's presses first.
   ref.onDispose(() => unawaited(repo.cards.save()));

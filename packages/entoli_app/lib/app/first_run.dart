@@ -1,7 +1,5 @@
 import "dart:async";
 
-import "package:collection/collection.dart";
-
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
@@ -11,7 +9,7 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/agent_browser.dart" show embeddedBrowserId;
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/download.dart";
-import "package:entoli_core/model/model_registry.dart" show modelInfoOf;
+import "package:entoli_core/model/model_registry.dart" show holdsTurns;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/rootfs.dart";
@@ -28,14 +26,13 @@ import "downloads/rootfs_downloads.dart";
 /// for turns, which an Apple device lists before anything is set up, does not
 /// open the tour's gate.
 final agentModelCountProvider = Provider<int>((ref) {
-  final serving = ref.watch(modelProvidersProvider);
-  bool holdsTurns(ModelOption m) {
-    final provider = serving.firstWhereOrNull((p) => p.id == m.providerId);
-    return modelInfoOf(provider?.config, m.modelId)?.holdsTurns ?? true;
-  }
-
+  final device = ref.watch(deviceModelsProvider);
   final models = ref.watch(availableModelsProvider).value ?? const [];
-  return models.where(holdsTurns).length;
+  return models
+      .where(
+        (m) => holdsTurns(device.provider(m.providerId)?.config, m.modelId),
+      )
+      .length;
 });
 
 /// Whether some model is reachable and new chats have one to answer them:

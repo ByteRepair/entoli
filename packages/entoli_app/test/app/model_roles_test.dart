@@ -78,7 +78,7 @@ void main() {
         (providerId: openAi.id, modelId: "gpt-x"),
       );
       for (final keys in [titleRole, memoryRole, imageRole]) {
-        expect(automatic(s, keys), (providerId: openAi.id, modelId: null));
+        expect(automatic(s, keys).providerId, openAi.id);
       }
     });
 
@@ -175,11 +175,8 @@ void main() {
         providerId: anthropic.id,
         modelId: "claude-sonnet-4",
       ));
-      expect(answers(imageRole), (providerId: google.id, modelId: null));
-      expect(answers(voiceSpeechSlot.keys), (
-        providerId: google.id,
-        modelId: null,
-      ));
+      expect(answers(imageRole).providerId, google.id);
+      expect(answers(voiceSpeechSlot.keys).providerId, google.id);
     });
 
     test("nothing to answer is nothing", () {
@@ -237,7 +234,7 @@ void main() {
       ]);
       expect(answers(voiceSpeechSlot.keys), (
         providerId: "google",
-        modelId: null,
+        modelId: "gemini-3.8-flash-lite-tts",
       ));
     });
 
@@ -294,10 +291,7 @@ void main() {
         for (final slot in modelRoles.slots) {
           final off = slot == voiceLiveSlot;
           expect(shown(slot.keys), off ? modelOff : none);
-          expect(
-            answers(slot.keys),
-            off ? none : (providerId: google.id, modelId: null),
-          );
+          expect(answers(slot.keys).providerId, off ? null : google.id);
         }
       });
     }

@@ -21,8 +21,8 @@ T? servedPick<T extends Model>(
 ) {
   final pick = ref.watch(resolvedSettingsProvider.select(setting));
   if (pick == null) return null;
-  final host = ref.watch(deviceModelsProvider).host;
-  return resolveIn<T>(ref.watch(modelProvidersProvider), pick, (_) => host);
+  final device = ref.watch(deviceModelsProvider);
+  return resolveIn<T>(device.serving, pick, (_) => device.host);
 }
 
 /// What finds the model a slot's setting comes to, as the kind asked for.

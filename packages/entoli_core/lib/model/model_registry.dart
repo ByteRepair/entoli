@@ -101,6 +101,11 @@ class ModelCatalog {
 /// constant here is what that is while the reader is the compaction
 /// machinery, which cannot wait on a channel round trip. A null model id is
 /// the provider's default — the system model.
+/// Whether [modelId] on [provider], as far as is known of it, holds a turn
+/// ([ModelInfo.holdsTurns]).
+bool holdsTurns(LlmProviderConfig? provider, String? modelId) =>
+    modelInfoOf(provider, modelId)?.holdsTurns ?? true;
+
 ModelInfo? modelInfoOf(LlmProviderConfig? provider, String? modelId) {
   if (provider == null) return null;
   if (provider.id == appleProviderId) {

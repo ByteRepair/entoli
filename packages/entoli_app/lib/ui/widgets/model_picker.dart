@@ -5,7 +5,6 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/transcript/reader.dart" show WidgetReader;
 
 import "../../app/model_picker.dart" show ModelField;
-import "../../app/settings/model_roles.dart" show suggestedChat;
 import "enabled_rows.dart";
 import "model_catalog_page.dart";
 import "resettable_field.dart";
@@ -36,7 +35,7 @@ class ModelPicker extends ConsumerWidget {
     required this.onChanged,
     required this.standsFor,
     this.offLabel,
-    this.defaultOf = suggestedChat,
+    this.defaultOf = LlmProvider.chatModelOf,
     this.helperOffText,
     this.role = ModelRole.agent,
     this.title,

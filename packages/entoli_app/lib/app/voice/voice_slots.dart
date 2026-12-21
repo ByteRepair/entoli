@@ -44,7 +44,7 @@ const voiceTalkerSlot = ModelSlot(
     model: SettingKeys.voiceTalkerModelId,
   ),
   ModelRole.agent,
-  suggested: suggestedLight,
+  suggested: LlmProvider.lightModelOf,
 );
 
 /// The model each provider suggests for one of voice mode's pickers, which is

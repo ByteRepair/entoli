@@ -21,14 +21,21 @@ import "../../local/local_engine.dart";
 /// Always there, with nothing in it until something is downloaded — an empty
 /// provider is in no picker, so nothing has to keep it out of one.
 class OnDeviceProvider extends LlmProvider with KeyFree {
-  const OnDeviceProvider(this._engine, this._settings, {required this.voices})
-    : super(onDeviceConfig);
+  const OnDeviceProvider(
+    this._engine,
+    this._settings, {
+    required this.texts,
+    required this.voices,
+  }) : super(onDeviceConfig);
 
   final LocalEngine _engine;
   final AppSettings Function() _settings;
 
-  /// The voice models usable here: downloaded, or a system engine the device
-  /// has. Read when asked, since a download lands while this is held.
+  /// The text models downloaded, and the voice models usable here: downloaded,
+  /// or a system engine the device has. Read when asked, since a download
+  /// lands while this is held, and from what is known rather than the disk,
+  /// since every read of the settings asks.
+  final Set<String> Function() texts;
   final Set<String> Function() voices;
 
   @override
@@ -39,10 +46,11 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
   /// A voice's last choice is the system's engine, which is in no catalog
   /// either.
   @override
-  String? get chatModel => _firstOf([
-    for (final m in _engine.catalog) m.id,
-    ..._engine.installed.sorted((a, b) => a.compareTo(b)),
-  ], _engine.installed.toSet());
+  String? get chatModel {
+    final here = texts();
+    return _engine.catalog.map((m) => m.id).firstWhereOrNull(here.contains) ??
+        here.minOrNull;
+  }
 
   @override
   String? get lightModel => chatModel;
@@ -56,15 +64,9 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
 
   String? _firstVoice<T extends VoiceModel>(List<T> catalog) {
     final here = voices();
-    return _firstOf([
-      for (final m in catalog) m.id,
-      for (final id in here)
-        if (voiceModelById(id) is T) id,
-    ], here);
+    return catalog.map((m) => m.id).firstWhereOrNull(here.contains) ??
+        here.firstWhereOrNull((id) => voiceModelById(id) is T);
   }
-
-  static String? _firstOf(Iterable<String> ids, Set<String> here) =>
-      ids.firstWhereOrNull(here.contains);
 
   /// The text models alone, which are what a chat lists. Answered from what is
   /// on disk rather than by asking the engine, since asking would mean loading

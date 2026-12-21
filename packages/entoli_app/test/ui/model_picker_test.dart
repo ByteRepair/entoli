@@ -5,8 +5,6 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_app/data/builtin/llm/on_device_provider.dart";
 import "package:entoli_app/data/local/apple_fm.dart";
 import "package:entoli_app/data/local/local_engine.dart";
-import "package:entoli_app/app/settings/model_roles.dart"
-    show suggestedChat, suggestedLight;
 import "package:entoli_app/data/builtin/llm/providers/presets.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/llm_provider.dart";
@@ -87,6 +85,7 @@ void main() {
     final onDevice = OnDeviceProvider(
       const NoLocalEngine(),
       () => AppSettings(),
+      texts: () => const {},
       voices: () => const {"whisper-tiny", "piper-en_US-amy"},
     );
     List<String> offered(ModelRole role) => [
@@ -136,7 +135,7 @@ void main() {
           choice: choice,
           offLabel: offLabel,
           standsFor: standsFor,
-          defaultOf: defaultOf ?? suggestedChat,
+          defaultOf: defaultOf ?? LlmProvider.chatModelOf,
           role: role,
           onChanged: (c) => reported = c,
         ),
@@ -217,7 +216,7 @@ void main() {
   testWidgets("a light picker's Default entry names the light default", (
     tester,
   ) async {
-    await pump(tester, defaultOf: suggestedLight, offLabel: "Off");
+    await pump(tester, defaultOf: LlmProvider.lightModelOf, offLabel: "Off");
 
     await openModelCatalog(tester);
     expect(catalogLabels(tester), contains("nemotron-3-nano:30b"));

@@ -40,6 +40,7 @@ void main() {
   OnDeviceProvider onDevice(LocalModelStore store) => OnDeviceProvider(
     failing(store),
     () => AppSettings(),
+    texts: () => const {},
     voices: () => const {},
   );
 

@@ -79,6 +79,11 @@ abstract class LlmProvider {
   String? get chatModel => config.defaultModelId;
   String? get lightModel => config.defaultLightModelId;
 
+  /// [chatModel] and [lightModel] as what a role's Default entry resolves to,
+  /// named once so the pickers and the backend read the same two rules.
+  static String? chatModelOf(LlmProvider provider) => provider.chatModel;
+  static String? lightModelOf(LlmProvider provider) => provider.lightModel;
+
   /// What the Image LLM's Default resolves to. Null where it makes no images.
   String? get imageModel => null;
 
