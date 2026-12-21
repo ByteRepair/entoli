@@ -1374,12 +1374,13 @@ void main() {
       WidgetTester tester,
       VoiceViewState state, {
       VoidCallback? onDone,
+      ValueChanged<bool>? onPaused,
     }) => app.pump(
       tester,
       Scaffold(
         body: VoiceControls(
           state: state,
-          onMute: () {},
+          onPaused: onPaused ?? (_) {},
           onStop: () {},
           onDone: onDone ?? () {},
         ),
@@ -1414,6 +1415,59 @@ void main() {
       );
       expect(find.text("Listen"), findsOneWidget);
       expect(find.byIcon(Icons.mic_off_outlined), findsOneWidget);
+    });
+
+    group("the microphone button", () {
+      Future<List<bool>> pressMic(
+        WidgetTester tester, {
+        required bool paused,
+        required Duration for_,
+      }) async {
+        final asked = <bool>[];
+        await pumpControls(
+          tester,
+          VoiceViewState(status: VoiceStatus.listening, paused: paused),
+          onPaused: asked.add,
+        );
+        final press = await tester.startGesture(
+          tester.getCenter(
+            find.byIcon(paused ? Icons.mic_off_outlined : Icons.mic_none),
+          ),
+        );
+        await tester.pump(for_);
+        await press.up();
+        await tester.pump();
+        return asked;
+      }
+
+      testWidgets("held, it is open for as long as the finger is down", (
+        tester,
+      ) async {
+        final asked = await pressMic(
+          tester,
+          paused: true,
+          for_: const Duration(seconds: 2),
+        );
+        expect(asked, [false, true]);
+      });
+
+      testWidgets("tapped, it opens and stays open", (tester) async {
+        final asked = await pressMic(
+          tester,
+          paused: true,
+          for_: const Duration(milliseconds: 80),
+        );
+        expect(asked, [false]);
+      });
+
+      testWidgets("pressed while open, it mutes, however long", (tester) async {
+        final asked = await pressMic(
+          tester,
+          paused: false,
+          for_: const Duration(seconds: 2),
+        );
+        expect(asked, [true]);
+      });
     });
 
     testWidgets("done is offered whatever the session is doing", (
@@ -1506,10 +1560,10 @@ void main() {
     await pumpUntil(tester, find.text("Paused"));
   });
 
-  group("touch to speak", () {
+  group("starting muted", () {
     Future<void> turnOn() => app.container
         .read(appSettingsProvider.notifier)
-        .put(SettingKeys.voiceTouchToSpeak, true);
+        .put(SettingKeys.voiceStartsMuted, true);
 
     test("a session opens muted, and is otherwise any other", () async {
       app.backend.scriptedEvents = [
@@ -1522,7 +1576,7 @@ void main() {
       expect(voiceState().paused, isTrue);
       expect(session.listening, isFalse);
 
-      voice().togglePaused();
+      voice().setPaused(false);
       expect(session.listening, isTrue);
 
       session.hear("go on then");
@@ -1540,8 +1594,8 @@ void main() {
       await startVoice();
 
       voice()
-        ..togglePaused()
-        ..togglePaused();
+        ..setPaused(false)
+        ..setPaused(true);
 
       expect(app.voice.session!.listening, isFalse);
       expect(app.voice.session!.finished, 1);

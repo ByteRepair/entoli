@@ -96,7 +96,7 @@ class VoiceDock extends ConsumerWidget {
             const SizedBox(height: 16),
             VoiceControls(
               state: voice,
-              onMute: session.togglePaused,
+              onPaused: session.setPaused,
               onStop: session.hush,
               onDone: ref.read(voiceSeatProvider.notifier).close,
             ),
