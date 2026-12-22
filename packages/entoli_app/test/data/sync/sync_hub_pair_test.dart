@@ -303,35 +303,38 @@ void main() {
 
   /// A real pairing leaves a gap of seconds between confirms, unlike one
   /// synchronous block.
-  test("a pairing survives one side confirming long before the other", () async {
-    final state = _seedChat(home);
-    final links = loopbackPair();
-    final psk = generatePsk();
-    final a = home.hub.establishForTest(
-      link: links.$1,
-      weOffered: true,
-      psk: psk,
-    );
-    final b = away.hub.establishForTest(
-      link: links.$2,
-      weOffered: false,
-      psk: psk,
-    );
-    await waitForSync(
-      () =>
-          home.hub.pairing.value?.stage == PairingStage.confirming &&
-          away.hub.pairing.value?.stage == PairingStage.confirming,
-    );
-    expect(home.hub.pairing.value!.sas, away.hub.pairing.value!.sas);
+  test(
+    "a pairing survives one side confirming long before the other",
+    () async {
+      final state = _seedChat(home);
+      final links = loopbackPair();
+      final psk = generatePsk();
+      final a = home.hub.establishForTest(
+        link: links.$1,
+        weOffered: true,
+        psk: psk,
+      );
+      final b = away.hub.establishForTest(
+        link: links.$2,
+        weOffered: false,
+        psk: psk,
+      );
+      await waitForSync(
+        () =>
+            home.hub.pairing.value?.stage == PairingStage.confirming &&
+            away.hub.pairing.value?.stage == PairingStage.confirming,
+      );
+      expect(home.hub.pairing.value!.sas, away.hub.pairing.value!.sas);
 
-    home.hub.confirmPairing(true);
-    away.hub.confirmPairing(true);
-    await Future.wait([a, b]);
+      home.hub.confirmPairing(true);
+      away.hub.confirmPairing(true);
+      await Future.wait([a, b]);
 
-    away.hub.followChat(state.id);
-    await waitForSync(() => away.hub.mirror(state.id) != null);
-    expect(away.hub.peers.value[home.identity.id]?.status, PeerStatus.online);
-  });
+      away.hub.followChat(state.id);
+      await waitForSync(() => away.hub.mirror(state.id) != null);
+      expect(away.hub.peers.value[home.identity.id]?.status, PeerStatus.online);
+    },
+  );
 
   test(
     "a pairing refused after the other side confirmed leaves nothing",

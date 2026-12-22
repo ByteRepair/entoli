@@ -129,25 +129,26 @@ void main() {
     );
   });
 
-  testWidgets("releasing the talk button asks for the sentence it was held for", (
-    tester,
-  ) async {
-    final (recognizer, events) = await listening(tester);
+  testWidgets(
+    "releasing the talk button asks for the sentence it was held for",
+    (tester) async {
+      final (recognizer, events) = await listening(tester);
 
-    await recognizer.setListening(false, finish: true);
-    // No language on the way out: shutting a microphone cannot change it.
-    expect(invoked.last.arguments, {"on": false, "finish": true});
+      await recognizer.setListening(false, finish: true);
+      // No language on the way out: shutting a microphone cannot change it.
+      expect(invoked.last.arguments, {"on": false, "finish": true});
 
-    // The gate is not asked: a held button is not second-guessed by loudness.
-    await room(0.0);
-    await incoming("rms", 0.5);
-    await incoming("heard", "what was said while it was held");
-    await tester.pump();
-    expect(
-      events.whereType<VoiceHeard>().single.text,
-      "what was said while it was held",
-    );
-  });
+      // The gate is not asked: a held button is not second-guessed by loudness.
+      await room(0.0);
+      await incoming("rms", 0.5);
+      await incoming("heard", "what was said while it was held");
+      await tester.pump();
+      expect(
+        events.whereType<VoiceHeard>().single.text,
+        "what was said while it was held",
+      );
+    },
+  );
 
   testWidgets("a recognition error fails the listener", (tester) async {
     final (recognizer, events) = await listening(tester);

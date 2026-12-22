@@ -393,29 +393,32 @@ something else entirely
       expect(pool.running.value, isEmpty);
     });
 
-    test("every downloaded model is offered, not just the loaded one", () async {
-      final pool = failing();
+    test(
+      "every downloaded model is offered, not just the loaded one",
+      () async {
+        final pool = failing();
 
-      // Nothing has been asked for, so nothing is running — yet the picker is
-      // full.
-      expect(pool.running.value, isEmpty);
-      expect(pool.installed, ggufCatalog.map((m) => m.id));
-      expect(
-        [
-          for (final m in onDevice(
-            const _AlwaysInstalled(),
-          ).offered(ModelCatalog.empty, ModelHost.resolving()))
-            m.ref,
-        ],
-        [
-          for (final m in ggufCatalog)
-            (providerId: localProviderId, modelId: m.id),
-        ],
-      );
-      // No address of its own: each model is its own process on its own port,
-      // and the endpoint's client is what routes between them.
-      expect(onDevice(const _AlwaysInstalled()).config.baseUrl, isEmpty);
-    });
+        // Nothing has been asked for, so nothing is running — yet the picker is
+        // full.
+        expect(pool.running.value, isEmpty);
+        expect(pool.installed, ggufCatalog.map((m) => m.id));
+        expect(
+          [
+            for (final m in onDevice(
+              const _AlwaysInstalled(),
+            ).offered(ModelCatalog.empty, ModelHost.resolving()))
+              m.ref,
+          ],
+          [
+            for (final m in ggufCatalog)
+              (providerId: localProviderId, modelId: m.id),
+          ],
+        );
+        // No address of its own: each model is its own process on its own port,
+        // and the endpoint's client is what routes between them.
+        expect(onDevice(const _AlwaysInstalled()).config.baseUrl, isEmpty);
+      },
+    );
 
     test("a model's window is the context this device runs it with", () {
       final first = ggufCatalog.first;
