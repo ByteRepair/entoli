@@ -90,25 +90,37 @@ class SelectedProject extends Notifier<ProjectRef> {
   @override
   ProjectRef build() => localProject(null);
 
-  /// Re-picking the project already selected still reaches the listeners: a
-  /// new chat may have been put on another device's copy of the group, and
-  /// picking the group again in the switcher is how that goes back to home.
-  @override
-  bool updateShouldNotify(ProjectRef previous, ProjectRef next) => true;
-
-  void select(ProjectRef project) => state = project;
+  void select(ProjectRef project) {
+    // Picking the project already selected leaves the value where it is, so
+    // the new-chat screen's place is told by the pick itself.
+    if (project == state) ref.read(projectPicksProvider.notifier).pick();
+    state = project;
+  }
 
   /// A chat of the one being left is not in the list any more, so keeping it
   /// selected would leave the pane showing something the sidebar denies — and
   /// dropping it is also what starts a chat in the project just picked.
   void switchTo(ProjectRef project) {
-    state = project;
+    select(project);
     ref.read(selectedChatIdProvider.notifier).select(null);
   }
 }
 
 final selectedProjectProvider = NotifierProvider<SelectedProject, ProjectRef>(
   SelectedProject.new,
+);
+
+/// Counts every pick of a project, the one already selected included: a
+/// reader that only needs the project's value listens to the selection.
+class ProjectPicks extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void pick() => state++;
+}
+
+final projectPicksProvider = NotifierProvider<ProjectPicks, int>(
+  ProjectPicks.new,
 );
 
 /// Whether the sidebar is docked beside the chat pane where the window is wide

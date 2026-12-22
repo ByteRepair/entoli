@@ -146,7 +146,7 @@ class _NewChatState extends ConsumerState<_NewChat> {
   Widget build(BuildContext context) {
     final session = ref.watch(newChatSessionProvider);
     return ListenableBuilder(
-      listenable: Listenable.merge([session.starting, session.place]),
+      listenable: session.changes,
       builder: (context, _) => _screen(context),
     );
   }
@@ -275,8 +275,10 @@ class _EmptyChat extends ConsumerWidget {
                 selected: (device: device, project: project),
                 settled: true,
               ),
-            if (showSyncedCards) const PairedProjectBadges(),
-            if (showSyncedCards) const NewChatDevicePicker(),
+            if (showSyncedCards) ...[
+              const PairedProjectBadges(),
+              const NewChatDevicePicker(),
+            ],
             _StarterChips(
               at: (device: device, project: project),
               controller: controller,

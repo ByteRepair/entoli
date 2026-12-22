@@ -318,6 +318,12 @@ void main() {
         matching: find.byType(CheckedPopupMenuItem<ProjectRef>),
       );
 
+      Future<void> pickDevice(WidgetTester tester, String label) async {
+        await openMenu(tester);
+        await tester.tap(menuItem(label));
+        await tester.pumpAndSettle();
+      }
+
       testWidgets("a project on two devices says where, and picks another", (
         tester,
       ) async {
@@ -426,11 +432,10 @@ void main() {
         "a chat that exists with nothing said in it shows no device",
         (tester) async {
           app = TestApp.create(remotes: [mirror("r1", "work")]);
-          await io(tester, () => app.repo.createProject("work"));
-          final chat = await io(
-            tester,
-            () => app.seedChat(title: "fresh", project: "work"),
-          );
+          final chat = await io(tester, () async {
+            await app.repo.createProject("work");
+            return app.seedChat(title: "fresh", project: "work");
+          });
           app.container
               .read(selectedProjectProvider.notifier)
               .select(localProject("work"));
@@ -452,13 +457,13 @@ void main() {
         tester,
       ) async {
         app = TestApp.create(remotes: [mirror("r1", "work")]);
-        await io(tester, () => app.repo.createProject("work"));
-        await io(tester, () => app.repo.createProject("personal"));
+        await io(tester, () async {
+          await app.repo.createProject("work");
+          await app.repo.createProject("personal");
+        });
         await open(tester);
         await badge(tester, "work");
-        await openMenu(tester);
-        await tester.tap(menuItem("Desktop"));
-        await tester.pumpAndSettle();
+        await pickDevice(tester, "Desktop");
         expect(find.widgetWithText(ActionChip, "On Desktop"), findsOneWidget);
 
         await badge(tester, "personal");
@@ -479,9 +484,7 @@ void main() {
         await io(tester, () => app.repo.createProject("work"));
         await open(tester);
         await badge(tester, "work");
-        await openMenu(tester);
-        await tester.tap(menuItem("Desktop"));
-        await tester.pumpAndSettle();
+        await pickDevice(tester, "Desktop");
         expect(place(), (device: "desk", project: "work"));
 
         // Away, with the project still listed for the chat kept here.
@@ -575,9 +578,7 @@ void main() {
         await io(tester, () => app.repo.createProject("work"));
         await open(tester);
         await badge(tester, "work");
-        await openMenu(tester);
-        await tester.tap(menuItem("Desktop"));
-        await tester.pumpAndSettle();
+        await pickDevice(tester, "Desktop");
         expect(place(), (device: "desk", project: "work"));
 
         app.container

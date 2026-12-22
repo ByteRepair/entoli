@@ -545,13 +545,13 @@ nothing. The pick is `NewChatSession.place`, not `selectedProjectProvider`:
 combined view holds the selection to the group's `home`
 (`placeSelectedProjectProvider`), so the only place for a per-chat device is
 the screen that makes the chat. Changing the project badge — or picking the
-group again in the switcher, which notifies even when it is the project already
-selected — resets the place to the group's home; a chosen device that goes
-away, or whose copy leaves the listing, puts the place on a copy the group has
-that is online (this device's where there is one), and with none online the
-chip still opens the menu so one coming back can be picked. `send` starts the
-chat on the place, so the question, the starters, the composer's device and the
-settings all follow it.
+group again in the switcher, which `ProjectPicks` carries even when it is the
+project already selected — resets the place to the group's home; a chosen
+device that goes away, or whose copy leaves the listing, puts the place on a
+copy the group has that is online (this device's where there is one), and with
+none online the chip still opens the menu so one coming back can be picked.
+`send` starts the chat on the place, so the question, the starters, the
+composer's device and the settings all follow it.
 
 In the new-chat screen's bar, **`SyncIndicator`** is a dot saying whether any
 paired device is connected, and opens the **`DevicesDrawer`**: those devices, to

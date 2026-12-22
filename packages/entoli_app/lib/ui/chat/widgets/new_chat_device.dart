@@ -25,41 +25,34 @@ class NewChatDevicePicker extends ConsumerWidget {
     final group = ref.watch(shownProjectProvider);
     final places = group.places;
     final alone = places.length == 1;
-    if (alone && group.home.device == null) return const SizedBox.shrink();
+    if (alone && places.first.device == null) return const SizedBox.shrink();
     final session = ref.watch(newChatSessionProvider);
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: ValueListenableBuilder(
         valueListenable: session.place,
-        builder: (context, place, _) {
-          final project = ref.watch(projectProvider(place));
-          final name = ref.watch(project.device.name);
-          final online = ref.watch(project.device.online);
-          final label = switch ((place.device, online)) {
-            (null, _) => context.tr.chat.onThisDevice,
-            (_, true) => context.tr.chat.onDevice(
-              device: _deviceName(context, name),
-            ),
-            (_, false) => context.tr.chat.onDeviceOffline(
-              device: _deviceName(context, name),
-            ),
-          };
-          // A project only a paired device has says whose it is and offers
-          // nothing to pick; where there are places beside this one it stays
-          // a chip, even with the placed device away, so an online one is
-          // still in reach.
-          return Builder(
-            builder: (context) => _DeviceChoice(
-              label: label,
-              tooltip: alone
-                  ? null
-                  : context.tr.chat.chooseTheDeviceForThisChat,
-              onTap: alone ? null : () => _choose(context, ref, places, place),
-            ),
-          );
-        },
+        // A project only a paired device has says whose it is and offers
+        // nothing to pick; where there are places beside this one it stays a
+        // chip, even with the placed device away, so an online one is still
+        // in reach.
+        builder: (context, place, _) => _DeviceChoice(
+          label: _where(context, ref, place),
+          tooltip: context.tr.chat.chooseTheDeviceForThisChat,
+          onTap: alone ? null : () => _choose(context, ref, places, place),
+        ),
       ),
     );
+  }
+
+  /// What the chip says of [at]: "On this device", "On Desktop", or "On
+  /// Desktop · offline" while that device is away.
+  String _where(BuildContext context, WidgetRef ref, ProjectRef at) {
+    if (at.device == null) return context.tr.chat.onThisDevice;
+    final project = ref.watch(projectProvider(at));
+    final name = _deviceName(context, ref.watch(project.device.name));
+    return ref.watch(project.device.online)
+        ? context.tr.chat.onDevice(device: name)
+        : context.tr.chat.onDeviceOffline(device: name);
   }
 
   Future<void> _choose(
