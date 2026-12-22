@@ -639,9 +639,10 @@ guest knows a file by its mount, so a lock taken under `/root` does not exclude
 one taken through the host path. The rootfs's own database does lock on the
 host, and may only because it is outside the App Group.
 
-**What the app keeps read-only stays read-only in the guest.** `Shell.start`'s
-`readOnly` (see "A whole Linux under proot" in
-`packages/entoli_shell/lib/AGENTS.md`) is bound read-only at each one's own
+**What the app keeps read-only stays read-only in the guest.**
+`Shell.start`'s `readOnly` list — a chat's `resources/`, the skills and agents
+directories (see "A whole Linux under proot" in
+`packages/entoli_shell/lib/AGENTS.md`) — is bound read-only at each one's own
 host path (`bind_read_only`, through `ish_session_init`'s `read_only`), over
 the data-directory bind
 that already reaches it: the longer mount point wins the lookup. Upstream
@@ -681,8 +682,8 @@ workspace lands in it: `createItem` writes the file or folder, `modifyItem`
 swaps new contents in, `deleteItem` removes the item. The root has no
 directory to write to, so an item added there stays on the device
 (`excludedFromSync`), and the projects, Chats and the chats' own folders
-cannot be deleted (`isFixed`). Nothing can be renamed or moved: the system
-wants an identifier to outlive both.
+cannot be deleted (`isFixed`). Nothing can be renamed or moved: an identifier
+is the item's path, and the system wants it to outlive both.
 The root still says it takes children, because a replica
 folder the system may not add to is one it cannot fill (`cannotSetMetadata`,
 EPERM, on the iOS 27 simulator).

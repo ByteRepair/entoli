@@ -108,5 +108,5 @@ UpgradeCode and so this installer replacing its own prior work —
 `AllowSameVersionUpgrades` included, so a rebuild of one version replaces
 rather than installs beside. Only the installed exe checks: one that is not
 under `%ProgramFiles%\Entoli` (a `flutter run`, a copied Release folder)
-would install an MSI over a folder it is not running from. See "The
-automatic update" in `packages/entoli_app/lib/core/platform/AGENTS.md`.
+would install an MSI over a folder it is not running from. See "Putting the
+update in place" in `packages/entoli_app/lib/core/platform/AGENTS.md`.

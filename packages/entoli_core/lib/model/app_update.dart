@@ -112,9 +112,9 @@ Future<String> latestReleaseTag(
   }
 }
 
-/// The platform half of the automatic update — see "The automatic update" in
-/// `packages/entoli_app/lib/core/platform/AGENTS.md`. One side per desktop;
-/// the phones answer [UnavailableAppUpdateHost].
+/// The platform half of the automatic update — see "Putting the update in
+/// place" in `packages/entoli_app/lib/core/platform/AGENTS.md`. One side per
+/// desktop; the phones answer [UnavailableAppUpdateHost].
 abstract class AppUpdateHost {
   /// Whether this build is one the updater serves at all. The three desktops
   /// are; it is what takes the setting's row off the page everywhere else.

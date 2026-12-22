@@ -29,10 +29,12 @@ the phones are.
 ## The entitlements
 
 Both `DebugProfile.entitlements` and `Release.entitlements` are generated files
-reduced to almost nothing: Release keeps only the microphone, the location
-and the calendars (the Location and Calendar integrations) and Apple Events,
-which hardened runtime otherwise denies (see "The DMG"), and
-DebugProfile only
+reduced to almost nothing: Release keeps only the microphone, the location and
+the calendars
+(`com.apple.security.personal-information.location` and
+`.calendars`, the Location and Calendar integrations) and Apple Events
+(`com.apple.security.automation.apple-events`), which hardened runtime
+otherwise denies (see "The DMG"), and DebugProfile only
 `com.apple.security.cs.allow-jit`, since a debug build runs the VM with a JIT
 and a future hardened-runtime debug signing would want it. Signing under
 hardened runtime with those two entitlements is the release story: `make-dmg.sh
@@ -590,7 +592,7 @@ directory the app sits in, which is what a drag-install needs too; a bundle
 whose directory cannot be written — a mounted image, a translocated copy, a
 non-admin `/Applications` — checks nothing, as does a trigger's wake
 (`ENTOLI_WAKE`), which quits before a download could finish.
-See "The automatic update" in
+See "Putting the update in place" in
 `packages/entoli_app/lib/core/platform/AGENTS.md`.
 
 ## Tests on this host

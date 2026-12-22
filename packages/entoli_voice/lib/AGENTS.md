@@ -184,10 +184,9 @@ audio in an ordinary request, and nothing Live.
 
 ## The system engines
 
-**iOS is the same story over Apple's engines, and simpler:** `VoiceChannel.swift`
-answers the contract `VoiceChannel.kt` does, sharing the Dart `Native*`
-strategies with `android_voice.dart`. See "Voice mode" in `ios/AGENTS.md` for
-the recognizer, the grants and what the simulator cannot do.
+**iOS is the same story over Apple's engines, and simpler.** See "Voice mode"
+in `ios/AGENTS.md` for the contract, the recognizer, the grants and what the
+simulator cannot do.
 
 A phone already has a speech recognizer and a speech synthesiser, and until this
 landed voice mode ignored both and asked for a download first. So on Android
@@ -689,14 +688,13 @@ does; see "Where the app's data lives" in
 `packages/entoli_paths/lib/AGENTS.md` for each platform's answer and the
 `ENTOLI_CACHE` that overrides it.
 
-**Android is the one place "cache" is the wrong word** — see "Where the app's
-data lives" in `packages/entoli_paths/lib/AGENTS.md` for why the phones keep
-theirs in Application Support. The app's settings offer a Clear Cache button
-on top of that, and a 140 MB model the user deliberately downloaded must not
-go that way. `FilesChannel` already stages shares in `cacheDir`, where losing
-a copy is harmless; this is not that. So voice models live under Android's
-support directory, a sibling of the `app_flutter` tree the data directory
-lives under: outside the backup, and not thrown away.
+**Android's cache is evictable**: `getCacheDir()` is what the system empties
+under storage pressure and the Clear Cache button clears, and a 140 MB model
+the user deliberately downloaded must not go that way. `FilesChannel` stages
+shares in `cacheDir`, where losing a copy is harmless; this is not that. So
+voice models live under Android's support directory, a sibling of the
+`app_flutter` tree the data directory lives under: outside the backup, and
+not thrown away.
 
 A `.complete` marker is written last in each model's directory, and it is the
 whole of what "installed" means — the same trick `turnEnd` plays in

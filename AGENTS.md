@@ -20,14 +20,14 @@ Kotlin package moved with it.
 Notes live beside the code they describe, loading when that code is read
 instead of every session. A section named in a cross-reference is listed below.
 
-- `packages/AGENTS.md` — The adapters, The two front ends, and the tests
-  holding them
+- `packages/AGENTS.md` — The adapters, The two front ends
 - `packages/entoli_core/AGENTS.md` — The core, its layers
 - `packages/entoli_core/lib/model/AGENTS.md` — The conversation log, Threads,
   The projection, One accumulation, Compaction, Callbacks and the wired skill,
   Goals, Carrying on an interrupted turn, Starting a chat and naming it, Skills
   and agents, Tools per agent, Resending a message, Reactions, Attachments,
-  Triggers; On-disk layout, Read-only directories, Migrations, Projects
+  Triggers; On-disk layout, Read-only directories, Migrations, Projects,
+  The automatic update
 - `packages/entoli_core/lib/model/l10n/AGENTS.md` — The app's languages
 - `packages/entoli_core/lib/model/bot_avatar/AGENTS.md` — Bot Avatars
 - `packages/entoli_core/lib/model/room/AGENTS.md` — The room and its
@@ -53,7 +53,8 @@ instead of every session. A section named in a cross-reference is listed below.
   Notices, The side panel frame
 - `packages/entoli_core/lib/view/workspace/AGENTS.md` — The workspace explorer
 - `packages/entoli_app/AGENTS.md` — The app package
-- `packages/entoli_app/lib/core/platform/AGENTS.md` — The automatic update
+- `packages/entoli_app/lib/core/platform/AGENTS.md` — Putting the update in
+  place
 - `packages/entoli_app/lib/ui/AGENTS.md` — Opening a link, Links into Entoli,
   The theme (Morning Edition), One control per look, What the settings page can
   change about it, The keyboard and the caret, The app's commands, The menu bar,
@@ -79,21 +80,22 @@ instead of every session. A section named in a cross-reference is listed below.
 - `packages/entoli_app/lib/app/marketplace/AGENTS.md` — The marketplace page
 - `packages/entoli_app/lib/data/sync/AGENTS.md` — The threat model, the
   handshake, the framing layer, two rendezvous transports, the peer connection,
-  the SyncHub, mirroring a chat, keeping one offline, meeting through iCloud,
-  driving a turn from the other end, what the Sync page can do about a peer,
-  secrets at rest
+  the SyncHub, mirroring a chat, keeping one offline, a paired device's
+  project, meeting through iCloud, driving a turn from the other end, what the
+  Sync page can do about a peer, secrets at rest
 - `packages/entoli_app/lib/data/local/AGENTS.md` — The startup tools, Running a
-  model on the device
+  model on the device, What the NPU actually is
 - `packages/entoli_app/lib/data/builtin/llm/AGENTS.md` — A program in the
   model's place (the CLI providers)
 - `packages/entoli_app/test/AGENTS.md` — how the tests are written and what they
   fake
+- `test/AGENTS.md` — the workspace tests
 - `packages/entoli_share_viewer/AGENTS.md` — The shared-chat viewer
 - `packages/entoli_voice/lib/AGENTS.md` — Voice mode, Live calls, What listens
-  and what speaks, The Android system engines, Which language it is asked in,
-  Ending the utterance, What counts as being spoken to, One listener two
-  engines, Mute is the user not the conversation, Per side not per session, The
-  Kotlin, Where the models live, Hearing and speaking
+  and what speaks, The system engines, Which language it is asked in, Ending
+  the utterance, What counts as being spoken to, One listener two engines, Mute
+  is the user not the conversation, Per side not per session, The Kotlin, Where
+  the models live, Hearing and speaking
 - `packages/entoli_files/lib/AGENTS.md` — The choosers, The hand-offs, A
   backup's way out
 - `packages/entoli_links/lib/AGENTS.md` — Opening links and receiving incoming
@@ -115,16 +117,16 @@ instead of every session. A section named in a cross-reference is listed below.
   app, Being the assistant, Waking for a trigger, The app icon, The debug
   build's own
 - `ios/AGENTS.md` — The icon, Export compliance, Privacy declarations, Why no
-  host shell, The iSH driver, The rootfs, Running off screen, The SwiftUI host,
-  The menu bar, The workspace inside the guest, The workspaces in the Files app,
-  Shortcuts
+  host shell, The iSH driver, Bring-up status, The rootfs, Running off screen,
+  The SwiftUI host, The menu bar, Voice mode, The workspace inside the guest,
+  The workspaces in the Files app, Shortcuts
 - `macos/AGENTS.md` — Why no sandbox, The entitlements, What a command runs on,
   The menu bar, The SwiftUI host, Shortcuts, Closing the window during a turn,
   What is absent and honestly so, Voice mode, The icon, The DMG, Self-update,
   Tests on this host
 - `macos/Runner/entoli.icon/AGENTS.md` — the app icon's Icon Composer package
 - `windows/AGENTS.md` — The exe and its icon, The MSI, What is absent and
-  honestly so, and nothing Windows runs on this host
+  honestly so, Self-update, and nothing Windows runs on this host
 - `.github/workflows/AGENTS.md` — Releasing
 - `tool/linux/AGENTS.md` — The Linux AppImage
 - `docs/AGENTS.md` — how the user-facing docs in `docs/` are written
@@ -147,15 +149,13 @@ user-facing names it.
   resolved where the message is composed and recorded on it, so the model reads
   the same words every time.
 
-The packages: see "The core", "The adapters", "The two front ends" and "The app
-package" in the index above.
-
 ### Imports point one way
 
 No `lib/` file reaches itself through its imports. Each core layer imports only
 those before it; the app's `data/` imports nothing of `app/` or `ui/`, `app/`
-nothing of `ui/`, and the core nothing of the app. `test/core/import_graph_test.dart`
-fails on the first file that does. `app/` is what the core `ui/` renders — the
+nothing of `ui/`, and the core nothing of the app.
+`test/core/import_graph_test.dart` fails on the first file that does. `app/` is
+what the core `ui/` renders — the
 chat controllers, each surface's model (state and actions), the app's actions
 and destinations, the menu bar's layout — and imports no Flutter library but
 `foundation`, so `ui/` owns how anything looks.
@@ -221,7 +221,8 @@ Three rules:
 - Windows: `windows/AGENTS.md` has the build and MSI; test the chain by
   dispatching `release-build.yml` with no tag.
 - Bundled tools (Android's proot and llama.cpp):
-  `ANDROID_NDK_ROOT=$HOME/.android/ndk/<version> tool/android/build.sh arm64-v8a`,
+  `ANDROID_NDK_ROOT=$HOME/.android/ndk/<version>`
+  `tool/android/build.sh arm64-v8a`,
   then `tool/android/stage.sh`. None is run by the app build; without them an
   APK cannot run Linux or serve a model. The llama.cpp half needs cmake and
   ninja (the `flutter-dev` toolbox) and builds arm64 only. `$HOME`, not `~`: a

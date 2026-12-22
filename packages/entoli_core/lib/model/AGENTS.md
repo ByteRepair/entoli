@@ -1247,27 +1247,22 @@ unwatched.
 project's memories), and `project.json` — the project's own overrides: the
 temporary-chat TTL, the command environment, whether it keeps an auto-memory
 store, and its work folders (`writableDirs`; see "Work folders" in
-`packages/entoli_app/lib/ui/settings/AGENTS.md`). Every project is a directory
-under `projects/`, the default included.
+`packages/entoli_app/lib/ui/settings/AGENTS.md`).
 
 A chat is `chats/<chat-id>/` with `state.json`, `conv.jsonl`, `meta.json`,
 `sm.json` (its dynamic cards), `inbox.json` (unheard background reports,
 created on first use), `resources/` and `subagents/`. Its commands run in
 `workspace/chats/<chat-id>/`, inside the workspace the project shares.
 
-`<project>/skills/<name>/` is a skill — a directory with `SKILL.md` and the
-files it runs with, frontmatter per the Agent Skills spec; one that does not
-conform is skipped at load and said on the view page (see "Skills and agents"
-below) — and `<project>/agents/*.md` are that project's agents. The default
-project's skills and agents are the base every other project inherits; a
-project's own replace a same-named default for that project alone. An
-Omada-on project puts My Team between them: `default` < `my-team` < project,
-agents only (My Team ships no skills). Bundled skills and agents live in the
-binary (`model/bundled_skill_data.dart`), written at build time by
+`<project>/skills/<name>/` is a skill and `<project>/agents/*.md` a project's
+agents; per-project precedence and conformance are under "Skills and agents"
+above. An Omada-on project puts My Team between them: `default` < `my-team` <
+project, agents only (My Team ships no skills). Bundled skills and agents live
+in the binary (`model/bundled_skill_data.dart`), written at build time by
 `tool/gen_bundled_skills.dart` from `assets/prompts/projects/<project>/` (the
 locally written skills and agents) and tagged per project, so the library the
 model reads cannot be poisoned from the skills directory and a project sees
-only what is its own.
+only what it is meant to.
 
 **The presets are the local skills; the fork's skills are the marketplace's.**
 Skills once bundled from `ByteRepair/skills` releases moved out: the
@@ -1293,15 +1288,14 @@ reach the presets.
 model, `approveMode`, `environment`, `appTheme` and `llmProviders` (whose
 entries carry no key: provider API keys and the TURN password live in the
 secret store beside the sync identity, `AppSecrets`, out of a backup zip —
-see "Backing it all up" in `packages/entoli_app/lib/ui/settings/AGENTS.md`),
-and the user's global `AGENTS.md` — every turn in every user project — beside
-it. `<dataDir>/reminders.json` is the user's triggers (reminders generalized
-to schedule, timer and file sources) as one JSON list; the boot receiver reads
-it with no engine running, hence the rename on write. The file name stayed
-because a rename is a migration. `<dataDir>/instruction_files.json` holds
-desktop-linked instruction paths and each project's switches; out of backups
-and sync, being machine paths (see "Workspace instructions" in
-`packages/entoli_core/lib/agent/AGENTS.md`). `<dataDir>/sync/offline/<device>/`
+see "Backing it all up" in `packages/entoli_app/lib/ui/settings/AGENTS.md`).
+The user's global `AGENTS.md` — the instructions for every turn in every user
+project — sits beside it. `<dataDir>/reminders.json` is the triggers' one JSON
+list (see "Triggers" above); the boot receiver reads it with no engine running,
+hence the rename on write. `<dataDir>/instruction_files.json` holds the linked
+instruction files (see "Workspace instructions" in
+`packages/entoli_core/lib/agent/AGENTS.md`); being this machine's paths, it is
+out of backups and sync. `<dataDir>/sync/offline/<device>/`
 is a paired device's kept chats, laid out as `projects/` with a `copies/`
 ledger (see "A chat kept offline" in
 `packages/entoli_app/lib/data/sync/AGENTS.md`). `<dataDir>/integrations.json`
@@ -1329,8 +1323,8 @@ A missing path is `isNotFound` (`model/file_errors.dart`), since the disk
 raises `PathNotFoundException` and memory the plain exception. Tests run on a
 real temp directory (`packages/entoli_app/test/AGENTS.md`), the viewer's in
 memory. `AppConfig` composes paths as plain `String`s — `dataDir` and every
-helper, not `File` or `Directory` — joined with `package:path`. `exists`, `stat`
-and kin are called sync — one metadata call
+helper, not `File` or `Directory` — joined with `package:path`. `exists`,
+`stat` and kin are called sync — one metadata call
 each, held by `avoid_slow_async_io`; the one async exception is the profile
 page's linked-file check, which may sit on a stalled mount. Platform storage
 answers stay in `core/platform/`.
@@ -1343,9 +1337,9 @@ while the rename lands. Nothing else is copied; the cost is that an external
 edit after first read is not seen until restart.
 
 Writes go through a rename: `writeAsString` truncates then writes, so a read
-between finds an empty file — the title call renames a chat while a turn writes
-beside it. A serialising queue was worse: a read waiting on a write deadlocks a
-widget test whose fake clock only advances on pumping. `state.json`'s changes,
+between finds an empty file — the title call renames a chat while a turn
+writes beside it. A serialising queue was worse: a read waiting on a write
+deadlocks a widget test whose fake clock only advances on pumping. `state.json`'s changes,
 moves and delete take turns (`ChatStore.updateState`), no read waits;
 `conv.jsonl` appends and has its own answer.
 
@@ -1390,24 +1384,23 @@ knows every earlier shape. Name it by the version being released —
 
 `<dataDir>/version` holds the release whose entry last ran — not the app's
 version: a release that leaves the layout alone leaves the stamp where it was,
-so it always names an entry. A fresh data directory is stamped at the end of
-the chain and runs nothing; one with no stamp is older than every entry and
-runs all of them; a stamp naming no entry this build has was written by a
-newer build and is left as is. `AppConfig.load` runs the chain, and so does
-`restoreBackup`, a backup unpacking the layout (and stamp) of the build that
-made it.
+so it always names an entry. A data directory this launch created is stamped
+at the end of the chain and runs nothing; one with no stamp is older than every
+entry and runs all of them; a stamp naming no entry this build has was written
+by a newer build and is left as is. `AppConfig.load` runs the chain, and so
+does `restoreBackup`, a backup unpacking the layout (and stamp) of the build
+that made it.
 
 **A change to the data directory is an entry in the chain**, never a function
-launch calls beside it: the stamp records it has run, and a restore gets it
-too. What an entry lacks is passed to every entry, as `deleteTree` is. Beside
-the chain are only `relocateDataDir` (before there is a directory to stamp)
-and `deleteLeftovers` (what nothing reads and no launch waits on).
+launch calls beside it: only the stamp records it has run. What an entry lacks
+is passed to every entry, as `deleteTree` is. Beside the chain are only
+`relocateDataDir` (before there is a directory to stamp; iOS's move from
+Documents into the App Group) and `deleteLeftovers` (what nothing reads and no
+launch waits on).
 
 **Migration code lives in `migrations.dart` alone.** A reader knows today's
 shape and a later build's (an unknown name falls back), never an earlier
-one's: an entry rewrites an older file. Moving the data directory itself,
-before there is a stamp, is `relocateDataDir` beside the chain — iOS's move
-from Documents into the App Group.
+one's: an entry rewrites an older file.
 
 Three rules. **A shipped entry is never edited**: an installed copy has run it
 and will not again, so a change reaches only directories that were behind.
@@ -1425,15 +1418,16 @@ no author became `@athena`'s, every say addressed to nobody addressed to her
 (see "The room and its participants" in
 `packages/entoli_core/lib/model/room/AGENTS.md`), and each message's
 `documents` map became `references`, keys in order (see "Skills and agents"
-below). Meaning changes are migrations as much as moves, so a reader never
-holds a fallback for the old shape. Then: 8.4.0's gathers what readers had
-been holding — settings under old names (`opencodeEnv`, `approveCommands`,
-`localModelKvCacheChats`, `useProjectMemory`), provider entries from 7.0.0 or
+above). Meaning changes are migrations as much as moves. Then: 8.4.0's
+gathers what readers had been holding — settings under old names
+(`opencodeEnv`, `approveCommands`, `localModelKvCacheChats`,
+`useProjectMemory`), provider entries from 7.0.0 or
 older, and triggers in the reminder shape; a command rule's old `writes` key
 is dropped, not carried. 8.9.0's marks every paired device's name the user's
-(`renamed`), except a phone's bare "localhost". 8.10.0's drops the palette
-keys (`primaryColour`, `secondaryColour`, `cornerRadius`, `systemPalette`)
-from `settings.json`. `arm64-linux` (iOS alone, whose Linux became arm64)
+(`renamed`), since a record from before could not say, except a phone's bare
+"localhost". 8.10.0's drops the palette keys (`primaryColour`,
+`secondaryColour`, `cornerRadius`, `systemPalette`) from `settings.json`, the
+palette being fixed. `arm64-linux` (iOS alone, whose Linux became arm64)
 deletes every CLI provider, moves the roles they held to a remaining provider
 and turns `providerSet` off, so the next launch asks for a provider (see "How
 Settings is built" in `packages/entoli_app/lib/ui/settings/AGENTS.md`); x86
@@ -1445,7 +1439,8 @@ hand-added models, which sync one at a time. `voice-on-device` names the
 on-device provider on a voice model saved without one, and turns
 hold-to-talk into voice mode opening muted. `automatic-models` writes Off
 where a model setting held nothing (nothing being Automatic now).
-`memory-without-index` deletes each project's memory search index. The last,
+`memory-without-index` deletes the search index each project kept beside its
+memories. The last,
 `byte-repair-skills`, makes the built-in Byte Repair project ordinary with its
 chats and workspace, or removes it where it had none. Removing an old name
 from a reader is safe against sync only because every build on the current
@@ -1471,8 +1466,7 @@ not have, a `BuiltinProject` spec: which profile it runs under
 (`ProfilePolicy`), project memory (`MemoryPolicy`), whether chats share its
 workspace, which capabilities it takes away, and an optional bundled note
 standing in for the instruction files. `anonymous` turns the first four off
-and ships a note — no profile, no memory, unshared workspace, and its own
-account of an anonymous chat embedded from
+and ships a note — its own account of an anonymous chat embedded from
 `assets/prompts/projects/<project>/system/` (`tool/gen_prompts.dart`) rather
 than anything on the user's disk — so context and tools that would reach
 another conversation are simply absent. A turn never meets a built-in
@@ -1491,8 +1485,9 @@ is the user's real home. The chat's own is inside the project's
 the shell keeps whatever directory a command moved to, one per chat (see
 "Running the commands"). What a chat *is* — its log and attachments — stays
 in `chats/`, which the agent is never given a path to. File-tool paths may
-prepend `project:` or `chat:`; `~` follows `HOME`, so on a desktop it leaves
-the workspaces and is gated like any absolute path out.
+prepend `project:` (the project workspace) or `chat:` (the chat's own); `~`
+follows `HOME`, so on a desktop it leaves the workspaces and is gated like any
+absolute path out.
 
 `moveChat` moves two directories; `delete` removes two.
 
@@ -1510,11 +1505,6 @@ and passes it to the backend as a `sendPrompt` parameter. A draft answers for
 itself: nothing is on disk to find, and its first turn can be sent before
 anything writes it.
 
-The sidebar shows one project at a time. `chatListProvider` holds every chat
-in every project (one store read), and the sidebar filters on
-`selectedProjectProvider`, where a new chat goes too. Switching projects
-clears the selected chat, no longer in the list.
-
 A project name is a directory name, so `projectNameFrom` makes input safe
 (the model writes paths into it) and `AppConfig.projectDir` refuses anything
 not one segment under `projects/`, every project path going through it. That
@@ -1530,10 +1520,11 @@ A desktop build replaces itself with the release the newest tag names. The tag
 is read from where `https://github.com/ByteRepair/entoli/releases/latest`
 redirects — no API, no rate limit — and compared with the running version by
 `versionIsNewer`. `app_update.dart` holds the pure decisions (repo, the three
-asset names, the comparison); `AppUpdateHost` in
+asset names, the comparison) and `AppUpdateHost`; `DesktopUpdater` in
 `packages/entoli_app/lib/core/platform/update.dart` is the platform half — see
-"The automatic update" in `packages/entoli_app/lib/core/platform/AGENTS.md`
-for what putting a build in place means per platform.
+"Putting the update in place" in
+`packages/entoli_app/lib/core/platform/AGENTS.md` for what putting a build in
+place means per platform.
 
 The switch is Settings > General > Update, one app-level bool in
 `settings.json`, **on by default and written only when off**, so an older

@@ -78,7 +78,9 @@ released.
 The updater knows this asset by name and updates itself through it: the
 download is renamed over the file `$APPIMAGE` names, so the release artifact
 and the thing a running Entoli executes are one file and the update is one
-rename — the next launch runs what was downloaded. A Linux not running from an
+rename — POSIX takes a name from under a running binary, the old inode keeps
+this process alive, and the next launch execs the new file. A Linux not running
+from an
 AppImage has nothing under `$APPIMAGE` to point the rename at; the check says
-so in a line and moves on. See "The automatic update" in
+so in a line and moves on. See "Putting the update in place" in
 `packages/entoli_app/lib/core/platform/AGENTS.md`.

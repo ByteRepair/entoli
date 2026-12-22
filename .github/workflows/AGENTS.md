@@ -138,7 +138,8 @@ compliance" in `ios/AGENTS.md`. Nothing here can read that setting, so the
 the person cutting the release reads it.
 
 **Every job that touches Dart starts with `.github/actions/flutter-setup`**
-— the SDK pin, packages and codegen (see "Development" in `AGENTS.md`).
+— the SDK pin, packages and codegen (see "Development" in the root
+`AGENTS.md`).
 **The packages are `pubspec.lock`'s, enforced** (`--enforce-lockfile` where
 `CI` is set), so a re-run builds what the first attempt did: before the lock
 was committed, v6.0.0's macOS re-run resolved a `json_serializable` and a
