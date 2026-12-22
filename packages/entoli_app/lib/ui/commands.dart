@@ -12,7 +12,7 @@ import "package:entoli_core/view/translation.dart";
 import "app_command.dart";
 import "../app/devices/chat.dart";
 import "../app/devices/project.dart";
-import "../app/new_chat_session.dart" show newChatPlaceProvider;
+import "../app/new_chat_session.dart" show newChatDraftProvider;
 import "chat/chat_settings_page.dart";
 import "chat_actions.dart";
 import "marketplace/marketplace_page.dart";
@@ -74,7 +74,9 @@ class Commands {
         voiceElsewhere: chat != null
             ? !chat.livesHere
             : get(
-                newChatPlaceProvider.select((place) => place?.device != null),
+                newChatDraftProvider.select(
+                  (draft) => draft?.place.device != null,
+                ),
               ),
         pinned: open?.pinned ?? false,
         running: open?.running ?? false,

@@ -1,6 +1,5 @@
 import "dart:async";
 
-import "package:entoli_core/model/chat_meta.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../selection.dart";
@@ -31,14 +30,14 @@ class VoiceSeat extends Notifier<SeatedVoice?> {
   }
 
   /// Voice mode over [chatId], or the new-chat screen for null, whose chat is
-  /// made with [meta]; done once the session is on, or has said why it is not.
-  Future<void> open(String? chatId, {ChatMeta? meta}) async {
+  /// made from its draft; done once the session is on, or has said why it is
+  /// not.
+  Future<void> open(String? chatId) async {
     if (state case final seated? when seated.state.chatId == chatId) return;
     _end((session) => session.giveWay());
     final session = _session = VoiceController(
       ref,
       chatId: chatId,
-      meta: meta,
       onChanged: _changed,
     );
     await session.start();

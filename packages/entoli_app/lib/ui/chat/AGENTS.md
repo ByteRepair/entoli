@@ -434,8 +434,10 @@ and now means what it says rather than "and quietly make one".
 **Voice mode keeps the same rule**, and there is no exception left anywhere in
 the app: `startVoiceChat` opens the dock on no chat and `VoiceController` makes
 one when it hears the first word, so a session nobody spoke in leaves nothing
-either. What that cost is written up in "Taking turns" — the session had to
-stop being keyed on the chat to be able to exist without one.
+either. It makes that chat with the new-chat screen's draft — where it goes and
+the settings it is made under — whichever way voice mode was opened. What that
+cost is written up in "Taking turns" — the session had to stop being keyed on
+the chat to be able to exist without one.
 
 The two places that create, then, are the two that have something to put in a
 chat: `Project.startChat`, holding a message, and the voice controller, holding an
@@ -555,7 +557,8 @@ chat on the place, so the question, the starters, the composer's device and the
 settings all follow it. **Voice mode is this device's** — a mirror's voice is
 its home device's — so the composer's voice button and the Voice Mode command
 are both off where the chat runs elsewhere: the command reads the place through
-`NewChatPlace`, which is null while that screen is not up.
+`NewChatDraft`, the screen's place and settings together, which is null while
+that screen is not up.
 
 In the new-chat screen's bar, **`SyncIndicator`** is a dot saying whether any
 paired device is connected, and opens the **`DevicesDrawer`**: those devices, to

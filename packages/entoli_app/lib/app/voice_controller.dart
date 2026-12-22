@@ -2,7 +2,6 @@ import "dart:async";
 
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/background_work.dart";
-import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/l10n/translation.dart" show Phrase;
 import "package:entoli_core/model/live_voice.dart" show LiveFailure;
 import "package:entoli_core/model/project.dart";
@@ -15,7 +14,7 @@ import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "devices/chat.dart";
 import "hosted_chat.dart";
-import "new_chat_session.dart" show newChatPlaceProvider;
+import "new_chat_session.dart" show newChatDraftProvider;
 import "selection.dart";
 import "read_aloud.dart";
 import "voice/microphone.dart";
@@ -33,17 +32,12 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
   VoiceController(
     this._ref, {
     required String? chatId,
-    required this._meta,
     required this._onChanged,
   }) : _state = VoiceViewState(chatId: chatId);
 
   final Ref _ref;
 
   final void Function(VoiceController session) _onChanged;
-
-  /// The settings a chat made on the first words is made with, from the screen
-  /// that offered them before there was anything to write them on.
-  final ChatMeta? _meta;
 
   VoiceViewState _state;
   VoiceViewState get state => _state;
@@ -271,17 +265,18 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
   /// at a time — a second utterance arrives while this is still writing. See
   /// "How a session talks".
   Future<String?> _startChat() async {
-    // Where the new-chat screen says the chat goes, as its send would: a
-    // paired device's copy is not a chat this session can speak into.
-    final ProjectRef at =
-        _ref.read(newChatPlaceProvider) ?? _ref.read(selectedProjectProvider);
+    // Where the new-chat screen says the chat goes and what it is made under,
+    // as its send would: a paired device's copy is not a chat this session can
+    // speak into.
+    final draft = _ref.read(newChatDraftProvider);
+    final ProjectRef at = draft?.place ?? _ref.read(selectedProjectProvider);
     if (at.device != null) {
       fail(Phrase((tr) => tr.shell.voiceModeRunsOnTheChatsDevice));
       return null;
     }
     final id = await (_creating ??= _ref
         .read(selectedChatIdProvider.notifier)
-        .create(at, meta: _meta, select: false));
+        .create(at, meta: draft?.meta, select: false));
     // Made by the utterance that asked first, and its chat is this one's too.
     if (_chatId != null || !_ref.mounted) return id;
     if (id == null) {

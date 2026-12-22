@@ -14,12 +14,13 @@ import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/background_work.dart";
+import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show localProject;
 import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/app/new_chat_session.dart"
-    show newChatPlaceProvider, newChatSessionProvider;
+    show newChatDraftProvider, newChatSessionProvider;
 import "package:entoli_app/data/sync/sync_hub.dart" show RemoteChatEntry;
 import "package:entoli_app/app/voice/talk_style.dart";
 import "package:entoli_app/app/chat_controller.dart";
@@ -178,7 +179,7 @@ void main() {
         project: "work",
       ));
       await pumpEventQueue();
-      expect(paired.container.read(newChatPlaceProvider), (
+      expect(paired.container.read(newChatDraftProvider)?.place, (
         device: "desk",
         project: "work",
       ));
@@ -277,6 +278,24 @@ void main() {
 
       expect((await app.repo.listChats()).single.project, "work");
     });
+
+    test(
+      "the chat is made with the settings the new-chat screen picked",
+      () async {
+        final screen = app.container.listen(newChatSessionProvider, (_, _) {});
+        addTearDown(screen.close);
+        await app.pickVoiceModels();
+        app.container.read(newChatSessionProvider).meta.value = ChatMeta(
+          memoryOff: true,
+        );
+        await pumpEventQueue();
+        await seat().open(null);
+
+        final id = await heard("hello");
+
+        expect((await app.savedMeta(id)).memoryOff, isTrue);
+      },
+    );
   });
 
   group("a live conversation", () {

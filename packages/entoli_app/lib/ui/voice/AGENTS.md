@@ -239,8 +239,11 @@ Whether the microphone stays open under the voice is the session's to say
 does not and shuts while it speaks, opening again while the agent works.
 
 **A session can exist before the chat does.** One started from the new-chat
-screen is over no chat, and makes it on the first words (`VoiceStage.chat`). A
-session nobody spoke in leaves nothing behind.
+screen is over no chat, and makes it on the first words (`VoiceStage.chat`),
+with the screen's draft — where it goes and the settings it is made under
+(`newChatDraftProvider`) — whether opened from the composer's button, the Voice
+Mode command or the assistant gesture. A session nobody spoke in leaves nothing
+behind.
 
 **`VoiceSeat` owns the session, and is the only thing that does.** A
 `VoiceController` is a plain object the seat makes, starts and ends, once each;

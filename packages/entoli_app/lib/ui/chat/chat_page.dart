@@ -111,8 +111,8 @@ class _NewChatState extends ConsumerState<_NewChat> {
       WidgetReader(ref),
       _at,
       say: _say,
-      startVoice: (meta) {
-        if (mounted) startVoiceChat(context, ref, meta: meta);
+      startVoice: () {
+        if (mounted) startVoiceChat(context, ref);
       },
     );
     if (slot is ComposerStarting) return const SizedBox.shrink();

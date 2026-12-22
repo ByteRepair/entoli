@@ -1,5 +1,5 @@
 import "package:entoli_app/app/new_chat_session.dart"
-    show newChatPlaceProvider, newChatSessionProvider;
+    show newChatDraftProvider, newChatSessionProvider;
 import "package:entoli_app/app/project_groups.dart";
 import "package:entoli_app/app/remote_projects.dart" show RemoteEntry;
 import "package:entoli_app/data/sync/peers.dart" show PeerState, PeerStatus;
@@ -630,23 +630,23 @@ void main() {
           app = TestApp.create(remotes: [mirror("r1", "work")]);
           await openWork(tester, "work");
           expect(
-            app.container.read(newChatPlaceProvider),
+            app.container.read(newChatDraftProvider)?.place,
             localProject("work"),
           );
 
           await pickDevice(tester, "Desktop");
-          expect(app.container.read(newChatPlaceProvider), (
+          expect(app.container.read(newChatDraftProvider)?.place, (
             device: "desk",
             project: "work",
           ));
 
-          // A chat open leaves no new-chat screen, and so no place to read.
+          // A chat open leaves no new-chat screen, and so no draft to read.
           final chat = await io(tester, () => app.seedChat(project: "work"));
           app.container
               .read(selectedChatIdProvider.notifier)
               .select(chat.state.id);
           await settleIo(tester);
-          expect(app.container.read(newChatPlaceProvider), isNull);
+          expect(app.container.read(newChatDraftProvider), isNull);
         },
       );
 

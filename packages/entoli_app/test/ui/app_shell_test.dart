@@ -3,12 +3,18 @@ import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/builtin_project.dart";
+import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/project.dart";
+import "package:entoli_app/app/new_chat_session.dart"
+    show newChatSessionProvider;
+import "package:entoli_app/app/voice/voice_seat.dart" show voiceSeatProvider;
 import "package:entoli_app/ui/app_shell.dart";
+import "package:entoli_app/ui/voice/voice_dock.dart" show VoiceDock;
 import "package:entoli_app/app/chat_groups.dart" show pinnedHeading;
 import "package:entoli_app/ui/sidebar/sidebar.dart";
 import "package:entoli_app/ui/selection.dart";
 import "package:entoli_core/model/l10n/translation.dart" show Phrase;
+import "package:entoli_core/view/chat/widgets/conversation_view.dart";
 import "package:entoli_core/view/theme.dart";
 import "package:entoli_app/core/l10n/translation.dart";
 
@@ -324,6 +330,38 @@ void main() {
 
       expect(find.byType(Sidebar), findsNothing);
       expect(menus.shown, contains("Show Sidebar"));
+    }, variant: mac);
+
+    testWidgets("Voice Mode makes its chat with the screen's settings", (
+      tester,
+    ) async {
+      menus = FakeAppMenus();
+      app.dispose();
+      app = TestApp.create(menus: menus, voiceModels: voiceModelIds);
+      await pumpAt(tester, const Size(1200, 800));
+      await io(tester, () async {
+        await app.pickVoiceModels();
+        app.container.read(newChatSessionProvider).meta.value = ChatMeta(
+          memoryOff: true,
+        );
+      });
+      await tester.pumpAndSettle();
+
+      expect(menus.shown["Voice Mode"]!.enabled, isTrue);
+      menus.pick("Voice Mode");
+      await pumpUntil(tester, find.byType(VoiceDock));
+      app.voice.session!.hear("hello");
+      // The voiceprint never comes to rest, so no settling: wait for the
+      // chat's page to take over from the new-chat screen.
+      await pumpUntil(tester, find.byType(ConversationView));
+
+      final id = app.container.read(selectedChatIdProvider)!;
+      final meta = await tester.runAsync(() => app.savedMeta(id));
+      expect(meta!.memoryOff, isTrue);
+
+      // Done before the test ends: the session's timers are its own to cancel.
+      app.container.read(voiceSeatProvider.notifier).close();
+      await tester.pump(const Duration(milliseconds: 300));
     }, variant: mac);
 
     // The menu holds the keys of what it shows: Flutter's handler standing

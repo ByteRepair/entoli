@@ -32,9 +32,10 @@ class NewChatSession {
     _ref.listen(shownProjectProvider, (_, _) => _settle());
     _ref.listen(syncPeersProvider, (_, _) => _settle());
     _settle();
-    _placeNotifier = _ref.read(newChatPlaceProvider.notifier);
-    place.addListener(_publishPlace);
-    _publishPlace();
+    _draftNotifier = _ref.read(newChatDraftProvider.notifier);
+    place.addListener(_publishDraft);
+    meta.addListener(_publishDraft);
+    _publishDraft();
     _ref.listen(newChatPromptProvider, (_, prompt) {
       if (prompt == null) return;
       text.edit(prompt, prompt.length);
@@ -122,7 +123,7 @@ class NewChatSession {
     SettingReader reader,
     ProjectRef at, {
     required void Function(String message) say,
-    required void Function(ChatMeta meta) startVoice,
+    required void Function() startVoice,
   }) {
     if (starting.value) return const ComposerStarting();
     void go(String said, List<Attachment> files) => send(said, files, say: say);
@@ -134,28 +135,31 @@ class NewChatSession {
         onSend: go,
         project: at.project,
         device: at.device,
-        onVoice: project.startsHere ? () => startVoice(meta.value) : null,
+        onVoice: project.startsHere ? startVoice : null,
       ),
     );
   }
 
-  late final NewChatPlace _placeNotifier;
+  late final NewChatDraftNotifier _draftNotifier;
 
-  /// What [newChatPlaceProvider] keeps of this session to know whose place it
+  /// What [newChatDraftProvider] keeps of this session to know whose draft it
   /// holds: the session itself is not kept alive by an app-lifetime provider.
   final _token = Object();
 
-  /// Tells [newChatPlaceProvider] where the place is, after the providers
-  /// that made or moved it are done: one provider may not write another while
-  /// it is building or notifying.
-  void _publishPlace() => Future.microtask(() {
-    if (_ref.mounted) _placeNotifier.set(_token, place.value);
+  /// Tells [newChatDraftProvider] where the chat goes and what it is made
+  /// under, after the providers that made or moved them are done: one provider
+  /// may not write another while it is building or notifying.
+  void _publishDraft() => Future.microtask(() {
+    if (_ref.mounted) {
+      _draftNotifier.set(_token, (place: place.value, meta: meta.value));
+    }
   });
 
   void dispose() {
-    place.removeListener(_publishPlace);
+    place.removeListener(_publishDraft);
+    meta.removeListener(_publishDraft);
     // After the life-cycle callback: a provider may not be written inside one.
-    Future.microtask(() => _placeNotifier.clear(_token));
+    Future.microtask(() => _draftNotifier.clear(_token));
     composer.dispose();
     place.dispose();
     meta.dispose();
@@ -164,23 +168,26 @@ class NewChatSession {
   }
 }
 
-/// Where the new-chat screen would make its chat, for what reads it without
-/// keeping the session alive: the menus, which leave Voice Mode off where
-/// that chat would run on another device, and voice mode, which makes its
-/// chat there. Null while that screen is not up.
-class NewChatPlace extends Notifier<ProjectRef?> {
+/// Where the new-chat screen would make its chat, and the settings it would
+/// make it with, for what reads them without keeping the session alive: the
+/// menus, which leave Voice Mode off where that chat would run on another
+/// device, and voice mode, which makes its chat there. Null while that screen
+/// is not up.
+typedef NewChatDraft = ({ProjectRef place, ChatMeta meta});
+
+class NewChatDraftNotifier extends Notifier<NewChatDraft?> {
   @override
-  ProjectRef? build() => null;
+  NewChatDraft? build() => null;
 
   Object? _owner;
 
-  void set(Object owner, ProjectRef at) {
+  void set(Object owner, NewChatDraft draft) {
     if (!ref.mounted) return;
     _owner = owner;
-    state = at;
+    state = draft;
   }
 
-  /// Only the owner's place is cleared: a screen coming up may set its place
+  /// Only the owner's draft is cleared: a screen coming up may set its own
   /// before the one it replaces has let go.
   void clear(Object owner) {
     if (!ref.mounted || _owner != owner) return;
@@ -189,9 +196,10 @@ class NewChatPlace extends Notifier<ProjectRef?> {
   }
 }
 
-final newChatPlaceProvider = NotifierProvider<NewChatPlace, ProjectRef?>(
-  NewChatPlace.new,
-);
+final newChatDraftProvider =
+    NotifierProvider<NewChatDraftNotifier, NewChatDraft?>(
+      NewChatDraftNotifier.new,
+    );
 
 final newChatSessionProvider = Provider.autoDispose<NewChatSession>((ref) {
   final session = NewChatSession(ref);
