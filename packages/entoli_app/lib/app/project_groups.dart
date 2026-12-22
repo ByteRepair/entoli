@@ -9,7 +9,7 @@ import "package:entoli_core/model/project.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../providers.dart";
-import "../data/sync/peers.dart" show PeerStatus;
+import "devices/device.dart";
 import "remote_projects.dart";
 import "selection.dart";
 
@@ -213,10 +213,10 @@ final shownProjectProvider = Provider<ProjectGroup>(
 /// reason a new chat has a device to pick between.
 final shownElsewhereUpProvider = Provider<bool>((ref) {
   final group = ref.watch(shownProjectProvider);
-  final peers = ref.watch(syncPeersProvider);
-  return group.elsewhere.any(
-    (at) => peers[at.device]?.status == PeerStatus.online,
-  );
+  return group.elsewhere.any((at) {
+    final device = ref.watch(deviceProvider(at.device));
+    return ref.watch(device.online);
+  });
 });
 
 /// Moves the selection to where [ProjectListing.placeOf] says, as either

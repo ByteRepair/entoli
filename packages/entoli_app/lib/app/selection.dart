@@ -91,10 +91,11 @@ class SelectedProject extends Notifier<ProjectRef> {
   ProjectRef build() => localProject(null);
 
   void select(ProjectRef project) {
-    // Picking the project already selected leaves the value where it is, so
-    // the new-chat screen's place is told by the pick itself.
-    if (project == state) ref.read(projectPicksProvider.notifier).pick();
+    // A pick is signalled beside the value, since picking the project already
+    // selected leaves the value where it is, and the new-chat screen's place
+    // reads the selection as it stands when told.
     state = project;
+    ref.read(projectPicksProvider.notifier).pick();
   }
 
   /// A chat of the one being left is not in the list any more, so keeping it
@@ -110,8 +111,9 @@ final selectedProjectProvider = NotifierProvider<SelectedProject, ProjectRef>(
   SelectedProject.new,
 );
 
-/// Counts every pick of a project, the one already selected included: a
-/// reader that only needs the project's value listens to the selection.
+/// Counts every pick of a project, the one already selected included, so a
+/// reader follows picks where the selection's value alone would not say one
+/// happened.
 class ProjectPicks extends Notifier<int> {
   @override
   int build() => 0;

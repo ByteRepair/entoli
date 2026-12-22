@@ -600,6 +600,30 @@ void main() {
         expectChip("On this device");
       });
 
+      testWidgets(
+        "selecting a paired copy leaves the place where the selection settles",
+        (tester) async {
+          app = TestApp.create(remotes: [mirror("r1", "work")]);
+          await io(tester, () => app.repo.createProject("work"));
+          app.container.listen(placeSelectedProjectProvider, (_, _) {});
+          await open(tester);
+          await badge(tester, "work");
+
+          app.container.read(selectedProjectProvider.notifier).select((
+            device: "desk",
+            project: "work",
+          ));
+          await tester.pumpAndSettle();
+
+          expect(
+            app.container.read(selectedProjectProvider),
+            localProject("work"),
+          );
+          expect(place(), localProject("work"));
+          expectChip("On this device");
+        },
+      );
+
       testWidgets("the picker sits centered under the project chips", (
         tester,
       ) async {

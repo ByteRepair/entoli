@@ -5,7 +5,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/anchored_menu.dart";
 import "package:entoli_core/view/widgets/unfold.dart";
 
-import "../../../app/devices/project.dart";
+import "../../../app/devices/device.dart";
 import "../../../app/new_chat_session.dart";
 import "../../../app/project_groups.dart";
 import "../../../core/l10n/translation.dart";
@@ -46,10 +46,15 @@ class NewChatDevicePicker extends ConsumerWidget {
           // nothing to pick; where there are places beside this one it stays a
           // chip, even with one of them away, so an online one is still in
           // reach.
-          builder: (context, place, _) => _DeviceChoice(
-            label: _where(context, ref, place),
-            tooltip: context.tr.chat.chooseTheDeviceForThisChat,
-            onTap: alone ? null : () => _choose(context, ref, places, place),
+          // The device watched is the place's, so it is watched by a consumer
+          // of its own: the picker's subscriptions then follow the place
+          // rather than outliving it.
+          builder: (context, place, _) => Consumer(
+            builder: (context, ref, _) => _DeviceChoice(
+              label: _where(context, ref, place),
+              tooltip: context.tr.chat.chooseTheDeviceForThisChat,
+              onTap: alone ? null : () => _choose(context, ref, places, place),
+            ),
           ),
         ),
       ),
@@ -60,9 +65,9 @@ class NewChatDevicePicker extends ConsumerWidget {
   /// Desktop · offline" while that device is away.
   String _where(BuildContext context, WidgetRef ref, ProjectRef at) {
     if (at.device == null) return context.tr.chat.onThisDevice;
-    final project = ref.watch(projectProvider(at));
-    final name = _deviceName(context, ref.watch(project.device.name));
-    return ref.watch(project.device.online)
+    final device = ref.watch(deviceProvider(at.device));
+    final name = _deviceName(context, ref.watch(device.name));
+    return ref.watch(device.online)
         ? context.tr.chat.onDevice(device: name)
         : context.tr.chat.onDeviceOffline(device: name);
   }
@@ -74,9 +79,9 @@ class NewChatDevicePicker extends ConsumerWidget {
     ProjectRef selected,
   ) async {
     PopupMenuEntry<ProjectRef> item(ProjectRef at) {
-      final project = ref.read(projectProvider(at));
-      final online = ref.read(project.device.online);
-      final name = _deviceName(context, ref.read(project.device.name));
+      final device = ref.read(deviceProvider(at.device));
+      final online = ref.read(device.online);
+      final name = _deviceName(context, ref.read(device.name));
       return CheckedPopupMenuItem<ProjectRef>(
         value: at,
         checked: at == selected,

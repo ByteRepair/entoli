@@ -11,6 +11,7 @@ import "package:entoli_core/transcript/translation.dart";
 import "../core/l10n/translation.dart";
 import "../providers.dart" show syncPeersProvider;
 import "composer.dart";
+import "devices/device.dart";
 import "devices/project.dart";
 import "project_groups.dart";
 import "selection.dart";
@@ -21,7 +22,9 @@ class NewChatSession {
     text = _ref.read(composerTextProvider)();
     composer = sessionComposer(_ref, text);
     place = ValueNotifier(_ref.read(selectedProjectProvider));
-    _ref.listen(selectedProjectProvider, (_, at) => _follow(at));
+    // The pick rather than the selection: `placeSelectedProjectProvider` may
+    // replace the project within the notification, and only the value the
+    // selection settles on is the sidebar's.
     _ref.listen(
       projectPicksProvider,
       (_, _) => _follow(_ref.read(selectedProjectProvider)),
@@ -83,7 +86,7 @@ class NewChatSession {
       group.holds(at) && _online(at);
 
   bool _online(ProjectRef at) =>
-      _ref.read(_ref.read(projectProvider(at)).device.online);
+      _ref.read(_ref.read(deviceProvider(at.device)).online);
 
   /// What the chat this screen makes will run its first turn under. Dies with
   /// the screen: armed app-wide it would land on whatever chat was made next,
