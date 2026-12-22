@@ -513,12 +513,10 @@ Future<void> reloadAllPromptLibraries(
 }
 
 class AppSettingsNotifier extends Notifier<AppSettings> {
-  late final AppConfig _config;
-
   @override
   AppSettings build() {
-    _config = ref.watch(appConfigProvider);
-    final loaded = AppSettings.load(_config);
+    final config = ref.watch(appConfigProvider);
+    final loaded = AppSettings.load(config);
     void catalogChanged() => unawaited(_keepModelsListed());
     ModelCatalog.notifier.addListener(catalogChanged);
     ref.onDispose(() => ModelCatalog.notifier.removeListener(catalogChanged));
@@ -834,7 +832,7 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   @protected
   Future<void> commit(AppSettings next) async {
     state = next;
-    await next.save(_config);
+    await next.save(ref.read(appConfigProvider));
   }
 }
 
