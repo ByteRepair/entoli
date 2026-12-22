@@ -73,7 +73,8 @@ extension TodoWords on TodoList {
     null => tr.transcript.taskListDoneOfTotal(done: done, total: items.length),
   };
 
-  /// The task strip's line: the task under way, or how much is left.
+  /// One line saying how far the list is: the task under way, or how much is
+  /// left.
   String headline(Translations tr) => allDone
       ? tr.transcript.allTasksDone
       : current?.content ?? tr.transcript.nLeft(n: items.length - done);

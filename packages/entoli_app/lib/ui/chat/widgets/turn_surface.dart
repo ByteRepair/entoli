@@ -15,8 +15,7 @@ import "running_strip.dart";
 import "todo_strip.dart";
 import "waiting_tray.dart";
 
-/// Everything a turn puts on screen above whatever is used to answer it: the
-/// strips that stand between the transcript and the composer.
+/// Everything a turn puts on screen above whatever is used to answer it.
 ///
 /// The question panel is [TurnQuestions], beside this rather than in it: the
 /// chat page draws it in the composer's place, there being nothing useful to
