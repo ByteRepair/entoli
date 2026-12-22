@@ -35,7 +35,6 @@ import "room_log.dart";
 import "room_reactions.dart";
 import "room_state.dart";
 import "room_view.dart";
-import "roster.dart";
 import "sitting.dart";
 import "steers.dart";
 import "thread_changes.dart";
