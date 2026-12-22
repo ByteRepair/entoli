@@ -160,7 +160,14 @@ in front (unfocused or minimised: GNOME on Wayland reports no minimise, but
 it does report focus) a live avatar holds its pose, frozen rather than put
 back to the still one. Idle, it draws at about 30 fps on one beat every
 avatar shares, a frame redrawing every slice twice; a reaction or a drag
-takes every frame.
+takes every frame. Unless its mood is thinking, it settles to a still after
+5 s without pointer or touch activity and stops its ticker; pointer movement,
+a touch or tap, a mood change or the app returning to the front wakes it for
+another hold, and a new message's avatar starts live. Each frame repaints
+only the avatar's own `RepaintBoundary` layer, through the painter's `repaint`
+notifier rather than a tree rebuild; the whole-window frame presentation is
+still the engine's, which is why settling, not a repaint boundary, is what
+removes idle Linux CPU cost.
 
 The editor (`BotAvatarEditorPage`) is opened from the agent editor's picture
 menu ("Use Bot Avatar" beside "Upload photo"), where Use pops the one

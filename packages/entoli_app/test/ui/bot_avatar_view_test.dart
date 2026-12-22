@@ -2,8 +2,10 @@ import "dart:math";
 
 import "package:entoli_core/model/bot_avatar/definition.dart";
 import "package:entoli_core/model/bot_avatar/frame.dart";
+import "package:entoli_core/model/bot_avatar/pose.dart";
 import "package:entoli_core/model/bot_avatar/spec.dart";
 import "package:entoli_core/view/bot_avatar/bot_avatar_view.dart";
+import "package:flutter/gestures.dart" show PointerDeviceKind;
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
@@ -24,6 +26,20 @@ final _spec = BotAvatarSpec(
 Widget _app(Widget child) => MaterialApp(home: Scaffold(body: child));
 
 const _vsync = Duration(microseconds: 1000000 ~/ 60);
+
+/// Counts paints so a test can see whether an ancestor was dragged into the
+/// avatar's repaints.
+class _CountingPainter extends CustomPainter {
+  int paints = 0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    paints++;
+  }
+
+  @override
+  bool shouldRepaint(covariant _CountingPainter old) => false;
+}
 
 BotAvatarFrame _frameOf(WidgetTester tester, Finder avatar) {
   final paint = tester.widget<CustomPaint>(
@@ -49,6 +65,13 @@ Future<bool> _moving(WidgetTester tester) async {
     await tester.pump(_vsync);
   }
   return !identical(_frame(tester), before);
+}
+
+Future<void> _pumpFor(WidgetTester tester, Duration duration) async {
+  final frames = duration.inMicroseconds ~/ _vsync.inMicroseconds;
+  for (var i = 0; i < frames; i++) {
+    await tester.pump(_vsync);
+  }
 }
 
 void main() {
@@ -166,6 +189,115 @@ void main() {
       // than a hair over a second and a half.
       final range = paced.reduce(max) - paced.reduce(min);
       expect(range, greaterThan(0.5));
+    });
+
+    testWidgets("idle, it settles after a few seconds and wakes on pointer", (
+      tester,
+    ) async {
+      await tester.pumpWidget(_app(BotAvatarView(spec: _spec, size: 48)));
+      expect(await _moving(tester), isTrue);
+      await _pumpFor(tester, const Duration(seconds: 6));
+      expect(await _moving(tester), isFalse, reason: "settled to a still");
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(10, 10));
+      await mouse.moveTo(const Offset(20, 20));
+      expect(await _moving(tester), isTrue, reason: "pointer wakes it");
+      await mouse.removePointer();
+    });
+
+    testWidgets("thinking stays live; other moods settle after a hold", (
+      tester,
+    ) async {
+      Widget at(BotMood mood) =>
+          _app(BotAvatarView(spec: _spec, size: 48, mood: mood));
+      await tester.pumpWidget(at(BotMood.thinking));
+      await _pumpFor(tester, const Duration(seconds: 6));
+      expect(await _moving(tester), isTrue, reason: "thinking is activity");
+
+      await tester.pumpWidget(at(BotMood.idle));
+      expect(await _moving(tester), isTrue, reason: "the hold starts at idle");
+      await _pumpFor(tester, const Duration(seconds: 6));
+      expect(await _moving(tester), isFalse);
+
+      await tester.pumpWidget(at(BotMood.happy));
+      expect(await _moving(tester), isTrue, reason: "the hold starts at happy");
+      await _pumpFor(tester, const Duration(seconds: 6));
+      expect(await _moving(tester), isFalse, reason: "happy settles too");
+    });
+
+    testWidgets("a tap reaction ends into an idle hold, not a still", (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _app(BotAvatarView(spec: _spec, size: 48, reactToTap: true)),
+      );
+      await _pumpFor(tester, const Duration(seconds: 6));
+      expect(await _moving(tester), isFalse);
+
+      await tester.tap(find.byType(BotAvatarView));
+      await tester.pump(_vsync);
+      await _pumpFor(tester, const Duration(milliseconds: 5200));
+      expect(await _moving(tester), isTrue);
+    });
+
+    testWidgets("a rebuild with an equal view and gaze keeps the hold", (
+      tester,
+    ) async {
+      Widget at() => _app(
+        BotAvatarView(
+          spec: _spec,
+          size: 48,
+          view: ViewTurn(0.1, 0),
+          gaze: Gaze(0.2, 0.3),
+        ),
+      );
+      await tester.pumpWidget(at());
+      for (var i = 0; i < 12; i++) {
+        await _pumpFor(tester, const Duration(milliseconds: 500));
+        await tester.pumpWidget(at());
+      }
+      expect(await _moving(tester), isFalse);
+    });
+
+    testWidgets("focus returning wakes a settled avatar", (tester) async {
+      await tester.pumpWidget(_app(BotAvatarView(spec: _spec, size: 48)));
+      await _pumpFor(tester, const Duration(seconds: 6));
+      expect(await _moving(tester), isFalse);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      expect(await _moving(tester), isTrue);
+    });
+
+    testWidgets("a frame repaints the avatar's boundary, not its parent", (
+      tester,
+    ) async {
+      final parent = _CountingPainter();
+      await tester.pumpWidget(
+        _app(
+          CustomPaint(
+            painter: parent,
+            child: BotAvatarView(spec: _spec, size: 48),
+          ),
+        ),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(BotAvatarView),
+          matching: find.byType(RepaintBoundary),
+        ),
+        findsOneWidget,
+      );
+      final painted = parent.paints;
+      final before = _frame(tester);
+      await _pumpFor(tester, const Duration(seconds: 1));
+      expect(identical(_frame(tester), before), isFalse, reason: "it moves");
+      expect(
+        parent.paints,
+        painted,
+        reason: "only the avatar's layer repaints",
+      );
     });
 
     testWidgets("two idle avatars draw in the same frames", (tester) async {
