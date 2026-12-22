@@ -7,7 +7,7 @@ runs:
     # The one pin. A dry run only resolves the paths and keys, so the caches
     # below can be restored everywhere and saved off tags alone.
     - id: flutter
-      uses: subosito/flutter-action@v2.23.0
+      uses: subosito/flutter-action@v2.24.0
       with:
         flutter-version: 3.50.4
         channel: stable
@@ -28,7 +28,7 @@ runs:
         key: ${{ steps.flutter.outputs.PUB-CACHE-KEY }}-${{ hashFiles('pubspec.lock') }}
         restore-keys: ${{ steps.flutter.outputs.PUB-CACHE-KEY }}-
 
-    - uses: subosito/flutter-action@v2.23.0
+    - uses: subosito/flutter-action@v2.24.0
       with:
         flutter-version: ${{ steps.flutter.outputs.VERSION }}
         channel: stable
