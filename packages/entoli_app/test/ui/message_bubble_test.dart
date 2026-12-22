@@ -234,6 +234,35 @@ void main() {
     );
   });
 
+  testWidgets(
+    "each message shows its timestamp under the actions, on its own side",
+    (tester) async {
+      for (final (role, alignedRight) in [
+        (MessageRole.assistant, false),
+        (MessageRole.user, true),
+      ]) {
+        await pump(
+          tester,
+          _message(role, [const TextPart(text: "hello")]),
+          onRegenerate: () {},
+        );
+        final stamp = find.textContaining("12:00 AM");
+        expect(stamp, findsOneWidget);
+        final bubble = tester.getRect(find.byType(MessageBubble));
+        final time = tester.getRect(stamp);
+        expect(
+          time.top,
+          greaterThan(tester.getRect(find.text("hello")).bottom),
+        );
+        if (alignedRight) {
+          expect(time.right, greaterThan(bubble.center.dx));
+        } else {
+          expect(time.left, lessThan(bubble.center.dx));
+        }
+      }
+    },
+  );
+
   testWidgets("an error part renders in the theme's error colour", (
     tester,
   ) async {

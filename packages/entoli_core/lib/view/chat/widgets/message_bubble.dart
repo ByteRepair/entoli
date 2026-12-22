@@ -5,6 +5,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../../model/agent_face.dart";
+import "../../../model/date_words.dart" show describeFire;
 import "../../../model/models.dart";
 import "../../../model/quote.dart";
 import "../../../transcript/reader.dart" show WidgetReader;
@@ -282,12 +283,29 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
               ),
             ),
             _actions(theme),
+            _timestamp(theme),
             _suggestions(),
           ],
         ),
       ),
     );
   }
+
+  /// When the turn started, under the action row and on the side the message
+  /// is aligned to: left for a reply, right for the user's own.
+  Widget _timestamp(ThemeData theme) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: Text(
+      describeFire(
+        widget.message.createdAt.toLocal(),
+        DateTime.now(),
+        context.tr,
+      ),
+      style: theme.textTheme.labelSmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
 
   /// The replies suggested under this answer. Grown into rather than shown,
   /// so a list following the end is pushed up as they arrive.
