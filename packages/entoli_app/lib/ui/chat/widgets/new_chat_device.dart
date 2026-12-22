@@ -14,6 +14,7 @@ import "../../../providers.dart";
 /// too: the combined project view folds those copies into one badge, which
 /// cannot say which is meant. The choice is the screen session's rather than
 /// the sidebar's, since combined view holds the selection to the group's home.
+/// Shown only where another device is up to make the chat on.
 class NewChatDevicePicker extends ConsumerWidget {
   const NewChatDevicePicker({super.key});
 
@@ -23,9 +24,9 @@ class NewChatDevicePicker extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final group = ref.watch(shownProjectProvider);
+    if (!ref.watch(shownElsewhereUpProvider)) return const SizedBox.shrink();
     final places = group.places;
     final alone = places.length == 1;
-    if (alone && places.first.device == null) return const SizedBox.shrink();
     final session = ref.watch(newChatSessionProvider);
     return Padding(
       padding: const EdgeInsets.only(top: 12),
@@ -33,8 +34,8 @@ class NewChatDevicePicker extends ConsumerWidget {
         valueListenable: session.place,
         // A project only a paired device has says whose it is and offers
         // nothing to pick; where there are places beside this one it stays a
-        // chip, even with the placed device away, so an online one is still
-        // in reach.
+        // chip, even with one of them away, so an online one is still in
+        // reach.
         builder: (context, place, _) => _DeviceChoice(
           label: _where(context, ref, place),
           tooltip: context.tr.chat.chooseTheDeviceForThisChat,
