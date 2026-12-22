@@ -15,9 +15,10 @@ import "running_strip.dart";
 import "todo_strip.dart";
 import "waiting_tray.dart";
 
-/// Everything a running turn puts on screen above whatever is used to answer
-/// it. The question panel is [TurnQuestions], beside this rather than in it:
-/// the chat page draws it in the composer's place.
+/// Everything a turn puts on screen above whatever is used to answer it. The
+/// question panel is [TurnQuestions], beside this rather than in it: the chat
+/// page draws it in the composer's place, there being nothing useful to type
+/// until it is answered.
 class TurnSurface extends StatelessWidget {
   const TurnSurface({
     super.key,
@@ -39,8 +40,18 @@ class TurnSurface extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        GoalStrip(goal: chat?.goal, onCommand: notifier.send),
-        TodoStrip(list: chat?.todos),
+        if (surface.resume case (:final startedAt, :final notice))
+          ResumeBar(
+            startedAt: startedAt,
+            onContinue: notifier.resume,
+            notice: notice,
+          ),
+        ApprovalPrompts(
+          approvals: surface.approvals.toList(),
+          driver: notifier,
+        ),
+        if (chat != null) BrowserPrompts(chatId: chat.state.id),
+        RunningStrip(view: view),
         WaitingTray(
           steering: view.steering,
           queued: view.queued,
@@ -53,18 +64,8 @@ class TurnSurface extends StatelessWidget {
           },
           onRemove: notifier.removeSay,
         ),
-        RunningStrip(view: view),
-        if (chat != null) BrowserPrompts(chatId: chat.state.id),
-        ApprovalPrompts(
-          approvals: surface.approvals.toList(),
-          driver: notifier,
-        ),
-        if (surface.resume case (:final startedAt, :final notice))
-          ResumeBar(
-            startedAt: startedAt,
-            onContinue: notifier.resume,
-            notice: notice,
-          ),
+        TodoStrip(list: chat?.todos),
+        GoalStrip(goal: chat?.goal, onCommand: notifier.send),
       ],
     );
   }

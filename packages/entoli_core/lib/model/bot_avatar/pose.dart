@@ -68,6 +68,14 @@ class Pose {
 class Gaze {
   const Gaze(this.x, this.y, [this.weight = 1]);
   final double x, y, weight;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Gaze && other.x == x && other.y == y && other.weight == weight;
+
+  @override
+  int get hashCode => Object.hash(x, y, weight);
 }
 
 /// An extra turn on top of the resting view, radians.
@@ -77,6 +85,14 @@ class ViewTurn {
   static const none = ViewTurn(0, 0);
 
   final double yaw, pitch;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ViewTurn && other.yaw == yaw && other.pitch == pitch;
+
+  @override
+  int get hashCode => Object.hash(yaw, pitch);
 }
 
 /// A mood easing in over what was shown before it: a plain mood, or one

@@ -20,13 +20,12 @@ export "../../transcript/bot_avatar/actor.dart"
 /// route shared by every avatar that follows, held only while one does.
 /// A mouse is followed wherever it goes until it leaves the window; a touch
 /// is a place to glance at, counted by [touches] so each avatar can time
-/// its own glance.
+/// its own glance. Pointer activity also wakes an avatar that has settled.
 class _PointerWatch {
   _PointerWatch._();
 
   static final instance = _PointerWatch._();
-
-  int _users = 0;
+  final _views = <_BotAvatarViewState>{};
 
   /// The pointer's global position, or null where there is none to follow.
   Offset? position;
@@ -35,34 +34,43 @@ class _PointerWatch {
   bool touch = false;
   int touches = 0;
 
-  void attach() {
-    if (_users++ == 0) {
+  void add(_BotAvatarViewState view) {
+    if (_views.isEmpty) {
       GestureBinding.instance.pointerRouter.addGlobalRoute(_route);
     }
+    _views.add(view);
   }
 
-  void detach() {
-    if (--_users == 0) {
-      GestureBinding.instance.pointerRouter.removeGlobalRoute(_route);
-      position = null;
-    }
+  void remove(_BotAvatarViewState view) {
+    if (!_views.remove(view) || _views.isNotEmpty) return;
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_route);
+    position = null;
+    touch = false;
   }
 
   void _route(PointerEvent event) {
     if (event.kind == PointerDeviceKind.mouse) {
       if (event is PointerRemovedEvent) {
         if (!touch) position = null;
-      } else if (event is PointerHoverEvent ||
-          event is PointerMoveEvent ||
-          event is PointerDownEvent) {
-        position = event.position;
-        touch = false;
+        return;
       }
+      if (event is! PointerHoverEvent &&
+          event is! PointerMoveEvent &&
+          event is! PointerDownEvent) {
+        return;
+      }
+      position = event.position;
+      touch = false;
     } else if (event is PointerDownEvent &&
         event.kind != PointerDeviceKind.trackpad) {
       position = event.position;
       touch = true;
       touches++;
+    } else {
+      return;
+    }
+    for (final view in _views) {
+      view._touch();
     }
   }
 }
@@ -238,7 +246,10 @@ class _AppFocus {
 /// clipped out of sight stops too, and [_ClippedWatch] looks again after each
 /// frame. One whose app is not in front holds its pose until the app is. An
 /// idle avatar moves at about [_IdlePacer.fps]; a reaction or a drag at the
-/// display's rate.
+/// display's rate. Anything but a thinking mood settles to a still after
+/// [_settleAfter] without input; pointer movement, a touch, a mood change or
+/// the app returning wakes it for another hold, and a new message's avatar
+/// starts live.
 class BotAvatarView extends StatefulWidget {
   const BotAvatarView({
     super.key,
@@ -331,20 +342,68 @@ class _BotAvatarViewState extends State<BotAvatarView>
   /// than on every tick.
   bool _reduced = false;
 
-  /// Moving now: asked to and motion not reduced, or a reaction playing on
-  /// a still. Under reduce-motion an avatar is always a still.
-  bool get _live => !_reduced && (widget.animate || _actor.reactingAt(_now));
+  /// How long an idle avatar moves after the last activity before settling.
+  static const _settleAfter = Duration(seconds: 5);
+
+  /// The avatar's clock at the last pointer, touch or mood activity.
+  Duration _lastActivity = Duration.zero;
+
+  /// It has rested to a still after [_settleAfter] without activity.
+  bool _settled = false;
+
+  /// Moving is asked for and motion is not reduced, or a reaction is playing
+  /// on a still. Under reduce-motion an avatar is always a still.
+  bool get _enabled => !_reduced && (widget.animate || _actor.reactingAt(_now));
+
+  /// Actually moving now rather than settled at rest.
+  bool get _moving => _enabled && !_settled;
+
+  /// A drag or a reaction holds the display's rate and the settle hold open.
+  bool get _busy => _dragFrom != null || _actor.reactingAt(_now);
+
+  /// Idle enough to settle: thinking is activity, nothing holds it live and
+  /// the hold is up.
+  bool get _canSettle =>
+      widget.mood != BotMood.thinking &&
+      !_busy &&
+      _now - _lastActivity >= _settleAfter;
+
+  /// Something happened that keeps an idle avatar moving; a settled one
+  /// wakes for it.
+  void _touch() {
+    if (!_enabled) return;
+    _lastActivity = _now;
+    final wasSettled = _settled;
+    _settled = false;
+    if (wasSettled) _wake();
+  }
+
+  /// A drag or a tap turned it: a still is redrawn turned, a live one keeps
+  /// moving.
+  void _turned() {
+    _touch();
+    if (!_moving) _frame.value = _still();
+  }
+
+  void _endDrag() {
+    _dragFrom = null;
+    _touch();
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final wasReduced = _reduced;
     _reduced = !DecorativeMotion.of(context);
+    if (wasReduced == _reduced && _frameOrNull != null) return;
+    if (wasReduced != _reduced) _touch();
     _sync();
   }
 
   @override
   void didUpdateWidget(BotAvatarView old) {
     super.didUpdateWidget(old);
+    if (!widget.turnable || !widget.animate) _dragFrom = null;
     if (old.spec.definition != widget.spec.definition) {
       _actor.definition = widget.spec.definition;
     } else if (old.mood == widget.mood &&
@@ -355,6 +414,7 @@ class _BotAvatarViewState extends State<BotAvatarView>
       // beside it in a grid — changes nothing it draws.
       return;
     }
+    _touch();
     _sync();
   }
 
@@ -368,11 +428,12 @@ class _BotAvatarViewState extends State<BotAvatarView>
   }
 
   void _sync() {
-    final live = _live;
-    _watch(live);
-    live ? _wake() : _sleep();
+    final enabled = _enabled;
+    final moving = enabled && !_settled;
+    _watch(enabled);
+    moving ? _wake() : _sleep();
     // In build: no layout to place the pointer against yet.
-    final next = live ? _render(look: false) : _still();
+    final next = moving ? _render(look: false) : _still();
     final frame = _frameOrNull;
     frame == null ? _frameOrNull = ValueNotifier(next) : frame.value = next;
   }
@@ -381,19 +442,20 @@ class _BotAvatarViewState extends State<BotAvatarView>
   /// back by the tick that sees it end.
   void _react() => setState(() {
     _actor.tap(_now);
+    _touch();
     _sync();
   });
 
-  /// The pointer and the app's focus, followed while live.
+  /// The pointer and the app's focus, followed while enabled.
   void _watch(bool on) {
     if (on == _watching) return;
     _watching = on;
     if (on) {
-      _PointerWatch.instance.attach();
-      _seenTouch = _PointerWatch.instance.touches;
+      _PointerWatch.instance.add(this);
       _AppFocus.instance.add(this);
+      _seenTouch = _PointerWatch.instance.touches;
     } else {
-      _PointerWatch.instance.detach();
+      _PointerWatch.instance.remove(this);
       _AppFocus.instance.remove(this);
     }
   }
@@ -405,7 +467,7 @@ class _BotAvatarViewState extends State<BotAvatarView>
   }
 
   void _start() {
-    if (_ticker.isActive || !_AppFocus.inFront) return;
+    if (_ticker.isActive || !_moving || !_AppFocus.inFront) return;
     // Not the pacer's: its rest is paid on the first tick.
     _ClippedWatch.instance.remove(this);
     _ticker.start();
@@ -424,22 +486,32 @@ class _BotAvatarViewState extends State<BotAvatarView>
     _ClippedWatch.instance.remove(this);
   }
 
+  /// Puts an idle avatar to rest as a still, after its hold.
+  void _settle() {
+    _settled = true;
+    _sync();
+  }
+
   void _focusChanged() {
     if (!_AppFocus.inFront) return _sleep();
-    if (_live) _wake();
+    if (!_enabled) return;
+    final wasSettled = _settled;
+    _touch();
+    if (!wasSettled) _wake();
   }
 
   /// Scrolled back into view.
   void _shown() {
-    if (_live) _wake();
+    if (_moving) _wake();
   }
 
   void _onPaint() {
+    if (!_moving) return;
     _painted = true;
     if (_ticker.isActive || _pacer.resting) return;
     // Asleep. Not from inside paint: the ticker starts once the frame is out.
     SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _live) _wake();
+      if (mounted && _moving) _wake();
     });
   }
 
@@ -464,15 +536,19 @@ class _BotAvatarViewState extends State<BotAvatarView>
       _sleep();
       return _ClippedWatch.instance.add(this);
     }
+    // A reaction on a still has ended: a still again.
+    if (!_moving) return setState(_sync);
+    if (_canSettle) return _settle();
     _painted = false;
     _frame.value = _render();
-    // A reaction on a still has ended: a still again.
-    if (!_live) return setState(_sync);
     // A reaction or a drag takes every frame the display gives.
-    if (_dragFrom != null || _actor.reactingAt(_now)) return;
+    if (_busy) {
+      _touch();
+      return;
+    }
     _sleep();
     _pacer.rest(() {
-      if (_live) _start();
+      if (_moving) _start();
     });
   }
 
@@ -514,26 +590,28 @@ class _BotAvatarViewState extends State<BotAvatarView>
   @override
   Widget build(BuildContext context) {
     final spec = widget.spec;
+    final enabled = _enabled;
     Widget child = CustomPaint(
       size: Size.square(widget.size),
       painter: BotAvatarPainter(
         frame: _frame,
         colour: Color(0xff000000 | spec.colour),
         outline: Theme.of(context).colorScheme.outline,
-        onPaint: _live ? _onPaint : null,
+        onPaint: enabled ? _onPaint : null,
       ),
     );
     final label = widget.semanticLabel ?? spec.definition.name;
     child = label.isEmpty
         ? ExcludeSemantics(child: child)
         : Semantics(label: label, image: true, child: child);
-    if (_live) child = RepaintBoundary(child: child);
+    if (enabled) child = RepaintBoundary(child: child);
     if (widget.turnable && widget.animate) {
       child = GestureDetector(
         behavior: HitTestBehavior.opaque,
         onPanStart: (d) {
           _dragFrom = d.localPosition;
           _turnFrom = _turn;
+          _touch();
         },
         onPanUpdate: (d) {
           final from = _dragFrom;
@@ -543,14 +621,13 @@ class _BotAvatarViewState extends State<BotAvatarView>
             _turnFrom.yaw + delta.dx * 0.011,
             (_turnFrom.pitch - delta.dy * 0.009).clamp(-0.9, 0.9),
           );
-          // A still, under reduce-motion, is redrawn turned.
-          if (!_live) _frame.value = _still();
+          _turned();
         },
-        onPanEnd: (_) => _dragFrom = null,
-        onPanCancel: () => _dragFrom = null,
+        onPanEnd: (_) => _endDrag(),
+        onPanCancel: _endDrag,
         onDoubleTap: () {
           _turn = ViewTurn.none;
-          if (!_live) _frame.value = _still();
+          _turned();
         },
         child: child,
       );
