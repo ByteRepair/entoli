@@ -149,8 +149,10 @@ one job each:
   directories down is not looked for, a workspace being free to hold a whole
   dependency tree.
 - `PullRequestWatch` (`packages/entoli_app/lib/app/pull_request_watch.dart`)
-  knows when: as a turn starts, for what was merged since the last one, and as
-  it ends, for what it opened. One chat is looked up at a time.
+  knows when: as a turn starts, for what was merged since the last one, as it
+  ends, for what it opened, as a chat is opened once thirty seconds have passed
+  since its last lookup, and every three minutes for the five most recently
+  updated chats. One chat is looked up at a time.
 
 They are on `ChatState` for the reason `pinned` is, and reach a paired device
 with it. `ChatRepository.setPullRequests` is their only writer: `saveState`
