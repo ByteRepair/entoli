@@ -26,6 +26,7 @@ import "package:entoli_core/view/widgets/paper.dart";
 import "package:entoli_core/view/widgets/paper_slip.dart";
 import "project_palette.dart";
 import "pull_requests.dart";
+import "sliding_list.dart";
 
 const sidebarWidth = 300.0;
 
@@ -322,6 +323,42 @@ class _MirroredChatTile extends StatelessWidget {
   }
 }
 
+/// One row of the sidebar's flat list: a date's heading, or the chats a family
+/// holds.
+sealed class _ChatEntry {
+  const _ChatEntry();
+
+  /// What the list matches this row by across a reorder.
+  Key get key;
+
+  Widget build(Widget Function(ChatState) row);
+}
+
+class _HeadingEntry extends _ChatEntry {
+  const _HeadingEntry(this.heading);
+
+  final String heading;
+
+  @override
+  Key get key => ValueKey(("heading", heading));
+
+  @override
+  Widget build(Widget Function(ChatState) row) => ListHeading(heading);
+}
+
+class _FamilyEntry extends _ChatEntry {
+  const _FamilyEntry(this.family);
+
+  final ChatFamily family;
+
+  @override
+  Key get key => ValueKey(("family", family.chat.id));
+
+  @override
+  Widget build(Widget Function(ChatState) row) =>
+      _FamilyRows(family: family, row: row);
+}
+
 /// The chats of the project being shown, filtered by the search field and
 /// headed by when they were last touched.
 class _ChatList extends ConsumerWidget {
@@ -346,19 +383,23 @@ class _ChatList extends ConsumerWidget {
         );
         if (groups.isEmpty) return Nothing(_noMatch.said(context.tr));
         Widget row(ChatState chat) => tile?.call(chat) ?? _ChatTile(chat: chat);
-        // A sliver per group rather than one list over headings and chats
-        // flattened together: the flat form would have to say which of the two
-        // each row is.
+        final entries = [
+          for (final group in groups) ...[
+            _HeadingEntry(group.heading),
+            for (final family in group.families) _FamilyEntry(family),
+          ],
+        ];
+        // One flat sliver over headings and chats, rather than one per group:
+        // a chat that moves to another date's group keeps its element, and so
+        // can slide from where it was.
         return CustomScrollView(
           slivers: [
-            for (final group in groups) ...[
-              SliverToBoxAdapter(child: ListHeading(group.heading)),
-              SliverList.builder(
-                itemCount: group.families.length,
-                itemBuilder: (context, i) =>
-                    _FamilyRows(family: group.families[i], row: row),
-              ),
-            ],
+            SlidingList(
+              items: [
+                for (final entry in entries)
+                  SlidingItem(key: entry.key, child: entry.build(row)),
+              ],
+            ),
           ],
         );
       },
