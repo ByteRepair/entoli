@@ -598,6 +598,51 @@ void main() {
         expect(place(), localProject("work"));
         expectChip("On this device");
       });
+
+      testWidgets("the picker eases in and out rather than snapping", (
+        tester,
+      ) async {
+        app = TestApp.create(
+          remotes: [mirror("r1", "work", online: false, kept: true)],
+        );
+        await openWork(tester, "work");
+        expectNothingToPick();
+
+        void desk(PeerStatus status) =>
+            (app.container.read(syncPeersProvider.notifier)
+                    as FakePairedDevices)
+                .set({
+                  "desk": PeerState(
+                    deviceId: "desk",
+                    name: "Desktop",
+                    status: status,
+                  ),
+                });
+        double pickerHeight() =>
+            tester.getSize(find.byType(NewChatDevicePicker)).height;
+        const halfway = Duration(milliseconds: 100);
+
+        desk(PeerStatus.online);
+        await tester.pump();
+        final closed = pickerHeight();
+        await tester.pump(halfway);
+        final opening = pickerHeight();
+        await tester.pumpAndSettle();
+        final open = pickerHeight();
+        expect(closed, 0);
+        expect(open, greaterThan(0));
+        expect(opening, inExclusiveRange(closed, open));
+
+        desk(PeerStatus.offline);
+        await tester.pump();
+        final stillOpen = pickerHeight();
+        await tester.pump(halfway);
+        final closing = pickerHeight();
+        await tester.pumpAndSettle();
+        expect(stillOpen, open);
+        expect(closing, inExclusiveRange(0, open));
+        expect(pickerHeight(), 0);
+      });
     });
   });
 }

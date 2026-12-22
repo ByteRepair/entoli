@@ -3,6 +3,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/anchored_menu.dart";
+import "package:entoli_core/view/widgets/unfold.dart";
 
 import "../../../app/devices/project.dart";
 import "../../../app/new_chat_session.dart";
@@ -23,8 +24,14 @@ class NewChatDevicePicker extends ConsumerWidget {
     if (!ref.watch(appSettingsProvider.select((s) => s.combinedProjectView))) {
       return const SizedBox.shrink();
     }
+    return Unfold(
+      open: ref.watch(shownElsewhereUpProvider),
+      builder: (context) => _choice(context, ref),
+    );
+  }
+
+  Widget _choice(BuildContext context, WidgetRef ref) {
     final group = ref.watch(shownProjectProvider);
-    if (!ref.watch(shownElsewhereUpProvider)) return const SizedBox.shrink();
     final places = group.places;
     final alone = places.length == 1;
     final session = ref.watch(newChatSessionProvider);

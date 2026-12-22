@@ -539,10 +539,12 @@ combined project view folded a project's copies into one badge:
 `NewChatDevicePicker` (`new_chat_device.dart`) sits under the badges, only in
 that view, only on that screen, and only while one of the group's other devices
 is up to make the chat on — a project on this device alone, or whose devices
-are all away, says nothing. A chip saying "On Desktop" or "On this device"
-opens a checked menu of the group's `places` (a device that is away listed and
-disabled), and a project only an up paired device has is a plain label saying
-which, with nothing to pick. The pick is `NewChatSession.place`, not
+are all away, says nothing. It opens and closes through an `Unfold`, so its
+height eases rather than snapping and the chips around it move with it. A chip
+saying "On Desktop" or "On this device" opens a checked menu of the group's
+`places` (a device that is away listed and disabled), and a project only an up
+paired device has is a plain label saying which, with nothing to pick. The pick
+is `NewChatSession.place`, not
 `selectedProjectProvider`: combined view holds the selection to the group's
 `home` (`placeSelectedProjectProvider`), so the only place for a per-chat
 device is the screen that makes the chat. Changing the project badge — or
