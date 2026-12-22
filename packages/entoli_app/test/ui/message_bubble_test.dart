@@ -1,6 +1,7 @@
 import "dart:convert";
 import "dart:typed_data";
 
+import "package:clock/clock.dart";
 import "package:flutter/gestures.dart";
 import "package:flutter/material.dart";
 import "package:entoli_core/view/widgets/reply_chip.dart";
@@ -33,14 +34,18 @@ import "package:entoli_core/transcript/turn_driver.dart";
 import "../fakes.dart";
 import "../harness.dart";
 
-Message _message(MessageRole role, List<MessagePart> parts, {String? author}) =>
-    Message(
-      id: "m1",
-      role: role,
-      createdAt: DateTime(2026),
-      parts: parts,
-      author: author,
-    );
+Message _message(
+  MessageRole role,
+  List<MessagePart> parts, {
+  String? author,
+  DateTime? createdAt,
+}) => Message(
+  id: "m1",
+  role: role,
+  createdAt: createdAt ?? DateTime(2026),
+  parts: parts,
+  author: author,
+);
 
 /// A chat's driver that tells the test what the actions asked of it.
 class _Driver implements TurnDriver {
@@ -237,31 +242,55 @@ void main() {
   testWidgets(
     "each message shows its timestamp under the actions, on its own side",
     (tester) async {
-      for (final (role, alignedRight) in [
-        (MessageRole.assistant, false),
-        (MessageRole.user, true),
-      ]) {
-        await pump(
-          tester,
-          _message(role, [const TextPart(text: "hello")]),
-          onRegenerate: () {},
-        );
-        final stamp = find.textContaining("12:00 AM");
-        expect(stamp, findsOneWidget);
-        final bubble = tester.getRect(find.byType(MessageBubble));
-        final time = tester.getRect(stamp);
-        expect(
-          time.top,
-          greaterThan(tester.getRect(find.text("hello")).bottom),
-        );
-        if (alignedRight) {
-          expect(time.right, greaterThan(bubble.center.dx));
-        } else {
-          expect(time.left, lessThan(bubble.center.dx));
+      await withClock(Clock.fixed(DateTime(2026, 1, 1, 12)), () async {
+        for (final (role, alignedRight) in [
+          (MessageRole.assistant, false),
+          (MessageRole.user, true),
+        ]) {
+          await pump(
+            tester,
+            _message(role, [const TextPart(text: "hello")]),
+            onRegenerate: () {},
+          );
+          final stamp = find.text("12:00 AM");
+          expect(stamp, findsOneWidget);
+          final bubble = tester.getRect(find.byType(MessageBubble));
+          final time = tester.getRect(stamp);
+          expect(
+            time.top,
+            greaterThan(tester.getCenter(find.byTooltip("Regenerate")).dy),
+          );
+          if (alignedRight) {
+            expect(time.right, greaterThan(bubble.center.dx));
+          } else {
+            expect(time.left, lessThan(bubble.center.dx));
+          }
         }
-      }
+      });
     },
   );
+
+  testWidgets("an older message's timestamp carries its date and year", (
+    tester,
+  ) async {
+    await withClock(Clock.fixed(DateTime(2026, 12, 22, 12)), () async {
+      await pump(
+        tester,
+        _message(MessageRole.assistant, [
+          const TextPart(text: "hello"),
+        ], createdAt: DateTime(2026, 12, 20, 14, 5)),
+      );
+      expect(find.text("Sun 20 Dec 2:05 PM"), findsOneWidget);
+
+      await pump(
+        tester,
+        _message(MessageRole.assistant, [
+          const TextPart(text: "hello"),
+        ], createdAt: DateTime(2025, 12, 31, 9, 30)),
+      );
+      expect(find.text("Wed 31 Dec 2025 9:30 AM"), findsOneWidget);
+    });
+  });
 
   testWidgets("an error part renders in the theme's error colour", (
     tester,

@@ -1,11 +1,12 @@
 import "dart:async";
 
+import "package:clock/clock.dart";
 import "package:flutter/gestures.dart";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../../../model/agent_face.dart";
-import "../../../model/date_words.dart" show describeFire;
+import "../../../model/date_words.dart" show messageTime;
 import "../../../model/models.dart";
 import "../../../model/quote.dart";
 import "../../../transcript/reader.dart" show WidgetReader;
@@ -291,16 +292,19 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
     );
   }
 
-  /// When the turn started, under the action row and on the side the message
-  /// is aligned to: left for a reply, right for the user's own.
+  /// When the message was created, under the action row and on the side the
+  /// message is aligned to: left for a reply, right for the user's own.
   Widget _timestamp(ThemeData theme) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 4),
     child: Text(
-      describeFire(
+      messageTime(
         widget.message.createdAt.toLocal(),
-        DateTime.now(),
+        clock.now().toLocal(),
         context.tr,
       ),
+      textAlign: widget.message.role == MessageRole.user
+          ? TextAlign.end
+          : TextAlign.start,
       style: theme.textTheme.labelSmall?.copyWith(
         color: theme.colorScheme.onSurfaceVariant,
       ),
