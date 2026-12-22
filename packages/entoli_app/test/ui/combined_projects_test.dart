@@ -1,9 +1,13 @@
+import "package:entoli_app/app/new_chat_session.dart"
+    show newChatSessionProvider;
 import "package:entoli_app/app/project_groups.dart";
 import "package:entoli_app/app/remote_projects.dart" show RemoteEntry;
+import "package:entoli_app/data/sync/peers.dart" show PeerState, PeerStatus;
 import "package:entoli_app/data/sync/sync_hub.dart" show RemoteChatEntry;
 import "package:entoli_app/ui/chat/chat_page.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
-import "package:entoli_app/providers.dart" show projectListProvider;
+import "package:entoli_app/providers.dart"
+    show projectListProvider, remoteChatsProvider, syncPeersProvider;
 import "package:entoli_app/ui/selection.dart";
 import "package:entoli_app/ui/sidebar/project_settings_page.dart";
 import "package:entoli_app/ui/sidebar/sidebar.dart";
@@ -124,12 +128,18 @@ void main() {
     late TestApp app;
     tearDown(() => app.dispose());
 
-    RemoteChatEntry mirror(String id, String? project) => RemoteChatEntry(
+    RemoteChatEntry mirror(
+      String id,
+      String? project, {
+      bool online = true,
+      bool kept = false,
+    }) => RemoteChatEntry(
       chatId: id,
       deviceId: "desk",
       deviceName: "Desktop",
       state: makeState(id, project: project),
-      online: true,
+      online: online,
+      kept: kept,
     );
 
     group("selecting a paired device's project", () {
@@ -273,5 +283,230 @@ void main() {
         ));
       });
     }
+
+    group("the new-chat screen's device", () {
+      Future<void> open(WidgetTester tester) async {
+        await app.pump(tester, const ChatPage(), settle: false);
+        await settleUntil(
+          tester,
+          () =>
+              tester.any(find.byType(Composer)) &&
+              app.container.read(projectListProvider).value != null,
+          what: "the new-chat screen",
+        );
+      }
+
+      Future<void> badge(WidgetTester tester, String name) async {
+        final chip = find.widgetWithText(ChoiceChip, name);
+        await tester.ensureVisible(chip);
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> openMenu(WidgetTester tester) async {
+        await tester.tap(find.byType(ActionChip));
+        await tester.pumpAndSettle();
+      }
+
+      ProjectRef place() =>
+          app.container.read(newChatSessionProvider).place.value;
+
+      Finder menuItem(String label) => find.ancestor(
+        of: find.text(label),
+        matching: find.byType(CheckedPopupMenuItem<ProjectRef>),
+      );
+
+      testWidgets("a project on two devices says where, and picks another", (
+        tester,
+      ) async {
+        app = TestApp.create(remotes: [mirror("r1", "work")]);
+        await io(tester, () => app.repo.createProject("work"));
+        await open(tester);
+        // A paired device has the default project too.
+        expect(
+          find.widgetWithText(ActionChip, "On this device"),
+          findsOneWidget,
+        );
+
+        await badge(tester, "work");
+        expect(
+          find.widgetWithText(ActionChip, "On this device"),
+          findsOneWidget,
+        );
+
+        await openMenu(tester);
+        expect(find.text("This device"), findsOneWidget);
+        expect(find.text("Desktop"), findsOneWidget);
+
+        await tester.tap(menuItem("Desktop"));
+        await tester.pumpAndSettle();
+
+        expect(find.widgetWithText(ActionChip, "On Desktop"), findsOneWidget);
+        expect(place(), (device: "desk", project: "work"));
+        // The sidebar keeps listing the project's home copy.
+        expect(
+          app.container.read(selectedProjectProvider),
+          localProject("work"),
+        );
+      });
+
+      testWidgets("a project only a paired device has says which device", (
+        tester,
+      ) async {
+        app = TestApp.create(remotes: [mirror("r1", "play")]);
+        await open(tester);
+        await badge(tester, "play");
+
+        expect(place(), (device: "desk", project: "play"));
+        expect(find.text("On Desktop"), findsOneWidget);
+        expect(find.widgetWithText(ActionChip, "On Desktop"), findsNothing);
+      });
+
+      testWidgets("a project on this device alone has no device to pick", (
+        tester,
+      ) async {
+        app = TestApp.create();
+        await io(tester, () => app.repo.createProject("work"));
+        await open(tester);
+        await badge(tester, "work");
+
+        expect(find.text("On this device"), findsNothing);
+        expect(find.byType(ActionChip), findsNothing);
+      });
+
+      testWidgets("with combined view off the devices' own badges choose", (
+        tester,
+      ) async {
+        app = TestApp.create(remotes: [mirror("r1", "work")]);
+        // Written, not awaited: the synchronous copy is updated on its first
+        // line, and the real write only advances inside `io`.
+        app.listDevicesApart();
+        await io(tester, () => app.repo.createProject("work"));
+        await open(tester);
+
+        final chips = find.widgetWithText(ChoiceChip, "work");
+        await tester.ensureVisible(chips.first);
+        await tester.tap(chips.first);
+        await tester.pumpAndSettle();
+        expect(find.text("On this device"), findsNothing);
+
+        await tester.ensureVisible(chips.last);
+        await tester.tap(chips.last);
+        await tester.pumpAndSettle();
+        expect(place(), (device: "desk", project: "work"));
+        expect(find.text("On Desktop"), findsNothing);
+      });
+
+      testWidgets(
+        "a paired device that is away is offered but cannot be picked",
+        (tester) async {
+          app = TestApp.create(
+            remotes: [mirror("r1", "work", online: false, kept: true)],
+          );
+          await io(tester, () => app.repo.createProject("work"));
+          await open(tester);
+          await badge(tester, "work");
+
+          await openMenu(tester);
+          final item = menuItem("Desktop · offline");
+          expect(
+            tester.widget<CheckedPopupMenuItem<ProjectRef>>(item).enabled,
+            isFalse,
+          );
+
+          await tester.tap(item);
+          await tester.pumpAndSettle();
+          expect(place(), localProject("work"));
+        },
+      );
+
+      testWidgets(
+        "a chat that exists with nothing said in it shows no device",
+        (tester) async {
+          app = TestApp.create(remotes: [mirror("r1", "work")]);
+          await io(tester, () => app.repo.createProject("work"));
+          final chat = await io(
+            tester,
+            () => app.seedChat(title: "fresh", project: "work"),
+          );
+          app.container
+              .read(selectedProjectProvider.notifier)
+              .select(localProject("work"));
+          app.container
+              .read(selectedChatIdProvider.notifier)
+              .select(chat.state.id);
+          await app.pump(tester, const ChatPage(), settle: false);
+          await pumpUntil(tester, find.byType(Composer));
+          await settleIo(tester);
+
+          // The badges are the page's; the device choice is the new chat's.
+          expect(find.widgetWithText(ChoiceChip, "work"), findsOneWidget);
+          expect(find.text("On this device"), findsNothing);
+          expect(find.text("On Desktop"), findsNothing);
+        },
+      );
+
+      testWidgets("the device goes back to this one when the project changes", (
+        tester,
+      ) async {
+        app = TestApp.create(remotes: [mirror("r1", "work")]);
+        await io(tester, () => app.repo.createProject("work"));
+        await io(tester, () => app.repo.createProject("personal"));
+        await open(tester);
+        await badge(tester, "work");
+        await openMenu(tester);
+        await tester.tap(menuItem("Desktop"));
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(ActionChip, "On Desktop"), findsOneWidget);
+
+        await badge(tester, "personal");
+        expect(place(), localProject("personal"));
+
+        await badge(tester, "work");
+        expect(place(), localProject("work"));
+        expect(
+          find.widgetWithText(ActionChip, "On this device"),
+          findsOneWidget,
+        );
+      });
+
+      testWidgets("a chosen device that goes away puts the place back here", (
+        tester,
+      ) async {
+        app = TestApp.create(remotes: [mirror("r1", "work")]);
+        await io(tester, () => app.repo.createProject("work"));
+        await open(tester);
+        await badge(tester, "work");
+        await openMenu(tester);
+        await tester.tap(menuItem("Desktop"));
+        await tester.pumpAndSettle();
+        expect(place(), (device: "desk", project: "work"));
+
+        // Away, with the project still listed for the chat kept here.
+        (app.container.read(syncPeersProvider.notifier) as FakePairedDevices)
+            .set({
+              "desk": PeerState(
+                deviceId: "desk",
+                name: "Desktop",
+                status: PeerStatus.offline,
+              ),
+            });
+        (app.container.read(remoteChatsProvider.notifier) as FakeRemoteChats)
+            .set([mirror("r1", "work", online: false, kept: true)]);
+        await tester.pumpAndSettle();
+        expect(place(), localProject("work"));
+        expect(
+          find.widgetWithText(ActionChip, "On this device"),
+          findsOneWidget,
+        );
+
+        // Gone from the listing, there is no device left to offer.
+        (app.container.read(remoteChatsProvider.notifier) as FakeRemoteChats)
+            .set(const []);
+        await tester.pumpAndSettle();
+        expect(find.text("On this device"), findsNothing);
+        expect(find.byType(ActionChip), findsNothing);
+      });
+    });
   });
 }

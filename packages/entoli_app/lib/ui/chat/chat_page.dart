@@ -44,6 +44,7 @@ import "widgets/turn_surface.dart";
 import "widgets/composer_controller.dart";
 import "widgets/composer_embed.dart";
 import "widgets/paired_project_badges.dart";
+import "widgets/new_chat_device.dart";
 import "package:entoli_core/view/chat/widgets/message_bubble.dart";
 import "package:entoli_core/view/chat/widgets/conversation_view.dart";
 import "package:entoli_core/view/translation.dart";
@@ -91,12 +92,16 @@ class _NewChatState extends ConsumerState<_NewChat> {
   ComposerModel get _model => _session.composer;
   bool get _starting => _session.starting.value;
 
+  /// Where the chat will be made: the sidebar's project, or another device's
+  /// copy of it picked on this screen.
+  ProjectRef get _at => _session.place.value;
+
   void _openSettings() {
     final session = _session;
     openNewChatSettings(
       context,
       initial: session.meta.value,
-      project: ref.read(selectedProjectProvider).project,
+      project: _at.project,
       onSave: (meta) => session.meta.value = meta,
     );
   }
@@ -104,7 +109,7 @@ class _NewChatState extends ConsumerState<_NewChat> {
   Widget _bottomBar() {
     final slot = _session.slot(
       WidgetReader(ref),
-      ref.watch(selectedProjectProvider),
+      _at,
       say: _say,
       startVoice: (meta) {
         if (mounted) startVoiceChat(context, ref, meta: meta);
@@ -141,13 +146,13 @@ class _NewChatState extends ConsumerState<_NewChat> {
   Widget build(BuildContext context) {
     final session = ref.watch(newChatSessionProvider);
     return ListenableBuilder(
-      listenable: session.starting,
+      listenable: Listenable.merge([session.starting, session.place]),
       builder: (context, _) => _screen(context),
     );
   }
 
   Widget _screen(BuildContext context) {
-    final at = ref.watch(selectedProjectProvider);
+    final at = _at;
     return Scaffold(
       appBar: AppBar(
         leading: SidePanelButton.leadingOf(context),
@@ -271,6 +276,7 @@ class _EmptyChat extends ConsumerWidget {
                 settled: true,
               ),
             if (showSyncedCards) const PairedProjectBadges(),
+            if (showSyncedCards) const NewChatDevicePicker(),
             _StarterChips(
               at: (device: device, project: project),
               controller: controller,

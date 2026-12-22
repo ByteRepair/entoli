@@ -7,8 +7,10 @@ import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
+import "../providers.dart" show syncPeersProvider;
 import "composer.dart";
 import "devices/project.dart";
+import "project_groups.dart";
 import "selection.dart";
 import "session_composer.dart";
 
@@ -16,6 +18,28 @@ class NewChatSession {
   NewChatSession(this._ref) {
     text = _ref.read(composerTextProvider)();
     composer = sessionComposer(_ref, text);
+    final selected = _ref.read(selectedProjectProvider);
+    final group = _ref.read(shownProjectProvider);
+    place = ValueNotifier(group.holds(selected) ? selected : group.home);
+    _ref.listen(selectedProjectProvider, (_, at) {
+      final group = _ref.read(shownProjectProvider);
+      place.value = group.holds(at) ? at : group.home;
+    });
+    _ref.listen(shownProjectProvider, (_, group) {
+      if (!group.holds(place.value)) place.value = group.home;
+    });
+    // A device that goes away takes its copy with it, or leaves it here only
+    // for its kept chats; either way a chat cannot be made there until it is
+    // back.
+    _ref.listen(syncPeersProvider, (_, _) {
+      final group = _ref.read(shownProjectProvider);
+      final at = place.value;
+      if (group.home.device == null &&
+          at.device != null &&
+          !_ref.read(_ref.read(projectProvider(at)).device.online)) {
+        place.value = group.home;
+      }
+    });
     _ref.listen(newChatPromptProvider, (_, prompt) {
       if (prompt == null) return;
       text.edit(prompt, prompt.length);
@@ -29,6 +53,11 @@ class NewChatSession {
 
   late final ComposerText text;
   late final ComposerModel composer;
+
+  /// Where this screen's chat is made: the sidebar's project, or another
+  /// device's copy of it picked here. Session state because combined view
+  /// snaps the selection to the group's home.
+  late final ValueNotifier<ProjectRef> place;
 
   /// What the chat this screen makes will run its first turn under. Dies with
   /// the screen: armed app-wide it would land on whatever chat was made next,
@@ -47,7 +76,7 @@ class NewChatSession {
   }) async {
     starting.value = true;
     final made = await _ref
-        .read(projectProvider(_ref.read(selectedProjectProvider)))
+        .read(projectProvider(place.value))
         .startChat(said, attachments: attachments, meta: meta.value);
     starting.value = false;
     if (!made) {
@@ -80,6 +109,7 @@ class NewChatSession {
 
   void dispose() {
     composer.dispose();
+    place.dispose();
     meta.dispose();
     starting.dispose();
     if (text case final ChangeNotifier field) field.dispose();

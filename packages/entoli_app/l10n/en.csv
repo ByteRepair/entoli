@@ -282,6 +282,8 @@ chat.offlineShowingWhatThisDevice,"Device offline. Showing the last synced conte
 chat.deviceIsOffline,"{device} is offline"
 chat.onDevice,"On {device}"
 chat.onDeviceKept,"On {device}, available offline"
+chat.onThisDevice,"On this device"
+chat.chooseTheDeviceForThisChat,"Choose the device for this chat"
 chat.syncingDownload,"Syncing chat: Downloading {percent}%"
 chat.syncingUpload,"Syncing chat: Uploading {percent}%"
 chat.deviceIsOfflineTheseSettings,"{device} is offline. Reconnect it to change these settings."

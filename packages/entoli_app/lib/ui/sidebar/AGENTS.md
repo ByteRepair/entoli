@@ -207,7 +207,9 @@ It is `ProjectListing` (`packages/entoli_app/lib/app/project_groups.dart`) and
 nothing else: the start page, the switcher and the sidebar read its
 `ProjectGroup`s, and only how it groups depends on the setting: one subclass
 per view. A group is selected by its `home`, this device's project where there
-is one, so a new chat in it is made here; a name only a paired device has is
+is one, so a new chat in it is made here unless another of the group's places
+was picked on the new-chat screen (`NewChatSession.place`, session state since
+this view holds the selection to the home); a name only a paired device has is
 that device's. `placeSelectedProjectProvider` holds the selection to that,
 whatever set it. The copies on the other devices keep their own settings and
 memories, so those two buttons beside the switcher are a menu of the devices

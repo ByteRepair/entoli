@@ -407,6 +407,7 @@ Open Chat is the drawer the bar already opens.
 
 **And it is only a screen.** Nothing is created to stand behind it: no chat, no
 `ChatController`, nothing on disk. The project is `selectedProjectProvider`'s
+— or another device's copy of it picked on the screen, `NewChatSession.place` —
 and the settings are `_NewChat`'s own, and `Project.startChat` spends both on a
 `createChat` at the moment the first message is sent — or, for a paired
 device's project, asks that device to make it (see "A paired device's project,
@@ -532,6 +533,22 @@ what is below it and nothing above moves. They are `_EmptyChat`'s only under
 `showSyncedCards`, which `_NewChat` alone passes: a chat that exists with
 nothing said in it yet has no business listing other devices under its
 question.
+
+**Where the next chat is made** is the new-chat screen's own, wherever the
+combined project view folded a project's copies into one badge:
+`NewChatDevicePicker` (`new_chat_device.dart`) sits under the badges, only in
+that view and only on that screen — a chip saying "On Desktop" or "On this
+device" opens a checked menu of the shown group's `places` (a device that is
+away listed and disabled), and a project only a paired device has is a plain
+label saying which, with nothing to pick. A project on this device alone says
+nothing. The pick is `NewChatSession.place`, not `selectedProjectProvider`:
+combined view holds the selection to the group's `home`
+(`placeSelectedProjectProvider`), so the only place for a per-chat device is
+the screen that makes the chat. Changing the project badge resets the place to
+the new group's home; a chosen device that goes away, or whose copy leaves the
+listing, puts it back on this device; and `send` starts the chat on the place,
+so the question, the starters, the composer's device and the settings all
+follow it.
 
 In the new-chat screen's bar, **`SyncIndicator`** is a dot saying whether any
 paired device is connected, and opens the **`DevicesDrawer`**: those devices, to
