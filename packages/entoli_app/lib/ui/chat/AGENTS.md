@@ -536,23 +536,22 @@ question.
 
 **Where the next chat is made** is the new-chat screen's own, wherever the
 combined project view folded a project's copies into one badge:
-`NewChatDevicePicker` (`new_chat_device.dart`) sits under the badges, only in
-that view, only on that screen, and only while one of the group's other devices
-is up to make the chat on — a project on this device alone, or whose devices
-are all away, says nothing. It opens and closes through an `Unfold`, so its
-height eases rather than snapping and the chips around it move with it. A chip
-saying "On Desktop" or "On this device" opens a checked menu of the group's
+`NewChatDevicePicker` (`new_chat_device.dart`) sits centered under the badges,
+only in that view, only on that screen, and only while one of the group's other
+devices is up to make the chat on — a project on this device alone, or whose
+devices are all away, says nothing. It opens and closes through an `Unfold`, so
+its height eases rather than snapping and the chips around it move with it. A
+chip saying "On Desktop" or "On this device" opens a checked menu of the group's
 `places` (a device that is away listed and disabled), and a project only an up
 paired device has is a plain label saying which, with nothing to pick. The pick
-is `NewChatSession.place`, not
-`selectedProjectProvider`: combined view holds the selection to the group's
-`home` (`placeSelectedProjectProvider`), so the only place for a per-chat
-device is the screen that makes the chat. Changing the project badge — or
-picking the group again in the switcher, which `ProjectPicks` carries even when
-it is the project already selected — resets the place to the group's home; a
-chosen device that goes away, or whose copy leaves the listing, puts the place
-on a copy the group has that is online (this device's where there is one).
-`send` starts the chat on the place, so the question, the starters, the
+is `NewChatSession.place`, not `selectedProjectProvider`: combined view holds
+the selection to the group's `home` (`placeSelectedProjectProvider`), so the
+only place for a per-chat device is the screen that makes the chat. Changing the
+project badge — or picking the group again in the switcher, which `ProjectPicks`
+carries even when it is the project already selected — resets the place to the
+group's home; a chosen device that goes away, or whose copy leaves the listing,
+puts the place on a copy the group has that is online (this device's where there
+is one). `send` starts the chat on the place, so the question, the starters, the
 composer's device and the settings all follow it.
 
 In the new-chat screen's bar, **`SyncIndicator`** is a dot saying whether any

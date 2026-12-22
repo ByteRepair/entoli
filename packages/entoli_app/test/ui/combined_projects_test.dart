@@ -13,6 +13,7 @@ import "package:entoli_app/providers.dart"
 import "package:entoli_app/ui/selection.dart";
 import "package:entoli_app/ui/sidebar/project_settings_page.dart";
 import "package:entoli_app/ui/sidebar/sidebar.dart";
+import "package:entoli_app/ui/widgets/chip_row.dart";
 import "package:entoli_core/model/models.dart" show ChatState;
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/view/chat/widgets/omada_separator.dart";
@@ -597,6 +598,22 @@ void main() {
 
         expect(place(), localProject("work"));
         expectChip("On this device");
+      });
+
+      testWidgets("the picker sits centered under the project chips", (
+        tester,
+      ) async {
+        app = TestApp.create(remotes: [mirror("r1", "work")]);
+        await openWork(tester, "work");
+        expectChip("On this device");
+
+        final chip = inPicker(find.byType(ActionChip));
+        final row = find.byType(ChipRow).first;
+        expect(tester.getCenter(chip).dx, closeTo(tester.getCenter(row).dx, 1));
+        expect(
+          tester.getTopLeft(chip).dy,
+          greaterThan(tester.getBottomLeft(row).dy),
+        );
       });
 
       testWidgets("the picker eases in and out rather than snapping", (

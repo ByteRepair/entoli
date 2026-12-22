@@ -35,18 +35,22 @@ class NewChatDevicePicker extends ConsumerWidget {
     final places = group.places;
     final alone = places.length == 1;
     final session = ref.watch(newChatSessionProvider);
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: ValueListenableBuilder(
-        valueListenable: session.place,
-        // A project only a paired device has says whose it is and offers
-        // nothing to pick; where there are places beside this one it stays a
-        // chip, even with one of them away, so an online one is still in
-        // reach.
-        builder: (context, place, _) => _DeviceChoice(
-          label: _where(context, ref, place),
-          tooltip: context.tr.chat.chooseTheDeviceForThisChat,
-          onTap: alone ? null : () => _choose(context, ref, places, place),
+    // `Unfold`'s row spans the width and aligns its child top-left; centered
+    // here, the picker sits under the middle of the project chips.
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: ValueListenableBuilder(
+          valueListenable: session.place,
+          // A project only a paired device has says whose it is and offers
+          // nothing to pick; where there are places beside this one it stays a
+          // chip, even with one of them away, so an online one is still in
+          // reach.
+          builder: (context, place, _) => _DeviceChoice(
+            label: _where(context, ref, place),
+            tooltip: context.tr.chat.chooseTheDeviceForThisChat,
+            onTap: alone ? null : () => _choose(context, ref, places, place),
+          ),
         ),
       ),
     );
