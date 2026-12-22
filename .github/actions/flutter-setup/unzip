@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Git for Windows ships no unzip and subosito/flutter-action extracts the SDK
+# with it. Its only call is: unzip -q -o <archive> -d <dir>
+set -euo pipefail
+
+archive=""
+dest="."
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -d)
+      dest="$2"
+      shift 2
+      ;;
+    -*)
+      shift
+      ;;
+    *)
+      archive="$1"
+      shift
+      ;;
+  esac
+done
+
+mkdir -p "$dest"
+
+# Windows' bsdtar reads zip; Git Bash's own tar is GNU tar and does not.
+if command -v cygpath >/dev/null 2>&1; then
+  tar_exe="$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")/System32/tar.exe"
+  if [ -x "$tar_exe" ]; then
+    exec "$tar_exe" -xf "$archive" -C "$dest"
+  fi
+  ZIP="$archive" DEST="$dest" powershell -NoProfile -Command \
+    'Expand-Archive -LiteralPath $env:ZIP -DestinationPath $env:DEST -Force'
+  exit 0
+fi
+
+exec tar -xf "$archive" -C "$dest"
