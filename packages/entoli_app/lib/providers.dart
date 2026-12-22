@@ -1624,12 +1624,10 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
   ProjectSettingsNotifier(this.project);
 
   final String? project;
-  late AppConfig _config;
 
   @override
   ProjectSettings build() {
-    _config = ref.watch(appConfigProvider);
-    return ProjectSettings.load(_config, project: project);
+    return ProjectSettings.load(ref.watch(appConfigProvider), project: project);
   }
 
   /// Sets [setting] here, null clearing it to inherit.
