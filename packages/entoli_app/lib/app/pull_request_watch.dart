@@ -1,5 +1,6 @@
 import "dart:async";
 
+import "package:clock/clock.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
 import "package:flutter/foundation.dart";
@@ -7,26 +8,40 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../data/pull_requests/pull_request_finder.dart";
 import "../providers.dart";
+import "selection.dart";
 
 /// Keeps each chat's pull requests current: looked up as its turn starts, for
-/// what was merged since the last one, and as it ends, for what it opened.
+/// what was merged since the last one, as it ends, for what it opened, when it
+/// is opened after thirty seconds, and every three minutes for the five most
+/// recently updated chats.
 class PullRequestWatch {
   PullRequestWatch(
     this._repo,
     this._finder,
     this._turns, {
     required this._onChanged,
+    this._clock = const Clock(),
   }) : _running = _turns.value {
     _turns.addListener(_turnsChanged);
+    _timer = Timer.periodic(_every, (_) => unawaited(refreshRecent()));
   }
+
+  static const _openAfter = Duration(seconds: 30);
+  static const _every = Duration(minutes: 3);
+  static const _recent = 5;
 
   final ChatRepository _repo;
   final PullRequestFinder _finder;
   final ValueListenable<Set<String>> _turns;
   final VoidCallback _onChanged;
+  final Clock _clock;
 
   Set<String> _running;
   bool _disposed = false;
+  Timer? _timer;
+
+  /// When each chat was last looked up.
+  final _lookedUp = <String, DateTime>{};
 
   /// One chat is looked up at a time, however many ask: [_lastLookup] is
   /// the end of the line, and [_waiting] who is in it.
@@ -40,6 +55,31 @@ class PullRequestWatch {
     _running = now;
   }
 
+  /// The chat was opened: looks it up unless it was looked up in the last
+  /// thirty seconds.
+  Future<void> opened(String chatId) {
+    final last = _lookedUp[chatId];
+    if (last != null && _clock.now().difference(last) < _openAfter) {
+      return Future.value();
+    }
+    return refresh(chatId);
+  }
+
+  /// Looks the five most recently updated chats up.
+  Future<void> refreshRecent() async {
+    if (_disposed) return;
+    try {
+      final chats = [...await _repo.listChats()]
+        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      if (_disposed) return;
+      await Future.wait([
+        for (final chat in chats.take(_recent)) refresh(chat.id),
+      ]);
+    } on Object catch (e) {
+      logFailure("pull requests", "could not refresh recent chats", e);
+    }
+  }
+
   /// Looks [chatId]'s up, once those asked for before it are done.
   Future<void> refresh(String chatId) {
     if (_waiting.add(chatId)) {
@@ -51,6 +91,7 @@ class PullRequestWatch {
   Future<void> _lookUp(String chatId) async {
     _waiting.remove(chatId);
     if (_disposed) return;
+    _lookedUp[chatId] = _clock.now();
     try {
       // A copy kept of another device's chat is that device's to look up.
       if (await _repo.isCopy(chatId)) return;
@@ -67,6 +108,7 @@ class PullRequestWatch {
 
   void dispose() {
     _disposed = true;
+    _timer?.cancel();
     _turns.removeListener(_turnsChanged);
   }
 }
@@ -78,7 +120,11 @@ final pullRequestWatchProvider = Provider<PullRequestWatch>((ref) {
     PullRequestFinder(ref.watch(appConfigProvider), ref.watch(shellProvider)),
     ref.watch(agentBackendProvider).runningTurns,
     onChanged: () => ref.invalidate(chatListProvider),
+    clock: ref.watch(clockProvider),
   );
+  ref.listen(selectedChatIdProvider, (_, id) {
+    if (id != null) unawaited(watch.opened(id));
+  }, fireImmediately: true);
   ref.onDispose(watch.dispose);
   return watch;
 });
