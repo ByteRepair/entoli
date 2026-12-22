@@ -28,16 +28,17 @@ runs:
         key: ${{ steps.flutter.outputs.PUB-CACHE-KEY }}-${{ hashFiles('pubspec.lock') }}
         restore-keys: ${{ steps.flutter.outputs.PUB-CACHE-KEY }}-
 
-    # On a cache miss this step downloads the SDK and extracts it with unzip,
-    # which the Windows runner no longer has.
+    # On a cache miss the next step downloads the SDK and extracts it with
+    # unzip, which the Windows runner no longer has.
     - name: Give Windows an unzip
-      if: runner.os == 'Windows'
+      if: runner.os == 'Windows' && steps.sdk-cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
         if ! command -v unzip >/dev/null 2>&1; then
           bin="$RUNNER_TEMP/bin"
           mkdir -p "$bin"
-          cp "${{ github.action_path }}/unzip" "$bin/unzip"
+          # Strip CR: a Windows checkout's core.autocrlf would break the shebang.
+          tr -d '\r' < "${{ github.action_path }}/unzip" > "$bin/unzip"
           chmod +x "$bin/unzip"
           echo "$(cygpath -w "$bin")" >> "$GITHUB_PATH"
         fi
