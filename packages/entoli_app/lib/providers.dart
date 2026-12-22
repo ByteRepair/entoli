@@ -1441,12 +1441,19 @@ final chatListProvider = FutureProvider<List<ChatState>>(
   (ref) => ref.watch(chatRepositoryProvider).listChats(),
 );
 
-/// Keeps the sidebar's list in step with deletions when the deleting widget's
-/// ref is already gone; read once at startup.
-final chatDeletionRefreshProvider = Provider<void>((ref) {
+/// Keeps the sidebar's list in step with what is written to the chats on disk,
+/// wherever the write came from; read once at startup.
+///
+/// A turn opening saves the chat's state with a new `updatedAt`, which is what
+/// moves its row up the list, so a [StateChanged] has to re-read the list.
+/// [Appended] is not heard: a reply streams records many times a second and
+/// none of them is drawn in the list, which reads `state.json` alone.
+final chatListRefreshProvider = Provider<void>((ref) {
   final repo = ref.watch(chatRepositoryProvider);
   final sub = repo.changes.listen((event) {
-    if (event is Deleted) ref.invalidate(chatListProvider);
+    if (event is Deleted || event is Moved || event is StateChanged) {
+      ref.invalidate(chatListProvider);
+    }
   });
   ref.onDispose(sub.cancel);
 });

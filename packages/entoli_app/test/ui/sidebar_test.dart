@@ -178,6 +178,36 @@ void main() {
     expect(await io(tester, () => app.repo.listChats()), hasLength(1));
   });
 
+  // What a turn opening does: the chat's state is saved with a new updatedAt.
+  testWidgets("a chat's new message moves its row up the list", (tester) async {
+    app.container.read(chatListRefreshProvider);
+    final older = await io(tester, () => app.seedChat(title: "older"));
+    final newer = await io(tester, () => app.seedChat(title: "newer"));
+    await io(tester, () async {
+      final now = DateTime.now();
+      await app.repo.saveState(
+        older.state.copyWith(updatedAt: now.subtract(const Duration(days: 2))),
+      );
+      await app.repo.saveState(newer.state.copyWith(updatedAt: now));
+    });
+    await pumpBeside(tester);
+    expect(
+      tester.getTopLeft(listed("newer")).dy,
+      lessThan(tester.getTopLeft(listed("older")).dy),
+    );
+
+    await io(
+      tester,
+      () => app.repo.saveState(older.state.copyWith(updatedAt: DateTime.now())),
+    );
+    await settleIo(tester);
+
+    expect(
+      tester.getTopLeft(listed("older")).dy,
+      lessThan(tester.getTopLeft(listed("newer")).dy),
+    );
+  });
+
   testWidgets("the new chat button closes the drawer it was pressed in", (
     tester,
   ) async {
