@@ -104,7 +104,8 @@ void main() {
     b.listen();
 
     // Not awaited between, as the hub sends: overlapping seals once took the
-    // same counter and nonce.
+    // same counter and nonce — a broken MAC at this end, and in
+    // ChaCha20-Poly1305 the one thing a nonce must not do.
     final read = b.jsonIncoming.take(50).toList();
     for (var i = 0; i < 50; i++) {
       unawaited(a.sendJson({"n": i}));

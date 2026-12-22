@@ -9,7 +9,8 @@ import "package:flutter_test/flutter_test.dart";
 import "../../harness.dart";
 
 /// The secret store Android gets, over a data directory this launch created —
-/// the state that matters, since the identity is written on the first launch.
+/// the state that matters, since the identity is written on the first launch
+/// and a failure there took the app down before a frame.
 void main() {
   late AppConfig config;
   late FileSecretStore store;

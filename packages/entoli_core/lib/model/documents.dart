@@ -25,6 +25,8 @@ class RenameWriter {
   RenameWriter(FileSystem fs)
     : _writeOne = ((path, bytes) => writeThroughRename(fs, path, bytes));
 
+  /// A writer that runs the given write in place of the rename, so queue
+  /// behaviour needs no filesystem at all.
   RenameWriter.over(this._writeOne);
 
   final Future<void> Function(String path, List<int> bytes) _writeOne;

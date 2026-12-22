@@ -37,7 +37,8 @@ struct EntoliApp: App {
 }
 
 /// The Flutter view controller inside SwiftUI, held by a container rather than
-/// handed to SwiftUI: the one Flutter controller can have one parent at a time.
+/// handed to SwiftUI: the window reopened after a close during a turn makes a
+/// new container, and the one Flutter controller can have one parent at a time.
 struct FlutterPane: NSViewControllerRepresentable {
   let controller: NSViewController
 
@@ -97,7 +98,8 @@ final class AppDelegate: FlutterAppDelegate {
   /// (`TurnHold`) and a wake's work has drained, so neither ends the app under
   /// the other. The quit waits behind the launchd queue, so no rewrite is cut
   /// between its bootout and its bootstrap; a short delay lets the caller's
-  /// reply reach Dart before the process goes.
+  /// reply reach Dart before the process goes; the delayed quit asks again,
+  /// someone having perhaps looked or a turn started in the meantime.
   static func quitIfUnwatched() {
     guard canQuit else { return }
     RemindersPlugin.launchd.async {

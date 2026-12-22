@@ -120,8 +120,9 @@ void main() {
 
   /// Defaults to the chat setting that does not stop to ask, and dates the
   /// message at [sentAt], since what the model is shown of a user turn carries
-  /// the date it was sent. [references] are the turn's `/skill` and `@agent`
-  /// names.
+  /// the date it was sent — so a test comparing a live session against one
+  /// rebuilt from a log has to date both the same. [references] are the
+  /// turn's `/skill` and `@agent` names.
   Future<List<AgentEvent>> send(
     BuiltinBackend backend,
     String text, {
@@ -1025,9 +1026,9 @@ void main() {
       );
 
       test("a retry round re-running the load is not recorded twice", () async {
-        // The retry re-enters `resumeTurn` over a history holding the first
-        // round's part, so the second send's claim set already names every
-        // file.
+        // The retry (the controller's half — here the caller drives it)
+        // re-enters `resumeTurn` over a history holding the first round's
+        // part, so the second send's claim set already names every file.
         final backend = backendOver([
           [finish],
           [finish],
@@ -3375,7 +3376,8 @@ Future<List> untilPending(String what, FutureOr<List> Function() read) async {
 }
 
 /// Extraction runs unwatched, so a test polls the store until [want] is in it
-/// rather than awaiting the turn.
+/// rather than awaiting the turn, which is over the moment the extraction
+/// starts.
 Future<void> untilMemory(MemoryStore store, String want) => waitFor(
   () async => (await store.entries()).any((e) => e.text == want),
   what: "the memory '$want'",

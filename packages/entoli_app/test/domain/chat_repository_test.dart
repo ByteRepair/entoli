@@ -209,7 +209,8 @@ void main() {
       expect((await repo.openChat(chat.state.id)).state.id, chat.state.id);
     });
 
-    // Settings the caller decided before there was a chat to hang them on.
+    // What the caller decided before there was a chat to hang it on: the
+    // reminder pinning `approveMode`, and the new-chat screen's settings page.
     test("the settings it is handed land with it", () async {
       final repo = repoWith(AppSettings());
 

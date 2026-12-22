@@ -62,6 +62,7 @@ final appRoutesProvider = Provider<AppRoutes>((ref) => AppRoutes());
 
 /// Close the pages over the conversation one at a time, as the back key
 /// would, so a page that asks is asked; if one stays, nothing else closes.
+/// Asking again instead would close its question and ask again, for ever.
 Future<bool> toConversation(BuildContext context, AppRoutes routes) async {
   final navigator = Navigator.of(context);
   while (routes.depth > 1) {

@@ -42,7 +42,8 @@ Future<Archive> archiveOf(
 }
 
 /// The deepest folder every one of [paths] is in: what a zip of them names its
-/// members from.
+/// members from, so picks from different folders keep their places and two of
+/// one name in different folders do not collide.
 String commonFolder(List<String> paths) {
   var folder = p.dirname(paths.first);
   for (final path in paths.skip(1)) {
@@ -87,8 +88,9 @@ typedef TreeEntry = ({
 /// to a folder the walk is already inside is never a member. [followInto] is
 /// asked where a link lands, by its real path: refused, or broken, the link is
 /// a member as the link, with nothing it leads to; without it a broken link is
-/// no member. [skip] drops a file by its path, [skipDir] a directory, asked
-/// before recursing.
+/// no member. [skip] drops a file by its path, and is never asked about a
+/// directory; [skipDir] drops a directory by its path, and is asked before
+/// recursing into it.
 Stream<TreeEntry> walkTree(
   FileSystem fs,
   List<String> paths, {

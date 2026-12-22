@@ -137,6 +137,7 @@ class ProjectSettings {
 }
 
 /// Which project's memory store [project]'s chats use: its own unless it
-/// inherits its device's default project's.
+/// inherits its device's default project's. A project with its memory off
+/// keeps its own unused directory, never the shared one.
 String? memoryOwner(String? project, Tristate memory) =>
     memory == Tristate.inherit ? null : project;

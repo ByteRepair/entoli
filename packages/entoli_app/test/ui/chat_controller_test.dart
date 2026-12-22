@@ -664,7 +664,8 @@ void main() {
   });
 
   group("threads", () {
-    /// Hands back the ids of both, oldest first.
+    /// A chat whose one prompt has two replies: the first, and a regenerate
+    /// beside it. Hands back the ids of both, oldest first.
     Future<(String, ChatController, String, String)> twoReplies() async {
       app.backend.scriptedEvents = const [
         TextDelta("first answer"),

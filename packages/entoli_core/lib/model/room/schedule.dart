@@ -108,10 +108,12 @@ class Schedule {
   ///
   /// A dispatched item is off its FIFO before [run] opens its turn, so a
   /// settle re-entering while the turn runs finds the schedule behind it and
-  /// not the item running. A second call asks for a pass rather than running
-  /// one beside it, and completes when that pass has run. [run] must not
-  /// itself await a dispatch, which would be waiting on the pass it is part
-  /// of.
+  /// not the item running. Re-entering is real — a say landing mid-[run] reads
+  /// the same queue — so a second call asks for a pass rather than running one
+  /// beside it, and completes when that pass has run. Whoever awaits a
+  /// dispatch has its answer: what it may run has opened, and what it may not
+  /// is still queued. [run] must not itself await a dispatch, which would be
+  /// waiting on the pass it is part of.
   ///
   /// [ordering] and [cap] are read at each pass, so a settings edit reaches
   /// the pass a re-entering dispatch asks for.

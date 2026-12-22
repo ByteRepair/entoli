@@ -567,7 +567,8 @@ void main() {
       await settleIo(tester);
       expect(find.text("Language"), findsNothing);
 
-      // The system's recognizer is what hears here, so the field is its own.
+      // The system's recognizer is what hears here, so the field is its own
+      // and not the downloaded voice's.
       await tester.tap(find.text("Taking turns"));
       await settleIo(tester);
       double top(String label) => tester.getTopLeft(find.text(label)).dy;

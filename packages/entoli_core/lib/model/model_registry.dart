@@ -70,7 +70,9 @@ class ModelCatalog {
 
   /// What each configured provider's endpoint says of the models it serves, by
   /// provider id, in place of what was said before: a provider that could not
-  /// be asked (null) keeps it, and one no longer configured loses it.
+  /// be asked (null) keeps it, and one no longer configured loses it. Nothing
+  /// is published where nothing changed, since a listing is asked again
+  /// whenever the catalog changes.
   static void recordServed(Map<String, List<ServerModel>?> byProvider) {
     final served = {
       for (final MapEntry(key: id, value: models) in byProvider.entries)

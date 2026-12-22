@@ -83,7 +83,8 @@ abstract class PlayingSpeaker implements Speaker {
 
   /// The engine would not say that sentence, or said it in no audio at all.
   /// Named by the batch it was queued under, so one arriving after a stop is
-  /// not counted against the batch that replaced it.
+  /// not counted against the batch that replaced it. [why] is what is said if
+  /// this is the loss that makes it the engine.
   void lost(int generation, [Phrase? why]) {
     if (!usable || generation != _generation) return;
     _dropped(why);

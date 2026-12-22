@@ -60,8 +60,8 @@ class ChatShareSource {
 
   FileSystem get _fs => config.fs;
 
-  /// What has been compressed, kept for [pack]: one single-member zip per file,
-  /// which join unchanged.
+  /// What has been compressed, kept for [pack]: one single-member zip per file.
+  /// A zip compresses each member alone, so these join unchanged.
   final _zipped = <SharePiece, List<Uint8List>>{};
   Future<List<Uint8List>>? _conversation;
 
@@ -299,7 +299,7 @@ Future<List<_Member>> _membersUnder(
 ];
 
 /// A zip member, read. Only the compressing is handed to [compute]'s isolate:
-/// the filesystem is this isolate's.
+/// the filesystem is this isolate's, and one in memory does not travel.
 typedef _Entry = ({String name, Uint8List bytes});
 
 Future<List<_Entry>> _read(FileSystem fs, List<_Member> members) async => [

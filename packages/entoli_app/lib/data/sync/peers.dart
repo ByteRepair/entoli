@@ -91,8 +91,9 @@ class LivePeer {
   /// What is waited for of the peer on this connection.
   final _awaited = <Completer<Object?>>{};
 
-  /// What [completer] is given, or null once this connection is over; with no
-  /// [timeout], for as long as that takes.
+  /// What [completer] is given, or null once this connection is over, a newer
+  /// one's taking its place included; with no [timeout], for as long as that
+  /// takes.
   Future<T?> wait<T>(
     Completer<T?> completer, {
     Duration? timeout,
@@ -165,7 +166,8 @@ class LivePeer {
   }
 
   /// Says the user here disconnected, so the other device does not dial
-  /// straight back; the other end closes on reading it.
+  /// straight back; the other end closes on reading it, and closing this one
+  /// at once would lose a message still on its way out.
   Future<void> hangUp() async {
     await send(const SyncMessage.disconnect())
         .then((_) => _gone.future)

@@ -1,7 +1,9 @@
 import "package:entoli_core/model/voice_model.dart";
 import "package:flutter_test/flutter_test.dart";
 
-/// The catalog is data, so what is worth pinning is that it holds together.
+/// The catalog is data, so what is worth pinning is that it holds together:
+/// an entry naming a file nothing fetches is voice mode failing to start after
+/// a hundred-megabyte download.
 
 /// The models the sherpa adapter runs; the system sentinels are excluded
 /// because they have no files.

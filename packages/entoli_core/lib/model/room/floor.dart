@@ -66,7 +66,8 @@ final class Floor {
   }
 
   /// Says [say] behind whatever runs: on the log at once, answered when the
-  /// room's order reaches it.
+  /// room's order reaches it. Completes once the room has decided about it —
+  /// its turn has opened, or it waits in the schedule.
   Future<void> sayLater(Message say) async {
     await queue([say]);
     await dispatchUnlessWaveRuns();
@@ -100,7 +101,8 @@ final class Floor {
   }
 
   /// Puts [exchanges] no turn made on screen and on the log, each reply closed
-  /// as a turn closes one; shown before they are written.
+  /// as a turn closes one; shown before they are written, so a turn opening
+  /// meanwhile follows them.
   Future<void> landAnswered(
     List<({Message say, Message reply})> exchanges,
   ) async {
@@ -172,7 +174,9 @@ final class Floor {
     final chat = _view.chat;
     if (chat == null) return;
     // Every reply the wave finished hands off, in order, or none where the
-    // turn ending it did not end `done`.
+    // turn ending it did not end `done`. What a prior wave parked is drained
+    // here too, rather than stranded when the user flips the ordering
+    // mid-round.
     final handingOff = _schedule.settle(own);
     if (own != null && !_view.isClosed) {
       for (final id in handingOff) {

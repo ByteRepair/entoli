@@ -58,6 +58,7 @@ class _Switch extends Integration {
   List<AgentTool> tools(ToolOffer offer) => const [];
 }
 
+/// Messages with its history under it, as the Mac has them.
 ({_Switch messages, _Switch history, List<String> asked}) _tree({
   ConnectorAccess messages = ConnectorAccess.notAsked,
   ConnectorAccess history = ConnectorAccess.notAsked,

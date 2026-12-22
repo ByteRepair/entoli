@@ -66,6 +66,7 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
   }
 
   // Rebuilt only when what it is built from changes, not on every keystroke.
+  // Records compare their fields with ==, which is identity for the lists.
   Object? _entriesKey;
   var _entries = const <CatalogEntry>[];
 

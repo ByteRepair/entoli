@@ -17,7 +17,8 @@ const defaultProjectDir = "default";
 
 /// A project and the device it is on ([device] null is this one); the same
 /// name on two devices is two directories, so this pair is what a selection is
-/// made by, and paths are built for this device's only.
+/// made by, and paths are built for this device's only. A record, for the
+/// value equality a selection and a provider key both want.
 typedef ProjectRef = ({String? device, String? project});
 
 /// What [project] is on its own device: itself, but for where a paired
@@ -48,9 +49,9 @@ String projectName(Translations tr, String? project) {
       : builtinProjectOf(home)?.label.said(tr) ?? home;
 }
 
-/// Whether [project] runs Omada; the default project is false whatever a
-/// hand-written `project.json` says, and every caller asks this so they cannot
-/// disagree.
+/// Whether [project] runs Omada; the default project — which has no settings
+/// page for one — is false whatever a hand-written `project.json` says, and
+/// every caller asks this so they cannot disagree.
 bool omadaFor(String? project, {required bool projectOmada}) {
   final home = homeProject(project);
   if (home == null) return false;

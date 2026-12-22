@@ -75,10 +75,10 @@ object VoiceChannel {
         }
     }
 
-    // `TextToSpeech`'s progress callbacks arrive on a binder thread, so
-    // everything Dart hears goes through here. `RecognitionListener`'s are
-    // already on the main thread, where posting them would be a Handler round
-    // trip per audio frame.
+    // `TextToSpeech`'s progress callbacks arrive on a binder thread, and a
+    // `MethodChannel` may only be used from the main one, so everything Dart
+    // hears goes through here. `RecognitionListener`'s are already on the main
+    // thread, where posting them would be a Handler round trip per audio frame.
     private fun send(method: String, argument: Any?) {
         if (Looper.myLooper() == main.looper) channel?.invokeMethod(method, argument)
         else main.post { channel?.invokeMethod(method, argument) }
@@ -135,7 +135,9 @@ object VoiceChannel {
     // What the settings page offers as a language, and the device's own where
     // it offers nothing. The answer is deferred, since `getAvailableLanguages`
     // is nothing until the engine is ready. See `systemLanguages` in
-    // `android_voice.dart` for why the synthesiser is the one asked.
+    // `android_voice.dart` for why the synthesiser is the one asked. A
+    // throwaway is shut down again, since one left bound shows in the
+    // notification shade as speaking.
     private fun languages(context: Context, result: MethodChannel.Result) {
         tts?.let { return result.success(languagesOf(it)) }
         var engine: TextToSpeech? = null
@@ -181,8 +183,9 @@ object VoiceChannel {
             .queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
             .map { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) }
 
-    // The system's pick of recognizer, and null where none is set; no public
-    // API for the constant, so the key is read as a string.
+    // The system's pick of recognizer, and null where none is set; stale or
+    // not, the readers check it against [installedRecognitionServices]. No
+    // public API for the constant, so the key is read as a string.
     private fun chosenRecognizer(context: Context): ComponentName? =
         Settings.Secure
             .getString(context.contentResolver, "voice_recognition_service")
@@ -292,7 +295,8 @@ object VoiceChannel {
     private const val FAST_REFUSAL_MS = 1500L
 
     // How long a refused session's tear-down is waited out before the next
-    // `startListening`, one inside that window opening onto nothing at all.
+    // `startListening`; one inside that window opens onto nothing at all. See
+    // [askDifferently].
     private const val TEARDOWN_MS = 200L
 
     // --- Ending the utterance ---

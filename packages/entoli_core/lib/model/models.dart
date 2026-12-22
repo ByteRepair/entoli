@@ -39,10 +39,11 @@ enum PermissionSource {
   mode,
 
   /// A sandbox-denied command, rerun after the human answered; only old records
-  /// carry it.
+  /// carry it, kept so they still parse.
   rerun,
 
-  /// The command parse vouched for it, every segment provably non-modifying.
+  /// The command parse vouched for it, every segment provably non-modifying,
+  /// decided before any rule, model or person was asked.
   parse,
 
   /// The sandbox holds the run, so nothing judged it, in auto mode.
@@ -66,7 +67,7 @@ enum PermissionTier {
   defaultProject,
 
   /// A rule granted for the rest of the running turn by an "always" banner
-  /// answer; only old records carry it.
+  /// answer; only old records carry it, kept so they still parse.
   runtime,
 }
 
@@ -124,8 +125,9 @@ abstract class ChatState with _$ChatState {
     @Default(false) bool pinned,
 
     /// When this chat's temporary TTL was enabled, set once when the resolved
-    /// TTL becomes non-off and cleared when it goes back; the sidebar and the
-    /// sweep read [tempTtlExpiresAt] rather than computing from this.
+    /// TTL becomes non-off and cleared when it goes back, maintained by
+    /// `ChatRepository.saveState`; the sidebar and the sweep read
+    /// [tempTtlExpiresAt] rather than computing from this.
     DateTime? tempTtlSince,
 
     /// When this chat expires, denormalized as [tempTtlSince] plus the resolved
@@ -143,7 +145,8 @@ abstract class ChatState with _$ChatState {
     String? parent,
 
     /// The pull requests this chat's work is in, written by
-    /// `ChatRepository.setPullRequests` alone.
+    /// `ChatRepository.setPullRequests` alone: any other save keeps what is on
+    /// disk.
     @Default(<PullRequest>[]) List<PullRequest> pullRequests,
   }) = _ChatState;
 
@@ -162,9 +165,9 @@ extension ChatStateTtl on ChatState {
 }
 
 /// One compaction on the thread being read: the summary stands in for
-/// everything up to the message it names when the conversation is put in front
-/// of a model, while the user still reads those messages; derived by
-/// `replayTree` rather than persisted.
+/// everything up to and including the message it names when the conversation
+/// is put in front of a model, while the user still reads those messages;
+/// derived by `replayTree` rather than persisted.
 @freezed
 sealed class ConversationCompaction with _$ConversationCompaction {
   const factory ConversationCompaction({
@@ -197,7 +200,7 @@ abstract class ContextUsage with _$ContextUsage {
 
     /// The user's and the project's AGENTS.md files, apart from the [system]
     /// message they are rendered into; zero on a reply from before it was
-    /// counted.
+    /// counted, whose instructions are still in [system].
     @Default(0) int instructions,
 
     /// The instruction files in front of the model that are
@@ -617,7 +620,9 @@ sealed class MessagePart with _$MessagePart {
 
   /// A skill the model drafted and packaged for the user to install;
   /// [installId] names the staged `.skill` package under the chat's directory,
-  /// and the package lives on disk, not in the log.
+  /// and the package lives on disk, not in the log. The name, description and
+  /// body are read back from the package on the preview page, not carried on
+  /// the part.
   const factory MessagePart.skillInstall({
     required String installId,
     required String title,
@@ -635,8 +640,9 @@ sealed class MessagePart with _$MessagePart {
   }) = IntegrationRequestPart;
 
   /// What says the message it is in answers the integration request
-  /// [requestId]; [author] is the handle of whoever asked, which routing reads
-  /// the way it reads a reaction's.
+  /// [requestId], beside the notification's text, which is what the model
+  /// reads, so a request is answered once; [author] is the handle of whoever
+  /// asked, which routing reads the way it reads a reaction's.
   const factory MessagePart.integrationAnswer({
     required String requestId,
     String? author,
@@ -660,7 +666,9 @@ sealed class MessagePart with _$MessagePart {
 
   /// The instruction files this turn was the first to read into the model's
   /// context, one part per first reach; the content itself rides the per-turn
-  /// system message, so this is the record of the read.
+  /// system message, so this is the record of the read. A later turn
+  /// re-reading the same file writes nothing, the claim being decided against
+  /// what the history already records.
   const factory MessagePart.instructions({
     required List<InstructionRef> files,
   }) = InstructionsPart;
@@ -767,7 +775,8 @@ abstract class ToolResult with _$ToolResult {
 
     /// What decided this call's fate before it ran, and the tiers that spoke;
     /// null on a result from before the field existed and where nothing stood
-    /// in front of the call.
+    /// in front of the call. The mode's default posture of asking is not a
+    /// decision to record, the banner it raises being its own record.
     PermissionSource? decidedBy,
     @Default([]) List<PermissionTier> decidedTier,
 

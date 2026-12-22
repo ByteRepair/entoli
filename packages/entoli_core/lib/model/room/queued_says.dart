@@ -71,7 +71,8 @@ final class QueuedSays {
       _view.state.queued.firstWhereOrNull((say) => say.id == id);
 
   /// Off the schedule and written down as taken back before its turn, shown
-  /// taken back first so whoever watches sees why it left.
+  /// taken back first so whoever watches sees why it left, and before it is
+  /// written, so a turn opening meanwhile follows it.
   Future<void> _retract(Message say) async {
     _view.updateMessage(
       say.id,

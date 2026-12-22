@@ -40,7 +40,9 @@ void main() {
 
   group("the empty-chat question", () {
     // The description set is the answer, the app default is what nothing set
-    // asks, and empty is the screen asking nothing.
+    // asks, and empty is the screen asking nothing. The default project is
+    // gated at the provider, which reads no description for it; the function
+    // itself answers for any project that is not a built-in.
     test(
       "the description set, the app default where nothing set, nothing where empty",
       () {

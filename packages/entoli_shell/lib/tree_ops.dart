@@ -7,7 +7,8 @@ import "file_modes.dart" show setTreeWritable;
 
 /// Deletes [path] and everything under it: `chmod -R u+rwX` first, then
 /// `rm -rf`, since a mode-0000 stub or anything a guest `chmod`'d read-only
-/// can be neither listed nor deleted without it.
+/// can be neither listed nor deleted without it. Null on success, an error
+/// message on failure.
 Future<String?> removeTree(String path) async {
   final dir = Directory(path);
   if (!dir.existsSync()) return null;

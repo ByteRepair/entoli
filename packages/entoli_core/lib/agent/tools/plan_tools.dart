@@ -178,7 +178,8 @@ class PlanNextTool extends _PlanTool {
 
 /// Mark [task] of [plan] in progress, write the plan, and answer with the
 /// task's own plan. Every way a task is taken — `plan_next`, Go, and
-/// `plan_done` going on to the next — comes through here.
+/// `plan_done` going on to the next — comes through here. The index came from
+/// the text just read, so the mark cannot miss.
 Future<String> _take(Turn turn, String plan, PlanTask task) async {
   final marked = planMark(plan, task.index, PlanTaskStatus.inProgress)!;
   await turn.fs.file(planPath(turn)).writeAsString(marked);

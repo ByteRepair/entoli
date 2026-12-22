@@ -69,7 +69,9 @@ class GenerationChannel: NSObject {
 
   /// Starts the generation the call's `id` names and answers at once, its
   /// frames following on the channel; held before the reply so a cancel racing
-  /// the start finds the task, and retained until the generation ends.
+  /// the start finds the task, and retained until the generation ends — every
+  /// exit of `body`, the early ones included, ends it here and breaks the
+  /// cycle the captured `self` would otherwise hold.
   func startGeneration(
     _ call: FlutterMethodCall, _ result: FlutterResult,
     _ body: @escaping (String, [String: Any]) async -> Void

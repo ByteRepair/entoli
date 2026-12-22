@@ -287,7 +287,8 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
         builder: (_) => _menu(token!.kind, matches),
       ),
       // Strictly outside the bindings above, so Tab reaches the indent only
-      // when the menu had nothing to take it for.
+      // when the menu had nothing to take it for. A one-line field is left
+      // alone, since there Tab is how the caret leaves.
       widget.maxLines == 1
           ? field
           : TabIndents(controller: widget.controller, child: field),
@@ -335,7 +336,8 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
             builder: (context, box) => Row(
               children: [
                 // An agent leads with its face, still: one ticker a row would
-                // be a menu that never settles.
+                // be a menu that never settles. A paired device's agents are
+                // its own, with no face here to show.
                 if (kind == CompletionKind.agent && widget.device == null) ...[
                   AgentPicture(
                     name: option.name,

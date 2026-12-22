@@ -70,7 +70,8 @@ bool SetHtml(HWND window, const std::string& plain, const std::string& html) {
 }
 
 // Explorer's copy carries the names as text too, so a file list wins over
-// text, and text over an image.
+// text, and text over an image: a spreadsheet's cells come with a picture of
+// themselves.
 flutter::EncodableList ReadFiles(HWND window) {
   using flutter::EncodableMap;
   using flutter::EncodableValue;

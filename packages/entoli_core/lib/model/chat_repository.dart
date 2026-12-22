@@ -187,7 +187,8 @@ class ChatRepository {
       state: base.state.copyWith(project: project, parent: parent),
     );
     // Only where there is a meta to place: the store learns where a chat lives
-    // from its first `saveState`.
+    // from its first `saveState`, and a meta written before that goes under the
+    // default project whatever [project] says.
     if (meta != null && !meta.isEmpty) {
       await _store.saveState(chat.state);
       await _store.saveMeta(chat.state.id, meta);
@@ -334,6 +335,10 @@ class ChatRepository {
 
   /// Write `state.json` and the directories under it, maintaining the chat's TTL
   /// anchor; the conversation is written separately through [append].
+  ///
+  /// The TTL is resolved afresh on every save, so a widened window extends a
+  /// chat from its original anchor; [reanchor] resets `tempTtlSince` to now for
+  /// a setting change, where a turn leaves it false.
   Future<ChatState> saveState(ChatState state, {bool reanchor = false}) async {
     if (isMirrored(state.id)) {
       return remote!.saveState(state, reanchor: reanchor);
@@ -670,6 +675,8 @@ class ChatRepository {
     final project = await projectOf(chatId);
     final builtIn = builtinProjectOf(project);
     final disabled = {...builtIn?.disabled ?? const <AgentCapability>{}};
+    // A headless chat (a reminder's) drops `ask_user` and `task`: nobody is
+    // there to answer.
     if (meta.headless == true) {
       disabled
         ..add(AgentCapability.ask)
@@ -753,8 +760,9 @@ class ChatRepository {
         ? projectSettings
         : ProjectSettings.load(_config);
     return StandingPermissions(
-      // Chat rules first, then the project's, then the default project's; the
-      // tiers break a tie and each rule is stamped with its tier.
+      // Chat rules first, then the project's, then the default project's; a
+      // later rule wins only by strength (deny over ask over allow), and the
+      // tiers break the tie. Each rule is stamped with its tier.
       permissions: [
         ...meta.permissions.map((r) => r.copyWith(origin: PermissionTier.chat)),
         ...projectSettings.permissions.map(
@@ -835,7 +843,9 @@ class ChatRepository {
       : await _store.projectOf(chatId);
 
   /// **The one place a user's message is made**: text, files and references are
-  /// resolved here and never looked up again. See "Commands and agents" in
+  /// resolved here and never looked up again. [files] are already under the
+  /// chat's `resources/`, saved by [saveAttachments] or carried over from the
+  /// message a resend branches from. See "Commands and agents" in
   /// `packages/entoli_core/lib/model/AGENTS.md`.
   Message composeUserPrompt(
     String text, {
@@ -959,7 +969,8 @@ class ChatRepository {
   }
 
   /// Delete every expired chat except [exceptId]; one that cannot be deleted is
-  /// said and left for the next sweep.
+  /// said and left for the next sweep, since startup waits on this and one
+  /// stuck chat must not keep the app from opening.
   Future<void> sweepExpired({String? exceptId}) async {
     final chats = await listChats();
     await Future.wait([
@@ -992,7 +1003,7 @@ class ChatRepository {
       saveState(state.copyWith(pinned: false));
 
   /// Let an imported chat run; without [keepWorkspace] the files that came with
-  /// it go first.
+  /// it go first, so only the conversation is trusted.
   Future<ChatState> enableChat(
     String chatId,
     ChatState state, {
@@ -1088,7 +1099,8 @@ class ChatRepository {
 }
 
 /// The model a chat's turns run on: its own choice, else the app default, never
-/// mixed halves; a choice [here] says is not here is passed by.
+/// mixed halves; a choice [here] says is not here is passed by. A null model
+/// under a provider is that provider's own Default entry, not no choice at all.
 ModelChoice chatModelOf(
   ChatMeta meta,
   AppSettings settings, {

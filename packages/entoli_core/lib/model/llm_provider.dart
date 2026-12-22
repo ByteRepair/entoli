@@ -37,7 +37,9 @@ enum LlmApi {
 
 /// An endpoint the agent can call, as the user configured it; the key itself is
 /// not here, it is stored per id in the secret store (`AppSecrets`) or named by
-/// [apiKeyEnv].
+/// [apiKeyEnv]. Held in `settings.json` rather than guessed from environment
+/// variables: the same key reaches half a dozen gateways, and only the base URL
+/// says which one.
 class LlmProviderConfig {
   const LlmProviderConfig({
     this.id = "",
@@ -285,7 +287,7 @@ enum TagGroup { privacy, cost }
 
 /// What the Add provider list says about a preset, beside its name; held by the
 /// preset's class rather than its config, so it is never written into
-/// `settings.json`.
+/// `settings.json` and a policy change is a release, not a migration.
 class PresetTerms {
   const PresetTerms({
     required this.maker,

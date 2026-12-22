@@ -247,7 +247,8 @@ struct WorkspaceTree {
 
   /// The children of a folder [resolve] has checked. A link among them is
   /// resolved rather than trusted: the agent's own commands run in these
-  /// folders.
+  /// folders, so a link out of one is something it can have been told to
+  /// leave behind.
   private func listed(_ segments: [String]) throws -> [URL] {
     let dir = try resolve(segments)
     let workspace = realPath(workspaceOf(segments))

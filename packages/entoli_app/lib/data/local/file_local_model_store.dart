@@ -63,7 +63,7 @@ class FileLocalModelStore extends LocalModelStore {
   }
 
   /// The record, or one written from the files themselves for a directory that
-  /// has none.
+  /// has none — what a build before records downloaded.
   DownloadedModel? _read(String id) {
     final directory = directoryFor(id);
     final record = File(p.join(directory, _record));

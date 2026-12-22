@@ -76,7 +76,8 @@ abstract interface class SpeechToSpeechModel implements Model {
 }
 
 /// The voice a model is asked for: [picked] where it is one of [voices], else
-/// the first of them; as picked where none are listed.
+/// the first of them, a pick made for another provider's model being nobody
+/// here; as picked where none are listed.
 String? voiceAmong(List<String> voices, String? picked) =>
     voices.isEmpty || voices.contains(picked) ? picked : voices.first;
 

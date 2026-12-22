@@ -69,9 +69,10 @@ class ChatControllerSessionChats implements SessionChats {
 }
 
 /// A chat's turn as its page would show it — waiting on an approval or an
-/// answer, running, or not — and its stop button, for Shortcuts. None is
-/// idle: reading the notifier of a chat nobody has open would build one, and
-/// load a conversation nobody is looking at.
+/// answer, running, or not — and its stop button, for Shortcuts. Asks the
+/// controller where one exists, and where none does it is idle: reading the
+/// notifier of a chat nobody has open would build one, and load a
+/// conversation nobody is looking at.
 class ChatControllerTurnControl implements TurnControl {
   ChatControllerTurnControl(this._ref);
 

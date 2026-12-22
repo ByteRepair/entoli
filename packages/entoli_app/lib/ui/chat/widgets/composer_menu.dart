@@ -4,7 +4,8 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "../../../providers.dart";
 
 /// The composer's long-press or right-click menu: the field's own, except that
-/// with files copied its Paste attaches them.
+/// with files copied its Paste attaches them, and is there even where the
+/// field, which counts text alone, would leave it out.
 class ComposerMenu extends ConsumerStatefulWidget {
   const ComposerMenu({super.key, required this.field});
 

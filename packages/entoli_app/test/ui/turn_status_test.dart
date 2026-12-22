@@ -18,8 +18,10 @@ void main() {
   setUp(() => app = TestApp.create());
   tearDown(() => app.dispose());
 
-  /// A turn parked mid-flight after [events], over a list; pumps until [until],
-  /// the last event's row.
+  /// A turn parked mid-flight after [events], over a list the way `heldTurn`
+  /// does one event, since what this file is about is one event replacing
+  /// another. Pumps until [until], the last event's row; the spinner is up as
+  /// soon as the turn starts, before the events reach the screen.
   Future<void> waitingAfter(
     WidgetTester tester,
     List<AgentEvent> events, {

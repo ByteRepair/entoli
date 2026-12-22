@@ -202,6 +202,8 @@ class MarkdownCopyFormat implements CopyFormat {
     return out.toString();
   }
 
+  /// Items of one list are a line apart; anything else a blank line, which
+  /// inside a quote is a quote mark on its own.
   static void _separate(
     StringBuffer out,
     CopiedBlock? before,

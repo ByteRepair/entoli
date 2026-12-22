@@ -84,8 +84,8 @@ abstract interface class LiveAudio {
 /// audio; it takes what it plays out of what it hears, so the microphone can
 /// stay open under a reply.
 abstract interface class LiveCall {
-  /// Opens the microphone and speaker, and answers what this end offers the
-  /// service.
+  /// Opens the microphone, shut, and the speaker, and answers what this end
+  /// offers the service with a text channel named [channel].
   Future<String> offer(String channel);
 
   /// What the service answered the offer with; completes once the text channel
@@ -113,7 +113,8 @@ abstract interface class LiveCall {
 /// model does it all or several put together.
 abstract interface class LiveSession {
   /// Opens the devices, the microphone shut, and starts the conversation under
-  /// [instructions]; closing is the caller's either way.
+  /// [instructions]; throws where something refused or [close] came first, and
+  /// closing is the caller's either way.
   Future<void> open(String instructions);
 
   /// Done after the one [LiveEnded], where it ends by itself.

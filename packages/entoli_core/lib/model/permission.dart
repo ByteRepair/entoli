@@ -88,7 +88,8 @@ class Asked {
        steered = steered.map(_kept).nonNulls.toList();
 
   /// From the whole [log] up to [said], since a compaction takes back nothing
-  /// the user said.
+  /// the user said. A resumed turn's [said] is on the log already, a new
+  /// turn's is not yet.
   factory Asked.fromLog(Iterable<Message> log, Message? said) {
     final before = log.takeWhile((m) => m.id != said?.id).toList();
     return Asked(

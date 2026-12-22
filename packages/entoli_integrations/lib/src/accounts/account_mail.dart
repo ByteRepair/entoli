@@ -147,6 +147,7 @@ class AccountMail extends EmailIntegration
   ];
 
   /// IMAP's search words for [query], every one of which a message must match.
+  /// Text past ASCII needs the charset named first.
   @visibleForTesting
   static String criteria(EmailQuery query) {
     String quoted(String text) =>

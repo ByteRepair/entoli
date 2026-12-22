@@ -138,7 +138,9 @@ class AppConfig {
       p.join(chatDir(chatId, project: project), "resources");
 
   /// Where artifacts live: one subdir per `artifactId`, each holding an
-  /// `index.html` and whatever supporting files the model sent.
+  /// `index.html` and whatever supporting files the model sent. A sibling of
+  /// `resources/` and `workspace/` rather than under either, like `subagents/`:
+  /// each dir has one purpose and one access pattern.
   String artifactsDir(String chatId, {String? project}) =>
       p.join(chatDir(chatId, project: project), "artifacts");
 

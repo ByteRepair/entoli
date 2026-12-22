@@ -24,7 +24,8 @@ class FileTriggerStore {
       final text = await file.readAsString();
       final list = jsonDecode(text) as List<dynamic>;
       // Per record, not per file: one entry this build cannot read loses one
-      // trigger, not the list written back emptied over its neighbours.
+      // trigger, not a list emptied and written back over its neighbours on
+      // the next save.
       final triggers = <Trigger>[];
       for (final entry in list) {
         if (entry is! Map<String, dynamic>) continue;

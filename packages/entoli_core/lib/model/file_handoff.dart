@@ -16,8 +16,9 @@ abstract class IncomingFile {
   /// joined onto anything.
   final String path;
 
-  /// Puts it at [target], consuming what it held — so a retry goes over the
-  /// files that have not landed, never the same list again.
+  /// Puts it at [target], which the caller has already made room for,
+  /// consuming what it held — so a retry goes over the files that have not
+  /// landed, never the same list again.
   Future<void> writeTo(File target);
 }
 
@@ -57,7 +58,8 @@ abstract interface class FileHandoff {
   bool get canShare;
   Future<void> export(List<String> paths);
 
-  /// What another app shared to Entoli, unclaimed; reading it empties it.
+  /// What another app shared to Entoli, unclaimed; reading it empties it, so
+  /// one share is offered a workspace exactly once.
   Future<List<IncomingFile>> takeShare();
 
   /// The bytes of a file Entoli was opened with; iOS's Inbox copy goes once

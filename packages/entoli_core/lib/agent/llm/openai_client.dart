@@ -591,7 +591,9 @@ class _PartialCall {
 /// The system messages at the head of a request as one message: a chat template
 /// renders `messages[0]` as the system block and nothing else, so the agent's
 /// two would be fatal, and a blank line between them keeps the body a token
-/// prefix of the rendered prompt.
+/// prefix of the rendered prompt. Done here rather than where the two are
+/// built, since `promptPrefixKeys` hashes per message: merged earlier, the
+/// prefill would warm a prefix no turn looks for.
 List<LlmMessage> mergeLeadingSystem(List<LlmMessage> messages) {
   final head = messages.takeWhile((m) => m.role == LlmRole.system).toList();
   if (head.length < 2) return messages;

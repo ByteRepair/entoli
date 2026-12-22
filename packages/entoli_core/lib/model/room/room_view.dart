@@ -37,7 +37,8 @@ final class RoomView {
     if (chat != null) show(_state.copyWith(chat: change(chat)));
   }
 
-  /// Changes the message [id] by id rather than position.
+  /// Changes the message [id] by id rather than position: the last message is
+  /// a running turn's only while it is the only turn.
   void updateMessage(String id, Message Function(Message) change) {
     final chat = _state.chat;
     if (chat == null) return;

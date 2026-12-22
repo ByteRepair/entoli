@@ -1,7 +1,8 @@
 /// TeX in a reply: the delimiters models write it in, read into the markdown
 /// tree as elements of their own so that nothing inside them is taken for
 /// emphasis, an escape or a line break. Here rather than beside the renderer
-/// because the copy reads the same tree too.
+/// because the copy reads the same tree too: `$a_b_c$` copied is still that,
+/// not `$abc$` with the underscores eaten as italics.
 library;
 
 import "package:markdown/markdown.dart" as md;

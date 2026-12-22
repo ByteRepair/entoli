@@ -60,7 +60,9 @@ actor MlxConversation {
   ///
   /// **One at a time**: an actor lets the next call in at every `await`, so
   /// without the queue a title asked of the chat's own model would start
-  /// mid-reply and replace the session the reply is carrying on.
+  /// mid-reply and replace the session the reply is carrying on. What `body`
+  /// holds is let go of before the count falls, so the unload that count wakes
+  /// cannot run alongside it.
   private func operation<T>(
     _ body: (ModelContainer, ErrorBox) async throws -> T
   ) async throws -> T {
@@ -252,7 +254,8 @@ actor MlxConversation {
 
   /// The weights' bytes, counted at load, and the tokens the cache held when a
   /// generation last ended — what the settings page shows, answered from what
-  /// is already known.
+  /// is already known: asking the model would wait out a generation's whole
+  /// reading of its prompt, which holds it.
   private let weightBytes: Int
   private var heldTokens = 0
 
@@ -260,7 +263,8 @@ actor MlxConversation {
 
   /// Writes the cache to `path` and what it holds beside it, `path.json`: a
   /// cache file says nothing of which messages it covers. A save MLX failed
-  /// part-way leaves no file behind.
+  /// part-way leaves no file behind, since a cache that claims to cover
+  /// messages it never computed would be restored as one.
   func save(to path: String) async -> Bool {
     (try? await operation { _, mlxError in
       guard let session, let held else { return false }

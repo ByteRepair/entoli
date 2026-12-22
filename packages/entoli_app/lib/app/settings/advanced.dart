@@ -21,8 +21,8 @@ sealed class AdvancedValue {
       settings.every((s) => scope.own(s) == null);
 }
 
-/// It is at its default where a reset would change nothing: nothing held,
-/// or at the top level a value equal to the default.
+/// One setting. It is at its default where a reset would change nothing:
+/// nothing held, or at the top level a value equal to the default.
 final class AdvancedSetting extends AdvancedValue {
   const AdvancedSetting(this.setting);
 

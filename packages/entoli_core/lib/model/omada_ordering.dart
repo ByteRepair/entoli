@@ -12,7 +12,8 @@ enum OmadaOrdering {
   bool get waitsForWave => this != relay;
 
   /// Whether a dispatch pass may start a member's next item; [started] is how
-  /// many items this pass has started.
+  /// many items this pass has started, and [memberBusy] whether the member has
+  /// a turn in flight. The room-wide wait is [waitsForWave]'s, at the callers.
   bool admits({required int started, required bool memberBusy}) =>
       switch (this) {
         sequential => started == 0,

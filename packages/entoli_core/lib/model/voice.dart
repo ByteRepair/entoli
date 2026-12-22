@@ -76,8 +76,10 @@ abstract class Voice {
   /// everywhere.
   bool get hasModelCatalog => true;
 
-  /// The native picks this platform's engines stand for. Null where there are
-  /// none: the desktops whose engines are all downloaded.
+  /// The native picks this platform's engines stand for: a true answer from
+  /// [systemEngines] puts these in the installed set, and a null setting
+  /// defaults to them. Null where there are none: the desktops whose engines
+  /// are all downloaded.
   ({String recognition, String speech})? get nativePicks => null;
 
   /// Which of the device's own engines are there. Asked once at startup, and
@@ -172,7 +174,7 @@ abstract class ListeningSession {
 /// be disposed of meanwhile, letting the microphone go at once.
 abstract class StreamingSession implements ListeningSession {
   /// Opens the microphone, shut, and the way to the service. Throws where
-  /// something refused or where [dispose] came first.
+  /// something refused, having let go of it all, or where [dispose] came first.
   Future<void> open();
 }
 

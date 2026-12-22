@@ -9,13 +9,16 @@ abstract interface class LinkOpener {
 
   /// A sign-in page whose result comes back to a CLI's own `localhost` listener,
   /// opened in the app on the phones since iOS suspends an app in the background
-  /// and the callback would reach nobody.
+  /// and the callback would reach nobody; false where nothing opened it.
   Future<bool> openSignIn(
     BuildContext context,
     Uri url, {
     required String title,
   });
 
+  /// Open the artifact [artifactId] saved under [chatId]; [entryFile] is the
+  /// filename in the artifact dir to open, and [title] is the app bar of the
+  /// in-app viewer where there is one.
   Future<void> openArtifact(
     BuildContext context,
     String chatId,

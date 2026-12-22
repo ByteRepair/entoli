@@ -222,7 +222,9 @@ class ChatTree {
   }
 
   /// The thread being read, oldest first; walked from the root each time because
-  /// a select or a delete can move it anywhere.
+  /// a select or a delete can move it anywhere. It costs O(n·depth) — measured
+  /// at a few milliseconds for several hundred messages — so it is left as the
+  /// shorter code.
   Iterable<String> get thread sync* {
     for (var at = through(null); at != null; at = through(at)) {
       yield at;

@@ -277,6 +277,8 @@ void main() {
   });
 
   group("deleting", () {
+    // The page's own deleting tests drive the same `deleteEntries` over the
+    // real disk; what is pinned here is the already-gone arm.
     // The listing under a selection is re-read, and the agent writes to the
     // same folder — so a path can be gone by the time this runs.
     test("one that is already gone is a deletion that happened", () async {

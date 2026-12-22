@@ -207,7 +207,7 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
   }
 
   /// Whether the open entry may be left: nothing unsaved, or the user says.
-  /// Never mid-save.
+  /// Never mid-save, which would drop what is being saved.
   Future<bool> _mayLeave() async {
     final edit = _edit;
     if (edit == null) return true;

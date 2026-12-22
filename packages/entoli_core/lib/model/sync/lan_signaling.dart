@@ -4,8 +4,9 @@
 /// rather than on the io implementation because the dialling side needs it
 /// too, to guess where a device that restarted has gone.
 ///
-/// One port, not a range: a second Entoli on the same machine falls back to an
-/// ephemeral one, and every failed dial would pay the full timeout per port.
+/// One port, not a range. A second Entoli on the same machine falls back to an
+/// ephemeral one; a range would multiply every failed dial's wait, since a
+/// host that drops rather than refuses costs the full timeout per port.
 const preferredSignalingPort = 47921;
 
 /// Where [LanSignaling.discover] broadcasts from this device's [own]

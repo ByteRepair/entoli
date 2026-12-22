@@ -21,7 +21,8 @@ class DownloadProgress {
 }
 
 /// A download as the code doing it sees it: the app's `DownloadRun` is the one
-/// there is.
+/// there is. [cancelled] is checked wherever it would carry on doing work
+/// nobody is waiting for.
 abstract interface class DownloadTask {
   /// Whether the listener has gone.
   bool get cancelled;
@@ -29,7 +30,8 @@ abstract interface class DownloadTask {
   void report(DownloadProgress progress);
 
   /// One file streamed to [to], and how many bytes it turned out to be; [done]
-  /// and [total] let several files report one bar.
+  /// is what earlier files added up to and [total] what they will, so several
+  /// files report one bar.
   Future<int> fetch({
     required String url,
     required String to,
@@ -48,7 +50,7 @@ abstract interface class DownloadTask {
 }
 
 /// [run] does the fetching; [discard] undoes a half-done one when the listener
-/// leaves.
+/// leaves or [run] throws.
 typedef StartDownload =
     Stream<DownloadProgress> Function({
       required Future<void> Function(DownloadTask task) run,

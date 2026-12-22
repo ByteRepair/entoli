@@ -5,8 +5,8 @@ import "trigger.dart" show FileEvent;
 /// The platform's directory watcher: watches are per root rather than per path,
 /// so a fan of triggers over a workspace shares one subscription.
 abstract interface class FileWatches {
-  /// Events under [root], recursively; a root that does not exist is silent,
-  /// not an error.
+  /// Events under [root], recursively, as a stream that never completes; a root
+  /// that does not exist is silent, not an error.
   Stream<FileWatchEvent> watch(String root);
 }
 

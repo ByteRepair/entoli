@@ -8,7 +8,8 @@ import java.util.Calendar
 
 // The clock integration over the Clock app's AlarmClock intents, which set an
 // alarm or a timer without showing the Clock app. The Clock app keeps what they
-// set, so it cannot be listed or cancelled from here.
+// set, so it cannot be listed or cancelled from here; AlarmManager says only
+// when the next alarm rings.
 class AndroidClock(private val context: Context) : AndroidClockApi {
 
     override fun available(): Boolean =

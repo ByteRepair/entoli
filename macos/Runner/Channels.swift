@@ -166,8 +166,8 @@ enum ClipboardChannel {
         pasteboard.clearContents()
         pasteboard.setString(html, forType: .html)
         // Pages, TextEdit and Notes read RTF and not HTML, and fall back to the
-        // plain entry without it; RTFD first, which carries a formula's
-        // picture.
+        // plain entry — which is markdown — without it; RTFD first, which
+        // carries a formula's picture.
         if let text = attributedOf(html) {
           let all = NSRange(location: 0, length: text.length)
           if let rtfd = text.rtfd(from: all, documentAttributes: [:]) {

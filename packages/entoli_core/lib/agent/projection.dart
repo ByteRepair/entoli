@@ -580,7 +580,9 @@ String _toolResultText(String tool, ToolResult result) {
 /// [observation] of a result, memoised on the result itself: a running turn
 /// re-words its whole reply after every step, and encoding a ten-kilobyte
 /// command output as JSON forty times over is the bulk of what that costs.
-/// Only this branch is memoised, being the expensive one.
+/// Only this branch is memoised, being the expensive one. A result is an
+/// immutable value in an immutable part, so one instance always words the same
+/// way, and a reload's fresh instances simply miss.
 String _observed(String tool, ToolResult result) =>
     _observations[result] ??= _worded(tool, result);
 

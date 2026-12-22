@@ -77,8 +77,9 @@ class ShareFit {
   };
 }
 
-/// How [picks] fit, given what each costs in the zip: a zip is [base] plus each
-/// kept item's [cost], exactly; whole sections go until the link fits.
+/// How [picks] fit, given what each costs in the zip: a zip compresses each
+/// member on its own, so it is [base] plus each kept item's [cost], exactly;
+/// whole sections go until the link fits.
 ShareFit shareFit({
   required int base,
   required SharePicks picks,

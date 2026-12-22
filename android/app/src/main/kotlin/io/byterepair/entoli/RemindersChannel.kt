@@ -100,8 +100,9 @@ object RemindersChannel {
     }
 
     // The same intent shape for one code every time, or cancel would miss what
-    // schedule armed; the code rides as an extra, since extras are not part of
-    // a PendingIntent's identity.
+    // schedule armed; the code rides as an extra, since the request code itself
+    // never reaches the receiver and extras are not part of a PendingIntent's
+    // identity.
     private fun fireIntent(context: Context, code: Int): PendingIntent =
         PendingIntent.getBroadcast(
             context,

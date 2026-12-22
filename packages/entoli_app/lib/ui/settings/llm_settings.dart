@@ -398,7 +398,8 @@ class _AutoCompactRow extends SettingsRowWidget {
 }
 
 /// The number is always in use: off, it is what a model whose own limit is
-/// not known is held to; on, it caps every model's reply.
+/// not known is held to; on, it caps every model's reply. Codex builds its
+/// own requests and offers no setting for their length.
 class _ResponseLengthRow extends SettingsRowWidget {
   const _ResponseLengthRow();
 

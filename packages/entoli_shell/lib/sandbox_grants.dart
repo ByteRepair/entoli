@@ -111,6 +111,9 @@ List<String> findToolchainHomes({required String? home}) {
 /// `/private/tmp` and the per-user folder `getconf DARWIN_USER_TEMP_DIR`
 /// names on macOS, `/tmp` and `/var/tmp` on Linux, since `mktemp` and bash
 /// here documents do not ask `TMPDIR`.
+///
+/// Found once per process — the folders are the user's and do not move — and
+/// held as a future, so parallel sub-agents share one `getconf`.
 Future<List<String>> systemTemps() => _systemTempsOnce();
 
 Future<List<String>> _systemTempsOnce() => _systemTemps ??= _findSystemTemps();

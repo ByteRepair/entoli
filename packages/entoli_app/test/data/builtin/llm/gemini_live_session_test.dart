@@ -42,6 +42,7 @@ void main() {
 
   tearDown(() => session.close());
 
+  /// Everything sent since the setup.
   List<Map<String, dynamic>> said() => sockets.last.sent.skip(1).toList();
 
   Map<String, dynamic> turn(Map<String, dynamic> content) => {

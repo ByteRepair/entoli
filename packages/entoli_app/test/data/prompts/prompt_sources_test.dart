@@ -38,7 +38,7 @@ Future<void> install(AppConfig config) => installBundledSkills(
 );
 
 /// A project directory with its `project.json` seeded through
-/// [ProjectSettings.save].
+/// [ProjectSettings.save], which is `documents.write` underneath.
 Future<void> seedProject(
   AppConfig config,
   String project, {
@@ -194,7 +194,8 @@ void main() {
       await install(config);
       final marker = p.join(root.path, "artifact", "SKILL.md");
       // The self-heal only writes where the disk copy differs, so an edit here
-      // makes the acquire load-bearing.
+      // makes the acquire load-bearing: with a no-op one, the edit survives
+      // (the failed write is swallowed).
       File(marker).writeAsStringSync("the user's edit");
       await setTreeWritable([root.path], writable: false, executable: true);
 
@@ -518,8 +519,8 @@ void main() {
       () async {
         final config = tempConfig();
         await config.ensureDirs();
-        // My Team's agent directory: the test writes the project dir directly,
-        // as the app would.
+        // My Team's agent directory: a project dir is one the user writes into
+        // only through the app, so the test writes it directly.
         await seedProject(config, "on-team", omada: true);
         await seedProject(config, "off-team", omada: false);
         seedAgent(config, "my-team", "scout", "the scout");

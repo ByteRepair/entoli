@@ -73,7 +73,8 @@ String safeTail(String text, int count) {
   return text.substring(first >= 0xDC00 && first <= 0xDFFF ? at + 1 : at);
 }
 
-/// [text]'s two ends with [gap] of the dropped middle in place of it.
+/// [text]'s two ends, [keep] code units kept between them, with [gap] of the
+/// number dropped in place of the middle.
 String safeMiddleCut(String text, int keep, String Function(int) gap) {
   final head = safeCut(text, keep ~/ 2);
   final tail = safeTail(text, keep - keep ~/ 2);

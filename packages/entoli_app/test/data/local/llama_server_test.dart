@@ -233,7 +233,8 @@ void main() {
     // The linker's, for libllama and the backends beside it.
     expect(it.environment["LD_LIBRARY_PATH"], binaries.libDir);
     // fastRPC's, for the DSP-side half of the Hexagon backend: the same
-    // directory whether or not this build carried one.
+    // directory whether or not this build carried one, and a build that grows
+    // the NPU should not also have to grow a line here.
     expect(it.environment["ADSP_LIBRARY_PATH"], binaries.libDir);
   });
 

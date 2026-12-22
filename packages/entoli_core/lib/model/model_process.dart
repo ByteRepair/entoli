@@ -29,7 +29,8 @@ class ModelProcessLease {
   final _lost = Completer<void>();
 
   /// Completes if the process went while this was held, and everything the
-  /// holder had in it with it.
+  /// holder had in it with it. The lease is given up by then: the next process
+  /// owes this holder nothing.
   Future<void> get lost => _lost.future;
 
   bool get isLost => _lost.isCompleted;
@@ -90,6 +91,8 @@ abstract interface class Worker {
   /// What the worker said, in order. An error here is the worker ended under
   /// it — the model host's process gone ([ModelProcessGone]), or the worker
   /// never started there ([WorkerFailed]) — and the stream closes after it.
+  /// In this process neither reaches here: there is no second process to lose,
+  /// and a worker that cannot start fails its `spawn`.
   Stream<Object?> get messages;
 
   void send(Object? message);

@@ -385,7 +385,9 @@ class BuiltinBackend implements AgentBackend {
       // A turn runs as its participant's file, as the turn's library holds it:
       // the roster only routes to agents the library holds, so a missing file
       // went since the turn was asked for, a member deleted while their turn
-      // was queued. Nobody else can answer as them.
+      // was queued, or a reply carried on after its agent was deleted. Nobody
+      // else can answer as them. A sub-agent was started under a name the
+      // library held, or under no file at all.
       final file = library?.find(CompletionKind.agent, participant);
       if (file == null && seat.attended) {
         _fail(
@@ -1268,8 +1270,9 @@ class BuiltinBackend implements AgentBackend {
 
   /// The summarizer: the conversation as any turn would read it, one ask, one
   /// reply, on the chat's own model — the summary is only as good as the
-  /// context it had. A failure is [NotCompacted] with the reason, said in the
-  /// log too, since the chat draws it and a log is what gets sent.
+  /// context it had. The window is minutes rather than [ask]'s sixty: a long
+  /// conversation is a long read. A failure is [NotCompacted] with the reason,
+  /// said in the log too, since the chat draws it and a log is what gets sent.
   @override
   Future<CompactOutcome> compact(
     ConversationRef conversation, {
@@ -1629,7 +1632,8 @@ class BuiltinBackend implements AgentBackend {
   /// None, a provider without that field leaving nothing to answer with, not a
   /// guess from a model list. [shortAsk] is a title's or a verdict's ask, which
   /// a model too small for turns answers ([ModelInfo.holdsTurns]); everything
-  /// else resolves one to nothing.
+  /// else resolves one to nothing, so a setting naming one leaves its feature
+  /// off rather than compacting on every turn.
   _Target? _resolveModel(
     String? model,
     String? provider, {

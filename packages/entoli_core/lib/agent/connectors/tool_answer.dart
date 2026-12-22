@@ -6,7 +6,8 @@ import "../../model/models.dart";
 /// What a connector's tool answers a call with: the [output] the model reads,
 /// a [card] the user sees, and the app's own [notes]. A string is the app's
 /// words, and anything else is what the device holds, which other people may
-/// have written.
+/// have written. One that [failed] is answered as a failure, its output saying
+/// why.
 class ToolAnswer {
   ToolAnswer(
     Object? data, {

@@ -104,7 +104,8 @@ sealed class VoiceModel {
   Iterable<String> get requires => const [];
 }
 
-/// The two halves of the model directory.
+/// The two halves of the model directory: a store walks these, so a model's
+/// [VoiceModel.folder] must name one of them.
 const voiceFolders = ["stt", "tts"];
 
 /// What listens. [tokens] is every engine's; the rest are the union of what the
@@ -143,7 +144,7 @@ class RecognitionModel extends VoiceModel {
   /// Whisper.
   final String? decoder;
 
-  /// Moonshine.
+  /// Moonshine, which splits its decoder in two and preprocesses separately.
   final String? preprocessor;
   final String? uncachedDecoder;
   final String? cachedDecoder;

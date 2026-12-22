@@ -61,7 +61,9 @@ void main() {
 
       expect(package.name, "from-arg");
 
-      // With no name argument or frontmatter name, the folder is the name.
+      // With no name argument or frontmatter name, the folder is the name: the
+      // temp dir's own name is not a spec name, so the packager is handed the
+      // name the folder would be renamed to.
       write({"SKILL.md": "---\ndescription: d\n---\n\nDo it.\n"});
       final fromFolder = await packageSkillDirectory(
         const LocalFileSystem(),

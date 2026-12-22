@@ -86,7 +86,8 @@ class ShellRunEvent extends AgentEvent {
 
 /// The tail of what a running command has printed, as it prints it —
 /// turn-scoped and never persisted. [callId] is the `bash` call it belongs to,
-/// null for the user's own `!` turn.
+/// null for the user's own `!` turn, and nothing routes on it yet: one watched
+/// run per chat.
 class ShellOutputEvent extends AgentEvent {
   const ShellOutputEvent({this.callId, required this.text});
   final String? callId;

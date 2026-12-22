@@ -30,13 +30,15 @@ class LocalLlmState {
   final LocalLlmPhase phase;
 
   /// The device it ended up on, named the way the picker names one; resolved
-  /// rather than chosen, which is the one thing the picker cannot show.
+  /// rather than chosen, which is the one thing the picker cannot show. It is
+  /// [LocalDevice.cpu] where it offloads nothing.
   final String? device;
 
   final int? contextLength;
 
   /// Why it is not running, where [phase] is [LocalLlmPhase.failed]: the
-  /// server's own last words.
+  /// server's own last words, which for a model too large to fit is the only
+  /// place that is said.
   final String? failure;
 }
 
@@ -53,5 +55,7 @@ class LocalLlmFailure implements Exception {
 
 /// How many models may be resident at once; each is its own process with its own
 /// weights and [kvBudgetBytes] of KV cache, and two is worth having because the
-/// pair is not symmetric — a small model naming chats beside a large one.
+/// pair is not symmetric — a small model naming chats beside a large one. Two
+/// is the ceiling: a phone that could hold three is not the phone this is
+/// written for.
 const maxLocalModelsAllowed = 2;

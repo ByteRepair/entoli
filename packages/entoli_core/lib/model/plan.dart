@@ -108,7 +108,7 @@ List<PlanSection> planSectionsFrom(String? text) {
   var tasks = <PlanTask>[];
   var index = 0;
   // The task being read and its detail lines, held until the next line that is
-  // neither.
+  // neither, since only then are the details known to be over.
   ({PlanTaskStatus status, String? text})? open;
   final details = <String>[];
 
@@ -309,7 +309,8 @@ String? planMark(String? text, int index, PlanTaskStatus status) {
 }
 
 /// The `plan_add` tool's result; no index is claimed, since where the task went
-/// is a section's end, not necessarily the plan's.
+/// is a section's end, not necessarily the plan's, and the numbers the model
+/// uses are the ones a taken task reports.
 String planAddResult(String task, (int done, int total) progress) =>
     "Added: ${task.trim()}. ${progress.$2} task(s) in the plan, "
     "${progress.$1} done.";

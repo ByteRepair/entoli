@@ -14,7 +14,8 @@ abstract class LocalModelStore {
   Future<Set<String>> installed();
 
   /// Every model on disk, whatever it was fetched from; synchronous because
-  /// starting the server and listing the pickers need it so.
+  /// starting the server and listing the pickers need it so, and kept in step
+  /// by [install] and [delete] rather than read for every ask.
   List<DownloadedModel> downloadedSync();
 
   DownloadedModel? downloadedOfSync(String id) {
@@ -25,8 +26,9 @@ abstract class LocalModelStore {
   }
 
   /// Fetch [model], reporting as it goes; **cancelling the subscription cancels
-  /// the download** and leaves nothing behind. There is no unpacking phase,
-  /// unlike the other two catalogs.
+  /// the download** and leaves nothing behind. The stream closes when it is
+  /// installed and errors if it cannot be. There is no unpacking phase, unlike
+  /// the other two catalogs.
   Stream<DownloadProgress> install(LocalModel model);
 
   /// By id rather than by [LocalModel]: a model the catalog has dropped is still

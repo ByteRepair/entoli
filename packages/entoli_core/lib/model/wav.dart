@@ -7,8 +7,8 @@ import "dart:typed_data";
 Uint8List wavOf(Float32List samples, int sampleRate) {
   final data = _withHeader(samples.length * 2, sampleRate);
   for (var i = 0; i < samples.length; i++) {
-    // Clamped rather than wrapped: a sample past full scale that wraps is a
-    // click.
+    // Clamped rather than wrapped: models overshoot, and a sample past full
+    // scale that wraps is a click.
     final value = (samples[i] * 32767).round().clamp(-32768, 32767);
     data.setInt16(_headerBytes + i * 2, value, Endian.little);
   }

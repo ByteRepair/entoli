@@ -553,7 +553,8 @@ void main() {
     });
 
     // The banner asks about the command, not `bash`, so the wording travels
-    // with the approval.
+    // with the approval; dug back out of the JSON by whoever draws it, it is a
+    // guess at which key this tool used.
     test("the approval says what the call actually does", () async {
       final client = FakeLlmClient([
         [bashCall("rm -rf build")],
@@ -588,7 +589,7 @@ void main() {
       "a command behind an approval banner runs whatever it parses to",
       () async {
         // The banner is the decision, however the run reaches it: a parse must
-        // not veto what a person approved.
+        // not veto what a person approved. In ask mode every command has one.
         final client = FakeLlmClient([
           [bashCall(r'echo "unclosed')],
           [finish],
@@ -2989,7 +2990,8 @@ void main() {
       "present_plan rides ask alone, not the artifact's publish path",
       () async {
         // No saveArtifact: the artifact tool goes, present_plan (which
-        // publishes nothing) and the plan trio stay.
+        // publishes nothing) and the plan trio stay, riding the floor like
+        // the file tools do.
         final client = FakeLlmClient([
           [saidOnly("nothing to run")],
         ]);
@@ -3101,7 +3103,8 @@ void main() {
 }
 
 /// A sandbox helper that builds a prefix, so the agent's gate and the shell's
-/// sandbox plumbing run without a kernel in the loop.
+/// sandbox plumbing run without a kernel in the loop; the prefix is the shape
+/// the real helper's is.
 class _StubSandboxHelper implements SandboxHelper {
   @override
   Future<List<String>?> prefixFor(

@@ -21,6 +21,8 @@ class ReadArgs {
   final int? limit;
 }
 
+/// What a `write` call's arguments hold; [content] is the full file content,
+/// with no append or merge.
 class WriteArgs {
   const WriteArgs({required this.path, required this.content});
 
@@ -194,7 +196,9 @@ String? workspaceVariableNote(String path) {
 /// else onto [workspace], a command's `$ENTOLI_…` variable read as the matching
 /// prefix, `~` onto [homePath] (falling back to [projectWorkspace]), and a path
 /// under [guestRoot] — where [projectWorkspace] appears inside a proot guest —
-/// back onto [projectWorkspace] for the host filesystem.
+/// back onto [projectWorkspace] for the host filesystem. On the machine
+/// [homePath] is the user's home, so a `~` path lands past the workspaces and
+/// is gated like any absolute path out.
 String resolveWorkspacePath(
   String path,
   String workspace,

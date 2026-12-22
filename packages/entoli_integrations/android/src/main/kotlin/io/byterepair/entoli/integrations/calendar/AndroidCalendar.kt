@@ -20,7 +20,8 @@ import java.util.concurrent.Executors
 
 // The calendar integration over CalendarContract. An occurrence is named by its
 // event's id and the instant it begins as the provider keeps it, which is what
-// an exception to a repeating event is keyed by.
+// an exception to a repeating event is keyed by. Every query runs off the main
+// looper and answers back on it.
 class AndroidCalendar(private val context: Context) : AndroidCalendarApi {
 
     private val main = Handler(Looper.getMainLooper())

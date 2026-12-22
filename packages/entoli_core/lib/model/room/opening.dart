@@ -5,7 +5,9 @@ import "../wired_skill.dart";
 import "roster.dart";
 
 /// A turn about to open, worked out from the conversation: who answers, what
-/// they are handed, and what is written down to start it.
+/// they are handed, and what is written down to start it. The empty reply is
+/// written down first, so a chat killed before the model says anything still
+/// shows what was asked.
 final class Opening {
   Opening._({
     required this.answerer,

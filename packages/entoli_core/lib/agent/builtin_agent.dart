@@ -306,7 +306,9 @@ class BuiltinAgent implements Turn {
 
   /// Whether the agent's commands run one-shot, each in a subshell gone when it
   /// finishes, rather than the chat's persistent shell: a sub-agent's, where a
-  /// fan-out of workers wants concurrency.
+  /// fan-out of workers wants concurrency. It reaches the shell at
+  /// [shell.start] and the prompt at [agentSystemMessage], the two halves the
+  /// model would otherwise be told different things about.
   final bool oneShot;
 
   /// Where an attachment's bytes come from when a turn is projected; defaulted
@@ -340,7 +342,8 @@ class BuiltinAgent implements Turn {
   @override
   final MemoryStore? memoryStore;
 
-  /// What a saved memory is stamped with: the chat that wrote it.
+  /// What a saved memory is stamped with: the chat that wrote it. Beside
+  /// [memoryStore] or neither.
   @override
   final String? memoryChat;
 
@@ -848,7 +851,9 @@ class BuiltinAgent implements Turn {
   /// until its consumer takes the event, so everything a step produced is a
   /// part before the next step builds its request. Both pieces of state are the
   /// closure's rather than the agent's, so two turns cannot write over each
-  /// other.
+  /// other. The boundary is read here because the prompt and a resume's reason
+  /// are in place by now; the parts start empty since what came before is
+  /// already projected.
   Stream<AgentEvent> Function() _recorded(Stream<AgentEvent> Function() turn) =>
       () async* {
         // A plan read in an earlier turn is not this one's, nor what was
@@ -895,7 +900,8 @@ class BuiltinAgent implements Turn {
   final _nudgesBy = <String, int>{};
 
   /// How many times a turn is told its work is unfinished before a reply with
-  /// no tool call ends it anyway.
+  /// no tool call ends it anyway: twice is room to carry on after a progress
+  /// report, and not a loop against a model that means to stop.
   static const maxStopNudges = 2;
 
   /// What to tell a reply that ended with no tool call, where its work is not
@@ -1168,8 +1174,9 @@ class BuiltinAgent implements Turn {
   ///
   /// Two messages, not one: splitting the body from the workspace leaves the
   /// body a prefix two chats share to the byte, which is what the warm-up
-  /// warms. The folders the policy grants are read here, once per turn, and
-  /// none is named where the gate confines nothing.
+  /// warms. A chat template renders one system block, so `mergeLeadingSystem`
+  /// joins them on the way out. The folders the policy grants are read here,
+  /// once per turn, and none is named where the gate confines nothing.
   Future<void> _setSystemPrompt(List<String> mentions) async {
     final policy = await _grantedPolicy();
     // Named only while granted: the prompt tells the model to write there.

@@ -292,7 +292,8 @@ void main() {
 
     test("a deny on one segment refuses a compound with uncovered others", () {
       // A deny anywhere is a no for the whole, even with uncovered other
-      // segments.
+      // segments: letting the rest ask would offer the user a banner to
+      // re-litigate a no they already wrote.
       final verdict = rulesDecideTraced(
         [
           PermissionRule(

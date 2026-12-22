@@ -1,7 +1,7 @@
 /// What can be done to one chat from outside it, from its sidebar row's menu
-/// or the app's Chat menu; each caller works out whether [ChatState] is on
-/// screen — whose controller holds a copy of what is written here — or a
-/// mirror, whose controller is its home device's.
+/// or the app's Chat menu; each works out whether [ChatState] is on screen —
+/// whose controller holds a copy of what is written here — or a mirror, whose
+/// controller is its home device's.
 library;
 
 import "package:flutter/material.dart";

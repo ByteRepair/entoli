@@ -15,7 +15,7 @@ final class Rewrites {
   bool get inFlight => _inFlight > 0;
 
   /// Makes [change] and shows the conversation it leaves; [movesEnd] where
-  /// that may end on another reply.
+  /// that may end on another reply: what was said of the last end goes.
   Future<void> make(
     Future<Chat> Function(ChatRepository repo) change, {
     bool movesEnd = false,

@@ -41,8 +41,8 @@ void main() {
   });
 
   test("an Android phone is held to half its RAM", () {
-    // What Android reports for 6, 8, 12 and 16 GB phones; a Pixel 8 Pro is the
-    // 12.
+    // What Android reports for 6, 8, 12 and 16 GB phones, a little under the
+    // box; a Pixel 8 Pro is the 12.
     final six = ModelBudget.android(5 * gib + gib ~/ 2);
     final eight = ModelBudget.android(7 * gib + gib ~/ 2);
     final twelve = ModelBudget.android(11 * gib + gib ~/ 2);

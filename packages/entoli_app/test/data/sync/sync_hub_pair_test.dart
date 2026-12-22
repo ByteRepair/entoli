@@ -173,7 +173,8 @@ void main() {
   );
 
   /// A data channel refuses a message past its negotiated maximum, so a large
-  /// log must cross in pieces.
+  /// log must cross in pieces. A loopback carries any size, so what is asserted
+  /// is the size of what goes over it.
   test("a log too big for one message crosses in pieces", () async {
     final now = DateTime.now();
     final state = ChatState(
@@ -245,8 +246,9 @@ void main() {
     expect(seen.where((p) => p > 0 && p < 100), isNotEmpty);
   });
 
-  /// A chat on FileChatStore, whose head, meta and log go through three
-  /// separate store calls.
+  /// Everything above runs on the in-memory `FakeChatStore`. A chat on
+  /// FileChatStore, whose head, meta and log go through three separate store
+  /// calls.
   test("a chat on a real store mirrors with its records", () async {
     final onDisk = await _Device.create(
       "${tempDir.path}/disk",
@@ -697,7 +699,8 @@ void main() {
     );
   });
 
-  // The plan lives in home's workspace; a mirror reads it fresh each time.
+  // The plan lives in home's workspace; a mirror reads it fresh each time,
+  // since it changes while the turn works through it.
   test("a chat's plan crosses under its synthetic name, uncached", () async {
     final state = _seedChat(home);
     final links = loopbackPair();
@@ -1905,6 +1908,8 @@ void main() {
 // ------------------------------------------------------------------ harness
 
 /// The home device's end of a teleported turn, with no controller under it.
+/// What the real one does with these is `RemoteTurnDriver`'s; what is checked
+/// here is that they arrive at all, and only from the holder.
 class _Turns implements RemoteTurns {
   _Turns(this.repo, this.config);
 

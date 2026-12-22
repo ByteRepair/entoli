@@ -8,7 +8,8 @@ import "../model/formatted_text.dart";
 typedef PastedFormula = ({Uint8List png, double width, double height});
 
 /// What Copy puts on the clipboard for a reply's [markdown], each formula
-/// pasting as [pictures] has it by its TeX as written, or as that TeX.
+/// pasting as [pictures] has it by its TeX as written, or as that TeX where
+/// there is none.
 ClipboardContent replyClipboard(
   String markdown,
   Map<String, PastedFormula> pictures,

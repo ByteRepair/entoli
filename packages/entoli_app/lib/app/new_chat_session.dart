@@ -30,8 +30,9 @@ class NewChatSession {
   late final ComposerText text;
   late final ComposerModel composer;
 
-  /// Dies with the screen: armed app-wide it would land on whatever chat was
-  /// made next, from anywhere.
+  /// What the chat this screen makes will run its first turn under. Dies with
+  /// the screen: armed app-wide it would land on whatever chat was made next,
+  /// from anywhere.
   final meta = ValueNotifier<ChatMeta>(ChatMeta());
 
   /// A chat being made on a paired device, until it has answered.

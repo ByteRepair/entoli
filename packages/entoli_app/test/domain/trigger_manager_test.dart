@@ -429,7 +429,8 @@ void main() {
 
   group("with the file kind registered", () {
     // The registry, a `FileKind` over a fake watcher, reaches a fire through
-    // the whole manager here.
+    // the whole manager here; `trigger_file_kind_test.dart` covers the kind in
+    // isolation.
     late FakeFileWatches watches;
 
     setUp(() {

@@ -51,7 +51,8 @@ class ChatViewState {
   final String? compactFailure;
 
   /// The tail of what a running command has printed, keyed by the reply it
-  /// belongs to; transient like [retry].
+  /// belongs to, since a message landing after that reply must not take it
+  /// over; transient like [retry].
   final Map<String, String> shellOutput;
 
   /// What the user said to a running turn that it has not read yet, oldest

@@ -83,8 +83,8 @@ class ApprovalGate {
   /// chat's plain Allow writes none.
   final Set<String> _runtimeDirs = {};
 
-  /// [policy] as this call reads it, once per call, with `~` resolved as a
-  /// file-tool path.
+  /// [policy] as this call reads it, once per call so the gate and the run it
+  /// decides see one answer, with `~` resolved as a file-tool path.
   Future<StandingPermissions> permissions() => _callPolicy ??= _read();
 
   void nextCall() {
@@ -168,7 +168,9 @@ class ApprovalGate {
   /// The sandbox [analysis]'s command runs under once the rules have their
   /// word: none where a no-sandbox rule covers every segment that could write,
   /// and the rules' own folders added where they match. Worked out once per
-  /// call, so the gate and the run see the same answer.
+  /// call, so the gate and the run see the same answer. [standing] is where
+  /// the command starts, where the caller has worked it out already; the shell
+  /// is asked otherwise.
   Future<CommandSandbox?> confinementOf(
     ShellCommandAnalysis analysis, {
     String? standing,

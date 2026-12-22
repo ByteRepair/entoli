@@ -52,7 +52,7 @@ void main() {
   tearDown(() => app.dispose());
 
   /// What the question headline shows mid-sweep: a hybrid, so it matches no
-  /// settled question.
+  /// settled question. It is the page's only centred 16pt text.
   String questionShown(WidgetTester tester) => tester
       .widget<Text>(
         find.byWidgetPredicate(
@@ -1631,7 +1631,8 @@ void main() {
       tester,
     ) async {
       // The second caller of `_EmptyChat`: an existing chat, mid-turn at
-      // worst.
+      // worst. A list of other devices under its question would say nothing
+      // true about it, which is why the badges are the new-chat screen's own.
       app.dispose();
       app = TestApp.create(
         remotes: [mirrorOf("d1", "Desktop", makeState("r1"))],

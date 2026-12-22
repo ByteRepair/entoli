@@ -163,7 +163,8 @@ extension RemindersPlugin {
   /// The jobs launchd still holds that nothing on the clock wants: a trigger
   /// deleted or disabled while the app was closed left its plist behind. The
   /// listing is scoped to this store's own prefix, so another data directory's
-  /// jobs are never pruned by a session that is not its store's.
+  /// jobs are never pruned by a session that is not its store's. Listed on the
+  /// launchd queue, behind the writes and removals asked before it.
   private func staleCodes(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
     guard let arguments = call.arguments as? [String: Any],
           let store = arguments["store"] as? String
@@ -227,8 +228,8 @@ extension RemindersPlugin {
   }
 
   /// launchd labels carry a restricted alphabet, and a store is an absolute
-  /// path: paths differing only in characters the label alphabet cannot hold
-  /// would collide.
+  /// path: paths differing only in characters the label alphabet cannot hold,
+  /// or sharing the first hundred and sixty, would collide.
   static func storeMark(_ store: String) -> String {
     let mark = String(
       store.map { ch in

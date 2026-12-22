@@ -18,8 +18,9 @@ abstract interface class SyncedSettings {
   /// fields.
   SyncedItems read();
 
-  /// Makes these the settings; [replaced] is a provider gone for another of its
-  /// name, the removed id to the kept one.
+  /// Makes these the settings: an item missing from [items] is not kept.
+  /// [replaced] is a provider gone for another of its name, the removed id to
+  /// the kept one.
   Future<void> write(
     SyncedItems items, {
     Map<String, String> replaced = const {},

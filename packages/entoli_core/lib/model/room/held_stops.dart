@@ -6,7 +6,8 @@ import "sitting.dart";
 abstract interface class HeldStops {
   bool holds(String sayId);
 
-  /// Completes as the next stop is held.
+  /// Completes as the next stop is held, so a caller waiting on something
+  /// else before it asks looks again.
   Future<void> get next;
 
   void drop(String sayId);

@@ -727,7 +727,9 @@ Future<void> frames(WidgetTester tester, [int n = 20]) async {
 }
 
 /// Pump until [done] holds, letting real file I/O run between frames, then
-/// settle; bound by real time and fails rather than returning.
+/// settle; bound by real time and fails rather than returning. For a tap whose
+/// effect lands on disk: [settleIo]'s rounds are a guess at how long the I/O
+/// takes, and a loaded CI machine outlasts them.
 Future<void> settleUntil(
   WidgetTester tester,
   bool Function() done, {
@@ -1116,6 +1118,8 @@ List<String> catalogLabels(WidgetTester tester) => [
     ?t.data,
 ];
 
+/// Item labels of the open dropdown popup, which renders in its own ListView
+/// above the page's.
 List<String?> popupLabels(WidgetTester tester) => tester
     .widgetList<Text>(
       find.descendant(

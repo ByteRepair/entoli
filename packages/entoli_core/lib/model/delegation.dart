@@ -67,7 +67,8 @@ abstract interface class Delegation {
 }
 
 /// What [ref]'s turn hands work to, for a turn in [project] whose conversation is
-/// [conversation], summarized as far as [compactions] go.
+/// [conversation], summarized as far as [compactions] go; [parentChat] is the
+/// chat that started [ref]'s chat as a sub-session, if one did.
 typedef DelegationFactory =
     Delegation Function(
       ConversationRef ref, {

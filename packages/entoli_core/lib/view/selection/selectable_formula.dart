@@ -273,9 +273,9 @@ class RenderSelectableFormula extends RenderProxyBox
 
   static const _ratio = 3.0;
 
-  /// Every pixel of [rgba] drawn in [ink] made black. An edge's colour is
-  /// only as exact as its coverage allows, so a pixel is the ink's when it is
-  /// within two steps of it once multiplied by its coverage.
+  /// Every pixel of [rgba] drawn in [ink] made black, its coverage kept. An
+  /// edge's colour is only as exact as its coverage allows, so a pixel is the
+  /// ink's when it is within two steps of it once multiplied by its coverage.
   static void _blacken(Uint8List rgba, Color ink) {
     final r = (ink.r * 255).round();
     final g = (ink.g * 255).round();

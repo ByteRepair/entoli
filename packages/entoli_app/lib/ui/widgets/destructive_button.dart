@@ -8,6 +8,7 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 /// nothing to confirm.
 typedef ConfirmWords = ({String message, String? confirmLabel});
 
+/// A danger-coloured filled button that asks before running [onConfirmed].
 /// Used by the chat, project, and "delete all" settings entries so the
 /// styling and confirmation flow are not reimplemented per page.
 class DestructiveButton extends StatelessWidget {

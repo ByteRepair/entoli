@@ -14,7 +14,8 @@ final class IntegrationAnswers {
   final Loading _loading;
 
   /// Says the user's [answer] as the app's notification, routed like a
-  /// reaction to the agent that asked; a request is answered once.
+  /// reaction to the agent that asked; the turn that asked has ended, so this
+  /// starts one, and a request is answered once.
   Future<void> say(String requestId, IntegrationAnswer answer) async {
     await _loading.done;
     final chat = _view.chat;

@@ -31,7 +31,9 @@ class LocalDevice {
 
   /// The stored choice that forces the CPU where the phone has an accelerator —
   /// distinct from a null choice, "use the best one found"; what the server is
-  /// passed is `noDevice`, which is llama.cpp's word.
+  /// passed is `noDevice`, which is llama.cpp's word. Never a real device: ggml
+  /// leaves the CPU out of `--list-devices`, so nothing it reports is named
+  /// this.
   static const cpu = "cpu";
 
   final String description;
@@ -87,7 +89,8 @@ abstract class LocalModel {
 
   final String name;
 
-  /// As the publisher writes it — `1.7B`; shown rather than computed.
+  /// As the publisher writes it — `1.7B`; shown rather than computed, since
+  /// what a row is answering is "will this run on my phone".
   final String? parameters;
 
   final String? licence;
@@ -97,6 +100,7 @@ abstract class LocalModel {
   /// Where it came from, recorded beside the download.
   String? get source;
 
+  /// The whole download, or null where a file does not say.
   int? get bytes {
     var total = 0;
     for (final file in files) {
@@ -114,7 +118,8 @@ const ggufWeights = "model.gguf";
 
 /// A model that is one GGUF file. **The catalog is Q4_0 rather than the Q4_K_M
 /// everyone publishes**: the Hexagon backend repacks Q4_0, Q8_0 and MXFP4 and
-/// nothing else, so a K-quant runs on the CPU on the one device with an NPU.
+/// nothing else, so a K-quant runs on the CPU on the one device with an NPU. A
+/// link the user typed may be anything the server reads.
 class GgufModel extends LocalModel {
   const GgufModel({
     required super.id,
@@ -292,7 +297,9 @@ const kvBudgetBytes = 1024 * 1024 * 1024;
 const _hf = "https://huggingface.co";
 
 /// What llama.cpp is offered, smallest first; the Q4_0 of the third is
-/// bartowski's, since Ornith publishes none.
+/// bartowski's, since Ornith publishes none. Each is the strongest at its size
+/// that the bundled server runs: a phone of any size, one with 8 GB, and one
+/// with 12.
 const ggufCatalog = <GgufModel>[
   GgufModel(
     id: "lfm3-1.7b-q4_0",
@@ -324,8 +331,9 @@ const ggufCatalog = <GgufModel>[
   ),
 ];
 
-/// What MLX is offered: [ggufCatalog]'s two larger sizes in MLX's 4-bit format;
-/// the 9B is Ornith's own conversion.
+/// What MLX is offered: [ggufCatalog]'s two larger sizes in MLX's 4-bit format,
+/// each a model mlx-swift-lm has an architecture for; the 9B is Ornith's own
+/// conversion.
 const mlxCatalog = <MlxModel>[
   MlxModel(
     id: "qwen3.5-4b-mlx-4bit",

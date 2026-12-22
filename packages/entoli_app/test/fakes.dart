@@ -1350,6 +1350,8 @@ class FakeChatStore implements ChatStore {
   }
 
   /// Puts files into a staged artifact, the way the backend's publish does.
+  /// A sync test wants the content an artifact holds, and [createArtifact]
+  /// copies a source directory it has no reason to make.
   void stageArtifact(
     String chatId,
     String artifactId,
@@ -2319,7 +2321,8 @@ class FakeMirrorChat extends MirrorChatController {
 }
 
 /// Two [ByteChannel]s wired to each other, for tests about everything above a
-/// transport; one message in is one message out, in order.
+/// transport; one message in is one message out, in order. That is all a real
+/// data channel promises, and all the code above may assume.
 (LoopbackChannel, LoopbackChannel) loopbackPair() {
   final a = LoopbackChannel();
   final b = LoopbackChannel();

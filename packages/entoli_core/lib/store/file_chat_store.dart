@@ -593,7 +593,8 @@ class FileChatStore implements ChatStore {
 
 /// A link is never followed, which a link back up would make endless: it is
 /// copied as the link, or with [links] false left out — for an artifact, where
-/// what one points at is the workspace's.
+/// what one points at is the workspace's. A share would then offer it, and the
+/// stylesheet written into an entry file that is one would land there.
 Future<void> _copyDir(
   Directory source,
   String target, {

@@ -415,8 +415,11 @@ Future<void> deleteLeftovers(
 ///
 /// [fresh] is a data directory this launch created, which is stamped and left
 /// alone: without that the next release's entry would run over files that were
-/// never in the shape it moves from. [chain] is a parameter so a test can drive
-/// the engine with entries of its own.
+/// never in the shape it moves from.
+///
+/// [deleteTree] is a plain delete where none is given, which is enough where
+/// nothing is read-only: in memory, or a shared chat's copy. [chain] is a
+/// parameter so a test can drive the engine with entries of its own.
 Future<void> runMigrations(
   FileSystem fs,
   String dataDir, {

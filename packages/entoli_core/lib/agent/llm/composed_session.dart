@@ -40,7 +40,7 @@ class ComposedSession implements LiveSession {
   final _unanswered = <String>{};
 
   /// What it was told while a call was unanswered, which may not come between
-  /// the call and its answer.
+  /// the call and its answer, or while it was answering.
   final _told = <LlmMessage>[];
 
   final _sentences = SentenceSplitter();

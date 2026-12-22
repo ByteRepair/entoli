@@ -60,6 +60,8 @@ class _AppMenuSyncState extends ConsumerState<AppMenuSync> {
   }
 }
 
+/// Runs the item [event]'s keys make; true where it ran, so the key goes no
+/// further.
 bool runKey(KeyEvent event, WidgetRef ref, Commands Function() commands) {
   if (event is! KeyDownEvent) return false;
   final item = appItemOf(event);

@@ -42,7 +42,8 @@ object AppEngine {
         RemindersChannel.register(appContext, engine.dartExecutor.binaryMessenger)
         BrowserChannel.register(appContext, engine.dartExecutor.binaryMessenger)
         // Before anything executes: main's first awaited calls hit plugins and
-        // channels immediately.
+        // channels immediately, so getting this order wrong shows as a
+        // MissingPluginException at startup.
         GeneratedPluginRegistrant.registerWith(engine)
         FlutterEngineCache.getInstance().put(ID, engine)
         return engine

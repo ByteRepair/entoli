@@ -64,7 +64,8 @@ final class AppDelegate: FlutterAppDelegate {
 }
 
 /// The Flutter view controller inside SwiftUI, held by a container rather than
-/// handed to SwiftUI: the one Flutter controller can have one parent at a time.
+/// handed to SwiftUI: a rebuilt window makes a new container, and the one
+/// Flutter controller can have one parent at a time.
 struct FlutterPane: UIViewControllerRepresentable {
   let controller: UIViewController
 
@@ -159,7 +160,8 @@ enum ClipboardChannel {
         else { return result(FlutterError(code: "bad-args", message: "plain and html", details: nil)) }
         var item: [String: Any] = ["public.html": html, "public.utf8-plain-text": plain]
         // Pages and Notes read RTF and not HTML, and fall back to the plain
-        // entry without it; RTFD too, which carries a formula's picture.
+        // entry — which is markdown — without it; RTFD too, which carries a
+        // formula's picture.
         if let text = attributedOf(html) {
           let all = NSRange(location: 0, length: text.length)
           for (type, kind) in [

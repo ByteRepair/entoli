@@ -254,7 +254,7 @@ extension AppleFmChannel {
   /// **Every named node is named by its path**, rooted at the tool's name: the
   /// framework compiles all the tools' schemas into one grammar, and a nested
   /// object or enum sharing a name with a root is read as a reference back to
-  /// that root.
+  /// that root. The `title` a schema carries is not unique, so it is not used.
   private func schema(_ json: [String: Any], _ path: String) -> DynamicGenerationSchema? {
     switch json["type"] as? String {
     case "object":

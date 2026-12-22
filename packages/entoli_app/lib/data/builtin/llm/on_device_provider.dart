@@ -32,7 +32,8 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
 
   /// The text models downloaded, and the voice models usable here: downloaded,
   /// or a system engine the device has. Read when asked, since a download
-  /// lands while this is held.
+  /// lands while this is held, and from what is known rather than the disk,
+  /// since every read of the settings asks.
   final Set<String> Function() texts;
   final Set<String> Function() voices;
 

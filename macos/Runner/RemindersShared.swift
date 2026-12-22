@@ -10,7 +10,9 @@ import UserNotifications
 /// way: the notification centre — posting, its permission, the tap route — and
 /// the dispatch. Compiled into both Runners; what differs per platform is in
 /// each Runner's `RemindersPlugin.swift`, an extension answering
-/// `handlePlatform`.
+/// `handlePlatform`. An error stays on this side as a `FlutterError` for Dart
+/// to log: the clock kind's diff awaits every schedule, and a thrown error
+/// there would hold every reload after it.
 class RemindersPlugin: NSObject, UNUserNotificationCenterDelegate {
   static let shared = RemindersPlugin()
 

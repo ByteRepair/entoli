@@ -124,10 +124,12 @@ BuiltinBackend createBackend(
 
 /// The on-device prompt warm-up, built where the shell that words the system
 /// prompt and the engine it warms both are; null where the build runs no
-/// on-device models. The warm-up prompt is `systemPrompt` and nothing else, so
-/// its shortest key equals every chat's: the two hash the same message. The
-/// tools and the prompt are read off one [ToolOffer] with the defaults a normal
-/// chat on this device has, for the same reason.
+/// on-device models. It reads the settings fresh on each run for the reason
+/// the engine's client does: they are edited between turns. The warm-up prompt
+/// is `systemPrompt` and nothing else, so its shortest key equals every chat's:
+/// the two hash the same message. The tools and the prompt are read off one
+/// [ToolOffer] with the defaults a normal chat on this device has, for the same
+/// reason.
 LocalPrefill? createLocalPrefill(
   BuiltinBackend backend,
   LocalEngine engine,

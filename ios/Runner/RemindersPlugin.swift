@@ -79,7 +79,9 @@ extension RemindersPlugin {
 
   /// The `UNCalendarNotificationTrigger` components of a repeating schedule's
   /// arm, as the macOS plugin maps them to launchd: the hourly its minute, the
-  /// rest their hour, the weekly its weekday and the monthly its day.
+  /// rest their hour, the weekly its weekday and the monthly its day. Only the
+  /// next occurrence matters, since the stamp re-arms, and no weekday remap:
+  /// DateComponents counts Sunday 1 through Saturday 7 natively.
   static func calendarComponents(_ repeatName: String, at: Date) -> DateComponents {
     let parts = Calendar.current
       .dateComponents([.weekday, .day, .hour, .minute], from: at)

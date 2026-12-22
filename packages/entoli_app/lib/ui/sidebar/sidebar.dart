@@ -234,7 +234,9 @@ class _Searchable extends ConsumerWidget {
 }
 
 /// The chats of the project being shown: this device's where it is here, and
-/// the paired devices' it holds.
+/// the paired devices' it holds. [chatListProvider] is watched only where the
+/// project is here: it re-reads every chat's `state.json` when invalidated, and
+/// every local turn invalidates it.
 class _ProjectChatList extends ConsumerWidget {
   const _ProjectChatList({required this.query, required this.search});
 

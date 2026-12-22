@@ -27,6 +27,7 @@ abstract interface class HostedChat implements TurnDriver {
   Future<Answer> ask(Message say);
 
   /// Completes with the last [TurnEnd] when every turn in flight now is over.
+  /// Null where nothing is running.
   Future<TurnEnd?>? get turnDone;
 
   /// The text of the newest message: the reply, while one turn runs.

@@ -86,6 +86,8 @@ ShellDriver prootDriver({
 /// [argv] run as a program of the Linux at [rootfsDir] rather than as a
 /// shell, with each of [shared] bound at its own host path, so a path the app
 /// hands the program is one answer inside the guest and out.
+///
+/// It runs in [cwd], which must be under one of [shared].
 ({List<String> command, Map<String, String> environment}) prootProgram({
   required Proot proot,
   required String rootfsDir,

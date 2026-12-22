@@ -14,7 +14,9 @@ import "../model/shell.dart";
 import "../model/shell_job.dart";
 
 /// Every chat's background jobs, held by the backend so a job outlives the
-/// turn that started it.
+/// turn that started it. The agent starts them through a chat's [ChatJobs],
+/// the chat page reaches the same object as a [ChatShellJobs], and how one
+/// ended goes to the chat's [ChatInbox], which the agent hears it from.
 class BackgroundJobs {
   BackgroundJobs(this._fs, this._inboxes);
 

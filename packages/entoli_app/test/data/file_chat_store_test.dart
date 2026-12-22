@@ -56,6 +56,7 @@ void main() {
     expect(stateJson["id"], "c1");
     expect(stateJson["title"], "Test chat c1");
 
+    // One line per record: the message, then the part it holds.
     final lines = logLines(
       "c1",
     ).map((line) => jsonDecode(line) as Map<String, dynamic>).toList();

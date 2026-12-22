@@ -96,7 +96,9 @@ class TriggerManager {
   /// The fires this generation's watches delivered and have not finished, one
   /// future to await so a reload's caller settles what its own watches opened
   /// with; reset on rebuild, since a previous generation's outstanding turn is
-  /// the single-flight set's business.
+  /// the single-flight set's business. Contained on purpose: the provider
+  /// calls reload unawaited, so a run that hangs hangs only the drain that
+  /// opened it, and nothing the user typed waits on it.
   Future<void> _delivered = Future.value();
 
   /// Started once; it wires itself up rather than waiting to be watched.

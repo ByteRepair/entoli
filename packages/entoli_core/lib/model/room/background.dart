@@ -104,7 +104,8 @@ final class Background {
   }
 
   /// The first report no call carried to the agent and that may wake it; only
-  /// a chat wakes, and not while its turn is cut off.
+  /// a chat wakes — a sub-agent woken would answer nobody — and not while its
+  /// turn is cut off.
   BackgroundReport? get _nextWake =>
       !_conversation.isChat ||
           (_view.chat?.cutOff ?? false) ||

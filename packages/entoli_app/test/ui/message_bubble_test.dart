@@ -1479,7 +1479,8 @@ void main() {
   });
 
   // While the turn is running, the bubble shows the raw text as it streams; a
-  // finished message renders markdown.
+  // finished message renders markdown. Both so a streaming reply is not
+  // re-parsed on every delta, and the finished one reads as it was meant.
   testWidgets("a finished message renders markdown, not the raw syntax", (
     tester,
   ) async {

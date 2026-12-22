@@ -443,8 +443,6 @@ class OpenAiCompatibleProvider extends LlmProvider {
       );
 }
 
-/// A one-token reply from the light model, for a provider whose model list is
-/// not kept behind the key.
 /// An Ollama server, local or hosted: its compat layer reads an assistant's
 /// earlier thinking from `reasoning` and drops a field it does not know, and
 /// only beside tools, where a thinking model reads it between its steps.
@@ -454,6 +452,9 @@ mixin OllamaCompat on OpenAiCompatibleProvider {
       tools ? "reasoning" : null;
 }
 
+/// A one-token reply from the light model, for a provider whose model list is
+/// public or not there: a completion is the one thing every one of them keeps
+/// behind the key.
 mixin ChecksKeyByCompletion on OpenAiCompatibleProvider {
   @override
   Future<bool> checkKey(String apiKey, {http.Client? httpClient}) {

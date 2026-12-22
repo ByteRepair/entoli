@@ -58,7 +58,8 @@ class VoiceChannel: NSObject {
       forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
     ) { [weak self] notification in
       // Only the beginning is the event; an interruption leaves the engine idle
-      // either way, so what was queued is cancelled here.
+      // either way, so what was queued is cancelled here to drain the pending
+      // count rather than held for a microphone state that is no longer coming.
       guard let self,
             let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
             AVAudioSession.InterruptionType(rawValue: raw) == .began
@@ -124,7 +125,8 @@ class VoiceChannel: NSObject {
 
   /// What both halves can hear and say on-device: the intersection of what the
   /// Speech framework can do without a server and what the system can speak.
-  /// Asked off the platform thread, and the next launch asks again.
+  /// Asked off the platform thread, since the sweep builds a recognizer per
+  /// supported locale; the next launch asks again, as OS model packs change.
   private func computeLanguages(_ answer: @escaping ([[String: String]]) -> Void) {
     if let languages {
       answer(languages)
@@ -158,8 +160,10 @@ class VoiceChannel: NSObject {
       endpointTimer?.invalidate()
       if finish {
         // The user saying they have finished talking: end the request and let
-        // the final deliver what was said. The microphone is let go first, the
-        // request having all it is going to hear.
+        // the final deliver what was said. With no partial yet, ending still
+        // answers the nothing it heard, where a cancellation carries it away.
+        // The microphone is let go first, the request having all it is going
+        // to hear.
         stopEngine()
         request?.endAudio()
       } else {
@@ -245,7 +249,8 @@ class VoiceChannel: NSObject {
 
     // One utterance per request: the level says when it ended, the final result
     // delivers what it heard, and a still-listening session starts the next
-    // request right there.
+    // request right there. Silence produces no callbacks at all, so there is
+    // nothing to restart on but the endpoint timer.
     let input = engine.inputNode
     input.removeTap(onBus: 0)
     input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) {

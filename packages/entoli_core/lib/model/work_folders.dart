@@ -4,7 +4,8 @@ import "package:path/path.dart" as p;
 import "l10n/translation.dart";
 import "shell.dart" show isTildePath, pathInside, pathsOverlap;
 
-/// Why a folder cannot be granted for writing outside the workspaces. One list
+/// Why a folder cannot be granted for writing outside the workspaces — as a
+/// project's work folder up front, or by an `add_directory` banner. One list
 /// for both doors, since what either opens is the same sandbox grant.
 enum FolderRefusal {
   missing,
@@ -40,8 +41,9 @@ enum FolderRefusal {
   };
 }
 
-/// Why [dir] cannot be granted, or null where it can. [dataDir] is the app's,
-/// null in a test that does not reach it.
+/// Why [dir] cannot be granted, or null where it can. [home] is the machine
+/// user's, [dataDir] the app's (null in a test that does not reach it), and
+/// [workspaces] the chat's and the project's.
 FolderRefusal? refuseFolder(
   FileSystem fs,
   String dir, {

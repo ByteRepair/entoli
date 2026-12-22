@@ -4,7 +4,8 @@ import "dart:typed_data";
 import "package:http/http.dart" as http;
 
 /// An event-stream response carrying [frames], each one already in the shape
-/// the provider sends: a map is encoded as JSON, a string goes out as it is.
+/// the provider sends: a map is encoded as JSON, a string goes out as it is
+/// (which is how `[DONE]` and a malformed frame are written).
 http.StreamedResponse sseResponse(
   List<Object> frames, {
   int status = 200,

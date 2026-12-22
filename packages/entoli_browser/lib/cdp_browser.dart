@@ -518,7 +518,8 @@ Future<void> _stop(_Running running) async {
 
 /// Quit a browser left running on [profile] by an app that quit or crashed: it
 /// holds the profile's lock (`SingletonLock`), so every launch exits 21 until
-/// it goes. Only a process on this very profile is touched.
+/// it goes. The lock is a symlink to `<host>-<pid>` on Linux and macOS, and
+/// Windows has none to read. Only a process on this very profile is touched.
 Future<void> reapLostBrowser(String profile) async {
   if (Platform.isWindows) return;
   final lock = Link(p.join(profile, "SingletonLock"));

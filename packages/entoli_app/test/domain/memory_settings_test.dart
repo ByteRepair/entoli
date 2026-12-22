@@ -33,7 +33,8 @@ void main() {
     if (tmp.existsSync()) tmp.deleteSync(recursive: true);
   });
 
-  /// A project whose directory exists.
+  /// A project whose directory exists, which saving its settings and running
+  /// its chats both need.
   void makeProject(String name) =>
       Directory(config.projectDir(project: name)).createSync(recursive: true);
 

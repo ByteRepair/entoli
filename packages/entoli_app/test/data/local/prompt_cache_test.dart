@@ -135,7 +135,8 @@ void main() {
     // there.
     await entry(next, count: 1).keep();
 
-    // Eviction is un-awaited by `keep`, so it is polled for, not slept on.
+    // Eviction is deliberately un-awaited by `keep` — it must not gate a turn
+    // behind a directory listing — so it is polled for, not slept on.
     await waitFor(() => !old.existsSync(), what: "the old file's eviction");
 
     expect(recent.existsSync(), isTrue);

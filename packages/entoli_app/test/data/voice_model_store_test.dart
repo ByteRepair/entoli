@@ -78,7 +78,7 @@ void main() {
     final model = plainModel();
     final sub = store.install(model).listen(null);
     // Mid-response: the first file exists, which the progress stream does not
-    // report at this size.
+    // report at this size (it reports per megabyte).
     await waitFor(
       () => File(p.join(store.directoryFor(model), "model.onnx")).existsSync(),
       what: "the download to be under way",

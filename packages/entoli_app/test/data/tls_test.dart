@@ -12,8 +12,9 @@ http.StreamedResponse _answered(String body) =>
 class _AnswerClient extends http.BaseClient {
   final String body;
 
-  /// A real IOClient finalizes before opening the socket, so the fake must
-  /// too.
+  /// A real IOClient finalizes its request before it opens the socket — where
+  /// the TLS handshake dies — so the fake must too, or the retry's state is
+  /// not the production one.
   final bool finalizeRequest;
   int sent = 0;
   int closed = 0;

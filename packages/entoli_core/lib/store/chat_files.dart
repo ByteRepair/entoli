@@ -80,6 +80,7 @@ class ChatFiles {
   static String hashOfLog(Iterable<ChatRecord> records) =>
       hashOf(utf8.encode(encodeLog(records)));
 
+  /// Whether [log] begins with the [lines] whose [hashOfLog] is [hash].
   static bool logBegins(List<ChatRecord> log, int lines, String? hash) =>
       lines == 0 || lines <= log.length && hashOfLog(log.take(lines)) == hash;
 }
@@ -122,6 +123,7 @@ class ChatFolder {
   Future<void> writeLog(Iterable<ChatRecord> records) =>
       writeThroughRename(_fs, _log.path, utf8.encode(encodeLog(records)));
 
+  /// Whether the files and the log come to more than [bytes].
   Future<bool> exceeds(int bytes) async {
     var total = _log.existsSync() ? _log.statSync().size : 0;
     if (total > bytes) return true;

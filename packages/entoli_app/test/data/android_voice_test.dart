@@ -11,7 +11,9 @@ import "package:entoli_core/model/voice_model.dart"
 
 import "../fakes.dart";
 
-// The channel has no implementation on a test host, so tests install a mock.
+// The channel has no implementation on a test host, so tests install a mock and
+// drive it through `handlePlatformMessage` — the same door Kotlin's `send`
+// knocks on.
 const channel = MethodChannel("agent_chat/voice");
 
 void main() {
@@ -78,7 +80,8 @@ void main() {
   ) async {
     final (recognizer, events) = await listening(tester);
 
-    // The whole of the rule is unit-tested over `LoudnessGate`.
+    // The whole of the rule is unit-tested over `LoudnessGate`; what this is
+    // for is that the three channel methods reach it at all.
     await room(0.0);
     await incoming("rms", 20.0);
     await incoming("heard", "somebody talking");
@@ -293,7 +296,10 @@ void main() {
     expect(signals.whereType<SpeechFailed>(), isNotEmpty);
   });
 
-  // The native path never asks the store, so only the sherpa path can refuse.
+  // A downloaded model runs sherpa and a sentinel the system engines; the
+  // native path never asks the store, so only the sherpa path can refuse. The
+  // sentinel's dispatch is untested here: its first act is the microphone
+  // grant, and `record` has no test-host implementation to answer it.
   final sherpaRecognition = recognitionModels.first;
   final sherpaSpeech = speechModels.first;
 

@@ -92,6 +92,7 @@ class _CliSignInDialogState extends ConsumerState<CliSignInDialog> {
     Navigator.pop(context, false);
   }
 
+  /// The page opened the first time one is named, where the program cannot.
   /// Not while the app is off screen, where Android drops it without a word:
   /// coming back opens it.
   void _openOnce() {

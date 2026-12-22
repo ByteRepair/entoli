@@ -26,7 +26,8 @@ abstract class MemoryPlan {
 
 /// A context decided without a budget: llama.cpp sizes its KV cache when the
 /// server starts, from the setting or the model's own default, and MLX on a
-/// device that measured nothing runs a model at what it was trained on.
+/// device that measured nothing runs a model at what it was trained on — or,
+/// where a budget is what keeps the app alive, refuses it with [refusal].
 class FixedContextPlan extends MemoryPlan {
   const FixedContextPlan(this.contextLength, {this.refusal});
 
@@ -77,7 +78,8 @@ class ModelShape {
 
   /// Whether MLX's attention writes out the whole score matrix for a prefill
   /// chunk: its fused kernel is skipped for 192- and 256-wide heads past 8
-  /// tokens (`use_fallback` in mlx's `scaled_dot_product_attention.cpp`).
+  /// tokens (`use_fallback` in mlx's `scaled_dot_product_attention.cpp`). The
+  /// unfused path holds the scores and their softmax, both f16.
   bool get scoresWrittenOut => headDim == 192 || headDim == 256;
 
   /// The working memory one token of a prefill chunk takes at a conversation of

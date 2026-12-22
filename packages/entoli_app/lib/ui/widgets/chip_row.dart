@@ -134,7 +134,8 @@ class _EnterExit extends StatelessWidget {
   final bool exiting;
 
   /// The `begin` a first build carries: 1.0 rather than 0.0, so the tween is
-  /// degenerate and `TweenAnimationBuilder` runs nothing on it.
+  /// degenerate and `TweenAnimationBuilder` runs nothing on it. The flag rides
+  /// the entry rather than the widget, so it never changes for a living entry.
   final bool settled;
 
   @override

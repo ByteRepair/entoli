@@ -97,6 +97,7 @@ void main() {
     final dir = p.join(root.path, "test-model");
     expect(File(p.join(dir, ggufWeights)).readAsBytesSync(), weights);
     expect(File(p.join(dir, "tokenizer", "vocab.bin")).readAsBytesSync(), side);
+    // The second file's bar starts where the first's ended.
     expect(
       progress.every((each) => each.total == weights.length + side.length),
       isTrue,
@@ -123,6 +124,8 @@ void main() {
   test(
     "a model an older build downloaded is described from its header",
     () async {
+      // Weights and a marker, and no record: what every build before records
+      // left behind.
       final dir = Directory(p.join(root.path, "qwen3.5-2b-q4_0"))
         ..createSync(recursive: true);
       File(p.join(dir.path, "model.gguf")).writeAsBytesSync(weights);

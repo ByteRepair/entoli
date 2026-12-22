@@ -196,6 +196,7 @@ class ChatRoom {
       if (!_disposed) _view.show(state.copyWith(chat: chat));
     } catch (e) {
       // Deleted under us — swept for its TTL, or removed on a paired device.
+      // Left unsaid the page keeps a spinner up with nothing behind it.
       logFailure("chat", "could not open $conversation", e);
     }
   }
@@ -294,7 +295,8 @@ class ChatRoom {
   }
 
   /// Says [message], composed elsewhere, and completes with the reply that
-  /// answers it once that reply's turn is over.
+  /// answers it once that reply's turn is over; where it names several
+  /// members the first turn to end answers it.
   Future<Answer> ask(Message message) async {
     await _loading.done;
     final chat = state.chat;
@@ -394,7 +396,8 @@ class ChatRoom {
   }
 
   /// Resends a message with new text, as another thread beside it; the file
-  /// parts come across as they are.
+  /// parts come across as they are: the resources are already under this chat,
+  /// and branching leaves the message they belong to where it is.
   Future<void> editAndResend(String messageId, String text) async {
     await _loading.done;
     final chat = state.chat;
@@ -446,7 +449,8 @@ class ChatRoom {
   HeldStops get heldStops => _stops;
 
   /// A stop held for the say [turn] answers stops the room as it begins, as
-  /// [stopAnswering] does one that runs.
+  /// [stopAnswering] does one that runs. Not awaited: the turn is begun first,
+  /// and ends at once.
   void _stopIfHeld(Turn turn) {
     final how = _stops.take(turn.answers);
     if (how == null) return;
@@ -493,7 +497,8 @@ class ChatRoom {
 
   /// Says [text] to an idle room and runs the turn it starts; [files] are
   /// already under the chat's `resources/`. [replacing] makes it another
-  /// thread beside a prompt already in the conversation.
+  /// thread beside a prompt already in the conversation, which answers for
+  /// itself rather than through the schedule.
   Future<void> _prompt(
     String text, {
     List<MessagePart> files = const [],
@@ -680,14 +685,16 @@ class ChatRoom {
       return;
     }
     // The user's own words dispatch ahead of the agents': handoffs read the
-    // room at the settle below.
+    // room at the settle below. Not awaited — the settle asks for its own
+    // pass, which this one's completion would only have it wait for.
     unawaited(_floor.dispatchUnlessWaveRuns());
     // After the dispatch, so a say it just ran reads as a running room, and
-    // before the asker hears.
+    // before the asker hears, so whoever asks next finds the compaction.
     if (reason == TurnEnd.done) _host.settledDone();
     _answers.putAway(turn, reason);
     await _floor.settle(reason == TurnEnd.done ? turn.replyId : null);
-    // After the settle, whose handoffs are the room's own next turns.
+    // After the settle, whose handoffs are the room's own next turns: a wake
+    // waits behind them rather than talking over them.
     unawaited(_exchanges.landIfQuiet());
     _background.wakeIfQuiet();
   }

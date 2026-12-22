@@ -8,7 +8,8 @@ import "local_model.dart";
 /// what runs out first does: Apple's GPU is the model's and the window's at
 /// once, an iPhone ends an app that grows past its own entitlement whatever the
 /// phone has, and Android's low-memory killer starts on apps well short of
-/// three fifths of the RAM.
+/// three fifths of the RAM. llama.cpp on Android and Linux is bounded by
+/// memory, reading the weights into RAM whichever device runs them.
 class ModelBudget {
   const ModelBudget(this.bytes);
 
