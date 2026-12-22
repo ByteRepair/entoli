@@ -14,8 +14,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "translation.dart";
 
 /// A shared chat, read-only: the conversation as the app draws it, its
-/// workspace and plan as the app opens them, and the two ways to carry on
-/// with it — the app, where it is installed, or the page to get it.
+/// workspace and plan as the app opens them.
 class SharedChatPage extends ConsumerWidget {
   const SharedChatPage({
     super.key,
@@ -31,10 +30,8 @@ class SharedChatPage extends ConsumerWidget {
   /// to go as a link, which has no Open in Entoli.
   final String? payload;
 
-  /// Back to the page it was opened from, where there is one.
   final VoidCallback? onClose;
 
-  /// Where the two ways out leave the page.
   final LinkLauncher launcher;
 
   static final _download = Uri.parse("https://byterepair.io/products/entoli/");

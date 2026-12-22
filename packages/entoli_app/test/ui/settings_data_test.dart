@@ -24,10 +24,8 @@ void main() {
 
   final asked = find.text("Restore this backup?");
 
-  /// Press [label] and wait for what it brings, [done]: a backup is written
-  /// and read in an isolate, which nothing on screen or on the disk counts.
-  /// The button's own label rather than the button: `.icon` builds a private
-  /// subclass, so `find.byType` has nothing to match on.
+  /// Press [label] and wait for what it brings, [done]. The label, not the
+  /// button: `.icon` builds a private subclass `find.byType` cannot match.
   Future<void> press(
     WidgetTester tester,
     String label, {
@@ -47,14 +45,12 @@ void main() {
     );
   }
 
-  /// The chats a restarted app would find, read through a store of their own:
-  /// the one the page holds was built before the restore and caches which
-  /// project each chat is in, which is what the restart replaces.
+  /// The chats a restarted app would find: a store of its own, since the page's
+  /// was built before the restore.
   Future<List<ChatState>> onDisk(WidgetTester tester) =>
       io(tester, () => FileChatStore(app.config).list());
 
-  /// A backup of everything on disk right now, made the way Export makes one,
-  /// somewhere outside the data directory.
+  /// A backup of everything on disk now, made outside the data directory.
   Future<String> exported(WidgetTester tester) => io(tester, () async {
     final path = "${tempDir().path}/backup.zip";
     await writeBackup(app.config, path);
@@ -115,9 +111,8 @@ void main() {
     expect((await onDisk(tester)).map((c) => c.title), ["in the backup"]);
   });
 
-  // Everything the app read out of the data directory at startup is a restore
-  // behind it, and rebuilding is what puts that right rather than a list of
-  // things to invalidate.
+  // Everything the app read at startup is a restore behind it; rebuilding puts
+  // it right rather than a list of things to invalidate.
   testWidgets("and then builds the app again", (tester) async {
     app.backups.scripted = await exported(tester);
     await openData(tester);
@@ -148,8 +143,7 @@ void main() {
     expect(app.restart.restarts, 0);
   });
 
-  // A turn appends to the log of a chat a restore is about to delete, and it
-  // would carry on appending afterwards.
+  // A turn appends to a chat's log a restore would delete, then carries on.
   testWidgets("a running turn is refused rather than restored over", (
     tester,
   ) async {

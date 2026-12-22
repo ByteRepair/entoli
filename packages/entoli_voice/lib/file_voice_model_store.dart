@@ -9,8 +9,7 @@ import "package:entoli_core/model/voice_model.dart";
 import "package:entoli_core/model/voice_model_store.dart";
 import "package:entoli_core/model/workspace.dart";
 
-/// Voice models in a directory of their own, outside the data directory — see
-/// [VoiceModelStore] for why that matters.
+/// Voice models in a directory of their own — see [VoiceModelStore].
 class FileVoiceModelStore extends VoiceModelStore {
   FileVoiceModelStore(this.root, {required this.download});
 
@@ -20,9 +19,8 @@ class FileVoiceModelStore extends VoiceModelStore {
   /// `<cacheDir>/models`. Holds `stt/` and `tts/` under it.
   final String root;
 
-  /// Written last, and the whole of what "installed" means: a directory a
-  /// download was killed halfway through has files in it and no marker, so a
-  /// reload sees it for what it is rather than loading half a model.
+  /// Written last, and the whole of what "installed" means: a download killed
+  /// halfway leaves files but no marker.
   static const _marker = ".complete";
 
   String directoryFor(VoiceModel model) => p.join(root, model.folder, model.id);
@@ -33,16 +31,14 @@ class FileVoiceModelStore extends VoiceModelStore {
     return _isWhole(dir, model) ? dir : null;
   }
 
-  /// Marked, and holding what [model] requires, if the catalog still names it.
   bool _isWhole(String dir, VoiceModel? model) =>
       File(p.join(dir, _marker)).existsSync() &&
       (model?.requires ?? const []).every(
         (name) => File(p.join(dir, name)).existsSync(),
       );
 
-  /// Read off the disk rather than off the catalog: what is installed is a
-  /// directory with a marker in it, and a model the catalog has since renamed
-  /// still takes up the space it takes up.
+  /// Read off the disk rather than off the catalog: a model the catalog has
+  /// since renamed still takes up the space it takes up.
   @override
   Future<Set<String>> installed() async {
     final out = <String>{};
@@ -64,16 +60,12 @@ class FileVoiceModelStore extends VoiceModelStore {
     if (dir.existsSync()) await dir.delete(recursive: true);
   }
 
-  /// Two to four files, or one archive, into the model's own directory. The
-  /// fetching and the giving up are [download]'s; what is left here is the
-  /// bz2 an archive has to be put through and the marker that says the model is
-  /// whole.
+  /// The fetching and the giving up are [download]'s.
   @override
   Stream<DownloadProgress> install(VoiceModel model) => download(
     discard: () => delete(model),
     run: (run) async {
-      // Whatever an earlier attempt left: partial files under a name we are
-      // about to write, which is worse than starting again.
+      // Whatever an earlier attempt left, under names we are about to write.
       await delete(model);
       final dir = Directory(directoryFor(model))..createSync(recursive: true);
 
@@ -105,18 +97,15 @@ class FileVoiceModelStore extends VoiceModelStore {
     },
   );
 
-  /// Off the UI thread, because bz2 in Dart runs at about 8 MB/s and Kokoro is
-  /// a minute of solid CPU. Its own method so that the closure handed to the
-  /// isolate captures these two strings and nothing else: written inline in
-  /// [install] it drags that method's whole context along, stream controller
-  /// included, and an isolate cannot be sent one.
+  /// Off the UI thread: bz2 in Dart runs at about 8 MB/s. Its own method so the
+  /// isolate closure captures these two strings and no stream controller, which
+  /// an isolate cannot be sent.
   static Future<void> _unpackOffThread(String archive, String into) =>
       Isolate.run(() => _unpack(archive, into));
 
-  /// bz2 to a tar beside it, then the tar's entries into [into]. Each entry's
-  /// first path segment is dropped — these archives hold one top-level
-  /// directory named after the model, and keeping it would nest everything one
-  /// deeper than the catalog says.
+  /// bz2 to a tar beside it, then the tar's entries into [into] with each
+  /// entry's first path segment dropped: the archives hold one top-level
+  /// directory named after the model.
   static void _unpack(String archive, String into) {
     final tarPath = "$archive.tar";
     final input = InputFileStream(archive);
@@ -127,8 +116,8 @@ class FileVoiceModelStore extends VoiceModelStore {
       input.closeSync();
       output.closeSync();
     }
-    // As soon as it is spent: compressed, tar and extracted all at once is
-    // near a gigabyte for the largest model, on a phone.
+    // As soon as it is spent: compressed, tar and extracted together is near a
+    // gigabyte on a phone.
     File(archive).deleteSync();
 
     final tar = InputFileStream(tarPath);
@@ -152,10 +141,8 @@ class FileVoiceModelStore extends VoiceModelStore {
   }
 
   /// The entry's path without its top-level directory, or null where it names
-  /// nothing under one. What is left goes through [safeRelativePath], which is
-  /// the repo's one answer to a path that arrived from outside: a tar entry is
-  /// someone else's writing, and it can carry a backslash, a control character
-  /// or a name Windows will not take as readily as it can carry `..`.
+  /// nothing under one. What is left goes through [safeRelativePath]: a tar
+  /// entry is someone else's writing.
   static String? _strip(String name) {
     final parts = p.posix
         .split(name)

@@ -4,11 +4,9 @@ import "paper.dart";
 
 import "nav_drawer.dart" show navBreakpoint;
 
-/// A pushed page in Morning Edition's two depths: where the window is wide,
-/// its bar, [header] and [bottomNavigationBar] lie on the desk and [body] on
-/// a sheet raised off it; where it is narrow, all of it is the paper. For a
-/// page that is navigation over something to read — the marketplace, the
-/// welcome tour — rather than a form, which stays a plain page.
+/// A pushed page in Morning Edition's two depths: wide, its bar, [header] and
+/// [bottomNavigationBar] lie on the desk and [body] on a sheet raised off it;
+/// narrow, all of it is the paper. Not for a form, which stays a plain page.
 class DeskScaffold extends StatelessWidget {
   const DeskScaffold({
     super.key,
@@ -63,10 +61,9 @@ class DeskScaffold extends StatelessWidget {
   );
 }
 
-/// The paper [child] is drawn on: raised off the desk by a margin, a shadow
-/// and [Corners.sheet], or flat and edge to edge. One shape in both, so
-/// crossing the breakpoint rebuilds nothing below it; the margin on the
-/// panel's side is the panel's own gap while it is [besidePanel].
+/// The paper [child] is drawn on: raised off the desk or flat and edge to edge.
+/// One shape in both, so crossing the breakpoint rebuilds nothing below it;
+/// while [besidePanel] the margin on the panel's side is the panel's own gap.
 class Sheet extends StatelessWidget {
   const Sheet({
     super.key,
@@ -81,7 +78,6 @@ class Sheet extends StatelessWidget {
 
   static const _margin = 10.0;
 
-  /// How the margin beside a docked panel moves as the panel comes and goes.
   static const slide = Duration(milliseconds: 200);
   static const slideCurve = Curves.easeInOut;
 

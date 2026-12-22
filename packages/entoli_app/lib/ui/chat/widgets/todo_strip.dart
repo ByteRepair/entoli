@@ -6,9 +6,9 @@ import "package:entoli_core/view/translation.dart";
 
 import "../../../core/l10n/translation.dart";
 
-/// The chat's task list, in the stack above the composer while it has one:
-/// how far it is and the task under way, opening to every task. See "The
-/// task list, on screen" in `packages/entoli_app/lib/ui/chat/AGENTS.md`.
+/// The chat's task list, in the stack above the composer while it has one.
+/// See "The task list, on screen" in
+/// `packages/entoli_app/lib/ui/chat/AGENTS.md`.
 class TodoStrip extends StatefulWidget {
   const TodoStrip({super.key, required this.list});
 
@@ -89,7 +89,6 @@ class _TodoStripState extends State<TodoStrip> {
   }
 }
 
-/// Every task of [list], each with where it stands: the strip's open half.
 class _TodoChecklist extends StatelessWidget {
   const _TodoChecklist({required this.list});
 

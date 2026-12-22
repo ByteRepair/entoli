@@ -1,9 +1,9 @@
 import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
-/// What a `.git` file points at: a linked worktree's entry in its
-/// repository, or a submodule's git directory. Read from the files git
-/// leaves rather than by running git.
+/// What a `.git` file points at — a linked worktree's entry in its repository,
+/// or a submodule's git directory — read from the files git leaves rather than
+/// by running git.
 final class GitLink {
   const GitLink._(this.adminDir, this.commonDir);
 
@@ -15,11 +15,8 @@ final class GitLink {
   /// `commondir`, or [adminDir] itself where it has none.
   final String commonDir;
 
-  /// Whether this links a worktree, not a submodule.
   bool get isWorktree => p.isWithin(p.join(commonDir, "worktrees"), adminDir);
 
-  /// The link the `.git` file at [dotGit] makes; null where that is no file
-  /// or cannot be read.
   static GitLink? read(FileSystem fs, String dotGit) {
     if (fs.typeSync(dotGit, followLinks: false) != FileSystemEntityType.file) {
       return null;
@@ -51,9 +48,8 @@ bool isRepositoryRoot(FileSystem fs, String dir) =>
     fs.typeSync(p.join(dir, ".git"), followLinks: false) !=
     FileSystemEntityType.notFound;
 
-/// The git directory of the repository whose top level is [root]: its own
-/// `.git` for a checkout, the repository's for a worktree, which its commits
-/// land in. Null where there is none or it cannot be read.
+/// The git directory of the repository whose top level is [root]; a worktree's
+/// commits land in the repository's, not in its own `.git`.
 String? repositoryGitDir(FileSystem fs, String root) {
   final dotGit = p.join(root, ".git");
   return fs.typeSync(dotGit, followLinks: false) ==

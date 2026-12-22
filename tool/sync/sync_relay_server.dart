@@ -1,8 +1,8 @@
 // A dumb relay Entoli can pair through: rooms addressed by a token both sides
-// already know, messages forwarded verbatim between the two roles. Sees nothing
-// readable — see
+// already know, messages forwarded verbatim between the two roles. Sees
+// nothing readable — see
 // `packages/entoli_app/lib/data/sync/signaling/relay_signaler.dart` for what
-// the clients put in it.
+// they put in it.
 //
 // Run it anywhere a WebSocket can be reached:
 //
@@ -76,8 +76,7 @@ class RelayRooms {
 class RelayServer {
   final rooms = RelayRooms();
 
-  /// Binds and starts serving. Returns the server so a caller can find the
-  /// port it was given and close it again.
+  /// Binds and starts serving; the server returned lets a caller close it.
   Future<HttpServer> start(int port) async {
     final server = await HttpServer.bind(InternetAddress.anyIPv4, port);
     server.listen((request) async {

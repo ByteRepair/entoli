@@ -5,7 +5,6 @@ import "peers.dart";
 class Follows<K> {
   Follows(this._open);
 
-  /// Asks [peer] for [key], from what is held of it here.
   final void Function(LivePeer peer, K key) _open;
 
   final _keys = <K>{};
@@ -22,7 +21,6 @@ class Follows<K> {
 
   void unfollow(K key) => _keys.remove(key);
 
-  /// Asks [peer] again for those followed that [these] names.
   void reopen(LivePeer peer, bool Function(K key) these) {
     for (final key in [..._keys.where(these)]) {
       _open(peer, key);

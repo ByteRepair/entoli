@@ -10,9 +10,9 @@ import "devices/chat.dart";
 /// answered the call, and whether its turn has ended.
 typedef SubAgentTranscript = ({Message? message, bool ended});
 
-/// One exchange of a sub-agent's while a detail has it open. The records are
-/// the same wherever its chat is, so what the detail shows is the log rather
-/// than a second account of the run.
+/// One exchange of a sub-agent's while a detail has it open; the records are
+/// the same wherever its chat is, so the detail shows the log, not a second
+/// account of the run.
 class SubAgentTranscriptNotifier extends Notifier<SubAgentTranscript> {
   SubAgentTranscriptNotifier(this.call);
 
@@ -36,10 +36,8 @@ final subAgentTranscriptProvider = NotifierProvider.autoDispose
       SubAgentTranscriptNotifier.new,
     );
 
-/// The transcript as a message a detail can follow, for the labels inside it.
-/// Live while its turn is open and something is running it — the chat's
-/// turn, or the sub-agent itself in the background: a log left open by a
-/// killed process is not a sub-agent still going.
+/// The transcript as a message a detail can follow: live while its turn
+/// is open and something is running it, not a log left by a killed process.
 final subAgentLiveProvider = Provider.autoDispose
     .family<LiveMessage, SubAgentCall>((ref, call) {
       final transcript = ref.watch(subAgentTranscriptProvider(call));

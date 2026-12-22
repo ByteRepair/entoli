@@ -188,7 +188,6 @@ abstract class SetupStep {
   /// Where its download is, or null where nothing counts.
   DownloadProgress? progressOf(Ref ref);
 
-  /// Why it stopped, or null while it has not failed.
   Phrase? failureOf(Ref ref);
 
   /// Picks it where it is already on disk, otherwise starts the download.

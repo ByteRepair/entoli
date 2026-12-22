@@ -1,8 +1,7 @@
-/// What can be done to one chat from outside it: its sidebar row's menu and
-/// the app's Chat menu, which acts on the open one. Each works out for itself
-/// whether [ChatState] is the chat on screen — whose controller holds a copy of
-/// what is written here — and whether it is a mirror, whose controller is its
-/// home device's.
+/// What can be done to one chat from outside it, from its sidebar row's menu
+/// or the app's Chat menu; each works out whether [ChatState] is on screen —
+/// whose controller holds a copy of what is written here — or a mirror, whose
+/// controller is its home device's.
 library;
 
 import "package:flutter/material.dart";
@@ -30,7 +29,6 @@ const chatCommands = [
   AppAction.deleteChat,
 ];
 
-/// Run one of [chatCommands] on [chat].
 Future<void> runOnChat(
   BuildContext context,
   WidgetRef ref,
@@ -46,7 +44,7 @@ Future<void> runOnChat(
   _ => throw ArgumentError.value(command, "command", "not a chat command"),
 };
 
-/// Whether [command] may run on [chat], saying why not where it may not.
+/// Says why not where [command] may not run on [chat].
 bool _mayRun(
   BuildContext context,
   WidgetRef ref,
@@ -95,8 +93,8 @@ Future<void> renameChat(
   await ref.read(chatEditsProvider).retitle(chat, title);
 }
 
-/// File a chat elsewhere and follow it: it has just left the list being
-/// shown, and a chat that vanished on being moved reads as a deletion.
+/// File a chat elsewhere and follow it: a chat that vanished on being moved
+/// reads as a deletion.
 Future<void> moveChat(
   BuildContext context,
   WidgetRef ref,

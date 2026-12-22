@@ -26,9 +26,8 @@ import "../widgets/section_header.dart";
 import "settings_category.dart";
 import "settings_part_page.dart";
 
-/// Settings > Integrations: what of this device the agent may reach, one
-/// switch each. Switching one on asks the system where it has not been
-/// asked; which agents use it is each agent's own, on its page under Agents.
+/// Settings > Integrations: what of this device the agent may reach; which
+/// agents use it is each agent's own, on its page under Agents.
 class IntegrationsSettings extends SettingsCategoryPage {
   const IntegrationsSettings({super.key});
 
@@ -40,7 +39,6 @@ class IntegrationsSettings extends SettingsCategoryPage {
     SettingsSection("integrations.integrations", _IntegrationsSection()),
   ];
 
-  /// Only where this device has an integration to offer.
   @override
   bool supported(SettingReader reader) =>
       reader.watch(deviceIntegrationsProvider).all.isNotEmpty;
@@ -89,8 +87,8 @@ class _IntegrationsSectionState extends ConsumerState<_IntegrationsSection> {
   }
 }
 
-/// One integration's switch; a sub-integration's sits indented under its
-/// parent's, and cannot be switched on while the parent is not live.
+/// A sub-integration's switch sits indented under its parent's and cannot be
+/// switched on while the parent is not live.
 class _IntegrationTile extends ConsumerWidget {
   const _IntegrationTile(this.row);
 

@@ -6,10 +6,9 @@ import "mistral_transcription.dart";
 import "openai_client.dart";
 import "vocabulary.dart";
 
-/// Mistral's `/chat/completions`, OpenAI's shape held strictly: a field it
-/// does not know is refused with a 422 rather than ignored, and a tool
-/// call's id must be nine letters and digits, which one made by another
-/// provider earlier in the chat is not.
+/// Mistral's `/chat/completions`, OpenAI's shape held strictly: an unknown
+/// field is refused with a 422, and a tool call's id must be nine letters and
+/// digits.
 class MistralClient extends OpenAiClient {
   MistralClient({required super.baseUrl, super.apiKey, super.httpClient});
 

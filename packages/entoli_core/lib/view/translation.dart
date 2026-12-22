@@ -5,16 +5,14 @@ import "../model/l10n/translation.dart";
 
 extension TranslatedContext on BuildContext {
   /// The interface's words here, rebuilding the widget when the language
-  /// changes: `Text(context.tr.common.settings)`.
+  /// changes.
   Translations get tr =>
       Localizations.of<Translations>(this, Translations) ?? englishWords;
 }
 
-/// Puts the interface's words under a `MaterialApp`, beside Flutter's own.
 class TranslationDelegate extends LocalizationsDelegate<Translations> {
   const TranslationDelegate();
 
-  /// What the `MaterialApp` is to say it supports.
   static final locales = [
     for (final language in AppLanguage.translated) Locale(language.code!),
   ];

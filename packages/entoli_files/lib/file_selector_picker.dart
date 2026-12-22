@@ -7,9 +7,8 @@ import "package:image_picker/image_picker.dart" show ImagePicker, ImageSource;
 import "package:entoli_core/model/file_picker.dart";
 import "package:entoli_core/model/log.dart";
 
-/// The platform's own folder and file choosers, through `file_selector` — one
-/// plugin covering every platform the app runs on — and the phones' camera and
-/// photo library through `image_picker`.
+/// The platform's own folder and file choosers, through `file_selector`, and
+/// the phones' camera and photo library through `image_picker`.
 class FileSelectorFilePicker implements FilePicker {
   const FileSelectorFilePicker();
 

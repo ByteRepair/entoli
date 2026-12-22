@@ -35,13 +35,9 @@ class GoogleProvider extends OpenAiCompatibleProvider {
   OpenAiClient client(String? apiKey) =>
       GeminiClient(baseUrl: baseUrl, apiKey: apiKey);
 
-  /// What hears here is not what models.dev says transcribes. Its one Gemini
-  /// that takes audio and writes text is a Live API model, which answers a
-  /// socket rather than a request; while every Gemini text model hears audio
-  /// in an ordinary request, which models.dev does not list. So the listening
-  /// half is offered on those — not Live, not an embedding, not an image
-  /// maker — and one models.dev does not describe is taken to hear, as any
-  /// undescribed pick is taken to be what it was picked for.
+  /// What hears here is not what models.dev says transcribes: its one Gemini
+  /// that hears is a Live API model, while every Gemini text model hears audio
+  /// in an ordinary request, so the listening half is offered on those.
   @override
   bool transcribes(String id, ModelInfo? info) =>
       !id.contains("-live") &&

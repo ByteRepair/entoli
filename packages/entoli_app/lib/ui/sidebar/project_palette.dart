@@ -27,21 +27,17 @@ import "../app_routes.dart";
 import "../selection.dart";
 
 /// What picking a row does. Run by whoever opened the palette, with its own
-/// context and ref: the palette's are disposed by the time the pick lands, and
-/// the drawer a picked chat should close is the opener's.
+/// context and ref: the palette's are disposed by the time the pick lands.
 typedef PaletteAction =
     FutureOr<void> Function(BuildContext context, WidgetRef ref);
 
-/// The project switcher: the whole screen on a phone, a box in the middle of
-/// anything wider.
 Future<void> showProjectPalette(BuildContext context, WidgetRef ref) async {
   final action = await openPalette<PaletteAction>(
     context,
     const ProjectPalette(),
   );
   if (action == null || !context.mounted) return;
-  // A pick changes what the pane shows, so the pages over it close first —
-  // and a page asking before it goes is left asking, the pick not taken.
+  // A pick changes what the pane shows, so the pages over it close first.
   if (!await toConversation(context, ref.read(appRoutesProvider)) ||
       !context.mounted) {
     return;
@@ -53,20 +49,16 @@ Future<void> showProjectPalette(BuildContext context, WidgetRef ref) async {
   }
 }
 
-/// The icon a project's row and the sidebar's switcher show: a built-in's own,
-/// else one for the default project and one for the user's.
 IconData projectGlyph(String? project) =>
     projectIcon(project) ??
     (project == null ? Icons.home_outlined : Icons.folder_outlined);
 
 const remoteGlyph = Icons.devices_outlined;
 
-/// What the new-project page hands back. A blank description is left unset,
-/// which is the default question rather than none at all.
+/// What the new-project page hands back. A blank description is left unset.
 typedef NewProjectAnswer = ({String name, String description, bool omada});
 
-/// Made on the device the sidebar is showing, which may be a paired one: the
-/// palette's new-project page.
+/// Made on the device the sidebar is showing, which may be a paired one.
 PaletteAction createProject(NewProjectAnswer answer, String? device) =>
     (context, ref) async {
       final description = answer.description.trim();
@@ -113,8 +105,7 @@ class _ProjectPaletteState extends ConsumerState<ProjectPalette> {
   final GlobalKey _activeKey = GlobalKey();
   String _query = "";
 
-  /// Which choice the arrow keys are on, counting choices only. Null until a
-  /// key or a query moves it, and then the row of the scope being shown.
+  /// Which choice the arrow keys are on, counting choices only.
   int? _active;
 
   @override
@@ -364,10 +355,8 @@ class _Row extends StatelessWidget {
     this.trailing,
   });
 
-  /// Where the arrow keys are.
   final bool active;
 
-  /// What the sidebar is showing.
   final bool current;
 
   final bool running;
@@ -466,9 +455,8 @@ class _ProjectTag extends StatelessWidget {
   }
 }
 
-/// The new-project page, over the palette. It pops with true once the
-/// project is made — on a paired device, once that device lists it — and
-/// waits there, spinning, until then.
+/// The new-project page, over the palette. It pops with true once the project
+/// is made — on a paired device, once that device lists it.
 class _NewProject extends ConsumerStatefulWidget {
   const _NewProject();
 
@@ -523,8 +511,8 @@ class _NewProjectState extends ConsumerState<_NewProject> {
     final tr = context.tr;
     final theme = Theme.of(context);
     final dir = _dir;
-    // Said only where it differs from what was typed, which is the case
-    // worth knowing about: it is the directory and what the agent sees.
+    // Said only where it differs from what was typed: it is the directory and
+    // what the agent sees.
     final renamed = dir != null && dir != _name.text.trim();
     return Column(
       children: [

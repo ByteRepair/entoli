@@ -20,15 +20,12 @@ import "../../core/platform/form_factor.dart";
 import "../widgets/environment_section.dart";
 import "../widgets/section_header.dart";
 
-/// Opens [server]'s page at [at]'s level, or a new server's where it is null.
 Future<void> openMcpServer(
   BuildContext context,
   ScopeAddress at,
   McpServerConfig? server,
 ) => openDrawer(context, (_) => McpServerPage(at: at, server: server));
 
-/// One MCP server: its form, which Save writes, and for a saved one where its
-/// connection stands and what it offers.
 class McpServerPage extends ConsumerStatefulWidget {
   const McpServerPage({super.key, required this.at, this.server});
 
@@ -142,7 +139,6 @@ class _McpServerPageState extends ConsumerState<McpServerPage> {
   }
 }
 
-/// The server's settings, written into [draft].
 class _McpServerForm extends StatelessWidget {
   const _McpServerForm({
     required this.draft,
@@ -322,8 +318,6 @@ class _ProtocolVersionField extends StatelessWidget {
   }
 }
 
-/// A saved server's connection: where it stands, the sign-in a remote one
-/// may want, and what it offers.
 class _McpServerConnection extends ConsumerWidget {
   const _McpServerConnection(this.server);
 
@@ -417,8 +411,6 @@ class _McpServerConnection extends ConsumerWidget {
   }
 }
 
-/// One list of what a server offers, read-only: what each is called and
-/// what it says of itself.
 class _Offered extends StatelessWidget {
   const _Offered({required this.title, required this.items});
 
@@ -444,7 +436,6 @@ class _Offered extends StatelessWidget {
   );
 }
 
-/// [status] in a few words, for a server's row and its page.
 String mcpStatusWords(Translations tr, McpStatus status) => switch (status) {
   McpIdle() => tr.mcp.notConnected,
   McpConnecting() => tr.mcp.connecting,

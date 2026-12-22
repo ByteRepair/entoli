@@ -6,10 +6,9 @@ import "package:record/record.dart"
     show AudioEncoder, InputDevice, RecordConfig;
 import "package:entoli_voice/linux_recorder.dart";
 
-/// The config the voice session sends: raw mono 16 kHz PCM with the two
-/// noise properties on. The argv for it is pinned, and the device variant
-/// beside it, since `--target` is the one flag only a config with a device
-/// on it can show.
+/// The config the voice session sends: raw mono 16 kHz PCM with the two noise
+/// properties on. The argv for it is pinned, and the device variant beside it,
+/// since `--target` is the one flag only a config with a device shows.
 RecordConfig config({String? device}) => RecordConfig(
   encoder: AudioEncoder.pcm16bits,
   sampleRate: 16000,
@@ -31,8 +30,7 @@ void main() {
       "echo_cancellation=1,noise_suppression=1",
       "-",
     ]);
-    // A device goes across as --target, and the properties ride only where
-    // the config asked for any.
+    // A device goes across as --target; the properties only where asked for.
     expect(
       LinuxRecorder.pwRecordArgs(config(device: "alsa_input.usb-mic")),
       containsAllInOrder(["--target=alsa_input.usb-mic", "-"]),
@@ -63,7 +61,6 @@ void main() {
         LinuxRecorder.locate("pw-record", {"PATH": bin.path}),
         "${bin.path}/pw-record",
       );
-      // Nothing found is null, an empty PATH included.
       expect(LinuxRecorder.locate("pw-cli", {"PATH": bin.path}), isNull);
       expect(LinuxRecorder.locate("pw-record", const {}), isNull);
     });

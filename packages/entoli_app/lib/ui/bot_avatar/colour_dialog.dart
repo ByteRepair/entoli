@@ -5,10 +5,8 @@ import "package:entoli_core/view/translation.dart";
 
 import "../../core/l10n/translation.dart";
 
-/// Any colour for a Bot Avatar's body: hue, saturation and brightness on
-/// sliders, or a hex code typed in. The palette's own swatches sit beside
-/// this on the editor; this is the custom one, as the reference's colour
-/// input is. Null where the dialog was dismissed.
+/// The custom colour dialog for a Bot Avatar's body; null where it was
+/// dismissed.
 Future<int?> showBotColourDialog(BuildContext context, int initial) =>
     showDialog<int>(context: context, builder: (_) => _ColourDialog(initial));
 

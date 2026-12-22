@@ -7,12 +7,9 @@ import "package:flutter/material.dart";
 import "../../../app/voice_controller.dart";
 import "../voice_look.dart";
 
-/// What a voice session looks like: a disc of paper holding a row of ink
-/// bars. They rise with the microphone while it listens, roll while the reply
-/// is spoken, sway while a turn runs, and lie flat while the microphone is
-/// shut.
-///
-/// It reports and nothing more: what there is to do is `VoiceControls`.
+/// What a voice session looks like: a disc of paper holding a row of ink bars,
+/// rising with the microphone while it listens, rolling while the reply is
+/// spoken, swaying while a turn runs, flat while the microphone is shut.
 class Voiceprint extends StatelessWidget {
   const Voiceprint({super.key, required this.state, this.size = 132});
 
@@ -69,8 +66,7 @@ enum VoiceprintMotion {
   };
 }
 
-/// A voice as a row of bars, filling whatever it is put in: the voiceprint's
-/// disc, and the box beside the composer's microphone.
+/// A voice as a row of bars, filling whatever it is put in.
 class VoiceBars extends StatefulWidget {
   const VoiceBars({
     super.key,

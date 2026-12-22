@@ -29,8 +29,6 @@ void main() {
   McpVersionMemory launch({String appVersion = "1"}) =>
       McpVersionMemory(fs, _path, appVersion: appVersion);
 
-  /// Has [memory] learn what [server] agreed to, [worthRemembering] or not
-  /// where the test says.
   Future<void> learn(
     McpVersionMemory memory,
     FakeMcpServer server, {

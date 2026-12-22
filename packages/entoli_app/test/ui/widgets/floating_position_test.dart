@@ -3,10 +3,8 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_app/ui/widgets/floating_position.dart";
 
 void main() {
-  // Chips 100 wide with 8 between them: one slot of travel is 108. The wrap
-  // is given a fixed width so its center alignment has room to distribute —
-  // on the screen itself the column is what centres the wrap, which moves
-  // every settled offset the same way.
+  // Chips 100 wide, 8 apart: one slot of travel is 108, and the wrap's width is
+  // fixed so its centre alignment has room.
 
   Future<void> pumpChips(
     WidgetTester tester,
@@ -121,9 +119,8 @@ void main() {
     await build(first: 100);
     await tester.pumpAndSettle();
 
-    // The button's slot jumps from 108 to 148 when the first chip grows; the
-    // tap lands where the button is currently shown, which is short of the
-    // slot and yet still on the button.
+    // The button's slot jumps from 108 to 148; the tap lands where the button
+    // is shown, still on it.
     await build(first: 140);
     await tester.pump(const Duration(milliseconds: 60));
     final painted = renderOf(tester, 1).paintedOffset;

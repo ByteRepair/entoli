@@ -6,9 +6,6 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "../../app/profile_summary.dart";
 import "../../providers.dart";
 
-/// The profile at the top of Settings' list, five lines beside a figure:
-/// name, age, religion, and the profession over two. Opens the Profile
-/// category.
 class ProfileCard extends ConsumerWidget {
   const ProfileCard({super.key, required this.selected, required this.onTap});
 
@@ -78,8 +75,7 @@ class ProfileCard extends ConsumerWidget {
   }
 }
 
-/// A generic person, a head over shoulders in a circle, drawn rather than an
-/// icon so it scales with the card.
+/// A generic person, drawn rather than an icon so it scales with the card.
 class ProfileFigure extends StatelessWidget {
   const ProfileFigure({super.key, required this.size});
 

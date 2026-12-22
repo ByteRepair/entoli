@@ -12,7 +12,6 @@ import "../../app/custom_model.dart";
 import "../../app/model_role.dart";
 import "../../core/l10n/translation.dart";
 
-/// [draft] as a page: the model's facts, what it is, and what it can do.
 /// Pops true once saved.
 class CustomModelPage extends ConsumerStatefulWidget {
   const CustomModelPage(this.draft, {super.key});

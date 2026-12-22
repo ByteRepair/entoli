@@ -3,9 +3,8 @@ import "../../tools/agent_tool.dart";
 import "../integration.dart";
 import "messages_integration.dart";
 
-/// Under Messages, and a switch of its own: what was said in every
-/// conversation is a larger reach than sending one, and on macOS, the one
-/// platform that has it, it is Full Disk Access.
+/// A switch of its own under Messages: reading every conversation is a larger
+/// reach than sending one, and on macOS it needs Full Disk Access.
 final messageHistoryKind = IntegrationKind(
   id: "message-history",
   label: Phrase((tr) => tr.catalog.readMessageHistory),
@@ -47,7 +46,6 @@ class MessageQuery {
   final int limit;
 }
 
-/// What was said in the user's conversations, read by the agent.
 abstract class MessageHistoryIntegration extends Integration {
   @override
   IntegrationKind get kind => messageHistoryKind;

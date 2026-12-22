@@ -27,11 +27,9 @@ final runningCommand = Phrase((tr) => tr.transcript.runningACommand);
 /// a file, editing it, running the tests — is a command.
 ///
 /// One tool, worded three ways: in the chat's persistent shell; confined to a
-/// fresh subshell where the terminal environment enforces a sandbox, with the
-/// arguments that ask for what it holds back ([exits]); and one-shot for a
-/// sub-agent, whose commands keep no state for a `restart` to drop and none
-/// the description could promise. A sub-agent is offered no background job,
-/// nobody hearing how it ended.
+/// fresh subshell where the sandbox is enforced, with the arguments that ask
+/// for what it holds back ([exits]); and one-shot for a sub-agent. A sub-agent
+/// is offered no background job, nobody hearing how it ended.
 class BashTool extends AgentTool {
   BashTool(super.offer);
 
@@ -105,8 +103,7 @@ class BashTool extends AgentTool {
   /// What a call's output comes back as, said where the command is written,
   /// since it is the command that `| tail` would be added to. The tail loses
   /// twice: the middle of a log, and all of it where the timeout kills the
-  /// pipeline, `tail` having printed nothing yet — the log of the chat this
-  /// was written after had 14 of its 21 timeouts come back empty that way.
+  /// pipeline.
   static final _command = {
     "type": "string",
     "description":
@@ -269,10 +266,9 @@ class BashTool extends AgentTool {
   /// The note steering [result]'s work toward `add_directory`, where the
   /// sandbox refused a write outside the writable set (the result's
   /// `violations`), or the call asked to leave the sandbox ([unsandboxed])
-  /// again for one folder. A denial names its own folder; a request's is
-  /// where the command's leading `cd` goes, where the shell left it, or
-  /// where it stood before ([standing]). Only where `add_directory` is this
-  /// turn's to call; see "Approvals" in AGENTS.md.
+  /// again for one folder.
+  /// Only where `add_directory` is this turn's to call; see "Approvals" in
+  /// AGENTS.md.
   Future<String?> _grantNote(
     Turn turn,
     ShellCommandAnalysis analysis,
@@ -364,11 +360,10 @@ class BashTool extends AgentTool {
         : result;
   }
 
-  /// A timed-out [result], told where a run that long goes. Claude Code
-  /// moves such a command to the background and carries on; here it was
-  /// killed, since the chat's shell is one process every later command
-  /// waits behind, so the model is told how to run it again. Every other
-  /// field stands, the sandbox's refusals among them.
+  /// A timed-out [result], told where a run that long goes. Claude Code moves
+  /// such a command to the background; here it was killed, since the chat's
+  /// shell is one process every later command waits behind, so the model is
+  /// told how to run it again.
   static ShellResult _pointedAtTheBackground(ShellResult result) =>
       result.copyWith(
         exceptionInfo:
@@ -378,9 +373,9 @@ class BashTool extends AgentTool {
       );
 
   /// Start [command] as a background job and answer with where it went. A
-  /// one-shot run, so its own shell is all it holds, under the sandbox the
-  /// gate decided; its streams are its log and nothing, which is what lets a
-  /// `toolbox run` or a server in it stop holding anything open.
+  /// one-shot run, so its own shell is all it holds; its streams are its log
+  /// and nothing, which is what lets a `toolbox run` or a server in it stop
+  /// holding anything open.
   Future<ShellResult> _startBackground(
     Turn turn,
     ChatJobs jobs,
@@ -428,10 +423,9 @@ class BashTool extends AgentTool {
 
 /// `bash` for an agent that only looks: a command runs only where the parse
 /// proves every segment changes nothing (`safe_command.dart`), and anything
-/// else is refused as the call's result. The refusal is the tool's, after the
-/// one parse and ahead of the gate, so no mode and no rule can let a write through — a sub-agent
-/// runs under `never`, and its prompt asking it not to write is all that
-/// would stand in the way otherwise.
+/// else is refused as the call's result. The refusal is the tool's, ahead of
+/// the gate, so no mode and no rule can let a write through — a sub-agent runs
+/// under `never`.
 class ReadOnlyBashTool extends BashTool {
   ReadOnlyBashTool(super.offer);
 

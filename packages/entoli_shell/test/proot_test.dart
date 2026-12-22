@@ -4,8 +4,6 @@ import "package:entoli_core/model/file_tools.dart";
 import "package:entoli_core/model/rootfs.dart";
 import "package:entoli_shell/shell_driver.dart";
 
-/// What proot is asked to do is the whole of what this feature does, and it is
-/// the one part of it that can be pinned on a machine with no Android on it.
 void main() {
   const proot = Proot(
     binary: "/data/app/pkg/lib/x86_64/libproot.so",
@@ -35,8 +33,6 @@ void main() {
     abi: abi,
   );
 
-  /// The value of the argument after [flag], as a list because a bind is given
-  /// several times over.
   List<String> valuesOf(List<String> command, String flag) => [
     for (var i = 0; i < command.length - 1; i++)
       if (command[i] == flag) command[i + 1],
@@ -189,9 +185,8 @@ void main() {
   });
 
   // A CLI's program is a program, not a shell: started in the guest from the
-  // working directory it was given, with the cache folder it lives in bound
-  // at its own path, so its own path, its data folder's and a session's
-  // files are the same answer inside the guest and out.
+  // working directory it was given, with its cache folder bound at its own
+  // path.
   test("a program runs in the guest at the host's own paths", () {
     const cli = "/data/user/0/pkg/files/entoli/claude-cli";
     final (:command, :environment) = prootProgram(

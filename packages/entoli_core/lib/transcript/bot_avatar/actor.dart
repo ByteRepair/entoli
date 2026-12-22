@@ -6,22 +6,21 @@ import "../../model/bot_avatar/frame.dart";
 import "../../model/bot_avatar/pose.dart";
 
 /// How a thumbnail stands: turned a little right, tipped up, looking up and
-/// right, so a grid of them faces one way. The reference editor's pose.
+/// right, so a grid of them faces one way — the reference editor's pose.
 const thumbnailView = ViewTurn(0.5, 0.12);
 const thumbnailGaze = Gaze(0.7, -1);
 
-/// Where an idle still looks when nothing gives it a look: down and to the
-/// right, so a face at rest reads as reading the page beside it rather than
-/// staring out of it. Thinking keeps its own look; happy eyes are arcs.
+/// Where an idle still looks when nothing gives it a look: down and right, so a
+/// face at rest reads as reading the page. Thinking keeps its own look; happy
+/// eyes are arcs.
 const stillGaze = Gaze(0.7, 0.7);
 
 Gaze? _stillGaze(BotMood mood, Gaze? given) =>
     given ?? (mood == BotMood.idle ? stillGaze : null);
 
-/// One avatar on screen, animated: its mood eased from the last, the
-/// reaction a tap plays — happy for a while, now and then a spin — and the
-/// frame for a moment on its own clock. The widget keeps the clock, the
-/// pointer and the drag, and draws what this returns.
+/// One avatar on screen, animated: its mood eased from the last, the reaction a
+/// tap plays, and the frame for a moment on its own clock. The widget keeps the
+/// clock, the pointer and the drag, and draws what this returns.
 class BotActor {
   BotActor(BotAvatarDefinition definition, {math.Random? random})
     : _prepared = PreparedBotAvatar.of(definition),

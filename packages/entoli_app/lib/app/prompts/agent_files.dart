@@ -45,11 +45,7 @@ class AgentFiles {
   bool has(String name) =>
       File(agentFilePath(config, name, project: project)).existsSync();
 
-  /// Writes [name] as [source]. [removes] names the file a rename takes
-  /// away, written over first so a failure halfway leaves the agent where it
-  /// was. [face] is what the agent looks like now: an agent written over
-  /// another does not keep the face of the one it replaced. The create is
-  /// load-bearing: `writeAsString` does not make parents.
+  /// The create is load-bearing: `writeAsString` does not make parents.
   Future<void> write(
     String name,
     String source, {
@@ -69,10 +65,8 @@ class AgentFiles {
     });
   }
 
-  /// Puts [id] on the `tools:` list of each agent here that has a list
-  /// without it, and answers whether any file changed. An agent with no list
-  /// has every tool at its default already, and one whose list names [id]
-  /// is left as the user wrote it. Only the `.md` is written: the face stays.
+  /// An agent with no list has every tool at its default already, and one
+  /// whose list names [id] is left as the user wrote it.
   Future<bool> addTool(String id) => _grant(id);
 
   /// Adds [id] to the `tools:` list of each agent that names [beside],
@@ -121,9 +115,7 @@ class AgentFiles {
         await writeAgentFace(config, name, null, project: project);
       });
 
-  /// An imported `.md` read as the agent it would be: under its file's own
-  /// name, the way an editor save names one. A body with nothing in it is
-  /// refused, being a mention that does nothing.
+  /// A body with nothing in it is refused, being a mention that does nothing.
   static ({String name, String source})? import(
     String fileName,
     List<int> bytes, {

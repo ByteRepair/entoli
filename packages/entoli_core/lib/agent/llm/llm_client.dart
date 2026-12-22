@@ -8,9 +8,9 @@ import "package:uuid/uuid.dart";
 import "../../model/app_settings.dart";
 import "../../model/provider_usage.dart";
 
-/// The conversation as a provider sees it. Deliberately not `Message` from the
-/// domain: that is what Entoli persists, this is what goes over the wire,
-/// and the two diverge (a tool result is a message here, a part there).
+/// The conversation as a provider sees it, deliberately not the domain
+/// `Message`: this goes over the wire, and a tool result is a message here, a
+/// part there.
 enum LlmRole { system, user, assistant, tool }
 
 /// An id for a tool call whose provider sent none. Unique across the
@@ -34,9 +34,8 @@ class LlmToolCall {
   /// replay without. See [ToolCall.signature].
   final String? signature;
 
-  /// By field: the session's wordings are built twice over the same records
-  /// (live, and read back), and every parity check between them compares
-  /// these by value.
+  /// By field: the session's wordings are built twice over the same records,
+  /// and parity checks between them compare these by value.
   @override
   bool operator ==(Object other) =>
       other is LlmToolCall &&
@@ -49,10 +48,8 @@ class LlmToolCall {
   int get hashCode => Object.hash(id, name, argumentsJson, signature);
 }
 
-/// A file the user attached, as the provider takes it. Text is inlined into
-/// the prompt; an image or a PDF goes as its own block; anything else is
-/// named, because a model that cannot read it is better told it exists than
-/// handed bytes.
+/// A file the user attached, as the provider takes it: text is inlined into the
+/// prompt, an image or PDF goes as its own block, and anything else is named.
 class LlmAttachment {
   LlmAttachment({
     required this.filename,
@@ -82,10 +79,8 @@ class LlmAttachment {
   bool get isText =>
       mimeType.startsWith("text/") || mimeType == "application/json";
 
-  /// Encoded once and kept. An attachment stays in the session for the life of
-  /// the chat, and every step of every later turn resends the whole
-  /// conversation — so encoding on use would re-encode the same megabytes
-  /// dozens of times.
+  /// Encoded once and kept, since every step of every later turn resends the
+  /// whole conversation and would otherwise re-encode the same megabytes.
   late final String base64 = base64Encode(bytes);
 
   /// The file as a `data:` URL, the way an image is inlined into a request.
@@ -158,9 +153,9 @@ class LlmMessage {
   /// Set on a [LlmRole.tool] message: which call it answers.
   final String? toolCallId;
 
-  /// What the model thought before replying. Kept because Anthropic rejects a
-  /// tool-use turn whose thinking was dropped once thinking is enabled —
-  /// [reasoningSignature] is the token it checks that against.
+  /// What the model thought before replying, kept because Anthropic rejects a
+  /// tool-use turn whose thinking was dropped; [reasoningSignature] is what it
+  /// checks that against.
   final String? reasoning;
   final String? reasoningSignature;
 
@@ -187,8 +182,7 @@ class LlmMessage {
 }
 
 /// The system messages as one standing prompt, the join Anthropic's `system`
-/// parameter and the Apple bridge's instructions both make: the system roles
-/// in order, empty texts dropped, blank lines between.
+/// parameter and the Apple bridge's instructions both make.
 String joinedSystemText(List<LlmMessage> messages) => [
   for (final message in messages)
     if (message.role == LlmRole.system && message.text.isNotEmpty) message.text,
@@ -206,9 +200,8 @@ class LlmTool {
   final Map<String, dynamic> schema;
 }
 
-/// Streamed output. Text and reasoning arrive in pieces; [LlmCompletion] closes
-/// the turn with the assembled message, so a provider that streams nothing
-/// still reports one.
+/// Streamed output; [LlmCompletion] closes the turn with the assembled message,
+/// so a provider that streams nothing still reports one.
 sealed class LlmChunk {
   const LlmChunk();
 }
@@ -223,26 +216,17 @@ class LlmReasoningChunk extends LlmChunk {
   final String text;
 }
 
-/// The signature Anthropic stamps a thinking block with. Its own chunk because
-/// it arrives while the block is still open — before the reply's first token —
-/// so the block can be closed already carrying it, rather than being written a
-/// second time once the response completes.
+/// The signature Anthropic stamps a thinking block with; its own chunk because
+/// it arrives while the block is still open.
 class LlmReasoningSignature extends LlmChunk {
   const LlmReasoningSignature(this.signature);
   final String signature;
 }
 
 /// How far the provider has got through the prompt, before it has generated
-/// anything at all.
-///
-/// llama.cpp's `prompt_progress`, and only ever that — no hosted provider
-/// reports it, and none is asked to. It exists because prefill on a phone is
-/// minutes: without it the whole of that wait is a spinner that cannot be told
-/// apart from a hang.
-///
-/// [cache] is the part of [total] that was already in the KV cache and so cost
-/// nothing, which is why a second turn in the same chat starts most of the way
-/// through.
+/// anything at all: llama.cpp's `prompt_progress`, since prefill on a phone is
+/// minutes. [cache] is the part of [total] already in the KV cache, which is
+/// why a second turn starts most of the way through.
 class LlmPromptProgress extends LlmChunk {
   const LlmPromptProgress({
     required this.processed,
@@ -260,22 +244,11 @@ class LlmPromptProgress extends LlmChunk {
       total <= 0 ? null : (processed / total).clamp(0.0, 1.0);
 }
 
-/// Why a reply ended, in one vocabulary whatever the provider calls it.
-///
-/// Each client maps the word its wire format uses in a `stopOf` of its own,
-/// which a client for a provider wording it differently overrides; nothing
-/// above the clients reads a provider's word. A word a client does not know
-/// is logged and read as [answered], so a provider that changes its words
-/// leaves a line rather than a guess.
-///
-/// Whether a reply's tool calls run is the loop's to decide, not this: a
-/// reply with calls runs them unless it was [truncated] or [refused], which
-/// covers a provider ending a call with its ordinary stop word.
+/// Why a reply ended, in one vocabulary whatever the provider calls it; an
+/// unknown word is logged and read as [answered].
 enum LlmStop {
-  /// The model ended its turn: the reply is its answer.
   answered,
 
-  /// The model called tools and waits on their results.
   toolUse,
 
   /// Cut off at the output limit, mid-thought or mid-call.
@@ -284,10 +257,9 @@ enum LlmStop {
   /// The provider withheld the reply or the model refused it.
   refused,
 
-  /// The model ended with no tool call on words it marked as not its answer:
-  /// it said what it would do and stopped. Only a provider that labels its
-  /// words says this — Codex, whose messages carry a `phase` — and nothing
-  /// guesses it from the words themselves.
+  /// The model ended with no tool call on words it marked as not its answer;
+  /// only a provider that labels its words says this — Codex, whose messages
+  /// carry a `phase`.
   unfinished,
 }
 
@@ -300,20 +272,17 @@ class LlmCompletion extends LlmChunk {
 
   final LlmMessage message;
 
-  /// Why the reply ended. [LlmStop.truncated] is a reply cut off mid-thought,
-  /// which reads as a missing tool call and would otherwise be blamed on the
-  /// model.
+  /// Why the reply ended; [LlmStop.truncated] is cut off mid-thought, which
+  /// reads as a missing tool call and would otherwise be blamed on the model.
   final LlmStop stop;
 
-  /// What the provider said the request cost, where it said anything. The
-  /// auto-compact threshold reads it — a provider that reports nothing leaves
-  /// [usage] null and the estimate stands in.
+  /// What the provider said the request cost, where it did; the auto-compact
+  /// threshold reads it, and null leaves the estimate to stand in.
   final LlmUsage? usage;
 }
 
-/// What a provider said one request and its answer cost. Input counts the
-/// whole conversation sent, so the newest completion carries what the session
-/// is weighing; cache is the part of it that did not have to be re-read.
+/// What a provider said one request and its answer cost; input counts the whole
+/// conversation sent, and cache is the part not re-read.
 class LlmUsage {
   const LlmUsage({
     required this.inputTokens,
@@ -331,8 +300,6 @@ class LlmUsage {
   /// they occupy the context window whether or not they cost anything.
   int get totalInputTokens => inputTokens + cacheReadTokens + cacheWriteTokens;
 
-  /// The context this one exchange leaves behind: the input, grown by the
-  /// reply that will be sent back with it on the next call.
   int get contextTokens => totalInputTokens + outputTokens;
 }
 
@@ -395,14 +362,11 @@ extension FailureOf on LlmClient {
   };
 }
 
-/// How long a reply may be, as the facts behind it rather than one number:
-/// each client decides what its API is sent, since one must name a limit
-/// (Anthropic's), one is better left to the model's own (the OpenAI shape),
-/// and one takes it as an environment variable (Claude CLI).
+/// How long a reply may be, as the facts behind it rather than one number,
+/// since each client decides what its API is sent.
 class LlmOutputLimit {
-  /// The bare default — the fallback length, uncapped, no model limit — is
-  /// what a request with no turn behind it (a title, a classifier's verdict)
-  /// runs under.
+  /// The bare default, which a request with no turn behind it — a title, a
+  /// classifier's verdict — runs under.
   const LlmOutputLimit({
     this.length = AppSettings.defaultResponseLength,
     this.capped = false,
@@ -445,10 +409,9 @@ abstract class LlmClient {
   void close();
 }
 
-/// One answer, with no tools and nothing streamed to anyone: the last
-/// completion the model sends within [timeout], trimmed, or null where it
-/// sent none. The timeout is on the stream rather than the future collecting
-/// it, a timed-out future leaving the response being read to nobody.
+/// One answer, with no tools and nothing streamed, within [timeout], trimmed,
+/// or null where none came; the timeout is on the stream, since a timed-out
+/// future leaves the response being read to nobody.
 extension OneCompletion on LlmClient {
   Future<String?> complete(
     List<LlmMessage> messages, {
@@ -467,23 +430,15 @@ extension OneCompletion on LlmClient {
 }
 
 /// A client that learns how much of an allowance is spent from the replies it
-/// receives, where its provider has nothing to ask. Read by the registry off
-/// the client turns already run over, never one built to ask.
+/// receives, where its provider has nothing to ask.
 abstract interface class ReportsUsage {
   /// What the last reply said, while it is still true. Empty before one.
   List<ProviderUsage> get reportedUsage;
 }
 
-/// Clients kept by name, rebuilt when what they were built from changes.
-///
-/// `LlmRegistry` holds one, keyed by provider id over the API shape, URL and
-/// key. The close on eviction is the half that is easy to leave out, and an
-/// `http.Client` that is dropped rather than closed holds its connections until
-/// the isolate ends.
-///
-/// [signature] is whatever "still the same client" means to the holder. It is a
-/// string because the holder composes one out of several fields, and comparing
-/// a record would mean a type parameter for the sake of an `==`.
+/// Clients kept by name, rebuilt when what they were built from changes, and
+/// closed on eviction since a dropped `http.Client` holds its connections until
+/// the isolate ends; [signature] is whatever "still the same client" means.
 class LlmClientCache {
   final _entries = <String, ({String signature, LlmClient client})>{};
 

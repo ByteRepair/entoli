@@ -39,9 +39,8 @@ void main() {
 
   setUp(() => session = BuiltinSession());
 
-  /// The agent under test. [approvals] answers each request in order; without
-  /// one, commands run unasked. [saveArtifact] makes the `artifact` tool
-  /// available and records what was saved.
+  /// [approvals] answers each request in order, else commands run unasked;
+  /// [saveArtifact] enables the `artifact` tool.
   BuiltinAgent agentOver(
     FakeLlmClient client, {
     ShellResult Function(String)? respond,
@@ -103,7 +102,6 @@ void main() {
       classifier: classifier,
       approve: (_) async =>
           allowed.isEmpty ? ApprovalResponse.allow : allowed.removeAt(0),
-      // Nothing picked, unless the test says what was.
       answer: (request) async => answers ?? request.unanswered,
       saveArtifact: saveArtifact,
       generateImage: generateImage,
@@ -233,9 +231,8 @@ void main() {
       final agent = agentOver(client);
       await agent.run(userMessage("fix the bug")).toList();
 
-      // The body first and this conversation's own directories second: split so
-      // the body is one string every chat on the device shares, which is what
-      // the on-device cache warms. See [turnPrompt].
+      // Body first, this chat's directories second, so the body is one string
+      // every chat shares for the on-device cache; see [turnPrompt].
       expect(client.sent.first.take(2).map((m) => m.role), [
         LlmRole.system,
         LlmRole.system,
@@ -306,7 +303,6 @@ void main() {
       expect(instructed.sent.first[1].text, contains("project rules"));
       expect(instructed.sent.first[1].text, contains("Workspace instructions"));
 
-      // And nothing means no section.
       final plain = FakeLlmClient([
         [finish],
       ]);
@@ -405,8 +401,8 @@ void main() {
       expect(events.whereType<ReasoningEnd>().single.duration, isNotNull);
     });
 
-    // The block has to go back to Anthropic signed, so it is closed holding
-    // the signature rather than written again once the response completes.
+    // The block goes back to Anthropic signed, so it is closed holding the
+    // signature.
     test("a signed thinking block is closed with its signature", () async {
       final client = FakeLlmClient([
         [
@@ -458,8 +454,8 @@ void main() {
       expect(ids.toSet(), hasLength(2));
     });
 
-    // The OpenAI shape reports the whole of the thinking on the completion as
-    // well as streaming it, so closing the block on both wrote it twice.
+    // The OpenAI shape reports the thinking on the completion as well as
+    // streaming it.
     test(
       "thinking that streamed is not closed again by the completion",
       () async {
@@ -524,7 +520,6 @@ void main() {
 
   group("approvals", () {
     test("the approval modes ask, or run unasked", () async {
-      // Ask: the banner gates the command until the answer.
       final ask = FakeLlmClient([
         [bashCall("rm -rf build")],
         [finish],
@@ -541,7 +536,6 @@ void main() {
       );
       expect(shell.ran, contains("rm -rf build"));
 
-      // Without asking: the same command runs with no banner at all.
       final never = FakeLlmClient([
         [bashCall("rm -rf build")],
         [finish],
@@ -558,9 +552,9 @@ void main() {
       expect(shell.ran, contains("rm -rf build"));
     });
 
-    // The banner asks about the command, not about `bash`, so the wording has
-    // to travel with the approval — dug back out of the JSON by whoever draws
-    // it, it is a guess at which key this tool used.
+    // The banner asks about the command, not `bash`, so the wording travels
+    // with the approval; dug back out of the JSON by whoever draws it, it is a
+    // guess at which key this tool used.
     test("the approval says what the call actually does", () async {
       final client = FakeLlmClient([
         [bashCall("rm -rf build")],
@@ -594,9 +588,8 @@ void main() {
     test(
       "a command behind an approval banner runs whatever it parses to",
       () async {
-        // The banner is the decision, however the run reaches it: a parse
-        // vetoing what a person approved is the machine overriding its keeper.
-        // In ask mode every command has one.
+        // The banner is the decision, however the run reaches it: a parse must
+        // not veto what a person approved. In ask mode every command has one.
         final client = FakeLlmClient([
           [bashCall(r'echo "unclosed')],
           [finish],
@@ -921,10 +914,8 @@ void main() {
       expect(events.last, isA<DoneEvent>());
     });
 
-    // A call the stop got to first is one the agent knows did not run. Left
-    // unreported it is a call with no result in the log, which a reload can
-    // only guess about — and guesses cautiously, "may or may not have run".
-    // Reporting it is also what keeps the live session and a reload agreeing.
+    // A call the stop beat did not run; unreported, a reload can only guess
+    // "may or may not have run", and the live session would disagree.
     test(
       "a call the stop beat is reported rather than left to a guess",
       () async {
@@ -951,7 +942,6 @@ void main() {
         ]);
         late BuiltinAgent agent;
         final events = <AgentEvent>[];
-        // Stop while the first is running, so the second is never reached.
         final done = (agent = agentOver(
           client,
           respond: (command) {
@@ -975,7 +965,6 @@ void main() {
   });
 
   group("a goal", () {
-    /// What the turn said moved the goal.
     List<GoalEvent> moved(List<AgentEvent> events) =>
         events.whereType<GoalEvent>().toList();
 
@@ -1353,7 +1342,6 @@ void main() {
   });
 
   group("artifacts", () {
-    /// A [saveArtifact] that records what it was given and returns a fake id.
     Future<String> Function(String, String, {String? artifactId}) saveAndRecord(
       List<({String path, String? entryFile, String? artifactId})> saved,
     ) => (path, entryFile, {artifactId}) async {
@@ -1381,7 +1369,6 @@ void main() {
       expect(artifactEvent.entryFile, "index.html");
       expect(artifactEvent.artifactId, "art-1");
 
-      // The call/result pair reaches the UI.
       expect(events.whereType<ToolCallEvent>(), hasLength(1));
       expect(events.whereType<ToolResultEvent>(), hasLength(1));
       expect(events.whereType<ToolResultEvent>().single.result.returnCode, 0);
@@ -1687,7 +1674,6 @@ void main() {
     test(
       "a read pulls in the subdirectory's AGENTS.md where the gate is on",
       () async {
-        // On: the read carries the directory's rules with the file.
         final client = FakeLlmClient([
           [readCall("sub/notes.txt")],
           [finish],
@@ -1711,7 +1697,6 @@ void main() {
         expect(result.output, contains("sub rules"));
         expect(result.output, contains("instructions for this directory"));
 
-        // Off: the file alone, no rules ride in.
         final gated = FakeLlmClient([
           [readCall("sub/notes.txt")],
           [finish],
@@ -1837,7 +1822,6 @@ void main() {
       expect(results[0].result.returnCode, isNot(0));
       expect(results[0].result.exceptionInfo, contains("has not been read"));
       expect(results[1].result.exceptionInfo, contains("has not been read"));
-      // A new file needs no read.
       expect(results[2].result.returnCode, 0);
       expect(File(p.join(agent.workspace, "a.txt")).readAsStringSync(), "one");
     });
@@ -1876,7 +1860,6 @@ void main() {
     );
 
     test("the edit tool replaces once, across all, or refuses", () async {
-      // A unique string is the ordinary case.
       final client = FakeLlmClient([
         [writeCall("test.txt", "foo bar baz")],
         [editCall("test.txt", "bar", "qux")],
@@ -1892,7 +1875,7 @@ void main() {
       expect(results[1].result.output, contains("replaced 1"));
       expect(results[2].result.output, contains("foo qux baz"));
 
-      // Not unique: refused with the count named, not applied at a guess.
+      // Not unique: refused rather than applied at a guess.
       final ambiguous = FakeLlmClient([
         [writeCall("test.txt", "a a a")],
         [editCall("test.txt", "a", "b")],
@@ -1906,7 +1889,6 @@ void main() {
       expect(refusedResults[1].result.returnCode, -1);
       expect(refusedResults[1].result.exceptionInfo, contains("3 times"));
 
-      // replace_all: every occurrence.
       final all = FakeLlmClient([
         [writeCall("test.txt", "a a a")],
         [editCall("test.txt", "a", "b", replaceAll: true)],
@@ -2008,7 +1990,6 @@ void main() {
     });
 
     test("a tool that throws is a failed result, not a thrown one", () async {
-      // Reading a binary: refused with what it found, killing no stream.
       final read = FakeLlmClient([
         [readCall("data.bin")],
         [finish],
@@ -2026,7 +2007,6 @@ void main() {
       expect(readResult.exceptionInfo, contains("binary"));
       expect(readResult.exceptionInfo, contains("data.bin"));
 
-      // Writing over a file: the throw is the failed result.
       final write = FakeLlmClient([
         [writeCall("blocked/hello.txt", "hi")],
         [finish],
@@ -2044,7 +2024,6 @@ void main() {
       expect(writeResult.returnCode, -1);
       expect(writeResult.exceptionInfo, isNotEmpty);
 
-      // Editing one: same again.
       final edit = FakeLlmClient([
         [editCall("image.png", "a", "b")],
         [finish],
@@ -2081,8 +2060,7 @@ void main() {
 
   group("a path past the workspaces", () {
     /// The file tools reach the machine itself, so in ask mode they are
-    /// offered to the user before they run. The script is built around the
-    /// path the agent's own workspaces leave out.
+    /// offered to the user before they run.
     (BuiltinAgent, String) scriptWritingOutside(
       FakeLlmClient client, {
       List<ApprovalResponse> approvals = const [],
@@ -2102,7 +2080,6 @@ void main() {
     test(
       "is offered to the user before it runs, and the answer rules",
       () async {
-        // Allowed: it writes, having asked.
         final (agent, outside) = scriptWritingOutside(
           FakeLlmClient([]),
           approvals: [ApprovalResponse.allow],
@@ -2121,7 +2098,6 @@ void main() {
         expect(result.returnCode, 0);
         expect(result.output, contains("Wrote"));
 
-        // Denied: nothing on disk, and the model told why.
         final (denied, deniedPath) = scriptWritingOutside(
           FakeLlmClient([]),
           approvals: [ApprovalResponse.deny],
@@ -2331,7 +2307,6 @@ void main() {
         contains("[${tabs.id}]"),
       );
 
-      // Nothing matching: said, not an empty string.
       final empty = FakeLlmClient([
         [
           fileCall(memorySearchToolName, {
@@ -2456,7 +2431,6 @@ void main() {
   });
 
   group("what the classifier is told the user asked for", () {
-    /// A plan whose second task is under way, in [agent]'s workspace.
     void planUnderWay(BuiltinAgent agent) => File(
       p.join(agent.workspace, "PLAN.md"),
     ).writeAsStringSync("# Plan\n- [x] read the code\n- [~] run the tests\n");
@@ -2586,9 +2560,6 @@ void main() {
   });
 
   group("the plan tools", () {
-    /// The agent under test plus its workspace path: the tests here read and
-    /// seed `PLAN.md` through it, so a local holds both instead of each test
-    /// carrying the pair.
     (BuiltinAgent, String) planAgent(
       FakeLlmClient client, {
       List<String?>? answers,
@@ -2598,7 +2569,6 @@ void main() {
     }
 
     test("plan_add files the task, under the section it names", () async {
-      // Default section: Tasks, with the counts and the session message.
       final client = FakeLlmClient([
         [
           fileCall(planAddToolName, {
@@ -2624,7 +2594,6 @@ void main() {
         contains("add parser"),
       );
 
-      // A named section, created when it does not exist.
       final sectioned = FakeLlmClient([
         [
           fileCall(planAddToolName, {
@@ -2645,7 +2614,6 @@ void main() {
       expect(setup, greaterThanOrEqualTo(0));
       expect(setupPlan.indexOf("- [ ] clone"), greaterThan(setup));
 
-      // No details: refused, and nothing written.
       final bare = FakeLlmClient([
         [
           fileCall(planAddToolName, {"task": "vague"}),
@@ -2661,7 +2629,6 @@ void main() {
     });
 
     test("plan_next takes the first pending task", () async {
-      // Pending work: marked in progress, numbered for the model.
       final client = FakeLlmClient([
         [fileCall(planNextToolName, {}, id: "n1")],
         [finish],
@@ -2679,7 +2646,6 @@ void main() {
       final result = events.whereType<ToolResultEvent>().single.result;
       expect(result.output, "Task 1 of 2: one\n\nHow one is done.");
 
-      // Nothing pending left.
       final exhausted = FakeLlmClient([
         [fileCall(planNextToolName, {}, id: "n2")],
         [finish],
@@ -2697,7 +2663,6 @@ void main() {
     test(
       "plan_done finds the task by number or text, and refuses an ambiguous one",
       () async {
-        // By number.
         final client = FakeLlmClient([
           [
             fileCall(planDoneToolName, {"task": "2"}),
@@ -2719,7 +2684,6 @@ void main() {
           contains("1 of 2 tasks done"),
         );
 
-        // By text prefix.
         final byText = FakeLlmClient([
           [
             fileCall(planDoneToolName, {"task": "read"}),
@@ -2737,7 +2701,6 @@ void main() {
           contains("- [x] read the code"),
         );
 
-        // Ambiguous: refused rather than guessed.
         final ambiguous = FakeLlmClient([
           [
             fileCall(planDoneToolName, {"task": "wri"}),
@@ -2825,7 +2788,6 @@ void main() {
         expect(result.output, contains("Do not start executing"));
         expect(result.output, contains("present it again"));
 
-        // The unanswered arm: the turn stops rather than starting the work.
         final unanswered = FakeLlmClient([
           [fileCall(presentPlanToolName, {}, id: "pp-4")],
           [finish],
@@ -3027,9 +2989,9 @@ void main() {
     test(
       "present_plan rides ask alone, not the artifact's publish path",
       () async {
-        // No saveArtifact: the turn loses the artifact tool and keeps
-        // present_plan, which publishes nothing, and the plan trio, which
-        // rides the floor like the file tools do.
+        // No saveArtifact: the artifact tool goes, present_plan (which
+        // publishes nothing) and the plan trio stay, riding the floor like
+        // the file tools do.
         final client = FakeLlmClient([
           [saidOnly("nothing to run")],
         ]);
@@ -3141,8 +3103,8 @@ void main() {
 }
 
 /// A sandbox helper that builds a prefix, so the agent's gate and the shell's
-/// sandbox plumbing run without a kernel in the loop. The prefix is the
-/// shape the real helper's is; what runs it is the test's business.
+/// sandbox plumbing run without a kernel in the loop; the prefix is the shape
+/// the real helper's is.
 class _StubSandboxHelper implements SandboxHelper {
   @override
   Future<List<String>?> prefixFor(

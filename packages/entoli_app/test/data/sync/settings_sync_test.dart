@@ -6,7 +6,6 @@ import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/model/sync/settings_merge.dart";
 import "package:flutter_test/flutter_test.dart";
 
-/// One device's settings, as a map.
 class _Settings implements SyncedSettings {
   _Settings(this.items);
 
@@ -41,13 +40,11 @@ class _Ledger implements SettingsLedger {
   Future<void> forget(String peerId) async => states.remove(peerId);
 }
 
-/// Two devices wired to each other: what one sends goes to the other as it
-/// would over the wire, through JSON.
+/// Two devices wired to each other through JSON.
 class _Pair {
   late SettingsSync a, b;
   final sent = <String, List<SyncSettingsOffer>>{"A": [], "B": []};
 
-  /// [from]'s send, to the other.
   Future<void> Function(String, SyncMessage) sendOf(String from) =>
       (to, message) async {
         final offer =
@@ -229,8 +226,8 @@ void main() {
     await settle();
     expect(a.undecided.value, {"B"});
     expect(onA.items[SyncedProfile.item], {"name": "Ann"});
-    // Answered, if only with its own precedence: B's offer is not left
-    // waiting, which would hold B's edits back for the connection.
+    // Answered, if only with its own precedence, so B's offer is not left
+    // waiting.
     expect(pair.sent["A"]!.last.reply, isTrue);
   });
 }

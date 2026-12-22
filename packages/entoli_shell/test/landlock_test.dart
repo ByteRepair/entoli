@@ -11,8 +11,7 @@ import "temp_dir.dart";
 
 void main() {
   // The helper is compiled and run for real: the whole of what it denies is
-  // decided in the kernel. Where the sandbox cannot be set up, every confined
-  // assertion is skipped, except on CI, whose runner has to support it.
+  // decided in the kernel.
   late Directory cache;
   late Directory tmp;
   late LandlockSandboxHelper helper;
@@ -62,11 +61,8 @@ void main() {
       );
       final out = StringBuffer();
       final err = StringBuffer();
-      // Drained to completion rather than read after the exit code: the
-      // process's exit event is not ordered after the last pipe chunk
-      // through the event loop, and under load the tail of a pipe — the
-      // "Permission denied" line, the last echo — loses that race. Both
-      // futures together are the process being over.
+      // Drained to completion rather than read after the exit code, since the
+      // exit event is not ordered after the last pipe chunk.
       final drained = Future.wait([
         result.stdout
             .transform(const SystemEncoding().decoder)
@@ -237,9 +233,8 @@ void main() {
   test(
     "creating a file or a symlink outside the workspace is denied",
     () async {
-      // A first draft of this ruleset left MAKE_REG and MAKE_SYM unhandled,
-      // and an unhandled right is granted everywhere — a confined command
-      // could create a symlink at a well-known path outside its boundary.
+      // An unhandled right is granted everywhere: MAKE_REG and MAKE_SYM must be
+      // handled or a symlink can be created outside the boundary.
       if (!landlockUsable) return;
       final home = Directory(p.join(cache.path, "home"))..createSync();
       final r = await run0(
@@ -315,10 +310,8 @@ void main() {
   test("an extra write root that is a file grants the file's rights", () async {
     if (!landlockUsable) return;
     final home = Directory(p.join(cache.path, "home2"))..createSync();
-    // A writable directory can name a file. The kernel refuses directory
-    // rights on a
-    // non-directory fd: every such grant used to fail with rc=91 and the
-    // ruleset never came up, so the file gets the file rights alone.
+    // The kernel refuses directory rights on a non-directory fd, so a file
+    // gets the file rights alone.
     final file = File(p.join(home.path, "g.txt"))..writeAsStringSync("orig\n");
     final s = CommandSandbox(
       workspace: p.join(cache.path, "ws"),
@@ -328,7 +321,6 @@ void main() {
     );
     final prefix = await helper.prefixFor(s);
     expect(prefix, contains("--write"));
-    // The file itself is writable, in place.
     final rewrote = await run0("echo new > ${file.path}", sandboxOverride: s);
     expect(rewrote.code, 0, reason: "the granted file is writable");
     expect(rewrote.out, isEmpty);
@@ -352,9 +344,8 @@ void main() {
   });
 }
 
-/// Whether the helper is there on this machine. Set by `setUpAll`'s first
-/// prefix build; every confined test is skipped where it is false, which is
-/// what a kernel without Landlock or a machine without a compiler answers.
+/// Whether the helper is there on this machine; set by `setUpAll`'s first
+/// prefix build.
 bool landlockUsable = false;
 
 dynamic run0;

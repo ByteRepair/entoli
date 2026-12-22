@@ -9,7 +9,6 @@ import "../widgets/nothing.dart";
 import "../widgets/search_field.dart";
 import "../widgets/reading_page.dart";
 
-/// [tags], ticked into [ticked].
 void openTagPicker(
   BuildContext context,
   List<(String, int)> tags,
@@ -22,8 +21,7 @@ void openTagPicker(
 
 /// A marketplace page's header on the desk: the search box, the way to its
 /// tags beside it where any tag narrows the list, and each tag ticked as a
-/// chip under both, so what filters the list is in sight and undone in one
-/// tap.
+/// chip under both.
 class MarketplaceFilterBar extends StatelessWidget {
   const MarketplaceFilterBar({
     super.key,
@@ -93,10 +91,9 @@ class MarketplaceFilterBar extends StatelessWidget {
   );
 }
 
-/// A list's tags, ticked to filter it: an entry shows only carrying every
-/// tag ticked. The ticks are the list's own notifier, so the list behind is
-/// already filtered when this page is popped. Each tag is a chip saying how
-/// many entries carry it, and the tags are searched by name.
+/// A list's tags, ticked to filter it: an entry shows only carrying every tag
+/// ticked. The ticks are the list's own notifier, so the list behind is
+/// already filtered when this page is popped.
 class MarketplaceTagPickerPage extends StatefulWidget {
   const MarketplaceTagPickerPage({
     super.key,
@@ -191,7 +188,6 @@ class _MarketplaceTagPickerPageState extends State<MarketplaceTagPickerPage> {
   }
 }
 
-/// One tag to tick, with how many entries carry it after its name, quieter.
 class _TagChip extends StatelessWidget {
   const _TagChip({
     required this.tag,

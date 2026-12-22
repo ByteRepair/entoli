@@ -15,7 +15,6 @@ class GitRepo {
 
   final String path;
 
-  /// What git prints for [arguments], run in [from] or else the repository.
   String git(List<String> arguments, {String? from}) {
     final result = Process.runSync("git", ["-C", from ?? path, ...arguments]);
     expect(result.exitCode, 0, reason: "${result.stderr}");

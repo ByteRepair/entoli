@@ -18,8 +18,8 @@ import "package:web/web.dart" as web;
 import "home_page.dart" show ChatFiles;
 
 /// A shared workspace's way out of the page: a file is downloaded, the one
-/// thing a browser does with a file it is handed. There is no file manager
-/// and no share sheet, and nothing is shared into a read-only chat.
+/// thing a browser does with a file it is handed; there is no file manager and
+/// nothing is shared into a read-only chat.
 class WebFileHandoff implements FileHandoff {
   const WebFileHandoff(this.fs);
 
@@ -65,9 +65,8 @@ class WebFileHandoff implements FileHandoff {
 }
 
 /// A link in a stranger's chat: a web page opens in a tab of its own, and
-/// anything else a model wrote is not followed. An artifact's page opens in
-/// a tab as it was published; a file beside it that the page names does not
-/// come with it, which the app's opener serves.
+/// anything else a model wrote is not followed; an artifact's page opens in a
+/// tab as it was published, without the files beside it.
 class WebLinkOpener implements LinkOpener {
   const WebLinkOpener(this.fs, this.store, this.launcher);
 

@@ -143,8 +143,8 @@ void main() {
       ]);
     });
 
-    // A stripped reply's tail changes as a URL or a code span in it completes;
-    // only what was said must stay put.
+    // A stripped reply's tail changes as a URL or code span completes; what was
+    // said must stay put.
     test("does not repeat itself when the unsaid tail changes", () {
       final splitter = SentenceSplitter();
       expect(splitter.add("Done. See https:"), ["Done."]);
@@ -169,8 +169,8 @@ void main() {
     });
   });
 
-  // What voice mode does: every length a reply streams through, stripped and
-  // split. Each sentence is said once, in order, whatever the tail did.
+  // Every length a reply streams through, stripped and split: each sentence is
+  // said once, in order.
   group("a streamed reply", () {
     Message reply(List<MessagePart> parts) => Message(
       id: "r",
@@ -239,9 +239,8 @@ void main() {
   });
 
   group("SpeakableText", () {
-    // Every prefix, not the whole text: what it keeps between calls is the
-    // point of it, so it has to agree with [speakable] at every length a reply
-    // is ever looked at.
+    // Every prefix, not the whole text: it must agree with [speakable] at every
+    // length.
     void agreesGrowing(String reply) {
       final growing = SpeakableText();
       for (var i = 0; i <= reply.length; i++) {
@@ -271,8 +270,8 @@ void main() {
       agreesGrowing("| a | b |\n| --- | --- |\n| 1 | 2 |\n\nAfter it.");
     });
 
-    // The `\n{3,}` collapse, which it does as the lines arrive rather than
-    // over the whole reply: every run length, at both ends and in the middle.
+    // The `\n{3,}` collapse, done as lines arrive rather than over the whole
+    // reply.
     test("agrees however many blank lines a reply runs to", () {
       agreesGrowing("\n\n\nOne.\n\n\n\nTwo.\n\n\n\n\n\nThree.\n\n\n");
     });
@@ -281,9 +280,8 @@ void main() {
       agreesGrowing("# \n\n---\n\n> \n\nWords at last.\n\n***\n");
     });
 
-    // The line the rules cannot reach, trimmed rather than stripped. A dash, a
-    // digit and a stop are each a marker somewhere and none of them here: what
-    // makes a line plain is where they sit, not whether they are in it.
+    // What makes a line plain is where a dash, digit or stop sits, not whether
+    // it is in it.
     test("agrees over a paragraph that runs on, settling nothing", () {
       agreesGrowing(
         "A well-known result, e.g. 3.14 or file.dart, is that 1. is "
@@ -304,8 +302,8 @@ void main() {
       );
     });
 
-    // The id rules are reached by a run of hex digits rather than by markup,
-    // so a number in prose stays on the fast path and an id does not.
+    // The id rules need a run of hex digits, so a number in prose stays on the
+    // fast path.
     test("agrees over numbers, hex words and ids", () {
       agreesGrowing(
         "In 2026 there were 3 files and a deadbeef facade, then commit "

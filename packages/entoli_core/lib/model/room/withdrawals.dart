@@ -15,8 +15,8 @@ final class Withdrawals {
 
   /// [say], asked of this idle conversation, taken back before its turn:
   /// written down unread by the model, or its cut-off answer closed as
-  /// stopped, so nothing carries it on. The room's copy changes before the
-  /// write is awaited, so a turn starting meanwhile follows it.
+  /// stopped. The room's copy changes before the write is awaited, so a turn
+  /// starting meanwhile follows it.
   Future<void> beforeItsTurn(Message say) async {
     await _loading.done;
     final chat = _view.chat;

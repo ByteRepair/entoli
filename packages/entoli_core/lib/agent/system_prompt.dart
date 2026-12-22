@@ -4,15 +4,14 @@ import "templates.dart";
 import "tools/agent_tool.dart";
 import "tools/registry.dart";
 
-/// The rules the agent operates under. Ported from mini-swe-agent's `mini.yaml`
-/// and adapted for a conversation: upstream runs one task and exits, this is
-/// asked something else once the turn is over.
+/// The rules the agent operates under, ported from mini-swe-agent's `mini.yaml`
+/// and adapted for a conversation.
 ///
 /// **Nothing per-conversation is in here**, which is what makes it one string
 /// for a device and a [ToolOffer] and so one cacheable prefix. What is per-chat
-/// — the workspace, an `@agent`'s own instructions — is [turnPrompt], a second
-/// system message after this one. See "Prefilling the system prompt" in
-/// `packages/entoli_app/lib/data/local/AGENTS.md` for what that buys.
+/// is [turnPrompt], a second system message after this one. See "Prefilling
+/// the system prompt" in `packages/entoli_app/lib/data/local/AGENTS.md` for
+/// what that buys.
 ///
 /// What the turn can call is said by the tools it is offered: each one's
 /// fragment in the sentence about calling a tool, and each one's section in

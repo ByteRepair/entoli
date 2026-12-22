@@ -22,8 +22,6 @@ import "settings_part_page.dart";
 
 const _app = AppAddress();
 
-/// Settings > General: how the app looks, Omada's app-wide defaults,
-/// temporary chats, the environment, updates, and deleting every chat.
 class GeneralSettings extends SettingsCategoryPage {
   const GeneralSettings({super.key});
 
@@ -41,8 +39,7 @@ class GeneralSettings extends SettingsCategoryPage {
   ];
 }
 
-/// Updates, where the platform's half exists: the three desktops. A phone
-/// reaches its newest build by means of its own.
+/// Updates, where the platform's half exists: the three desktops.
 class _UpdatesPart extends SettingsSection {
   const _UpdatesPart() : super("general.updates", const _UpdatesSection());
 
@@ -105,9 +102,7 @@ class _AppearanceSection extends StatelessWidget {
   );
 }
 
-/// What a new project starts as, how deep its agent rounds may go, and the
-/// scheduling a project that never chose runs under. A project's own page
-/// overrides the last two.
+/// A project's own page overrides the round depth and scheduling set here.
 class _OmadaSection extends StatelessWidget {
   const _OmadaSection();
 
@@ -132,8 +127,6 @@ class _OmadaSection extends StatelessWidget {
   }
 }
 
-/// How rounds run at [at] where Omada is on: their order, and how many
-/// waves one may run.
 class OmadaRows extends ConsumerWidget {
   const OmadaRows({super.key, required this.at});
 
@@ -216,9 +209,8 @@ class _TempChatSection extends ConsumerWidget {
   }
 }
 
-/// Temporary chats, and under them the environment, which goes with its
-/// divider: an advanced row's reset takes the right edge, so a divider of
-/// the page's would run past the row's.
+/// Temporary chats, and under them the environment: an advanced row's reset
+/// takes the right edge, so a page divider would run past the row's.
 class _TempChatsAndEnvironment extends StatelessWidget {
   const _TempChatsAndEnvironment();
 
@@ -229,7 +221,6 @@ class _TempChatsAndEnvironment extends StatelessWidget {
   );
 }
 
-/// What every command runs under.
 class _EnvironmentSection extends StatelessWidget {
   const _EnvironmentSection();
 
@@ -252,8 +243,8 @@ class _EnvironmentSection extends StatelessWidget {
   );
 }
 
-/// Whether Settings draws the advanced settings: only what is drawn
-/// changes, since each holds a default that needs no tuning.
+/// Whether Settings draws the advanced settings: only what is drawn changes,
+/// since each holds a default that needs no tuning.
 class _AdvancedSection extends StatelessWidget {
   const _AdvancedSection();
 
@@ -274,7 +265,6 @@ class _AdvancedSection extends StatelessWidget {
   );
 }
 
-/// The app keeping itself current.
 class _UpdatesSection extends StatelessWidget {
   const _UpdatesSection();
 

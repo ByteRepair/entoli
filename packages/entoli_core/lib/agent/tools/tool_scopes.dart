@@ -34,7 +34,6 @@ List<ToolScope> toolScopesOf(ToolOffer offer) {
   ];
 }
 
-/// The skills that would open nothing for [offer]'s turn.
 Set<String> emptyScopes(ToolOffer offer) => {
   for (final scope in toolScopesOf(offer))
     if (scope.isEmpty(offer)) scope.skill,

@@ -1,8 +1,8 @@
 # Tests
 
 What the suite is built on, and the two or three things about it that are not
-obvious from reading a test. Everything about the app itself is in the root
-`AGENTS.md`.
+obvious from reading a test. The app's own notes are in
+`packages/entoli_app/AGENTS.md`; the index is in the root `AGENTS.md`.
 
 ## What is shared
 
@@ -307,8 +307,8 @@ runner alone, so run a new one that way.
 `pressBack` is Android's back key, and on its own it proves nothing: it goes
 through `handlePopRoute`, straight to the framework, and a real press is only
 forwarded while the framework has claimed the key. Whether the app *would*
-answer one says nothing about whether it would ever get one — see the back key
-in the root `AGENTS.md` for what that costs.
+answer one says nothing about whether it would ever get one — see "The chat
+page" in `packages/entoli_app/lib/ui/chat/AGENTS.md` for what that costs.
 
 `frameworkHandlesBack` is the other half, so assert it beside any `pressBack`.
 It records what the app sent to `SystemNavigator.setFrameworkHandlesBack`,

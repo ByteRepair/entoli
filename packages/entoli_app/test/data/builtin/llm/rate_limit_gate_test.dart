@@ -3,8 +3,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/agent/llm/rate_limit_gate.dart";
 
 /// The cooldown and the retry budget are measured against `clock`, which
-/// `fakeAsync` swaps for its own, so every pause here is elapsed by hand
-/// rather than waited out.
+/// `fakeAsync` swaps for its own, so every pause here is elapsed by hand.
 void main() {
   group("RateLimitGate concurrency", () {
     test("acquire/release bounds in-flight to maxConcurrent", () async {

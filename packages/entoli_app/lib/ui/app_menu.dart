@@ -8,11 +8,9 @@ import "../providers.dart";
 import "app_command.dart";
 import "commands.dart";
 
-/// [appMenus] in the platform's menu bar, greyed and titled as the app
-/// stands, each pick run through [Commands]. Nothing where the platform has
-/// no menu bar. Must sit below the Navigator, as the items open their pages
-/// from here. The last mounted answers: a restart builds the next before it
-/// takes this one down.
+/// [appMenus] in the platform's menu bar; must sit below the Navigator, as
+/// its items open their pages from here. The last mounted answers: a restart
+/// builds the next before it takes this one down.
 class AppMenuSync extends ConsumerStatefulWidget {
   const AppMenuSync({super.key, required this.child});
 
@@ -62,8 +60,8 @@ class _AppMenuSyncState extends ConsumerState<AppMenuSync> {
   }
 }
 
-/// Run the item [event]'s keys make, unless the menu bar holds them. True
-/// where it ran, so the key goes no further.
+/// Runs the item [event]'s keys make; true where it ran, so the key goes no
+/// further.
 bool runKey(KeyEvent event, WidgetRef ref, Commands Function() commands) {
   if (event is! KeyDownEvent) return false;
   final item = appItemOf(event);

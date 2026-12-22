@@ -29,9 +29,8 @@ void main() {
       await pumpProjectPrompts(tester, app, CompletionKind.skill, "work");
       await reloadLibrary(tester, app, project: "work");
 
-      // The bundled presets plus the project's own review — every row
-      // exports. The bundled skills lengthen the list, so what is counted is
-      // that the row exists and exports, not how many rows there are.
+      // Bundled presets lengthen the list, so this checks a row exports, not
+      // how many rows there are.
       expect(_exportButtons, findsWidgets);
       await scrollTo(tester, find.byTooltip("Export review"));
       await tester.tap(find.byTooltip("Export review"));
@@ -45,7 +44,7 @@ void main() {
       expect(package.name, "review");
       expect(package.body, contains("Do review."));
 
-      // What landed is the same shape an install offers: it re-installs.
+      // What landed is the shape an install takes, so it re-installs.
       await io(
         tester,
         () => installSkillPackage(app.config, package, project: "work"),
@@ -64,9 +63,7 @@ void main() {
       await pumpSettings(tester, app, SettingsCategory.skills);
       await reloadLibrary(tester, app);
 
-      // No directory scan needed — export is on every row, scan or not.
-      // The bundled presets lengthen the list; the point here is that a
-      // bundled row's export reads the embedded preset, wherever it sits.
+      // A bundled row's export reads the embedded preset, wherever it sits.
       expect(_exportButtons, findsWidgets);
       await scrollTo(tester, find.byTooltip("Export artifact"));
       await tester.tap(find.byTooltip("Export artifact"));
@@ -120,13 +117,10 @@ void main() {
       await pumpSettings(tester, app, SettingsCategory.skills);
       await reloadLibrary(tester, app);
 
-      // The bundled presets sort ahead of the user's entries, so both rows
-      // are below the fold and brought up in turn — asserting on both while
-      // they are together on screen would be asserting on a list's window,
-      // not on its contents.
+      // Bundled presets sort ahead of the user's entries, so each row is
+      // brought up in turn.
       await scrollTo(tester, find.text("loaded-fine"));
       expect(find.text("loaded-fine"), findsOneWidget);
-      // The skipped folder is a row of its own — not an absence.
       await scrollTo(tester, find.text("broken-one"));
       expect(find.text("broken-one"), findsOneWidget);
       expect(find.text("Not loaded"), findsOneWidget);
@@ -196,7 +190,7 @@ void main() {
           "---\ndescription: A test agent\n---\n\nBody.",
         );
       });
-      // The directory is scanned each time the page shows. Re-open it.
+      // The directory is scanned each time the page shows, so re-open it.
       await app.pump(tester, const SizedBox());
       await pumpProjectPrompts(tester, app, CompletionKind.agent, "work");
       await reloadLibrary(tester, app, project: "work");

@@ -4,8 +4,7 @@ import "dart:typed_data";
 
 /// A transport that delivers whole messages, in order, reliably — what an
 /// RTCDataChannel gives and everything above this line assumes. One message
-/// in is one message out; framing larger payloads across messages is the
-/// caller's (the resources chunking of phase 2), not a transport's.
+/// in is one message out; framing larger payloads is the caller's.
 abstract interface class ByteChannel {
   /// Complete incoming messages. Closes when the connection does. Exactly one
   /// [ChannelReader] attaches to it, and it buffers until that happens —

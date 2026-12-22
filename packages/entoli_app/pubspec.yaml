@@ -105,7 +105,8 @@ dependencies:
   uuid: ^4.6.0
   collection: ^1.19.1
   # A swappable clock so tests pin "now" rather than rotting against the
-  # calendar. The reminder feature reads it; see "Reminders" in AGENTS.md.
+  # calendar. The reminder feature reads it; see "Triggers" in
+  # packages/entoli_core/lib/model/AGENTS.md.
   clock: ^1.1.2
   cryptography: ^2.9.0
   web_socket_channel: ^3.0.3

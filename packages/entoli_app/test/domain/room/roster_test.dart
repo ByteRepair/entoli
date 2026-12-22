@@ -72,8 +72,7 @@ void main() {
     expect(roster().mentioned(r), ["build"]);
     expect(roster(omada: false).mentioned(r), isEmpty);
     expect(roster().answering(reply("over to @build")), "build");
-    // A reply naming nobody is answered, where something must answer it, by
-    // the default route.
+    // A reply naming nobody is answered by the default route.
     expect(roster().answering(reply("all done")), "athena");
   });
 

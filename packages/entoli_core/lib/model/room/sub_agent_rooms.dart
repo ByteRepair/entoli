@@ -55,7 +55,6 @@ class SubAgentRooms {
   /// and nobody is left to hear a report.
   bool _leaving = false;
 
-  /// Chat [chatId]'s own sub-agents at work.
   ChatSubAgents of(String chatId) => _childrenOf(ConversationRef.chat(chatId));
 
   _Children _childrenOf(ConversationRef parent) =>

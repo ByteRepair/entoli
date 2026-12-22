@@ -22,7 +22,7 @@ final _statusProvider = Provider<PeerStatus?>((ref) {
 });
 
 /// Whether any paired device is connected, as a dot on the way to the
-/// [DevicesDrawer]. Nothing where none is paired.
+/// [DevicesDrawer].
 class SyncIndicator extends ConsumerWidget {
   const SyncIndicator({super.key});
 

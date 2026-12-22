@@ -42,6 +42,13 @@ Switching projects clears it, for the reason switching clears the selected chat:
 the list the query was written against has just been replaced, and kept it would
 answer a project the user has only just arrived in with "nothing matches".
 
+## Projects
+
+The sidebar shows one project at a time. `chatListProvider` holds every chat in
+every project (one store read), and the sidebar filters on
+`selectedProjectProvider`, where a new chat goes too. Switching projects clears
+the selected chat, no longer in the list.
+
 ## Sub-sessions
 
 A chat the agent started with `start_session` (see "Sub-sessions" in

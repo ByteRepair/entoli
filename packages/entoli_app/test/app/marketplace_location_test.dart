@@ -43,7 +43,6 @@ void main() {
       );
     }
 
-    // And the file list is a list of strings, not of anything else.
     expect(
       () => location({
         ...complete,
@@ -66,9 +65,7 @@ void main() {
         ),
       ),
     );
-    // A string is taken as it is.
     expect(location({...complete, "ref": "v1.0.0"}).ref, "v1.0.0");
-    // Nothing is null, the default-branch reading.
     expect(location(complete).ref, isNull);
   });
 }

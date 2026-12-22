@@ -11,22 +11,9 @@ import "resettable_field.dart";
 export "model_catalog_page.dart" show ModelRole;
 
 /// One model out of every configured provider, or the null entry above them,
-/// picked on the [ModelCatalogPage] the field opens.
-///
-/// What it holds is spelled by the stored [ModelChoice]:
-///
-/// - **Nothing** — what [standsFor] answers: Automatic at the app's level, or
-///   the level above's pick.
-/// - **Off** — [modelOff], offered where [offLabel] names it.
-/// - **Default** — `(providerId, null)`: the provider's recommended model,
-///   resolved at turn time so a preset's default can change without anything
-///   stored. One entry per provider, named `<provider> - Default (<model>)`
-///   so it is obvious what picking it means.
-/// - **Specific** — both halves set: one model.
-///
-/// Reset goes back to nothing. [slot] is the setting it picks for: its job
-/// decides what the catalog offers, and its suggestion what a provider's
-/// Default entry comes to.
+/// picked on the [ModelCatalogPage] the field opens; a Default is
+/// `(providerId, null)`, resolved at turn time so a preset's default can
+/// change without anything stored.
 class ModelPicker extends ConsumerWidget {
   const ModelPicker({
     super.key,
@@ -45,16 +32,13 @@ class ModelPicker extends ConsumerWidget {
   final ModelChoice standsFor;
 
   /// What turning it off is called: "None" where nothing is left to answer,
-  /// "Off" where a feature is optional. Null where it inherits.
+  /// "Off" where a feature is optional; null where it inherits.
   final String? offLabel;
 
   final ModelSlot slot;
 
-  /// Shown under the field while nothing answers it, saying what the feature
-  /// this picker serves does then.
   final String? helperOffText;
 
-  /// The setting's name, for the reset's notice.
   final String? title;
 
   @override

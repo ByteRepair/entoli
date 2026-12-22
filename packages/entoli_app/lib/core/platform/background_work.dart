@@ -8,9 +8,8 @@ import "package:entoli_core/model/log.dart";
 /// and implemented by `ForegroundWork.kt` and the services beside it (and
 /// `running` by the macOS Runner's `TurnHold`, and all but `listening` and
 /// `prefilling` by the iOS Runner's `WorkHold`). Not behind the conditional
-/// import: a `MethodChannel` compiles on every platform, and one with nothing
-/// answering it throws `MissingPluginException` — which is the no-op every other platform
-/// wants, so there is no need to ask which platform this is.
+/// import: a `MethodChannel` with nothing answering it throws
+/// `MissingPluginException`, the no-op every other platform wants.
 class ForegroundService implements BackgroundWork {
   ForegroundService() {
     _channel.setMethodCallHandler(_onCall);

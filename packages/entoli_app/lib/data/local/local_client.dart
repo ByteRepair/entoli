@@ -9,9 +9,9 @@ import "residency.dart";
 /// The on-device provider, as one client over whichever models are loaded.
 ///
 /// Every model on disk is one entry in one provider, so the model named in a
-/// request is what decides where it goes, and asking is also what loads it. A
-/// turn is the same for every runtime: serve the model, restore its longest
-/// saved prefix, generate, save. What a runtime does differently is inside its
+/// request decides where it goes and asking is what loads it. A turn is the
+/// same for every runtime: serve the model, restore its longest saved prefix,
+/// generate, save; what a runtime does differently is inside its
 /// [LocalInstance].
 class LocalClient implements LlmClient {
   LocalClient(this._residency, this._options, {this._prompts});
@@ -19,8 +19,6 @@ class LocalClient implements LlmClient {
   final Residency _residency;
   final LocalOptions Function() _options;
 
-  /// Where prompts are kept between turns, or null where this build keeps
-  /// none.
   final PromptCache? _prompts;
 
   @override
@@ -35,10 +33,9 @@ class LocalClient implements LlmClient {
     final options = _options();
     final instance = await _serve(model, options);
 
-    // Restore before, save after — content-addressed, so the whole of it is
-    // this model's own and no chat id is anywhere in it. Best-effort by
-    // construction: a miss just pays the prompt the way it did before. Keyed
-    // on the messages as the agent sent them, its two system messages apart,
+    // Restore before, save after. Content-addressed, so no chat id is anywhere
+    // in it; best-effort, so a miss just pays the prompt it did before. Keyed
+    // on the messages as the agent sent them, the two system messages apart,
     // so the body every chat shares is a key of its own.
     final entry = _prompts?.lookup(instance, options, messages, tools);
     await entry?.warm();
@@ -64,18 +61,18 @@ class LocalClient implements LlmClient {
       if (!finished) entry?.unfinished();
     }
 
-    // Saved where the turn ends, not at every step of it: the next step is
-    // served by what the model still holds, and a write of the whole state
-    // per tool round would hold each one up for nothing.
+    // Saved where the turn ends, not at every step: the next step is served by
+    // what the model still holds, and a write per tool round would hold each
+    // one up for nothing.
     if (stop != LlmStop.toolUse) await entry?.keep();
   }
 
   @override
   void close() {}
 
-  /// Why it will never answer, as an [LlmException] — otherwise the agent's
-  /// error arm reports a bare exception and the reason the model would not
-  /// load, which is the only thing worth reading, is not in it.
+  /// Why it will never answer, as an [LlmException]: otherwise the agent's
+  /// error arm reports a bare exception without the reason the model would not
+  /// load.
   Future<LocalInstance> _serve(String model, LocalOptions options) async {
     try {
       return await _residency.serve(model, options);

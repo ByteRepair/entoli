@@ -19,16 +19,16 @@ import "chapter_rail.dart";
 import "transcript_row.dart";
 
 /// The conversation and whatever answers it, centred and held to
-/// [readableWidth] — a phone gets the whole screen, a monitor gets a line it
-/// can read back to the start of. The composer goes inside that width rather
-/// than under it, or the conversation sits over a field twice its own width.
-/// Both pages with something to type in are this. [banner] is a full-width row
-/// above it, under the title bar, and stays while the conversation scrolls.
+/// [readableWidth] — a phone gets the whole screen, a monitor gets a line it can
+/// read back to the start of. The composer goes inside that width rather than
+/// under it, or the conversation sits over a field twice its own width.
+/// [banner] is a full-width row above it, under the title bar, and stays while
+/// the conversation scrolls.
 ///
 /// [side] goes in the margin to the right of the column, [sideWidth] wide, and
-/// only where the margin has that much room: it is laid over the margin rather
-/// than beside the column, so the column stays centred whether it is there or
-/// not. Where it has less, [narrowSide] is laid over the column instead.
+/// only where the margin has that much room: it is laid over the margin so the
+/// column stays centred. Where it has less, [narrowSide] is laid over the
+/// column instead.
 class ReadableColumn extends StatelessWidget {
   const ReadableColumn({
     super.key,
@@ -96,9 +96,8 @@ class ReadableColumn extends StatelessWidget {
   );
 }
 
-/// The conversation as the chapter rail reads it: its prompts, and every row
-/// by message id — null where a row is not a message — which is how going to
-/// a prompt finds its row.
+/// The conversation as the chapter rail reads it: its prompts, and every row by
+/// message id — null where a row is not a message.
 class _Outline {
   const _Outline(this.chapters, this.rows);
 
@@ -126,10 +125,9 @@ class _Outline {
       Object.hash(Object.hashAll(chapters), Object.hashAll(rows));
 }
 
-/// Measure every row of a conversation up front, a frame's budget at a time,
-/// so the scrollbar is sized by real extents rather than estimates. Past a
-/// few hundred rows one row's error no longer moves the thumb, and measuring
-/// them all is work nobody sees.
+/// Measure every row of a conversation up front, a frame's budget at a time, so
+/// the scrollbar is sized by real extents rather than estimates; past a few
+/// hundred rows one row's error no longer moves the thumb.
 class _MeasureAll extends ExtentPrecalculationPolicy {
   @override
   bool shouldPrecalculateExtents(ExtentPrecalculationContext context) =>
@@ -138,16 +136,14 @@ class _MeasureAll extends ExtentPrecalculationPolicy {
 
 final _measureAll = _MeasureAll();
 
-/// A conversation as it is read: its rows in a list that opens at the latest
-/// and follows a turn while the reader is there, the chapter rail beside it
-/// or, where that has no room, in a drawer at the right edge,
-/// and the way back to the end once the reader has left it. Fed by the
-/// host's view of the chat (`TranscriptHost.view`) — the app's controller or
-/// mirror, the share viewer's unpacked chat.
+/// A conversation as it is read: its rows in a list that opens at the latest and
+/// follows a turn while the reader is there, the chapter rail beside it or, where
+/// that has no room, in a drawer at the right edge, and the way back to the end
+/// once the reader has left it. Fed by the host's view of the chat
+/// (`TranscriptHost.view`).
 ///
-/// A message's row is the host's to draw ([message]), given the key for a
-/// steer read into it ([steerKey]) which the rail finds it by; the rest is
-/// the same wherever the conversation is shown.
+/// A message's row is the host's to draw ([message]), given the key for a steer
+/// read into it ([steerKey]) which the rail finds it by.
 class ConversationView extends ConsumerStatefulWidget {
   const ConversationView({
     super.key,
@@ -189,9 +185,9 @@ class ConversationViewState extends ConsumerState<ConversationView>
   late final ScrollFollow _follow = ScrollFollow(_scroll);
 
   /// What the list knows of rows it has not built: an extent for each, the
-  /// measured one once it has been laid out. A plain `ListView` guesses from
-  /// what is on screen, so its extent — and the scrollbar with it — shifted on
-  /// every row scrolled in, and a jump to an unbuilt row landed on a guess.
+  /// measured one once it has been laid out. A plain `ListView` guesses from what
+  /// is on screen, so its extent shifted on every row scrolled in and a jump to
+  /// an unbuilt row landed on a guess.
   final ListController _list = ListController();
 
   /// The one move the page makes on its own: to a chapter, or to the latest.
@@ -210,9 +206,8 @@ class ConversationViewState extends ConsumerState<ConversationView>
   final ValueNotifier<bool> _atBottom = ValueNotifier(true);
 
   /// The conversation as the chapter rail reads it, fed from the chat's view
-  /// state rather than from this page's build: once with the chat as it was
-  /// loaded, then on every change to it — a turn, a deletion, a thread
-  /// switched. See [_feedOutline].
+  /// state rather than from this page's build: once as it was loaded, then on
+  /// every change to it. See [_feedOutline].
   final ValueNotifier<_Outline> _outline = ValueNotifier(_Outline.empty);
   ProviderSubscription<ChatViewState>? _outlineFeed;
 
@@ -448,13 +443,10 @@ class ConversationViewState extends ConsumerState<ConversationView>
     });
   }
 
-  /// Land at the end, and keep landing until the end stops moving. A builder
+  /// Land at the end, and keep landing until the end stops moving: a builder
   /// lays out only what shows, and the rows it has not built are measured a
-  /// frame's budget at a time after it, so the extent any one frame reports
-  /// is an estimate. A hand on the list ends the settle.
-  ///
-  /// Both ways down want this. A chat opens at its latest message; Jump to
-  /// latest glides for the travel and then finishes the trip here.
+  /// frame's budget at a time after it, so the extent any one frame reports is
+  /// an estimate. A hand on the list ends the settle.
   void _settleAtBottom([int tries = 60, double? lastMax]) =>
       _afterLayout((position) {
         if (position.isScrollingNotifier.value) return;

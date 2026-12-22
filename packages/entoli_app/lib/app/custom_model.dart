@@ -184,7 +184,6 @@ CustomModelDraft? customModelDraft(
   );
 }
 
-/// Keeps [draft] on its provider.
 Future<void> saveCustomModel(SettingReader ref, CustomModelDraft draft) {
   final saved = draft.build();
   return ref

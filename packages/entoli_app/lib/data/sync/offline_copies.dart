@@ -39,7 +39,6 @@ class OfflineCopies {
   final OfflineCopyLedger _ledger;
   final OfflineLink _link;
 
-  /// Whether this device keeps a chat that does not say.
   final bool Function() byDefault;
 
   final _copies = <String, OfflineCopy>{};
@@ -50,7 +49,6 @@ class OfflineCopies {
   /// Per peer, the chats to bring up to date, where any are.
   final _waiting = <String, Set<String>>{};
 
-  /// What is being written now.
   final _writing = <Future<void>>{};
 
   Future<void> _start(Future<void> work) {
@@ -76,13 +74,11 @@ class OfflineCopies {
     _link.copiesChanged();
   }
 
-  /// The copy kept of [chatId].
   OfflineCopy? operator [](String chatId) =>
       _copies[chatId]?.deleted ?? true ? null : _copies[chatId];
 
   Iterable<OfflineCopy> get kept => _copies.values.where((c) => !c.deleted);
 
-  /// Deleted here, and waiting to be where it lives.
   bool isDeleted(String chatId) => _copies[chatId]?.deleted ?? false;
 
   /// Whether the copy is the chat, rather than its mirror.
@@ -91,7 +87,6 @@ class OfflineCopies {
     null => false,
   };
 
-  /// [peerId] is up, and these are its chats.
   void greet(String peerId, Iterable<String> chatIds) {
     final listed = chatIds.toSet();
     for (final copy in [..._copies.values]) {
@@ -115,7 +110,6 @@ class OfflineCopies {
     }
   }
 
-  /// Bring the copy of [chatId] up to date, or make or drop it.
   void refresh(String peerId, String chatId) {
     // It names a folder.
     if (!isProjectDirName(chatId) || isDeleted(chatId)) return;
@@ -154,7 +148,6 @@ class OfflineCopies {
     if (_copies[chatId]?.deviceId == peerId) await dropped(chatId);
   }
 
-  /// [peerId] is unpaired, and everything kept of it goes.
   Future<void> forget(String peerId) async {
     for (final copy in [..._copies.values]) {
       if (copy.deviceId == peerId) await dropped(copy.state.id);
@@ -456,7 +449,6 @@ class OfflineCopies {
   }
 }
 
-/// A copy's files being made what its home device has.
 class _Taking {
   _Taking(
     this._copy,

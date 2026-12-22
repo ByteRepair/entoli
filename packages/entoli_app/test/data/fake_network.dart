@@ -2,14 +2,10 @@ import "dart:async";
 
 import "package:http/http.dart" as http;
 
-/// An HTTP client with no socket under it. [bodies] is what each path answers
-/// with, in the pieces it arrives in; anything else refuses the connection,
-/// which is what dialling something that is not there does.
-///
-/// [hold] blocks between the pieces, so a test can cancel or stop something
-/// mid-response — and closing the client ends the response where it got to,
-/// which is what a real one does and what a cancelled download is relying on
-/// to stop.
+/// An HTTP client with no socket under it: [bodies] is what each path answers
+/// with, in the pieces it arrives in; anything else refuses the connection;
+/// [hold] blocks between the pieces; and closing the client ends the response
+/// where it got to.
 class FakeNetwork extends http.BaseClient {
   FakeNetwork(
     this.bodies, {
@@ -19,11 +15,9 @@ class FakeNetwork extends http.BaseClient {
 
   /// True where an unlisted path answers 404 rather than refusing — what a
   /// server with a directory tree (GitHub Pages) says about a file that is
-  /// not there. The marketplace's entry files lean on that: a missing
-  /// `profile.png` is an answer, not a failure.
+  /// not there; the marketplace's entry files lean on that.
   final bool missingAs404;
 
-  /// The same for whole bodies, which arrive in two halves — a download.
   factory FakeNetwork.inHalves(Map<String, List<int>> bodies) => FakeNetwork({
     for (final MapEntry(:key, :value) in bodies.entries)
       key: [

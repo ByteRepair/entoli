@@ -79,7 +79,6 @@ class FileDeviceRegistry implements DeviceRegistry {
   Future<void> _file(String id, PairedDevice? device) =>
       _writes.run(_path, () async => _fileIn(await _read(), id, device));
 
-  /// Files what [change] makes of the device under [id], if there is one.
   Future<void> _update(
     String id,
     PairedDevice Function(PairedDevice device) change,

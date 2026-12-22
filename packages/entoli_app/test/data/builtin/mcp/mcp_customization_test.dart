@@ -23,8 +23,6 @@ void main() {
 
   setUp(() => editor = _Editor());
 
-  /// The skill loaded, then [name] called with [args]: what the call came
-  /// to, and the tools the second step was offered.
   Future<({ToolResult result, List<String> offered})> call(
     String name,
     Map<String, Object?> args, {
@@ -216,7 +214,6 @@ void main() {
   });
 }
 
-/// The servers in memory, with the names in [set] holding a value.
 class _Editor implements McpServerEditor {
   final entries = <McpServerEntry>[];
   final set = <String>{};

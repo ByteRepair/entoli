@@ -6,26 +6,19 @@ import "../../data/sync/sync_hub.dart" show SyncHub;
 import "../../providers.dart" show syncHubProvider;
 export "../../data/sync/pairing.dart" show PairingActivity, PairingStage;
 
-/// Pairing another device, apart from how it is drawn: a window this device
-/// shows a code in, or a code from the other device; then the codes both
-/// screens show, confirmed matching, and paired or failed — [activity] says
-/// which, as it changes.
 class PairingFlow {
   const PairingFlow(this._hub);
 
   final SyncHub _hub;
 
-  /// The pairing in flight, or null.
   ValueListenable<PairingActivity?> get activity => _hub.pairing;
 
   Future<void> openWindow() => _hub.startPairingWindow();
 
   void closeWindow() => _hub.cancelPairingWindow();
 
-  /// Pairs with the code the other device gave.
   Future<void> join(String code) => _hub.pairWith(code);
 
-  /// Whether the codes both devices show match.
   void confirm(bool match) => _hub.confirmPairing(match);
 
   void cancel() => _hub.cancelPairing();

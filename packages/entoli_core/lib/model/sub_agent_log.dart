@@ -16,8 +16,8 @@ typedef SubAgentAppend = ({
 });
 
 /// The transcripts of the sub-agents running now, held in memory as they are
-/// written, and every append as it lands. What the `task` drawer follows, here
-/// and on a paired device; a run that is over is read off disk instead.
+/// written, and every append as it lands. A run that is over is read off disk
+/// instead.
 ///
 /// Appends are numbered rather than only ordered because a reader takes its
 /// snapshot and subscribes at two different moments, and the stream delivers

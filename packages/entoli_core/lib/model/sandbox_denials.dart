@@ -1,15 +1,11 @@
 // Which writes the sandbox refused a command, read off the kernel's own error.
 //
-// Neither enforcer reports a denial to anyone. Seatbelt logs none for a
-// `sandbox-exec` profile nested under another sandbox, and a `log show` over
-// the run's window costs a second or two on every failing command, so it is
-// no signal to wait on. Landlock answers EACCES with nothing logged at all,
-// and its helper has exec'd the command before any write happens. What both
-// leave behind is the errno, printed by whatever made the call: Seatbelt's
-// EPERM ("Operation not permitted") and Landlock's EACCES ("Permission
-// denied"), naming the path. A path outside every write the sandbox granted
-// is a write the sandbox refused. That is the OS's error being read, not the
-// model's words, which is why it can stand where a guess from text cannot.
+// Neither enforcer reports a denial to anyone: Seatbelt logs none for a
+// `sandbox-exec` profile nested under another sandbox, and a `log show` costs a
+// second or two on every failing command; Landlock answers EACCES with nothing
+// logged at all. What both leave behind is the errno, printed by whatever made
+// the call: Seatbelt's EPERM and Landlock's EACCES, naming the path. A path
+// outside every write the sandbox granted is a write the sandbox refused.
 // See "Approvals" in `packages/entoli_core/lib/agent/AGENTS.md`.
 
 import "package:file/file.dart";
@@ -29,13 +25,10 @@ final _quoted = RegExp("['\"‘`]([^'\"‘’`\n]+)['\"’`]");
 /// directory being one fact rather than a thousand.
 const _most = 5;
 
-/// The paths [output] says were refused a write that [sandbox] did not
-/// grant, in the order printed, at most a handful. Relative paths are read
-/// from [cwd], `~` from the sandbox's home. [readOnly] is left out, its
-/// denials being the app's own file modes rather than the sandbox, and so is
-/// `/dev`: a device is no folder to grant, and the helpers each open their
-/// own few. Empty where nothing printed one — the common case, answered
-/// before anything is resolved.
+/// The paths [output] says were refused a write that [sandbox] did not grant,
+/// in the order printed, at most a handful. Relative paths are read from [cwd],
+/// `~` from the sandbox's home. [readOnly] is left out, its denials being the
+/// app's own file modes rather than the sandbox, and so is `/dev`.
 List<String> sandboxDenials(
   FileSystem fs,
   String output,

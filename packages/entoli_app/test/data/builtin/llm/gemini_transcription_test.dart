@@ -14,7 +14,6 @@ void main() {
   late GeminiTranscription session;
   late List<VoiceEvent> events;
 
-  /// What the service closes a socket with before taking its setup, if it does.
   String? refusal;
 
   Future<FakeSocket> dial(Uri _, {List<String>? protocols}) async {

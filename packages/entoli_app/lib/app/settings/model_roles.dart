@@ -66,7 +66,7 @@ class ModelSlot {
   final String? Function(LlmProvider) suggested;
 
   /// Whether a provider's own list of models names every one it has for
-  /// this role. Not a voice model, which no endpoint lists.
+  /// this role; not a voice model, which no endpoint lists.
   bool get listed => !role.voice;
 
   ModelChoice of(AppSettings s) =>
@@ -75,7 +75,7 @@ class ModelSlot {
   void assign(AppSettings s, ModelChoice choice) => assignRole(s, keys, choice);
 
   /// The model it comes to in [s], settings [ModelRoles.resolve] answered,
-  /// which names each one. Null where it comes to none.
+  /// which names each one.
   ModelRef? pick(AppSettings s) => switch (of(s)) {
     (providerId: final provider?, modelId: final model?) => (
       providerId: provider,
@@ -100,13 +100,12 @@ class DeviceModels {
   LlmProvider? provider(String? id) =>
       serving.firstWhereOrNull((p) => p.id == id);
 
-  /// Whether [pick] can do [slot]'s job here. The one question every step of
-  /// [ModelRoles] asks.
+  /// Whether [pick] can do [slot]'s job here.
   bool serves(ModelSlot slot, ModelChoice pick) => model(slot, pick) != null;
 
   /// The model [pick] comes to for [slot]'s job here: the one it names, or
   /// for a provider's Default entry the one that provider suggests, where its
-  /// provider runs here and serves it as the job asks. Null otherwise.
+  /// provider runs here and serves it as the job asks.
   ModelRef? model(ModelSlot slot, ModelChoice pick) {
     final provider = this.provider(pick.providerId);
     if (provider == null) return null;
@@ -131,7 +130,6 @@ class DeviceModels {
       ? pick
       : noModel;
 
-  /// What a provider serves its models with here.
   ModelHost get host => ModelHost.resolving(cutsUtterances: cutsUtterances);
 }
 
@@ -142,13 +140,11 @@ class ModelRoles {
 
   final List<ModelSlot> slots;
 
-  /// The slot holding [keys].
   ModelSlot slotOf(ModelRoleKeys keys) =>
       slots.firstWhere((s) => s.keys == keys);
 
-  /// [s] with each model setting as the model that answers it now, null
-  /// where nothing does. For reading: the settings saved are the ones the
-  /// user made.
+  /// [s] with each model setting as the model that answers it now; for
+  /// reading: the settings saved are the ones the user made.
   AppSettings resolve(AppSettings s, DeviceModels device) {
     final resolved = s.copy();
     final main = _answering(s, _chat, device);
@@ -161,7 +157,7 @@ class ModelRoles {
   ModelSlot get _chat => slotOf(defaultRole);
 
   /// The model that answers [slot]: the user's pick where it can do the job
-  /// here, nothing where they turned it off, else Automatic's. A pick passed
+  /// here, nothing where they turned it off, else Automatic's; a pick passed
   /// by is kept, since a system engine can be gone for one launch.
   ModelChoice _answering(
     AppSettings s,
@@ -175,7 +171,7 @@ class ModelRoles {
   }
 
   /// What answers [slot] while nothing it can use is picked: the model the
-  /// first of [_candidates] that can do the job here comes to, else nothing.
+  /// first of [_candidates] that can do the job here comes to, else nothing;
   /// [main] is new chats' model, where it is known.
   ModelChoice automatic(
     AppSettings s,
@@ -220,7 +216,7 @@ class ModelRoles {
   }
 
   /// Puts back to Automatic each setting [gone] says names a model that is no
-  /// longer there. Whether any did.
+  /// longer there.
   bool drop(AppSettings s, bool Function(ModelSlot, ModelChoice) gone) {
     var dropped = false;
     for (final slot in slots) {

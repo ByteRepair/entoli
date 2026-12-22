@@ -28,13 +28,12 @@ import "hosted_chat.dart";
 /// This device's end of a chat somebody else is watching or driving.
 ///
 /// Nothing about a turn moves: a prompt typed on a mirror is run *here*, by
-/// the same [HostedChat] a locally typed one goes through, against the
-/// same model and the same workspace. What crosses the wire is the asking and
-/// the answering.
+/// the same [HostedChat] a locally typed one goes through, against the same
+/// model and the same workspace.
 ///
 /// It holds one controller open per watched chat, which is what makes a turn
 /// visible at the other end at all — whether one is running, what it is
-/// waiting to be allowed, what it is waiting to be told. None of that is in
+/// waiting to be allowed, what it is waiting to be told; none of that is in
 /// `conv.jsonl`, so nothing else would carry it.
 ///
 /// Read once for its effect, like `TurnKeepAlive`: it registers itself on the
@@ -98,11 +97,9 @@ class RemoteTurnDriver implements RemoteTurns {
   final SyncHub _hub;
   final _watching = <String, ProviderSubscription<ChatViewState>>{};
 
-  /// What was last sent for each chat. `ChatViewState` has no `==` and is
+  /// What was last sent for each chat: `ChatViewState` has no `==` and is
   /// replaced on every flush of a streaming reply — tens of times a second —
-  /// while none of what this message carries changes between them. The words
-  /// themselves reach the mirror as records; this is only the turn around
-  /// them.
+  /// while none of what this message carries changes between them.
   final _published = <String, String>{};
 
   HeldChat _chat(String chatId) => _ref.read(heldChatProvider(chatId));

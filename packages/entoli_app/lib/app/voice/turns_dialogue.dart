@@ -11,8 +11,8 @@ import "voice_dialogue.dart";
 import "voice_state.dart";
 
 /// The user and the agent taking turns: what is heard is said to the chat as
-/// an ordinary turn, and the reply is read back out of the chat, so leaving
-/// voice mode leaves a chat to read.
+/// an ordinary turn, and the reply read back out of the chat, so leaving voice
+/// mode leaves a chat to read.
 class TurnsDialogue implements VoiceDialogue {
   TurnsDialogue(this._stage, this._start);
 
@@ -37,7 +37,7 @@ class TurnsDialogue implements VoiceDialogue {
   List<MessagePart>? _read;
 
   /// A turn flushes about sixty times a second, and each pass re-strips the
-  /// whole reply so far. A sentence is only said once it is whole, so reading
+  /// whole reply so far; a sentence is only said once it is whole, so reading
   /// it four times a second is inaudibly different. One-shot and re-armed,
   /// never periodic: a timer that rearms itself forever is a widget test that
   /// never settles.
@@ -58,10 +58,9 @@ class TurnsDialogue implements VoiceDialogue {
   @override
   ValueListenable<double>? get level => _session?.level;
 
-  /// **Open only when it is the user's turn to speak**: not while a turn
-  /// runs, not while the reply is read out. A recogniser cannot tell the reply
-  /// from the room, and not listening cannot be wrong about it. The cost is
-  /// that talking over a reply does not stop it; Stop does.
+  /// **Open only when it is the user's turn to speak**: a recogniser cannot
+  /// tell the reply from the room, at the cost that talking over a reply does
+  /// not stop it; Stop does.
   @override
   bool hearsDuring(VoiceStatus status) => status == VoiceStatus.listening;
 
@@ -125,9 +124,8 @@ class TurnsDialogue implements VoiceDialogue {
     await chat.send(text, spoken: true);
   }
 
-  /// The reply, as it is written, turned into sentences and said. Reading it
-  /// out of the chat rather than out of the event stream is what keeps voice
-  /// mode a view: what is spoken is what the conversation holds.
+  /// The reply, as it is written, turned into sentences and said; reading it
+  /// out of the chat rather than the event stream keeps voice mode a view.
   @override
   void chatChanged(ChatViewState? was, ChatViewState now) {
     if (!_stage.isOn) return;

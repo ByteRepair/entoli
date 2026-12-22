@@ -6,11 +6,9 @@ import "package:entoli_core/model/log.dart";
 import "peers.dart";
 
 /// Keeps every paired device connected without Connect being pressed: dials
-/// one that is out of reach, at longer and longer intervals, until it
-/// answers. A device the user disconnected is left alone.
-///
-/// Nothing addresses one but [refresh] and [wake]: it is read into being by
-/// `autoConnectProvider` and thereafter listens to [_peers].
+/// one that is out of reach, at longer and longer intervals, until it answers.
+/// A device the user disconnected is left alone. Nothing addresses one but
+/// [refresh] and [wake]: `autoConnectProvider` reads it into being.
 class AutoConnect {
   AutoConnect({
     required this._peers,
@@ -26,8 +24,6 @@ class AutoConnect {
   final bool Function() _enabled;
   final _redials = <String, _Redial>{};
 
-  /// Matches the redials to the devices that want one, as the statuses and
-  /// the setting now stand.
   void refresh() {
     final wanted = _enabled()
         ? {

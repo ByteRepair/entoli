@@ -59,7 +59,6 @@ void main() {
     test(
       "the skill tool is offered iff a model-invocable skill exists",
       () async {
-        // One is.
         var client = FakeLlmClient([
           [finish],
         ]);
@@ -68,7 +67,6 @@ void main() {
         ]).run(userMessage("hi")).toList();
         expect(client.calls.first.tools.map((t) => t.name), contains("skill"));
 
-        // None is.
         client = FakeLlmClient([
           [finish],
         ]);

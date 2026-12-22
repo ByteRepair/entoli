@@ -9,7 +9,6 @@ import "scope.dart";
 sealed class AdvancedValue {
   const AdvancedValue();
 
-  /// The settings it writes.
   Iterable<Setting> get settings;
 
   /// Its name in a row's id, for a filter to name the row by.
@@ -40,7 +39,7 @@ final class AdvancedSetting extends AdvancedValue {
 }
 
 /// A model role, whose two keys are written together and whose model key
-/// carries the flag. Its default is Automatic, which holds neither.
+/// carries the flag.
 final class AdvancedModel extends AdvancedValue {
   const AdvancedModel(this.keys);
 
@@ -72,7 +71,6 @@ final class AdvancedAction extends AdvancedValue {
 
 /// Whether a row of advanced values is drawn at one level, and with what.
 final class AdvancedSight {
-  /// [values] at [scope], with Advanced Settings shown where [showAll].
   factory AdvancedSight.of(
     List<AdvancedValue> values,
     SettingsScope scope, {
@@ -102,7 +100,6 @@ final class AdvancedSight {
   final List<AdvancedValue> _values;
   final SettingsScope _scope;
 
-  /// Whether any value is advanced at this level.
   final bool advanced;
 
   /// Whether the level holds something other than an advanced default.
@@ -116,12 +113,9 @@ final class AdvancedSight {
   /// can hold, not only actions.
   bool get hasReset => _values.any((v) => v is! AdvancedAction);
 
-  /// Whether Advanced Settings is shown.
   final bool showAll;
 
-  /// A row that is not advanced, or is while it is shown or changed.
   bool get drawn => !advanced || showAll || changed;
 
-  /// Drawn only because it is changed: back at its default, it goes.
   bool get drawnOnlyForChange => advanced && !showAll && changed;
 }

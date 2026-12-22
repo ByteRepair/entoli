@@ -45,7 +45,6 @@ class ChatSettingsDraft extends ChangeNotifier {
   );
 }
 
-/// Loads, saves and deletes a chat's [ChatSettingsDraft].
 class ChatSettingsEditor {
   ChatSettingsEditor(this._ref);
 

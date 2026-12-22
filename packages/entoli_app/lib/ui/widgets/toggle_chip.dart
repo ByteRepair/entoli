@@ -1,9 +1,8 @@
 import "package:flutter/material.dart";
 
-/// A chip ticked on and off: a leading mark, then its name. The mark is in
-/// the label rather than the chip's avatar slot, which a [ChoiceChip] paints
-/// its check over; and the chip's width glides as the check grows, so a
-/// `ChipRow` around it re-flows smoothly rather than snapping.
+/// A chip with a leading mark in the label rather than the avatar slot, which
+/// a [ChoiceChip] paints its check over; its width animates so a `ChipRow`
+/// around it re-flows rather than snapping.
 class ToggleChip extends StatelessWidget {
   const ToggleChip({
     super.key,

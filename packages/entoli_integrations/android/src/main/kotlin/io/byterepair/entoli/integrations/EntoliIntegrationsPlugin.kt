@@ -19,9 +19,8 @@ import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 
 // Sets up each integration's contract, and hands the ones that ask for a
-// permission, or show a picker, the activity while there is one: both are
-// asked through it. The engine outlives the activity (see AppEngine), so an integration
-// lives with the engine and the activity comes and goes under it.
+// permission, or show a picker, the activity while there is one. The engine
+// outlives the activity, so an integration lives with the engine.
 class EntoliIntegrationsPlugin : FlutterPlugin, ActivityAware {
     private var location: AndroidLocation? = null
     private var calendar: AndroidCalendar? = null

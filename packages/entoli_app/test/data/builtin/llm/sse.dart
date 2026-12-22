@@ -46,7 +46,6 @@ http.StreamedResponse errorResponse(int status, Object body) =>
 
 Uint8List bytesOf(List<int> values) => Uint8List.fromList(values);
 
-/// Stands in for a connection that never opened.
 class ConnectionRefused implements Exception {
   const ConnectionRefused();
 

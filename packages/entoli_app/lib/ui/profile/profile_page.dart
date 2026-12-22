@@ -25,8 +25,8 @@ import "linked_instructions.dart";
 Future<void> openProfile(BuildContext context, {required String project}) =>
     openDrawer(context, (_) => ProfilePage(project: project));
 
-/// Edits a [ProfileDraft]: what a turn knows about the user, or with a
-/// [project] that project's instructions. Saved whole, by Save.
+/// Edits a [ProfileDraft]: what a turn knows about the user, or a project's
+/// instructions. Saved whole, by Save.
 class ProfilePage extends ConsumerStatefulWidget {
   const ProfilePage({super.key, required String this.project});
 

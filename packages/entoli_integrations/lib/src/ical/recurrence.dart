@@ -1,9 +1,8 @@
-/// An RRULE's occurrences. Evolution's D-Bus interface hands a repeating
-/// event over once, as its rule, and leaves expanding it to the client
-/// library this app does not link; this is that expansion for the rules
-/// calendars write: a frequency of a day or more, an interval, a count or an
-/// end, and the weekdays, month days and months. A rule naming anything
-/// else is refused, and the event is listed once, as repeating.
+/// An RRULE's occurrences. Evolution's D-Bus interface hands a repeating event
+/// over as its rule, and this expands the rules calendars write: a frequency of
+/// a day or more, an interval, a count or an end, and the weekdays, month days
+/// and months. A rule naming anything else is refused, and the event is listed
+/// once, as repeating.
 class RecurrenceRule {
   RecurrenceRule._({
     required this.frequency,

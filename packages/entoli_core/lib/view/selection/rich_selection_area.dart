@@ -11,15 +11,10 @@ import "copy_format.dart";
 import "selection_reader.dart";
 
 /// A selection over rendered markdown that copies as both of what it is: the
-/// formatted text for a target that keeps formatting, and the markdown for
-/// one that takes plain text. Everything a copy of a selection is — the
-/// container the fragments register with, Ctrl+C, the menu's Copy, the
-/// clipboard — is in here, so whatever is wrapped in it only says what
-/// [markdown] it drew.
-///
-/// One area and one container for all of [child], so a drag runs from the
-/// first paragraph to the last; anything inside that is chrome rather than
-/// what was said wraps itself in `SelectionContainer.disabled`.
+/// formatted text, and the markdown. One area and one container for all of
+/// [child], so a drag runs from the first paragraph to the last; anything
+/// inside that is chrome rather than what was said wraps itself in
+/// `SelectionContainer.disabled`.
 class RichSelectionArea extends StatefulWidget {
   const RichSelectionArea({
     super.key,
@@ -28,14 +23,11 @@ class RichSelectionArea extends StatefulWidget {
     required this.child,
   });
 
-  /// What [child] rendered, read when a copy asks which kind of block each
-  /// paragraph was — and only then, since a streamed reply rebuilds every
-  /// frame and building it is a join over the whole reply.
+  /// What [child] rendered, read only when a copy asks: a streamed reply
+  /// rebuilds every frame and building it is a join over the whole reply.
   final String Function() markdown;
 
-  /// Answer what is selected: the menu offers Reply beside Copy, and this
-  /// gets the selection as markdown — what a copy's plain half is. Null
-  /// offers no Reply.
+  /// The selection as markdown, for the menu's Reply; null offers no Reply.
   final ValueChanged<String>? onReply;
 
   final Widget child;
@@ -67,7 +59,7 @@ class _RichSelectionAreaState extends State<RichSelectionArea> {
 
   /// The framework's menu with its Copy swapped for [_copy]; what follows a
   /// copy is what the framework's own does. Reply follows Copy, on offer
-  /// wherever Copy is — wherever something is selected.
+  /// wherever Copy is.
   Widget _menu(BuildContext context, SelectableRegionState region) =>
       AdaptiveTextSelectionToolbar.buttonItems(
         anchors: region.contextMenuAnchors,
@@ -93,9 +85,8 @@ class _RichSelectionAreaState extends State<RichSelectionArea> {
                 ContextMenuButtonItem(
                   label: context.tr.view.reply,
                   onPressed: () {
-                    // Read before the selection is cleared, which it is: the
-                    // passage has gone to the composer, and a highlight left
-                    // behind would say it is still waiting for something.
+                    // Read before the selection is cleared: the passage has
+                    // gone to the composer.
                     final document = _selection.selectedDocument();
                     region.clearSelection();
                     region.hideToolbar();
@@ -125,22 +116,17 @@ class _RichSelectionAreaState extends State<RichSelectionArea> {
   );
 }
 
-/// The one container between the area and every fragment — heading,
-/// paragraph, list item, code line, formula — so the drag, the handles and
-/// the edges are the framework's own, and a copy reads the same fragments the
-/// highlight is drawn on.
-///
-/// [getSelectedContent] is what the framework itself reads, and answers the
-/// markdown; [clipboardContent] is both halves of a copy.
+/// The one container between the area and every fragment, so the drag, the
+/// handles and the edges are the framework's own, and a copy reads the same
+/// fragments the highlight is drawn on.
 class RichSelectionDelegate extends StaticSelectionContainerDelegate {
   RichSelectionDelegate({required this.markdown, required this.root});
 
   final String Function() markdown;
   final RenderObject? Function() root;
 
-  /// What is selected, read into a document; null where nothing is — a
-  /// selection collapsed to a point copies nothing, since an empty clipboard
-  /// is a copy reporting success over nothing.
+  /// What is selected into a document; null where nothing is, since an empty
+  /// clipboard is a copy reporting success over nothing.
   CopiedDocument? selectedDocument() {
     final fragments = _fragments();
     if (fragments.isEmpty) return null;
@@ -151,8 +137,8 @@ class RichSelectionDelegate extends StaticSelectionContainerDelegate {
     return document.isEmpty ? null : document;
   }
 
-  /// Both halves of a copy. The selection is read on the first line, before
-  /// anything is awaited; only drawing its formulas waits.
+  /// Both halves of a copy; the selection is read before anything is awaited,
+  /// and only drawing its formulas waits.
   Future<ClipboardContent?> clipboardContent() async {
     final document = selectedDocument();
     return document == null ? null : clipboardContentOf(document);
@@ -169,8 +155,7 @@ class RichSelectionDelegate extends StaticSelectionContainerDelegate {
   }
 
   /// Each selectable with something selected, in order, and whether it shares
-  /// a rendered line with what went before: one that does not overlap the
-  /// lines selected so far vertically starts a block of its own.
+  /// a rendered line with what went before.
   List<SelectedFragment> _fragments() {
     final found = <SelectedFragment>[];
     Rect? covered;

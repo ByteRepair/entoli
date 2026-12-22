@@ -5,7 +5,6 @@ import "package:entoli_core/model/project.dart";
 
 import "project_groups.dart";
 
-/// Running chats first, then the rest; most recently touched first in each.
 List<ChatState> chatsByRecency(
   Iterable<ChatState> chats,
   Set<String> running,
@@ -21,12 +20,6 @@ List<ChatState> chatsByRecency(
 bool isUserProject(String? project) =>
     project != null && isProjectName(project);
 
-/// What the palette lists, apart from how it is drawn. With nothing typed
-/// ([searching] false), [projects] is the default project and the built-ins,
-/// [mine] the user's own below a rule, and [devices] the paired devices'
-/// listed apart; with something typed, [projects] and [devices] are those
-/// whose names match and [mine] is empty. [chats], this device's and the
-/// paired devices', are those whose titles match, running first.
 ({
   bool searching,
   List<ProjectGroup> projects,

@@ -156,7 +156,6 @@ class CardLayout {
   }
 }
 
-/// Why a layout was refused.
 class LayoutError implements Exception {
   const LayoutError(this.problems);
 

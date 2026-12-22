@@ -4,34 +4,29 @@ import "package:entoli_core/model/l10n/translation.dart";
 
 import "../core/l10n/translation.dart";
 
-/// What a picker's model is for, which decides what it is offered.
 enum ModelRole {
-  /// Answers turns, which the agent does through tools: only models that call
-  /// them, with a window that holds a turn.
+  /// Answers turns, which the agent does through tools.
   agent,
 
-  /// A background completion — a memory pass — which needs only text in and
-  /// text out, but a window that holds a turn.
+  /// A background completion — a memory pass.
   text,
 
-  /// A chat's title or a command's verdict: any chat model, a small window
-  /// included.
+  /// A chat's title or a command's verdict.
   shortAsk,
 
-  /// Answers `image_generation`: only models that make images.
+  /// Answers `image_generation`.
   image,
 
-  /// Voice mode's ears through a provider: only models that transcribe.
+  /// Voice mode's ears through a provider.
   transcription,
 
-  /// Voice mode's voice through a provider: only models that speak.
+  /// Voice mode's voice through a provider.
   speech,
 
-  /// Voice mode held by one model: only those that take speech and answer
-  /// in it.
+  /// Voice mode held by one model.
   speechToSpeech,
 
-  /// Dictation's ears: only models that transcribe as the words come.
+  /// Dictation's ears.
   dictation;
 
   bool offers(Model m) => switch (this) {
@@ -55,7 +50,6 @@ enum ModelRole {
       this == speechToSpeech ||
       this == dictation;
 
-  /// What the picker's page is called.
   String title(Translations tr) => switch (this) {
     image => tr.models.chooseAnImageModel,
     transcription => tr.models.chooseATranscriptionModel,

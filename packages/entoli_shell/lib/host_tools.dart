@@ -446,7 +446,6 @@ fallback "$@"
 ''';
 }
 
-/// How a tool the host ran ended, and what it printed.
 class HostAnswer {
   HostAnswer(this.code, String output) : bytes = utf8.encode(output);
 

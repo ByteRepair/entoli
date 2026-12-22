@@ -2,7 +2,6 @@ import "package:flutter/material.dart";
 
 /// A row that opens something — a page, a sheet, a system prompt — with the
 /// chevron saying so, and [label] beside it for a value read at a glance.
-/// The welcome tour's rows are its own, muted on the desk.
 class OpenerRow extends StatelessWidget {
   const OpenerRow({
     super.key,

@@ -43,9 +43,8 @@ void main() {
           voiceSpeechModelId: "piper-en_US-amy",
         ),
       );
-      // Reloading the notifier re-runs `build`, which is where the default is
-      // filled. The recognition half stays null (the settings file did not
-      // name one), the speech half stays as seeded.
+      // Reloading re-runs `build`, where the default is filled: recognition
+      // stays null, speech stays as seeded.
       app.container.invalidate(appSettingsProvider);
       final settings = app.container.read(resolvedSettingsProvider);
       expect(voiceSpeechSlot.of(settings).modelId, "piper-en_US-amy");
@@ -79,7 +78,7 @@ void main() {
       final app = TestApp.create(nativeVoice: bothEngines);
       addTearDown(app.dispose);
       // Read the settings so the default is materialised, then check the file
-      // is empty — the defaulting is in-memory only.
+      // is empty.
       app.container.read(appSettingsProvider);
       expect(app.config.documents.read(app.config.settingsFile), isNull);
     });
@@ -93,8 +92,8 @@ void main() {
       addTearDown(app.dispose);
       final settings = app.container.read(resolvedSettingsProvider);
       expect(voiceSpeechSlot.of(settings).modelId, nativeSpeech.id);
-      // No recognition service installed — a phone with no Google apps on it.
-      // Defaulting it to the sentinel would be a pick that fails when pressed.
+      // No recognition service installed — a phone with no Google apps;
+      // defaulting it to the sentinel would be a pick that fails when pressed.
       expect(voiceRecognitionSlot.of(settings).modelId, isNull);
     });
 
@@ -145,9 +144,8 @@ void main() {
           ),
         );
         app.container.invalidate(appSettingsProvider);
-        // Pinned by hand, or carried from a phone that had a synthesiser. Either
-        // way there is nothing here to say it with — which is also the desktop's
-        // answer to a phone-carried file: read-aloud stays unoffered.
+        // Pinned by hand or carried from a phone with a synthesiser: there is
+        // nothing here to say it with.
         expect(app.container.read(speechReadyProvider), isFalse);
 
         final desktop = TestApp.create();

@@ -4,14 +4,9 @@ import "package:flutter_riverpod/misc.dart" show KeepAliveLink;
 
 import "../providers.dart";
 
-/// Which chats' controllers stay in memory once nothing watches them: the
-/// [kept] most recently selected, and any that is working. The rest are let
-/// go at the next selection or turn end, so a long session does not hold
-/// every chat it opened.
-///
-/// Letting go only closes a keep-alive: a controller something still
-/// listens to (a page, voice, a mirror being served, a headless send) lives
-/// until that listener leaves.
+/// Letting go only closes a keep-alive: a controller something still listens
+/// to (a page, voice, a mirror being served, a headless send) lives until
+/// that listener leaves.
 class OpenChats {
   OpenChats(this._busy) {
     _busy.addListener(_sweep);
@@ -19,9 +14,7 @@ class OpenChats {
 
   static const kept = 5;
 
-  /// The chats with a turn running or a browser up. A controller's own
-  /// [_Held.working] covers what outlasts these: a room still settling, a
-  /// background job, a turn being started, an automatic compaction.
+  /// The chats with a turn running or a browser up.
   final ValueListenable<Set<String>> _busy;
 
   /// Most recent last.
@@ -36,7 +29,6 @@ class OpenChats {
     required bool Function() working,
   }) => _held[chatId] = _Held(keepAlive, working)..link = keepAlive();
 
-  /// [chatId]'s controller was disposed.
   void dropped(String chatId) => _held.remove(chatId);
 
   void selected(String? chatId) {

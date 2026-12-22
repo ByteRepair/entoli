@@ -318,7 +318,6 @@ void main() {
       expect(text, contains("project rules"));
       expect(text, contains("this is an anonymous chat"));
 
-      // Nothing to render: nothing.
       expect(renderInstructions(const []), isEmpty);
     });
   });

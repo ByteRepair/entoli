@@ -4,12 +4,11 @@ import "package:entoli_core/model/intent_action.dart";
 
 /// `agent_chat/intents`: where the Apple Runners' App Intents reach an
 /// [IntentRegistry]. Swift calls `perform` with an action's id and its
-/// arguments, and gets back the action's result or a `refused` error whose
-/// message is the sentence Shortcuts shows.
+/// arguments, and gets back the result or a `refused` error whose message
+/// Shortcuts shows.
 ///
-/// [listen] says `ready` once the handler is in place. An intent can launch
-/// the app, and until Dart is listening a call would find nothing to answer
-/// it, so the Swift side holds its calls until it hears this.
+/// An intent can launch the app, so the Swift side holds its calls until
+/// [listen] has said `ready`.
 class IntentChannel {
   IntentChannel(this._registry);
 

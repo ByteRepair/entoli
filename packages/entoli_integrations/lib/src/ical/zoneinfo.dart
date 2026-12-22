@@ -4,12 +4,11 @@ import "dart:typed_data";
 import "package:timezone/data/latest_all.dart" as tzdata;
 import "package:timezone/timezone.dart" as tz;
 
-/// A time zone from the system's tz database (`/usr/share/zoneinfo`), read
-/// from its TZif file: an event written in a zone other than the device's
-/// says its times in that zone's wall clock, and Dart knows only the
-/// device's own. The transitions the file lists, then its footer's rule for
-/// every year after them, which a slim file relies on for all of today.
-/// Where the system has no database (Windows), the copy the `timezone`
+/// A time zone from the system's tz database (`/usr/share/zoneinfo`), read from
+/// its TZif file: an event written in a zone other than the device's says its
+/// times in that zone's wall clock, and Dart knows only the device's own. The
+/// transitions the file lists, then its footer's rule for every year after
+/// them; where the system has no database (Windows), the copy the `timezone`
 /// package carries.
 class Zone {
   Zone._(this._transitions, this._offsets, this._rule) : _location = null;

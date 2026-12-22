@@ -41,9 +41,8 @@ class ContextHandOff extends PageHandOff {
   Future<void> openBrowser(AgentBrowser browser, BrowserTab tab) async =>
       openBrowserTab(context, browser, tab);
 
-  /// On a page of its own in the document editor: a message is often long,
-  /// and the `/` and `@` it was written with complete here the way they did
-  /// there.
+  /// A message opens in the document editor on a page of its own, so its `/`
+  /// and `@` complete there.
   @override
   Future<String?> editMessage(String text) {
     final at = container.read(selectedProjectProvider);

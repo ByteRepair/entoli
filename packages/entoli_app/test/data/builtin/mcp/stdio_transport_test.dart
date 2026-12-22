@@ -10,8 +10,6 @@ import "package:flutter_test/flutter_test.dart";
 /// How an older program takes `server/discover`.
 enum _Probed { refuses, ends, breaks, isUpset }
 
-/// A local server's program: what it was sent, and [answer] to reply to it
-/// when the test says.
 class _Program implements McpProcess {
   _Program({
     this.legacy = false,
@@ -25,7 +23,6 @@ class _Program implements McpProcess {
   /// What a [legacy] one does when asked in a version it does not know.
   final _Probed onProbe;
 
-  /// The error it answers `initialize` with, where it does.
   final String? failsWith;
   var _probed = false;
 

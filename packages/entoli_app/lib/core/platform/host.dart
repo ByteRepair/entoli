@@ -144,11 +144,11 @@ StartupTools createStartupTools(
   );
 }
 
-/// What runs downloaded models here. Android and Linux run llama.cpp's server
-/// where this build carried one: Android's native library directory (the one
-/// place an app may exec from), or the Linux bundle's `lib/`. A machine's own
-/// llama.cpp is reached as a provider instead. iOS and macOS run MLX where the
-/// handshake says the build links it and the OS can run it.
+/// What runs downloaded models here: llama.cpp's server on Android's native
+/// library directory (the one place an app may exec from) and the Linux
+/// bundle's `lib/`, MLX on iOS and macOS where the handshake says the build
+/// links it and the OS can run it. A machine's own llama.cpp is reached as a
+/// provider instead.
 Future<LocalEngine> createLocalEngine(String cacheDir) async {
   if (Platform.isIOS || Platform.isMacOS) {
     final probe = await _appleProbe();
@@ -244,10 +244,9 @@ String? _readMeminfo() {
 /// `MemTotal` out of [meminfo], in bytes. Null where it is not there.
 int? linuxTotalMemory(String? meminfo) => procBytes(meminfo, "MemTotal");
 
-/// [AppleFm] where the device could carry Apple's on-device model. Hardware
-/// that never could is null, out of every picker; a model that is merely not
-/// enabled yet keeps its endpoint, and a turn's failure says why, since that
-/// can flip mid-session.
+/// [AppleFm] where the device could carry Apple's on-device model; hardware
+/// that never could is null, while a model merely not enabled yet keeps its
+/// endpoint, since that can flip mid-session.
 Future<AppleFm?> createAppleFm() async {
   final probe = await _appleProbe();
   return switch (probe?.reason) {
@@ -288,8 +287,7 @@ Future<AppleFmProbe?> askAppleHandshake() async {
 
 /// The channel's `memory` [answer]: Metal's working set, and on a phone what
 /// the OS still lets the app grow by. A phone's binding limit is the one it
-/// may not have said, and a budget without it would be the Mac's guess: the
-/// reading is still shown, its budget unknown.
+/// may not have said, so the reading is still shown, its budget unknown.
 DeviceMemory? appleMemoryOf(Object? answer, {required bool mac}) {
   final memory = answer as Map<Object?, Object?>? ?? const {};
   final graphics = memory["workingSet"] as int?;

@@ -2,11 +2,9 @@ import "l10n/translation.dart";
 import "models.dart";
 import "shell_job.dart" show firstLine;
 
-/// What the user can react to a message with — any message, their own
-/// included. A reaction is something said: it goes on the log as a user
-/// message holding a [ReactionPart], and the room routes it to whoever wrote
-/// the message, as it would a message mentioning them.
-/// See "Reactions" in `packages/entoli_core/lib/model/AGENTS.md`.
+/// What the user can react with; a reaction goes on the log as a user message
+/// holding a [ReactionPart]. See "Reactions" in
+/// `packages/entoli_core/lib/model/AGENTS.md`.
 enum Reaction {
   thumbsUp("👍"),
   thumbsDown("👎"),
@@ -17,11 +15,9 @@ enum Reaction {
 
   const Reaction(this.emoji);
 
-  /// What the log keeps and the page draws.
   final String emoji;
 
-  /// The emoji in words, the user's, and in English what the model is told
-  /// beside it: a small model reading 😠 alone is guessing.
+  /// The emoji in words, in the user's language and in English for the model.
   Phrase get label => Phrase(
     (tr) => switch (this) {
       thumbsUp => tr.model.thumbsUp,
@@ -33,16 +29,13 @@ enum Reaction {
     },
   );
 
-  /// The reaction [emoji] is, or null for one this build does not offer — a
-  /// log a newer build wrote.
+  /// The reaction [emoji] is, or null for one this build does not offer.
   static Reaction? of(String emoji) =>
       values.where((r) => r.emoji == emoji).firstOrNull;
 }
 
-/// The user's [reaction] to [message], as the message that says it. It
-/// carries [message]'s author, which only a member's reply has; whether that
-/// routes to them is the room's to decide when it dispatches, the way it is
-/// for a mention.
+/// The user's [reaction] to [message] as the message that says it, carrying
+/// [message]'s author.
 Message reactionTo(
   Message message,
   Reaction reaction, {
@@ -57,16 +50,14 @@ Message reactionTo(
       messageId: message.id,
       emoji: reaction.emoji,
       author: message.author,
-      // What tells the model which message it was: the id is never shown to
-      // it, and the message may be any of the thread's, or compacted away.
+      // What tells the model which message it was: the id is never shown.
       excerpt: firstLine(message.plainText, max: 200),
     ),
   ],
 );
 
 extension Reactions on Message {
-  /// The reaction this message is, or null where it is anything else.
-  /// Only a user message can be one, so a reply's many parts are not walked.
+  /// The reaction this message is, or null; only a user message can be one.
   ReactionPart? get reaction => role == MessageRole.user
       ? parts.whereType<ReactionPart>().firstOrNull
       : null;
@@ -75,10 +66,8 @@ extension Reactions on Message {
   bool get isPrompt => role == MessageRole.user && reaction == null;
 }
 
-/// The reactions on [messages] not taken back, oldest first — to the message
-/// [to] and with [emoji] where they are given. The one statement of what a
-/// live reaction is: what the action row shows, what the picker shows
-/// chosen, and what a retraction takes back.
+/// The reactions on [messages] not taken back, oldest first, matching [to] and
+/// [emoji] where given.
 Iterable<Message> liveReactions(
   List<Message> messages, {
   String? to,
@@ -92,8 +81,7 @@ Iterable<Message> liveReactions(
 });
 
 /// The emoji each message on [messages] has live, by its id, each once in
-/// the order first made. The reactions themselves are not drawn: each is
-/// said, and shown on what it answers.
+/// first-made order.
 Map<String, List<String>> reactionsOn(List<Message> messages) {
   final on = <String, List<String>>{};
   for (final message in liveReactions(messages)) {

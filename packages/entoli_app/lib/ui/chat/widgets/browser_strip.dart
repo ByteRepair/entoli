@@ -19,8 +19,6 @@ import "browser_input.dart";
 import "../../../app/devices/chat.dart";
 import "../../../app/running.dart" show browserTabOf;
 
-/// The chat's browser tab and the card that watches it, where there is one to
-/// show.
 ({BrowserTab tab, void Function(BuildContext context) open})? browserOf(
   AgentBrowser browser,
   DeviceChat chat,
@@ -30,7 +28,6 @@ import "../../../app/running.dart" show browserTabOf;
   return (tab: tab, open: (context) => openBrowserTab(context, browser, tab));
 }
 
-/// [tab]'s live view, in a card over the chat.
 void openBrowserTab(
   BuildContext context,
   AgentBrowser browser,
@@ -44,9 +41,8 @@ void openBrowserTab(
   ),
 );
 
-/// What the chat's browser is waiting on the user for, across the whole bar
-/// above the pills: a file to upload, a sign-in, or the agent's own words for
-/// what it needs done as the button that opens the browser to do it.
+/// What the chat's browser is waiting on the user for: an upload, a sign-in,
+/// or the agent's own words.
 class BrowserPrompts extends ConsumerWidget {
   const BrowserPrompts({super.key, required this.chatId});
 
@@ -127,9 +123,8 @@ class BrowserPrompts extends ConsumerWidget {
   }
 }
 
-/// A file chooser the page opened, waiting on the user: the agent is not
-/// trusted to pick what leaves the machine here, so the user picks with the
-/// system's own file picker, and Upload hands the page what they picked.
+/// A file chooser the page opened, waiting on the user; the agent is not
+/// trusted to pick what leaves the machine.
 class UploadPanel extends ConsumerStatefulWidget {
   const UploadPanel({
     super.key,
@@ -246,9 +241,8 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
   }
 }
 
-/// What the agent asked the user to sign in with. The values live in this
-/// widget's fields and go from here to the tab, which types them into the
-/// page; nothing else holds them, and they are gone with the panel.
+/// What the agent asked the user to sign in with; the values live only in this
+/// panel's fields.
 class CredentialPanel extends StatefulWidget {
   const CredentialPanel({
     super.key,
@@ -364,11 +358,8 @@ class _CredentialPanelState extends State<CredentialPanel> {
   }
 }
 
-/// A page's host, or its title where it has none to show.
-/// The live view: the page's title and address over its frames, for as long
-/// as the card is open, with the browser's own back, forward and reload, and
-/// the page itself under the user's mouse and keyboard. Listens again when the
-/// tab is reopened under it.
+/// The live view of a page over its frames, with the browser's own controls
+/// and the page under the user's mouse and keyboard.
 class BrowserCard extends StatefulWidget {
   const BrowserCard({
     super.key,
@@ -379,9 +370,8 @@ class BrowserCard extends StatefulWidget {
 
   final BrowserTab tab;
 
-  /// Whether the browser can open a window; Android's WebView cannot, and
-  /// this card is its view. iOS's is put on screen, for the touches a
-  /// script's clicks cannot stand in for.
+  /// Whether the browser can open a window; Android's WebView cannot, so this
+  /// card is its view.
   final bool window;
 
   /// Quit the whole browser, every chat's tab with it.
@@ -465,7 +455,7 @@ class _BrowserCardState extends State<BrowserCard> {
     super.dispose();
   }
 
-  /// Fire [send], saying in the log rather than on screen when it fails: the
+  /// Fires [send], logging rather than saying on screen when it fails; the
   /// next frame shows whether it landed.
   void _send(Future<void> Function() send) {
     unawaited(
@@ -492,9 +482,8 @@ class _BrowserCardState extends State<BrowserCard> {
     return _mac ? keys.isMetaPressed : keys.isControlPressed;
   }
 
-  /// The menu a right click or a held finger opens: what the page's own
-  /// would offer for editing, against the user's clipboard. Chrome draws its
-  /// menu nowhere a hidden browser or the screencast could show it.
+  /// The editing menu a right click or held finger opens, against the user's
+  /// clipboard; Chrome draws its own nowhere a screencast could show.
   Future<void> _menu(Offset global) async {
     final choice = await showMenuAt<PageEdit>(context, global, [
       PopupMenuItem(value: PageEdit.cut, child: Text(context.tr.chat.cut)),
@@ -582,7 +571,6 @@ class _BrowserCardState extends State<BrowserCard> {
     _touchStart = null;
   }
 
-  /// A point on the drawn frame, in the page's CSS pixels.
   Offset _toPage(Offset local, Size drawn) {
     final frame = _frame;
     if (frame == null || drawn.width == 0 || drawn.height == 0) return local;
@@ -705,8 +693,8 @@ class _BrowserCardState extends State<BrowserCard> {
     -_toPage(event.localPanDelta, drawn),
   );
 
-  /// Every key goes to the page while the viewport has focus — Tab and Escape
-  /// included, which would otherwise move focus or close the card.
+  /// Every key goes to the page while the viewport has focus, including Tab
+  /// and Escape.
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) {
       _keys.up(event.physicalKey, modifiers: _modifiers);

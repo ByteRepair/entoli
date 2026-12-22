@@ -5,13 +5,8 @@ import "package:entoli_core/model/link_bytes.dart";
 import "dart:typed_data";
 
 /// What one device tells another so the two can find each other and open a
-/// data channel: where to rendezvous (a LAN signaling server or a relay room),
-/// the pairing secret that authenticates the channel once it is up, and a name.
-///
-/// The secret travels only through this object — shown as a QR, typed as a
-/// code, pasted as text — never through the rendezvous itself, which is what
-/// makes a machine in the middle unable to derive the channel keys. See
-/// `handshake.dart`.
+/// data channel; the secret travels only through this object, never through
+/// the rendezvous itself. See `handshake.dart`.
 class PairingOffer {
   PairingOffer({
     required this.kind,
@@ -34,8 +29,8 @@ class PairingOffer {
   final List<String> hosts;
   final int port;
 
-  /// Relay mode: the user-supplied WebSocket endpoint. The room is derived
-  /// from the secret, so it is not written here either.
+  /// Relay mode: the user-supplied WebSocket endpoint; the room is derived
+  /// from the secret, not written here.
   final String relayUrl;
 
   /// The one-time code the LAN server expects while its window is open.
@@ -70,7 +65,6 @@ class PairingOffer {
     );
   }
 
-  /// What the QR holds.
   String encode() =>
       "$prefix${encodeLinkBytes(utf8.encode(jsonEncode(toJson())))}";
 
@@ -94,8 +88,7 @@ class PairingOffer {
 
 final _random = Random.secure();
 
-/// A fresh pairing secret: 32 random bytes, base64url. High entropy is what
-/// lets the handshake lean on it instead of a human-chosen passphrase.
+/// A fresh pairing secret: 32 random bytes, base64url.
 String generatePsk() {
   final bytes = Uint8List(32);
   for (var i = 0; i < bytes.length; i++) {

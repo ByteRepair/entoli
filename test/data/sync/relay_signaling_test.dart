@@ -7,10 +7,9 @@ import "package:flutter_test/flutter_test.dart";
 import "../../../tool/sync/sync_relay_server.dart";
 
 /// The relay, both halves, with no socket between them. `RelayRooms` is the
-/// shipped forwarding — `tool/sync/sync_relay_server.dart` is what a user would
-/// run, imported here rather than copied, since a second implementation in the
-/// test would let the one people actually run drift out from under it. A relay
-/// that forwarded to the wrong side would be found by nothing else.
+/// shipped forwarding — `tool/sync/sync_relay_server.dart`, imported here
+/// rather than copied, since a second implementation in the test would let the
+/// one people actually run drift out from under it.
 void main() {
   test("a room token gives nothing away about the secret it came from", () {
     final room = RelaySignaler.roomFor("a-pairing-secret");
@@ -141,7 +140,6 @@ void main() {
 
       // The room join is what announces the role.
       expect(sent.first, jsonEncode({"join": "room", "role": "i"}));
-      // And what was sent is what the other side is given.
       expect(jsonDecode(sent.last! as String), {"offer": "v=0 offer"});
     });
 

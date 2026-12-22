@@ -13,15 +13,11 @@ import "package:entoli_core/model/model_process.dart";
 
 import "../../harness.dart";
 
-// The app's half and the host's half of the model host, wired over a real
-// Unix socket in this process: what crosses is the real framing, and nothing
-// is launched. The host's native half is a mock channel of the test's own.
-//
-// Plain `test`s, not `testWidgets`: sockets and isolates run on real time.
+// The two halves of the model host over a real Unix socket, in plain `test`s
+// since sockets run on real time.
 
 const native = MethodChannel("test/models");
 
-/// Answers each message with what it was started with and what it was sent.
 void _echo((SendPort, List<Object?>) init) async {
   final (reply, argument) = init;
   final port = ReceivePort();
@@ -36,8 +32,8 @@ void _echo((SendPort, List<Object?>) init) async {
 
 const echo = WorkerKind("echo", _echo);
 
-/// A host whose launches are counted, and whose current host end can be
-/// dropped the way a crash would drop it.
+/// A host whose launches are counted, and whose host end can be dropped like a
+/// crash.
 class Launches {
   var count = 0;
   HostConnection? hostEnd;
@@ -246,7 +242,6 @@ void main() {
 
       // Nothing was in it: the holder was not told it lost anything.
       expect(lost, isFalse);
-      // The next ask starts another.
       process.hold();
       await process.channel(native.name).invokeMethod("load");
       expect(launches.count, 2);
@@ -274,8 +269,8 @@ void main() {
       launches.hostEnd!.close();
       await lease.lost.timeout(const Duration(seconds: 5));
 
-      // Nothing new holds the next one: it goes once the wait is up, though
-      // the first lease was never released by its holder.
+      // Nothing new holds the next one: it goes once the wait is up, though the
+      // first was never released.
       await process.channel(native.name).invokeMethod("load");
       expect(launches.count, 2);
       await launches.hostEnd!.done.timeout(const Duration(seconds: 5));

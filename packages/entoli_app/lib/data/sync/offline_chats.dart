@@ -17,7 +17,6 @@ import "offline_link.dart";
 import "peers.dart";
 import "sync_feature.dart";
 
-/// Where chats kept offline go, and whether one that does not say is kept.
 class OfflineStorage {
   const OfflineStorage({
     required this.files,
@@ -79,15 +78,12 @@ class OfflineChats implements SyncFeature {
   /// Deleted here, and waiting to be where it lives.
   bool isDeleted(String chatId) => _copies?.isDeleted(chatId) ?? false;
 
-  /// [peerId] is up, and is told which of this device's [chats] to keep.
   Future<void> tellWhatToKeep(String peerId, List<ChatState> chats) async =>
       _home?.greet(peerId, chats);
 
-  /// [peerId] is up, and these are its chats.
   void connected(String peerId, Iterable<String> chatIds) =>
       _copies?.greet(peerId, chatIds);
 
-  /// Bring the copy of [peerId]'s [chatId] up to date, or make or drop it.
   void refresh(String peerId, String chatId) =>
       _copies?.refresh(peerId, chatId);
 
@@ -110,7 +106,6 @@ class OfflineChats implements SyncFeature {
   Future<void> _serve(String peerId, SyncCopyRequest request) async =>
       _home?.serve(peerId, request);
 
-  /// A file of a chat kept by either of the two devices.
   Future<Uint8List?> read(String peerId, String chatId, String path) async =>
       await _home?.read(peerId, chatId, path) ??
       await _copies?.read(peerId, chatId, path);
@@ -127,7 +122,6 @@ class OfflineChats implements SyncFeature {
   ProjectSettings? settingsOf(ProjectRef project) =>
       _copies?.settingsOf(project);
 
-  /// Whether there were any to change.
   Future<bool> writeSettings(ProjectRef project, ProjectSettings to) async =>
       await _copies?.writeSettings(project, to) ?? false;
 
@@ -136,7 +130,6 @@ class OfflineChats implements SyncFeature {
   Future<void> goneFrom(String peerId, String chatId) async =>
       _copies?.goneFrom(peerId, chatId);
 
-  /// [peerId] is unpaired, and everything kept of it goes.
   Future<void> forget(String peerId) async => _copies?.forget(peerId);
 
   /// Every peer is gone: once nothing of theirs is still being written.

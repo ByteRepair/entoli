@@ -15,9 +15,8 @@ IconData? _iconOf(RunningThing thing) => thing.kind == RunningKind.browser
     : null;
 
 /// What the chat has running beside the reply, as one row of pills that
-/// scrolls sideways: what each of [runningSources] has, those of a kind
-/// gathered into a group that opens to a pill apiece. Not turn-scoped: a
-/// browser tab and a job outlive the turn that started them.
+/// scrolls sideways. Not turn-scoped: a browser tab and a job outlive the turn
+/// that started them.
 class RunningStrip extends ConsumerStatefulWidget {
   const RunningStrip({super.key, required this.view});
 
@@ -106,7 +105,7 @@ class _RunningStripState extends ConsumerState<RunningStrip> {
 }
 
 /// "3 sub-agents running", which a tap opens to a pill per sub-agent and
-/// closes again. Open, the pills sit inside it, on its own surface.
+/// closes again.
 class _Group extends StatelessWidget {
   const _Group({
     required this.label,
@@ -143,7 +142,6 @@ class _Group extends StatelessWidget {
                 fontWeight: FontWeight.w500,
               ),
             ),
-            // Points the way the pills open, and back once they have.
             AnimatedRotation(
               turns: open ? 0.5 : 0,
               duration: _duration,
@@ -168,8 +166,6 @@ class _Group extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             header,
-            // Revealed from the left as the group widens, fading in at their
-            // own size, and the same way back.
             TweenAnimationBuilder<double>(
               tween: Tween(end: open ? 1 : 0),
               duration: _duration,

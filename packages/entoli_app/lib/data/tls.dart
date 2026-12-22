@@ -1,27 +1,8 @@
 // The TLS trust the app's network calls are made under: the system's root
-// store first, the bundled Mozilla set once behind it.
-//
-// Dart reads the OS's own root store for its HTTPS trust. On Windows the
-// store's population is schannel's, on demand, and a dart:io handshake never
-// asks for it — so a machine whose store has not been refreshed past the root
-// an endpoint now chains under fails its handshake with "unable to get local
-// issuer certificate" however correct the chain that arrived: a fresh VM, an
-// LTSC or trimmed image, a box between updates. A browser answers the same
-// problem by carrying its own audited root set, and the fallback below does
-// the same, on Windows only — elsewhere the store is maintained as the OS's.
-//
-// The shape is security by the same order everywhere: the system's store is
-// the first and ordinary answer (a network a machine in-spects, whose root
-// sits in that store, works there); the fallback is the certificate
-// verification failing alone, and the second verify is against Mozilla's
-// audited set, which a machine-in-the-middle chain is not on. A chain refused
-// by both fails as it would have.
-//
-// The bundled set is a circumvention, not a choice: dart-lang/sdk#52266
-// (https://github.com/dart-lang/sdk/issues/52266) is the Dart issue it exists
-// for — a dart:io handshake never triggering the store's population — and
-// once that is fixed, discard assets/certs/cacert.pem and the fallback here
-// with it; tracked on our end by #294.
+// store first, the bundled Mozilla set once behind it, on Windows only, where
+// a dart:io handshake never triggers schannel's population of the store —
+// dart-lang/sdk#52266 (https://github.com/dart-lang/sdk/issues/52266), tracked
+// on our end by #294; once fixed, discard assets/certs/cacert.pem with it.
 import "dart:async";
 import "dart:io";
 
@@ -40,10 +21,9 @@ const _mozillaAsset = "$appAssets/certs/cacert.pem";
 http.Client tlsClient() => TlsFallbackClient(IOClient());
 
 /// The relay's WebSocket, under the same trust and the same fallback: the
-/// first connect waits on the store's verdict, and where it is the
-/// certificate verification that refused, one reconnect under the bundled set.
-/// [readyTimeout] bounds each attempt's wait on the store, the first as the
-/// caller's patience and the second's its own.
+/// first connect waits on the store's verdict, and where the certificate
+/// verification refused, one reconnect under the bundled set; [readyTimeout]
+/// bounds each attempt's wait on the store.
 Future<WebSocketChannel> tlsWebSocketChannel(
   Uri uri, {
   List<String>? protocols,
@@ -82,9 +62,9 @@ Future<WebSocketChannel> tlsWebSocketChannel(
 
 Future<SecurityContext>? _mozillaRootMemo;
 
-/// The `SecurityContext` whose trust is exactly the bundled Mozilla set,
-/// read once: every client this file builds shares it, and none of them reads
-/// the asset until the system's store has refused.
+/// The `SecurityContext` whose trust is exactly the bundled Mozilla set, read
+/// once and shared by every client here, none reading the asset until the
+/// system's store has refused.
 Future<SecurityContext> _mozillaRootContext() =>
     _mozillaRootMemo ??= _loadMozillaRootContext();
 
@@ -100,15 +80,8 @@ Future<SecurityContext> _loadMozillaRootContext() async {
 /// for the client this wraps.]
 ///
 /// Sends under the system's trust; where that handshake dies on the
-/// certificate verification alone — and only there, so every other reason a
-/// handshake fails keeps its original error — the same request runs again
-/// under the bundled set, and this client is the bundled-set client from then
-/// on, a per-endpoint fact: the host whose verify refused does not change
-/// under the same instance. The retry is a fresh copy of the request, not
-/// the first send's instance: `finalize` is the first thing a `package:http`
-/// send does, before the socket the handshake dies on, so by the time this
-/// sees the refusal the original is unsendable — a second finalize answers
-/// "Can't finalize a finalized Request." before any connection starts.
+/// certificate verification alone, the same request runs again under the
+/// bundled set from a fresh copy, as `finalize` has already consumed the first.
 class TlsFallbackClient extends http.BaseClient {
   TlsFallbackClient(this._client, {bool? windows, http.Client? fallback})
     : _windows = windows ?? Platform.isWindows,
@@ -124,9 +97,8 @@ class TlsFallbackClient extends http.BaseClient {
   Future<http.Client>? _building;
 
   /// The host whose certificate verify refused and now verifies under the
-  /// bundled set — a map, not a flag: one client instance can reach two
-  /// hosts (the marketplace's index and its raw entries), and their verdicts
-  /// are separate facts.
+  /// bundled set — a map, not a flag, as one client instance can reach two
+  /// hosts whose verdicts are separate facts.
   final Map<String, http.Client> _bundledHosts = {};
 
   @override
@@ -157,9 +129,8 @@ class TlsFallbackClient extends http.BaseClient {
     }
   }
 
-  /// The bundled set's client, built once, on the first
-  /// certificate-verify refusal at the earliest: nothing here loads the
-  /// asset for a machine whose store answered.
+  /// The bundled set's client, built once on the first certificate-verify
+  /// refusal; nothing here loads the asset for a machine whose store answered.
   Future<http.Client> _mozillaClient() => _building ??= _bundledFallback != null
       ? Future.value(_bundledFallback)
       : _buildMozillaClient();
@@ -175,13 +146,9 @@ class TlsFallbackClient extends http.BaseClient {
   // it.
 }
 
-/// A request the retry's send may finalize itself. The first send's
-/// `finalize` has already run by the time the handshake died, and a second
-/// send of that instance throws at finalize before any connection starts;
-/// a buffered `http.Request`'s method, url, headers and body bytes all stay
-/// readable after, which is all a copy needs. Only a buffered one replays —
-/// it is what every caller sends — anything else arrives again as before
-/// and stays the caller's.
+/// A request the retry's send may finalize itself, from a buffered
+/// `http.Request` whose method, url, headers and body bytes stay readable
+/// after the first send's `finalize`.
 http.BaseRequest _replayable(http.BaseRequest request) {
   if (request is! http.Request) return request;
   return http.Request(request.method, request.url)

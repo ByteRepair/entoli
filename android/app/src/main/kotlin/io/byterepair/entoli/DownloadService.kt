@@ -4,9 +4,8 @@ import android.app.Notification
 import android.content.Intent
 import android.content.pm.ServiceInfo
 
-// A voice model being fetched. The only one of the three whose wording comes
-// from Dart: which model is being downloaded is the catalog's, and Kotlin has
-// never heard of the catalog.
+// A voice model being fetched; its label comes from Dart, since the catalog is
+// the Dart side's.
 class DownloadService : ForegroundWork() {
     override val job = "download"
     override val channelId = "downloads"
@@ -19,10 +18,8 @@ class DownloadService : ForegroundWork() {
         val received = intent.getLongExtra(EXTRA_RECEIVED, 0)
         val total = intent.getLongExtra(EXTRA_TOTAL, 0)
         builder.setContentText("Downloading $label")
-        // Kilobytes, because the bar takes an Int and a 358 MB model is more
-        // bytes than one holds. Indeterminate where the size is not known yet,
-        // which is a bar that says "something is happening" rather than one
-        // that says "nothing is".
+        // Kilobytes: the bar takes an Int, and a 358 MB model is more bytes
+        // than one holds.
         if (total > 0) {
             builder.setProgress((total / 1024).toInt(), (received / 1024).toInt(), false)
         } else {

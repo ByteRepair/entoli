@@ -22,8 +22,8 @@ final _refused = RegExp("[^A-Za-z0-9_-]");
 
 /// [tool] of [server] as the model calls it: the server's prefix, then the
 /// tool's name with anything a provider refuses made `_`. One too long for
-/// a provider is cut, and ends in a hash of the whole so two cut alike
-/// stay apart.
+/// a provider is cut, ending in a hash of the whole so two cut alike stay
+/// apart.
 String mcpToolName(String server, String tool) {
   final whole =
       "${mcpToolPrefix(server)}"
@@ -33,9 +33,9 @@ String mcpToolName(String server, String tool) {
   return "${whole.substring(0, _nameLimit - 7)}_$hash";
 }
 
-/// A tool of an MCP server's, called on the server. Gated as a change
-/// unless the server says it only reads, and what the server says of it
-/// handed to the classifier as the server's claim rather than the truth.
+/// A tool of an MCP server's, called on the server: gated as a change unless
+/// the server says it only reads, and what the server says of it handed to
+/// the classifier as its claim rather than the truth.
 abstract class McpServerTool extends ConnectorCallTool<Map<String, Object?>> {
   McpServerTool(super.offer, this.server);
 
@@ -113,7 +113,6 @@ abstract class McpServerTool extends ConnectorCallTool<Map<String, Object?>> {
   );
 }
 
-/// One of the tools a server lists.
 class McpTool extends McpServerTool {
   McpTool(super.offer, super.server, this.info);
 

@@ -12,9 +12,8 @@ import "voice_models.dart";
 import "voice_slots.dart" show voiceRecognitionSlot;
 
 /// Dictation's streaming model, which no setting names: the provider picked
-/// to listen with, as its own streaming model where it has one; with nothing
-/// picked, what Automatic finds for the job. Null where none streams, and
-/// dictation then listens as voice mode does.
+/// to listen with, as its own streaming model where it has one; null where
+/// none streams.
 final _streamingProvider = Provider<ModelRef?>(
   (ref) => _streamingPick(
     ref.watch(appSettingsProvider),
@@ -22,7 +21,6 @@ final _streamingProvider = Provider<ModelRef?>(
   ),
 );
 
-/// Whether there is anything to dictate with, which [dictationStart] starts.
 final dictationReadyProvider = Provider<bool>(
   (ref) =>
       ref.watch(_streamingProvider) != null ||
@@ -30,8 +28,7 @@ final dictationReadyProvider = Provider<bool>(
 );
 
 /// What starts a session, [context] being what is written ahead of the words to
-/// come. A [StreamingSession] is still to be opened. Null where there is nothing
-/// to dictate with.
+/// come. Null where there is nothing to dictate with.
 Future<ListeningSession> Function()? dictationStart(
   Ref ref, {
   required String? Function() context,

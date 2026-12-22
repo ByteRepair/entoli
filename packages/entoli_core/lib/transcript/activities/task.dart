@@ -29,17 +29,17 @@ final class TaskActivity extends ToolActivity {
 }
 
 /// A message carrying on what this chat started. To a sub-agent it is that
-/// sub-agent's run, drawn as a `task` is, its transcript opened at this
-/// exchange; to a sub-session it is a call like any other. Which one is read
-/// off the conversation: a sub-agent's id is the `task` call that started it.
+/// sub-agent's run, drawn as a `task` is; to a sub-session it is a call like
+/// any other. Which one is read off the conversation: a sub-agent's id is the
+/// `task` call that started it.
 final class SendMessageActivity extends ToolActivity {
   const SendMessageActivity();
 
   @override
   String get tool => sendMessageToolName;
 
-  /// The sub-agent [run]'s call is to, or null for a sub-session. Read
-  /// rather than watched: the `task` it names was written before this call.
+  /// The sub-agent [run]'s call is to, or null for a sub-session. Read rather
+  /// than watched: the `task` it names was written before this call.
   Activity _of(SettingReader reader, Run run) {
     final to = stringArg(run.call?.argumentsJson, "to");
     final chat = reader
@@ -70,11 +70,10 @@ final class SendMessageActivity extends ToolActivity {
       _of(reader, run).detail(reader, run);
 }
 
-/// A sub-agent's run: the sub-agent that ran, and behind it its own
-/// transcript as it is written — the same activities a reply has — with the
-/// text it returned standing in where there is no transcript. Shown for the
-/// call in the reply and for the sub-agent's pill alike; the prompt is the
-/// call's where the call is to hand, [prompt] until then.
+/// A sub-agent's run: the sub-agent that ran, and behind it its own transcript
+/// as it is written, with the text it returned standing in where there is no
+/// transcript. The prompt is the call's where the call is to hand, [prompt]
+/// until then.
 final class SubAgentActivity extends Activity {
   const SubAgentActivity({
     required this.agent,
@@ -94,8 +93,8 @@ final class SubAgentActivity extends Activity {
 
   String _idOf(Run run) => agentId ?? run.callId!;
 
-  /// Whether the sub-agent is at work on this call: a background one's call
-  /// is answered when it starts, and it works on after.
+  /// Whether the sub-agent is at work on this call: a background one's call is
+  /// answered when it starts, and it works on after.
   bool _working(SettingReader reader, Run run) =>
       reader
           .watch(

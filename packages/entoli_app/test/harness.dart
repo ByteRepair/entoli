@@ -95,23 +95,18 @@ import "tracked_disk.dart";
 
 /// The shell a test gets by default: a real host shell where the test pretends
 /// to be a phone — any [LinuxHost] but a desktop's — and `UnavailableShell`
-/// otherwise. The terminal settings page gates on `canRunCommands`, so a test
-/// pretending to be a phone has to answer true the way the real one would. A
-/// test pretending to be a native desktop passes [shell] explicitly.
+/// otherwise. The terminal settings page gates on `canRunCommands`, so a phone
+/// test has to answer true the way the real one would.
 Shell _defaultShell(LinuxHost linux) => linux.hasHostShell
     ? const UnavailableShell()
     : LocalShell(environment: () => const {});
 
-/// The fixed "now" every test runs under, so a reminder's fire time is judged
-/// against this rather than the wall clock. Picked before every reminder fire
-/// date the suite uses, so a trigger due "today" stays due and one set for
-/// later is not yet due.
+/// The fixed "now" every test runs under, picked before every reminder fire
+/// date the suite uses so a trigger due "today" stays due.
 final _testNow = DateTime(2026, 7, 1, 12);
 
-/// The app over a throwaway data directory, with the backend faked. Create one
-/// per test and [dispose] it in `tearDown`.
 /// The wait before a turn's retry round, which a test sets rather than waits
-/// out: the real backoff until it does.
+/// out.
 class TestRetry {
   Backoff wait = exponentialBackoff;
 
@@ -145,55 +140,12 @@ class TestApp {
     required this.container,
   });
 
-  /// The secrets the app's notifier writes into — exposed so a test can assert
-  /// on what a settings save put in the store, the way `config` is for the
-  /// settings file.
+  /// The secrets the app's notifier writes into, exposed so a test can assert
+  /// on what a settings save stored.
   final AppSecrets secrets;
 
-  /// [store] defaults to the real one over a temp directory, since most of the
-  /// suite is checking what the app does with what is on disk. Pass a
+  /// [store] defaults to the real one over a temp directory; pass a
   /// [FakeChatStore] where the subject is which records a turn wrote.
-  ///
-  /// [handoff] is which of the three platforms the workspace explorer thinks it
-  /// is on. The default can do nothing outside the app, which is right for
-  /// every test that is not about the explorer.
-  /// [voiceModels] is which voice models the app has downloaded. The default
-  /// has none, which is what takes voice mode off the composer.
-  ///
-  /// [nativeVoice] is which of the device's own engines it has, the thing an
-  /// Android phone answers and nothing else does. It joins [voiceModels] in the
-  /// usable set the way `main` builds it, so a test says which engines exist
-  /// rather than which sentinel ids to pretend are installed — the ids come
-  /// from the fake voice's own `nativePicks`, so a fake made an iPhone's
-  /// seeds Apple's. The default has
-  /// neither, which is every platform a VM test would otherwise be pretending
-  /// to be.
-  /// [localModels] is which on-device models are downloaded, and
-  /// [localRuntime] what would run one — the two halves the On-device page
-  /// turns on. The default has no engine, which is every platform but those
-  /// that run models and so what most of the suite should be pretending to be;
-  /// [localEngineMissing] is a build that should have carried one and did not.
-  /// [linuxes] is which distributions are installed, and [linuxHost] how this
-  /// device would run one — the two halves the Terminal page turns on. The
-  /// default is a desktop's, which runs none, and so what most of the suite
-  /// should be pretending to be.
-  /// [hub] is for the one page that reads a [SyncHub] directly — the Sync
-  /// settings category, which draws this device's identity and the paired
-  /// list off it. Build one with [testSyncHub], which is asynchronous because
-  /// an identity is a generated keypair. Everything else about sync goes
-  /// through the provider overrides below and needs no hub at all.
-  ///
-  /// [remotes] is the Remotes section of the sidebar: chats mirrored from a
-  /// paired device. Empty by default, which is every test with no sync in it —
-  /// and load-bearing, because it is also what stands in for the [SyncHub]
-  /// nothing here builds. [mirrors] is what one of those chats reads as.
-  ///
-  /// [modelCatalogCached] is whether a models.dev catalog is in hand, so the
-  /// setup screen has no catalog to fetch: true by default. [modelsDev]
-  /// answers that fetch; by default it fails, so nothing reaches models.dev.
-  /// [showAdvanced] draws every advanced setting, as most tests are about
-  /// the settings rather than whether they are hidden; null leaves it to the
-  /// setting, for the tests of the hiding.
   factory TestApp.create({
     PromptLibrary? library,
     AppUpdateHost updateHost = const UnavailableAppUpdateHost(),
@@ -291,18 +243,18 @@ class TestApp {
           )
         : NoLocalEngine(missingFromBuild: localEngineMissing);
     final work = FakeBackgroundWork();
-    // The real one over the two fakes it sits between: what a page shows of a
-    // warm-up, and what stopping one reaches, is all its own.
+    // The real one over the two fakes it sits between.
     final warmUp = prefill
         ? LocalPrefill(engine: engine, background: work, warmup: testWarmup())
         : null;
+    // The ids come from the fake voice's own `nativePicks`, so a fake made for
+    // an iPhone seeds Apple's.
     final system = {
       if (nativeVoice.recognition) speech.nativePicks.recognition,
       if (nativeVoice.speech) speech.nativePicks.speech,
     };
     // The real one over an in-memory store: what a settings page reads back
-    // after it writes is [AppSecrets]'s own, so faking it would only prove
-    // the fake.
+    // after it writes is [AppSecrets]'s own.
     final appSecrets = AppSecrets(FakeSecretStore());
     final retry = TestRetry();
     final app = TestApp._(
@@ -422,9 +374,7 @@ class TestApp {
             copyProgressProvider.overrideWith(FakeCopiesInProgress.new),
             mirrorLoadsProvider.overrideWith(FakeMirrorsLoading.new),
           ],
-          // What the hub would say of the devices [remotes] are from: named
-          // as they are there, online as they are, with the projects their
-          // chats are in.
+          // What the hub would say of the devices [remotes] are from.
           if (hub == null) ...[
             syncPeersProvider.overrideWith(
               () => FakePairedDevices({
@@ -460,7 +410,7 @@ class TestApp {
       ),
     );
     // A pick resolves against the providers the gates read, as the app's
-    // registry resolves against the same settings and installs.
+    // registry does.
     backend
       ..providers = (() => app.container.read(modelProvidersProvider))
       ..cutsUtterances = speech.hasModelCatalog;
@@ -482,8 +432,7 @@ class TestApp {
   final FakeAssistantLaunch assistant;
 
   /// The clock a trigger is set against. Default unavailable, which is every
-  /// platform but Android and so what most of the suite should be pretending
-  /// to be.
+  /// platform but Android.
   final FakeReminderAlarms reminderAlarms;
   final FakeBackupHandoff backups;
   final FakeAppRestart restart;
@@ -502,8 +451,7 @@ class TestApp {
   set appHidden(bool hidden) =>
       container.read(appHiddenProvider.notifier).set(hidden);
 
-  /// The warm-up, where a test asked for one — null otherwise, which is the
-  /// platform most of the suite is pretending to be.
+  /// The warm-up, where a test asked for one — null otherwise.
   final LocalPrefill? prefill;
 
   final FakeBackgroundWork work;
@@ -511,8 +459,7 @@ class TestApp {
 
   ChatRepository get repo => container.read(chatRepositoryProvider);
 
-  /// Loads [modelId] the way a turn would, under the default settings but for
-  /// [device] and how many may be loaded at once.
+  /// Loads [modelId] the way a turn would, under the default settings.
   Future<LocalInstance> serveLocal(
     String modelId, {
     String? device,
@@ -521,29 +468,25 @@ class TestApp {
       .read(localEngineProvider)
       .serve(modelId, testLocalOptions(device: device, maxRunning: maxRunning));
 
-  /// Settings on disk, written the way the app writes them — which is also
-  /// what puts them in the synchronous copy `AppSettings.load` reads.
+  /// Settings on disk, written the way the app writes them, which also updates
+  /// the synchronous copy `AppSettings.load` reads.
   Future<void> seedSettings(AppSettings settings) => settings.save(config);
 
-  /// Each paired device's projects listed apart from this device's, rather
-  /// than folded in by name as the combined project view the app starts in
-  /// does. Needs no await: the settings copy reads see is set before the
-  /// write.
+  /// Each paired device's projects listed apart from this device's rather than
+  /// folded in by name.
   Future<void> listDevicesApart() =>
       seedSettings(AppSettings(combinedProjectView: false));
 
-  /// The app-level default, written the way the app writes it.
   Future<void> seedGlobalDefault({String? providerId, String? modelId}) =>
       seedSettings(
         AppSettings(defaultProviderId: providerId, defaultModelId: modelId),
       );
 
-  /// The configured providers, written the way the app writes them.
   Future<void> seedProviders(List<LlmProviderConfig> providers) =>
       seedSettings(AppSettings(llmProviders: providers));
 
-  /// Pick both of [voiceModelPair], which is what makes voice mode ready. From
-  /// a `testWidgets` body this wants a real clock: `io(tester, app.pickVoiceModels)`.
+  /// Pick both of [voiceModelPair], which is what makes voice mode ready; from
+  /// a `testWidgets` body this wants a real clock.
   Future<void> pickVoiceModels() async {
     final settings = container.read(appSettingsProvider.notifier);
     await settings.setVoiceModel(
@@ -556,31 +499,26 @@ class TestApp {
     );
   }
 
-  /// A chat that is already in the sidebar, which creating one now is.
   Future<Chat> seedChat({String title = "old chat", String? project}) =>
       repo.createChat(title: title, project: project);
 
-  /// A chat open to be taken away from. Nothing selected is the new-chat
-  /// screen, so a test about arriving there has to start somewhere else for
-  /// the arrival to be visible at all.
+  /// A chat open to be taken away from: nothing selected is the new-chat
+  /// screen.
   Future<Chat> openSomeChat({String title = "old chat"}) async {
     final chat = await seedChat(title: title);
     container.read(selectedChatIdProvider.notifier).select(chat.state.id);
     return chat;
   }
 
-  /// A whole chat on disk, conversation and all.
   Future<void> writeChat(Chat chat, {bool finished = true}) =>
       writeChatVia(repo, chat, finished: finished);
 
-  /// A chat's own overrides, written the way the chat settings page writes them.
   Future<void> seedChatMeta(String chatId, ChatMeta meta) =>
       container.read(chatStoreProvider).saveMeta(chatId, meta);
 
-  /// A seeded chat made temporary at the chat level. `reanchor` is the
-  /// load-bearing half: without it the TTL has nothing to count from and the
-  /// chat is silently not temporary, which every assertion about one then
-  /// passes for the wrong reason.
+  /// A seeded chat made temporary at the chat level; `reanchor` is
+  /// load-bearing, since without it the TTL has nothing to count from and the
+  /// chat is silently not temporary.
   Future<void> makeTemporary(
     ChatState state, {
     TempChatTtl ttl = TempChatTtl.hours24,
@@ -592,13 +530,9 @@ class TestApp {
   Future<ChatMeta> savedMeta(String chatId) =>
       container.read(chatStoreProvider).loadMeta(chatId);
 
-  /// Pump [child] as the whole app. [settle] is for a widget that never comes
-  /// to rest — a spinner runs forever, and settling on one times out.
-  /// It wraps in `FocusFollowsKeyboard` because `main` does, and draws under the
-  /// app's own palette because `main` does — a page that paints itself a colour
-  /// of its own is only visible against the real one. [brightness] is for the
-  /// widgets that pick a colour per palette rather than reading one out of the
-  /// scheme.
+  /// Pump [child] as the whole app; [settle] false is for a widget that never
+  /// comes to rest. Wraps in `FocusFollowsKeyboard` and the app's own palette,
+  /// as `main` does.
   Future<void> pump(
     WidgetTester tester,
     Widget child, {
@@ -610,9 +544,7 @@ class TestApp {
         container: container,
         child: MaterialApp(
           // A plain ripple rather than Material 3's InkSparkle, which a test
-          // host (Android by default) paints as a fragment shader the CPU
-          // rasterizes: every tap was tens of milliseconds a frame for as long
-          // as the sparkle ran, seconds a test, and no assertion looks at it.
+          // host paints as a fragment shader the CPU rasterizes.
           theme: entoliTheme(
             brightness,
           ).copyWith(splashFactory: InkRipple.splashFactory),
@@ -629,8 +561,7 @@ class TestApp {
     if (settle) await settleIo(tester);
   }
 
-  /// A finished reply holding [markdown], which is the only state that renders
-  /// it — a streaming one shows raw text.
+  /// A finished reply holding [markdown]: a streaming one shows raw text.
   Future<void> pumpReply(
     WidgetTester tester,
     String markdown, {
@@ -660,9 +591,7 @@ class TestApp {
 }
 
 /// A real [SyncHub] with nothing under it: an in-memory registry and secret
-/// store, and no signaling, so it binds no socket and dials nothing. What the
-/// Sync page reads off one — the fingerprint, the peers, the pairing window —
-/// is all its own, so faking the hub would only ever prove the fake.
+/// store, and no signaling, so it binds no socket and dials nothing.
 Future<SyncHub> testSyncHub({
   DeviceRegistry? devices,
   AppSettings Function()? settings,
@@ -689,9 +618,8 @@ Future<SyncHub> testSyncHub({
   settingsLedger: FileSettingsLedger(MemoryFileSystem(), "/sync/settings"),
 );
 
-/// Put a whole chat on disk the way the app would have: its state, then its
-/// conversation as the records a turn would have appended. There is no
-/// whole-log write to call instead — see `ChatStore.append`.
+/// Put a whole chat on disk as its state, then the records a turn would have
+/// appended; there is no whole-log write instead — see `ChatStore.append`.
 Future<void> writeChatTo(
   ChatStore store,
   Chat chat, {
@@ -701,9 +629,7 @@ Future<void> writeChatTo(
   await store.append(chat.state.id, _asWritten(chat.messages, finished));
 }
 
-/// The same through a [ChatRepository], which is what a UI or repository test
-/// wants: `saveState` resolves the TTL and anchors it, so a chat written
-/// straight to the store is one no turn could have produced.
+/// The same through a [ChatRepository], which resolves the TTL and anchors it.
 Future<void> writeChatVia(
   ChatRepository repo,
   Chat chat, {
@@ -713,11 +639,11 @@ Future<void> writeChatVia(
   await repo.append(chat.state.id, _asWritten(chat.messages, finished));
 }
 
-/// The records, plus the one closing each reply. A log with no closing record
+/// The records, plus the one closing each reply: a log with no closing record
 /// reads as a turn the process was killed in the middle of, which is the point
-/// of `finished: false` and a surprise everywhere else. Stamped the way the
-/// room writes every message: a reply that names no author is Athena's, and
-/// a say that names no one was said to her.
+/// of `finished: false`. Stamped the way the room writes every message: a
+/// reply that names no author is Athena's, and a say that names no one was
+/// said to her.
 List<ChatRecord> _asWritten(List<Message> messages, bool finished) => [
   ...recordsOf([
     for (final m in messages)
@@ -750,15 +676,11 @@ ChatState makeState(String id, {String? project, int day = 2}) => ChatState(
   project: project,
 );
 
-/// Settle, giving the app's own file I/O real time as it goes: rounds of real
-/// time and a frame until the disk owes no answer and nothing animates. The
-/// disk is asked rather than guessed at ([TrackedDisk]), since a store write
-/// started by a tap shows no spinner while it runs.
-///
-/// [least] rounds happen whatever the disk says, for what is real work and not
-/// a file: an image decoding, a hash. Past [tries], a round still follows while
-/// something animates, up to [limit] of real time; a disk that has not answered
-/// by then fails the test.
+/// Settle, giving the app's own file I/O real time as it goes: rounds until
+/// the disk owes no answer and nothing animates. [least] rounds happen whatever
+/// the disk says, for what is real work and not a file; past [tries], a round
+/// still follows while something animates, up to [limit], after which a disk
+/// that has not answered fails the test.
 Future<void> settleIo(
   WidgetTester tester, {
   int least = 6,
@@ -783,9 +705,8 @@ Future<void> settleIo(
   } while (TrackedDisk.busy);
 }
 
-/// Real time for what is in flight to land, then a frame to read it in. True
-/// where the disk owed nothing on either side: an answer given during the
-/// round is read in its frame, which may ask for more.
+/// Real time for what is in flight to land, then a frame to read it in; true
+/// where the disk owed nothing on either side.
 Future<bool> _round(WidgetTester tester) async {
   final before = TrackedDisk.busy;
   await tester.runAsync(
@@ -796,9 +717,8 @@ Future<bool> _round(WidgetTester tester) async {
 }
 
 /// [settleIo]'s rounds without the settle, for a page holding something that
-/// never comes to rest — a live Bot Avatar: real rounds for the I/O, then a
-/// frame, until [n] in a row in which the disk owed nothing, since what it
-/// answers may start an animation of its own.
+/// never comes to rest: until [n] rounds in a row in which the disk owed
+/// nothing.
 Future<void> frames(WidgetTester tester, [int n = 20]) async {
   var still = 0;
   while (still < n) {
@@ -807,10 +727,9 @@ Future<void> frames(WidgetTester tester, [int n = 20]) async {
 }
 
 /// Pump until [done] holds, letting real file I/O run between frames, then
-/// settle. For a tap whose effect lands on disk: [settleIo]'s rounds are a
-/// guess at how long the I/O takes, and a loaded CI machine outlasts it. Bound
-/// by real time, and fails rather than returning, so a slow run waits and a
-/// broken one says what never came.
+/// settle; bound by real time and fails rather than returning. For a tap whose
+/// effect lands on disk: [settleIo]'s rounds are a guess at how long the I/O
+/// takes, and a loaded CI machine outlasts them.
 Future<void> settleUntil(
   WidgetTester tester,
   bool Function() done, {
@@ -825,9 +744,9 @@ Future<void> settleUntil(
   await tester.pumpAndSettle();
 }
 
-/// Pump until [work] completes, letting real file I/O run in between. For a
+/// Pump until [work] completes, letting real file I/O run in between; for a
 /// future made on the fake clock, which [io] must not await even once it has
-/// finished: it answers through the fake clock's microtasks, and nothing pumps
+/// finished, since it answers through the clock's microtasks and nothing pumps
 /// inside `runAsync`.
 Future<T> settleOn<T>(
   WidgetTester tester,
@@ -840,28 +759,22 @@ Future<T> settleOn<T>(
   return work;
 }
 
-/// Run [body] where its file I/O can actually complete. A `testWidgets` body
-/// runs on a fake clock, and the store is asynchronous now — awaiting a save
-/// directly in one waits forever. Everything that reads or writes through the
-/// store or the settings goes through here. Work already started on the fake
-/// clock is [settleOn]'s.
+/// Run [body] where its file I/O can actually complete: a `testWidgets` body
+/// runs on a fake clock, and awaiting a save directly in one waits forever.
+/// Work already started on the fake clock is [settleOn]'s.
 Future<T> io<T>(WidgetTester tester, Future<T> Function() body) async {
-  // Drain first. The store runs one operation at a time, so a read here would
-  // queue behind a save the turn left in flight — and that save only advances
-  // when the tree is pumped, which cannot happen from inside `runAsync`.
+  // Drain first: the store runs one operation at a time, so a read here would
+  // queue behind a save the turn left in flight, and that save only advances
+  // when the tree is pumped, which cannot happen inside `runAsync`.
   await settleIo(tester);
   return (await tester.runAsync(body)) as T;
 }
 
-/// Type [text] into the composer and send it, then wait for the bubble.
-///
-/// Two things here are not obvious and were re-derived at every call site
-/// before this was shared. The bare `pump` is required: the send button builds
-/// off a `ValueNotifier` and is dead until the frame after the field has
-/// something in it. And the wait is for the bubble rather than for [text],
-/// which is still in the field this pump is clearing — and rather than
-/// `settleIo`, which would find an idle tree and stop while the chat was being
-/// written, there being no spinner up until a turn starts.
+/// Type [text] into the composer and send it, then wait for the bubble. The
+/// bare `pump` is required, since the send button is dead until the frame
+/// after the field has something in it; the wait is for the bubble, not [text],
+/// which is still in the field, and not `settleIo`, which would stop while the
+/// chat was being written.
 Future<void> sendMessage(WidgetTester tester, String text) async {
   await tester.enterText(find.byType(TextField).last, text);
   await tester.pump();
@@ -870,9 +783,8 @@ Future<void> sendMessage(WidgetTester tester, String text) async {
   await settleIo(tester);
 }
 
-/// Pump until [until] matches, letting real file I/O run in between. A widget
-/// test's clock is fake and never advances it, so anything read off disk needs
-/// real time and a rebuild interleaved by hand. Fails where nothing ever does.
+/// Pump until [until] matches, letting real file I/O run in between; fails
+/// where nothing ever does.
 Future<void> pumpUntil(
   WidgetTester tester,
   Finder until, {
@@ -890,14 +802,9 @@ Future<void> pumpUntil(
   }
 }
 
-/// A chat parked mid-turn with [event] delivered and [until] on screen. The
-/// turn is held open the way a real one is while the agent waits to be told
-/// something, so the composer is gone and answering is the only way on.
+/// A chat parked mid-turn with [event] delivered and [until] on screen; the
+/// turn is held open, so the composer is gone and answering is the only way on.
 /// Returns the chat's id.
-///
-/// Shared by everything that draws turn-scoped view state — approvals,
-/// questions, and whatever asks next — since the ten lines that get a chat into
-/// that position are the same ten every time.
 Future<String> heldTurn(
   WidgetTester tester,
   TestApp app, {
@@ -927,21 +834,15 @@ Future<String> heldTurn(
   return id;
 }
 
-/// Android's back key, as the engine reports it. True if something in the app
-/// handled it; false is the app being left.
-///
-/// This asks the framework directly, which is a step further in than a real
-/// press gets: Android only forwards one while the framework has said it wants
-/// it. [frameworkHandlesBack] is that half, and a test that presses without
-/// watching it passes happily over a device that closes the app.
+/// Android's back key: true if something in the app handled it. Asks the
+/// framework directly; [frameworkHandlesBack] is the half a real press needs.
 Future<bool> pressBack(WidgetTester tester) async {
   final handled = await tester.binding.handlePopRoute();
   await settleIo(tester);
   return handled;
 }
 
-/// Out of the providers editor to the page under it, where it is open: a
-/// saved entry's editor stays open on it.
+/// Out of the providers editor to the page under it, where it is open.
 Future<void> leaveProvidersEditor(WidgetTester tester) async {
   if (find.byType(ProvidersEditorPage).evaluate().isNotEmpty) {
     await pressBack(tester);
@@ -950,17 +851,10 @@ Future<void> leaveProvidersEditor(WidgetTester tester) async {
 }
 
 /// Every answer the framework has given the platform about who owns the back
-/// key, newest last. Android keeps its own back callback disabled while the
-/// latest is false, so the press finishes the activity instead of arriving.
-///
-/// Install it before the thing under test: this is what the app *said*, not
-/// what it would have done if asked.
-///
-/// It resumes the app as well, because a test starts with no lifecycle state at
-/// all and `WidgetsApp` deliberately says nothing to the engine until there is
-/// one — so without this the list is empty however the app behaves. And it
-/// takes `SystemChannels.platform` over for the test, which `Clipboard` and
-/// `HapticFeedback` ride too.
+/// key, newest last; Android keeps its own back callback disabled while the
+/// latest is false. Install it before the thing under test. It resumes the app
+/// too, since a test starts with no lifecycle state, and takes
+/// `SystemChannels.platform` over.
 List<bool> frameworkHandlesBack(WidgetTester tester) {
   final answers = <bool>[];
   final messenger = tester.binding.defaultBinaryMessenger;
@@ -981,10 +875,8 @@ List<bool> frameworkHandlesBack(WidgetTester tester) {
   return answers;
 }
 
-/// Everything the app put on the clipboard, in order. Takes
-/// `SystemChannels.platform` over for the test, the same way
-/// [frameworkHandlesBack] does — so a test wanting both wants one of them.
-/// [html] collects each rich copy's HTML document beside it.
+/// Everything the app put on the clipboard, in order; takes
+/// `SystemChannels.platform` over the way [frameworkHandlesBack] does.
 List<String> clipboard(WidgetTester tester, {List<String>? html}) {
   final copied = <String>[];
   final messenger = tester.binding.defaultBinaryMessenger;
@@ -1012,12 +904,9 @@ List<String> clipboard(WidgetTester tester, {List<String>? html}) {
   return copied;
 }
 
-/// A mouse drag from [from] to [to] — [to] null collapses the selection at
-/// [from] — and Ctrl+C over it. The whole of what a selection-copy test
-/// varies in is the two positions; the gesture, the pump between them and
-/// the key sequence are the same every time. The copy is settled in real
-/// rounds, since a formula in it is drawn to a picture first, and drawing
-/// only advances on the real clock.
+/// A mouse drag from [from] to [to] ([to] null collapses the selection at
+/// [from]) and Ctrl+C over it, settled in real rounds since a formula is drawn
+/// to a picture first.
 Future<void> dragCopy(WidgetTester tester, Offset from, {Offset? to}) async {
   final gesture = await tester.startGesture(
     from,
@@ -1035,34 +924,29 @@ Future<void> dragCopy(WidgetTester tester, Offset from, {Offset? to}) async {
 }
 
 /// The soft keyboard, the way the platform reports one: insets over the bottom
-/// of the window, and nothing else. [up] false is it going away — which on
-/// Android is the whole of what a back gesture says about it.
+/// of the window; [up] false is it going away, which on Android is all a back
+/// gesture says about it.
 Future<void> softKeyboard(WidgetTester tester, {required bool up}) async {
   addTearDown(tester.view.resetViewInsets);
   tester.view.viewInsets = FakeViewPadding(bottom: up ? 300 : 0);
   await tester.pump();
 }
 
-/// The two models a ready voice session needs: what the voice tests install
-/// through `TestApp.create(voiceModels: ...)` and pick through
-/// [TestApp.pickVoiceModels]. One pair rather than a copy per test, and named
-/// halves rather than a set, because a copy that installs one id and picks
-/// another leaves voice mode reading "not ready" — and every assertion under
-/// it then takes the settings branch instead of failing.
+/// The two models a ready voice session needs, installed through
+/// `TestApp.create(voiceModels: ...)` and picked through
+/// [TestApp.pickVoiceModels]; a copy that installs one id and picks another
+/// leaves voice mode not ready.
 const voiceModelPair = (recognition: "whisper-tiny", speech: "piper-en_US-amy");
 
 /// The same pair as a set, which is the shape `TestApp.create` installs.
 final voiceModelIds = {voiceModelPair.recognition, voiceModelPair.speech};
 
-/// What About reads. Nothing serves `version.json` under `flutter test`, so a
-/// test that asserts on the version asserts on this — see `appVersion` in
-/// `core/platform/`.
+/// What About reads: nothing serves `version.json` under `flutter test`, see
+/// `appVersion` in `core/platform/`.
 const testAppVersion = "1.2.3";
 
-/// Whether [button] would do anything if it were pressed. A dead one is still
-/// drawn and still hit by a tap, so its callback is the only thing that says so.
-///
-/// `IconButton` is not a `ButtonStyleButton`, which is why this asks twice.
+/// Whether [button] would do anything if pressed: a dead one is still hit by a
+/// tap, so its callback is the only thing that says so.
 bool enabled(WidgetTester tester, Finder button) =>
     switch (tester.widget(button)) {
       IconButton(:final onPressed) => onPressed != null,
@@ -1070,15 +954,13 @@ bool enabled(WidgetTester tester, Finder button) =>
       final other => throw ArgumentError("not a button: ${other.runtimeType}"),
     };
 
-/// An icon button by the tooltip on it, which is how most of them are named.
 Finder buttonTipped(String tooltip) => find.ancestor(
   of: find.byTooltip(tooltip),
   matching: find.byType(IconButton),
 );
 
-/// Whether [field] holds the caret. A `TextField` here has no `FocusNode` of its
-/// own, so the node to ask is the `EditableText`'s inside it — which is also
-/// what a `SelectableText` is built out of.
+/// Whether [field] holds the caret, asked of the `EditableText` inside it: a
+/// `TextField` here has no `FocusNode` of its own.
 bool holdsCaret(WidgetTester tester, Finder field) => tester
     .widget<EditableText>(
       find.descendant(of: field, matching: find.byType(EditableText)),
@@ -1086,17 +968,14 @@ bool holdsCaret(WidgetTester tester, Finder field) => tester
     .focusNode
     .hasFocus;
 
-/// Run the test in a window of [size], put back when it ends. Anything
-/// asserting about a layout either side of a breakpoint needs one; forgetting
-/// the reset leaks the size into a later test.
+/// Run the test in a window of [size], put back when it ends.
 void useWindow(WidgetTester tester, Size size) {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
 }
 
-/// The app under system bars, the way Android draws it: the window is the whole
-/// screen and what the status and navigation bars cover is [padding].
+/// The app under system bars, the way Android draws it.
 Widget underSystemBars(EdgeInsets padding, Widget child) => Builder(
   builder: (context) => MediaQuery(
     data: MediaQuery.of(
@@ -1106,8 +985,8 @@ Widget underSystemBars(EdgeInsets padding, Widget child) => Builder(
   ),
 );
 
-/// Bring [target] into view. A page taller than the test window builds only
-/// the part of itself that shows, so the finders cannot see the rest.
+/// Bring [target] into view, since a page taller than the window builds only
+/// what shows.
 Future<void> scrollTo(WidgetTester tester, Finder target) async {
   if (target.evaluate().isEmpty) {
     await tester.dragUntilVisible(
@@ -1118,12 +997,11 @@ Future<void> scrollTo(WidgetTester tester, Finder target) async {
     await tester.pumpAndSettle();
   }
   // Built is not the same as tappable: the drag stops as soon as the target
-  // exists, which can leave half of it under the edge of the window.
+  // exists.
   await tester.ensureVisible(target);
   await tester.pumpAndSettle();
 }
 
-/// A project's own skills or agents page.
 Future<void> pumpProjectPrompts(
   WidgetTester tester,
   TestApp app,
@@ -1137,9 +1015,8 @@ Future<void> pumpProjectPrompts(
   await settleIo(tester);
 }
 
-/// The settings page opened on [category]. A default would mean two different
-/// pages depending on which test file is being read, so it is named at every
-/// call site.
+/// The settings page opened on [category], named at every call site since there
+/// is no default.
 Future<void> pumpSettings(
   WidgetTester tester,
   TestApp app,
@@ -1149,21 +1026,17 @@ Future<void> pumpSettings(
   await openCategory(tester, category);
 }
 
-/// A settings category's tile by its label, in the panel or the list of them.
 Finder tile(String label) => find.widgetWithText(ListTile, label);
 
-/// The settings page at its Appearance section, which is in General and far
-/// enough down a test window to need scrolling to. Shared by the two files that
-/// test what is in it.
+/// The settings page at its Appearance section, which sits far enough down the
+/// General page to need scrolling to.
 Future<void> pumpAppearance(WidgetTester tester, TestApp app) async {
   await pumpSettings(tester, app, SettingsCategory.general);
   await scrollTo(tester, find.text("Appearance"));
 }
 
-/// Move the settings page to [category]. Wide, the categories are a panel and
-/// the tap only swaps what is beside it; narrow, they are the page and each
-/// category is pushed over it — so getting to another one means going back to
-/// the list first, which is what the bar's title says.
+/// Move the settings page to [category]: wide, the categories are a panel;
+/// narrow, they are the page and each category is pushed over it.
 Future<void> openCategory(
   WidgetTester tester,
   SettingsCategory category,
@@ -1173,36 +1046,27 @@ Future<void> openCategory(
   }
   final categoryTile = tile(category.label.english);
   // Coming back from a far-down category, the one wanted can be above the
-  // viewport, off the top of the list's extent. A drag down finds the top,
-  // where [scrollTo]'s drag-up cannot.
+  // viewport, where [scrollTo]'s drag-up cannot find it.
   if (categoryTile.evaluate().isEmpty) {
     await tester.drag(find.byType(Scrollable).first, const Offset(0, 400));
     await tester.pumpAndSettle();
   }
-  // [scrollTo] answers every state left above it: not built, it drags up from
-  // the list's top; built, it only brings what is there to a tappable place —
-  // which a tile sitting in the cache extent past the window's edge still
-  // needs. Its drag-up is the reason the drag-down runs first: without the
-  // tile built it would align the list so far up that the categories above
-  // fall out of the tree and leave the next call with nothing to tap.
+  // The drag-down runs first: [scrollTo]'s drag-up would otherwise align the
+  // list so far up that the categories above fall out of the tree.
   await scrollTo(tester, categoryTile);
   await tester.tap(categoryTile);
   await settleIo(tester);
 }
 
-/// The settings switch row titled [title]; a tap on it flips the switch.
 Finder settingSwitch(String title) =>
     find.widgetWithText(ResettableSwitch, title);
 
-/// The switch on the row [row] finds: its value, and whether it can flip.
 Switch switchOn(WidgetTester tester, Finder row) => tester.widget<Switch>(
   find.descendant(of: row, matching: find.byType(Switch)),
 );
 
-/// Open the model dropdown. Scoped to the field labelled [label] — the LLMs
-/// page has two pickers of the same type, and the chat settings page three —
-/// defaulting to the one under "LLM".
-/// Open the catalog of the model picker under the field labelled [label].
+/// Open the model dropdown under the field labelled [label], defaulting to the
+/// one under "LLM".
 Future<void> openPickerFor(WidgetTester tester, {String label = "LLM"}) async {
   final labelField = find.ancestor(
     of: find.text(label),
@@ -1214,10 +1078,7 @@ Future<void> openPickerFor(WidgetTester tester, {String label = "LLM"}) async {
   );
 }
 
-/// Item labels of the open dropdown popup, which renders in its own ListView
-/// above the page's.
-/// Open the catalog of the [ModelPicker] [field] finds — the only one where
-/// it is null.
+/// Open the catalog of the [ModelPicker] [field] finds, or the only one.
 Future<void> openModelCatalog(WidgetTester tester, {Finder? field}) async {
   await tester.tap(
     find.descendant(
@@ -1257,6 +1118,8 @@ List<String> catalogLabels(WidgetTester tester) => [
     ?t.data,
 ];
 
+/// Item labels of the open dropdown popup, which renders in its own ListView
+/// above the page's.
 List<String?> popupLabels(WidgetTester tester) => tester
     .widgetList<Text>(
       find.descendant(
@@ -1267,16 +1130,8 @@ List<String?> popupLabels(WidgetTester tester) => tester
     .map((t) => t.data)
     .toList();
 
-/// Give whatever is still in flight a chance to land. The predicate may be
-/// async, since some of what lands has to be read back off disk.
-///
-/// The ceiling is generous because it costs nothing: this returns the moment
-/// the condition holds, so only a genuine failure ever pays it. At 200ms the
-/// title call was occasionally still in flight on a machine running the rest
-/// of the suite alongside it, which is what CI always is.
-///
-/// For `test`, not `testWidgets`: it waits on the real clock, which a widget
-/// test's fake one only advances when the tree is pumped.
+/// Give whatever is still in flight a chance to land; the predicate may be
+/// async. For `test`, not `testWidgets`, since it waits on the real clock.
 Future<void> waitFor(
   FutureOr<bool> Function() done, {
   String what = "it",
@@ -1313,9 +1168,8 @@ mixin HeldStateReads on ChatStore {
   }
 }
 
-/// A data directory that cleans itself up when the test ends. `forDirectory`
-/// deliberately creates nothing, and every caller needs the default project's
-/// directories — made with `dart:io` so this stays synchronous.
+/// A data directory that cleans itself up when the test ends, with the default
+/// project's directories made.
 AppConfig tempConfig([String prefix = "agent_chat_test_"]) {
   final tmp = Directory.systemTemp.createTempSync(prefix);
   final disk = TrackedDisk();
@@ -1326,8 +1180,7 @@ AppConfig tempConfig([String prefix = "agent_chat_test_"]) {
     await disk.retire();
     if (!tmp.existsSync()) return;
     // The read-only guard leaves the skills directories `555`; a deletion
-    // needs the parent writable, so give it back before tearing down.
-    // Windows' read-only attribute does not stop a deletion this way.
+    // needs the parent writable, so give it back. Windows does not need this.
     if (!Platform.isWindows) {
       try {
         Process.runSync("chmod", ["-R", "u+w", tmp.path]);
@@ -1338,8 +1191,7 @@ AppConfig tempConfig([String prefix = "agent_chat_test_"]) {
   return config;
 }
 
-/// A data directory in memory, for a test the disk is incidental to: a write
-/// nobody awaited, as a listener's, has no directory to outlive.
+/// A data directory in memory, for a test the disk is incidental to.
 AppConfig memoryConfig() {
   final config = AppConfig.forDirectory(MemoryFileSystem(), "/data");
   config.fs.directory(config.chatsDir()).createSync(recursive: true);
@@ -1347,8 +1199,8 @@ AppConfig memoryConfig() {
   return config;
 }
 
-/// An empty temp directory, torn down when the test ends — for a file a test
-/// stages outside any data directory.
+/// An empty temp directory, torn down when the test ends, for a file staged
+/// outside any data directory.
 Directory tempDir([String prefix = "agent_chat_test_"]) {
   final dir = Directory.systemTemp.createTempSync(prefix);
   addTearDown(() => dir.deleteSync(recursive: true));
@@ -1356,14 +1208,12 @@ Directory tempDir([String prefix = "agent_chat_test_"]) {
 }
 
 /// A data directory [AppConfig.load] made from nothing, the state a first
-/// launch is in — unlike [tempConfig], which builds the folders itself.
+/// launch is in.
 Future<AppConfig> loadedTempConfig() =>
     AppConfig.load(const LocalFileSystem(), tempDir().path);
 
-/// Reload a project's prompt library and settle, so what a page draws reflects
-/// what is on disk rather than the test's seeded library. The reload is real
-/// file I/O, so it goes through `runAsync`; [settle] turns the settle off for
-/// the case that wants the library swapped while the page is left pumping.
+/// Reload a project's prompt library and settle, since the reload is real file
+/// I/O; [settle] false leaves the page pumping.
 Future<void> reloadLibrary(
   WidgetTester tester,
   TestApp app, {
@@ -1376,9 +1226,8 @@ Future<void> reloadLibrary(
   if (settle) await settleIo(tester);
 }
 
-/// Write a skill the library will offer, the shape `loadSkillDirectories`
-/// reads: one folder, one `SKILL.md` with conforming frontmatter. The folder
-/// name is the skill's name, as the spec requires the two to match.
+/// Write a skill the library will offer: one folder, one `SKILL.md` with
+/// conforming frontmatter, the folder name being the skill's name.
 Future<void> writeSkill(
   TestApp app,
   String name, {
@@ -1404,8 +1253,8 @@ Finder promptPreview(String label) => find.descendant(
   matching: find.byType(InkWell),
 );
 
-/// The text of the open [PromptEditor], anchored to it: a route under
-/// another is still in the tree, and its editors with it.
+/// The text of the open [PromptEditor], anchored to it: a route under another
+/// is still in the tree.
 CodeLineEditingController promptEditorText(WidgetTester tester) => tester
     .widget<CodeEditor>(
       find.descendant(
@@ -1447,8 +1296,8 @@ Future<void> writePrompt(
   await settleIo(tester);
 }
 
-/// [label] run from the settings list row titled [title]: its button where
-/// the row draws its few side by side, its menu's item where they are many.
+/// [label] run from the settings list row titled [title]: a button where the
+/// row has one, its menu's item otherwise.
 Future<void> rowAction(
   WidgetTester tester,
   String title,
@@ -1474,8 +1323,7 @@ Future<void> rowAction(
   }
 }
 
-/// The menu of the settings list row titled [title] open, where it has one:
-/// what the row offers is then either on it or in the menu.
+/// Open the menu of the settings list row titled [title], where it has one.
 Future<void> openRowMenu(WidgetTester tester, String title) async {
   final row = find.widgetWithText(ListTile, title);
   await scrollTo(tester, row);

@@ -9,10 +9,9 @@ import "log.dart";
 import "trigger.dart";
 import "turn_sender.dart";
 
-/// What one trigger run produced. [targetGone] is whether the fire found
-/// its target chat deleted — no turn ran; the trigger was disarmed by the
-/// manager, which owns the bookkeeping, and the fire's own notification
-/// was worded by the runner.
+/// What one trigger run produced; [targetGone] is whether the fire found its
+/// target chat deleted — no turn ran, the manager disarming it and the runner
+/// wording the notification.
 typedef TriggerRunResult = ({
   String chatId,
   TurnOutcome outcome,
@@ -20,10 +19,9 @@ typedef TriggerRunResult = ({
   bool targetGone,
 });
 
-/// The seam between deciding a trigger is due and running its turn — what
-/// [TriggerManager] actually needs, and what its tests stand in for.
-/// [reason] is the kind's own words for why the fire happened, appended to
-/// the prompt rather than sent beside it: the log says why a turn started.
+/// The seam between deciding a trigger is due and running its turn, what
+/// [TriggerManager] needs and its tests stand in for; [reason] is appended to
+/// the prompt rather than sent beside it, so the log says why a turn started.
 abstract interface class TriggerRuns {
   Future<TriggerRunResult> run(
     Trigger trigger,
@@ -33,18 +31,12 @@ abstract interface class TriggerRuns {
 }
 
 /// Creates the chat or finds the target, stamps the trigger fired, and hands
-/// the turn to a [TurnSender]. The sender — wired from the UI layer —
-/// runs the turn through [ChatController], so the controller's `isRunning`
-/// and the backend's `runningTurns` are always in sync. There is one path
-/// that drives a turn, not two, and the desync a separate recorder caused (a
-/// concurrent turn, a missed `interruptLiveTurns`) cannot happen.
-///
-/// **The target is the trigger's [Trigger.chatId]**, not a policy here: null
-/// means a new headless chat — what a schedule the user set is, and what
-/// reminders always were — and a chat id means the conversation that
-/// registered the trigger carries on in it. A watched chat's turns run under
-/// its own meta, [Trigger.meta] being for the new-chat case alone; the turn
-/// is not `headless` there, since `ask_user` has an owner.
+/// the turn to a [TurnSender] wired from the UI layer, so there is one path
+/// driving a turn and the controller's `isRunning` stays in step with the
+/// backend's `runningTurns`. **The target is the trigger's [Trigger.chatId]**:
+/// null means a new headless chat, as a user's schedule or reminder is, and a
+/// chat id means the conversation that registered it carries on, its turns
+/// running under that chat's own meta.
 class TriggerRunner implements TriggerRuns {
   TriggerRunner({
     required this.repo,
@@ -60,7 +52,7 @@ class TriggerRunner implements TriggerRuns {
   final TurnSender sender;
 
   /// Notifies the one thing no one else words: a fire whose target chat has
-  /// gone, which is no turn's completion. Completions are the manager's.
+  /// gone; completions are the manager's.
   final ReminderAlarms alarms;
   final Clock clock;
 
@@ -112,14 +104,10 @@ class TriggerRunner implements TriggerRuns {
   }
 
   /// The chat-side half. The chat is validated before anything is stamped: a
-  /// trigger naming a chat that has been deleted (a swept temp chat among
-  /// them) is the manager's to disarm — the fire answers for itself with a
-  /// notification, worded here where the words the disarm needs are, and
-  /// runs nothing. Nothing re-points the prompt at some other conversation.
-  ///
+  /// trigger naming a chat that has been deleted is the manager's to disarm,
+  /// and this fire answers with a notification, worded here, and runs nothing.
   /// A same-chat fire while the user's own turn runs queues behind it on the
-  /// room rather than being swallowed by Send's refusal — the sender awaits
-  /// the running turn before speaking.
+  /// room rather than being swallowed by Send's refusal.
   Future<
     ({String chatId, TurnOutcome outcome, String snippet, bool targetGone})
   >
@@ -134,7 +122,7 @@ class TriggerRunner implements TriggerRuns {
     } catch (e) {
       // Anything else — a disk error, a storage blip — is not "gone": the
       // trigger stays armed for its next slot, with a line saying what
-      // happened rather than a disarm and a lie about deletion.
+      // happened.
       logFailure(
         "triggers",
         "could not open target chat; the fire is skipped",
@@ -183,11 +171,8 @@ class TriggerRunner implements TriggerRuns {
   }
 
   /// The one wording of "the fire, and what set it off": the prompt (its
-  /// mention first, where the trigger names a member — the composer resolves
-  /// the sigil'd reference into the message and the room routes it like
-  /// any message sent), then the kind's reason in a line below. The tool's
-  /// schema description names this shape, not a literal of a reason's own
-  /// words.
+  /// mention first where the trigger names a member), then the kind's reason
+  /// in a line below; the tool's schema description names this shape.
   static String prompted(String prompt, String reason, {String? member}) => [
     if (member != null) "${CompletionKind.agent.trigger}$member",
     prompt,

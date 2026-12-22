@@ -44,16 +44,15 @@ void main() {
   tearDown(() => app.dispose());
 
   /// send() returns once the prompt is dispatched; the turn ends later, on the
-  /// stream's DoneEvent. Retry rounds wait out real backoff between them, so a
-  /// caller expecting rounds names a limit that covers the waits. [target] is
-  /// the app whose container to read — a test may hold more than one.
+  /// stream's DoneEvent. Retry rounds wait out real backoff, so a caller
+  /// expecting rounds names a limit that covers the waits.
   Future<void> waitIdle(
     String id, {
     Duration limit = const Duration(seconds: 2),
     TestApp? target,
   }) => waitFor(
-    // Between one member's turn and the next nothing runs, and the disk owes
-    // the next one its opening.
+    // Between one member's turn and the next nothing runs, and the disk
+    // owes the next one its opening.
     () async {
       await TrackedDisk.atRest();
       return !(target ?? app).container
@@ -64,9 +63,9 @@ void main() {
     limit: limit,
   );
 
-  /// A chat with a turn under way. Nothing waits for the controller to have
-  /// read the chat back: `send` waits on that itself, which is what lets the
-  /// app drive a controller it built in the same breath.
+  /// Nothing waits for the controller to have read the chat back: `send` waits
+  /// on that itself, which is what lets the app drive a controller it built in
+  /// the same breath.
   Future<(String, ChatController)> startTurn(
     String text, {
     List<Attachment> attachments = const [],
@@ -79,7 +78,6 @@ void main() {
     return (id, controller);
   }
 
-  /// A chat holding one finished exchange, plus its controller.
   Future<(String, ChatController)> chatWithOneTurn(
     String text, {
     List<Attachment> attachments = const [],
@@ -114,9 +112,8 @@ void main() {
     expect(messages.first.role, MessageRole.user);
     expect(textOf(messages.first), "hello");
     expect(app.backend.prompts.single.prompt.plainText, "hello");
-    // Under the date it was logged with, not the clock: what the model is shown
-    // of a user turn carries the moment it was sent, so a turn rebuilt from the
-    // log has to land on the same string. See `userTurnText`.
+    // Under the date it was logged with, not the clock: what the model is
+    // shown of a user turn carries the moment it was sent. See `userTurnText`.
     expect(
       app.backend.prompts.single.prompt.createdAt,
       messages.first.createdAt,
@@ -150,7 +147,6 @@ void main() {
       return (id, controller);
     }
 
-    /// Tap [reply] under [answer], as its bubble would.
     Future<void> pick(
       ChatController controller,
       String id,
@@ -213,9 +209,8 @@ void main() {
   });
 
   group("a new chat", () {
-    /// The name is applied on screen before it is written, and the turn ending
-    /// no longer writes `state.json` on its way past — so a test reading the
-    /// name off disk has to wait for it separately.
+    /// The name is applied on screen before it is written, so a test reading it
+    /// off disk has to wait for it separately.
     Future<void> waitForNameOnDisk(String id) => waitFor(
       () async => (await app.repo.openChat(id)).state.title != "New chat",
       what: "the title reaching disk",
@@ -253,8 +248,7 @@ void main() {
       app.seedSettings(_withTitleModel);
       app.backend.scriptedAnswer = "The first thing asked";
       final (id, controller) = await chatWithOneTurn("first");
-      // Naming runs beside the turn rather than in it, so it is waited for here
-      // rather than left to land after the directory is torn down.
+      // Naming runs beside the turn rather than in it, so wait for it here.
       await waitForNameOnDisk(id);
       await controller.send("second");
       await waitIdle(id);
@@ -262,8 +256,7 @@ void main() {
       expect(app.backend.questions, hasLength(1));
     });
 
-    // A model call on the one turn the user routed away from a model, in a chat
-    // that may have no provider at all.
+    // A model call on the one turn the user routed away from a model.
     test("a chat opened with a command asks no model to name it", () async {
       app.seedSettings(_withTitleModel);
       app.backend.scriptedAnswer = "Listing the files";
@@ -286,9 +279,7 @@ void main() {
       expect((await app.repo.openChat(id)).state.title, "New chat");
     });
 
-    // Naming happens on the same turn that first anchors a temporary chat, and
-    // used to write the state from before it back — leaving the chat with a TTL
-    // and nothing to count from, on disk and in the bar both.
+    // Naming happens on the same turn that first anchors a temporary chat.
     test("naming a temporary chat keeps its countdown", () async {
       app.seedSettings(_withTitleModel..tempChatTtl = TempChatTtl.hours24);
       app.backend.scriptedAnswer = "Saying hello";
@@ -315,7 +306,6 @@ void main() {
     final thinking = reply.parts.whereType<ReasoningPart>().single;
     expect(thinking.text, "let me work it out");
     expect(thinking.durationMs, 3000);
-    // And what the conversation keeps agrees with what was on screen.
     final stored = await app.repo.openChat(id);
     expect(
       stored.messages.last.parts.whereType<ReasoningPart>().single.durationMs,
@@ -383,7 +373,7 @@ void main() {
   });
 
   // A provider that interleaves parts closes the block after the tool it
-  // started. The block is still the one being written, wherever it sits.
+  // started.
   test(
     "a block interrupted by a tool call is closed, not written twice",
     () async {
@@ -438,12 +428,11 @@ void main() {
     );
     expect(app.container.read(chatControllerProvider(id)).isRunning, isFalse);
     // Every message is answered by the main agent, and its phase is open once
-    // the turn is over — the room's two facts, pinned at one of the seams.
+    // the turn is over.
     expect(
       app.container.read(chatControllerProvider(id)).roomPhase,
       RoomPhase.open,
     );
-    // And the errored reply is persisted with the chat.
     final stored = await app.repo.openChat(id);
     expect(stored.messages.last.parts.whereType<ErrorPart>(), hasLength(1));
   });
@@ -471,7 +460,7 @@ void main() {
     app.backend.hold = Completer<void>();
     final (id, _) = await startTurn("hello");
     // Poll the positive first: a wait for status to be null would pass before
-    // any event is processed and stop pinning the behaviour.
+    // any event is processed.
     await waitFor(
       () => textOf(messagesOf(id).last).isNotEmpty,
       what: "the reply to start",
@@ -495,7 +484,6 @@ void main() {
 
     final view = app.container.read(chatControllerProvider(id));
     expect(view.shellOutput, isEmpty);
-    // What the conversation keeps is the pair, and the pair's output.
     final stored = await app.repo.openChat(id);
     expect(stored.messages.last.parts.whereType<ToolCallPart>(), hasLength(1));
     expect(
@@ -508,8 +496,8 @@ void main() {
     );
   });
 
-  // Turn-scoped view state: held while the turn runs, the latest replacing the
-  // last since each is one row, gone when the turn ends, and never written.
+  // Turn-scoped view state: held while the turn runs, gone when the turn ends,
+  // and never written.
   final transients =
       <(String, List<AgentEvent>, String? Function(ChatViewState), String)>[
         (
@@ -606,9 +594,7 @@ void main() {
     },
   );
 
-  // A session lives in memory, so a chat opened after a restart has none. The
-  // conversation travels with the prompt rather than the backend being left to
-  // answer it from nothing.
+  // A session lives in memory, so a chat opened after a restart has none.
   test("every prompt carries what came before it", () async {
     final (id, controller) = await chatWithOneTurn("first");
     await controller.send("second");
@@ -707,8 +693,7 @@ void main() {
         expect(textOf(chat.messages.last), "second answer");
         expect(chat.threadsAt(second), [first, second]);
         expect(chat.threadIndex(second), 1);
-        // The prompt is the branch point rather than something written again, so
-        // the counter is under the reply and there is nothing under the prompt.
+        // The prompt is the branch point rather than something written again.
         expect(chat.threadsAt(chat.messages.first.id), [
           chat.messages.first.id,
         ]);
@@ -796,9 +781,9 @@ void main() {
     });
 
     /// A turn the user stopped before the model said anything, and the id of
-    /// the empty reply it left on the end of the conversation. The `expect` is
-    /// the fixture's own precondition: without it a test asserting the reply
-    /// was kept would pass for the wrong reason.
+    /// the empty reply it left. The `expect` is the fixture's own precondition:
+    /// without it a test asserting the reply was kept would pass for the wrong
+    /// reason.
     Future<(String, ChatController, String)> chatWithNothingSaid() async {
       app.backend.scriptedEvents = const [DoneEvent(aborted: true)];
       final (id, controller) = await chatWithOneTurn("hello");
@@ -902,8 +887,7 @@ void main() {
     late FakeChatStore store;
 
     // Over a fake store rather than a temp directory: what these check is which
-    // records a turn wrote, which no filesystem is needed to answer — and
-    // reading one back meant polling it, which is how they flaked.
+    // records a turn wrote.
     setUp(() {
       store = FakeChatStore();
       app.dispose();
@@ -913,13 +897,11 @@ void main() {
     List<ChatRecord> records(String id) => store.records(id);
 
     /// The chat as a reload would find it, rather than as the controller holds
-    /// it. The two have to agree, which is the point of most of these.
+    /// it.
     List<Message> reloaded(String id) => replay(store.records(id));
 
-    // The one that pins the live path to the replay path: what the controller
-    // built as events arrived, and what replay makes of the records it wrote,
-    // are the same conversation. Anything that appends to a message without
-    // logging it breaks here.
+    // The one that pins the live path to the replay path: anything that appends
+    // to a message without logging it breaks here.
     test("what is on screen is what a reload reads back", () async {
       app.backend.scriptedEvents = [
         const ReasoningDelta("weighing it up"),
@@ -1155,8 +1137,7 @@ void main() {
 
       /// A chat put in the store as a killed process would have left it: a
       /// prompt, a reply holding a command nothing answered, and no record
-      /// closing the turn. Nothing the controller does starts before the
-      /// reload, so there is no turn to run to get here.
+      /// closing the turn.
       Future<(String, ChatController)> killedChat({
         List<MessagePart> reply = const [
           MessagePart.toolCall(
@@ -1306,12 +1287,11 @@ void main() {
     });
   });
 
-  // A restore or a relaunch, which is nobody pressing stop — so what was
-  // running comes back offered rather than recorded as ended. Shutting the
-  // backend down first would abort them all.
+  // A restore or a relaunch, which is nobody pressing stop: what was running
+  // comes back offered rather than recorded as ended.
   group("the app going away", () {
-    /// A turn left open the way a real one is while the model is still working.
-    /// Not the harness's `heldTurn`, which drives a `ChatPage`.
+    /// A turn left open the way a real one is while the model is still working;
+    /// not the harness's `heldTurn`, which drives a `ChatPage`.
     Future<String> runningTurn() async {
       app.backend
         ..scriptedEvents = [const TextDelta("Half an ans")]
@@ -1322,8 +1302,8 @@ void main() {
         () => textOf(messagesOf(id).last).isNotEmpty,
         what: "the reply to start",
       );
-      // By hand: a scripted turn does not drive this, and it is what says which
-      // chats are running — see `packages/entoli_app/test/AGENTS.md`.
+      // By hand: a scripted turn does not drive this — see
+      // `packages/entoli_app/test/AGENTS.md`.
       app.backend.runningTurns.value = {id};
       return id;
     }
@@ -1365,8 +1345,6 @@ void main() {
 
     /// A turn that fails retryably on every round: the send and every resume
     /// the controller makes get the same script, the last entry repeating.
-    /// [turnRetries] is what the test seeds, since the setting decides how
-    /// many rounds run at all.
     Future<(String, ChatController)> failingTurn({
       int turnRetries = 0,
       bool retryable = true,
@@ -1408,7 +1386,6 @@ void main() {
     test("gives up after the setting's count and ends in error", () async {
       final (id, controller) = await failingTurn(turnRetries: 2);
 
-      // The send plus the two rounds the setting allows.
       expect(app.backend.resumes, hasLength(2));
       expect(
         messagesOf(id).last.parts.whereType<ErrorPart>().single.message,
@@ -1416,7 +1393,6 @@ void main() {
       );
       expect(controller.turnDone, isNull, reason: "already completed");
       expect(chatOf(id).unfinished, isTrue);
-      // One error part across the rounds, on screen and in the log alike.
       final stored = await app.repo.openChat(id);
       expect(stored.messages.last.parts.whereType<ErrorPart>(), hasLength(1));
     });
@@ -1566,9 +1542,8 @@ void main() {
       return app;
     }
 
-    /// The sidebar's move, driven at the container: invalidate, then wait for
-    /// the reload. The predicate asks for the chat as well as the project —
-    /// a building controller has neither, and null equals null.
+    /// The predicate asks for the chat as well as the project — a building
+    /// controller has neither, and null equals null.
     Future<void> moveAndReload(
       TestApp app,
       String chatId,
@@ -1593,14 +1568,12 @@ void main() {
         );
         await controller.send("@checker verify src.c");
         await waitIdle(chat.state.id, target: app);
-        // The project's library resolved the mention before the move.
         expect(
           app.backend.prompts.single.prompt.references,
           contains("@checker"),
         );
 
         await moveAndReload(app, chat.state.id, null);
-        // And the chat came back on the default project.
         expect(
           app.container
               .read(chatControllerProvider(chat.state.id))
@@ -1718,8 +1691,7 @@ void main() {
 
         final prompts = app.backend.prompts;
         // Both members run, in the order the message named them: the mention
-        // list is the schedule. The first rides the opening turn; the second
-        // is dispatched at the settle it causes.
+        // list is the schedule.
         expect(prompts[0].participant, "explore");
         expect(prompts[1].participant, "build");
         // The second member answers the same prompt — the message was
@@ -1734,8 +1706,7 @@ void main() {
 
     test("a direct chat is Athena's, whatever the prompt names", () async {
       // Omada off: the reply is the main agent's, using the named agent's
-      // instructions. No stamp, no label - the label would claim a member
-      // authored the house's voice.
+      // instructions.
       final (id, _) = await chatWithOneTurn("hello @explore, find the tests");
 
       expect(messagesOf(id).first.references, contains("@explore"));
@@ -1796,7 +1767,6 @@ void main() {
     test("a reply naming another member hands the next turn to them", () async {
       await _inTeam(app);
       app.backend.scriptedRounds = [
-        // Build's reply hands off to explore.
         const [TextDelta("let me get @explore to confirm"), DoneEvent()],
         const [TextDelta("found them"), DoneEvent()],
       ];
@@ -1812,7 +1782,6 @@ void main() {
       // The handoff's prompt is the mentioning reply itself, said again as
       // what the next member is answering.
       expect(app.backend.prompts[1].prompt.id, messages[1].id);
-      // And the settings carried the member to the backend.
       expect(app.backend.prompts[1].participant, "explore");
       // The round's second reply is authored by the member it was addressed
       // to — the record's `author` is what the label reads.
@@ -2098,7 +2067,6 @@ void main() {
           .read(projectSettingsProvider("team").notifier)
           .setOmadaOrdering(OmadaOrdering.parallel);
       app.backend.scriptedFor = {
-        // The fan-out: explore hands to build, build hands to nobody.
         "explore": [
           const [TextDelta("over to @build"), DoneEvent()],
         ],
@@ -2126,9 +2094,8 @@ void main() {
       await app.container
           .read(projectSettingsProvider("team").notifier)
           .setOmadaOrdering(OmadaOrdering.relay);
-      // Explore's turn holds the floor while it streams; its reply names
-      // build. Under crossfire this handoff would wait for explore's settle
-      // — which is the hold — under relay it runs beside it.
+      // Under crossfire this handoff would wait for explore's settle; under
+      // relay it runs beside it.
       app.backend.hold = Completer<void>();
       addTearDown(() => app.backend.hold?.complete());
       app.backend.scriptedRounds = [
@@ -2237,12 +2204,9 @@ void main() {
       await app.container
           .read(projectSettingsProvider("team").notifier)
           .setOmadaOrdering(OmadaOrdering.relay);
-      // Explore's turn fails; whatever the round had scheduled after it —
-      // the say queued for explore's own lane — is a round the user stopped
-      // by that failure. The say lands on the log while explore speaks (the
-      // error streams first, and the stream stays open on the hold, since a
-      // scripted round without a DoneEvent never closes), and the failure
-      // drops it.
+      // Explore's turn fails; whatever the round had scheduled after it — the
+      // say queued for explore's own lane — is a round the user stopped by
+      // that failure.
       app.backend.hold = Completer<void>();
       addTearDown(() => app.backend.hold?.complete());
       app.backend.scriptedRounds = [
@@ -2281,12 +2245,9 @@ void main() {
             .setTurnRetries(1);
         final held = Completer<void>();
         app.retry.wait = (_, _) => held.future;
-        // Explore's turn fails; its round re-enters resume and streams the
-        // recovery. Build's say opens a turn beside it — its reply is the
-        // last assistant message by the time the recovery lands — and the
-        // round must still have appended to explore's reply, not build's.
-        // One scripted round per turn, in the order they are opened: the
-        // failure, build's turn, the recovery.
+        // Build's say opens a turn beside it — its reply is the last
+        // assistant message by the time the recovery lands — and the round
+        // must still have appended to explore's reply, not build's.
         app.backend.scriptedRounds = [
           [ErrorEvent("connection lost", retryable: true), DoneEvent()],
           [TextDelta("on it"), DoneEvent()],
@@ -2344,9 +2305,7 @@ void main() {
         );
         await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
 
-        // Said to the member who is already speaking, held for after. It lands
-        // on the log, and it waits: the room schedules it, the settle
-        // dispatches it.
+        // Said to the member who is already speaking, held for after.
         await controller.send("again @explore, one more thing", queue: true);
         final chat = app.container.read(chatControllerProvider(id)).chat!;
         final said = chat.messages
@@ -2383,9 +2342,7 @@ void main() {
     );
 
     test("a say in a direct chat queues for the room's settle too", () async {
-      // Omada off: the say addresses nobody, and the bug was not about
-      // members — the drain dispatched whatever landed, so even here a say
-      // opened a second turn beside the first instead of queueing.
+      // Omada off: the say addresses nobody.
       app.backend.hold = Completer<void>();
       app.backend.scriptedRounds = [
         const [TextDelta("thinking")],
@@ -2476,7 +2433,6 @@ void main() {
         expect(viewOf(id).isRunning, isTrue);
         expect(viewOf(id).chat!.todos, isNotNull);
 
-        // Its own turn opens at the settle.
         app.backend.hold?.complete();
         app.backend.hold = null;
         await waitFor(
@@ -2614,7 +2570,6 @@ void main() {
       expect(reply.parts.whereType<SteerPart>().map((p) => textOf(p.message)), [
         "use the other file",
       ]);
-      // A reload reads the same reply.
       final logged = messagesOf(id).last;
       expect(logged.parts.whereType<SteerPart>(), hasLength(1));
     });
@@ -2818,12 +2773,8 @@ void main() {
     });
 
     test("a handoff survives a settle the schedule holds something", () async {
-      // The shape the `_turnEnded` guard removal exists for: the settle that
-      // ends this turn reads a schedule it cannot finish — sequential order
-      // runs the head member's item and leaves the next member's queued —
-      // and a schedule non-empty at the settle must not stop the reply's
-      // handoff from being parked for the wave's settle. The guard it
-      // replaced returned before the settle and dropped the handoff.
+      // A schedule non-empty at the settle must not stop the reply's handoff
+      // from being parked for the wave's settle.
       await _inTeam(app);
       await app.container
           .read(projectSettingsProvider("team").notifier)
@@ -2831,9 +2782,7 @@ void main() {
       app.backend.hold = Completer<void>();
       addTearDown(() => app.backend.hold?.complete());
       app.backend.scriptedRounds = [
-        // Explore holds the floor, then hands to build.
         const [TextDelta("over to @build")],
-        // The two queued says run in schedule order, then the handoff.
         const [TextDelta("got it, done"), DoneEvent()],
         const [TextDelta("looking, done"), DoneEvent()],
         const [TextDelta("on it, done"), DoneEvent()],
@@ -2844,10 +2793,8 @@ void main() {
       );
       await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
 
-      // Two says while explore still speaks: one for build, one for the
-      // house. Sequential order dispatches only the first of them at the
-      // settle, so the schedule is not empty when the settle runs — and the
-      // reply's handoff must still be parked, not skipped.
+      // Sequential order dispatches only the first of them at the settle, so
+      // the schedule is not empty when the settle runs.
       await controller.send("and @build after this");
       await controller.send("and also take a look");
       app.backend.hold?.complete();
@@ -2860,13 +2807,10 @@ void main() {
       await waitIdle(id, limit: const Duration(seconds: 5));
 
       final messages = messagesOf(id);
-      // The say for build ran as build's turn on the message the log
-      // already holds; the say for the house ran as the main agent's.
       expect(app.backend.prompts[1].participant, "build");
       expect(app.backend.prompts[1].prompt.id, messages[2].id);
       expect(app.backend.prompts[2].participant, "athena");
       expect(app.backend.prompts[2].prompt.id, messages[3].id);
-      // And the handoff followed: explore's mentioning reply, build's turn.
       expect(app.backend.prompts[3].participant, "build");
       expect(app.backend.prompts[3].prompt.id, messages[1].id);
     });
@@ -2931,7 +2875,7 @@ void main() {
     });
 
     /// A trigger fire through the real driver, into a chat that already had a
-    /// turn. The ref a driver needs comes from the provider it is read through.
+    /// turn.
     Future<String> fire(String? project, String text) async {
       final (id, _) = await chatWithOneTurn(
         "kick things off",
@@ -2982,9 +2926,9 @@ void main() {
   });
   group("a banner answer through the controller", () {
     // The controller invalidates the project tiers after an answer, so the
-    // settings pages reflect what the prompt granted without a restart — the
-    // stale UI the live tests tripped over. The answer also reaches the
-    // turn's settings, which is what the backend drives the agent with.
+    // settings pages reflect what the prompt granted without a restart; the
+    // answer also reaches the turn's settings, which the backend drives the
+    // agent with.
     test("always in project lands the rule where the settings read", () async {
       const approval = ToolApproval(
         id: "call-1",
@@ -3069,7 +3013,6 @@ void main() {
       await project.save(app.config, project: null);
       app.container.invalidate(projectSettingsProvider(null));
 
-      // waitIdle completed the first turn; the second send resolves the tiers.
       final controller2 = app.container.read(
         chatControllerProvider(id).notifier,
       );
@@ -3098,7 +3041,6 @@ void main() {
       );
     }
 
-    /// The goal as the room holds it, and as a restart would read it back.
     ChatGoal? goalOn(String id) =>
         app.container.read(chatControllerProvider(id)).chat?.goal;
     Future<Chat> restartedChat(String id) => app.repo.openChat(id);
@@ -3283,10 +3225,8 @@ void main() {
 
   group("compact", () {
     /// A chat with the bundled-shaped wired skill in its library, so `/compact`
-    /// resolves. The test library has none, so the write-and-reload is what a
-    /// real app's bundled preset is.
+    /// resolves.
     Future<(String, ChatController)> chatWithCompactSkill() async {
-      // The provider the tests below pin a chat's model on.
       await app.seedProviders([
         bareProvider("fake", models: ["big", "small"]),
       ]);
@@ -3309,14 +3249,12 @@ void main() {
 
       // The prompt never reached the backend's turn stream: no model was
       // asked, and the compact callback was asked instead, with the argument.
-      // The one prompt in the table is the "hello" the chat was set up with.
       expect(app.backend.prompts, hasLength(1));
       expect(app.backend.prompts.single.prompt.plainText, "hello");
       expect(
         app.backend.compactionCalls.single.instructions,
         "keep the greeting",
       );
-      // The marker is on the log and the chat the page reads.
       final chat = await app.repo.openChat(id);
       expect(chat.compactions.single.summary, "The user said hello.");
       expect(chat.compactions.single.upToMessageId, messagesOf(id).last.id);
@@ -3445,9 +3383,7 @@ void main() {
       );
       expect(app.backend.compactionCalls, hasLength(1));
       // The marker fronts the projection, so the next request weighs the
-      // summary and the fresh exchange, under the share again — what a real
-      // provider reports, which the fake models here. Holding usage over the
-      // share would ask for a second compaction, and rightly.
+      // summary and the fresh exchange, under the share again.
       app.backend.usageHolder[id] = 30000;
       await controller.send("three");
       await waitIdle(id);
@@ -3554,8 +3490,8 @@ void main() {
   });
 }
 
-/// Settings with chat naming turned on. A getter, not a constant: settings are
-/// mutable and each test writes its own copy.
+/// A getter, not a constant: settings are mutable and each test writes its own
+/// copy.
 AppSettings get _withTitleModel => AppSettings(
   llmProviders: [bareProvider("anthropic")],
   titleProviderId: "anthropic",
@@ -3571,7 +3507,6 @@ Future<void> _inTeam(TestApp app) async {
       .setOmada(true);
 }
 
-/// A member's turn that ends with `end_turn` and says nothing.
 const _silent = <AgentEvent>[
   ToolCallEvent(
     ToolCall(

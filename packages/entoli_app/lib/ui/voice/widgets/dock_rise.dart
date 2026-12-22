@@ -2,8 +2,7 @@ import "package:entoli_core/view/widgets/unfold.dart";
 import "package:flutter/material.dart";
 
 /// What stands where the composer goes, changed by voice mode coming and
-/// going: the [dock] rises into place over [child] as it fades in, and sinks
-/// out the same way, the conversation above making room as it does.
+/// going: the [dock] rises into place over [child] as it fades in.
 class DockRise extends StatelessWidget {
   const DockRise({super.key, required this.dock, required this.child});
 

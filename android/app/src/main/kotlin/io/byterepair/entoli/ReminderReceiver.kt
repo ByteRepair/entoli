@@ -5,16 +5,9 @@ import android.content.Context
 import android.content.Intent
 import io.flutter.Log
 
-// An alarm went off. Kotlin does not know what the reminder is and never
-// runs it: it stashes the id for Dart to claim, holds the process so the
-// isolate has time to answer, and starts Dart if nothing was running.
-//
-// The service is started HERE, synchronously, rather than waiting for Dart's
-// TurnKeepAlive: an exact alarm puts the process on a short allowlist during
-// which a foreground service may start from the background at all, and
-// Dart's first channel round trip may fall outside it. A refusal is caught
-// because an uncaught one is a crash — the turn then runs merely killable,
-// which is where every other platform already is.
+// An alarm went off: the id is stashed for Dart to claim and the service is
+// started here, synchronously, since Dart's first channel round trip may fall
+// outside the allowlist an exact alarm opens.
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION_FIRE) return
@@ -30,10 +23,9 @@ class ReminderReceiver : BroadcastReceiver() {
                 Intent(appContext, AgentService::class.java)
                     .putExtra(AgentService.EXTRA_TURNS, 1),
             )
-            // What this started is a hold like any other and ForegroundWork has
-            // to count it: `busy` is what stops the engine being thrown away
-            // under a turn that has not registered itself yet. Dart releases it
-            // once the fire is dealt with, through `doneFiring`.
+            // What this started is a hold like any other, which ForegroundWork
+            // has to count so the engine is not thrown away under the turn;
+            // Dart releases it through `doneFiring`.
             ForegroundWork.holdForAlarm()
         } catch (e: Exception) {
             Log.w(TAG, "Could not hold the process for reminder $id: $e")

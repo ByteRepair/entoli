@@ -16,7 +16,6 @@ import "sse.dart";
 void main() {
   late List<http.BaseRequest> requests;
 
-  /// A client whose endpoint replies with [frames] as an event stream.
   OpenAiClient clientStreaming(List<Object> frames) {
     requests = [];
     return OpenAiClient(
@@ -29,7 +28,6 @@ void main() {
     );
   }
 
-  /// A client whose endpoint rejects the request outright.
   OpenAiClient clientRejecting(int status, String reason) => OpenAiClient(
     baseUrl: Uri.parse("https://example.test/v1"),
     httpClient: MockClient.streaming(
@@ -338,7 +336,6 @@ void main() {
       expect(body.containsKey("reasoning_effort"), isFalse);
       expect(body.containsKey("tools"), isFalse);
 
-      // And carries temperature and effort when they are set.
       await clientStreaming(["[DONE]"])
           .stream(
             const [],

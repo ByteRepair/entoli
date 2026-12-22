@@ -6,19 +6,15 @@ import "package:collection/collection.dart";
 import "mcp_server_config.dart" show isMcpSignInKey;
 import "secret_store.dart";
 
-/// The secrets that are not sync's: every provider's API key, the
-/// integrations' secret fields, the MCP servers' and the TURN relay's
-/// password, held beside the two sync items in the same store.
+/// The secrets that are not sync's, held beside the two sync items in the same
+/// store: every provider's API key, the integrations' secret fields, the MCP
+/// servers' and the TURN relay's password.
 ///
-/// Each kind crosses as a single map under one item — [secretMapOf] is the
-/// codec the pairing secrets share — because one item per key would make a
-/// user browsing their keyring count providers instead of seeing the app. A
-/// map that writes to empty deletes the item, so a device with no providers
-/// stores nothing at all.
-///
-/// Reads are served from the in-memory mirror and are synchronous, because
-/// `LlmRegistry` resolves a key on the path to every model call; the mirror is
-/// filled once at startup by [load].
+/// Each kind crosses as a single map under one item, so a user browsing their
+/// keyring sees the app rather than counting providers, and a map that writes
+/// to empty deletes the item. Reads are served synchronously from the in-memory
+/// mirror filled by [load], because `LlmRegistry` resolves a key on the path to
+/// every model call.
 class AppSecrets {
   AppSecrets(this._store)
     : _providers = _SecretMap(_store, providerKeysKey),

@@ -14,8 +14,6 @@ import "package:flutter_test/flutter_test.dart";
 import "../../fakes.dart";
 import "builtin_fakes.dart";
 
-/// One all-day event, the 7th to the 9th of December, and the fields each
-/// change asked for.
 class _Calendar extends CalendarIntegration {
   final updates = <EventFields>[];
 
@@ -66,7 +64,6 @@ class _Calendar extends CalendarIntegration {
   Future<void> delete(String id, EventSpan span) => throw UnimplementedError();
 }
 
-/// A calendar an app can answer in, holding one invitation.
 class _Invited extends _Calendar implements AnswersInvitations {
   _Invited({this.invitation = InvitationResponse.unanswered});
 
@@ -87,8 +84,6 @@ class _Invited extends _Calendar implements AnswersInvitations {
   }
 }
 
-/// A calendar that takes a save and then [holds] something else, or cannot
-/// be read again where that is null.
 class _Reverts extends _Calendar {
   _Reverts(this.holds);
 
@@ -102,7 +97,6 @@ class _Reverts extends _Calendar {
       updates.isEmpty ? _event : holds ?? (throw StateError("gone"));
 }
 
-/// A calendar only the user can answer in, who leaves the invitation [left].
 class _Shown extends _Calendar implements ShowsInvitations {
   _Shown(this.left);
 

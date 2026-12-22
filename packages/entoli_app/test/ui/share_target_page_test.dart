@@ -13,8 +13,7 @@ void main() {
   setUp(() => app = TestApp.create(handoff: FakeFileHandoff.android()));
   tearDown(() => app.dispose());
 
-  // The whole app under the wrapper, since what is under test is a page pushed
-  // over whatever was on screen.
+  // The whole app under the wrapper: a page pushed over whatever was on screen.
   Future<void> start(WidgetTester tester) async {
     await app.pump(
       tester,
@@ -80,7 +79,7 @@ void main() {
       File("${app.config.projectWorkspaceDir()}/notes.md").readAsStringSync(),
       "from another app",
     );
-    // Closed, so the app is back where the share found it, and it says so.
+    // Closed, so the app is back where the share found it.
     expect(find.text("chat"), findsOneWidget);
     expect(find.text("Share 1 File To"), findsNothing);
     expect(find.text("Saved notes.md to Default"), findsOneWidget);
@@ -124,7 +123,6 @@ void main() {
     await io(tester, () => app.seedChat(title: ""));
     app.handoff.pendingShare = [incomingFile("trace.log", "stack")];
     await start(tester);
-    // A chat the title model never named is a row with a name, not a blank.
     expect(find.text("(untitled)"), findsOneWidget);
 
     await tester.tap(find.text("Refactor the parser"));
@@ -153,8 +151,7 @@ void main() {
     );
   });
 
-  // Reading it empties it, so a share is offered a workspace exactly once and
-  // the page does not come back the moment it is dismissed.
+  // Reading it empties it, so a share is offered a workspace only once.
   testWidgets("the same share is not offered twice", (tester) async {
     app.handoff.pendingShare = [incomingFile("notes.md")];
     await start(tester);

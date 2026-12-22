@@ -1,9 +1,9 @@
 import "package:collection/collection.dart";
 import "package:uuid/uuid.dart";
 
-/// An MCP server the user added: where it is, what it is called, and whether
-/// it is on. What it is reached with that is a secret, a header's value or a
-/// variable's, is in the secret store under [id], never here.
+/// An MCP server the user added. What it is reached with that is a secret — a
+/// header's value, a variable's — is in the secret store under [id], never
+/// here.
 sealed class McpServerConfig {
   const McpServerConfig({
     required this.id,
@@ -70,13 +70,10 @@ sealed class McpServerConfig {
   /// The protocol version the user says it speaks, or null to find out.
   final String? protocolVersion;
 
-  /// The names whose values are its secrets.
   List<String> get secretNames;
 
-  /// Where the secret value of [name] is kept, among the MCP secrets.
   String secretKeyOf(String name);
 
-  /// Where every secret of the server is kept: under its id.
   String get secretPrefix => "$id.";
 
   McpServerConfig withEnabled(bool enabled) =>
@@ -106,7 +103,6 @@ sealed class McpServerConfig {
   static String newId() => const Uuid().v4();
 }
 
-/// A server reached over HTTP.
 class RemoteMcpServer extends McpServerConfig {
   const RemoteMcpServer({
     required super.id,
@@ -134,7 +130,6 @@ class RemoteMcpServer extends McpServerConfig {
   @override
   String secretKeyOf(String name) => "$id.header.$name";
 
-  /// Where the secret of [clientId] is kept, where it has one.
   String get clientSecretKey => "$id.client-secret";
 
   @override
@@ -194,13 +189,12 @@ class LocalMcpServer extends McpServerConfig {
   };
 }
 
-/// Lowercase letters, digits and dashes, starting with a letter: a name that
-/// is safe in a grant, a skill and a tool name alike, and short enough that
-/// its tools' names fit a provider's 64 characters.
+/// Lowercase letters, digits and dashes, starting with a letter: safe in a
+/// grant, a skill and a tool name alike, and short enough that its tools' names
+/// fit a provider's 64 characters.
 bool isMcpServerName(String name) =>
     RegExp(r"^[a-z][a-z0-9-]{0,23}$").hasMatch(name);
 
-/// Whether [url] is where a remote server can be: http or https, to a host.
 bool isMcpServerUrl(String url) {
   final parsed = Uri.tryParse(url.trim());
   return parsed != null &&
@@ -208,16 +202,16 @@ bool isMcpServerUrl(String url) {
       parsed.host.isNotEmpty;
 }
 
-/// The servers configured at one level, read leniently: one this build
-/// cannot read is left out rather than failing the rest.
+/// The servers configured at one level, read leniently: one this build cannot
+/// read is left out rather than failing the rest.
 List<McpServerConfig> mcpServersFrom(Object? json) => [
   if (json is List)
     for (final item in json) ?McpServerConfig.fromJson(item),
 ];
 
-/// Where [server]'s sign-in is kept among the MCP secrets. It stays this
-/// device's: a backup or a peer gets every other secret of a server, and
-/// each device signs in itself.
+/// Where [server]'s sign-in is kept among the MCP secrets, this device's alone:
+/// a backup or a peer gets every other secret of a server, and each device
+/// signs in itself.
 String mcpSignInKey(String server) => "$server.oauth";
 
 bool isMcpSignInKey(String key) => key.endsWith(".oauth");

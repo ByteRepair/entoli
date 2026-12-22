@@ -2,11 +2,10 @@ import "dart:math";
 
 import "formatting.dart";
 
-/// How much conversation a loaded model has room for, and what that room is
-/// made of. Each runtime answers it for its own models (`LocalRuntime.plan`),
-/// and its [contextLength] is the model's window wherever one is read: the
-/// auto-compact threshold, the context page, and the runtime's own refusal of
-/// a prompt past it.
+/// How much conversation a loaded model has room for, answered by each runtime
+/// for its own models (`LocalRuntime.plan`): its [contextLength] is the
+/// model's window wherever one is read — the auto-compact threshold, the
+/// context page, and the runtime's own refusal of a prompt past it.
 abstract class MemoryPlan {
   const MemoryPlan();
 
@@ -78,38 +77,34 @@ class ModelShape {
   final int intermediateSize;
 
   /// Whether MLX's attention writes out the whole score matrix for a prefill
-  /// chunk. Its fused kernel is skipped for 192- and 256-wide heads once a
-  /// chunk is past 8 tokens (`use_fallback` in mlx's
-  /// `scaled_dot_product_attention.cpp`), and the unfused path holds the
-  /// scores and their softmax, both f16.
+  /// chunk: its fused kernel is skipped for 192- and 256-wide heads past 8
+  /// tokens (`use_fallback` in mlx's `scaled_dot_product_attention.cpp`). The
+  /// unfused path holds the scores and their softmax, both f16.
   bool get scoresWrittenOut => headDim == 192 || headDim == 256;
 
-  /// The working memory one token of a prefill chunk takes, against a
-  /// conversation of [context] tokens: the attention scores where they are
-  /// written out, one layer at a time, and the MLP's three activations, f16.
+  /// The working memory one token of a prefill chunk takes at a conversation of
+  /// [context] tokens: the attention scores where written out, one layer at a
+  /// time, and the MLP's three activations, f16.
   int scratchPerToken(int context) =>
       (scoresWrittenOut ? 2 * 2 * attentionHeads * context : 0) +
       2 * (3 * intermediateSize + 4 * hiddenSize);
 }
 
-/// Everything MLX does inside one budget, so the rest of the app keeps what
-/// the budget leaves it: the weights, the fixed state, the prefill's working
-/// memory, MLX's buffer cache, and the KV cache, which gets what is left and
-/// so decides the context.
+/// Everything MLX does inside one budget, so the rest of the app keeps what the
+/// budget leaves it: the KV cache gets what the weights, fixed state, prefill
+/// scratch and buffer cache leave, and so decides the context.
 ///
-/// The prefill's working memory grows with the conversation where the scores
-/// are written out, so it is held to [scratchBytes] by the step size rather
-/// than allowed for: [prefillStep] is the longest chunk whose scratch fits at
-/// the full [contextLength].
+/// The prefill's scratch grows with the conversation where the scores are
+/// written out, so it is held to [scratchBytes] by the step size
+/// ([prefillStep]) rather than allowed for.
 class BudgetPlan extends MemoryPlan {
   /// [deviceBytes] shared equally between the [sharedBy] models that may be
-  /// resident together, so they fit beside each other.
+  /// resident together.
   BudgetPlan(this.shape, {required int deviceBytes, this.sharedBy = 1})
     : budgetBytes = deviceBytes ~/ sharedBy;
 
   final ModelShape shape;
 
-  /// What this model may take, all of it.
   final int budgetBytes;
 
   final int sharedBy;
@@ -117,21 +112,18 @@ class BudgetPlan extends MemoryPlan {
   /// The prefill's working memory, whatever the conversation's length.
   static const scratchBytes = 256 << 20;
 
-  /// What MLX keeps of the buffers it frees, for the next allocation. Small:
-  /// a kept buffer is memory the app is not using.
+  /// What MLX keeps of the buffers it frees, for the next allocation.
   static const cacheBytes = 64 << 20;
 
-  /// The shortest context a model is worth running with: an agent's own
-  /// instructions and tools take a few thousand tokens before anything is
-  /// said.
+  /// The shortest context a model is worth running with: the agent's
+  /// instructions and tools take a few thousand tokens before anything is said.
   static const minimumContext = 4096;
 
-  /// The least a model of [weightBytes] takes before it has said anything:
-  /// what a catalog entry, with no config to read yet, is offered by.
+  /// The least a model of [weightBytes] takes before it has said anything: what
+  /// a catalog entry, with no config to read, is offered by.
   static int floorOf(int weightBytes) =>
       weightBytes + scratchBytes + cacheBytes;
 
-  /// What is left for the KV cache once everything else is counted.
   int get kvBytes =>
       budgetBytes -
       shape.weightBytes -

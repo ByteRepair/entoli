@@ -1,9 +1,7 @@
 import "package:flutter/material.dart";
 
-/// One muted line where a pane would otherwise be blank — a project with no
-/// chats in it, a search nothing answered, a paired device's list with nothing
-/// picked out of it. Shared because two of them are on screen at once, the
-/// sidebar's beside the chat pane's.
+/// One muted line where a pane would otherwise be blank; shared because two of
+/// them are on screen at once, the sidebar's beside the chat pane's.
 class Nothing extends StatelessWidget {
   const Nothing(this.said, {super.key});
 

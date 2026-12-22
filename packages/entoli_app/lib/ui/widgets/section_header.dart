@@ -1,8 +1,6 @@
 import "package:flutter/material.dart";
 
-/// A muted paragraph: body small in the variant grey. What [SectionHeader]'s
-/// description is, without the header — the explanation a page carries under
-/// a title that would only repeat its own name.
+/// A muted paragraph in the variant grey, as [SectionHeader]'s description is.
 Widget mutedParagraph(
   BuildContext context,
   String text, {
@@ -15,12 +13,8 @@ Widget mutedParagraph(
   ),
 );
 
-/// The title over a group of settings, with a line under it saying what the
-/// group is for. Shared out of `settings_page.dart` when the Voice category
-/// grew a file of its own: a category drawn somewhere else has to look like the
-/// ones beside it, and two copies of this would be two answers to the spacing.
-/// [padding] is for a page that already insets itself, as the agent
-/// editor's list does.
+/// The title over a group of settings with its description under it; [padding]
+/// is for a page that already insets itself, as the agent editor's list does.
 class SectionHeader extends StatelessWidget {
   const SectionHeader(
     this.title, {
@@ -49,8 +43,7 @@ class SectionHeader extends StatelessWidget {
   );
 }
 
-/// A note under a control: what the value picked does, or why it cannot be
-/// changed. Muted, as a header's description is, and inset as a row is.
+/// A note under a control, muted as a header's description is.
 class Footnote extends StatelessWidget {
   const Footnote(
     this.text, {

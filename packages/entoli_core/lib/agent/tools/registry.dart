@@ -22,15 +22,13 @@ import "tool_scopes.dart";
 import "weather_tool.dart";
 import "websearch_tool.dart";
 
-/// Every tool there is, built over [offer].
 List<AgentTool> agentTools(ToolOffer offer) =>
     _tools(offer, toolScopesOf(offer));
 
-/// The tools shown from the start, then those of [scopes]. The order is the
-/// order the model is handed them and the order the prompt names them in — and
-/// so part of the prefix the warm-up caches, which is why there is one list.
-/// The scopes are last, so opening one leaves the tools before it where they
-/// were.
+/// The tools shown from the start, then those of [scopes]: the order the model
+/// is handed them and the prompt names them in, and so part of the prefix the
+/// warm-up caches, which is why there is one list. The scopes are last, so
+/// opening one leaves the tools before it where they were.
 List<AgentTool> _tools(ToolOffer offer, Iterable<ToolScope> scopes) => [
   ReadTool(offer),
   WriteTool(offer),
@@ -68,9 +66,8 @@ List<AgentTool> _tools(ToolOffer offer, Iterable<ToolScope> scopes) => [
   for (final scope in scopes) ...scope.tools(offer),
 ];
 
-/// The tools [offer] holds: what the model is handed, what the prompt
-/// names, and the only ones a call reaches. The agent picks among the ones
-/// it may be granted; where it picked two of one name, the first wins.
+/// The tools [offer] holds: what the model is handed, what the prompt names,
+/// and the only ones a call reaches.
 List<AgentTool> offeredTools(ToolOffer offer) {
   final open = toolScopesOf(offer).where((scope) => scope.isOpen(offer));
   final names = <String>{};
@@ -80,9 +77,8 @@ List<AgentTool> offeredTools(ToolOffer offer) {
   ];
 }
 
-/// Why a call to [name], which [offer] does not hand, was not run: the skill
-/// to load where that would open it, since an earlier turn may have had it, and
-/// that there is no such tool otherwise.
+/// Why a call to [name], which [offer] does not hand, was not run: the skill to
+/// load where that would open it, since an earlier turn may have had it.
 String notHanded(String name, ToolOffer offer) {
   final skills = SkillTool(offer);
   final scope = toolScopesOf(offer).firstWhereOrNull(
@@ -95,16 +91,14 @@ String notHanded(String name, ToolOffer offer) {
       : hiddenTool(name, scope.skill);
 }
 
-/// Resolves prose's `{{#tool}}` blocks for [offer], whose offered tools are
-/// [tools]: what the system prompt and every definition are read through,
-/// so prose names only the tools the turn is handed.
+/// Resolves prose's `{{#tool}}` blocks for [offer]'s [tools], so the system
+/// prompt and every definition name only the tools the turn is handed.
 String Function(String) handedProse(ToolOffer offer, List<AgentTool> tools) {
   final known = {for (final tool in agentTools(offer)) tool.name};
   final handed = {for (final tool in tools) tool.name};
   return (text) => resolveBlocks(text, known: known, kept: handed);
 }
 
-/// [tools], offered under [offer], as the request carries them.
 List<LlmTool> toolDefinitions(ToolOffer offer, List<AgentTool> tools) {
   final prose = handedProse(offer, tools);
   Object? resolve(Object? value) => switch (value) {

@@ -10,7 +10,6 @@ final messagesKind = IntegrationKind(
   description: Phrase((tr) => tr.catalog.letsTheAgentWriteText),
 );
 
-/// A conversation in the messages app.
 class MessageChat {
   const MessageChat({
     required this.id,
@@ -46,10 +45,7 @@ class MessageDraft {
   final String text;
 }
 
-/// Text messages: handing the user a draft to send, and listing the
-/// conversations and sending, are interfaces a platform's class implements
-/// where its messages app allows them — [DraftsMessages] on the phones,
-/// [SendsMessages] on macOS, whose Messages has no draft to hand. Reading what was said is the sub-integration
+/// Text messages. Reading what was said is the sub-integration
 /// `MessageHistoryIntegration`, a permission of its own.
 abstract class MessagesIntegration extends Integration {
   @override
@@ -70,10 +66,9 @@ abstract interface class DraftsMessages {
 }
 
 abstract interface class SendsMessages {
-  /// The conversations, the most recent first.
+  /// The conversations, most recent first.
   Future<List<MessageChat>> chats({required int limit});
 
-  /// Sends [text] to the conversation [chatId] names, or to [recipient].
   Future<void> send(String text, {String? chatId, String? recipient});
 }
 

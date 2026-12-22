@@ -5,8 +5,8 @@ import "../activity.dart";
 import "../translation.dart";
 
 /// A thinking block, on a line of its own above the reply. While it is being
-/// written its tail streams under the label, so the thinking is read as it
-/// happens, and the block is what the turn is busy with.
+/// written its tail streams under the label, and the block is what the turn is
+/// busy with.
 final class ThinkingActivity extends Activity {
   const ThinkingActivity();
 

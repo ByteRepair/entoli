@@ -4,7 +4,7 @@ import "page_bar.dart" show PageMenuItem;
 import "side_panel_frame.dart" show SidePanelFrame;
 
 /// The top of a [SidePanelFrame]'s panel on a pushed page: the way out and
-/// the title, and nothing else.
+/// the title.
 class SidePanelHeader extends StatelessWidget {
   const SidePanelHeader({super.key, required this.title});
 
@@ -30,8 +30,8 @@ class SidePanelHeader extends StatelessWidget {
   );
 }
 
-/// The bar under a [SidePanelHeader], over a hairline: [actions] first, then
-/// [children] as they are.
+/// The bar under a [SidePanelHeader], over a hairline: [actions], then
+/// [children].
 class SidePanelBar extends StatelessWidget {
   const SidePanelBar({
     super.key,

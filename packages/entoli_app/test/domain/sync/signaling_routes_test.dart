@@ -4,10 +4,8 @@ import "dart:convert";
 import "package:entoli_core/model/sync/signaling_routes.dart";
 import "package:flutter_test/flutter_test.dart";
 
-/// What the LAN rendezvous decides, with no socket under it. All of this used
-/// to run against an `HttpServer` on localhost, which put a port on whichever
-/// machine ran the suite and failed outright when an Entoli was already on the
-/// well-known one.
+/// What the LAN rendezvous decides with no socket under it, so a suite run
+/// binds no port.
 void main() {
   late SignalingRoutes routes;
 
@@ -64,14 +62,12 @@ void main() {
     routes.arm("123456");
     answerWith("v=0 answer");
 
-    // A wrong code.
     expect((await offer(code: "000000")).status, 403);
 
-    // A window that was disarmed refuses even the right code.
     routes.disarm();
     expect((await offer(code: "123456")).status, 403);
 
-    // Tokens: one the routes never knew, and one that was revoked.
+    // A token the routes never knew, and one that was revoked.
     routes.allowReconnect("tok");
     expect((await offer(token: "other")).status, 403);
     routes.refuseReconnect("tok");
@@ -87,8 +83,8 @@ void main() {
   });
 
   test("the offer hands over what let it in: token or nothing", () async {
-    // A reconnect's handshake runs against that pair's secret, and the token
-    // is the only thing in the request that says which pair it is.
+    // The token is the only thing in a reconnect request that says which pair
+    // it is.
     routes.allowReconnect("tok");
     final seen = <String?>[];
     routes.offers.listen((offer) {
@@ -106,8 +102,8 @@ void main() {
   });
 
   test("each offer waits for its own answer", () async {
-    // Two at once is a device coming back at the moment another is being
-    // paired; one id per offer is what keeps them from being crossed.
+    // Two offers at once must not be crossed; one id per offer keeps them
+    // apart.
     routes.arm("123456");
     final ids = <String>[];
     routes.offers.listen((offer) => ids.add(offer.id));
@@ -150,8 +146,8 @@ void main() {
   });
 
   test("a POST that carries no body is not drained for one", () {
-    // The server asks before reading: it binds a well-known port on every
-    // interface, so a POST to a path that is not here is the ordinary case.
+    // The server binds a well-known port, so a POST to an unknown path is
+    // ordinary.
     expect(
       SignalingRoutes.carriesBody("POST", SignalingRoutes.offerPath),
       isTrue,

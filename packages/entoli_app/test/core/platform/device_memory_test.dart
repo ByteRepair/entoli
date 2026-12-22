@@ -1,8 +1,6 @@
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_app/core/platform/host.dart";
 
-/// What each platform's readings make of a device's memory: the whole, the
-/// models' share of it, and the readings shown under the bar.
 void main() {
   const gb = 1024 * 1024 * 1024;
 

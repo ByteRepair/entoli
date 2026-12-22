@@ -17,10 +17,9 @@ import "bot_avatar/bot_avatar_install.dart";
 import "marketplace/marketplace_entry_preview.dart";
 import "selection.dart";
 
-/// Wraps the app so an `entoli://` link, or a chat file opened with the
-/// app, opens what it names over whatever is
-/// on screen. [appLinksProvider] delivers the link that launched the app and
-/// every one after on the one stream.
+/// Wraps the app so an `entoli://` link or an opened chat file opens what it
+/// names over whatever is on screen; [appLinksProvider] delivers the launch
+/// link and every one after on the one stream.
 class IncomingLinks extends ConsumerStatefulWidget {
   const IncomingLinks({super.key, required this.child});
 

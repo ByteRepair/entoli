@@ -11,7 +11,7 @@ import "package:entoli_core/model/trigger.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 
-/// What the system says of the two permissions a trigger leans on. The rows
+/// What the system says of the two permissions a trigger leans on: the rows
 /// lead to the system's settings, where the answers can change while the app
 /// is behind, so they are asked again each time it comes back.
 final triggerPermissionsProvider =
@@ -25,8 +25,7 @@ final triggerPermissionsProvider =
       return (notifications: notifications, exact: exact);
     });
 
-/// Why [source] with [prompt] cannot be saved, or null where it can. A
-/// one-shot set in the past would be born already fired; a repeating one in
+/// A one-shot set in the past would be born already fired; a repeating one in
 /// the past is fine, since it has occurrences ahead of it.
 String? _triggerRefusal(
   TriggerSource source,
@@ -90,8 +89,6 @@ Trigger _savedTrigger(
       .copyWith(nextFireAt: set.nextAfter(now));
 }
 
-/// What a trigger's row says of it: when it next fires, what it watches,
-/// who it is addressed to and where its chat goes; or when it last fired.
 /// [exact] false is a schedule the system may fire late.
 String triggerSummary(
   Trigger trigger, {
@@ -132,10 +129,9 @@ TriggerKind triggerKindOf(TriggerSource source) => switch (source) {
   FileSource() => TriggerKind.file,
 };
 
-/// A trigger being added or edited, as its editor holds it. Each kind keeps
-/// what was set on it while another is showing, so switching to Countdown
-/// and back loses nothing. One the agent registered is shown and not saved:
-/// its switch and its delete are what is left.
+/// Each kind keeps what was set on it while another is showing, so switching
+/// to Countdown and back loses nothing. One the agent registered is shown and
+/// not saved: its switch and its delete are what is left.
 class TriggerDraft {
   TriggerDraft(Trigger? trigger, {required DateTime now})
     : this._(
@@ -209,7 +205,6 @@ class TriggerDraft {
       member != trigger?.member ||
       tempChatTtl != trigger?.tempChatTtl;
 
-  /// Why it cannot be saved, or null where it can.
   String? refusal(Translations tr) => registered
       ? null
       : _triggerRefusal(source, prompt, tr, isNew: isNew, now: now);

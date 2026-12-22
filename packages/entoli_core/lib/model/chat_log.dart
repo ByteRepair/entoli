@@ -9,65 +9,31 @@ part "chat_log.freezed.dart";
 part "chat_log.g.dart";
 
 /// `conv.jsonl` is a log of these, one per line, appended as a turn happens and
-/// never rewritten. A document had to be written whole to stay parseable, so it
-/// could only be written when a turn was over — and a turn killed halfway left
-/// nothing. A line is complete the moment it is written, so the only thing a
-/// kill can cost is whatever had not been appended yet.
-///
-/// Nothing here is mutable, so a part that changed is superseded rather than
-/// edited: the same [PartRecord.index] written again wins. The exception is
-/// text, which only ever grows and so is written as [AppendRecord] — the piece
-/// it grew by, not the whole of it again.
-///
-/// What the log describes is a tree, not a list. An edit or a regenerate opens
-/// a message that names what it stands beside, so the turn it replaces is still
-/// there to be read; [replayTree] folds the whole tree and walks the one thread
-/// through it that is on screen. A log whose messages all name nothing is a
-/// tree of one thread, which is what every log written before this was.
+/// never rewritten.
 
-/// Why a turn stopped. Its **absence** is the interesting case: a log whose
-/// last message has no [TurnEndRecord] was being written when the process
-/// died, which is what makes it worth offering to continue. See
+/// Why a turn stopped; its absence means the process died mid-turn. See
 /// [ResumableTurn.resumable].
 enum TurnEnd {
-  /// The model replied with no tool calls, or the stream closed on its own.
   done,
 
-  /// The user pressed stop.
   aborted,
 
-  /// The turn reported an error and gave up — a rejected key, a provider that
-  /// stayed down.
   error,
 
-  /// The agent hit its step limit without finishing. Resumable, like [error],
-  /// but not an error: the turn ran out of steps, not because something broke.
+  /// Hit the step limit without finishing; resumable, like [error].
   stepLimit,
 }
 
 extension ResumableTurn on TurnEnd {
-  /// Whether a turn that ended this way is one to offer to carry on. Nobody
-  /// chose to end an [TurnEnd.error] or hit [TurnEnd.stepLimit], which is why
-  /// both are offered and [TurnEnd.aborted] is not. Here rather than at the two
-  /// places that ask — the log's reader and the controller closing a turn —
-  /// which have to agree or the offer flickers on the next reload.
+  /// Whether a turn that ended this way is one to offer to carry on; the reader
+  /// and the controller must agree or the offer flickers on the next reload.
   bool get resumable => this == TurnEnd.error || this == TurnEnd.stepLimit;
 }
 
 @freezed
 sealed class ChatRecord with _$ChatRecord {
-  /// A message begins. Its parts arrive as their own records, so the message
-  /// can be written before anything has been said in it — which is what the
-  /// empty assistant message at the head of a turn is.
-  ///
-  /// [siblingOf] names the message this one is an alternative to — an edit, or
-  /// a regenerate. Null goes on the end of the thread being read, which is what
-  /// every message in a log written before there were threads does.
-  ///
-  /// [replacesSibling] takes that one away rather than sitting beside it, which
-  /// is what a turn stopped before it said anything gets: see
-  /// `Chat.worthAThread`. It forgets whatever hangs below it, like a
-  /// [RewindRecord] does, and is only ever written where nothing does.
+  /// A message begins; [siblingOf] names the message it is an alternative to,
+  /// and [replacesSibling] takes that one away and forgets what hangs below it.
   const factory ChatRecord.message({
     required String id,
     required MessageRole role,
@@ -75,62 +41,49 @@ sealed class ChatRecord with _$ChatRecord {
     String? siblingOf,
     @Default(false) bool replacesSibling,
 
-    /// The message this one comes after, where a merge placed it: it need not
-    /// be on the thread being read. [siblingOf] wins over it.
+    /// The message this one comes after, where a merge placed it; [siblingOf]
+    /// wins over it.
     @JsonKey(includeIfNull: false) String? follows,
 
-    /// See [Message.references]. On the record that opens the message rather
-    /// than a part of its own: it is about the message, not something in it.
+    /// See [Message.references]; about the message, not a part of its own.
     @Default([]) List<String> references,
 
-    /// See [Message.author]. About the message, like [references].
+    /// See [Message.author].
     String? author,
 
-    /// See [Message.addressees]. About the message, like [references].
+    /// See [Message.addressees].
     @Default([]) List<String> addressees,
 
-    /// See [Message.omadaOn]. About the message, like [references].
+    /// See [Message.omadaOn].
     bool? omadaOn,
 
-    /// See [Message.spoken]. About the message, like [references].
+    /// See [Message.spoken].
     bool? spoken,
 
-    /// See [Message.voiceContext]. About the message, like [references].
+    /// See [Message.voiceContext].
     @JsonKey(includeIfNull: false) List<VoiceExchange>? voiceContext,
 
-    /// See [Message.sender]. About the message, like [references].
+    /// See [Message.sender].
     MessageSender? sender,
   }) = MessageRecord;
 
-  /// One part of a message. Written again with the same [index] to supersede
-  /// it: that is how a part that changed in place — a thinking block being
-  /// timed as it closes — is written without rewriting what came before it.
+  /// One part of a message; writing the same [index] again supersedes it.
   const factory ChatRecord.part({
     required String messageId,
     required int index,
     required MessagePart part,
   }) = PartRecord;
 
-  /// More text on the end of the part at [index]. What a reply being streamed
-  /// writes, and the reason it is not a [PartRecord] each time: superseding the
-  /// whole part every second costs the text once per second it streams for, so
-  /// a local model answering slowly would write its reply a hundred times over
-  /// — and every copy is decoded again on every open.
+  /// More text on the end of the part at [index]; superseding the whole part on
+  /// every chunk would rewrite the reply each time.
   const factory ChatRecord.append({
     required String messageId,
     required int index,
     required String text,
   }) = AppendRecord;
 
-  /// The turn writing [messageId] is over. See [TurnEnd] for why the record
-  /// matters more when it is missing.
-  ///
-  /// [addressees] is who an Omada reply handed to, sigils on: a reply's
-  /// routing is only known once its text is, so it rides the close rather
-  /// than the [MessageRecord] that opened it. Sets [Message.addressees].
-  ///
-  /// [context] is what the turn's last request held, likewise only known at
-  /// the end. Sets [Message.context].
+  /// The turn writing [messageId] is over; [addressees] and [context] ride the
+  /// close because they are only known at the end. See [TurnEnd].
   const factory ChatRecord.turnEnd({
     required String messageId,
     required TurnEnd reason,
@@ -138,12 +91,8 @@ sealed class ChatRecord with _$ChatRecord {
     ContextUsage? context,
   }) = TurnEndRecord;
 
-  /// One model call of the reply [messageId] is over: who answered it and
-  /// what it took to write. Written as the call ends, beside its parts, so it
-  /// is on the log however the turn ends — closed, stopped, or never, the app
-  /// gone or the process killed. The reply's [Message.outputTokens] is the
-  /// sum of its records; its [Message.provider] and [Message.model] the
-  /// last's. [outputTokens] is null where the provider said nothing.
+  /// One model call of the reply [messageId] is over; the message's outputTokens
+  /// sums these and its provider and model are the last's.
   const factory ChatRecord.usage({
     required String messageId,
     String? provider,
@@ -151,38 +100,20 @@ sealed class ChatRecord with _$ChatRecord {
     int? outputTokens,
   }) = UsageRecord;
 
-  /// Read [messageId] rather than whichever of its siblings was being read.
-  /// Appended as the user cycles through the threads at a branch, so which one
-  /// they were on survives a reload; the last one written wins, the way a
-  /// superseded part does.
+  /// Read [messageId] rather than whichever of its siblings was being read; the
+  /// last one written wins, the way a superseded part does.
   const factory ChatRecord.select({required String messageId}) = SelectRecord;
 
-  /// Forget [messageId] and everything below it.
-  ///
-  /// This is what an edit or a regenerate wrote before there were threads, and
-  /// its meaning did not have to change: in a conversation of one thread,
-  /// everything below a message is everything after it. Now it is deleting a
-  /// thread. Written rather than performed, because truncating a log means
-  /// rewriting it, which is the one thing this format is for not doing.
+  /// Forget [messageId] and everything below it; written rather than performed
+  /// because truncating the log would rewrite it.
   const factory ChatRecord.rewind({required String messageId}) = RewindRecord;
 
-  /// Forget [messageId] alone, what followed it now following what it did: a
-  /// message deleted on one device, where another had already replied below
-  /// it. See `ChatMerge`.
+  /// Forget [messageId] alone, what followed it now following what it did. See
+  /// `ChatMerge`.
   const factory ChatRecord.prune({required String messageId}) = PruneRecord;
 
-  /// A compaction: everything up to and including [upToMessageId] is
-  /// summarized by [summary] for the model, and still on the log for the user
-  /// to read. The record names the boundary rather than carrying the messages,
-  /// so a rewind past it simply un-applies it — the projection of what is left
-  /// is the whole conversation again.
-  ///
-  /// More than one of these can sit on a log. Each summarizes everything
-  /// before it that is still live, and the projection reads only the last one
-  /// whose boundary is on the thread — an earlier one is a shadow, kept so a
-  /// reload shows the dividers the user saw. Written rather than performed for
-  /// the same reason [RewindRecord] is: a summary is a line the log holds, not
-  /// a state the log is left in.
+  /// A compaction: everything up to and including [upToMessageId] is summarized
+  /// by [summary] for the model, and still on the log for the user to read.
   const factory ChatRecord.compaction({
     required String upToMessageId,
     required String summary,
@@ -191,7 +122,6 @@ sealed class ChatRecord with _$ChatRecord {
     int? chatTokens,
   }) = CompactionRecord;
 
-  /// The record that writes [marker] down.
   factory ChatRecord.compactionOf(ConversationCompaction marker) =>
       ChatRecord.compaction(
         upToMessageId: marker.upToMessageId,
@@ -199,35 +129,25 @@ sealed class ChatRecord with _$ChatRecord {
         chatTokens: marker.chatTokens,
       );
 
-  /// Something that happened to the call [callId] after its turn — a
-  /// background job it started ending — named by [kind] and said by [data].
-  /// Written when it happens, which is often between turns, through the
-  /// room's one append queue; keyed by the call rather than placed as a part,
-  /// so it cannot collide with a turn still writing the reply that holds the
-  /// call. Replay keeps every kind, so a log a newer build wrote reads whole
-  /// here. Never projected: the model hears of a job's end through
-  /// `ToolResult.notes`.
+  /// Something that happened to the call [callId] after its turn, keyed by the
+  /// call so it cannot collide with a turn still writing the reply that holds
+  /// it.
   const factory ChatRecord.callEvent({
     required String callId,
     required String kind,
     @Default({}) Map<String, dynamic> data,
   }) = CallEventRecord;
 
-  /// The reaction [messageId] is taken back. The message stays on the log —
-  /// it was said — and is off the message it answered. [retraction] says
-  /// whether its turn had started; see [Retraction]. Sets
-  /// [Message.retraction].
+  /// The reaction [messageId] is taken back; the message stays on the log. See
+  /// [Retraction].
   const factory ChatRecord.retract({
     required String messageId,
     required Retraction retraction,
   }) = RetractRecord;
 
-  /// The chat's goal changed: set, resumed, paused, cleared, or found met or
-  /// blocked by the reviewer. Said after [afterMessageId], like a
-  /// [CompactionRecord]'s boundary, so a rewind past that message un-applies
-  /// it; the goal as it stands is the fold of the live ones, which is how a
-  /// restart reloads it. Written by the room alone, through its append queue.
-  /// See "Goals" in `packages/entoli_core/lib/model/AGENTS.md`.
+  /// The chat's goal changed, said after [afterMessageId] so a rewind past that
+  /// message un-applies it. See "Goals" in
+  /// `packages/entoli_core/lib/model/AGENTS.md`.
   const factory ChatRecord.goal({
     required String afterMessageId,
     required GoalChange change,
@@ -255,13 +175,11 @@ class Replayed {
   final List<Message> messages;
 
   /// For each message in [messages] that has any, every message written as an
-  /// alternative to it — oldest first, and including the one on the thread. A
-  /// message that has none is absent rather than present on its own.
+  /// alternative to it, oldest first.
   final Map<String, List<String>> branches;
 
-  /// The compaction markers on the thread being read, oldest first, each
-  /// naming a message still on it. One whose boundary was rewound away is not
-  /// here: a marker the projection could not apply is not one to draw.
+  /// The compaction markers on the thread being read, oldest first, each naming
+  /// a message still on it.
   final List<ConversationCompaction> compactions;
 
   /// The ids of the calls on every thread the log still has.
@@ -274,18 +192,13 @@ class Replayed {
   final List<GoalMark> goals;
 }
 
-/// The tree a log describes, folded one record at a time.
-///
-/// Liberal about what it cannot place: a part naming a message that is not
-/// there, an index past the end of one, a branch of a message that has since
-/// been deleted. A log is written by a process that can be killed between any
-/// two lines, and the reader's job is to salvage it.
+/// The tree a log describes, folded one record at a time; the reader salvages
+/// what it can.
 class ChatTree {
   ChatTree.of(Iterable<ChatRecord> records) {
     records.forEach(_apply);
   }
 
-  /// The messages the log still has, by id.
   final nodes = <String, Message>{};
 
   /// What each message follows; null for one that opens the conversation.
@@ -300,22 +213,18 @@ class ChatTree {
   var _callEvents = <String, Map<String, Map<String, dynamic>>>{};
 
   /// The child of [of] the thread runs through: the one last selected, or
-  /// failing that the newest, since a thread just written is the one to read.
-  ///
-  /// [_shown] is only ever set to a child already in [children], and [_forget]
-  /// and [_prune] drop the two together, so there is nothing to check it
-  /// against here.
+  /// failing that the newest. [_shown] only ever holds a child of [children],
+  /// so there is nothing to check here.
   String? through(String? of) {
     final kids = children[of];
     if (kids == null || kids.isEmpty) return null;
     return _shown[of] ?? kids.last;
   }
 
-  /// The thread being read, oldest first. Walked from the root each time rather
-  /// than kept, since a select or a delete can move it anywhere — which makes
-  /// folding a log of n messages O(n·depth). Measured at a few milliseconds for
-  /// a chat of several hundred, against a `decodeLog` of the same log costing
-  /// more, so it is left as the shorter code.
+  /// The thread being read, oldest first; walked from the root each time because
+  /// a select or a delete can move it anywhere. It costs O(n·depth) — measured
+  /// at a few milliseconds for several hundred messages — so it is left as the
+  /// shorter code.
   Iterable<String> get thread sync* {
     for (var at = through(null); at != null; at = through(at)) {
       yield at;
@@ -397,8 +306,7 @@ class ChatTree {
           sender: sender,
         );
         // After this one has joined them, so what it replaces is still there to
-        // be found — and so that one record says the whole of where a message
-        // goes, with no second line to arrive in the right order.
+        // be found.
         if (beside != null && replacesSibling) _forget(beside);
 
       case SelectRecord(:final messageId):
@@ -424,8 +332,8 @@ class ChatTree {
         nodes[messageId] = into.copyWith(parts: parts);
 
       case TurnEndRecord(:final messageId, :final addressees, :final context):
-        // Otherwise read by the tail classifier alone. A resumed turn closes
-        // again, and the last close's routing is the reply's.
+        // A resumed turn closes again, and the last close's routing is the
+        // reply's.
         final into = nodes[messageId];
         if (into == null || into.role != MessageRole.assistant) return;
         nodes[messageId] = into.copyWith(
@@ -459,10 +367,8 @@ class ChatTree {
         :final summary,
         :final chatTokens,
       ):
-        // Applied where the boundary is still live; dropped as a record the
-        // moment the rewind takes it away, like any other marker of what was
-        // there. Keyed by the boundary, so a marker written twice for the
-        // same message is the last one — the way a superseded part is.
+        // Applied where the boundary is still live; keyed by the boundary, so a
+        // marker written twice is the last one.
         if (nodes.containsKey(upToMessageId)) {
           _compactions[upToMessageId] = ConversationCompaction(
             upToMessageId: upToMessageId,
@@ -476,21 +382,18 @@ class ChatTree {
 
       case final GoalRecord goal:
         // Kept where the message it follows is live, as a compaction marker
-        // is; read in thread order below, which is the order the goal moved.
+        // is.
         if (nodes.containsKey(goal.afterMessageId)) {
           (_goals[goal.afterMessageId] ??= []).add(goal.mark);
         }
     }
   }
 
-  /// The thread being read, and what it sits among.
   Replayed get replayed {
     final messages = <Message>[];
     final branches = <String, List<String>>{};
     // Thread order, not log order: a marker's place on the screen is where its
-    // boundary is, and this loop is already walking the thread. A boundary
-    // rewound away is gone from [compactions] with the message it named, so
-    // what is left here is live.
+    // boundary is.
     final liveCompactions = <ConversationCompaction>[];
     final liveGoals = <GoalMark>[];
     for (final id in thread) {
@@ -513,17 +416,15 @@ class ChatTree {
   }
 }
 
-/// Fold a log into the conversation it describes, and the thread of it to show.
 Replayed replayTree(Iterable<ChatRecord> records) =>
     ChatTree.of(records).replayed;
 
-/// The thread a log describes. [replayTree] for the branches beside it.
+/// The thread a log describes; see [replayTree] for the branches beside it.
 List<Message> replay(Iterable<ChatRecord> records) =>
     replayTree(records).messages;
 
-/// The chat a log describes: the conversation, the threads beside it, and
-/// whether it stops in the middle of a turn. Both stores load through here, so
-/// one that reads the conversation and forgets the turn cannot exist.
+/// The chat a log describes; both stores load through here, so one that reads
+/// the conversation and forgets the turn cannot exist.
 Chat chatFrom(ChatState state, List<ChatRecord> records) {
   final replayed = replayTree(records);
   return Chat(
@@ -538,28 +439,12 @@ Chat chatFrom(ChatState state, List<ChatRecord> records) {
   );
 }
 
-/// Whether a turn [prompt] opened is one Continue could carry on — the half
-/// of [endsUnfinished] that asks about the prompt rather than the log, and
-/// the rule the live room reads when a turn ends, so a reload and the room
-/// offer the same turns. False for a `!` command and a wired callback that
-/// runs no model, neither of which has a reply to append to.
+/// Whether a turn [prompt] opened is one Continue could carry on; false for a
+/// `!` command and a wired callback that runs no model.
 bool carriesOn(Message prompt) => answeredByModel(prompt.plainText);
 
-/// Whether the log stops in the middle of a turn: the last message of the
-/// thread being read is a reply, and nothing closed it. See "Carrying on an
-/// interrupted turn" in AGENTS.md for why only the last one is asked about.
-///
-/// Takes the replayed [messages] rather than replaying again: which messages a
-/// rewind left live is [replayTree]'s to answer. A resumed turn writes a second
-/// [TurnEndRecord] for the same message, so the last one wins.
-///
-/// A turn the user opened with `!` is never offered, whatever closed it or
-/// failed to. Resuming appends to the reply, and a command has nothing to
-/// append: the only way to carry one on would be to run it a second time, which
-/// is not continuing it. Without this, Continue on a killed `!ls` would resolve
-/// a model and hand it the conversation — the one thing the syntax exists to
-/// avoid. A `/skill` flagged `invocation: callback` is the same shape: a
-/// callback turn appends nothing either.
+/// Whether the log stops in the middle of a turn: the last message is a reply,
+/// and nothing closed it. See "Carrying on an interrupted turn" in AGENTS.md.
 bool endsUnfinished(List<Message> messages, List<ChatRecord> records) =>
     switch (_lastEnd(messages, records)) {
       null => false,
@@ -591,8 +476,7 @@ bool endsCutOff(List<Message> messages, List<ChatRecord> records) =>
   return (ended: ended);
 }
 
-/// The two parts an [AppendRecord] can land on, and what it does to them.
-/// Anything else is left alone: only text grows a piece at a time.
+/// The two parts an [AppendRecord] can land on; anything else is left alone.
 MessagePart withMoreText(MessagePart part, String text) => switch (part) {
   TextPart(text: final had) => part.copyWith(text: "$had$text"),
   ReasoningPart(text: final had) => part.copyWith(text: "$had$text"),
@@ -600,9 +484,9 @@ MessagePart withMoreText(MessagePart part, String text) => switch (part) {
 };
 
 /// The text [part] has beyond [was], when growing is the only thing that
-/// happened to it. Null means it changed some other way and has to be written
-/// whole — a thinking block being timed and signed as it closes is the case
-/// that matters.
+/// happened to it; null means it changed some other way and has to be written
+/// whole — a thinking block timed and signed as it closes is the case that
+/// matters.
 String? textGrownFrom(MessagePart was, MessagePart part) {
   final had = _growingText(was);
   final now = _growingText(part);
@@ -620,14 +504,7 @@ String? _growingText(MessagePart part) => switch (part) {
 };
 
 /// The records [messages] are made of: each message, then each part it already
-/// has. What writes a conversation assembled in memory, and what a turn opens
-/// itself with; the rest of a turn is appended as it happens rather than going
-/// through here.
-///
-/// [siblingOf] names what the first of them stands beside, which is the whole
-/// of what makes a turn a thread rather than a continuation, and [replacing]
-/// takes that one away rather than joining it. Left out, this describes one
-/// thread and no branches — which is all a conversation held as a list can say.
+/// has; [siblingOf] and [replacing] apply to the first.
 List<ChatRecord> recordsOf(
   List<Message> messages, {
   String? siblingOf,
@@ -658,10 +535,8 @@ List<ChatRecord> recordsOf(
 String encodeLog(Iterable<ChatRecord> records) =>
     records.map((r) => "${jsonEncode(r.toJson())}\n").join();
 
-/// Records out of a log, stopping at the first line that will not parse.
-/// Appends are ordered, so a broken line is the one a kill landed in the middle
-/// of and everything before it is whole — which is the reason the log is lines
-/// rather than a document.
+/// Records out of a log, stopping at the first line that will not parse; a broken
+/// line is where a kill landed mid-append.
 List<ChatRecord> decodeLog(String text) {
   final records = <ChatRecord>[];
   // `split` rather than `convert`: the whole file is already one string, and

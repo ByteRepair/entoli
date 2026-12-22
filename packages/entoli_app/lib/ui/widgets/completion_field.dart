@@ -35,13 +35,12 @@ CompletionToken? activeCompletionToken(TextEditingValue value) =>
           : null,
     );
 
-/// Type a whole completion into [controller] — the trigger, the name, and the
+/// Types a whole completion into [controller] — the trigger, the name and the
 /// trailing space that makes what follows arguments rather than more name.
 ///
 /// Here rather than in the field's own state because the empty chat's starter
-/// chips do the same thing from outside it, and the rule they have to agree on
-/// is *where* it lands: appended wherever the caret was, a `/skill` is text
-/// the backend will never expand and the field's own menu will not recognise.
+/// chips do the same thing from outside it: appended wherever the caret was, a
+/// `/skill` is text the backend will never expand.
 void insertCompletion(
   TextEditingController controller,
   CompletionKind kind,
@@ -64,9 +63,8 @@ void _set(
   selection: TextSelection.collapsed(offset: edited.caret),
 );
 
-/// Take [option] for the [token] the caret is in: the token, up to the caret,
-/// becomes the whole name. The trailing space makes what follows arguments
-/// rather than more name.
+/// Take [option] for the [token] the caret is in: the trailing space makes what
+/// follows arguments rather than more name.
 void acceptCompletion(
   TextEditingController controller,
   CompletionToken token,
@@ -81,9 +79,8 @@ void acceptCompletion(
   ),
 );
 
-/// Where the menu goes relative to the field, always over it and growing up
-/// off it. The default stacks them; a caller with a row of buttons around the
-/// field passes its own.
+/// Where the menu goes relative to the field: the default stacks them, and a
+/// caller with a row of buttons around the field passes its own.
 class CompletionLayout {
   const CompletionLayout.menuOver(this.arrange);
 
@@ -95,14 +92,8 @@ const _stacked = CompletionLayout.menuOver(_stack);
 Widget _stack(Widget menu, Widget field) =>
     Column(mainAxisSize: MainAxisSize.min, children: [menu, field]);
 
-/// A text field that offers the app's `/skills` and `@agents` as they are
-/// typed: a menu of what matches, arrows and tab and return to take one, and
-/// escape to close it. The composer's; a prompt written anywhere else is
-/// written in the document editor, through `PromptCompletions`.
-///
-/// Nothing here asks for the field's focus unless [autofocus] is passed. On
-/// Android that is the keyboard coming up, and beside a conversation it comes
-/// up when the field is tapped and at no other time.
+/// Nothing here asks for the field's focus unless [autofocus] is passed: on
+/// Android that is the keyboard coming up.
 class CompletionField extends ConsumerStatefulWidget {
   const CompletionField({
     super.key,
@@ -126,8 +117,8 @@ class CompletionField extends ConsumerStatefulWidget {
 
   final TextEditingController controller;
 
-  /// The project whose library the `/` and `@` menus offer. Null is the
-  /// default project, the way it is everywhere a project is named.
+  /// The project whose library the `/` and `@` menus offer; null is the default
+  /// project.
   final String? project;
 
   /// The paired device [project] is on, null for this one.
@@ -135,7 +126,6 @@ class CompletionField extends ConsumerStatefulWidget {
   final InputDecoration? decoration;
   final TextStyle? style;
 
-  /// The field's, where the caller wants lines other than the text's own height.
   final StrutStyle? strutStyle;
   final int? minLines;
   final int? maxLines;
@@ -144,18 +134,15 @@ class CompletionField extends ConsumerStatefulWidget {
   /// Whether the user can edit it; what the [controller] is given still shows.
   final bool enabled;
 
-  /// The field's, where the caller has to put the caret in it.
   final FocusNode? focusNode;
 
-  /// The caller's own bindings, added to the menu's. The menu's win where both
-  /// name a key, and it only binds any while it has something to pick.
+  /// The caller's own bindings: the menu's win where both name a key, and it
+  /// only binds any while it has something to pick.
   final Map<ShortcutActivator, Intent> shortcuts;
   final Map<Type, Action<Intent>> actions;
 
-  /// What a keyboard's image or sticker does, passed to the field.
   final ContentInsertionConfiguration? contentInsertionConfiguration;
 
-  /// The field's menu: a long press's, or a right click's.
   final EditableTextContextMenuBuilder contextMenuBuilder;
 
   final CompletionLayout layout;
@@ -230,7 +217,6 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
 
   @override
   Widget build(BuildContext context) {
-    // A disabled field offers nothing that would write in it.
     final token = widget.enabled ? _token : null;
     final ProjectRef project = (device: widget.device, project: widget.project);
     // Held while the field is up, so a paired device's menu is there by the
@@ -294,7 +280,7 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
 
     return widget.layout.arrange(
       // Growing out of the field's edge, it pushes the page aside rather than
-      // landing over it, and folds back the same way.
+      // landing over it.
       Unfold(
         open: token != null && matches.isNotEmpty,
         anchor: UnfoldAnchor.bottom,
@@ -349,9 +335,9 @@ class CompletionFieldState extends ConsumerState<CompletionField> {
           child: LayoutBuilder(
             builder: (context, box) => Row(
               children: [
-                // An agent leads with its face, still: one ticker a row
-                // would be a menu that never settles. A paired device's
-                // agents are its own, with no face here to show.
+                // An agent leads with its face, still: one ticker a row would
+                // be a menu that never settles. A paired device's agents are
+                // its own, with no face here to show.
                 if (kind == CompletionKind.agent && widget.device == null) ...[
                   AgentPicture(
                     name: option.name,

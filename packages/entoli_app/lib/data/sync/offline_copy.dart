@@ -38,7 +38,6 @@ class OfflineCopy {
   ChatState state;
   ChatMeta meta;
 
-  /// The project it is in here.
   String get project =>
       OfflineProject(deviceId, state.project ?? defaultProjectDir).name;
 
@@ -125,7 +124,6 @@ class SentCopy {
   Iterable<ChatRecord> get shared => log.take(lines);
   Iterable<ChatRecord> get added => log.skip(lines);
 
-  /// Whether it is what [answer] says already.
   bool matches(SyncCopyIndex answer) =>
       !copy.changed &&
       answer.records.isEmpty &&
@@ -135,7 +133,6 @@ class SentCopy {
       copy.state == answer.state &&
       jsonEncode(copy.meta.toJson()) == jsonEncode(answer.meta?.toJson());
 
-  /// Its home device could not write [paths].
   void noteRefused(List<String> paths) {
     copy.refused.removeWhere((path, hash) => files[path] != hash);
     for (final path in paths) {

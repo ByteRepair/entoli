@@ -8,9 +8,8 @@ import "package:entoli_core/model/reminder_alarms.dart";
 /// What every port behind `agent_chat/reminders` shares: the tap route, the
 /// notification permission, and calls that never throw.
 ///
-/// A tapped notification is held-pending like everything else that can start
-/// the process: the id waits on the platform side until [takeOpenChat] asks,
-/// and the "open" invoke is only a nudge for an isolate that was already up.
+/// A tapped notification's id waits on the platform side until [takeOpenChat]
+/// asks; the "open" invoke is only a nudge for an isolate already up.
 abstract class ChannelReminderAlarms implements ReminderAlarms {
   ChannelReminderAlarms() {
     platform.setMethodCallHandler(onCall);
@@ -48,9 +47,8 @@ abstract class ChannelReminderAlarms implements ReminderAlarms {
   Future<void> requestNotifications() =>
       platform.invokeMethod("requestNotifications");
 
-  // No answer means yes: a platform that cannot say is not a reason to leave a
-  // reminder unrun, and running it merely killable is where every other
-  // platform already is.
+  // No answer means yes: a platform that cannot say is no reason to leave a
+  // reminder unrun.
   @override
   Future<bool> canHoldTurn() async =>
       await platform.invokeMethod<bool>("canHoldTurn") ?? true;
@@ -82,8 +80,8 @@ abstract class ChannelReminderAlarms implements ReminderAlarms {
       platform.invokeMethod<String>("takeOpenChat");
 
   /// Never throws: the clock kind's diff awaits [schedule] and [cancel] before
-  /// its watch's `started` completes, and the manager's reload holds on that.
-  /// A refusal is a line; the trigger then fires as catch-up at next launch.
+  /// its watch's `started` completes; a refusal is a line, and the trigger
+  /// fires as catch-up at next launch.
   @protected
   Future<void> run(
     String method,

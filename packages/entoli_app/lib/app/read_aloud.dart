@@ -12,18 +12,15 @@ import "voice/voice_models.dart";
 import "voice/voice_slots.dart";
 
 /// Reading one thing out loud: a message, from the button under it, or the
-/// preview line, from the button beside the voice picker. The state is what is
-/// being read, or null.
+/// preview line, from the button beside the voice picker.
 ///
-/// One of them, deliberately. Two notifiers would be two voices talking over
+/// One of them, deliberately: two notifiers would be two voices talking over
 /// each other, and the second would have to load a second copy of the model.
 ///
 /// **Not voice mode.** There is no microphone, no recognition model and no
 /// conversation: the session is the speech model and nothing else, and it is
 /// let go the moment the message has been read — a speech model is tens of
 /// megabytes of a phone's memory to hold for a button nobody may press again.
-/// Voice mode is a way of having the conversation; this is a way of hearing
-/// one message of one.
 class ReadAloud extends Notifier<String?> {
   VoiceSession? _session;
   StreamSubscription<VoiceEvent>? _events;
@@ -34,10 +31,8 @@ class ReadAloud extends Notifier<String?> {
     return null;
   }
 
-  /// Read [said] out under [id], or stop if [id] is what is already being read.
   /// Returns what went wrong, or null — a snack bar belongs to the page that
   /// has a `Scaffold`, not to a notifier.
-  /// [sample] is the voice to read it in, in place of the one picked for it.
   Future<String?> toggle(String id, String said, {VoicePick? sample}) async {
     final reading = state;
     await stop();
@@ -65,7 +60,7 @@ class ReadAloud extends Notifier<String?> {
             speaker: speakerOf(speaking, settings),
             language: settings.voiceLanguage,
           );
-      // Tapped again while it loaded, or the app was left. The session is the
+      // Tapped again while it loaded, or the app was left: the session is the
       // only thing that has to be undone; the state already is.
       if (state != id) {
         await session.dispose();
@@ -78,7 +73,7 @@ class ReadAloud extends Notifier<String?> {
         if (event is VoiceFellSilent) unawaited(stop());
       });
       // Sentence by sentence, so the first is being read while the rest is
-      // still being generated. The same split the reply gets in voice mode.
+      // still being generated: the same split the reply gets in voice mode.
       final sentences = SentenceSplitter();
       final pieces = [
         ...sentences.add(text),
@@ -109,8 +104,8 @@ class ReadAloud extends Notifier<String?> {
   }
 }
 
-/// What the preview in settings says. A question and an answer's worth:
-/// enough to hear a voice's rhythm rather than one word of it.
+/// A question and an answer's worth: enough to hear a voice's rhythm rather
+/// than one word of it.
 const previewSpeech = "Hi, how are you? What can I do for you?";
 
 final readAloudProvider = NotifierProvider<ReadAloud, String?>(ReadAloud.new);

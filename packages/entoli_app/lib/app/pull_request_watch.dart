@@ -40,7 +40,6 @@ class PullRequestWatch {
     _running = now;
   }
 
-  /// Looks [chatId]'s up, once those asked for before it are done.
   Future<void> refresh(String chatId) {
     if (_waiting.add(chatId)) {
       _lastLookup = _lastLookup.then((_) => _lookUp(chatId));

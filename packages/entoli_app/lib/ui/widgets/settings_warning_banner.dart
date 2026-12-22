@@ -1,7 +1,5 @@
 import "package:flutter/material.dart";
 
-/// A warning strip: an icon beside `bodySmall` text in the given colour, with
-/// an optional muted [detail] line under it.
 class SettingsWarningBanner extends StatelessWidget {
   const SettingsWarningBanner({
     super.key,

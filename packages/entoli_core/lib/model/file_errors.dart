@@ -7,9 +7,8 @@ import "package:path/path.dart" as p;
 const _windowsPathNotFound = 3;
 
 extension FileErrors on FileSystemException {
-  /// Nothing was at the path. The disk says so with dart:io's
-  /// `PathNotFoundException`, memory with the plain exception, both `ENOENT`
-  /// or, on Windows, a missing parent's own code.
+  /// Nothing was at the path; memory raises the plain exception where the disk
+  /// raises `PathNotFoundException`.
   bool get isNotFound {
     final code = osError?.errorCode;
     return code == ErrorCodes.ENOENT ||

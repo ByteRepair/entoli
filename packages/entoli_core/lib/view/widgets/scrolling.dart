@@ -4,23 +4,16 @@ import "package:flutter/widgets.dart";
 
 extension NearBottom on ScrollPosition {
   /// Whether the view is close enough to the end to count as reading the
-  /// latest — which is what decides whether there is a way back down to
-  /// offer. How close is the caller's: a conversation gives itself a
-  /// screenful, a five-line transcript none.
+  /// latest; how close is the caller's.
   bool nearBottom(double slack) => maxScrollExtent - pixels <= slack;
 }
 
 /// Whether a list keeps itself at the end while new content lands on it.
 ///
 /// The answer is the user's, not the position's: a scroll gesture toward the
-/// older messages detaches — however small, and however near the end it
-/// stops, which is the drag a per-tick position test could never get away
-/// from — and reaching the end again by any means attaches. A jump button's
-/// animation lands there, so it re-pins without being told; a drag down that
-/// stops short does not, and the way down it leaves is the button.
-///
-/// A gesture is the only thing that detaches, which is why the open-time
-/// settles cannot.
+/// older messages detaches — however small it was, however near the end it
+/// stopped — and reaching the end again by any means attaches. A gesture is
+/// the only thing that detaches, which is why the open-time settles cannot.
 class ScrollFollow {
   ScrollFollow(this.controller);
 
@@ -28,11 +21,10 @@ class ScrollFollow {
 
   bool _following = true;
 
-  /// Jumps to the end once this frame's layout has set the extent to land
-  /// on. The caller fires it each time new content arrives, which while a
-  /// reply streams is every frame — hence the jump rather than an animation,
-  /// and the guard rather than a position test: a scroll the user has in
-  /// progress must not be jumped over.
+  /// Jumps to the end once this frame's layout has set the extent to land on;
+  /// the caller fires it as new content arrives, which while a reply streams
+  /// is every frame — hence the jump, and the guard rather than a position
+  /// test: a scroll the user has in progress must not be jumped over.
   void jumpIfFollowing() {
     if (!_following) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -45,12 +37,11 @@ class ScrollFollow {
     });
   }
 
-  /// Stop following, for a move away from the end the caller makes itself —
-  /// which no gesture announces. Arriving at the end attaches again, as ever.
+  /// Stop following, for a move away from the end that no gesture announces;
+  /// arriving at the end attaches again.
   void detach() => _following = false;
 
-  /// Follow again and go to the end, for the user saying something: what they
-  /// sent is the latest, wherever they had scrolled to.
+  /// Follow again and go to the end, for the user saying something.
   void attach() {
     _following = true;
     jumpIfFollowing();
@@ -58,11 +49,9 @@ class ScrollFollow {
 
   double? _viewport;
 
-  /// What the caller's `NotificationListener` forwards: its scroll
-  /// notifications, and its metrics, of which only the viewport's size
-  /// matters here — the keyboard coming up would otherwise leave the end it
-  /// was following under the keys. The content growing is the caller's to
-  /// say, by [jumpIfFollowing].
+  /// What the caller's `NotificationListener` forwards: scroll notifications
+  /// and metrics, of which only the viewport's size matters here — the
+  /// keyboard coming up would otherwise leave the followed end under the keys.
   bool onNotification(Notification notification) {
     if (notification is ScrollMetricsNotification) {
       final viewport = notification.metrics.viewportDimension;
@@ -71,10 +60,9 @@ class ScrollFollow {
       return false;
     }
     if (notification is UserScrollNotification) {
-      // On a normal (non-reversed) list `forward` is the user's drag running
-      // toward the older messages — the gesture that says stop — and
-      // `reverse` the way back down. The reverse arm does not itself attach:
-      // a fling lands where it lands, and what attaches is arriving.
+      // On a normal (non-reversed) list `forward` is the user's drag toward
+      // the older messages — the gesture that says stop; what attaches is
+      // arriving, not the way back down, since a fling lands where it lands.
       if (notification.direction == ScrollDirection.forward) {
         _following = false;
       }
@@ -88,11 +76,10 @@ class ScrollFollow {
       controller.hasClients && controller.position.nearBottom(0.0);
 }
 
-/// Drops focus on a touch tap or a downward swipe in [child]'s empty space:
-/// [KeyboardDismissOnScrollBack] for a screen with nothing to scroll, where a
-/// soft keyboard would otherwise have no way down — iOS's has no key to hide
-/// it. What [child] draws keeps its own taps. Touch only: what a mouse does
-/// outside a field is the field's own `onTapOutside`.
+/// Drops focus on a touch tap or a downward swipe in [child]'s empty space, for
+/// a screen with nothing to scroll, where a soft keyboard would otherwise have
+/// no way down — iOS's has no key to hide it. What [child] draws keeps its own
+/// taps; a mouse is left to the field's own `onTapOutside`.
 class KeyboardDismissOnTouch extends StatelessWidget {
   const KeyboardDismissOnTouch({super.key, required this.child});
 
@@ -113,10 +100,10 @@ class KeyboardDismissOnTouch extends StatelessWidget {
 }
 
 /// Drops focus on a touch drag toward the older messages, which takes a soft
-/// keyboard down with it, as a phone's own conversations do. A drag back
-/// down leaves it, and so do a wheel and a trackpad, so a desktop's composer
-/// keeps its caret. The drag's kind rather than the keyboard's insets, which
-/// a `Scaffold` above takes out of what it hands its body.
+/// keyboard down with it, as a phone's own conversations do. A drag back down
+/// leaves it, and so do a wheel and a trackpad, so a desktop's composer keeps
+/// its caret. The drag's kind rather than the keyboard's insets, which a
+/// `Scaffold` above takes out of what it hands its body.
 class KeyboardDismissOnScrollBack extends StatefulWidget {
   const KeyboardDismissOnScrollBack({super.key, required this.child});
 

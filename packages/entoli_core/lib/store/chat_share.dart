@@ -16,15 +16,14 @@ import "../model/models.dart";
 import "../model/workspace.dart" show safeRelativePath;
 import "zip.dart";
 
-/// A shared chat is a data directory of one chat, zipped: the stamp, the
-/// chat in the default project, and its workspace folder. Unzipped, it is a
-/// directory `AppConfig.load` migrates like any other, which is how a link
-/// from an older build reads in a newer one.
+/// A shared chat is a data directory of one chat, zipped: the stamp, the chat
+/// in the default project, and its workspace folder. Unzipped, it is a
+/// directory `AppConfig.load` migrates like any other.
 const _manifest = "share.json";
 
-/// What the share dialog offers to send besides the conversation, by
-/// section: every attachment by resource name, every artifact by id, and
-/// every workspace file by its path under the workspace.
+/// What the share dialog offers to send besides the conversation, by section:
+/// every attachment by resource name, every artifact by id, and every workspace
+/// file by its path.
 typedef ShareCandidates = Map<ShareSection, List<ShareFile>>;
 
 class ShareFile {
@@ -55,14 +54,14 @@ class ChatShareSource {
   final String chatId;
   final String? project;
 
-  /// Where every member goes in the zip: a data directory of this chat
-  /// alone, in the default project.
+  /// Where every member goes in the zip: a data directory of this chat alone,
+  /// in the default project.
   late final _shared = AppConfig.forDirectory(config.fs, "");
 
   FileSystem get _fs => config.fs;
 
-  /// What has been compressed, kept for [pack]: one single-member zip per
-  /// file. A zip compresses each member alone, so these join unchanged.
+  /// What has been compressed, kept for [pack]: one single-member zip per file.
+  /// A zip compresses each member alone, so these join unchanged.
   final _zipped = <SharePiece, List<Uint8List>>{};
   Future<List<Uint8List>>? _conversation;
 
@@ -120,8 +119,8 @@ class ChatShareSource {
     return files;
   }
 
-  /// What the zip costs with nothing picked: the conversation, and the
-  /// directory's end record. See [shareFit].
+  /// What the zip costs with nothing picked: the conversation and the end
+  /// record. See [shareFit].
   Future<int> base() async =>
       _sum(await (_conversation ??= _zipConversation())) + _endRecord;
 
@@ -131,7 +130,7 @@ class ChatShareSource {
   /// What each of [pieces] adds to the zip, in bytes, compressed in one
   /// isolate. Unless [exact], a piece too big to fit a link whatever it
   /// compresses to is answered a lower bound past the room there is, unread
-  /// (see [isExact]); one that cannot be read is left out of the answer.
+  /// (see [isExact]); one that cannot be read is left out.
   Future<Map<SharePiece, int>> measure(
     Iterable<SharePiece> pieces, {
     bool exact = false,
@@ -181,17 +180,15 @@ class ChatShareSource {
   /// lower bound.
   bool isExact(SharePiece piece) => _zipped.containsKey(piece);
 
-  /// The link carrying the conversation and [picks], or null where it is
-  /// past [appLinkMaxLength]: the dialog decides what is left out, from
-  /// [shareFit], before anything is packed.
+  /// The link carrying the conversation and [picks], or null where it is past
+  /// [appLinkMaxLength].
   Future<String?> pack(SharePicks picks) async {
     final link = shareLinkOf(await zip(picks));
     return link.length <= appLinkMaxLength ? link : null;
   }
 
-  /// The zip of the conversation and [picks], however big: what a link
-  /// carries, and what an exported file is. What was measured is not read or
-  /// compressed again.
+  /// The zip of the conversation and [picks], however big. What was measured is
+  /// not read or compressed again.
   Future<Uint8List> zip(SharePicks picks) async {
     final pieces = piecesOf(picks).toList();
     await _zipPieces({
@@ -269,7 +266,6 @@ class ChatShareSource {
   }
 }
 
-/// Where [section] of a chat is under [config].
 String _dir(
   AppConfig config,
   ShareSection section,
@@ -282,18 +278,16 @@ String _dir(
   ShareSection.cards => config.chatDir(chatId, project: project),
 };
 
-/// A file on disk, and its name in the zip.
 typedef _Member = ({String name, String path});
 
-/// Everything under [dir], named from it. A link is no part of it: a share
-/// goes to someone else, and what a link points at is not the chat's to give.
+/// Everything under [dir], named from it. A link is no part of it: what a link
+/// points at is not the chat's to give.
 Stream<TreeEntry> _shareTree(
   FileSystem fs,
   String dir, {
   bool Function(String path)? skipDir,
 }) => walkTree(fs, [dir], base: dir, skipDir: skipDir, followLinks: false);
 
-/// Every file under [from], named as it would be under [into].
 Future<List<_Member>> _membersUnder(
   FileSystem fs,
   String from,
@@ -304,9 +298,8 @@ Future<List<_Member>> _membersUnder(
       (name: _member(p.join(into, entry.name)), path: entry.path),
 ];
 
-/// A zip member, read. The files are read here and only the compressing is
-/// handed to [compute]'s isolate: the filesystem is this isolate's, and one in
-/// memory does not travel.
+/// A zip member, read. Only the compressing is handed to [compute]'s isolate:
+/// the filesystem is this isolate's, and one in memory does not travel.
 typedef _Entry = ({String name, Uint8List bytes});
 
 Future<List<_Entry>> _read(FileSystem fs, List<_Member> members) async => [
@@ -327,7 +320,6 @@ const _deflateMaxRatio = 1032;
 /// How much [ChatShareSource.measure] reads before compressing it.
 const _batchBytes = 32 << 20;
 
-/// [entries], each zipped alone.
 List<Uint8List> _zipEach(List<_Entry> entries) => [
   for (final entry in entries)
     ZipEncoder().encodeBytes(
@@ -373,8 +365,6 @@ Future<int> _sizeOf(FileSystem fs, String dir) async {
   return size;
 }
 
-/// What [unpackShare] answers: the unpacked data directory, loaded, and the
-/// shared chat's id in it.
 typedef UnpackedShare = ({AppConfig config, String chatId});
 
 /// [zip] written out as a data directory at [into] and brought up to this
@@ -438,8 +428,8 @@ Future<UnpackedShare?> unpackShare(Uint8List zip, Directory into) async {
 }
 
 /// [zip] as a new chat in [project] of [store]: see [ChatStore.importChat].
-/// Unpacked under [fs]'s temp directory, which [store] reads from. Null where
-/// the zip is not a shared chat.
+/// Unpacked under [fs]'s temp directory. Null where the zip is not a shared
+/// chat.
 Future<String?> importShare(
   Uint8List zip,
   ChatStore store,

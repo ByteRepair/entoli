@@ -10,13 +10,8 @@ import "hosted_models.dart";
 import "llm_client.dart";
 import "providers/provider.dart";
 
-/// Turns the configured providers into clients, and answers what they can run.
-/// Both inputs are read when used rather than captured: the settings page
-/// edits them, and it does so long after this was built.
-///
-/// What a provider builds a client *with* is its own business: the on-device
-/// server's "may not be answering yet" arrives as a provider class whose
-/// client waits, without the registry knowing there is such a thing.
+/// Turns the configured providers into clients, and answers what they can run;
+/// both inputs are read when used since the settings page edits them.
 class LlmRegistry {
   LlmRegistry({
     required this.endpoints,
@@ -27,24 +22,22 @@ class LlmRegistry {
 
   final List<LlmProvider> Function() endpoints;
 
-  /// One variable at a time, rather than a whole environment: the only use is
-  /// finding a named key, and building a map of the process environment to
-  /// answer that copies a hundred entries per lookup.
+  /// One variable at a time, since a whole environment would be copied on every
+  /// lookup of a named key.
   final String? Function(String name) lookupEnv;
 
-  /// The key stored for a provider id, or null for none — the store the
-  /// settings page writes into, held by the OS where there is one. Asked
-  /// before [lookupEnv]: a key pasted here wins over a named one.
+  /// The key stored for a provider id, or null for none, in the OS store the
+  /// settings page writes; asked before [lookupEnv], so a pasted key wins.
   final String? Function(String providerId) lookupKey;
 
   /// Whether this platform can cut the microphone into utterances, which a
-  /// hosted transcription model needs. See [ModelHost.cutsUtterances].
+  /// hosted transcription model needs; see [ModelHost.cutsUtterances].
   final bool cutsUtterances;
 
   final _clients = LlmClientCache();
 
-  /// [ref] as a [T], where a configured provider serves one, run over that
-  /// provider's cached client.
+  /// [ref] as a [T], where a configured provider serves one, over its cached
+  /// client.
   T? resolve<T extends Model>(ModelRef ref) => resolveIn<T>(
     endpoints(),
     ref,
@@ -75,12 +68,9 @@ class LlmRegistry {
     final config = provider.config;
     final key = resolveKeyFor(config);
     // A URL or key edited in settings has to reach the next turn, so a cached
-    // client built from the old one is dropped rather than reused. The
-    // on-device endpoint is the one this never rebuilds: its URL is empty and
-    // stays empty, because the client behind it is a pool that routes per model
-    // and outlives any one server's port.
-    // A CLI's program and environment are its URL: an edit to either is a
-    // client of a different program.
+    // client built from the old one is dropped; the on-device endpoint is never
+    // rebuilt, since its client is a pool that routes per model, and a CLI's
+    // program and environment are its URL.
     return _clients.of(
       config.id,
       _signatureOf(config, key),
@@ -93,20 +83,15 @@ class LlmRegistry {
       "${jsonEncode(config.env)}";
 
   /// One order, decided once: the stored key, then the named environment
-  /// variable. The registry builds clients from exactly this, so an edited
-  /// stored key reaching the next turn is the cache signature above, not a
-  /// second path.
+  /// variable; clients are built from exactly this.
   String? resolveKeyFor(LlmProviderConfig config) {
     final stored = lookupKey(config.id);
     if (stored != null && stored.isNotEmpty) return stored;
     return config.resolveKeyWith(lookupEnv);
   }
 
-  /// Every model the configured endpoints offer, as each describes them
-  /// ([LlmProvider.describeModels]). All asked at once, since one slow host
-  /// should not hold up the rest, and one that cannot answer contributes
-  /// nothing rather than failing the whole list. What each says of its
-  /// models goes to the catalog, which every reader of a model asks.
+  /// Every model the configured endpoints offer, all asked at once; one that
+  /// cannot answer contributes nothing, and what it says goes to the catalog.
   Future<List<ModelOption>> models() async {
     final configured = endpoints();
     final lists = await Future.wait(configured.map(_listFrom));
@@ -124,10 +109,9 @@ class LlmRegistry {
     ];
   }
 
-  /// Bounded: an endpoint configured but unreachable — a stale localhost, a
-  /// host that drops packets — would otherwise hold the model picker for the
-  /// whole OS connect timeout. Null where it could not be asked, which keeps
-  /// what it said last time.
+  /// Bounded: an endpoint configured but unreachable would otherwise hold the
+  /// model picker for the OS connect timeout; null keeps what it said last
+  /// time.
   Future<List<ServerModel>?> _listFrom(LlmProvider provider) async {
     try {
       return await provider
@@ -139,12 +123,10 @@ class LlmRegistry {
     }
   }
 
-  /// How much of its allowances [provider] says is spent: asked of the
-  /// provider with its key, or, where it has nothing to ask, what the client
-  /// its turns ran over heard on their replies. No client is built to ask —
-  /// one that has run no turn has heard nothing. A provider that will not
-  /// answer, or not in time, gets a line, since an endpoint that changed
-  /// shape is otherwise indistinguishable from one with nothing to report.
+  /// How much of its allowances [provider] says is spent, asked of the provider
+  /// or heard from the replies of the clients its turns ran over; a provider
+  /// that will not answer gets a line, since an endpoint that changed shape is
+  /// otherwise indistinguishable from one with nothing to report.
   Future<List<ProviderUsage>> usageOf(LlmProvider provider) async {
     final config = provider.config;
     final key = resolveKeyFor(config);

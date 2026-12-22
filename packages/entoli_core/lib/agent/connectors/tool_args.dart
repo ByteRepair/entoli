@@ -93,13 +93,11 @@ class ToolArgs {
     return [for (final item in value.cast<num>()) item.toInt()];
   }
 
-  /// One of [values], by its name.
   T? choice<T extends Enum>(String key, List<T> values) {
     final name = string(key);
     return name == null ? null : _named(key, name, values);
   }
 
-  /// Any of [values], each by its name.
   List<T> choices<T extends Enum>(String key, List<T> values) => [
     for (final name in strings(key)) _named(key, name, values),
   ];

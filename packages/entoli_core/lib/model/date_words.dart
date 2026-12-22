@@ -1,11 +1,7 @@
 import "l10n/translation.dart";
 
-/// How a moment is worded where a user reads it — the settings row, the
-/// editor's buttons, the tools' answers. One home, because a wording change
-/// is one edit and the three readers cannot drift; [describeFire] takes
-/// [now] rather than reading the clock, so a test's own idea of today
-/// steers it the way everything else date-shaped here is steered.
-/// A moment relative to [now]: today and tomorrow by name, then the date.
+/// A moment relative to [now]: today and tomorrow by name, then the date; [now]
+/// is passed in so a test's own idea of today steers it.
 String describeFire(DateTime at, DateTime now, Translations tr) =>
     "${dayWord(at, now, tr)} ${timeOfDay(at, tr)}";
 
@@ -46,7 +42,6 @@ int _daysBetween(DateTime at, DateTime now) {
 String shortDate(DateTime at, Translations tr) =>
     "${shortWeekday(at, tr)} ${at.day} ${_shortMonth(at, tr)}";
 
-/// The weekday alone: "Mon".
 String shortWeekday(DateTime at, Translations tr) => [
   tr.model.mon,
   tr.model.tue,
@@ -72,7 +67,7 @@ String _shortMonth(DateTime at, Translations tr) => [
   tr.model.dec,
 ][at.month - 1];
 
-/// [date] as a calendar date, for what has no time of day: "2026-12-07".
+/// [date] as a calendar date, for what has no time of day.
 String wireDate(DateTime date) => date.toIso8601String().split("T").first;
 
 /// The time alone, twelve-hour: "9:00 AM".

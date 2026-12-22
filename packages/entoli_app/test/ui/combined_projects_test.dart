@@ -16,7 +16,6 @@ import "package:flutter_test/flutter_test.dart";
 import "../fakes.dart";
 import "../harness.dart";
 
-/// A disk whose chats cannot be listed.
 class _UnreadableStore extends FakeChatStore {
   @override
   Future<List<ChatState>> list() async => throw StateError("no disk");

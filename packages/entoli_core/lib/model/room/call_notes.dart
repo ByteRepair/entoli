@@ -6,9 +6,8 @@ import "loading.dart";
 import "room_log.dart";
 import "room_view.dart";
 
-/// What is kept about a call after its turn: an event that happened to it
-/// — a job's end, the replies suggested under an answer — and where the
-/// user moved its card.
+/// What is kept about a call after its turn: events and where the user moved
+/// its card.
 final class CallNotes {
   CallNotes(this._view, this._log, this._repo, this._chatId, this._loading);
 
@@ -18,8 +17,8 @@ final class CallNotes {
   final String _chatId;
   final Loading _loading;
 
-  /// Keep an event of [kind] about the call [id]: on the log through the
-  /// room's queue, and on the chat on screen. Done once the log has it.
+  /// Keeps an event of [kind] about call [id] on the log and on screen, done
+  /// once the log has it.
   Future<void> event(String id, String kind, Map<String, dynamic> data) async {
     final written = _log.append([
       ChatRecord.callEvent(callId: id, kind: kind, data: data),
@@ -36,9 +35,8 @@ final class CallNotes {
     await written;
   }
 
-  /// Moves the dynamic card on call [callId]'s result to [to], or back to
-  /// the data it was shown with where [to] is null, in `sm.json`. The agent
-  /// is not told.
+  /// Moves the dynamic card on call [callId]'s result to [to] in `sm.json`, or
+  /// back where [to] is null; the agent is not told.
   Future<void> moveCard(String callId, Map<String, dynamic>? to) async {
     await _loading.done;
     if (_view.isClosed || _view.chat == null) return;

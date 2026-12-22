@@ -19,9 +19,8 @@ Future<void> openBotAvatarInstall(
   MaterialPageRoute<void>(builder: (_) => BotAvatarInstallPage(import: import)),
 );
 
-/// A Bot Avatar a link carried, before it is installed: each definition
-/// live in its own colour, or what the reader made of one it refused.
-/// Installed into the user's imports, where the editor offers it.
+/// A Bot Avatar a link carried, before it is installed into the user's
+/// imports.
 class BotAvatarInstallPage extends ConsumerStatefulWidget {
   const BotAvatarInstallPage({super.key, required this.import});
 

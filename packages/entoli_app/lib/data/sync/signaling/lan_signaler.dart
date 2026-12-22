@@ -10,12 +10,7 @@ import "../handshake.dart" show ProtocolMismatchException;
 
 /// The joiner's half of a LAN exchange: find which of [exchange]'s addresses
 /// answers, POST the offer there, and wait in the same request for the host's
-/// answer — one round trip, no polling.
-///
-/// The [client] is the caller's: a dial borrows the pairing's one client and
-/// this class has no lifetime of its own to close it at. Owning one here
-/// behind an optional parameter had `close()` shutting the pairing's shared
-/// client off after the first dial.
+/// answer. The [client] is the caller's, not this class's to close.
 class LanSignaler {
   LanSignaler({
     required this.client,
@@ -24,24 +19,14 @@ class LanSignaler {
 
   final http.Client client;
 
-  /// How long an address gets to answer the health route. An address on a
-  /// network this device is not on drops rather than refuses, and tried one
-  /// at a time under the offer's own timeout, a QR naming two dead ones
-  /// outlasted the host's patience before the live one was reached.
+  /// How long an address gets to answer the health route; an address on a
+  /// network this device is not on drops rather than refuses.
   final Duration probeTimeout;
 
   /// Probes every `host:port` in [addresses] at once and posts [offer] —
   /// under [code], or for a reconnect the [token] derived from this pair's
   /// secret — to each that answers, in the order they answered, until one
-  /// takes it. Returns the answer SDP and the address that gave it.
-  ///
-  /// [offer] is asked for once, when the first address answers: making one
-  /// costs seconds and a STUN round trip, and most dials reach nobody.
-  ///
-  /// The offer itself goes to one address at a time: a host reachable on two
-  /// would otherwise answer the same reconnect twice. A reconnect's probe
-  /// has the host prove it holds [token] first, since a scan reaches whoever
-  /// is on the LAN and the token admits offers at the peer and its relay room.
+  /// takes it; returns the answer SDP and the address that gave it.
   Future<({String answer, String address})> exchange({
     required List<String> addresses,
     String code = "",

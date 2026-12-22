@@ -44,7 +44,7 @@ final class BashActivity extends ToolActivity {
   }
 
   /// The job a call started, once it has: drawn as the job rather than the
-  /// call, since the call was over the moment the job started.
+  /// call.
   JobActivity? _jobOf(Run run) {
     final jobId = run.result?.jobId;
     if (jobId == null) return null;
@@ -65,9 +65,8 @@ final class BashActivity extends ToolActivity {
 
 /// A background job, by the call that started it: its state rather than the
 /// call's. Running, the detail tails its log and can stop it; ended, it says
-/// how, shows what the chat kept of the log, and opens the whole log while
-/// the workspace has it. Shown for the call in the reply and for the job's
-/// pill alike.
+/// how, shows what the chat kept of the log, and opens the whole log while the
+/// workspace has it.
 final class JobActivity extends Activity {
   const JobActivity({required this.command, required this.jobId});
 
@@ -176,7 +175,6 @@ DetailStatus _statusOf(Translations tr, JobState state) => switch (state) {
   _ => DetailStatus(tr.transcript.endedWithTheApp),
 };
 
-/// How a job ended, for a status line.
 DetailStatus _jobStatus(Translations tr, JobEnd end) {
   final code = end.exitCode;
   if (code == null) return DetailStatus(tr.transcript.stopped);
@@ -186,7 +184,6 @@ DetailStatus _jobStatus(Translations tr, JobEnd end) {
   );
 }
 
-/// Opens a job's whole log, while the workspace still has it.
 DetailAction _openLog(SettingReader reader, String chatId, String callId) {
   final tr = reader.tr;
   final host = reader.read(transcriptHostProvider);

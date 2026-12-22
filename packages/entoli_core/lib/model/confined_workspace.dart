@@ -8,8 +8,8 @@ import "settings/keys.dart";
 import "workspace.dart";
 
 /// A folder on this device as another device sees it: a [Workspace] rooted at
-/// `/`, its paths with forward slashes, which nothing outside the folder can
-/// be reached through, a link included.
+/// `/`, its paths with forward slashes, that nothing outside can be reached
+/// through, a link included.
 class ConfinedWorkspace implements Workspace {
   ConfinedWorkspace(
     this._fs,
@@ -91,7 +91,6 @@ class ConfinedWorkspace implements Workspace {
     await _inner.writeText(_locate(path), arrived);
   }
 
-  /// Where [path] is on the disk.
   String _locate(String path) {
     // By this system's separators too, which a name there may hold.
     final segments = p.split(p.joinAll(path.split("/")));

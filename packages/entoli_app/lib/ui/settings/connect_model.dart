@@ -59,10 +59,9 @@ class ConnectModelPage extends ConsumerWidget {
 }
 
 /// Where the model runs: a service by the name its user knows it by,
-/// connected with its recommended models, or the settings that hold the
-/// rest. A service chosen here answers new chats at its own defaults, so
-/// nothing is picked, unless models are reachable with nothing answering:
-/// a setup from before, the one case that gets the pickers.
+/// connected with its recommended models, or the settings that hold the rest.
+/// A service chosen here answers new chats at its own defaults, so the pickers
+/// appear only for an older setup, with models reachable and none answering.
 class ModelSlide extends ConsumerWidget {
   const ModelSlide({super.key});
 
@@ -111,7 +110,7 @@ class ModelSlide extends ConsumerWidget {
   }
 
   /// [service], connected as its kind is: a program installed and signed
-  /// in, an API through its preset's dialog. Either answers new chats.
+  /// in, an API through its preset's dialog.
   static Future<void> _connect(
     BuildContext context,
     WidgetRef ref,

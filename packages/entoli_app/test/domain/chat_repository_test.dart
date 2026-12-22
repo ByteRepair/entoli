@@ -172,8 +172,8 @@ void main() {
     },
   );
 
-  // A turn carried on runs under whatever the chat is set to now, resolved the
-  // same way — not under whatever it was when the turn was cut off.
+  // A carried-on turn resolves settings as the chat is set now, not as when it
+  // was cut off.
   test(
     "carrying a turn on resolves the same settings a prompt would",
     () async {
@@ -296,10 +296,8 @@ void main() {
       expect(backend.prompts.single.settings.project, "work");
     });
 
-    // A built-in project is a directory the app ships rather than the user
-    // makes. A chat can be in one, but its name cannot be created or deleted,
-    // and a turn in it is resolved against its spec: no profile, no memory, no
-    // workspace it shares with another chat.
+    // A built-in project is shipped, not user-made: its name cannot be created
+    // or deleted, and a turn resolves against its spec.
     test("a built-in project's name cannot be created or deleted", () async {
       final repo = repoWith(AppSettings());
 
@@ -357,8 +355,8 @@ void main() {
       expect(anon.profile, isNull);
       expect(anon.memory.autoMemory, isFalse);
       expect(anon.sharedWorkspace, isFalse);
-      // A watched turn: nothing is taken away beyond the built-in's, which
-      // are the device's integrations and the MCP servers.
+      // A watched turn takes away only the built-in's integrations and MCP
+      // servers.
       expect(anon.disabled, {
         AgentCapability.integrations,
         AgentCapability.mcp,
@@ -498,9 +496,7 @@ void main() {
             .toList();
 
         final settings = backend.prompts.single.settings;
-        // The room contract is My Team's, resolved through the Omada answer,
-        // with the user's files read after it. The rendering itself is the
-        // backend's, covered by its bundled-note test.
+        // The room contract is My Team's, resolved through the Omada answer.
         expect(settings.bundledInstructions, myTeamNote);
         expect(settings.includesUserInstructions, isTrue);
       },
@@ -532,8 +528,8 @@ void main() {
     test(
       "a project.json omada flag cannot turn Omada on in a built-in",
       () async {
-        // The file is what a user project's toggle writes; a built-in's answer
-        // is its spec, so a stray one there must not be read.
+        // A built-in's answer is its spec, so a stray project.json flag must
+        // not be read.
         Directory(
           config.projectDir(project: "anonymous"),
         ).createSync(recursive: true);
@@ -554,15 +550,12 @@ void main() {
             .toList();
 
         final settings = backend.prompts.single.settings;
-        // Omada off: `task` stays.
         expect(settings.disabled, isNot(contains(AgentCapability.task)));
-        // Its own note still stands, not My Team's.
         expect(settings.bundledInstructions, contains("anonymous chat"));
       },
     );
 
-    // A draft is not on disk, so it answers for its own project: the same
-    // resolution a saved chat gets, before anything has written it.
+    // A draft, not yet on disk, resolves for its own project like a saved chat.
     test("a draft in a built-in project resolves before it is saved", () async {
       final repo = repoWith(
         AppSettings(profile: const Profile(name: "Tea Fan")),
@@ -597,9 +590,8 @@ void main() {
       },
     );
 
-    // A chat moved out of My Team runs its next turn under the project it
-    // went to: the note is resolved per turn from where the chat now is, so
-    // nothing of the built-in travels with the chat.
+    // The note is resolved per turn from where the chat now is, so nothing
+    // travels with it.
     test(
       "a moved chat's next turn leaves the built-in's note behind",
       () async {
@@ -624,8 +616,8 @@ void main() {
       },
     );
 
-    // A turn still running holds the directories that are about to move; the
-    // next command it ran would quietly remake them under the project it left.
+    // A running turn would remake the directories about to move under the
+    // project it left.
     test("a move ends a running turn before it moves anything", () async {
       final repo = repoWith(AppSettings(defaultProviderId: "anthropic"));
       final chat = await repo.createChat();
@@ -668,16 +660,13 @@ void main() {
 
     final loaded = await repo.openChat(chat.state.id);
     expect(loaded.state.title, "Named");
-    // Everything else the chat says stands: where it is, its conversation,
-    // and the row the list shows.
     expect(loaded.state.project, "work");
     expect(loaded.messages, hasLength(1));
     expect((await repo.listChats()).single.title, "Named");
   });
 
-  // The namer holds the state from before the turn it is naming, and writing
-  // that back used to undo the anchor the turn's own save had just made — so a
-  // temporary chat that got named lost its hourglass until a second turn.
+  // The namer holds pre-turn state, so writing it back must not undo the
+  // turn's TTL anchor.
   test("renaming keeps the TTL anchor the turn wrote", () async {
     final repo = repoWith(AppSettings(tempChatTtl: TempChatTtl.hours24));
     final chat = await repo.createChat();
@@ -704,11 +693,11 @@ void main() {
     expect((await repo.loadState(before.id))?.title, "Named");
   });
 
-  // An anonymous chat ships a 24h TTL rather than the app default, but a chat's
-  // own override still wins, the way it does for any project.
+  // An anonymous chat defaults to a 24h TTL, but a chat's own override still
+  // wins.
   group("an anonymous chat's TTL", () {
     test("defaults to 24h even with the app default off", () async {
-      final repo = repoWith(AppSettings()); // app default is off
+      final repo = repoWith(AppSettings());
       final chat = await repo.createChat(project: "anonymous");
 
       final anchored = await repo.saveState(chat.state);
@@ -792,9 +781,8 @@ void main() {
     );
   });
 
-  // The library is user-editable files, so what a reference meant has to be
-  // written down as the message is composed rather than looked up again when
-  // the turn is replayed.
+  // The library is user-editable, so a reference's meaning is recorded at
+  // compose time.
   test("a composed prompt records what its references meant", () async {
     final repo = repoWith(
       AppSettings(),
@@ -819,10 +807,8 @@ void main() {
     expect(repo.composeUserPrompt("/etc/hosts is where?").references, isEmpty);
   });
 
-  /// The sync layer's whole view of this device. Mirroring is proven end to
-  /// end in `sync_hub_pair_test.dart`; what is here is the two arms that
-  /// pairing never reaches — a chat moved between projects, and its own
-  /// overrides changing.
+  /// The sync layer's two arms that pairing never reaches: a chat moved between
+  /// projects, and its own overrides changing.
   test("a rewind drops the state of the cards it took away, and sm.json is "
       "written only when asked", () async {
     final repo = repoWith(AppSettings());
@@ -897,7 +883,6 @@ void main() {
     test("reports what the change feed carries", () async {
       final record = ChatRecord.turnEnd(messageId: "m1", reason: TurnEnd.done);
 
-      // What was appended, to which chat.
       var feed = await watchIt();
       await feed.repo.append(feed.chatId, [record]);
       await pumpEventQueue();
@@ -917,14 +902,12 @@ void main() {
       expect(feed.seen.whereType<MetaChanged>().single.chatId, feed.chatId);
       expect(feed.seen.whereType<MetaChanged>().single.meta.model, "qwen-2.5");
 
-      // A move says where the chat went.
       feed = await watchIt();
       await feed.repo.moveChat(feed.chatId, "work");
       await pumpEventQueue();
       expect(feed.seen.whereType<Moved>().single.chatId, feed.chatId);
       expect(feed.seen.whereType<Moved>().single.project, "work");
 
-      // A delete names the chat that is gone.
       feed = await watchIt();
       await feed.repo.deleteChat(feed.chatId);
       await pumpEventQueue();
@@ -1116,8 +1099,8 @@ void main() {
         expect(meta.permissions.single.tool, "bash");
         expect(meta.permissions.single.pattern, "git checkout *");
         expect(meta.permissions.single.decision, PermissionDecision.allow);
-        // The answer travels whole: the waiting turn derives the same rule
-        // from the approval it holds, so the rest of the turn is covered too.
+        // The answer travels whole; the waiting turn derives the same rule from
+        // the approval.
         expect(
           backend.approvals.single.response,
           ApprovalResponse.alwaysAllowChat,
@@ -1145,9 +1128,8 @@ void main() {
           project: chat.state.project,
         );
         expect(settings.permissions, hasLength(1));
-        // The standing answer is the webfetch star: one approval covers the
-        // fetch tool and the fetcher commands alike, whatever host each one
-        // names next.
+        // The standing answer is the webfetch star, covering the tool and
+        // fetcher commands alike.
         expect(settings.permissions.single.tool, "webfetch");
         expect(settings.permissions.single.pattern, "*");
         final chatMeta = await repo.loadMeta(chat.state.id);
@@ -1276,8 +1258,8 @@ void main() {
     );
 
     test("a re-prompt naming the app's own data persists nothing", () async {
-      // The tool's door refuses the data tree before any banner; this is the
-      // re-prompt's door, filtered where the answer would outlive the turn.
+      // This is the re-prompt's door, filtered where the answer would outlive
+      // the turn.
       final repo = repoWith(AppSettings());
       final chat = await savedChat(repo);
       final inside = "${config.dataDir}/projects";
@@ -1330,7 +1312,7 @@ void main() {
         ),
       );
       // The default project's rules, saved through the documents copy the
-      // repository reads, the way the settings page saves them.
+      // repository reads.
       await config.documents.write(
         config.projectSettingsFile(project: null),
         jsonEncode({
@@ -1354,9 +1336,9 @@ void main() {
           r.pattern: r,
       };
       expect(byPattern["chat rule *"]!.origin, PermissionTier.chat);
-      // The chat is in the default project, so its project settings and the
-      // default project's are one file — the same read stamped twice, and
-      // the app's stamp standing (the file is the default project's).
+      // In the default project, the chat's project settings and the default
+      // project's are one file: the same read stamped twice, with the app's
+      // stamp standing.
       expect(
         byPattern["project rule *"]!.origin,
         PermissionTier.defaultProject,
@@ -1364,10 +1346,8 @@ void main() {
     });
 
     test("the rule the next turn reads covers the bare command", () async {
-      // The live run's failure, pinned at the layer it happened: Always on a
-      // command with no arguments derives `git status *`, and the next turn's
-      // settings must carry a rule that matches the bare `git status` — the
-      // pattern's trailing space is not a required one.
+      // Always on a bare command derives `git status *`, which must match the
+      // bare `git status`.
       final repo = repoWith(AppSettings());
       final chat = await savedChat(repo);
       await repo.respondApproval(
@@ -1486,8 +1466,7 @@ void main() {
   });
 }
 
-/// The host's folders, recording each worktree call instead of running git:
-/// which, under where, and whether that was there.
+/// The host's folders, recording each worktree call instead of running git.
 class _RecordingFolders implements ProjectFolders {
   static const _host = HostProjectFolders(
     UnavailableShell(),

@@ -1,15 +1,12 @@
 import "package:entoli_core/model/voice_model.dart";
 import "package:flutter_test/flutter_test.dart";
 
-/// The catalog is data, so what is worth pinning is that the data holds
-/// together: an entry naming a file nothing fetches is voice mode failing to
-/// start after a hundred-megabyte download.
+/// The catalog is data, so what is worth pinning is that it holds together:
+/// an entry naming a file nothing fetches is voice mode failing to start after
+/// a hundred-megabyte download.
 
-/// The models the sherpa adapter runs, which is what every invariant below is
-/// about. Named rather than filtered out of [voiceCatalog] one test at a time:
-/// the system sentinels have no files and no download, so a rule stated over
-/// them would have to carry an exception, and a rule with an exception in it is
-/// harder to read than the two lists it is really about.
+/// The models the sherpa adapter runs; the system sentinels are excluded
+/// because they have no files.
 final sherpaModels = <VoiceModel>[...recognitionModels, ...speechModels];
 
 void main() {

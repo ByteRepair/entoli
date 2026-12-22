@@ -5,13 +5,10 @@ import "package:file/file.dart";
 import "file_errors.dart";
 import "keyed_queue.dart";
 
-/// What a document being written through a rename is called until the rename.
-/// Whoever writes one spells it, and a backup skips one — it is the half of a
-/// rename a kill landed in, not a file anything reads.
+/// Suffix of the file a write lands in before its rename; backups skip it.
 const writingSuffix = ".writing";
 
-/// [bytes] written whole to [path]: to the [writingSuffix] sibling, then a
-/// rename. A write nothing else can overlap; [RenameWriter] queues the rest.
+/// A write nothing else can overlap; [RenameWriter] queues the rest.
 Future<void> writeThroughRename(
   FileSystem fs,
   String path,
@@ -22,34 +19,20 @@ Future<void> writeThroughRename(
   await temp.rename(path);
 }
 
-/// The one writer of a path: whole-file writes no reader may catch mid-way —
-/// to the [writingSuffix] sibling, then a rename — queued per path, so two
-/// overlapping saves land in the order they were asked and the disk ends on
-/// the last — the copy the next read answers with. Each owner instantiates
-/// its own and writes only its own paths through it; that one-writer rule is
-/// what makes the fixed temp name safe, where two writers would rename the
-/// same temp away from under each other. The caller that owns the parent
-/// directory creates it.
-///
-/// The rename itself is what protects readers of the file — one sees the
-/// whole old file or the whole new one, with no coordination to forget — so
-/// there is no lock here for them, and none wanted where the reads are the
-/// in-memory copy [Documents] serves.
-///
-/// [RenameWriter.over] runs a given write in place of the rename, so queue
-/// behavior needs no filesystem at all.
+/// The one writer of a path, queued per path so the fixed temp name is safe;
+/// the caller that owns the parent directory creates it.
 class RenameWriter {
   RenameWriter(FileSystem fs)
     : _writeOne = ((path, bytes) => writeThroughRename(fs, path, bytes));
 
+  /// A writer that runs the given write in place of the rename, so queue
+  /// behaviour needs no filesystem at all.
   RenameWriter.over(this._writeOne);
 
   final Future<void> Function(String path, List<int> bytes) _writeOne;
 
-  /// One write per path at a time.
   final _writes = KeyedQueue();
 
-  /// How many paths still hold a queue entry — the drain the test pins.
   int get pendingWrites => _writes.length;
 
   Future<void> write(String path, String text) =>
@@ -59,20 +42,8 @@ class RenameWriter {
       _writes.run(path, () => _writeOne(path, bytes));
 }
 
-/// The two JSON documents that are read synchronously: `settings.json` and each
-/// project's `project.json`. Everything else on the filesystem is read as it is
-/// needed.
-///
-/// These are not, because they are read on every command (`LocalShell` asks for
-/// the environment per run) and on every model call (`LlmRegistry` asks for the
-/// providers per client), so each is read off the disk the first time it is
-/// asked for and served from memory after that — a project nobody opens is
-/// never read at all.
-///
-/// The cost is that a file edited behind the app's back after its first read
-/// is not picked up until a restart. Everything the app itself writes goes
-/// through [write], which updates the copy before it touches the filesystem,
-/// so a read on the next line sees it.
+/// `settings.json` and each project's `project.json`, read once and cached — a
+/// file edited behind the app's back waits for a restart.
 class Documents {
   Documents(this._fs) : _writes = RenameWriter(_fs);
 
@@ -83,8 +54,7 @@ class Documents {
   /// Null for a file that was not there when it was first asked for.
   final Map<String, String?> _texts = {};
 
-  /// Null where nothing has been written, which is the caller's cue to use its
-  /// defaults rather than an error.
+  /// Null where the file has nothing; the caller uses its defaults.
   String? read(String path) => _texts.putIfAbsent(path, () {
     try {
       return _fs.file(path).readAsStringSync();
@@ -94,16 +64,13 @@ class Documents {
     }
   });
 
-  /// Written through a rename for the same reason the chat store is:
-  /// `writeAsString` truncates before it writes, so a read landing between the
-  /// two finds an empty file. The copy is updated first, so a read on the next
-  /// line sees the new value whatever the filesystem is still doing.
+  /// Written through a rename: `writeAsString` truncates first, so a read
+  /// landing in between finds an empty file.
   Future<void> write(String path, String text) {
     _texts[path] = text;
     return _writes.write(path, text);
   }
 
-  /// Drops the copy of a file deleted from under it, so one made again at
-  /// [path] is read fresh rather than answered with the old text.
+  /// Drops the cached copy so a file made again at [path] is read fresh.
   void forget(String path) => _texts.remove(path);
 }

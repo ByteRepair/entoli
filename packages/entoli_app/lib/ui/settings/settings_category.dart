@@ -3,19 +3,8 @@ import "package:flutter/material.dart";
 
 import "../../core/l10n/translation.dart";
 
-/// The page's categories, in the order they are offered and the groups they
-/// are offered in. Profile, drawn as a card, leads: the user before the app.
-/// General, Providers, On-device, LLMs, Image Generation and Voice
-/// are the app and the plumbing that answers a chat — everything an endpoint
-/// is, where a model can run without a network, and everything a model is
-/// asked to do; Memory
-/// and Triggers are what a conversation does beyond the text; Agents,
-/// Skills, Integrations and MCP servers are the agents and what they may
-/// reach, by name, of the device or over the protocol; Terminal and Agent Browser are where
-/// commands run and pages open; Sync and Data are the device and all of it at once —
-/// the chats, the settings and the workspaces as one file to keep; and
-/// Welcome, Shortcuts and About are the app rather than anything it does,
-/// which is why they are last.
+/// The page's categories, in the order and groups they are offered in: the
+/// user first, the app's own last.
 enum SettingsCategory {
   profile(Icons.person_outline),
   general(Icons.tune),
@@ -71,22 +60,17 @@ enum SettingsCategory {
   final bool dividerAbove;
 }
 
-/// The route Settings is reached by, registered once with the app's
-/// `MaterialApp` (`appRoute`): a page that opens Settings — the welcome tour,
-/// which Settings itself shows as a category — names it here rather than
-/// building the page.
+/// The route Settings is reached by, registered with the app's `MaterialApp`
+/// (`appRoute`): a page that opens Settings names it rather than building it.
 const settingsRoute = "/settings";
 
-/// The welcome tour replayed, by name for the same reason: it opens
-/// Settings' categories from its rows.
+/// The welcome tour replayed, by name for the same reason.
 const welcomeRoute = "/welcome";
 
 /// What [settingsRoute] opens at: [category] alone where [focus], the way a
 /// setup row or a bar points at one thing to set.
 typedef SettingsArgs = ({SettingsCategory? category, bool focus});
 
-/// Open Settings, at [category] where there is one. The welcome tour is not
-/// settings, and opens as a page of its own.
 Future<void> openSettings(
   BuildContext context, {
   SettingsCategory? category,

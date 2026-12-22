@@ -3,8 +3,8 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/sync/chat_merge.dart";
 import "package:flutter_test/flutter_test.dart";
 
-/// Two devices' logs of one conversation, joined. A message is named by its
-/// id alone, and says it.
+/// Two devices' logs of one conversation joined; a message is named by its id
+/// alone.
 void main() {
   List<ChatRecord> say(
     String id, {

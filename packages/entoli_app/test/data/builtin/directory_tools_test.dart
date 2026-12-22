@@ -19,8 +19,6 @@ void main() {
   late BuiltinSession session;
   late FakeShell shell;
 
-  /// The chat workspace, the project workspace, and a directory beside both
-  /// — the one a grant is about. Set by [makeRooms].
   late String chatWs;
   late String projectWs;
   late String outside;
@@ -29,8 +27,7 @@ void main() {
 
   final finish = saidOnly("done");
 
-  /// The directories a test lays out before scripting its model calls into
-  /// them. `add_directory` wants [outside]; a grant over a workspace shape is
+  /// `add_directory` wants [outside]; a grant over a workspace shape is
   /// answered without a banner.
   void makeRooms() {
     final tempDir = Directory.systemTemp.createTempSync("agent-dir-test");
@@ -43,19 +40,18 @@ void main() {
     shell = FakeShell((_) => ok(""));
   }
 
-  /// One directory beside the rooms, created — `add_directory` refuses a
-  /// path that names nothing, so a test granting one has it stand there.
+  /// `add_directory` refuses a path that names nothing, so a test granting one
+  /// has it stand there.
   void makeDir(String path) => Directory(path).createSync(recursive: true);
 
-  /// The [which]'th tool result a turn reported, zero-based.
   ToolResult results(List<AgentEvent> events, {int which = 0}) =>
       events.whereType<ToolResultEvent>().toList()[which].result;
 
   String textOf(ToolResult result) =>
       [result.output, result.exceptionInfo ?? ""].join(" ");
 
-  /// The agent under test. [grants] is what the approval banners are
-  /// answered, in the order they come.
+  /// [grants] is what the approval banners are answered, in the order they
+  /// come.
   BuiltinAgent agentOver(
     FakeLlmClient client, {
     List<ApprovalResponse> grants = const [],

@@ -16,9 +16,8 @@ import android.provider.Settings
 
 // The music integration over whatever app is playing, through its media
 // session. Android hands an app the sessions only with notification access,
-// which the user gives in the system's settings. The framework's transport
-// has no shuffle; playing by name is the session's play-from-search, or the
-// intent of the same name where nothing is playing.
+// which the user gives in the system's settings. The framework's transport has
+// no shuffle; playing by name is the session's play-from-search.
 class AndroidMusic(private val context: Context) : AndroidMusicApi {
 
     private val listener = ComponentName(context, MediaSessionListener::class.java)

@@ -12,13 +12,9 @@ import "../../../app/project_groups.dart";
 import "../../widgets/chip_row.dart";
 import "../../widgets/toggle_chip.dart";
 
-/// The new-chat screen's badges for the projects of the devices paired with
-/// this one, where the combined project view does not fold them into this
-/// device's: under a line naming each device, every project it last listed —
-/// its default included, which here is a project like any other rather than
-/// nothing selected — as a [ChoiceChip] the way this device's badges are.
-/// Ticking one is [selectProject], the sidebar switcher's own action;
-/// unticking it is back to this device's default.
+/// The new-chat screen's badges for the paired devices' projects, where the
+/// combined project view does not fold them into this device's; a device's
+/// default is a project like any other here.
 class PairedProjectBadges extends ConsumerWidget {
   const PairedProjectBadges({super.key});
 
@@ -63,8 +59,6 @@ class PairedProjectBadges extends ConsumerWidget {
   }
 }
 
-/// A project's badge: its built-in icon where it has one, then its name in
-/// the style that says whether it runs Omada.
 class ProjectBadge extends StatelessWidget {
   const ProjectBadge(
     this.project, {
@@ -78,7 +72,6 @@ class ProjectBadge extends StatelessWidget {
   final bool selected;
   final ValueChanged<bool> onSelected;
 
-  /// Whether [project] runs Omada.
   final bool omada;
 
   @override

@@ -7,9 +7,8 @@ import "../http_stream.dart";
 import "../mistral_client.dart";
 import "provider.dart";
 
-/// Mistral's API, which a Le Chat Pro or Team plan answers too: the key made
-/// on Mistral Vibe's page draws on the plan's allowance, and past it on the
-/// account's pay-as-you-go, the same key an API account makes.
+/// Mistral's API, which a Le Chat Pro or Team plan answers too: the key made on
+/// Mistral Vibe's page draws on the plan's allowance, then pay-as-you-go.
 class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
   MistralProvider([LlmProviderConfig config = preset]) : super(config, _terms);
 
@@ -62,10 +61,9 @@ class MistralProvider extends OpenAiCompatibleProvider with OfferedByName {
     ),
   );
 
-  /// [json], `/billing/budget`'s answer. A budget in another currency than
-  /// dollars is a share, the unit having no euros. One of no size is a plan
-  /// without that budget, not one all spent. The documented examples write
-  /// the numbers as strings, so both are read.
+  /// [json], `/billing/budget`'s answer: a budget in another currency is a
+  /// share, one of no size is a plan without it, and the documented numbers may
+  /// be strings, so both are read.
   static List<ProviderUsage> usageOfBudget(Map<String, dynamic> json) => [
     ?_budgetOf(Phrase((tr) => tr.catalog.apiBudget), json["api_budget"]),
     ?_budgetOf(Phrase((tr) => tr.catalog.vibeBudget), json["vibe_budget"]),

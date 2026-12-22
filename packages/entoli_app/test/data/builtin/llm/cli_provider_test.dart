@@ -1976,10 +1976,9 @@ void main() {
       expect(await signIn.result, isTrue);
     });
 
-    // The program's browser in a Linux of the app's own hands the page it
-    // was asked to open to the app; that page's callback signs in with no
-    // code, so it is the page whether it comes before the fallback link the
-    // program prints or after.
+    // The program's browser in a Linux of the app's own hands its page to the
+    // app, and that page signs in with no code, so it wins whether it comes
+    // before the fallback link or after.
     for (final openedFirst in [true, false]) {
       test("the page the program asked to open wins "
           "(${openedFirst ? "before" : "after"} the link it prints)", () async {
@@ -2029,7 +2028,7 @@ void main() {
     tearDown(() => CliProvider.cacheRoot = null);
 
     // util-linux's script, installed if the Linux has none, runs the program
-    // wide, so a link is not wrapped, and with its own words quoted whole.
+    // wide so a link is not wrapped, its own words quoted whole.
     test("a program asked for a terminal runs under script", () async {
       final launched = <List<String>>[];
       final guest = _Guest((
@@ -2086,9 +2085,9 @@ void main() {
       );
     });
 
-    // Started through the guest with the program as its own first word, the
-    // program's folder shared at its own path, and the guest's basics in
-    // place of the app's environment, which is Android's.
+    // Started through the guest with the program as its first word, its folder
+    // shared at its own path, and the guest's basics in place of Android's
+    // app environment.
     test(
       "a program is started in the guest, told the guest's basics",
       () async {

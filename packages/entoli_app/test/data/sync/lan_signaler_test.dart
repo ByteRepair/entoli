@@ -8,18 +8,15 @@ import "package:flutter_test/flutter_test.dart";
 import "package:http/http.dart" as http;
 import "package:http/testing.dart";
 
-/// The joiner's half, dialling the real [SignalingRoutes] the host's half is
-/// made of — over a fake LAN rather than a socket, so both halves are still
-/// checked against each other and a suite run still binds nothing.
+/// The joiner's half dialling the real [SignalingRoutes], over a fake LAN
+/// rather than a socket.
 void main() {
   late SignalingRoutes host;
 
-  /// Which addresses answer. Anything else refuses the connection, which is
-  /// what dialling a device that is not there does.
+  /// Which addresses answer; anything else refuses the connection.
   late Map<String, SignalingRoutes> lan;
 
-  /// Addresses that neither answer nor refuse: a network this device is not
-  /// on drops the connect, and only a timeout ends it.
+  /// Addresses that neither answer nor refuse: a timeout is what ends them.
   late Set<String> silent;
 
   late LanSignaler client;
@@ -103,10 +100,8 @@ void main() {
   });
 
   test("a device that moved port is found at the next one tried", () async {
-    // What a reconnect does: the port it was last seen on, then the one it
-    // would normally be on. An ephemeral port does not survive a restart, so
-    // the first is refused and the address a peer stored is worthless without
-    // the second.
+    // A reconnect tries the last-seen port, then the usual one: an ephemeral
+    // port dies on restart.
     host.allowReconnect("tok");
     answerWith("v=0 answer");
 
@@ -142,8 +137,8 @@ void main() {
   );
 
   test("a reconnect's token goes to the peer and to nobody else", () async {
-    // What a scan finds: another Entoli, and something answering 200 to
-    // anything. Neither can prove it holds the token, so neither is sent it.
+    // A scan finds another Entoli and something answering 200 to anything;
+    // neither can prove it holds the token.
     final stranger = SignalingRoutes();
     addTearDown(stranger.close);
     final bodies = <String, String>{};

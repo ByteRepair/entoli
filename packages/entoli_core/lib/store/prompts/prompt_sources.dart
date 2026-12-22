@@ -1,6 +1,3 @@
-// Where prompt files come from: the presets embedded in code, and the user's
-// own directory beside them.
-
 import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
@@ -18,12 +15,8 @@ import "../../model/bundled_skill_data.dart";
 import "skill_validate.dart";
 
 /// The tiers in walk order: the default set first, then My Team's where the
-/// project runs Omada, then the project's own. The library's "later replaces
-/// earlier" rule is what makes the order the precedence — a project's own
-/// entry answers over a My Team one, a My Team one over a default one. The
-/// Omada answer is the one rule [omadaFor] resolves; the rung rides it, so
-/// every source walks the same shape, skills included — My Team ships none,
-/// and the absence of tagged files is the whole of that.
+/// project runs Omada, then the project's own. Later replaces earlier, so the
+/// order is the precedence.
 List<String> promptTiers({
   required String? project,
   required AppConfig? config,
@@ -37,11 +30,10 @@ List<String> promptTiers({
   ),
 );
 
-/// Where [project]'s prompts are read from on disk, every tier's: the bundled
-/// skills, the user's skills and the user's agents. Nothing but the app writes
-/// them, so this is what launch locks read-only and what a command is kept
-/// from, one list for both. [executable] is a skills directory's, whose
-/// scripts run.
+/// Where [project]'s prompts are read from on disk, every tier's. Nothing but
+/// the app writes them, so this is what launch locks read-only and what a
+/// command is kept from. [executable] is a skills directory's, whose scripts
+/// run.
 List<({String path, bool executable})> promptDirsOf(
   AppConfig config, {
   String? project,
@@ -66,28 +58,24 @@ List<String> tiersFor(String? project, {required bool omada}) => [
 ];
 
 /// The presets, embedded in code at build time by `tool/gen_bundled_skills.dart`.
-/// The app is the source of truth for bundled skills and agents: the library
-/// reads from the const list, not from the disk or the asset bundle. The disk
-/// copy under `skills-bundled/` is a self-healed cache for bash access, written
-/// by `installBundledSkills` at startup — the library never reads it.
+/// The library reads from the const list, not the asset bundle; the disk copy
+/// under `skills-bundled/` is a self-healed cache for bash access, written by
+/// `installBundledSkills` at startup, which the library never reads.
 ///
-/// Each entry is tagged with the project it belongs to. The default project's
-/// entries are the base set every project inherits; another project's entries
-/// override a same-named default one for that project alone. [project] selects
-/// which project's overrides are layered on top of the default set, and `null`
-/// (or `"default"`) is the default project alone. See "Skills and agents" in
+/// Each entry is tagged with the project it belongs to: default's entries are
+/// the base set every project inherits, and another project's override a
+/// same-named default one for that project alone. See "Skills and agents" in
 /// `packages/entoli_core/lib/model/AGENTS.md`.
 class BundledPrompts implements PromptSource {
-  // Not const: the tiers resolve off the config at first use, and no caller
-  // constructs one in a constant expression.
+  // Not const: the tiers resolve off the config at first use.
   BundledPrompts({this.config, this.project});
 
   /// Whose filesystem the bundled skills' base directories are written to.
   /// Null loads no skills: a test exercising the agent half alone.
   final AppConfig? config;
 
-  /// The project whose overrides are layered on top of the default set. Null
-  /// is the default project, the way it is everywhere else a project is named.
+  /// The project whose overrides are layered on top of the default set. Null is
+  /// the default project, the way it is everywhere else a project is named.
   final String? project;
 
   /// The tiers this source serves, resolved once per source.
@@ -121,14 +109,9 @@ class BundledPrompts implements PromptSource {
     return documents;
   }
 
-  /// Builds [PromptDocument]s from the embedded skill data, grouping files by
-  /// skill name and prepending the base directory the same way
-  /// [loadSkillDirectories] does for user skills. Only the `SKILL.md` entry is
-  /// parsed — the other files (scripts, references) are for bash to reach by
-  /// path, not for the library.
-  ///
-  /// The base directory is the tier's own `skills-bundled/`, where the
-  /// self-heal writes it.
+  /// Builds [PromptDocument]s from the embedded skill data, prepending the base
+  /// directory as [loadSkillDirectories] does for user skills. Only `SKILL.md`
+  /// is parsed — the other files are for bash to reach by path.
   List<PromptDocument> _loadBundledSkills(AppConfig config) {
     final documents = <PromptDocument>[];
     void emitFor(String tag) {
@@ -177,20 +160,18 @@ class BundledPrompts implements PromptSource {
 }
 
 /// Whatever the user has put in a project's `skills/` and `agents/`
-/// directories. The default project's entries are the base set every other
-/// project inherits; [project]'s own entries are layered on top, replacing a
-/// same-named default entry for that project alone.
+/// directories, layered over the default set.
 class DirectoryPrompts implements PromptSource {
   // Not const, for the same reason [BundledPrompts] is not.
   DirectoryPrompts(this.config, {this.project});
 
   final AppConfig config;
 
-  /// The project whose overrides are layered on top of the default set. Null
-  /// is the default project, the way it is everywhere else a project is named.
+  /// The project whose overrides are layered on top of the default set. Null is
+  /// the default project, the way it is everywhere else a project is named.
   final String? project;
 
-  /// The tiers this source serves, resolved once per source — see
+  /// The tiers this source serves, resolved once — see
   /// [BundledPrompts._tiers].
   late final List<String> _tiers = promptTiers(
     project: project,
@@ -244,13 +225,10 @@ class DirectoryPrompts implements PromptSource {
 
 /// The skills under [directory]: one folder holding a `SKILL.md` each. The
 /// document's name is the frontmatter's `name` where it has one, the folder's
-/// name otherwise — the folder is what a `.skill` zip unpacks to and what the
-/// base directory is, and the spec requires the two to match, which
-/// [skillProblems] checks.
+/// otherwise, which the spec requires to match.
 ///
 /// A folder whose `SKILL.md` cannot be read, or whose frontmatter does not
-/// conform, is skipped with a line in the log — one broken skill does not take
-/// the menu with it, and the skills settings page shows the reason.
+/// conform, is skipped with a line in the log.
 Future<List<PromptDocument>> loadSkillDirectories(
   FileSystem fs,
   String directory,
@@ -283,11 +261,9 @@ Future<List<PromptDocument>> loadSkillDirectories(
   return documents;
 }
 
-/// The one way a skill becomes a [PromptDocument], whether it was read from
-/// disk or from the embedded const. The name is the frontmatter's where it has
-/// one, the folder's otherwise, and the body carries the base directory above
-/// the template — the one thing every reader (the composer's expansion, the
-/// `skill` tool, a replayed log) needs and none can work out.
+/// The one way a skill becomes a [PromptDocument], read from disk or from the
+/// embedded const. The name is the frontmatter's where it has one, the folder's
+/// otherwise, and the body carries the base directory above the template.
 PromptDocument _skillDocument(
   String folderName,
   String skillMd,

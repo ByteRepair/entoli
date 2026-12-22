@@ -13,7 +13,6 @@ class FakeSocket implements WebSocketChannel {
   void receive(Map<String, dynamic> message) =>
       _frames.add(jsonEncode(message));
 
-  /// The service ending the socket.
   Future<void> drop([String? reason]) {
     closeReason = reason;
     return _frames.close();

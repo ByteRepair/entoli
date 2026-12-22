@@ -3,12 +3,10 @@ import "rootfs.dart";
 
 /// Where a downloaded Linux is kept, and what fetching one costs.
 ///
-/// **Not under the data directory**, for the reason the voice models are not:
-/// `backup.dart` zips that directory whole, so a rootfs in there would put a
-/// few hundred megabytes of bytes-you-can-fetch-again into every export, and a
-/// restore — which *replaces* the data directory — would carry one between
-/// machines and delete whatever was already installed. Outside it, both are
-/// true by construction rather than by a rule someone has to remember.
+/// **Not under the data directory**: `backup.dart` zips that directory whole,
+/// so a rootfs in there would put a few hundred megabytes into every export,
+/// and a restore — which *replaces* the data directory — would carry one
+/// between machines and delete what was already installed.
 abstract class RootfsStore {
   const RootfsStore();
 

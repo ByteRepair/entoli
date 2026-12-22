@@ -1,34 +1,28 @@
 import "shell.dart";
 
-/// The tools a [WebSearch] answers, named here rather than beside them
-/// because the log records the name and the chat draws it.
+/// The tools a [WebSearch] answers, named here because the log records the name
+/// and the chat draws it.
 const websearchToolName = "websearch";
 const webfetchToolName = "webfetch";
 
-/// Web search and fetch, reached through DuckDuckGo Lite and plain HTTP. Like
-/// [Shell], a fetch is a [ShellResult] so the agent words it the same way as
-/// a command's outcome — the model reads one shape, whatever ran.
+/// Web search and fetch, reached through DuckDuckGo Lite and plain HTTP. A
+/// fetch is a [ShellResult] like a command's, so the model reads one shape
+/// whatever ran.
 abstract class WebSearch {
   const WebSearch();
 
-  /// Search the web for [query]. The hits are what the chat draws as a card
-  /// and what the model reads, worded.
   Future<WebSearchResult> search(String query);
 
-  /// Fetch [url] and return its text content with markup stripped.
   Future<ShellResult> fetch(String url);
 
-  /// The page a browser shows [query]'s results on, where a search refused
-  /// to a plain request can be run in the agent's browser instead; null
-  /// where this search has no such page.
+  /// The page a browser shows [query]'s results on, where a search refused a
+  /// plain request can be run in the agent's browser instead; null where there
+  /// is none.
   Uri? searchPageUrl(String query) => null;
 
-  /// Release any resources. The default is a no-op; [DuckDuckGoSearch]
-  /// overrides it to close its HTTP client.
   void close() {}
 }
 
-/// What a search came back with: the hits, or why there are none.
 class WebSearchResult {
   const WebSearchResult(this.hits) : failure = null;
 
@@ -39,8 +33,8 @@ class WebSearchResult {
 
   bool get failed => failure != null;
 
-  /// As the model reads it: numbered, each hit's URL on its own line for the
-  /// model to hand to `webfetch`.
+  /// As the model reads it: numbered, each hit's URL on its own line to hand to
+  /// `webfetch`.
   ShellResult get worded {
     if (failure case final failure?) return ShellResult.failed(failure);
     if (hits.isEmpty) {
@@ -53,7 +47,6 @@ class WebSearchResult {
   }
 }
 
-/// One result of a web search.
 class SearchHit {
   const SearchHit({
     required this.title,

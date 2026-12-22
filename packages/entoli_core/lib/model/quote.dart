@@ -1,33 +1,26 @@
 import "models.dart";
 
-/// A passage of the conversation the user is answering: what was selected and,
-/// for a reply, the handle of the participant who wrote it. The composer draws
-/// it as a card; the message sent carries it as a markdown blockquote, so the
-/// model reads it the way the conversation shows it — and the handle inside is
-/// an ordinary `@mention`, which is what routes the answer to them.
+/// A passage the user is answering. It travels as a markdown blockquote, so its
+/// handle is an ordinary `@mention` and routes the answer to them.
 class Quote {
   const Quote(this.text, {this.handle});
 
-  /// [message] answered under its author's handle: the [passage] selected in
-  /// it, or all of its markdown where none was.
+  /// [message] answered under its author's handle, quoting [passage] or all of
+  /// it.
   Quote.of(Message message, {String? passage})
     : this(passage ?? message.plainText, handle: message.author);
 
-  /// What is quoted, as markdown.
   final String text;
 
-  /// `@name` — the sigil on, the way a mention is typed. Null where the
-  /// passage is the user's own.
+  /// `@name` with the sigil on; null where the passage is the user's own.
   final String? handle;
 
-  /// The blockquote this sends as. The handle is a paragraph of its own, so
-  /// the conversation draws it on its own line as the card does.
+  /// The blockquote this sends as, the handle a paragraph of its own.
   String get markdown =>
       blockquoted([if (handle != null) "${handle!}\n", text.trim()].join("\n"));
 
-  /// The quote [block] spells, or null where it is not one: every line a
-  /// `>` line. The inverse of [markdown], so a message taken back comes back
-  /// as cards.
+  /// The quote [block] spells, or null where it is not one; the inverse of
+  /// [markdown].
   static Quote? tryParse(String block) {
     final lines = block.split("\n");
     if (lines.isEmpty || !lines.every((l) => l.startsWith(">"))) return null;
@@ -53,7 +46,7 @@ class Quote {
   int get hashCode => Object.hash(text, handle);
 }
 
-/// [text] as a markdown blockquote: every line `> `, a blank one a bare `>`.
-/// The one rule both a reply's quote and a copied quote are written by.
+/// [text] as a markdown blockquote, every line `> ` and a blank one a bare `>`;
+/// the one rule for both a reply's quote and a copied quote.
 String blockquoted(String text) =>
     text.split("\n").map((line) => line.isEmpty ? ">" : "> $line").join("\n");

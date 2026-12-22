@@ -39,8 +39,6 @@ class MemorySettings extends SettingsCategoryPage {
   ];
 }
 
-/// The sub-gates of an AGENTS.md that is read: the imports it follows, the
-/// nested ones a read pulls in, and the patterns that keep a file out.
 Widget _instructionsHeader(BuildContext context) => SectionHeader(
   context.tr.transcript.instructions,
   description: context.tr.settings.theAgentsMdFilesAre,
@@ -120,8 +118,6 @@ class _ExcludesRow extends OneSettingRow<List<String>> {
   }
 }
 
-/// The master gate, and its three sub-gates and the background model that
-/// writes memories, drawn disabled while it is off.
 class _AutoMemorySection extends ConsumerWidget {
   const _AutoMemorySection();
 

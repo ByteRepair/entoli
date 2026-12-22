@@ -3,7 +3,7 @@ import "package:flutter_riverpod/misc.dart"
     show ProviderListenable, ProviderOrFamily;
 
 /// What the core reads the rest of the app through, so a model built in a
-/// widget's build reads through that widget's ref. [watch] rebuilds the
+/// widget's build reads through that widget's ref; [watch] rebuilds the
 /// reader's owner on a change.
 abstract interface class SettingReader {
   T watch<T>(ProviderListenable<T> provider);
@@ -16,7 +16,6 @@ abstract interface class SettingReader {
   void invalidate(ProviderOrFamily provider);
 }
 
-/// A provider's [Ref] as a [SettingReader].
 final class RefReader implements SettingReader {
   const RefReader(this.ref);
 
@@ -53,7 +52,7 @@ final class ActingReader implements SettingReader {
   }
 }
 
-/// A container as a reader outside any build: [watch] only reads.
+/// A container as a reader outside any build.
 final class ContainerReader implements SettingReader {
   const ContainerReader(this.container);
 
@@ -69,7 +68,6 @@ final class ContainerReader implements SettingReader {
   void invalidate(ProviderOrFamily provider) => container.invalidate(provider);
 }
 
-/// A widget's [WidgetRef] as a [SettingReader].
 final class WidgetReader implements SettingReader {
   const WidgetReader(this.ref);
 

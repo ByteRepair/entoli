@@ -153,17 +153,14 @@ Some prose, with a list that is not the plan:
 
   group("planNext and planProgress", () {
     test("the first pending task and the counts, up to nothing left", () {
-      // A plan with the work spread over the statuses.
       const partial = "- [x] one\n- [~] two\n- [ ] three\n- [ ] four\n";
       expect(planNext(partial)!.index, 3);
       expect(planProgress(partial), (1, 4));
 
-      // Everything already in hand: nothing to take.
       const taken = "- [x] one\n- [~] two\n";
       expect(planNext(taken), isNull);
       expect(planProgress(taken), (1, 2));
 
-      // No plan at all: nothing twice over.
       expect(planNext(null), isNull);
       expect(planProgress(null), (0, 0));
     });
@@ -282,7 +279,6 @@ Some prose, with a list that is not the plan:
         expect(q.options.map((o) => o.label), ["Go"]);
         expect(q.options.map((o) => o.answer), ["go"]);
 
-        // The JSON the tool sends parses into the same pair the panel runs.
         final questions = askQuestionsFrom(
           planApprovalQuestionsJson("The work"),
         );

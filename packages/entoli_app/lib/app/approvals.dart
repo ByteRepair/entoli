@@ -3,10 +3,9 @@ import "package:entoli_core/model/permission.dart" show addDirectoryName;
 import "package:entoli_core/model/tool_arg.dart" show callDescription;
 import "package:entoli_core/transcript/turn_driver.dart";
 
-/// Which answers [approval] is offered: Deny always, Allow for this call, and
-/// the Always answers that write a rule. A this-turn-only answer to a directory
-/// grant would lapse at the next turn, so where a rule can be written that is
-/// the answer; a mirrored chat keeps Allow, its Always answers being absent.
+/// Which answers [approval] is offered. A this-turn-only answer to a directory
+/// grant would lapse at the next turn, so a rule is written where one can be;
+/// a mirrored chat keeps Allow, its Always answers absent.
 Set<ApprovalResponse> approvalAnswers(
   TurnDriver driver,
   ToolApproval approval,

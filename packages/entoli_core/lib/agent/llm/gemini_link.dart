@@ -5,10 +5,8 @@ import "../../model/l10n/translation.dart";
 import "../../model/live_voice.dart";
 import "gemini_live_socket.dart";
 
-/// The connection of a Gemini Live conversation: one after another, the
-/// sockets it is held over. The service ends each after some minutes, and the
-/// next takes the conversation up where the last left it, which nothing above
-/// this is told.
+/// A Gemini Live conversation held over sockets in turn, since the service ends
+/// each after some minutes; the next resumes where the last left it.
 class GeminiLink {
   GeminiLink(
     this._endpoint, {
@@ -34,8 +32,8 @@ class GeminiLink {
   GeminiLiveSocket? _socket;
   final _unsent = <void Function(GeminiLiveSocket socket)>[];
 
-  /// What the next socket resumes under. Spent by the socket it opens, so one
-  /// that will not open is not tried twice.
+  /// What the next socket resumes under; spent by the socket that opens it, so
+  /// one that will not open is not tried twice.
   String? _resumeWith;
 
   /// The next socket is being opened, the conversation still on the last:

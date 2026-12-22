@@ -11,8 +11,8 @@ void main() {
       expect(options.threads, 4);
       expect(options.keptPrompts, 30);
 
-      // Nothing set is the default ten, and the default is on, so a load
-      // still keeps prompts; zero is off and is not defaulted away.
+      // Nothing set is the default ten and on; zero is off and is not
+      // defaulted away.
       expect(
         LocalOptions.fromSettings(AppSettings()).keptPrompts,
         AppSettings.defaultKvCachePrompts,

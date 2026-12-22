@@ -40,8 +40,8 @@ import "../fakes.dart";
 import "../harness.dart";
 import "../tracked_disk.dart";
 
-/// A turn that has both said something and stopped. `isRunning` alone is false
-/// before it starts as well as after it ends.
+/// A turn that has both said something and stopped: `isRunning` alone is false
+/// before it starts too.
 bool _finished(TestApp app, String id) {
   final view = app.container.read(chatControllerProvider(id));
   return !view.isRunning && (view.chat?.messages.length ?? 0) >= 2;
@@ -86,9 +86,7 @@ void main() {
   }
 
   /// Voice mode running over a chat that already exists, with the two models
-  /// picked. The wait is not decoration: the controller loads the chat
-  /// asynchronously, and this is the state the page would be in by the time
-  /// anyone spoke.
+  /// picked: the wait is the controller loading the chat.
   Future<String> startVoice() async {
     await app.pickVoiceModels();
     final chat = await app.seedChat();
@@ -101,9 +99,8 @@ void main() {
     return id;
   }
 
-  /// Voice mode with nothing to speak into, which is what the new-chat screen's
-  /// voice button opens. Its opening names no chat, and stays that way until it
-  /// hears something.
+  /// Voice mode with nothing to speak into, as the new-chat screen's voice
+  /// button opens it.
   Future<void> startNewVoiceChat() async {
     await app.pickVoiceModels();
     await seat().open(null);
@@ -112,9 +109,8 @@ void main() {
   /// Which chat the session ended up speaking into.
   String? spokenInto() => voiceState().chatId;
 
-  /// Say [text] into a session with no chat and wait for the turn it starts to
-  /// be over. The turn rather than the chat, because a test that ends under a
-  /// live one tears the container down beneath it.
+  /// Say [text] into a session with no chat and wait for the turn it starts; a
+  /// test that ends under a live one tears the container down.
   Future<String> heard(String text) async {
     app.voice.session!.hear(text);
     await waitFor(() => spokenInto() != null, what: "the chat");
@@ -995,8 +991,8 @@ void main() {
   });
 
   group("a turn still running when the device is taken away", () {
-    /// A session over a chat with a turn open on it — the backend is holding,
-    /// the way a real one does while the model is still thinking.
+    /// A session over a chat with a turn open on it: the backend is holding, as
+    /// a real one does while the model thinks.
     Future<String> startVoiceMidTurn() async {
       app.backend
         ..scriptedEvents = [const TextDelta("Half an ans")]
@@ -1004,9 +1000,8 @@ void main() {
       addTearDown(() => app.backend.hold?.complete());
       final id = await startVoice();
       app.voice.session!.hear("the first question");
-      // For the reply to have said something, not just for the turn to be
-      // running: `isRunning` is set before the stream is even listened to, so
-      // waiting on it alone races the first delta.
+      // For the reply to have said something, not just the turn to be running:
+      // `isRunning` is set before the stream is listened to.
       await waitFor(() {
         final said =
             app.container.read(chatControllerProvider(id)).chat?.messages ??
@@ -1168,9 +1163,8 @@ void main() {
       );
 
       app.voice.session!.hear("go on then");
-      // A turn running, and then a reply being read out. The phone hears its own
-      // voice as readily as it hears the person, so the answer is not to listen:
-      // everything that used to decide which sounds to ignore was a guess.
+      // The phone hears its own voice as readily as it hears the person, so the
+      // answer is not to listen.
       await waitFor(
         () => !app.voice.session!.listening,
         what: "the microphone to shut",
@@ -1784,9 +1778,8 @@ void main() {
       expect(find.byTooltip("Voice mode"), findsOneWidget);
     });
 
-    // Pressing it reads this rather than watching it, so an answer that is
-    // only right once a disk scan has finished is one the first press gets
-    // wrong. Read with nothing pumped, which is where that used to show.
+    // Pressing it reads this rather than watching it: an answer only right once
+    // a disk scan has finished would be wrong on the first press.
     test("is ready to be pressed before anything has been drawn", () async {
       await app.pickVoiceModels();
       expect(app.container.read(voiceReadyProvider), isTrue);

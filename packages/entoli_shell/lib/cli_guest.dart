@@ -14,12 +14,9 @@ import "package:entoli_core/agent/mcp/transport/stdio_transport.dart"
 import "executable_on_path.dart";
 import "local_shell.dart" show LocalShell;
 
-/// Where a CLI's program runs, and so everything about starting it that
-/// differs by platform: which build of it to fetch, what it starts with,
-/// how its packages go in, and how a process is made. This machine on a
-/// desktop ([HostCliGuest]), Android's Linux under proot, iOS's in the
-/// emulator ([LinuxCliGuest]). The app's `CliProvider` and its local MCP
-/// servers reach their programs through this and nothing else.
+/// Where a CLI's program runs, and everything about starting it that differs
+/// by platform: the build to fetch, what it starts with, how packages go in
+/// and how a process is made.
 abstract class CliGuest {
   const CliGuest();
 
@@ -76,7 +73,6 @@ abstract class CliGuest {
   /// Where it cannot, the app opens what it names ([cliOpenMarker]).
   bool get opensBrowser;
 
-  /// Whether a program here can be given a terminal.
   @protected
   bool get hasTerminal;
 
@@ -340,22 +336,17 @@ class TerminalCliProcess extends CliProcess {
 /// time, a way to write to it, and its end. The port a test fakes;
 /// [launchProcess] is the real one.
 abstract class CliProcess implements McpProcess {
-  /// Its standard output, one line per event.
   @override
   Stream<String> get lines;
 
-  /// Its standard error, as it comes.
   @override
   Stream<String> get errors;
 
-  /// [text] to its standard input, as it is.
   void write(String text);
 
-  /// [line] and the end of one.
   @override
   void writeLine(String line) => write("$line\n");
 
-  /// Closes its standard input, which a program reading it takes as the end.
   @override
   Future<void> closeInput();
 
@@ -367,7 +358,6 @@ abstract class CliProcess implements McpProcess {
   void kill({bool force = false});
 }
 
-/// How a session starts its program.
 typedef LaunchCli =
     Future<CliProcess> Function(
       String executable,

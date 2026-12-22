@@ -91,8 +91,6 @@ class _ThoughtTail extends StatelessWidget {
   }
 }
 
-/// A [DiffNode]: the lines a small change took out, in red, and put in, in
-/// green.
 class DiffNodeView extends StatelessWidget {
   const DiffNodeView(this.node, {super.key, required this.onTap});
 
@@ -138,8 +136,6 @@ class DiffNodeView extends StatelessWidget {
   }
 }
 
-/// A [PlanNode]: the plan put to the user, every task, each opening to its
-/// details.
 class PlanNodeView extends StatelessWidget {
   const PlanNodeView(this.node, {super.key, required this.onTap});
 
@@ -177,7 +173,6 @@ class PlanNodeView extends StatelessWidget {
   }
 }
 
-/// An [OutputNode]: a card the user taps to open what the turn made.
 class OutputNodeView extends StatelessWidget {
   const OutputNodeView(this.node, {super.key, required this.onTap});
 

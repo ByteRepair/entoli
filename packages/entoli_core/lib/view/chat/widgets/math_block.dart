@@ -19,12 +19,9 @@ typedef _Parsed = ({SyntaxTree? tree, ParseException? error});
 ///
 /// **A tree is drawn in one place at a time.** `flutter_math_fork` keeps
 /// the widget it built on each node, and an equation row's carries a
-/// `GlobalKey`, so one tree drawn twice puts one key in two places: layout
-/// fails, and the whole chat with it. Trees are therefore this widget's own,
-/// not shared with another reply, and one per occurrence of a TeX string —
-/// the second `$x$` in a reply is the second tree for `x`. [restart] begins
-/// the count again before each build, so a re-parse hands each formula the
-/// tree it had, and a re-parse is still not a re-parse of the TeX.
+/// `GlobalKey`, so one tree drawn twice fails layout. Trees are therefore one
+/// per occurrence of a TeX string, and [restart] begins the count again before
+/// each build.
 class MathBuilders {
   late final Map<String, MarkdownElementBuilder> builders = {
     mathInlineTag: _MathBuilder(this),

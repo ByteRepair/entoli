@@ -4,9 +4,7 @@ import "../../../model/models.dart";
 import "../../translation.dart";
 import "code_block.dart";
 
-/// The container both a live output block and a finished run bubble sit in:
-/// full width, the code-block surface, clipped to its corners. One copy of the
-/// chrome, since the two are the same strip at different moments of a command.
+/// The one strip both a live output block and a finished run bubble sit in.
 Widget _blockShell(BuildContext context, {required Widget child}) => Container(
   width: double.infinity,
   margin: const EdgeInsets.only(bottom: 4),
@@ -15,11 +13,8 @@ Widget _blockShell(BuildContext context, {required Widget child}) => Container(
   child: child,
 );
 
-/// What a command has printed so far, while it is still running: the tail in
-/// a block, nothing over or under it. The running indication is the
-/// spinner the turn already carries — the label's own for an agent command,
-/// the message-level one for a `!` — and two of them is one too many.
-/// Unhighlighted and mono, the way a finished run's output is drawn.
+/// A running command's output so far, with no spinner of its own: the turn
+/// already shows one.
 class LiveShellOutput extends StatelessWidget {
   const LiveShellOutput({super.key, required this.code});
 
@@ -40,9 +35,8 @@ class LiveShellOutput extends StatelessWidget {
   }
 }
 
-/// A `!` message as it reads: the command itself, in the face everything shown
-/// verbatim is set in, behind a terminal mark that says it is one. Nothing here
-/// renders markdown — a command is characters that have to line up, not prose.
+/// A `!` message's command, behind a terminal mark. Nothing here renders
+/// markdown: a command's characters have to line up.
 class ShellCommandText extends StatelessWidget {
   const ShellCommandText({super.key, required this.command});
 
@@ -69,12 +63,8 @@ class ShellCommandText extends StatelessWidget {
   }
 }
 
-/// What a command the user ran came back with: its output, and under it what it
-/// exited with. The reply to a `!` message is this and nothing else.
-///
-/// A [CodeBlock] holds the output, so it scrolls rather than wraps and carries
-/// the same copy button a fenced block does. Unhighlighted: output is not a
-/// language, and guessing one would colour a stack trace as though it were.
+/// What a command came back with: its output and its exit code. Unhighlighted,
+/// since output is not a language.
 class ShellRunBubble extends StatelessWidget {
   const ShellRunBubble({super.key, required this.run});
 
@@ -112,9 +102,8 @@ class ShellRunBubble extends StatelessWidget {
     ),
   );
 
-  /// The footer, and the whole of the bubble for a command that printed
-  /// nothing — which is why [silent] says so there rather than leaving a strip
-  /// that reads as an answer cut off.
+  /// The footer; for a command that printed nothing it is the whole bubble, so
+  /// [silent] adds the note rather than a strip that reads as cut off.
   Widget _exit(BuildContext context, ThemeData theme, {required bool silent}) {
     final muted = theme.textTheme.labelSmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,

@@ -14,30 +14,15 @@ import Metal
 import os
 #endif
 
-/// The Apple half of the `agent_chat/apple_fm` channel — `AppleFm` and its
-/// client are the Dart half — compiled into both Runners and registered in
-/// the app's own process. The system model is the OS's own: the availability
-/// the handshake reports, and one generation per ask, is the whole of what
-/// this class owns for it.
+/// The Apple half of the `agent_chat/apple_fm` channel, compiled into both
+/// Runners; the handshake also says what this device offers MLX, since those
+/// answers are the device's, the same whichever process asks.
 ///
-/// The handshake also says what this device offers MLX — whether it can run
-/// it, and how much memory a model may have — since those are the device's
-/// and the OS's, the same whichever process asks; the MLX models are loaded
-/// and run on `agent_chat/mlx` (`MlxChannel`), wherever they run.
+/// **A tool call is reported and ended, not run**: the agent in Dart owns the
+/// loop, so `BridgeTool` forwards the call and throws.
 ///
-/// **A tool call is reported and ended, not run.** The agent in Dart owns
-/// the loop the way it owns every other model's — approvals, the recorder
-/// and the projections hang off that ownership — so `BridgeTool` throws the
-/// moment it has forwarded a call, and the generation is cancelled here
-/// before a framework that would have fed the report back into the model
-/// can carry on underneath a conversation that has stopped listening.
-///
-/// **The history is seeded as text.** Prompt and response entries, the tool
-/// calls worded inline, because a transcript that replays the framework's
-/// own tool segments would owe the pairing semantics of
-/// `Transcript.ToolCalls`/`ToolOutput` to a hand-run for their exactness,
-/// and what a 3B model reads out of an inline wording is the same facts
-/// either way.
+/// **The history is seeded as text**, since replaying the framework's own tool
+/// segments would owe their pairing semantics to a hand-run.
 final class AppleFmChannel: GenerationChannel {
   private static var instance: AppleFmChannel?
 
@@ -46,8 +31,8 @@ final class AppleFmChannel: GenerationChannel {
   }
 
   /// What the device can give a model, as Dart's `ModelBudget` reads it:
-  /// how much Metal keeps resident before it pages, and on iOS how much more
-  /// the OS lets this process grow by — the limit that ends an app there.
+  /// Metal's working set, and on iOS how much more the OS lets this process
+  /// grow by.
   private func memory() -> [String: Any] {
     var memory: [String: Any] = [:]
     if let workingSet = Self.workingSet { memory["workingSet"] = workingSet }
@@ -86,9 +71,8 @@ final class AppleFmChannel: GenerationChannel {
     }
   }
 
-  /// One generation: the history as the transcript, the prompt on top, and
-  /// the text streamed out as it is produced. Nothing is held here between
-  /// asks — the Dart client composes every request whole.
+  /// One generation: the history as the transcript, the prompt on top, and the
+  /// text streamed out as it is produced; nothing is held here between asks.
   private func generate(_ id: String, _ args: [String: Any]) async {
     guard #available(iOS 26.0, macOS 26.0, *) else {
       sendError(id, "os", "This OS carries no Foundation Models framework.")
@@ -97,8 +81,8 @@ final class AppleFmChannel: GenerationChannel {
     do {
       try await runGeneration(id, args)
     } catch is BridgeHandoff {
-      // The tool's own throw racing its cancellation below it; the client
-      // has already ended its stream on the report. Nothing is said.
+      // The tool's own throw racing its cancellation below it; the client has
+      // already ended its stream on the report.
     } catch is CancellationError {
       // A stop, or the tool that reported and stopped the generation:
       // cancelled, not failed, so nothing is said.
@@ -163,11 +147,9 @@ final class AppleFmChannel: GenerationChannel {
       to: prompt,
       options: GenerationOptions(
         temperature: temperature, maximumResponseTokens: maxTokens))
-    // The snapshots arrive cumulative — `content` is the generation so far,
-    // not the increment — and the client appends frames as deltas, so only
-    // the suffix past what was last said crosses the channel. A snapshot
-    // that rewrote rather than extended cannot be said as a delta and is
-    // skipped; the framework's content only grows.
+    // The snapshots arrive cumulative, and the client appends frames as deltas,
+    // so only the suffix past what was last said crosses the channel; the
+    // framework's content only grows.
     var sent = ""
     for try await part in stream {
       let text: String = part.content
@@ -176,9 +158,9 @@ final class AppleFmChannel: GenerationChannel {
       sent = text
     }
 
-    // The session keeps the request's counts after it has streamed (iOS 27
-    // and later); a turn's compact threshold reads them off the done frame.
-    // Everything before a 27 runtime says nothing, and the estimate stands.
+    // The session keeps the request's counts from iOS 27 on; a turn's compact
+    // threshold reads them off the done frame, and below 27 the estimate
+    // stands.
     var usage = [String: Any]()
     if #available(iOS 27.0, macOS 27.0, *) {
       let counts = session.usage
@@ -200,9 +182,9 @@ final class AppleFmChannel: GenerationChannel {
 
   private func toolCall(_ id: String, _ name: String, _ arguments: String) {
     send("toolCall", ["id": id, "name": name, "arguments": arguments])
-    // The generation ends here even where the framework would have carried
-    // on, and says so the way every generation ends, with `done`: this is
-    // what makes the reported call the only one a turn answers.
+    // The generation ends here even where the framework would have carried on,
+    // and says so with `done`: what makes the reported call the only one a turn
+    // answers.
     send("done", ["id": id, "finish": "tool_calls"])
     finishGeneration(id)
   }
@@ -227,10 +209,9 @@ final class AppleFmChannel: GenerationChannel {
 /// What `BridgeTool` throws the moment it has forwarded its call.
 struct BridgeHandoff: Error {}
 
-/// One of the agent's tools, as the framework sees it. The arguments are the
+/// One of the agent's tools, as the framework sees it: the arguments are the
 /// `schema` the Dart side sent, converted below into the framework's dynamic
-/// schema — so decoding is the framework's, guided generation included, and
-/// what reaches Dart is the JSON the call carried.
+/// schema.
 @available(iOS 26.0, macOS 26.0, *)
 struct BridgeTool: Tool {
   let name: String
@@ -264,20 +245,16 @@ extension AppleFmChannel {
     }
   }
 
-  /// A JSON schema, as the agent's tools carry it, into the framework's
-  /// dynamic schema: objects, the scalar leaves, arrays and enums. A shape
-  /// outside those degrades to a String leaf — a tool arg the model then
-  /// writes as prose in one field, which is the honest shrink rather than a
-  /// refusal.
+  /// A JSON schema, as the agent's tools carry it, into the framework's dynamic
+  /// schema: objects, the scalar leaves, arrays and enums; a shape outside
+  /// those degrades to a String leaf.
   /// shortcut: no numeric/length guides, when a tool's quality says one is
   /// wanted.
   ///
-  /// **Every named node is named by its path**, rooted at the tool's name:
-  /// the framework compiles all the tools' schemas into one grammar, and a
-  /// nested object or enum sharing a name with a root is read as a reference
-  /// back to that root — `#`, which the tool-aware constraints cannot resolve,
-  /// and every turn offering the tool then fails before a token. The `title`
-  /// a schema carries is not unique either, so it is not used.
+  /// **Every named node is named by its path**, rooted at the tool's name: the
+  /// framework compiles all the tools' schemas into one grammar, and a nested
+  /// object or enum sharing a name with a root is read as a reference back to
+  /// that root. The `title` a schema carries is not unique, so it is not used.
   private func schema(_ json: [String: Any], _ path: String) -> DynamicGenerationSchema? {
     switch json["type"] as? String {
     case "object":

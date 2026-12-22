@@ -10,13 +10,12 @@ import "../data/sync/sync_hub.dart" show RemoteChatEntry;
 import "../providers.dart";
 import "selection.dart";
 
-/// How a project on a paired device is read out. Its default project is the
+/// How a project on a paired device is read out: its default project is the
 /// device's name alone — the local default has no name either, and inventing
 /// one here would be the only place in the app that gives it one.
 String remoteLabel(Translations tr, String deviceName, String? project) =>
     project == null ? deviceName : "$deviceName · ${projectName(tr, project)}";
 
-/// A project on a paired device, as the switcher lists it.
 typedef RemoteEntry = ({
   ProjectRef scope,
   String device,
@@ -43,7 +42,6 @@ final openableRemotesProvider = Provider<List<RemoteChatEntry>>((ref) {
   ];
 });
 
-/// The paired devices' projects there are to open.
 final remoteEntriesProvider = Provider<List<RemoteEntry>>(
   (ref) => remoteEntries(
     ref.watch(translationProvider),
@@ -96,8 +94,6 @@ List<RemoteEntry> remoteEntries(
   return entries;
 }
 
-/// How many of [chats] each project of this device's holds, and which of them
-/// has one of [running]: what the project lists draw beside each name.
 ({Map<String?, int> counts, Set<String?> busy}) projectCounts(
   Iterable<ChatState> chats,
   Set<String> running,

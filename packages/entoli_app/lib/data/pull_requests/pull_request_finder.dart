@@ -6,7 +6,6 @@ import "package:entoli_core/model/worktree.dart";
 
 import "github_cli.dart";
 
-/// Finds the pull requests a chat's work is in.
 class PullRequestFinder {
   const PullRequestFinder(this._config, this._shell);
 
@@ -17,8 +16,6 @@ class PullRequestFinder {
   /// dependency tree, and this runs as each turn starts and ends.
   static const _maxDepth = 5;
 
-  /// [chat]'s pull requests as they stand now: those it already had, then
-  /// those of the branches its worktrees are on.
   Future<List<PullRequest>> find(ChatState chat) async {
     // Only commands on the host reach the worktrees and the user's `gh`.
     if (!_shell.projectFolders(project: chat.project).offered) {

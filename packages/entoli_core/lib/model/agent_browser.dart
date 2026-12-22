@@ -4,20 +4,19 @@ import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 
 import "download.dart";
 
-/// The browser the agent drives: a real one, with a window the user can see
-/// and a profile that keeps its logins, reached over the Chrome DevTools
-/// Protocol on the desktops. See "The browser" in
+/// The browser the agent drives: a real one, with a window the user can see and
+/// a profile that keeps its logins, reached over the Chrome DevTools Protocol
+/// on the desktops. See "The browser" in
 /// `packages/entoli_core/lib/agent/AGENTS.md`, and
 /// `packages/entoli_browser/lib/AGENTS.md` for the implementation.
 ///
-/// One instance per app, shared by the backend that drives it and the
-/// settings page that picks it — the page has to close the running browser
+/// One instance per app; the settings page has to close the running browser
 /// before the embedded one can be replaced under it.
 abstract class AgentBrowser {
   const AgentBrowser();
 
-  /// Whether this platform can drive a browser at all. False on the web; the
-  /// settings category is not drawn there.
+  /// Whether this platform can drive a browser at all; false on the web, where
+  /// the settings category is not drawn.
   bool get available;
 
   /// Whether the browser is the app's own WebView (Android, iOS): nothing to
@@ -32,7 +31,6 @@ abstract class AgentBrowser {
   /// Asked per turn, so a pick reaches the next turn without a restart.
   bool get configured;
 
-  /// Whether a browser process is up, for the settings page's Quit.
   ValueListenable<bool> get running;
 
   /// The chats with a tab open, for the sidebar to show them as busy: a
@@ -59,8 +57,8 @@ abstract class AgentBrowser {
   /// [why] is the note each open tab's agent is left.
   Future<void> close({String why = "The user quit the browser."});
 
-  /// Quit the browser and delete its profile: every cookie, login and site's
-  /// storage it kept. The next launch starts signed out of everything.
+  /// Quit the browser and delete its profile, so the next launch starts signed
+  /// out of everything.
   Future<void> clearData();
 }
 
@@ -72,18 +70,13 @@ class FoundBrowser {
   final String path;
 }
 
-/// The downloaded browser: what is installed, and fetching or removing it.
 abstract class EmbeddedBrowser {
-  /// The version on disk, or null when none is.
   String? get installedVersion;
 
-  /// The executable to launch, or null when none is installed.
   String? get executable;
 
-  /// The newest release's version.
   Future<String> latestVersion();
 
-  /// Download the newest release in place of whatever is installed.
   Stream<DownloadProgress> install();
 
   Future<void> remove();
@@ -112,9 +105,8 @@ abstract class BrowserTab {
   /// a turn is never handed a message mid-flight.
   List<String> takeNotes();
 
-  // The user's own hands on the page, from the chat's browser card. They act
-  // only on a tab that is open — none starts a browser — and they are not
-  // gated: the user is the one doing it. Each leaves a note for the agent.
+  // The user's own hands on the page, from the chat's browser card: they act
+  // only on an open tab, are not gated, and each leaves a note for the agent.
 
   /// The user's back, where [back] is the agent's: the same move, but this
   /// one is noted.
@@ -252,7 +244,6 @@ class BrowserPage {
   );
 }
 
-/// One frame of a tab's screencast: a JPEG, and the viewport size it shows.
 class BrowserFrame {
   const BrowserFrame(this.jpeg, {required this.width, required this.height});
 

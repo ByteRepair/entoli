@@ -2,11 +2,9 @@ import "dart:typed_data";
 
 import "package:archive/archive.dart" show getCrc32;
 
-/// [png] saying it holds [ratio] pixels to the point. A paste target reading
-/// RTF — Pages, TextEdit — sizes a picture by its density and not by the
-/// HTML's width and height, and a PNG that says nothing is 72 dots to the
-/// inch: a formula drawn at three times its size pasted three times too big.
-/// The density is a `pHYs` chunk, placed after the header as the format asks.
+/// [png] saying it holds [ratio] pixels to the point. Paste targets reading
+/// RTF size a picture by its density, and a PNG that says nothing is 72 dots
+/// to the inch; the density is a `pHYs` chunk, placed after the header.
 Uint8List withDensity(Uint8List png, double ratio) {
   const signature = 8, header = 8 + 13 + 4;
   final perMetre = (72 * ratio / 0.0254).round();

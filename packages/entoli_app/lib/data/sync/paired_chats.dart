@@ -30,9 +30,8 @@ class MirrorChat {
 
   /// The home device's name as the connection presented it when the mirror
   /// was created — the address book's, where one exists; else the hello's.
-  /// Fallback only: the Remotes rows derive their name from the device's
-  /// [PeerState] (which a rename updates) and reach for this when the device
-  /// has gone missing from it.
+  /// Fallback only: the Remotes rows derive their name from [PeerState] and
+  /// reach for this when the device has gone missing from it.
   final String deviceName;
   ChatState state;
   ChatMeta meta;
@@ -113,7 +112,6 @@ class MirrorChat {
   String? retry;
   List<RunningSubAgent> runningSubAgents = const [];
 
-  /// The sub-agent transcripts followed here, by the sub-agent's id.
   final Map<String, List<ChatRecord>> subAgents = {};
 
   @override
@@ -143,16 +141,13 @@ class RemoteChatEntry {
   /// Whether the chat's project runs Omada on its home device.
   final bool omada;
 
-  /// Whether a copy of it is kept here for when its device is away.
   final bool kept;
 
   /// Whether that copy is the chat for now: read, written and run here.
   final bool local;
 
-  /// Whether it can be written to now.
   bool get usable => online || local;
 
-  /// Whether it can be opened now.
   bool get openable => online || kept;
 
   ProjectRef get project => (device: deviceId, project: state.project);
@@ -204,7 +199,6 @@ class PairedChats {
   /// replaces it wholesale with fresh data.
   final _mirrors = <String, MirrorChat>{};
 
-  /// Per peer, its projects with Omada on, as its last listing named them.
   final _omadaProjects = <String, Set<String>>{};
 
   /// Mirrored attachments, held only as long as the mirror is, rather than
@@ -218,7 +212,6 @@ class PairedChats {
 
   final _updates = StreamController<String>.broadcast();
 
-  /// The chats whose mirror moved.
   Stream<String> get updates => _updates.stream;
 
   MirrorChat? operator [](String chatId) => _mirrors[chatId];
@@ -227,7 +220,6 @@ class PairedChats {
   MirrorChat? mirrorInUse(String chatId) =>
       offline.inUse(chatId) ? null : _mirrors[chatId];
 
-  /// The connection to [chatId]'s home device, where it is up.
   LivePeer? hostOf(String chatId) => switch (_mirrors[chatId]) {
     final mirror? => _peers[mirror.peerId],
     null => null,
@@ -289,7 +281,6 @@ class PairedChats {
     return added;
   }
 
-  /// [chatId] is gone from [peerId], and so from here.
   void drop(String peerId, String chatId) {
     unawaited(offline.goneFrom(peerId, chatId));
     if (!isOf(peerId, chatId)) return;

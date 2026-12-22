@@ -8,10 +8,9 @@ import "package:entoli_core/view/translation.dart";
 import "app_command.dart";
 import "commands.dart";
 
-/// Where an action from outside reaches [Commands]: the chat pane's, once
-/// there is one. A command acts on what the pane shows, so it needs the
-/// pane's context, which exists only while `AppShell` is mounted — and an
-/// action can arrive before that, on a launch the action itself started.
+/// Where an action from outside reaches [Commands]: the chat pane's, which
+/// exists only while `AppShell` is mounted — and an action can arrive before
+/// that, on a launch the action itself started.
 class CommandScope {
   Commands Function()? _read;
   Completer<void>? _attached;
@@ -51,7 +50,6 @@ final commandScopeProvider = Provider<CommandScope>((ref) => CommandScope());
 final class CommandIntent implements IntentAction {
   const CommandIntent(this.command, this.scope);
 
-  /// Every command, over [scope].
   static List<IntentAction> all(CommandScope scope) => [
     CommandListAction(),
     for (final command in appItems) CommandIntent(command, scope),
@@ -73,9 +71,8 @@ final class CommandIntent implements IntentAction {
   }
 }
 
-/// The commands there are, for Shortcuts to offer: each one's id and label.
-/// Asked of the app rather than written into the Swift, so a command added
-/// here is offered there with nothing else changed.
+/// The commands there are, for Shortcuts to offer, asked of the app so a
+/// command added here is offered there with nothing else changed.
 final class CommandListAction implements IntentAction {
   @override
   String get id => "commands";

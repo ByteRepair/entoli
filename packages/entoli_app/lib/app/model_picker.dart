@@ -18,7 +18,6 @@ import "model_role.dart";
 import "model_trait.dart";
 import "settings/model_roles.dart" show DeviceModels, ModelSlot;
 
-/// One model a picker can offer, with the provider it is reached through.
 class CatalogEntry {
   const CatalogEntry(
     this.providerId,
@@ -28,7 +27,6 @@ class CatalogEntry {
     this.traits = const {},
   });
 
-  /// What the model does, as its provider serves it.
   final Set<ModelTrait> traits;
 
   final String providerId;
@@ -40,7 +38,6 @@ class CatalogEntry {
 
   ModelRef get ref => (providerId: providerId, modelId: info.id);
 
-  /// What a search's words are looked for in, lower-cased.
   String get searched =>
       "${info.displayName} ${info.id} $providerName".toLowerCase();
 }
@@ -119,14 +116,8 @@ CatalogEntry _listedEntry(ModelOption o, List<LlmProvider> providers) {
   );
 }
 
-/// What a model pick's field reads as, [nullLabel] where it comes to nothing.
-/// A voice model is named by what its
-/// provider says of it, since no endpoint lists one, and nothing serving it
-/// is as good as nothing chosen. A Default that names no model has nothing
-/// to resolve to and reads as the null entry; a model is named by what the
-/// catalog calls it, its id where nothing does; and one whose provider has
-/// gone, from settings and from the on-device endpoints, leaves nothing that
-/// could answer and reads as the null entry too.
+/// A voice model is named by what its provider says of it, since no endpoint
+/// lists one, and nothing serving it is as good as nothing chosen.
 String modelFieldLabel({
   required ModelChoice choice,
   required ModelSlot slot,
@@ -164,8 +155,6 @@ String modelFieldLabel({
   return reachable ? modelName(providers, listed, choice) : nullLabel;
 }
 
-/// A chosen model by the name the catalog gives it, then the on-device list's,
-/// then its id.
 String modelName(
   List<LlmProviderConfig> providers,
   List<ModelOption> listed,
@@ -196,9 +185,8 @@ typedef QuickPick = ({
 });
 
 /// What a picker shows of [entries] beyond the list itself: its quick picks,
-/// the favourites it can offer in the order they were starred — the order
-/// they were wanted — the providers it can narrow to, and what it says with
-/// nothing to show.
+/// the favourites in the order they were starred, the providers it can narrow
+/// to, and what it says with nothing to show.
 ({
   List<QuickPick> quick,
   List<CatalogEntry> starred,
@@ -257,9 +245,6 @@ pickerView({
   );
 }
 
-/// A model pick as its field reads: what it says, what its entry storing
-/// nothing is called, and the line naming what that entry stands for while it
-/// is picked.
 class ModelField {
   const ModelField._({
     required this.label,
@@ -267,10 +252,9 @@ class ModelField {
     required this.using,
   });
 
-  /// [choice] as the app's providers and models stand, watched through
-  /// [reader]. [standsFor] is what storing nothing comes to: what Automatic
-  /// picks where the setting can be turned off, [offLabel] naming that, else
-  /// the level above's.
+  /// [standsFor] is what storing nothing comes to: what Automatic picks where
+  /// the setting can be turned off, [offLabel] naming that, else the level
+  /// above's.
   factory ModelField.watch(
     SettingReader reader, {
     required ModelChoice choice,

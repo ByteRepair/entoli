@@ -23,7 +23,6 @@ final _skill = _doc(
   "---\nname: notes\ndescription: Keeps notes.\n---\nBody",
 );
 
-/// Every tool name the model could ever be told about.
 final _known = {
   for (final tool in agentTools(ToolOffer(connectors: everyIntegration)))
     tool.name,
@@ -38,7 +37,6 @@ final _grantable = [
 
 final _everyScope = {for (final scope in toolScopes) scope.skill};
 
-/// The offer with every switch that hands a tool on, over [caps].
 ToolOffer _rich({
   AgentCapabilities caps = AgentCapabilities.full,
   List<ToolSource> connectors = const [],
@@ -94,7 +92,6 @@ Iterable<String> _strings(Object? value) sync* {
   }
 }
 
-/// Each text the model reads under [offer], with where it came from.
 Map<String, String> _texts(ToolOffer offer) {
   final tools = offeredTools(offer);
   return {

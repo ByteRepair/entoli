@@ -7,29 +7,24 @@ import "desk.dart";
 import "nav_drawer.dart" show navBreakpoint;
 import "paper.dart";
 
-/// Where a [DrawerRoute] puts its page while it is a drawer, and how the
-/// page comes in. Below `compactWidth` every anchor is a plain page alike.
+/// Where a [DrawerRoute] puts its page while it is a drawer, and how it comes
+/// in. Below `compactWidth` every anchor is a plain page alike.
 sealed class DrawerAnchor {
   const DrawerAnchor();
 
-  /// Against the window's right edge, the full height: a form about the
-  /// page beneath.
   static const right = RightAnchor(width: 480);
 
-  /// As [right], narrower: a short list rather than a form.
   static const narrow = RightAnchor(width: 360);
 
-  /// A box in the middle: a picker over whatever is open.
   static const center = CenterAnchor();
 
-  /// Whether this drawer, pushed straight over one at [below], hides it
-  /// enough to be stacked on it: no scrim of its own, and gone back from.
-  /// Only one in the same place does; a box in the middle leaves most of a
-  /// right sheet in sight, to be dimmed.
+  /// Whether this drawer hides the one at [below] enough to be stacked on it:
+  /// only one in the same place does, since a box in the middle leaves a right
+  /// sheet in sight.
   bool stacksOver(DrawerAnchor below) => below == this;
 
-  /// [page] placed in the window, coming in as [entering] runs from 0 to 1.
-  /// Only the page is hit, so a tap beside it falls to the barrier.
+  /// [page] placed in the window, entering as [entering] runs from 0 to 1. Only
+  /// the page is hit, so a tap beside it falls to the barrier.
   Widget place(BuildContext context, Widget page, Animation<double> entering);
 }
 
@@ -74,7 +69,6 @@ final class CenterAnchor extends DrawerAnchor {
 
   static const Size size = Size.square(560);
 
-  /// Kept clear around the box while it floats.
   static const double margin = 24;
 
   static final _grow = Tween(begin: 0.96, end: 1.0);
@@ -82,9 +76,8 @@ final class CenterAnchor extends DrawerAnchor {
   // One per route's animation, since [place] runs on every frame of a resize.
   static final _growths = Expando<Animation<double>>();
 
-  /// Whether the box runs the window's height, flat against top and bottom:
-  /// where the right drawer goes flat, or where the window is too short to
-  /// float it.
+  /// Whether the box runs the window's full height: where a right drawer goes
+  /// flat, or where the window is too short to float it.
   static bool _fills(Size window) =>
       window.width < navBreakpoint || window.height < size.height + 2 * margin;
 

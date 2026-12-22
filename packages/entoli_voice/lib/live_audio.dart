@@ -11,8 +11,8 @@ import "package:record/record.dart";
 import "pcm.dart";
 import "voice_strategies.dart" show openMicrophone;
 
-/// The microphone through `record` and the speaker through SoLoud, which
-/// plays samples as they are handed to it.
+/// The microphone through `record` and the speaker through SoLoud, which plays
+/// samples as they are handed to it.
 class DeviceLiveAudio implements LiveAudio {
   /// Null until [open].
   AudioRecorder? _recorder;
@@ -44,9 +44,8 @@ class DeviceLiveAudio implements LiveAudio {
   @override
   ValueListenable<double> get level => _level;
 
-  /// The phones' own, asked of the recorder. On macOS that is Apple's voice
-  /// processing, which `record` reads as silence, and the other desktops
-  /// have none to ask for.
+  /// The phones' own, asked of the recorder. On macOS `record` reads Apple's
+  /// voice processing as silence; the other desktops have none to ask for.
   @override
   bool get cancelsEcho => Platform.isAndroid || Platform.isIOS;
 
@@ -64,7 +63,6 @@ class DeviceLiveAudio implements LiveAudio {
         channels: Channels.mono,
       );
     }
-    // Closed while it opened, having found nothing to let go.
     if (_closed) throw LiveFailure.over;
     if (!speaker) return;
     final voice = _voice = _player.setBufferStream(
@@ -224,7 +222,6 @@ class _PlayedOut {
 
   bool get playing => _done != null;
 
-  /// [bytes] more of samples were queued.
   void add(int bytes) {
     if (!playing) _changed(true);
     final now = DateTime.now();

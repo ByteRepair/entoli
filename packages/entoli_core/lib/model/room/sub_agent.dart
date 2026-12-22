@@ -11,7 +11,6 @@ class _SubAgent {
 
   String get id => ref.agentId!;
 
-  /// How a result or a report names it.
   String get who => _named(id, agent);
 
   Future<void> _inTurn = Future.value();
@@ -82,7 +81,6 @@ class _SubAgent {
   Future<void> stoppedBefore(String callId, String prompt) =>
       room.withdraw(_say(callId, prompt));
 
-  /// Whether it was ever asked the call [callId].
   bool wasAsked(String callId) =>
       room.state.chat?.messages.any((m) => m.id == callId) ?? false;
 

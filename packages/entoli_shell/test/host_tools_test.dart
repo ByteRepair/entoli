@@ -126,7 +126,6 @@ void main() {
   group("downloads", () {
     late List<Uri> asked;
 
-    /// The host's tools over [respond], each request recorded in [asked].
     /// The host's tools over [client], or a [MockClient] of [respond], each
     /// request recorded in [asked].
     HostTools over(
@@ -285,8 +284,8 @@ void main() {
       Process.runSync("chmod", ["+x", guest.path]);
     });
 
-    /// The shim, run from [cwd] on the host with the guest's paths standing
-    /// for themselves: the test's mount is the workspace at its own path.
+    /// The shim, run from the host with the guest's paths standing for
+    /// themselves.
     Future<ProcessResult> shim(List<String> args) => Process.run(
       p.join(tools.binDir, "unzip"),
       args,

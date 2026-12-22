@@ -13,7 +13,7 @@ import "package:entoli_core/transcript/translation.dart";
 
 void main() {
   // A UI is paired with its tool by the name alone, so a rename on either
-  // side leaves a UI drawing nothing: this is what catches it.
+  // side leaves a UI drawing nothing.
   test("every tool UI names a tool there is", () {
     final tools = {for (final tool in agentTools(const ToolOffer())) tool.name};
     for (final ui in toolActivities) {
@@ -114,7 +114,6 @@ void main() {
   });
 }
 
-/// A reader for activities that read no settings.
 class _NoSettings implements SettingReader {
   @override
   T watch<T>(ProviderListenable<T> provider) =>

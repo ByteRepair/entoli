@@ -16,9 +16,8 @@ void main() {
 
   tearDown(() => app.dispose());
 
-  // The wrapper over something standing in for the app, since what is under
-  // test is a chat opened over whatever was on screen. [settle] is off where
-  // the launch opens voice mode: a starting voiceprint never comes to rest.
+  // [settle] is off where the launch opens voice mode: a starting voiceprint
+  // never comes to rest.
   Future<void> start(
     WidgetTester tester, {
     bool settle = true,
@@ -32,10 +31,7 @@ void main() {
     if (settle) await settleIo(tester);
   }
 
-  /// The app started with [settings] written down and a launch waiting, which
-  /// is the gesture that started the app. The order matters — the settings have
-  /// to be on disk before the first frame reads them — so it is established
-  /// once here rather than at each test.
+  /// The settings have to be on disk before the first frame reads them.
   Future<void> launchWith(
     WidgetTester tester,
     AppSettings settings, {

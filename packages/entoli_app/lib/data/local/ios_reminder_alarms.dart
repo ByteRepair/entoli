@@ -8,9 +8,8 @@ import "channel_reminder_alarms.dart";
 ///
 /// Nothing wakes the process: what the system delivers with the app closed is
 /// the notification [schedule] composed (hence its label and chat id), and the
-/// turn runs at the clock kinds' launch catch-up. So [schedules] is true, and
-/// there is no fire half — [fired] is empty and [takeFired] answers nothing.
-/// [MacosReminderAlarms] shares all of this but the arm.
+/// turn runs at the clock kinds' launch catch-up. [MacosReminderAlarms] shares
+/// all of this but the arm.
 class IosReminderAlarms extends ChannelReminderAlarms {
   // No exact-alarm permission exists to be denied: notification authorization
   // is the one gate.

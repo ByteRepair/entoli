@@ -12,7 +12,6 @@ final calendarKind = IntegrationKind(
   description: Phrase((tr) => tr.catalog.letsTheAgentReadTheEvents),
 );
 
-/// One of the device's calendars.
 class Calendar {
   const Calendar({
     required this.id,
@@ -170,13 +169,7 @@ class EventFields {
 }
 
 /// What a change to a repeating event reaches.
-enum EventSpan {
-  /// The one occurrence named.
-  occurrence,
-
-  /// Every occurrence.
-  series,
-}
+enum EventSpan { occurrence, series }
 
 /// The device's calendars, read by the agent and, once the user approves
 /// each change, written. Each platform's subclass is its calendar store:

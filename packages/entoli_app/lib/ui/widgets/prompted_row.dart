@@ -5,10 +5,8 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "resettable_field.dart";
 
-/// A value set by typing it into a prompt, under its caption: the row shows
-/// [shown], a tap asks for a new one and hands it to [onSaved], and [reset]
-/// sits beside it.
-/// [captioned] off leaves the caption to a group the row is part of.
+/// A value set by typing it into a prompt, under its caption; [captioned] off
+/// leaves the caption to a group the row is part of.
 class PromptedRow extends StatelessWidget {
   const PromptedRow({
     super.key,

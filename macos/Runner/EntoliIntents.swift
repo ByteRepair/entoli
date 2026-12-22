@@ -7,17 +7,14 @@ import AppIntents
 import Foundation
 
 // Entoli's actions in Shortcuts, on iOS and macOS alike: compiled into both
-// Runners (the iOS project references this file here). The actions
-// themselves are Dart's — `IntentRegistry` behind `agent_chat/intents` — and
-// everything below is the Shortcuts face of them: the entities it shows, the
-// intents it lists, and the bridge they all call through. See "Shortcuts" in
-// macos/AGENTS.md.
+// Runners. The actions themselves are Dart's — `IntentRegistry` behind
+// `agent_chat/intents` — and everything below is the Shortcuts face of them.
+// See "Shortcuts" in macos/AGENTS.md.
 
 // MARK: - The bridge
 
 /// The one way in to Dart. An intent can be what launched the app, so a call
-/// waits for Dart to say `ready` before it is sent: until then nothing is
-/// listening to answer it.
+/// waits for Dart to say `ready` before it is sent.
 @MainActor
 final class IntentBridge {
   static let shared = IntentBridge()
@@ -38,9 +35,8 @@ final class IntentBridge {
     ready = false
   }
 
-  /// Runs the Dart action [id] and returns its result as the codec decoded
-  /// it, or throws the sentence Dart refused it with.
-  /// A nil argument is left out, which Dart reads as none given.
+  /// Runs the Dart action [id] and returns its result as the codec decoded it,
+  /// or throws the sentence Dart refused it with. A nil argument is left out.
   func perform(_ id: String, _ args: [String: Any?] = [:]) async throws -> Any? {
     try await untilReady()
     guard let channel else { throw IntentFailure.notRunning }

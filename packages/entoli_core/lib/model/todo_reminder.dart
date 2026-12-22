@@ -20,8 +20,8 @@ class TodoReminder {
       "Carry on with them. If one turned out unnecessary, drop it from the "
       "list; if the work they track is over, clear it with an empty one";
 
-  /// The reminder [viewer]'s next turn opens with, or null where none is due.
-  /// Read off the log alone, so a reload answers the same.
+  /// The reminder [viewer]'s next turn opens with, or null where none is due;
+  /// read off the log alone, so a reload answers the same.
   static TodoReminder? due(List<Message> messages, {required String viewer}) {
     for (var at = messages.length - 1; at >= 0; at--) {
       final message = messages[at];
@@ -61,8 +61,8 @@ class TodoReminder {
     advice,
   ]);
 
-  /// [atOpening] as the log keeps it, for the participant named [to]. A system
-  /// message, so nothing takes it for a prompt.
+  /// [atOpening] as the log keeps it, for the participant named [to], in a
+  /// system message so nothing takes it for a prompt.
   Message message({required String id, required String to}) => Message(
     id: id,
     role: MessageRole.system,

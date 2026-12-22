@@ -17,10 +17,9 @@ final class ReadActivity extends ToolActivity {
       (TranscriptGlyph.file, tr.transcript.readThisFile);
 }
 
-/// `write` and `edit` show what they changed as red/green lines rather than
-/// a label, where the change is small enough to read at a glance. The before
-/// and after come from the call alone — the arguments carry it — so this is
-/// read from what conv.jsonl already holds. Past [budget] it is the ordinary
+/// `write` and `edit` show what they changed as red/green lines rather than a
+/// label, where the change is small enough to read at a glance. The before and
+/// after come from the call's arguments alone. Past [budget] it is the ordinary
 /// label.
 abstract class ChangeActivity extends ToolActivity {
   const ChangeActivity();
@@ -32,7 +31,6 @@ abstract class ChangeActivity extends ToolActivity {
   (TranscriptGlyph, String) approval(Translations tr) =>
       (TranscriptGlyph.edit, tr.transcript.changeThisFile);
 
-  /// What the label and the detail say the call did.
   @override
   String title(Run run, Translations tr);
 
@@ -63,8 +61,8 @@ abstract class ChangeActivity extends ToolActivity {
     return (removed, added);
   }
 
-  /// The before and after the call names, or null where its arguments are
-  /// not the shape the tool takes.
+  /// The before and after the call names, or null where its arguments are not
+  /// the shape the tool takes.
   (String, String)? beforeAfterOf(ToolCall call);
 }
 
@@ -102,14 +100,12 @@ final class EditActivity extends ChangeActivity {
   }
 }
 
-/// Lines the two texts do not share, found by trimming what they do: the
-/// common head, then the common tail. Interior structure is not looked for,
-/// so a reordering reads as remove-and-add — and the budget answers for the
-/// worst of it.
+/// Lines the two texts do not share, found by trimming the common head and the
+/// common tail. A reordering reads as remove-and-add, and the budget answers
+/// for the worst of it.
 ///
-/// The empty text splits to one empty line, which is no line anyone wrote —
-/// dropped when it is all the trimming left, kept where it is a real blank
-/// line beside others.
+/// The empty text splits to one empty line, dropped when it is all the trimming
+/// left, kept where it is a real blank line beside others.
 (List<String>, List<String>) lineDiff(String before, String after) {
   final oldLines = before.split("\n");
   final newLines = after.split("\n");

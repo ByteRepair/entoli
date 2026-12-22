@@ -204,16 +204,15 @@ void main() {
       localModels: {model.id},
     );
     await pumpOnDevice(tester);
-    // Downloaded is not loaded. A gigabyte of memory is spent when a chat asks
-    // for the model, not when the file lands.
+    // A gigabyte of memory is spent when a chat asks for the model, not when
+    // the file lands.
     expect(app.localRuntime.served, isEmpty);
     expect(find.textContaining("Nothing loaded"), findsOneWidget);
 
     await tester.tap(find.text("LLM settings"));
     await settleIo(tester);
-    // The pick used to live here, and having moved it there must be nothing
-    // left that looks like one: two places to say which model answers is one
-    // that can disagree with the other.
+    // Two places to say which model answers is one that can disagree with the
+    // other.
     expect(find.text("Model"), findsNothing);
     expect(find.text("Max LLMs running"), findsOneWidget);
   });
@@ -313,8 +312,7 @@ void main() {
     final llm = FakeLocalRuntime(ready: false, failure: "not enough memory");
     app = TestApp.create(localRuntime: llm, localModels: {model.id});
     // A turn asked for it and it would not come up, which is the only way this
-    // row is reached now that the settings page starts nothing. The throw is
-    // what a turn would be told, and is not what this test is about.
+    // row is reached now that the settings page starts nothing.
     await io(tester, () async {
       try {
         await app.serveLocal(model.id);
@@ -324,8 +322,7 @@ void main() {
     });
     await pumpOnDevice(tester);
 
-    // The server's own last words. For a model too large to fit this is the
-    // only place it is said at all.
+    // For a model too large to fit this is the only place it is said at all.
     expect(find.text("${model.name} would not load"), findsOneWidget);
     expect(find.text("not enough memory"), findsOneWidget);
   });
@@ -384,8 +381,8 @@ void main() {
     await io(tester, () => app.serveLocal(model.id));
     await pumpOnDevice(tester);
 
-    // Held at its serve, which is where a warm-up spends most of its life. From
-    // here the page has a spinner on it, so it is pumped rather than settled.
+    // From here the page has a spinner on it, so it is pumped rather than
+    // settled.
     llm.loading = Completer<void>();
     final warming = app.prefill!.warm(model.id);
     await tester.pump();
@@ -604,8 +601,7 @@ void main() {
     await pumpLlmSettings(tester);
 
     // A dump is one request to the model and a turn writes one per step, so
-    // every wording here is per prompt — "10 chats" promised conversations kept
-    // warm and delivered about two of them.
+    // every wording here is per prompt.
     expect(find.text("Cached prompts"), findsOneWidget);
     expect(find.textContaining("one for each step"), findsOneWidget);
     expect(find.text("Cached chats"), findsNothing);

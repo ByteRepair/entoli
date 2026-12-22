@@ -4,19 +4,10 @@ import "package:clock/clock.dart";
 
 import "../../model/fifo_limit.dart";
 
-/// Bounds in-flight [LlmClient.stream] calls across a turn and coordinates
-/// 429 backoff so a fan-out of sub-agents doesn't each-retry-into the same
-/// rate limit.
-///
-/// One gate is shared by the parent [BuiltinAgent] and every sub-agent it
-/// spawns, built per turn in `BuiltinBackend.sendPrompt`. A request acquires
-/// a concurrency slot (capped at [maxConcurrent]) and waits out any active
-/// cooldown before it starts. When a 429 is observed, [onRateLimited] advances
-/// the shared cooldown; every other in-flight or queued request honours it via
-/// [awaitReady]. Backoff grows across successive 429 episodes and resets on
-/// any successful request. A wall-clock budget ([maxRetryBudget]) caps how
-/// long 429 retries continue before the agent gives up; other retryables
-/// keep the per-agent [BuiltinOptions.maxAttempts] path.
+/// Bounds in-flight [LlmClient.stream] calls across a turn and coordinates 429
+/// backoff so a fan-out of sub-agents does not each retry into the same rate
+/// limit: one gate is shared by the parent and its sub-agents, with backoff
+/// growing across episodes and reset on any successful request.
 class RateLimitGate {
   RateLimitGate({
     required this.maxConcurrent,
@@ -34,7 +25,6 @@ class RateLimitGate {
 
   late final _places = FifoLimit<Object>(maxConcurrent);
 
-  // Shared cooldown.
   DateTime? _pausedUntil;
   int _episode = 0;
   DateTime? _firstRateLimitAt;
@@ -48,7 +38,7 @@ class RateLimitGate {
   /// Release a concurrency slot, to the first queued acquirer if any.
   void release() => _places.release();
 
-  /// Block until the cooldown has expired. Returns immediately when not paused.
+  /// Blocks until the cooldown has expired; returns at once when not paused.
   Future<void> awaitReady() async {
     while (true) {
       final until = _pausedUntil;
@@ -59,9 +49,9 @@ class RateLimitGate {
     }
   }
 
-  /// Record a 429. Returns the pause to wait out. A 429 that lands during an
-  /// active pause does not advance the backoff — eight concurrent 429s are one
-  /// episode, not eight.
+  /// Records a 429 and returns the pause to wait out; one that lands during an
+  /// active pause does not advance the backoff, since concurrent 429s are one
+  /// episode.
   Duration onRateLimited() {
     final now = clock.now();
     _firstRateLimitAt ??= now;
@@ -78,16 +68,15 @@ class RateLimitGate {
     return backoff;
   }
 
-  /// Whether the 429 retry budget is spent. The agent checks this before
-  /// retrying a 429; non-429 retryables are governed by `maxAttempts`.
+  /// Whether the 429 retry budget is spent; non-429 retryables go by
+  /// `maxAttempts`.
   bool retryBudgetExhausted() {
     final first = _firstRateLimitAt;
     if (first == null) return false;
     return clock.now().difference(first) > maxRetryBudget;
   }
 
-  /// Reset the backoff and cooldown. Called after any successful request —
-  /// the provider served one, so the rate limit has cleared.
+  /// Resets the backoff and cooldown, called after any successful request.
   void onSuccess() {
     _episode = 0;
     _pausedUntil = null;

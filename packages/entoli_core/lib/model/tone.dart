@@ -1,11 +1,8 @@
 import "l10n/translation.dart";
 
-/// How the agent is asked to word its replies, one sentence each, rendered
-/// into the system prompt by `profileSection`'s neighbour. `none` emits
-/// nothing, so the prompt and the warmed prefix over it keep the bytes they
-/// had — the same bargain an empty [Profile] makes.
-///
-/// Declaration order is the order the settings pages offer them in.
+/// How the agent is asked to word its replies; `none` emits nothing so the
+/// prompt and the warmed prefix over it keep their bytes, and declaration
+/// order is the order the settings pages offer them in.
 enum Tone {
   none,
   direct,

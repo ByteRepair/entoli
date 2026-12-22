@@ -37,9 +37,9 @@ import "devices.dart";
 const _out = String.fromEnvironment("SCREENSHOTS_OUT");
 const _dataCopy = String.fromEnvironment("SCREENSHOTS_DATA");
 
-/// The live marketplace's indexes, fetched before the tests: a request made on
-/// a widget test's fake clock never completes, and the binding answers every
-/// one made through dart:io with a 400 unless the client is built outside it.
+/// The live marketplace's indexes, fetched before the tests: a request on a
+/// widget test's fake clock never completes, and the binding answers a dart:io
+/// one with a 400 unless the client is built outside it.
 final _site = <String, List<List<int>>>{};
 
 Future<void> _fetchMarketplace() async {
@@ -250,7 +250,6 @@ sealed class Screen {
   final String file;
   bool on(Device device) => true;
 
-  /// Puts the screen on [tester]'s view, over [app]'s seeded data directory.
   Future<void> show(WidgetTester tester, TestApp app);
 }
 
@@ -266,8 +265,8 @@ class ChatScreen extends Screen {
   });
   final String title;
 
-  /// The exchanges before the one on screen, (user, reply) in order: two of
-  /// them make a six-message chat, which gives the chapter rail its marks.
+  /// The exchanges before the one on screen, (user, reply) in order; two make a
+  /// six-message chat, which gives the chapter rail its marks.
   final List<(String, String)> history;
   final String prompt;
   final List<AgentEvent> events;
@@ -276,8 +275,8 @@ class ChatScreen extends Screen {
   final String until;
   final bool held;
 
-  /// Writes the chat's earlier exchanges, and with [finished] the one on
-  /// screen as well, its reply being the turn's text. Returns its id.
+  /// Writes the chat's earlier exchanges, and with [finished] the one on screen
+  /// too; returns its id.
   Future<String> seed(TestApp app, {bool finished = false}) async {
     final start = DateTime(2026, 7, 1, 11);
     var n = 0;
@@ -486,10 +485,9 @@ Future<void> _pump(WidgetTester tester, TestApp app, Widget home) => app.pump(
   settle: false,
 );
 
-/// A shot taken before its screen is ready is a wrong image that passes, so
-/// one that never gets there fails instead. Bound by real time, since how long
-/// the marketplace's avatars take varies by run, and no settle after, since
-/// the voiceprint never rests.
+/// A shot taken before its screen is ready is a wrong image that passes, so one
+/// that never gets there fails instead; bound by real time, with no settle,
+/// since the voiceprint never rests.
 Future<void> _waitFor(WidgetTester tester, Finder finder) async {
   final end = DateTime.now().add(const Duration(seconds: 20));
   while (finder.evaluate().isEmpty) {

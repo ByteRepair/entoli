@@ -9,9 +9,7 @@ export "tool_answer.dart";
 export "tool_args.dart";
 
 /// Something beyond the app's own tools that the user switches on for the
-/// agent to reach: an integration of the device, or an MCP server. Each adds
-/// its tools to a turn behind its kind's skill, and each is granted to an
-/// agent by its kind's id.
+/// agent to reach: an integration of the device, or an MCP server.
 abstract class Connector implements ToolSource {
   ConnectorKind get kind;
 
@@ -33,8 +31,8 @@ abstract class Connector implements ToolSource {
   /// Whether a turn under [caps] may have it.
   bool offeredUnder(AgentCapabilities caps);
 
-  /// Readies its tools as the skill that shows them is loaded, answering
-  /// what the model should hear of it, or null for nothing.
+  /// Readies its tools as its skill loads, answering what the model should
+  /// hear, or null for nothing.
   Future<String?> prepare(Turn turn) async => null;
 
   /// Whether loading its skill may give [offer]'s turn a tool: one it has
@@ -53,7 +51,6 @@ List<AgentTool> connectorTools(ToolOffer offer, {required String? skill}) => [
     if (connector.kind.skill == skill) ...connector.tools(offer),
 ];
 
-/// The tools that [skill] opens: those of every connector whose kind names it.
 class ConnectorScope extends ToolScope {
   const ConnectorScope(this.skill);
 

@@ -505,14 +505,13 @@ other direction: the sheet's inline `code` and the block are both built on
 `/compact` is a callback, not a prompt: the composer dresses for it (an
 `auto_awesome` icon, and the send button named for what the callback does —
 lighter than the shell's dressing, since nothing runs on the machine and no
-model is asked), the send dispatches it before the room's guards, and while a
-turn runs it is **refused, not queued** — a callback mid-turn is the session the
-turn is rewriting underneath it. The turn itself goes through the room's
-machinery: prompt logged as said, empty reply, the status row saying "Compacting
-the conversation" where a model's spinner would be, `turnEnd done`. Its product
-is the marker, not a reply — and where no marker lands, the turn ends `error`
-with "The conversation could not be compacted." and the backend's reason on the
-reply, in an error part's red.
+model is asked), and the send's dispatch and why a running turn refuses it are
+in "Callbacks, and the wired skill" in
+`packages/entoli_core/lib/model/AGENTS.md`. The turn itself goes through the
+room's machinery: prompt logged as said, empty reply, the status row saying
+"Compacting the conversation" where a model's spinner would be, `turnEnd done`.
+Its product is the marker, not a reply — and where no marker lands, the turn
+ends `error` with the backend's reason on the reply, in an error part's red.
 
 **The marker is a `ConversationSeparator`** — the same full-width divider the
 Omada mode flips are, generalized to take a caption and furniture beneath the

@@ -8,17 +8,9 @@ import "package:entoli_core/model/sync/signaling_routes.dart";
 
 /// The rendezvous two devices on one network meet at before WebRTC can take
 /// over. Binds all interfaces on the well-known port; that and a one-time code
-/// travel to the other device in the QR, never through any registry.
-///
-/// Four routes:
-///
-///   GET  /entoli/health   — is this still the Entoli signaling server
-///   POST /entoli/probe    — does it hold this reconnect token, with proof
-///   POST /entoli/offer    — a joiner's SDP, held open until an answer or 30s
-///   POST /entoli/answer   — the host's answer, completing one waiting offer
-///
-/// What each of them decides is [SignalingRoutes]. All this adds is the
-/// socket: bind, read the request, write the reply back.
+/// travel to the other device in the QR, never through any registry. What each
+/// route decides (`/entoli/health`, `probe`, `offer`, `answer`) is
+/// [SignalingRoutes]; all this adds is the socket.
 class SignalingServer implements LanSignaling {
   SignalingServer();
 
@@ -89,12 +81,10 @@ class SignalingServer implements LanSignaling {
     return server.port;
   }
 
-  /// The one UDP socket, on the usual port: it answers other devices'
-  /// probes and is what [discover] broadcasts from, so its replies come back
-  /// to the port a firewall rule opens rather than to an ephemeral one a
-  /// stateful firewall cannot match to a broadcast. Only a probe for a token
-  /// this server holds gets a reply, so the port is no use for reflecting
-  /// traffic at anyone.
+  /// The one UDP socket, on the usual port: it answers other devices' probes
+  /// and is what [discover] broadcasts from, so its replies come back to the
+  /// port a firewall rule opens. Only a probe for a token this server holds
+  /// gets a reply, so the port is no use for reflecting traffic at anyone.
   Future<void> _listenForDiscovery(int httpPort) async {
     _udp?.close();
     _udp = null;

@@ -23,13 +23,10 @@ import "../widgets/model_trait_look.dart";
 import "../widgets/provider_mark.dart";
 import "../widgets/toggle_chip.dart";
 
-/// Ask which provider to add, on a page of its own: every offer as a card,
-/// narrowed by the tags and companies picked above them. A free tier paid
-/// for in privacy is accepted here, in a dialog, before the key is asked
-/// for. A card picked is handed to [connect] over the page, a null preset
-/// being Custom, and the page stays until it says the provider was added:
-/// backing out of the sign-in is back to the choice, not past it. One already
-/// configured is offered again, for a second account.
+/// Ask which provider to add, on a page of its own. A free tier paid for in
+/// privacy is accepted here before the key is asked for, and the page stays
+/// until the provider was added, so backing out of a sign-in is back to the
+/// choice. One already configured is offered again, for a second account.
 Future<void> showProviderPicker(
   BuildContext context, {
   required Connect connect,
@@ -74,7 +71,6 @@ class _ProviderPickerPageState extends ConsumerState<ProviderPickerPage> {
 
   var _choosing = false;
 
-  /// One sign-in at a time: a second tap while one is open is dropped.
   Future<void> _choose(LlmProvider? offer) async {
     if (_choosing) return;
     _choosing = true;
@@ -98,7 +94,7 @@ class _ProviderPickerPageState extends ConsumerState<ProviderPickerPage> {
 
   @override
   Widget build(BuildContext context) {
-    // A page route has no barrier to take Escape, as the dialog it was did.
+    // A page route has no barrier to take Escape.
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): () =>
@@ -106,8 +102,8 @@ class _ProviderPickerPageState extends ConsumerState<ProviderPickerPage> {
       },
       child: Focus(
         autofocus: true,
-        // Drawn again when models.dev lands: it is what says which models
-        // reason and see.
+        // Drawn again when models.dev lands: it says which models reason and
+        // see.
         child: ValueListenableBuilder(
           valueListenable: ModelCatalog.notifier,
           builder: (context, catalog, _) => _page(context, _traitsBy(catalog)),
@@ -181,7 +177,6 @@ class _ProviderPickerPageState extends ConsumerState<ProviderPickerPage> {
   }
 }
 
-/// A row of things to filter by, each ticked on and off.
 class _FilterRow<T extends Object> extends StatelessWidget {
   const _FilterRow({
     required this.items,
@@ -215,9 +210,8 @@ class _FilterRow<T extends Object> extends StatelessWidget {
   );
 }
 
-/// The cards, every one the same size, as many abreast as fit, the grid
-/// centred and its rows filled from the start. One that cannot fit even one
-/// at full width narrows it.
+/// The cards, every one the same size, as many abreast as fit; one that
+/// cannot fit even one at full width narrows it.
 class _CardGrid extends StatelessWidget {
   const _CardGrid({required this.children});
 
@@ -252,7 +246,6 @@ class _CardGrid extends StatelessWidget {
   );
 }
 
-/// One cell of the grid: its card, at the grid's one size.
 class CardBox extends StatelessWidget {
   const CardBox({
     super.key,
@@ -270,8 +263,6 @@ class CardBox extends StatelessWidget {
       SizedBox(width: width, height: height, child: child);
 }
 
-/// One offer on the page: its company's mark, its name, and the tags and
-/// traits it is filtered by.
 class ProviderCard extends StatelessWidget {
   const ProviderCard(
     this.offer, {
@@ -282,7 +273,6 @@ class ProviderCard extends StatelessWidget {
 
   final LlmProvider offer;
 
-  /// What its models do between them.
   final Set<ModelTrait> traits;
   final VoidCallback onTap;
 
@@ -386,7 +376,6 @@ class _OfferCard extends StatelessWidget {
   }
 }
 
-/// How a tag is drawn, on a filter chip and on a card.
 extension on ProviderTag {
   IconData get icon => switch (this) {
     ProviderTag.private => Icons.lock_outline,

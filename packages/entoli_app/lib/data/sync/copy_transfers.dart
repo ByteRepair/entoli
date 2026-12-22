@@ -4,24 +4,19 @@ import "package:flutter/foundation.dart";
 
 enum TransferDirection { download, upload }
 
-/// How far a kept chat's files have got, between its device and this one.
 typedef CopyProgress = ({TransferDirection direction, int percent});
 
-/// The chats kept here whose files are crossing now, each with how far it
-/// has got.
 class CopyTransfers {
   final progress = ValueNotifier<Map<String, CopyProgress>>(const {});
 
   final _underWay = <String, _CopyTransfer>{};
 
-  /// [chatId]'s files start to cross, of these [sizes] by their paths.
   void start(
     String chatId,
     TransferDirection direction,
     Map<String, int> sizes,
   ) => _show(chatId, _underWay[chatId] = _CopyTransfer(direction, sizes));
 
-  /// [bytes] of the file at [path] have crossed so far.
   void crossed(String chatId, String path, int bytes) {
     final transfer = _underWay[chatId];
     if (transfer == null) return;

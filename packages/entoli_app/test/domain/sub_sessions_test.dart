@@ -12,8 +12,8 @@ import "package:entoli_core/model/app_settings.dart";
 import "../fakes.dart";
 import "../harness.dart";
 
-/// The chats, as the app's controllers would hold them: what each was told,
-/// answered by [answer], and which were stopped.
+/// The chats as the app's controllers hold them: what each was told, answered
+/// and stopped.
 class _FakeChats implements SessionChats {
   final asked = <({String chatId, String prompt})>[];
   final says = <Message>[];
@@ -36,8 +36,8 @@ class _FakeChats implements SessionChats {
   }
 }
 
-/// What `ChildSessions` does over the store. How a sub-session's turn is
-/// reported is its room's, run for real in `sub_agent_test.dart`.
+/// What `ChildSessions` does over the store; its room's reporting runs in
+/// `sub_agent_test.dart`.
 void main() {
   late ChatRepository repo;
   late _FakeChats chats;

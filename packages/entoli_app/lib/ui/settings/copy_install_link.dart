@@ -10,9 +10,8 @@ import "package:entoli_core/view/translation.dart";
 import "../../providers.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
-/// The end of a skills or agents row: Copy install link, then Export, each
-/// run through [guard]. Where not [linkable] the link's place is kept, so
-/// Export stands where it does on every other row.
+/// Where not [linkable] the link's place is kept, so Export stands where it
+/// does on every other row.
 class PromptRowActions extends ConsumerWidget {
   const PromptRowActions({
     super.key,
@@ -69,9 +68,9 @@ class PromptRowActions extends ConsumerWidget {
   }
 }
 
-/// The entry as an `entoli://` link on the clipboard. One too long for every
-/// platform to hand over is refused here, where the user can still export
-/// the file instead, rather than arriving cut short at the other end.
+/// One too long for every platform to hand over is refused here, where the
+/// user can still export the file instead, rather than arriving cut short at
+/// the other end.
 Future<void> _copyInstallLink(
   BuildContext context,
   AppConfig config,
@@ -92,12 +91,8 @@ Future<void> _copyInstallLink(
   );
 }
 
-/// One skill or agent in a library list: its name, what it says of itself,
-/// and the trailing slot — edit and remove where it is this level's own, the
-/// level it comes from where not, a warning where it did not load, then
-/// [PromptRowActions] where its files are here. The variable part stands
-/// first and the actions last: the slot is right-aligned, so nothing flashes
-/// sideways when the scan lands.
+/// The variable part stands first and the actions last: the slot is
+/// right-aligned, so nothing flashes sideways when the scan lands.
 class PromptLibraryRow extends StatelessWidget {
   const PromptLibraryRow({
     super.key,
@@ -125,7 +120,6 @@ class PromptLibraryRow extends StatelessWidget {
   final VoidCallback? onTap;
   final VoidCallback? onEdit;
 
-  /// Where the entry is this level's own to remove.
   final VoidCallback? onRemove;
 
   /// Where it comes from, shown where it is not this level's own.

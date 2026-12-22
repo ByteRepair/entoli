@@ -15,13 +15,11 @@ part "protocol.g.dart";
 /// sealed union so the dispatcher cannot forget an arm: add a message and
 /// every switch over [SyncMessage] stops compiling until it is handled.
 ///
-/// The handshake and the first `hello` exchange are not here — they run
-/// before any application traffic (`handshake.dart`, `_establish`) and stay
-/// hand-rolled JSON beside them.
+/// The handshake and the first `hello` exchange stay hand-rolled JSON beside
+/// it (`handshake.dart`, `_establish`).
 ///
-/// Commands never travel. A prompt sent from a mirror is *run* on the chat's
-/// home device, through the same `ChatController` a local one goes through —
-/// what comes back is the ordinary record stream.
+/// Commands never travel: a prompt sent from a mirror is *run* on the chat's
+/// home device, through the same `ChatController` a local one goes through.
 @freezed
 sealed class SyncMessage with _$SyncMessage {
   /// The home device's chat list, sent right after `hello` and again
@@ -332,11 +330,11 @@ sealed class SyncMessage with _$SyncMessage {
   /// files by their hashes. No [state] is a chat not to be kept. Not [ok] is
   /// a home device that could not do it now, which a [SyncCopyStale] follows
   /// where it will be able to; with [resend], one whose log does not begin
-  /// as the copy's, to be asked again from the first line. [refused] are the
-  /// copy's files it could not write, which stay the copy's own.
-  /// [instructions] are the project's, empty where it has none; a build from
-  /// before them sends none, which is not knowing. [sizes] are the files' in
-  /// bytes, which a build from before them does not send either.
+  /// as the copy's. [refused] are the copy's files it could not write, which
+  /// stay the copy's own. [instructions] are the project's, empty where it has
+  /// none; a build from before them sends none, which is not knowing. [sizes]
+  /// are the files' in bytes, which a build from before them does not send
+  /// either.
   const factory SyncMessage.copyIndex({
     required String requestId,
     @Default(true) bool ok,
@@ -423,13 +421,13 @@ sealed class SyncMessage with _$SyncMessage {
     required String name,
   }) = SyncProjectDelete;
 
-  /// The profile and the providers as this device has them, for the peer
-  /// to merge with its own ([mergeSettings]): sent on connecting and on
-  /// every change, and answered by a [reply] carrying what the merge made,
-  /// which both then hold as agreed. [items] are by item key, a provider's
-  /// stored key among its fields. [precedence] is this device's choice of
-  /// who wins a conflict, null where none has been made; the later of the
-  /// two devices' is both's.
+  /// The profile and the providers as this device has them, for the peer to
+  /// merge with its own ([mergeSettings]): sent on connecting and on every
+  /// change, and answered by a [reply] carrying what the merge made, which
+  /// both then hold as agreed. [items] are by item key, a provider's stored
+  /// key among its fields. [precedence] is this device's choice of who wins a
+  /// conflict, null where none has been made; the later of the two devices' is
+  /// both's.
   const factory SyncMessage.settingsOffer({
     required Map<String, Map<String, dynamic>?> items,
     Map<String, dynamic>? precedence,

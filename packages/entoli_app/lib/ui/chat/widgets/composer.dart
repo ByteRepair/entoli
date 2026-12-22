@@ -26,8 +26,8 @@ import "dictation_button.dart";
 import "tucked.dart";
 export "../../../app/composer.dart" show SendCallback;
 
-/// Where the composer puts a [ComposerAction]: a button of its own,
-/// laid out by hand, or an entry of the `+` menu, divided by [_Plus.group].
+/// Where the composer puts a [ComposerAction]: a button of its own or an entry
+/// of the `+` menu, divided by [_Plus.group].
 sealed class _Place {
   const _Place();
 }
@@ -93,8 +93,8 @@ class _QueueIntent extends Intent {
 }
 
 /// Ctrl/Cmd+V, and the menu's Paste, over the field's own paste: files on the
-/// clipboard are attached, and anything else goes to the field. The field's action is
-/// captured before the await, since it is only set for the call.
+/// clipboard are attached, and the field's action is captured before the await
+/// since it is only set for the call.
 class _PasteAction extends Action<PasteTextIntent> {
   _PasteAction(this.attach);
 
@@ -107,32 +107,18 @@ class _PasteAction extends Action<PasteTextIntent> {
   }
 }
 
-/// Message composer with send/abort toggle. Calls onSend with the typed text
-/// and whatever is attached, then clears both; calls onAbort when a turn is
-/// running. While one runs, Send steers it and [onQueue] — the outlined
-/// button beside Send, or Alt+Enter — holds the message for after it.
-/// Typing `/` or `@` opens a menu of the app's commands or agents
-/// above the field — that is [CompletionField]'s — and the `+` button also
-/// attaches files.
-///
-/// Nothing here asks for the field's focus but [ComposerState.embed]. On
-/// Android that is the keyboard coming up, and it comes up when the field is
-/// tapped, or when the user chose Reply on a passage — which is asking to
-/// write — and at no other time.
-/// Dropping it again when the keyboard goes is `FocusFollowsKeyboard`'s, at the
-/// root of the app.
+/// Nothing here asks for the field's focus but [ComposerState.embed] — on
+/// Android that is the keyboard coming up; dropping it again is
+/// `FocusFollowsKeyboard`'s, at the root of the app.
 class Composer extends ConsumerStatefulWidget {
   const Composer({super.key, required this.model, required this.binding});
 
-  /// The page's composer model. A chat's session owns it, and the page keeps
-  /// this state across a switch to another chat, so it is followed rather
-  /// than held. Its field is a [ComposerController]: the quotes and other
-  /// embeds are in it, and what is sent is its `message`, never its `text`.
+  /// The page's composer model, owned by a chat's session, so it is followed
+  /// rather than held; what is sent is its `message`, never its `text`.
   final ComposerModel model;
 
-  /// The turn this sends into and where it is. A null `workspace` draws no
-  /// shell bar at all; otherwise the bar is live as a `cd` moves it, and
-  /// copied whole on a tap.
+  /// The turn this sends into and where it is; a null `workspace` draws no
+  /// shell bar at all.
   final ComposerBinding binding;
 
   @override
@@ -142,12 +128,10 @@ class Composer extends ConsumerStatefulWidget {
 class ComposerState extends ConsumerState<Composer> {
   final GlobalKey<CompletionFieldState> _field = GlobalKey();
 
-  /// Held only so [embed] can put the caret in the field.
   final FocusNode _focus = FocusNode();
 
-  /// This build resolves the field's decoration and the buttons either side
-  /// of it, so it follows the model's shape and leaves Send's flips to the
-  /// buttons' own builders.
+  /// This build follows the model's shape, leaving Send's flips to the buttons'
+  /// own builders.
   ComposerModel get _model => widget.model;
   ComposerController get _controller => _model.field.controller;
   late Listenable _sendState;
@@ -192,8 +176,8 @@ class ComposerState extends ConsumerState<Composer> {
     if (mounted) setState(() {});
   }
 
-  /// Attach what the clipboard holds other than text. False where it held
-  /// none, and the paste is the field's.
+  /// Attach what the clipboard holds other than text; false where it held
+  /// none.
   Future<bool> _pasteFiles() async {
     final files = await ref.read(clipboardFilesProvider).read();
     _add(files);
@@ -219,10 +203,8 @@ class ComposerState extends ConsumerState<Composer> {
     if (mounted) _model.attach(files);
   }
 
-  /// Add [embed] to the message and put the caret on the line under it, so
-  /// what is typed next answers it. Focused, unlike everything else here:
-  /// choosing Reply is asking to write, and a caret left wherever the field
-  /// last had one lands what is typed beside the card.
+  /// Add [embed] to the message and put the caret on the line under it, so what
+  /// is typed next answers it; choosing Reply is asking to write.
   void embed(ComposerEmbed embed) {
     _controller.append(embed);
     _focus.requestFocus();
@@ -411,8 +393,7 @@ class ComposerState extends ConsumerState<Composer> {
                         ),
                       ),
                       // The quieter of the two ways to say something over a
-                      // running turn, in the slot the voice button gives up:
-                      // outlined beside the filled Send, which steers.
+                      // running turn, in the slot the voice button gives up.
                       ValueListenableBuilder<bool>(
                         valueListenable: _model.queues,
                         builder: (context, queues, child) =>
@@ -428,9 +409,8 @@ class ComposerState extends ConsumerState<Composer> {
                       ),
                       const SizedBox(width: 8),
                       // Empty field while the agent speaks is Stop; anything
-                      // typed is Send, which the turn reads at its next step —
-                      // the room's rule is the controller's, and the button
-                      // only names which of the two is on offer.
+                      // typed is Send, which the turn reads at its next step.
+                      // The rule is the controller's.
                       ListenableBuilder(
                         listenable: _sendState,
                         builder: (context, _) =>
@@ -477,9 +457,8 @@ class ComposerState extends ConsumerState<Composer> {
     hintMaxLines: 1,
   );
 
-  /// The same field, dressed as what it is about to do. Both borders are
-  /// given, or it goes back to the ordinary outline the moment it takes focus —
-  /// which is exactly while a command is being typed.
+  /// The same field, dressed as what it is about to do: both borders are given,
+  /// or it goes back to the ordinary outline the moment it takes focus.
   InputDecoration _shellField(ThemeData theme) {
     OutlineInputBorder outline(double width) => OutlineInputBorder(
       borderSide: BorderSide(color: theme.colorScheme.tertiary, width: width),
@@ -498,8 +477,7 @@ class ComposerState extends ConsumerState<Composer> {
     );
   }
 
-  /// The field dressed for a callback: a hint and an icon, nothing more. A
-  /// callback is not sent to a model and runs nothing on the machine — the
+  /// A callback is not sent to a model and runs nothing on the machine — the
   /// command's dressing would say more than is true.
   InputDecoration _wiredField(ThemeData theme) => _messageField.copyWith(
     hintText: ComposerMode.callback.hint?.said(context.tr),
@@ -511,8 +489,7 @@ class ComposerState extends ConsumerState<Composer> {
   );
 
   /// Where a `!` command is about to run: the shell's own directory, live,
-  /// since a `cd` in an earlier one moved it. The completion menu's dressing,
-  /// one row of it, and a tap copies the whole path out.
+  /// since a `cd` in an earlier one moved it.
   Widget _cwdBar(ThemeData theme) {
     final workspace = widget.binding.workspace;
     if (workspace == null) return const SizedBox.shrink();
@@ -522,10 +499,8 @@ class ComposerState extends ConsumerState<Composer> {
         workspaceHome: widget.binding.workspaceHome,
       )),
     );
-    // What stands in for the shell having said nothing yet, in the row's own
-    // words: the guest's vocabulary where this shell has one, so a chat
-    // reopened before its next command says where the command will run and
-    // not the host path it is keyed by.
+    // What stands in for the shell having said nothing yet, in the guest's
+    // vocabulary where this shell has one, not the host path it is keyed by.
     final fallback = workingDirectoryFallback(
       workspace: workspace,
       guestRoot: ref.watch(shellProvider).guestRoot,

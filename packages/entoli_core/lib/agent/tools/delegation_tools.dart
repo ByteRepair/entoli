@@ -17,11 +17,9 @@ import "turn.dart";
 import "../tool_outcome.dart";
 
 /// A tool whose calls hand work to someone else and wait for the answer:
-/// `task` and `send_message`. A message's calls to one run as a batch, at
-/// once, capped by [BuiltinOptions.maxConcurrentSubAgents], once the
-/// message's other calls are done — a fan-out is one step, not N. Each kind
-/// says what its label shows and how one call is answered; the fan-out is
-/// here.
+/// `task` and `send_message`. A message's calls to one run as a batch, at once,
+/// capped by [BuiltinOptions.maxConcurrentSubAgents] — a fan-out is one step,
+/// not N.
 abstract class DelegationTool extends AgentTool {
   DelegationTool(super.offer);
 
@@ -57,10 +55,9 @@ abstract class DelegationTool extends AgentTool {
       return;
     }
 
-    // The calls up front, in the order the model made them. They are one
-    // message's worth of calls and the projection reads them back in the
-    // order their parts are in — emitted as each was answered, they went into
-    // the log in finishing order, which is not an order the model ever chose.
+    // The calls up front, in the order the model made them: emitted as each was
+    // answered, they went into the log in finishing order, which is not an
+    // order the model ever chose.
     for (final call in calls) {
       yield toolCalled(call, labelOf(call));
     }
@@ -93,9 +90,8 @@ List<String> _idNote(String id) => [
 ];
 
 /// Spawns a sub-agent that runs a task to its end and answers with its final
-/// text. The sub-agent runs in its own session under the named `@agent`'s
-/// prompt, with the same model and workspace as the parent, seeing nothing
-/// of this conversation unless it forks it.
+/// text. It runs in its own session under the named `@agent`'s prompt, seeing
+/// nothing of this conversation unless it forks it.
 class TaskTool extends DelegationTool {
   TaskTool(super.offer);
 
@@ -194,8 +190,6 @@ class TaskTool extends DelegationTool {
     );
   }
 
-  /// `agent` and `prompt` out of a call's arguments, or null when the JSON is
-  /// not what the tool takes.
   static ({String agent, String prompt})? _argsOf(LlmToolCall call) {
     final agent = stringArg(call.argumentsJson, "agent");
     final prompt = stringArg(call.argumentsJson, "prompt");
@@ -204,10 +198,10 @@ class TaskTool extends DelegationTool {
   }
 }
 
-/// Talks to the conversations around this one: a sub-agent or a sub-session
-/// it started, or the conversation that started it. A
-/// sub-agent at work is steered by what it is sent, read at its next step;
-/// an idle one carries on with its earlier work in front of it.
+/// Talks to the conversations around this one: a sub-agent or sub-session it
+/// started, or the conversation that started it. A sub-agent at work is steered
+/// by what it is sent, read at its next step; an idle one carries on with its
+/// earlier work in front of it.
 class SendMessageTool extends DelegationTool {
   SendMessageTool(super.offer);
 
@@ -296,11 +290,6 @@ class SendMessageTool extends DelegationTool {
   }
 }
 
-/// Starts a sub-session: a chat of its own in this project, nested under
-/// this one in the sidebar, that the user can open, talk to and stop. For
-/// work that should outlive this turn and that the user may want to follow
-/// or steer apart from it; a sub-agent is for work whose answer this turn
-/// needs.
 class StartSessionTool extends AgentTool {
   StartSessionTool(super.offer);
 
@@ -389,8 +378,6 @@ class StartSessionTool extends AgentTool {
   }
 }
 
-/// Stops a sub-agent or a sub-session at work, as the user's stop button
-/// does: what it did so far stays, and `send_message` carries it on.
 class StopTool extends AgentTool {
   StopTool(super.offer);
 

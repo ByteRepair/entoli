@@ -6,11 +6,10 @@ import "code_block.dart";
 import "math_block.dart";
 import "reply_style.dart";
 
-/// Markdown as the app sets it, wherever it is shown — a reply, a skill, a
-/// file in the workspace, a README: the reply's style sheet, code blocks with
-/// their bar, formulas drawn, and the grammar the copy reads
-/// (`replyExtensionSet`). One widget so that a page showing markdown cannot
-/// get some of that and not the rest.
+/// Markdown as the app sets it, wherever it is shown — a reply, a skill, a file
+/// in the workspace, a README: the reply's style sheet, code blocks, formulas
+/// drawn, and the grammar the copy reads (`replyExtensionSet`). One widget so a
+/// page showing markdown cannot get some of that and not the rest.
 ///
 /// Owns the style sheet so a parent's build does not rebuild it on every
 /// scroll frame; it is rebuilt in `didChangeDependencies`, so a palette change
@@ -66,9 +65,8 @@ class _MarkdownTextState extends State<MarkdownText> {
   }
 
   /// The bullets are chrome, like a code block's bar: on screen, but not part
-  /// of what a drag picks up, so what a selection copies reads as the list's
-  /// items rather than `•Item`. A builder replaces a numbered list's numbers
-  /// too, so it draws them.
+  /// of what a drag picks up. A builder replaces a numbered list's numbers too,
+  /// so it draws them.
   Widget _bullet(MarkdownBulletParameters parameters) =>
       SelectionContainer.disabled(
         child: Padding(

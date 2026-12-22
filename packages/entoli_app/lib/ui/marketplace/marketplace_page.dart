@@ -18,18 +18,14 @@ import "marketplace_tags.dart";
 import "unreachable.dart";
 import "../widgets/reading_page.dart";
 
-/// Open the marketplace: the sidebar's tile and the app menu.
 void openMarketplace(BuildContext context) => Navigator.of(
   context,
 ).push(MaterialPageRoute<void>(builder: (_) => const MarketplacePage()));
 
-/// The kinds that are tabs, in tab order.
 const _tabs = [CompletionKind.skill, CompletionKind.agent];
 
 /// The marketplace: what the site ships, Skills or Agents over its tabs,
-/// each a column of its collections, then every entry in none. The search
-/// box over the tabs matches names and descriptions and reaches into the
-/// collections; the filter beside it ticks the tab's tags. See
+/// each a column of its collections, then every entry in none. See
 /// `packages/entoli_app/lib/app/marketplace/AGENTS.md`.
 class MarketplacePage extends ConsumerStatefulWidget {
   const MarketplacePage({super.key});
@@ -79,7 +75,6 @@ class _MarketplacePageState extends ConsumerState<MarketplacePage>
     return DeskScaffold(
       appBar: PageBar(
         title: context.tr.shell.marketplace,
-        // Sections of the paper, as a newspaper's are: set to the left.
         bottom: TabBar(
           controller: _tabController,
           isScrollable: true,
@@ -148,8 +143,7 @@ class _TabState extends ConsumerState<_Tab> with AutomaticKeepAliveClientMixin {
 
 /// One tab's column. With no query: the collections, then the entries in
 /// none, under a heading where there are collections to set them apart
-/// from. With one: the collections that match, the front page's matching
-/// entries, and each collection's matching members under its name.
+/// from.
 class _FrontPage extends StatelessWidget {
   const _FrontPage({
     required this.kind,
@@ -178,7 +172,6 @@ class _FrontPage extends StatelessWidget {
         slivers: [
           if (collections.isNotEmpty) ..._collections(context, collections),
           if (front.isNotEmpty) ...[
-            // A heading that separates nothing is no heading at all.
             if (collections.isNotEmpty)
               _heading(kind.label.said(context.tr), shownFront.length),
             EntryRows(kind: kind, entries: shownFront),
@@ -269,7 +262,6 @@ class EntryRows extends StatelessWidget {
 Widget _heading(String title, int count) =>
     SliverToBoxAdapter(child: ReadingHeading(title, count: count));
 
-/// One collection's members, searched and filtered by tag on their own.
 /// Handed the members already fetched, so it fetches nothing.
 class MarketplaceCollectionPage extends StatefulWidget {
   const MarketplaceCollectionPage({

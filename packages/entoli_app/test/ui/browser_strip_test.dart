@@ -71,7 +71,6 @@ class _Tab implements BrowserTab {
   @override
   Future<void> insertText(String text) async => done.add("insert $text");
 
-  /// What the page has selected.
   String? selection;
 
   @override

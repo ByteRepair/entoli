@@ -15,31 +15,27 @@ export "local_instance.dart" show LocalControl, LocalOptions;
 
 /// What runs downloaded models on this device: the models it offers, where it
 /// keeps them, what is loaded, and how a request reaches one. One per platform,
-/// chosen in `core/platform/`, so nothing above it asks which engine it has —
-/// the On-device page draws [catalog] and [controls], and the on-device
-/// provider hands requests to [client].
+/// chosen in `core/platform/`; the On-device page draws [catalog] and
+/// [controls], and the on-device provider hands requests to [client].
 abstract class LocalEngine {
   const LocalEngine();
 
-  /// Whether this build can run a model at all.
   bool get available => true;
 
   /// Whether a build of this platform should have carried an engine and did
   /// not, which the On-device page says rather than leaving the section out.
   bool get missingFromBuild => false;
 
-  /// Every model this engine's catalog has.
   List<LocalModel> get catalog;
 
   /// What the device measured at launch: [budget]'s source, and the whole the
-  /// memory bar is drawn over. Fixed, since on a phone the live headroom
-  /// shrinks by whatever a model takes, which would shrink the bar under it.
+  /// memory bar is drawn over — fixed, since live headroom shrinks by
+  /// whatever a model takes, which would shrink the bar under it.
   DeviceMemory? get launch => null;
 
   /// What this device can give a model, which narrows what it [offers].
   ModelBudget get budget => launch?.budget ?? const ModelBudget.unknown();
 
-  /// Whether [model] is offered to this device: whether it runs here.
   bool offers(LocalModel model) => budget.fits(model);
 
   /// What the device reports right now, the readings shown under the bar;
@@ -53,23 +49,20 @@ abstract class LocalEngine {
   /// What is loaded and how far each one has got, least recently served first.
   ValueListenable<List<LocalLlmState>> get running;
 
-  /// [modelId], loaded under [options] if it is not already: what a turn and
+  /// [modelId], loaded under [options] if it is not already; what a turn and
   /// the prefill reach a model through.
   Future<LocalInstance> serve(String modelId, LocalOptions options);
 
-  /// Where prompts are kept between turns, or null where this build keeps
-  /// none.
   PromptCache? get prompts => null;
 
-  /// Unload [modelId], where it is loaded.
   Future<void> stop(String modelId);
 
   /// How much conversation [modelId] has room for here under [settings]: the
   /// device's limit on the chat's window. Null where it is not on disk.
   int? contextOf(String modelId, AppSettings settings) => null;
 
-  /// What [modelId] takes up while it is loaded; null where it is not, or
-  /// where its runtime cannot say.
+  /// What [modelId] takes up while loaded; null where it is not, or its
+  /// runtime cannot say.
   Future<LocalUsage?> usage(String modelId) async => null;
 
   /// What the loaded models take up together, in bytes, where that is more
@@ -77,21 +70,18 @@ abstract class LocalEngine {
   /// caches no row counts. Null where the rows are the whole.
   Future<int?> footprint() async => null;
 
-  /// Unload everything.
   Future<void> stopAll();
 
-  /// One client over every model this engine runs, the model named in a
-  /// request deciding which. [settings] is read per request, so a change
-  /// reaches the next turn.
+  /// One client over every model this engine runs; [settings] is read per
+  /// request, so a change reaches the next turn.
   LlmClient client(AppSettings Function() settings);
 
-  /// The ids of every model on disk. On disk rather than loaded: asking for one
-  /// is what loads it.
+  /// The ids of every model on disk, not loaded ones: asking for one is what
+  /// loads it.
   List<String> get installed => [
     for (final model in store.downloadedSync()) model.id,
   ];
 
-  /// What [modelId] is called, for a line that names it.
   String nameOf(String modelId) =>
       store.downloadedOfSync(modelId)?.name ??
       catalog.where((m) => m.id == modelId).firstOrNull?.name ??
@@ -106,13 +96,13 @@ abstract class LocalEngine {
   int? get maxThreads => null;
 
   /// How a link the user typed becomes a model to download, or null where this
-  /// engine takes none — which is also what draws Add model.
+  /// engine takes none — which is also what hides Add model.
   LocalModel Function(ModelLink link)? get fromLink => null;
 }
 
 /// What the device has for models, measured: [total] is what the [budget] is
 /// a share of, and [readings] are the measures [total] was made from, each
-/// named, since the smaller of two is not the same story as one.
+/// named.
 class DeviceMemory {
   const DeviceMemory({
     required this.total,

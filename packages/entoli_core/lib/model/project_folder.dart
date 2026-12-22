@@ -10,7 +10,6 @@ sealed class ProjectFolder {
 
   final String path;
 
-  /// What a turn may write to for this folder.
   List<String> get writableDirs;
 
   /// The folder at [path]; null where none is set or this machine has no
@@ -47,10 +46,9 @@ final class RepositoryFolder extends ProjectFolder {
   List<String> get writableDirs => [path, ?outsideGitDir];
 }
 
-/// What a machine's commands can do with a project's folder: reach it, and
-/// keep the worktrees chats make of it in step with their workspaces. A shell
-/// driver whose commands run on the host supplies one; every other shell has
-/// [ProjectFolders.none].
+/// What a machine's commands can do with a project's folder; only a shell
+/// driver whose commands run on the host supplies one, and every other shell
+/// has [ProjectFolders.none].
 abstract interface class ProjectFolders {
   const factory ProjectFolders.none() = _NoProjectFolders;
 
@@ -60,13 +58,13 @@ abstract interface class ProjectFolders {
   /// The folder set at [path], where these commands reach one.
   ProjectFolder? of(String? path);
 
-  /// Points each repository at its worktrees under [under], after a move.
-  /// Left alone, git would take a moved one for stale, and a prune or a
-  /// `git gc` would drop it.
+  /// Points each repository at its worktrees under [under] after a move; left
+  /// alone, git would take a moved one for stale and a prune or `git gc` would
+  /// drop it.
   Future<void> repair({required String under});
 
-  /// Force-removes every worktree under [under], uncommitted changes and
-  /// all, keeping its branch. Run before [under] is deleted.
+  /// Force-removes every worktree under [under], uncommitted changes and all,
+  /// keeping its branch; run before [under] is deleted.
   Future<void> reap({required String under});
 }
 

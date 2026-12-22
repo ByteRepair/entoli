@@ -6,8 +6,7 @@ import android.net.Uri
 import android.os.Bundle
 
 // Health Connect opens this from its permission screen to show why the app
-// asks, and refuses to show that screen to an app without one: it hands the
-// privacy policy to the browser and goes.
+// asks, and refuses to show that screen to an app without one.
 class HealthRationale : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

@@ -85,7 +85,6 @@ Future<Uint8List> _shared() async {
   return shareZipOf(Uri.parse(link!).fragment)!;
 }
 
-/// [listenable] once it has a value.
 Future<T> _settled<T>(
   ProviderContainer container,
   ProviderListenable<AsyncValue<T>> listenable,

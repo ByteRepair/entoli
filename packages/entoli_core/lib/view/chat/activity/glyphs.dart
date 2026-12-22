@@ -2,7 +2,6 @@ import "package:flutter/material.dart";
 
 import "../../../transcript/activity.dart" show TranscriptGlyph;
 
-/// The Material icon each of the conversation's glyphs is drawn as here.
 IconData iconOf(TranscriptGlyph glyph) => switch (glyph) {
   TranscriptGlyph.terminal => Icons.terminal,
   TranscriptGlyph.thinking => Icons.psychology_outlined,

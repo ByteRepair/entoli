@@ -58,7 +58,8 @@ void main() {
   }
 
   // The viewer runs the core in a browser, so a plugin in it is one more
-  // thing the web has to build; see "The core" in AGENTS.md.
+  // thing the web has to build; see "The core" in
+  // packages/entoli_core/AGENTS.md.
   test("the core reaches no Flutter plugin", () {
     expect(pluginsFrom("entoli_core"), isEmpty);
   });

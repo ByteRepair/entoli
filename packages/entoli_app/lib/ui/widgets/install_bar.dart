@@ -10,8 +10,6 @@ import "../../app/marketplace/install.dart" show ReplaceQuestion;
 import "../../core/l10n/translation.dart";
 import "install_destination.dart";
 
-/// Install pressed: [replacing], where there is one, asked first, then
-/// [install] run with [busy] up, and the page closed saying what landed.
 Future<void> runInstall(
   BuildContext context,
   ValueNotifier<bool> busy, {
@@ -36,8 +34,6 @@ Future<void> runInstall(
   });
 }
 
-/// The one Install button, dead while [installing] runs and showing the
-/// spinner for it: in [InstallRow] and in [InstallBar].
 class InstallButton extends StatelessWidget {
   const InstallButton({
     super.key,
@@ -64,9 +60,6 @@ class InstallButton extends StatelessWidget {
   );
 }
 
-/// Install beside where it lands, under what a page installs: a skill's page
-/// and a marketplace entry's. The [InstallDestination] is there only where
-/// [onDestination] is, a project's own page installing into itself.
 class InstallRow extends StatelessWidget {
   const InstallRow({
     super.key,
@@ -108,7 +101,6 @@ class InstallRow extends StatelessWidget {
   );
 }
 
-/// The bar under an install: an [InstallButton] across the foot of a page.
 class InstallBar extends StatelessWidget {
   const InstallBar({
     super.key,
@@ -134,10 +126,7 @@ class InstallBar extends StatelessWidget {
   );
 }
 
-/// A skill package's files beside SKILL.md: the row of icon and name, under
-/// the "Files" caption. Shared by the skill page and the marketplace's entry
-/// preview; [sizeOf] is the optional column after the name, which the skill
-/// page passes and the marketplace leaves out.
+/// A skill package's files beside SKILL.md.
 class PackageFileList extends StatelessWidget {
   const PackageFileList({super.key, required this.entries, this.sizeOf});
 

@@ -18,10 +18,7 @@ import "../harness.dart";
 final tiny = recognitionModels.first;
 final aVoice = speechModels.first;
 
-/// What both catalogs get from `Downloads`, asserted through each of them. All
-/// a catalog fills in is the wording — `nameOf` and `plural` — and everything
-/// else about a download in flight is the shared half. Each page's own tests
-/// cover its rows; this covers what a phone is told while it is off screen.
+/// What both catalogs get from `Downloads`, asserted through each of them.
 void main() {
   late TestApp app;
 
@@ -112,7 +109,7 @@ void main() {
     await settleIo(tester);
 
     // Forty events, one notification: a channel call and five binder calls per
-    // megabyte is what this rule exists to avoid. The bar still saw all forty.
+    // megabyte is what this rule exists to avoid.
     expect(app.work.downloads, hasLength(1));
     expect(app.container.read(modelDownloadsProvider).active, hasLength(1));
   });

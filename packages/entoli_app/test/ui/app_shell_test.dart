@@ -58,7 +58,7 @@ void main() {
     expect(find.byIcon(Icons.menu), findsNothing);
   });
 
-  // One bar, not the shell's and the chat's. The app opens on the new-chat
+  // One bar, not the shell's and the chat's: the app opens on the new-chat
   // screen, where there is no chat to name, so it wears the app's own mark.
   testWidgets("narrow, there is one app bar and it opens the sidebar", (
     tester,
@@ -266,9 +266,8 @@ void main() {
     });
   });
 
-  // macOS, over a menu bar that keeps what it was shown. The variant sets the
-  // platform and puts it back, which flutter_test checks before a tear-down
-  // would run.
+  // macOS, over a menu bar that keeps what it was shown; the variant sets the
+  // platform and puts it back, which flutter_test checks before a tear-down.
   group("the menu bar", () {
     final mac = TargetPlatformVariant.only(TargetPlatform.macOS);
     late FakeAppMenus menus;

@@ -18,11 +18,8 @@ List<String> _hostCommand(
   List<String> readOnly = const [],
 }) => const ["/bin/sh"];
 
-/// Whether the shell here can own a process group, which is what the stop and
-/// timeout contract is a signal to — the shell is spawned under `setsid` where
-/// that exists (`_spawnInGroup`), and macOS ships none. There the interrupt
-/// degrades to the grace's kill, so the 130-a-stop tests below stand on a
-/// fixture this host cannot supply rather than on a contract that moved.
+/// Whether the shell here can own a process group; macOS ships no `setsid`, so
+/// the interrupt degrades to the grace's kill.
 final _skipWithoutGroup = () {
   try {
     return Process.runSync("setsid", ["true"]).exitCode == 0
@@ -36,11 +33,8 @@ final _skipWithoutGroup = () {
 }();
 
 /// Wait for [piece] to appear in what [run] has printed so far, with a bound
-/// past which the test fails rather than hangs. Reads the run's own live
-/// view — polling it, since a `ValueListenable` carries no future — so a
-/// test that follows a start with a stop aims the stop at a command that is
-/// provably running. The substitute, a fixed sleep, is a bet on how fast a
-/// runner settles the shell up, and the CI failure that cost.
+/// past which the test fails rather than hangs; a fixed sleep is a bet on how
+/// fast a runner settles the shell up.
 Future<void> printed(ShellRun run, String piece) async {
   final output = run.output!;
   for (
@@ -53,10 +47,8 @@ Future<void> printed(ShellRun run, String piece) async {
   expect((output.value ?? ""), contains(piece));
 }
 
-/// Prints `started`, then sleeps, in a child shell with no INT trap of its
-/// own: a stop that lands between the two, before `sleep` exists, still ends
-/// it as 130. In the session's own shell that gap is the trap's, which eats
-/// the signal and leaves the sleep to the grace's kill.
+/// Prints `started`, then sleeps, in a child shell with no INT trap of its own,
+/// so a stop that lands between the two still ends it as 130.
 const _startedThenSleeps = "sh -c 'echo started; exec sleep 30'";
 
 void main() {
@@ -70,8 +62,8 @@ void main() {
     workspace = Directory(p.join(home.path, "chats", "c1"))
       ..createSync(recursive: true);
     // The shell's cwd answers come back through getcwd, which resolves
-    // /var/folders' symlink — so on macOS the physical path is what the shell
-    // reports, and physical is what these expectations must be built from.
+    // /var/folders' symlink, so these expectations must be built from the
+    // physical path.
     home = Directory(home.resolveSymbolicLinksSync());
     workspace = Directory(workspace.resolveSymbolicLinksSync());
   });
@@ -84,11 +76,8 @@ void main() {
       .start(command, cwd: workspace.path, home: home.path, timeout: timeout)
       .result;
 
-  /// [command] under a short [timeout], in a shell a first command has
-  /// already answered from. The timer starts when the line is written, and on
-  /// a cold shell that can be before the dispatcher has set its INT trap — a
-  /// loaded runner then loses the shell to the timeout's SIGINT and the run
-  /// settles -1. A warm one has the trap up, so what is timed is the command.
+  /// [command] under a short [timeout], in a shell a first command has already
+  /// answered from, so the dispatcher's INT trap is up.
   Future<dynamic> runWarm(String command, {required Duration timeout}) async {
     final shell = LocalShell();
     ShellRun start(String line, Duration timeout) => shell.start(
@@ -142,10 +131,7 @@ void main() {
 
     expect(result.exceptionInfo, contains("timed out"));
     // The background child ignores the group's SIGINT, so only the SIGKILL a
-    // timeout escalates to can reach it — which is the whole point: the group
-    // kill is what the test is about, and an interruptible child races the
-    // kill to the touch and flakes. Ignoring INT leaves the sleep alive past
-    // the interrupt and dead the moment the kill lands.
+    // timeout escalates to can reach it.
     await Future<void>.delayed(const Duration(seconds: 5));
     expect(File(marker).existsSync(), isFalse);
   }, skip: _skipWithoutGroup);
@@ -183,9 +169,7 @@ void main() {
         timeout: const Duration(seconds: 30),
       );
       // The kill is aimed at a command that is running: waiting on the output
-      // it printed says so, where a fixed sleep is a bet on the runner's load.
-      // A SIGINT landing before the dispatcher's trap is up kills the shell,
-      // and the run settles -1.
+      // it printed says so.
       await printed(run, "started");
       await run.kill();
 
@@ -209,8 +193,7 @@ void main() {
   );
 
   group("in one shell", () {
-    /// The one session these tests share, so the second command sees the
-    /// first.
+    /// The one session these tests share, so the second command sees the first.
     late LocalShell shell;
     late Directory sub;
 
@@ -368,8 +351,7 @@ void main() {
     test("grows as the command prints", () async {
       final shell = LocalShell();
       // The command holds after its first line until the test lets it go, so
-      // "still running" is a state the test is in rather than a second of
-      // sleep it hopes to land inside.
+      // "still running" is a state the test is in.
       final run = shell.start(
         "echo one; while [ ! -e go ]; do sleep 0.02; done; echo two; echo three",
         cwd: workspace.path,
@@ -378,13 +360,11 @@ void main() {
       );
       final output = run.output!;
 
-      // The first line has printed while the command is still running.
       await printed(run, "one");
       expect(output.value, isNot(contains("two")));
       File(p.join(workspace.path, "go")).writeAsStringSync("");
 
       final result = await run.result;
-      // Line by line, as it printed.
       expect(output.value, "one\ntwo\nthree\n");
       expect(result.output, "one\ntwo\nthree\n");
       shell.closeSession(workspace.path);
@@ -413,9 +393,7 @@ void main() {
       () async {
         // The sentinel's head is `\n@@E`; a command printing that fragment
         // leaves the live view holding it back until the next chunk proves it
-        // was ordinary output. What proves it here is the final result: the
-        // parse swallowed nothing, and what was published never showed a whole
-        // sentinel line.
+        // ordinary.
         final result = await run(
           r'echo "before"; printf "\n@@E"; echo "after"',
         );
@@ -459,11 +437,9 @@ void main() {
     });
   });
 
-  // The cwd is a directory the app lays out, and it may not be there when a
-  // command is first asked to stand in it: a project workspace before any chat
-  // exists (the startup tools' install runs in one) or one deleted from the
-  // Files app. The shell makes it rather than failing with an ENOENT that
-  // names neither the directory nor the reason.
+  // The cwd may not be there when a command is first asked to stand in it (a
+  // project workspace before any chat exists, or one deleted from the Files
+  // app), and the shell makes it.
   group("a spawn cwd that is not there yet", () {
     test("a one-shot run creates it and runs", () async {
       final fresh = p.join(home.path, "not_yet");
@@ -566,8 +542,8 @@ void main() {
   });
 
   group("inside a guest", () {
-    /// What proot is on a device, faked with something every machine running
-    /// these tests has: a prefix that really runs, ending in a shell.
+    /// What proot is on a device, faked with a prefix that really runs, ending
+    /// in a shell.
     ShellDriver guest({Map<String, String> environment = const {}}) =>
         ShellDriver(
           commandFor: (_, _, {readOnly = const []}) => [
@@ -839,9 +815,8 @@ void main() {
   });
 
   group("the sandbox's refusals", () {
-    // The platform's real helper, since what is refused is the kernel's to
-    // say and what it prints is what the shell reads: Seatbelt on a Mac,
-    // Landlock on Linux, and nothing to check anywhere else.
+    // The platform's real helper, since what is refused is the kernel's to say:
+    // Seatbelt on a Mac, Landlock on Linux.
     late SandboxHelper helper;
     late CommandSandbox sandbox;
     late LocalShell shell;
@@ -881,9 +856,8 @@ void main() {
   });
 
   group("a sandboxed command", () {
-    // Landlock is where the deny is decided, so these run the real helper;
-    // a machine without it skips the confined assertions and keeps the
-    // fail-closed one, which is the contract everywhere.
+    // Landlock is where the deny is decided, so these run the real helper; a
+    // machine without it skips the confined assertions.
     late LandlockSandboxHelper helper;
     setUp(() {
       helper = LandlockSandboxHelper(cacheDir: tempDir("agent_chat_ll_").path);
@@ -919,11 +893,9 @@ void main() {
     });
 
     test("a tmp the command was never told about is made and named", () async {
-      // The sandbox grants a scratch directory beside the workspace, and the
-      // command learns of it the only way a process can: TMPDIR, set for the
-      // confined run alone. Nothing created the directory by hand here — the
-      // spawn makes it, because the helper refuses a grant to a directory
-      // that is not there.
+      // The sandbox grants a scratch directory beside the workspace, the
+      // command learns of it through TMPDIR, and the spawn makes it because
+      // the helper refuses a grant to a directory that is not there.
       final sandbox = CommandSandbox(
         workspace: workspace.path,
         tmp: p.join(workspace.path, ".entoli-tmp"),
@@ -960,10 +932,8 @@ void main() {
 
   group("a sandboxed command and the system's temp folders", () {
     // The tools that failed did not ask TMPDIR — macOS's mktemp prefers the
-    // per-user folder, the system's bash 3.2 puts a here document in /tmp or
-    // else the working directory — so standing outside the workspace both
-    // failed. The gate grants [systemTemps]; this is that grant, under the
-    // helper this machine's sandbox is, run for real.
+    // per-user folder, bash 3.2 puts a here document in /tmp — so the gate
+    // grants [systemTemps].
     test("a here document and mktemp work away from the workspace", () async {
       final SandboxHelper? helper = Platform.isMacOS
           ? SeatbeltSandboxHelper()
@@ -1000,8 +970,7 @@ void main() {
 
   group("one working directory per chat", () {
     // What is pinned here is where a run starts and what it reports, not the
-    // confinement, so the helper confines nothing: `env` in front of the
-    // shell runs it as it is, on any machine.
+    // confinement, so the helper confines nothing.
     late LocalShell shell;
     late Directory sub;
     const sandbox = CommandSandbox(workspace: "/");

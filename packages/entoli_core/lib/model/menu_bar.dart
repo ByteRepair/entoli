@@ -11,10 +11,9 @@ abstract interface class MenuBarHost {
   set onPicked(void Function(String id)? picked);
 }
 
-/// What a menu is to the platform: its own app, File, View and Help menus,
-/// which the app's items join, or a menu of the app's own. What the platform
-/// puts in its own itself (Hide, Quit, Full Screen, the Window menu) is its
-/// business.
+/// What a menu is to the platform: one of its own (app, File, View, Help),
+/// which the app's items join, or a menu of the app's own, where the platform
+/// puts in what it likes (Hide, Quit, Full Screen, the Window menu).
 enum MenuBarRole { app, file, view, help, own }
 
 /// One menu: its items in groups, a separator between each.

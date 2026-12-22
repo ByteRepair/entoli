@@ -15,8 +15,7 @@ import "../../fakes.dart";
 import "../../harness.dart";
 import "builtin_fakes.dart";
 
-/// External Files over directories on this machine: a folder's ref is its
-/// path, and one in [lost] no longer opens.
+/// A folder's ref is its path, and one in [lost] no longer opens.
 class _Disk extends ExternalFilesIntegration {
   _Disk(
     Map<String, Directory> folders, {
@@ -71,7 +70,6 @@ class _Disk extends ExternalFilesIntegration {
   }
 }
 
-/// A shared folder holding notes and a photo, and the chat's workspace.
 class _World {
   _World({Set<String> lost = const {}, bool sized = true}) {
     File(p.join(notes.path, "todo.md")).writeAsStringSync("- buy milk\n");
@@ -85,8 +83,6 @@ class _World {
   final workspace = tempDir();
   late final _Disk disk;
 
-  /// The results of [calls], made in one turn, each approved or refused as
-  /// [approve] says.
   Future<List<ToolResult>> run(
     List<(String, Map<String, Object?>)> calls, {
     bool approve = true,
@@ -116,7 +112,6 @@ class _World {
   }
 }
 
-/// What the model reads of [result]: a failure's reason, or the answer.
 String said(ToolResult result) => result.exceptionInfo ?? result.output;
 
 void main() {

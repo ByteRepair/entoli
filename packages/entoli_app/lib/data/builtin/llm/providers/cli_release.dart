@@ -20,7 +20,7 @@ String programFile(String name, Abi abi) =>
     : name;
 
 /// One release of a CLI for this machine: the program, and any program it
-/// runs beside itself, each a file of its own.
+/// runs beside itself.
 class CliRelease {
   const CliRelease({required this.files});
 
@@ -34,9 +34,8 @@ class CliRelease {
       : files.fold<int>(0, (sum, f) => sum + f.bytes!);
 }
 
-/// One program of a [CliRelease]: where its file is, what that file must
-/// hash to, how the program is packed in it, and what it is called once
-/// it is out.
+/// One program of a [CliRelease]: where its file is, what it must hash to,
+/// and how it is packed.
 class CliFile {
   const CliFile({
     required this.name,
@@ -51,8 +50,7 @@ class CliFile {
 
   final Uri url;
 
-  /// What the file must hash to. A file that hashes to anything else is not
-  /// installed.
+  /// What the file must hash to; anything else is not installed.
   final CliChecksum checksum;
 
   final CliPacking packing;
@@ -117,7 +115,7 @@ class GitHubRelease {
   final List<Map<String, dynamic>> _assets;
 
   /// The asset called [asset], installed as [name] out of [packing]; null
-  /// where the release has none of that name.
+  /// where the release has none.
   CliFile? file(
     String asset, {
     required String name,
@@ -157,7 +155,6 @@ class CliChecksum {
 sealed class CliPacking {
   const CliPacking();
 
-  /// Puts the program [downloaded] carries at [executable].
   Future<void> place(File downloaded, String executable);
 }
 
@@ -203,7 +200,6 @@ abstract class ArchivedProgram extends CliPacking {
   }
 }
 
-/// A gzipped tarball.
 class TarGzProgram extends ArchivedProgram {
   const TarGzProgram({super.member});
 
@@ -213,7 +209,6 @@ class TarGzProgram extends ArchivedProgram {
   );
 }
 
-/// A zip.
 class ZipProgram extends ArchivedProgram {
   const ZipProgram({super.member});
 

@@ -15,18 +15,15 @@ import "../widgets/resettable_field.dart" show LabelledField;
 import "../widgets/section_header.dart";
 import "skill_editor.dart";
 
-/// Open the page that makes a skill in [project], the default project's
-/// where it is null.
 Future<void> openNewSkill(BuildContext context, {String? project}) =>
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => NewSkillPage(project: project)),
     );
 
-/// A new skill's name and description, then Edit skill: the skill is
-/// written, and this page gives way to the workspace explorer over the
-/// skill's own folder, where its SKILL.md and anything beside it are
-/// written. The skills directory is read-only between the app's writes, so
-/// each of the explorer's writes unlocks it for that write alone.
+/// A new skill's name and description, then Edit skill: the skill is written,
+/// and this page gives way to the workspace explorer over its folder. The
+/// skills directory is read-only between the app's writes, so each of the
+/// explorer's writes unlocks it for that write alone.
 class NewSkillPage extends ConsumerStatefulWidget {
   const NewSkillPage({super.key, this.project});
 
@@ -90,9 +87,8 @@ class _NewSkillPageState extends ConsumerState<NewSkillPage> {
       _nameProblem == null &&
       _descriptionProblem == null;
 
-  /// Written, then replaced by the explorer over it. The library is read
-  /// again on both sides, so the skill is offered as soon as it exists and
-  /// as it reads once the explorer is left.
+  /// Written, then replaced by the explorer over it; the library is read again
+  /// on both sides.
   Future<void> _edit() async {
     final name = _typedName;
     final project = widget.project;

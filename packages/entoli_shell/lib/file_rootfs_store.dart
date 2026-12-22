@@ -20,12 +20,8 @@ class FileRootfsStore extends RootfsStore {
   /// `<cacheDir>/rootfs`, holding one directory per installed distribution.
   final String root;
 
-  /// What unpacks the tarball, and the one thing here that is not Dart's.
-  /// A rootfs is symlinks, execute bits and the odd hard link — `/bin/ls` is a
-  /// link to busybox and busybox without its execute bit is a Linux that cannot
-  /// run its first command — and Dart can write none of the three. The system's
-  /// own `tar` writes all of them, which makes it the right tool rather than a
-  /// shortcut. Injected so a test can watch what it was asked to do.
+  /// What unpacks the tarball: the system's tar, as Dart can write none of a
+  /// rootfs's symlinks, execute bits and hard links; injected for tests.
   final Future<ProcessResult> Function(String archive, String into) tar;
 
   /// Written last, and the whole of what "installed" means: a directory a

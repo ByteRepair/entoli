@@ -20,16 +20,16 @@ enum SidePanelMode {
   /// The content's drawer, in a window too narrow to dock it.
   drawer,
 
-  /// The whole window, in a window too narrow to dock it, the content kept
-  /// hidden until something in the panel opens it.
+  /// The whole window where too narrow to dock the panel, the content hidden
+  /// until something in the panel opens it.
   panelPage,
 
-  /// The content as the whole window, in front of the panel, which it is
-  /// left for by the back key or [NarrowPage.onHideContent].
+  /// The content as the whole window, in front of the panel, which back or
+  /// [NarrowPage.onHideContent] returns to.
   contentPage,
 
-  /// The content as the whole window, in a window too narrow to dock the
-  /// panel, which is not drawn there at all: back leaves the route.
+  /// The content as the whole window, with no panel drawn: back leaves the
+  /// route.
   contentAlone,
 }
 
@@ -37,28 +37,24 @@ enum SidePanelMode {
 sealed class SidePanelNarrow {
   const SidePanelNarrow();
 
-  /// A drawer over the content, which is what is on screen: the chat's
-  /// sidebar, over the conversation the user came for.
+  /// A drawer over the content: the chat's sidebar, over the conversation the
+  /// user came for.
   const factory SidePanelNarrow.drawer() = NarrowDrawer;
 
-  /// A page of its own, with the content pushed over it and back returning
-  /// to it: settings' categories, which are the structure of the page and
-  /// should not sit behind a menu button.
+  /// A page of its own, with the content pushed over it: settings' categories,
+  /// which should not sit behind a menu button.
   const factory SidePanelNarrow.page({
     required bool contentShown,
     VoidCallback? onHideContent,
   }) = NarrowPage;
 
-  /// Nothing: the content alone is the page. A panel that would only repeat
-  /// the list the page was opened from: the providers editor, which
-  /// Settings' own list of providers opens on one.
+  /// Nothing: the content alone is the page, for a panel that would only
+  /// repeat the list the page was opened from.
   const factory SidePanelNarrow.none() = NarrowNone;
 
-  /// Where the panel is in a window too narrow to dock it.
   SidePanelMode get mode;
 }
 
-/// See [SidePanelNarrow.drawer].
 final class NarrowDrawer extends SidePanelNarrow {
   const NarrowDrawer();
 
@@ -66,16 +62,14 @@ final class NarrowDrawer extends SidePanelNarrow {
   SidePanelMode get mode => SidePanelMode.drawer;
 }
 
-/// See [SidePanelNarrow.page].
 final class NarrowPage extends SidePanelNarrow {
   const NarrowPage({required this.contentShown, this.onHideContent});
 
-  /// Whether the content is in front of the panel in a narrow window. The
+  /// Whether the content is in front of the panel in a narrow window, the
   /// host's to keep; it means nothing where the panel is docked.
   final bool contentShown;
 
-  /// What the back key runs while the content is in front of the panel —
-  /// the host putting [contentShown] back to false.
+  /// What the back key runs while the content is in front of the panel.
   final VoidCallback? onHideContent;
 
   @override
@@ -83,7 +77,6 @@ final class NarrowPage extends SidePanelNarrow {
       contentShown ? SidePanelMode.contentPage : SidePanelMode.panelPage;
 }
 
-/// See [SidePanelNarrow.none].
 final class NarrowNone extends SidePanelNarrow {
   const NarrowNone();
 
@@ -91,21 +84,16 @@ final class NarrowNone extends SidePanelNarrow {
   SidePanelMode get mode => SidePanelMode.contentAlone;
 }
 
-/// A navigation panel beside [child] where the window is at least
-/// [breakpoint] wide and [shown] says so, and, where it is narrower, what
-/// [narrow] says: [child]'s drawer, a page of its own that [child] is opened
-/// over, or nowhere. [child] is at the same place in the tree in every mode,
-/// so going from one to another — a resize, a toggle — keeps whatever state
-/// it holds.
+/// A navigation panel beside [child] where the window is at least [breakpoint]
+/// wide and [shown] says so, and, where it is narrower, what [narrow] says:
+/// [child]'s drawer, a page of its own that [child] is opened over, or
+/// nowhere. [child] is at the same place in the tree in every mode, so going
+/// from one to another — a resize, a toggle — keeps whatever state it holds.
 ///
-/// Wide, the panel and the bar lie on the desk and [child] on a sheet of
-/// paper raised off it — Morning Edition's one depth; narrow, [child] is the
-/// whole page and the sheet flattens into it.
-///
-/// [shown] is the host's to keep, and [onShow] the way the frame's own button
-/// asks it to dock the panel again; the frame keeps only its drawer. What is
-/// below it reads where the panel is with [SidePanelFrame.of], and offers a way
-/// back to it with [SidePanelButton].
+/// Wide, the panel and the bar lie on the desk and [child] on a sheet of paper
+/// raised off it — Morning Edition's one depth; narrow, [child] is the whole
+/// page and the sheet flattens into it. [shown] is the host's to keep, and
+/// [onShow] the way the frame's own button asks it to dock the panel again.
 class SidePanelFrame extends StatefulWidget {
   const SidePanelFrame({
     super.key,
@@ -128,11 +116,11 @@ class SidePanelFrame extends StatefulWidget {
   final SidePanelNarrow narrow;
 
   /// The frame's own bar, over the panel and [child] alike, built for the
-  /// mode the frame is in: a page whose title says what is in front.
+  /// mode the frame is in, its title saying what is in front.
   final PreferredSizeWidget Function(SidePanelMode mode)? bar;
 
   /// The frame [context] is below, or null where there is none — content
-  /// drawn on its own, which then has no panel to reveal.
+  /// drawn on its own.
   static SidePanel? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SidePanel>();
 
@@ -151,8 +139,7 @@ class _SidePanelFrameState extends State<SidePanelFrame> {
         final mode = wide
             ? (widget.shown ? SidePanelMode.docked : SidePanelMode.hidden)
             : widget.narrow.mode;
-        // Back from the content is to the panel rather than out of the
-        // route.
+        // Back from the content is to the panel, not out of the route.
         final content = PopScope(
           canPop: mode != SidePanelMode.contentPage,
           // Only the content as a page is hidden by back: docked, a pop the
@@ -224,17 +211,14 @@ class _SidePanelFrameState extends State<SidePanelFrame> {
   }
 }
 
-/// The panel and the content as two pages, the content pushed over the
-/// panel by the theme's page transition, the one the page's own route was
-/// pushed with, and for as long; under no page route the pages switch. Only
-/// while [paged]: wide, the content is drawn at rest and a change of
-/// [contentShown] lands at once. The content is wrapped the same in every
-/// mode, so it is at one place in the tree whatever the width, and each page
-/// is kept, hidden, while the other is in front, so neither is rebuilt from
-/// nothing by the way back. Where that transition is iOS's, the content is
-/// also left the way an iOS route is, by a swipe from the leading edge that
-/// the slide follows: the content's `PopScope` keeps the route's own swipe
-/// from taking the whole page instead.
+/// The panel and the content as two pages, the content pushed over the panel
+/// by the theme's page transition — the one the page's own route was pushed
+/// with, and for as long — and under no page route the pages switch. Only
+/// while [paged]: wide, the content is drawn at rest. Each page is kept,
+/// hidden, while the other is in front, so neither is rebuilt from nothing by
+/// the way back. Where that transition is iOS's, a swipe from the leading edge
+/// leaves the content, and the content's `PopScope` keeps the route's own
+/// swipe from taking the whole page instead.
 class _Pages extends StatefulWidget {
   const _Pages({
     required this.paged,
@@ -328,9 +312,9 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
 
   /// Under a boundary of its own, as in a route: the zoom's snapshot paints
   /// at the canvas origin, ignoring its offset. The page is on paper of its
-  /// own, as a route's is on its scaffold, or the page behind shows through
-  /// mid-transition; a Material rather than a colour, so ink still shows. A
-  /// boundary inside too, so the slide moves the page without repainting it.
+  /// own, or the page behind shows through mid-transition; a Material rather
+  /// than a colour, so ink still shows. A boundary inside too, so the slide
+  /// moves the page without repainting it.
   Widget _transition(
     Animation<double> animation,
     Animation<double> secondary,
@@ -413,9 +397,9 @@ class _PagesState extends State<_Pages> with SingleTickerProviderStateMixin {
 }
 
 /// The docked panel, sliding in and out at the left edge with the content
-/// beside it pushed over as it does — drawn at its own width throughout and
-/// clipped, so the panel is never laid out squeezed. Gone from the tree once
-/// it is shut, so nothing in it holds focus or answers a search.
+/// pushed over as it does — drawn at its own width throughout and clipped, so
+/// it is never laid out squeezed, and gone from the tree once shut so nothing
+/// in it holds focus or answers a search.
 class _DockedPanel extends StatelessWidget {
   const _DockedPanel({
     required this.open,
@@ -466,8 +450,7 @@ class SidePanel extends InheritedWidget {
 
   final SidePanelMode mode;
 
-  /// Bring the panel on screen: open the drawer, or dock it again. Nothing
-  /// where it is docked or a page, whose way back is the back key.
+  /// Bring the panel on screen: open the drawer, or dock it again.
   final VoidCallback reveal;
 
   @override
@@ -476,10 +459,9 @@ class SidePanel extends InheritedWidget {
 
 /// The way back to a [SidePanelFrame]'s panel, for a page's bar: the menu
 /// button, opening the drawer where the window is narrow and docking the panel
-/// again where it is hidden, and nothing where it is docked or a page — a
-/// page's way back is its bar's back button. [leadingOf] is that as an
-/// `AppBar.leading`, which wants null rather than an empty widget, since an
-/// empty one still takes the leading slot's width.
+/// again where it is hidden, and nothing where it is docked or a page.
+/// [leadingOf] is that as an `AppBar.leading`, which wants null rather than an
+/// empty widget, since an empty one still takes the leading slot's width.
 class SidePanelButton extends StatelessWidget {
   const SidePanelButton._(this.panel);
 
