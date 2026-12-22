@@ -528,7 +528,8 @@ class FileChatStore implements ChatStore {
 
   /// Copies [source] — a directory, or a file standing for its parent — into
   /// [target], then writes the base stylesheet into the entry file at publish
-  /// time; see "Artifacts" in the root notes. A missing entry file is a line:
+  /// time; see "Artifacts" in `packages/entoli_core/lib/agent/AGENTS.md`. A
+  /// missing entry file is a line:
   /// nothing downstream would otherwise say why an artifact opened unstyled.
   Future<void> _publish(String target, String source, String entryFile) async {
     if (_fs.file(source).existsSync()) source = p.dirname(source);

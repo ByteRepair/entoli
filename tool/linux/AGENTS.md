@@ -80,4 +80,5 @@ download is renamed over the file `$APPIMAGE` names, so the release artifact
 and the thing a running Entoli executes are one file and the update is one
 rename — the next launch runs what was downloaded. A Linux not running from an
 AppImage has nothing under `$APPIMAGE` to point the rename at; the check says
-so in a line and moves on. See "The automatic update" in the root notes.
+so in a line and moves on. See "The automatic update" in
+`packages/entoli_app/lib/core/platform/AGENTS.md`.

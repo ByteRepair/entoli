@@ -1,6 +1,7 @@
-# The conversation on screen
+# The chat page's state
 
-What the page draws is a fact about the room; the room itself — its turns,
+The page's state and actions. The drawing is
+`packages/entoli_core/lib/view/chat/AGENTS.md`; the room itself — its turns,
 its schedule, Omada's routing, retry rounds — is
 `packages/entoli_core/lib/model/room/AGENTS.md`.
 
@@ -115,12 +116,13 @@ their message.
 
 The chat's newest `todo` list shows above the composer beside the goal's row —
 `TodoStrip` — done over total and the core's `TodoWords.headline`, opening in
-place to every task. It is the chat's list, not the turn's (`ChatTodos.todos`
-over `TodoList.latestIn`), so a new prompt leaves it up, as does a say queued
-behind a running turn. It goes when a newer call replaces it or an empty one
-clears it, and a finished list stays until then, saying it finished. Each `todo`
-call in the reply is a label (`TodoActivity`) reading as the task it moved to, "Task 2 of 5:
-…", opening to the list as that call wrote it; not spoken.
+place to every task. It stays the chat's across turns (`ChatTodos.todos` over
+`TodoList.latestIn`; see "The task list (the `todo` tool)" in
+`packages/entoli_core/lib/agent/AGENTS.md`): a new prompt leaves it up, as does
+a say queued behind a running turn; it disappears when the list is replaced or
+cleared, and a finished list stays until then, saying it finished. Each `todo`
+call in the reply is a label (`TodoActivity`) reading as the task it moved to,
+"Task 2 of 5: …", opening to the list as that call wrote it; not spoken.
 
 ## A chat whose home device is elsewhere
 
@@ -141,11 +143,9 @@ conversation, so `isOpen`, `openHosted`, `isRunning` and `reload` answer for one
 without building it. `test/core/import_graph_test.dart` holds both rules.
 
 `MirrorChatController` is the counterpart of `ChatController` for a chat being
-mirrored from a paired device, and `TurnDriver` is what both implement so that
-every widget between them — the composer, the turn surface, the question panel,
-the approval banner — is the same widget at either end. One runs the turn; the
-other sends it to the device that will. See "Driving a turn from the other
-end" for what the home device takes and from whom.
+mirrored from a paired device. See "Driving a turn from the other end" in
+`packages/entoli_app/lib/data/sync/AGENTS.md` for the `TurnDriver` the two
+share and what the home device takes and from whom.
 
 What a chat is here is `DeviceChat`
 (`packages/entoli_app/lib/app/devices/chat.dart`): a `LocalChat`, the

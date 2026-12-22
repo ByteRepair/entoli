@@ -76,12 +76,12 @@ downloads; a
 machine's own.** No rootfs, no proot, no bundled git: commands run with what
 the machine has, and where a Linux command would be parsed, Windows commands
 are escalated, not parsed. The `verifier-setup` skill's script runs in the
-bash that exists, Git-for-Windows', and installs no make. **The data directory is
-`%USERPROFILE%\.config\entoli`**, the desktop default's shape — the
-cache's `%LOCALAPPDATA%\entoli\Cache`, and `$ENTOLI_CONFIG` over
-both. **Nothing signs it.** Like the DMG, the first run of both the installer
-and the app goes through SmartScreen's Run anyway until a code-signing
-certificate exists; the MSI's signing and the DMG's grow together. **The
+bash that exists, Git-for-Windows', and installs no make. **The data
+directory and cache are where the desktop defaults put them** — see "Where the
+app's data lives" in `packages/entoli_paths/lib/AGENTS.md`. **Nothing signs
+it.** Like the DMG, the first run of both the installer and the app goes
+through SmartScreen's Run anyway until a code-signing certificate exists; the
+MSI's signing and the DMG's grow together. **The
 dialogs are WixUI_Minimal's.** One welcome screen carrying the AGPL off the
 repo's `LICENSE` — the Install button that follows it is where the user
 commits — then the progress and the finish; what is absent from it is
@@ -109,4 +109,4 @@ UpgradeCode and so this installer replacing its own prior work —
 rather than installs beside. Only the installed exe checks: one that is not
 under `%ProgramFiles%\Entoli` (a `flutter run`, a copied Release folder)
 would install an MSI over a folder it is not running from. See "The
-automatic update" in the root notes.
+automatic update" in `packages/entoli_app/lib/core/platform/AGENTS.md`.

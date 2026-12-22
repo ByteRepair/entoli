@@ -138,13 +138,12 @@ compliance" in `ios/AGENTS.md`. Nothing here can read that setting, so the
 the person cutting the release reads it.
 
 **Every job that touches Dart starts with `.github/actions/flutter-setup`**
-— the SDK pin, packages and codegen. **The packages are `pubspec.lock`'s,
-enforced** (`tool/prepare.sh` passes `--enforce-lockfile` where `CI` is set),
-so a re-run builds what the first attempt did: before the lock was committed,
-v6.0.0's macOS re-run resolved a `json_serializable` and a `source_helper`
-published between attempts that did not compile together, and failed in
-codegen. The generated sources are not
-committed, so build_runner runs on every job; the action caches the asset
+— the SDK pin, packages and codegen (see "Development" in `AGENTS.md`).
+**The packages are `pubspec.lock`'s, enforced** (`--enforce-lockfile` where
+`CI` is set), so a re-run builds what the first attempt did: before the lock
+was committed, v6.0.0's macOS re-run resolved a `json_serializable` and a
+`source_helper` published between attempts that did not compile together, and
+failed in codegen. Codegen runs on every job, and the action caches the asset
 graph. The release workflows therefore need `tool/prepare.sh` in the
 tagged tree: rebuilding an older release breaks if the script is renamed.
 
@@ -174,8 +173,9 @@ The debug builds are a separate application id (`.debug`), so the run
 numbers `debug-build.yml` gives them are never compared against these.
 
 **A release that moves anything under the data directory needs a
-migration** named by that same version — see "Migrations" in the root
-AGENTS.md. No CI check; the check is the PR adding one.
+migration** named by that same version — see "Migrations" in
+`packages/entoli_core/lib/model/AGENTS.md`. No CI check; the check is the PR
+adding one.
 
 ## Signing
 
@@ -227,11 +227,10 @@ Connect and replaced by a new trio, nothing else changing.
 
 The DMG's certificate is the exception: `MACOS_CERT_P12` (base64 of a
 `.p12`) and `MACOS_CERT_PASSWORD` are the Developer ID Application
-certificate and its key, a stored file because `flutter build macos` is not
-an Xcode export and nothing in it asks Apple for one. Only the Account
-Holder can create it — Xcode > Settings > Accounts > Manage Certificates,
-`+`, Developer ID Application — and it expires on its own date, after which
-a new one is made and exported the same way:
+certificate and its key — see "The DMG" in `macos/AGENTS.md` for why it is
+a stored file, who can create one and when it expires. Making one is Xcode >
+Settings > Accounts > Manage Certificates, `+`, Developer ID Application;
+a renewal is exported the same way:
 
 ```sh
 # Keychain Access > My Certificates > the Developer ID Application one >

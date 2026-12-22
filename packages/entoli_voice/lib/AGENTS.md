@@ -82,8 +82,8 @@ buffer stream of the `released` kind, played once and fed for the length of
 the conversation, reset to hush it. **SoLoud does not say when it has played
 what it was given**, so `speaking` is reckoned by the clock from the samples
 handed over (`_PlayedOut`). Echo is cancelled on the phones alone, by the
-recorder; on macOS that is Apple's voice processing, which `record` reads as
-silence, so a desktop's microphone is shut while the voice speaks.
+recorder; on macOS it is not — see "Voice mode" in `macos/AGENTS.md` for why
+the desktop microphone is shut while the voice speaks.
 
 **A mute keeps the device, and a dictation that stops lets it go**:
 `setMicrophone` against `releaseMicrophone`, on both. Stopping the recorder
@@ -184,25 +184,10 @@ audio in an ordinary request, and nothing Live.
 
 ## The system engines
 
-**iOS is the same story over Apple's engines, and simpler.**
-`VoiceChannel.swift` answers the contract `VoiceChannel.kt` does — the Dart
-`Native*` strategies in `android_voice.dart` are shared, which is why they are
-named Native — with `SFSpeechRecognizer` asked on-device only
-(`requiresOnDeviceRecognition`, no network rung) and `AVSpeechSynthesizer` for
-the voice. The languages answer is the on-device intersection, so a locale the
-device cannot hear without a server is never offered rather than fallen back.
-The grants — microphone and speech recognition — are asked at the first
-listening turn, and a refusal is the session's failure to show, not a state
-anything remembers; the next launch re-probes. Endpointing is the level rather
-than the transcription, a shortcut the Touch-to-speak toggle covers the way it
-does on Android. `Voice.hasModelCatalog` is false here, which takes the
-downloads off the settings page and the providers out of what can listen (a
-provider serves no transcriber where nothing cuts utterances,
-`DeviceModels.serves`): the system recognizer listens, or nothing where it is
-Off. The simulator cannot exercise any of it —
-iOS 26's Speech framework will not initialize without the dictation assets
-simulators do not ship (`kLSRErrorDomain 300`) — so iOS voice is hand-run on a
-real device by construction.
+**iOS is the same story over Apple's engines, and simpler:** `VoiceChannel.swift`
+answers the contract `VoiceChannel.kt` does, sharing the Dart `Native*`
+strategies with `android_voice.dart`. See "Voice mode" in `ios/AGENTS.md` for
+the recognizer, the grants and what the simulator cannot do.
 
 A phone already has a speech recognizer and a speech synthesiser, and until this
 landed voice mode ignored both and asked for a download first. So on Android
@@ -699,18 +684,19 @@ A downloaded Linux is beside them, at `<cacheDir>/rootfs/<id>/`, and it is there
 for exactly the same two reasons — see "A whole Linux under proot" in
 `packages/entoli_shell/lib/AGENTS.md`.
 
-`platformCacheDir` resolves it by hand, the way `platformDataDir` does:
-`$XDG_CACHE_HOME/entoli` or `~/.cache/entoli` on Linux,
-`~/Library/Caches/entoli` on macOS, `%LOCALAPPDATA%\entoli\Cache` on
-Windows, and `$ENTOLI_CACHE` over any of them.
+`platformCacheDir` resolves `<cacheDir>` by hand, the way `platformDataDir`
+does; see "Where the app's data lives" in
+`packages/entoli_paths/lib/AGENTS.md` for each platform's answer and the
+`ENTOLI_CACHE` that overrides it.
 
-**Android is the one place "cache" is the wrong word.** `getCacheDir()` is
-evictable — the system empties it under storage pressure and the app's settings
-offer a Clear Cache button that does the same — and a 140 MB model the user
-deliberately downloaded must not go that way. `FilesChannel` already stages
-shares in `cacheDir`, where losing a copy is harmless; this is not that. So
-Android uses the support directory, a sibling of the `app_flutter` tree the data
-directory lives under: outside the backup, and not thrown away.
+**Android is the one place "cache" is the wrong word** — see "Where the app's
+data lives" in `packages/entoli_paths/lib/AGENTS.md` for why the phones keep
+theirs in Application Support. The app's settings offer a Clear Cache button
+on top of that, and a 140 MB model the user deliberately downloaded must not
+go that way. `FilesChannel` already stages shares in `cacheDir`, where losing
+a copy is harmless; this is not that. So voice models live under Android's
+support directory, a sibling of the `app_flutter` tree the data directory
+lives under: outside the backup, and not thrown away.
 
 A `.complete` marker is written last in each model's directory, and it is the
 whole of what "installed" means — the same trick `turnEnd` plays in

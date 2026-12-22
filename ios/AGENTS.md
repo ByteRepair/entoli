@@ -2,11 +2,10 @@
 
 ## The icon
 
-`Runner/entoli.icon/AGENTS.md` is a symlink into the macos half: the Icon
-Composer package both Apples compile the app icon from — one file for iOS and
-macOS, its layers generated from `packages/entoli_app/assets/icons/cookie.svg`,
-the launcher switching being Android's `activity-alias` alone so only the
-default has a copy here.
+`Runner/entoli.icon/AGENTS.md` is a symlink to
+`macos/Runner/entoli.icon/AGENTS.md`; see "The icon" in `macos/AGENTS.md`. The
+launcher switching being Android's `activity-alias` alone, only the default has
+a copy here.
 
 ## Export compliance
 
@@ -59,8 +58,10 @@ switch is turned on: `NSCalendarsFullAccessUsageDescription` and
 `NSRemindersFullAccessUsageDescription` for the calendar and its tasks,
 `NSAlarmKitUsageDescription` for the clock, `NSAppleMusicUsageDescription` for
 the music library, `NSHealthShareUsageDescription` and
-`NSHealthUpdateUsageDescription` for Health, which also wants the HealthKit
-entitlement. Mail and Messages are compose sheets and ask nothing.
+`NSHealthUpdateUsageDescription` for Health, which also wants the
+`com.apple.developer.healthkit` entitlement in `Runner.entitlements` (the App
+ID needs the capability too). Mail and Messages are compose sheets and ask
+nothing.
 
 `Runner/PrivacyInfo.xcprivacy` declares the required-reason APIs the Runner
 binary itself calls — the force-loaded iSH core above all — which the plugins'
@@ -244,10 +245,9 @@ interpreter being its own task.
 ## Voice mode
 
 Voice mode is Apple's engines, behind the same `agent_chat/voice` contract
-`VoiceChannel.kt` answers on Android — `VoiceChannel.swift`, which lives in
-`macos/Runner/` and is compiled into both Runners the way
-`RemindersShared.swift` is, its `AVAudioSession` half under `#if os(iOS)` —
-and the Dart `Native*` strategies shared with `android_voice.dart`.
+`VoiceChannel.kt` answers on Android — `VoiceChannel.swift` (see "Voice mode"
+in `macos/AGENTS.md`) — and the Dart `Native*` strategies shared with
+`android_voice.dart`.
 Recognition is on-device `SFSpeechRecognizer` only and synthesis is
 `AVSpeechSynthesizer`, so no audio leaves the device — the transcript does, to
 the chat's model like any typed message, which is what both usage strings say —
@@ -255,9 +255,11 @@ and the languages the settings offer are the on-device intersection.
 `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` are
 the two keys this rides on; both grants are asked at the first listening turn
 and a refusal is the session's failure to show, not a state anything
-remembers. Endpointing is level-based (the shortcut the Touch-to-speak toggle
-covers), there is no sherpa here, and `Voice.hasModelCatalog` is what takes
-the catalog and the Assistant section off this platform's settings. The
+remembers; the next launch re-probes. Endpointing is level-based (the shortcut
+the Touch-to-speak toggle covers), there is no sherpa here,
+`Voice.hasModelCatalog` is what takes the catalog and the Assistant section
+off this platform's settings, and no provider can listen where nothing cuts
+utterances (`DeviceModels.serves`). The
 simulator cannot run the recognizer on the iOS 26 line at all — no dictation
 "Assistant" assets exist there in any mode, and the task dies with
 `kLSRErrorDomain Code=300 "Failed to initialize recognizer"` — so voice's
@@ -637,11 +639,10 @@ guest knows a file by its mount, so a lock taken under `/root` does not exclude
 one taken through the host path. The rootfs's own database does lock on the
 host, and may only because it is outside the App Group.
 
-**What the app keeps read-only stays read-only in the guest.** A chat's
-`resources/` and the skills and agents directories — `Shell.start`'s
-`readOnly`, the one
-list the backend builds for every shell — are bound read-only at their own
-host paths (`bind_read_only`, through `ish_session_init`'s `read_only`), over
+**What the app keeps read-only stays read-only in the guest.** `Shell.start`'s
+`readOnly` (see "A whole Linux under proot" in
+`packages/entoli_shell/lib/AGENTS.md`) is bound read-only at each one's own
+host path (`bind_read_only`, through `ish_session_init`'s `read_only`), over
 the data-directory bind
 that already reaches it: the longer mount point wins the lookup. Upstream
 records `MS_READONLY_` and only ever shows it in `/proc/mounts`;
@@ -680,8 +681,8 @@ workspace lands in it: `createItem` writes the file or folder, `modifyItem`
 swaps new contents in, `deleteItem` removes the item. The root has no
 directory to write to, so an item added there stays on the device
 (`excludedFromSync`), and the projects, Chats and the chats' own folders
-cannot be deleted (`isFixed`). Nothing can be renamed or moved: an
-identifier is the item's path, and the system wants it to outlive both.
+cannot be deleted (`isFixed`). Nothing can be renamed or moved: the system
+wants an identifier to outlive both.
 The root still says it takes children, because a replica
 folder the system may not add to is one it cannot fill (`cannotSetMetadata`,
 EPERM, on the iOS 27 simulator).

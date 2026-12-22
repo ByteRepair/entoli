@@ -13,13 +13,11 @@ side of a line.
 
 What stayed behind is what genuinely is a port: the artifact server under
 `core/platform/`, the loopback the phones' artifact webview is served from.
-Desktop needs no server at all: the base stylesheet is injected into the artifact's entry file at publish time (see
-"Artifacts" in the root notes), so the desktop opener opens the file on disk
-over `file://` and nothing about the page needs building at open time. That is
-also why the injection had to move: opening a temp copy of the entry file, as
-this used to, would break every relative reference to the files sitting beside
-it. The `LinkOpener` interface is the core's (`model/link_opener.dart`),
-which is what lets `main` inject it and the tests fake it.
+Desktop needs no server at all: the desktop opener opens the file on disk over
+`file://` and nothing about the page needs building at open time (see
+"Artifacts" in `packages/entoli_core/lib/agent/AGENTS.md`). The `LinkOpener`
+interface is the core's (`model/link_opener.dart`), which is what lets `main`
+inject it and the tests fake it.
 
 The web view itself is the plugin, so it is `entoli_webview`'s: the core's
 `WebView` (`view/web_view.dart`) is handed to the opener in `main` beside the
@@ -35,8 +33,9 @@ the URL over.
 
 Last, the opener is handed the `SyncHub`, in `main` beside the rest and null
 in tests: a chat being mirrored has no artifact
-directory here, so its artifacts come down as one zip (see "Artifacts" in the
-root notes) and open out of a temp directory by the same platform paths. The
+directory here, so its artifacts come down as one zip (see "Artifacts" in
+`packages/entoli_core/lib/agent/AGENTS.md`) and open out of a temp directory by
+the same platform paths. The
 staging itself is the `RemoteArtifacts` port, not opener code — the opener
 asks it where the artifact landed and says the device-away line where the
 answer is null. The null is also the shape of "no sync running", which is

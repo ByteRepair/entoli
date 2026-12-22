@@ -256,7 +256,7 @@ class _WebViewPageState extends State<_WebViewPage> {
 /// An artifact on a phone: its directory served on loopback while the page
 /// is open, so its relative references resolve. No Copy link or Open in
 /// browser, since the port is gone by the time anything else could follow
-/// it. See "Artifacts" in the root notes.
+/// it. See "Artifacts" in `packages/entoli_core/lib/agent/AGENTS.md`.
 class _ArtifactWebViewPage extends StatefulWidget {
   const _ArtifactWebViewPage({
     required this.dir,

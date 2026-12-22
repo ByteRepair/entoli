@@ -103,8 +103,7 @@ agent alone, no retries, no Omada, nobody watching. What it is asked arrives by
 `ask`, which says a message the way `send` does (queued, or steered into a turn
 under way) and completes with the `Answer`: the reply and how its turn ended.
 Only a chat's room wakes for a report; a sub-agent's reads its inbox at its next
-step. Its log is `subagents/<id>.jsonl` rather than `conv.jsonl`, and it has no
-`state.json`. See "Sub-agents" in `packages/entoli_core/lib/agent/AGENTS.md`.
+step. See "Sub-agents" in `packages/entoli_core/lib/agent/AGENTS.md`.
 
 **A room is a list of participants.** A direct chat — Omada off, the
 default — holds one: Athena (`athena`, a bundled agent like any other,
@@ -169,9 +168,8 @@ member deleted from the library after the fact does not rewrite the room's past.
 The wording half of it is the projection's, per viewer — see "The room's mail is
 worded per viewer too" in `packages/entoli_core/lib/model/AGENTS.md` — and what
 makes each participant's session current with it is the dispatch-time sync,
-**`_syncSession`** (see "The agent loop": `BuiltinBackend._syncSession`): every
-dispatch's history is the room's whole thread, and a participant's session words
-what it has never heard, confirmed against the log before a word is appended.
+**`_syncSession`** (see "The agent loop": `BuiltinBackend._syncSession`, in
+`packages/entoli_core/lib/agent/AGENTS.md`).
 
 **Logs from before Athena had a name** were brought forward by the 8.0.0
 migration (`packages/entoli_core/lib/model/migrations.dart`): every reply with
@@ -401,26 +399,19 @@ was stopped, or taken back — and whoever asked with one is answered with
 nothing. Whoever asked with a say a turn answered or read hears at that turn's
 own end, with that turn's reply.
 
-**What was left running can start the next turn.** A background job, a
-background sub-agent and a sub-session each report to the chat's inbox when they
-finish (`ChatInbox`, `model/background_report.dart`), and with no turn running
-`Background` prompts the room with the report's `<system-notification>` (over
-`system_notification.dart`'s one format). A job's report also carries what the
-room writes for it, the `jobEnded` call event, so nothing is looked up in a list
-about to drop it. It goes through `_prompt` like anything said, so it is on the
-log as a user message and a reload words it the same; the bubble draws a user
-message that is a system notification as "System" rather than "You", and a steer
-that is one — the plan's tasks-left note — as "System, while it worked". A
-report of something stopped starts nothing. One landing while a turn runs is
-left in the inbox, unheard: the running turn reads it on its next tool result if
-it makes one, and when the turn is over and settled, `Background.wakeIfQuiet`
-wakes the agent for the first report no call carried. It runs once the room has
-loaded too, so a report posted while the chat was closed is heard when it opens.
-A stopped or failed turn wakes nothing, and past `maxWakesInARow` turns since
-the user last said something nothing wakes it, so two agents cannot wake each
-other for ever. A wake's prompt carries `MessageSender.app`, so the room never
-mistakes it for the say whose turn it carries on. See "Hearing what was left
-running" in `packages/entoli_core/lib/agent/AGENTS.md`.
+**What was left running can start the next turn.** How a report is made and
+heard is in "Hearing what was left running" in
+`packages/entoli_core/lib/agent/AGENTS.md`; the room's half is `Background`,
+which prompts the room with it (over `system_notification.dart`'s one format),
+and `Background.wakeIfQuiet`, which wakes the agent for the first report no
+call carried. It goes through `_prompt` like anything said, so it is on the log
+as a user message and a reload words it the same; the bubble draws a user
+message that is a system notification as "System" rather than "You", and a
+steer that is one — the plan's tasks-left note — as "System, while it worked".
+A job's report also carries what the room writes for it, the `jobEnded` call
+event, so nothing is looked up in a list about to drop it. A wake's prompt
+carries `MessageSender.app`, so the room never mistakes it for the say whose
+turn it carries on.
 
 **A turn's opener can carry a note from the app.** A fresh turn's opening
 writes the task list's reminder ahead of the prompt as a system-role notice

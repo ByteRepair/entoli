@@ -413,11 +413,10 @@ stop on. A turn being stopped has its own
 
 **Two things outside this file ask the same question**, and both would otherwise
 send a command to a model. `endsUnfinished` never offers a `!` turn to be
-carried on, whatever cut it off: resuming appends to the reply, and a command
-has nothing to append — the only way to continue one would be to run it again.
-And `ChatRepository.suggestTitle` names nothing from one: a command is not a
-thing said, and titling it is a model call on the one turn the user routed away
-from a model, in a chat that may have no provider at all.
+carried on, whatever cut it off (see "Carrying on an interrupted turn" in
+`packages/entoli_core/lib/model/AGENTS.md`).
+And `ChatRepository.suggestTitle` names nothing from one (see "Starting a chat,
+and naming it" in `packages/entoli_core/lib/model/AGENTS.md`).
 
 ## Approvals
 
@@ -1551,7 +1550,8 @@ saw, and the workspace file may have changed or gone since.
 ## Attachments (`attachment_save`)
 
 A chat's `resources/` is read-only to the agent (see "Read-only directories"
-in the root notes). The projection's note names each attachment with its path
+in `packages/entoli_core/lib/model/AGENTS.md`). The projection's note names each
+attachment with its path
 — `(attached, read-only: spec.pdf at <path>)` — and that path is the host's in
 every shell: proot binds the chat's `resources/` at its own host path, and iSH
 mounts it read-only over the data-directory bind it has at its host path
@@ -1638,7 +1638,7 @@ packager), and dropped for a sub-agent (no callback, so the tool is not on the
 list), the same `one value decides what the prompt names and what the tool list
 carries` rule. The install and the settings page's import and delete write
 through `ReadOnlyDir.write`, because the skills directories are read-only — see
-the root notes, "On-disk layout".
+"On-disk layout" in `packages/entoli_core/lib/model/AGENTS.md`.
 
 ## The room's roster (the `list_participants` tool)
 
@@ -1699,8 +1699,8 @@ asked once more as the same piece; a second failure records nothing.
 nothing to read, a step that could not be cut to fit (with the budget), a
 summarizer that said nothing or failed, prefixed with the part where it did. The
 manual turn ends as `error` with "The conversation could not be compacted." and
-the reason on its reply, the red an error part is drawn in, since a `done` with
-nothing after it is the compact that seemed never to run. An automatic one has
+the reason on its reply, since a `done` with nothing after it is the compact
+that seemed never to run. An automatic one has
 no turn, so the reason is `ChatViewState.compactFailure`, which the chat draws
 as a divider with the reason in red where the marker would have been; see "A
 compact turn, and its divider" in
@@ -2148,3 +2148,25 @@ Sub-agents run with `MemorySettings.off`: no memories in front of them, no
 tools in their hand, no extraction behind them. A sub-agent is a worker inside
 one turn, and the memories are the conversation's — what a worker learns is
 the turn's to keep, not the worker's to write down.
+
+## Artifacts
+
+`chats/<id>/artifacts/<artifact-id>/` holds the files the model published,
+copied from its workspace when it called the `artifact` tool, with the base
+stylesheet (`packages/entoli_core/lib/model/artifact_style.dart`) injected into
+the entry file **at publish time**. That timing is load-bearing: the desktop
+opener serves the directory over `file://`, so the entry file on disk must
+already be the whole page — `read` and every later reader see the same styled
+file, and a temp copy at open time would break every relative reference beside
+it. Phones layer their runtime path (the loopback HTTP server under the in-app
+web view, `entoli_webview`) over the same copy, where the marker makes a
+second injection a no-op. Artifacts published before the injection moved open
+unstyled on desktop until re-published.
+
+A mirrored chat's artifact has no local directory: the sync hub carries it as
+one zip over the ordinary resource channel (see "Attachments" in
+`packages/entoli_app/lib/data/sync/AGENTS.md`), `unzipRemoteArtifact` writes it
+to a temp directory, and the local paths take it from there. That staging is a
+port (`RemoteArtifacts` under `core/platform/`, the hub a one-method
+interface), not a page: it owns the temp directories, replacing the previous
+one for the same chat and artifact only when the next checks out.

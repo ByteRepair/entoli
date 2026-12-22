@@ -553,8 +553,9 @@ class AppSession {
     // The automatic update check, started and not awaited: the release tag is
     // a network round trip and a newer build a download, and startup must not
     // wait on either. Once per process — see [_updateChecked]. Nothing the
-    // check does disturbs this process — see "The automatic update" in the
-    // root notes — so its timing is the network's to decide.
+    // check does disturbs this process — see "The automatic update" in
+    // packages/entoli_app/lib/core/platform/AGENTS.md — so its timing is the
+    // network's to decide.
     if (!_updateChecked) {
       _updateChecked = true;
       unawaited(
