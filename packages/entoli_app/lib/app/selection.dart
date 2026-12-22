@@ -90,19 +90,39 @@ class SelectedProject extends Notifier<ProjectRef> {
   @override
   ProjectRef build() => localProject(null);
 
-  void select(ProjectRef project) => state = project;
+  void select(ProjectRef project) {
+    // A pick is signalled beside the value, since picking the project already
+    // selected leaves the value where it is, and the new-chat screen's place
+    // reads the selection as it stands when told.
+    state = project;
+    ref.read(projectPicksProvider.notifier).pick();
+  }
 
   /// A chat of the one being left is not in the list any more, so keeping it
   /// selected would leave the pane showing something the sidebar denies — and
   /// dropping it is also what starts a chat in the project just picked.
   void switchTo(ProjectRef project) {
-    state = project;
+    select(project);
     ref.read(selectedChatIdProvider.notifier).select(null);
   }
 }
 
 final selectedProjectProvider = NotifierProvider<SelectedProject, ProjectRef>(
   SelectedProject.new,
+);
+
+/// Counts every pick of a project, the one already selected included, so a
+/// reader follows picks where the selection's value alone would not say one
+/// happened.
+class ProjectPicks extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void pick() => state++;
+}
+
+final projectPicksProvider = NotifierProvider<ProjectPicks, int>(
+  ProjectPicks.new,
 );
 
 /// Whether the sidebar is docked beside the chat pane where the window is wide

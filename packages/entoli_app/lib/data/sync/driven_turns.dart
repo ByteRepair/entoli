@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:convert";
 
+import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart" show Attachment, ToolApproval;
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
@@ -61,12 +62,13 @@ class DrivenTurns implements SyncFeature {
     ),
   );
 
-  /// A chat in a paired device's [project], started there with [text]. The
-  /// reply carries its id once that device has listed it; null where the
-  /// device is away or did not answer.
+  /// A chat in a paired device's [project], started there with [text] and
+  /// [meta]'s settings. The reply carries its id once that device has listed
+  /// it; null where the device is away or did not answer.
   Future<SyncReply?> startChat(
     ProjectRef project,
     String text, {
+    ChatMeta? meta,
     List<Attachment> attachments = const [],
   }) => _host.requests.reply(
     _host.peers[project.device!],
@@ -75,6 +77,9 @@ class DrivenTurns implements SyncFeature {
       requestId: id,
       project: project.project,
       text: text,
+      // Only what means the same on a paired device: its sandbox and approval
+      // settings are its own.
+      meta: meta?.shared,
       files: _files(attachments),
     ),
   );
@@ -232,7 +237,7 @@ class DrivenTurns implements SyncFeature {
     final turns = _host.turns;
     String? chatId;
     if (turns != null && await _host.isProject(start.project)) {
-      chatId = await turns.startChat(start.project);
+      chatId = await turns.startChat(start.project, meta: start.meta);
       // Listed before it is answered, so the asker has the mirror to open.
       await _host.listing.announce();
       turns.prompt(chatId, start.text, attachments: _attachments(start.files));

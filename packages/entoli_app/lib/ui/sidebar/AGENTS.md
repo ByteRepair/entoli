@@ -73,8 +73,9 @@ unchanged and so leave the moved row unpainted.
 
 The sidebar shows one project at a time. `chatListProvider` holds every chat in
 every project (one store read), and the sidebar filters on
-`selectedProjectProvider`, where a new chat goes too. Switching projects clears
-the selected chat, no longer in the list.
+`selectedProjectProvider`, where a new chat goes unless the new-chat screen
+picked another device's copy of the same project (`NewChatSession.place`).
+Switching projects clears the selected chat, no longer in the list.
 
 ## Sub-sessions
 
@@ -207,7 +208,9 @@ It is `ProjectListing` (`packages/entoli_app/lib/app/project_groups.dart`) and
 nothing else: the start page, the switcher and the sidebar read its
 `ProjectGroup`s, and only how it groups depends on the setting: one subclass
 per view. A group is selected by its `home`, this device's project where there
-is one, so a new chat in it is made here; a name only a paired device has is
+is one, so a new chat in it is made here unless another of the group's places
+was picked on the new-chat screen (`NewChatSession.place`, session state since
+this view holds the selection to the home); a name only a paired device has is
 that device's. `placeSelectedProjectProvider` holds the selection to that,
 whatever set it. The copies on the other devices keep their own settings and
 memories, so those two buttons beside the switcher are a menu of the devices

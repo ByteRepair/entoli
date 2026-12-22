@@ -9,6 +9,7 @@ import "package:entoli_core/model/project.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
 import "../providers.dart";
+import "devices/device.dart";
 import "remote_projects.dart";
 import "selection.dart";
 
@@ -207,6 +208,16 @@ final shownProjectProvider = Provider<ProjectGroup>(
       .watch(projectListingProvider)
       .groupOf(ref.watch(selectedProjectProvider)),
 );
+
+/// Whether a paired device has an up copy of the shown project: the only
+/// reason a new chat has a device to pick between.
+final shownElsewhereUpProvider = Provider<bool>((ref) {
+  final group = ref.watch(shownProjectProvider);
+  return group.elsewhere.any((at) {
+    final device = ref.watch(deviceProvider(at.device));
+    return ref.watch(device.online);
+  });
+});
 
 /// Moves the selection to where [ProjectListing.placeOf] says, as either
 /// changes, and to this device's default once a paired device's project is no

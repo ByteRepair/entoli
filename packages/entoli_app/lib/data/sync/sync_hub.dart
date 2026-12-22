@@ -5,6 +5,7 @@ import "package:http/http.dart" as http;
 
 import "package:entoli_core/agent/memory/store.dart" show Memories;
 import "package:entoli_core/model/app_settings.dart";
+import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_log.dart" show ChatRecord;
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/models.dart"
@@ -398,8 +399,9 @@ class SyncHub implements ArtifactBytes {
   Future<SyncReply?> startRemoteChat(
     ProjectRef project,
     String text, {
+    ChatMeta? meta,
     List<Attachment> attachments = const [],
-  }) => _turns.startChat(project, text, attachments: attachments);
+  }) => _turns.startChat(project, text, meta: meta, attachments: attachments);
 
   /// See [DrivenTurns.setUpMcp].
   Future<bool> setUpMcpRemote(
