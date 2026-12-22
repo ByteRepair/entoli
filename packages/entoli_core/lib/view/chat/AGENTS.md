@@ -302,7 +302,10 @@ does not shift under the pointer the moment the icons appear. The reveal is a
 `Listener` rather than a `GestureDetector`: a raw pointer listener sidesteps the
 gesture arena, so one touch both starts a selection in the bubble and shows the
 actions. It writes a `ValueNotifier` rather than calling `setState`, so
-uncovering the icons does not rebuild the message's labels behind them.
+uncovering the icons does not rebuild the message's labels behind them. Under
+the row sits `messageTime` for the message's `createdAt` — muted, always up, on
+the message's own side — so a timestamp reads as time today, then a date, and
+the year once it is no longer this one.
 
 ### How a reply is set
 

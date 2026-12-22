@@ -5,18 +5,37 @@ import "l10n/translation.dart";
 String describeFire(DateTime at, DateTime now, Translations tr) =>
     "${dayWord(at, now, tr)} ${timeOfDay(at, tr)}";
 
+/// When a message was sent, worded for a conversation that may be read on
+/// another day or year: the time alone today, then the date, with the year
+/// once it is no longer this one. There is no "Tomorrow" here — the moment
+/// has passed, and a future one is a clock that has gone astray.
+String messageTime(DateTime at, DateTime now, Translations tr) {
+  final time = timeOfDay(at, tr);
+  if (at.year == now.year && at.month == now.month && at.day == now.day) {
+    return time;
+  }
+  final date = shortDate(at, tr);
+  final dated = at.year == now.year ? date : "$date ${at.year}";
+  return "$dated $time";
+}
+
 /// [at]'s day relative to [now]: "Today", "Tomorrow", then the date.
 String dayWord(DateTime at, DateTime now, Translations tr) {
-  final today = DateTime(now.year, now.month, now.day);
-  final day = DateTime(at.year, at.month, at.day);
-  // Whole days, round()ed: both are local midnights and the hours between
-  // them sit a whole day off by one hour per DST boundary crossed, which
-  // truncation would word as today (a 23-hour day before spring-forward).
-  return switch ((day.difference(today).inHours / 24).round()) {
+  return switch (_daysBetween(at, now)) {
     0 => tr.model.today,
     1 => tr.model.tomorrow,
     _ => shortDate(at, tr),
   };
+}
+
+/// Whole days from [now]'s local date to [at]'s, rounded: both are local
+/// midnights and the hours between them sit a whole day off by one hour per
+/// DST boundary crossed, which truncation would word as today (a 23-hour day
+/// before spring-forward).
+int _daysBetween(DateTime at, DateTime now) {
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(at.year, at.month, at.day);
+  return (day.difference(today).inHours / 24).round();
 }
 
 /// The date alone, weekday first: "Mon 3 Jan".
