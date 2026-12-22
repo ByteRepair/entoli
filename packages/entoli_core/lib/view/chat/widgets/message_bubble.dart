@@ -258,9 +258,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
                           Flexible(
                             child: Text(
                               name.said(context.tr),
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
+                              style: _muted(theme),
                             ),
                           ),
                         ],
@@ -284,7 +282,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
               ),
             ),
             _actions(theme),
-            _timestamp(theme),
+            _timestamp(theme, isUser),
             _suggestions(),
           ],
         ),
@@ -294,7 +292,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
 
   /// When the message was created, under the action row and on the side the
   /// message is aligned to: left for a reply, right for the user's own.
-  Widget _timestamp(ThemeData theme) => Padding(
+  Widget _timestamp(ThemeData theme, bool isUser) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 4),
     child: Text(
       messageTime(
@@ -302,13 +300,13 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
         clock.now().toLocal(),
         context.tr,
       ),
-      textAlign: widget.message.role == MessageRole.user
-          ? TextAlign.end
-          : TextAlign.start,
-      style: theme.textTheme.labelSmall?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
-      ),
+      textAlign: isUser ? TextAlign.end : TextAlign.start,
+      style: _muted(theme),
     ),
+  );
+
+  TextStyle? _muted(ThemeData theme) => theme.textTheme.labelSmall?.copyWith(
+    color: theme.colorScheme.onSurfaceVariant,
   );
 
   /// The replies suggested under this answer. Grown into rather than shown,
@@ -348,12 +346,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
         if (_can.showsThreads) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              _can.threadLabel,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
+            child: Text(_can.threadLabel, style: _muted(theme)),
           ),
           _step(Icons.chevron_left, context.tr.view.previousThread, -1),
           _step(Icons.chevron_right, context.tr.view.nextThread, 1),
@@ -497,12 +490,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
               children: [
                 Padding(
                   padding: const EdgeInsets.only(top: 4, right: 4, bottom: 2),
-                  child: Text(
-                    block.heading(context.tr),
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+                  child: Text(block.heading(context.tr), style: _muted(theme)),
                 ),
                 _bubble(
                   context,

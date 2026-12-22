@@ -15,11 +15,12 @@ String describeFire(DateTime at, DateTime now, Translations tr) =>
 /// has passed, and a future one is a clock that has gone astray.
 String messageTime(DateTime at, DateTime now, Translations tr) {
   final time = timeOfDay(at, tr);
-  if (_daysBetween(at, now) == 0) return time;
-  final date = at.year == now.year
-      ? shortDate(at, tr)
-      : "${shortDate(at, tr)} ${at.year}";
-  return "$date $time";
+  if (at.year == now.year && at.month == now.month && at.day == now.day) {
+    return time;
+  }
+  final date = shortDate(at, tr);
+  final dated = at.year == now.year ? date : "$date ${at.year}";
+  return "$dated $time";
 }
 
 /// [at]'s day relative to [now]: "Today", "Tomorrow", then the date.

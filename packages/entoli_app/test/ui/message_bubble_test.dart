@@ -274,21 +274,18 @@ void main() {
     tester,
   ) async {
     await withClock(Clock.fixed(DateTime(2026, 12, 22, 12)), () async {
-      await pump(
-        tester,
-        _message(MessageRole.assistant, [
-          const TextPart(text: "hello"),
-        ], createdAt: DateTime(2026, 12, 20, 14, 5)),
-      );
-      expect(find.text("Sun 20 Dec 2:05 PM"), findsOneWidget);
-
-      await pump(
-        tester,
-        _message(MessageRole.assistant, [
-          const TextPart(text: "hello"),
-        ], createdAt: DateTime(2025, 12, 31, 9, 30)),
-      );
-      expect(find.text("Wed 31 Dec 2025 9:30 AM"), findsOneWidget);
+      for (final (createdAt, label) in [
+        (DateTime(2026, 12, 20, 14, 5), "Sun 20 Dec 2:05 PM"),
+        (DateTime(2025, 12, 31, 9, 30), "Wed 31 Dec 2025 9:30 AM"),
+      ]) {
+        await pump(
+          tester,
+          _message(MessageRole.assistant, [
+            const TextPart(text: "hello"),
+          ], createdAt: createdAt),
+        );
+        expect(find.text(label), findsOneWidget);
+      }
     });
   });
 
