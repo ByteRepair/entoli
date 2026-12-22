@@ -6,10 +6,8 @@ import "package:flutter/material.dart";
 import "../../core/l10n/translation.dart";
 import "../widgets/editable_row.dart";
 
-/// The folders a [FolderListField] holds, one row each: drawn in the error
-/// colour where it no longer opens, with an X that removes it, and a button
-/// that adds one from the field's picker. A folder that no longer opens is
-/// removed and picked again; nothing here repairs it.
+/// The folders a [FolderListField] holds, one row each; a folder that no
+/// longer opens is removed and picked again, never repaired here.
 class FolderListControl extends StatefulWidget {
   const FolderListControl({
     super.key,

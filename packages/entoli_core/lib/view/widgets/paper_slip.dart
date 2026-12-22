@@ -4,11 +4,10 @@ import "paper.dart";
 
 import "side_panel_frame.dart";
 
-/// A row of a list on the desk, which while [raised] is a slip of paper laid
-/// on it — the picked chat, the open settings category. The slip paints the
-/// selection, so a [ListTile] in it draws none of its own. Where the list is
-/// a page of its own it lies on the sheet, not the desk, and paper on paper
-/// is no depth at all: there the picked row is a tint.
+/// A list row that while [raised] is a slip of paper on the desk — the picked
+/// chat, the open settings category — painting the selection, so a [ListTile]
+/// in it draws none of its own. On a page of its own the list lies on the
+/// sheet, where paper on paper is no depth at all: the picked row is a tint.
 class PaperSlip extends StatelessWidget {
   const PaperSlip({super.key, required this.raised, required this.child});
 

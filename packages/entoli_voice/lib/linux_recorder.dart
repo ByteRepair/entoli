@@ -12,18 +12,15 @@ import "package:record/record.dart" show RecordConfig;
 /// over, the rest stays the stock implementation's. The why is "Hearing and
 /// speaking" in AGENTS.md.
 class LinuxRecorder extends RecordLinux {
-  /// The environment the capture is looked up in. A field only so the test
-  /// can point `PATH` at its own fake `pw-record` and drive the real spawn,
-  /// stream and stop.
+  /// A field only so the test can point `PATH` at its own fake `pw-record`.
   @visibleForTesting
   Map<String, String> environment = Platform.environment;
 
   Process? _process;
 
-  /// Where the named capture binary sits on `PATH`, as a path to run rather
-  /// than a name: absolute, so the spawn does not depend on the search
-  /// `Process.start` does — the machine's real `PATH`, not always the one
-  /// the app was given. Null where it is not there.
+  /// Where the named capture binary sits on `PATH`, as an absolute path so the
+  /// spawn does not depend on the search `Process.start` does over the
+  /// machine's real `PATH`, not always the one the app was given.
   @visibleForTesting
   static String? locate(String bin, Map<String, String> environment) {
     for (final dir in (environment["PATH"] ?? "").split(":")) {
@@ -34,13 +31,9 @@ class LinuxRecorder extends RecordLinux {
     return null;
   }
 
-  /// `pw-record`'s answer to what the stock implementation asks `parecord`:
-  /// raw s16 PCM at the config's rate and width, a 100 ms latency, and the
-  /// noise and echo properties `parecord` would have been given. Ends with
-  /// `-`, capture to stdout. `pw-record` names its format without the
-  /// endianness (`s16` rather than `s16le`, little-endian being the only
-  /// thing a capture has), its latency with a unit, and its properties as
-  /// one comma-separated `-P`.
+  /// `pw-record`'s answer to what the stock implementation asks `parecord`.
+  /// It names its format without the endianness (`s16` rather than `s16le`),
+  /// its latency with a unit, and its properties as one comma-separated `-P`.
   static List<String> pwRecordArgs(RecordConfig config) {
     final properties = [
       if (config.autoGain) "auto_gain_control=1",
@@ -81,9 +74,8 @@ class LinuxRecorder extends RecordLinux {
 
   @override
   Future<String?> stop(String recorderId) async {
-    // This class's own pw-record, where one is running. The stock stop answers
-    // for its parecord process and resets its own state, neither of which
-    // this path touches.
+    // This class's own pw-record, where one is running; the stock stop answers
+    // for its parecord process.
     _process?.kill();
     _process = null;
     return super.stop(recorderId);

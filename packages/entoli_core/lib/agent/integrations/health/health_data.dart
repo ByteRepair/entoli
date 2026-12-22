@@ -22,9 +22,8 @@ abstract interface class HealthStore {
   );
 }
 
-/// A type of health data both stores hold, named by [id] to the model and
-/// to both platforms, in one unit each so the model never converts. A type
-/// knows what reading it answers and what logging it takes.
+/// A type of health data both stores hold, named by [id] to the model and to
+/// both platforms, in one unit each so the model never converts.
 sealed class HealthType {
   const HealthType(this.id, [this.unit]);
 
@@ -62,7 +61,6 @@ sealed class HealthType {
   static HealthType? named(String id) =>
       values.where((type) => type.id == id).firstOrNull;
 
-  /// The type a call's `type` names.
   static HealthType from(ToolArgs args) =>
       named(args.requireString("type")) ??
       (throw ToolArgError("`type` takes: ${ids.join(", ")}."));
@@ -236,7 +234,6 @@ enum WorkoutActivity {
   /// What a platform's [id] names, [other] where it names none of these.
   static WorkoutActivity named(String? id) => _named(id) ?? other;
 
-  /// The activity a call's `activity` names.
   static WorkoutActivity from(ToolArgs args) =>
       _named(args.requireString("activity")) ??
       (throw ToolArgError("`activity` takes: ${ids.join(", ")}."));
@@ -429,13 +426,11 @@ num _round(double value) {
   return rounded == rounded.roundToDouble() ? rounded.toInt() : rounded;
 }
 
-/// No amount here is below zero.
 double? _optionalAmount(ToolArgs args, String key) => args.number(key, min: 0);
 
 double _amount(ToolArgs args, String key) =>
     _optionalAmount(args, key) ?? (throw ToolArgError("Say `$key`."));
 
-/// `start`, or now.
 DateTime _moment(ToolArgs args) => args.time("start") ?? DateTime.now();
 
 /// `start` to `end`. Where [optional], a missing `end` is the minute after

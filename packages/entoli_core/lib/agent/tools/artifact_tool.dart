@@ -9,14 +9,10 @@ import "agent_tool.dart";
 import "../../model/file_tools.dart" show editToolName, writeToolName;
 import "turn.dart";
 
-/// Publish an HTML page the user can view in the app. The model writes the
-/// files to its workspace with `write`/`edit`, then calls this tool with the
-/// path to the entry point HTML file. The harness copies the file's parent
-/// directory into the chat's `artifacts/` and opens the entry file in the
-/// viewer. A path the workspaces hold runs without asking; one that reaches
-/// past them is offered to the user first, since publishing is what makes the
-/// file's bytes part of the chat. Not offered to a sub-agent, which has no
-/// viewer to open what it made.
+/// Publish an HTML page the user can view in the app. A path the workspaces
+/// hold runs without asking; one that reaches past them is offered to the user
+/// first, since publishing is what makes the file's bytes part of the chat.
+/// Not offered to a sub-agent, which has no viewer.
 class ArtifactTool extends AgentTool {
   ArtifactTool(super.offer);
 
@@ -109,9 +105,8 @@ class ArtifactTool extends AgentTool {
       title: parsed.title,
     );
     final label = parsed.title.isEmpty ? parsed.path : "'${parsed.title}'";
-    // One output, so the model is told how to update it on a reload too — the
-    // instructions used to be said to the model alone and were lost with the
-    // session.
+    // One output, so the model is told how to update it on a reload too: what
+    // was said to the model alone is lost with the session.
     outcome.result = ShellResult(
       returnCode: 0,
       output:

@@ -6,15 +6,12 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "../../providers.dart";
 import "share_target_page.dart";
 
-/// Wraps the app so a share from another app can be offered a workspace over
-/// whatever is on screen. Android's, and only Android's: everywhere else
-/// `FileHandoff.takeShare` answers with nothing and this is a pass-through.
+/// Wraps the app so a share from another app can be offered a workspace.
+/// Android's alone: elsewhere `FileHandoff.takeShare` answers with nothing.
 ///
-/// Both routes in are needed and neither is enough. The read at startup catches
-/// the share that launched the app, where Kotlin had staged the files before
-/// Dart was listening; [FileHandoff.shareArrived] catches the one that arrives
-/// while the app is already up, including into an activity whose engine was
-/// cached and whose `main` therefore does not run again.
+/// Both routes in are needed: the read at startup catches the share that
+/// launched the app, [FileHandoff.shareArrived] the one that arrives while it
+/// is already up, whose `main` may not run again.
 class IncomingShares extends ConsumerStatefulWidget {
   const IncomingShares({super.key, required this.child});
 
@@ -27,9 +24,8 @@ class IncomingShares extends ConsumerStatefulWidget {
 class _IncomingSharesState extends ConsumerState<IncomingShares> {
   StreamSubscription<void>? _arrivals;
 
-  /// One page at a time: a second share while the first is still being placed
-  /// would otherwise stack two identical pages. It is offered once the first
-  /// page is gone.
+  /// One page at a time: a second share while the first is being placed would
+  /// stack two identical pages.
   var _asking = false;
 
   @override

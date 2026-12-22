@@ -25,9 +25,9 @@ const botAvatarPresetAssets = [
 const botAvatarLicenceAsset =
     "$appAssets/bot_avatars/open-bot-avatar/LICENSE.txt";
 
-/// The presets, read through the same spec reader an agent's avatar is: a
-/// preset is a spec like any other, and one that fails the contract is
-/// skipped with a line rather than taking the rest down.
+/// The presets, read through the same spec reader an agent's avatar is: one
+/// that fails the contract is skipped with a line rather than taking the rest
+/// down.
 Future<List<BotAvatarSpec>> loadBotAvatarPresets(AssetBundle bundle) async {
   final specs = <BotAvatarSpec>[];
   final texts = await Future.wait(botAvatarPresetAssets.map(bundle.loadString));
@@ -46,10 +46,10 @@ Future<List<BotAvatarSpec>> loadBotAvatarPresets(AssetBundle bundle) async {
 }
 
 /// The user's imported definitions, read from and written to [path]. Kept in
-/// the order they came in; an import whose id is already there replaces it,
-/// the id being what the editor tells two apart. A change is a read, an edit
-/// and a write in one queue, the way `LinkedInstructionsStore`'s is: two
-/// quick imports would otherwise each write back what the other had not seen.
+/// the order they came in; an import whose id is already there replaces it.
+/// A change is a read, an edit and a write in one queue, the way
+/// `LinkedInstructionsStore`'s is, so two quick imports do not each write back
+/// what the other had not seen.
 class BotAvatarLibrary {
   BotAvatarLibrary(FileSystem fs, this.path) : _writer = RenameWriter(fs);
 
@@ -89,7 +89,6 @@ class BotAvatarLibrary {
     ];
   });
 
-  /// The import [id] out. What the library holds after.
   Future<List<BotAvatarDefinition>> remove(String id) => _update(
     (current) => [
       for (final d in current)

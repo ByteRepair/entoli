@@ -1,12 +1,10 @@
 import "package:flutter/material.dart";
 
-/// Morning Edition, the app's one look: the artifact stylesheet's faces and
-/// newsprint colours on modern surfaces. What is read sits on a raised sheet
-/// of paper; what navigates sits on the desk beneath it; one oxblood accent
-/// marks what acts. See "The theme" in `packages/entoli_app/lib/ui/AGENTS.md`.
+/// Morning Edition, the app's one look. See "The theme" in
+/// `packages/entoli_app/lib/ui/AGENTS.md`.
 ///
-/// Fixed rather than seeded: a [ColorScheme] spelled out role by role, since
-/// `fromSeed` tints every surface and no seed lands on cream paper.
+/// Fixed rather than seeded: `fromSeed` tints every surface, and no seed lands
+/// on cream paper.
 final class MorningEdition {
   const MorningEdition._(this.scheme, this.edition);
 
@@ -133,10 +131,7 @@ final class MorningEdition {
   );
 }
 
-/// What Morning Edition has that a [ColorScheme] has no role for: the desk
-/// the sheet lies on, the shadow that lifts paper off it, the green of
-/// something that worked, the purple of work merged, and the ochre of
-/// something the user should know about without a failure.
+/// What Morning Edition has that a [ColorScheme] has no role for.
 @immutable
 class Edition extends ThemeExtension<Edition> {
   const Edition({
@@ -147,23 +142,18 @@ class Edition extends ThemeExtension<Edition> {
     required this.shadow,
   });
 
-  /// Under the sheet: the sidebar, settings' categories, a drawer.
   final Color desk;
 
-  /// A state the user is waiting on, reached.
   final Color success;
 
-  /// A pull request that went in: the purple its host uses.
   final Color merged;
 
-  /// Something the user should notice that is not an error: a muted ochre
-  /// that sits on the paper the way a printer's spot colour would.
   final Color warning;
 
   final List<BoxShadow> shadow;
 
-  /// A theme built by `entoliTheme` always carries one; a bare `ThemeData`
-  /// in a test gets the light one.
+  /// `entoliTheme` always carries one; a bare `ThemeData` in a test gets the
+  /// light one.
   static Edition of(BuildContext context) =>
       Theme.of(context).extension<Edition>() ?? MorningEdition.light.edition;
 
@@ -195,24 +185,17 @@ class Edition extends ThemeExtension<Edition> {
 }
 
 /// Morning Edition's corners, smallest to largest: the larger the thing, the
-/// rounder. Widgets that tune their own radius against their neighbours still
-/// pick from this scale.
+/// rounder.
 abstract final class Corners {
-  /// A row in a list, the search box.
   static const double row = 10;
 
-  /// Fields, buttons, menus, code.
   static const double control = 12;
 
-  /// Cards, and an artifact's card.
   static const double card = 14;
 
-  /// The composer, floating over the conversation.
   static const double composer = 16;
 
-  /// What the user said.
   static const double bubble = 18;
 
-  /// The sheet, dialogs and bottom sheets.
   static const double sheet = 20;
 }

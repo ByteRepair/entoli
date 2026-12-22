@@ -4,8 +4,7 @@ import "permission.dart";
 import "temp_chat_ttl.dart";
 import "date_words.dart" show describeFire;
 
-/// How often a schedule repeats. Declaration order is the order the editor
-/// offers them in.
+/// How often a schedule repeats, in the order the editor offers them.
 enum ScheduleRepeat {
   off,
   hourly,
@@ -24,12 +23,10 @@ enum ScheduleRepeat {
   );
 }
 
-/// When a file trigger fires, and over which kinds of change. Declaration
-/// order is the order the editor offers them in. The one event vocabulary:
-/// what the viewer picks, what the tools accept, and what
-/// [FileWatchEvent.kind] carries — the platform watcher's own shapes are
-/// translated at [IoFileWatches], the edge, and nothing inside matches by
-/// string names.
+/// When a file trigger fires, over which changes, in the order the editor
+/// offers them; the one event vocabulary the viewer, the tools and
+/// [FileWatchEvent.kind] share, the platform watcher's own shapes being
+/// translated at [IoFileWatches].
 enum FileEvent {
   create,
   change,
@@ -45,37 +42,32 @@ enum FileEvent {
     },
   );
 
-  /// Throws on a name this build does not know: the tool's parse wants the
-  /// refusal. A stored list reads tolerantly instead, in [Trigger.fromJson].
+  /// Throws on a name this build does not know, as the tool's parse wants the
+  /// refusal; a stored list reads tolerantly instead, in [Trigger.fromJson].
   static FileEvent fromName(String? name) =>
       values.asNameMap()[name] ?? (throw ArgumentError.value(name, "event"));
 }
 
-/// What sets a trigger off. Data, and nothing but: which behaviour watches
-/// for what is [TriggerKind]'s (see `trigger_kinds.dart`), so the model
-/// knows nothing of timers or watchers.
+/// What sets a trigger off: data only, the behaviour being [TriggerKind]'s
+/// (see `trigger_kinds.dart`).
 sealed class TriggerSource {
   const TriggerSource();
 
   Map<String, dynamic> toJson();
 
-  /// When this source is next due, or null where it never is — one shot
-  /// behind its time, a timer elapsed, a file source (which is never on the
-  /// clock). Whoever changes when a trigger fires recomputes through this;
-  /// the stored [Trigger.nextFireAt] is what a boot receiver reads.
+  /// When this source is next due, or null where it never is; whoever changes
+  /// when a trigger fires recomputes through this, the stored
+  /// [Trigger.nextFireAt] being what a boot receiver reads.
   DateTime? nextAfter(DateTime after);
 
-  /// A description the tools' results and a fire's reason read, in English:
-  /// what this source is, in the user's own words. [now] is the moment a
-  /// relative wording ("today") is judged against — the caller's clock, not
-  /// the wall's, the same steerability everything else date-shaped here has.
+  /// A description the tools' results and a fire's reason read, in English;
+  /// [now] is the moment a relative wording ("today") is judged against.
   String describe({DateTime? now});
 }
 
-/// A wall-clock moment, repeating or not: the reminder shape generalized.
-///
-/// [at] is the anchor the recurrence steps from, in local time — a monthly
-/// one keeps its day of the month, clamped into months too short for it.
+/// A wall-clock moment, repeating or not; [at] is the anchor the recurrence
+/// steps from, in local time, a monthly one keeping its day clamped into
+/// short months.
 class ScheduleSource extends TriggerSource {
   const ScheduleSource({required this.at, this.repeat = ScheduleRepeat.off});
 
@@ -101,9 +93,9 @@ class ScheduleSource extends TriggerSource {
     if (repeat != ScheduleRepeat.off) "repeat": repeat.name,
   };
 
-  /// Calendar arithmetic, not fixed durations: a daily one stays at its
-  /// wall-clock time across a DST shift. Bounded walk — every step moves
-  /// forward one whole period, so this ends.
+  /// Calendar arithmetic, not fixed durations, so a daily one stays at its
+  /// wall-clock time across a DST shift; every step moves forward one whole
+  /// period, so this ends.
   static DateTime? occurrenceAfter(
     ScheduleRepeat repeat,
     DateTime at,
@@ -144,9 +136,8 @@ class ScheduleSource extends TriggerSource {
     }
   }
 
-  /// The same day-of-month in the following month, clamped into it: Jan 31
-  /// monthly lands on Feb 28 and is back on Mar 31, because the anchor's own
-  /// day is what every step derives from.
+  /// The same day-of-month in the following month, clamped into it, every step
+  /// deriving from the anchor's own day.
   static DateTime _monthAfter(DateTime from, DateTime anchor) {
     var year = from.year;
     var month = from.month + 1;
@@ -168,12 +159,9 @@ class ScheduleSource extends TriggerSource {
       year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
 }
 
-/// A one-shot countdown from when it was registered: "in thirty minutes".
-/// The wall-clock moment it points at is [registeredAt] plus [duration],
-/// which is what makes the alarm the schedule's and this one's share: both
-/// precompute a [Trigger.nextFireAt] a boot receiver can arm. [registeredAt]
-/// is set by whoever registers — the tool parse carries none of its own, so
-/// no stored countdown is anchored anywhere but the registering moment.
+/// A one-shot countdown from when it was registered: [registeredAt] plus
+/// [duration], precomputed as a [Trigger.nextFireAt] the boot receiver arms,
+/// anchored at registration because the tool parse carries none of its own.
 class TimerSource extends TriggerSource {
   const TimerSource({required this.duration, required this.registeredAt});
 
@@ -220,10 +208,10 @@ class TimerSource extends TriggerSource {
   };
 }
 
-/// A change under one or more paths. Fires only while the process runs — a
-/// file watch is not a system clock, and nothing on any platform re-delivers
-/// an inotify event to a process that was not there. On Android the process
-/// being frozen holds the events until it thaws; the app closed drops them.
+/// A change under one or more paths; fires only while the process runs, as
+/// nothing re-delivers an inotify event to a process that was not there. On
+/// Android a frozen process holds events until it thaws; a closed app drops
+/// them.
 class FileSource extends TriggerSource {
   const FileSource({
     required this.paths,
@@ -236,12 +224,12 @@ class FileSource extends TriggerSource {
     this.cooldown = const Duration(seconds: 5),
   });
 
-  /// The paths to watch, as given — `project:`- or `chat:`-prefixed, relative,
-  /// or `~`-expanded, the same shapes the file tools resolve. Resolved where
-  /// the watch is built, not here: the model holds none of this at rest.
+  /// The paths to watch, as given, in the shapes the file tools resolve;
+  /// resolved where the watch is built, the model holding none of this at
+  /// rest.
   final List<String> paths;
 
-  /// Which changes fire. Every kind, where a registration says nothing.
+  /// Which changes fire, every kind where a registration says nothing.
   final Set<FileEvent> events;
 
   /// How long a trigger stays quiet after it fired, so a burst of writes is
@@ -268,17 +256,13 @@ class FileSource extends TriggerSource {
 }
 
 /// One trigger: a prompt run at a moment, after a countdown, or on a file
-/// change — in a new headless chat, or in the chat that registered it.
-///
-/// [nextFireAt] is precomputed rather than derived: the boot receiver reads
-/// this file with no engine running, and a second copy of the arithmetic in
-/// Kotlin would drift from this one across DST and month ends the way any
-/// second copy does.
+/// change, in a new headless chat or the one that registered it; [nextFireAt]
+/// is precomputed so the boot receiver needs no copy of the arithmetic in
+/// Kotlin.
 class Trigger {
-  /// [nextFireAt] is what the clock is set against, and null is nothing
-  /// armed — a fired one-shot, a timer gone, or a file source. Whoever
-  /// changes when a trigger fires recomputes it; the constructor stores what
-  /// it is given, so an edit into the past cannot quietly re-arm itself.
+  /// [nextFireAt] is what the clock is set against, null being nothing armed;
+  /// the constructor stores what it is given, so an edit into the past cannot
+  /// quietly re-arm itself.
   Trigger({
     required this.id,
     required this.name,
@@ -300,41 +284,31 @@ class Trigger {
   final String prompt;
   final TriggerSource source;
 
-  /// Where the turn runs. Null is a new chat, headless — what a schedule the
-  /// user set is, and what reminders always were. A chat id is the one that
-  /// registered the trigger, whose conversation carries on: its turns are
-  /// watched, and are not `headless`.
+  /// Where the turn runs: null for a new headless chat, as a user's schedule
+  /// or reminder is, or the id of the chat that registered it, whose watched
+  /// turns are not `headless`.
   final String? chatId;
 
-  /// Which project. Null is the default project, the same null
-  /// [projectOrDefault] resolves; [chatId] wins over it where both are set,
-  /// the chat being already somewhere.
+  /// Which project: null for the default [projectOrDefault] resolves, and
+  /// [chatId] winning over it where both are set.
   final String? project;
 
-  /// The member of an Omada room the fire is addressed to, sigil off —
-  /// `researcher`, not `@researcher` — resolved against the project's
-  /// library where the prompt is composed, and refused at registration
-  /// where the library does not hold them. One shape whatever the target:
-  /// a chatless fire makes the headless chat with this member as its first
-  /// speaker, a same-chat one queues the prompt on the named member's
-  /// FIFO, and either way the routing is the room's own — the mention the
-  /// runner composes routes like any message sent. Validation is where the
-  /// library happens to be (registration, and the editor's dropdown); a
-  /// stored member later deleted is not re-checked, and at fire time a
-  /// name the library does not hold is prose, which the room's mention
-  /// filter already answers.
+  /// The member of an Omada room the fire is addressed to, sigil off
+  /// (`researcher`, not `@researcher`), resolved against the project's library
+  /// where the prompt is composed; a chatless fire makes it the new chat's
+  /// first speaker, a same-chat one queues on its FIFO, and a stored member
+  /// later deleted is not re-checked.
   final String? member;
 
-  /// The new chat's own temporary-chat TTL, written straight onto its
-  /// `meta.json` — the same field the chat settings page sets, with the same
-  /// null meaning inherit the project or app default. Nothing where
-  /// [chatId] names the chat: it lives as long as it does.
+  /// The new chat's own temporary-chat TTL, written onto its `meta.json` with
+  /// null meaning inherit the project or app default; nothing where [chatId]
+  /// names the chat.
   final TempChatTtl? tempChatTtl;
   final bool enabled;
 
-  /// Whether an agent registered it — through the trigger tools in its own
-  /// chat. The editor marks such a row and refuses to rewrite its prompt:
-  /// the conversation holds it.
+  /// Whether an agent registered it through the trigger tools in its own chat;
+  /// the editor marks such a row and refuses to rewrite its prompt, which the
+  /// conversation holds.
   final bool byAgent;
 
   /// Stamped before the turn runs, never after: a crash mid-turn costs a
@@ -349,24 +323,21 @@ class Trigger {
   /// and a collision silently overwrites another trigger's alarm.
   final int? requestCode;
 
-  /// The new chat's `meta.json`: `approveMode` pinned to `never` because
-  /// nobody is there to press a banner, the TTL asked for, and `headless` so
-  /// every turn on it drops `ask_user` and `task`. A trigger pointed at an
-  /// existing chat is watched; its turns run under that chat's own meta.
+  /// The new chat's `meta.json`: `approveMode` pinned to `never` since nobody
+  /// is there to press a banner, and `headless` so turns drop `ask_user` and
+  /// `task`; a trigger on an existing chat runs under that chat's own meta.
   ChatMeta get meta => ChatMeta(
     approveMode: ApproveMode.never,
     tempChatTtl: tempChatTtl,
     headless: true,
   );
 
-  /// What a completion notification titles where the trigger carries no
-  /// name. One copy of the fallback, so the wording of a nameless trigger
-  /// agrees wherever it is said.
+  /// What a completion notification titles where the trigger carries no name,
+  /// one copy of the fallback so the wording agrees wherever it is said.
   String title(Translations tr) => name.isEmpty ? tr.model.reminder : name;
 
-  /// What a fire names itself where one line of it is shown — the arms'
-  /// notification, the settings tile. One copy of the rule, so what a
-  /// nameless trigger reads as agrees wherever it is said.
+  /// What a fire names itself where one line of it is shown, one copy of the
+  /// rule so a nameless trigger reads the same wherever it is said.
   String get label => name.isEmpty ? prompt : name;
 
   Trigger copyWith({
@@ -482,13 +453,9 @@ class Trigger {
       value == null ? null : DateTime.tryParse(value as String);
 }
 
-/// What registering this source at [now] must refuse, or null where it
-/// arms honestly: a one-shot whose moment is already past arms against
-/// nothing and would never fire — the editor refuses that shape at save
-/// ("Pick a time in the future"), and the tool owes the model the same
-/// refusal, as a fixable error it can correct with a later moment. A
-/// repeating schedule's occurrences are ahead of it, and a timer counts
-/// from the registering moment only, so neither is ever past.
+/// What registering this source at [now] must refuse, or null where it arms
+/// honestly: a one-shot whose moment is already past would never fire, and the
+/// tool owes the model the same refusal the editor gives at save.
 String? triggerScheduleProblem(TriggerSource source, DateTime now) =>
     source is ScheduleSource &&
         source.repeat == ScheduleRepeat.off &&

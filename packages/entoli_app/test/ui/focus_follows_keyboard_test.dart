@@ -12,8 +12,7 @@ void main() {
   final field = find.byType(TextField);
   final reply = find.byType(SelectableText);
 
-  /// A field to type in and a reply to select text in, which is the chat page in
-  /// the two parts that matter here.
+  /// The chat page in the two parts that matter here.
   Future<void> pump(WidgetTester tester) => app.pump(
     tester,
     Scaffold(
@@ -55,8 +54,7 @@ void main() {
     await tester.tap(field);
     await softKeyboard(tester, up: true);
 
-    // Selecting text in a reply takes the focus and so closes the keyboard. What
-    // it took is not the keyboard's to give back.
+    // Selecting text in a reply takes the focus and so closes the keyboard.
     await tester.tap(reply);
     await tester.pumpAndSettle();
     await softKeyboard(tester, up: false);

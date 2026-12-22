@@ -14,13 +14,8 @@ import "../widgets/disclosure.dart";
 import "../widgets/environment_section.dart";
 import "cli_sign_in_dialog.dart" show CliAccountSection;
 
-/// One endpoint the agent can call, as a page drawn for what its class
-/// needs: a hosted preset's key in plain words, a local server's nothing to
-/// type, a program's sign-in, or every field of one typed in by hand. The
-/// name, Save and the key check are every page's.
-///
-/// A typed key is put to the provider on Save; one it refuses is said on
-/// the key, and Save turns into Save anyway.
+/// One endpoint the agent can call. A typed key is put to the provider on
+/// Save; one it refuses is said on the key, and Save turns into Save anyway.
 abstract class ProviderPage extends ConsumerWidget {
   const ProviderPage(
     this.edit, {
@@ -30,9 +25,8 @@ abstract class ProviderPage extends ConsumerWidget {
     this.onBack,
   });
 
-  /// The page for what [edit] started from, never what it holds now: an
-  /// entry typed in by hand stays its page when its API is switched to a
-  /// program, and swaps its fields instead.
+  /// The page for what [edit] started from, never what it holds now: a hand
+  /// entry stays its page when its API changes, and swaps its fields instead.
   factory ProviderPage.of(
     ProviderEdit edit, {
     Key? key,
@@ -63,7 +57,6 @@ abstract class ProviderPage extends ConsumerWidget {
   final PageLeading leading;
   final VoidCallback? onBack;
 
-  /// What this kind of provider is configured with, under its name.
   List<Widget> fields(BuildContext context, WidgetRef ref);
 
   /// Whether the name field takes the caret, where nothing below is what a
@@ -120,9 +113,6 @@ abstract class ProviderPage extends ConsumerWidget {
   );
 }
 
-/// A hosted preset, for someone who does not know what a base URL is: the
-/// key, where to get one, and where the provider says what it does with the
-/// prompts. The technical fields are folded under Advanced.
 class KeyedProviderPage extends ProviderPage {
   const KeyedProviderPage(
     super.edit, {
@@ -135,7 +125,6 @@ class KeyedProviderPage extends ProviderPage {
   /// There: [ProviderPage.of] sends a preset here only with its terms.
   PresetTerms get _terms => edit.preset!.terms!;
 
-  /// Whether the key is above Advanced, under its plain name.
   bool get keyAhead => true;
 
   String intro(Translations tr, String service) =>
@@ -190,8 +179,6 @@ class KeyedProviderPage extends ProviderPage {
   }
 }
 
-/// A server on this computer: nothing to type, so nothing but where it
-/// runs. It can sit behind a key, which is offered under Advanced.
 class LocalServerPage extends KeyedProviderPage {
   const LocalServerPage(
     super.edit, {
@@ -209,8 +196,6 @@ class LocalServerPage extends KeyedProviderPage {
       tr.models.serviceRunsOnThisComputer(service: service);
 }
 
-/// A program run here: which program, its sign-in, and what it runs with.
-/// No key: it holds its own sign-in.
 class CliProviderPage extends ProviderPage {
   const CliProviderPage(
     super.edit, {
@@ -226,8 +211,6 @@ class CliProviderPage extends ProviderPage {
   ];
 }
 
-/// An endpoint typed in by hand: its API, and every field that API takes,
-/// swapped when the API is.
 class CustomProviderPage extends ProviderPage {
   const CustomProviderPage(
     super.edit, {
@@ -255,8 +238,8 @@ class CustomProviderPage extends ProviderPage {
           value: LlmApi.anthropic,
           child: Text(context.tr.models.anthropic),
         ),
-        // A program run here, a desktop's own or in Android's Linux, which
-        // iOS cannot do; an entry synced onto it still shows what it is.
+        // A program run here (a desktop's, or Android's Linux; iOS cannot do
+        // one); an entry synced onto it still shows what it is.
         for (final cli in cliProviderPresets)
           if (cli.supported || edit.api == cli.config.api)
             DropdownMenuItem(
@@ -272,9 +255,8 @@ class CustomProviderPage extends ProviderPage {
   ];
 }
 
-/// A text field over one of the edit's values. It owns its controller and
-/// follows [value] where it changes from outside the field: a file chosen,
-/// a key removed.
+/// A text field over one of the edit's values; it follows [value] when that
+/// changes from outside, as when a file is chosen or a key removed.
 class _Field extends StatefulWidget {
   const _Field({
     required this.label,
@@ -335,8 +317,6 @@ class _FieldState extends State<_Field> {
   );
 }
 
-/// The key, said refused where the provider refused it, and the way to
-/// clear one stored.
 class _KeyField extends StatelessWidget {
   const _KeyField(
     this.edit, {
@@ -376,7 +356,6 @@ class _KeyField extends StatelessWidget {
   );
 }
 
-/// [child] folded under an Advanced toggle.
 class _Advanced extends StatefulWidget {
   const _Advanced({required this.child});
 
@@ -399,9 +378,8 @@ class _AdvancedState extends State<_Advanced> {
   );
 }
 
-/// What an endpoint reached over HTTP is configured with, in the terms the
-/// endpoint itself uses. [withKey] where no field above already asks for
-/// the key; otherwise the variable an empty key falls back to is said.
+/// What an HTTP endpoint is configured with, in the endpoint's own terms.
+/// [withKey] where no field above already asks for the key.
 class _HttpFields extends ConsumerWidget {
   const _HttpFields(this.edit, {required this.withKey});
 
@@ -464,7 +442,6 @@ class _HttpFields extends ConsumerWidget {
   }
 }
 
-/// What a program run here is configured with.
 class _CliFields extends ConsumerWidget {
   const _CliFields(this.edit);
 

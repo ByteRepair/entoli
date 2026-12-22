@@ -50,14 +50,13 @@ class ModelDownloads extends Downloads<Installable> {
 
   /// Stop using it before it goes, which is the load-bearing half of a
   /// delete: a pick left naming it would come back with a later download of
-  /// the same model; and the server has a text model's
-  /// file open, so deleting under it leaves a model answering out of a file
-  /// that is no longer there.
+  /// the same model, and the server has a text model's file open, so deleting
+  /// under it leaves a model answering out of a file that is no longer there.
   ///
-  /// The whole pool is stopped rather than the one model, and that is the
-  /// whole reason there is no `stop(id)`: a delete is rare, whatever else was
-  /// up reloads on the next turn that asks for it, and a pool that can be told
-  /// to drop one member by name is a second way to get the list wrong.
+  /// The whole pool is stopped rather than the one model: a delete is rare,
+  /// whatever else was up reloads on the next turn that asks for it, and a
+  /// pool that can drop one member by name is a second way to get the list
+  /// wrong.
   @override
   Future<void> unpick(Installable model) async {
     await ref.read(appSettingsProvider.notifier).forgetModel((

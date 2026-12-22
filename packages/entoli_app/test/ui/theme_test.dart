@@ -75,8 +75,8 @@ void main() {
             .read(appSettingsProvider.notifier)
             .setAppTheme(AppTheme.dark),
       );
-      // A pump, not a settle: the config is right on the next build, and
-      // settling would sit through Material's 200ms theme cross-fade.
+      // A pump, not a settle: settling would sit through Material's 200ms theme
+      // cross-fade.
       await tester.pump();
 
       expect(
@@ -135,11 +135,8 @@ void main() {
     expect(AppSettings.load(app.config).showChapterRailButton, isFalse);
   });
 
-  // The start page's chips are the one place a `/skill` or `@agent` is named
-  // before its trigger is typed, so they are a switch rather than something
-  // always on: a page that says nothing about the library is what a fresh
-  // install opens. That the field survives a write to another one is the
-  // icon's test's job above — `copy()` is the same mechanism for every field.
+  // The start page's chips name a `/skill` or `@agent` before its trigger is
+  // typed, so they are a switch, off on a fresh install.
   group("the command chips", () {
     testWidgets("are offered off, and turning them on persists it", (
       tester,

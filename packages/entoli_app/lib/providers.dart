@@ -114,12 +114,8 @@ final agentBackendProvider = Provider<AgentBackend>(
 );
 final shellProvider = Provider<Shell>((ref) => throw UnimplementedError());
 
-/// Where the shell for [workspace] is standing, live: what the composer's bar
-/// draws while a `!` command is being typed. [workspaceHome] is the project
-/// workspace the turns are handed as their home, only what the shell needs to
-/// word the guest's own fallback for it. Null where there is no workspace to
-/// ask about, or the shell holds no session for one — which the composer
-/// falls back to the guest's view of the workspace itself for.
+/// Where the shell for [workspace] is standing, live; [workspaceHome] is only
+/// what the shell needs to word the guest's fallback.
 final chatShellCwdProvider =
     Provider.family<
       ValueListenable<String?>?,
@@ -135,14 +131,14 @@ final appConfigProvider = Provider<AppConfig>(
   (ref) => throw UnimplementedError(),
 );
 
-/// One per config, since the store's queue is what keeps two pages' saves
-/// from overwriting each other.
+/// One per config, so the store's queue keeps two pages' saves from
+/// overwriting each other.
 final linkedInstructionsStoreProvider = Provider(
   (ref) => LinkedInstructionsStore(ref.watch(appConfigProvider)),
 );
 
-/// The client the marketplace's fetches ride. An override in tests, so the
-/// suite answers the URLs rather than the binding's all-400s stand-in.
+/// The client the marketplace's fetches ride; overridden in tests, whose
+/// binding answers 400.
 final marketplaceClientProvider = Provider<http.Client>(
   (ref) => throw UnimplementedError(),
 );
@@ -160,7 +156,6 @@ final appRestartProvider = Provider<AppRestart>(
 );
 final voiceProvider = Provider<Voice>((ref) => throw UnimplementedError());
 
-/// What a live conversation's audio runs over.
 final liveDevicesProvider = Provider<LiveDevices>(
   (ref) => throw UnimplementedError(),
 );
@@ -168,24 +163,24 @@ final assistantLaunchProvider = Provider<AssistantLaunch>(
   (ref) => throw UnimplementedError(),
 );
 
-/// Every `entoli://` link: the one that launched the app, then each after.
-/// Bound in `main` to `entoli_links`; a test binds a stream of its own.
+/// Every `entoli://` link, launched or after; bound in `main` to
+/// `entoli_links`.
 final appLinksProvider = Provider<Stream<Uri>>(
   (ref) => throw UnimplementedError(),
 );
 
-/// Where a URL leaves the app, for a page that sends the user elsewhere by
-/// one rather than through the `LinkOpener`.
+/// Where a URL leaves the app, for pages that do not go through
+/// `LinkOpener`.
 final linkLauncherProvider = Provider<LinkLauncher>(
   (ref) => throw UnimplementedError(),
 );
 
-/// Where a share link goes to be sent on. Bound in `main` to `entoli_share`.
+/// Where a share link goes to be sent on; bound in `main` to `entoli_share`.
 final shareSheetProvider = Provider<ShareSheet>(
   (ref) => throw UnimplementedError(),
 );
 
-/// The camera a pairing code is scanned with. Bound in `main` to
+/// The camera a pairing code is scanned with; bound in `main` to
 /// `entoli_scanner`.
 final codeScannerProvider = Provider<CodeScanner>(
   (ref) => throw UnimplementedError(),
@@ -194,27 +189,13 @@ final voiceModelStoreProvider = Provider<VoiceModelStore>(
   (ref) => throw UnimplementedError(),
 );
 
-/// Which models a pick can name and get something that works: what is on disk,
-/// plus the system-engine sentinels on a device that has those engines. One set
-/// rather than a set and a question beside it — every gate here asks "is this
-/// pick usable", and a second mechanism for the native half would be a second
-/// thing each of them had to remember.
-///
-/// Read once before the app is built and kept in step after that by whatever
-/// installs or deletes one — the bargain [promptLibraryProvider] makes, for the
-/// reason it makes it. Asked lazily this is a disk scan and a channel call, and
-/// until they answered every reader would be told "none": a button drawn from
-/// it would be drawn wrong for those frames, and a button's callback, which
-/// reads rather than watches, would be wrong on the first press however long
-/// the app had been open.
+/// Which models a pick can name: what is on disk plus the system-engine
+/// sentinels, seeded before the app is built as a lazy scan would read "none".
 class InstalledVoiceModels extends InstalledIds {
   InstalledVoiceModels(super.seed, {this.system = const {}});
 
-  /// The sentinels this device can honour. Held rather than folded into the
-  /// seed, because a re-scan reads the store and would otherwise drop them.
-  /// What a device with no engines answers is an empty set — see
-  /// [Voice.hasEngineInstalls] for the platform question the missing-engine
-  /// block is drawn from instead.
+  /// The sentinels this device can honour, kept apart because a re-scan reads
+  /// the store and would drop them; empty with no engines.
   final Set<String> system;
 
   @override
@@ -224,10 +205,9 @@ class InstalledVoiceModels extends InstalledIds {
   };
 }
 
-/// Which of a catalog's ids are installed and whole: seeded before the app is
-/// built, and [refresh]ed by whatever installs or deletes one — the only thing
-/// that changes the answer. A lazy scan would draw every row "not installed"
-/// first.
+/// Which of a catalog's ids are installed and whole, seeded before the app is
+/// built and refreshed on install; a lazy scan draws every row "not
+/// installed" first.
 abstract class InstalledIds extends Notifier<Set<String>> {
   InstalledIds(this._seed);
 
@@ -258,7 +238,6 @@ final rootfsStoreProvider = Provider<RootfsStore>(
   (ref) => throw UnimplementedError(),
 );
 
-/// Which distributions are installed, for the Terminal page's rows.
 class InstalledRootfs extends InstalledIds {
   InstalledRootfs(super.seed);
 
@@ -275,8 +254,8 @@ final startupToolsProvider = Provider<StartupTools>(
   (ref) => throw UnimplementedError(),
 );
 
-/// Installs [startupToolsProvider]'s at launch, and again when a phone's Linux
-/// is installed or another picked. Listened to for the session's life.
+/// Installs [startupToolsProvider]'s at launch and when the Linux changes;
+/// kept alive for the session.
 final startupToolsInstallProvider = Provider<void>((ref) {
   ref
     ..watch(appSettingsProvider.select((s) => s.rootfsId))
@@ -284,17 +263,14 @@ final startupToolsInstallProvider = Provider<void>((ref) {
   unawaited(ref.watch(startupToolsProvider).install());
 });
 
-/// Apple's on-device model: null where this device has none. Overridden in
-/// `main`.
+/// Apple's on-device model, null where this device has none.
 final appleFmProvider = Provider<AppleFm?>((ref) => null);
 
-/// What failed to answer as this launch started, each said once the app is
-/// up. Overridden in `main`.
+/// What failed to answer as this launch started, each said once the app is up.
 final launchFailuresProvider = Provider<List<Phrase>>((ref) => const []);
 
-/// This device's models as one provider, built once: it reads the settings
-/// and what is installed when asked, so the client the registry caches from
-/// it never holds a stale one.
+/// This device's models, built once; it reads the settings and installed set
+/// when asked, so its client never goes stale.
 final onDeviceModelsProvider = Provider<OnDeviceProvider>(
   (ref) => OnDeviceProvider(
     ref.watch(localEngineProvider),
@@ -304,14 +280,12 @@ final onDeviceModelsProvider = Provider<OnDeviceProvider>(
   ),
 );
 
-/// What runs downloaded models here, and nothing where no build of one reached
-/// it. Overridden in `main`, since resolving it is a channel round trip and
-/// every reader of this is synchronous.
+/// What runs downloaded models here, or nothing where no build reached it;
+/// overridden in `main`, as readers are synchronous.
 final localEngineProvider = Provider<LocalEngine>(
   (ref) => const NoLocalEngine(),
 );
 
-/// Which on-device models are downloaded.
 class InstalledLocalModels extends InstalledIds {
   InstalledLocalModels(super.seed);
 
@@ -324,10 +298,8 @@ final installedLocalModelsProvider =
       () => InstalledLocalModels(const {}),
     );
 
-/// What is loaded on the device and how far each one has got. A notifier over
-/// the port's own [ValueListenable] rather than a second copy of the state:
-/// what starts a model is a turn asking for one, so the settings page is
-/// watching something it did not start.
+/// What is loaded on the device and how far each has got, over the port's own
+/// [ValueListenable] rather than a copy, since a turn starts it.
 class LocalLlmStatus extends Notifier<List<LocalLlmState>>
     with ListenableValue {
   @override
@@ -337,14 +309,12 @@ class LocalLlmStatus extends Notifier<List<LocalLlmState>>
 final localLlmStateProvider =
     NotifierProvider<LocalLlmStatus, List<LocalLlmState>>(LocalLlmStatus.new);
 
-/// The on-device prompt warm-up, or null where there is no server to warm
-/// against — every platform but Android, and an Android whose build shipped no
-/// model server. Overridden in `main`, where the shell that words the system
-/// prompt and the foreground service that shows its notification both are.
+/// The on-device prompt warm-up, null where there is no server to warm
+/// against: everywhere but Android, and some Android builds.
 final localPrefillProvider = Provider<LocalPrefill?>((ref) => null);
 
-/// What the warm-up is doing, for the settings page to draw. A notifier over
-/// the port's own [ValueListenable], like [localLlmStateProvider] beside it.
+/// What the warm-up is doing, over the port's own [ValueListenable] like
+/// [localLlmStateProvider].
 class LocalPrefillStatus extends Notifier<LocalPrefillState?>
     with ListenableValue {
   @override
@@ -359,11 +329,8 @@ final localPrefillStateProvider =
       LocalPrefillStatus.new,
     );
 
-/// Drives the warm-up from the settings that decide it: when the default model
-/// is a downloaded on-device one and prefill is on, warm it; anything else
-/// calls it off. Read once at startup, like [turnKeepAliveProvider] — it sets
-/// up its listeners rather than rebuilding, so it keeps reacting when nothing
-/// is watching it.
+/// Warms the default downloaded model while prefill is on; read once at
+/// startup, it keeps its listeners when unwatched.
 final localPrefillTriggerProvider = Provider<void>((ref) {
   final prefill = ref.watch(localPrefillProvider);
   if (prefill == null) return;
@@ -384,8 +351,6 @@ final localPrefillTriggerProvider = Provider<void>((ref) {
   sync();
 });
 
-/// The model to warm, or null when nothing should be: the default model, where
-/// it is a downloaded on-device one and the user has asked for this.
 String? _prefillTarget(AppSettings settings, Set<String> installed) {
   if (!settings.localModelPrefill) return null;
   if (settings.defaultProviderId != localProviderId) return null;
@@ -394,13 +359,12 @@ String? _prefillTarget(AppSettings settings, Set<String> installed) {
   return id;
 }
 
-/// How this device runs a Linux, and so what the Terminal page offers and
-/// which image a download fetches. Read once at startup — it cannot change
-/// while the app runs. See [LinuxHost].
+/// How this device runs a Linux, and so what the Terminal page offers; read
+/// once at startup, as it cannot change.
 final linuxHostProvider = Provider<LinuxHost>((ref) => const NoLinux());
 
-/// What About says this build is. Read once at startup beside the ABI, and null
-/// where the bundle would not answer — see `appVersion` in `core/platform/`.
+/// What About says this build is, read once at startup, null where the bundle
+/// would not answer.
 final appVersionProvider = Provider<String?>((ref) => null);
 
 /// What keeps commands in while no Linux is picked: the session's terminal
@@ -409,15 +373,13 @@ final terminalConfinementProvider = Provider<Confinement>(
   (ref) => Confinement.none,
 );
 
-/// What this build can do about a newer release of itself: the three desktops
-/// answer with the real platform half, everything else is the one that cannot.
-/// Overridden in `main` beside the rest of the platform ports.
+/// What this build can do about a newer release: the desktops answer with the
+/// real platform half.
 final appUpdateHostProvider = Provider<AppUpdateHost>(
   (ref) => const UnavailableAppUpdateHost(),
 );
 
-/// The menu bar, where the platform has one. Overridden in `main` beside the
-/// rest of the platform ports.
+/// The menu bar, where the platform has one.
 final appMenusProvider = Provider<AppMenus>((ref) => const NoAppMenus());
 
 /// Overridden in `main` on the phones, where the page opens inside the app.
@@ -425,22 +387,19 @@ final signInPagesProvider = Provider<SignInPages>(
   (ref) => const NoSignInPages(),
 );
 
-/// The browser the agent drives, the same instance the backend holds: the
-/// settings page closes it before replacing the embedded one under it.
+/// The browser the agent drives, the same instance the backend holds.
 final agentBrowserProvider = Provider<AgentBrowser>(
   (ref) => const UnavailableAgentBrowser(),
 );
 
 /// The device's integrations and their switches, the same instance the
-/// backend reads at each turn. Overridden in `main` with what this platform
-/// implements; a device with none has an empty list and no Settings page.
+/// backend reads; empty on a device with none.
 final deviceIntegrationsProvider = Provider<DeviceIntegrations>(
   (ref) => DeviceIntegrations(ref.watch(appConfigProvider), const []),
 );
 
-/// The MCP servers the user added and a connection to each, the same
-/// instance the backend gives its turns. Overridden in `main` with this
-/// device's transports; with none, no server is reached.
+/// The MCP servers the user added and a connection to each, the same instance
+/// the backend gives its turns.
 final mcpServersProvider = Provider<McpServers>(
   (ref) => McpServers(
     config: ref.watch(appConfigProvider),
@@ -459,9 +418,8 @@ final mcpSignInProvider = Provider<McpSignIn>(
   ),
 );
 
-/// The chats the sidebar shows as busy: a turn running in it, or its browser
-/// tab open — a chat whose browser is up is active between turns too, and
-/// with the browser hidden nothing else says so.
+/// The chats the sidebar shows as busy: a turn running, or its browser tab
+/// open.
 final busyChatsProvider = Provider<ValueListenable<Set<String>>>((ref) {
   final turns = ref.watch(agentBackendProvider).runningTurns;
   final tabs = ref.watch(agentBrowserProvider).openTabs;
@@ -477,7 +435,6 @@ final busyChatsProvider = Provider<ValueListenable<Set<String>>>((ref) {
   return busy;
 });
 
-/// [choice] as a ref, where it names a model.
 ModelRef? refOf(ModelChoice choice) => switch (choice) {
   (providerId: final String providerId, modelId: final String modelId) => (
     providerId: providerId,
@@ -486,19 +443,9 @@ ModelRef? refOf(ModelChoice choice) => switch (choice) {
   _ => null,
 };
 
-/// Every provider the app can reach, and the one list of them: the backend's
-/// registry runs models from it, and the pickers and gates resolve picks
-/// against it. What the user configured, after the models on this device —
-/// composed here rather than written into `settings.json` because they have no
-/// address to write.
-///
-/// **First in the list, and that decides a collision**: `localProviderId` is
-/// the app's name, and so is `appleProviderId` — a `settings.json` that
-/// happens to use either is shadowed rather than allowed to take the models'
-/// own endpoint away from them.
-///
-/// A new list whenever an install changes, though the on-device provider is
-/// the same one, so what watches this sees a download land.
+/// Every provider the app can reach, the one list the backend and pickers
+/// resolve against; the on-device providers come first, so a `settings.json`
+/// using their ids is shadowed.
 final modelProvidersProvider = Provider<List<LlmProvider>>((ref) {
   ref.watch(installedVoiceModelsProvider);
   ref.watch(installedLocalModelsProvider);
@@ -512,26 +459,15 @@ final modelProvidersProvider = Provider<List<LlmProvider>>((ref) {
   ];
 });
 
-/// The languages the device's own engines offer. A future rather than
-/// something seeded at startup like [installedVoiceModelsProvider]: only the
-/// settings page reads it, and answering it on Android means starting a
-/// synthesiser to ask.
+/// The languages the device's own engines offer; a future because asking
+/// Android starts a synthesiser.
 final systemVoiceLanguagesProvider = FutureProvider<List<VoiceLanguage>>(
   (ref) => ref.watch(voiceProvider).systemLanguages(),
 );
 
-/// The prompt library, per project: the default's is the base set every other
-/// project inherits, and a project's own overrides a same-named default entry
-/// for that project alone. Built once at startup and rebuilt only where
-/// something on screen says the disk changed — the Skills page, importing or
-/// deleting one. See "Skills and agents" in `packages/entoli_core/lib/model/AGENTS.md` for why it
-/// is otherwise read once: nothing downstream waits on it, and a file added
-/// behind the app's back reaches the next launch.
-///
-/// `null` is the default project, the way it is everywhere a project is named.
-/// A project not yet seeded (one created after launch) falls back to the
-/// default's library, which is exactly what it should resolve to until it has
-/// overrides of its own — and the first `reload` builds its real one.
+/// The prompt library per project, where `null` is the default and an unseeded
+/// project falls back to it; built once, as "Skills and agents" in
+/// `packages/entoli_core/lib/model/AGENTS.md` explains.
 class PromptLibraryNotifier extends Notifier<PromptLibrary> {
   PromptLibraryNotifier(this.project, [this._initial]);
 
@@ -543,13 +479,11 @@ class PromptLibraryNotifier extends Notifier<PromptLibrary> {
     final seeded = _initial;
     if (seeded != null) return seeded;
     if (project == null) return PromptLibrary.empty;
-    // An unseeded project inherits the default's set, which is what it
-    // resolves to until it has overrides of its own.
     return ref.read(promptLibraryProvider(null));
   }
 
-  /// Read the sources again, and hand the backend its copy: the agent holds
-  /// one of its own for the `task` tool and the skills it offers a turn.
+  /// Re-reads the sources and hands the backend its copy; the agent holds one
+  /// for the `task` tool and its skills.
   Future<void> reload() async {
     final next = await PromptLibrary.from(
       createPromptSources(ref.read(appConfigProvider), project: project),
@@ -565,12 +499,8 @@ final promptLibraryProvider =
       (project) => PromptLibraryNotifier(project),
     );
 
-/// Reload every project's library at once. The Skills page and a skill install
-/// touch the default's directory (and possibly a project's), so a change has to
-/// land everywhere rather than in the one the page happens to be looking at.
-/// The project list comes from the cached [projectListProvider] rather than a
-/// fresh directory walk, and the per-project reloads overlap since each reads
-/// its own dir.
+/// Reloads every project's library, since a change to the default's directory
+/// reaches them all; the per-project reloads overlap.
 Future<void> reloadAllPromptLibraries(
   T Function<T>(ProviderListenable<T> provider) read,
 ) async {
@@ -600,7 +530,6 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
       ];
   }
 
-  /// Stars [model], or takes its star back.
   Future<void> toggleFavourite(ModelRef model) => _update((s) {
     s.favouriteModels = s.favouriteModels.contains(model)
         ? [...s.favouriteModels.where((f) => f != model)]
@@ -610,9 +539,8 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setReasoningEffort(ReasoningEffort value) =>
       _update((s) => s.reasoningEffort = value);
 
-  /// A model described by hand, on the provider it is reached through. One of
-  /// the same id there is replaced, and so is [replacing] — the provider and id
-  /// an edit moved it from — in the same write.
+  /// Adds a hand-described model, replacing one with the same id and
+  /// [replacing] in the same write.
   Future<void> putCustomModel(
     String providerId,
     ModelInfo model, {
@@ -652,15 +580,13 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setEnvironment(Map<String, String> env) =>
       _update((s) => s.environment = Map.unmodifiable(env));
 
-  /// How many times a retryable turn failure is carried on automatically.
   Future<void> setTurnRetries(int value) =>
       _update((s) => s.turnRetries = value);
 
-  /// How many handoff generations one Omada round may run, app-wide.
   Future<void> setOmadaMaxGenerations(int value) =>
       _update((s) => s.omadaMaxGenerations = value);
 
-  /// The room's scheduling default for projects that picked none of their own.
+  /// The Omada ordering default for projects that picked none of their own.
   Future<void> setOmadaOrdering(OmadaOrdering? value) =>
       _update((s) => s.omadaOrdering = value);
 
@@ -668,26 +594,22 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setTurnMaxSteps(int? value) =>
       _update((s) => s.turnMaxSteps = value);
 
-  /// Whether the conversation is summarized at [setAutoCompactPercent]'s
-  /// share of the window. The manual `/compact` needs nothing here.
+  /// Whether auto-compact runs at [setAutoCompactPercent]'s share of the
+  /// window; manual `/compact` needs nothing here.
   Future<void> setAutoCompact(bool value) =>
       _update((s) => s.autoCompact = value);
 
-  /// The share of the window auto-compact acts at.
   Future<void> setAutoCompactPercent(int value) =>
       _update((s) => s.autoCompactPercent = value);
 
-  /// Whether an export carries the provider keys.
   Future<void> setBackupProviderKeys(bool value) =>
       _update((s) => s.backupProviderKeys = value);
 
-  /// Whether the auto-memory subsystem runs at all.
   Future<void> setAutoMemory(bool value) =>
       _update((s) => s.autoMemory = value);
 
-  /// What the profile page saves in one write: the user's [profile] (null
-  /// clears it), how replies are worded, whether they number the web pages
-  /// they drew on, and Made using Entoli. Any other null keeps its setting.
+  /// Saves the profile page in one write; `null` clears [profile] and keeps
+  /// every other setting.
   Future<void> saveProfileSettings({
     Profile? profile,
     Tone? tone,
@@ -704,8 +626,7 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setAppTheme(AppTheme theme) =>
       _update((s) => s.appTheme = theme);
 
-  /// Whether the new-chat screen names the library's commands and agents as
-  /// chips, or leaves the composer's menus as the only place they are named.
+  /// Whether the new-chat screen names commands and agents as chips.
   Future<void> setShowCommandChips(bool value) =>
       _update((s) => s.showCommandChips = value);
 
@@ -718,30 +639,25 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setAssistantProject(String? project) =>
       _update((s) => s.assistantProject = project);
 
-  /// What voice mode uses [slot] for. Picking a different voice resets which
-  /// of its speakers is used: speaker 40 of Kokoro is nobody in a model with
-  /// eight.
+  /// What voice mode uses [slot] for; picking a voice resets the speaker, as
+  /// not every model has speaker 40.
   Future<void> setVoiceModel(ModelSlot slot, ModelChoice choice) =>
       _update((s) {
         slot.assign(s, choice);
         if (slot == voiceSpeechSlot) s.voiceSpeaker = 0;
       });
 
-  /// Which language the system engines are asked for, or null for the
-  /// device's. It reaches the next session rather than the one running: the
-  /// language is in the intent a recognition is started with and in the
-  /// synthesiser's own state, both settled when a session is built.
+  /// The language the system engines are asked for, or null for the device's;
+  /// it reaches the next session, not the one running.
   Future<void> setVoiceLanguage(String? tag) =>
       _update((s) => s.voiceLanguage = tag);
 
-  /// Which Linux the agent's commands run inside, or null for Android itself.
-  /// It reaches the next command rather than the next turn: the shell resolves
-  /// this per command.
+  /// Which Linux the agent's commands run inside, null for Android itself; it
+  /// reaches the next command, as the shell resolves it per command.
   Future<void> setRootfs(String? id) => _update((s) => s.rootfsId = id);
 
-  /// How many may be loaded at once. Lowering it does not stop anything: the
-  /// cap is read when a model is asked for, so the extra one goes at the next
-  /// turn rather than being killed under a chat that is mid-reply.
+  /// How many local models may load at once; lowering it does not stop
+  /// anything until the next turn.
   Future<void> setMaxLocalModels(int? count) => _applyLocal(
     (s) => s.doc.set(
       SettingKeys.maxLocalModels,
@@ -760,8 +676,8 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setLocalPrefill(bool? on) =>
       _applyLocal((s) => s.doc.set(SettingKeys.localModelPrefill, on));
 
-  /// How many cores the server runs on, or null for every big core. Reaches the
-  /// next server, not the running one — the cap is read when a model loads.
+  /// How many cores the server runs on, null for every big core; reaches the
+  /// next server, not the running one.
   Future<void> setLocalThreads(int? threads) =>
       _applyLocal((s) => s.localModelThreads = threads);
 
@@ -770,39 +686,23 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setLocalKvCachePrompts(int? prompts) =>
       _applyLocal((s) => s.localModelKvCachePrompts = prompts);
 
-  /// Stored, and then the model list is rebuilt. One field at a time and never
-  /// a sibling: threading the others through every setter is what lets a value
-  /// a picker is *showing* as Default be silently written back.
-  ///
-  /// Nothing is started or stopped here. What is running is reconciled against
-  /// these when a turn next asks for a model — see [LocalLlm.serve] — so a
-  /// device or context changed mid-reply does not pull the model out from under
-  /// it.
+  /// Stores one field and rebuilds the model list, writing only that field so
+  /// no other value is written back; running is reconciled when a turn asks.
   Future<void> _applyLocal(void Function(AppSettings) change) async {
     await _update(change);
     ref.invalidate(availableModelsProvider);
   }
 
-  /// How long a temporary chat lives. App-level default; a project and a chat
-  /// can override it, null clearing it. Re-anchors every chat to now so the
-  /// badges appear immediately and the sidebar filter is current.
+  /// Sets the app-level temporary-chat TTL, re-anchoring every chat so badges
+  /// and the sidebar filter stay current.
   Future<void> setTempChatTtl(TempChatTtl? ttl) async {
     await _update((s) => s.doc.set(SettingKeys.tempChatTtl, ttl));
     await ref.read(chatRepositoryProvider).reanchorAllTtl();
     ref.invalidate(chatListProvider);
   }
 
-  /// The endpoints the agent can call, replacing any entry that shares an id;
-  /// one with no id yet is added under a UUID of its own. The model list is
-  /// rebuilt from them, so it is invalidated here rather than left showing the
-  /// old one.
-  ///
-  /// [setKey] is the key decision in the dialog's own encoding — null leaves
-  /// the stored key, `""` clears it, a string stores it — written before the
-  /// state change whose rebuild reads the store.
-  ///
-  /// [adopt] is what choosing a service by name means: it answers new chats at
-  /// its own default, whatever did before.
+  /// Adds or updates an endpoint, writing [setKey] first for the rebuild that
+  /// reads it; [adopt] answers new chats at its own default.
   Future<void> upsertProvider(
     LlmProviderConfig provider, {
     String? setKey,
@@ -834,16 +734,8 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     ref.invalidate(availableModelsProvider);
   }
 
-  /// The endpoints the agent can call, written as given. The model list is
-  /// rebuilt from them, so it is invalidated here rather than left showing
-  /// the old one. Bulk and removal writes: no adoption. A provider removed
-  /// here takes its stored key with it — nothing else would ever delete it,
-  /// and an entry nobody names is a secret kept for no one. A CLI's takes
-  /// its folders, the account signed in there, for the same reason.
-  ///
-  /// [replacedBy] is a removed id to the kept one standing in for it, which
-  /// a sync gives where two shared a name: what named the removed one names
-  /// the other.
+  /// Writes the endpoints as given, deleting a removed provider's stored key
+  /// and CLI folders; [replacedBy] names what stands in for a removed id.
   Future<void> setProviders(
     List<LlmProviderConfig> providers, {
     Map<String, String> replacedBy = const {},
@@ -896,8 +788,7 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     if (listed.isNotEmpty && drop(state.copy())) await _update(drop);
   }
 
-  /// The whole of what each provider offers, for those that list from
-  /// models.dev: an endpoint's own list may name only what is loaded. None
+  /// What each provider offers, for those listing from models.dev; none
   /// before the catalog is fetched.
   static Map<String, Set<String>> _listed(AppSettings s) {
     final catalog = ModelCatalog.current;
@@ -924,19 +815,14 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   /// What the model page's Done writes.
   Future<void> setProviderSet() => _update((s) => s.providerSet = true);
 
-  /// Sets [setting] to [value], or clears it: what a settings controller
-  /// writes, where no setter of its own has more to do.
   Future<void> put<T extends Object>(Setting<T> setting, T? value) =>
       _update((s) => s.doc.set(setting, value));
 
-  /// Sets each of [values] in one write.
   Future<void> putAll(Map<Setting, Object?> values) =>
       _update((s) => s.doc.setAll(values));
 
-  /// Change a copy and publish it: the notifier compares by identity, so
-  /// editing in place would save the file and update nothing on screen.
-  /// [_update] for a writer outside the UI — the customization tools — so
-  /// what it writes lands in the state this process holds.
+  /// Changes a copy and publishes it; editing in place would save and update
+  /// nothing on screen.
   Future<void> edit(void Function(AppSettings) change) => _update(change);
 
   Future<void> _update(void Function(AppSettings) change) {
@@ -945,7 +831,6 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     return commit(next);
   }
 
-  /// Publishes [next] and saves it: every write ends here.
   @protected
   Future<void> commit(AppSettings next) async {
     state = next;
@@ -997,8 +882,8 @@ final deviceModelsProvider = Provider<DeviceModels>((ref) {
   );
 });
 
-/// The settings with every model as what answers it now, which is what runs a
-/// turn or a voice session. [appSettingsProvider] holds what the user picked.
+/// The settings with every model resolved to what answers it now;
+/// [appSettingsProvider] holds what the user picked.
 final resolvedSettingsProvider = Provider<AppSettings>(
   (ref) => modelRoles.resolve(
     ref.watch(appSettingsProvider),
@@ -1035,17 +920,14 @@ final showAdvancedProvider = Provider<bool>(
   (ref) => ref.watch(appSettingsProvider.select((s) => s.showAdvanced)),
 );
 
-/// Whether the start page names the library's commands and agents as chips.
-/// A `select` on the field rather than the settings object, so an unrelated
-/// write does not rebuild the screen: `AppSettings` has no
-/// equality, so its notifier publishes a new instance for every save.
+/// Whether the start page names commands and agents as chips; selects the
+/// field as `AppSettings` has no equality.
 final showCommandChipsProvider = Provider<bool>(
   (ref) => ref.watch(appSettingsProvider.select((s) => s.showCommandChips)),
 );
 
-/// The provider API keys and the TURN password. Overridden in `main` with the
-/// one built over the platform's secret store; faked in tests over a
-/// `FakeSecretStore`.
+/// The provider API keys and the TURN password; overridden in `main` over the
+/// platform's secret store.
 final appSecretsProvider = Provider<AppSecrets>(
   (ref) => throw UnimplementedError(),
 );
@@ -1053,17 +935,14 @@ final appSecretsProvider = Provider<AppSecrets>(
 typedef KeyCheck =
     Future<bool> Function(LlmProviderConfig config, String apiKey);
 
-/// Whether a provider accepts a key, asked of the provider itself. Throws where
-/// it could not be asked.
-/// The programs that can answer in a model's place, as the welcome tour and
-/// first-run setup install and sign them in: the presets, unless a test
-/// stands in fakes that run nothing.
+/// Whether a provider accepts a key; throws where it could not be asked.
+/// The programs that can answer in a model's place; a test may stand in fakes
+/// that run nothing.
 final cliProgramsProvider = Provider<List<CliProvider>>(
   (ref) => cliProviderPresets,
 );
 
-/// The program [config] runs, read for that entry: [programs]' for its API,
-/// its folders named by the entry's id.
+/// The program [config] runs, its folders named by the entry's id.
 CliProvider cliProgramOf(
   List<CliProvider> programs,
   LlmProviderConfig config,
@@ -1074,10 +953,8 @@ final keyCheckProvider = Provider<KeyCheck>(
       (config, apiKey) => providerOf(config).checkKey(apiKey),
 );
 
-/// How much of each allowance the configured provider [id] has spent, where
-/// it says. Asked again when the Providers section comes back to it a minute
-/// or more after it last asked, and not before, so moving between settings
-/// categories does not spend Ollama's ten balance requests a minute.
+/// How much of each allowance provider [id] has spent; asked again on resume
+/// after a minute, sparing Ollama's rate limit.
 final providerUsageProvider =
     FutureProvider.family<List<ProviderUsage>, String>((ref, id) {
       final asked = clock.now();
@@ -1111,9 +988,8 @@ mixin ListenableValue<T> on Notifier<T> {
   }
 }
 
-/// One of the hub's `ValueNotifier`s, watchable. The subclasses below name
-/// which notifier and nothing else, which is also what lets a test override
-/// one without a hub to read.
+/// One of the hub's `ValueNotifier`s, watchable; subclasses name which, so a
+/// test can override one without a hub.
 abstract class HubValue<T> extends Notifier<T> with ListenableValue<T> {
   ValueListenable<T> of(SyncHub hub);
 
@@ -1121,11 +997,8 @@ abstract class HubValue<T> extends Notifier<T> with ListenableValue<T> {
   T build() => bridge(of(ref.watch(syncHubProvider)));
 }
 
-/// The Remotes half of the sidebar: every mirrored chat with who owns it and
-/// whether the connection to them is up.
-///
-/// Deliberately separate from [chatListProvider], which reads the local
-/// store and stays sync-unaware: two sources of truth, never merged.
+/// The Remotes half of the sidebar; deliberately separate from
+/// [chatListProvider], which stays sync-unaware.
 class RemoteChats extends HubValue<List<RemoteChatEntry>> {
   @override
   ValueListenable<List<RemoteChatEntry>> of(SyncHub hub) => hub.remotes;
@@ -1162,11 +1035,8 @@ final remoteWorkspaceProvider = Provider.family<Workspace, String>(
   (ref, chatId) => ref.watch(syncHubProvider).workspaceOf(chatId),
 );
 
-/// Every device this one has paired with, online or not. One list rather than
-/// the registry for membership and the hub for status: a device paired while
-/// the Sync page was open landed in the hub and not in the registry read the
-/// page was still holding, so it did not appear until the page was left and
-/// come back to.
+/// Every device this one has paired with, online or not, in one list rather
+/// than split between registry and hub.
 class PairedDevices extends HubValue<Map<String, PeerState>> {
   @override
   ValueListenable<Map<String, PeerState>> of(SyncHub hub) => hub.peers;
@@ -1187,8 +1057,7 @@ final deviceProjectsProvider =
       DeviceProjects.new,
     );
 
-/// A paired device's project while something is showing it, and only then:
-/// the follow goes with the last watcher, and what was read with it. Null
+/// A paired device's project while something watches it, and only then; null
 /// until the device has answered.
 class RemoteProjectNotifier extends Notifier<RemoteProject?> {
   RemoteProjectNotifier(this.project);
@@ -1224,9 +1093,8 @@ final downloadHoldProvider = Provider<DownloadHold>(
   ),
 );
 
-/// Read once in `main` for its effect: it listens to the backend from the
-/// moment it exists, and nothing ever asks it anything. A provider so that its
-/// lifetime is the container's and `dispose` has a caller.
+/// Read once in `main` for its effect; it listens to the backend from the
+/// moment it exists.
 final turnKeepAliveProvider = Provider<TurnKeepAlive>((ref) {
   final keepAlive = TurnKeepAlive(
     ref.watch(agentBackendProvider),
@@ -1309,14 +1177,12 @@ final reminderAlarmsProvider = Provider<ReminderAlarms>(
   (ref) => const UnavailableReminderAlarms(),
 );
 
-/// The wait before each automatic retry round of a turn. A provider so a test
-/// can hold a round or let it go at once, a real backoff being a bet on the
-/// clock.
+/// The wait before each automatic retry round; a provider so a test can hold
+/// the clock.
 final retryBackoffProvider = Provider<Backoff>((ref) => exponentialBackoff);
 
-/// Whether the app is out of the user's sight, which a turn's tail reads from
-/// outside the widget tree. An `AppLifecycleListener` writes it from the app
-/// root.
+/// Whether the app is out of the user's sight, read outside the widget tree;
+/// an `AppLifecycleListener` writes it.
 final appHiddenProvider = NotifierProvider<AppHidden, bool>(AppHidden.new);
 
 class AppHidden extends Notifier<bool> {
@@ -1327,8 +1193,7 @@ class AppHidden extends Notifier<bool> {
 }
 
 /// How many times the app has come back to the front, written beside
-/// [appHiddenProvider]: what a reading the user may have changed in the
-/// system's settings meanwhile watches, to be asked again.
+/// [appHiddenProvider] so readings ask again.
 final appResumesProvider = NotifierProvider<AppResumes, int>(AppResumes.new);
 
 class AppResumes extends Notifier<int> {
@@ -1338,14 +1203,12 @@ class AppResumes extends Notifier<int> {
   void resumed() => state++;
 }
 
-/// The app's clock, read as "now" by whatever needs a swappable time. The
-/// system clock in production; tests override it with [Clock.fixed] so a
-/// feature that judges dates against "now" — the reminder feature today — is
-/// not judged against the wall clock the suite happens to run on.
+/// The app's clock; tests override it with [Clock.fixed] so date checks do not
+/// depend on the wall clock.
 final clockProvider = Provider<Clock>((ref) => const Clock());
 
 /// The user's triggers, seeded from disk before the container exists and
-/// written through on every change — the same bargain [InstalledRootfs] makes.
+/// written through on every change.
 class Triggers extends Notifier<List<Trigger>> implements TriggerList {
   Triggers(this._seed);
 
@@ -1373,8 +1236,8 @@ class Triggers extends Notifier<List<Trigger>> implements TriggerList {
       if (t.id == trigger.id) trigger else t,
   ]);
 
-  /// Add with its alarm request code assigned: the one place codes are handed
-  /// out, so they stay unique for the trigger's life.
+  /// Adds with its alarm request code assigned, the one place codes are handed
+  /// out.
   Future<void> add(Trigger trigger) =>
       write([...state, trigger.copyWith(requestCode: nextRequestCode(state))]);
 
@@ -1383,12 +1246,8 @@ class Triggers extends Notifier<List<Trigger>> implements TriggerList {
       if (t.id != id) t,
   ]);
 
-  /// A trigger the tools registered for [chatId], which is its target. The
-  /// reload the list change causes puts it under watch the moment it lands.
-  ///
-  /// A timer is anchored here, where the clock is: the parse carried a
-  /// placeholder, and re-anchoring is what makes a countdown thirty seconds
-  /// from *this* rather than from somebody else's midnight.
+  /// Registers a trigger for [chatId]; a timer is anchored to this clock, not
+  /// the parse's.
   Future<Trigger> registerFor(
     String chatId, {
     required TriggerSource source,
@@ -1444,16 +1303,8 @@ final triggersProvider = NotifierProvider<Triggers, List<Trigger>>(
   () => Triggers(const []),
 );
 
-/// The file kind's path resolution — `resolveWorkspacePath` over the pair
-/// of workspaces the turn's own file tools would resolve against: the
-/// same `sharedWorkspace` rule, the same guest translation (a path the
-/// model fed back from inside a guest watches on the host where the guest
-/// keeps it), the same `~`. A trigger registered by a tool names its own
-/// chat, whose workspace exists — the turn ran there; one the user set has
-/// no chat, and its relative base is the project's workspace, the directory
-/// a chat of its own would share. There are no arguments of the resolver's
-/// own to get wrong — everything it passes is what the read tool would be
-/// passed, which is the parity the tool schema promises.
+/// Resolves a trigger's path as the turn's file tools would; a chatless
+/// trigger's relative base is the project workspace.
 String _resolveTriggerPath(
   AppConfig config,
   Shell shell,
@@ -1484,20 +1335,17 @@ final turnSenderProvider = Provider<TurnSender>(
   (ref) => throw UnimplementedError(),
 );
 
-/// Puts a chat on screen for [chatIntentsProvider]. Overridden in `main`,
-/// which binds the UI's.
+/// Puts a chat on screen for [chatIntentsProvider]; overridden in `main`.
 final chatPresenterProvider = Provider<ChatPresenter>(
   (ref) => throw UnimplementedError(),
 );
 
-/// A turn's state, and its stop, from outside its page. Overridden in `main`,
-/// which binds the controllers'.
+/// A turn's state, and its stop, from outside its page.
 final turnControlProvider = Provider<TurnControl>(
   (ref) => throw UnimplementedError(),
 );
 
-/// The writes behind a chat's row menu. Overridden in `main`, which binds
-/// the UI's.
+/// The writes behind a chat's row menu.
 final chatEditorProvider = Provider<ChatEditor>(
   (ref) => throw UnimplementedError(),
 );
@@ -1515,11 +1363,8 @@ final chatIntentsProvider = Provider<ChatIntents>(
   ),
 );
 
-/// Started once beside the sweep timer. It listens to the list from here, so
-/// an edit anywhere rebuilds every kind's watch without the editor having to
-/// know the kinds exist. The registry — the kinds that exist, in the order
-/// they answer the source picker — is built here rather than held as a
-/// constant, because each kind takes its port.
+/// Started once beside the sweep timer; it listens to the list from here, so
+/// an edit rebuilds every kind's watch.
 final triggerManagerProvider = Provider<TriggerManager>((ref) {
   final alarms = ref.watch(reminderAlarmsProvider);
   final manager = TriggerManager(
@@ -1590,18 +1435,14 @@ final chatRepositoryProvider = Provider<ChatRepository>((ref) {
   return repo;
 });
 
-/// The sidebar's list: the chats on disk, in every project — each says which
-/// one it is in. A new chat joins when its first message is saved, and whoever
-/// changes what the list shows invalidates it.
+/// The sidebar's list of chats on disk, in every project; each says which
+/// project it is in.
 final chatListProvider = FutureProvider<List<ChatState>>(
   (ref) => ref.watch(chatRepositoryProvider).listChats(),
 );
 
-/// Keeps the sidebar's list in step with local deletions. The widget that
-/// asked for a delete invalidates [chatListProvider] too, but its ref may be
-/// gone by the time the await returns; this listens to the repo's `Deleted`
-/// event so the row pointing at a chat whose data is gone cannot stay up. Read
-/// once at startup to keep the subscription alive for the app's lifetime.
+/// Keeps the sidebar's list in step with deletions when the deleting widget's
+/// ref is already gone; read once at startup.
 final chatDeletionRefreshProvider = Provider<void>((ref) {
   final repo = ref.watch(chatRepositoryProvider);
   final sub = repo.changes.listen((event) {
@@ -1610,14 +1451,13 @@ final chatDeletionRefreshProvider = Provider<void>((ref) {
   ref.onDispose(sub.cancel);
 });
 
-/// The projects that exist, for the sidebar's switcher. The default project is
-/// not in it: it is null, and it is always there.
+/// The named projects that exist; the default project is null and not in it.
 final projectListProvider = FutureProvider(
   (ref) => ref.watch(chatRepositoryProvider).listProjects(),
 );
 
-/// Whether a models.dev catalog is on hand: fetched this session, or cached
-/// on disk for the launch to read. Without one the setup screen fetches it.
+/// Whether a models.dev catalog is on hand, fetched this session or cached on
+/// disk.
 final modelCatalogFetchedProvider = Provider<bool>((ref) {
   void changed() => ref.invalidateSelf();
   ModelCatalog.notifier.addListener(changed);
@@ -1625,14 +1465,13 @@ final modelCatalogFetchedProvider = Provider<bool>((ref) {
   return ref.watch(modelCatalogRefresherProvider).hasCatalog;
 });
 
-/// What models.dev is fetched through, a client per fetch. Faked in tests,
-/// so none reaches it.
+/// What models.dev is fetched through, a client per fetch; faked in tests.
 final modelsDevClientProvider = Provider<http.Client Function()>(
   (ref) => tlsClient,
 );
 
-/// What keeps models.dev's catalog fresh, started once by `main`. The first
-/// provider added fetches a stale one.
+/// Keeps models.dev's catalog fresh, started once by `main`; the first provider
+/// added fetches a stale one.
 final modelCatalogRefresherProvider = Provider<ModelCatalogRefresher>((ref) {
   final refresher = ModelCatalogRefresher(
     ref.read(appConfigProvider),
@@ -1649,10 +1488,8 @@ final modelCatalogRefresherProvider = Provider<ModelCatalogRefresher>((ref) {
   return refresher;
 });
 
-/// Asked again when models.dev's catalog arrives, since a provider with no
-/// models endpoint lists from it, but not when what a listing said lands in
-/// the catalog, and when an on-device model is downloaded or deleted, since
-/// the on-device provider lists what is on disk.
+/// Asked again when models.dev's catalog arrives or an on-device model is
+/// downloaded or deleted.
 final availableModelsProvider = FutureProvider<List<ModelOption>>((ref) {
   final listedFrom = ModelCatalog.current;
   void catalogChanged() {
@@ -1665,15 +1502,8 @@ final availableModelsProvider = FutureProvider<List<ModelOption>>((ref) {
   return ref.watch(agentBackendProvider).models();
 });
 
-/// The window [chatId]'s model runs in: the chat's own choice, else the app
-/// default, as the catalog knows it — held to the settings' Total Context,
-/// which is the most any chat is let grow to and also the guess where the
-/// catalog does not know the model. A ceiling rather than only a fallback
-/// because a share of a million-token window is a context no model reads
-/// well; the auto-compact threshold and the context page read this, while
-/// the summarizer keeps the model's own window for how much it can read. Read
-/// from the chat's meta, so it is there before any turn, and computed again
-/// when the meta, the settings or the catalog change.
+/// The window [chatId]'s model runs in: its choice or the app default, held to
+/// the settings' Total Context and read from the chat's meta.
 final contextWindowProvider = FutureProvider.autoDispose.family<int, String>((
   ref,
   chatId,
@@ -1693,23 +1523,16 @@ final contextWindowProvider = FutureProvider.autoDispose.family<int, String>((
   return repo.contextWindowOf(chatId);
 });
 
-/// The same models in the one order every picker lists them in. Sorted here
-/// rather than in `build`, since an endpoint that offers hundreds is sorted
-/// again on every keystroke that rebuilds a settings page.
+/// The same models in one shared order, sorted here rather than rebuilt on
+/// every settings keystroke.
 final sortedModelsProvider = FutureProvider<List<ModelOption>>((ref) async {
   String name(ModelOption m) => (m.label ?? m.modelId).toLowerCase();
   final models = [...await ref.watch(availableModelsProvider.future)];
   return models..sort((a, b) => name(a).compareTo(name(b)));
 });
 
-/// An agent's face — its photo or its Bot Avatar — or null where it has
-/// neither. Named like the `.md` — `<agents dir>/<name>.png` and
-/// `<name>.avatar.json` — and resolved over the same tier walk
-/// the library answers mentions with, so a project's own picture wins over
-/// an inherited one. Auto-disposed: held, an
-/// avatar on every row would keep every agent's file in memory. It watches
-/// the project's library, so every write that reloads the library — every
-/// one that touches an agent does — re-reads the face with it.
+/// An agent's face by `<agents dir>/<name>.png` or `<name>.avatar.json`, over
+/// the same tier walk; auto-disposed as each row would hold one.
 final agentPictureProvider = FutureProvider.autoDispose
     .family<AgentFace?, ({String? project, String name})>((ref, key) async {
       ref.watch(promptLibraryProvider(key.project));
@@ -1721,14 +1544,12 @@ final agentPictureProvider = FutureProvider.autoDispose
       );
     });
 
-/// The Bot Avatars the app ships, read once from the bundle.
 final botAvatarPresetsProvider = FutureProvider<List<BotAvatarSpec>>(
   (ref) => loadBotAvatarPresets(rootBundle),
 );
 
-/// The Bot Avatar definitions the user imported, offered in the avatar
-/// editor beside the presets. Removing one takes away nothing an agent
-/// wears: an agent's spec carries its own copy of the definition.
+/// The Bot Avatar definitions the user imported; removing one takes away
+/// nothing an agent wears, as its spec carries a copy.
 final importedBotAvatarsProvider =
     AsyncNotifierProvider<ImportedBotAvatars, List<BotAvatarDefinition>>(
       ImportedBotAvatars.new,
@@ -1754,25 +1575,20 @@ class ImportedBotAvatars extends AsyncNotifier<List<BotAvatarDefinition>> {
       state = AsyncData(await _library.remove(id));
 }
 
-/// A project's own settings, loaded off `project.json`. Null is the default
-/// project, which lives in the data directory. The project name is the
-/// constructor argument, the way [ChatController] takes a chat id.
+/// A project's own settings from `project.json`; null is the default project.
 final projectSettingsProvider =
     NotifierProvider.family<ProjectSettingsNotifier, ProjectSettings, String?>(
       ProjectSettingsNotifier.new,
     );
 
-/// A paired device's project's settings, written there. Until it answers,
-/// the defaults; a page waits on `Project.loaded` rather than draw them.
+/// A paired device's project settings, written there; until it answers, the
+/// defaults.
 final remoteProjectSettingsProvider = NotifierProvider.autoDispose
     .family<ProjectSettingsNotifier, ProjectSettings, ProjectRef>(
       RemoteProjectSettingsNotifier.new,
     );
 
-/// Whether Omada runs in [project]: the one rule [omadaFor] resolves — a
-/// built-in's spec, a user project's toggle, the default project false —
-/// read the way the UI reads it, so a toggle landing re-renders each of
-/// these surfaces.
+/// Whether Omada runs in [project], by the one rule [omadaFor] resolves.
 final omadaOnProvider = Provider.family<bool, String?>((ref, project) {
   return omadaFor(
     project,
@@ -1782,12 +1598,8 @@ final omadaOnProvider = Provider.family<bool, String?>((ref, project) {
   );
 });
 
-/// What the new-chat screen asks over [project]'s badge: the project's own
-/// description where it set one, a built-in's shipped question, or the
-/// app-wide default — or nothing, where the project set an empty one. The
-/// read the screen makes, so an edit landing re-sweeps the headline. Null
-/// and empty mean the same thing here — nothing to ask — so the answer is
-/// the one string the sweep takes.
+/// What the new-chat screen asks over [project]'s badge, empty where nothing
+/// is asked.
 final emptyChatQuestionProvider = Provider.family<String, String?>((
   ref,
   project,
@@ -1817,15 +1629,13 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
     return ProjectSettings.load(_config, project: project);
   }
 
-  /// Sets [setting] to [value] here, or clears it to inherit.
+  /// Sets [setting] here, null clearing it to inherit.
   Future<void> put<T extends Object>(Setting<T> setting, T? value) =>
       _update((s) => s.doc.set(setting, value));
 
-  /// Sets each of [values] here in one write.
   Future<void> putAll(Map<Setting, Object?> values) =>
       _update((s) => s.doc.setAll(values));
 
-  /// Which auto-memory store this project's chats use.
   Future<void> setMemory(Tristate value) => _update((s) => s.memory = value);
 
   /// Whether this project's chats can carry several agents in one round.
@@ -1835,28 +1645,25 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
   Future<void> setOmadaOrdering(OmadaOrdering? value) =>
       _update((s) => s.omadaOrdering = value);
 
-  /// How many handoff generations a round may run here. Null means the app
-  /// default stands.
+  /// How many handoff generations a round may run here, null for the app
+  /// default.
   Future<void> setOmadaMaxGenerations(int? value) =>
       _update((s) => s.omadaMaxGenerations = value);
 
-  /// How many model calls a direct turn may make here. Null means the app
-  /// default stands.
+  /// How many model calls a direct turn may make here, null for the app
+  /// default.
   Future<void> setTurnMaxSteps(int? value) =>
       _update((s) => s.turnMaxSteps = value);
 
-  /// The project's answers for the profile page: how its turns are worded,
-  /// and whether they number the web pages they used. Null means the app
-  /// default stands. One write: the page saves both at once, and two writes
-  /// of the one `project.json` would supersede each other.
+  /// Saves the profile page's tone and citations in one write, as two would
+  /// supersede each other.
   Future<void> saveProfileSettings({Tone? tone, bool? citations}) => _update(
     (s) => s
       ..tone = tone
       ..citations = citations,
   );
 
-  /// The project's own command variables. Null means none, and the app-level
-  /// ones stand alone.
+  /// The project's own command variables, null for none.
   Future<void> setEnvironment(Map<String, String>? environment) =>
       _update((s) => s.environment = environment);
 
@@ -1865,7 +1672,6 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
   Future<void> setWritableDirs(List<String> value) =>
       _update((s) => s.writableDirs = value);
 
-  /// The folder this project's work is in. Null clears it.
   Future<void> setProjectFolder(String? value) =>
       _update((s) => s.projectFolder = value);
 
@@ -1874,28 +1680,26 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
   Future<void> setProjectSandbox(bool? value) =>
       _update((s) => s.sandbox = value);
 
-  /// What the new-chat screen asks over this project's badge. Null is the
-  /// app default; empty is the screen asking nothing.
+  /// What the new-chat screen asks over this project's badge; null is the app
+  /// default, empty asks nothing.
   Future<void> setDescription(String? value) =>
       _update((s) => s.description = value);
 
-  /// Override the app-level temporary-chat TTL for this project. Null means
-  /// inherit the app default. Re-anchors the project's chats to now so the
-  /// badges appear immediately.
+  /// Overrides the app's temporary-chat TTL here, null inheriting;
+  /// re-anchors the project's chats to now.
   Future<void> setTempChatTtl(TempChatTtl? ttl) async {
     await _update((s) => s.tempChatTtl = ttl);
     await reanchor();
   }
 
-  /// The whole of it at once, as a paired device sends it. A TTL change
-  /// re-anchors the way [setTempChatTtl] does.
+  /// Replaces the whole of it, as a paired device sends it; a TTL change
+  /// re-anchors.
   Future<void> replace(ProjectSettings next) async {
     final ttlChanged = next.tempChatTtl != state.tempChatTtl;
     await commit(next.copy());
     if (ttlChanged) await reanchor();
   }
 
-  /// Re-anchors the project's chats to a TTL just set.
   @protected
   Future<void> reanchor() async {
     await ref.read(chatRepositoryProvider).reanchorProjectTtl(project);
@@ -1908,7 +1712,6 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
     return commit(next);
   }
 
-  /// Publishes [next] and saves it: every write ends here.
   @protected
   Future<void> commit(ProjectSettings next) async {
     state = next;
@@ -1916,8 +1719,8 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
   }
 }
 
-/// The same setters over a paired device's project: each change is sent there
-/// and lands back as what the device wrote.
+/// The same setters over a paired device's project, each change sent there and
+/// landing back.
 class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
   RemoteProjectSettingsNotifier(this.at) : super(at.project);
 
@@ -1943,9 +1746,8 @@ class RemoteProjectSettingsNotifier extends ProjectSettingsNotifier {
   }
 }
 
-/// The one adapter the tools' registry rides over: the provider notifier,
-/// so a registration lands in the list this process watches and is armed by
-/// the manager's own reload.
+/// The one adapter the tools' registry rides over, so a registration lands in
+/// the list this process watches.
 class ProviderTriggerOwner implements TriggerRegistryOwner {
   ProviderTriggerOwner(this._container);
 

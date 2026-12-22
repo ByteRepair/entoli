@@ -5,8 +5,6 @@ import "../../../model/plan.dart";
 import "../../translation.dart";
 import "message_text.dart" show MessageText;
 
-/// The plan's tasks under their headings, each opening to its details. The
-/// headings show only where the plan has more than one.
 class PlanTaskList extends StatelessWidget {
   const PlanTaskList({super.key, required this.sections});
 
@@ -75,8 +73,6 @@ class _PlanTaskTile extends StatelessWidget {
   }
 }
 
-/// How a task's state is drawn, a plan's or a task list's: its icon, colour
-/// and the word for it.
 (IconData, Color, Phrase) taskLook(PlanTaskStatus status, ColorScheme scheme) =>
     switch (status) {
       PlanTaskStatus.done => (

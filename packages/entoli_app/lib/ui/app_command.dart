@@ -6,15 +6,12 @@ import "../app/app_items.dart";
 import "../core/platform/form_factor.dart";
 export "../app/app_items.dart";
 
-/// Whether the platform's chord key is Cmd rather than Ctrl.
 bool get appleKeyboard => isApple;
 
-/// Whether the menu bar is on screen whatever the user does, so a page it
-/// opens needs no other way there. Not iPadOS's, which hides until asked for
-/// and is not there at all without a pointer.
+/// Whether the menu bar stays on screen whatever the user does; not
+/// iPadOS's, which hides until asked for.
 bool get menuBarAlwaysShown => defaultTargetPlatform == TargetPlatform.macOS;
 
-/// An [AppKey] as Flutter hears and prints it.
 extension AppKeyCaps on AppKey {
   LogicalKeyboardKey? get logicalKey => switch (char) {
     "," => LogicalKeyboardKey.comma,
@@ -22,8 +19,6 @@ extension AppKeyCaps on AppKey {
     final char => LogicalKeyboardKey.findKeyByKeyId(char.codeUnitAt(0)),
   };
 
-  /// The keys as they are printed on this platform's keyboard, in the order
-  /// it names them.
   List<String> get caps {
     final cap = logicalKey!.keyLabel;
     return appleKeyboard
@@ -32,11 +27,9 @@ extension AppKeyCaps on AppKey {
   }
 }
 
-/// An [AppItem]'s keys as Flutter hears them.
 extension AppItemKeys on AppItem {
   LogicalKeyboardKey? get logicalKey => key?.logicalKey;
 
-  /// The keys, as a shortcut takes them; null for an item with none.
   SingleActivator? get activator => switch ((key, logicalKey)) {
     (final key?, final logical?) => SingleActivator(
       logical,
@@ -49,8 +42,8 @@ extension AppItemKeys on AppItem {
   };
 }
 
-/// The item the keys held down with [event] make, if any. Exact on every
-/// modifier, so Ctrl+Shift+N is not also Ctrl+N.
+/// The item [event]'s keys make, if any; every modifier must match, so
+/// Ctrl+Shift+N is not also Ctrl+N.
 AppItem? appItemOf(KeyEvent event) => appItems
     .where(
       (c) => c.activator?.accepts(event, HardwareKeyboard.instance) ?? false,

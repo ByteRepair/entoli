@@ -4,10 +4,9 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/pull_request.dart";
 import "package:entoli_core/model/shell.dart";
 
-/// GitHub's own `gh`, asked about pull requests as a command of [_project]
-/// would ask it: under that project's environment, which may name the account.
-/// Every answer is null where there is no such pull request or `gh` could
-/// not say; only the second is logged.
+/// GitHub's own `gh`, asked under [_project]'s environment, which may name the
+/// account. Every answer is null where there is no such pull request or `gh`
+/// could not say; only the second is logged.
 final class GitHubCli {
   const GitHubCli(this._shell, this._project, this._environment);
 
@@ -23,7 +22,6 @@ final class GitHubCli {
     "GH_NO_UPDATE_NOTIFIER": "1",
   };
 
-  /// The pull request of the branch checked out in [worktree].
   Future<PullRequest?> ofBranchIn(String worktree) =>
       _view("gh pr view --json $_fields", from: worktree);
 

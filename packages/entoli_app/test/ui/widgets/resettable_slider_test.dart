@@ -26,8 +26,8 @@ void main() {
     );
   }
 
-  /// What the slider under test holds: its position read off the widget, so
-  /// the label's painted text (shown only mid-drag) is not what is asserted.
+  /// What the slider holds, read off the widget rather than the label's painted
+  /// text.
   double positionOf(WidgetTester tester) =>
       tester.widget<Slider>(find.byType(Slider)).value;
 

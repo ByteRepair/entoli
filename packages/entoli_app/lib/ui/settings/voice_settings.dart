@@ -29,9 +29,6 @@ import "settings_part_page.dart";
 
 const _app = AppAddress();
 
-/// Settings > Voice: how the user talks, then the models that way uses,
-/// picked on the same catalog page as every other model, and where Android's
-/// assistant gesture lands. Downloading is Settings > On-device's.
 class VoiceSettings extends SettingsCategoryPage {
   const VoiceSettings({super.key});
 
@@ -45,7 +42,6 @@ class VoiceSettings extends SettingsCategoryPage {
   ];
 }
 
-/// Where the system's assistant gesture lands, on a platform that has one.
 class _AssistantPart extends SettingsSection {
   const _AssistantPart() : super("voice.assistant", const _AssistantSection());
 
@@ -134,9 +130,8 @@ class _VoiceSection extends ConsumerWidget {
   }
 }
 
-/// Which of a provider's voices is used, by its own name for one: picked from
-/// a list where the provider names its voices, the first of them until one
-/// is, and typed where it names none. Beside it, a sample read in it.
+/// Which of a provider's voices is used, by its own name for one: picked from a
+/// list where the provider names its voices, typed where it names none.
 class _VoiceField extends ConsumerWidget {
   const _VoiceField(this.source);
 
@@ -182,13 +177,10 @@ class _VoiceField extends ConsumerWidget {
     );
   }
 
-  /// A provider's lower-case id for a voice, as a name.
   static String _titled(String voice) =>
       voice.isEmpty ? voice : voice[0].toUpperCase() + voice.substring(1);
 }
 
-/// The model in one of voice mode's [slot]s, and beneath it what that model is
-/// set up with: which of its voices, and the language where it is the system's.
 class _VoiceModelField extends ConsumerWidget {
   const _VoiceModelField({
     required this.slot,
@@ -230,8 +222,7 @@ class _VoiceModelField extends ConsumerWidget {
   }
 }
 
-/// Reading a sample out in a voice, or stopping it. Off with nothing to read
-/// it, and saying so.
+/// Reading a sample out in a voice, or stopping it.
 class _PreviewButton extends ConsumerWidget {
   const _PreviewButton({required this.id, required this.sample});
 
@@ -258,14 +249,9 @@ class _PreviewButton extends ConsumerWidget {
   }
 }
 
-/// What to do when the device has no engine for one half of voice mode: an
-/// empty picker is otherwise a dead end with nothing saying it is one install
-/// away from working.
-///
-/// Recognition's half is a setting as often as an install: the framework
-/// gives a recognizer the microphone only where it is the system's
-/// voice-input service, so a downloaded-but-unset recognizer reads here as a
-/// missing one, and is named as the same thing to do about it.
+/// What to do when the device has no engine for one half of voice mode. The
+/// framework gives a recognizer the microphone only where it is the system's
+/// voice-input service, so a downloaded-but-unset recognizer reads as missing.
 class _MissingEngines extends ConsumerWidget {
   const _MissingEngines();
 
@@ -331,18 +317,17 @@ class _EngineLink extends ConsumerWidget {
   );
 }
 
-/// Which of a speech model's voices is used.
 class _SpeakerField extends ConsumerWidget {
   const _SpeakerField();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Nothing picked, a provider's, or the system synthesiser — whose voice
-    // is set in the OS, so there is no list of them here to offer.
+    // Nothing picked, a provider's, or the system synthesiser, whose voice is
+    // set in the OS: there is no list to offer here.
     final speakers = ref.watch(pickedSpeechProvider)?.speakers ?? 0;
     if (speakers == 0) return const SizedBox.shrink();
-    // Otherwise drawn even where the model has one voice: a field that came
-    // and went with the model above would make picking one change the page.
+    // Drawn even where the model has one voice: a field that came and went with
+    // the model above would make picking one change the page.
     final scope = scopeOf(ref, _app);
     final value = speakerAmong(
       speakers,
@@ -373,7 +358,6 @@ class _SpeakerField extends ConsumerWidget {
 }
 
 /// Which language the device's own engines are asked to hear and speak in.
-/// Nothing is drawn where the device names no languages.
 class _LanguageField extends ConsumerWidget {
   const _LanguageField();
 
@@ -389,9 +373,8 @@ class _LanguageField extends ConsumerWidget {
       value: picked,
       options: {
         for (final language in offered) language.tag: language.name,
-        // A settings file carried off another phone names a language this
-        // one has no entry for, kept and named by its tag: the phone it came
-        // from is the one that knows what it meant.
+        // A settings file carried off another phone names a language this one
+        // has no entry for: kept and named by its tag.
         if (picked != null && !offered.any((l) => l.tag == picked))
           picked: picked,
       },
@@ -402,9 +385,7 @@ class _LanguageField extends ConsumerWidget {
 }
 
 /// Where the system's assistant gesture lands: which project the new chat
-/// belongs to, and which view opens on it. Android's only: the settings are
-/// the app's everywhere, but only a platform that can be the assistant has an
-/// answer to them.
+/// belongs to, and which view opens on it. Android's only.
 class _AssistantSection extends ConsumerWidget {
   const _AssistantSection();
 

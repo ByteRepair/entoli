@@ -1,10 +1,9 @@
 /// How much of a command's effect its own text proves, decided per segment
 /// before anything asks a model or a human. Where [ShellCommandAnalysis]
 /// answers "can this parse be answered for at all", this answers the narrower
-/// question the approval tiers want: is this segment provably non-modifying;
-/// and is it a fetch the network rules cover. The safe side is the
-/// deterministic side, so any segment this cannot fully parse stands down to
-/// the banner path rather than being guessed at.
+/// question: is this segment provably non-modifying, and is it a fetch the
+/// network rules cover. The safe side is deterministic, so a segment it cannot
+/// fully parse stands down to the banner path.
 library;
 
 import "shell_command_analysis.dart" show plainCommand;

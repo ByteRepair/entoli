@@ -1,11 +1,10 @@
 // The directory grant tools. The model asks for write access to a directory
-// outside the workspaces with `add_directory`, the user answers on the
-// approval banner: the directory joins the turn's runtime grant through
+// outside the workspaces with `add_directory`, the user answers on the approval
+// banner: the directory joins the turn's runtime grant through
 // [ApprovalGate.grant], and an "always" answer lands in the named tier's
 // `writableDirs` — [ChatRepository.respondApproval] persists
 // `ToolApproval.deniedDirs` there, so the tool carries its directory in that
-// field. Nothing persists or is granted without the banner: the description
-// is the only thing that tells the model the tool exists.
+// field. Nothing persists or is granted without the banner.
 
 import "../../model/agent_backend.dart";
 import "../../model/models.dart";
@@ -19,17 +18,13 @@ import "agent_tool.dart";
 import "turn.dart";
 import "../tool_outcome.dart";
 
-/// The directory grant request. The banner is the whole grant: the model
-/// names a directory, the user answers on the ordinary approval banner less
-/// its plain Allow, and the rest of this turn is covered by the gate's grant.
-/// It rides `ask` — a banner somebody answers — and only a top-level turn is
-/// its own chat's to cover.
+/// The directory grant request: the user answers on the ordinary approval
+/// banner less its plain Allow, and the rest of this turn is covered by the
+/// gate's grant. It rides `ask`, and only a top-level turn is its own chat's to
+/// cover.
 ///
-/// Three shapes refuse before any banner: the app's own data tree — the
-/// data directory, anything beneath it, or anything containing it, which
-/// would make the app's settings, secrets and chats writable from inside its
-/// own permit — a path that names nothing, and a file where a directory was
-/// asked for.
+/// Refused before any banner: the app's own data tree, a path that names
+/// nothing, and a file where a directory was asked for.
 class AddDirectoryTool extends AgentTool {
   AddDirectoryTool(super.offer);
 
@@ -130,9 +125,8 @@ class AddDirectoryTool extends AgentTool {
       );
       return;
     }
-    // The banner names the resolved path — the real directory is what a yes
-    // agrees to — and carries it in `deniedDirs`, the field the repository's
-    // approval answer already persists on.
+    // The banner names the resolved path, and carries it in `deniedDirs`, the
+    // field the repository's approval answer already persists on.
     final approval = ToolApproval(
       id: call.id,
       toolName: addDirectoryName,
@@ -193,16 +187,14 @@ class AddDirectoryTool extends AgentTool {
   }
 }
 
-/// Whether [offer]'s turn is handed `add_directory`: offered, and in the
-/// agent's tools. What a `bash` result's steering toward it reads, so it
-/// names no tool the model cannot call.
+/// Whether [offer]'s turn is handed `add_directory`, so a `bash` result's
+/// steering toward it names no tool the model cannot call.
 bool grantsDirectories(ToolOffer offer) => AddDirectoryTool(offer).handed;
 
-/// The turn's writable set, named. The workspaces stand first, every write
-/// in them being free; what `add_directory` granted, standing or mid-turn,
-/// after them — anything the workspaces already hold is left out of that
-/// half, for being no grant at all; and `~` is spelled out, since the tools
-/// and commands take that shorthand and the grants are recorded absolute.
+/// The turn's writable set, named. The workspaces stand first, every write in
+/// them being free; what `add_directory` granted, standing or mid-turn, after
+/// them; and `~` is spelled out, since the tools and commands take that
+/// shorthand and the grants are recorded absolute.
 class WritableDirectoriesTool extends AgentTool {
   WritableDirectoriesTool(super.offer);
 

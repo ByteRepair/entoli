@@ -21,7 +21,7 @@ abstract class LiveSocket {
   final _taken = Completer<void>();
   final _messages = StreamController<Map<String, dynamic>>(sync: true);
 
-  /// What the service says once opened, held until listened to. Done once the
+  /// What the service says once opened, held until listened to; done once the
   /// socket closed, for [closeReason].
   Stream<Map<String, dynamic>> get messages => _messages.stream;
 

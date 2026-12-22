@@ -352,7 +352,7 @@ void main() {
         ),
         (maxTokens: 128000, thinking: budget),
       );
-      // A guess leaves the reply its own room, as the fixed 8192 did.
+      // A guess leaves the reply its own room.
       expect(
         AnthropicClient.budgetOf(const LlmOutputLimit(length: 8192), budget),
         (maxTokens: 8192 + budget, thinking: budget),

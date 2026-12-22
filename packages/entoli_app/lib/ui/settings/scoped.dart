@@ -27,12 +27,9 @@ import "settings_part_page.dart";
 
 export "scope_of.dart";
 
-/// One setting at one level, drawn as the control its value wants: a
-/// switch, a choice, a count, a model. Each reads its level through
-/// [scopeOf], so what it shows is what that level holds, and writes back
-/// through it. Where unset is offered is the scope's to say
-/// (`SettingsScope.offersUnset`), and where a reset would change anything
-/// (`SettingsScope.offersReset`).
+/// One setting at one level, drawn as the control its value wants. Where unset
+/// is offered is the scope's to say (`SettingsScope.offersUnset`), and where a
+/// reset would change anything (`SettingsScope.offersReset`).
 
 /// Whose setting a lower level follows.
 Owner whoseSetting(SettingsScope level) => switch (level) {
@@ -42,8 +39,7 @@ Owner whoseSetting(SettingsScope level) => switch (level) {
   ChatScope() => Owner.chat,
 };
 
-/// The reset a control over one setting carries, for every row drawn from
-/// a scope, scoped widget or not.
+/// The reset a control over one setting carries.
 extension ScopedReset on SettingsScope {
   /// The reset of [setting] at this level, null where it would change
   /// nothing. [describe] names a value the way the control shows it.
@@ -69,9 +65,8 @@ extension ScopedReset on SettingsScope {
   }
 }
 
-/// [control] as an [AdvancedRow] where [value] is advanced at [scope]'s
-/// level, so the declaration alone decides where a row hides, and through
-/// the filters otherwise. The control carries its own reset.
+/// [control] as an [AdvancedRow] where [value] is advanced at [scope]'s level;
+/// the declaration alone decides where a row hides.
 Widget _filtered(
   AdvancedValue value, {
   required SettingsScope scope,
@@ -143,8 +138,8 @@ class ScopedSwitch extends ConsumerWidget {
   }
 }
 
-/// A choice over [setting] at [at]: a dropdown, with an inherited entry at
-/// a level that inherits, or a segmented button where [segmented].
+/// A choice over [setting] at [at]: a dropdown with an inherited entry at a
+/// level that inherits, or a segmented button where [segmented].
 class ScopedChoice<T extends Object> extends ConsumerWidget {
   const ScopedChoice({
     super.key,
@@ -164,7 +159,6 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
   final ScopeAddress at;
   final String title;
 
-  /// Each value offered, in order, and how it reads.
   final Map<T, String> options;
 
   /// What nothing set stands for where no level above says.
@@ -247,8 +241,8 @@ class ScopedChoice<T extends Object> extends ConsumerWidget {
   }
 }
 
-/// A choice over [setting] at [at] whose options want explaining: each a
-/// radio row, its name over a line on what it does.
+/// A choice over [setting] at [at] whose options want explaining: a radio row
+/// each.
 class ScopedRadios<T extends Object> extends ConsumerWidget {
   const ScopedRadios({
     super.key,
@@ -261,10 +255,8 @@ class ScopedRadios<T extends Object> extends ConsumerWidget {
   final Setting<T> setting;
   final ScopeAddress at;
 
-  /// What its reset says it puts back.
   final String title;
 
-  /// Each value offered, in order.
   final Map<T, ({String name, String about})> options;
 
   @override
@@ -297,9 +289,8 @@ class ScopedRadios<T extends Object> extends ConsumerWidget {
   }
 }
 
-/// A choice over ordered [stops] drawn as a slider, a thinking level the
-/// first: the value stands where the level above does until this one
-/// picks.
+/// A choice over ordered [stops] drawn as a slider: the value stands where the
+/// level above does until this one picks.
 class ScopedLevels<T extends Object> extends ConsumerWidget {
   const ScopedLevels({
     super.key,
@@ -350,7 +341,6 @@ class ScopedLevels<T extends Object> extends ConsumerWidget {
   }
 }
 
-/// A count over [setting] at [at], from [stops].
 class ScopedCount extends ConsumerWidget {
   const ScopedCount({
     super.key,
@@ -392,8 +382,8 @@ class ScopedCount extends ConsumerWidget {
   }
 }
 
-/// A model over the pair of keys holding its provider and its id, both
-/// written in one change.
+/// A model over the pair of keys holding its provider and its id, written in
+/// one change.
 class ScopedModel extends ConsumerWidget {
   const ScopedModel({
     super.key,
@@ -433,7 +423,7 @@ class ScopedModel extends ConsumerWidget {
     );
   }
 
-  /// A chat's own pick, passed by where it is not here, as its turns pass it.
+  /// A chat's own pick, resolved as its turns resolve it.
   ModelChoice _ownPick(WidgetRef ref, SettingsScope scope) {
     final settings = ref.watch(appSettingsProvider);
     final provider = scope.own(keys.provider);

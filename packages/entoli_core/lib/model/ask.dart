@@ -8,7 +8,6 @@ import "tool_arg.dart";
 /// `conv.jsonl`, and what it has to recognise there is a tool call by this name.
 const askToolName = "ask_user";
 
-/// One answer the user can pick.
 class AskOption {
   const AskOption({required this.label, String? value, this.detail})
     : answer = value ?? label;
@@ -86,14 +85,9 @@ String askQuestionsJson(List<AskQuestion> questions) => jsonEncode({
   ],
 });
 
-/// The questions in an `ask_user` call's arguments; empty when there is nothing
-/// askable in them.
-///
-/// Deliberately liberal in what it takes. The arguments are the model's writing,
-/// not ours: it may send a batch under `questions` or write a single question
-/// out at the top level, and it reaches for whichever word for "the answers" its
-/// prompt left in its head. A question put plainly enough to render is worth
-/// putting on screen whatever it was called.
+/// The questions in an `ask_user` call's arguments, empty where nothing is
+/// askable; deliberately liberal, since the arguments are the model's writing,
+/// not ours.
 List<AskQuestion> askQuestionsFrom(String? argumentsJson) {
   final decoded = decodeArgs(argumentsJson);
   if (decoded == null) return const [];
@@ -103,10 +97,9 @@ List<AskQuestion> askQuestionsFrom(String? argumentsJson) {
   return one == null ? const [] : [one];
 }
 
-/// The answers as the model reads them, and the one place the shape of them is
-/// written down — [askAnswersFrom] reads this back. Every question comes back
-/// whether or not it was answered: a model that asked three and got two has to
-/// know which one it is still missing.
+/// The answers as the model reads them, every question back whether or not it
+/// was answered: a model that asked three and got two has to know which one it
+/// is still missing. [askAnswersFrom] reads this back.
 String askAnswers(List<AskQuestion> questions, List<String?> answers) {
   final pairs = [
     for (var i = 0; i < questions.length; i++)

@@ -33,7 +33,6 @@ void main() {
 
     await tester.pumpWidget(page(voice: true));
     await tester.pump(const Duration(milliseconds: 100));
-    // Part-way: both are there, the dock not yet at its height.
     expect(find.text("composer"), findsOneWidget);
     expect(
       tester.getSize(find.byType(SizeTransition).last).height,

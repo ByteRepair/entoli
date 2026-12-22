@@ -5,16 +5,13 @@ import "package:entoli_core/view/widgets/notice.dart";
 
 import "../../core/l10n/translation.dart";
 
-/// What a reset puts a value back on, and the words for it: the tooltip
-/// before, the notice after. A value it names is shown as it is, so a caller
-/// translates it.
+/// What a reset puts a value back on, and the words for it; a value it names
+/// is shown as it is, so a caller translates it.
 sealed class ResetTarget {
   const ResetTarget();
 
-  /// The button's tooltip.
   String tooltip(Translations tr);
 
-  /// The notice once done, about the setting called [title].
   String said(Translations tr, String? title);
 }
 
@@ -67,7 +64,6 @@ final class TheLevelAbove extends ResetTarget {
 
   final Owner owner;
 
-  /// What that level answers now.
   final String? value;
 
   @override
@@ -119,7 +115,7 @@ final class NamedTarget extends ResetTarget {
 }
 
 /// A control's reset: what it restores, the write that does, and the write
-/// that takes it back. A control holding nothing to reset is handed none.
+/// that takes it back.
 final class Reset {
   const Reset({required this.to, required this.restore, this.undo, this.title});
 
@@ -129,10 +125,8 @@ final class Reset {
   /// Puts back what was held; null where that cannot be done.
   final VoidCallback? undo;
 
-  /// The setting's name, for the notice.
   final String? title;
 
-  /// Restores, and says so with an Undo.
   void run(BuildContext context) {
     restore();
     ResetListener._of(context)?.call(this);

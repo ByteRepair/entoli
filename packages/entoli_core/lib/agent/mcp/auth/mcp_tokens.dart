@@ -4,8 +4,7 @@ import "../../../model/app_secrets.dart";
 import "../../../model/mcp_server_config.dart" show mcpSignInKey;
 
 /// What a sign-in left for one server: its tokens, and the client and
-/// issuer they were issued to, which every renewal goes back to and nowhere
-/// else.
+/// issuer they were issued to, which every renewal goes back to.
 class McpTokens {
   const McpTokens({
     required this.accessToken,

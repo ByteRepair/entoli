@@ -18,9 +18,8 @@ class ProjectMemories implements SyncFeature {
   /// device is away, so a page keeps what it last drew.
   Memories of(ProjectRef project) => _RemoteMemories(this, project);
 
-  /// [op] on [project]'s memories, and what they read after it — the
-  /// search's answer for a search. Throws where the device is away or did
-  /// not go through with it.
+  /// [op] on [project]'s memories, and what they read after it; throws where
+  /// the device is away or refused.
   Future<List<MemoryEntry>> _call(
     ProjectRef project,
     String op, {

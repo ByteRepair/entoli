@@ -19,9 +19,8 @@ import "webkit_connection.dart";
 const _tag = "browser";
 
 /// A Chromium-family browser launched with its own profile and driven over the
-/// DevTools Protocol. Started on the first call that needs it and quit after
-/// [idle] with nothing asked of it; the profile stays, so a login outlives
-/// the process.
+/// DevTools Protocol: started on the first call that needs it, quit after
+/// [idle], with the profile kept so a login outlives the process.
 class CdpBrowser extends AgentBrowser {
   CdpBrowser({
     required this.browserDir,
@@ -183,10 +182,9 @@ class CdpBrowser extends AgentBrowser {
         .whenComplete(() => _starting = null);
   }
 
-  /// A hidden launch says it is headless in its user agent, which a site's
-  /// bot check reads before anything else, so the first one asks the browser
-  /// for its own and launches again with the word taken out — by flag rather
-  /// than per tab, so a cross-site frame and a worker send it too.
+  /// A hidden launch says it is headless in its user agent, which a bot check
+  /// reads, so the first asks for the browser's own and launches again with the
+  /// word taken out — by flag, so frames and workers send it too.
   Future<_Running> _start(String exe, {required bool windowed}) async {
     if (_webKit) {
       return _Running(exe, null, WebKitConnection(webViews!), windowed: true);
@@ -326,10 +324,9 @@ class CdpBrowser extends AgentBrowser {
 
   String get _staging => p.join(browserDir, "downloads");
 
-  /// Downloads land in [_staging] under the browser's own id for them, and
-  /// are moved into the downloading tab's [_CdpTab.downloadDir] once whole:
-  /// the behaviour is the browser's, not a tab's, so one directory per chat
-  /// cannot be set on it. A hidden browser denies every download without it.
+  /// Downloads land in [_staging] under the browser's own id and are moved into
+  /// the tab's [_CdpTab.downloadDir] once whole: the behaviour is the browser's
+  /// rather than a tab's. A hidden browser denies every download without this.
   Future<void> _watchDownloads(_Running running) async {
     final cdp = running.cdp;
     final begun = <String, Future<(_CdpTab?, String)>>{};
@@ -519,12 +516,10 @@ Future<void> _stop(_Running running) async {
   );
 }
 
-/// Quit a browser still running on [profile] that nothing here drives: one an
-/// app that quit or crashed left behind holds the profile's lock, and every
-/// launch after it exits 21 until it goes. The lock is Chromium's
-/// `SingletonLock`, a symlink to `<host>-<pid>` on Linux and macOS; Windows
-/// has none to read. Only a process launched on this very profile is touched,
-/// so the user's own browser never is.
+/// Quit a browser left running on [profile] by an app that quit or crashed: it
+/// holds the profile's lock (`SingletonLock`), so every launch exits 21 until
+/// it goes. The lock is a symlink to `<host>-<pid>` on Linux and macOS, and
+/// Windows has none to read. Only a process on this very profile is touched.
 Future<void> reapLostBrowser(String profile) async {
   if (Platform.isWindows) return;
   final lock = Link(p.join(profile, "SingletonLock"));
@@ -842,14 +837,9 @@ class _CdpTab implements BrowserTab {
       );
       final session = attached["sessionId"] as String;
       await cdp.send("Page.enable", sessionId: session);
-      // A passkey request opens Chrome's own dialog, which takes input from
-      // the page — and a hidden browser has nowhere to draw it, so the page
-      // looks fine and swallows every click ("Try another way" included).
-      // The protocol's virtual authenticators with no UI stand in: the
-      // request waits silently, and the page stays the user's. A windowed
-      // browser keeps the real dialog, which is how a passkey is used.
-      // Android's WebView needs neither: it has no WebAuthn unless the app
-      // opts in, so a request is rejected at once and the page falls back.
+      // A passkey request opens Chrome's own dialog, which a hidden browser
+      // cannot draw, so the protocol's virtual authenticators stand in. A
+      // windowed browser keeps the real dialog; WebView has no WebAuthn.
       if (!running.windowed) {
         try {
           await cdp.send(
@@ -1185,10 +1175,9 @@ class _CdpTab implements BrowserTab {
     return _describeView();
   }
 
-  /// [text] key by key at whatever has focus. An editor that draws its
-  /// text — Google Docs, Slides — reads keys from a hidden field it moved
-  /// focus to, so a key press is what reaches it where an inserted string
-  /// does not. A newline is Enter.
+  /// [text] key by key at whatever has focus: an editor that draws its text
+  /// (Google Docs, Slides) reads keys from a hidden field, where an inserted
+  /// string would not reach it. A newline is Enter.
   Future<void> _typeAtFocus(String text) async {
     final page = await _attach();
     for (final rune in text.runes) {
@@ -1307,18 +1296,14 @@ class _CdpTab implements BrowserTab {
   /// picture of it half-typed reaches the agent.
   bool _filling = false;
 
-  /// What the user signed in with, until the browser quits: a page
-  /// echoes it — an address with the password in its query, the email
-  /// put back in a field after a failed login, "Signed in as" — so every
-  /// text the agent is answered with has it taken out, raw and URL-encoded.
-  /// Held in memory alone, and dropped at the quit. Short values are not
-  /// held: a two-letter one would blank out half the page.
+  /// What the user signed in with, until the browser quits: every text the
+  /// agent is answered with has it scrubbed, raw and URL-encoded. Short values
+  /// are not held, since a two-letter one would blank out half the page.
   final _secrets = <String>{};
 
-  /// The sites a sign-in was filled in on, until the browser quits. Text is
-  /// scrubbed of what was typed; a picture cannot be, and a sign-in page
-  /// shows it back (the account chip on Google's password step, the email
-  /// put back after a failed login), so no screenshot is taken on one.
+  /// The sites a sign-in was filled in on, until the browser quits: text is
+  /// scrubbed of what was typed, but a picture cannot be, so none is taken
+  /// there.
   final _signedIn = <String>{};
 
   String _scrub(String text) {
@@ -1799,10 +1784,9 @@ class _CdpTab implements BrowserTab {
     return _scrub("${what ?? "nothing"}$at on $where");
   }
 
-  /// The cross-site frames in this tab, by URL. They run in processes of
-  /// their own, and a challenge widget puts its frame in a closed shadow root
-  /// besides, so the page script never sees them; the browser's target list
-  /// does. A frame's parent is the tab's main frame, whose id is the tab's.
+  /// The cross-site frames in this tab, by URL: they run in their own processes
+  /// and a challenge widget can hide its frame in a closed shadow root, so the
+  /// page script never sees them; the browser's target list does.
   Future<List<String>> _foreignFrames() async {
     final page = await _attach();
     final targets = await page.cdp.send("Target.getTargets");
@@ -1931,10 +1915,9 @@ class _CdpTab implements BrowserTab {
     return text is String && text.isNotEmpty ? text : null;
   }
 
-  /// The screencast: Chrome sends a frame whenever the page repaints, hidden
-  /// or not, and waits for each to be acknowledged before the next, so a slow
-  /// viewer slows the stream rather than queueing it. Started on listen and
-  /// stopped on cancel, so nothing is encoded while nobody watches.
+  /// The screencast: Chrome sends a frame on each repaint and waits for its
+  /// ack, so a slow viewer slows the stream; started on listen, stopped on
+  /// cancel.
   @override
   Stream<BrowserFrame> frames() {
     final controller = StreamController<BrowserFrame>();

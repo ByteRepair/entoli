@@ -4,10 +4,8 @@ import "package:flutter/material.dart";
 import "../../app/voice_controller.dart";
 import "../../core/l10n/translation.dart";
 
-/// How voice mode's state is said and coloured.
-
 /// What the screen says this is. The word for a shut microphone is the state's
-/// rather than the status's, which is why it is not all on the enum.
+/// rather than the status's.
 extension VoiceWord on VoiceViewState {
   Phrase get word => hushed ? Phrase((tr) => tr.chat.paused) : status.word;
 }
@@ -23,8 +21,7 @@ extension VoiceStatusWord on VoiceStatus {
   };
 }
 
-/// What voice mode is drawn in, asked once by everything that draws it: the
-/// voiceprint and the button that stops a reply.
+/// What voice mode is drawn in, asked once by everything that draws it.
 Color voiceColour(VoiceViewState state, ThemeData theme) =>
     switch (state.status) {
       VoiceStatus.failed => theme.colorScheme.error,

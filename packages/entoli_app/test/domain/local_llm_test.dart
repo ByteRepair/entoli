@@ -1,10 +1,8 @@
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/local_model.dart";
 
-/// How much context a model gets when nothing overrides it. It used to be one
-/// number for the whole catalog, which made the smallest model as cramped as
-/// the largest while costing a third of the memory — so what is worth pinning
-/// is that the answer follows from the model rather than from a constant.
+/// How much context a model gets when nothing overrides it: the answer follows
+/// from the model, not a constant.
 void main() {
   DownloadedModel modelWith(
     int kvBytesPerToken, {
@@ -23,8 +21,8 @@ void main() {
     // 22 KiB a token is LFM3 1.7B: eleven attention layers of four KV heads,
     // 128 wide, K and V, at f16.
     expect(modelWith(22528).defaultContext, 32768);
-    // 128 KiB is a Qwen3.5 4B — 32 layers and 4 KV heads — so the same
-    // gigabyte buys a quarter of the context.
+    // 128 KiB is a Qwen3.5 4B, so the same gigabyte buys a quarter of the
+    // context.
     expect(modelWith(128 * 1024).defaultContext, 8192);
   });
 

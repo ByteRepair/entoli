@@ -9,10 +9,8 @@ import "../../providers.dart";
 import "agent_files.dart";
 import "skill_files.dart";
 
-/// A project's own agents and skills, by name: which entries of its library
-/// its directory holds, the rest inherited or bundled; and for a skill, what
-/// its folder is wrong about. Asked again after every write, and each time a
-/// page shows them, so a file put there behind the app's back is found.
+/// Asked again after every write, and each time a page shows them, so a
+/// file put there behind the app's back is found.
 final ownAgentsProvider = FutureProvider.autoDispose
     .family<Set<String>, String?>(
       (ref, project) =>
@@ -40,15 +38,13 @@ class SkillDestination extends Notifier<String?> {
 
 final promptChangesProvider = Provider(PromptChanges.new);
 
-/// What follows a write to a project's agents or skills directory.
 class PromptChanges {
   PromptChanges(this._ref);
 
   final Ref _ref;
 
-  /// Re-read the library [project]'s directory is in, and what lists the
-  /// project's own. The default project's is a rung of every project's
-  /// library, so a change there reloads every one.
+  /// The default project's directory is a rung of every project's library, so
+  /// a change there reloads every one.
   Future<void> reload(String? project) async {
     if (project == null) {
       await reloadAllPromptLibraries(_ref.read);

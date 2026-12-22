@@ -17,9 +17,6 @@ import "package:entoli_core/view/widgets/side_panel_frame.dart";
 
 import "../providers.dart" show launchFailuresProvider;
 
-/// The sidebar and the chat pane, in a [SidePanelFrame]: beside each other
-/// where the window is wide and the sidebar is shown, the sidebar a drawer
-/// where it is narrow.
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
 
@@ -28,8 +25,8 @@ class AppShell extends ConsumerStatefulWidget {
 }
 
 class _AppShellState extends ConsumerState<AppShell> {
-  /// The pane's commands for an action from outside — Shortcuts — which has
-  /// no context of its own to run one in.
+  /// The pane's commands for an action from outside, which has no context of
+  /// its own.
   late final CommandScope _scope = ref.read(commandScopeProvider);
 
   @override
@@ -37,7 +34,6 @@ class _AppShellState extends ConsumerState<AppShell> {
     super.initState();
     HardwareKeyboard.instance.addHandler(_key);
     _scope.attach(_commands);
-    // A first launch's setup and tour, over the shell once it is up.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       for (final failure in ref.read(launchFailuresProvider)) {
@@ -56,10 +52,8 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   Commands _commands() => Commands.read(context, ref);
 
-  /// The [AppItem]s' keys. A handler rather than a `Shortcuts` widget:
-  /// those hear a key only while focus is below them, and with nothing in the
-  /// shell focused it is the route's scope, which is above. Where the menu
-  /// bar holds the same keys, it alone runs them.
+  /// The [AppItem]s' keys as a handler; a `Shortcuts` widget misses keys when
+  /// nothing in the shell has focus.
   bool _key(KeyEvent event) => runKey(event, ref, _commands);
 
   @override

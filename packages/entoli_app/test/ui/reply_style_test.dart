@@ -13,10 +13,7 @@ void main() {
   setUp(() => app = TestApp.create());
   tearDown(() => app.dispose());
 
-  /// The sheet as a reply is actually drawn with. Built from a pumped context
-  /// rather than from `entoliTheme` directly: the text theme's sizes are merged
-  /// in under a `MaterialApp`, so a bare `ThemeData` has none and is not the
-  /// theme this is ever called with.
+  /// The sheet as a reply is drawn with: a bare `ThemeData` has no text sizes.
   Future<MarkdownStyleSheet> sheetOf(
     WidgetTester tester, {
     Brightness brightness = Brightness.light,
@@ -25,10 +22,8 @@ void main() {
     return replyStyleSheet(Theme.of(tester.element(find.byType(SizedBox))));
   }
 
-  // `fromTheme` sets the face from `monospace` and asks for `cardTheme.color`
-  // as a background, which M3 leaves null — so inline code was the sentence in
-  // another face and nothing else. Mono also runs wider than the prose beside
-  // it, so an equal size reads as a larger one.
+  // `fromTheme` leaves inline code without a background in M3, and mono runs
+  // wider at an equal size.
   testWidgets("inline code is a bundled face on a surface, set smaller", (
     tester,
   ) async {
@@ -41,9 +36,7 @@ void main() {
   });
 
   group("headings", () {
-    // `fromTheme` reaches for the display scale, which is a document's, and
-    // gives h4 down `bodyLarge` — body size with no weight on it, so the last
-    // three levels did not read as headings at all.
+    // `fromTheme` gives h4 down `bodyLarge`: body size with no weight on it.
     testWidgets("every level is set apart by weight, the smallest included", (
       tester,
     ) async {
@@ -78,8 +71,7 @@ void main() {
     });
   });
 
-  // A filled, rounded box shrinks to its text, so each quote was a slab of its
-  // own width and a nested one a box in a box. A bar alone reads at any width.
+  // A filled box shrinks to its text; a bar alone reads at any width.
   testWidgets("a quote is a bar, not a box, its text quieter", (tester) async {
     final sheet = await sheetOf(tester);
     final scheme = Theme.of(tester.element(find.byType(SizedBox))).colorScheme;
@@ -93,10 +85,9 @@ void main() {
     expect(sheet.blockquote!.color, scheme.onSurfaceVariant);
   });
 
-  // The OFL asks for the licence to travel with the font. It is registered off
-  // an asset and read lazily, so a file left undeclared in pubspec would say
-  // nothing at all until someone opened a licence page. The name in the text
-  // is asserted so a pair swapped in fonts.dart cannot pass.
+  // The OFL asks for the licence to travel with the font; the name is asserted
+  // so a pair swapped in fonts.dart cannot pass. The asset is read lazily, so
+  // an undeclared file would say nothing until a licence page opens.
   testWidgets("the bundled fonts' licences are registered and readable", (
     tester,
   ) async {

@@ -11,8 +11,7 @@ void main() {
 
     test("leading v and pre-release suffixes come off the release first", () {
       expect(versionIsNewer("1.10.0", "v1.11.0"), isTrue);
-      // A suffix marks a pre-release: equal numbers are not an update, and
-      // neither is running the same thing the tag names.
+      // A suffix marks a pre-release: equal numbers are not an update.
       expect(versionIsNewer("1.10.0", "1.10.0"), isFalse);
       expect(versionIsNewer("1.10.0", "v1.10.1-beta"), isTrue);
     });

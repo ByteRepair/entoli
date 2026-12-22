@@ -8,20 +8,16 @@ import "package:path/path.dart" as p;
 
 import "voice_strategies.dart";
 
-/// Where a spoken sentence is written on its way to the player. Genuinely
-/// disposable, so the system's own temporary directory rather than the cache
-/// the models are unpacked into — which on Android is deliberately the
-/// *non*-evictable one, so that a downloaded model is never thrown away, and is
-/// the wrong home for a WAV that lives for a sentence.
+/// Where a spoken sentence is written on its way to the player: the system's
+/// temporary directory, not the cache the models are unpacked into, which on
+/// Android is deliberately the *non*-evictable one.
 String get _speechDir => p.join(Directory.systemTemp.path, "entoli-speech");
 
 /// A [Speaker] whose audio is made somewhere else — a sherpa worker, a
 /// provider — and played here: files written to a temp directory and played
 /// through `audioplayers`. A subclass hands each sentence over with [queued]
-/// and reports back with [generated], [lost] or [broke]. [SpeechSilent] is
-/// emitted when the queue has drained and nothing is pending; [SpeechFailed]
-/// once the engine rather than the sentence is what failed — see
-/// [SpeechFailures].
+/// and reports back with [generated], [lost] or [broke]; see
+/// [SpeechFailures] for what is said then.
 abstract class PlayingSpeaker implements Speaker {
   PlayingSpeaker() {
     _player.onPlayerComplete.listen((_) => unawaited(_playNext()));
@@ -45,7 +41,6 @@ abstract class PlayingSpeaker implements Speaker {
   var _generation = 0;
   int get generation => _generation;
 
-  /// Sentences handed over that have not come back as audio yet.
   var _pending = 0;
 
   /// See [SpeechFailures]: one sentence lost is not a broken engine.
@@ -54,12 +49,10 @@ abstract class PlayingSpeaker implements Speaker {
   var _closed = false;
   var _failed = false;
 
-  /// Whether a sentence handed over now could still be heard.
   bool get usable => !_closed && !_failed;
 
-  /// Nothing generating, nothing queued, nothing playing — which is what there
-  /// is to report as silence, and what the controller puts the microphone back
-  /// on the strength of.
+  /// Nothing generating, queued or playing — what there is to report as
+  /// silence, and what the controller puts the microphone back on.
   bool get _silent => _pending == 0 && _queue.isEmpty && !_playing;
 
   Future<void> _open() async {
@@ -81,7 +74,6 @@ abstract class PlayingSpeaker implements Speaker {
     return _generation;
   }
 
-  /// A sentence of [generation] as a WAV.
   void generated(int generation, Uint8List audio) {
     if (!usable || generation != _generation) return;
     _pending--;
@@ -99,9 +91,7 @@ abstract class PlayingSpeaker implements Speaker {
   }
 
   /// The engine itself: nothing outstanding is coming. Left counted, the
-  /// session would never say it had finished. Everything held or playing is
-  /// dead, and what arrives later belongs to an engine this side will never
-  /// see.
+  /// session would never say it had finished.
   void broke(Phrase message) {
     if (!usable) return;
     _failed = true;

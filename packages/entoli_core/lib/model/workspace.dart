@@ -10,7 +10,6 @@ import "file_handoff.dart";
 part "workspace.freezed.dart";
 part "workspace.g.dart";
 
-/// One entry of a workspace folder, as the explorer draws it.
 @freezed
 abstract class WorkspaceEntry with _$WorkspaceEntry {
   /// [size] is in bytes, and zero for a folder — a directory's own size says
@@ -29,21 +28,20 @@ abstract class WorkspaceEntry with _$WorkspaceEntry {
 /// The files of a workspace, for the explorer and its editor, on whichever
 /// device they are.
 abstract interface class Workspace {
-  /// Whether a path in it names a file of this device's, which another app
-  /// can be handed.
+  /// Whether a path in it names a file of this device's, which another app can
+  /// be handed.
   bool get isOnDevice;
 
-  /// What is in [dir]: folders first, then files, each by name. A folder that
-  /// is not there yet is empty rather than an error — a workspace is created
-  /// with the chat and may never be written to.
+  /// What is in [dir]: folders first, then files, each by name. A folder not
+  /// there yet is empty rather than an error, a workspace being created with
+  /// the chat and possibly never written to.
   Future<List<WorkspaceEntry>> list(String dir);
 
   /// Read at most [textViewLimit] bytes of [path] as UTF-8, or `null` if what
-  /// came back is not text after all — a `.log` the agent wrote as a gzip is a
-  /// hand-off rather than a page of mojibake.
+  /// came back is not text — a `.log` the agent wrote as a gzip is a hand-off
+  /// rather than a page of mojibake.
   Future<WorkspaceText?> readTextHead(String path);
 
-  /// The whole of [path], for when only its head was read.
   Future<String> readText(String path);
 
   /// A plain write rather than through a rename: a rename makes a new file,
@@ -51,16 +49,16 @@ abstract interface class Workspace {
   Future<void> writeText(String path, String text);
 
   /// [path] under [name] in the folder it is in, returning where it went. A
-  /// name already taken there is refused rather than written over, and so is
-  /// one with a separator, which would move it rather than rename it. A
-  /// change of case alone is let through: on a disk that ignores case the
-  /// new name finds the entry itself.
+  /// name already taken is refused rather than written over, and so is one with
+  /// a separator, which would move it rather than rename it. A change of case
+  /// alone is let through: on a disk that ignores case the new name finds the
+  /// entry itself.
   Future<String> rename(String path, String name);
 
   Future<void> createFolder(String dir, String name);
 
-  /// An empty file named [name] in [dir], and its path. Refused where the
-  /// name is taken, since creating over a file would leave it looking new.
+  /// An empty file named [name] in [dir], and its path. Refused where the name
+  /// is taken, since creating over a file would leave it looking new.
   Future<String> createFile(String dir, String name);
 
   /// Remove [paths], each with whatever is under it. One already gone is a
@@ -128,20 +126,13 @@ class LocalWorkspace implements Workspace {
       fs.file(path).writeAsString(text);
 
   /// Write [files] into [dir], creating whatever folders they name. Their paths
-  /// were written by another app, so each one is sanitised before it is joined
-  /// onto a workspace — see [safeRelativePath].
+  /// were written by another app, so each is sanitised before it is joined onto
+  /// a workspace — see [safeRelativePath].
   ///
-  /// One at a time, and each one's bytes are the file's own business: this
-  /// makes room and hands over the target, so a staged share is moved and a
-  /// restored backup member written. See [IncomingFile].
-  ///
-  /// Sequential on purpose. Writing them at once would put every file's bytes
-  /// in memory together, which is the thing [IncomingFile] exists to avoid, and
-  /// buys nothing back — a rename is too cheap to overlap.
-  ///
-  /// The folders are made first, once each: a restored backup names one
-  /// directory hundreds of times, and asking per file is hundreds of redundant
-  /// creates in front of the spinner.
+  /// Sequential on purpose: writing them at once would put every file's bytes
+  /// in memory together, which is the thing [IncomingFile] exists to avoid. The
+  /// folders are made first, once each, since a restored backup names one
+  /// directory hundreds of times.
   Future<void> writeIncoming(String dir, List<IncomingFile> files) async {
     final targets = [
       for (final file in files) p.join(dir, safeRelativePath(file.path)),
@@ -187,10 +178,9 @@ class LocalWorkspace implements Workspace {
     return path;
   }
 
-  /// The lookups go out in one wave and the deletions in another, for the
-  /// reason [list] stats in one: a selection never holds a path inside another
-  /// it holds, so nothing here is ordered, and awaiting per path is one lookup
-  /// at a time in front of the busy bar.
+  /// The lookups go out in one wave and the deletions in another: a selection
+  /// never holds a path inside another, so nothing here is ordered, and
+  /// awaiting per path is one lookup at a time in front of the busy bar.
   @override
   Future<void> deleteEntries(List<String> paths) async {
     final types = await Future.wait(paths.map(fs.type));
@@ -261,11 +251,10 @@ abstract class WorkspaceText with _$WorkspaceText {
 }
 
 /// Whether the viewer should try [name] at all — the half of the rule that
-/// decides without a read, [readTextHead] being the other.
-///
-/// No extension counts, since `README` and `Makefile` have none; a dotfile
-/// reaches that same branch because `package:path` reads a leading dot as a
-/// name rather than as an extension.
+/// decides without a read, [readTextHead] being the other. No extension counts,
+/// since `README` and `Makefile` have none; a dotfile reaches that same branch
+/// because `package:path` reads a leading dot as a name rather than an
+/// extension.
 bool looksTextual(String name) {
   final extension = p.extension(name).toLowerCase();
   return extension.isEmpty || _textExtensions.contains(extension.substring(1));
@@ -350,9 +339,9 @@ Uint8List _withoutCutRune(Uint8List bytes) {
       : Uint8List.sublistView(bytes, 0, start);
 }
 
-/// Whether [path] is [root] itself or under it, for two resolved paths. The
-/// check is an exact prefix plus a separator, so a sibling that only shares
-/// the root's spelling — `/workspace` and `/workspace-two` — is not under it.
+/// Whether [path] is [root] itself or under it, for two resolved paths: an
+/// exact prefix plus a separator, so `/workspace-two` is not under
+/// `/workspace`.
 bool isUnder(String path, String root) =>
     path == root || path.startsWith("$root${p.separator}");
 
@@ -367,10 +356,9 @@ String? confinedPath(FileSystem fs, String root, Iterable<String> segments) {
   return at;
 }
 
-/// A path from outside, made safe to join onto a workspace. `..` and a leading
-/// separator are what this exists for: a shared file names itself, and one
-/// naming `../../settings.json` would otherwise be written there. Everything
-/// left is kept, so a shared folder keeps its shape.
+/// A path from outside, made safe to join onto a workspace: `..` and a leading
+/// separator would otherwise write outside it. Everything left is kept, so a
+/// shared folder keeps its shape.
 String safeRelativePath(String path) {
   final segments = path
       .split(_separator)
@@ -380,9 +368,9 @@ String safeRelativePath(String path) {
   return segments.isEmpty ? "file" : segments.join(p.separator);
 }
 
-/// [title], prose, as one file name: a slash in it is not a folder, it is
-/// cut at 80 characters, and a name Windows keeps for a device is not one.
-/// [empty] where nothing of it is left.
+/// [title], prose, as one file name: a slash is not a folder, it is cut at 80
+/// characters, and a name Windows keeps for a device is not one. [empty] where
+/// nothing of it is left.
 String safeFileName(String title, {String empty = "file"}) {
   final safe = title.replaceAll(_separator, "-").replaceAll(_unsafe, "_");
   var name = String.fromCharCodes(safe.trim().runes.take(80)).trim();
@@ -395,14 +383,12 @@ final _deviceName = RegExp(
   caseSensitive: false,
 );
 
-/// A drive letter or a colon is a path on Windows and a filename everywhere
-/// else, so it goes with the rest of what a filesystem will not take.
+/// A colon is a path on Windows and a filename everywhere else.
 String _safeSegment(String segment) {
   final safe = segment.replaceAll(_unsafe, "_").trim();
   return safe.isEmpty ? "file" : safe;
 }
 
-/// Both compiled once. A restore runs this per archive entry and per segment of
-/// each, where a pattern built per call is a compile per segment.
+/// Both compiled once: a restore runs these per archive entry and per segment.
 final _separator = RegExp(r"[/\\]");
 final _unsafe = RegExp(r'[\x00-\x1f<>:"|?*]');

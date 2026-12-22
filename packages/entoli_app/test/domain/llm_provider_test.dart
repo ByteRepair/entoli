@@ -27,7 +27,7 @@ void main() {
       expect(provider.displayName, "OpenRouter");
       expect(provider.catalogId, "openrouter");
       expect(provider.modelsEndpoint, "https://openrouter.ai/api/v1/models");
-      // The key is not the config's any more; nothing here carries one.
+      // Nothing here carries a key.
       expect(
         provider.resolveKeyWith(
           (name) => name == "ANTHROPIC_API_KEY" ? "x" : null,

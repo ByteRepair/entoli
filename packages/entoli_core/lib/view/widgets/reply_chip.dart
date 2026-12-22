@@ -12,7 +12,6 @@ class ReplyChip extends StatelessWidget {
 
   final String label;
 
-  /// Null draws it disabled.
   final VoidCallback? onPressed;
   final int maxLines;
 

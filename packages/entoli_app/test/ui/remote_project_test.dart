@@ -24,8 +24,7 @@ import "package:entoli_app/ui/selection.dart";
 import "../fakes.dart";
 import "../harness.dart";
 
-/// A project on a paired device: its settings page reads what that device
-/// answered, and only what is about the project rather than this disk.
+/// A project on a paired device: the page reads what that device answered.
 void main() {
   const ProjectRef work = (device: "device-1", project: "work");
 
@@ -176,7 +175,6 @@ void main() {
       find.text("Desktop is offline. Reconnect it to change these settings."),
       findsOneWidget,
     );
-    // What it last said is still shown, with nothing to change it.
     expect(find.text("Asked on the desktop"), findsOneWidget);
     for (final row in ["Omada", "Project name", "Delete Project"]) {
       expect(

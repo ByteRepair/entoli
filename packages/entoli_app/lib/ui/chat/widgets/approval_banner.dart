@@ -12,22 +12,9 @@ import "../../../app/approvals.dart" show approvalPurpose;
 import "../../../core/l10n/translation.dart";
 import "prompt_pager.dart";
 
-/// What the turn stops on: the agent wants to run something, and nothing moves
-/// until this is answered. It sits above the composer rather than in the
-/// conversation, because it is the turn asking rather than the model speaking.
-///
-/// The call itself is the point of it. A banner naming only the tool is asking
-/// to be waved through — what is being consented to is the command, so that is
-/// what the panel below shows, verbatim and in the bundled mono face. It comes
-/// worded from the agent as `argumentsText`, the same way `toolRunView` takes it;
-/// the raw JSON is the fallback for a tool that words nothing.
-///
-/// Two answers write a rule as well as allowing: **Allow in Chat** onto the
-/// chat's `meta.json`, **Allow in Project** onto the project's
-/// `project.json`. They are here rather than in a settings page because the
-/// prompt is where the decision lives — nobody opens settings to pre-approve
-/// each chat — and the rule they write is derived from the call being shown,
-/// so agreeing to it and recording it are one act.
+/// The agent's pending call, above the composer so the command itself is what
+/// is consented to; Allow in Chat and in Project also write a rule to
+/// `meta.json` or `project.json`.
 class ApprovalBanner extends StatelessWidget {
   const ApprovalBanner({
     super.key,
@@ -58,11 +45,9 @@ class ApprovalBanner extends StatelessWidget {
   /// mirrored chat, and where no project is resolved.
   final VoidCallback? onAlwaysAllowProject;
 
-  /// Past this the panel scrolls. A command long enough to need it is rare and
-  /// a banner tall enough to bury the conversation behind it is worse.
+  /// Past this the panel scrolls; a taller banner would bury the conversation.
   static const mostHeight = 132.0;
 
-  /// What [approval] asks, and the icon it is asked under.
   static (IconData, String) headingOf(ToolApproval approval, Translations tr) =>
       approval.unsandboxed
       ? (Icons.shield_outlined, tr.chat.runWithoutTheSandbox)
@@ -170,9 +155,7 @@ class ApprovalBanner extends StatelessWidget {
             children: [
               PromptArrows(pager),
               // A Wrap, not a Row: four actions on a narrow window overflow a
-              // Row past the edge, and the buttons past it are drawn but
-              // untappable — how the two always answers went missing in the
-              // tests. Wrapped, the overflow rows sit beside the conversation.
+              // Row and the buttons past the edge are untappable.
               Wrap(
                 alignment: WrapAlignment.end,
                 crossAxisAlignment: WrapCrossAlignment.center,

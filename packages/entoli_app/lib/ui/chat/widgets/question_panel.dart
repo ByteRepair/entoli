@@ -5,24 +5,9 @@ import "package:entoli_core/view/translation.dart";
 import "../../../core/l10n/translation.dart";
 import "prompt_pager.dart";
 
-/// What stands where the composer does while the agent is waiting on an answer.
-/// One question at a time, its options there to be clicked, and a bar of
-/// segments saying which of them this is and which have been answered.
-///
-/// Nothing is sent until the user says so. Picking the last option used to
-/// submit the lot, which made the panel a form with no review: an answer given
-/// two questions ago could not be revisited without the whole thing going off
-/// the moment the last one was picked. The segments are the way back to any of
-/// them, and [onAnswered] only ever runs from the button.
-///
-/// The composer is gone for as long as the panel is up, so that button is the
-/// only way out: with nothing picked it reads `Skip` and answers nothing, which
-/// is how a user who has nothing to say gets the turn moving again.
-///
-/// Every question ends in a field to type an answer of one's own, since the
-/// composer is not there to say it in: options the model thought of are not
-/// always the answer, and a plan's "not like this" is only useful with what
-/// to change. Typing picks it; the text is the answer.
+/// What stands where the composer does while the agent is waiting on an answer:
+/// nothing is sent until the user presses the button, and the composer being
+/// gone, with nothing picked that button reads `Skip` and answers nothing.
 class QuestionPanel extends StatefulWidget {
   const QuestionPanel({
     super.key,
@@ -32,8 +17,7 @@ class QuestionPanel extends StatefulWidget {
 
   final AskRequest request;
 
-  /// One answer per question, in the order they were asked, null for each one
-  /// left unanswered.
+  /// One answer per question, in the order asked, null where unanswered.
   final ValueChanged<List<String?>> onAnswered;
 
   @override
@@ -57,7 +41,6 @@ class _QuestionPanelState extends State<QuestionPanel> {
     super.dispose();
   }
 
-  /// The answer at [at] is the typed one rather than an option's.
   bool _typedPicked(int at) =>
       _answers[at] != null &&
       _questions[at].options.every((o) => o.answer != _answers[at]);
@@ -65,11 +48,9 @@ class _QuestionPanelState extends State<QuestionPanel> {
   void _type(String text) =>
       setState(() => _answers[_at] = text.trim().isEmpty ? null : text.trim());
 
-  /// The typed answer, picked again from what is already in the field.
   void _pickTyped() => _type(_typed[_at].text);
 
-  /// Picking moves on, which is the fast path through a batch. It stops at the
-  /// last question rather than submitting there.
+  /// Picking moves on, stopping at the last question rather than submitting.
   void _pick(AskOption option) => setState(() {
     _answers[_at] = option.answer;
     if (_at < _questions.length - 1) _at++;
@@ -155,9 +136,8 @@ class _QuestionPanelState extends State<QuestionPanel> {
               children: [
                 PromptArrows(pager),
                 const Spacer(),
-                // One button, because there is one action: send what has been
-                // picked. Two names for it would be two promises, and only the
-                // wording changes with what there is to send.
+                // One button, because there is one action: send what has
+                // been picked.
                 FilledButton(
                   onPressed: () => widget.onAnswered(List.of(_answers)),
                   child: Text(
@@ -184,7 +164,6 @@ class _OptionTile extends StatelessWidget {
 
   final AskOption option;
 
-  /// Answered already, and come back to.
   final bool isPicked;
 
   final VoidCallback onTap;
@@ -230,9 +209,8 @@ class _OptionTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                // The tile's colour says this already, and says it in a hue a
-                // reader who cannot separate it from the others is left with
-                // nothing by.
+                // The tile's colour says this already, but not to a reader who
+                // cannot separate the hues.
                 if (isPicked) ...[
                   const SizedBox(width: 8),
                   Icon(
@@ -270,9 +248,8 @@ class _TypedTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // A press anywhere on it re-picks what it holds. A listener rather than
-    // the field's own onTap, which a focused field does not report for
-    // every tap.
+    // A listener rather than the field's own onTap, which a focused field does
+    // not report for every tap.
     return Listener(
       onPointerDown: (_) => onTap(),
       child: Material(

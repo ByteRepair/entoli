@@ -8,7 +8,7 @@ import "package:entoli_core/agent/llm/llm_client.dart";
 import "../../random_token.dart";
 
 /// A tool call a harness made over [McpToolBridge], held open until Entoli's
-/// own loop has run the tool and [answer] hands back what it said.
+/// loop has run the tool and [answer] hands back what it said.
 class HeldToolCall {
   HeldToolCall(this.name, this.arguments);
 
@@ -58,7 +58,6 @@ abstract class ToolBridge {
   Future<void> close();
 }
 
-/// How a session gets a [ToolBridge] for its tools.
 typedef BindToolBridge =
     Future<ToolBridge> Function(
       List<LlmTool> tools,
@@ -67,15 +66,14 @@ typedef BindToolBridge =
 
 /// What the MCP server decides, apart from the socket that carries it: a
 /// JSON-RPC request in, its answer out. Nothing runs here. A `tools/call` is
-/// handed to [onCall] and its answer waits until the call is answered,
-/// which is how a harness that runs its own loop is made to wait while
-/// Entoli's loop — approvals, sub-agents and all — runs the tool and comes
-/// back with the result.
+/// handed to [onCall] and its answer waits until the call is answered, so a
+/// harness that runs its own loop waits while Entoli's loop — approvals,
+/// sub-agents and all — runs the tool.
 class McpToolRoutes {
   McpToolRoutes(this.tools, this.onCall);
 
   /// What the server is called to the harness, and so the prefix of every
-  /// tool name it shows the model: `mcp__entoli__bash`.
+  /// tool name: `mcp__entoli__bash`.
   static const serverName = "entoli";
 
   final List<LlmTool> tools;
@@ -136,7 +134,6 @@ class McpToolRoutes {
     }
   }
 
-  /// Fails every call still held.
   void failHeld() {
     for (final call in _held.toList()) {
       call.fail(HeldToolCall.stopped);
@@ -147,10 +144,7 @@ class McpToolRoutes {
 /// [McpToolRoutes] on an ephemeral loopback port, over the Streamable HTTP
 /// transport's plain-JSON half: one POST, one JSON answer, no event stream.
 /// A random bearer token guards it, since any process on the machine can
-/// reach a loopback port.
-///
-/// This is the socket alone — the token check and the translation of an
-/// answer into a response — and no test covers it, for the reason the sync
+/// reach a loopback port. No test covers this, for the reason the sync
 /// servers' adapters go uncovered: a test binds no port.
 class McpToolBridge implements ToolBridge {
   McpToolBridge._(this._server, this._routes, this._token) {

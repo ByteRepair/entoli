@@ -1,16 +1,10 @@
-/// The base stylesheet the artifact viewer injects before the model's own
-/// HTML. Adapted from the Byte Repair landing page: a warm newsprint cream
-/// surface, near-black ink, a single deep-red accent, Playfair Display
-/// headings on light weights over a Source Serif 4 body. Dropped from the
-/// original are the homepage/news/article-specific classes the agent will
-/// never produce — what is left is element-level styling for the semantic
-/// HTML (`<main>`, `<h1>`–`<h3>`, `<p>`, `<a>`, lists, `<hr>`, tables, code,
-/// `<blockquote>`) the prompt tells it to write.
+/// The base stylesheet the artifact viewer injects before the model's own HTML,
+/// adapted from the Byte Repair landing page: warm cream, near-black ink, a red
+/// accent, Playfair Display headings over a Source Serif 4 body.
 ///
 /// The viewer has no network on Android, so the Google Fonts `<link>` is a
-/// no-op there and the font stacks fall back to `Georgia` / `Times New Roman`
-/// / serif, which keeps the newspaper character. On desktop, where a browser
-/// is online, the `<link>` loads and the look is the real one.
+/// no-op there and the stacks fall back to `Georgia` / `Times New Roman` /
+/// serif.
 const _baseMarker = "<!-- entoli-base-css -->";
 
 const _fontsHead = """
@@ -204,10 +198,8 @@ th {
 }
 </style>""";
 
-/// Insert the base stylesheet and Google Fonts link into [html]'s `<head>`.
-/// If [html] has no `<head>` (a fragment, or `<!DOCTYPE>` only), one is opened
-/// for it. A no-op once the marker is already present, so calling this on an
-/// already-injected page does not duplicate the block.
+/// Insert the base stylesheet and Google Fonts link into [html]'s `<head>`,
+/// opening one where it has none; a no-op once the marker is present.
 String injectBaseStyles(String html) {
   if (html.contains(_baseMarker)) return html;
 

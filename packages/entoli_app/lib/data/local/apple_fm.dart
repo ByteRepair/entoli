@@ -20,32 +20,11 @@ export "package:entoli_core/model/local_model.dart"
 /// The Apple on-device model, reached through its own framework as an
 /// ordinary provider.
 ///
-/// There is no server: `SystemLanguageModel` is the OS's own, reached
-/// through the Foundation Models framework (iOS 26 and later) behind a
-/// method channel — `AppleFmChannel.swift`, beside `VoiceChannel.swift`. The
-/// port surface is an [AppleFmProvider] carrying its own client, composed into
-/// `modelProvidersProvider` beside the llama pool, so the registry, the pickers, a
-/// chat's pinned model and every tool the agent has see a provider like any
-/// other. None of the machine questions the pool answers (devices, threads,
-/// context, KV caches) exists here, and the window the compaction reads is
-/// answered by the model registry, not by this channel.
-///
-/// **Tool calls arrive decoded.** The framework runs the tool protocol's
-/// own half, so there is no chat-template parser anywhere in this file —
-/// the thing that made llama.cpp's server worth its process on Android. The
-/// Swift tool reports its call over the channel and ends its generation
-/// there: the loop stays the agent's, exactly as it is for every hosted
-/// provider, because approvals, the recorder and the projections hang off
-/// that ownership. The framework's own tool loop is therefore never let
-/// near, whatever convenience that would promise.
-///
-/// One model turn per `stream`: the client composes the whole history into
-/// the request, the Swift side seeds a fresh `LanguageModelSession` from it,
-/// and nothing is held between calls. That is the parity the projection
-/// enforces for every other provider — a rewind, a compaction or an edit is
-/// just a different history, never hidden state — at the cost of the
-/// framework's KV reuse, which Apple's own session management would have
-/// wanted a held session for.
+/// There is no server: `SystemLanguageModel` is the OS's own, reached through
+/// the Foundation Models framework (iOS 26 and later) behind a method channel
+/// — `AppleFmChannel.swift`. Tool calls arrive decoded: the framework runs the
+/// tool protocol's own half, and the loop stays the agent's. One model turn
+/// per `stream`, with nothing held between calls.
 const appleChannel = MethodChannel("agent_chat/apple_fm");
 
 /// The availability, as the handshake answered it. [reason] is the
@@ -53,11 +32,8 @@ const appleChannel = MethodChannel("agent_chat/apple_fm");
 /// `device-not-eligible`, `not-enabled`, `not-ready` (the model assets are
 /// still being fetched) and `other`.
 ///
-/// Where the endpoint rides in the pickers at all is the platform half's
-/// answer, not this class's: a device that could never carry the model
-/// composes no endpoint, while one that has the model *disabled* still
-/// offers it — the wording below is then the one place that says why
-/// nothing came back.
+/// Whether the endpoint rides in the pickers is the platform half's answer;
+/// the wording below says why nothing came back.
 class AppleFmProbe {
   const AppleFmProbe(this.reason, {this.mlx = false, this.memory});
 
@@ -72,9 +48,7 @@ class AppleFmProbe {
   final DeviceMemory? memory;
 
   /// Whether the build carries the MLX models' package and the OS can run
-  /// one, which is what decides the platform's engine is `MlxEngine`. The
-  /// handshake says so, because what a build links is the build's answer, the
-  /// same way the llama backends are the server's.
+  /// one, which decides the platform's engine is `MlxEngine`.
   final bool mlx;
 
   LlmException get unavailable => switch (reason) {
@@ -92,7 +66,6 @@ class AppleFmProbe {
   };
 }
 
-/// The port: what the handshake said, and the provider composed from it.
 class AppleFm {
   const AppleFm(this.probe);
 
@@ -181,8 +154,7 @@ class AppleFmClient implements LlmClient {
 /// The conversation before the prompt, as dialogue entries — everything but
 /// the last message, which the caller composes as the prompt itself. A tool
 /// call is worded onto its own assistant message and its answer as the
-/// reader's — a two-party transcript has no third role, and the pairing is
-/// the model's to read out of adjacency, which is where the loop left it.
+/// reader's, since a two-party transcript has no third role.
 List<Map<String, String>> _transcript(List<LlmMessage> messages) {
   final names = _toolNames(messages);
   final rest = messages.sublist(0, messages.length - 1);
@@ -209,7 +181,6 @@ List<Map<String, String>> _transcript(List<LlmMessage> messages) {
   ];
 }
 
-/// Each tool call's name by its id, for wording the results that answer them.
 Map<String, String> _toolNames(List<LlmMessage> messages) => {
   for (final message in messages)
     for (final call in message.toolCalls) call.id: call.name,

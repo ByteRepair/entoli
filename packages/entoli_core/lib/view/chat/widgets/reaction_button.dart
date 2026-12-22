@@ -5,9 +5,6 @@ import "../../translation.dart";
 import "../../widgets/action_icon.dart";
 import "../../widgets/anchored_menu.dart";
 
-/// The smiley under a message, and the strip of reactions it opens just above
-/// itself, centred on it. What the message already has is shown chosen, and
-/// picking it again takes it back.
 class ReactionButton extends StatelessWidget {
   const ReactionButton({
     super.key,
@@ -15,10 +12,8 @@ class ReactionButton extends StatelessWidget {
     this.chosen = const [],
   });
 
-  /// A reaction picked: a new one, or one of [chosen] to take back.
   final ValueChanged<Reaction> onReact;
 
-  /// The emoji already reacted with.
   final List<String> chosen;
 
   Future<void> _pick(BuildContext context) async {
@@ -37,7 +32,6 @@ class ReactionButton extends StatelessWidget {
   );
 }
 
-/// The six reactions on a pill that hugs them, the chosen ones filled.
 class _Strip extends StatelessWidget {
   const _Strip({required this.chosen});
 

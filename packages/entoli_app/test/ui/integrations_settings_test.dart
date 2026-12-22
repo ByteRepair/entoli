@@ -89,7 +89,6 @@ class _Files extends ExternalFilesIntegration {
   Future<void> copyIn(String localPath, ExternalPath to) async {}
 }
 
-/// The switch on [label]'s row.
 Finder switchOf(String label) => find.descendant(
   of: find.widgetWithText(ListTile, label),
   matching: find.byType(Switch),

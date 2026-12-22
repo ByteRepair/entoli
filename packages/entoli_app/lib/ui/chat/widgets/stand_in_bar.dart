@@ -1,9 +1,7 @@
 import "package:flutter/material.dart";
 
 /// What sits where the composer does when there is nothing to type into:
-/// why, and what can be done about it. With one action or none it is one
-/// centred line; with more, the [text] wraps and the [actions] go under it.
-/// [alarming] draws it in the error colour.
+/// why, and what can be done about it.
 class StandInBar extends StatelessWidget {
   const StandInBar({
     super.key,

@@ -230,29 +230,26 @@ class _AppFocus {
   }
 }
 
-/// A Bot Avatar drawn with Flutter's canvas: a still, or a live one moving
-/// in its [mood] on a ticker. The volume is built once per shape and cached
-/// (see [PreparedBotAvatar]); a frame is a handful of projected polygons.
+/// A Bot Avatar drawn with Flutter's canvas: a still, or a live one moving in its
+/// [mood] on a ticker. The volume is built once per shape and cached (see
+/// [PreparedBotAvatar]); a frame is a handful of projected polygons.
 ///
-/// Live, it looks toward the pointer anywhere in the window and glances at
-/// a touch, can be turned by a drag ([turnable]), and where [reactToTap]
-/// a tap plays [BotAnimation.tapped] over its mood, timed on its own clock. It paints on a layer of its own, so a frame repaints the
-/// avatar and not whatever it sits in. Under the platform's reduce-motion setting it holds a calm
-/// pose, as the reference does, and does not spin.
+/// Live, it looks toward the pointer anywhere in the window and glances at a
+/// touch, can be turned by a drag ([turnable]), and where [reactToTap] a tap
+/// plays [BotAnimation.tapped] over its mood. It paints on a layer of its own,
+/// so a frame repaints the avatar and not whatever it sits in. Under the
+/// platform's reduce-motion setting it holds a calm pose and does not spin.
 ///
-/// A live avatar nobody can see does no work. A tick that finds the last
-/// frame was never drawn (a row a list keeps built beyond its viewport, an
-/// offstage page) stops the ticker, and the next paint, which the undrawn
-/// frame leaves pending, starts it again. One painted but clipped out of
-/// sight (a scroll view that paints every child, a page still sliding in)
-/// stops too, and [_ClippedWatch] looks again after each frame, since nothing
-/// repaints it when it comes into view. One whose app is not in front
-/// (unfocused, minimised) holds its pose until the app is. An idle avatar
-/// moves at about [_IdlePacer.fps]; a reaction or a drag at the display's
-/// rate. Anything but a thinking mood settles to a still after [_settleAfter]
-/// without pointer or touch activity; pointer movement, a touch, a mood
-/// change or the app returning to the front wakes it for another hold, and a
-/// new message's avatar starts live.
+/// A live avatar nobody can see does no work: a tick that finds the last frame
+/// was never drawn (a row a list keeps built beyond its viewport, an offstage
+/// page) stops the ticker, and the next paint starts it again; one painted but
+/// clipped out of sight stops too, and [_ClippedWatch] looks again after each
+/// frame. One whose app is not in front holds its pose until the app is. An
+/// idle avatar moves at about [_IdlePacer.fps]; a reaction or a drag at the
+/// display's rate. Anything but a thinking mood settles to a still after
+/// [_settleAfter] without input; pointer movement, a touch, a mood change or
+/// the app returning wakes it for another hold, and a new message's avatar
+/// starts live.
 class BotAvatarView extends StatefulWidget {
   const BotAvatarView({
     super.key,
@@ -648,14 +645,14 @@ class _BotAvatarViewState extends State<BotAvatarView>
 }
 
 /// Paints a [BotAvatarFrame] into its box: every cross-section in the body
-/// colour, each eye in the ink, back to front. The 0..100 box fills the
-/// canvas; a hop may draw a little past it, which is not clipped.
+/// colour, each eye in the ink, back to front. The 0..100 box fills the canvas;
+/// a hop may draw a little past it, which is not clipped.
 ///
 /// Where there is an [outline], the body's silhouette is drawn first in it,
-/// grown by a hair, and the body over it: a thin edge around the whole
-/// shape and none between its slices, so a white avatar on a white page
-/// still has a shape. Grown in the canvas's pixels rather than stroked per
-/// slice, since a slice's projection would stretch a stroke along with it.
+/// grown by a hair, and the body over it: a thin edge around the whole shape and
+/// none between its slices, so a white avatar on a white page still has a shape.
+/// Grown in the canvas's pixels rather than stroked per slice, since a slice's
+/// projection would stretch a stroke along with it.
 class BotAvatarPainter extends CustomPainter {
   BotAvatarPainter({
     required this.frame,

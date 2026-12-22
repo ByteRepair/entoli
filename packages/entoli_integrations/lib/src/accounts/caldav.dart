@@ -13,10 +13,9 @@ const _dav = "DAV:";
 const _caldav = "urn:ietf:params:xml:ns:caldav";
 
 /// A CalDAV account's calendars and task lists (RFC 4791), found from the
-/// address the user gave: its principal, the principal's calendar home, and
-/// the collections in that. A calendar resource holds one UID, its series
-/// and every occurrence changed on its own, so changing or removing one
-/// occurrence rewrites the whole resource, guarded by its ETag.
+/// address the user gave. A calendar resource holds one UID, its series and
+/// every occurrence changed on its own, so changing or removing one occurrence
+/// rewrites the whole resource, guarded by its ETag.
 class CalDav implements IcalBooks {
   CalDav(this._settings, [http.Client? client])
     : _client = client ?? http.Client();
@@ -59,8 +58,7 @@ class CalDav implements IcalBooks {
   Future<CalDavBook?> book(IcalKind kind, String uid) async =>
       (await books(kind)).firstWhereOrNull((b) => b.source.uid == uid);
 
-  /// Signs in with [values] and finds the account's calendars, throwing
-  /// what went wrong where it cannot.
+  /// Signs in with [values] and finds the account's calendars.
   Future<void> check(SettingsDocument values) async {
     final books = await _Account(values, _client).discover();
     if (books.isEmpty) {
@@ -328,7 +326,6 @@ class _Account {
 
   String get label => _user.isEmpty ? (_base?.host ?? "") : _user;
 
-  /// The account's calendar collections.
   Future<List<CalDavBook>> discover() async {
     var start = _base;
     if (start == null || !start.hasScheme || start.host.isEmpty) {

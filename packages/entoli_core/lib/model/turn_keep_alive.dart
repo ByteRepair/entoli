@@ -4,8 +4,8 @@ import "agent_backend.dart";
 import "background_work.dart";
 
 /// Holds the platform's background permission for as long as a turn is running,
-/// and answers the Stop it offers in return. Nothing addresses one: it is read
-/// into being by `turnKeepAliveProvider` and thereafter listens.
+/// and answers the Stop it offers in return; nothing addresses one, being read
+/// into being by `turnKeepAliveProvider` to listen.
 class TurnKeepAlive {
   TurnKeepAlive(this._backend, this._work) {
     _backend.runningTurns.addListener(_changed);

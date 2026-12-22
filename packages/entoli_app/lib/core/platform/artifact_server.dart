@@ -5,21 +5,16 @@ import "package:path/path.dart" as p;
 import "package:entoli_core/model/artifact_style.dart";
 import "package:entoli_core/model/content_type.dart";
 
-/// Serves [rootDir] over HTTP on a random localhost port. Used on the phones,
-/// where the WebView blocks `file://` URLs — even with `setAllowFileAccess(true)`
-/// — so local content is served over `http://` instead, which the WebView allows
-/// without restriction. Stopped by [stop] when the viewer page is disposed.
-///
-/// HTML responses are run through [injectBaseStyles] before serving, so the
-/// artifact gets the base stylesheet the viewer provides — the model writes
-/// semantic HTML and the newspaper look is layered under whatever it adds.
+/// Serves [rootDir] over HTTP on a random localhost port, for the phones where
+/// the WebView blocks `file://` URLs even with `setAllowFileAccess(true)`;
+/// HTML responses are run through [injectBaseStyles] before serving. Stopped
+/// by [stop] when the viewer page is disposed.
 class ArtifactServer {
   ArtifactServer._(this._server, this.rootDir);
 
   final HttpServer _server;
   final String rootDir;
 
-  /// Start serving [rootDir] on a random localhost port.
   static Future<ArtifactServer> start(String rootDir) async {
     final server = await HttpServer.bind("127.0.0.1", 0);
     final instance = ArtifactServer._(server, rootDir);
@@ -51,8 +46,7 @@ class ArtifactServer {
       ..statusCode = HttpStatus.ok
       ..headers.contentType = ContentType.parse(type);
 
-    // The base stylesheet rides under the model's own CSS, so it is injected
-    // into HTML before serving. Other content types pass through unchanged.
+    // The base stylesheet rides under the model's own CSS.
     if (type == "text/html") {
       request.response.add(
         utf8.encode(injectBaseStyles(await file.readAsString())),

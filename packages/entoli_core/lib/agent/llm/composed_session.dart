@@ -10,14 +10,9 @@ import "../../model/voice.dart";
 import "live_events.dart";
 import "llm_client.dart";
 
-/// A live conversation put together out of three models: one hears, a chat
-/// model answers, one speaks. It answers a whole utterance at a time and its
-/// reply is read out as it is written, so it is slower to the first sound
-/// than a speech-to-speech model and flatter of voice; it runs wherever the
-/// three do, the device's own engines included.
-///
-/// It speaks and hears through one [VoiceSession], which takes nothing it
-/// plays out of what it hears: the microphone is shut while it speaks.
+/// A live conversation made of three models — one hears, a chat model
+/// answers, one speaks — whose [VoiceSession] shuts the microphone while it
+/// speaks.
 class ComposedSession implements LiveSession {
   ComposedSession(this._client, this._model, this._openVoice);
 
@@ -35,17 +30,17 @@ class ComposedSession implements LiveSession {
   StreamSubscription<LlmChunk>? _answering;
   final _events = LiveEvents();
 
-  /// The conversation as the chat model reads it, and what the user has said
-  /// since its last answer, which joins it with that answer.
+  /// The conversation as the chat model reads it; what the user has said since
+  /// its last answer joins it with that answer.
   final _log = <LlmMessage>[];
   final _heard = <String>[];
 
-  /// The calls the model is waiting to hear back on, by id. Nothing is asked
-  /// of it before then: a provider refuses a call left unanswered.
+  /// The calls the model waits to hear back on, by id; a provider refuses a
+  /// call left unanswered.
   final _unanswered = <String>{};
 
-  /// What it was told while a call was unanswered, which may not come
-  /// between the call and its answer, or while it was answering.
+  /// What it was told while a call was unanswered, which may not come between
+  /// the call and its answer, or while it was answering.
   final _told = <LlmMessage>[];
 
   final _sentences = SentenceSplitter();
@@ -130,8 +125,8 @@ class ComposedSession implements LiveSession {
     }
   }
 
-  /// Asks the model to answer the conversation as it stands, in place of any
-  /// answer still being written: that one had not heard it all.
+  /// Asks the model to answer the conversation as it stands, in place of an
+  /// answer still being written that had not heard it all.
   void _answer() {
     if (_closing != null || _unanswered.isNotEmpty) return;
     _log.addAll(_told);
@@ -204,7 +199,6 @@ class ComposedSession implements LiveSession {
     if (_told.isNotEmpty) _answer();
   }
 
-  /// Answers the model's call [id].
   void _settle(String id, String result) =>
       _log.add(LlmMessage(role: LlmRole.tool, toolCallId: id, text: result));
 

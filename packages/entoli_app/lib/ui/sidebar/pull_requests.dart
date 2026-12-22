@@ -5,7 +5,6 @@ import "package:flutter/material.dart";
 
 import "../../core/l10n/translation.dart";
 
-/// How a pull request in one state is drawn and said.
 final class _Look {
   const _Look({
     required this.colour,
@@ -39,13 +38,12 @@ final class _Look {
   final Color colour;
   final IconData icon;
 
-  /// The state alone, and with the number of the pull request in it.
   final String label;
   final String Function({required Object number}) numbered;
 }
 
-/// A chat's pull requests on its row: one glyph and how many there are, in
-/// the look of the one with most left to do.
+/// A chat's pull requests on its row: one glyph and how many, in the look of
+/// the one with most left to do.
 class PullRequestsBadge extends StatelessWidget {
   const PullRequestsBadge(this.pullRequests, {super.key});
 
@@ -93,7 +91,6 @@ class PullRequestsBadge extends StatelessWidget {
   }
 }
 
-/// A pull request in its chat's menu, opening its page.
 class PullRequestMenuItem<T> extends PopupMenuItem<T> {
   PullRequestMenuItem(
     PullRequest pullRequest, {
@@ -104,8 +101,7 @@ class PullRequestMenuItem<T> extends PopupMenuItem<T> {
          child: _PullRequestRow(pullRequest),
        );
 
-  /// One for each of [pullRequests], ruled off from what the menu has below;
-  /// nothing where there are none.
+  /// One for each of [pullRequests], ruled off from what the menu has below.
   static List<PopupMenuEntry<T>> section<T>(
     List<PullRequest> pullRequests, {
     required void Function(Uri page) onOpen,
@@ -115,8 +111,6 @@ class PullRequestMenuItem<T> extends PopupMenuItem<T> {
   ];
 }
 
-/// The title, over the state, repository and number, with the size of the
-/// diff at the end.
 class _PullRequestRow extends StatelessWidget {
   const _PullRequestRow(this.pullRequest);
 
@@ -187,7 +181,6 @@ class _StateLabel extends StatelessWidget {
   }
 }
 
-/// Lines added in green, and removed in red.
 class _DiffSize extends StatelessWidget {
   const _DiffSize(this.pullRequest);
 

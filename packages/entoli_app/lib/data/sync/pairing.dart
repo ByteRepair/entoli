@@ -26,14 +26,7 @@ import "signaling/relay_signaler.dart";
 export "first_contact.dart" show PairingActivity, PairingStage;
 
 /// Everything two Entolis do together before there are chats involved: find
-/// each other, prove who they are, and stay reachable. It is three pieces —
-/// [PeerConnections], which every route ends in, [FirstContact] and
-/// [Redial] — and this is where they are put together and where an offer
-/// that reached this device is handed to the one it is for.
-///
-/// Nothing here knows what a chat is. A peer that reaches the end of a
-/// connection is handed to `onReady`, and everything it then says goes to
-/// `onMessage`, which is where the halves that do know begin.
+/// each other, prove who they are, and stay reachable.
 class SyncPairing {
   SyncPairing({
     required SyncIdentity identity,
@@ -90,7 +83,6 @@ class SyncPairing {
   /// platform has one.
   late final CloudSync? cloud;
 
-  /// The pairing happening right now, if any.
   ValueNotifier<PairingActivity?> get activity => _firstContact.activity;
 
   String get deviceName => _connections.deviceName;
@@ -114,9 +106,8 @@ class SyncPairing {
   Future<void> forgetDevice(String deviceId) => _redial.forget(deviceId);
   bool admitsReconnect(String psk) => _connections.admits(psk);
 
-  /// An offer the signaling server let in. A token names a pair, whose
-  /// handshake is pinned to that device's key; one without is a stranger's,
-  /// answered only while a window is open.
+  /// An offer the signaling server let in; a token names a pair, one without
+  /// is a stranger's, answered only while a window is open.
   void _answer(IncomingOffer offer, LanSignaling server) {
     final pair = _connections.pairOf(offer.token);
     void reply(String sdp) => server.postAnswer(offer.id, sdp);

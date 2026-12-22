@@ -6,7 +6,6 @@ import "../app/first_run.dart";
 import "../core/l10n/translation.dart";
 import "widgets/app_mark.dart";
 
-/// Whether this device's first-launch setup has a step left to run.
 bool setupNeeded(WidgetRef ref) =>
     !ref.read(setupPlanProvider).steps.every((s) => ref.read(s.done));
 

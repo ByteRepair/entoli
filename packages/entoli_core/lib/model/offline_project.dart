@@ -1,12 +1,11 @@
 import "package:path/path.dart" as p;
 
-/// Where the copies kept of a paired device's chats are: a project here for
-/// each of that device's, named for both, which no list names and
-/// `AppConfig.projectDir` places outside `projects/`.
+/// Where the copies kept of a paired device's chats are: a project per device
+/// here, named for both, which no list names and `AppConfig.projectDir` puts
+/// outside `projects/`.
 class OfflineProject {
   const OfflineProject(this.deviceId, this.directory);
 
-  /// Null where [name] is no such project's.
   static OfflineProject? parse(String? name) {
     if (!isOfflineProject(name)) return null;
     final rest = name!.substring(_prefix.length);
@@ -18,7 +17,6 @@ class OfflineProject {
 
   final String deviceId;
 
-  /// The project's directory on its own device.
   final String directory;
 
   String get name => "$_prefix$deviceId$_separator$directory";
@@ -27,7 +25,6 @@ class OfflineProject {
   static const _separator = "~";
   static const _prefix = "offline$_separator";
 
-  /// Where it is, under the directory every such project is in.
   String get path => p.join(deviceId, "projects", directory);
 }
 

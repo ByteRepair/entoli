@@ -89,8 +89,7 @@ void main() {
       VoiceStyle.realtime,
     );
     expect(find.text("Hears and answers you"), findsOneWidget);
-    // Still there for reading a message out. What hears is the same model,
-    // dictation's included.
+    // Still there for reading a message out; what hears is the same model.
     expect(find.text("Read aloud"), findsOneWidget);
     expect(find.text("Speech model"), findsOneWidget);
     expect(find.text("Recognition model"), findsNothing);
@@ -337,10 +336,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, "Delete"));
-    // A delete is the unpick's settings write, then the erase, then the
-    // rescan that turns the row back into a download. Waited for by that
-    // rather than by a number of rounds, which a loaded runner can outlast
-    // while the write is still landing.
+    // A delete is the unpick's settings write, then the erase, then the rescan
+    // that turns the row back into a download.
     final download = find.descendant(
       of: row,
       matching: find.byTooltip("Download"),
@@ -348,8 +345,8 @@ void main() {
     await pumpUntil(tester, download);
     expect(download, findsOneWidget);
 
-    // Left picked it would be voice mode failing to start with nothing on
-    // screen to say why.
+    // Left picked it would be voice mode failing to start with nothing to say
+    // why.
     expect(
       voiceRecognitionSlot.of(app.container.read(appSettingsProvider)).modelId,
       isNull,
@@ -357,8 +354,7 @@ void main() {
     expect(app.voiceModels.deleted, ["whisper-tiny"]);
   });
 
-  /// Scoped to the section: the categories panel beside it has a tile called
-  /// Voice, which is not the field this is about.
+  /// Scoped to the section: the categories panel has a tile called Voice too.
   Finder voicePicker() => find.descendant(
     of: find.byType(VoiceSettings),
     matching: find.text("Voice"),
@@ -369,8 +365,7 @@ void main() {
     await pick(tester, speech: "piper-en_US-amy");
     await pumpVoice(tester);
 
-    // A list of one, so that picking a speech model is not also a change to
-    // which fields the page has.
+    // A list of one, so picking a model does not also change the page's fields.
     expect(voicePicker(), findsOneWidget);
     expect(find.text("Voice 1"), findsOneWidget);
     expect(find.text("Voice 2"), findsNothing);
@@ -418,9 +413,7 @@ void main() {
 
   group("on Android", () {
     /// An Android: the catalog and the system engines beside it, [hears] and
-    /// [speaks] as which of them the device has. `nativeVoice` is what the
-    /// harness seeds the usable set and the engines' presence from — the same
-    /// answer `main` builds the provider with.
+    /// [speaks] as which of them the device has.
     Future<void> pumpAndroid(
       WidgetTester tester, {
       bool hears = true,
@@ -468,9 +461,8 @@ void main() {
     ) async {
       await pumpAndroid(tester, hears: false);
 
-      // Downloaded but never set as the system's voice-input service is the
-      // same thing to do about it as not installed: named, with where to set
-      // it — and the catalog below is the other way out.
+      // Downloaded but never set as the system's voice-input service reads as
+      // not installed.
       expect(find.textContaining("voice-input service"), findsOneWidget);
       expect(find.textContaining("Settings > On-device"), findsOneWidget);
       expect(find.textContaining("FUTO Voice Input"), findsOneWidget);
@@ -530,8 +522,7 @@ void main() {
         ],
       );
 
-      // Nothing picked is the device's own, which is what it did before there
-      // was a field.
+      // Nothing picked is the device's own.
       expect(app.container.read(appSettingsProvider).voiceLanguage, isNull);
       expect(find.text("Device language"), findsOneWidget);
 
@@ -588,8 +579,8 @@ void main() {
     testWidgets("a language this device has no entry for is kept", (
       tester,
     ) async {
-      // A settings file carried off another phone. Reset silently, it would be
-      // the one that knew what the tag meant.
+      // A settings file carried off another phone, naming a language this
+      // device lacks.
       await pumpNative(
         tester,
         speaks: const [VoiceLanguage(tag: "en-GB", name: "English")],
@@ -608,9 +599,7 @@ void main() {
 
   group("on iOS", () {
     /// An iPhone: Apple's engines are the whole of what can listen and speak,
-    /// so the sentinels default into the picks and the page draws the mode and
-    /// the language and nothing else. `assistantGesture: false` is what takes
-    /// the Assistant section away where there is no gesture to configure.
+    /// so the sentinels default into the picks.
     Future<void> pumpIos(
       WidgetTester tester, {
       List<VoiceLanguage> speaks = const [],
@@ -634,7 +623,7 @@ void main() {
       );
 
       // Listening through a provider needs Silero, which iOS has not got, so
-      // Apple's engine answers, and the field can still turn it off.
+      // Apple's engine answers.
       expect(find.text("Recognition model"), findsOneWidget);
       expect(find.text("Automatic (On-device)"), findsWidgets);
       // Listening and speaking both, the engines sharing a name.

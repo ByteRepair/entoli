@@ -1,8 +1,7 @@
 import "package:flutter/foundation.dart";
 
 /// The microphone's chunks cut to whole 16-bit samples, which one does not
-/// have to end on: a byte lost shifts every sample after it by one, and the
-/// rest of the session is noise.
+/// have to end on: a byte lost shifts every sample after it by one.
 class WholeSamples {
   /// The low byte of a sample the last chunk ended part-way through.
   int? _carry;
@@ -24,11 +23,10 @@ class WholeSamples {
   void reset() => _carry = null;
 }
 
-/// The microphone's bytes, as samples between -1 and 1.
-///
-/// Its own class, and not a line inside the session, because what it gets
-/// right is invisible, and silent when wrong: what arrives is a *view* into
-/// the buffer the platform channel decoded into.
+/// The microphone's bytes, as samples between -1 and 1. Its own class, not a
+/// line inside the session, because what it gets right is invisible and silent
+/// when wrong: what arrives is a *view* into the buffer the platform channel
+/// decoded into.
 class Pcm16Reader {
   final _whole = WholeSamples();
 

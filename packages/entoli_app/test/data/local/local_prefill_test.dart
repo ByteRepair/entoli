@@ -12,9 +12,8 @@ import "package:path/path.dart" as p;
 import "../../fakes.dart";
 import "../../harness.dart";
 
-// The real prefill over the real engine — residency, prompt cache and all —
-// with only the runtime faked, so what is pinned is the shared code every
-// runtime gets.
+// The real prefill over the real engine, with only the runtime faked, so what
+// is pinned is the shared code every runtime gets.
 
 void main() {
   const model = "local-model";
@@ -28,8 +27,8 @@ void main() {
   late Directory cacheDir;
   setUp(() => cacheDir = tempDir());
 
-  /// The cache and the count that turns it on are one knob: a cache passed
-  /// with the count left at zero is a cache nothing reaches.
+  /// The cache and the count that turns it on are one knob: a cache with count
+  /// zero is never reached.
   LocalPrefill make(
     FakeLocalRuntime runtime,
     FakeBackgroundWork background, {
@@ -82,8 +81,8 @@ void main() {
     expect(cold.generated, hasLength(1));
     expect(cold.saved.single, endsWith(".${keys.last}.bin"));
 
-    // Hit: with the file there, restoring it is the whole warm-up — the
-    // prompt is not sent and nothing is written back over it.
+    // Hit: restoring the file is the whole warm-up, with no prompt sent or
+    // rewritten.
     File(p.join(cacheDir.path, cold.saved.single)).writeAsStringSync("state");
     final warm = FakeLocalRuntime(
       chunks: const [progress, token],

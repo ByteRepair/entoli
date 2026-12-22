@@ -37,8 +37,8 @@ void main() {
     expect(find.textContaining(r"\frac{a"), findsOneWidget);
   });
 
-  // A parsed tree carries the widget it built, keys and all, so one tree
-  // drawn twice failed layout and left the whole chat blank.
+  // A parsed tree carries the widget it built, so one tree drawn twice
+  // failed layout.
   testWidgets("draws the same formula twice in one reply", (tester) async {
     await app.pumpReply(tester, r"inside $D$, since outside $D$ it holds");
     expect(tester.takeException(), isNull);
@@ -152,8 +152,8 @@ void main() {
     });
   });
 
-  // The copy button wrote a formula as its TeX, where a selection of the
-  // same reply pasted it drawn.
+  // The copy button wrote a formula as its TeX, where a selection pasted it
+  // drawn.
   testWidgets("the copy button pastes a formula drawn, as a selection does", (
     tester,
   ) async {
@@ -181,7 +181,6 @@ void main() {
   });
 }
 
-/// Each fully drawn colour of the picture [html] pastes a formula as.
 Future<Set<(int, int, int)>> _coloursOf(
   WidgetTester tester,
   String html,

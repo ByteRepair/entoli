@@ -75,12 +75,10 @@ class DownloadRun implements DownloadTask {
   void report(DownloadProgress progress) => _out.add(progress);
 
   /// One file, streamed to disk, and how many bytes it turned out to be.
-  /// [done] is what earlier files already added up to and [total] what they
-  /// will in the end, so a model of four files reports one bar rather than
-  /// four; null takes the response's own length. [watch] sees every chunk on
-  /// the way past — a checksum, where the caller wants one, without a second
-  /// read of the file. A body shorter than the length the response declared
-  /// is an error, since a dropped connection otherwise ends like a finished one.
+  /// [done] and [total] cover the whole download so a model of four files
+  /// reports one bar; [watch] sees every chunk on the way past. A body shorter
+  /// than the declared length is an error, since a dropped connection
+  /// otherwise ends like a finished one.
   @override
   Future<int> fetch({
     required String url,
@@ -130,7 +128,7 @@ class DownloadRun implements DownloadTask {
   static const _reportEvery = 1 << 20;
 
   /// [fetch] one file and answer its digest in hex, hashed on the way past
-  /// rather than by reading back what may be gigabytes.
+  /// rather than read back.
   @override
   Future<String> fetchHashed({
     required String url,

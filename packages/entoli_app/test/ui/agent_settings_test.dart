@@ -21,7 +21,6 @@ void main() {
   setUp(() => app = TestApp.create());
   tearDown(() => app.dispose());
 
-  /// Open the picker behind the Add provider button and choose an entry.
   Future<void> addProvider(WidgetTester tester, String entry) async {
     await scrollTo(tester, find.text("Add provider"));
     await tester.tap(find.text("Add provider"));
@@ -32,7 +31,6 @@ void main() {
     await settleIo(tester);
   }
 
-  /// Press a provider's X and answer its confirmation.
   Future<void> removeProvider(
     WidgetTester tester,
     String name, {
@@ -60,21 +58,18 @@ void main() {
     await settleIo(tester);
   }
 
-  /// Save, and back out of the editor to the Providers page.
   Future<void> saveAndLeave(WidgetTester tester) async {
     await save(tester);
     await leaveProvidersEditor(tester);
   }
 
-  /// A field of the provider's page by its label. Indexed finds would be
-  /// wrong whenever something with a TextField sits under the page — the
-  /// recommended-provider card's key box does.
+  /// A field of the provider's page by its label: indexed finds would be wrong
+  /// when something with a TextField sits under the page.
   Finder field(String label) => find.widgetWithText(TextField, label);
 
   List<LlmProviderConfig> saved() =>
       app.container.read(appSettingsProvider).llmProviders;
 
-  /// The key stored for the provider called [name].
   String? keyOf(String name) => app.secrets.providerKey(
     saved().firstWhere((p) => p.displayName == name).id,
   );
@@ -164,7 +159,6 @@ void main() {
       await saveAndLeave(tester);
 
       expect(find.text("sk-ant-secret"), findsNothing);
-      // The row says it can answer, never with which key.
       expect(find.text("Connected"), findsOneWidget);
     });
 

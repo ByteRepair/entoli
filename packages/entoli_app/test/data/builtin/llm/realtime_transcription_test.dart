@@ -14,7 +14,6 @@ void main() {
   late FakeLiveDevices devices;
   late List<http.Request> requests;
 
-  /// What the service waits for before it answers.
   Future<void>? answering;
 
   StreamingSession listen({int status = 201}) {

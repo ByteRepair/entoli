@@ -16,10 +16,8 @@ abstract class CardRenderer<T extends CardData> {
 
   final T? Function(ToolCard card) _read;
 
-  /// [data] drawn in chat [chatId].
   Widget build(BuildContext context, T data, String chatId);
 
-  /// [card] drawn, or null where it cannot be read.
   Widget? draw(BuildContext context, ToolCard card, String chatId) {
     final data = (_parsed[card] ??= _read(card)) as T?;
     return data == null ? null : build(context, data, chatId);
@@ -29,7 +27,7 @@ abstract class CardRenderer<T extends CardData> {
 /// A card's data once read, so a rebuild does not parse its JSON again.
 final _parsed = Expando<CardData>("parsed card");
 
-/// Where renderers come from: the app's own today, the marketplace's later.
+/// Where renderers come from.
 abstract interface class CardSource {
   List<CardRenderer> get renderers;
 }

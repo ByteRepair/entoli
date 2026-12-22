@@ -23,7 +23,6 @@ class ChatSession {
   final Ref _ref;
   final String chatId;
 
-  /// The composer's words, and the model over them.
   late final ComposerText text;
   late final ComposerModel composer;
 

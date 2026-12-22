@@ -25,14 +25,9 @@ final class RoomReactions {
   final Loading _loading;
   final String Function() _newId;
 
-  /// React to [messageId] with [reaction], or take it back where it is
-  /// already there — the picker's one verb.
-  ///
-  /// Reacting is said like anything else, to whoever wrote the message, and
-  /// never steers: it answers something finished, so while the room runs it
-  /// waits its turn. Taking back is a record, not a deletion: a turn the
-  /// reaction started carries on, while one still queued never runs, which
-  /// the record says.
+  /// Reacts to [messageId] with [reaction], or takes it back where it is
+  /// already there. Reacting waits its turn while the room runs; taking back is
+  /// a record.
   Future<void> toggle(String messageId, Reaction reaction) async {
     await _loading.done;
     final chat = _view.chat;

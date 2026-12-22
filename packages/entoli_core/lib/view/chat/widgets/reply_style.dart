@@ -9,8 +9,7 @@ import "code_block.dart";
 /// document rather than for a chat, or read a Material 2 field that M3 leaves
 /// null.
 ///
-/// It is a function of the theme alone, which is what lets it live away from
-/// the widget that draws with it — and the widget rebuilds it in
+/// A function of the theme alone, rebuilt by the widget in
 /// `didChangeDependencies`, so a palette change reaches it.
 MarkdownStyleSheet replyStyleSheet(ThemeData theme) {
   final base = MarkdownStyleSheet.fromTheme(theme);
@@ -26,21 +25,18 @@ MarkdownStyleSheet replyStyleSheet(ThemeData theme) {
   // Headings are a chat's, not a document's. `fromTheme` reaches for the
   // display scale — `headlineSmall` for h1, and `bodyLarge` for h4 down, which
   // is body size with no weight on it, so the last three levels did not read
-  // as headings at all. These step down to the body and stop.
+  // as headings at all.
   TextStyle heading(double size, [FontWeight weight = FontWeight.w600]) =>
       body.copyWith(fontSize: size, fontWeight: weight, height: 1.3);
   final flat = heading(body.fontSize!);
 
   // A heading needs air above it and not below: the paragraph it introduces
-  // belongs to it. `fromTheme` gives every level `EdgeInsets.zero`, so a
-  // heading sat against the paragraph before it.
+  // belongs to it. `fromTheme` gives every level `EdgeInsets.zero`.
   const above = EdgeInsets.only(top: 12);
 
   return base.copyWith(
     p: prose,
     listBullet: prose,
-    // A quote is someone else's words, so it reads a tone quieter than the
-    // reply around it.
     blockquote: prose.copyWith(color: theme.colorScheme.onSurfaceVariant),
     tableBody: prose,
     a: prose.copyWith(
@@ -66,19 +62,18 @@ MarkdownStyleSheet replyStyleSheet(ThemeData theme) {
     h4Padding: above,
     h5Padding: above,
     h6Padding: above,
-    // A bar and nothing else. `fromTheme` fills the quote and rounds it, and
-    // the box shrinks to its own text: a slab of a different width per quote,
-    // the bar cut off at the rounded corners, and a nested quote a box inside
-    // a box. The bar alone says "quoted" at any width and any depth.
+    // A bar and nothing else. `fromTheme` fills the quote and rounds it, which
+    // makes a slab of a different width per quote and a nested quote a box
+    // inside a box.
     blockquoteDecoration: BoxDecoration(
       border: Border(
         left: BorderSide(color: theme.colorScheme.outlineVariant, width: 3),
       ),
     ),
     blockquotePadding: const EdgeInsets.fromLTRB(14, 2, 0, 2),
-    // Five pixels of `dividerColor` is a slab across the reply. A rule is a
-    // rule — and `dividerColor` is `outline` in M3, a tone heavier than the
-    // hairline this wants.
+    // Five pixels of `dividerColor` is a slab across the reply, and
+    // `dividerColor` is `outline` in M3, a tone heavier than the hairline this
+    // wants.
     horizontalRuleDecoration: BoxDecoration(
       border: Border(top: BorderSide(color: theme.colorScheme.outlineVariant)),
     ),
@@ -90,7 +85,7 @@ MarkdownStyleSheet replyStyleSheet(ThemeData theme) {
 }
 
 /// A message's prose. Looser than Material's 1.43: a reply is read as prose in
-/// a column, where the line to find is the next one down. `bodyMedium` is
-/// never null: `ThemeData` fills its whole text theme from `Typography`.
+/// a column. `bodyMedium` is never null: `ThemeData` fills its whole text
+/// theme from `Typography`.
 TextStyle replyProseStyle(ThemeData theme) =>
     theme.textTheme.bodyMedium!.copyWith(height: 1.5);

@@ -35,9 +35,8 @@ class OpenRouterProvider extends OpenAiCompatibleProvider {
   @override
   String get keyCheckPath => "key";
 
-  /// The key's spending cap, from the same `/key`: its documented answer
-  /// says how much of the cap is left and which period it resets over. A key
-  /// with no cap has no allowance to show.
+  /// The key's spending cap, from the same `/key`; a key with no cap has no
+  /// allowance to show.
   @override
   Future<List<ProviderUsage>> usage(
     String? apiKey, {
@@ -74,9 +73,8 @@ class OpenRouterProvider extends OpenAiCompatibleProvider {
   }
 }
 
-/// A period OpenRouter resets a key's cap over, by the name `limit_reset`
-/// gives it. Its periods are UTC's: a day from midnight, a week from Monday,
-/// a month from the first.
+/// A period OpenRouter resets a key's cap over, by the name `limit_reset` gives
+/// it; the periods are UTC's.
 enum OpenRouterPeriod {
   daily,
   weekly,

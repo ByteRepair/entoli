@@ -17,14 +17,11 @@ import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "devices/chat.dart";
 
-/// What a chat has running beside the reply: the browser's tab, a
-/// background job, a sub-agent.
 enum RunningKind {
   browser,
   job,
   subAgent;
 
-  /// "3 sub-agents running": what a group of this kind is called.
   String groupLabel(Translations tr, int n) => switch (this) {
     browser => tr.chat.nBrowsersRunning(n: n),
     job => tr.chat.nBackgroundTasksRunning(n: n),
@@ -32,7 +29,6 @@ enum RunningKind {
   };
 }
 
-/// The chat's browser tab, watched live.
 final class OpensBrowser implements Opens {
   const OpensBrowser(this.browser, this.tab);
 
@@ -48,7 +44,6 @@ final class OpensBrowser implements Opens {
       handOff.openBrowser(browser, tab);
 }
 
-/// One thing a chat has running beside the reply.
 class RunningThing {
   const RunningThing({
     required this.kind,
@@ -92,14 +87,14 @@ const runningSources = <RunningSource>[
   subAgentsRunning,
 ];
 
-/// The chat's browser tab, where it has one to show: not on a mirrored chat,
-/// whose browser is the other device's. Not `configured`: that reads the
+/// The chat's browser tab, where it has one to show — not on a mirrored chat,
+/// whose browser is the other device's, and not `configured`: that reads the
 /// disk, and this is asked on every streamed delta.
 BrowserTab? browserTabOf(AgentBrowser browser, DeviceChat chat) =>
     browser.available && chat.runsHere ? browser.tab(chat.id) : null;
 
 /// The chat's tab as the running row reads it: the page it is on and whether
-/// it is hidden from the agent, null with no page open. Rebuilt as the tab
+/// it is hidden from the agent, null with no page open — rebuilt as the tab
 /// changes, which it says through listenables rather than providers.
 final _browserTabProvider = Provider.autoDispose
     .family<({BrowserPage page, BrowserHold? hold, BrowserTab tab})?, String>((
@@ -125,8 +120,6 @@ String _where(BrowserPage page, Translations tr) {
   return page.title.isNotEmpty ? page.title : tr.chat.blankPage;
 }
 
-/// The chat's browser tab, while one is open: standing alone, opening a live
-/// view of the page.
 List<RunningThing> browserRunning(
   SettingReader ref,
   ChatViewState view,
@@ -149,7 +142,6 @@ List<RunningThing> browserRunning(
   ];
 }
 
-/// The background jobs running, opening the job's detail.
 List<RunningThing> jobsRunning(
   SettingReader ref,
   ChatViewState view,
@@ -194,8 +186,6 @@ List<RunningThing> subAgentsRunning(
     ),
 ];
 
-/// What [chatId] has running, from each of [runningSources] in turn: the
-/// things that stand alone, and the rest gathered by their group.
 RunningNow runningOf(SettingReader ref, ChatViewState view, String chatId) {
   final alone = <RunningThing>[];
   final groups = <String, List<RunningThing>>{};
@@ -216,7 +206,6 @@ class RunningNow {
   final List<RunningThing> alone;
   final Map<String, List<RunningThing>> groups;
 
-  /// Every one in the order shown: standing alone first, then each group.
   List<RunningThing> get ordered => [
     ...alone,
     for (final things in groups.values) ...things,

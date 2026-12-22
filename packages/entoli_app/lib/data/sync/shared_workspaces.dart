@@ -15,9 +15,8 @@ import "remote_workspace.dart";
 import "resource_transfers.dart";
 import "sync_feature.dart";
 
-/// Chats' files worked on from another device, both ends of it: the calls
-/// this device makes, and the ones it serves. A file's text crosses apart
-/// from its call, in chunks.
+/// Chats' files worked on from another device, both ends; a file's text
+/// crosses apart from its call, in chunks.
 class SharedWorkspaces implements SyncFeature {
   SharedWorkspaces(
     this._transfers, {
@@ -113,7 +112,6 @@ class SharedWorkspaces implements SyncFeature {
     );
   }
 
-  /// Runs [call] on this device's files and tells [peer] what came of it.
   Future<void> _serveCall(LivePeer peer, SyncWorkspaceCall call) {
     final repo = _repo();
     return switch (call.request.turn) {

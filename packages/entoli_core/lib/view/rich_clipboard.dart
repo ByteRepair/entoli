@@ -1,8 +1,6 @@
-/// The clipboard with formatting. Flutter's `Clipboard` writes plain text and
-/// nothing else, all the way down to each embedder, so a word processor
-/// pasting from it gets no formatting; this writes an HTML entry beside the
-/// text through the runner's channel, and plain text wherever it does not
-/// answer.
+/// The clipboard with formatting. Flutter's `Clipboard` writes plain text
+/// only, so this writes an HTML entry beside the text through the runner's
+/// channel, and plain text wherever it does not answer.
 library;
 
 import "package:flutter/services.dart";
@@ -13,9 +11,6 @@ export "../transcript/clipboard_content.dart";
 
 const _channel = MethodChannel("agent_chat/clipboard");
 
-/// Put [content] on the clipboard: both entries through `agent_chat/clipboard`
-/// where the runner answers it, the text alone through Flutter's where it
-/// does not.
 Future<void> writeClipboard(ClipboardContent content) async {
   final html = content.html;
   if (html != null) {

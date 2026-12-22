@@ -3,7 +3,7 @@ import "package:entoli_core/model/menu_bar.dart";
 import "app_items.dart";
 
 /// The menu bar, where the platform has one: macOS's, and iPadOS's (whose
-/// keys an iPhone answers). Shown once at launch.
+/// keys an iPhone answers).
 abstract interface class AppMenus {
   /// Whether this platform has a menu bar, which then holds the keys of
   /// every item in it.
@@ -41,8 +41,7 @@ class NoAppMenus implements AppMenus {
   set onPicked(void Function(AppItem item)? picked) {}
 }
 
-/// SF Symbols for the items standing in for one of the platform's own, which
-/// wear its icon: Settings is in the place of the Settings scene's item.
+/// SF Symbols for the items standing in for one of the platform's own.
 const _symbols = <AppItem, String>{Destination.settings: "gearshape"};
 
 /// The app's menus on a platform's own [MenuBarHost].

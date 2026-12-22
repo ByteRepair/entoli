@@ -12,7 +12,7 @@ import "agent_tool.dart";
 import "turn.dart";
 
 /// The weather now and for the week at a place, drawn for the user as a
-/// card. Offered with the web tools, since it asks a service on the web.
+/// card.
 class WeatherTool extends AgentTool {
   WeatherTool(super.offer);
 
@@ -22,8 +22,8 @@ class WeatherTool extends AgentTool {
   @override
   ToolGroup get group => ToolGroup.web;
 
-  /// Follows the web search setting on purpose: it is a call to a service
-  /// on the web, which a user who turned the web off did not want made.
+  /// Follows the web search setting: a user who turned the web off did not
+  /// want the call made.
   @override
   bool get offered => offer.caps.webSearch;
 

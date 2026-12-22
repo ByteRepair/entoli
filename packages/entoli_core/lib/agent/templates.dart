@@ -17,17 +17,16 @@ import "../model/shell.dart" show CommandSandbox, shellQuoted;
 import "../model/tone.dart";
 
 /// The prompt prose, embedded at build time from
-/// `assets/prompts/projects/default/system/` (`tool/gen_prompts.dart`). The
-/// assembly — which tools a turn is offered, the `<system_information>`
-/// block — stays in Dart; only the static prose is there. A name with no
-/// file is a broken build, not a prompt.
+/// `assets/prompts/projects/default/system/` (`tool/gen_prompts.dart`). Only
+/// the static prose is there; the assembly stays in Dart. A name with no file
+/// is a broken build, not a prompt.
 String systemProse(String name) =>
     bundledPromptFileOf(bundledSystemPrompts, "default", name)!.content;
 
-/// Substitutes [values] into [content]'s `{{name}}` slots. Every placeholder
-/// in the markdown must be named here: one left over ships the literal
-/// `{{name}}` to the model, so an unknown name is a broken build, not a
-/// prompt. A `{{#tool}}` block is not a slot: [resolveBlocks] reads those.
+/// Substitutes [values] into [content]'s `{{name}}` slots. A placeholder left
+/// over ships the literal `{{name}}` to the model, so an unknown name is a
+/// broken build, not a prompt. A `{{#tool}}` block is not a slot:
+/// [resolveBlocks] reads those.
 String substitute(String content, Map<String, String> values) {
   var result = content;
   values.forEach((name, value) {
@@ -39,8 +38,6 @@ String substitute(String content, Map<String, String> values) {
   return result;
 }
 
-/// [items] as one sentence's list joined by [word]: "a", "a or b",
-/// "a, b, or c".
 String sentenceList(List<String> items, String word) => switch (items) {
   [] => "",
   [final only] => only,
@@ -49,9 +46,8 @@ String sentenceList(List<String> items, String word) => switch (items) {
 };
 
 /// The half that changes: where this conversation's files are, and whom an
-/// `@agent` mention hands the work to. Its own system message so the body above it is
-/// byte-identical between two chats and between a chat and the warm-up — which
-/// is the whole of why the split exists.
+/// `@agent` mention hands the work to. Its own system message so the body above
+/// it is byte-identical between two chats and between a chat and the warm-up.
 ///
 /// Empty where there is nothing to say, and a caller sends no second message
 /// then.
@@ -226,16 +222,14 @@ its name), the prompt a complete instruction since the sub-agent sees nothing
 of this conversation, and answer from what it returns.""";
 }
 
-/// What a user's turn reads as to the model: the moment it was sent, and — for
-/// the one that opens a conversation — the task framing upstream calls the
+/// What a user's turn reads as to the model: the moment it was sent, and, for
+/// the one that opens a conversation, the task framing upstream calls the
 /// instance template.
 ///
-/// **One renderer, called from both sides.** `BuiltinAgent` words the turn it
+/// **One renderer, called from both sides**: `BuiltinAgent` words the turn it
 /// is running and `projectionOf` words the same turn read back out of
-/// `conv.jsonl`; wording it twice is what left a reopened or regenerated chat
-/// sending different text from the one that was cached, so [at] is the
-/// message's own `createdAt` rather than the clock. See "The projection" in
-/// `packages/entoli_core/lib/model/AGENTS.md`.
+/// `conv.jsonl`, so [at] is the message's own `createdAt` rather than the
+/// clock. See "The projection" in `packages/entoli_core/lib/model/AGENTS.md`.
 String userTurnText(String text, {required DateTime at, required bool first}) =>
     _withNow(first ? _firstTask(text) : text, at);
 
@@ -248,22 +242,18 @@ String steerTurnText(String text, {required DateTime at}) => _withNow(
   at,
 );
 
-/// What the app's own notice reads as when it stands in the conversation as
-/// a message of its own. Nothing wraps it as the user's words — the
-/// `<system-notification>` tag says who is speaking — and it is never
+/// What the app's own notice reads as when it stands in the conversation as a
+/// message of its own. Nothing wraps it as the user's words, and it is never
 /// dressed as the task that opened a conversation.
 String noticeTurnText(String text, {required DateTime at}) =>
     _withNow(text, at);
 
 /// What a reply written by *another participant* reads as to this viewer's
 /// model: labeled with who wrote it, and marked as another agent's words so it
-/// cannot be mistaken for the human user speaking. A user-role message — the
-/// viewer is being told something, not speaking — but the label keeps it
-/// nobody's own.
+/// cannot be mistaken for the human user speaking.
 ///
-/// [toYou] says the reply handed to the viewer, and [to] who else it handed
-/// to, sigils on: a reply naming only others is context for this viewer, not
-/// work. Neither words what it did before replies were routed.
+/// [toYou] says the reply handed to the viewer, and [to] who else it handed to,
+/// sigils on: a reply naming only others is context for this viewer, not work.
 String peerTurnText(
   String text, {
   required String by,
@@ -286,11 +276,9 @@ String peerTurnText(
 }
 
 /// What the user's say reads as to a participant it was not addressed to: the
-/// room's other members cannot tell whose mail a say was from the sigil in
-/// the prose alone, the way no reader of [peerTurnText] can tell who wrote a
-/// reply — so the addressee is worded into it the same way an author is. A
-/// user-role message for the same reason a peer's is; [to] names who it was
-/// for, sigils on as typed.
+/// room's other members cannot tell whose mail a say was from the sigil in the
+/// prose alone, so the addressee is worded into it the way an author is. [to]
+/// names who it was for, sigils on as typed.
 String addressedUserTurnText(
   String text, {
   required String to,
@@ -301,16 +289,12 @@ String addressedUserTurnText(
   at,
 );
 
-/// What a compaction summary reads as: a user-role message carrying the
-/// summary in place of the messages it stands for. Nobody said it — it says
-/// how to read what is below it, which makes it the same kind of thing as the
-/// system prompt — but it has to be a message of the conversation to sit
-/// between the summarized span and the verbatim one, so it is worded here like
-/// a user turn and stamped with no moment: there was none it was said at.
+/// What a compaction summary reads as: a user-role message carrying the summary
+/// in place of the messages it stands for. Nobody said it, but it has to be a
+/// message of the conversation to sit between the summarized span and the
+/// verbatim one, so it is stamped with no moment.
 ///
-/// [carried] is state the summarized span left open that the model works
-/// on from as it was written, not as the summarizer's prose would word it:
-/// an unfinished task list.
+/// [carried] is state the summarized span left open: an unfinished task list.
 String summarizedTurnText(String summary, {String? carried}) {
   final text =
       "The earlier part of this conversation has been summarized to keep the "
@@ -357,9 +341,8 @@ String voiceContextText(List<VoiceExchange> context) {
 const _maxVoiceContext = 4000;
 
 /// A reaction, as its text: the handle of who wrote what it reacts to first,
-/// the way a mention typed to them would be, then what was reacted to. The
-/// same words for every reader; how another participant is told whose mail
-/// it is stays the projection's, as for any say.
+/// then what was reacted to. The same words for every reader; how another
+/// participant is told whose mail it is stays the projection's.
 String reactionTurnText(ReactionPart reaction) {
   final name = Reaction.of(reaction.emoji)?.label.english;
   final emoji = name == null ? reaction.emoji : "${reaction.emoji} ($name)";
@@ -373,7 +356,7 @@ String reactionTurnText(ReactionPart reaction) {
 /// The current moment, put at the top of a user turn so the model can date its
 /// answer. It rides on the message rather than the system prompt on purpose: a
 /// value that changes every turn would break the long prefix the on-device
-/// cache warms, and the message is after that prefix anyway.
+/// cache warms.
 String _withNow(String message, DateTime now) {
   final t = now;
   String two(int n) => n.toString().padLeft(2, "0");
@@ -394,9 +377,8 @@ Work step by step: look before you change anything, and check that what you
 changed does what you meant. When you have an answer, reply with it as text and
 do not call a tool.""";
 
-/// What a resumed turn is asked. The conversation is already back in front of
-/// the model, half-finished work and all, so this only says why it is being
-/// asked again.
+/// What a resumed turn is asked: the conversation is already back in front of
+/// the model, so this only says why it is being asked again.
 const continueTask = """
 This turn was interrupted before it finished. Everything above is what you had
 done by then, and whatever you were in the middle of may not have completed.
@@ -422,28 +404,26 @@ String? cwdChangedNote(String? before, String? after) =>
     ? null
     : "Note: your current working directory is now $after.";
 
-/// Above how many characters a tool's result is saved to a file and worded
-/// as a preview of it, and the preview's length: Claude Code's own numbers,
-/// measured rather than recalled — every tool at 50,000 unless it says
-/// otherwise (`bash` says 30,000: `BashTool.outputLimit`), a preview of the
-/// first 2,000. See "Tools" in `AGENTS.md`.
+/// Above how many characters a tool's result is saved to a file and worded as a
+/// preview of it, and the preview's length: Claude Code's own numbers — every
+/// tool at 50,000 unless it says otherwise (`bash` says 30,000:
+/// `BashTool.outputLimit`), a preview of the first 2,000. See "Tools" in
+/// `AGENTS.md`.
 const defaultInlineLimit = 50000;
 const previewChars = 2000;
 
 /// The start of [output] a saved result is previewed by: the first
-/// [previewChars] characters, cut back to the last line break where that
-/// keeps more than half of them, so the preview ends on a whole line.
+/// [previewChars] characters, cut back to the last line break where that keeps
+/// more than half of them.
 String outputPreview(String output) {
   if (output.length <= previewChars) return output;
   final cut = output.substring(0, previewChars).lastIndexOf("\n");
   return safeCut(output, cut > previewChars ~/ 2 ? cut : previewChars);
 }
 
-/// A result's length in characters, the way Claude Code's notice says it:
-/// "KB" for each 1,024, to one decimal, a trailing `.0` dropped — Claude Code
-/// counts characters and words them as a size. Kept apart from the app's own
-/// `formatSize` (`model/formatting.dart`), which words bytes, so the notice
-/// stays Claude Code's to the letter.
+/// A result's length in characters, the way Claude Code's notice says it: "KB"
+/// for each 1,024, to one decimal. Kept apart from the app's own `formatSize`,
+/// which words bytes, so the notice stays Claude Code's to the letter.
 String _charSize(int chars) {
   String one(double v) =>
       v.toStringAsFixed(1).replaceFirst(RegExp(r"\.0$"), "");
@@ -476,13 +456,12 @@ const _fullOutputLimit = defaultInlineLimit;
 const _elidedHalf = 5000;
 
 /// How a command's result is shown to the model: JSON. A result saved to
-/// [outputFile] is worded as [persistedOutput] — a preview and the path —
-/// and one too long that was not saved is elided in the middle, both ends
-/// kept because a build prints what it is doing first and why it failed last.
-/// [whole] keeps it all, for a tool that bounds its own output.
-/// [violations] is what a sandbox denied while the command ran, worded after
-/// the output it belongs to so the model reads the refusal beside what it
-/// could reach, and rewrites rather than retrying blind.
+/// [outputFile] is worded as [persistedOutput], and one too long that was not
+/// saved is elided in the middle, both ends kept because a build prints what it
+/// is doing first and why it failed last. [whole] keeps it all, for a tool that
+/// bounds its own output. [violations] is what a sandbox denied while the
+/// command ran, worded after the output so the model reads the refusal beside
+/// what it could reach.
 String observation({
   required int returnCode,
   required String output,
@@ -526,9 +505,8 @@ String untrustedText(String text) {
 /// session.
 ///
 /// It goes back as the *assistant*, saying what the app did on the user's
-/// behalf. As the user it would be a second user message in a row, which not
-/// every provider accepts, and as a tool call it would be the model finding
-/// itself having chosen something it never did.
+/// behalf: as the user it would be a second user message in a row, which not
+/// every provider accepts.
 String shellRunTranscript({
   required String command,
   required int returnCode,
@@ -551,8 +529,6 @@ const fileToolReminder =
     "in the AGENTS.md instructions of the directories above the file. Keep "
     "bash for running programs.";
 
-/// After a result the user sees as a card, so the reply adds to the card
-/// rather than reading it back.
 const cardShownNote =
     "The user sees this result drawn as a card above your reply. Do not "
     "repeat what it shows: answer what they asked, and add only what the "
@@ -575,8 +551,8 @@ const notStarted = "This sub-agent was not started.";
 const turnStopped = "The turn was stopped.";
 
 /// The "About the user" block appended to the system prompt when a profile is
-/// set. Only non-null fields are emitted; an empty profile produces nothing,
-/// so a chat with no profile set gets the same system prompt as before.
+/// set. An empty profile produces nothing, so a chat with no profile set gets
+/// the same system prompt as before.
 String profileSection(Profile? profile) {
   if (profile == null || profile.isEmpty) return "";
   final labelled = <String>[];
@@ -594,8 +570,7 @@ String profileSection(Profile? profile) {
 }
 
 /// How the turn words its replies: the resolved tone's sentence, and the
-/// citations rule where it is on. Empty where neither is set, so a turn under
-/// no preference gets the same system prompt as before. Beside
+/// citations rule where it is on. Empty where neither is set. Beside
 /// [profileSection] rather than in the section list, because both change with
 /// the settings a turn runs under rather than with what it is offered.
 String styleSection(Tone tone, bool citations) {

@@ -10,7 +10,7 @@ import "../harness.dart";
 
 /// The engine, driven with chains of this file's own: what is *in* `migrations`
 /// is the release's, and asserting on it here would be asserting on the
-/// release. Its shape is the engine's, and that is checked below.
+/// release.
 void main() {
   late AppConfig config;
   late List<String> ran;
@@ -62,7 +62,6 @@ void main() {
     expect(await stamped(), "1.0.0");
     ran.clear();
 
-    // A stamp mid-chain: only the entries after it run.
     await stamp("0.2.0");
     await runMigrations(
       config.fs,
@@ -177,7 +176,6 @@ void main() {
 
     test("says so where the rename fails, the old directory kept", () {
       File(p.join(from, "settings.json")).createSync(recursive: true);
-      // No parent to rename into.
       final nowhere = p.join(p.dirname(to), "missing", "entoli");
 
       expect(

@@ -32,7 +32,6 @@ const _skillFiles = FileTypes(
   uniformTypeIdentifiers: ["public.zip-archive"],
 );
 
-/// The Skills category: the default project's skills.
 class SkillsSettingsPage extends SettingsCategoryPage {
   const SkillsSettingsPage({super.key});
 
@@ -48,13 +47,9 @@ class SkillsSettingsPage extends SettingsCategoryPage {
   ];
 }
 
-/// What the agent can be told to do by name, at [at]: the default project's
-/// on the app's page, a project's on its own. Every row opens the skill's
-/// view page; a folder of the project's own that the loader skipped is a
-/// row of its own, with a warning, rather than an absence.
-///
-/// The import flow, and on the app's page where it lands, is the footer,
-/// fixed to the bottom of the page so it does not scroll with the list.
+/// What the agent can be told to do by name, at [at]. A folder of the project's
+/// own that the loader skipped is a row of its own, with a warning, rather than
+/// an absence; the import flow is the footer, fixed to the bottom.
 class SkillsSettings extends ConsumerStatefulWidget {
   const SkillsSettings({super.key, this.at});
 
@@ -140,8 +135,6 @@ class _SkillsSettingsState extends ConsumerState<SkillsSettings> {
     });
   }
 
-  /// Made where an import would land: the picked project on the app's page,
-  /// this one on a project's.
   void _new() => openNewSkill(
     context,
     project: _global ? ref.read(skillDestinationProvider) : _project,

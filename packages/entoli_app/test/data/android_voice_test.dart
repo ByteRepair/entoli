@@ -11,10 +11,8 @@ import "package:entoli_core/model/voice_model.dart"
 
 import "../fakes.dart";
 
-// The system engines behind a mock `agent_chat/voice`: what Dart asks for and
-// what it does with what Kotlin says back. The real channel has no
-// implementation on a test host, so every test installs one and drives the
-// bridge through `handlePlatformMessage` — the same door Kotlin's `send`
+// The channel has no implementation on a test host, so tests install a mock and
+// drive it through `handlePlatformMessage` — the same door Kotlin's `send`
 // knocks on.
 const channel = MethodChannel("agent_chat/voice");
 
@@ -43,7 +41,6 @@ void main() {
             (_) {},
           );
 
-  /// A listener that has started, and everything it has said since.
   Future<(NativeSpeechRecognizer, List<VoiceEvent>)> listening(
     WidgetTester tester,
   ) async {
@@ -71,8 +68,7 @@ void main() {
     );
   });
 
-  /// A room with nothing happening in it, reported long enough for the gate to
-  /// have measured it and be entitled to refuse something.
+  /// A silent room, reported long enough for the gate to have measured it.
   Future<void> room(double rms) async {
     for (var i = 0; i < 10; i++) {
       await incoming("rms", rms);
@@ -104,9 +100,7 @@ void main() {
     addTearDown(recognizer.dispose);
     await tester.pump();
 
-    // Opening a capture at the door and closing it again for the first turn is
-    // a real start and stop of the device, and the microphone indicator
-    // flashing for nothing.
+    // Opening at the door and closing again flashes the mic for nothing.
     expect(invoked, isEmpty);
 
     await recognizer.setListening(true);
@@ -135,26 +129,26 @@ void main() {
     );
   });
 
-  testWidgets("releasing the talk button asks for the sentence it was held for", (
-    tester,
-  ) async {
-    final (recognizer, events) = await listening(tester);
+  testWidgets(
+    "releasing the talk button asks for the sentence it was held for",
+    (tester) async {
+      final (recognizer, events) = await listening(tester);
 
-    await recognizer.setListening(false, finish: true);
-    // No language on the way out: shutting a microphone cannot change it.
-    expect(invoked.last.arguments, {"on": false, "finish": true});
+      await recognizer.setListening(false, finish: true);
+      // No language on the way out: shutting a microphone cannot change it.
+      expect(invoked.last.arguments, {"on": false, "finish": true});
 
-    // The gate is not asked about it: holding a button down and speaking is not
-    // something to second-guess by loudness.
-    await room(0.0);
-    await incoming("rms", 0.5);
-    await incoming("heard", "what was said while it was held");
-    await tester.pump();
-    expect(
-      events.whereType<VoiceHeard>().single.text,
-      "what was said while it was held",
-    );
-  });
+      // The gate is not asked: a held button is not second-guessed by loudness.
+      await room(0.0);
+      await incoming("rms", 0.5);
+      await incoming("heard", "what was said while it was held");
+      await tester.pump();
+      expect(
+        events.whereType<VoiceHeard>().single.text,
+        "what was said while it was held",
+      );
+    },
+  );
 
   testWidgets("a recognition error fails the listener", (tester) async {
     final (recognizer, events) = await listening(tester);
@@ -303,13 +297,10 @@ void main() {
     expect(signals.whereType<SpeechFailed>(), isNotEmpty);
   });
 
-  // The routing over what was picked: a downloaded model runs sherpa, a
-  // sentinel runs the system engines. Pinned through the store, which the
-  // sherpa path consults before anything else and refuses a model it has no
-  // directory for — a refusal the native path cannot produce, since it never
-  // asks the store anything. (The sentinel's own dispatch is not testable
-  // here: its first act is the microphone grant, and `record`'s plugin has no
-  // implementation on a test host to answer it.)
+  // A downloaded model runs sherpa and a sentinel the system engines; the
+  // native path never asks the store, so only the sherpa path can refuse. The
+  // sentinel's dispatch is untested here: its first act is the microphone
+  // grant, and `record` has no test-host implementation to answer it.
   final sherpaRecognition = recognitionModels.first;
   final sherpaSpeech = speechModels.first;
 
@@ -332,7 +323,6 @@ void main() {
         ),
       ),
     );
-    // The speech half consults the same store.
     await expectLater(
       voice.start(speaking: SpeakOnDevice(sherpaSpeech)),
       throwsA(

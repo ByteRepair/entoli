@@ -4,34 +4,26 @@ import "package:path/path.dart" as p;
 import "l10n/translation.dart";
 import "shell.dart" show isTildePath, pathInside, pathsOverlap;
 
-/// Why a folder cannot be granted for writing outside the workspaces —
-/// whether as a project's work folder, up front, or by an `add_directory`
-/// banner. One list for both doors, since what either opens is the same
-/// sandbox grant.
+/// Why a folder cannot be granted for writing outside the workspaces — as a
+/// project's work folder up front, or by an `add_directory` banner. One list
+/// for both doors, since what either opens is the same sandbox grant.
 enum FolderRefusal {
-  /// Nothing is there.
   missing,
 
-  /// A file, where a directory was asked for.
   notADirectory,
 
   /// The filesystem's root, which holds everything.
   root,
 
-  /// The machine user's home, or a folder holding it: every dotfile and
-  /// every other project at once.
+  /// The machine user's home, or a folder holding it.
   home,
 
-  /// The app's own data tree: the data directory, anything under it, or
-  /// anything holding it, which would make the app's settings, secrets and
-  /// chats writable from inside its own permit.
+  /// The app's own data tree, anything under it, or anything holding it.
   appData,
 
-  /// A folder holding the workspaces, which would hand the sandbox the
-  /// tree they sit in.
+  /// A folder holding the workspaces.
   workspaces;
 
-  /// What the settings page says when this folder is refused.
   Phrase get message => switch (this) {
     missing || notADirectory => Phrase((tr) => tr.model.thatIsNotAFolder),
     root => Phrase((tr) => tr.model.theWholeDiskCannotBe),
@@ -40,7 +32,6 @@ enum FolderRefusal {
     workspaces => Phrase((tr) => tr.model.thatFolderHoldsTheProjects),
   };
 
-  /// What a work folder's row says under its path while this holds.
   Phrase get row => switch (this) {
     missing || notADirectory => Phrase((tr) => tr.model.missingOnThisDevice),
     root => Phrase((tr) => tr.model.theWholeDiskSoIt),
@@ -79,11 +70,9 @@ FolderRefusal? refuseFolder(
 }
 
 /// Whether [path], a writable directory a tier persisted, grants anything to
-/// the turn reading it: one [refuseFolder] refuses now — moved, deleted,
-/// synced here from another machine, or over the app's data whoever wrote it
-/// there — grants nothing, so a command cannot make it again under the
-/// grant. A `~` path stands: the gate resolves it, in a guest's terms or the
-/// host's, and only then is there a folder to look for.
+/// the turn reading it: one [refuseFolder] refuses now — moved, deleted, or
+/// over the app's data — grants nothing, so a command cannot make it again
+/// under the grant. A `~` path stands: the gate resolves it first.
 bool grantsNow(
   FileSystem fs,
   String path, {

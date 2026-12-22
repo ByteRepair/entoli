@@ -23,9 +23,8 @@ import "cli.dart";
 /// A session is one `codex app-server`, Codex's JSON-RPC over stdio, holding
 /// one ephemeral thread for a conversation: each step's new message starts a
 /// turn on it, and its items stream back as notifications. Codex's own tools
-/// are switched off; Entoli's are the thread's dynamic tools, which Codex
-/// calls back over the same pipe and waits on until the loop's next step
-/// brings the result.
+/// are switched off; Entoli's are the thread's dynamic tools, called back over
+/// the same pipe.
 class CodexCliProvider extends CliProvider with OfferedByName {
   const CodexCliProvider([LlmProviderConfig config = preset])
     : this.over(config);
@@ -327,10 +326,10 @@ class CodexCliProvider extends CliProvider with OfferedByName {
 /// One `codex app-server` and the one thread it holds.
 ///
 /// A reply ends where Codex calls Entoli's tools: the calls are the reply's,
-/// Codex waits on each request, and the next step's results answer them. A
-/// tool called from a script the model runs (Codex's code mode) comes the
-/// same way. Calls that arrive together are one reply; one that arrives
-/// after its reply was handed on goes out with the next.
+/// and the next step's results answer them. A tool called from a script the
+/// model runs (Codex's code mode) comes the same way. Calls that arrive
+/// together are one reply; one that arrives after its reply was handed on goes
+/// out with the next.
 class CodexCliSession extends CliProcessSession {
   CodexCliSession._(CliSessionSpec spec) : super(spec, "Codex CLI");
 
@@ -339,7 +338,6 @@ class CodexCliSession extends CliProcessSession {
   /// Whether a Codex turn is open: from `turn/start` to `turn/completed`.
   var _turnOpen = false;
 
-  /// What the exchange in progress has said so far.
   final _text = StringBuffer();
   final _reasoning = StringBuffer();
   LlmUsage? _usage;
@@ -486,7 +484,6 @@ class CodexCliSession extends CliProcessSession {
     ];
   }
 
-  /// A tool result as Codex takes one back.
   static Map<String, dynamic> _resultOf(LlmMessage result) => {
     "contentItems": [
       {"type": "inputText", "text": inlineText(result)},
@@ -510,7 +507,6 @@ class CodexCliSession extends CliProcessSession {
     }
   }
 
-  /// A response to one of this session's requests.
   void _answered(Object? id, Map<String, dynamic> message) {
     final waiting = _waiting.remove(id);
     if (waiting == null) return;
@@ -592,7 +588,6 @@ class CodexCliSession extends CliProcessSession {
 
   void _turnCompleted(Map<dynamic, dynamic> turn) {
     _turnOpen = false;
-    // A turn that ended leaves nothing waiting on its calls.
     for (final request in [
       for (final c in _queued) c.request,
       ..._reported.values,

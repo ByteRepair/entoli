@@ -10,10 +10,9 @@ import "../llm/llm_client.dart";
 import "../templates.dart" show defaultInlineLimit;
 import "turn.dart";
 
-/// What a turn may be offered: the platform's facts minus what the turn is
-/// not offered — a headless turn's takes and a built-in project's. The input
-/// to [ToolOffer], resolved by whoever starts the turn, before the agent
-/// narrows it by what it was actually handed.
+/// What a turn may be offered: the platform's facts minus what the turn is not
+/// offered — a headless turn's takes and a built-in project's. The input to
+/// [ToolOffer], resolved before the agent narrows it by what it was handed.
 class AgentCapabilities {
   const AgentCapabilities({
     required this.commands,
@@ -28,8 +27,7 @@ class AgentCapabilities {
     this.mcp = false,
   });
 
-  /// The full set, before the platform's facts or a project's takes away any
-  /// of it: what a top-level turn in a user's project is offered.
+  /// The full set, before a project's takes or a headless turn's narrow it.
   static const AgentCapabilities full = AgentCapabilities(
     commands: true,
     webSearch: true,
@@ -53,8 +51,8 @@ class AgentCapabilities {
   final bool trigger;
 
   /// Whether the browser tools are offered: a browser picked in Settings >
-  /// Agent Browser, on a platform that can drive one. Off in [full], since
-  /// it is a pick rather than something every device has.
+  /// Agent Browser, on a platform that can drive one. Off in [full], since it
+  /// is a pick rather than something every device has.
   final bool browser;
 
   /// Whether the device's integrations are offered — one switched on and
@@ -85,9 +83,8 @@ class AgentCapabilities {
          mcp: !disabled.contains(AgentCapability.mcp),
        );
 
-  /// What a sub-agent runs under: unattended, so it asks nothing and
-  /// publishes nothing — there is no viewer to open what it made — and
-  /// starts sub-agents of its own only where it [delegates].
+  /// What a sub-agent runs under: unattended, so it asks nothing, publishes
+  /// nothing, and starts sub-agents of its own only where it [delegates].
   AgentCapabilities unattended({bool delegates = false}) => AgentCapabilities(
     commands: commands,
     webSearch: webSearch,
@@ -103,10 +100,9 @@ class AgentCapabilities {
 
 /// Everything that decides which tools a turn is offered and how each is
 /// worded, and nothing else. One value because the tool list and the system
-/// prompt are both built from it: a prompt that advertises a tool the list
-/// does not carry is a call the model makes into silence. The live turn's is
-/// `BuiltinAgent.offer`; the prefill builds the default one, and a turn that
-/// differs from it misses the warmed prefix rather than the two disagreeing.
+/// prompt are both built from it: a prompt that advertises a tool the list does
+/// not carry is a call the model makes into silence. A turn that differs from
+/// the prefill's default misses the warmed prefix.
 class ToolOffer {
   const ToolOffer({
     this.caps = AgentCapabilities.full,
@@ -185,10 +181,8 @@ class ToolOffer {
   /// `BuiltinAgent.mayDecline`.
   final bool mayDecline;
 
-  /// The turn can change Entoli's own settings.
   final bool editsSettings;
 
-  /// The turn can add and remove MCP servers.
   final bool editsMcp;
 
   /// The skills the session has loaded, which open their [ToolScope]s.
@@ -200,7 +194,7 @@ class ToolOffer {
   /// What beyond the app's own tools the turn may reach: the device's
   /// integrations switched on and granted, and the project's MCP servers
   /// switched on. Each adds its own tools after the registry's where [caps]
-  /// offers them, most in a [ToolScope].
+  /// offers them.
   final List<ToolSource> connectors;
 
   /// The device's integrations the user could switch on for this turn:
@@ -216,28 +210,22 @@ abstract interface class ToolSource {
 }
 
 /// Tools the model is shown only once the session has loaded [skill], whose
-/// words say what they are for. The scope alone says which they are: a tool
-/// knows nothing of being in one. Each is declared beside its tools and listed
-/// in `tool_scopes.dart`.
+/// words say what they are for. Each is declared beside its tools and listed in
+/// `tool_scopes.dart`.
 abstract class ToolScope implements ToolSource {
   const ToolScope();
 
-  /// The name of the skill that opens it.
   String get skill;
 
   bool isOpen(ToolOffer offer) => offer.loadedSkills.contains(skill);
 
-  /// The tools this turn gets by opening it: none where the turn may have none
-  /// of them.
   Iterable<AgentTool> opened(ToolOffer offer) =>
       tools(offer).where((tool) => tool.handed);
 
-  /// Whether loading its skill would give the turn nothing.
   bool isEmpty(ToolOffer offer) => opened(offer).isEmpty;
 
-  /// Readies its tools as its skill is loaded, and again at the head of a turn
-  /// that finds it open, answering what the model should hear of it: an MCP
-  /// server connecting. Null for nothing to say.
+  /// Readies its tools as its skill is loaded, answering what the model should
+  /// hear of it: an MCP server connecting. Null for nothing to say.
   Future<String?> prepare(Turn turn, ToolOffer offer) async => null;
 }
 
@@ -287,18 +275,14 @@ enum ToolGroup {
 /// One tool the model can call: everything about it in one place — what the
 /// model is told, when it is offered, what it adds to the system prompt, and
 /// what it does. The tool list, the dispatch and the prompt are all read off
-/// the registry (`registry.dart`), so adding a tool is a class and a line
-/// there.
+/// the registry (`registry.dart`): adding a tool is a class and a line there.
 ///
-/// Built per turn over the turn's [offer], so every member is a getter a
-/// tool answers from it: a constant for most, worked out for the few whose
-/// wording depends on the turn.
+/// Built per turn over the turn's [offer].
 abstract class AgentTool {
   AgentTool(this.offer);
 
   final ToolOffer offer;
 
-  /// What the model calls it by, and what the log records.
   String get name;
 
   /// What an agent's `tools:` names it by: [name], except where two tools
@@ -321,7 +305,6 @@ abstract class AgentTool {
 
   String get description;
 
-  /// The JSON schema of the arguments.
   Map<String, dynamic> get schema;
 
   /// Whether this turn is offered it. A call to a tool the turn was not
@@ -329,9 +312,8 @@ abstract class AgentTool {
   bool get offered => true;
 
   /// Whether this turn is handed it: [offered], and among the agent's tools
-  /// where it is one an agent's list grants. What the tool list is built from,
-  /// and what a tool naming another to the model checks first. One in a
-  /// [ToolScope] also waits for that to open, so there ask the scope.
+  /// where it is one an agent's list grants. One in a [ToolScope] also waits
+  /// for that to open, so there ask the scope.
   bool get handed =>
       offered &&
       (group == null || offer.agent.offers(id, byDefault: onByDefault));
@@ -349,12 +331,10 @@ abstract class AgentTool {
   /// enough. Shared by a group the way [fragment] is.
   String? get section => null;
 
-  /// What the model is told when it replies with no tool call while this
-  /// tool's work is unfinished, or null where a stop is an answer. The loop
-  /// asks the tools it offered this turn, steers with the first answer, and
-  /// keeps the budget of how often; the tool knows only what is unfinished.
-  /// The plan's: tasks left in a plan under way; the task list's: tasks
-  /// left on it.
+  /// What the model is told when it replies with no tool call while this tool's
+  /// work is unfinished, or null where a stop is an answer. The loop asks the
+  /// tools it offered this turn and steers with the first answer; the tool
+  /// knows only what is unfinished.
   Future<String?> beforeStop(Turn turn) async => null;
 
   /// How many times in a turn [beforeStop] may send the turn back, within
@@ -367,17 +347,15 @@ abstract class AgentTool {
   /// the next turn.
   Stream<AgentEvent> run(LlmToolCall call, Turn turn);
 
-  /// Above how many characters a result of this tool is saved to a file in
-  /// the chat's workspace and worded for the model as a preview and the
-  /// path, the whole of it staying on the log for the chat to show. Null for
-  /// a tool that bounds its own result. See "Tools" in `AGENTS.md`.
+  /// Above how many characters a result of this tool is saved to a file in the
+  /// chat's workspace and worded for the model as a preview and the path. Null
+  /// for a tool that bounds its own result. See "Tools" in `AGENTS.md`.
   int? get inlineLimit => defaultInlineLimit;
 
   /// Whether a message's calls to this tool run as one batch, after its other
   /// calls, rather than in order among them: a fan-out that runs them at once.
   bool get batched => false;
 
-  /// A message's calls to a [batched] tool, all of them answered.
   Stream<AgentEvent> runAll(List<LlmToolCall> calls, Turn turn) async* {
     for (final call in calls) {
       yield* run(call, turn);
@@ -385,7 +363,6 @@ abstract class AgentTool {
   }
 }
 
-/// The names of [tools] the turn is handed, in order.
 List<String> handedNames(List<AgentTool> tools) => {
   for (final tool in tools)
     if (tool.handed) tool.name,
@@ -400,7 +377,7 @@ String? sharedFragment(AgentTool tool, List<AgentTool> group, String what) {
   return "${names.map((n) => "`$n`").join("/")} $what";
 }
 
-/// [call] as reported, with [text] as what the label shows of it.
+/// [call] as reported, with [text] as what the label shows.
 ToolCallEvent toolCalled(LlmToolCall call, [String? text]) => ToolCallEvent(
   ToolCall(
     id: call.id,

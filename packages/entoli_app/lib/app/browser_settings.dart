@@ -9,7 +9,6 @@ final foundBrowsersProvider = FutureProvider.autoDispose<List<FoundBrowser>>(
   (ref) => ref.watch(agentBrowserProvider).detect(),
 );
 
-/// Whether the agent's browser is running now.
 final browserRunningProvider = NotifierProvider<BrowserRunning, bool>(
   BrowserRunning.new,
 );

@@ -51,7 +51,6 @@ abstract class CliProvider extends LlmProvider with KeyFree {
   /// Android whose APK carries no proot.
   static CliGuest? platformGuest = const HostCliGuest();
 
-  /// Where this provider's program runs.
   CliGuest? get guest => _guest ?? platformGuest;
 
   CliGuest get _runsIn =>
@@ -102,11 +101,10 @@ abstract class CliProvider extends LlmProvider with KeyFree {
   /// saved does not have.
   String get _folderId => config.id.isEmpty ? "unsaved" : config.id;
 
-  /// What the program keeps — its account above all, and its settings,
-  /// history and caches — in place of its own home under the user's: one per
-  /// provider, so two on the same program can be two accounts, and Entoli's
-  /// are apart from the user's own `claude` or `codex`. Told to the program
-  /// by [homeEnvironment].
+  /// What the program keeps — its account, settings, history and caches — in
+  /// place of its own home: one per provider, so two on the same program can
+  /// be two accounts, apart from the user's own `claude` or `codex`. Told to
+  /// the program by [homeEnvironment].
   String get dataDirectory => p.join(workRoot.path, "data", _folderId);
 
   /// The variables that point the program at [home] for everything it keeps.
@@ -124,8 +122,8 @@ abstract class CliProvider extends LlmProvider with KeyFree {
     return (await Directory(workPath).create(recursive: true)).path;
   }
 
-  /// Takes this provider's [dataDirectory] and work folder away — its
-  /// sign-in with them — for a provider that is removed.
+  /// Takes this provider's [dataDirectory] and work folder away, its sign-in
+  /// with them, for a provider that is removed.
   Future<void> forget() async {
     for (final path in [dataDirectory, workPath]) {
       final dir = Directory(path);
@@ -203,11 +201,10 @@ abstract class CliProvider extends LlmProvider with KeyFree {
     for (final name in companions) p.join(_bin, fileOf(name)),
   ].every((path) => File(path).existsSync());
 
-  /// [latestRelease] fetched, each of its files checked against the hash its
-  /// publisher states, taken out of whatever it is packed in, and put in
-  /// [ownCopy]'s folder — each in one rename, the CLI's own last, so a copy
-  /// in use is replaced whole and one only half fetched is not [installed].
-  /// Over [client] where given, which the run closes.
+  /// [latestRelease] fetched, each file checked against the hash its publisher
+  /// states, unpacked, and put in [ownCopy]'s folder — each in one rename, the
+  /// CLI's own last, so a copy in use is replaced whole and a half-fetched one
+  /// is not [installed]. Over [client] where given, which the run closes.
   Stream<DownloadProgress> install({http.Client? client}) {
     final web = client ?? tlsClient();
     Future<void> discard() async {
@@ -523,7 +520,6 @@ abstract class CliProcessSession extends CliSession {
   @override
   bool get alive => _alive;
 
-  /// The exchange in progress, null between them.
   @protected
   StreamController<LlmChunk>? get current => _current;
 
@@ -594,7 +590,6 @@ abstract class CliProcessSession extends CliSession {
     if (message is Map<String, dynamic>) line(message);
   }
 
-  /// One message of the program's output.
   @protected
   void line(Map<String, dynamic> message);
 
@@ -680,10 +675,9 @@ Future<S> opened<S extends CliProcessSession>(
 }
 
 /// An [LlmClient] over a [CliProvider]'s sessions. The agent loop resends the
-/// whole conversation every step; this finds the session that has seen all
-/// but the newest of it and feeds it only that, so a turn's steps run in one
-/// process with the program's own context and cache, and starts a fresh one
-/// where none has.
+/// whole conversation every step; this finds the session that has seen all but
+/// the newest of it and feeds it only that, so a turn's steps run in one
+/// process with the program's own context and cache.
 ///
 /// One client serves the parent agent, its sub-agents and the title call at
 /// once, so it holds several sessions, each busy with one call or parked.
@@ -811,11 +805,9 @@ class CliClient implements LlmClient {
   }
 
   /// What of [message] decides whether a session saw it, compared with `==`
-  /// against the message as the loop sends it back. Not every field: the loop
-  /// keeps what it was given, but the reasoning it keeps is its own and the
-  /// text may be trimmed, so the ids decide where there are any. A parked
-  /// session holds these rather than the messages, so it keeps no
-  /// attachment's bytes alive.
+  /// against the message as the loop sends it back. Not every field: the ids
+  /// decide where there are any, and a parked session holds these rather than
+  /// the messages, so no attachment's bytes stay alive.
   static MessageMark markOf(LlmMessage message) => (
     role: message.role,
     toolCallId: message.toolCallId,
@@ -826,7 +818,6 @@ class CliClient implements LlmClient {
   );
 }
 
-/// What [CliClient.markOf] keeps of a message.
 typedef MessageMark = ({
   LlmRole role,
   String? toolCallId,

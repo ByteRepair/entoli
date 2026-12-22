@@ -11,7 +11,6 @@ void main() {
       expect(out, contains("<!-- entoli-base-css -->"));
       expect(out, contains("fonts.googleapis.com"));
       expect(out, contains("--accent: #8b1a1a;"));
-      // Original head content survives.
       expect(out, contains("<title>x</title>"));
       expect(out, contains("<p>hi</p>"));
     });
@@ -41,11 +40,8 @@ void main() {
           "<!DOCTYPE html><html><head><!-- entoli-base-css --><style>x{}</style></head><body></body></html>";
       final out = injectBaseStyles(html);
 
-      // Exactly one occurrence of the marker.
       expect("<!-- entoli-base-css -->".allMatches(out).length, 1);
-      // The pre-existing style is preserved.
       expect(out, contains("x{}"));
-      // The fonts link is not added on a second pass.
       expect(out, isNot(contains("fonts.googleapis.com")));
     });
 
@@ -54,7 +50,6 @@ void main() {
           '<!DOCTYPE html><html><head><style>h1 { color: rebeccapurple; }</style></head><body><h1>x</h1></body></html>';
       final out = injectBaseStyles(withModel);
 
-      // Both the base marker and the model's own style are present.
       expect(out, contains("<!-- entoli-base-css -->"));
       expect(out, contains("rebeccapurple"));
       // The base injection lands before the model's style, so the model wins

@@ -1,11 +1,8 @@
 import "dart:typed_data";
 
 /// RAM-only cache of mirrored attachments, bounded by bytes rather than
-/// entries — an image-heavy conversation is where the megabytes are.
-///
-/// Mirrored bytes have no disk behind them (`resources/` lives on the home
-/// device), so without this every scroll past an image was a round trip.
-/// Least-recently-used by touch on get; the bound evicts oldest-first.
+/// entries; least-recently-used by touch on get, the bound evicting
+/// oldest-first.
 class SyncByteCache {
   static const _capacity = 64 * 1024 * 1024;
 
@@ -32,7 +29,6 @@ class SyncByteCache {
     }
   }
 
-  /// A chat gone from the mirrors takes its bytes with it.
   void drop(String chatId) {
     final prefix = "$chatId/";
     for (final key
@@ -42,7 +38,7 @@ class SyncByteCache {
   }
 
   /// One resource gone stale — an artifact re-published on the home device,
-  /// which a mirror sees as the record naming it. The next ask refetches.
+  /// which a mirror sees as the record naming it.
   void dropResource(String chatId, String resource) {
     final removed = _entries.remove("$chatId/$resource");
     if (removed != null) _held -= removed.length;

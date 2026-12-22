@@ -71,8 +71,7 @@ LocalMcpServer _server({String? directory}) => LocalMcpServer(
   directory: directory,
 );
 
-/// Has [transport] start its program, which its first message does. A
-/// notification is done once it is written.
+/// Has [transport] start its program, which its first message does.
 Future<void> _start(McpTransport transport) => transport
     .send(
       const McpOutgoing(

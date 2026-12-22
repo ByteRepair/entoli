@@ -15,10 +15,8 @@ import "../../providers.dart";
 /// and on Android it outlives the app being on screen, which is what the
 /// notification is for.
 ///
-/// One class for both catalogs. What each of them answers is the six hooks
-/// below; everything else here — the running subscriptions, the stop button in
-/// the notification, the release on dispose, the order a delete happens in — is
-/// the part that was written twice and had to stay in step.
+/// One class for both catalogs: what each answers is the hooks below, and the
+/// rest is the part that was written twice and had to stay in step.
 abstract class Downloads<T> extends Notifier<DownloadState> {
   /// What is in flight, by id, and the item each one is — kept beside its
   /// subscription rather than looked up again, since the notification needs the
@@ -55,7 +53,6 @@ abstract class Downloads<T> extends Notifier<DownloadState> {
   /// elsewhere — at the microphone, or in the middle of a turn.
   Future<void> unpick(T item);
 
-  /// Take it off the disk.
   Future<void> erase(T item);
 
   @override
@@ -144,12 +141,10 @@ abstract class Downloads<T> extends Notifier<DownloadState> {
   /// Publishes and tells the platform in one place, so the notification can
   /// never disagree with the bar in settings.
   ///
-  /// The bar is redrawn on every event and the notification is not. A progress
-  /// event arrives once a megabyte, and telling Android each time is a channel
-  /// call, a map encoded, and a notification rebuilt through five binder calls
-  /// — some fourteen hundred of them for a rootfs, for a bar a hundred pixels
-  /// wide. So it is told when what it would *say* changes: a different set of
-  /// downloads, or another whole percent.
+  /// The bar is redrawn on every event and the notification is not: telling
+  /// Android is a channel call, a map encoded and a notification rebuilt
+  /// through five binder calls. So it is told only when what it would *say*
+  /// changes: a different set of downloads, or another whole percent.
   void _publish({
     Map<String, DownloadProgress>? active,
     Map<String, String>? failures,

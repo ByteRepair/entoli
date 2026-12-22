@@ -2,13 +2,9 @@ import "../model/agent_definition.dart";
 import "../model/conversation_ref.dart";
 import "tools/agent_tool.dart" show AgentCapabilities;
 
-/// Where a turn sits, and what follows from it. A chat's own conversation
-/// has the user beside it: approvals and questions reach them, and memory,
-/// the instruction files, the browser and background jobs are its. A
-/// sub-agent's has nobody: it runs unattended over one-shot commands, and
-/// starts sub-agents of its own only while it is not as deep as they may
-/// nest, and only where its agent's tools are not limited. The one place the
-/// two kinds of turn differ in the backend.
+/// Where a turn sits, and what follows from it: a chat's own turn has the user
+/// beside it and the chat's services for its own, a sub-agent's has nobody and
+/// runs unattended over one-shot commands.
 sealed class TurnSeat {
   const TurnSeat();
 

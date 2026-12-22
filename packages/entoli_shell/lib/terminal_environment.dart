@@ -18,21 +18,17 @@ import "seatbelt.dart";
 import "shell_driver.dart";
 
 /// Where a device's commands run: the machine's own shell, a Linux under
-/// proot, or a Linux under the emulator. An app lists the environments it
-/// carries, and the first that [runsHere] is opened once per launch.
+/// proot, or a Linux under the emulator.
 abstract class TerminalEnvironment {
   const TerminalEnvironment();
 
-  /// Whether this device can run it.
   bool get runsHere;
 
-  /// What commands run in on this device, built from [setup].
   Terminal open(TerminalSetup setup);
 
   /// What keeps its commands in while no Linux is picked.
   Confinement get confinement;
 
-  /// Where the CLI programs and their sessions' folders are kept.
   String cliCacheRoot({required String cache, required String dataDir}) =>
       cache;
 }
@@ -57,9 +53,8 @@ class Terminal {
   final CliGuest? cliGuest;
 }
 
-/// What an environment is opened with. The settings are read per command
-/// rather than once: a Linux installed from the Terminal page reaches the next
-/// command, and one deleted stops being where commands run without a restart.
+/// What an environment is opened with; its settings are read per command, so a
+/// Linux installed or deleted reaches the next command without a restart.
 class TerminalSetup {
   const TerminalSetup({
     required this.config,
@@ -75,15 +70,12 @@ class TerminalSetup {
 
   final AppConfig config;
 
-  /// The command variables Settings holds.
   final Map<String, String> Function() environment;
 
-  /// The Linux the Terminal page has picked.
   final String? Function() rootfsId;
 
   final RootfsStore rootfsStore;
 
-  /// What this build ships beside the machine's own commands.
   final Toolset? tools;
 
   /// The device's ABI, which only Android answers.
@@ -95,9 +87,8 @@ class TerminalSetup {
   /// Where a desktop keeps the programs the app installs, in its `bin`.
   final String? toolsDir;
 
-  /// The PATH of everything a desktop runs: the app's own programs, which are
-  /// there only where the machine has none that work, then the login shell's.
-  /// Null leaves the inherited one.
+  /// The PATH of everything a desktop runs: the app's own programs, then the
+  /// login shell's; null leaves the inherited one.
   String? get commandPath => toolsDir == null
       ? loginPath
       : [
@@ -108,8 +99,7 @@ class TerminalSetup {
   /// Where the tools an emulated guest hands the host live: `HostTools`.
   final String? hostToolsDir;
 
-  /// The picked Linux and its directory, where [linux] offers it and it is
-  /// installed.
+  /// The picked Linux and its directory, where [linux] offers it.
   ({Rootfs rootfs, String dir})? installedOn(LinuxHost linux) {
     final rootfs = linux.offered(rootfsId());
     final dir = rootfs == null ? null : rootfsStore.directoryOfSync(rootfs.id);
@@ -142,9 +132,8 @@ class HostTerminal extends TerminalEnvironment {
     cliGuest: HostCliGuest(loginPath: setup.commandPath),
   );
 
-  /// What the next command runs under. A user-set `PATH` in the command
+  /// What the next command runs under; a user-set `PATH` in the command
   /// environment wins over [TerminalSetup.commandPath].
-  /// `ENTOLI_TOOLS_DIR` is where a skill's setup script installs.
   ShellDriver? driverFor(TerminalSetup setup) {
     final toolsDir = setup.toolsDir;
     return LocalShell.hostDriver(
@@ -167,10 +156,8 @@ class HostTerminal extends TerminalEnvironment {
 }
 
 /// Android: commands run in the picked Linux under the proot this build
-/// carries. Android's own shell is not offered: it has no /bin, its toybox is
-/// not what the model expects, and the CLIs and package installs everything
-/// else leans on live in the Linux. With none installed there is no terminal,
-/// and the first-run setup is what installs one.
+/// carries; Android's own shell is not offered, since it has no /bin and its
+/// toybox is not what the model expects.
 class ProotTerminal extends TerminalEnvironment {
   const ProotTerminal();
 
@@ -186,8 +173,7 @@ class ProotTerminal extends TerminalEnvironment {
     final proot = setup.tools?.proot;
     final carried = abi != null && proot != null;
     return Terminal(
-      // A missing proot is a fault of the APK, which the Terminal page says
-      // rather than describing a device that cannot run one.
+      // A missing proot is a fault of the APK, which the Terminal page says.
       linux: carried ? ProotLinux(abi) : MissingProotLinux(abi),
       shell: LocalShell(
         environment: setup.environment,
@@ -208,8 +194,6 @@ class ProotTerminal extends TerminalEnvironment {
       "Android, with no Linux installed. Install one from the Terminal "
       "settings to run commands.";
 
-  /// What the next command runs under: the picked Linux where it is
-  /// installed, else nothing.
   ShellDriver? driverFor(TerminalSetup setup, {String? project}) {
     final abi = setup.abi;
     final proot = setup.tools?.proot;
@@ -242,9 +226,7 @@ class ProotTerminal extends TerminalEnvironment {
 }
 
 /// iOS: commands run in the picked Linux under the iSH emulator, driven
-/// through FFI, since iOS denies a child process. The guest boots once, so a
-/// swap after the first command is refused until a restart. See
-/// ios/AGENTS.md.
+/// through FFI since iOS denies a child process; see ios/AGENTS.md.
 class EmulatedTerminal extends TerminalEnvironment {
   const EmulatedTerminal();
 

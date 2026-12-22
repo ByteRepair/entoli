@@ -4,18 +4,8 @@ import android.content.Intent
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
-// The system's assistant gesture, reaching Dart. Registered as an assistant in
-// the manifest, Entoli is launched with ACTION_ASSIST; all Dart needs is that
-// it happened, since which project and which view a launch opens are settings.
-// See "Assistant registration" in AGENTS.md.
-//
-// Held rather than pushed, for the reason FilesChannel holds a staged share:
-// the gesture is usually what starts the app, and Dart is not listening for a
-// good while after that. So a launch waits in `pending` until Dart asks, and
-// the invoke is only a nudge for the app that was already up.
-//
-// Registered on the engine against the application context, like every other
-// channel here: the engine outlives the activity.
+// The system's assistant gesture. Held in `pending` until Dart asks, since the
+// gesture usually starts the app; see "Assistant registration" in AGENTS.md.
 object AssistantChannel {
     private var channel: MethodChannel? = null
 

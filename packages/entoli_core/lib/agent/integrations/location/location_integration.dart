@@ -12,7 +12,6 @@ final locationKind = IntegrationKind(
 
 const locationGetName = "location_get";
 
-/// Where the device is, as one reading.
 class DeviceLocation {
   const DeviceLocation({
     required this.latitude,
@@ -25,7 +24,6 @@ class DeviceLocation {
   final double latitude;
   final double longitude;
 
-  /// The radius the reading is good to, where the source says.
   final double? accuracyMeters;
 
   /// The town, region and country, where the source names them.
@@ -35,8 +33,8 @@ class DeviceLocation {
   /// city at best.
   final bool approximate;
 
-  /// The parts a source names, the town before the country, each once: a
-  /// city-state's region is its city.
+  /// The parts a source names, town before country, each once: a city-state's
+  /// region is its city.
   static String? placeOf(Iterable<String?> parts) {
     final named = {
       for (final part in parts)
@@ -54,9 +52,8 @@ class DeviceLocation {
   };
 }
 
-/// The device's location, read by the agent. A device has one source: the
-/// platform's own where it has one, and the IP address where it does not —
-/// never the guess where the fix is there to be had.
+/// A device has one source: the platform's own where it has one, and the IP
+/// address where it does not.
 abstract class LocationIntegration extends Integration {
   LocationIntegration({DateTime Function()? clock})
     : _clock = clock ?? DateTime.now;
@@ -73,13 +70,11 @@ abstract class LocationIntegration extends Integration {
   @override
   bool get trusted => true;
 
-  /// How long one reading stands. A person moves less often than a turn
-  /// asks, and a fix and its place name each cost a request.
+  /// How long one reading stands; a fix and its place name each cost a request.
   Duration get freshFor => const Duration(minutes: 2);
 
-  /// The location, read again only once the last reading is stale. Calls
-  /// that overlap — a turn and its sub-agents — share one reading, and a
-  /// reading that failed is not kept.
+  /// The location, read again once stale; overlapping calls share one reading,
+  /// and a failed one is not kept.
   Future<DeviceLocation> current() {
     final reading = _reading, at = _readAt;
     if (reading != null && (at == null || _clock().difference(at) < freshFor)) {
@@ -91,7 +86,6 @@ abstract class LocationIntegration extends Integration {
     return next;
   }
 
-  /// Dates [reading] once it arrives, or forgets it if it failed.
   Future<void> _settle(Future<DeviceLocation> reading) async {
     try {
       await reading;
@@ -101,16 +95,14 @@ abstract class LocationIntegration extends Integration {
     }
   }
 
-  /// One reading from this device's source.
   Future<DeviceLocation> read();
 
   @override
   List<AgentTool> tools(ToolOffer offer) => [LocationGetTool(offer, this)];
 }
 
-/// Reads the location. Not gated: switching the integration on was the
-/// consent, and a banner before every weather question would make it
-/// useless.
+/// Not gated: switching the integration on was the consent, and a banner
+/// before every weather question would make it useless.
 class LocationGetTool extends IntegrationReadTool {
   LocationGetTool(super.offer, this.integration);
 

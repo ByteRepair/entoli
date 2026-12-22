@@ -20,10 +20,8 @@ class ViewOnlyBar extends StatelessWidget {
   );
 }
 
-/// The strip under the title bar of a page whose data is a paired device's —
-/// a mirrored chat, its settings, a project there — and the one thing on it
-/// that says so. A row of its own rather than over the content, so nothing
-/// under it is hidden. Its states are the same shape, so they are one widget.
+/// The strip under the title bar of a page whose data is a paired device's,
+/// and the one thing on it that says so.
 class MirrorStrip extends StatelessWidget {
   /// Read, written and run there.
   MirrorStrip.remote({super.key, required String deviceName})

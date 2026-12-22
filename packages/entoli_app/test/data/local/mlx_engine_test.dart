@@ -20,8 +20,7 @@ import "../../fakes.dart";
 import "../../harness.dart" show tempDir;
 import "channel_mock.dart";
 
-// What the engine asks the Swift half to load and evict, over
-// [ChannelMock], and what a generation carries to name the model it runs.
+// What the engine asks the Swift half to load and evict, over [ChannelMock].
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -161,7 +160,6 @@ void main() {
           ],
         )
         .toList();
-    // The load, then the generation behind it.
     await channel.until("generate");
 
     final generate = channel.outgoing("generate");
@@ -363,8 +361,8 @@ void main() {
       prompts: PromptCache(tempDir().path),
     );
 
-    // The next step is served by what the model still holds; a write of it
-    // all per tool round would hold each one up for nothing.
+    // The next step is served by what the model still holds, so no save per
+    // tool round.
     await turn(mlx, AppSettings(localModelKvCachePrompts: 5), "tool_calls");
 
     expect(calls(), isNot(contains("save ${small.id}")));
@@ -583,8 +581,8 @@ void main() {
   });
 }
 
-/// The models' process in this one, but one whose leases the test can end
-/// the way a process that went ends them.
+/// The models' process in this one, whose leases the test can end as a crash
+/// would.
 class _Dying extends InAppModelProcess {
   _Dying();
 

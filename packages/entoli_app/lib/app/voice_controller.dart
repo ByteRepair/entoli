@@ -23,11 +23,10 @@ import "voice/voice_state.dart";
 
 export "voice/voice_state.dart";
 
-/// One session of voice mode over one chat, from [start] to [stop]; the
-/// `VoiceSeat` makes it and ends it. **It has no conversation of its own**:
-/// what is said and answered is the chat's, so leaving voice mode leaves a
-/// chat to read. How the two talk is its [VoiceDialogue]'s, which the
-/// [TalkStyle] makes; this is the session every dialogue is held in.
+/// One session of voice mode over one chat, from [start] to [stop], which the
+/// `VoiceSeat` makes and ends. **It has no conversation of its own**: what is
+/// said and answered is the chat's, so leaving voice mode leaves a chat to
+/// read. How the two talk is its [VoiceDialogue]'s.
 class VoiceController implements VoiceStage, MicrophoneHolder {
   VoiceController(
     this._ref, {
@@ -38,7 +37,6 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
 
   final Ref _ref;
 
-  /// Told of every change of [state].
   final void Function(VoiceController session) _onChanged;
 
   /// The settings a chat made on the first words is made with, from the screen
@@ -49,8 +47,7 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
   VoiceViewState get state => _state;
 
   /// The chat being spoken into: the one this session was opened over, or the
-  /// one it made on the first word. Null only for a session that has not heard
-  /// anything yet.
+  /// one it made on the first word; null only before anything was heard.
   String? get _chatId => _state.chatId;
 
   /// What it follows while it is on: its chat, and a message read aloud.
@@ -113,7 +110,7 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
     );
   }
 
-  /// Every state write goes through here. It carries over what the caller did
+  /// Every state write goes through here, carrying over what the caller did
   /// not name, the level included.
   void _show(
     VoiceStatus status, {
@@ -134,7 +131,6 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
     _onChanged(this);
   }
 
-  /// Whether the microphone should be open right now.
   bool get _wantsMicrophone =>
       _state.isOn &&
       !_state.paused &&
@@ -144,11 +140,10 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
       (_dialogue?.hearsDuring(_state.status) ?? false);
 
   /// Called after every state write, so who may speak is a consequence of the
-  /// status rather than something each transition has to remember.
-  ///
-  /// A close while [VoiceViewState.paused] is the user saying they have
-  /// finished talking, and the sentence in flight is the point of it. A close
-  /// because the turn moved on is not.
+  /// status rather than something each transition has to remember. A close
+  /// while [VoiceViewState.paused] is the user saying they have finished
+  /// talking, and the sentence in flight is the point of it; a close because
+  /// the turn moved on is not.
   void _holdMicrophone() =>
       _dialogue?.setMicrophone(_wantsMicrophone, finish: _state.paused);
 
@@ -196,8 +191,7 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
   }
 
   /// Off at once, and done once the devices are let go. The chat's turn goes
-  /// on: its reply is still worth reading, and the user only asked for the
-  /// microphone back.
+  /// on: its reply is still worth reading.
   Future<void> stop() async {
     final closing = _shutdown();
     if (_state.status != VoiceStatus.off) _show(VoiceStatus.off);
@@ -224,11 +218,10 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
 
   /// Mute the microphone, or open it again.
   ///
-  /// **It mutes the user, not the conversation** — which is what mute means on
-  /// a call. The reply being read out goes on being read out, the next turn
-  /// still runs, and what was already being said into the microphone is handed
-  /// over rather than dropped: someone who speaks and then mutes is saying they
-  /// have finished talking, and expects an answer.
+  /// **It mutes the user, not the conversation**: the reply being read out goes
+  /// on, the next turn still runs, and what was already being said into the
+  /// microphone is handed over rather than dropped: someone who speaks and then
+  /// mutes has finished talking.
   void setPaused(bool paused) {
     if (isOn && paused != _state.paused) _show(_state.status, paused: paused);
   }

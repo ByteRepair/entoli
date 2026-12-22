@@ -6,15 +6,13 @@ import "package:entoli_core/transcript/translation.dart";
 import "../core/l10n/translation.dart";
 import "../providers.dart";
 
-/// The folders a project's settings page grants it: its work folders and its
-/// project folder.
 class ProjectEdits {
   ProjectEdits(this._ref);
 
   final Ref _ref;
 
   /// Why [dir] grants nothing to [project]'s turns, or null where it
-  /// grants. The chat workspaces are inside the project's, so that one
+  /// grants; the chat workspaces are inside the project's, so that one
   /// stands for them all.
   FolderRefusal? refusal(String? project, String dir) {
     final config = _ref.read(appConfigProvider);
@@ -39,8 +37,6 @@ class ProjectEdits {
         }
       });
 
-  /// A folder from the picker handed to [use] unless [refusal] refuses it:
-  /// what refused it, or null where it was used or nothing was picked.
   Future<FolderRefusal?> _pick(
     String? project,
     String confirmLabel,
@@ -77,6 +73,5 @@ class ProjectEdits {
 
 final projectEditsProvider = Provider(ProjectEdits.new);
 
-/// What deleting [project] with its [count] chats asks.
 String deleteProjectMessage(String project, int count, Translations tr) =>
     tr.shell.deleteProjectItsNChats(n: count, project: project);

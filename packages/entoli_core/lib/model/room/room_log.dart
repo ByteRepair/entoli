@@ -3,11 +3,10 @@ import "../chat_log.dart";
 import "../chat_repository.dart";
 import "../log.dart";
 
-/// The conversation's log as the room writes it: every writer's records
-/// funnel through one queue, so two turns appending to the same file cannot
-/// interleave lines. One turn serialises through its own recorder already;
-/// the funnel is for the room with more than one, and for what is written
-/// between turns.
+/// The conversation's log as the room writes it: every writer funnels through
+/// one queue, so two turns cannot interleave lines in the same file. One turn
+/// serialises through its own recorder already, so the funnel is for the room
+/// with more than one and for what is written between turns.
 final class RoomLog {
   RoomLog(this._repo, this._conversation);
 

@@ -37,9 +37,7 @@ Future<bool> showCliSignIn(
 
 /// Installs [account]'s program where Entoli has no copy of it, asks it
 /// whether it is signed in, and where it is not, runs its sign-in — out of
-/// its account first where [again]. The page to sign in on opens without
-/// being asked for: by the program where it can, by the app where it cannot.
-/// Pops true once the program says it is signed in, false when cancelled.
+/// its account first where [again].
 class CliSignInDialog extends ConsumerStatefulWidget {
   const CliSignInDialog({super.key, required this.account, this.again = false});
 
@@ -196,9 +194,9 @@ class _Busy extends StatelessWidget {
   );
 }
 
-/// What is left to do once the page is open: finish there. Copying its link
-/// and pasting a code are folded under "Having trouble?", but for a program
-/// that [needsCode] every time, whose field is in plain sight.
+/// Copying its link and pasting a code are folded under "Having trouble?",
+/// but for a program that [needsCode] every time, whose field is in plain
+/// sight.
 class _SignInPage extends StatelessWidget {
   const _SignInPage({
     required this.page,

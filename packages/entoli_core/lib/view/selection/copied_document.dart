@@ -1,7 +1,4 @@
-/// What a selection copies, before it is anything in particular: blocks of
-/// runs, each knowing what it was on screen. A `CopyFormat` writes it out —
-/// HTML for a word processor, markdown for a plain-text target — so the two
-/// halves of a copy are two readings of one thing rather than two guesses.
+/// What a selection copies, before it is anything in particular.
 /// See "Selecting a reply, and copying it" in
 /// `packages/entoli_core/lib/view/chat/AGENTS.md`.
 library;
@@ -12,7 +9,6 @@ import "../../transcript/copy.dart" show PastedFormula;
 import "../../model/formatted_text.dart" show BlockKind;
 export "../../model/formatted_text.dart" show BlockKind;
 
-/// A selection, in reading order.
 class CopiedDocument {
   const CopiedDocument(this.blocks);
 
@@ -20,9 +16,8 @@ class CopiedDocument {
 
   bool get isEmpty => blocks.every((block) => block.inlines.isEmpty);
 
-  /// This document with every formula that can draw itself drawn: what the
-  /// formatted half pastes as a picture. Asynchronous because drawing is;
-  /// the formulas draw at once rather than one after another.
+  /// This document with every drawable formula drawn, all at once: what the
+  /// formatted half pastes as a picture.
   Future<CopiedDocument> drawn() async {
     final pictures = {
       for (final block in blocks)
@@ -51,8 +46,6 @@ class CopiedDocument {
   }
 }
 
-/// One block on screen: a paragraph, a heading, a list item, a cell, a code
-/// block, or a display formula standing on a line of its own.
 class CopiedBlock {
   CopiedBlock(
     this.kind,
@@ -68,23 +61,19 @@ class CopiedBlock {
   final BlockKind kind;
   final List<CopiedInline> inlines;
 
-  /// A heading's level.
   final int level;
 
   /// A list item's list is numbered, and this item is [number] in it.
   final bool ordered;
   final int number;
 
-  /// Inside a block quote.
   final bool quoted;
 
-  /// What a code block was fenced as, where it was.
   final String? language;
 
   /// A cell on the rendered row of the cell before it.
   final bool sameRow;
 
-  /// This block with [inlines] in place of its own.
   CopiedBlock withInlines(List<CopiedInline> inlines) => CopiedBlock(
     kind,
     inlines,
@@ -102,7 +91,6 @@ class CopiedBlock {
   String get text => inlines.map((inline) => inline.source).join();
 }
 
-/// A stretch of a block.
 sealed class CopiedInline {
   const CopiedInline();
 
@@ -110,7 +98,6 @@ sealed class CopiedInline {
   String get source;
 }
 
-/// Words drawn in one style, under one link.
 final class CopiedText extends CopiedInline {
   const CopiedText(this.text, {this.marks = const {}, this.href});
 
@@ -131,8 +118,7 @@ final class CopiedFormula extends CopiedInline {
     this.picture,
   });
 
-  /// The TeX as it was written, delimiters and all — the one form every
-  /// plain-text place a formula is pasted can read back.
+  /// The TeX as it was written, delimiters and all.
   final String written;
 
   /// On a line of its own rather than in a sentence.
@@ -156,7 +142,7 @@ abstract interface class FormulaDrawing {
 }
 
 /// A formula drawn in black on nothing, at [width] by [height] logical
-/// pixels — the size it was on screen, which is the size it pastes at.
+/// pixels — the size it was on screen.
 class FormulaPicture {
   const FormulaPicture(this.png, {required this.width, required this.height});
 

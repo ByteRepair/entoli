@@ -8,7 +8,7 @@ import "definition.dart";
 sealed class BotAvatarImport {
   const BotAvatarImport(this.notes);
 
-  /// What the reader did to the text on the way, said honestly.
+  /// What the reader did to the text on the way.
   final List<Phrase> notes;
 
   /// Read [text]: the JSON inside a code fence, or between the first

@@ -106,7 +106,6 @@ String backgroundLog(String callId) => ".entoli-jobs/${fileStemOf(callId)}.log";
 
 /// [callId] as a file name: what a provider puts in an id is not ours to
 /// trust as a path, so anything past letters, digits, `_` and `-` is `_`.
-/// What the job logs and the saved results are both named by.
 String fileStemOf(String callId) =>
     callId.replaceAll(RegExp(r"[^A-Za-z0-9_-]"), "_");
 
@@ -126,7 +125,6 @@ String jobTail(String log, {int lines = 10, int maxBytes = 1024}) {
   return "…${utf8.decode(bytes.sublist(start))}";
 }
 
-/// A text's first line, cut to [max] — a command's, a message's.
 String firstLine(String command, {int max = 80}) {
   final line = command.trim().split("\n").first;
   return line.length <= max ? line : "${safeCut(line, max - 1)}…";

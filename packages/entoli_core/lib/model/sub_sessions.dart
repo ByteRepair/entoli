@@ -32,10 +32,9 @@ abstract interface class SubSessions {
     ForkSource? fork,
   });
 
-  /// Whether [chatId] is one of this chat's sub-sessions.
   Future<bool> has(String chatId);
 
-  /// This chat's sub-sessions' ids. Reads every chat: for an error to list.
+  /// Reads every chat: for an error to list.
   Future<List<String>> ids();
 
   /// Say [message] in sub-session [chatId]: read at its turn's next step
@@ -46,7 +45,6 @@ abstract interface class SubSessions {
   Future<bool> stop(String chatId);
 }
 
-/// The chats sub-sessions run in, as the app holds them.
 abstract interface class SessionChats {
   /// Say [say] in chat [chatId] as its room does a sub-agent's ask: steering
   /// the turn under way, or opening one. Completes with its answer.

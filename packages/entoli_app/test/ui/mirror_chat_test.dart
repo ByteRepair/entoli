@@ -24,9 +24,7 @@ import "package:entoli_app/ui/selection.dart";
 import "../fakes.dart";
 import "../harness.dart";
 
-/// A chat whose home device is somewhere else: its writes go there, and what
-/// is not offered is what only that device has — its files, its providers,
-/// and anything at all while it is away.
+/// A chat whose home device is somewhere else: its writes go there.
 void main() {
   const chatId = "remote-1";
 
@@ -100,8 +98,7 @@ void main() {
   }
 
   group("the page", () {
-    // A paired device is the user's own: following its chat is all it takes
-    // to type into it and change it.
+    // A paired device is the user's own: following its chat is all it takes.
     testWidgets("online it is a chat like a local one, a composer and edits", (
       tester,
     ) async {
@@ -251,7 +248,6 @@ void main() {
         find.text(approveModeLabels[ApproveMode.never]!.english),
         findsOneWidget,
       );
-      // Writable again: Delete is back.
       await tester.scrollUntilVisible(
         find.text("Delete Chat"),
         200,
@@ -359,7 +355,6 @@ void main() {
       await settleIo(tester);
     }
 
-    /// That project, and its chat being read, when its device went away.
     Future<void> leftOpen(WidgetTester tester) async {
       app = appWith(online: false);
       app.container.read(selectedProjectProvider.notifier).select((

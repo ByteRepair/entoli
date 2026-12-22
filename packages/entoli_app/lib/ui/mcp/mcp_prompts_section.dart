@@ -8,8 +8,8 @@ import "../../core/l10n/translation.dart";
 import "../../providers.dart" show mcpServersProvider;
 import "../widgets/section_header.dart";
 
-/// The prompts [project]'s MCP servers offer, beside its skills and as
-/// read-only as the servers make them: one goes only with its server.
+/// The prompts [project]'s MCP servers offer, beside its skills: one goes
+/// only with its server.
 class McpPromptsSection extends ConsumerWidget {
   const McpPromptsSection({super.key, required this.project});
 

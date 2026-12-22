@@ -23,7 +23,7 @@ class PullRequestWatch {
     this._clock = const Clock(),
   }) : _running = _turns.value {
     _turns.addListener(_turnsChanged);
-    _timer = Timer.periodic(_every, (_) => unawaited(refreshRecent()));
+    _timer = Timer.periodic(_every, (_) => unawaited(_refreshRecent()));
   }
 
   static const _openAfter = Duration(seconds: 30);
@@ -38,13 +38,16 @@ class PullRequestWatch {
 
   Set<String> _running;
   bool _disposed = false;
-  Timer? _timer;
+  late final Timer _timer;
 
   /// When each chat was last looked up.
   final _lookedUp = <String, DateTime>{};
 
+  /// Whether the three-minute sweep is still running.
+  bool _refreshingRecent = false;
+
   /// One chat is looked up at a time, however many ask: [_lastLookup] is
-  /// the end of the line, and [_waiting] who is in it.
+  /// the end of the line, and [_waiting] who is in it or being looked up.
   Future<void> _lastLookup = Future.value();
   final _waiting = <String>{};
 
@@ -58,29 +61,36 @@ class PullRequestWatch {
   /// The chat was opened: looks it up unless it was looked up in the last
   /// thirty seconds.
   Future<void> opened(String chatId) {
+    if (_disposed) return Future.value();
     final last = _lookedUp[chatId];
-    if (last != null && _clock.now().difference(last) < _openAfter) {
-      return Future.value();
+    if (last != null) {
+      final since = _clock.now().difference(last);
+      if (!since.isNegative && since < _openAfter) return Future.value();
     }
     return refresh(chatId);
   }
 
   /// Looks the five most recently updated chats up.
-  Future<void> refreshRecent() async {
-    if (_disposed) return;
+  Future<void> _refreshRecent() async {
+    if (_disposed || _refreshingRecent) return;
+    _refreshingRecent = true;
     try {
       final chats = [...await _repo.listChats()]
-        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+        ..sort((a, b) {
+          final byUpdated = b.updatedAt.compareTo(a.updatedAt);
+          return byUpdated != 0 ? byUpdated : a.id.compareTo(b.id);
+        });
       if (_disposed) return;
       await Future.wait([
         for (final chat in chats.take(_recent)) refresh(chat.id),
       ]);
     } on Object catch (e) {
       logFailure("pull requests", "could not refresh recent chats", e);
+    } finally {
+      _refreshingRecent = false;
     }
   }
 
-  /// Looks [chatId]'s up, once those asked for before it are done.
   Future<void> refresh(String chatId) {
     if (_waiting.add(chatId)) {
       _lastLookup = _lastLookup.then((_) => _lookUp(chatId));
@@ -89,10 +99,8 @@ class PullRequestWatch {
   }
 
   Future<void> _lookUp(String chatId) async {
-    _waiting.remove(chatId);
-    if (_disposed) return;
-    _lookedUp[chatId] = _clock.now();
     try {
+      if (_disposed) return;
       // A copy kept of another device's chat is that device's to look up.
       if (await _repo.isCopy(chatId)) return;
       final chat = await _repo.loadState(chatId);
@@ -103,12 +111,15 @@ class PullRequestWatch {
       if (!_disposed) _onChanged();
     } on Object catch (e) {
       logFailure("pull requests", "could not refresh $chatId", e);
+    } finally {
+      _waiting.remove(chatId);
+      _lookedUp[chatId] = _clock.now();
     }
   }
 
   void dispose() {
     _disposed = true;
-    _timer?.cancel();
+    _timer.cancel();
     _turns.removeListener(_turnsChanged);
   }
 }
@@ -122,9 +133,9 @@ final pullRequestWatchProvider = Provider<PullRequestWatch>((ref) {
     onChanged: () => ref.invalidate(chatListProvider),
     clock: ref.watch(clockProvider),
   );
+  ref.onDispose(watch.dispose);
   ref.listen(selectedChatIdProvider, (_, id) {
     if (id != null) unawaited(watch.opened(id));
   }, fireImmediately: true);
-  ref.onDispose(watch.dispose);
   return watch;
 });

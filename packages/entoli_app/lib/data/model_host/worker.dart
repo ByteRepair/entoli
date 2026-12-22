@@ -3,7 +3,6 @@ import "dart:isolate";
 
 import "package:entoli_core/model/model_process.dart";
 
-/// A worker in an isolate of this process.
 class IsolateWorker implements Worker {
   IsolateWorker._(this._to, this._out);
 
@@ -12,9 +11,7 @@ class IsolateWorker implements Worker {
 
   /// Buffered rather than handed the port directly: a `ReceivePort` can only
   /// be listened to once, and the first thing through it is the worker's own
-  /// send port. A single-subscription controller keeps whatever arrives
-  /// between that and the caller subscribing — which is where a worker that
-  /// failed to load its model says so.
+  /// send port.
   @override
   Stream<Object?> get messages => _out.stream;
 
@@ -29,9 +26,9 @@ class IsolateWorker implements Worker {
       if (message is SendPort && !ready.isCompleted) {
         return ready.complete(message);
       }
-      // The worker's last word, once it has freed its models. Closing here
-      // rather than in `close` is what keeps this side listening long enough
-      // to know the native handles have actually gone.
+      // The worker's last word, once it has freed its models: closing here
+      // keeps this side listening long enough to know the native handles have
+      // gone.
       if (message case ["closed"]) return port.close();
       out.add(message);
     });
@@ -42,12 +39,10 @@ class IsolateWorker implements Worker {
   @override
   void send(Object? message) => _to.send(message);
 
-  /// The close message and nothing else. `Isolate.kill` was here too, and it
-  /// is a control message that pre-empts anything queued — so the worker
-  /// never reached the arm that frees its recognizer, its detector or its
-  /// voice, and those are native handles rather than Dart objects. Ending the
-  /// loop is what releases them; the isolate then exits because its port is
-  /// closed.
+  /// The close message and nothing else: `Isolate.kill` is a control message
+  /// that pre-empts anything queued, so the worker would never reach the arm
+  /// that frees its recognizer, its detector or its voice — native handles,
+  /// released only by ending the loop.
   @override
   void close() {
     _to.send(["close"]);

@@ -3,8 +3,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
 /// A value shown to be copied: its name, the value, and the copy button,
-/// which says [said] once it has. A paired device's fingerprint is its own,
-/// set in mono under the key icon.
+/// which says [said] once it has.
 class CopyableRow extends StatelessWidget {
   const CopyableRow({
     super.key,

@@ -26,7 +26,6 @@ class CardFrame extends StatelessWidget {
   );
 }
 
-/// A hairline between the rows of a card.
 class CardRule extends StatelessWidget {
   const CardRule({super.key});
 

@@ -25,7 +25,6 @@ enum SkillListing {
   static SkillListing bundled(String? key) =>
       values.firstWhere((listing) => listing.key == key, orElse: () => full);
 
-  /// The prompt's line for a skill, or null where it has none.
   String? line(String name, String description) => switch (this) {
     full => "- $name: $description",
     short => "- $name: ${_firstSentence(description)}",

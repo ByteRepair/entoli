@@ -25,9 +25,6 @@ import "settings_part_page.dart";
 import "paired_device_page.dart";
 import "sync_pairing.dart";
 
-/// The Sync category: this device's name, then how to pair a new device, the
-/// paired-device list, and the relay and TURN rows for reaching peers over
-/// the internet.
 class SyncSettings extends SettingsCategoryPage {
   const SyncSettings({super.key});
 
@@ -70,7 +67,7 @@ class _DeviceSection extends ConsumerWidget {
         description: context.tr.devices.pairWithAnotherDeviceTo,
       ),
       // The name the other device would file this one under with nothing
-      // typed here, rather than a stand-in for it.
+      // typed here.
       _SettingText(
         context.tr.devices.deviceName,
         SettingKeys.deviceName,
@@ -80,8 +77,6 @@ class _DeviceSection extends ConsumerWidget {
   );
 }
 
-/// Always here: a pairing in flight is its own screen, so pairing another
-/// device is always one button away.
 class _PairingSection extends ConsumerWidget {
   const _PairingSection();
 
@@ -290,7 +285,7 @@ class _SettingTextState extends ConsumerState<_SettingText> {
 }
 
 /// The Internet relay: the `wss://` URL both devices dial to pair across the
-/// internet, where the local network cannot reach them.
+/// internet.
 class RelaySettingsPage extends StatelessWidget {
   const RelaySettingsPage({super.key});
 
@@ -324,8 +319,8 @@ class RelaySettingsPage extends StatelessWidget {
   );
 }
 
-/// The TURN server, only about NAT traversal: pairing needs nothing here
-/// when a direct connection works.
+/// The TURN server, only about NAT traversal: pairing needs nothing here when a
+/// direct connection works.
 class TurnSettingsPage extends ConsumerWidget {
   const TurnSettingsPage({super.key});
 
@@ -403,8 +398,8 @@ class _PairedDevices extends ConsumerWidget {
   }
 }
 
-/// A paired device's row, opening its page, with a way to revoke one iCloud
-/// would not pair again.
+/// A paired device's row, opening its page, with a Revoke unless iCloud keeps
+/// it.
 class _PairedDevice extends ConsumerWidget {
   const _PairedDevice(this.device, {required this.kept});
 

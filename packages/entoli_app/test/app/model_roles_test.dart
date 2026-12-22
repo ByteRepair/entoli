@@ -22,7 +22,6 @@ import "package:flutter_test/flutter_test.dart";
 import "../fakes.dart";
 import "../harness.dart";
 
-/// Which model answers each setting, and what is stored of it.
 void main() {
   const none = (providerId: null, modelId: null);
   const other = LlmProviderConfig(
@@ -208,7 +207,6 @@ void main() {
       // Nor is a pick carried from another device followed.
       voiceRecognitionSlot.assign(s, (providerId: google.id, modelId: null));
       expect(voiceRecognitionSlot.of(modelRoles.resolve(s, device)), system);
-      // Off is Off here as anywhere.
       voiceRecognitionSlot.assign(s, modelOff);
       expect(voiceRecognitionSlot.of(modelRoles.resolve(s, device)), none);
     });
@@ -419,7 +417,6 @@ void main() {
         )),
       );
 
-      // models.dev drops llama-3.
       seedCatalog([
         for (final m in testProviderModels)
           if (m.modelId != "llama-3") m,

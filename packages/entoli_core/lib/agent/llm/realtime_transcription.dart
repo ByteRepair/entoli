@@ -11,10 +11,9 @@ import "http_stream.dart";
 import "live_message.dart";
 import "service_transcription.dart";
 
-/// OpenAI's Realtime API writing down what it hears and answering nothing.
-///
-/// The service does not cut the speech up: everything said until the
-/// microphone shuts is one utterance, heard as it goes.
+/// OpenAI's Realtime API writing down what it hears and answering nothing; it
+/// does not cut the speech up, so everything until the microphone shuts is one
+/// utterance.
 class RealtimeTranscription extends ServiceTranscription {
   RealtimeTranscription(
     this._call, {

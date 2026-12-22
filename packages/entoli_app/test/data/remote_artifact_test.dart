@@ -37,16 +37,13 @@ void main() {
     );
     addTearDown(() => Directory(dir).delete(recursive: true));
 
-    // The sanitiser keeps the segment it can: the file is written, but where
-    // it can name nothing outside the temp root.
+    // The sanitiser keeps the segment it can, so the file writes inside the
+    // temp root.
     expect(File("$dir/escape.html").existsSync(), isTrue);
     expect(File("$dir/../escape.html").existsSync(), isFalse);
   });
 
-  /// The lifecycle is what [RemoteArtifacts] adds over the bare unzip: the
-  /// directory outlives the call, the one it replaces goes only after the
-  /// new one is in place, and a zip short of its entry file stages nothing
-  /// and answers null — with the previous one, if there was one, left alone.
+  /// The lifecycle [RemoteArtifacts] adds over the bare unzip.
   group("RemoteArtifacts", () {
     late _Hub hub;
     late RemoteArtifacts remote;
@@ -57,11 +54,8 @@ void main() {
     });
 
     test("answers null where the artifact is not there", () async {
-      // Nothing at the hub by that id.
       expect(await remote.fetch("c1", "gone", entryFile: "index.html"), isNull);
 
-      // The zip carries no entry file by the name the page asked for: null,
-      // and nothing staged.
       hub.artifacts["c1/a1"] = zipOf({"other.html": utf8.encode("<p>")});
       final dir = await remote.fetch("c1", "a1", entryFile: "index.html");
 

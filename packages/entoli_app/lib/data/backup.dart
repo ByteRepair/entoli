@@ -15,12 +15,11 @@ import "package:entoli_core/model/file_handoff.dart";
 import "package:entoli_core/model/workspace.dart";
 import "package:entoli_files/entoli_files.dart" show zipTo;
 
-/// The whole data directory as a zip, and back again. The members are the
-/// files, at the paths they have under the data directory. See AGENTS.md,
+/// The whole data directory as a zip, and back again. See AGENTS.md,
 /// "Backing it all up".
 
-/// What the manifest says this is. A zip without one is refused before anything
-/// has been deleted for it.
+/// What the manifest says this is; a zip without one is refused before anything
+/// is deleted.
 const backupFormat = "entoli-backup";
 
 /// Bumped when a reader would have to be told something new. A manifest
@@ -28,14 +27,12 @@ const backupFormat = "entoli-backup";
 const backupVersion = 1;
 
 /// The manifest's name in the archive — meta about the backup rather than a
-/// file of the data directory, which is what the name says. Nothing creates a
-/// file called this under the data directory; one that existed would be
-/// shadowed by the manifest and left out of its own backup.
+/// file of the data directory. One at this path would be shadowed by it.
 const manifestName = "backup-meta.json";
 
 /// The provider keys, where the export was asked to carry them: meta beside
 /// the manifest, since they are the secret store's and not a file of the
-/// data directory. A restore hands them to the store.
+/// data directory.
 const keysName = "backup-keys.json";
 
 /// The MCP servers' headers, variables and client secrets, by their keys in
@@ -53,10 +50,9 @@ class BackupFormatException implements Exception {
   String toString() => message;
 }
 
-/// A backup that has been opened and agreed with, before anything has been done
-/// with it: what the confirm says about it, read out of the archive's
-/// directory, so a size or a count reads no member. The file is closed by the
-/// time this exists; the restore opens it again by [path].
+/// A backup that has been opened and agreed with: what the confirm says about
+/// it, read from the archive's directory so a size or a count reads no member.
+/// The file is closed by the time this exists; the restore opens it by [path].
 class Backup {
   const Backup._(
     this.path,
@@ -75,25 +71,19 @@ class Backup {
   final List<String> members;
 
   /// How many chats it holds, counted from the `state.json` each one has rather
-  /// than written into the manifest: a count stored beside the files is a count
-  /// to keep in step with them.
-  ///
-  /// Matched against the layout rather than the basename, since the agent can
-  /// have written a `state.json` of its own into a workspace and this is the
-  /// number the user reads before agreeing to a restore.
+  /// than stored in the manifest, and matched against the layout since the agent
+  /// can write a `state.json` of its own into a workspace.
   final int chats;
 
-  /// What it comes to unpacked, which is the number worth saying — the file on
-  /// disk is smaller and says nothing about what fits back.
+  /// What it comes to unpacked, the number worth saying rather than the file on
+  /// disk.
   final int size;
 
   /// Null where the manifest did not say, which a hand-made one may not.
   final DateTime? createdAt;
 
-  /// Each provider's key by its id, where the export carried them.
   final Map<String, String> providerKeys;
 
-  /// The MCP servers' secrets, where the export carried them.
   final Map<String, String> mcpSecrets;
 }
 
@@ -105,12 +95,9 @@ const _workspace = LocalWorkspace(_disk);
 final _chatState = RegExp(r"^projects/[^/]+/chats/[^/]+/state\.json$");
 
 /// Every file under the data directory, as the zip a backup is, written to
-/// [to] a member at a time — a backup costs disk, not memory — on an isolate of
-/// its own, so a large file compressing does not hold up a frame.
-/// [log] hears each top-level folder, and each one under it, as it goes in.
-///
-/// [providerKeys] and [mcpSecrets] go in beside the files where given, which
-/// is only where the user asked for them.
+/// [to] a member at a time on an isolate of its own, so a large file does not
+/// hold up a frame. [log] hears each top-level folder, and each one under it.
+/// [providerKeys] and [mcpSecrets] go in beside the files where given.
 Future<void> writeBackup(
   AppConfig config,
   String to, {
@@ -284,26 +271,14 @@ DateTime? _createdAt(Archive archive) {
   return DateTime.tryParse(document["createdAt"] as String? ?? "");
 }
 
-/// Put a backup back. What is in the data directory now goes: a restore is what
-/// was backed up, not that plus whatever has happened since, and a merge would
-/// leave a chat deleted before the backup was made alive again beside one
-/// written after it.
-///
-/// Unpacked beside the data directory rather than over it, then swapped in by
-/// two renames, so a restore that fails on the way — a member that will not
-/// write, a disk that fills — leaves the data directory as it was and takes
-/// its own half-unpacked copy with it. The [AppConfig.machineLocalFiles] come
-/// across from the directory being replaced. On an isolate of its own, so a
-/// large member decompressing does not hold up a frame. The directory replaced
-/// is left beside the restored one for [recoverRestore] to delete once the
-/// app is back, rather than holding up the restart while a rootfs goes.
-///
-/// Nothing of the app may be running over these files while they are replaced,
-/// which is `AppRestart`'s to arrange rather than this function's to check.
-///
-/// [deleteTree] clears what an earlier restore left. The platform's gets past
-/// proot's mode-0000 stubs under `projects/<project>/rootfs/` and the
-/// read-only skill directories.
+/// Put a backup back, replacing what is in the data directory rather than
+/// merging. Unpacked beside it and swapped in by two renames so a failed
+/// restore leaves it as it was; the [AppConfig.machineLocalFiles] come across,
+/// and the replaced directory is left for [recoverRestore]. Nothing of the app
+/// may be running over these files, which is `AppRestart`'s to arrange;
+/// [deleteTree] clears what an earlier restore left, past proot's mode-0000
+/// stubs under `projects/<project>/rootfs/` and the read-only skill
+/// directories.
 Future<void> restoreBackup(
   AppConfig config,
   Backup backup, {
@@ -361,8 +336,7 @@ Future<void> _restore(
       }
     }
     // A backup holding none of them is still a working app afterwards, and
-    // one made by an older build unpacks that build's layout — including the
-    // version stamp that says which one it is.
+    // one made by an older build unpacks that build's layout.
     await runMigrations(
       _disk,
       staged,
@@ -397,10 +371,9 @@ Future<void> _restoreLink(String staged, String name, String target) async {
 }
 
 /// What a restore leaves to the next launch, called before the data directory
-/// is read: a data directory missing beside the one a restore was replacing —
-/// a kill between its two renames — is put back, since that one is still
-/// whole, and the directory a finished restore replaced is deleted, unawaited,
-/// so the app is not held up while a rootfs goes.
+/// is read: a missing data directory beside a replaced one — a kill between
+/// its two renames — is put back, and the replaced directory of a finished
+/// restore is deleted unawaited.
 Future<void> recoverRestore(
   String dataDir, {
   required Future<void> Function(String path) deleteTree,
@@ -440,7 +413,6 @@ Future<void> _clear(
 /// the swap is a rename on one filesystem.
 String restoringDirOf(String dataDir) => "$dataDir.restoring";
 
-/// Where a restore moves the data directory it replaces.
 String replacedDirOf(String dataDir) => "$dataDir.replaced";
 
 /// A member on its way out of the archive, which is what `IncomingFile` already
@@ -466,9 +438,8 @@ class _RestoredFile extends IncomingFile {
   }
 }
 
-/// What the export writes the file as. The time is in it because two backups in
-/// a day is what a person about to try something takes, and the share sheet on
-/// Android has no dialog to rename the second one in.
+/// What the export writes the file as; the time is in it because the Android
+/// share sheet has no dialog to rename a second backup in.
 String backupFilename(DateTime now) {
   String two(int value) => value.toString().padLeft(2, "0");
   return "entoli-backup-${now.year}-${two(now.month)}-${two(now.day)}"

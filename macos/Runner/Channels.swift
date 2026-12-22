@@ -3,10 +3,8 @@ import FlutterMacOS
 
 /// Answers `running` on `agent_chat/background`, the channel Android's
 /// foreground services answer: while a turn runs, closing the window does not
-/// quit the app (`AppDelegate.applicationShouldTerminateAfterLastWindowClosed`)
-/// and macOS may not end it. In this file rather than its own so the Xcode project
-/// needs no new entry. See "Closing the window during a turn" in
-/// macos/AGENTS.md.
+/// quit the app. In this file rather than its own so the Xcode project needs no
+/// new entry. See "Closing the window during a turn" in macos/AGENTS.md.
 enum TurnHold {
   private(set) static var isRunning = false
 
@@ -34,10 +32,9 @@ enum TurnHold {
   }
 }
 
-/// The model host's engine: `modelHostMain` with no view, `AppleFmChannel`
-/// the one native piece registered on it, and a watch on the app that
-/// started it. In this file rather than its own so the Xcode project needs no
-/// new entry. See "The model host" in macos/AGENTS.md.
+/// The model host's engine: `modelHostMain` with no view, and a watch on the
+/// app that started it. In this file rather than its own so the Xcode project
+/// needs no new entry. See "The model host" in macos/AGENTS.md.
 enum ModelHost {
   private static var engine: FlutterEngine?
   private static var parent: DispatchSourceProcess?
@@ -91,11 +88,10 @@ enum ModelHost {
     return status == KERN_SUCCESS ? Int(info.phys_footprint) : nil
   }
 
-  /// Stops the generations, then leaves through `_exit`. `exit` runs the C++
-  /// static destructors, MLX's Metal device among them, while a generation
-  /// may still be encoding on another thread — the crash every quit during an
-  /// MLX turn used to end in. Bounded, so a generation that will not stop
-  /// cannot keep a host alive past its app.
+  /// Stops the generations, then leaves through `_exit`: `exit` runs the C++
+  /// static destructors, MLX's Metal device among them, while a generation may
+  /// still be encoding on another thread. Bounded, so a generation that will
+  /// not stop cannot keep a host alive past its app.
   static func quit() {
     Task { @MainActor in
       await MlxChannel.stopAll()
@@ -119,11 +115,9 @@ enum ModelHost {
 
 /// Opens the model host — `Contents/Helpers/Entoli Models.app` — as an
 /// application of its own, through LaunchServices rather than as a child: a
-/// child is this app's to macOS, its GPU work scheduled as the app's own
-/// beside the window's frames. The key the host proves itself with goes in
-/// its environment, which no other process can read, where an `open --env`
-/// would have put it on a command line any process can. In this file rather
-/// than its own so the Xcode project needs no new entry.
+/// child is this app's to macOS, its GPU work scheduled as the app's own beside
+/// the window's frames. In this file rather than its own so the Xcode project
+/// needs no new entry.
 enum ModelHostLauncher {
   static func register(with messenger: FlutterBinaryMessenger) {
     FlutterMethodChannel(name: "agent_chat/model_host_launcher", binaryMessenger: messenger)
@@ -153,10 +147,10 @@ enum ModelHostLauncher {
   }
 }
 
-/// The copy with formatting, which Flutter's own clipboard call cannot make:
-/// it writes plain text only. And the files a paste brings, which it cannot
-/// read. See rich_clipboard.dart and clipboard_files.dart. In this file rather
-/// than its own so the Xcode project needs no new entry.
+/// The copy with formatting, which Flutter's own clipboard call cannot make,
+/// and the files a paste brings, which it cannot read. See rich_clipboard.dart
+/// and clipboard_files.dart. In this file rather than its own so the Xcode
+/// project needs no new entry.
 enum ClipboardChannel {
   private static var channel: FlutterMethodChannel?
 
@@ -171,9 +165,9 @@ enum ClipboardChannel {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(html, forType: .html)
-        // Pages, TextEdit and Notes read RTF and not HTML, and fall back to
-        // the plain entry — which is markdown — without it. RTFD first: it
-        // carries a formula's picture, which RTF drops.
+        // Pages, TextEdit and Notes read RTF and not HTML, and fall back to the
+        // plain entry — which is markdown — without it; RTFD first, which
+        // carries a formula's picture.
         if let text = attributedOf(html) {
           let all = NSRange(location: 0, length: text.length)
           if let rtfd = text.rtfd(from: all, documentAttributes: [:]) {
@@ -194,9 +188,8 @@ enum ClipboardChannel {
     self.channel = channel
   }
 
-  /// [html] read by AppKit's own HTML reader — a formula's picture becomes
-  /// an attachment — for the RTF a target that reads no HTML keeps. Nil
-  /// where it will not read it.
+  /// [html] read by AppKit's own HTML reader, for the RTF a target that reads
+  /// no HTML keeps; nil where it will not read it.
   private static func attributedOf(_ html: String) -> NSAttributedString? {
     guard let data = html.data(using: .utf8) else { return nil }
     return NSAttributedString(html: data, documentAttributes: nil)

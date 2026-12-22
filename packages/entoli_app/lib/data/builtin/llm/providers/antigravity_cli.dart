@@ -19,7 +19,7 @@ import "cli.dart";
 
 /// Antigravity CLI (`agy`) as a provider: the user's Google AI plan
 /// answering Entoli's turns. Google keeps the plan's models off its API, so
-/// the program is driven as an editor drives it, over ACP (`agy acp`).
+/// the program is driven over ACP (`agy acp`).
 class AntigravityCliProvider extends AcpProvider with OfferedByName {
   const AntigravityCliProvider([LlmProviderConfig config = preset])
     : this.over(config);
@@ -81,13 +81,11 @@ class AntigravityCliProvider extends AcpProvider with OfferedByName {
   @override
   List<String> acpArguments(CliSessionSpec spec) => const ["acp"];
 
-  /// Its permissions are by file: Entoli's server let through, since the
-  /// loop has its own approvals, and everything of its own asked about,
-  /// which the session refuses.
+  /// Its permissions are by file: Entoli's server let through, since the loop
+  /// has its own approvals, and everything of its own asked about.
   ///
-  /// Every session start prepares, several at once where sub-agents start
-  /// beside a turn, so the writes are one at a time per file and each
-  /// through a rename: a program starting beside one never reads it torn.
+  /// Several session starts prepare at once where sub-agents start beside a
+  /// turn, so writes are one at a time per file and each through a rename.
   @override
   Future<void> prepare() {
     final path = p.join(

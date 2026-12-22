@@ -5,9 +5,9 @@ import "package:http/http.dart" as http;
 
 import "llm_client.dart";
 
-/// Server-sent events, reduced to the `data:` payloads. Both providers put
-/// everything we need in there — Anthropic's `event:` name is repeated as the
-/// payload's `type` — so the frames are all this has to understand.
+/// Server-sent events, reduced to the `data:` payloads, which is all both
+/// providers need: Anthropic's `event:` name is repeated as the payload's
+/// `type`.
 Stream<String> decodeSse(Stream<List<int>> body) async* {
   final buffer = StringBuffer();
   await for (final line
@@ -35,9 +35,9 @@ Uri under(Uri base, String path) {
   );
 }
 
-/// The ids at a `/models` endpoint. Both providers answer in OpenAI's shape.
-/// One that will not answer contributes nothing rather than failing the whole
-/// model list — the picker is built from every provider at once.
+/// The ids at a `/models` endpoint, where both providers answer in OpenAI's
+/// shape; one that will not answer contributes nothing rather than failing the
+/// whole model list.
 Future<List<String>> listModelIds(
   http.Client client,
   Uri url, {

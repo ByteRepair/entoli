@@ -7,8 +7,7 @@ import "mcp_session.dart";
 
 /// What the protocol versions share: the JSON-RPC exchange, the lists, the
 /// tools, prompts and resources, and the copy of a list kept for as long as
-/// the server says it stays fresh. What differs by version is how the session
-/// begins and how its requests are framed.
+/// the server says it stays fresh.
 abstract class McpSessionBase implements McpSession {
   McpSessionBase(this.transport, this.client);
 
@@ -280,7 +279,6 @@ abstract class McpSessionBase implements McpSession {
     throw McpConnectionError("$method never reached its last page.");
   }
 
-  /// [method]'s result.
   @protected
   Future<Json> request(
     String method,
@@ -352,7 +350,6 @@ abstract class McpSessionBase implements McpSession {
     }
   }
 
-  /// Drops the copy of [list] and tells whoever listens that it changed.
   @protected
   void listChanged(McpList list) {
     _generation++;

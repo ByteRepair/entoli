@@ -4,9 +4,7 @@ import "package:entoli_app/ui/widgets/chip_row.dart";
 import "package:entoli_app/ui/widgets/floating_position.dart";
 
 void main() {
-  // Chips 100 wide, 8 apart: one slot of travel is 108. The entry key is the
-  // row's identity for the chip, so the fixture chip carries a distinct one
-  // and the finders name the chip itself.
+  // Chips 100 wide, 8 apart: one slot of travel is 108.
   Widget chip(String name) =>
       SizedBox(key: ValueKey("$name-chip"), width: 100, height: 40);
 
@@ -38,8 +36,7 @@ void main() {
 
   Finder chipOf(String name) => find.byKey(ValueKey("$name-chip"));
 
-  /// The slot the entry is grown into: the thing whose width the tween
-  /// moves, since the chip's own box is full size from the first frame.
+  /// The slot the entry is grown into, since the chip's own box is full size.
   RenderFloatingPosition slotOf(WidgetTester tester, String name) =>
       tester.renderObject<RenderFloatingPosition>(
         find.ancestor(
@@ -68,8 +65,8 @@ void main() {
     await pumpRow(tester, ["a", "b"], settled: true);
     await tester.pump(const Duration(milliseconds: 60));
 
-    // Not part grown: the flag snapshot makes the first tween degenerate, so
-    // what the row is built with is already there.
+    // Not part grown: the first tween is degenerate, so the row is built at
+    // full width.
     expect(slotOf(tester, "a").size.width, 100.0);
     expect(slotOf(tester, "b").size.width, 100.0);
 
@@ -81,12 +78,11 @@ void main() {
     await pumpRow(tester, ["a", "b"], settled: true);
     await tester.pumpAndSettle(const Duration(milliseconds: 16));
 
-    // The screen's own sequence: opened settled, then a change. What arrives
-    // now was not on the row it was built with, so it grows in as always.
+    // Opened settled, then a change: what arrives now was not there at build,
+    // so it grows in.
     await pumpRow(tester, ["a", "b", "c"], settled: true);
     await tester.pump(const Duration(milliseconds: 60));
 
-    // Mid-growth: "c" is on screen but its slot is not yet full.
     expect(chipOf("c"), findsOneWidget);
     expect(slotOf(tester, "c").size.width, lessThan(100.0));
 
@@ -115,8 +111,7 @@ void main() {
     await pumpRow(tester, ["a"]);
     await tester.pump(const Duration(milliseconds: 60));
 
-    // Mid-shrink, "b" comes back: it stays on screen past the hold the exit
-    // scheduled, and settles rather than vanishing.
+    // Mid-shrink, "b" comes back: it stays past the exit's hold and settles.
     await pumpRow(tester, ["a", "b"]);
     await tester.pumpAndSettle(const Duration(milliseconds: 16));
 
@@ -126,19 +121,16 @@ void main() {
   testWidgets("a kept entry glides as its neighbours open and shut around it", (
     tester,
   ) async {
-    // Two chips in the row: "a" settles centre-left at 46.
     await pumpRow(tester, ["a", "b"]);
     await tester.pumpAndSettle(const Duration(milliseconds: 16));
     final before = tester.getTopLeft(chipOf("a"));
     expect(before.dx, 46.0);
 
-    // "b" leaves: "a" slides to the lone slot at 100.
     await pumpRow(tester, ["a"]);
     await tester.pump(const Duration(milliseconds: 60));
 
-    // While the leaving chip shrinks, "a"'s slot moves frame by frame and the
-    // paint chases it: the painted position and the settled one disagree
-    // mid-motion, which is the glide.
+    // While the leaving chip shrinks, "a"'s slot moves and the paint chases it
+    // mid-motion.
     final a = slotOf(tester, "a");
     expect(a.paintedOffset.dx, isNot(a.localToGlobal(Offset.zero).dx));
 

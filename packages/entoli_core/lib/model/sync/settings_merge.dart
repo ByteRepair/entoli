@@ -5,13 +5,10 @@ import "package:crypto/crypto.dart";
 
 import "../llm_provider.dart" show customModelsKey, providerNameKey;
 
-/// What two paired devices keep in step of their settings, item by item, each
-/// of one [SyncedKind]. An item is its fields as JSON
-/// values; one the device does not have is not in the map.
+/// What two paired devices keep in step, item by item, each of one
+/// [SyncedKind]; an item the device does not have is not in the map.
 typedef SyncedItems = Map<String, Map<String, Object?>>;
 
-/// A kind of settings kept in step. Its items merge as any do; what else has
-/// to hold of them is [settle]'s.
 sealed class SyncedKind {
   const SyncedKind();
 
@@ -21,40 +18,38 @@ sealed class SyncedKind {
     SyncedMcpServers(),
   ];
 
-  /// Whether [local] and [remote] both keep this kind in step. Where one
-  /// does not, the kind's items stay out of the merge on both sides, so
-  /// neither reads as the other having removed them.
+  /// Whether both devices keep this kind in step. Where one does not, its
+  /// items stay out of the merge on both sides, so neither reads as the other
+  /// having removed them.
   bool sharedBy(SyncedItems local, SyncedItems remote) => true;
 
-  /// [items] without this kind's.
   SyncedItems without(SyncedItems items) => items;
 
-  /// [items] with this kind's in the fields a merge settles one by one, other
-  /// kinds' as they are; [join] undoes it.
+  /// [items] with this kind's in the fields a merge settles one by one;
+  /// [join] undoes it.
   SyncedItems split(SyncedItems items) => items;
 
   SyncedItems join(SyncedItems items) => items;
 
-  /// Whether [field], never agreed on, is kept from either side rather than
-  /// going with the rest of the loser's item.
+  /// Whether [field], never agreed on, is kept from either side, not only the
+  /// winner's.
   bool keptFromEither(String field) => false;
 
-  /// [items], which may hold other kinds' too, as a merge leaves them. Where
-  /// something must give way, the [winner]'s stays.
+  /// [items] as a merge leaves them, the [winner]'s staying where something
+  /// must give way.
   MergedSettings settle(SyncedItems items, {required SyncedItems winner}) =>
       (items: items, replaced: const {});
 }
 
-/// The user's profile, one item.
 class SyncedProfile extends SyncedKind {
   const SyncedProfile();
 
   static const item = "profile";
 }
 
-/// The providers, an item each. Two left sharing a name are one too many, a
-/// name being what a model is picked by. A provider's hand-added models are
-/// merged a model at a time, so one added on each device leaves both.
+/// The providers, an item each; two left sharing a name are one too many, and
+/// a hand-added model is merged a model at a time, so one added on each
+/// device leaves both.
 class SyncedProviders extends SyncedKind {
   const SyncedProviders();
 
@@ -62,11 +57,9 @@ class SyncedProviders extends SyncedKind {
 
   static String itemOf(String id) => "$_prefix$id";
 
-  /// The provider [item] is, or null for an item that is not one.
   static String? idOf(String item) =>
       item.startsWith(_prefix) ? item.substring(_prefix.length) : null;
 
-  /// What a hand-added model's field starts with, its id following.
   static const _modelPrefix = "$customModelsKey:";
 
   @override
@@ -106,11 +99,8 @@ class SyncedProviders extends SyncedKind {
   @override
   bool keptFromEither(String field) => field.startsWith(_modelPrefix);
 
-  /// Of two entries sharing a name — each device having added Ollama Cloud
-  /// for itself, under ids of its own — the one the [winner] has under that
-  /// name stays and the other goes. Where the winner has neither under it, as
-  /// when the loser renamed one onto the other's, the first by id stays, so
-  /// both sides keep the same one.
+  /// Of two entries sharing a name, the [winner]'s stays, or the first by id
+  /// where it has neither.
   @override
   MergedSettings settle(SyncedItems items, {required SyncedItems winner}) {
     final byName = items.keys
@@ -147,10 +137,9 @@ class SyncedProviders extends SyncedKind {
   }
 }
 
-/// The remote MCP servers, an item each, carrying their headers and client
-/// secret; a server's sign-in is each device's own. Kept in step only between
-/// two devices that both chose to ([optedIn]), and two left sharing a name
-/// are one too many, a name being what the agent knows a server by.
+/// The remote MCP servers, an item each; a server's sign-in is each device's
+/// own. Kept in step only between two devices that both chose to ([optedIn]),
+/// and two left sharing a name are one too many.
 class SyncedMcpServers extends SyncedKind {
   const SyncedMcpServers();
 
@@ -211,10 +200,8 @@ SyncedItems _join(SyncedItems items) =>
 
 const _deep = DeepCollectionEquality();
 
-/// Who wins where both devices changed the same thing since they last
-/// agreed: one of the two, or neither, which is the two not syncing these at
-/// all. Chosen on one device, the first time the two meet, and carried to
-/// the other with the time it was chosen, so a later choice on either wins.
+/// Who wins where both devices changed the same thing since they last agreed;
+/// chosen on one device and carried to the other with the time it was chosen.
 class SyncPrecedence {
   const SyncPrecedence({required this.winner, required this.decidedAt});
 
@@ -240,8 +227,8 @@ class SyncPrecedence {
     );
   }
 
-  /// The later of [a] and [b]; on the same instant, the one naming the
-  /// greater winner, so both devices settle on the same one.
+  /// The later of [a] and [b]; on the same instant, the one naming the greater
+  /// winner.
   static SyncPrecedence? later(SyncPrecedence? a, SyncPrecedence? b) {
     if (a == null || b == null) return a ?? b;
     final order = a.decidedAt.compareTo(b.decidedAt);
@@ -260,12 +247,11 @@ class SyncPrecedence {
 }
 
 /// What two devices last agreed each item was, field by field, as hashes:
-/// enough to tell which side changed a field since, and nothing a provider's
-/// key could be read back out of. A field that is null is not in it.
+/// enough to tell which side changed a field, and nothing a provider's key
+/// could be read back out of; a null field is not in it.
 class MergeBase {
   const MergeBase(this.items);
 
-  /// Per item, per field, the hash of the value agreed.
   final Map<String, Map<String, String>> items;
 
   static MergeBase of(SyncedItems items) => MergeBase({
@@ -273,14 +259,13 @@ class MergeBase {
       key: fieldsOf(value),
   });
 
-  /// The [fields] that hold anything, each as its hash.
   static Map<String, String> fieldsOf(Map<String, Object?> fields) => {
     for (final MapEntry(:key, :value) in fields.entries)
       if (value != null) key: hashOf(value),
   };
 
-  /// One value's hash, over its JSON with keys in order, so two maps that
-  /// differ only in how they were built hash the same.
+  /// One value's hash, over its JSON with keys in order, so two maps built
+  /// differently hash the same.
   static String hashOf(Object? value) =>
       "${sha256.convert(utf8.encode(jsonEncode(_canonical(value))))}";
 
@@ -293,7 +278,6 @@ class MergeBase {
     _ => value,
   };
 
-  /// Whether [items] is what was agreed.
   bool agrees(SyncedItems items) => _deep.equals(this.items, of(items).items);
 
   Map<String, Object?> toJson() => items;
@@ -310,19 +294,13 @@ class MergeBase {
   }
 }
 
-/// [local] and [remote] made one, against what the two last agreed: where
-/// only one side changed a field since, its edit is kept; where both changed
-/// it, differently, the [localWins] side's is. An item one side removed and
-/// the other left alone goes; one removed against an edit is the winner's
-/// to keep or drop.
-///
-/// An item the two never agreed on — every item at a first sync — is kept
-/// where only one side has it, and taken whole from the winner where both
-/// do: the profile the user chose to keep, not a mix of the two. What the
-/// kind keeps from either side ([SyncedKind.keptFromEither]) is added to it.
-///
-/// Each [SyncedKind] then settles what is left, [MergedSettings.replaced]
-/// saying which providers went for which.
+/// [local] and [remote] made one against what the two last agreed: a field
+/// only one side changed keeps its edit, both changed takes the [localWins]
+/// side's, an item one side removed and the other left alone goes, one removed
+/// against an edit is the winner's to keep or drop, and one the two never
+/// agreed on is kept where only one side has it, taken whole from the winner
+/// where both do, with what the kind keeps from either side
+/// ([SyncedKind.keptFromEither]) added to it.
 ///
 /// Symmetric: the other device, passing its own side as [local] and the
 /// opposite [localWins], reaches the same items.
@@ -355,8 +333,8 @@ MergedSettings mergeSettings({
   return merged;
 }
 
-/// What a merge settles on, and the providers it took out for another of
-/// the same name: a removed id to the kept one.
+/// What a merge settles on, and the providers it dropped for another of the
+/// same name: a removed id to the kept one.
 typedef MergedSettings = ({SyncedItems items, Map<String, String> replaced});
 
 Map<String, Object?>? _mergeItem(
@@ -402,8 +380,7 @@ Map<String, Object?>? _mergeItem(
   return fields;
 }
 
-/// Whether [a] and [b] hold the same items, field for field, a null field
-/// being no field.
+/// Whether [a] and [b] hold the same items, a null field being no field.
 bool sameItems(SyncedItems a, SyncedItems b) =>
     _deep.equals(_filled(a), _filled(b));
 

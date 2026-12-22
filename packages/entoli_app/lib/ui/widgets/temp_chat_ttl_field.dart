@@ -14,10 +14,10 @@ import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "resettable_field.dart";
 
-/// How long a new chat in [project] lives, where null inherits: the project's
-/// Temporary chat, a built-in project's own, then the app's, named in the
-/// Default entry. With [projectAt], it is the project's own field, at that
-/// address, inheriting past the project.
+/// How long a new chat lives; null inherits the project's Temporary chat, a
+/// built-in project's own, then the app's, named in the Default entry. With
+/// [projectAt], it is the project's own field, at that address, inheriting
+/// past the project.
 class TempChatTtlField extends ConsumerWidget {
   const TempChatTtlField({
     super.key,

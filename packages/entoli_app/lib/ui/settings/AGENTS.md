@@ -332,8 +332,10 @@ change about it") — the environment, and deleting every chat. **Update** is th
 app keeping itself current: one switch, shown exactly where the platform half
 exists — Linux, Windows, macOS — and absent everywhere else without a word,
 since a phone reaches its newest build by means the row would only stand in
-front of. What the check then does is the platform side's (see "The automatic
-update" in the root notes), so the row's own story is one line: newer release,
+front of. What the check then does is the platform side's (see "Putting the
+update in place" in `packages/entoli_app/lib/core/platform/AGENTS.md`), so the
+row's own
+story is one line: newer release,
 downloaded and put in place of this build. **Terminal** is where commands run —
 Android itself, or a Linux downloaded from the catalog under it; a category of
 its own for the reason Voice is one, and drawn on every platform, where it says
@@ -346,11 +348,11 @@ reads two things, the picked driver's `Confinement` and the default project's
 switch, and says one of three sentences — no support, supported but off,
 enforced — and it is drawn whatever the driver. Every other sandbox control is
 drawn only where `Project.sandboxed` says the project's device enforces one —
-this device's picked `Confinement`, or what a paired device said with the
-project's snapshot, the controls kept where it said nothing (see "Streamed, not
-cached" in `packages/entoli_app/lib/data/sync/AGENTS.md`): the switch and its
-grants on the Terminal, project and chat pages, and a rule's "What it can write
-to" with what its row says of it. Windows, the phones and a Linux guest see none
+this device's picked `Confinement`, or the paired device's own answer (see
+"A paired device's project, while it is open" in
+`packages/entoli_app/lib/data/sync/AGENTS.md`): the switch and its grants on the
+Terminal, project and chat pages, and a rule's "What it can write to" with what
+its row says of it. Windows, the phones and a Linux guest see none
 of them, since none would change anything; a rule synced from a machine that
 does keeps its folders when edited here, the form not asking rather than
 resetting. The rules (`PermissionRulesSection`) and the Sandbox switch with its
@@ -404,10 +406,11 @@ user's own, made, imported from a `.skill` file or removed with their files. The
 user's skills live in their own directory beside the extracted presets, so a
 bundled one is not deletable and a user's is; making, import and delete are what
 change it, and they reload the library the moment they are done, the one way a
-change to it lands without a restart, where a skill dropped into the directory
-by hand still waits for one. **New skill**, **Import skill** and **every row**
-open the skill page, Import's with Import and a row's with Edit where the skill
-is the project's own; see `packages/entoli_app/lib/ui/skills/AGENTS.md`. The
+change to it lands without a restart (see "Skills and agents" in
+`packages/entoli_core/lib/model/AGENTS.md`). **New skill**, **Import skill**
+and **every row** open the skill page, Import's with Import and a row's with
+Edit where the skill is the project's own; see
+`packages/entoli_app/lib/ui/skills/AGENTS.md`. The
 page's scan validates every folder in the project's own directory, each time the
 page is shown, so a skipped skill is a row of its own (`Not loaded`, a warning
 mark, removable) rather than an absence with only a log line behind it, and a

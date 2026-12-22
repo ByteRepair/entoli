@@ -10,9 +10,8 @@ import "package:entoli_app/ui/widgets/thinking_slider.dart";
 import "../harness.dart";
 
 void main() {
-  /// A slider of three points, moving unless [motion] is off. It never comes
-  /// to rest while it moves, so what follows a pick is a frame, not a settle:
-  /// a pick lands on the tap or the key itself.
+  /// A slider of three points, moving unless [motion] is off: it never comes to
+  /// rest, so what follows a pick is a frame, not a settle.
   Future<int Function()> pumpSlider(
     WidgetTester tester, {
     bool motion = true,

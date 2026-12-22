@@ -5,9 +5,8 @@ import "package:flutter/material.dart";
 int providerHue(String name) =>
     name.codeUnits.fold(0, (a, c) => a * 31 + c) % 360;
 
-/// A provider's initial on a colour of its own, so a list reads by provider
-/// at a glance and two names sharing a letter are still told apart. Not its
-/// logo, which the companies' trademark terms keep to what they approve.
+/// A provider's initial on a colour of its own, not its logo, which the
+/// companies' trademark terms keep to what they approve.
 class ProviderMark extends StatelessWidget {
   const ProviderMark(this.name, {super.key, this.radius = 18});
 

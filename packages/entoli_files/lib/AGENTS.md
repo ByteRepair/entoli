@@ -38,7 +38,7 @@ it: the desktops' `image_picker` would only open a file chooser.
 The app's manifest declares `CAMERA` for the pairing scanner, and a declared
 `CAMERA` not yet granted makes `ACTION_IMAGE_CAPTURE` throw; the plugin asks
 for the grant itself, so nothing here does. iOS's prompt is
-`NSCameraUsageDescription`, one string for this and the scanner.
+`NSCameraUsageDescription` — see "Privacy declarations" in `ios/AGENTS.md`.
 
 ## The hand-offs
 

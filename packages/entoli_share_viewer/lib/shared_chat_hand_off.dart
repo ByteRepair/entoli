@@ -10,9 +10,8 @@ import "package:path/path.dart" as p;
 
 import "translation.dart";
 
-/// The viewer's hand-off. A detail, a file, an artifact and the plan open
-/// here, read only; what only a running app has — a skill to install, the
-/// agent's browser — says to open the chat in Entoli.
+/// Details, files, artifacts and the plan open here read only; a skill or the
+/// agent's browser says to open the chat in Entoli.
 class SharedChatHandOff extends PageHandOff {
   const SharedChatHandOff(super.context);
 

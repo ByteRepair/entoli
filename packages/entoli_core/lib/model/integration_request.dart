@@ -10,8 +10,6 @@ import "system_notification.dart";
 
 const integrationEnableName = "integration_enable";
 
-/// The request [requestId] and the reply it is on, or null where
-/// [messages] hold none.
 (Message, IntegrationRequestPart)? integrationRequest(
   List<Message> messages,
   String requestId,
@@ -25,7 +23,6 @@ const integrationEnableName = "integration_enable";
   return null;
 }
 
-/// Whether [messages] hold an answer to the request [requestId].
 bool integrationAnswered(Iterable<Message> messages, String requestId) =>
     messages.any(
       (m) => m.parts.any(
@@ -33,8 +30,6 @@ bool integrationAnswered(Iterable<Message> messages, String requestId) =>
       ),
     );
 
-/// The answers [messages] hold, by the request each answers: what an
-/// answered card shows.
 Map<String, IntegrationAnswer?> integrationAnswers(
   Iterable<Message> messages,
 ) => {
@@ -43,8 +38,8 @@ Map<String, IntegrationAnswer?> integrationAnswers(
       p.requestId: p.answer,
 };
 
-/// The app's notification of [answer] to a request for [label], which
-/// starts a turn for the agent that asked.
+/// The app's notification of [answer], which starts a turn for the agent that
+/// asked.
 String integrationAnswerNotification(String label, IntegrationAnswer answer) =>
     systemNotification([
       switch (answer) {

@@ -12,12 +12,10 @@ import "../../core/l10n/translation.dart";
 import "../../data/sync/sync_hub.dart";
 import "../../providers.dart";
 
-/// Which side of a pair a choice names.
 enum _Side { here, none, there }
 
 /// Who wins where both of a pair changed the same profile field or provider:
-/// this device, neither (the two do not sync them), or the peer. Three
-/// segments, this device's name first, the way the theme's are.
+/// this device, neither (they do not sync those), or the peer.
 class SettingsSyncChoice extends ConsumerStatefulWidget {
   const SettingsSyncChoice({
     super.key,
@@ -80,14 +78,12 @@ class _SettingsSyncChoiceState extends ConsumerState<SettingsSyncChoice> {
   }
 }
 
-/// What the choice means, said under it wherever it is drawn.
 final settingsSyncExplained = Phrase(
   (tr) => tr.devices.yourProfileAndProvidersKeys,
 );
 
 /// Asks, over [child], which device wins for each paired device that has
-/// connected with nothing chosen: the first time two devices meet. Once per
-/// device per launch, a dialog dismissed being asked again next time.
+/// connected with nothing chosen. Once per device per launch.
 class SettingsSyncPrompt extends ConsumerStatefulWidget {
   const SettingsSyncPrompt({super.key, required this.child});
 

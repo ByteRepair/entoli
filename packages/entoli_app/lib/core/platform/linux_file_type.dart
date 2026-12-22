@@ -10,14 +10,13 @@ import "package:entoli_core/model/log.dart";
 typedef RunProgram =
     Future<ProcessResult> Function(String program, List<String> arguments);
 
-/// Makes Entoli what opens an `.entoli_chat` file on a Linux desktop. An
+/// Makes Entoli what opens an `.entoli_chat` file on a Linux desktop: an
 /// AppImage installs nothing, and a tool that integrates one (Gear Lever)
-/// copies its desktop entry but not its shared-mime-info package, so the
-/// type is unknown and the file reads as the zip it is. At each start this
-/// copies the package out of the image ([appDir]) into the user's data
-/// directory, writes a hidden desktop entry that runs [appImage], and makes
-/// that entry the type's default unless one is chosen. Each step runs only
-/// where it would change something.
+/// copies its desktop entry but not its shared-mime-info package, so the type
+/// is unknown and the file reads as the zip it is. At each start this copies
+/// the package out of the image ([appDir]), writes a hidden desktop entry that
+/// runs [appImage], and makes that entry the type's default unless one is
+/// chosen, each step only where it would change something.
 class LinuxFileType {
   LinuxFileType({
     required this.appImage,

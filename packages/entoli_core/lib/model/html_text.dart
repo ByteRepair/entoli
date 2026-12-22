@@ -1,7 +1,5 @@
 import "package:html/parser.dart" show parse;
 
-/// [html]'s readable text: scripts, styles and page chrome dropped, each
-/// line trimmed, blank lines and runs of spaces collapsed.
 String htmlToText(String html) {
   final doc = parse(html);
   for (final tag in const [

@@ -9,8 +9,7 @@ import "package:entoli_core/store/chat_share.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:file/memory.dart";
 
-/// A shared chat unpacked and loaded, from a link or a file alike: what the
-/// page draws.
+/// A shared chat unpacked and loaded, from a link or a file alike.
 class OpenedChat {
   OpenedChat._(this.fs, this.config, this.store, this.chat, this.payload);
 
@@ -24,11 +23,10 @@ class OpenedChat {
   /// big to go as one.
   final String? payload;
 
-  /// The data directory a shared chat is unpacked into.
   static const dataDir = "/entoli";
 
   /// [zip] unpacked into a disk of its own; null where it is not a whole
-  /// shared chat. [payload] is the fragment it came in, where it came in one.
+  /// shared chat.
   static Future<OpenedChat?> open(Uint8List zip, {String? payload}) async {
     if (!zipEnds(zip)) return null;
     final fs = MemoryFileSystem(style: FileSystemStyle.posix);

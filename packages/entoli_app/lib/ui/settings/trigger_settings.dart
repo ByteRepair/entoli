@@ -27,8 +27,6 @@ import "../widgets/enabled_rows.dart";
 import "settings_category.dart";
 import "settings_part_page.dart";
 
-/// The Triggers category: a prompt that a schedule, a countdown or a file
-/// change sends to a chat.
 class TriggerSettings extends SettingsCategoryPage {
   const TriggerSettings({super.key});
 
@@ -47,7 +45,6 @@ class TriggerSettings extends SettingsCategoryPage {
       reader.watch(reminderAlarmsProvider).available;
 }
 
-/// The triggers, and a row to add one.
 class TriggersSection extends ConsumerWidget {
   const TriggersSection({super.key});
 
@@ -100,7 +97,6 @@ class TriggersSection extends ConsumerWidget {
   }
 }
 
-/// One trigger as a row: what and when, with the switch that arms it.
 class _TriggerTile extends ConsumerWidget {
   const _TriggerTile({
     required this.trigger,
@@ -143,11 +139,8 @@ class _TriggerTile extends ConsumerWidget {
   }
 }
 
-/// The add and edit page. The prompt is shown as the message it will send
-/// rather than as a box to type in: writing it is [PromptEditor]'s.
-///
-/// A trigger the agent registered opens read-only: the prompt is the
-/// conversation's, and the delete and the list's switch are what is left.
+/// The add and edit page. A trigger the agent registered opens read-only: the
+/// prompt is the conversation's.
 class TriggerEditorPage extends ConsumerStatefulWidget {
   const TriggerEditorPage({super.key, this.trigger});
 
@@ -202,7 +195,7 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
                 onPressed: _delete,
               ),
             // Anything saved from here would rewrite what the agent's
-            // conversation armed, from a page whose prompt it may not touch.
+            // conversation armed.
             if (editable)
               PageAction.text(
                 label: tr.common.save,
@@ -301,10 +294,9 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
     );
   }
 
-  /// Who a fire is addressed to. A project's own agents over the inherited
-  /// ones; a stored member the library has since lost stays named, with a
-  /// line saying what a fire will do about it, since clearing it silently
-  /// would rewrite what was armed.
+  /// Who a fire is addressed to: a project's own agents over the inherited
+  /// ones. A stored member the library has lost stays named rather than
+  /// cleared, which would rewrite what was armed.
   Widget _memberField(bool editable) {
     final members = ref
         .watch(promptLibraryProvider(_draft.project))
@@ -344,8 +336,6 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
     );
   }
 
-  /// The rows the kind picked needs: date and time, countdown minutes, or
-  /// paths and their events.
   List<Widget> _sourceFields(bool editable) => switch (_draft.source) {
     ScheduleSource(:final at, :final repeat) => [
       Padding(
@@ -499,10 +489,8 @@ class _TriggerEditorPageState extends ConsumerState<TriggerEditorPage> {
   }
 }
 
-/// The file source's rows: one path at a time and the kinds of change to
-/// fire on. The paths are typed the way the file tools read them, in the
-/// chat's workspace or `project:`-prefixed, since the watch resolves them
-/// exactly there.
+/// The file source's rows. Paths are typed the way the file tools read them, in
+/// the chat's workspace or `project:`-prefixed.
 class _FileSourceField extends StatefulWidget {
   const _FileSourceField({required this.source, required this.onChanged});
 

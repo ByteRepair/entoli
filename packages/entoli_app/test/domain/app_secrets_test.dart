@@ -10,8 +10,7 @@ import "package:flutter_test/flutter_test.dart";
 
 import "../harness.dart";
 
-/// The secrets the settings pages write, over the store Android gets, on a data directory `AppConfig.load` created — the same state the app
-/// is in when the first key is stored.
+/// The secrets the settings pages write, over the store Android gets.
 void main() {
   late AppConfig config;
 
@@ -29,8 +28,7 @@ void main() {
       await secrets.setProviderKey("ollama-cloud", "sk-1");
       expect(secrets.providerKey("ollama-cloud"), "sk-1");
 
-      // A fresh object over the same store reads the same answer: what landed
-      // on disk is what the mirror was filled from.
+      // A fresh object over the same store reads the same answer.
       final again = secretsOver();
       await again.load();
       expect(again.providerKey("ollama-cloud"), "sk-1");

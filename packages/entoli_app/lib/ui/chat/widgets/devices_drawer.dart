@@ -16,8 +16,6 @@ Future<void> openDevices(BuildContext context) => openDrawer(
   anchor: DrawerAnchor.narrow,
 );
 
-/// The paired devices, to connect and disconnect, and the way to the rest of
-/// what Settings > Sync does with them.
 class DevicesDrawer extends ConsumerWidget {
   const DevicesDrawer({super.key});
 

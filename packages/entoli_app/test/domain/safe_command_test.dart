@@ -239,9 +239,8 @@ void main() {
     });
 
     test("the family's bare-host shape reaches the same rules", () {
-      // `curl example.com` is http://example.com to the consult, the
-      // scheme the family itself defaults to — the standing answer covers
-      // the spelling people actually type.
+      // `curl example.com` is `http://example.com` to the consult, the scheme
+      // the family defaults to.
       for (final segment in [
         "curl example.com/x",
         "wget site.io/data.bin",

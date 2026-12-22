@@ -23,10 +23,8 @@ import "remote_speaker.dart";
 import "voice_strategies.dart";
 
 /// Listening and speaking through sherpa-onnx: the desktops' answer, and the
-/// fallback on an Android whose system recognizer cannot be used — see
-/// `AndroidVoice`. `start` builds a [SherpaListener] and a [SherpaSpeaker] and
-/// hands them to a [ComposedVoiceSession], which forwards both halves' events.
-/// See "Hearing and speaking" in AGENTS.md for the two-worker design.
+/// fallback on an Android whose system recognizer cannot be used. See "Hearing
+/// and speaking" in AGENTS.md for the two-worker design.
 class SherpaVoice extends Voice {
   SherpaVoice(this._store, this._cacheDir, this._process);
 
@@ -60,11 +58,10 @@ class SherpaVoice extends Voice {
     },
   );
 
-  /// The sherpa listening half; `AndroidVoice` uses it too. A provider's
-  /// model listens through the same microphone and Silero, with each
-  /// utterance sent away whole rather than decoded here. Everything that can
-  /// refuse runs before the worker is spawned, which would otherwise load a
-  /// hundred megabytes only to free them.
+  /// The sherpa listening half; `AndroidVoice` uses it too. A provider's model
+  /// listens through the same microphone and Silero, with each utterance sent
+  /// away whole. Everything that can refuse runs before the worker is spawned,
+  /// which would otherwise load a hundred megabytes only to free them.
   Future<SherpaListener> sherpaListener(Hearing hearing) async {
     final model = <Object?>[];
     if (hearing case HearOnDevice(model: final recognition)) {
@@ -103,8 +100,7 @@ class SherpaVoice extends Voice {
     return SherpaSpeaker(worker);
   }
 
-  /// The Silero model on disk, copied out of the bundle the first time: every
-  /// model sherpa takes, it takes as a path.
+  /// The Silero model on disk, copied out of the bundle the first time.
   Future<String> _vadPath() async {
     final path = p.join(_cacheDir, "silero_vad.onnx");
     final file = File(path);
@@ -118,11 +114,8 @@ class SherpaVoice extends Voice {
 }
 
 /// The sherpa listening half: a microphone, Silero VAD, and an offline
-/// recognizer, in one worker isolate. The gate, the level and the event stream
-/// are [MicrophoneListener]'s; what is here is the recorder and the worker.
-///
-/// Silero says whether it is a voice, not whose, so this feeds the gate one
-/// [decibels] reading per 32 ms detector window.
+/// recognizer, in one worker isolate. Silero says whether it is a voice, not
+/// whose, so this feeds the gate one [decibels] reading per 32 ms window.
 class SherpaListener extends MicrophoneListener {
   SherpaListener(this._recorder, this._worker, {this._transcribe})
     : super(LoudnessGate()) {
@@ -160,17 +153,15 @@ class SherpaListener extends MicrophoneListener {
   final _pcm = Pcm16Reader();
 
   /// The inherited [listening] is what the early return compares against rather
-  /// than `_mic`: opening the microphone is a platform call, so a shut arriving
-  /// while an open is still in flight would otherwise find `_mic` null, read
-  /// that as already shut, and leave a recorder running for the session.
+  /// than `_mic`: a shut arriving while an open is still in flight would
+  /// otherwise find `_mic` null and leave a recorder running for the session.
   @override
   Future<void> setListening(bool on, {bool finish = false}) async {
     if (closed || on == listening) return;
     asked(on);
     if (!on) {
       // The detector is holding whatever has not fallen silent yet, and no more
-      // audio is coming to end it. Flushed rather than dropped where the
-      // microphone closed because the sentence was over.
+      // audio is coming to end it.
       if (finish) {
         _flushes++;
         _worker.send(["flush"]);
@@ -188,17 +179,16 @@ class SherpaListener extends MicrophoneListener {
           encoder: AudioEncoder.pcm16bits,
           sampleRate: sampleRate,
           numChannels: 1,
-          // The reply comes out of the same device the microphone is on. The
-          // microphone is shut while one is being read out, so this is belt and
-          // braces rather than the thing keeping the model from hearing itself.
-          // Not on macOS: there it is Apple's voice processing, whose input is
-          // several channels that `record` converts to mono as pure silence.
+          // The reply comes out of the same device the microphone is on, so
+          // this is belt and braces. Not on macOS: there it is Apple's voice
+          // processing, whose input is several channels that `record` converts
+          // to mono as pure silence.
           echoCancel: !Platform.isMacOS,
           noiseSuppress: true,
         ),
       );
-      // Shut while this was opening, which is a mute inside the
-      // platform's own latency. What was asked for last wins.
+      // Shut while this was opening, a mute inside the platform's own latency:
+      // what was asked for last wins.
       if (closed || !listening) {
         await _recorder.stop();
         return;
@@ -220,8 +210,8 @@ class SherpaListener extends MicrophoneListener {
       if (_filled < _windowSize) continue;
       _worker.send(["audio", _window]);
       // Per window rather than per chunk, so a reading is always the same
-      // length of time: the gate counts readings out, and how much audio the
-      // platform hands over at once is the platform's business.
+      // length of time: how much audio the platform hands over at once is its
+      // own business.
       measured(decibels(math.sqrt(_square / _windowSize)));
       _filled = 0;
       _square = 0;
@@ -318,14 +308,12 @@ class SherpaSpeaker extends PlayingSpeaker {
 }
 
 /// Everything sampled and generated at 16 kHz, which is what every recognition
-/// model here was trained on. Speech comes back at whatever the speech model
-/// runs at, which is its own business.
+/// model here was trained on.
 const sampleRate = 16000;
 
-/// The listening half: voice activity, then the words. Runs until it is told to
-/// close. With no model, each utterance is sent back as samples for a provider
-/// to transcribe. Its argument is Silero's path, then the recognition model's
-/// id and directory where there is one.
+/// The listening half: voice activity, then the words. With no model, each
+/// utterance is sent back as samples for a provider to transcribe. Its argument
+/// is Silero's path, then the recognition model's id and directory.
 const listenWorker = WorkerKind("sherpa-listen", _listenWorker);
 
 /// The speaking half: a speech model's id, its directory and the speaker.
@@ -400,8 +388,8 @@ void _listenWorker((SendPort, List<Object?>) init) async {
       vad.acceptWaveform(frame);
       drain(vad, recognizer);
     }
-    // No more audio is coming to end the segment the detector is holding, so
-    // it is ended here — the microphone closed because the sentence was over.
+    // No more audio is coming to end the segment the detector is holding, so it
+    // is ended here.
     else if (message case ["flush"]) {
       vad.flush();
       drain(vad, recognizer);
@@ -439,8 +427,8 @@ void _speakWorker((SendPort, List<Object?>) init) async {
         final audio = tts.generate(text: text, sid: speaker);
         // Always answered, even with nothing to say: the other side counts what
         // it handed over, and a sentence that came back as no samples left the
-        // count standing — so the queue never drained and silence was never
-        // reported, which is the microphone never opening again.
+        // count standing — so silence was never reported and the microphone
+        // never opened again.
         if (audio.samples.isEmpty) {
           reply.send(["dropped", generation]);
         } else {

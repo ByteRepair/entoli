@@ -29,10 +29,12 @@ the phones are.
 ## The entitlements
 
 Both `DebugProfile.entitlements` and `Release.entitlements` are generated files
-reduced to almost nothing: Release keeps only the microphone, the location
-and the calendars (the Location and Calendar integrations) and Apple Events,
-which hardened runtime otherwise denies (see "The DMG"), and
-DebugProfile only
+reduced to almost nothing: Release keeps only the microphone, the location and
+the calendars
+(`com.apple.security.personal-information.location` and
+`.calendars`, the Location and Calendar integrations) and Apple Events
+(`com.apple.security.automation.apple-events`), which hardened runtime
+otherwise denies (see "The DMG"), and DebugProfile only
 `com.apple.security.cs.allow-jit`, since a debug build runs the VM with a JIT
 and a future hardened-runtime debug signing would want it. Signing under
 hardened runtime with those two entitlements is the release story: `make-dmg.sh
@@ -580,12 +582,18 @@ deprecation notice is swallowed, everything else it says comes through.
 
 The release asset this platform updates itself from is the DMG: the check
 mounts it for the `Entoli.app` inside, `ditto`s that beside the running
-bundle, and swaps it in by rename — the move a drag-install makes, done under
-a running process, with the old bundle restored if the swap fails midway. The
-only permission it takes is writability of the directory the app sits in,
-which is what the drag needs too; running from the mounted image or from
-`flutter run`'s product is caught as not an installed bundle and says so.
-See "The automatic update" in the root notes.
+bundle — the engine directory checked non-empty first, since a swap is the
+whole of the app — and swaps the two with one `renamex_np(RENAME_SWAP)`, so
+there is no moment with no app at the path; two renames are the fallback
+where the swap is refused, the old put back if the second fails. The aside
+stays for the stale sweep a day later, which sweeps nothing while the bundle's
+own path is missing. The only permission it takes is writability of the
+directory the app sits in, which is what a drag-install needs too; a bundle
+whose directory cannot be written — a mounted image, a translocated copy, a
+non-admin `/Applications` — checks nothing, as does a trigger's wake
+(`ENTOLI_WAKE`), which quits before a download could finish.
+See "Putting the update in place" in
+`packages/entoli_app/lib/core/platform/AGENTS.md`.
 
 ## Tests on this host
 

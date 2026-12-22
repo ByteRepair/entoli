@@ -5,17 +5,14 @@ import "../../model/log.dart";
 import "../translation.dart";
 import "notice.dart";
 
-/// A page's work in progress, as the two logical pixels under whatever started
-/// it. A bar rather than a spinner over the page: the work here is a file being
+/// A bar rather than a spinner over the page: the work here is a file being
 /// read or written and there is nothing to do in the meantime.
 ///
-/// A `ValueListenable` where the page keeps one as a notifier, so that a
-/// toggle does not rebuild what is above the bar; [BusyBar.showing] where it
-/// already watches a flag.
+/// A `ValueListenable` where the page keeps one, so a toggle does not rebuild
+/// what is above the bar; [BusyBar.showing] where it already watches a flag.
 class BusyBar extends StatelessWidget {
   const BusyBar(ValueListenable<bool> this.busy, {super.key}) : running = false;
 
-  /// Over a flag the caller already watches.
   const BusyBar.showing(this.running, {super.key}) : busy = null;
 
   final ValueListenable<bool>? busy;

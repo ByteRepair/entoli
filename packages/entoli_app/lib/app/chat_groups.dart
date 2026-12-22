@@ -69,7 +69,6 @@ class ChatGroup {
   final String heading;
   final List<ChatFamily> families;
 
-  /// The chats the rows stand for, a sub-session under its parent.
   List<ChatState> get chats => [for (final f in families) f.chat];
 }
 
@@ -77,14 +76,12 @@ class ChatGroup {
 /// to what [query] matches, under the period their last change puts them in.
 ///
 /// [now] is a parameter rather than read here so a test can say where the
-/// boundaries fall; the sidebar passes the real clock.
+/// boundaries fall.
 ///
-/// Pinned chats come first, newest first among themselves — a category of
-/// one is still drawn, the pin being what the user asked to see, not a date
-/// — and the rest follow under their periods, in the order the chats come
-/// in. The order the periods come out in is what saves ranking them: sorted
-/// newest first, each chat lands in the group it is already in or one
-/// further down, and never one further up.
+/// Pinned chats come first, newest first among themselves — a category of one
+/// is still drawn. The order the periods come out in is what saves ranking
+/// them: sorted newest first, each chat lands in the group it is already in
+/// or one further down.
 List<ChatGroup> groupChatsByDate(
   Iterable<ChatState> chats, {
   required DateTime now,

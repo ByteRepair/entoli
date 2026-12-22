@@ -9,17 +9,15 @@ import "package:uuid/uuid.dart";
 import "../../model/documents.dart" show RenameWriter;
 import "../text_search.dart";
 
-/// A project's auto-memory: small durable facts that accumulate as turns
-/// happen and are recalled into the turns they are relevant to. The store is
-/// app-managed, at `<project>/memory/` beside `chats/` and `workspace/` —
-/// outside the workspaces, so the agent's file tools cannot reach it and only
-/// its memory tools and the explorer can.
+/// A project's auto-memory: durable facts that accumulate as turns happen and
+/// are recalled into the turns they are relevant to. The store is app-managed,
+/// at `<project>/memory/` beside `chats/` and `workspace/` — outside the
+/// workspaces, so the agent's file tools cannot reach it and only its memory
+/// tools and the explorer can.
 ///
 /// `memories.jsonl` is the log and the source of truth, append-only like
 /// `conv.jsonl`: a memory is a line, and deleting one is a tombstone line
-/// naming its id, so the last record for an id stands. A torn last line is
-/// where a killed write landed, so the replay stops there rather than guessing
-/// at it.
+/// naming its id, so the last record for an id stands.
 const _logName = "memories.jsonl";
 const _consolidatedName = "consolidated";
 
@@ -138,11 +136,10 @@ class MemoryStore implements Memories {
     await _append(_marker("d", id));
   }
 
-  /// Replaces the text of [id]. The log stays append-only: a new record with
-  /// the same id, and the replay's last-record-stands makes it a replacement
-  /// rather than a duplicate. Null, and nothing written, where [id] is not a
-  /// live memory: a record after a tombstone would never be read. Throws on
-  /// empty text.
+  /// Replaces the text of [id]: the log stays append-only, a new record with
+  /// the same id that the replay's last-record-stands reads as a replacement.
+  /// Null, and nothing written, where [id] is not a live memory: a record
+  /// after a tombstone would never be read. Throws on empty text.
   Future<MemoryEntry?> update(String id, String text, {String? chat}) async {
     if (text.trim().isEmpty) {
       throw ArgumentError.value(text, "text", "must not be empty");
@@ -206,19 +203,16 @@ class MemoryStore implements Memories {
     await _writer.write(_consolidatedPath, at.toUtc().toIso8601String());
   }
 
-  /// The maintenance half of the store: the ops a model reports after it has
-  /// been shown the memories — drops, replacements, and new ones. An
-  /// operation on an id that is not there is ignored, and a replacement of a
-  /// missing id lands as a new memory rather than a record with a made-up id,
-  /// so a model that misremembers a name costs nothing. Returns what landed.
+  /// The maintenance ops a model reports after being shown the memories:
+  /// drops, replacements and new ones. An operation on an id that is not
+  /// there is ignored, and a replacement of a missing id lands as a new memory
+  /// rather than a record with a made-up id. Returns what landed.
   ///
-  /// A model shown the store tends to answer with the store: every kept
-  /// memory back as a new one, an id both spent and rewritten. So the batch
-  /// is read as a whole before anything is written. A new memory that says
-  /// what a kept one already says lands as nothing — and where that kept one
-  /// was being spent in the same batch, the spend is taken back, the fact
-  /// staying under the id it had. A replacement of an id the batch spends is
-  /// dropped rather than bringing it back, and one that leaves the text as it
+  /// A model shown the store tends to answer with the store, so the batch is
+  /// read as a whole before anything is written: a new memory that says what
+  /// a kept one already says lands as nothing, and where that kept one was
+  /// being spent in the same batch the spend is taken back. A replacement of
+  /// an id the batch spends is dropped, and one that leaves the text as it
   /// was writes nothing.
   Future<({int added, int updated, int deleted})> maintain({
     List<String>? delete,

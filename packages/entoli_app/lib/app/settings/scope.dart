@@ -5,8 +5,6 @@ import "package:entoli_core/transcript/reader.dart";
 import "../../providers.dart";
 import "../devices/project.dart";
 
-/// Which level a setting is read and written at, as a value: what a page
-/// names when it asks for a scope.
 sealed class ScopeAddress {
   const ScopeAddress();
 
@@ -49,11 +47,9 @@ final class ChatAddress extends ScopeAddress {
   ProjectRef get ref => (device: null, project: project);
 }
 
-/// The object that reads and writes a level's values: what is set here,
-/// what would be inherited from above, and the write. A level reads only
-/// its own document; what it inherits is its [parent]'s answer.
+/// A level reads only its own document; what it inherits is its [parent]'s
+/// answer.
 sealed class SettingsScope {
-  /// Which of the three levels this is.
   SettingScope get level;
 
   SettingsScope get root;
@@ -62,21 +58,18 @@ sealed class SettingsScope {
 
   SettingsDocument get document;
 
-  /// What this level holds, or null where it holds nothing.
   T? own<T extends Object>(Setting<T> setting) => document.read(setting);
 
   /// The level this one follows for [setting] while it holds nothing, null
   /// at the top for it, where nothing held means the built-in default.
   SettingsScope? above(Setting setting) => parent;
 
-  /// What this level would take from those above it.
   T? inherited<T extends Object>(Setting<T> setting) {
     final level = above(setting);
     if (level != null) return level.resolve(setting);
     return setting is DefaultedSetting<T> ? setting.fallback : null;
   }
 
-  /// What this level answers: its own value, or what it inherits.
   T? resolve<T extends Object>(Setting<T> setting) =>
       own(setting) ?? inherited(setting);
 
@@ -87,8 +80,6 @@ sealed class SettingsScope {
   bool offersUnset(Setting setting) =>
       above(setting) != null || setting is! DefaultedSetting;
 
-  /// What a control over [setting] shows: this level's own value where
-  /// unset is offered, else what it answers.
   T? shown<T extends Object>(Setting<T> setting) =>
       offersUnset(setting) ? own(setting) : resolve(setting);
 
@@ -103,7 +94,6 @@ sealed class SettingsScope {
     return setting is! DefaultedSetting || held != setting.fallback;
   }
 
-  /// Sets [setting] here, or clears it where [value] is null.
   Future<void> write<T extends Object>(Setting<T> setting, T? value) =>
       writeAll({setting: value});
 
@@ -184,15 +174,13 @@ final class ProjectScope extends SettingsScope {
 }
 
 /// A chat's `meta.json` as it is being edited: written here as the page
-/// changes it, and saved whole by the page's Save. The project it is in is
-/// above it.
+/// changes it, and saved whole by the page's Save.
 final class ChatScope extends SettingsScope {
   ChatScope(this._document, this._parent, {required this.onChange});
 
   final SettingsDocument _document;
   final ProjectScope _parent;
 
-  /// Told after each change, so the page draws what is now held.
   final void Function() onChange;
 
   @override
@@ -215,8 +203,6 @@ final class ChatScope extends SettingsScope {
   }
 }
 
-/// The scope at [address], read through [reader], which is rebuilt whenever
-/// its documents change.
 SettingsScope scopeAt(SettingReader reader, ScopeAddress address) =>
     switch (address) {
       AppAddress() => AppScope(

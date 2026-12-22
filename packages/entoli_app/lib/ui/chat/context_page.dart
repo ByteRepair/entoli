@@ -29,8 +29,8 @@ Future<void> openContext(
   String? project,
 }) => openDrawer(context, (_) => ContextPage(chatId: chatId, project: project));
 
-/// What fills each participant's context window, out of the model's whole,
-/// with the auto-compact threshold marked on it.
+/// What fills each participant's context window, with the auto-compact
+/// threshold marked.
 class ContextPage extends ConsumerWidget {
   const ContextPage({super.key, required this.chatId, this.project});
 
@@ -82,8 +82,7 @@ class ContextPage extends ConsumerWidget {
   }
 }
 
-/// [usage] as one bar over [window], each part's share of the provider's
-/// count end to end, and a mark where auto-compact steps in.
+/// [usage] as one bar over [window], with a mark where auto-compact steps in.
 SegmentedMeter _meter(
   ContextUsage usage,
   int window,

@@ -85,9 +85,9 @@ class _RoomChats implements SessionChats {
 
 class _HeldStore = FileChatStore with HeldStateReads;
 
-/// Sub-agents and sub-sessions as the app runs them: the real backend,
-/// repository and rooms over a chat on disk, with only the model and the
-/// shell faked. A sub-agent runs in a `ChatRoom` of its own over
+/// Sub-agents and sub-sessions as the app runs them, with the real backend,
+/// repository and rooms over a chat on disk and only the model and shell
+/// faked: a sub-agent runs in its own `ChatRoom` over
 /// `subagents/<id>.jsonl`, a sub-session in its chat's.
 void main() {
   const chatId = "chat-1";
@@ -1866,8 +1866,8 @@ void main() {
       expect((done.agentId, done.output), ("s1", "first"));
       expect(client.calls, hasLength(1));
 
-      // Nor after a restart: its transcript says it was stopped. No places,
-      // so anything asked again would wait, listed.
+      // Nor after a restart: its transcript says it was stopped, and with no
+      // places anything asked again would wait, listed.
       await rooms.leave(() async {});
       rooms = SubAgentRooms(repo, openChat: opened.add, maxInBackground: 0);
       await rooms

@@ -32,7 +32,6 @@ class ChatCardStates {
   /// [saveDelay].
   final _saves = <String, Timer>{};
 
-  /// [chatId]'s states.
   Future<CardStates> of(String chatId) async {
     if (_now[chatId] case final now?) return now;
     final loading = _loading[chatId] ??= _store.loadCardStates(chatId);

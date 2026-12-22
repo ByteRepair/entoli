@@ -37,15 +37,13 @@ class McpServerLists {
 
   SettingsScope _scope(ScopeAddress at) => scopeAt(ActingReader(_ref), at);
 
-  /// Whether this device can add a local server at all.
   bool get runsLocal => _hub.transports.runsLocal;
 
-  /// The servers [at]'s level adds of its own.
   List<McpServerConfig> own(ScopeAddress at) =>
       _scope(at).own(SettingKeys.mcpServers) ?? const [];
 
   /// The app's servers as the project [at] gets them, each on unless the
-  /// project switched it off or the app's is. Empty at the app's level, and
+  /// project switched it off or the app's is; empty at the app's level, and
   /// for one the project replaces with a server of its own of that name.
   List<McpServerRow> inherited(ScopeAddress at) => at is ProjectAddress
       ? [
@@ -58,14 +56,12 @@ class McpServerLists {
         ]
       : const [];
 
-  /// Whether [name] is free at [at]'s level for a server other than [id].
   bool nameFree(ScopeAddress at, String name, {String? id}) =>
       !own(at).any((server) => server.name == name && server.id != id);
 
   /// Adds [server] at [at]'s level, or replaces the one of its id, with
   /// [secrets] by name: a value, or null to clear it, and a remote server's
-  /// [clientSecret] where it has a client id of the user's. A server that
-  /// ends up on is granted to every agent.
+  /// [clientSecret] where it has a client id of the user's.
   Future<void> save(
     ScopeAddress at,
     McpServerConfig server, {
@@ -118,7 +114,6 @@ class McpServerLists {
     if (on) await _grant(server);
   }
 
-  /// Switches the app's [server] on or off for the project [at] alone.
   Future<void> setInheritedOn(
     ProjectAddress at,
     McpServerConfig server,
@@ -130,8 +125,6 @@ class McpServerLists {
     if (on) await _grant(server);
   }
 
-  /// Removes [server] and everything kept for it: its secrets, its sign-in
-  /// and its connection.
   Future<void> remove(ScopeAddress at, McpServerConfig server) async {
     await _write(at, [
       for (final s in own(at))
@@ -144,13 +137,11 @@ class McpServerLists {
     await _hub.forget(server.id);
   }
 
-  /// The names of [server]'s secrets that hold no value.
   List<String> unset(McpServerConfig server) => [
     for (final name in server.secretNames)
       if (secretOf(server, name)?.isNotEmpty != true) name,
   ];
 
-  /// [server]'s secret of [name], for its form to show.
   String? secretOf(McpServerConfig server, String name) =>
       _secrets.mcpSecret(server.secretKeyOf(name));
 
@@ -216,9 +207,8 @@ class McpAccounts {
   }
 }
 
-/// The connection to [server] as it stands, for its page: its status, and
-/// a fresh one each time it changes. A connection closed, by a sign-in or a
-/// save, is followed by the one opened in its place.
+/// A connection closed, by a sign-in or a save, is followed by the one
+/// opened in its place.
 final mcpStatusProvider = StreamProvider.autoDispose
     .family<McpStatus, McpServerConfig>((ref, server) async* {
       final hub = ref.watch(mcpServersProvider);
@@ -232,7 +222,6 @@ final mcpStatusProvider = StreamProvider.autoDispose
       }
     });
 
-/// What a server offers, for its page to list.
 typedef McpOfferings = ({
   List<McpToolInfo> tools,
   List<McpPromptInfo> prompts,
@@ -259,7 +248,6 @@ final mcpOfferingsProvider = FutureProvider.autoDispose
       });
     });
 
-/// The prompts [server] offers, for the skills page to list.
 final mcpPromptsProvider = FutureProvider.autoDispose
     .family<List<McpPromptInfo>, McpServerConfig>((ref, server) {
       final connection = ref.watch(mcpServersProvider).connectionTo(server);
@@ -321,7 +309,6 @@ class AgentMcpEditor implements McpServerEditor {
   Future<McpReach> reach(McpServerConfig server) => reachMcp(_hub, server);
 }
 
-/// Connects to [server], to say whether it answers.
 Future<McpReach> reachMcp(McpServers hub, McpServerConfig server) async {
   try {
     return McpReached((await hub.connectionTo(server).listTools()).length);
@@ -346,7 +333,6 @@ class McpSetups {
   McpServerLists get _lists => _ref.read(mcpServerListsProvider);
   McpAccounts get _accounts => _ref.read(mcpAccountsProvider);
 
-  /// Server [id] as chat [chatId]'s project has it.
   Future<McpServerConfig?> _server(String chatId, String id) async {
     final project = await _ref.read(chatRepositoryProvider).projectOf(chatId);
     return _hub.configuredFor(project).where((s) => s.id == id).firstOrNull;
@@ -396,7 +382,6 @@ class McpSetups {
     return reach is McpWantsSignIn;
   }
 
-  /// Signs the user in to server [id] of chat [chatId] in their browser.
   Future<void> signIn(String chatId, String id) async {
     final server = await _server(chatId, id);
     if (server is! RemoteMcpServer) {

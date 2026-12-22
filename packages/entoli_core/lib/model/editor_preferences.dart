@@ -1,5 +1,5 @@
-/// How the user reads and types in the document editor. Theirs rather than a
-/// file's, so every file opens the same way.
+/// Editor preferences, global rather than per file, so every file opens the
+/// same way.
 class EditorPreferences {
   const EditorPreferences({
     this.wrap = true,
@@ -28,12 +28,10 @@ class EditorPreferences {
   static const minScale = 0.6;
   static const maxScale = 2.4;
 
-  /// Whether a line too long for the page continues on the next.
   final bool wrap;
 
   final double textScale;
 
-  /// Whether a phone's keyboard corrects what is typed. Off suits code.
   final bool autocorrect;
 
   EditorPreferences copyWith({

@@ -9,17 +9,15 @@ export "../../../transcript/chapters.dart";
 import "../../translation.dart";
 
 /// The conversation's table of contents: a tick per prompt beside the column,
-/// the one being read picked out, a fork where the turn has other threads.
-/// It is beside the column only where the margin has room for it, so it never
-/// moves the conversation over, and in an [EdgeDrawer] elsewhere.
+/// the one being read picked out, a fork where the turn has other threads. It
+/// is beside the column only where the margin has room for it, and in an
+/// [EdgeDrawer] elsewhere.
 ///
 /// A press selects, not a tap, and so does every move while pressed: dragging
-/// a mouse or a finger along the rail scrubs the conversation from prompt to
-/// prompt. One handler over the whole rail ([_Handling]) rather than one per
-/// tick, because a pointer stays with the widget it went down on, and a tick's
-/// own would never hear the drag reach the next one. The rail does not
-/// scroll — a drag on it is a scrub — so ticks close up to fit when there are
-/// more than its height holds at their usual pitch.
+/// along the rail scrubs the conversation from prompt to prompt. One handler
+/// over the whole rail ([_Handling]) rather than one per tick, because a
+/// pointer stays with the widget it went down on. The rail does not scroll, so
+/// ticks close up to fit.
 class ChapterRail extends StatefulWidget {
   const ChapterRail({
     super.key,

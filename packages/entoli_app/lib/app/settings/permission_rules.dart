@@ -5,8 +5,8 @@ import "package:entoli_core/model/web_search.dart" show webfetchToolName;
 
 import "../../core/l10n/translation.dart";
 
-/// Per tool: what it is called, with its own name beside it, and what the
-/// pattern field matches for it — a command, a path or a host.
+/// Per tool: what it is called, and what the pattern field matches for it —
+/// a command, a path or a host.
 typedef RuleTool = ({Phrase name, Phrase field, Phrase hint});
 
 final Map<String, RuleTool> ruleTools = {
@@ -89,13 +89,11 @@ final Map<RuleScope, RuleOption> ruleScopes = {
   ),
 };
 
-/// A rule's row: tool and pattern.
 String ruleTitle(Translations tr, PermissionRule rule) {
   final tool = ruleTools[rule.tool]?.name;
   return "${tool == null ? rule.tool : tool.said(tr)}: ${rule.pattern}";
 }
 
-/// Its decision and, where [sandboxed], what it lets a command write.
 String ruleSubtitle(
   Translations tr,
   PermissionRule rule, {
@@ -113,9 +111,7 @@ String ruleSubtitle(
     },
 ].nonNulls.join(" · ");
 
-/// A rule being written, asked as three questions: which calls it applies
-/// to, what happens before one runs, and what a command can write to once
-/// it does. The last is asked only where [sandboxed]; elsewhere a rule
+/// The sandbox question is asked only where [sandboxed]; elsewhere a rule
 /// keeps the answer it came with, so editing one synced from a sandboxed
 /// device does not drop its folders.
 class PermissionRuleDraft {
@@ -140,11 +136,9 @@ class PermissionRuleDraft {
   /// Comma-separated.
   String folders;
 
-  /// Whether the write question applies: a command, and not a blocked one.
   bool get takesScope =>
       PermissionRule.takesSandbox(tool) && decision != PermissionDecision.deny;
 
-  /// Whether the form asks it.
   bool get asksScope => sandboxed && takesScope;
 
   List<String> get folderList => [
@@ -166,8 +160,8 @@ class PermissionRuleDraft {
     );
   }
 
-  /// Why it cannot be saved, or null where it can. Empty where a field
-  /// already says so, or where there is nothing to say yet.
+  /// Why it cannot be saved, or null where it can. Empty where a field already
+  /// says so, or where there is nothing to say yet.
   Phrase? get problem {
     final made = rule;
     if (made.pattern.isEmpty || foldersMissing) return const Verbatim("");

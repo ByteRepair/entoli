@@ -56,10 +56,8 @@ Future<void> openNewChatSettings(
       NewChatSettingsPage(initial: initial, project: project, onSave: onSave),
 );
 
-/// [chatId]'s settings: what it is and where its files are, the fields, and
-/// deleting it; saved whole by Save, which keeps the page up. A mirrored chat's are its home
-/// device's, read again when the device comes back and not written while it
-/// is away.
+/// [chatId]'s settings, saved whole by Save; a mirrored chat's are its home
+/// device's, read again when it returns.
 class ChatSettingsPage extends ConsumerStatefulWidget {
   const ChatSettingsPage({super.key, required this.chatId});
 
@@ -244,7 +242,7 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
 }
 
 /// The settings a chat not made yet will run its first turn under, handed
-/// back by Save for the new-chat screen to hold until the chat is made.
+/// back by Save.
 class NewChatSettingsPage extends StatefulWidget {
   const NewChatSettingsPage({
     super.key,
@@ -301,8 +299,7 @@ class _NewChatSettingsPageState extends State<NewChatSettingsPage> {
   );
 }
 
-/// What both a chat's page and a new chat's edit: the model, how long it
-/// thinks, how its commands run, its memory and how long it lives.
+/// The fields both a chat's page and a new chat's edit share.
 class ChatSettingsFields extends ConsumerWidget {
   const ChatSettingsFields({
     super.key,

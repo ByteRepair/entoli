@@ -32,7 +32,6 @@ Future<Set<String>> switchedOn(DeviceIntegrations device) async => {
     if (state.switched) state.integration.kind.id,
 };
 
-/// A turn that only notes being ended.
 class _EndingTurn implements Turn {
   bool ended = false;
 

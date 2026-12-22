@@ -17,7 +17,6 @@ final _kind = IntegrationKind(
   description: Verbatim(""),
 );
 
-/// An account signed in to with a server and a password.
 class _Account extends Integration with NeedsSettings {
   static const server = Setting("server", StringCodec());
   static const password = Setting("password", StringCodec());

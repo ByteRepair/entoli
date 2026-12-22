@@ -35,7 +35,6 @@ void main() {
       expect(formattedTextOf("- one\n- two"), "one\ntwo");
     });
 
-    // What was said, not the entities the HTML layer would encode it as.
     test("keeps quotes and ampersands as the characters they encode", () {
       expect(
         formattedTextOf('He said "hello" & <left> — quoted'),
@@ -56,7 +55,6 @@ void main() {
       );
     });
 
-    // The renderer shows HTML the model wrote as the characters it is.
     test("escapes what was said rather than passing HTML through", () {
       expect(
         formattedHtmlOf('a <div> & "b"'),

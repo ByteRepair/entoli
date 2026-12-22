@@ -16,8 +16,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 
 /// A shared chat as the transcript's host: the one chat the link unpacked,
-/// read from its store and never running. It carries no agent pictures, and
-/// a job in it ended where it was shared.
+/// read from its store and never running.
 class SharedChatHost implements TranscriptHost {
   SharedChatHost(this.chat, {required this.store, required this.config})
     : _view = Provider((_) => ChatViewState(chat: chat));
@@ -73,7 +72,6 @@ class SharedChatHost implements TranscriptHost {
   ProviderListenable<LiveMessage> subAgent(SubAgentCall call) =>
       _subAgentLive(call);
 
-  /// Nothing runs in a chat that was shared.
   @override
   ProviderListenable<RunningSubAgent?> runningSubAgent(
     String chatId,

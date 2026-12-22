@@ -217,10 +217,8 @@ void main() {
   });
 
   group("the two always answers", () {
-    // Pumped directly: the callbacks are what these tests pin. The held-turn
-    // page clips the banner's action row behind the composer's hit area at
-    // the default viewport — the same row the Allow/Deny taps reach — so the
-    // direct pump asks the banner alone.
+    // Pumped directly: the held-turn page clips the banner's action row behind
+    // the composer's hit area at the default viewport.
     testWidgets("each always button answers with its own scope", (
       tester,
     ) async {

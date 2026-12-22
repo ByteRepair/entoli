@@ -36,7 +36,6 @@ import "scoped.dart";
 import "settings_category.dart";
 import "settings_part_page.dart";
 
-/// Settings > On-device, as [OnDeviceSection].
 class OnDeviceSettings extends SettingsCategoryPage {
   const OnDeviceSettings({super.key});
 
@@ -48,18 +47,14 @@ class OnDeviceSettings extends SettingsCategoryPage {
     SettingsSection("onDevice.models", OnDeviceSection()),
   ];
 
-  /// Whether this device can run a text model or download a voice one.
   @override
   bool supported(SettingReader reader) =>
       reader.watch(localEngineProvider).available ||
       reader.watch(voiceProvider).hasModelCatalog;
 }
 
-/// The On-device category: what is loaded first, since it is what is most
-/// often come here for, then the row to how text models run, then every
-/// model this device can download. A kind nothing here can run is left off:
-/// text models where the build has no server, voice models where the
-/// platform has no sherpa.
+/// A kind nothing here can run is left off: text models where the build has
+/// no server, voice models where the platform has no sherpa.
 class OnDeviceSection extends ConsumerWidget {
   const OnDeviceSection({super.key});
 
@@ -115,9 +110,8 @@ class OnDeviceSection extends ConsumerWidget {
   }
 }
 
-/// What is loaded right now: the one thing on the page that changes without
-/// being touched. Loading takes the better part of a minute, nothing here
-/// started it, and a model that will not fit says so here and nowhere else.
+/// What is loaded right now: loading takes the better part of a minute,
+/// nothing here started it, and a model that will not fit says so only here.
 class _RunningModels extends ConsumerWidget {
   const _RunningModels();
 
@@ -171,9 +165,8 @@ class _RunningModels extends ConsumerWidget {
   }
 }
 
-/// The device's memory as one bar, loaded or not: each running model the
-/// space it takes, a line at the models' limit, and under it the readings
-/// the whole was measured from, so a catalog that offers nothing shows why.
+/// The device's memory as one bar, loaded or not, with the readings it was
+/// measured from.
 class _MemoryBar extends ConsumerWidget {
   const _MemoryBar(this.usage);
 
@@ -230,9 +223,8 @@ class _MemoryBar extends ConsumerWidget {
   }
 }
 
-/// The warm-up in progress, drawn only while there is one. Its own row
-/// rather than a line on a model's, because a model can be warming before
-/// any chat has loaded one.
+/// The warm-up in progress, its own row because a model can be warming
+/// before any chat has loaded one.
 class _Prefilling extends ConsumerWidget {
   const _Prefilling();
 
@@ -255,13 +247,11 @@ class _Prefilling extends ConsumerWidget {
   }
 }
 
-/// One loaded model: where it answers, what it takes up, and its own Unload.
 class _RunningRow extends ConsumerWidget {
   const _RunningRow(this.state, this.usage, {super.key});
 
   final LocalLlmState state;
 
-  /// What it takes up, where that has been measured.
   final LocalUsage? usage;
 
   @override
@@ -324,7 +314,6 @@ class _RunningRow extends ConsumerWidget {
   }
 }
 
-/// The catalog, the models added by link, and everything else downloaded.
 class _TextModels extends ConsumerWidget {
   const _TextModels();
 
@@ -408,9 +397,8 @@ class _TextModels extends ConsumerWidget {
   }
 }
 
-/// One voice kind's catalog, every entry listed whether it is installed or
-/// not. Recognition and synthesis apart, since a single list would leave the
-/// reader working out which ones speak.
+/// One voice kind's catalog, installed or not; recognition and synthesis are
+/// apart so the reader knows which ones speak.
 class _VoiceModels extends ConsumerWidget {
   _VoiceModels.recognition()
     : title = Phrase((tr) => tr.models.speechRecognition),
@@ -450,8 +438,6 @@ class _VoiceModels extends ConsumerWidget {
   }
 }
 
-/// A model as a row: what it is, what it costs, and the one button that
-/// applies to it: download, cancel, or delete.
 class ModelDownloadTile extends ConsumerWidget {
   const ModelDownloadTile({
     super.key,
@@ -515,15 +501,8 @@ class ModelDownloadTile extends ConsumerWidget {
   }
 }
 
-/// How on-device text models run: how many may be loaded at once, what they
-/// run on, and how much context they are given.
-///
 /// There is no model picker here: every model on disk is offered by the
-/// on-device provider, so which one a turn uses is chosen where every other
-/// model is, and asking for one is what loads it.
-///
-/// Each setting is drawn only where the engine reads it: a [LocalControl] it
-/// names, a device list or core count it answers, a prefill it has.
+/// on-device provider, and asking for one is what loads it.
 class LocalLlmSettingsPage extends ConsumerWidget {
   const LocalLlmSettingsPage({super.key});
 
@@ -552,8 +531,8 @@ class LocalLlmSettingsPage extends ConsumerWidget {
               write: notifier.setMaxLocalModels,
             ),
           const _DevicePicker(),
-          // The setting here that is really about memory. Unset is per
-          // model: what a token of its KV cache costs divided into the budget.
+          // Unset is per model: what a token of its KV cache costs divided
+          // into the budget.
           if (controls.contains(LocalControl.context))
             ScopedChoice(
               setting: SettingKeys.localModelContext,
@@ -597,9 +576,8 @@ class LocalLlmSettingsPage extends ConsumerWidget {
   }
 }
 
-/// What runs the arithmetic. Everything but the CPU is discovered, so on
-/// most devices this is one entry and says so. Not drawn where the engine
-/// offers no choice.
+/// What runs the arithmetic; everything but the CPU is discovered, so on
+/// most devices this is one entry.
 class _DevicePicker extends ConsumerWidget {
   const _DevicePicker();
 
@@ -648,9 +626,8 @@ class _DevicePicker extends ConsumerWidget {
   }
 }
 
-/// How many cores the server runs on: every big core by default, fewer
-/// trading speed for battery. Drawn only where the machine answered with
-/// more than one.
+/// How many cores the server runs on, every big core by default, fewer
+/// trading speed for battery.
 class _ThreadsSlider extends ConsumerStatefulWidget {
   const _ThreadsSlider();
 
@@ -719,9 +696,8 @@ class _ThreadsSliderState extends ConsumerState<_ThreadsSlider> {
   }
 }
 
-/// A model from any link to a GGUF. Only the link is needed: what the server
-/// needs is read off the file once it has arrived, and the rest is what the
-/// row will say about it.
+/// A model from any link to a GGUF; what the server needs is read off the
+/// file once it arrives.
 class AddLocalModelPage extends ConsumerStatefulWidget {
   const AddLocalModelPage({super.key});
 

@@ -156,7 +156,6 @@ class McpConnection {
       ? error
       : McpConnectionError("The server's answer could not be read: $error");
 
-  /// The tools, listed again where the list is not kept.
   Future<List<McpToolInfo>> listTools() async {
     final session = await this.session();
     final listed = session.discovery.capabilities.tools

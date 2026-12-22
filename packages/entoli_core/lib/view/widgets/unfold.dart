@@ -3,9 +3,8 @@ import "package:flutter/widgets.dart";
 /// What [builder] builds, unfolding to its height as [open] turns true and
 /// folding away as it turns false. Shut, [builder] is not called at all.
 ///
-/// While folding away it keeps showing what it last built open, untouchable,
-/// so a caller with nothing left to show the moment it closes still sees it
-/// fold, and nothing in it answers a tap meant for what replaced it.
+/// While folding away it keeps showing what it last built open, untouchable, so
+/// nothing in it answers a tap meant for what replaced it.
 class Unfold extends StatefulWidget {
   const Unfold({
     super.key,
@@ -21,8 +20,8 @@ class Unfold extends StatefulWidget {
   /// The edge that stays put while the rest grows away from it.
   final UnfoldAnchor anchor;
 
-  /// Whether it fades in and slides up as it unfolds, taking longer over it:
-  /// for what takes another's place rather than opening under it.
+  /// Whether it fades in and slides up as it unfolds, taking longer: for what
+  /// takes another's place rather than opening under it.
   final bool rises;
 
   @override

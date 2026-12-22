@@ -48,7 +48,6 @@ abstract final class BotPalette {
     return bright[hashString(id) % bright.length];
   }
 
-  /// The name of [rgb] where it is on the palette.
   static Phrase? nameOf(int rgb) {
     for (final s in all) {
       if (s.rgb == rgb) return s.name;
@@ -107,7 +106,6 @@ class BotAvatarSpec {
     );
   }
 
-  /// [source] as a spec, or null where it is not one.
   static BotAvatarSpec? decode(String source) {
     try {
       return fromJson(jsonDecode(source));

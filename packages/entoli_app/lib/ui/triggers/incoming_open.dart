@@ -9,13 +9,11 @@ import "../selection.dart";
 
 /// Wraps the app so tapping a finished trigger's notification opens the chat
 /// it ran in. Both routes in, the shape [IncomingAssistant] has: the read at
-/// startup catches a tap that launched the app — including the cold start the
-/// alarm itself made, whose `main` ran with no activity and no frames — and
-/// the stream catches one arriving while it is up.
+/// startup catches a tap that launched the app, the stream one arriving while
+/// it is up.
 ///
-/// The id is claimed before anything is asked of it, and validated against the
-/// chat list before being opened: a temporary trigger chat can have been
-/// swept between the notification posting and the tap.
+/// The id is validated against the chat list before being opened: a temporary
+/// trigger chat can have been swept between the notification and the tap.
 class IncomingTriggerOpen extends ConsumerStatefulWidget {
   const IncomingTriggerOpen({super.key, required this.child});
 

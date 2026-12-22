@@ -49,10 +49,8 @@ import "../../fakes.dart"
         loopbackPair;
 import "../../harness.dart";
 
-/// Two real SyncHubs over a loopback channel pair — everything from the
-/// handshake up runs for real; only the transport under the data channel is
-/// stood in for. This is where Phase 2's mirroring is proven end to end:
-/// welcome, snapshot, appends, resources, offline, and resume-from-line.
+/// Two real SyncHubs over a loopback channel pair, with only the transport
+/// under the data channel stood in for.
 void main() {
   late Directory tempDir;
   late _Device home;
@@ -70,8 +68,7 @@ void main() {
     await tempDir.delete(recursive: true);
   });
 
-  /// Establishes both ends of one pairing. First contact, so both stop at
-  /// the codes-matched gate and are confirmed by hand.
+  /// Establishes both ends of one pairing, stopping at the codes-matched gate.
   Future<void> pairing(
     _Device offers,
     _Device joins,
@@ -79,10 +76,7 @@ void main() {
     ByteChannel joinLink, {
     String? knownToOfferer,
     String? knownToJoiner,
-    // A real one by default. A hand-written stand-in was what hid the
-    // padding bug: 32 bytes of base64url with the `=` stripped is 43
-    // characters, and every short literal anyone reached for happened to
-    // be a length `base64Decode` would accept.
+    // A real one by default: a hand-written psk hid the base64url padding bug.
     String? psk,
   }) async {
     psk ??= generatePsk();
@@ -166,26 +160,21 @@ void main() {
   test(
     "the codes gate refuses a handshake whose pairing page is gone",
     () async {
-      // What a human's back does while their dial is still connecting: the
-      // PopScope nulls the activity, and the handshake is still on the wire.
-      // Arming a confirmation into that waits forever on a human who left and
-      // holds the channel open under them; failing takes the pair down.
+      // A human's back nulls the activity while the handshake is on the wire,
+      // so failing takes the pair down.
       await expectLater(
         home.hub.pairingGateForTest(generatePsk(), "Laptop", isNew: true),
         throwsA(isA<HandshakeException>()),
       );
-      // A reconnect (known pair) walks straight through with nothing open,
-      // which is what it always did.
+      // A known pair reconnects with no pairing window open.
       expect(home.hub.pairing.value, isNull);
       expect(await home.hub.pairingGateForTest("", "", isNew: false), isTrue);
     },
   );
 
-  /// A data channel refuses a message past its negotiated maximum, and a
-  /// conversation of any length is far past it — the chats this was first run
-  /// against were 74KB, 256KB and 485KB of `conv.jsonl`, and every one of
-  /// them mirrored as an empty chat. A loopback carries any size, so what is
-  /// asserted is the size of what goes over it.
+  /// A data channel refuses a message past its negotiated maximum, so a large
+  /// log must cross in pieces. A loopback carries any size, so what is asserted
+  /// is the size of what goes over it.
   test("a log too big for one message crosses in pieces", () async {
     final now = DateTime.now();
     final state = ChatState(
@@ -257,10 +246,9 @@ void main() {
     expect(seen.where((p) => p > 0 && p < 100), isNotEmpty);
   });
 
-  /// Everything above runs on a `FakeChatStore`, which answers from memory.
-  /// The app runs on `FileChatStore`, and `_serveOpen` reads a chat's head,
-  /// its meta and its log through three separate store calls — a path no test
-  /// took until this one.
+  /// Everything above runs on the in-memory `FakeChatStore`. A chat on
+  /// FileChatStore, whose head, meta and log go through three separate store
+  /// calls.
   test("a chat on a real store mirrors with its records", () async {
     final onDisk = await _Device.create(
       "${tempDir.path}/disk",
@@ -302,13 +290,8 @@ void main() {
     expect(mirrored.messages.single.plainText, "said out loud");
   });
 
-  /// The hub is built before the container it reads from, so the repository has
-  /// to be handed to it afterwards — and until it is, a device pairs happily
-  /// and serves nothing: no welcome, no chat list, no records. That is what
-  /// shipped, because every test called `attach` in its own harness and `main`
-  /// called it nowhere. `main` itself is not reachable from a test (see
-  /// `packages/entoli_app/test/AGENTS.md`), so what is pinned here is the
-  /// symptom, loudly enough to recognise if it comes back.
+  /// A hub with no repository pairs happily and serves nothing; `main` cannot
+  /// be reached from a test (see `packages/entoli_app/test/AGENTS.md`).
   test("a hub with no repository serves nothing", () async {
     final hub = await testSyncHub();
     addTearDown(hub.dispose);
@@ -318,41 +301,40 @@ void main() {
     expect(hub.isServing, isTrue);
   });
 
-  /// Two humans do not press Confirm at the same instant, and the side that
-  /// pressed first starts sending the moment it has. Confirming in one
-  /// synchronous block — which every test here did — leaves a gap of
-  /// microtasks; a real pairing leaves one of seconds, and everything the
-  /// first side sent into it was dropped by the second.
-  test("a pairing survives one side confirming long before the other", () async {
-    final state = _seedChat(home);
-    final links = loopbackPair();
-    final psk = generatePsk();
-    final a = home.hub.establishForTest(
-      link: links.$1,
-      weOffered: true,
-      psk: psk,
-    );
-    final b = away.hub.establishForTest(
-      link: links.$2,
-      weOffered: false,
-      psk: psk,
-    );
-    await waitForSync(
-      () =>
-          home.hub.pairing.value?.stage == PairingStage.confirming &&
-          away.hub.pairing.value?.stage == PairingStage.confirming,
-    );
-    // Both screens show the same code, which is the whole point of showing it.
-    expect(home.hub.pairing.value!.sas, away.hub.pairing.value!.sas);
+  /// A real pairing leaves a gap of seconds between confirms, unlike one
+  /// synchronous block.
+  test(
+    "a pairing survives one side confirming long before the other",
+    () async {
+      final state = _seedChat(home);
+      final links = loopbackPair();
+      final psk = generatePsk();
+      final a = home.hub.establishForTest(
+        link: links.$1,
+        weOffered: true,
+        psk: psk,
+      );
+      final b = away.hub.establishForTest(
+        link: links.$2,
+        weOffered: false,
+        psk: psk,
+      );
+      await waitForSync(
+        () =>
+            home.hub.pairing.value?.stage == PairingStage.confirming &&
+            away.hub.pairing.value?.stage == PairingStage.confirming,
+      );
+      expect(home.hub.pairing.value!.sas, away.hub.pairing.value!.sas);
 
-    home.hub.confirmPairing(true);
-    away.hub.confirmPairing(true);
-    await Future.wait([a, b]);
+      home.hub.confirmPairing(true);
+      away.hub.confirmPairing(true);
+      await Future.wait([a, b]);
 
-    away.hub.followChat(state.id);
-    await waitForSync(() => away.hub.mirror(state.id) != null);
-    expect(away.hub.peers.value[home.identity.id]?.status, PeerStatus.online);
-  });
+      away.hub.followChat(state.id);
+      await waitForSync(() => away.hub.mirror(state.id) != null);
+      expect(away.hub.peers.value[home.identity.id]?.status, PeerStatus.online);
+    },
+  );
 
   test(
     "a pairing refused after the other side confirmed leaves nothing",
@@ -372,20 +354,16 @@ void main() {
         weOffered: false,
         psk: psk,
       );
-      // Both humans confirming — checked on both sides, the answer side's stage
-      // is seen first and the joiner's gate arms one hop later, so a confirm
-      // made on a one-sided tick would land on nothing.
+      // Both humans confirming: the joiner's gate arms one hop after the answer
+      // side's stage.
       await waitForSync(
         () =>
             home.hub.pairing.value?.stage == PairingStage.confirming &&
             away.hub.pairing.value?.stage == PairingStage.confirming,
       );
 
-      // The ordering contract: both gates are answered, and the close a
-      // refusal runs must not outrun home's tail into its hello — the two then
-      // fail with the raw transport error, not the polite handshake exceptions
-      // both sides throw for themselves. So the refusal waits for the hello
-      // to have gone out, the first thing home sends past its gate.
+      // A refusal's close must not outrun home's hello, or both sides fail
+      // with the raw transport error.
       final beforeConfirm = homeSent;
       home.hub.confirmPairing(true);
       await waitForSync(() => homeSent > beforeConfirm);
@@ -432,11 +410,8 @@ void main() {
   });
 
   test("an interleaved round's log mirrors whole", () async {
-    // The relay ordering appends two turns' records as they happen, so the
-    // log holds one turn's records beside another's mid-flight. What crosses
-    // is the log as it stands, so the mirror reads the same conversation the
-    // home device draws — this pins the issue's "sync layer unchecked"
-    // against an ordering that arrives interleaved.
+    // Interleaved turns' records cross as the log stands, so the mirror reads
+    // the same conversation.
     final now = DateTime.now();
     final state = ChatState(
       id: "relay-log",
@@ -446,8 +421,7 @@ void main() {
     );
     await home.store.saveState(state);
     await home.store.append(state.id, [
-      // The user prompt, then two turn openers in the order the room opened
-      // them — the second before the first's reply has finished streaming.
+      // The user prompt, then two turn openers as the room opened them.
       ChatRecord.message(id: "u1", role: MessageRole.user, createdAt: now),
       ChatRecord.message(
         id: "r1",
@@ -693,11 +667,8 @@ void main() {
     expect(await fetch, equals(bytes));
   });
 
-  /// An artifact has no bytes of its own on the wire — the name under the
-  /// synthetic namespace is answered with one zip of its files, and the
-  /// far side unzips it into the directory its viewer opens. FakeChatStore's
-  /// artifact map is the published content here, so what decodes is what
-  /// `createArtifact` answered with.
+  /// An artifact crosses as one zip under its synthetic name, which the far
+  /// side unzips into its viewer's directory.
   test("an artifact crosses as one zip under its synthetic name", () async {
     final state = _seedChat(home);
     final links = loopbackPair();
@@ -731,8 +702,8 @@ void main() {
     );
   });
 
-  // The plan lives in the home device's workspace, and a mirror reads it
-  // fresh each time: it changes while the turn works through it.
+  // The plan lives in home's workspace; a mirror reads it fresh each time,
+  // since it changes while the turn works through it.
   test("a chat's plan crosses under its synthetic name, uncached", () async {
     final state = _seedChat(home);
     final links = loopbackPair();
@@ -1043,8 +1014,7 @@ void main() {
       });
       final first = await away.hub.artifactBytes(state.id, artifactId);
 
-      // The re-publish reaches the mirror as the record naming the artifact
-      // again — a publish mid-turn rides `recordAppend` like any other part.
+      // A mid-turn re-publish rides `recordAppend` like any other part.
       (home.store as FakeChatStore).stageArtifact(state.id, artifactId, {
         "index.html": utf8.encode("<p>v2</p>"),
       });
@@ -1347,8 +1317,8 @@ void main() {
 
     await home.hub.revoke(away.identity.id);
 
-    // The token derived from the pair's secret is what admits a redial, and
-    // clearing everything but that left a revoked device still getting in.
+    // Clearing everything but the derived token left a revoked device able to
+    // redial.
     expect(home.hub.admitsReconnect(psk), isFalse);
   });
 
@@ -1367,8 +1337,8 @@ void main() {
     expect(await away.registry.list(), isEmpty);
   });
 
-  /// Driving a chat from the other end, over the same two real hubs: what a
-  /// following device sends runs on the home device, and nothing else does.
+  /// Driving a chat from the other end: what a following device sends runs on
+  /// the home device, and nothing else does.
   group("driving", () {
     late _Turns turns;
 
@@ -1386,9 +1356,8 @@ void main() {
         await home.hub.rename(away.identity.id, "Renamed Away");
         expect(home.hub.peers.value[away.identity.id]!.name, "Renamed Away");
 
-        // The mirror side: its Remotes rows derive their name from the book,
-        // which is what shows on screen — the mirror's own field stays the
-        // creation-time fallback.
+        // Remotes rows derive their name from the book; the mirror's field
+        // stays the creation-time fallback.
         expect(away.hub.mirror(state.id)!.deviceName, home.hub.deviceName);
         await away.hub.rename(home.identity.id, "Renamed Home");
         expect(
@@ -1449,8 +1418,8 @@ void main() {
       expect(turns.approved, [(state.id, "a1", true)]);
       expect(turns.stoppedSubAgents, [(state.id, "s1")]);
       expect(turns.aborted, [state.id]);
-      // Compared field by field: the answers arrive as freezed's own
-      // unmodifiable list, which is not `==` to a literal one.
+      // Compared field by field: freezed's unmodifiable list is not `==` to a
+      // literal.
       expect(turns.answered.single.$1, state.id);
       expect(turns.answered.single.$2, "q1");
       expect(turns.answered.single.$3, ["yes"]);
@@ -1908,9 +1877,8 @@ void main() {
     });
   });
 
-  /// The controller the read-only page is built on, over a real mirror. The
-  /// page's own tests fake this out; what the wire actually resolves to is
-  /// here, where there is a peer to lose.
+  /// The read-only page's controller over a real mirror, where there is a peer
+  /// to lose.
   test(
     "the mirror controller replays the log, and says when it went stale",
     () async {
@@ -1924,8 +1892,7 @@ void main() {
       addTearDown(container.dispose);
       final provider = mirrorChatControllerProvider(state.id);
 
-      // Listened, not read: a provider nobody holds is disposed again, and
-      // disposing this one unfollows the chat.
+      // Listened, not read: disposing this provider unfollows the chat.
       container.listen(provider, (_, _) {});
       await waitForSync(() => container.read(provider).chat != null);
       expect(container.read(provider).chat!.messages, hasLength(2));
@@ -1944,8 +1911,8 @@ void main() {
 // ------------------------------------------------------------------ harness
 
 /// The home device's end of a teleported turn, with no controller under it.
-/// What the real one does with these is `RemoteTurnDriver`'s; what is being
-/// checked here is that they arrive at all, and only from the holder.
+/// What the real one does with these is `RemoteTurnDriver`'s; what is checked
+/// here is that they arrive at all, and only from the holder.
 class _Turns implements RemoteTurns {
   _Turns(this.repo, this.config);
 
@@ -2151,8 +2118,8 @@ class _Device {
 class _HoldableStore extends FakeChatStore with HeldStateReads {
   Completer<void>? _heldList;
 
-  /// Holds the next listing once it has been read, so that it answers with
-  /// the chats there were before whatever happens meanwhile.
+  /// Holds the next listing after reading it, so it answers with the chats
+  /// there were before.
   void Function() holdNextList() {
     final held = _heldList = Completer();
     void release() {
@@ -2198,7 +2165,7 @@ ChatState _seedChat(_Device device) {
   return state;
 }
 
-/// [waitFor] with the headroom this file needs: everything here runs a real
-/// handshake, and two seconds of elliptic curve work is not a lot.
+/// [waitFor] with more headroom: a real handshake's elliptic curve work takes
+/// time.
 Future<void> waitForSync(FutureOr<bool> Function() done) =>
     waitFor(done, limit: const Duration(seconds: 10));

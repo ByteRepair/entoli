@@ -25,9 +25,7 @@ import "cli.dart";
 /// A session is one `claude -p` in stream-json mode on both sides, kept
 /// running for a conversation: each step's new message goes in on stdin and
 /// its raw Anthropic stream events come out on stdout. Claude's own tools are
-/// all off; Entoli's are offered over a [ToolBridge], so a tool the model
-/// calls runs in Entoli's loop, and the CLI waits on the held call until the
-/// loop's next step brings the result.
+/// all off; Entoli's are offered over a [ToolBridge].
 class ClaudeCliProvider extends CliProvider with OfferedByName {
   const ClaudeCliProvider([LlmProviderConfig config = preset])
     : this.over(config);
@@ -204,14 +202,12 @@ class ClaudeCliProvider extends CliProvider with OfferedByName {
     ];
   }
 
-  /// Everything a running Claude Code session gave this app, where it was
-  /// started from inside one — a Claude Code terminal, a Claude Desktop
-  /// session — and nothing of it otherwise. `CLAUDECODE` is how a session
-  /// marks what it starts; under it, every `CLAUDE*`, `ANTHROPIC_*` and
-  /// `MCP_*` variable is that session's — its id, its account and email, its
-  /// proxy for the API — and handed on, they would make this `claude` a child
-  /// of a session it has nothing to do with. A variable the user wants passed
-  /// anyway goes in the provider's environment, which is laid over this.
+  /// Everything a running Claude Code session gave this app, where this was
+  /// started from inside one, and nothing of it otherwise. `CLAUDECODE` marks
+  /// what a session starts; under it, `CLAUDE*`, `ANTHROPIC_*` and `MCP_*`
+  /// variables are that session's and would make this `claude` its child. A
+  /// variable the user wants passed goes in the provider's environment, which
+  /// is laid over this.
   @override
   bool inherits(String name, Map<String, String> inherited) =>
       !inherited.containsKey("CLAUDECODE") ||
@@ -492,7 +488,6 @@ class ClaudeCliSession extends CliProcessSession {
     _pair();
   }
 
-  /// Answers every call whose result is in.
   void _pair() {
     for (final use in _uses.toList()) {
       final call = use.call;

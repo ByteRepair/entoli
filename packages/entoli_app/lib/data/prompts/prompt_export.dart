@@ -1,7 +1,5 @@
-// Exporting a skill or agent as a file: the way out for an entry the app
-// holds, wherever it holds it from. The inverse of the import the settings
-// pages take in — a `.skill` zip for a skill, the `.md` file itself for an
-// agent — and the resolver the skill view page reads its bytes through.
+// Exporting a skill or agent as a file: a `.skill` zip for a skill, the `.md`
+// file itself for an agent.
 import "dart:io";
 import "dart:typed_data";
 
@@ -47,14 +45,11 @@ FileTypes promptExportTypes(CompletionKind kind, Translations tr) =>
 /// The bytes a row's Export saves, in the order the library serves the entry:
 /// the page project's own directory, then the default project's — the entry a
 /// project page badges Inherited — then a bundled preset, the project's own
-/// tag over the default's. Null where none of them hold it, which the UI says
-/// in a snack bar: the library lists what it could not read the same way it
-/// lists what it can.
+/// tag over the default's. Null where none of them hold it.
 ///
-/// A skill goes out as a `.skill` zip under its own folder — the shape the
-/// import names a skill by, so one without a `name:` round-trips to the name
-/// it had here. No validation: export is the way out for a folder the loader
-/// skipped, whatever is in it.
+/// A skill goes out as a `.skill` zip under its own folder, so one without a
+/// `name:` round-trips to the name it had here. No validation: export is the
+/// way out for a folder the loader skipped.
 Future<Uint8List?> exportPromptBytes(
   AppConfig config,
   CompletionKind kind,
@@ -79,16 +74,14 @@ Future<Uint8List?> exportPromptBytes(
   return bundled == null ? null : Uint8List.fromList(bundled.bytes);
 }
 
-/// The page project's own directory, then the default project's.
 List<String?> _ownThenDefault(String? project) => [
   project,
   if (project != null && project != defaultProjectDir) defaultProjectDir,
 ];
 
-/// Resolve, name and hand off an export — the whole flow both settings
-/// pages' Export buttons run, so the route out and the refusal are said
-/// once. Throws where no source holds the entry; `BackupHandoff.save`
-/// answers silently when the user cancels the save.
+/// The whole flow both settings pages' Export buttons run. Throws where no
+/// source holds the entry; `BackupHandoff.save` answers silently when the user
+/// cancels the save.
 Future<void> exportAndSave(
   AppConfig config,
   BackupHandoff handoff,
@@ -124,9 +117,8 @@ Future<String> installLinkOf(
 }
 
 /// The skill's files as they sit inside its own directory, resolved the way
-/// [exportPromptBytes] resolves them — the page project's own directory, then
-/// the default project's, then a bundled preset — so a view page shows the
-/// same bytes an export would save. Null where no source holds it.
+/// [exportPromptBytes] resolves them, so a view page shows the same bytes an
+/// export would save. Null where no source holds it.
 Future<List<(String, Uint8List)>?> skillSourceEntries(
   AppConfig config,
   String name, {

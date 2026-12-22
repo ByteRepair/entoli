@@ -22,10 +22,7 @@ import "package:entoli_shell/proot.dart" show ProotCliGuest;
 import "../fakes.dart";
 import "../harness.dart";
 
-/// What a turn runs under on the machine itself, where the
-/// app's own tools have to reach its commands. The
-/// driver is asked per command, so what is pinned here is the resolution,
-/// not a shell process.
+/// What a turn runs under on the machine itself: the resolution, not a shell.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -44,8 +41,7 @@ void main() {
     resolvConf: "/cache/entoli/tools/etc/resolv.conf",
   );
 
-  /// Alpine picked and installed by default, which the host's terminal
-  /// ignores.
+  /// Alpine, picked by default, which the host's terminal ignores.
   TerminalSetup setupOf({
     String? hostTools,
     String? loginPath,
@@ -133,9 +129,7 @@ void main() {
       ];
     }
 
-    // Neither directory is written yet: a turn
-    // has not run to make them. proot refuses a binding to a path that is
-    // not there, so the driver binds none of the project's.
+    // Neither directory exists yet: proot refuses a path that is not there.
     ShellDriver? guest() =>
         const ProotTerminal().driverFor(setupOf(), project: project);
 
@@ -144,8 +138,7 @@ void main() {
       isFalse,
     );
 
-    // The directories existing is the only difference: a first
-    // turn made them, and the next command binds and maps them.
+    // The directories existing is the only difference.
     Directory(
       config.bundledSkillsDir(project: project),
     ).createSync(recursive: true);

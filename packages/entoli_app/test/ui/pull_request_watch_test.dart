@@ -29,32 +29,51 @@ final _merged = _open.copyWith(state: PullRequestState.merged);
 void main() {
   late TestApp app;
   late _Finder finder;
-  late PullRequestWatch watch;
   late int changes;
 
   setUp(() {
     app = TestApp.create();
     finder = _Finder();
     changes = 0;
-    watch = PullRequestWatch(
-      app.repo,
-      finder,
-      app.backend.runningTurns,
-      onChanged: () => changes++,
-    );
   });
-  tearDown(() {
-    watch.dispose();
-    app.dispose();
-  });
+  tearDown(() => app.dispose());
 
   Future<String> newChat() async => (await app.repo.createChat()).state.id;
 
   Future<List<PullRequest>> saved(String id) async =>
       (await app.repo.loadState(id))!.pullRequests;
 
+  /// Starts a watched app holding [_open], waits for [trigger] to turn it
+  /// into [_merged], and checks it reached the list.
+  Future<void> showsMerged(
+    Future<void> Function(TestApp app, String id) trigger,
+  ) async {
+    final app = TestApp.create(shell: _mergedShell());
+    addTearDown(app.dispose);
+    final id = (await app.repo.createChat()).state.id;
+    await app.repo.setPullRequests(id, [_open]);
+    final shown = Completer<void>();
+    app.container
+      ..read(pullRequestWatchProvider)
+      ..listen(chatListProvider, (_, chats) {
+        final listed = chats.value?.single.pullRequests;
+        if (listed?.single == _merged && !shown.isCompleted) shown.complete();
+      });
+
+    await trigger(app, id);
+
+    await shown.future;
+  }
+
   test("a chat's are looked up as its turn starts and as it ends", () async {
     final id = await newChat();
+    final watch = PullRequestWatch(
+      app.repo,
+      finder,
+      app.backend.runningTurns,
+      onChanged: () => changes++,
+    );
+    addTearDown(watch.dispose);
 
     app.backend.runningTurns.value = {id};
     await watch.refresh(id);
@@ -69,41 +88,19 @@ void main() {
     expect(changes, 2);
   });
 
-  test("a merge shows in the list as the chat's next turn starts", () async {
-    final app = TestApp.create(shell: _mergedShell());
-    addTearDown(app.dispose);
-    final id = (await app.repo.createChat()).state.id;
-    await app.repo.setPullRequests(id, [_open]);
-    final shown = Completer<void>();
-    app.container
-      ..read(pullRequestWatchProvider)
-      ..listen(chatListProvider, (_, chats) {
-        final listed = chats.value?.single.pullRequests;
-        if (listed?.single == _merged && !shown.isCompleted) shown.complete();
-      });
+  test(
+    "a merge shows in the list as the chat's next turn starts",
+    () => showsMerged((app, id) async {
+      app.backend.runningTurns.value = {id};
+    }),
+  );
 
-    app.backend.runningTurns.value = {id};
-
-    await shown.future;
-  });
-
-  test("opening a chat looks its pull requests up", () async {
-    final app = TestApp.create(shell: _mergedShell());
-    addTearDown(app.dispose);
-    final id = (await app.repo.createChat()).state.id;
-    await app.repo.setPullRequests(id, [_open]);
-    final shown = Completer<void>();
-    app.container
-      ..read(pullRequestWatchProvider)
-      ..listen(chatListProvider, (_, chats) {
-        final listed = chats.value?.single.pullRequests;
-        if (listed?.single == _merged && !shown.isCompleted) shown.complete();
-      });
-
-    app.container.read(selectedChatIdProvider.notifier).select(id);
-
-    await shown.future;
-  });
+  test(
+    "opening a chat looks its pull requests up",
+    () => showsMerged((app, id) async {
+      app.container.read(selectedChatIdProvider.notifier).select(id);
+    }),
+  );
 
   test(
     "a chat is looked up on open, at most once every thirty seconds",
@@ -141,11 +138,9 @@ void main() {
       addTearDown(app.dispose);
       final ids = <String>[];
       for (var i = 0; i < 6; i++) {
-        final chat = await app.repo.createChat();
-        await app.repo.saveState(
-          chat.state.copyWith(updatedAt: DateTime(2026, 1, 1, i)),
-        );
-        ids.add(chat.state.id);
+        final id = "c$i";
+        await app.repo.saveState(makeState(id, day: i + 1));
+        ids.add(id);
       }
       final finder = _Finder();
       fakeAsync((async) {
@@ -185,7 +180,6 @@ FakeShell _mergedShell() => FakeShell(
 class _Finder implements PullRequestFinder {
   List<PullRequest> found = const [_open];
 
-  /// The chats asked about.
   final asked = <String>[];
 
   @override

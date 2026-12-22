@@ -2,10 +2,8 @@
 /// other short notes by name. Only their devices read it, but the account's
 /// provider may, so no note holds a secret. `entoli_cloud` is the iCloud one.
 abstract interface class CloudBoard {
-  /// Every note there is, by name.
   Future<Map<String, String>> read();
 
-  /// Puts up [text] as [name], over what was there.
   Future<void> post(String name, String text);
 
   Future<void> takeDown(List<String> names);

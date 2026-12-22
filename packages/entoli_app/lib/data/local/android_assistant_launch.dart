@@ -7,11 +7,10 @@ import "package:entoli_core/model/assistant_launch.dart";
 /// intent that `AssistantChannel.kt` notices on the other end of
 /// `agent_chat/assistant`.
 ///
-/// Kotlin holds the launch rather than pushing it, because the gesture is
-/// usually what starts the app and Dart is not listening for a good while after
-/// that — so [take] is the startup read and [launched] is the nudge for one
-/// arriving into an app already up. `FilesChannel` splits a share the same way,
-/// and both halves are needed for the same reason.
+/// Kotlin holds the launch rather than pushing it, because the gesture usually
+/// starts the app and Dart is not listening for a while after — so [take] is
+/// the startup read and [launched] the nudge for one arriving into an app
+/// already up. `FilesChannel` splits a share the same way.
 class AndroidAssistantLaunch implements AssistantLaunch {
   AndroidAssistantLaunch() {
     _channel.setMethodCallHandler(_onCall);

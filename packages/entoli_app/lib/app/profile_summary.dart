@@ -7,8 +7,7 @@ import "../core/l10n/translation.dart";
 /// reads is set, which is drawn quieter where it is not.
 typedef ProfileLine = ({String text, bool set});
 
-/// The profile as Settings' card reads it: name, age, religion and
-/// profession, a placeholder where one is unset.
+/// The profile as Settings' card reads it, a placeholder where one is unset.
 class ProfileSummary {
   ProfileSummary(
     Profile? profile, {

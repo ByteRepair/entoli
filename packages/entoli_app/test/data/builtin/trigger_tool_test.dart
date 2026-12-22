@@ -15,7 +15,6 @@ import "package:entoli_core/model/trigger_manager.dart";
 import "../../fakes.dart";
 import "builtin_fakes.dart";
 
-/// The registration the tools ran against, recording what landed.
 class FakeRegistry implements TriggerRegistry {
   final stored = <Trigger>[];
   final removed = <String>[];
@@ -93,8 +92,6 @@ void main() {
     if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
   });
 
-  /// The agent with the register wired, and the model's two step replies
-  /// scripted: the tool call, then the finish.
   BuiltinAgent agent(List<LlmCompletion> script, {TriggerRegistry? over}) {
     final client = FakeLlmClient([
       script,
@@ -135,7 +132,6 @@ void main() {
     final source = stored.source as ScheduleSource;
     expect(source.at, DateTime(2026, 8, 24, 9));
     expect(source.repeat, ScheduleRepeat.off);
-    // The result names the id and the next fire.
     expect(resultOf(events).output, contains("t-1"));
   });
 
@@ -297,7 +293,6 @@ void main() {
     );
     await bare.run(userMessage("go")).toList();
 
-    // The schema the model was sent carried no trigger tool.
     final tools = client.calls.single.tools.map((t) => t.name);
     expect(tools, isNot(contains(triggerSetName)));
   });

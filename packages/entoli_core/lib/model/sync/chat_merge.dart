@@ -10,9 +10,8 @@ import "../chat_log.dart";
 /// Every message either copy has is kept unless the other deleted it: a log
 /// is never rewritten, so one a log mentions and no longer holds is one its
 /// device deleted. What both added after the same message is a branch there,
-/// and a reply to a message since deleted follows what that one followed.
-///
-/// The merge is what [ours] is still missing, as [records] to append to it.
+/// and a reply to a message since deleted follows what that one followed. The
+/// merge is what [ours] is still missing, as [records] to append to it.
 /// Merging the same copy again finds nothing to add.
 class ChatMerge {
   ChatMerge({
@@ -39,7 +38,6 @@ class ChatMerge {
       if (_ours.tree.nodes.containsKey(id)) ChatRecord.prune(messageId: id),
   ];
 
-  /// Whether one of their messages is in the merged conversation.
   bool _kept(String id) =>
       _theirs.tree.nodes.containsKey(id) && !_ours.deleted.contains(id);
 

@@ -1,11 +1,9 @@
 // Validating a SKILL.md against the Agent Skills spec, so a non-conformant
-// skill is refused at import and at `create_skill`, skipped at load, and
-// explained on the skill view page — rather than loaded and rendered oddly.
+// skill is refused at import and at `create_skill`, and skipped at load.
 //
 // Entoli's per-client keys (`argument-hint`, `user-invocable`,
-// `disable-model-invocation`) live under the spec's `metadata:` map, which is
-// the spec's own extension point, so conforming skills carry them and nothing
-// here reads a key the spec does not name.
+// `disable-model-invocation`) live under the spec's `metadata:` map, the spec's
+// own extension point, so nothing here reads a key the spec does not name.
 import "dart:convert";
 import "dart:typed_data";
 
@@ -17,8 +15,8 @@ import "../../model/cards/skill_card.dart";
 import "../../model/frontmatter.dart";
 import "../../model/prompt_library.dart";
 
-/// The frontmatter keys the Agent Skills spec names, which is also the whole
-/// whitelist: any other top-level key is a problem.
+/// The frontmatter keys the Agent Skills spec names: any other top-level key is
+/// a problem.
 const skillSpecKeys = {
   "name",
   "description",
@@ -28,9 +26,9 @@ const skillSpecKeys = {
   "allowed-tools",
 };
 
-/// The caps the spec puts on the fields, named here and interpolated into the
-/// `create_skill` tool description beside it, so the model is not taught a
-/// number the validator would refuse.
+/// The caps the spec puts on the fields, also interpolated into the
+/// `create_skill` tool description so the model is not taught a number the
+/// validator refuses.
 const skillNameMax = 64;
 const skillDescriptionMax = 1024;
 const skillCompatibilityMax = 500;
@@ -38,12 +36,10 @@ const skillCompatibilityMax = 500;
 /// [skillSpecKeys] sorted once — the worded form of the whitelist.
 final _allowedKeys = skillSpecKeys.toList()..sort();
 
-/// Why a SKILL.md does not conform. One problem per line, worded for a person
-/// — the import refusal joins them, the view page shows them one to a line.
-/// [name] is the name the skill would carry (frontmatter's, else [folderName]'s
-/// — the same rule the loader applies); [folderName] is the directory it sits
-/// in, where it has one, since the spec requires the two to match. [cards]
-/// are the skill's, whose problems are its too.
+/// Why a SKILL.md does not conform. One problem per line, worded for a person.
+/// [name] is the name the skill would carry (frontmatter's, else the folder's);
+/// [folderName] is the directory it sits in. [cards] are the skill's, whose
+/// problems are its too.
 List<String> skillProblems({
   required String name,
   required String? description,
@@ -109,8 +105,8 @@ List<String> _nameProblems(String name) {
 }
 
 /// The problems of the frontmatter a skill's SKILL.md parsed to, against the
-/// folder it would be served from — the whole validation, runnable wherever a
-/// [Frontmatter] is already in hand (loader, import, generators).
+/// folder it would be served from — runnable wherever a [Frontmatter] is
+/// already in hand.
 List<String> skillFrontmatterProblems(
   Frontmatter parsed,
   String folderName, {
@@ -124,10 +120,8 @@ List<String> skillFrontmatterProblems(
 );
 
 /// The problems of a skill the library already built — [document] is the
-/// skill document a loader produced, and [folderName] the directory it was
-/// read from. The name-fallback rule is `_skillDocument`'s already
-/// ([PromptDocument.name] carries it), so this applies the rest of the
-/// validation beside it.
+/// document a loader produced, and [folderName] the directory it was read from.
+/// The name-fallback rule is `_skillDocument`'s already.
 List<String> skillDocumentProblems(
   PromptDocument document,
   String folderName,
@@ -140,18 +134,15 @@ List<String> skillDocumentProblems(
 );
 
 /// A skill's cards: each `ui/<name>.xml`, by name, with the files its
-/// `<svg src="…">` name read in, so a card carries its drawings wherever it
-/// goes, and its `ui/<name>.lua` where it is dynamic. A `src` is relative to the card's folder and cannot reach outside
-/// the skill.
+/// `<svg src="…">` name read in, and its `ui/<name>.lua` where it is dynamic.
+/// A `src` is relative to the card's folder and cannot reach outside the skill.
 class SkillCards {
   const SkillCards(this.byName);
 
   static const none = SkillCards({});
 
-  /// The folder a skill's cards are in.
   static const dir = "ui";
 
-  /// Out of a skill's [files], each a path inside it and its text.
   factory SkillCards.of(Map<String, String> files) {
     final byPath = {
       for (final MapEntry(:key, :value) in files.entries)
@@ -160,15 +151,13 @@ class SkillCards {
     return SkillCards._read(byPath.keys, (path) => byPath[path]);
   }
 
-  /// Out of a skill's [files] as bytes, as a package and the skill view
-  /// page hold them.
+  /// Out of a skill's [files] as bytes, as a package holds them.
   factory SkillCards.ofBytes(Iterable<(String, Uint8List)> files) =>
       SkillCards.of({
         for (final (path, bytes) in files)
           path: utf8.decode(bytes, allowMalformed: true),
       });
 
-  /// Read from the skill folder [skillDir].
   static Future<SkillCards> load(FileSystem fs, String skillDir) async {
     final folder = fs.directory(p.join(skillDir, dir));
     if (!folder.existsSync()) return none;
@@ -203,11 +192,9 @@ class SkillCards {
       ),
   });
 
-  /// Each card, by name.
   final Map<String, SkillCard> byName;
 
-  /// The name of the card at [path] in a skill, or null where it is not a
-  /// card's file.
+  /// The name of the card at [path], or null where it is not a card's file.
   static String? _nameOf(String path) {
     final parts = p.posix.split(path);
     if (parts.length != 2 || parts.first != dir) return null;

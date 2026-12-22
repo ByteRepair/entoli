@@ -93,7 +93,6 @@ class _KeptProviders extends _Kept {
         id: key,
     });
     final providers = [
-      // In the order this device had them, then the new ones.
       for (final id in local.keys)
         if (incoming[id] case (final config, _)) config,
       for (final MapEntry(key: id, value: (config, _)) in incoming.entries)
@@ -112,9 +111,8 @@ class _KeptProviders extends _Kept {
 }
 
 /// The remote MCP servers of the app's level, where the user has them synced
-/// (Settings > Sync): each with its headers and client secret, which a
-/// device takes into its secret store. A local server is a program on this
-/// machine, and a sign-in this device's, so neither travels.
+/// (Settings > Sync): a local server is a program on this machine, and a
+/// sign-in this device's, so neither travels.
 class _KeptMcpServers extends _Kept {
   const _KeptMcpServers(super.ref);
 
@@ -205,9 +203,8 @@ class _KeptMcpServers extends _Kept {
   }
 }
 
-/// This device's settings as [SettingsSync] reads and writes them. Read once
-/// for its effect, like `RemoteTurnDriver`: it binds itself to the hub and
-/// tells it of every change but its own.
+/// Read once for its effect, like `RemoteTurnDriver`: it binds itself to the
+/// hub and tells it of every change but its own.
 class SettingsSyncDriver implements SyncedSettings {
   SettingsSyncDriver(this._ref, this._sync) {
     _sync.settings = this;

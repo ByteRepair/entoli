@@ -4,8 +4,8 @@ import "../composer.dart";
 import "../embed_text.dart";
 import "dictation.dart";
 
-/// What is dictated into a field at its caret. The utterance still being said
-/// stands there as a draft, replaced as more of it is heard.
+/// The utterance still being said stands in the field as a draft, replaced as
+/// more of it is heard.
 class DictatedWords implements DictationPad {
   DictatedWords(this._field);
 
@@ -39,8 +39,7 @@ class DictatedWords implements DictationPad {
   @override
   void settle() => _draft = null;
 
-  /// Puts [words] in the draft's place. One the user has edited since is
-  /// theirs, and is left alone.
+  /// A draft the user has edited since is theirs, and is left alone.
   void _write(String words) {
     if (_draft == null && words.isEmpty) return;
     final text = _field.text;

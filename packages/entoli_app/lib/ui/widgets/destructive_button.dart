@@ -5,12 +5,12 @@ import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
 /// What a confirmation says, read when pressed: a null `confirmLabel` is
-/// nothing to confirm, the dialog left with only its dismissal.
+/// nothing to confirm.
 typedef ConfirmWords = ({String message, String? confirmLabel});
 
-/// A danger-colored filled button that asks for confirmation before running
-/// [onConfirmed]. Used by the chat, project, and "delete all" settings entries
-/// so the styling and confirmation flow are not reimplemented per page.
+/// A danger-coloured filled button that asks before running [onConfirmed].
+/// Used by the chat, project, and "delete all" settings entries so the
+/// styling and confirmation flow are not reimplemented per page.
 class DestructiveButton extends StatelessWidget {
   const DestructiveButton({
     super.key,

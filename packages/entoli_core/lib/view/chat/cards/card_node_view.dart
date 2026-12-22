@@ -6,14 +6,11 @@ import "../activity/label.dart" show labelPadX;
 import "card_renderer.dart";
 import "first_party.dart";
 
-/// The renderers cards are drawn by. The app's own for now; the marketplace
-/// will add a source of its own here.
+/// The renderers cards are drawn by; the app's own for now.
 final cardCatalogProvider = Provider<CardCatalog>(
   (ref) => CardCatalog(const [FirstPartyCards()]),
 );
 
-/// A [CardNode]: the call's [label], and its card under it where a renderer
-/// can draw it.
 class CardNodeView extends ConsumerWidget {
   const CardNodeView(this.node, {super.key, required this.label});
 

@@ -28,9 +28,7 @@ void main() {
     await hub.dispose();
   });
 
-  /// Mark a paired device online, the way `_establish` files a peer in. The
-  /// offline entry beside it is every change that does not touch the
-  /// connected set — the churn the keep-alive is meant to answer free.
+  /// Marks a paired device online, with an offline entry beside it.
   void connected(String id, String name, PeerStatus status) {
     hub.peers.value = {
       "gone": PeerState(
@@ -82,8 +80,7 @@ void main() {
     connected("d1", "Laptop", PeerStatus.online);
     expect(work.synced, hasLength(1));
 
-    // A status churn that leaves the connected set as it was — the error
-    // state of another device's dial, say.
+    // A status churn that leaves the connected set as it was.
     connected("d1", "Laptop", PeerStatus.online);
     expect(work.synced, hasLength(1));
   });
@@ -105,8 +102,8 @@ void main() {
       await AppSettings(syncKeepAlive: true).save(config);
       expect(AppSettings.load(config).syncKeepAlive, isTrue);
 
-      // Written only when on: a file that predates the switch says nothing
-      // and gets the off default.
+      // Written only when on; a file that predates the switch gets the off
+      // default.
       final json =
           jsonDecode(File(config.settingsFile).readAsStringSync())
               as Map<String, dynamic>;

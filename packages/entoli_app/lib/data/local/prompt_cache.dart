@@ -13,21 +13,20 @@ import "local_instance.dart";
 /// A loaded model's prompt state, kept on disk so reopening a chat restores it
 /// rather than reading the whole history again — minutes, on a phone. Each
 /// runtime writes its own kind of file ([LocalInstance.saveState]); which file,
-/// when, and which to throw away is decided here, once for every runtime.
+/// when, and which to throw away is decided here.
 ///
-/// **Content-addressed, and that is what keeps it the provider's own.** Nothing
-/// hands it a chat id: it keys a file on the prompt prefix that produced it, so
-/// no identifier crosses `LlmClient.stream` and no interface a hosted provider
-/// shares grew a method. A rewound or edited chat hashes to a different key,
-/// misses, and its stale file ages out of the LRU on its own, so there is no
-/// invalidation to write. It also subsumes the prefill's: the warmed
-/// system+tools prefix is just the shortest key. See "Persisting the KV cache
-/// to disk" in `packages/entoli_app/lib/data/local/AGENTS.md`.
+/// Content-addressed, which is what keeps it the provider's own: it keys a
+/// file on the prompt prefix that produced it, so no chat id crosses
+/// `LlmClient.stream`. A rewound or edited chat hashes to a different key,
+/// and its stale file ages out of the LRU on its own. It subsumes the
+/// prefill's too: the warmed system+tools prefix is just the shortest key.
+/// See "Persisting the KV cache to disk" in
+/// `packages/entoli_app/lib/data/local/AGENTS.md`.
 class PromptCache {
   PromptCache(this.dir) {
     // A runtime may be told this directory at launch and not create it, so it
-    // has to exist before the first turn. One `mkdir`, so synchronously at
-    // startup is cheaper than a guard on every save.
+    // has to exist before the first turn; one `mkdir` at startup is cheaper
+    // than a guard on every save.
     Directory(dir).createSync(recursive: true);
   }
 
@@ -43,16 +42,12 @@ class PromptCache {
   final _saved = Expando<String>();
 
   /// Beyond the per-namespace count, a ceiling on the whole directory so an
-  /// abandoned model's files cannot fill the disk. Generous — the count is the
-  /// bound that usually bites; this is the one that reaps what the count does
-  /// not see.
+  /// abandoned model's files cannot fill the disk.
   static const _budgetBytes = 4 * 1024 * 1024 * 1024;
 
-  /// Where [messages] and [tools] would be kept for [instance], or null
-  /// where nothing is looked for: the setting off, or a request with no
-  /// messages. The turn and the prefill both reach the cache through this, so
-  /// the one that saves a file and the one that reads it cannot disagree about
-  /// where it is.
+  /// Where [messages] and [tools] would be kept for [instance], or null where
+  /// nothing is looked for; the turn and the prefill both reach the cache
+  /// through this, so neither can disagree about where the file is.
   PromptEntry? lookup(
     LocalInstance instance,
     LocalOptions options,
@@ -74,10 +69,9 @@ class PromptCache {
       p.join(dir, "$namespace.$key.bin");
 
   /// The namespace a file belongs to: everything that makes one model's state
-  /// unreadable by another, as the instance says
-  /// ([LocalInstance.stateNamespace]). A change to any of it is invalidation,
-  /// done by the file landing under a name nothing looks for rather than by
-  /// dropping files.
+  /// unreadable by another ([LocalInstance.stateNamespace]). A change to any of
+  /// it is invalidation, done by the file landing under a name nothing looks
+  /// for.
   static String _namespaceFor(LocalInstance instance) =>
       _hash(instance.stateNamespace).substring(0, 16);
 
@@ -115,10 +109,9 @@ class PromptCache {
   }
 
   /// What makes [promptEvictions] an LRU rather than a first-in-first-out: a
-  /// file's date is when it was last restored, not when it was written. The
-  /// body every chat starts from is written once by the prefill and read
-  /// forever after, so on write order it is the oldest file within a chat or
-  /// two and both bounds reap it first — the one file they should reach last.
+  /// file's date is when it was last restored, not when it was written — the
+  /// body every chat starts from is written once by the prefill and would
+  /// otherwise be reaped first by both bounds.
   Future<void> _touch(String namespace, String key) async {
     try {
       await File(_file(namespace, key)).setLastModified(DateTime.now());
@@ -189,12 +182,10 @@ class PromptEntry {
   final int _count;
 
   /// Restores the longest saved prefix into the instance, unless it already
-  /// holds at least that much — a continuation of the same chat, which its
-  /// live state serves.
+  /// holds at least that much.
   ///
-  /// True when the instance ends up holding one of the prefixes, however it
-  /// got there. A turn ignores it — it sends the prompt either way — but the
-  /// prefill does not: a hit is the whole of what its warm-up was going to do.
+  /// True when the instance ends up holding one of the prefixes, however it got
+  /// there; a turn ignores it, but for the prefill a hit is the whole warm-up.
   Future<bool> warm() async {
     try {
       return await _cache._warm(_instance, _keys);
@@ -204,10 +195,8 @@ class PromptEntry {
     }
   }
 
-  /// The generation this entry was for did not finish. On an instance that
-  /// drops what it held when that happens, whatever the cache believed it
-  /// held is no longer so, and the next turn restores rather than reading
-  /// the whole prompt again.
+  /// The generation this entry was for did not finish: on an instance that
+  /// drops what it held, whatever the cache believed it holds is no longer so.
   void unfinished() {
     if (!_instance.keepsUnfinished) _cache._live[_instance] = null;
   }
@@ -232,13 +221,11 @@ class PromptEntry {
 
 /// One key per message boundary of [messages], longest prefix first, each over
 /// that prefix plus the [tools] that head every request. The longest is the
-/// whole conversation — an exact reopen — and the shortest is the system+tools
-/// body the prefill warms; anything between is a continuation caught
-/// mid-history.
+/// whole conversation and the shortest is the system+tools body the prefill
+/// warms.
 ///
-/// Chained rather than each over its whole prefix: a key is the hash of the
-/// key before it and its own message, which identifies the same prefix and
-/// costs one pass over the conversation rather than one per message.
+/// Chained rather than each over its whole prefix: a key is the hash of the key
+/// before it and its own message, which identifies the same prefix in one pass.
 List<String> promptPrefixKeys(List<LlmMessage> messages, List<LlmTool> tools) {
   var key = _hash(_encodeTools(tools));
   final atBoundary = <String>[];
@@ -254,12 +241,10 @@ List<String> promptPrefixKeys(List<LlmMessage> messages, List<LlmTool> tools) {
 /// A file on disk, as eviction sees it.
 typedef PromptFile = ({String name, int size, DateTime modified});
 
-/// Which files to delete, given all of them and the budget. Two bounds: keep
-/// only the newest [count] of the active [namespace], and — across every
-/// namespace, so an abandoned model's files are reaped too — stay under
-/// [budgetBytes] by dropping the globally oldest survivors. Both read
-/// [PromptFile.modified] as when a file was last *used*; see the touch on
-/// restore in [PromptCache].
+/// Which files to delete, given all of them and the budget: keep only the
+/// newest [count] of the active [namespace], and across every namespace stay
+/// under [budgetBytes] by dropping the globally oldest survivors. Both read
+/// [PromptFile.modified] as when a file was last *used*.
 Set<String> promptEvictions(
   List<PromptFile> files, {
   required String namespace,

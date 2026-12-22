@@ -33,7 +33,6 @@ class McpClientInfo {
 /// [McpProtocol], and `Mcp2026Session` and `Mcp2025Session` are the ones this
 /// build speaks.
 abstract interface class McpSession {
-  /// The protocol version it speaks.
   String get version;
 
   McpDiscovery get discovery;

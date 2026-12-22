@@ -4,8 +4,8 @@
 
   /// What was said in Messages, read from its own database,
   /// `~/Library/Messages/chat.db`, which macOS opens to an app only with Full
-  /// Disk Access. Opened read-only for each call and closed after, so
-  /// Messages' own writes are never held up.
+  /// Disk Access. Opened read-only for each call and closed after, so Messages'
+  /// own writes are never held up.
   final class MacMessageHistory: AppleMessageHistoryApi {
     private static let path = NSHomeDirectory() + "/Library/Messages/chat.db"
 

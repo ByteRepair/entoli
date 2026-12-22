@@ -7,8 +7,7 @@ import "../hosted_chat.dart";
 import "voice_state.dart";
 
 /// How a voice session talks with its chat, chosen as it starts by the style
-/// the user picked. What every session has whichever way it is held — the one
-/// microphone, the chat it makes, mute — is the controller's.
+/// the user picked.
 abstract interface class VoiceDialogue {
   /// Opens the devices, the microphone shut. Throws where it cannot, or
   /// where [close] came first.
@@ -25,10 +24,8 @@ abstract interface class VoiceDialogue {
   /// [finish] where the user shut it, having finished talking.
   void setMicrophone(bool on, {required bool finish});
 
-  /// The chat spoken into changed.
   void chatChanged(ChatViewState? was, ChatViewState now);
 
-  /// Stop what is being said, the session going on.
   Future<void> hush();
 
   Future<void> close();
@@ -58,10 +55,9 @@ abstract interface class VoiceStage {
 }
 
 extension AtWork on VoiceStage {
-  /// Whether the agent is in the middle of a turn.
   bool get isWorking => view?.isRunning ?? false;
 
-  /// What there is to show with nothing being said. A reply falls silent
+  /// What there is to show with nothing being said: a reply falls silent
   /// between its sentences and the tools it runs, which is not its end.
   VoiceStatus get unspoken =>
       isWorking ? VoiceStatus.thinking : VoiceStatus.listening;

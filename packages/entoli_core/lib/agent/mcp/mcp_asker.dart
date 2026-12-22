@@ -6,9 +6,8 @@ import "../tools/turn.dart";
 import "protocol/mcp_session.dart";
 
 /// What a server asks for in the middle of a call, put to the user in the
-/// chat as the agent's own questions are: a form as one question a field, a
-/// page as a question whether to open it. The server's words are shown as
-/// they are, under its name; nothing of them reaches the model.
+/// chat; the server's words are shown as they are, under its name, and
+/// nothing of them reaches the model.
 class TurnMcpAsker implements McpAsker {
   TurnMcpAsker({
     required this.server,
@@ -103,8 +102,7 @@ class TurnMcpAsker implements McpAsker {
   }
 }
 
-/// One field of a server's form: its choices to pick, or a value to type,
-/// and always a way to refuse the whole form.
+/// One field of a server's form: its choices to pick, or a value to type.
 class _FieldQuestion extends AskQuestion {
   _FieldQuestion(
     this.server,

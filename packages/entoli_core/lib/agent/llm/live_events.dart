@@ -23,9 +23,9 @@ class LiveEvents {
   }
 }
 
-/// What the user said, for a service that puts each utterance into words
-/// after answering it. An answer is held until the utterances it answers are
-/// written down, and those before it are out.
+/// What the user said, for a service that puts each utterance into words after
+/// answering it; an answer is held until the utterances it answers are written
+/// down, and the answers before it are out.
 class HeardWords {
   HeardWords(this._report);
 

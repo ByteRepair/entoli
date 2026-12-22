@@ -3,8 +3,6 @@ import "dart:ui" show ImageFilter;
 
 import "package:flutter/material.dart";
 
-/// [bytes] filling the screen less a margin, over a blur of whatever was
-/// behind it. A tap anywhere, the back button or Escape closes it.
 Future<void> showImageViewer(
   BuildContext context,
   Uint8List bytes, {

@@ -269,8 +269,6 @@ class _BrowserProcess extends ConsumerWidget {
   }
 }
 
-/// The embedded browser's row: its version, a download's progress, and what
-/// can be done to it.
 class _Helium extends ConsumerWidget {
   const _Helium();
 

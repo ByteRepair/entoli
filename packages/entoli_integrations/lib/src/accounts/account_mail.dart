@@ -9,9 +9,8 @@ import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/model/settings/setting.dart"
     show IntCodec, StringCodec;
 
-/// Email where the device has no mail app to reach (Linux, Windows): the
-/// user's account itself, over IMAP to read and file drafts and SMTP to
-/// send. A connection is opened per call and closed after it.
+/// Email where the device has no mail app to reach (Linux, Windows): the user's
+/// account itself, over IMAP to read and file drafts and SMTP to send.
 class AccountMail extends EmailIntegration
     with NeedsSettings
     implements ReadsEmail, SendsEmail, FilesDrafts {
@@ -147,8 +146,8 @@ class AccountMail extends EmailIntegration
     "Dec",
   ];
 
-  /// IMAP's search words for [query], every one of which a message must
-  /// match. Text past ASCII needs the charset named first.
+  /// IMAP's search words for [query], every one of which a message must match.
+  /// Text past ASCII needs the charset named first.
   @visibleForTesting
   static String criteria(EmailQuery query) {
     String quoted(String text) =>

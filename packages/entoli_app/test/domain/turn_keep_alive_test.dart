@@ -32,8 +32,8 @@ void main() {
     await pumpEventQueue();
 
     expect(backend.aborted, unorderedEquals(["a", "b"]));
-    // Aborting is what empties the backend, which is what releases the hold —
-    // the notification goes when the work does, not when the button is pressed.
+    // Aborting empties the backend, releasing the hold: the notification goes
+    // with the work.
     expect(work.told.last, 0);
   });
 

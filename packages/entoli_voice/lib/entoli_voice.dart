@@ -39,9 +39,8 @@ void registerVoice() {
 VoiceModelStore openVoiceModelStore(String cacheDir, StartDownload download) =>
     FileVoiceModelStore(p.join(cacheDir, "models"), download: download);
 
-/// sherpa-onnx on the desktops; Android and macOS also have their system
-/// engines (see [AndroidVoice], [MacosVoice]); iOS has Apple's alone (see
-/// [IosVoice]). [process] is where sherpa's workers run.
+/// sherpa-onnx on the desktops, with the system's own engines where the
+/// platform has them; [process] is where sherpa's workers run.
 Voice platformVoice(
   VoiceModelStore store,
   String cacheDir,

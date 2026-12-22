@@ -17,15 +17,10 @@ import "../../providers.dart";
 import "../widgets/resettable_field.dart";
 import "../widgets/section_header.dart";
 
-/// Where the paste-a-code field gets a camera button: the phones, the devices
-/// that are pointed at a code another screen shows.
+/// Where the paste-a-code field gets a camera button: the phones.
 bool get _canScan => isPhone;
 
-/// The button that opens a pairing window, plus the paste-a-code field, under
-/// the Sync page's pairing header. Every pairing goes to a screen of its own —
-/// the window's or the joiner's — where the wait, the codes and the end are
-/// shown. Nothing renders inline here, and the section keeps these controls the
-/// whole time.
+/// The button that opens a pairing window, plus the paste-a-code field.
 class PairingControls extends ConsumerStatefulWidget {
   const PairingControls({super.key, required this.flow});
 
@@ -94,9 +89,7 @@ class _PairingControlsState extends ConsumerState<PairingControls> {
   Future<void> _join([String? scanned]) async {
     final text = (scanned ?? _joinController.text).trim();
     if (text.isEmpty) return;
-    // The pairing runs on its own screen: this push opens it, and the pairing
-    // is started from there — it shows the wait, the codes and the paired or
-    // failed end. Nothing here is hidden while any of it goes on.
+    // The pairing runs on its own screen, started from there.
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => PairingJoinPage(flow: widget.flow, code: text),
@@ -114,10 +107,8 @@ class _PairingControlsState extends ConsumerState<PairingControls> {
 }
 
 /// Back on a pairing screen is giving up: the route pops through this scope,
-/// whose cancel runs before dispose — while the tree is unlocked, so the
-/// activity notifier's listeners hear it — and then the pop completes. The
-/// cancel verb is the screen's: the joiner's is `cancel`, the window's adds its
-/// teardown.
+/// whose cancel runs before dispose while the tree is unlocked, so the activity
+/// notifier's listeners hear it.
 PopScope _cancelOnBack(
   BuildContext context,
   VoidCallback cancel, {
@@ -132,17 +123,13 @@ PopScope _cancelOnBack(
   child: child,
 );
 
-/// The joiner's own screen: pushed by Pair, for a pasted code or a scanned
-/// one. A pairing this device did not open a window for still gets a screen —
-/// the wait on it, then the codes, then paired or failed — and going back
-/// answers a pending codes-matched gate "no", so the pair does not hang on a
-/// human who has left.
+/// The joiner's own screen, pushed by Pair. Going back answers a pending
+/// codes-matched gate "no", so the pair does not hang on a human who has left.
 class PairingJoinPage extends StatefulWidget {
   const PairingJoinPage({super.key, required this.flow, required this.code});
 
   final PairingFlow flow;
 
-  /// The code the joiner pasted or scanned; the pairing starts from here.
   final String code;
 
   @override
@@ -164,7 +151,6 @@ class _PairingJoinPageState extends State<PairingJoinPage> {
     } catch (e) {
       // A throw with no pairing under it — usually a code that is not one —
       // has no failed arm to render: said here, and this screen leaves.
-      // Otherwise `_fail` already moved the activity to failed.
       if (mounted && widget.flow.activity.value == null) {
         say(context, e);
         Navigator.of(context).pop();
@@ -191,8 +177,7 @@ class _PairingJoinPageState extends State<PairingJoinPage> {
 }
 
 /// What a pairing shows once a device is on the other end, shared by every
-/// pairing screen: the codes-matched confirm, then paired or failed. The arm
-/// before those is the hosting page's own — the window's QR, a wait elsewhere.
+/// pairing screen: the codes-matched confirm, then paired or failed.
 class _PairingStageView extends StatelessWidget {
   const _PairingStageView({
     required this.flow,
@@ -225,11 +210,9 @@ class _PairingStageView extends StatelessWidget {
     };
   }
 
-  /// The joiner's whole body: a spinner before the activity arrives (the
-  /// pairing is being opened), then the stages, carrying the contract every
-  /// pairing page states once here — "Pair another device" is a fresh window
-  /// pushed over this screen, and Done cancels what is left of the pairing on
-  /// the way back to the Sync page.
+  /// The joiner's whole body: a spinner before the activity arrives, then the
+  /// stages. "Pair another device" pushes a fresh window and Done cancels the
+  /// rest of the pairing.
   static Widget watching(
     BuildContext context,
     PairingFlow flow,
@@ -256,8 +239,7 @@ class _PairingStageView extends StatelessWidget {
   }
 }
 
-/// The wait where there is nothing to show but the wait: the joiner's
-/// connecting arm; the window's is the QR instead.
+/// The wait where there is nothing to show but the wait.
 class _PairingWait extends StatelessWidget {
   const _PairingWait(this.label);
 
@@ -277,8 +259,7 @@ class _PairingWait extends StatelessWidget {
 }
 
 /// The pairing-is-done screen: which device was just paired, and the two ways
-/// on — pair another, or be done. "Device so-and-so has been paired." is the
-/// headline; the bare "Paired." this once was made every pairing the last.
+/// on.
 class _PairedView extends StatelessWidget {
   const _PairedView({
     required this.pairing,
@@ -341,17 +322,13 @@ class _PairedView extends StatelessWidget {
   }
 }
 
-/// The host's pairing window, as its own page: a QR and the selectable code,
-/// the SAS confirm once a device connects, and the paired screen once the
-/// pair completes. Going back cancels the window.
 class PairingWindowPage extends StatefulWidget {
   const PairingWindowPage({super.key, required this.flow});
 
   final PairingFlow flow;
 
-  /// "Pair another device" from any pairing screen that is not the window's
-  /// one: a fresh window opens and its page pushes over the screen saying it.
-  /// The window's own paired screen reopens in place instead.
+  /// "Pair another device" from any screen but the window's: a fresh window
+  /// opens and its page pushes over the screen saying it.
   static Future<void> openAnother(
     BuildContext context,
     PairingFlow flow,
@@ -373,10 +350,9 @@ class PairingWindowPage extends StatefulWidget {
 }
 
 class _PairingWindowPageState extends State<PairingWindowPage> {
-  /// A pairing the page itself just opened — "Pair another device" on the
-  /// paired screen. Between `startPairingWindow`'s cancel of the finished
-  /// one and its open of the fresh one there is a window with nothing in
-  /// it; a spinner says that is happening rather than "Pairing cancelled."
+  /// A pairing the page itself just opened: between the old window's cancel
+  /// and the fresh one's open there is a window with nothing in it, and this
+  /// makes that a spinner rather than "Pairing cancelled."
   bool _busy = false;
 
   Future<void> _openWindow(BuildContext context) async {
@@ -409,11 +385,9 @@ class _PairingWindowPageState extends State<PairingWindowPage> {
             return _PairingStageView(
               flow: flow,
               activity: pairing,
-              // The window's own connecting arm: the thing to do while
-              // waiting is show the code.
+              // The window's connecting arm: while waiting, show the code.
               connecting: _PairingCodeBody(activity: pairing),
-              // "Pair another" is a window again, on this page: the
-              // activity notifier moves it back to the QR.
+              // "Pair another" is a window again, on this page.
               onPairAnother: () => unawaited(_openWindow(context)),
               onDone: () {
                 flow.closeWindow();
@@ -482,8 +456,6 @@ class _PairingCodeBody extends StatelessWidget {
   }
 }
 
-/// The window page's bordered monospace block for the pairing code, selectable
-/// so it can be copied by hand.
 // ignore: non_constant_identifier_names
 Widget _CodeBox(BuildContext context, String text) => Container(
   padding: const EdgeInsets.all(12),
@@ -498,8 +470,6 @@ Widget _CodeBox(BuildContext context, String text) => Container(
 );
 
 /// The failure row, selectable so the error can be copied into an issue.
-/// Drawn by the window page and by the scanner's refusal, so the styling lives
-/// once rather than twice.
 Widget _pairingFailed(BuildContext context, String? error) => Padding(
   padding: const EdgeInsets.all(24),
   child: SelectableText(
@@ -508,15 +478,10 @@ Widget _pairingFailed(BuildContext context, String? error) => Padding(
   ),
 );
 
-/// The camera scanner for a pairing code, on the phones alone by the button
-/// that opens it ([_canScan]). Pops with the scanned text on a successful detect.
-///
-/// A refused camera is a page of its own rather than the scanner's raw error:
-/// iOS asks once and never again, so the only way back is the app's page in
-/// Settings, which the page opens there. Android asks again on the next open
-/// until a second refusal, after which it is as silent as iOS; the page names
-/// the path to its permission screen instead, since there is no URL that opens
-/// one.
+/// The camera scanner for a pairing code, on the phones alone ([_canScan]); it
+/// pops with the scanned text. A refused camera is a page of its own: iOS asks
+/// once and never again, so only the app's page in Settings gets it back, while
+/// Android asks again until a second refusal, after which it is as silent.
 class ScanQrPage extends ConsumerWidget {
   const ScanQrPage({super.key});
 

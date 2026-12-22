@@ -21,9 +21,9 @@ import "tone.dart";
 import "voice_style.dart";
 export "model_options.dart";
 
-/// The app's own settings, : a typed view of its document.
-/// What each value is, how it is kept and what it falls back to is its
-/// declaration in [SettingKeys]; a value here is one line over that.
+/// The app's own settings: a typed view of its document. What each value is,
+/// how it is kept and what it falls back to is its declaration in
+/// [SettingKeys].
 class AppSettings {
   AppSettings({
     String? defaultModelId,

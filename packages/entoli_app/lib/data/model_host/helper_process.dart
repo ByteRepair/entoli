@@ -14,8 +14,7 @@ import "model_host_server.dart";
 /// proved it is the one started here.
 ///
 /// The socket is a Unix one in a directory only this user can enter, and the
-/// host must open with the key it was handed: another process on the machine
-/// can neither find the path nor pass for the host.
+/// host must open with the key it was handed.
 class HelperProcess {
   HelperProcess._();
 
@@ -24,8 +23,8 @@ class HelperProcess {
   /// What opens the host: LaunchServices, from the native half.
   static const _launcher = MethodChannel("agent_chat/model_host_launcher");
 
-  /// The helper bundle inside the app this process runs from, decided once.
-  /// Null where there is none — under `flutter test` the executable is the
+  /// The helper bundle inside the app this process runs from, decided once;
+  /// null where there is none — under `flutter test` the executable is the
   /// tester, and a build whose last phase did not run has no helper.
   static final String? bundle = () {
     final executable = Platform.resolvedExecutable;

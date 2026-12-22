@@ -8,11 +8,9 @@ import "../../model/models.dart";
 import "../translation.dart";
 import "image_viewer.dart";
 
-/// One attached file. An image shows itself, anything else its name and an
-/// icon. The composer already holds the bytes it just read; a sent message
-/// names the resource they were saved as and they are read back.
+/// One attached file: the composer holds the bytes it just read, a sent message
+/// names the resource they were saved as.
 class AttachmentChip extends ConsumerWidget {
-  /// Not sent yet, and removable.
   AttachmentChip.pending(Attachment attachment, {super.key, this.onRemove})
     : filename = attachment.filename,
       mimeType = attachment.mimeType,
@@ -20,7 +18,6 @@ class AttachmentChip extends ConsumerWidget {
       source = null,
       size = _size;
 
-  /// Part of a message that has already gone out.
   /// [size] is larger for an image the model made: it is the reply itself.
   AttachmentChip.sent(
     FilePart part, {
@@ -147,9 +144,8 @@ class AttachmentChip extends ConsumerWidget {
   );
 }
 
-/// The line attachments sit on, above the composer and inside a bubble. Wraps
-/// once there are more than fit, and leaves room for the chips' remove buttons
-/// to hang over the edge.
+/// Wraps once there are more than fit, and leaves room for the chips' remove
+/// buttons to hang over the edge.
 class AttachmentStrip extends StatelessWidget {
   const AttachmentStrip({super.key, required this.children});
 

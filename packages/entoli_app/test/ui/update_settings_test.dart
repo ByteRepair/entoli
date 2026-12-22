@@ -5,9 +5,8 @@ import "package:entoli_app/ui/settings/settings_category.dart";
 import "../fakes.dart";
 import "../harness.dart";
 
-/// General's Update section: the row exists exactly where a platform half
-/// does, and the switch is the setting, written the way an off-by-default
-/// bool is — only when it is off.
+/// General's Update section: the row exists where a platform half does, and the
+/// switch writes only when off.
 void main() {
   late TestApp app;
   tearDown(() => app.dispose());
@@ -26,8 +25,8 @@ void main() {
     app = TestApp.create();
     await pumpSettings(tester, app, SettingsCategory.general);
 
-    // The section sits at the end of General, past the last row, so reaching
-    // that row is reaching everything the list has.
+    // The section sits past the last row, so reaching that row is reaching
+    // everything the list has.
     await scrollTo(tester, find.text("Delete all chats"));
 
     expect(find.text("Automatically update"), findsNothing);
@@ -55,8 +54,8 @@ void main() {
     await settleIo(tester);
 
     expect(AppSettings.load(app.config).autoUpdate, isTrue);
-    // Back on is not written: a file the switch leaves says nothing about it
-    // and gets the on default, the way every off-defaulting bool here reads.
+    // Back on is not written: an absent key reads as on, as every
+    // off-defaulting bool here does.
     expect(
       app.config.documents.read(app.config.settingsFile),
       isNot(contains("autoUpdate")),

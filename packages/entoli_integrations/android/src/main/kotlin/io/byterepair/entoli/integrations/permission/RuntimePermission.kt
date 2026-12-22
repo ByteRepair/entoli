@@ -70,10 +70,9 @@ class RuntimePermission(
         return true
     }
 
-    // A first refusal leaves the prompt askable, which the rationale flag
-    // says; a second is the system's settings to undo. A prompt dismissed
-    // without a choice reads the same as the second, so the first refusal
-    // is remembered to tell the two apart.
+    // A first refusal leaves the prompt askable, which the rationale flag says;
+    // a second is the system's settings to undo. A prompt dismissed without a
+    // choice reads the same as the second, so the first is remembered.
     private fun answerTo(grantResults: IntArray): Access {
         if (granted()) return Access.GRANTED
         if (grantResults.isEmpty()) return Access.NOT_ASKED

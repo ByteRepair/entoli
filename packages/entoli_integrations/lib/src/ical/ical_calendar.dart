@@ -51,7 +51,6 @@ abstract interface class IcalBook {
 
 /// Where an integration's calendars and task lists come from.
 abstract interface class IcalBooks {
-  /// Every book of [kind].
   Future<List<IcalBook>> books(IcalKind kind);
 
   /// The book of [kind] that [uid] names, or null where there is none.
@@ -83,9 +82,8 @@ class _Ref {
   }
 }
 
-/// A calendar whose events are iCalendar components in [store]'s books,
-/// each series expanded into its occurrences here. Evolution's and a CalDAV
-/// server's are the two.
+/// A calendar whose events are iCalendar components in [store]'s books, each
+/// series expanded into its occurrences here.
 abstract class IcalCalendar extends CalendarIntegration {
   IcalCalendar(this.store);
 

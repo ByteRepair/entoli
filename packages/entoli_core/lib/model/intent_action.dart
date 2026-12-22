@@ -1,15 +1,12 @@
-/// Something Shortcuts can ask the app to do, by name. The boundary's own
-/// type: what it adapts — `AppItem`s, [ChatIntents] — does not know it
-/// exists, and each adapter owns turning its arguments in and its result
-/// out, so every cast between the wire and a typed call is in one place.
-///
-/// [id] is what a saved shortcut names, so it is never renamed.
+/// Something Shortcuts can ask the app to do, by name — the boundary's own type,
+/// so every cast between the wire and a typed call is in one place here. [id] is
+/// what a saved shortcut names, so it is never renamed.
 abstract interface class IntentAction {
   String get id;
 
-  /// What the action returns, as the wire carries it: null, a string, a bool,
-  /// a number, or lists and string-keyed maps of those. Throws
-  /// [IntentRefused] where it could not be done, with words for the user.
+  /// What the action returns as the wire carries it: null, a string, a bool, a
+  /// number, or lists and string-keyed maps of those; throws [IntentRefused]
+  /// where it could not be done.
   Future<Object?> perform(IntentArgs args);
 }
 
@@ -23,9 +20,8 @@ final class IntentRefused implements Exception {
   String toString() => reason;
 }
 
-/// An action's arguments as they arrived, read by name and type. A missing
-/// or mistyped argument is the caller's mistake, refused rather than thrown
-/// as a cast error nobody can read.
+/// An action's arguments as they arrived, read by name and type; a missing or
+/// mistyped one is refused rather than thrown as an unreadable cast error.
 final class IntentArgs {
   const IntentArgs(this._values);
 
@@ -35,13 +31,12 @@ final class IntentArgs {
       optionalString(name) ?? (throw IntentRefused("$name is required."));
 
   /// Null where the argument is missing or blank: Shortcuts sends an empty
-  /// string for a text field left empty, which means the same as none.
+  /// string for a text field left empty.
   String? optionalString(String name) {
     final value = _typed<String>(name);
     return value == null || value.trim().isEmpty ? null : value;
   }
 
-  /// A list of strings; none is an empty one.
   List<String> strings(String name) {
     final value = _typed<List<Object?>>(name) ?? const [];
     if (value.any((item) => item is! String)) {
@@ -50,7 +45,6 @@ final class IntentArgs {
     return value.cast<String>();
   }
 
-  /// A list of string-keyed maps, each read as arguments of its own.
   List<IntentArgs> records(String name) {
     final value = _typed<List<Object?>>(name) ?? const [];
     if (value.any((item) => item is! Map)) {
@@ -71,7 +65,6 @@ final class IntentArgs {
   }
 }
 
-/// Every action there is, by id: what an incoming call is looked up in.
 final class IntentRegistry {
   IntentRegistry(Iterable<IntentAction> actions)
     : _actions = {for (final action in actions) action.id: action};

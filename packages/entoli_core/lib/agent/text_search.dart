@@ -2,20 +2,19 @@ import "dart:math" as math;
 
 import "package:unorm_dart/unorm_dart.dart" as unorm;
 
-/// One part of what a search looks through. A word found in a heavier part
-/// counts for more.
+/// One part of what a search looks through; a word in a heavier part counts for
+/// more.
 typedef SearchField = ({String text, double weight});
 
-/// [score] ranks the hits of one query. [share] stands on its own: a word
-/// only this item holds is worth 1, and one that four hold a quarter.
+/// [score] ranks the hits of one query; [share] stands on its own, a word only
+/// this item holds being worth 1 and one that four hold a quarter.
 typedef SearchHit<T> = ({T item, double score, double share});
 
-/// Finds the items a query is about, whatever the accents, the word endings
-/// and the typos.
-///
-/// A query word scores an item by how close the item's nearest word is, how
-/// heavy the field holding it is, and how few items the word finds: one that
-/// is in every item says nothing about any of them. The words' scores add up.
+/// Finds the items a query is about, whatever the accents, the word endings and
+/// the typos. A query word scores an item by how close the item's nearest word
+/// is, how heavy the field holding it is, and how few items the word finds: one
+/// that is in every item says nothing about any of them. The words' scores add
+/// up.
 class TextSearch<T> {
   TextSearch(Iterable<T> items, Iterable<SearchField> Function(T item) fields)
     : _items = items.toList() {
@@ -38,8 +37,6 @@ class TextSearch<T> {
   /// By first letter, each word's items and the heaviest field it is in there.
   final Map<String, Map<String, Map<int, double>>> _vocabulary = {};
 
-  /// Every item sharing anything with [query], the best first and equals in
-  /// the order they were given.
   List<SearchHit<T>> hits(String query) {
     final scores = <int, double>{};
     final shares = <int, double>{};
@@ -62,7 +59,6 @@ class TextSearch<T> {
     ];
   }
 
-  /// The items [query] is most about, [limit] at most.
   List<T> closest(String query, {required int limit}) {
     final found = hits(query);
     return [
@@ -72,7 +68,7 @@ class TextSearch<T> {
   }
 
   /// The items holding [word] or another form of it. Only a word nothing holds
-  /// is taken for a typo, so one spelled right never finds its lookalikes.
+  /// is taken for a typo.
   Map<int, double> _find(String word) {
     final forms = _matching(word, _formCloseness);
     return forms.isNotEmpty ? forms : _matching(word, _typoCloseness);
@@ -101,8 +97,6 @@ class TextSearch<T> {
       values[at] = math.max(values[at] ?? 0, value);
 }
 
-/// The words of [text] as a search compares them: lowercase, without accents,
-/// two characters or longer.
 List<String> searchWords(String text) => [
   for (final match in _word.allMatches(text))
     if (_folded(match[0]!) case final word when word.length > 1) word,
@@ -128,8 +122,7 @@ String _folded(String word) => _plain.hasMatch(word)
 const _shortestInexact = 4;
 
 /// 1 for the same word, and for a word that differs in its ending ("invoice"
-/// and "invoices", "translate" and "translation") the share of the longer one
-/// they begin with. 0 for anything else.
+/// and "invoices") the share of the longer one they begin with. 0 otherwise.
 double _formCloseness(String a, String b) {
   if (a == b) return 1;
   final (shorter, longer) = a.length < b.length ? (a, b) : (b, a);

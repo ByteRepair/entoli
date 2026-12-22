@@ -1,23 +1,21 @@
 import "dart:math" as math;
 import "dart:typed_data";
 
-/// A 16-bit mono WAV of [samples], which is what a player takes and what the
-/// speech model does not produce. Written here rather than through sherpa's own
+/// A 16-bit mono WAV of [samples], written here rather than through sherpa's
 /// helper so that the main isolate, where playback happens, needs nothing of
 /// sherpa at all.
 Uint8List wavOf(Float32List samples, int sampleRate) {
   final data = _withHeader(samples.length * 2, sampleRate);
   for (var i = 0; i < samples.length; i++) {
-    // Clamped rather than wrapped: a sample past full scale that wraps is a
-    // click, and models do overshoot.
+    // Clamped rather than wrapped: models overshoot, and a sample past full
+    // scale that wraps is a click.
     final value = (samples[i] * 32767).round().clamp(-32768, 32767);
     data.setInt16(_headerBytes + i * 2, value, Endian.little);
   }
   return data.buffer.asUint8List();
 }
 
-/// A mono WAV of [pcm], 16-bit little-endian samples already: what a provider
-/// that answers in raw PCM sends.
+/// A mono WAV of [pcm], which is what a provider answering in raw PCM sends.
 Uint8List wavOfPcm16(Uint8List pcm, int sampleRate) {
   // A whole number of samples: an odd byte would shift every one after it.
   final bytes = pcm.length & ~1;
@@ -26,8 +24,8 @@ Uint8List wavOfPcm16(Uint8List pcm, int sampleRate) {
     ..setRange(_headerBytes, _headerBytes + bytes, pcm);
 }
 
-/// [pcm] with its ends eased to silence, for a clip played by itself: one
-/// cut where the signal is not at rest is a click at each end of it.
+/// [pcm] with its ends eased to silence: one cut where the signal is not at
+/// rest is a click.
 Uint8List easedPcm16(Uint8List pcm, int sampleRate) {
   final eased = Uint8List.fromList(pcm);
   final data = ByteData.sublistView(eased);
@@ -45,14 +43,13 @@ Uint8List easedPcm16(Uint8List pcm, int sampleRate) {
 const _easeSeconds = 0.005;
 
 /// The samples of [audio]: a WAV's data chunk, and [audio] itself where it is
-/// raw. Anything else in the file played as samples is a burst of noise:
-/// Google signs its speech in a chunk after them (C2PA).
+/// raw. Anything else in the file played as samples is a burst of noise: Google
+/// signs its speech in a chunk after them (C2PA).
 Uint8List samplesOf(Uint8List audio) {
   if (audio.length < _headerBytes ||
       String.fromCharCodes(audio, 0, 4) != "RIFF") {
     return audio;
   }
-  // The chunks after "WAVE", up to the one holding the samples.
   final data = ByteData.sublistView(audio);
   var at = 12;
   while (at + 8 <= audio.length) {
@@ -72,7 +69,6 @@ Uint8List samplesOf(Uint8List audio) {
 
 const _headerBytes = 44;
 
-/// A WAV's whole buffer, its header written and [dataBytes] of room after it.
 ByteData _withHeader(int dataBytes, int sampleRate) {
   final data = ByteData(_headerBytes + dataBytes);
   var at = 0;

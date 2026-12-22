@@ -46,11 +46,10 @@ Future<void> openWorkspace(
   );
 }
 
-/// A workspace: its tree in the sidebar, the way the chat page has its chats,
-/// and the file picked from it open in the main view. Listing, creating a
-/// folder and deleting are on every platform; the routes out of the app are
-/// `FileHandoff`'s, and each is offered only where it leads somewhere — see
-/// AGENTS.md, "The workspace explorer".
+/// A workspace: its tree in the sidebar, and the file picked from it open in
+/// the main view. The routes out of the app are `FileHandoff`'s, and each is
+/// offered only where it leads somewhere — see AGENTS.md, "The workspace
+/// explorer".
 class WorkspacePage extends ConsumerStatefulWidget {
   const WorkspacePage({
     super.key,
@@ -163,9 +162,8 @@ class _WorkspacePageState extends ConsumerState<WorkspacePage>
   Phrase? get fileManager =>
       _workspace.isOnDevice ? _handoff.fileManager : null;
 
-  /// A text file is read here and everything else is another app's; the
-  /// name is all this can decide on, and the view hands back what is not.
-  /// With no app to hand it to, the view says so.
+  /// A text file is read here and everything else is another app's; the name
+  /// is all this can decide on, and the view hands back what is not.
   @override
   Future<void> openFile(WorkspaceNode file) => _open(file.path);
 

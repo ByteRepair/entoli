@@ -4,12 +4,9 @@ import "package:entoli_core/view/translation.dart";
 
 import "../../core/l10n/translation.dart";
 
-/// The rounded search box over a list: the sidebar's chats, the marketplace's
-/// entries and the project palette's choices. The clear button comes and goes
-/// with whether the controller holds anything, listened to here so the field is
-/// not rebuilt from above for it — and only when that flips, not on every caret
-/// move the controller also reports. [trailing] is drawn beside the field from
-/// the same flag, in place of the clear button.
+/// A search box whose clear button (or [trailing], which replaces it) follows
+/// whether the controller holds anything; it listens here and rebuilds only
+/// when that flips, not on the caret moves the controller also reports.
 class SearchField extends StatefulWidget {
   const SearchField({
     super.key,
@@ -133,8 +130,7 @@ class _SearchFieldState extends State<SearchField> {
   }
 }
 
-/// The small caption a list's groups sit under: the sidebar's dates and the
-/// palette's sections.
+/// The small caption a list's groups sit under.
 class ListHeading extends StatelessWidget {
   const ListHeading(this.text, {super.key, this.top = 16});
 

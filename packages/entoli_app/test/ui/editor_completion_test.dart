@@ -6,8 +6,7 @@ import "package:re_editor/re_editor.dart";
 
 import "../harness.dart";
 
-/// Completes `#tag`s wherever a word begins, from a fixed list; Tags in the
-/// Insert menu types a `#` at the caret.
+/// Completes `#tag`s wherever a word begins, from a fixed list.
 class _Tags extends CompletionSource {
   const _Tags();
 

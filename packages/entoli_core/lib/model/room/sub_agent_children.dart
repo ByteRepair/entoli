@@ -27,10 +27,8 @@ class _Children implements ChatSubAgents {
   /// one at work, and its room, to stop.
   final _asked = <String, ({RunningSubAgent info, ChatRoom room})>{};
 
-  /// The ids of those asked this run.
   Iterable<String> get askedIds => _asked.keys;
 
-  /// [sub] was asked [prompt] as the call [callId].
   void asked(
     _SubAgent sub, {
     required String callId,
@@ -68,7 +66,7 @@ class _Children implements ChatSubAgents {
   /// the app went — each call answered at once — its answer the report it
   /// would have been: a sub-agent cut off is resumed, and one still waiting
   /// for a place is asked again. A call [conversation] still owes an answer
-  /// is the foreground's, which the turn carrying that call on resumes.
+  /// is the foreground's.
   @override
   Future<void> carryOnBackground(List<Message> conversation) async {
     if (!_parent.isChat || _carriedOn || _registry._leaving) return;

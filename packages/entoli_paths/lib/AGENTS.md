@@ -15,7 +15,8 @@ answers. Each answer is resolved once per process.
 | iOS | the App Group container | the support directory's `entoli` |
 
 On desktop, `entoli` is `appName`, the last part of the build's `APP_ID` (see
-"The app package" in the root AGENTS.md); the phones' storage is the app's own,
+"The app package" in `packages/entoli_app/AGENTS.md`); the phones' storage is
+the app's own,
 so their leaf stays `entoli`. A desktop debug build's leaf is
 `entoli-debug`, so it never touches an installed copy's data. The home
 directory is handed in, being the local shell's answer

@@ -5,8 +5,8 @@ import "package:flutter/services.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/agent_browser.dart";
 
-/// The keys that insert nothing, or something other than their label, by the
-/// DOM's names for them and the legacy code pages still read.
+/// The keys that insert nothing or something other than their label, by their
+/// DOM names and legacy keyCodes.
 final Map<
   LogicalKeyboardKey,
   (String key, String code, int keyCode, String? text)
@@ -37,9 +37,8 @@ _named = {
   LogicalKeyboardKey.metaRight: ("Meta", "MetaRight", 91, null),
 };
 
-/// The editing command a shortcut stands for. A synthesized key runs none on
-/// its own, so it is named alongside. Paste is not here: the page's clipboard
-/// is not the user's, so the card inserts the user's clipboard instead.
+/// The editing command a shortcut stands for, named alongside as a synthesized
+/// key runs none; paste is the card's own.
 String? _command(String letter, {required bool shift}) => switch (letter) {
   "a" => "selectAll",
   "c" => "copy",
@@ -58,8 +57,7 @@ int browserModifiers({
 }) => (alt ? 1 : 0) | (control ? 2 : 0) | (meta ? 4 : 0) | (shift ? 8 : 0);
 
 /// A key press as the page should receive it, or null for one it has no name
-/// for. [shortcut] is whether the platform's shortcut modifier is held — Ctrl,
-/// or Cmd on a Mac — which turns a letter into a command rather than text.
+/// for; [shortcut] turns a letter into a command rather than text.
 BrowserKey? browserKeyDown(
   KeyEvent event, {
   required int modifiers,
@@ -125,8 +123,8 @@ BrowserKey _printable(
   );
 }
 
-/// The press of the platform's shortcut for [letter] — Ctrl, or Cmd on a Mac —
-/// as the card's menu sends it: `c` copies, `x` cuts, `a` selects all.
+/// The press of the platform's shortcut for [letter], as the card's menu sends
+/// it.
 BrowserKey browserShortcut(String letter, {required bool mac}) => _printable(
   letter,
   modifiers: browserModifiers(
@@ -139,7 +137,6 @@ BrowserKey browserShortcut(String letter, {required bool mac}) => _printable(
   shift: false,
 );
 
-/// The release of a press: the same key, inserting nothing.
 BrowserKey browserKeyUp(BrowserKey down, {required int modifiers}) =>
     BrowserKey(
       down: false,
@@ -161,14 +158,11 @@ extension BrowserEditing on BrowserTab {
     }
   }
 
-  /// The user's clipboard typed at the caret.
   Future<void> pasteClipboard() async {
     final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
     if (text != null && text.isNotEmpty) await insertText(text);
   }
 
-  /// Press and release the platform's shortcut for [letter], with the
-  /// editing command it names.
   Future<void> pressShortcut(String letter, {required bool mac}) async {
     final down = browserShortcut(letter, mac: mac);
     await key(down);
@@ -176,15 +170,10 @@ extension BrowserEditing on BrowserTab {
   }
 }
 
-/// The editing a page's menu offers.
 enum PageEdit { cut, copy, paste, selectAll }
 
-/// The user's keys and edits at a page: paste is the user's clipboard, copy
-/// and cut fill it and still reach the page, whose own handlers (an editor
-/// drawn on a canvas) may be all there is, and every other key is the
-/// page's. A press is held under the id its caller names the key by, so its
-/// release names the key the press did: a key's character is not reported
-/// on its way up.
+/// The user's keys and edits at a page; a press is held under its caller's id,
+/// as a key's character is not reported on release.
 class BrowserKeyboard {
   BrowserKeyboard(this._tab);
 
@@ -193,8 +182,6 @@ class BrowserKeyboard {
 
   static bool get mac => defaultTargetPlatform == TargetPlatform.macOS;
 
-  /// [event] pressed, or repeating, on key [id]; [shortcut] is whether the
-  /// platform's shortcut modifier is held.
   void down(
     Object id,
     KeyEvent event, {
@@ -218,7 +205,6 @@ class BrowserKeyboard {
     _send(() => _tab().key(key));
   }
 
-  /// Key [id] released.
   void up(Object id, {required int modifiers}) {
     final down = _held.remove(id);
     if (down != null) {

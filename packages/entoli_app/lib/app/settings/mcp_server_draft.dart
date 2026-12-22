@@ -1,10 +1,8 @@
 import "package:entoli_core/model/formatting.dart" show nonBlank;
 import "package:entoli_core/model/mcp_server_config.dart";
 
-/// Which kind of server a draft is.
 enum McpServerKindChoice { remote, local }
 
-/// Why a draft cannot be saved yet.
 enum McpDraftProblem { nameInvalid, nameTaken, urlInvalid, commandMissing }
 
 /// A server's form as it is being filled in: what becomes its configuration
@@ -80,7 +78,6 @@ class McpServerDraft {
 
   bool get _validUrl => isMcpServerUrl(url);
 
-  /// The configuration the draft saves as.
   McpServerConfig get config {
     final note = nonBlank(this.note);
     return switch (kind) {

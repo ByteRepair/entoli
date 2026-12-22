@@ -12,9 +12,6 @@ import "live_events.dart";
 
 /// A speech-to-speech model over Gemini's Live API: one socket of JSON, the
 /// audio inside it as samples both ways.
-///
-/// The service hears where an utterance ends, answers it, writes down both
-/// sides, and stops answering where the user speaks over it.
 class GeminiLiveSession implements LiveSession {
   GeminiLiveSession(
     this._audio, {

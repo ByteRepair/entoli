@@ -47,7 +47,6 @@ final class BubbleBlock extends MessageBlock {
   final List<Trailing> trailing;
 }
 
-/// An activity on a row of its own.
 final class ActivityBlock extends MessageBlock {
   const ActivityBlock(this.node);
 
@@ -103,7 +102,6 @@ final class SteerBlock extends MessageBlock {
   );
 }
 
-/// One thing said in a bubble.
 sealed class Said {
   const Said();
 }
@@ -202,7 +200,6 @@ final class WaitingTrailing extends Trailing {
       _phrases[part]?.said(tr) ?? part;
 }
 
-/// What a running command has printed so far.
 final class LiveOutputTrailing extends Trailing {
   const LiveOutputTrailing(this.output);
 
@@ -242,7 +239,6 @@ class MessageMoment {
   /// The answers to the integration requests in this message, by request.
   final Map<String, IntegrationAnswer?> answers;
 
-  /// The states the chat's dynamic cards were moved to.
   final CardStates cardStates;
 
   /// Moves the card on a call's result; null where nothing may.
@@ -252,11 +248,10 @@ class MessageMoment {
   BotMood get mood => waiting ? BotMood.thinking : BotMood.idle;
 }
 
-/// A message split the way it reads: everything the model did as activities
-/// of their own, everything it said in bubbles, in the order it happened.
-/// The rules of the conversation's layout — what breaks a run of
-/// activities, where the caret goes, when a spinner shows — are here, and
-/// the bubble draws what this returns.
+/// A message split the way it reads: everything the model did as activities of
+/// their own, everything it said in bubbles, in the order it happened. The
+/// rules of the layout — what breaks a run of activities, where the caret goes,
+/// when a spinner shows — are here.
 class MessageLayout {
   MessageLayout(this.message, {required this.chatId, required this.catalog});
 

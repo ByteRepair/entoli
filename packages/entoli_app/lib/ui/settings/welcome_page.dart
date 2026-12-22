@@ -20,11 +20,9 @@ import "../widgets/app_mark.dart";
 import "connect_model.dart";
 import "slide.dart";
 
-/// What a launch shows over the app: the setup where a step of its plan is
-/// not done — every step on the first launch, after it only those that
-/// repeat, such as a model catalog that has gone — then, until it is
-/// finished, the tour, or past it the model page alone where a migration
-/// asked for it again.
+/// What a launch shows over the app: the setup where a step of its plan is not
+/// done, then, until it is finished, the tour, or past it the model page alone
+/// where a migration asked for it again.
 Future<void> openFirstRun(BuildContext context, WidgetRef ref) async {
   final navigator = Navigator.of(context);
   final settings = ref.read(appSettingsProvider);
@@ -43,10 +41,8 @@ Future<void> openFirstRun(BuildContext context, WidgetRef ref) async {
   );
 }
 
-/// The welcome tour: what Entoli is, a model to answer with, what else
-/// there is to set up, and the licence to agree to. On a first launch it is
-/// the way into the app and cannot be left but by Done; replayed
-/// ([welcomeRoute]) it is a page like any other.
+/// The welcome tour. On a first launch it is the way into the app and cannot be
+/// left but by Done; replayed ([welcomeRoute]) it is a page like any other.
 class WelcomePage extends StatelessWidget {
   const WelcomePage({super.key, this.replay = false});
 
@@ -59,9 +55,7 @@ class WelcomePage extends StatelessWidget {
   );
 }
 
-/// The tour's slides in a [PageView], so a swipe does what the buttons do,
-/// the buttons animating between them. The slides are read, so they lie on
-/// the sheet; the bar that walks them lies on the desk.
+/// The tour's slides in a [PageView], so a swipe does what the buttons do.
 class WelcomeTour extends ConsumerStatefulWidget {
   const WelcomeTour({super.key, this.replay = false});
 
@@ -75,7 +69,7 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
   final _controller = PageController();
   int _page = 0;
 
-  /// The last page's checkbox, which holds Done. Seeded from the stored tick.
+  /// The last page's checkbox, which holds Done, seeded from the stored tick.
   late final _accepted = ValueNotifier(
     ref.read(appSettingsProvider).licenceAccepted,
   );
@@ -186,7 +180,6 @@ class _Fade extends StatelessWidget {
   );
 }
 
-/// The dots, and under them Back on the left, Next or Done on the right.
 class _TourBar extends StatelessWidget {
   const _TourBar({
     required this.page,
@@ -259,8 +252,7 @@ class _TourBar extends StatelessWidget {
   }
 }
 
-/// A slide's frame: centred, never wider than reads well, scrolling only
-/// where a short window cannot hold it.
+/// A slide's frame: centred, never wider than reads well.
 class _Frame extends StatelessWidget {
   const _Frame({required this.children});
 
@@ -287,8 +279,7 @@ class _Frame extends StatelessWidget {
   );
 }
 
-/// The mark, the name, one line, and what the app is as a short list rather
-/// than a slide each.
+/// The mark, the name, one line, and what the app is as a short list.
 class _IntroPage extends StatelessWidget {
   const _IntroPage();
 
@@ -357,10 +348,9 @@ class _IntroPage extends StatelessWidget {
   }
 }
 
-/// The last page: the agent can be wrong, what it is let do is the user's
-/// call, and the licence it comes under. The checkbox is at the end of the
-/// licence, so reaching it means scrolling past it; ticked, it is pinned
-/// under the licence. Done waits on it.
+/// The last page: the agent can be wrong, what it is let do is the user's call,
+/// and the licence it comes under. The checkbox is at the end of the licence,
+/// so reaching it means scrolling past it; ticked, it is pinned under it.
 class _ResponsibilityPage extends ConsumerStatefulWidget {
   const _ResponsibilityPage({required this.accepted});
 
@@ -429,8 +419,8 @@ class _ResponsibilityPageState extends ConsumerState<_ResponsibilityPage> {
                   const SizedBox(height: 16),
                   // Only the head and the box are outside the scroll, so a
                   // short window still has room for the licence.
-                  // A wash rather than a card: the licence is set apart
-                  // within the page, not lifted off it.
+                  // A wash rather than a card: the licence is set apart within
+                  // the page, not lifted off it.
                   Expanded(
                     child: Paper(
                       radius: Corners.card,

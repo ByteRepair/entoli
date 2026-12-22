@@ -16,7 +16,6 @@ final _config = RemoteMcpServer(
   url: Uri.parse("https://mcp.example/mcp"),
 );
 
-/// A transport that counts how often it was closed.
 class _Counted implements McpTransport {
   _Counted(this._inner);
 

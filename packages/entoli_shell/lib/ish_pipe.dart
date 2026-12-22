@@ -156,7 +156,6 @@ class GuestCliProcess extends CliProcess {
     );
   }
 
-  /// Frees the guest process, once the process is gone.
   void destroy() {
     if (_closed) return;
     _closed = true;

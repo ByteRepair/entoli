@@ -1,9 +1,7 @@
 import "package:flutter/material.dart";
 
-/// The head of a page about one thing — an entry, a collection: its face,
-/// its name as the headline, who made it or what it holds under that, and
-/// [standfirst], the words that say what it is, set apart in the body face.
-/// [action] is what the page does about it, under the words: Install.
+/// The head of a page about one thing: its face, its name, [standfirst] and
+/// [action].
 class Masthead extends StatelessWidget {
   const Masthead({
     super.key,

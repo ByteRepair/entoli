@@ -34,8 +34,7 @@ class ExternalFiles(private val context: Context) :
     }
 
     // A picker the activity took with it never answers: it is said as
-    // cancelled, or the next pick would be refused as busy for good. A
-    // rotation brings the activity back, and the answer reaches the new one.
+    // cancelled, or the next pick would be refused as busy for good.
     fun detach(forConfigChange: Boolean) {
         activity?.removeActivityResultListener(this)
         activity = null

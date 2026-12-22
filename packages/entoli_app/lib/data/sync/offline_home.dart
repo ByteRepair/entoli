@@ -33,10 +33,8 @@ class OfflineHome {
   final ChatFiles _files;
   final OfflineLink _link;
 
-  /// The chats each peer keeps.
   final _kept = <String, Set<String>>{};
 
-  /// The peers to tell of each chat once the turn running in it is over.
   final _untold = <String, Set<String>>{};
 
   /// Two devices' copies of a chat are merged one at a time.
@@ -57,13 +55,11 @@ class OfflineHome {
         await _link.send(peerId, answer);
       });
 
-  /// A file of a chat [peerId] keeps.
   Future<Uint8List?> read(String peerId, String chatId, String path) async =>
       _kept[peerId]?.contains(chatId) ?? false
       ? (await _folder(chatId)).read(path)
       : null;
 
-  /// Tells whoever keeps a chat that it changed.
   void heard(RepoEvent event) {
     switch (event) {
       case Appended(:final chatId) || CardStatesChanged(:final chatId):
@@ -308,7 +304,6 @@ extension on SyncCopyRequest {
       pinned != null ||
       meta != null;
 
-  /// Whether [log] begins with what the copy says the two share.
   bool begins(List<ChatRecord> log) =>
       ChatFiles.logBegins(log, fromLine, sharedHash);
 }

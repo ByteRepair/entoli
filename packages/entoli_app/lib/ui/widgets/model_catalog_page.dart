@@ -30,7 +30,7 @@ export "../../app/model_role.dart";
 
 /// Where a picker field goes when tapped: every model the role can use, to
 /// search and compare, above the entries that store less than a model — the
-/// null entry, Off and each provider's Default. Pops with the [ModelChoice] picked.
+/// null entry, Off and each provider's Default.
 class ModelCatalogPage extends ConsumerStatefulWidget {
   const ModelCatalogPage({
     super.key,
@@ -48,7 +48,6 @@ class ModelCatalogPage extends ConsumerStatefulWidget {
   /// What turning the setting off is called, null where it cannot be.
   final String? offLabel;
 
-  /// The setting it picks for.
   final ModelSlot slot;
 
   @override
@@ -112,7 +111,6 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
     context,
   ).pop<ModelChoice>((providerId: providerId, modelId: modelId));
 
-  /// Adds a model, or edits [initial] on [provider].
   Future<void> _openModelPage({String? provider, ModelInfo? initial}) async {
     final draft = customModelDraft(
       WidgetReader(ref),
@@ -220,7 +218,6 @@ class _ModelCatalogPageState extends ConsumerState<ModelCatalogPage> {
                             child: ListView(
                               scrollDirection: Axis.horizontal,
                               children: [
-                                // Those that tell the models here apart.
                                 for (final trait in ModelTrait.values)
                                   if (_tellsApart(trait, all))
                                     _Filter(

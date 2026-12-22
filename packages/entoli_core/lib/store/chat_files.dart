@@ -17,10 +17,10 @@ import "../model/workspace.dart" show confinedPath;
 /// `chat/` for what is beside the conversation and `workspace/` for what its
 /// commands made, always with forward slashes.
 ///
-/// Left out are its `state.json` and `meta.json`, which are each device's
-/// own; its log, which crosses as records; links; version control's directories, two histories of which cannot
-/// be joined file by file; and any file over [maxFileBytes], since one
-/// crosses whole.
+/// Left out are its `state.json` and `meta.json`, each device's own; its log,
+/// which crosses as records; links; version control's directories, two
+/// histories of which cannot be joined file by file; and any file over
+/// [maxFileBytes], since one crosses whole.
 class ChatFiles {
   ChatFiles(this._config, {ReadOnlyDirs? readOnlyDirs})
     : _readOnly = readOnlyDirs ?? ReadOnlyDirs.none();
@@ -39,7 +39,6 @@ class ChatFiles {
     "chat/inbox.json",
   };
 
-  /// The hash of a file with nothing in it.
   static final emptyHash = hashOf(const []);
 
   final AppConfig _config;
@@ -86,10 +85,8 @@ class ChatFiles {
       lines == 0 || lines <= log.length && hashOfLog(log.take(lines)) == hash;
 }
 
-/// What a file holds, and how large it is in bytes.
 typedef ChatFile = ({String hash, int size});
 
-/// One chat's [ChatFiles].
 class ChatFolder {
   ChatFolder._(this._files, this.chatId, this.project);
 
@@ -110,7 +107,6 @@ class ChatFolder {
       path: ?await _unlessUnreadable(() => _measure(file)),
   };
 
-  /// [files]' hashes.
   Future<Map<String, String>> index() async =>
       (await files()).map((path, file) => MapEntry(path, file.hash));
 
@@ -143,7 +139,6 @@ class ChatFolder {
     return _unlessUnreadable(file.readAsBytes);
   }
 
-  /// [path]'s hash, or null where there is no such file.
   Future<String?> hash(String path) async {
     final file = _file(path);
     return file != null && file.existsSync()
@@ -151,7 +146,6 @@ class ChatFolder {
         : null;
   }
 
-  /// The size in bytes of each of [paths] there is a file at.
   Map<String, int> sizes(Iterable<String> paths) => {
     for (final path in paths)
       if (_file(path)?.statSync() case final stat?
@@ -193,8 +187,8 @@ class ChatFolder {
     await _files._readOnly.of(resources).write(() => change(file));
   }
 
-  /// The file at [path], or null for one that is not the chat's: one that
-  /// leads out of it, through a link on the way included.
+  /// The file at [path], or null for one that leads out of the chat, through a
+  /// link on the way included.
   File? _file(String path) {
     if (!ChatFiles.isNameable(path)) return null;
     final [root, ...rest] = path.split("/");

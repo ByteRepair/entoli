@@ -1,5 +1,4 @@
-/// How voice mode is held, which the user picks rather than the models
-/// deciding it.
+/// How voice mode is held, which the user picks rather than the models.
 enum VoiceStyle {
   /// What is said goes to the agent as a turn, and its reply is read out.
   turns,

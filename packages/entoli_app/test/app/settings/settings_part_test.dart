@@ -23,7 +23,6 @@ class _Part with SettingsPart {
   bool supported(SettingReader reader) => canDo;
 }
 
-/// Leaves out the parts it names.
 class _Named extends SettingsFilter {
   const _Named(this.ids);
 

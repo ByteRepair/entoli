@@ -8,12 +8,10 @@ import "package:entoli_core/model/link_bytes.dart" show appLinkMaxLength;
 import "../core/l10n/translation.dart";
 import "share_choices.dart";
 
-/// What a share dialog's footer says, and whether it is a problem.
 typedef ShareStatus = ({String text, bool alarming});
 
-/// Where a share goes, one per tab of the share dialog: what the tab says,
-/// what of the ticks it leaves out, and what Share makes of them. The ticks
-/// themselves are [ShareChoices], one for both tabs.
+/// Where a share goes, one per tab of the share dialog; the ticks themselves
+/// are [ShareChoices], one for both tabs.
 enum ShareTarget {
   /// A link anyone can open in the viewer, up to [appLinkMaxLength] long.
   link(exact: false),
@@ -91,7 +89,6 @@ enum ShareTarget {
   };
 }
 
-/// What the share dialog closes with.
 sealed class ShareResult {
   const ShareResult();
 }

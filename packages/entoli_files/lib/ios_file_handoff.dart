@@ -8,8 +8,7 @@ import "package:entoli_core/model/file_handoff.dart";
 
 /// iOS, whose file manager is the Files app: the workspaces are there through
 /// the Runner's File Provider extension, and `FilesChannel.swift` opens Files
-/// at the folder. A file opens the way a desktop's does, and there is no share
-/// sheet here yet. See "The workspaces in the Files app" in ios/AGENTS.md.
+/// at the folder. See "The workspaces in the Files app" in ios/AGENTS.md.
 class IosFileHandoff implements FileHandoff {
   const IosFileHandoff();
 

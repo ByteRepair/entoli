@@ -3,8 +3,8 @@ import "frontmatter.dart";
 import "models.dart";
 import "skill_listing.dart";
 
-/// One skill or agent, exactly as Entoli stores it: YAML frontmatter, then the
-/// template a skill expands to or the system prompt an agent runs under.
+/// One skill or agent: YAML frontmatter, then a skill's template or an agent's
+/// system prompt.
 class PromptDocument {
   const PromptDocument({
     required this.kind,
@@ -21,9 +21,8 @@ class PromptDocument {
   final Map<String, String> frontmatter;
   final String body;
 
-  /// The nested `metadata:` map — the spec's extension point, and where
-  /// Entoli's own per-client keys live (`argument-hint`, `user-invocable`,
-  /// `disable-model-invocation`).
+  /// The spec's `metadata:` extension point, where Entoli's per-client keys
+  /// (`argument-hint`, `user-invocable`, `disable-model-invocation`) live.
   final Map<String, String> metadata;
 
   /// A skill's cards by name. See `docs/cards/`.
@@ -39,28 +38,20 @@ class PromptDocument {
 
   String? get argumentHint => metadata["argument-hint"];
 
-  /// Whether the `/` menu offers it. False is the model's half alone: a skill
-  /// the user can only reach by the model deciding to load it.
+  /// Whether the `/` menu offers it; false leaves the skill reachable only by
+  /// the model.
   bool get userInvocable =>
       metadata["user-invocable"]?.toLowerCase() != "false";
 
-  /// Whether the model may load it through the `skill` tool. False is the
-  /// user's half alone: the tool refuses it, reserved for `/name`.
+  /// Whether the model may load it through the `skill` tool; false reserves it
+  /// for `/name`.
   bool get modelInvocable =>
       metadata["disable-model-invocation"]?.toLowerCase() != "true";
 
-  /// Whether sending `/name` runs code rather than expanding the body as a
-  /// prompt template. What it dispatches to is the closed set in
-  /// `wired_skill.dart`; the body is then the skill's user-facing note, never
-  /// something a model reads.
-  ///
-  /// This is the decider where the document is in hand — composition time,
-  /// and the `skill` tool's gate — while the dispatch itself matches by name
-  /// alone, a build-stable set the reader of a resent turn can still answer.
+  /// Whether `/name` runs code (the closed set in `wired_skill.dart`) rather
+  /// than expanding the body as a prompt template.
   bool get isCallback => metadata["invocation"] == "callback";
 
-  /// Whether the model may load it and read its body: invocable by the model,
-  /// and not a callback, whose body is the user's note.
   bool get modelLoadable => modelInvocable && !isCallback;
 
   CompletionOption get option => CompletionOption(
@@ -69,7 +60,6 @@ class PromptDocument {
     argumentHint: argumentHint,
   );
 
-  /// This document with the fields given replaced, the rest as they are.
   PromptDocument copyWith({
     CompletionKind? kind,
     String? name,
@@ -88,11 +78,8 @@ class PromptDocument {
     listing: listing ?? this.listing,
   );
 
-  /// Only the top-level scalars and one nested `metadata:` map are read,
-  /// because `description`, an agent's `tools` and the metadata keys are all
-  /// the menu and the tool gates need. Everything else — lists of maps,
-  /// deeper maps — is dropped. The parsing lives in [Frontmatter], its own file so the
-  /// build-time generators can share it without the freezed models.
+  /// Reads only the top-level scalars and one nested `metadata:` map; parsing
+  /// lives in [Frontmatter] so the build-time generators can share it.
   factory PromptDocument.parse(
     CompletionKind kind,
     String name,
@@ -134,19 +121,16 @@ class PromptDocument {
   );
 }
 
-/// Somewhere prompt files come from — the app's own assets, or a directory the
-/// user drops files into.
+/// Somewhere prompt files come from: the app's assets or a user directory.
 abstract class PromptSource {
   Future<List<PromptDocument>> load(CompletionKind kind);
 }
 
-/// Every skill and agent the app offers, whichever backend is running the
-/// chat. This is the whole of what the composer's `/` and `@` menus show:
-/// Entoli owns the list, rather than asking a backend what it knows.
+/// Every skill and agent the app offers: the whole of what the composer's `/`
+/// and `@` menus show, owned by Entoli rather than a backend.
 class PromptLibrary {
-  /// [documents] are in precedence order, lowest first — a later one replaces
-  /// an earlier one of the same kind and name. That is how a file in
-  /// `$ENTOLI_CONFIG` overrides the preset it shares a name with.
+  /// [documents] are in precedence order, lowest first, so a `$ENTOLI_CONFIG`
+  /// file overrides the preset of the same name.
   PromptLibrary(Iterable<PromptDocument> documents) {
     for (final document in documents) {
       _byKind.putIfAbsent(document.kind, () => {})[document.name] = document;
@@ -173,10 +157,8 @@ class PromptLibrary {
     return (byName.keys.toList()..sort()).map((name) => byName[name]!).toList();
   }
 
-  /// What the composer's menus offer. `user-invocable: false` leaves a
-  /// document out of here — that is the whole of what the flag does, and it
-  /// applies to agents as well as skills, since a prompt file either belongs
-  /// in a menu or it does not.
+  /// What the composer's menus offer; `user-invocable: false` leaves a document
+  /// out, agents included.
   List<CompletionOption> options(CompletionKind kind) => [
     for (final document in entries(kind))
       if (document.userInvocable) document.option,
@@ -190,13 +172,12 @@ class PromptLibrary {
     for (final kind in CompletionKind.values) ...entries(kind),
   ];
 
-  /// The block a skill marks what only a turn that credits Entoli reads:
+  /// The block marking what only a turn that credits Entoli reads:
   /// `{{#signed}}…{{/signed}}`, or the `{{^signed}}` inverse.
   static const _attributionBlock = "signed";
 
-  /// This library as a turn reads skill bodies: each skill's attribution
-  /// block kept where [credit] and dropped where not. Agents are untouched,
-  /// and a library with nothing to change is returned as it is.
+  /// This library as a turn reads skill bodies: attribution blocks kept where
+  /// [credit] and dropped where not; agents are untouched.
   PromptLibrary withAttribution({required bool credit}) {
     final kept = {if (credit) _attributionBlock};
     var changed = false;
@@ -220,33 +201,19 @@ class PromptLibrary {
   }
 }
 
-/// A message that is nothing but `/name` plus arguments runs that skill. The
-/// name may not hold a slash, so `/usr/bin/foo is broken` stays prose. It is
-/// the whole of the message and there is at most one, which is what anchoring
-/// both ends says. Matches what `activeCompletionToken` offers in the
-/// composer's menu — anything it can offer has to dispatch here.
+/// A message that is nothing but `/name` plus arguments; the name may not hold
+/// a slash, and this matches what `activeCompletionToken` offers.
 final RegExp skillReference = RegExp(r"^/([^\s/]+)(?:\s+([\s\S]*))?$");
 
-/// `@name` addresses an agent, but only where the handle starts, so an email
-/// address (`me@general`) and a path (`a@b.c`) are not mentions. Markdown
-/// dressing around a handle — `**@murasaki**` — does not stop it being one.
+/// `@name` addresses an agent only where the handle starts, so `me@general` and
+/// `a@b.c` are not mentions; markdown around a handle still is.
 final _mention = RegExp(r"(?<![\w.-])@([\w.-]+)");
 
-/// The skill and agents [text] names that the library knows, as written — sigil
-/// on, `/review` and `@researcher` — ready to be recorded on the message as
-/// [Message.references] and read back by [expandedPrompt] and
-/// [mentionedAgents]. See "Skills and agents" in `packages/entoli_core/lib/model/AGENTS.md`.
-///
-/// The names alone, not what they meant: a skill is a directory of files, so a
-/// copy of its `SKILL.md` would be a part of it out of step with the rest, and
-/// an agent's body is read off the library by whoever runs as it. A name the
-/// library does not know is left out: it is more likely a path, or prose, than
-/// a document nobody defined. A name mentioned twice is recorded once.
+/// The skill and agent names [text] mentions that the library knows, sigils on,
+/// for [Message.references]. See "Skills and agents" in
+/// `packages/entoli_core/lib/model/AGENTS.md`.
 List<String> promptReferences(String text, PromptLibrary? library) => {
-  // A wired callback is not a thing the model is told what it meant: the
-  // turn runs code, and the skill's body is the user-facing note — expanded
-  // into the conversation it would be prose the model reads where no model is
-  // reading.
+  // A callback's body is the user's note, not a prompt for the model.
   if (skillReference.firstMatch(text.trim())?.group(1) case final name?)
     if (library?.find(CompletionKind.skill, name) case final document?
         when !document.isCallback)
@@ -256,9 +223,8 @@ List<String> promptReferences(String text, PromptLibrary? library) => {
       "${CompletionKind.agent.trigger}$name",
 }.toList();
 
-/// The task the model is given: the skill [references] recorded, as [library]
-/// holds it now, with the arguments in it — or the message unchanged where it
-/// recorded no skill, or the skill has since gone.
+/// The task the model is given: the recorded skill's body with its arguments, or
+/// [text] unchanged.
 String expandedPrompt(
   String text,
   List<String> references,
@@ -286,11 +252,9 @@ String expandedPrompt(
   return (document: document, arguments: match.group(2) ?? "");
 }
 
-/// A template with the user's arguments in it: substituted where the template
-/// left a `$ARGUMENTS` placeholder, appended where it left none. The one rule
-/// for both halves of a skill — the composer's `/name` expansion and the
-/// `skill` tool's result — so the model reads the same words whichever route
-/// it arrived by.
+/// A template with the user's arguments in it: `$ARGUMENTS` substituted where
+/// present, appended otherwise; the one rule for both the `/name` expansion and
+/// the `skill` tool.
 String withArguments(String body, String arguments) {
   if (body.contains(r"$ARGUMENTS")) {
     return body.replaceAll(r"$ARGUMENTS", arguments);
@@ -300,10 +264,9 @@ String withArguments(String body, String arguments) {
 
 final _blockTag = RegExp(r"\{\{([#^/])(\w+)\}\}");
 
-/// [content] with each `{{#name}}…{{/name}}` block kept where [name] is in
-/// [kept] and each `{{^name}}…{{/name}}` kept where it is not, the other
-/// dropped. Only [known] names are blocks; anything else is text, tags and
-/// all. Blocks nest, same-name ones included, and an unclosed tag is text.
+/// [content] with `{{#name}}…{{/name}}` kept where [name] is in [kept] and
+/// `{{^name}}…{{/name}}` where it is not; only [known] names are blocks, blocks
+/// nest, and an unclosed tag is text.
 String resolveBlocks(
   String content, {
   required Set<String> known,
@@ -362,13 +325,11 @@ String resolveBlocks(
   return out.toString();
 }
 
-/// One open block: the tag it opened with, whether its name is a block or
-/// text, whether what a known block holds is kept, and what it holds so far.
+/// One open block: the tag it opened with and what it holds so far.
 class _Block {
   _Block(this.name, this.tag, {required this.block, this.keep = false});
 
-  /// The root every write starts from. Its empty name matches no tag, so no
-  /// closing tag ever closes it.
+  /// The root every write starts from; its empty name matches no tag.
   _Block.root() : this("", "", block: true);
 
   final String name;
@@ -378,32 +339,21 @@ class _Block {
   final StringBuffer text = StringBuffer();
 }
 
-/// The agents the message asked to hand the work to, sigils off, in the order
-/// they were written — who the participant answering is told to delegate to,
-/// and who the room routes it to.
-///
-/// Off the record rather than the text: the mentions were resolved when the
-/// message was composed.
+/// The agents the message asked to hand work to, sigils off, in order; off the
+/// record, since mentions were resolved when the message was composed.
 List<String> mentionedAgents(List<String> references) =>
     references.map(nameOf).nonNulls.toList();
 
-/// The member name an author stamp carries — the sigil off, the library's
-/// name for them. An unnamed stamp names nothing.
+/// The member name an author stamp carries, sigil off; a stamp that is not an
+/// agent names nothing.
 String? nameOf(String? author) => author == null
     ? null
     : author.startsWith(CompletionKind.agent.trigger)
     ? author.substring(CompletionKind.agent.trigger.length)
     : null;
 
-/// Whether the room sent [message] to the participant called [viewer], a
-/// bare name — or, for null, whether it is a sub-agent's task, which no room
-/// routed. A say addressed elsewhere is somebody else's mail — the fact [Message.addressees] records and
-/// the projection words per viewer. Names are compared bare: the sigil is
-/// spelling, not identity, the same dialect [nameOf] reads in.
-///
-/// Only a user message is mail: what decides the task dress, which the
-/// projection's walk reads off user messages alone. A reply's routing is
-/// [Message.addressees] read directly.
+/// Whether the room sent [message] to [viewer] (a bare name), or for null
+/// whether it is a sub-agent's unrouted task; only a user message is mail.
 bool addressedTo(Message message, String? viewer) {
   if (message.role != MessageRole.user) return false;
   final to = message.addressees;
@@ -411,10 +361,8 @@ bool addressedTo(Message message, String? viewer) {
   return to.map(nameOf).contains(viewer);
 }
 
-/// The members [text] addresses, in the order it names them. A name the
-/// library does not know is prose, not an address — a member signing their own
-/// reply (`@scout reporting`) is not addressed by their own signature. The
-/// empty list is no address at all.
+/// The members [text] addresses, in order; a name the library does not know is
+/// prose, not an address.
 List<String> mentionsIn(String text, PromptLibrary library) => _mention
     .allMatches(text)
     .map((m) => m.group(1)!)
