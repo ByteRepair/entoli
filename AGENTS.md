@@ -205,6 +205,11 @@ Three rules:
   say why it did not work. Volume (a subprocess's output, a cache hit) is
   `logDetail`, debug-only.
 
+## Comments
+
+A comment gives the reason the code is a specific way. Do not restate obvious
+code, and keep what is left direct rather than verbose.
+
 ## Development
 
 - Build/test Linux desktop inside the `flutter-dev` toolbox (host lacks
