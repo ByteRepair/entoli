@@ -338,7 +338,7 @@ class PeerProject extends Project {
   }) async {
     final reply = await _ref
         .read(syncHubProvider)
-        .startRemoteChat(at, text, attachments: attachments);
+        .startRemoteChat(at, text, meta: meta, attachments: attachments);
     final id = reply?.chatId;
     if (id == null) return false;
     _ref.read(selectedChatIdProvider.notifier).select(id);
