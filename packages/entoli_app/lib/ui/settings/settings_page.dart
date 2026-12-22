@@ -17,11 +17,8 @@ class SettingsPage extends ConsumerStatefulWidget {
 
   final SettingsCategory? initialCategory;
 
-  /// Pushed for one category — the welcome tour's setup rows — rather
-  /// than arrived at through the settings list. That category is
-  /// the whole page on a wide window too, with nothing behind it: back leaves
-  /// settings rather than a list it skipped, and the panel is not drawn
-  /// beside what it was not used to pick.
+  /// Pushed for one category alone, the welcome tour's setup rows: back leaves
+  /// settings rather than a list it skipped.
   final bool focus;
 
   @override
@@ -30,20 +27,16 @@ class SettingsPage extends ConsumerStatefulWidget {
 
 class _SettingsPageState extends ConsumerState<SettingsPage> {
   /// General until something else is picked, so a wide window always has a
-  /// category beside the list and a narrow one has it highlighted there.
+  /// category beside the list.
   late SettingsCategory _category =
       widget.initialCategory ?? SettingsCategory.general;
 
   /// Whether the category is in front of the list in a narrow window. Kept
-  /// whatever the width, so a window narrowed after a pick lands on what the
-  /// user was reading rather than back on the list. A named category opens
-  /// in front; otherwise the list is what settings shows first.
+  /// whatever the width, so narrowing after a pick lands on what was read.
   late bool _categoryShown = widget.initialCategory != null;
 
-  /// The open category's unsaved edits, where it has a draft.
   bool Function()? _edited;
 
-  /// The open category's own actions in the bar.
   final _actions = ValueNotifier<List<PageAction>>(const []);
 
   @override
@@ -65,16 +58,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   /// stays synchronous and a transition starts this frame.
   bool get _unsaved => _edited?.call() ?? false;
 
-  /// Back from a category to the list, by the bar's button or the back key.
-  /// Synchronous where nothing is unsaved, so the frame's transition starts
-  /// on this frame.
+  /// Back from a category to the list. Synchronous where nothing is unsaved,
+  /// so the frame's transition starts on this frame.
   Future<void> _showList() async {
     if (_unsaved && !await confirmDiscard(context) || !mounted) return;
     setState(() => _categoryShown = false);
   }
 
-  /// Out of Settings, past a draft the user agrees to drop. In front of the
-  /// list back is the frame's, which goes to the list by [_showList].
+  /// Out of Settings, past a draft the user agrees to drop.
   Future<void> _popped(BuildContext context, bool didPop) async {
     if (didPop) return;
     if (_unsaved && !await confirmDiscard(context) || !context.mounted) return;
@@ -117,10 +108,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         contentShown: _categoryShown,
         onHideContent: _showList,
       ),
-      // The list is settings' own structure, so it is never hidden: nothing
-      // takes the bar's leading slot from its back button. In front of the
-      // list the button is drawn whatever is under the route, since it goes
-      // back to the list rather than out of settings.
+      // The list is never hidden, so nothing takes the bar's leading slot from
+      // its back button.
       bar: (mode) => switch (mode) {
         SidePanelMode.contentPage => _Bar(
           title: category.label.said(context.tr),
@@ -151,7 +140,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 }
 
-/// Settings' bar, holding what the open category put in [actions].
 class _Bar extends StatelessWidget implements PreferredSizeWidget {
   const _Bar({required this.title, required this.actions, this.onBack});
 
@@ -170,9 +158,7 @@ class _Bar extends StatelessWidget implements PreferredSizeWidget {
   );
 }
 
-/// The categories as a list: beside the page where there is room for one, and
-/// the page itself where there is not. Material, not Scaffold, since the
-/// frame owns that.
+/// The categories as a list; Material, not Scaffold, since the frame owns that.
 class _Categories extends ConsumerWidget {
   const _Categories({required this.selected, required this.onSelect});
 

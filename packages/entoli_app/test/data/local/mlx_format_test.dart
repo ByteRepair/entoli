@@ -6,9 +6,7 @@ import "package:entoli_core/model/local_model.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
-/// What an MLX directory says about itself once its files are on disk. The
-/// configs are the shapes the catalog's repositories publish: a hybrid whose
-/// numbers sit under `text_config`, and a plain one.
+/// What an MLX directory says about itself once its files are on disk.
 void main() {
   late Directory dir;
 

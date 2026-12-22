@@ -3,11 +3,9 @@ import "l10n/translation.dart";
 import "models.dart";
 import "tool_arg.dart";
 
-/// The tool names, named here rather than beside the schemas, for the same
-/// reason `artifactToolName` is: the agent dispatches on these, and what has
-/// to recognise a call by name — the dispatch, a test, a sync peer, the chat
-/// drawing a presented plan — reads this file rather than trusting the schema
-/// it was sent.
+/// The tool names, here rather than beside the schemas so every reader that
+/// recognises a call by name — the dispatch, a test, a sync peer, the chat
+/// drawing a presented plan — reads this file, not the schema it was sent.
 const planAddToolName = "plan_add";
 const planNextToolName = "plan_next";
 const planDoneToolName = "plan_done";
@@ -25,10 +23,9 @@ const _planWriters = {
 };
 
 /// How many results of [_planWriters] calls [messages] hold: a number that
-/// moves whenever the plan may have, and only then, so a reader of the file
-/// — across the sync channel, on a mirror — asks again on that and not on
-/// every part of a turn. A `bash` that rewrote the file is missed until the
-/// next of these lands.
+/// moves whenever the plan may have, so a reader of the file across the sync
+/// channel asks again on that and not on every part of a turn; a `bash` that
+/// rewrote the file is missed until the next of these lands.
 int planRevision(List<Message> messages) {
   final writers = {
     for (final message in messages)
@@ -51,8 +48,8 @@ int planRevision(List<Message> messages) {
   return revision;
 }
 
-/// Where the plan lives, relative to the chat's own workspace — the directory
-/// the model works in, so the model can read it and edit it around the tools.
+/// Where the plan lives, relative to the chat's own workspace, so the model can
+/// read and edit it around the tools.
 const planFileName = "PLAN.md";
 
 /// The section a task goes to when the model did not name one.
@@ -80,19 +77,17 @@ class PlanTask {
 
 enum PlanTaskStatus { pending, inProgress, done }
 
-/// The tasks filed under one heading of the plan.
 class PlanSection {
   const PlanSection(this.heading, this.tasks);
   final String heading;
   final List<PlanTask> tasks;
 }
 
-/// All compiled once: `_taskLine` runs once per line of the plan file, and a
-/// parse runs several times per tool call — the pattern `workspace.dart`
-/// names ("Both compiled once").
+/// All compiled once: `_taskLine` runs once per line, and a parse runs several
+/// times per tool call.
 ///
-/// A task is a bullet at the start of a line. An indented line under it is
-/// its details, so a list inside a task's plan is not a task of its own.
+/// A task is a bullet at the start of a line; an indented line under it is its
+/// details, not a task of its own.
 final _bullet = RegExp(r"^[-*]\s+(.*)$");
 final _marker = RegExp(r"^\[([ xX~])\]\s*(.*)$");
 final _markerOnly = RegExp(r"\[[ xX~]\]");
@@ -102,14 +97,9 @@ final _hashes = RegExp(r"^#+\s*");
 /// item's continuation.
 const _detailIndent = "  ";
 
-/// The plan's tasks, grouped under the headings they sat under, numbering
-/// from 1 across the whole file.
-///
-/// Liberal, because the file is also the model's own writing: a task is a
-/// list line whose marker is one of the plan statuses — a bare bullet counts
-/// as pending, so a plan written by hand still reads. Prose and other lists
-/// are ignored. A task written before any heading sits under the default
-/// one; the tools' own first line, `# Plan`, names nothing, since a heading
+/// The plan's tasks, grouped under the headings they sat under; liberal,
+/// because the file is also the model's own writing: a bare bullet counts as
+/// pending, a task before any heading sits under the default one, and a heading
 /// with no tasks under it is not a section.
 List<PlanSection> planSectionsFrom(String? text) {
   if (text == null) return const [];
@@ -117,8 +107,8 @@ List<PlanSection> planSectionsFrom(String? text) {
   var heading = planDefaultSection;
   var tasks = <PlanTask>[];
   var index = 0;
-  // The task being read and its detail lines, held until the next line that
-  // is neither, since only then are the details known to be over.
+  // The task being read and its detail lines, held until the next line that is
+  // neither.
   ({PlanTaskStatus status, String? text})? open;
   final details = <String>[];
 
@@ -161,7 +151,6 @@ List<PlanSection> planSectionsFrom(String? text) {
   return sections;
 }
 
-/// The tasks of a plan file's text, in file order, numbering from 1.
 List<PlanTask> planTasksFrom(String? text) => [
   for (final section in planSectionsFrom(text)) ...section.tasks,
 ];
@@ -194,43 +183,35 @@ String _dedent(List<String> lines) => [
   return (status: PlanTaskStatus.pending, text: plain);
 }
 
-/// How many tasks are done and how many there are.
 (int done, int total) planProgress(String? text) =>
     progressOf(planTasksFrom(text));
 
-/// How many of [tasks] are done, and of how many.
 (int done, int total) progressOf(List<PlanTask> tasks) =>
     (tasks.where((t) => t.status == PlanTaskStatus.done).length, tasks.length);
 
-/// [progressOf] every task under [sections].
 (int done, int total) sectionsProgress(List<PlanSection> sections) =>
     progressOf([for (final s in sections) ...s.tasks]);
 
-/// The first task neither done nor in progress, or null.
 PlanTask? planNext(String? text) => planTasksFrom(
   text,
 ).where((t) => t.status == PlanTaskStatus.pending).firstOrNull;
 
-/// The task in progress, or null: the work the plan has taken.
 PlanTask? planInProgress(String? text) => planTasksFrom(
   text,
 ).where((t) => t.status == PlanTaskStatus.inProgress).firstOrNull;
 
-/// Whether a tool named [toolName] can change the plan: the plan tools, and
-/// the file tools the model edits it with. A `bash` that rewrites it is not
-/// among them, as [planRevision] says.
+/// Whether a tool named [toolName] can change the plan; a `bash` that rewrites
+/// it is not among them, as [planRevision] says.
 bool writesPlan(String toolName) => _planWriters.contains(toolName);
 
-/// Whether a plan is under way: a task in progress, which is a plan approved
-/// and its work taken. The one state where a reply with no tool call is a
-/// stop in the middle, and where taking another task would be one too many.
+/// Whether a plan is under way: a task in progress, where a reply with no tool
+/// call is a stop in the middle.
 bool planUnderWay(String? text) =>
     planTasksFrom(text).any((t) => t.status == PlanTaskStatus.inProgress);
 
-/// [task] as the model named it — the number a taken task reported, or enough
-/// of the task's text to identify it — matched against the plan's tasks.
-/// Null where nothing matches; null where the text names several, since the
-/// caller refuses rather than guesses.
+/// [task] as the model named it — a number or the start of the task's text —
+/// matched against the plan's tasks; null where nothing matches or several do,
+/// since the caller refuses rather than guesses.
 PlanTask? planFind(String? text, String task) {
   final tasks = planTasksFrom(text);
   final trimmed = task.trim();
@@ -244,9 +225,8 @@ PlanTask? planFind(String? text, String task) {
   return hits.length == 1 ? hits.single : null;
 }
 
-/// The tasks whose text holds [task], case-insensitively — what a refusal
-/// names when [planFind] matched nothing. The matcher's fallback, beside the
-/// matcher, so the two cannot drift apart.
+/// The tasks whose text holds [task], what a refusal names when [planFind]
+/// matched nothing, kept beside the matcher so the two cannot drift apart.
 List<PlanTask> planCandidates(String? text, String task) {
   final needle = task.trim().toLowerCase();
   if (needle.isEmpty) return const [];
@@ -256,8 +236,8 @@ List<PlanTask> planCandidates(String? text, String task) {
 }
 
 /// Add [task] to the end of [section], with [details] indented under it,
-/// creating the heading where neither the section nor the file exists yet.
-/// The rest of the file stands, since the prose in it is not ours to rewrite.
+/// creating the heading where neither the section nor the file exists yet; the
+/// rest of the file stands, since the prose in it is not ours to rewrite.
 String planAddTask(
   String? text,
   String task, {
@@ -306,8 +286,7 @@ String planAddTask(
 }
 
 /// Set the task at [index] (1-based, as [planTasksFrom] numbers them) to
-/// [status]. The one line's marker is rewritten; everything else stands.
-/// Null where the plan has no such task.
+/// [status]; only that line's marker is rewritten, and null means no such task.
 String? planMark(String? text, int index, PlanTaskStatus status) {
   if (text == null) return null;
   final lines = text.split("\n");
@@ -329,33 +308,26 @@ String? planMark(String? text, int index, PlanTaskStatus status) {
   return null;
 }
 
-/// The `plan_add` tool's result: what was added and where the plan stands.
-/// No index is claimed: where the task went is a section's end, which is not
-/// necessarily the plan's end, and the numbers the model uses are the ones
-/// a taken task reports.
+/// The `plan_add` tool's result; no index is claimed, since where the task went
+/// is a section's end, not necessarily the plan's.
 String planAddResult(String task, (int done, int total) progress) =>
     "Added: ${task.trim()}. ${progress.$2} task(s) in the plan, "
     "${progress.$1} done.";
 
-/// A taken task's result — `plan_next`'s, and what Go and `plan_done` add
-/// when they take the next: the task and the plan written for it, so the
-/// work starts from what the user approved.
+/// A taken task's result — the task and the plan written for it, so the work
+/// starts from what the user approved.
 String planNextResult(PlanTask task, (int done, int total) progress) => [
   "Task ${task.index} of ${progress.$2}: ${task.text}",
   if (task.details.isNotEmpty) task.details,
 ].join("\n\n");
 
-/// The `plan_done` tool's result.
 String planDoneResult(PlanTask task, (int done, int total) progress) =>
     "Task ${task.index} done: ${task.text}. ${progress.$1} of ${progress.$2} "
     "tasks done.";
 
-/// The verdict `present_plan` asks with: one question, fixed, the plan drawn
-/// in the chat above it. Go is the one option, machine-readable so the
-/// verdict reads as an outcome of presenting; anything else is what the user
-/// typed into the panel's own answer, and is the change they want. A bare
-/// "request changes" button used to be the other option, and it ended the
-/// question with nothing said about what to change.
+/// The verdict `present_plan` asks with: one fixed question, the plan drawn in
+/// the chat above it, Go as the one option and any other answer the change the
+/// user wants.
 class PlanApproval extends AskQuestion {
   PlanApproval(String? title, [Translations? tr])
     : this._(title, tr ?? englishWords);
@@ -376,16 +348,14 @@ class PlanApproval extends AskQuestion {
   PlanApproval shown(Translations tr) => PlanApproval(title, tr);
 }
 
-/// The question as another device reads it off a `present_plan` call's
-/// arguments, in the one shape `askQuestionsFrom` round-trips. The call's
-/// arguments are not questions — they name a title — so the questions, not
-/// the tool args, are what travels as `AskRequest.argumentsJson`.
+/// The question as another device reads it: the call's arguments name a title,
+/// not questions, so the questions are what travels as
+/// `AskRequest.argumentsJson`.
 String planApprovalQuestionsJson(String? title) =>
     askQuestionsJson([PlanApproval(title)]);
 
-/// What `present_plan` reports, from the verdict the panel handed back. It
-/// rides in the tool result, so the projection words it the same way whether
-/// the turn is running now or being read back out of the log.
+/// What `present_plan` reports, riding in the tool result so the projection
+/// words it the same way live or read back out of the log.
 String planVerdict(String? verdict) => switch (verdict) {
   "go" =>
     "Approved: the user pressed Go. Work through the plan one task at a "
@@ -400,9 +370,8 @@ String planVerdict(String? verdict) => switch (verdict) {
         "present it again. Do not start executing until the answer is Go.",
 };
 
-/// A `present_plan` call's title, the plan's name in the chat and on the
-/// question. Everything is optional, so only a body that is not an object at
-/// all fails.
+/// A `present_plan` call's title; everything is optional, so only a body that
+/// is not an object at all fails.
 ({String? title})? presentPlanArgsFrom(String? json) {
   if (decodeArgs(json) == null) return null;
   return (title: stringArg(json, "title"));

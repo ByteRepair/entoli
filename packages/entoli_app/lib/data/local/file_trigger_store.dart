@@ -9,12 +9,8 @@ import "package:entoli_core/model/trigger.dart";
 
 /// The user's triggers, one JSON list at `<dataDir>/reminders.json` — the
 /// file the reminder feature wrote, kept where it is because a rename is a
-/// migration. Read at startup, written whole on every change — the list is
-/// small and there is no log to append to.
-///
-/// Writes go through a rename like every other document: the boot receiver
-/// reads this file with no engine running, so a read landing mid-write must
-/// never find a half-written one.
+/// migration. Written whole on every change and through a rename: the boot
+/// receiver reads this file with no engine running.
 class FileTriggerStore {
   FileTriggerStore(this._config) : _write = RenameWriter(_config.fs);
 
@@ -27,9 +23,8 @@ class FileTriggerStore {
       if (!file.existsSync()) return const [];
       final text = await file.readAsString();
       final list = jsonDecode(text) as List<dynamic>;
-      // Per record, not per file: one entry this build cannot read is one
-      // lost trigger, not a list emptied out and written back over its
-      // neighbours on the next save.
+      // Per record, not per file: one entry this build cannot read loses one
+      // trigger, not the list written back emptied over its neighbours.
       final triggers = <Trigger>[];
       for (final entry in list) {
         if (entry is! Map<String, dynamic>) continue;
@@ -52,11 +47,10 @@ class FileTriggerStore {
   );
 }
 
-/// A small int unique among the triggers on disk, for the alarm PendingIntent.
-/// Assigned once at creation and kept for the trigger's life; derived codes
-/// would collide occasionally and a collision silently overwrites another
-/// trigger's alarm. Only the clock kinds use one, but every record carries
-/// the slot so codes stay unique without walking which kind wants what.
+/// A small int unique among the triggers on disk, for the alarm PendingIntent;
+/// assigned once at creation, since derived codes would collide and silently
+/// overwrite another trigger's alarm. Every record carries the slot, so codes
+/// stay unique without walking which kind wants what.
 int nextRequestCode(List<Trigger> triggers) => triggers.isEmpty
     ? 1
     : triggers.map((t) => t.requestCode ?? 0).reduce(max) + 1;

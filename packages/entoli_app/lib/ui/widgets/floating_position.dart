@@ -5,22 +5,8 @@ import "package:flutter/widgets.dart";
 /// A child of a [Wrap] whose painted position glides to wherever the wrap
 /// next puts it, instead of snapping there.
 ///
-/// The wrap lays this out as an ordinary child and moves it by rewriting
-/// [WrapParentData.offset] — after [RenderBox.layout] has returned, and
-/// without asking the child to repaint, so nothing in a box tree can
-/// interpolate that jump and nothing would even see it. [RenderFloatingPosition]
-/// does both: it paints its child at the offset the paint is catching up to,
-/// and it asks for that paint after every layout, where the wrap has already
-/// written the new slot. It retargets mid-flight from where the child
-/// visually is, which is what makes a chip pushed onto a new line by its
-/// neighbours appear to travel there rather than teleport.
-///
-/// The glide follows one fixed deadline per run — each frame closes the same
-/// eased share of whatever gap remains — so a target that keeps moving while
-/// a neighbour's size animates is chased smoothly and landed on exactly when
-/// the run ends, rather than crawled after. Hit-testing and paint transforms
-/// follow the painted offset, so a tap or a tooltip anchor lands where the
-/// child is shown, not where it is laid out.
+/// Hit-testing and paint transforms follow the painted offset, so a tap or a
+/// tooltip anchor lands where the child is shown, not where it is laid out.
 class FloatingPosition extends SingleChildRenderObjectWidget {
   const FloatingPosition({
     super.key,
@@ -29,10 +15,8 @@ class FloatingPosition extends SingleChildRenderObjectWidget {
     this.curve = Curves.easeOut,
   });
 
-  /// How long a glide takes.
   final Duration duration;
 
-  /// The easing a glide follows.
   final Curve curve;
 
   @override
@@ -51,21 +35,15 @@ class RenderFloatingPosition extends RenderProxyBox {
 
   late final Ticker _ticker;
 
-  /// How long a glide takes, and the easing it follows.
   final Duration duration;
   final Curve curve;
 
-  /// Where the child is painted, against the slot the wrap gave it.
   Offset? _painted;
 
-  /// What the current run is catching up to.
   Offset? _target;
 
-  /// The eased progress already spent of the current run.
   double _eased = 0;
 
-  /// The settled offset the parent laid out, which is what the wrap would
-  /// paint at without this render object.
   Offset get _settled {
     final data = parentData;
     return data is WrapParentData ? data.offset : Offset.zero;
@@ -74,9 +52,7 @@ class RenderFloatingPosition extends RenderProxyBox {
   /// Where the child is being painted this frame, for tests to assert on.
   Offset get paintedOffset => _painted ?? _settled;
 
-  /// The painted offset minus the settled one: where the child is shown
-  /// relative to where the wrap laid it. Zero before the first paint, when
-  /// there is no shown position yet.
+  /// Zero before the first paint, when there is no shown position yet.
   Offset get _delta {
     final painted = _painted;
     return painted == null ? Offset.zero : painted - _settled;

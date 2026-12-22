@@ -1,16 +1,12 @@
-/// The user's profile, injected at the end of the system prompt so the model
-/// has context about who it is talking to. Every field is optional, and null
-/// means "not set" — both on disk and in the rendered prompt, where a field
-/// that is null is omitted rather than shown as blank. What the user wants
-/// applied to every turn is not here: that is the global AGENTS.md at the
-/// data dir's root, read with the instructions.
+/// The user's profile, injected at the end of the system prompt; every field is
+/// optional and null means unset, and what applies to every turn is the global
+/// AGENTS.md at the data dir's root, not here.
 class Profile {
   const Profile({this.name, this.dateOfBirth, this.religion, this.profession});
 
   final String? name;
 
-  /// ISO `YYYY-MM-DD`. Stored as a string to avoid imposing a date format on
-  /// the file; the UI picks it with a date picker and serializes it here.
+  /// ISO `YYYY-MM-DD`, stored as a string so the file imposes no date format.
   final String? dateOfBirth;
   final String? religion;
   final String? profession;

@@ -25,7 +25,6 @@ import "package:flutter_test/flutter_test.dart";
 import "../fakes.dart" show FakeCopiesInProgress, FakeRemoteChats;
 import "../harness.dart";
 
-/// A paired device's chat kept here, as it is drawn.
 void main() {
   late TestApp app;
   tearDown(() => app.dispose());
@@ -200,7 +199,6 @@ void main() {
     expect(find.text("Share"), findsNothing);
   });
 
-  /// Saves the settings page, which has nothing unsaved once that has landed.
   Future<void> save(WidgetTester tester) async {
     await tester.tap(find.widgetWithText(FilledButton, "Save"));
     final page = tester.widget<DiscardGuard>(find.byType(DiscardGuard));
@@ -319,7 +317,6 @@ void main() {
   });
 }
 
-/// A chat as its home device has it.
 class _Home extends Fake implements RemoteChats {
   _Home(this.state);
 

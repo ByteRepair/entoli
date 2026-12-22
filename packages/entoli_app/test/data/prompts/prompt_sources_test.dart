@@ -37,9 +37,8 @@ Future<void> install(AppConfig config) => installBundledSkills(
   ReadOnlyDirs((paths, {required writable, executable = false}) async {}),
 );
 
-/// A project directory on disk with its `project.json` seeded the way the
-/// settings page writes it — through [ProjectSettings.save], which is
-/// `documents.write` underneath.
+/// A project directory with its `project.json` seeded through
+/// [ProjectSettings.save].
 Future<void> seedProject(
   AppConfig config,
   String project, {
@@ -49,7 +48,6 @@ Future<void> seedProject(
   await (ProjectSettings()..omada = omada).save(config, project: project);
 }
 
-/// One agent file in [project]'s `agents/` directory.
 void seedAgent(
   AppConfig config,
   String project,
@@ -196,8 +194,7 @@ void main() {
       await install(config);
       final marker = p.join(root.path, "artifact", "SKILL.md");
       // The self-heal only writes where the disk copy differs, so an edit here
-      // is what makes the acquire load-bearing: with a no-op one, the edit
-      // survives (the failed write is swallowed) and the content check fails.
+      // makes the acquire load-bearing.
       File(marker).writeAsStringSync("the user's edit");
       await setTreeWritable([root.path], writable: false, executable: true);
 
@@ -440,9 +437,8 @@ void main() {
       contains("skill-creator"),
       reason: "skill-creator carries its own licence",
     );
-    // The registry is write-only from here; the page reads it back through
-    // the framework. What is testable is that every name it should carry is
-    // derivable, and the decoder behind it does not throw.
+    // The registry is write-only from here; what is testable is that every
+    // name is derivable.
     for (final name in withLicence) {
       final licence = bundledSkillFiles.firstWhere(
         (f) => f.name == name && f.relativePath == "LICENSE.txt",
@@ -452,9 +448,8 @@ void main() {
   });
 
   group("project scoping", () {
-    // The presets are the locally written skills, pinned by name in
-    // full: nothing the marketplace serves ships built in. Every local
-    // skill is unscoped, so every project inherits the whole lot.
+    // Presets are the locally written skills, pinned by name: every local skill
+    // is unscoped.
     const localSkills = {
       "artifact",
       "browser",
@@ -523,8 +518,8 @@ void main() {
       () async {
         final config = tempConfig();
         await config.ensureDirs();
-        // My Team's own agent directory: a project dir is one the user writes
-        // into only through the app, so the test writes it directly.
+        // My Team's agent directory: the test writes the project dir directly,
+        // as the app would.
         await seedProject(config, "on-team", omada: true);
         await seedProject(config, "off-team", omada: false);
         seedAgent(config, "my-team", "scout", "the scout");
@@ -615,7 +610,6 @@ void main() {
       () async {
         final config = tempConfig();
         await config.ensureDirs();
-        // Default's user skill.
         Directory(
           p.join(config.promptsDir(CompletionKind.skill), "shared"),
         ).createSync(recursive: true);
@@ -624,7 +618,6 @@ void main() {
         ).writeAsStringSync(
           "---\nname: shared\ndescription: default's\n---\n\nDefault.\n",
         );
-        // The project's override of the same name.
         Directory(
           p.join(
             config.promptsDir(CompletionKind.skill, project: "my-project"),
@@ -732,7 +725,7 @@ void main() {
         final tiers = promptTiers(project: null, config: config);
 
         expect(await _bytes(readAgentPicture(config, "scout", tiers)), isNull);
-        // A stray file with another extension is no picture — the .png alone is.
+        // A stray file with another extension is no picture — only the .png is.
         Directory(
           config.promptsDir(CompletionKind.agent, project: null),
         ).createSync(recursive: true);
@@ -789,8 +782,7 @@ void main() {
   });
 }
 
-/// The bytes of a photo face, or null where there is no face. A Bot Avatar
-/// is no photo, which these tests never seed.
+/// The bytes of a photo face, or null where there is no face.
 Future<List<int>?> _bytes(Future<AgentFace?> face) async =>
     switch (await face) {
       AgentPhoto(:final bytes) => bytes,

@@ -22,15 +22,13 @@ import "tone.dart";
 export "conversation_ref.dart";
 export "sub_agent_log.dart" show SubAgentFeed, SubAgentAppend;
 
-/// Streamed events from an agent turn. The UI renders these as they arrive.
+/// Streamed events from an agent turn.
 sealed class AgentEvent {
   const AgentEvent();
 }
 
-/// The model is about to answer. A turn is several responses — think, call a
-/// tool, look at the result, think again — and every part produced from here
-/// until the next one belongs to this one. See [MessagePart] for why they have
-/// to be kept together.
+/// The model is about to answer. Every part produced from here until the next
+/// one belongs to this response. See [MessagePart].
 class ResponseStart extends AgentEvent {
   const ResponseStart(this.id);
   final String id;
@@ -41,16 +39,15 @@ class TextDelta extends AgentEvent {
   final String text;
 }
 
-/// A chunk of the model's thinking. Apart from [TextDelta] because it is not
-/// the reply — it belongs behind the turn's "Thought for..." label.
+/// A chunk of the model's thinking, not the reply: it belongs behind the turn's
+/// "Thought for..." label.
 class ReasoningDelta extends AgentEvent {
   const ReasoningDelta(this.text);
   final String text;
 }
 
-/// The thinking block is closed. [text] is the whole of it: a provider that
-/// streams no deltas still sends it here, so it is what the block ends up
-/// holding.
+/// The thinking block is closed; [text] is the whole of it, for a provider that
+/// streams no deltas.
 class ReasoningEnd extends AgentEvent {
   const ReasoningEnd({this.text, this.duration, this.signature});
   final String? text;
@@ -72,43 +69,32 @@ class ToolResultEvent extends AgentEvent {
 }
 
 /// Instruction files were read into the model's context for the first time in
-/// this conversation — the turn's up-front `AGENTS.md` load, or a nested file
-/// a `read` pulled in. Persisted as an [InstructionsPart] rather than
-/// turn-scoped view state: the read is a fact about the conversation, and a
-/// reloaded chat redraws the label it makes. Emitted only for files the
-/// history does not already record, so one conversation labels a file once.
+/// this conversation — the turn's up-front `AGENTS.md` load, or a nested file a
+/// `read` pulled in — persisted as an [InstructionsPart] so a reloaded chat
+/// redraws the label; emitted only for files the history does not record.
 class InstructionsReadEvent extends AgentEvent {
   const InstructionsReadEvent(this.files);
   final List<InstructionRef> files;
 }
 
 /// A command the user ran themselves finished — the whole of a `!` turn, which
-/// never reaches a model. Carries the part rather than the command and its
-/// outcome separately, since the two are one thing that happened and the
-/// recorder has nothing of its own to add to them.
+/// never reaches a model.
 class ShellRunEvent extends AgentEvent {
   const ShellRunEvent(this.run);
   final ShellRunPart run;
 }
 
-/// What a running command has printed, as it prints it. Turn-scoped view state
-/// like [StatusEvent]: the call/result pair is what `conv.jsonl` keeps, and the
-/// final output is what that result carries — nothing here is persisted, and a
-/// reloaded chat has no trace of it. The text is the tail of what has printed,
-/// not the whole, and whitespace-only tails are not worth reporting.
-///
-/// [callId] is the `bash` call the output belongs to, null where the command
-/// is the user's own `!` turn. Nothing routes on it today — one watched run
-/// per chat, the block trailing on the waiting message — but the callback the
-/// agent is handed knows it, and a second watched run would need it.
+/// The tail of what a running command has printed, as it prints it —
+/// turn-scoped and never persisted. [callId] is the `bash` call it belongs to,
+/// null for the user's own `!` turn.
 class ShellOutputEvent extends AgentEvent {
   const ShellOutputEvent({this.callId, required this.text});
   final String? callId;
   final String text;
 }
 
-/// What a request held, once its reply is in, and who answered it. The newest
-/// of a turn is the one its close writes; see [Message.context].
+/// What a request held once its reply is in, and who answered it; the newest of
+/// a turn is the one its close writes. See [Message.context].
 class ContextEvent extends AgentEvent {
   const ContextEvent(
     this.usage, {
@@ -128,11 +114,8 @@ class ContextEvent extends AgentEvent {
   final int? outputTokens;
 }
 
-/// An HTML artifact was rendered and saved. Persisted as a [MessagePart] rather
-/// than turn-scoped view state: the artifact is durable, and a reloaded chat
-/// has to redraw the label and re-open it. The tool call/result pair that
-/// produced it is what the conversation keeps, and this is the one extra part
-/// that carries the artifact identity.
+/// An HTML artifact was rendered and saved, persisted as a [MessagePart] that
+/// carries the artifact identity a reloaded chat needs to redraw it.
 class ArtifactEvent extends AgentEvent {
   const ArtifactEvent({
     required this.artifactId,
@@ -151,17 +134,16 @@ class IntegrationRequestEvent extends AgentEvent {
   final IntegrationRequestPart part;
 }
 
-/// An image the model made, already saved under the chat's `resources/`.
-/// Recorded as the reply's own [FilePart], so it is drawn where it was made.
+/// An image the model made, already saved under the chat's `resources/`,
+/// recorded as the reply's own [FilePart] so it is drawn where it was made.
 class ImageEvent extends AgentEvent {
   const ImageEvent(this.part);
   final FilePart part;
 }
 
-/// A skill was drafted in the workspace and packaged for the user to install.
-/// Persisted as a [MessagePart] like [ArtifactEvent], so a reloaded chat redraws
-/// the install card. The `.skill` package is staged under the chat's directory,
-/// so it is deleted with the chat.
+/// A skill was drafted in the workspace and packaged for the user to install,
+/// persisted as a [MessagePart] like [ArtifactEvent]; the `.skill` package is
+/// staged under the chat's directory, so it is deleted with the chat.
 class SkillInstallEvent extends AgentEvent {
   const SkillInstallEvent({required this.installId, required this.title});
   final String installId;
@@ -173,7 +155,7 @@ class ApprovalRequestEvent extends AgentEvent {
   final ToolApproval approval;
 }
 
-/// The agent has put questions to the user and is waiting on them. The composer
+/// The agent has put questions to the user and is waiting on them; the composer
 /// gives way to them until they are answered.
 class QuestionRequestEvent extends AgentEvent {
   const QuestionRequestEvent(this.request);
@@ -183,10 +165,8 @@ class QuestionRequestEvent extends AgentEvent {
 class DoneEvent extends AgentEvent {
   const DoneEvent({this.aborted = false});
 
-  /// The turn was cancelled rather than run out. It rides on the event so that
-  /// every route to [AgentBackend.abort] records the same thing — the caller is
-  /// no longer the only one who knows, which it was while the composer's stop
-  /// button was the only route.
+  /// The turn was cancelled rather than run out, carried on the event so every
+  /// route to [AgentBackend.abort] records the same thing.
   final bool aborted;
 }
 
@@ -205,26 +185,18 @@ const startSessionToolName = "start_session";
 /// The tool that stops a sub-agent or a sub-session at work.
 const stopToolName = "stop";
 
-/// What the turn is doing right now, for the row the spinner is on. Null means
-/// it is no longer worth saying — the reply has started, and the caret says the
-/// rest.
-///
-/// Turn-scoped view state like [RetryEvent]: nothing here is persisted, and a
-/// conversation read back off disk has no trace of it. It exists because a
-/// spinner on its own cannot be told apart from a hang, and on a model running
-/// on the device that wait is minutes rather than seconds.
-///
-/// [label] is already worded for the reader ("Reading the prompt · 43%"): what
-/// is worth saying differs per provider and per tool, and the loop is the only
-/// thing that knows which it is waiting on.
+/// What the turn is doing right now, for the row the spinner is on —
+/// turn-scoped view state never persisted, worded for the reader since what is
+/// worth saying differs per provider and per tool, and null once the reply has
+/// started.
 class StatusEvent extends AgentEvent {
   const StatusEvent(this.label);
 
   final String? label;
 }
 
-/// An attempt failed and is being retried. The turn is still alive, so this is
-/// a status, not an outcome — but it is the first sign of trouble.
+/// An attempt failed and is being retried: the turn is still alive, so this is
+/// a status, not an outcome.
 class RetryEvent extends AgentEvent {
   const RetryEvent({required this.attempt, required this.message});
   final int attempt;
@@ -238,10 +210,10 @@ class ErrorEvent extends AgentEvent {
   /// The stack of an exception a catch-all caught; see [ErrorPart.trace].
   final String? trace;
 
-  /// Whether carrying the turn on could plausibly succeed — a connection that
-  /// dropped, a provider that hiccuped — as opposed to one nothing retries
-  /// out of: a rejected key, a bad request, no model selected. What the
-  /// controller's automatic retry rounds ask before re-entering [resume].
+  /// Whether carrying the turn on could plausibly succeed — a dropped
+  /// connection, a provider hiccup — as opposed to a rejected key, a bad
+  /// request or no model; what the controller's automatic retry asks before
+  /// re-entering [resume].
   final bool retryable;
 }
 
@@ -253,10 +225,9 @@ class SteerEvent extends AgentEvent {
   final Message message;
 }
 
-/// What the user has said to a running turn and the turn has not read yet.
-/// The room offers; the agent takes at its next step boundary; whatever is
-/// left when the turn ends is the room's to queue. See "Steering a turn" in
-/// `packages/entoli_core/lib/model/room/AGENTS.md`.
+/// What the user has said to a running turn and the turn has not read yet: the
+/// room offers, the agent takes at its next step boundary. See "Steering a
+/// turn" in `packages/entoli_core/lib/model/room/AGENTS.md`.
 class SteerInbox {
   final List<Message> _pending = [];
   bool _closed = false;
@@ -268,10 +239,8 @@ class SteerInbox {
     return true;
   }
 
-  /// What the turn has not read yet.
   List<Message> get pending => List.unmodifiable(_pending);
 
-  /// Takes [id] back where the turn has not read it yet.
   Message? withdraw(String id) {
     final at = _pending.indexWhere((m) => m.id == id);
     return at < 0 ? null : _pending.removeAt(at);
@@ -290,10 +259,9 @@ class SteerInbox {
   }
 }
 
-/// The turn's review moved the chat's goal: met, blocked, or paused for a
-/// model that kept stopping without doing anything. Not a part: the room
-/// writes it to the log as a `goal` record after the reply, which is what
-/// the goal is folded from. See "Goals" in `packages/entoli_core/lib/model/AGENTS.md`.
+/// The turn's review moved the chat's goal: met, blocked, or paused for a model
+/// that kept stopping. The room writes it to the log as a `goal` record after
+/// the reply. See "Goals" in `packages/entoli_core/lib/model/AGENTS.md`.
 class GoalEvent extends AgentEvent {
   const GoalEvent(this.change, this.objective, {this.reason});
   final GoalChange change;
@@ -301,30 +269,23 @@ class GoalEvent extends AgentEvent {
   final String? reason;
 }
 
-/// The agent ran out of steps without finishing. Not an [ErrorEvent]: the turn
-/// gave up because it hit the step limit, not because something broke, so no
-/// [ErrorPart] is added to the message. The turn still ends as
-/// [TurnEnd.stepLimit], which is resumable — the Continue bar offers to carry
-/// on.
+/// The agent ran out of steps without finishing — not an [ErrorEvent], so no
+/// [ErrorPart] is added and the turn ends as [TurnEnd.stepLimit].
 class StepLimitEvent extends AgentEvent {
   const StepLimitEvent(this.limit);
   final int limit;
 }
 
-/// A non-error notice the turn wants the UI to show — auto mode pausing, for
-/// instance. Turn-scoped like [RetryEvent]: it is view state, not a message
-/// part, so it is not persisted.
+/// A non-error notice for the UI, like auto mode pausing — turn-scoped, never
+/// persisted.
 class InfoEvent extends AgentEvent {
   const InfoEvent(this.message);
   final String message;
 }
 
-/// What a turn may read and remember, resolved once by `ChatRepository` from
-/// the app's gates over which project's store answers. [off] is the value
-/// while the subsystem is closed, which is the shipped default: a turn then
-/// carries no store and the agent never touches a memory directory. The
-/// AGENTS.md files a turn reads are not here: they are read whether or not
-/// the subsystem runs.
+/// What a turn may read and remember, resolved once by `ChatRepository`; [off]
+/// is the shipped default, where a turn carries no store. The AGENTS.md files a
+/// turn reads are read regardless.
 class MemorySettings {
   /// Whether `@path` references inside an AGENTS.md are expanded into extra
   /// files.
@@ -379,19 +340,16 @@ class MemorySettings {
 }
 
 /// What a background write to the memories says after the turn that earned
-/// it — the "kept a note" line. The turn's own event stream is closed by then,
-/// so this is the half of it the stream cannot carry.
+/// it — the "kept a note" line — which the closed event stream cannot carry.
 class MemoryNote {
   const MemoryNote(this.chatId, this.kept);
 
   final String chatId;
 
-  /// How many memories were kept.
   final int kept;
 }
 
-/// The one-shot side of the backend: the notes are added as they land and a
-/// page listens for the ones its chat is about.
+/// The one-shot side of the backend: notes are added as they land.
 class MemoryNotes {
   final StreamController<MemoryNote> _controller =
       StreamController<MemoryNote>.broadcast();
@@ -406,11 +364,9 @@ class MemoryNotes {
 }
 
 /// Everything a turn runs under, resolved once by `ChatRepository` from the
-/// chat's `meta.json` over the app's `settings.json`. One value because every
-/// way of starting a turn takes all of it, and a forwarding site that drops one
-/// field is silent.
+/// chat's `meta.json` over the app's `settings.json`; one value because a
+/// forwarding site that drops a field is silent.
 class TurnSettings {
-  /// What this turn reads and remembers.
   final MemorySettings memory;
 
   /// Only ever a matched pair: the registry keys clients by provider id.
@@ -468,15 +424,12 @@ class TurnSettings {
   final String? bundledInstructions;
 
   /// Where [bundledInstructions] is set, whether the user's instruction files
-  /// are also read on top of the bundled note. False keeps the note as the
-  /// whole instructions; true reads the global and project AGENTS.md after it,
-  /// so the user's rules win on conflict. Has no effect where there is no
-  /// bundled note — a user's project reads its files regardless.
+  /// are also read on top of it, the user's rules winning on conflict; no
+  /// effect with no bundled note.
   final bool includesUserInstructions;
 
   /// The project's own command variables, layered over the app-level ones by
-  /// the shell. Empty where the project sets none; the app-level ones are the
-  /// shell's to read on each command, for the reason they are settings.
+  /// the shell; empty where the project sets none.
   final Map<String, String> environment;
 
   /// The project's own folder, where its work is; never inherited. Its
@@ -505,10 +458,9 @@ class TurnSettings {
   /// copied here: a rule saved mid-turn applies to the next call.
   final PolicyReader policy;
 
-  /// The chat's goal, read at every stop rather than copied here, so a pause
-  /// or a clear mid-turn lands before the next review. The room's, which
-  /// holds the log the goal is folded from; null is a turn with no room
-  /// behind it — a compaction's, a test's.
+  /// The chat's goal, read at every stop rather than copied here, so a pause or
+  /// a clear mid-turn lands before the next review; null is a turn with no room
+  /// behind it.
   final GoalReader? goal;
 
   const TurnSettings({
@@ -748,7 +700,7 @@ abstract class AgentBackend {
   /// history it is sent with.
   Future<void> resetSession(ConversationRef conversation);
 
-  /// Release everything this backend holds. Called when the app exits.
+  /// Called when the app exits.
   Future<void> shutdown();
 
   /// Stop [conversation]'s turns. A sub-agent's are its own: stopping the
@@ -801,7 +753,6 @@ final class Compacted extends CompactOutcome {
   final ConversationCompaction marker;
 }
 
-/// No marker, and the reason.
 final class NotCompacted extends CompactOutcome {
   const NotCompacted(this.reason);
   final String reason;

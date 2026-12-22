@@ -6,13 +6,11 @@ import "package:file/memory.dart";
 import "package:http/http.dart" as http;
 import "package:http/testing.dart";
 
-/// A memory of the servers' versions that starts empty.
 McpVersionMemory noVersions() =>
     McpVersionMemory(MemoryFileSystem(), "/mcp_versions.json", appVersion: "1");
 
-/// An MCP server over a `MockClient`: each method answered by a handler of
-/// the test's, every request it got kept with its headers. It speaks
-/// 2026-07-28 by default; [FakeMcpServer.legacy] speaks 2025-06-18.
+/// An MCP server over a `MockClient`; it speaks 2026-07-28 by default, and
+/// [FakeMcpServer.legacy] speaks 2025-06-18.
 class FakeMcpServer {
   FakeMcpServer({
     Map<String, Object?> capabilities = const {"tools": {}},
@@ -33,8 +31,6 @@ class FakeMcpServer {
     );
   }
 
-  /// A server that refuses `server/discover` and answers `initialize` with
-  /// the 2025-06-18 handshake.
   factory FakeMcpServer.legacy({
     Map<String, Object?> capabilities = const {"tools": {}},
     String protocolVersion = "2025-06-18",
@@ -60,10 +56,8 @@ class FakeMcpServer {
   final _handlers =
       <String, FutureOr<Object?> Function(Map<String, Object?> params)>{};
 
-  /// Every request, in order.
   final requests = <http.Request>[];
 
-  /// The `DELETE`s the client sent to end a session.
   final deleted = <http.Request>[];
 
   /// Streams the next answer as server-sent events rather than one object.
@@ -84,7 +78,6 @@ class FakeMcpServer {
   int? discoverStatus;
   var discoverBody = "";
 
-  /// The HTTP status an accepted notification is answered with.
   var notificationStatus = 202;
 
   final _forgotten = <String>{};

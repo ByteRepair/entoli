@@ -5,16 +5,10 @@ import "../prompt_library.dart"
 import "../reaction.dart";
 import "../wired_skill.dart";
 
-/// Who is in the room, and who a message addresses. A room is a list of
-/// participants: a direct chat holds [athena] alone, an Omada chat every
-/// agent in the project's library. A say addressing a participant goes to
-/// them; one addressing nobody goes to Athena, the default route; a mention
-/// of an agent who is not in the room is the speaker's to delegate to, not an
-/// address. **The one place routing is decided.** See "The room and its
-/// participants" in `packages/entoli_core/lib/model/room/AGENTS.md`.
-///
-/// Read fresh at each use rather than held, so a toggle or a library edit
-/// reaches the next dispatch and never rewrites what is already stamped.
+/// Who is in the room, and who a message addresses: a direct chat holds
+/// [athena] alone, an Omada chat every agent in the project's library. **The
+/// one place routing is decided.** See "The room and its participants" in
+/// `packages/entoli_core/lib/model/room/AGENTS.md`.
 class Roster {
   const Roster({
     required this.omada,
@@ -33,14 +27,9 @@ class Roster {
   bool _inRoom(String name) =>
       name == lead || omada && library.find(CompletionKind.agent, name) != null;
 
-  /// The participants [message] addresses, in the order it names them,
-  /// sigils off. A user's say addresses those its references name, or
-  /// [lead] where it names nobody in the room — a command and a callback
-  /// included, which only the default route runs. A reply hands to
-  /// the participants its text names, never its own author: left in, every
-  /// "hello @a, @b and @me" reschedules its writer. A reaction addresses
-  /// whoever wrote what it reacts to, and an integration answer whoever
-  /// asked.
+  /// The participants [message] addresses, in order, sigils off; a user's say
+  /// addresses those its references name or [lead], a reply never its own
+  /// author.
   List<String> mentioned(Message message) {
     if (message.role != MessageRole.user) {
       final author = nameOf(message.author);
@@ -53,15 +42,13 @@ class Roster {
     return named.isEmpty ? [lead] : named;
   }
 
-  /// Whether [prompt] reached its answerer only by the default route: a
-  /// user's say naming no one in the room, a command or a callback
-  /// included. Nobody else was asked, so its answerer may not decline it —
-  /// declining would leave the user with no answer at all.
+  /// Whether [prompt] reached its answerer only by the default route, so it
+  /// may not decline it.
   bool byDefault(Message prompt) =>
       prompt.role == MessageRole.user && _named(prompt).isEmpty;
 
-  /// The participants a user's say names, in order: none for a command or a
-  /// callback, which addresses no one it names.
+  /// The participants a user's say names, in order; none for a command or
+  /// callback.
   List<String> _named(Message say) => _isCommand(say)
       ? const []
       : [
@@ -70,20 +57,17 @@ class Roster {
         ];
 
   /// The routing record a say carries, `Message.addressees`: [mentioned],
-  /// sigils on, the form a reply's author is stamped in and the projection
-  /// reads.
+  /// sigils on.
   List<String> addressees(Message message) => [
     for (final name in mentioned(message))
       "${CompletionKind.agent.trigger}$name",
   ];
 
-  /// The participant who answers [prompt]: the first it addresses, or
-  /// [lead] where it addresses no one — a reply naming nobody.
+  /// The participant who answers [prompt]: the first it addresses, or [lead].
   String answering(Message prompt) => mentioned(prompt).firstOrNull ?? lead;
 
   /// The participants a user's say addresses, sigils off: a reaction's
-  /// author, an integration answer's asker, or the agents composing
-  /// recorded in its references.
+  /// author, an integration answer's asker, or its references.
   static List<String> _namesOf(Message say) {
     final reaction = say.reaction;
     if (reaction != null) return [?nameOf(reaction.author)];

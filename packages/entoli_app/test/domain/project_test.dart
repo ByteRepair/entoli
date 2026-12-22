@@ -8,22 +8,18 @@ void main() {
   test(
     "projectNameFrom: typed kept, spaces dashed, path-hostile replaced, unusable null",
     () {
-      // Typed plain: kept as it was typed.
       expect(projectNameFrom("Website"), "Website");
-      // Spaces become dashes, so the name is one word in a path.
       expect(projectNameFrom("  my  side project "), "my-side-project");
       // The name ends up as a directory the model writes paths to.
       expect(projectNameFrom("../etc"), "etc");
       expect(projectNameFrom("a/b"), "a-b");
       expect(projectNameFrom(".hidden"), "hidden");
-      // Nothing usable in it: not a name.
       expect(projectNameFrom("   "), isNull);
       expect(projectNameFrom("///"), isNull);
       expect(projectNameFrom("..."), isNull);
     },
   );
 
-  // What `projectNameFrom` produces is what the path helpers will accept.
   test("what a name is sanitized into is a project name", () {
     expect(isProjectName(projectNameFrom("my side project")!), isTrue);
     expect(isProjectName("../etc"), isFalse);
@@ -31,9 +27,8 @@ void main() {
     expect(isProjectName(""), isFalse);
   });
 
-  // The default project is `null` above the filesystem and that directory
-  // below it, so a second project answering to the same name is two entries
-  // for one place.
+  // The default project is null above the filesystem and its directory below,
+  // so a second entry would be two for one place.
   test(
     "the default project's own directory is not a name a project can have",
     () {
@@ -44,11 +39,8 @@ void main() {
   );
 
   group("the empty-chat question", () {
-    // The description set is the answer — the badge's own text, swept in by
-    // the screen's animation; the app default is what nothing set asks; and
-    // empty is the screen asking nothing, distinct from unset. The default
-    // project is gated at the provider, which reads no description for it;
-    // the function itself answers for any project that is not a built-in.
+    // The description set is the answer, the app default is what nothing set
+    // asks, and empty is the screen asking nothing.
     test(
       "the description set, the app default where nothing set, nothing where empty",
       () {
@@ -105,16 +97,12 @@ void main() {
   });
 
   group("the built-in projects", () {
-    // The built-in projects, in the order the menus offer them: the anonymous
-    // one first, then My Team. Each is a directory under
-    // projects/ like any other, but named by the app rather than the user.
+    // The built-in projects in menu order: Anonymous first, then My Team.
     final anon = builtinProjects[0];
     final myTeam = builtinProjects[1];
     final anonDir = anon.dir;
     final myTeamDir = myTeam.dir;
 
-    // Path construction accepts them, a chat can be in one, and each name
-    // finds its own spec.
     test("are project-shaped directory names that find their spec", () {
       for (final project in builtinProjects) {
         expect(isProjectDirName(project.dir), isTrue, reason: project.dir);
@@ -124,8 +112,7 @@ void main() {
       expect(isBuiltinProject("work"), isFalse);
     });
 
-    // A second way to name one would be a second entry for it in every list,
-    // so the user cannot create, rename or delete one.
+    // A second name for one would be a second entry in every list.
     test("are not names the user may create a project with", () {
       expect(isProjectName(anonDir), isFalse);
       expect(projectNameFrom("anonymous"), isNull);
@@ -135,9 +122,8 @@ void main() {
       expect(projectNameFrom("My-Team"), isNull);
     });
 
-    // The one answer the sidebar's settings gear reads, regardless of project
-    // kind: the default has no page, a built-in answers from its spec, a
-    // user's project always does.
+    // The sidebar's settings gear reads one answer: the default has no page, a
+    // built-in answers from its spec, and a user's project always does.
     test("have a settings page where their spec says they have one", () {
       expect(projectHasSettingsPage(null), isFalse);
       expect(projectHasSettingsPage(defaultProjectDir), isFalse);
@@ -146,8 +132,7 @@ void main() {
       expect(projectHasSettingsPage("work"), isTrue);
     });
 
-    // They are read as labels rather than paths, and are always there to
-    // resolve to, since they cannot be deleted.
+    // They are read as labels rather than paths.
     test("are labelled and always resolve to themselves", () {
       expect(projectLabel(anonDir), anon.label.english);
       expect(projectLabel(myTeamDir), myTeam.label.english);
@@ -163,8 +148,8 @@ void main() {
       expect(projectOrDefault("deleted", const []), isNull);
     });
 
-    // My Team's note is the room contract, and it is what any Omada project
-    // without a note of its own falls through to; an Omada-off one ships none.
+    // Any Omada project with no note of its own falls through to My Team's; an
+    // Omada-off one ships none.
     test("an Omada built-in with no note of its own runs under My Team's", () {
       expect(
         const BuiltinProject(
@@ -183,7 +168,6 @@ void main() {
       );
     });
 
-    // Offered after the default and before the user's projects, and not twice.
     test("are in everyProject once each, after the default", () {
       final all = everyProject(["work"]);
       expect(all, [null, anonDir, myTeamDir, "work"]);

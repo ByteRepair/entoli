@@ -10,10 +10,8 @@ import "settings_category.dart";
 
 export "../../app/settings/settings_part.dart";
 
-/// A category's page: its [sections], each drawn where it passes the
-/// filters, with a divider between two that are. All of it is decided
-/// before anything is built, and a page none of whose sections passes is
-/// not offered at all.
+/// A category's page: its [sections], each drawn where it passes the filters.
+/// A page none of whose sections passes is not offered at all.
 abstract class SettingsCategoryPage extends ConsumerWidget with SettingsPart {
   const SettingsCategoryPage({super.key});
 
@@ -50,9 +48,8 @@ abstract class SettingsCategoryPage extends ConsumerWidget with SettingsPart {
   }
 }
 
-/// One section of a category's page: [child], drawn where it passes the
-/// filters. A section the device may not support says so by overriding
-/// [supported].
+/// One section of a category's page. A section the device may not support says
+/// so by overriding [supported].
 class SettingsSection with SettingsPart {
   const SettingsSection(this.id, Widget child)
     : _child = child,
@@ -60,7 +57,7 @@ class SettingsSection with SettingsPart {
       rows = const [];
 
   /// [rows] under [header], drawn while one of them is, so it goes with the
-  /// last. A row the device cannot do is not built.
+  /// last.
   const SettingsSection.ofRows(this.id, {this.header, required this.rows})
     : _child = null;
 
@@ -84,14 +81,12 @@ class SettingsSection with SettingsPart {
   }
 }
 
-/// A row of Settings as a widget, judged by what it sets before it is
-/// built, so its section knows whether it is drawn.
+/// A row of Settings, judged by what it sets before it is built.
 abstract class SettingsRowWidget extends ConsumerWidget
     with SettingsPart, SettingsRowPart {
   const SettingsRowWidget({super.key});
 }
 
-/// A row over one [setting], the usual kind.
 abstract class OneSettingRow<T extends Object> extends SettingsRowWidget {
   const OneSettingRow({super.key});
 
@@ -121,7 +116,6 @@ class _Rows extends ConsumerWidget {
   }
 }
 
-/// [child] where [part] passes the filters, nothing where it does not.
 class Filtered extends ConsumerWidget {
   const Filtered({super.key, required this.part, required this.child});
 
@@ -133,7 +127,6 @@ class Filtered extends ConsumerWidget {
       part.verdict(WidgetReader(ref)).shown ? child : const SizedBox.shrink();
 }
 
-/// [sections] as one list, a divider between each two.
 class _SectionList extends StatelessWidget {
   const _SectionList({required this.sections});
 

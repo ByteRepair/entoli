@@ -9,7 +9,6 @@ import "../../app/settings/integrations.dart";
 import "../../core/l10n/translation.dart";
 import "folder_list_control.dart";
 
-/// Opens [integration]'s settings form, answering whether it saved.
 Future<bool> editIntegrationSettings(
   BuildContext context,
   Integration integration,
@@ -20,11 +19,9 @@ Future<bool> editIntegrationSettings(
     ) ??
     false;
 
-/// An integration's settings, one control per field it declares: a text box
-/// for text and numbers, hidden for a secret, a list for a choice, rows of
-/// folders for a folder list. Save puts
+/// An integration's settings, one control per field it declares; Save puts
 /// them to work first, signing in with them, and a refusal keeps the form
-/// open, saying why.
+/// open.
 class IntegrationSettingsDialog extends ConsumerStatefulWidget {
   const IntegrationSettingsDialog(this.integration, {super.key});
 
@@ -44,7 +41,6 @@ class _IntegrationSettingsDialogState
         field: TextEditingController(text: _draft.textOf(field)),
   };
 
-  /// Whether [field] is filled in by typing, rather than by picking.
   static bool _typed(IntegrationField field) =>
       field is! FolderListField &&
       field.setting.codec is! EnumCodec &&

@@ -1,16 +1,12 @@
 import "package:flutter/material.dart";
 
-/// A menu under the widget [context] belongs to, offered as a route.
-///
-/// A `MenuAnchor` draws into an overlay, which nothing pops: Android's back key
-/// passes straight through it to whatever is behind, and behind the sidebar is
-/// the app. A route is what `PopupMenuButton` pushes and why back closes that
-/// one, and this is the same thing without having to be the button — the button
-/// stays whatever it already was. The [context] has to be the button's own, so
-/// callers reach for a `Builder` where their build context is the whole section.
+/// A menu under the widget [context] belongs to, offered as a route: a
+/// `MenuAnchor` draws into an overlay that nothing pops, so Android's back key
+/// passes through to whatever is behind. [context] must be the button's own,
+/// hence a `Builder` where it is a whole section.
 ///
 /// Each entry carries its action as its value, so it runs once the menu has
-/// closed rather than under it. Guard the result with `context.mounted`.
+/// closed rather than under it. Guard with `context.mounted`.
 Future<T?> showAnchoredMenu<T>(
   BuildContext context,
   List<PopupMenuEntry<T>> items,
@@ -26,8 +22,8 @@ Future<T?> showAnchoredMenu<T>(
   );
 }
 
-/// A menu at [global], where a right click or a held finger landed, offered
-/// as a route for the reasons [showAnchoredMenu] is one.
+/// A menu at [global], where a right click or a held finger landed; a route for
+/// the reasons [showAnchoredMenu] is one.
 Future<T?> showMenuAt<T>(
   BuildContext context,
   Offset global,
@@ -47,8 +43,6 @@ Future<T?> showMenuAt<T>(
   );
 }
 
-/// Where the widget [context] belongs to is, in the navigator's overlay, and
-/// how big that overlay is: what both anchored popups place themselves by.
 (Rect, Size) _anchorOf(BuildContext context) {
   final button = context.findRenderObject()! as RenderBox;
   final overlay =
@@ -59,11 +53,10 @@ Future<T?> showMenuAt<T>(
   );
 }
 
-/// What [builder] draws, just above the widget [context] belongs to and
-/// centred on it — below where there is no room above — and kept on screen:
-/// a popup that is not a list of entries, offered as a route for the reasons
-/// [showAnchoredMenu] is one, so back, Escape and a tap outside close it. The
-/// popup pops itself with its answer.
+/// What [builder] draws just above the widget [context] belongs to, centred on
+/// it — below where there is no room — and kept on screen, as a route so
+/// back, Escape and a tap outside close it. The popup pops itself with its
+/// answer.
 Future<T?> showAnchoredPopup<T>(BuildContext context, WidgetBuilder builder) {
   final (button, _) = _anchorOf(context);
   return Navigator.of(context).push(
@@ -97,13 +90,12 @@ class _AnchoredPopupRoute<T> extends PopupRoute<T> {
   @override
   Duration get transitionDuration => const Duration(milliseconds: 120);
 
-  /// Decided before the popup is measured, so its layout and the edge it
-  /// grows from agree: above unless the button is too near the top for a
-  /// popup of a button's height or so to fit.
+  /// Decided before the popup is measured, so its layout and the edge it grows
+  /// from agree: above unless the button is too near the top.
   late final bool _above = anchor.top >= _AboveOrBelow.room;
 
-  /// The transition is inside the layout rather than around it, so the popup
-  /// grows from the edge facing the button, not from the middle of the screen.
+  /// The transition is inside the layout, so the popup grows from the edge
+  /// facing the button rather than the middle of the screen.
   @override
   Widget buildPage(
     BuildContext context,
@@ -125,8 +117,6 @@ class _AnchoredPopupRoute<T> extends PopupRoute<T> {
   }
 }
 
-/// The popup centred on the button across, and just above it or just below,
-/// moved only as far as staying on screen needs.
 class _AboveOrBelow extends SingleChildLayoutDelegate {
   const _AboveOrBelow(this.anchor, {required this.above});
 

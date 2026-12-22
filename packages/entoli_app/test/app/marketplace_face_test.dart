@@ -13,7 +13,6 @@ void main() {
     final again = marketplaceFace("google/gcs", presets)!;
     expect(again.definition.id, a.definition.id);
     expect(a.colour, BotPalette.ownColour("google/gcs"));
-    // Not one face for everything.
     final ids = {
       for (final key in ["a", "b", "c", "d", "e", "f", "g", "h"])
         marketplaceFace(key, presets)!.definition.id,

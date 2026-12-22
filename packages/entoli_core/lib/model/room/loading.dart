@@ -8,7 +8,6 @@ final class Loading {
   final Future<void> done;
   bool _isDone = false;
 
-  /// [done] while the read is under way, and null once it is over: nothing
-  /// to await, so what follows runs in the same breath.
+  /// [done] while the read is under way, and null once it is over.
   Future<void>? get pending => _isDone ? null : done;
 }

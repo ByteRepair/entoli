@@ -10,15 +10,11 @@ import "../../core/l10n/translation.dart";
 import "enabled_rows.dart";
 import "resettable_field.dart";
 
-// What both catalogs on the settings pages are made of: a row per thing that
-// can be downloaded, the one button that applies to it, and the picker over
-// what is installed. The voice models and the Linux the agent runs commands in
-// are different enough to be two catalogs and identical in all of this.
+// The voice models and the Linux the agent runs commands in are different
+// enough to be two catalogs and identical in all of this.
 
-/// One entry as a row: what it is, what it costs, and the button. Everything
-/// optional here is a line that only some rows have — a note, its facts as
-/// tags, a failure, a bar — and the three-line height follows from whether any
-/// of them is there rather than being decided at each call site.
+/// The three-line height follows from whether any optional line is there rather
+/// than being decided at each call site.
 class CatalogTile extends StatelessWidget {
   const CatalogTile({
     super.key,
@@ -35,21 +31,14 @@ class CatalogTile extends StatelessWidget {
   /// name.
   final Widget title;
 
-  /// The one line under the name: what it holds, and what it costs. Null
-  /// where [tags] say it.
   final String? summary;
 
-  /// Anything else worth knowing before downloading it. Null where the name and
-  /// the summary say enough.
   final String? note;
 
-  /// Its facts, each an [InfoTag].
   final List<Widget> tags;
 
-  /// Why the last attempt stopped, in the error colour.
   final String? failure;
 
-  /// The bar, where one is being fetched right now.
   final DownloadProgress? progress;
 
   final Widget trailing;
@@ -107,14 +96,8 @@ class CatalogTile extends StatelessWidget {
 }
 
 /// The one button a row gets: download, cancel, or delete, and **never more
-/// than one at a time** — which is the whole of what this class is for. A null
-/// [onDownload] is a row this device cannot fetch, drawn dead rather than left
-/// out, so the reader can see it exists. The one exception is [onUpdate]: an
-/// installed build a newer one can replace has Update beside its Delete.
-///
-/// Deleting asks first, here rather than at each call site: what is being
-/// agreed to differs between catalogs and *that it is asked at all* does not.
-/// [onDelete] is reached only on a yes.
+/// than one at a time** — the one exception is [onUpdate], which draws Update
+/// beside Delete.
 class CatalogAction extends StatelessWidget {
   const CatalogAction({
     super.key,
@@ -186,8 +169,7 @@ class CatalogAction extends StatelessWidget {
 }
 
 /// A field over what is installed, and **not** over the catalog: a picker
-/// offering something that has to be downloaded first is a choice that fails
-/// when it is used rather than when it is made.
+/// offering something to download first fails when it is used.
 ///
 /// Not [ResettableDropdown], which looks the same and means something else —
 /// there null is "inherit whatever the level above says" and comes with a reset
@@ -206,8 +188,6 @@ class InstalledPicker extends StatelessWidget {
 
   final String label;
 
-  /// Material's own helper text under the field, the way the LLM pickers word
-  /// what their options mean.
   final String? description;
 
   /// Id to name, in the order they should be offered.
@@ -217,8 +197,7 @@ class InstalledPicker extends StatelessWidget {
   final ValueChanged<String?> onPick;
 
   /// What the null entry reads as, where null is an answer rather than an
-  /// absence. Null leaves it a hint instead, which is a field nothing is picked
-  /// in.
+  /// absence; null leaves it a hint instead.
   final String? none;
 
   @override
@@ -238,8 +217,7 @@ class InstalledPicker extends StatelessWidget {
         isExpanded: true,
         decoration: InputDecoration(helperText: description),
         // A setting naming something since deleted is a value no item carries,
-        // which `DropdownButton` asserts on. One place answers that for both
-        // catalogs.
+        // which `DropdownButton` asserts on.
         initialValue: options.containsKey(value) ? value : null,
         hint: Text(context.tr.common.none),
         items: [
@@ -273,10 +251,8 @@ List<Widget> modelTags(ModelFacts facts, Translations tr) => [
   if (facts.licence case final l?) InfoTag(Icons.gavel_outlined, l),
 ];
 
-/// Whether an [InfoTag]'s fact is good news, a warning, or neither.
 enum InfoTone { plain, good, warn }
 
-/// One fact about a thing, as a small labelled chip.
 class InfoTag extends StatelessWidget {
   const InfoTag(this.icon, this.label, {super.key, this.tone = InfoTone.plain});
 

@@ -7,9 +7,8 @@ import "floating_position.dart";
 /// the same motion, so the two must not drift apart.
 const _motion = Duration(milliseconds: 180);
 
-/// One entry of a [ChipRow]: what it is, named by a stable key, and the chip
-/// to draw for it. The key is how the row tells staying from arriving and
-/// leaving across builds — it should be the thing's identity, not its
+/// One entry of a [ChipRow]: the key is how the row tells staying from arriving
+/// and leaving across builds — it should be the thing's identity, not its
 /// position.
 class ChipRowEntry {
   const ChipRowEntry({required this.key, required this.child});
@@ -18,39 +17,25 @@ class ChipRowEntry {
   final Widget child;
 }
 
-/// A centred row of chips that animates a change of set per entry rather
-/// than swapping the row whole. What stays keeps its slot while its
-/// neighbours' slots open and shut around it; what arrives grows out of
-/// nothing; what leaves shrinks away before going; and every entry glides
-/// to wherever the row next puts it — including across lines, the push a
-/// longer neighbour gives. This is the empty-chat screen's motion for its
-/// project badges and its `/skill`/`@agent` chips, and anything else that
-/// wants the same.
-///
-/// The row animates on its first build too: a row is grown into, not shown
-/// settled, which is what keeps one rule for every change. [settled] is the
-/// caller's say-so not to: the entries a screen is built with while it is
-/// appearing are already there, and everything from the first change on
-/// animates.
+/// A centred row of chips that animates a change of set per entry rather than
+/// swapping the row whole.
 class ChipRow extends StatefulWidget {
   const ChipRow({super.key, required this.entries, this.settled = false});
 
   final List<ChipRowEntry> entries;
 
-  /// Whether the entries the row is first built with are already there.
-  /// Snapshot at the row's own first build: kept entries stay settled
-  /// whatever a later rebuild says, and entries arriving after animate as
-  /// always.
+  /// Whether the entries the row is first built with are already there —
+  /// snapshot at the row's own first build, so kept entries stay settled
+  /// whatever a later rebuild says.
   final bool settled;
 
   @override
   State<ChipRow> createState() => _ChipRowState();
 }
 
-/// One chip on screen, including one already out of the set whose shrink is
-/// still running. A class rather than a record for identity: a pending
-/// removal is matched against the very instance it was scheduled for, so a
-/// revival that builds a fresh instance cannot be removed by it.
+/// A class rather than a record for identity: a pending removal is matched
+/// against the very instance it was scheduled for, so a revival that builds a
+/// fresh instance cannot be removed by it.
 class _Shown {
   _Shown(this.key, this.child, {this.settled = false}) : exiting = false;
 
@@ -58,8 +43,7 @@ class _Shown {
   final Widget child;
 
   /// Whether this entry was on the row the row was first built with —
-  /// snapshot there, so a kept entry's tween stays degenerate without
-  /// relying on what a retarget would do to a flipped flag.
+  /// snapshot there, so a kept entry's tween stays degenerate.
   bool settled;
   bool exiting;
 }
@@ -83,8 +67,7 @@ class _ChipRowState extends State<ChipRow> {
     final kept = <_Shown>[];
     for (final entry in shown) {
       // Persists, or comes back mid-exit: a fresh instance either way, so a
-      // removal scheduled for the old one passes it by and the entry's own
-      // tween retargets home.
+      // removal scheduled for the old one passes it by.
       final match = next.remove(entry.key);
       if (match != null) {
         kept.add(_Shown(entry.key, match.child, settled: entry.settled));
@@ -96,8 +79,6 @@ class _ChipRowState extends State<ChipRow> {
         kept.add(entry);
       }
     }
-    // Whatever `next` still holds is arriving: every key the row already
-    // showed has been consumed out of it.
     shown = kept..addAll(next.values.map((e) => _Shown(e.key, e.child)));
   }
 
@@ -125,7 +106,7 @@ class _ChipRowState extends State<ChipRow> {
           for (final entry in shown)
             FloatingPosition(
               // Under the entry's key: it is how the wrap's children match up
-              // across builds, and it is the caller's identity for the chip.
+              // across builds.
               key: entry.key,
               child: _EnterExit(
                 exiting: entry.exiting,
@@ -139,11 +120,9 @@ class _ChipRowState extends State<ChipRow> {
   }
 }
 
-/// An entry slot that grows out of nothing and shrinks back into it, the
-/// child fading and scaling inside so the whole reads as one motion. The
-/// slot's width is the tween, so the row re-flows every frame and the
+/// The slot's width is the tween, so the row re-flows every frame and the
 /// neighbours glide rather than jump; the scale is the tween too, so painted
-/// size follows slot size and what appears from nothing is the child itself.
+/// size follows slot size.
 class _EnterExit extends StatelessWidget {
   const _EnterExit({
     required this.child,
@@ -154,11 +133,8 @@ class _EnterExit extends StatelessWidget {
   final Widget child;
   final bool exiting;
 
-  /// The `begin` a first build carries: 1.0 rather than 0.0. The tween is
-  /// then degenerate, and `TweenAnimationBuilder` runs nothing on it —
-  /// whatever was on the row when it was first built is already there. The
-  /// flag rides the entry rather than the widget, so it never changes for a
-  /// living entry and the flip question does not arise.
+  /// The `begin` a first build carries: 1.0 rather than 0.0, so the tween is
+  /// degenerate and `TweenAnimationBuilder` runs nothing on it.
   final bool settled;
 
   @override

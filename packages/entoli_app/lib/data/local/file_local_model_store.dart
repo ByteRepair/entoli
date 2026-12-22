@@ -17,12 +17,11 @@ import "model_format.dart";
 /// Each directory holds the model's files, a record of what they are and where
 /// they came from, and the marker, written last. The record is what lists it:
 /// the catalog is only where some of them were fetched from. What the files
-/// mean is [format]'s; this class fetches and checks them.
+/// mean is [format]'s.
 class FileLocalModelStore extends LocalModelStore {
   FileLocalModelStore(this.root, {required this.format, this.client});
 
-  /// The client downloads go through. Injected only by the tests, which have
-  /// no socket to reach.
+  /// Injected only by the tests, which have no socket to reach.
   final http.Client? client;
 
   /// `<cacheDir>/llm`, holding one directory per installed model.
@@ -30,17 +29,12 @@ class FileLocalModelStore extends LocalModelStore {
 
   final ModelFormat format;
 
-  /// What is on disk, read once and then kept in step by [install] and
-  /// [delete], the one class that owns both.
-  ///
-  /// It is asked every time the provider list is built, and that list is built
-  /// for every model a turn resolves — so without this a turn is a directory
-  /// walk on the isolate drawing the UI.
+  /// What is on disk, cached because the provider list is rebuilt for every
+  /// model a turn resolves; only [install] and [delete] change it.
   List<DownloadedModel>? _downloaded;
 
-  /// Written last, and the whole of what "installed" means: a directory a
-  /// download was killed halfway through has a partial file in it and no
-  /// marker.
+  /// Written last, and the whole of what "installed" means: a directory
+  /// without it is a download killed halfway through.
   static const _marker = ".complete";
 
   static const _record = "model.json";
@@ -69,7 +63,7 @@ class FileLocalModelStore extends LocalModelStore {
   }
 
   /// The record, or one written from the files themselves for a directory that
-  /// has none — what a build before records downloaded.
+  /// has none.
   DownloadedModel? _read(String id) {
     final directory = directoryFor(id);
     final record = File(p.join(directory, _record));
@@ -96,15 +90,15 @@ class FileLocalModelStore extends LocalModelStore {
     if (dir.existsSync()) await dir.delete(recursive: true);
   }
 
-  /// Every file, checked, then described and kept where it landed. The
-  /// fetching and the giving up are [DownloadRun]'s.
+  /// Checks, describes and records every file; fetching and giving up are
+  /// [DownloadRun]'s.
   @override
   Stream<DownloadProgress> install(LocalModel model) => DownloadRun(
     client: client,
     discard: () => delete(model.id),
     run: (run) async {
-      // Whatever an earlier attempt left: a partial file under a name we
-      // are about to write, which is worse than starting again.
+      // Whatever an earlier attempt left: a partial file under a name we are
+      // about to write.
       await delete(model.id);
       final directory = directoryFor(model.id);
       Directory(directory).createSync(recursive: true);
@@ -121,10 +115,8 @@ class FileLocalModelStore extends LocalModelStore {
           done: done,
         );
         if (run.cancelled) return;
-        // A gigabyte over somebody's mobile data, and the publisher already
-        // says what it should come to. Weights are not a program, so this
-        // is not the check a rootfs gets — it is the check that the download
-        // finished, and arrived from the model it claims to be.
+        // Weights are not a program: the publisher's sha256 only says the
+        // download finished and arrived from the model it claims to be.
         final expected = file.sha256;
         if (expected != null && digest != expected.toLowerCase()) {
           throw StateError(

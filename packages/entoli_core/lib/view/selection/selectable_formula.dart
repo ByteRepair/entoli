@@ -9,17 +9,12 @@ import "package:flutter/widgets.dart";
 import "copied_document.dart";
 import "png_density.dart";
 
-/// A drawn formula as one thing to select: a drag that passes over it picks
-/// it up whole and highlights it, and what it copies is the TeX it was
-/// written as. Part of a formula is no TeX, and the glyphs are not text a
-/// selection could take a range of — `flutter_math_fork` draws them itself.
+/// A drawn formula as one thing to select: what it copies is the TeX it was
+/// written as, since a part of a formula is no TeX and `flutter_math_fork`
+/// draws the glyphs itself.
 ///
-/// It registers with the selection container above it like any paragraph's
-/// fragment, so it takes its place in a drag's order and in Select All, and
-/// the reader of a copy finds it by type (`RenderSelectableFormula`). It can
-/// also draw itself again ([FormulaDrawing]), which is what a target that
-/// keeps formatting pastes: the drawing is in a repaint boundary of its own,
-/// so the picture is the formula without the highlight washed over it.
+/// The drawing is in a repaint boundary of its own, so a copy's picture is
+/// the formula without the highlight washed over it.
 class SelectableFormula extends SingleChildRenderObjectWidget {
   SelectableFormula({
     super.key,
@@ -180,9 +175,7 @@ class RenderSelectableFormula extends RenderProxyBox
     return point.dx - size.width / 2;
   }
 
-  /// Selected when the edges fall on either side of its middle: a selection
-  /// that covers most of a formula takes it, and one that stops short of
-  /// half leaves it.
+  /// Selected when the edges fall on either side of its middle.
   void _update() {
     final start = _start, end = _end;
     if (start == null || end == null) {
@@ -227,9 +220,8 @@ class RenderSelectableFormula extends RenderProxyBox
   void paint(PaintingContext context, Offset offset) {
     super.paint(context, offset);
     if (!isSelected) return;
-    // Over the glyphs rather than under them: the formula draws its own
-    // background-less glyphs, and a translucent wash on top is what a
-    // paragraph's highlight looks like beside it.
+    // Over the glyphs rather than under them: a translucent wash on top is
+    // what a paragraph's highlight looks like beside it.
     context.canvas.drawRect(offset & size, Paint()..color = _selectionColor);
     final value = _geometry.value;
     for (final (link, point) in [
@@ -245,10 +237,9 @@ class RenderSelectableFormula extends RenderProxyBox
     }
   }
 
-  /// Drawn at three times its size so it stays sharp in a document zoomed
-  /// in, and in black where the theme drew it in [ink], since what it pastes
-  /// into is a page. A colour the TeX asked for — `\color{red}` — is what
-  /// was meant, and stays.
+  /// Drawn at three times its size so it stays sharp in a document zoomed in,
+  /// and in black where the theme drew it in [ink]; a colour the TeX asked
+  /// for — `\color{red}` — stays.
   @override
   Future<FormulaPicture?> picture() async {
     final drawn = child;
@@ -282,10 +273,9 @@ class RenderSelectableFormula extends RenderProxyBox
 
   static const _ratio = 3.0;
 
-  /// Every pixel of [rgba] drawn in [ink] made black, its coverage kept. An
-  /// edge's colour is only as exact as its coverage allows — a pixel a tenth
-  /// covered carries a tenth of the precision — so a pixel is the ink's when
-  /// it is within two steps of it once multiplied by its coverage.
+  /// Every pixel of [rgba] drawn in [ink] made black. An edge's colour is
+  /// only as exact as its coverage allows, so a pixel is the ink's when it is
+  /// within two steps of it once multiplied by its coverage.
   static void _blacken(Uint8List rgba, Color ink) {
     final r = (ink.r * 255).round();
     final g = (ink.g * 255).round();

@@ -1,11 +1,10 @@
 /// Reads what is selected on screen into a [CopiedDocument].
 ///
 /// The selection API answers in plain text only, so this reads the drawn
-/// paragraphs themselves: the spans under a selected range say what was bold,
-/// italic, code or a link, a placeholder says where a formula sits, and the
-/// reply's markdown says which kind of block each paragraph was — a list item
-/// and a paragraph are drawn alike. A block the app draws itself says what it
-/// is through a [CopiedBlockScope].
+/// paragraphs: their spans say what was bold, italic, code or a link, a
+/// placeholder says where a formula sits, and the reply's markdown says which
+/// kind of block each paragraph was. A block the app draws itself says so
+/// through a [CopiedBlockScope].
 library;
 
 import "dart:math" as math;
@@ -111,9 +110,8 @@ class SelectionReader {
   }
 
   /// The selected stretches of [paragraph] as runs, each in the marks its
-  /// style draws it with, and each selected formula where its placeholder
-  /// is. Runs that share their marks are one run, so a highlighted code
-  /// block is one stretch of text rather than a run per token.
+  /// style draws it with; runs that share their marks are one run, so a
+  /// highlighted code block is one stretch rather than a run per token.
   List<CopiedInline> _inlines(
     RenderParagraph paragraph,
     List<({int start, int end})> ranges,
@@ -205,13 +203,10 @@ class SelectionReader {
     return found;
   }
 
-  /// The paragraph [selectable] stands for. Every `Text` registers through a
-  /// selection container of its own around its paragraph, and that container
-  /// reports the paragraph's transform as its own and indexes the paragraph's
-  /// text — a formula in it one offset, as its placeholder is — which is what
-  /// is matched: both types are private to the framework. The words are not
-  /// compared: a container answers a formula as its TeX, where the paragraph
-  /// holds a placeholder.
+  /// The paragraph [selectable] stands for. A `Text` registers through a
+  /// selection container of its own, which reports the paragraph's transform
+  /// and indexes its text; the words are not compared, since a container
+  /// answers a formula as its TeX where the paragraph holds a placeholder.
   RenderParagraph? _paragraphOf(Selectable selectable) {
     final range = selectable.getSelection();
     if (range == null) return null;

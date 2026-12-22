@@ -244,8 +244,8 @@ void main() {
     });
   });
 
-  // What the welcome tour's connect is handed: true once the program says
-  // it is signed in, false on Cancel with the program stopped.
+  // What the welcome tour's connect is handed: true once signed in, false on
+  // Cancel with the program stopped.
   testWidgets("a CLI sign-in says whether it took", (tester) async {
     final codex = FakeCli.codex(signedIn: false);
     app = TestApp.create(clis: [FakeCli.claude(), codex]);

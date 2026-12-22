@@ -13,10 +13,8 @@ import "package:ffi/ffi.dart";
 // and only on iOS. Everywhere else ishLinked is false and nothing below is ever
 // called, so the symbol is never looked up and the build carries no iSH.
 
-// The opaque pointer Dart holds for a session.
 typedef IshSessionPtr = Pointer<Void>;
 
-// Function pointer types for the bridge entry points.
 typedef IshInitC =
     Pointer<Void> Function(
       Pointer<Utf8> rootfsDir,
@@ -80,7 +78,7 @@ typedef IshFakefsifyDart =
     int Function(Pointer<Utf8> archive, Pointer<Utf8> into);
 
 // The pipe-session entry points (a guest program run directly, for the CLI
-// providers). IshPipeSessionPtr is the handle Dart holds.
+// providers).
 typedef IshPipeSessionPtr = Pointer<Void>;
 
 typedef IshPipeInitC =

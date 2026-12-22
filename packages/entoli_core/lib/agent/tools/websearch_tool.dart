@@ -15,10 +15,7 @@ import "skill_tool.dart";
 import "turn.dart";
 import "../tool_outcome.dart";
 
-/// Search the web via DuckDuckGo Lite — no API key. Returns titles, URLs, and
-/// snippets as readable text the model can extract URLs from. Read-only, so
-/// no approval. Offered with [WebFetchTool] wherever a [WebSearch] is
-/// reachable, and carries the pair's words in the prompt.
+/// Search the web via DuckDuckGo Lite — no API key. Read-only, so no approval.
 class WebSearchTool extends AgentTool {
   WebSearchTool(super.offer);
 
@@ -86,12 +83,8 @@ class WebSearchTool extends AgentTool {
   }
 
   /// The same search run in the agent's browser, where a direct request was
-  /// refused: DuckDuckGo answers a client it takes for a bot with a 202 and
-  /// no results, and a real browser is not one. Done here rather than
-  /// suggested, since a suggestion costs the model a step it may not take,
-  /// and the search is the one the model asked for, so it is not gated as a
-  /// navigation of its own would be. Where there is no browser to try, or it
-  /// fails too, the direct request's failure stands.
+  /// refused: DuckDuckGo answers a client it takes for a bot with a 202 and no
+  /// results, and the search is not gated as a navigation of its own would be.
   Future<ToolResult> _inBrowser(
     LlmToolCall call,
     Turn turn,
@@ -123,9 +116,8 @@ class WebSearchTool extends AgentTool {
   }
 }
 
-/// Fetch a URL and return its text content with markup stripped. The network
-/// rules answer for it — the same family a `curl` or `wget` segment in a
-/// command consults — and the banner is where one standing answer comes from.
+/// Fetch a URL and return its text content with markup stripped; the network
+/// rules answer for it, as for a `curl` or `wget` in a command.
 class WebFetchTool extends AgentTool {
   WebFetchTool(super.offer);
 
@@ -189,8 +181,7 @@ class WebFetchTool extends AgentTool {
   }
 
   /// A fetch that met a wall a browser gets past: a refusal, a challenge, or
-  /// a page that is nothing until its script runs. Pointed at the browser
-  /// where the turn has its tools, or can load the skill that opens them.
+  /// a page that is nothing until its script runs.
   String? _browserHint(ToolResult result) {
     const browser = BrowserScope();
     if (!SkillTool(offer).reaches(browser)) return null;

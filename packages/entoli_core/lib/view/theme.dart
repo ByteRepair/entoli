@@ -5,15 +5,13 @@ import "../model/app_theme.dart";
 import "edition.dart";
 import "fonts.dart";
 
-/// The app's name, wherever it is shown from Dart. It has to agree with
-/// `@string/app_name`, which `src/debug/` overrides: `MaterialApp.title` is the
-/// Android recents entry and *replaces* the launcher label there, so without
-/// this a debug build would name itself twice and differently.
+/// Agrees with `@string/app_name`, which `src/debug/` overrides:
+/// `MaterialApp.title` is the Android recents entry and replaces the launcher
+/// label there.
 const appTitle = appBrand;
 
-/// Morning Edition in the brightness asked for: its scheme, its faces, and
-/// the shape of every component the theme reaches. A widget wanting the desk
-/// or the sheet's shadow reads them from [Edition.of].
+/// Morning Edition for the brightness asked for; the desk and the sheet's
+/// shadow come from [Edition.of].
 ThemeData entoliTheme(Brightness brightness) {
   final MorningEdition(:scheme, :edition) = MorningEdition.of(brightness);
   RoundedRectangleBorder rounded(double radius) =>
@@ -89,14 +87,9 @@ ThemeData entoliTheme(Brightness brightness) {
   );
 }
 
-/// Which face each tier is set in, passed as a partial `textTheme:` so it
-/// merges over what `ThemeData` built with `fontFamily: bodyFamily`: only the
-/// family moves, the geometry stays the platform's.
-///
-/// Three faces, by what the text is for. Headlines and titles down to
-/// `titleMedium` are Playfair Display; prose is the body face; what is
-/// pressed or glanced at — `titleSmall`, the labels (buttons, chips, tabs)
-/// and `bodySmall` (captions, timestamps) — is Inter.
+/// Each tier's face, passed as a partial `textTheme:` so it merges over what
+/// `ThemeData` built with `fontFamily: bodyFamily`: only the family moves, the
+/// geometry stays the platform's.
 const _faces = TextTheme(
   displayLarge: TextStyle(fontFamily: displayFamily),
   displayMedium: TextStyle(fontFamily: displayFamily),
@@ -113,9 +106,8 @@ const _faces = TextTheme(
   bodySmall: TextStyle(fontFamily: uiFamily),
 );
 
-/// The scheme's own foreground for [fill], paired the way Material pairs its
-/// roles, so text on it gets the contrast the scheme was built with. A fill
-/// that is no role gets black or white by its brightness.
+/// The scheme's own foreground for [fill], paired as Material pairs its roles;
+/// a fill that is no role gets black or white by its brightness.
 Color onFill(ColorScheme s, Color fill) {
   final pairs = {
     s.primary: s.onPrimary,
@@ -140,9 +132,9 @@ Color onFill(ColorScheme s, Color fill) {
           : Colors.black);
 }
 
-/// [theme] for what is drawn on [fill]: its text, and the links and caret
-/// that take `primary`, in [onFill]'s colour. What paints its own surface —
-/// code, which names `onSurface` — is left as it was.
+/// [theme] for what is drawn on [fill]: text and `primary` in [onFill]'s
+/// colour; what paints its own surface — code names `onSurface` — is left as
+/// it was.
 ThemeData onFillTheme(ThemeData theme, Color fill) {
   final fg = onFill(theme.colorScheme, fill);
   return theme.copyWith(

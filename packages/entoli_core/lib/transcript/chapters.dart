@@ -23,8 +23,8 @@ typedef Chapter = ({
 
 /// The chapters of the thread being read: every prompt, every command the
 /// user ran, and every steer said over a turn, oldest first. A turn is the
-/// prompt and what answered it, up to the next prompt, so a branch at any
-/// message in it marks the prompt's chapter.
+/// prompt and what answered it, so a branch at any message in it marks the
+/// prompt's chapter.
 List<Chapter> chaptersOf(Chat chat) {
   final chapters = <Chapter>[];
   int? prompt;
@@ -74,7 +74,6 @@ String _said(Message message) => [
     shellBypassLine(run.command),
 ].join("\n");
 
-/// How much of a prompt the tooltip shows.
 const _previewLength = 50;
 
 String _firstLine(String text) {

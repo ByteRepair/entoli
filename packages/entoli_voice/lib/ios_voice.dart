@@ -7,20 +7,10 @@ import "android_voice.dart";
 import "remote_speaker.dart";
 import "voice_strategies.dart";
 
-/// Voice mode on iOS: Apple's own engines behind the same native contract
-/// `VoiceChannel.kt` answers on Android — the [NativeSpeechRecognizer] and
-/// [NativeTextToSpeech] strategies are shared, so this class is only the
-/// routing and the probe. Recognition is the Speech framework asked
-/// on-device and synthesis the system's voice; there is no sherpa here and
-/// nothing is downloaded, which is why a pick naming a downloaded model is a
-/// settings file carried from another platform — the installed set refuses
-/// it before `start` ever runs.
-///
-/// The Speech framework is asked on-device only, so the invariant every
-/// platform states aloud — nothing said is sent anywhere the typed
-/// conversation is not — holds by construction: a language Apple cannot hear
-/// on-device is not offered, not fallen back over a network rung the way
-/// Android's ladder would.
+/// Voice mode on iOS: Apple's own engines, on-device only, so nothing said
+/// leaves the device. There is no sherpa here and nothing is downloaded, which
+/// is why a pick naming a downloaded model is a settings file carried from
+/// another platform.
 class IosVoice extends Voice {
   const IosVoice();
 
@@ -34,11 +24,9 @@ class IosVoice extends Voice {
   @override
   Future<NativeVoiceEngines> systemEngines() => probeNativeEngines();
 
-  /// What Apple's engines can hear and speak **on-device**, which is the
-  /// narrower answer than Android's synthesiser-only list — the slower one
-  /// too, hence the longer wait: the sweep is a recognizer per supported
-  /// locale. A locale either half cannot do without the network does not
-  /// reach the picker.
+  /// What Apple's engines can hear and speak **on-device**, the narrower and
+  /// slower answer than Android's, hence the longer wait: the sweep is a
+  /// recognizer per supported locale.
   @override
   Future<List<VoiceLanguage>> systemLanguages() => nativeLanguages(
     timeout: const Duration(seconds: 10),
@@ -68,12 +56,10 @@ class IosVoice extends Voice {
       throw LiveFailure(Phrase((tr) => tr.model.iosHasNoDownloadedVoice));
     }
     // The grants are asked on the first listening turn, the way Android's
-    // microphone grant is: a permission sheet nobody was pressing a button
-    // for is worse than one at the microphone button. A refusal arrives over the
-    // channel as a recognition error, which is voice mode's to show.
+    // microphone grant is. A refusal arrives over the channel as a recognition
+    // error, which is voice mode's to show.
     // `speaker` has no meaning on the system voice and `language` is the
-    // picker the settings page draws instead — the same shapes Android's
-    // native halves take.
+    // picker the settings page draws instead.
     return composeSession(
       hearing == null ? null : NativeSpeechRecognizer(language: language),
       Future.value(switch (speaking) {

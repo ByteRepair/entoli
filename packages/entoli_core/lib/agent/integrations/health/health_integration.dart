@@ -14,9 +14,8 @@ final healthKind = IntegrationKind(
 );
 
 /// The device's health store: Health Connect on Android, HealthKit on iOS.
-/// The agent reads what the user allowed, and logs an entry once the user
-/// approves it. What each type reads and takes is its [HealthType]'s; a
-/// platform only moves entries in and out of its store.
+/// The agent reads what the user allowed and logs an entry once the user
+/// approves it; what each type reads and takes is its [HealthType]'s.
 abstract class HealthIntegration extends Integration implements HealthStore {
   @override
   IntegrationKind get kind => healthKind;

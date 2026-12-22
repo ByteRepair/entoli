@@ -16,8 +16,7 @@ import "worker.dart";
 const modelHostKeyVariable = "ENTOLI_MODEL_HOST_KEY";
 
 /// The model host's half: what the app asks of [HelperModelProcess], done in
-/// this process. Calls go to this process's own native channels, what those
-/// say unasked goes back as events, and workers run in isolates here.
+/// this process.
 class ModelHostServer {
   ModelHostServer(
     this._connection, {
@@ -45,8 +44,8 @@ class ModelHostServer {
   /// behind the spawn in the order it came.
   final _workers = <int, Future<Worker>>{};
 
-  /// The host process's whole life: connects to the app at [arguments]' socket
-  /// path, serves until the app goes, then asks the native half to leave.
+  /// Serves the app at [arguments]' socket path until it goes, then asks the
+  /// native half to leave.
   static Future<void> run(
     List<String> arguments, {
     required List<MethodChannel> channels,
@@ -99,8 +98,7 @@ class ModelHostServer {
   }
 
   /// Registered before its first await, so a message the app sent straight
-  /// after finds it. One that never starts is closed with the reason, which
-  /// the app's end hands its owner as an error.
+  /// after finds it.
   Future<void> _spawn(SpawnFrame spawn) async {
     final kind = _kinds[spawn.kind];
     final starting = _workers[spawn.worker] = kind == null

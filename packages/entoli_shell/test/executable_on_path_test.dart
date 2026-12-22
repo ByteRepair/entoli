@@ -8,7 +8,6 @@ import "package:path/path.dart" as p;
 
 import "temp_dir.dart";
 
-/// A program at [path], in folders made for it.
 String _program(String path) {
   File(path).createSync(recursive: true);
   makeExecutable(path);

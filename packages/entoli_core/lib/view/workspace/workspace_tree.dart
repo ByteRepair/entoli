@@ -62,9 +62,8 @@ class WorkspaceTree extends ChangeNotifier {
     _changed();
   }
 
-  /// Opens a closed folder and closes an open one. The first time, one that
-  /// [readsAtOnce] opens once read, so it unfolds whole rather than over a
-  /// spinner; a second tap before the read lands opens it all the same.
+  /// Opens a closed folder and closes an open one. One that [readsAtOnce] opens
+  /// once read, so it unfolds whole rather than over a spinner.
   Future<void> toggle(WorkspaceNode folder) async {
     if (readsAtOnce && !folder.expanded && folder.children == null) {
       // Opened as the read lands, so the one rebuild shows both.
@@ -76,10 +75,9 @@ class WorkspaceTree extends ChangeNotifier {
     if (folder.expanded && folder.children == null) await read(folder);
   }
 
-  /// Reads [folder] again, keeping what its children had: an entry still
-  /// there stays open, with what it held. [then] runs with what was read, in
-  /// the same rebuild. A read overtaken by a later one of the same folder
-  /// lands nothing, since it lists what was there before.
+  /// Reads [folder] again, keeping what its children had: an entry still there
+  /// stays open, with what it held. [then] runs with what was read, in the same
+  /// rebuild; a read overtaken by a later one of the same folder lands nothing.
   Future<void> read(WorkspaceNode folder, {VoidCallback? then}) async {
     final ticket = ++folder._reads;
     try {
@@ -110,8 +108,7 @@ class WorkspaceTree extends ChangeNotifier {
     ]);
   }
 
-  /// The folder at [path] as the tree has it, root included, if it has been
-  /// read down to.
+  /// The folder at [path] as the tree has it, root included, if read down to.
   WorkspaceNode? _folderAt(String path) {
     if (path == root.path) return root;
     WorkspaceNode? find(WorkspaceNode folder) {
@@ -125,9 +122,9 @@ class WorkspaceTree extends ChangeNotifier {
     return find(root);
   }
 
-  /// [from] is at [to] now, renamed: everything the tree holds by path goes
-  /// with it — the node, open and with what it held, the open file, what is
-  /// picked — so the re-read of its folder finds it where it went.
+  /// [from] is at [to] now: everything the tree holds by path goes with it —
+  /// the node, open and with what it held, the open file, what is picked — so
+  /// the re-read of its folder finds it where it went.
   void moved(String from, String to) {
     String follow(String path) => path == from
         ? to
@@ -168,12 +165,11 @@ class WorkspaceTree extends ChangeNotifier {
   bool get selecting => _selecting;
   var _selecting = false;
 
-  /// What a delete or a share acts on: each entry picked, a folder standing
-  /// for everything under it, so nothing in it is also listed. A folder is
-  /// here only when it was picked itself: every file it showed picked one by
-  /// one is still those files, so a Delete never reaches one written since. Paths rather
-  /// than nodes, since a re-read makes new entries and a folder closed and
-  /// opened again keeps what was picked in it.
+  /// What a delete or a share acts on: each entry picked, a folder standing for
+  /// everything under it. Paths rather than nodes, since a re-read makes new
+  /// entries and a folder closed and opened again keeps what was picked in it.
+  /// A folder is here only when picked itself, so a delete never reaches a file
+  /// written since.
   Set<String> get selected => UnmodifiableSetView(_selected);
   final _selected = <String>{};
 
@@ -198,9 +194,8 @@ class WorkspaceTree extends ChangeNotifier {
     }
   }
 
-  /// [node]'s checkbox: true picked, false not, and null for a folder with
-  /// some of what is in it picked. A folder whose entries are all picked
-  /// shows as picked, though the selection holds them rather than it.
+  /// [node]'s checkbox: true picked, false not, null for a folder with some of
+  /// what is in it picked.
   bool? checkOf(WorkspaceNode node) {
     if (isSelected(node)) return true;
     if (!node.isDirectory || !_holding.contains(node.path)) return false;

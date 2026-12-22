@@ -199,8 +199,7 @@ class WebKitConnection implements CdpConnection {
           as List<Object?>;
 
   /// Chrome sends a frame on each repaint; WebKit has no such stream, so the
-  /// page is snapshotted a few times a second, each frame waiting on the ack
-  /// of the one before, as Chrome's do.
+  /// page is snapshotted a few times a second, each waiting on the last ack.
   Future<void> _cast(String chat) async {
     if (_acks.containsKey(chat)) return;
     _acks[chat] = null;
@@ -272,9 +271,8 @@ class WebKitConnection implements CdpConnection {
   }
 }
 
-/// A mouse event as the protocol names one, made into the DOM's. Run in the
-/// page script's world, whose `window` the page cannot see, so what it keeps
-/// between calls — the element under the pointer — is its own.
+/// A mouse event as the protocol names one, made into the DOM's, run in the
+/// page script's world so what it keeps between calls is its own.
 const _mouse = r"""e => {
   const at = document.elementFromPoint(e.x, e.y) || document.documentElement;
   const init = {
@@ -333,9 +331,8 @@ const _mouse = r"""e => {
   return null;
 }""";
 
-/// A key as the protocol names one. A made key event inserts nothing, so
-/// what the key would have done is done after it, unless the page cancelled
-/// it: text inserted, Enter a line or a submit, Backspace and Delete.
+/// A key as the protocol names one: a made key event inserts nothing, so what
+/// the key would have done is done after it, unless the page cancelled it.
 const _key = r"""e => {
   const t = document.activeElement || document.body;
   const init = {

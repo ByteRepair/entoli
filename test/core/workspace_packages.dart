@@ -8,15 +8,12 @@ import "package:path/path.dart" as p;
 /// The two front ends, each binding the core and the adapters it chose.
 const frontEnds = ["entoli_app", "entoli_share_viewer"];
 
-/// The app package's `lib/`.
 final appLib = p.normalize(p.absolute("packages", "entoli_app", "lib"));
 
-/// Every package under `packages/`.
 final packageDirs = [
   ...Directory("packages").listSync().whereType<Directory>(),
 ];
 
-/// The core's `lib/`.
 final coreLib = p.normalize(p.absolute("packages", "entoli_core", "lib"));
 
 /// The adapters' `lib/`s by package name: every `packages/entoli_*` but the

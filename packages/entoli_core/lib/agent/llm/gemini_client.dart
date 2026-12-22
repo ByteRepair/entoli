@@ -21,8 +21,8 @@ class GeminiClient extends OpenAiClient {
   static const retired =
       "Google has retired this model, please select a newer model.";
 
-  /// By status alone: the wording is Google's to change. It is logged, since a
-  /// key without access to a model is answered with a 404 too.
+  /// By status alone: the wording is Google's to change; a key without access
+  /// to a model is answered with a 404 too, so it is logged.
   @override
   LlmException refused(LlmException e) {
     if (e.statusCode != 404) return e;
@@ -31,7 +31,7 @@ class GeminiClient extends OpenAiClient {
   }
 
   /// Gemini signs the first call of a reply and refuses the reply back
-  /// unsigned. One with none — logged before signatures were kept, or made by
+  /// unsigned; one with none — logged before signatures were kept, or made by
   /// another model — gets this instead.
   // shortcut: the placeholder is LiteLLM's, not in Google's docs; replace it
   // if Google documents one or stops taking it.
@@ -109,7 +109,7 @@ class GeminiClient extends OpenAiClient {
     return out;
   }
 
-  /// Native: the compat surface has no `/audio/transcriptions`. Gemini hears
+  /// Native: the compat surface has no `/audio/transcriptions`; Gemini hears
   /// audio in an ordinary request, so the model is asked to write it down.
   @override
   Future<String> transcribe(
@@ -148,8 +148,8 @@ class GeminiClient extends OpenAiClient {
       "The recording carries on from the text below. It is there for the sense "
       "and the spelling of names, and is no part of the transcript.";
 
-  /// Native: the compat surface has no `/audio/speech`. What comes back is raw
-  /// 16-bit PCM, its rate in the MIME type, so it is wrapped as a WAV here.
+  /// Native: the compat surface has no `/audio/speech`; what comes back is raw
+  /// 16-bit PCM, its rate in the MIME type, wrapped as a WAV here.
   @override
   Future<Uint8List> speak(
     String text, {
@@ -198,8 +198,8 @@ class GeminiClient extends OpenAiClient {
     path: baseUrl.path.replaceFirst(RegExp(r"/openai/?$"), ""),
   );
 
-  /// The parts of the first candidate of a native `generateContent`. Decoded
-  /// as it streams, since a spoken sentence is megabytes of base64.
+  /// The parts of the first candidate of a native `generateContent`, decoded as
+  /// it streams since a spoken sentence is megabytes of base64.
   Future<List<Map<String, dynamic>>> _generate(
     String model,
     Map<String, dynamic> body,

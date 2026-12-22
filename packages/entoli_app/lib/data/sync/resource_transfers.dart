@@ -17,9 +17,8 @@ class ResourceTransfers {
   final _expected = <String, IncomingResource>{};
   int _ids = 0;
 
-  /// [peer]'s [resource], or null where it has none to give, went away, or
-  /// sent more than [maxBytes]. With no [timeout], for as long as the peer is
-  /// up. [onProgress] hears how many bytes have arrived so far.
+  /// [peer]'s [resource], or null where it has none, went away, or sent more
+  /// than [maxBytes]; with no [timeout], for as long as the peer is up.
   Future<Uint8List?> fetch(
     LivePeer? peer,
     String chatId,
@@ -61,7 +60,6 @@ class ResourceTransfers {
   void forget(String id) => _expected.remove(id);
 
   /// [bytes] as a run under [id]; none is one empty final chunk.
-  /// [onProgress] hears how many are sent so far.
   Future<void> send(
     LivePeer peer,
     String id,

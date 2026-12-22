@@ -31,17 +31,11 @@ import "package:re_highlight/languages/typescript.dart";
 import "package:re_highlight/languages/xml.dart";
 import "package:re_highlight/languages/yaml.dart";
 
-/// The grammars a fence can name. `re_highlight` ships 197, and registering
-/// all of them costs 359 KB gzipped where these thirty-one cost 56 KB — a
-/// grammar is data, so nothing tree-shakes the ones nobody names and every
-/// install pays for them. This is what a coding agent on
-/// these three platforms actually emits; Swift is the one deliberate
-/// omission, its grammar being larger than all of these put together.
-///
-/// A fence naming anything else is drawn plain, which is what every fence did
-/// before there was any of this, so leaving one out costs nothing worse than
-/// the behaviour it replaces. Each grammar brings its own aliases, so `sh`,
-/// `html`, `toml` and the rest arrive without being named here.
+/// The grammars a fence can name: all 197 `re_highlight` ships cost 359 KB
+/// gzipped where these thirty-one cost 56 KB, since a grammar is data and
+/// nothing tree-shakes it. Swift is the deliberate omission, its grammar
+/// larger than all of these together; anything else is drawn plain. Each
+/// grammar brings its own aliases.
 final grammars = <String, Mode>{
   "bash": langBash,
   "c": langC,
@@ -80,10 +74,8 @@ final grammars = <String, Mode>{
 /// it never compiles a grammar.
 final highlighter = Highlight()..registerLanguages(grammars);
 
-/// The grammar a workspace file is highlighted with, from its name: the
-/// extension as a grammar's own name or one of its aliases, which is how a
-/// fence names one too. A few names carry no extension, and a few extensions
-/// are a dialect no grammar lists.
+/// A few names carry no extension, and a few extensions name a dialect no
+/// grammar lists.
 ({String name, Mode mode})? grammarOfFile(String fileName) {
   final base = fileName.split("/").last.toLowerCase();
   final dot = base.lastIndexOf(".");

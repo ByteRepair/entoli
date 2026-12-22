@@ -3,9 +3,7 @@ import "package:flutter/material.dart";
 
 import "../../core/l10n/translation.dart";
 
-/// The profile page's linked files, in the order a turn reads them. Held
-/// down to drag, since a handle on every row would be a second control beside
-/// the remove button for something done rarely.
+/// The profile page's linked files, in the order a turn reads them.
 class LinkedFileList extends StatelessWidget {
   const LinkedFileList({
     super.key,
@@ -67,8 +65,6 @@ class LinkedFileList extends StatelessWidget {
   );
 }
 
-/// One instruction file: its name over its path, opened by a tap unless it
-/// is not on disk.
 class InstructionFileTile extends StatelessWidget {
   const InstructionFileTile({
     super.key,

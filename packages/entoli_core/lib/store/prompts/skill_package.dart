@@ -1,6 +1,5 @@
-// Packaging a skill from a workspace directory: the inverse of
-// `installSkillPackage`, used by the `create_skill` tool to offer a drafted
-// skill for install, and by `prompt_export.dart` to re-zip one.
+// Packaging a skill from a workspace directory, the inverse of
+// `installSkillPackage`.
 import "dart:typed_data";
 
 import "package:archive/archive.dart";
@@ -15,15 +14,11 @@ import "skill_validate.dart";
 
 /// Reads the skill directory at [dir] (an absolute path on the config's
 /// filesystem) and builds a [SkillPackage] from it. The [name] overrides the
-/// directory's folder name where one is given; otherwise the folder is the
-/// name, unless the SKILL.md frontmatter names one. Throws
-/// [SkillImportException] where the SKILL.md does not conform — the
-/// `create_skill` tool's packageSkill is the one caller, and the agent words
-/// the refusal.
+/// directory's folder name; otherwise the frontmatter's name, else the folder.
+/// Throws [SkillImportException] where the SKILL.md does not conform.
 ///
 /// [prompt_export.dart] deliberately does not ride this: export packages
-/// whatever sits in the folder, since that is the way out for a skill the
-/// loader skipped.
+/// whatever sits in the folder, the way out for a skill the loader skipped.
 Future<SkillPackage> packageSkillDirectory(
   FileSystem fs,
   String dir,
@@ -61,8 +56,8 @@ Future<SkillPackage> packageSkillDirectory(
   );
 }
 
-/// Encodes a [SkillPackage] as a `.skill` zip — the same format
-/// [parseSkillPackage] reads and `installSkillPackage` writes from.
+/// Encodes a [SkillPackage] as a `.skill` zip, the format [parseSkillPackage]
+/// reads.
 Uint8List packageSkillBytes(SkillPackage package) {
   final archive = Archive();
   for (final (name, data) in package.entries) {

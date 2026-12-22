@@ -10,7 +10,6 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
-/// The file hand-off, counting what it was asked to download.
 class _Downloads implements FileHandoff {
   final opened = <String>[];
 
@@ -66,7 +65,6 @@ void main() {
     expect(find.text("The agent's browser opens in Entoli."), findsOneWidget);
   });
 
-  /// [bytes] as a file in a workspace of the test's own.
   String written(String name, List<int> bytes) {
     final path = p.join("/workspace", name);
     fs.file(path)

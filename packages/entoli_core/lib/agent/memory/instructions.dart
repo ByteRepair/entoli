@@ -10,12 +10,11 @@ import "../../model/models.dart"
 import "../../model/project_folder.dart" show ProjectFolder;
 
 /// AGENTS.md files, read for a turn and rendered into its second system
-/// message — this app's answer to Claude Code's CLAUDE.md memory. Two files a
-/// turn loads up front: the user's global one at the data dir's root, outside
-/// every project and outside the workspaces, and the project's at its
-/// workspace root, shared by its chats. Neither lives in a chat's own
-/// workspace — a chat's scratch is not the place for standing rules — so a
-/// nested file above a file the agent reads mid-turn is the only other way in.
+/// message. Two files a turn loads up front: the user's global one at the data
+/// dir's root, outside every project and outside the workspaces, and the
+/// project's at its workspace root. Neither lives in a chat's own workspace,
+/// so a nested file above a file the agent reads mid-turn is the only other
+/// way in.
 
 /// How many `@` references an AGENTS.md chain may follow before the rest are
 /// left as text.
@@ -66,15 +65,12 @@ class LoadedInstructions {
 }
 
 /// The files a turn loads up front — the user's [global] ones in reading
-/// order (the data dir's AGENTS.md and any linked from elsewhere on the
-/// machine), then the project's at its workspace root — with `@path`
-/// references in the project's file expanded depth-first after it when
-/// [imports] is on. The global files' own references are left as text: they
-/// are the user's background for every project, and an import reaching only
-/// into one project's workspace would be a word in the model's mouth about the
-/// other projects. A file whose path [excludes] names is skipped. The
-/// AGENTS.md at the root of the project's [projectFolder] comes last, as the
-/// nested walk would have labelled it, its references left as text: they
+/// order, then the project's at its workspace root — with `@path` references
+/// in the project's files expanded depth-first when [imports] is on. The
+/// global files' own references are left as text: an import reaching into one
+/// project's workspace would be a word in the model's mouth about the other
+/// projects. A file whose path [excludes] names is skipped. The AGENTS.md at
+/// the root of [projectFolder] comes last, its references left as text: they
 /// point into the user's repository, not the workspace.
 Future<List<InstructionFile>> loadInstructions(
   FileSystem fs, {
@@ -132,12 +128,12 @@ Future<List<InstructionFile>> loadInstructions(
 }
 
 /// The AGENTS.md files above [filePath], nearest first, that have not been
-/// loaded already — what reading a file pulls into the turn. The walk stops
-/// at the repository the file is in — the first directory holding a `.git`,
-/// its own AGENTS.md included — so a repository outside the workspaces brings
-/// its own rules with the first file read in it and nothing from the folders
-/// it sits in. A file in no repository walks to the filesystem root. A file
-/// whose path [excludes] names is skipped.
+/// loaded already. The walk stops at the repository the file is in — the
+/// first directory holding a `.git`, its own AGENTS.md included — so a
+/// repository outside the workspaces brings its own rules with the first file
+/// read in it and nothing from the folders it sits in. A file in no
+/// repository walks to the filesystem root. A file whose path [excludes]
+/// names is skipped.
 Future<List<InstructionFile>> findNestedInstructions(
   FileSystem fs,
   String filePath, {

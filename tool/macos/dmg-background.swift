@@ -1,14 +1,10 @@
 // Draws the DMG window background make-dmg.sh ships. Design units are the
 // window's points, 600x400; the two PNGs it writes (1x at 72dpi, 2x at 144)
 // are merged into one TIFF per screen scale, which Finder reads the layout's
-// background from. make-dmg.sh runs this and the tiffutil merge into its
-// staging volume on every styled build; to iterate on the look by hand:
+// background from. To iterate on the look by hand:
 //   swift tool/macos/dmg-background.swift /tmp/dmg-1x.png /tmp/dmg-2x.png
 //   tiffutil -cathidpicheck /tmp/dmg-1x.png /tmp/dmg-2x.png \
 //       -out /tmp/dmg-background.tiff
-// (A single 2x PNG at 72dpi is what Finder drew unscaled and cropped once —
-// hence the layered TIFF rather than one image. qlmanage's SVG thumbnails are
-// not used either: they mis-center text.)
 import CoreGraphics
 import CoreText
 import Foundation
@@ -34,8 +30,8 @@ func render(_ scale: CGFloat) -> CGImage {
     ctx.scaleBy(x: scale, y: scale)
 
     // cookie.svg's bgGrad stops exactly — the app icon's square is the named
-    // source for the palette, and typing it twice with one color "corrected"
-    // is how icon and installer window drift apart.
+    // source for the palette, and typing it twice is how icon and installer
+    // window drift apart.
     ctx.drawLinearGradient(
         CGGradient(
             colorsSpace: ctx.colorSpace!,
@@ -68,11 +64,9 @@ func render(_ scale: CGFloat) -> CGImage {
         "A coding agent on your machine", fontName: "HelveticaNeue", size: 19,
         color: rgb(0xFFFFFF, 0.72), y: 129)
 
-    // Between the icon glyphs: make-dmg.sh centers them on 30% and 70% of
-    // the window width, straddling the row line this arrow paints 65% down —
-    // the same named fractions both files carry. Top-down here too, and the
-    // same `h - y` conversion the texts get, CG's y being bottom-up; without
-    // it the arrow paints 24pt below the icons, the drift a Finder DMG shows.
+    // Between the icon glyphs: make-dmg.sh centers them on 30% and 70% of the
+    // window width, straddling the row line this arrow paints 65% down.
+    // Top-down here too, hence the `h - y` conversion, CG's y being bottom-up.
     let row = h * 0.65
     ctx.setStrokeColor(rgb(0xFFFFFF, 0.5))
     ctx.setLineWidth(6)

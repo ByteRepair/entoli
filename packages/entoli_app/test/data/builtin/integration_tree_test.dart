@@ -20,8 +20,7 @@ import "builtin_fakes.dart";
 
 const _granted = ConnectorAccess.granted;
 
-/// An integration whose permission, and whether the device has it, a test
-/// sets; [asked] is the order the system was asked in, shared by a tree.
+/// [asked] is the order the system was asked in, shared by a tree.
 class _Switch extends Integration {
   _Switch(
     this.kind,
@@ -59,7 +58,6 @@ class _Switch extends Integration {
   List<AgentTool> tools(ToolOffer offer) => const [];
 }
 
-/// Messages with its history under it, as the Mac has them.
 ({_Switch messages, _Switch history, List<String> asked}) _tree({
   ConnectorAccess messages = ConnectorAccess.notAsked,
   ConnectorAccess history = ConnectorAccess.notAsked,
@@ -97,7 +95,6 @@ class _History extends MessageHistoryIntegration {
   Future<List<ChatMessage>> messages(MessageQuery query) async => const [];
 }
 
-/// A clock that keeps what it was asked to set, and lists it.
 class _Clock extends ClockIntegration implements ListsAlarms {
   final set = <ClockAlarm>[];
 

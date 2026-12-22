@@ -42,11 +42,9 @@ import "../widgets/copyable_row.dart";
 import "../mcp/mcp_servers_section.dart";
 import "../widgets/opener_row.dart";
 
-/// A project's settings: what it is, what its turns are told and may do,
-/// its memory, its rounds and how long its chats live, and deleting it. A
-/// paired device's project is read from there and written there. While the
-/// device is away it is read only, or where chats of it are kept here, the
-/// settings the two share alone.
+/// A project's settings. A paired device's project is read and written there;
+/// while the device is away it is read only, or the settings the two share
+/// alone.
 class ProjectSettingsPage extends ConsumerWidget {
   const ProjectSettingsPage({super.key, required this.project, this.device});
 
@@ -262,7 +260,7 @@ class ProjectSettingsPage extends ConsumerWidget {
               access: access,
             ),
           // What the device last said, readable and not written until it is
-          // back. Row by row, so the list still scrolls.
+          // back; row by row, so the list still scrolls.
           for (final row in rows)
             access == Access.readOnly ? AbsorbPointer(child: row) : row,
         ],
@@ -286,9 +284,8 @@ class ProjectSettingsPage extends ConsumerWidget {
   }
 }
 
-/// What the new-chat screen asks over the project's badge. Blank is an
-/// answer of its own, the screen asking nothing; the reset is the way back
-/// to the app's question.
+/// What the new-chat screen asks over the project's badge: blank asks nothing,
+/// and the reset is the way back to the app's question.
 class _DescriptionRow extends ConsumerWidget {
   const _DescriptionRow({required this.project});
 
@@ -330,8 +327,7 @@ class _DescriptionRow extends ConsumerWidget {
   }
 }
 
-/// The project's instructions, and whether there are any: looked at again
-/// when the editor closes.
+/// The project's instructions, and whether there are any.
 class _InstructionsRow extends ConsumerStatefulWidget {
   const _InstructionsRow({required this.project});
 
@@ -370,8 +366,6 @@ class _InstructionsRowState extends ConsumerState<_InstructionsRow> {
   }
 }
 
-/// Which memories this project's chats keep: none, the default project's,
-/// or its own.
 class _MemoryChoice extends ConsumerWidget {
   const _MemoryChoice({required this.project});
 
@@ -458,8 +452,8 @@ class _WorkFolders extends ConsumerWidget {
   }
 }
 
-/// Folders from the platform's picker, under a header: each removable, and
-/// one the turn would not be granted said so rather than left looking live.
+/// Folders from the platform's picker, under a header: each removable, and one
+/// the turn would not be granted said so.
 class _FolderSection extends ConsumerWidget {
   const _FolderSection({
     required this.project,

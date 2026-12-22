@@ -13,16 +13,11 @@ import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../widgets/section_header.dart";
 
-/// Offers [files] a workspace over whatever is on screen; done once the page
-/// is gone, saved or not.
 Future<void> openShareTarget(BuildContext context, List<IncomingFile> files) =>
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (_) => ShareTargetPage(files: files)),
     );
 
-/// Where the files another app shared should go: each project's shared
-/// workspace, the default included, then each chat's own. Picking one
-/// writes the files there and closes the page.
 class ShareTargetPage extends ConsumerWidget {
   const ShareTargetPage({super.key, required this.files});
 

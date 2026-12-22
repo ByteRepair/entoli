@@ -22,7 +22,6 @@ class ServerModel {
   final bool? reasoning;
   final int? context;
 
-  /// Whether it says anything at all.
   bool get saysNothing =>
       name == null &&
       talks == null &&

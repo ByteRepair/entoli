@@ -14,7 +14,6 @@ typedef SendCallback = void Function(String text, List<Attachment> attachments);
 
 /// What the field is about to do with what is typed in it.
 enum ComposerMode {
-  /// Say it.
   message,
 
   /// Run it on the machine: a `!` command. Drawn rather than only obeyed,
@@ -28,8 +27,8 @@ enum ComposerMode {
   callback,
 }
 
-/// What a user can do in the composer. The composer places every one of
-/// these, or leaves it out, in an exhaustive switch.
+/// What a user can do in the composer, each placed or left out in an
+/// exhaustive switch.
 enum ComposerAction {
   send,
 
@@ -56,18 +55,14 @@ abstract interface class ComposerText implements Listenable {
   String get message;
   int get embedCount;
 
-  /// The caret, or null where the field has none.
   int? get caret;
 
-  /// Replace the whole text and put the caret at [caret].
   void edit(String text, int caret);
 
-  /// Put [said] ahead of what the field holds.
   void prepend(String said);
   void clear();
 }
 
-/// Makes a field for a session's composer, bound where the app is assembled.
 final composerTextProvider = Provider<ComposerText Function()>(
   (ref) => throw UnimplementedError("bound where the app is assembled"),
 );
@@ -78,7 +73,6 @@ sealed class ComposerSlot {
   const ComposerSlot();
 }
 
-/// The composer, sending through [binding].
 final class ComposerReady extends ComposerSlot {
   const ComposerReady(this.binding);
 
@@ -157,9 +151,9 @@ class ComposerBinding {
 /// whether Queue is on offer, and every [ComposerAction]. The `Composer`
 /// widget runs on it.
 ///
-/// It notifies when the mode, the callback, the embeds, the attachments or the
-/// dictation change. [canSend], [queues] and [offersVoice] are notifiers of
-/// their own, since they flip on keystrokes and only the buttons draw them.
+/// It notifies when the mode, the callback, the embeds, the attachments or
+/// the dictation change; [canSend], [queues] and [offersVoice] are notifiers
+/// of their own, since they flip on keystrokes and only the buttons draw them.
 class ComposerModel extends ChangeNotifier {
   ComposerModel(
     this.field, {
@@ -207,7 +201,6 @@ class ComposerModel extends ChangeNotifier {
   /// A participant is speaking: an empty field's button is Stop.
   bool get speaking => _turn.agentSpeaking;
 
-  /// Voice mode can be opened from here.
   bool get voice => _turn.onVoice != null;
 
   final List<Attachment> _attachments = [];
@@ -238,7 +231,6 @@ class ComposerModel extends ChangeNotifier {
   /// The field is the microphone's: nothing else edits it meanwhile.
   bool get dictating => dictation?.isOn ?? false;
 
-  /// Whether the dictation button is drawn.
   bool get offersDictation => dictation != null && (dictating || !speaking);
 
   @override

@@ -16,8 +16,6 @@ const onDeviceConfig = LlmProviderConfig(
 
 enum LocalLlmPhase { starting, ready, failed }
 
-/// One loaded model, and how far it has got: what the On-device page draws
-/// for every engine.
 class LocalLlmState {
   const LocalLlmState({
     required this.modelId,
@@ -27,29 +25,23 @@ class LocalLlmState {
     this.failure,
   });
 
-  /// The catalog id being served, which is also the model id the picker offers.
   final String modelId;
 
   final LocalLlmPhase phase;
 
-  /// The device it ended up on, named the way the picker names one — so
-  /// [LocalDevice.cpu] where it offloads nothing. Resolved rather than chosen:
-  /// this is what the auto setting turned out to mean, which is the one thing
-  /// the picker cannot show.
+  /// The device it ended up on, named the way the picker names one; resolved
+  /// rather than chosen, which is the one thing the picker cannot show.
   final String? device;
 
-  /// The context it was loaded with.
   final int? contextLength;
 
-  /// Why it is not running, where [phase] is [LocalLlmPhase.failed]. It is the
-  /// server's own last words, which for a model too large to fit is the only
-  /// place that is said.
+  /// Why it is not running, where [phase] is [LocalLlmPhase.failed]: the
+  /// server's own last words.
   final String? failure;
 }
 
-/// Why the model is not answering, worded by whatever loaded it. Its own type so the
-/// agent's error arm can say "the on-device model" rather than reporting a
-/// connection to localhost that was refused.
+/// Why the model is not answering, worded by whatever loaded it; its own type so
+/// the agent's error arm does not report a refused localhost connection.
 class LocalLlmFailure implements Exception {
   const LocalLlmFailure(this.message);
 
@@ -59,11 +51,7 @@ class LocalLlmFailure implements Exception {
   String toString() => message;
 }
 
-/// How many models may be resident at once, and what the settings page offers.
-///
-/// Two is the ceiling rather than a number to type: each is its own process
-/// with its own weights and its own [kvBudgetBytes] of KV cache, and a phone
-/// that could hold three of those is not the phone this is written for. Two is
-/// worth having because the pair is not symmetric — a small model naming chats
-/// beside a large one answering them costs far less than the large one twice.
+/// How many models may be resident at once; each is its own process with its own
+/// weights and [kvBudgetBytes] of KV cache, and two is worth having because the
+/// pair is not symmetric — a small model naming chats beside a large one.
 const maxLocalModelsAllowed = 2;

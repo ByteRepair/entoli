@@ -13,7 +13,6 @@ import "package:entoli_core/store/chat_share.dart"
 import "../core/l10n/translation.dart";
 import "chat_shares.dart";
 
-/// One file the share dialog can tick, and what its line says.
 class ShareRow {
   const ShareRow(this.file, {required this.section, required this.label});
 
@@ -25,12 +24,9 @@ class ShareRow {
 }
 
 /// What the share dialog has ticked of [chat], and what that costs. Both of
-/// its tabs read one, so switching tab keeps the ticks.
-///
-/// Each ticked piece is measured once, everything ticked meanwhile together.
-/// The link tab needs only to know a piece is past the room a link has, which
-/// a lower bound says unread; the file tab needs the real size, so turning
-/// [exact] on measures those again.
+/// its tabs read one, so switching tab keeps the ticks; each ticked piece is
+/// measured once, everything ticked meanwhile together, with lower bounds
+/// until [exact] measures those again.
 class ShareChoices extends ChangeNotifier {
   ShareChoices(this._shares, this.chat, this._tr);
 
@@ -52,11 +48,10 @@ class ShareChoices extends ChangeNotifier {
   bool _exact = false;
   bool _disposed = false;
 
-  /// Why the chat could not be read, where it could not.
   String? error;
 
-  /// Whether the list is ready to draw: listed, and the bare zip measured
-  /// or failed, so the dialog knows which tab to open on.
+  /// Listed, and the bare zip measured or failed, so the dialog knows which
+  /// tab to open on.
   bool get loaded => _rows != null && (_base != null || error != null);
 
   List<ShareRow> rowsIn(ShareSection section) => _rows?[section] ?? const [];
@@ -111,7 +106,7 @@ class ShareChoices extends ChangeNotifier {
   }
 
   /// Whether sizes are measured whole rather than only as far as a link
-  /// needs. Only ever turned on: what was measured whole stays so.
+  /// needs; only ever turned on, so what was measured whole stays so.
   set exact(bool exact) {
     if (!exact || _exact) return;
     _exact = true;
@@ -143,7 +138,7 @@ class ShareChoices extends ChangeNotifier {
   }
 
   /// How the ticks fit a link, or null while something ticked is still
-  /// measured. Worked out on each change, not each read.
+  /// measured; worked out on each change, not each read.
   ShareFit? get linkFit => _linkFit;
   ShareFit? _linkFit;
 
@@ -170,14 +165,14 @@ class ShareChoices extends ChangeNotifier {
         : null;
   }
 
-  /// The link for the ticks, less what [linkFit] leaves out. Null where a
+  /// The link for the ticks, less what [linkFit] leaves out; null where a
   /// file grew since it was measured and the link no longer fits.
   Future<String?> link() => _source!.pack(linkFit!.kept(picks));
 
   /// The file of the ticks, however big.
   Future<Uint8List> zip() => _source!.zip(picks);
 
-  /// Ticks [row], measuring it the first time it is ticked. The measure
+  /// Ticks [row], measuring it the first time it is ticked; the measure
   /// waits a microtask, so whatever else is ticked meanwhile goes with it.
   void _pick(ShareRow row) {
     picks[row.section]!.add(row.file.path);

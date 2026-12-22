@@ -14,9 +14,8 @@ import "package:entoli_core/agent/llm/providers/provider.dart";
 import "../../local/local_engine.dart";
 
 /// Every model on this device as one provider, an entry the user never
-/// configures: the downloaded text models, run by the platform's
-/// [LocalEngine], and the voice models, run by the platform's [Voice]. No key
-/// reaches it.
+/// configures: downloaded text models run by the platform's [LocalEngine], and
+/// voice models run by [Voice]. No key reaches it.
 ///
 /// Always there, with nothing in it until something is downloaded — an empty
 /// provider is in no picker, so nothing has to keep it out of one.
@@ -33,8 +32,7 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
 
   /// The text models downloaded, and the voice models usable here: downloaded,
   /// or a system engine the device has. Read when asked, since a download
-  /// lands while this is held, and from what is known rather than the disk,
-  /// since every read of the settings asks.
+  /// lands while this is held.
   final Set<String> Function() texts;
   final Set<String> Function() voices;
 
@@ -42,9 +40,8 @@ class OnDeviceProvider extends LlmProvider with KeyFree {
   LlmClient client(String? apiKey) => _engine.client(_settings);
 
   /// Its own picks, where Settings has nothing to say: the catalog's first
-  /// model that is downloaded, then one added by link, which is in no catalog.
-  /// A voice's last choice is the system's engine, which is in no catalog
-  /// either.
+  /// downloaded model, then one added by link; a voice's last choice is the
+  /// system's engine.
   @override
   String? get chatModel {
     final here = texts();

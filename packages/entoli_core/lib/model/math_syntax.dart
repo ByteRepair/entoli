@@ -1,8 +1,7 @@
 /// TeX in a reply: the delimiters models write it in, read into the markdown
 /// tree as elements of their own so that nothing inside them is taken for
 /// emphasis, an escape or a line break. Here rather than beside the renderer
-/// because the copy reads the same tree: `$a_b_c$` copied is still that, not
-/// `$abc$` with the underscores eaten as italics.
+/// because the copy reads the same tree too.
 library;
 
 import "package:markdown/markdown.dart" as md;
@@ -13,9 +12,8 @@ const mathInlineTag = "math-inline";
 /// A formula set on a line of its own, `$$…$$` or `\[…\]`.
 const mathDisplayTag = "math-display";
 
-/// The element's only child is the source as it was written, delimiters and
-/// all, so whatever reads text out of the tree — the copy — reads that; the
-/// TeX alone is this attribute.
+/// The TeX alone; the element's only child is the source as written, delimiters
+/// and all, which is what the copy reads.
 const mathTexAttribute = "tex";
 
 const mathTags = {mathInlineTag, mathDisplayTag};
@@ -24,14 +22,12 @@ const mathTags = {mathInlineTag, mathDisplayTag};
 /// across the column; one written mid-sentence stays in the sentence.
 const mathBlockAttribute = "block";
 
-/// How a formula on a line of its own is set: centred in the column. The
-/// paragraph the block syntax builds for one carries it, so a copy pastes it
-/// as drawn.
+/// How a display formula is set: centred in the column, carried by the
+/// paragraph the block syntax builds for it, so a copy pastes it as drawn.
 const displayMathStyle = "text-align: center";
 
-/// What a document is parsed with, ahead of GitHub's extensions, wherever the
-/// markdown of a reply is read — `replyExtensionSet` is the one place that
-/// puts the two together.
+/// What a document is parsed with, ahead of GitHub's extensions, wherever a
+/// reply's markdown is read: `replyExtensionSet` puts the two together.
 final mathBlockSyntaxes = <md.BlockSyntax>[const _DisplayMathBlockSyntax()];
 final mathInlineSyntaxes = <md.InlineSyntax>[
   _MathSyntax(r"\$\$([\s\S]+?)\$\$", startCharacter: _dollar, display: true),
@@ -41,10 +37,9 @@ final mathInlineSyntaxes = <md.InlineSyntax>[
     startCharacter: _backslash,
     display: false,
   ),
-  // Pandoc's rule, which is what keeps money from being maths: the opening
-  // `$` is followed by something other than a space, the closing one is
-  // preceded by one and not followed by a digit — so "$5 and $10" is prose.
-  // One line only, since a stray `$` would otherwise reach down the reply.
+  // Pandoc's rule, which is what keeps money from being maths: "$5 and $10" is
+  // prose. One line only, since a stray `$` would otherwise reach down the
+  // reply.
   _MathSyntax(
     r"\$(?![\s$])((?:\\.|[^\\$\n])+?)(?<!\s)\$(?!\d)",
     startCharacter: _dollar,
@@ -77,10 +72,9 @@ class _MathSyntax extends md.InlineSyntax {
   }
 }
 
-/// `$$` or `\[` opening a line, through the line that closes it. A block
-/// rather than only the inline rule, because a formula spread over lines is
-/// otherwise read as markdown first: a line of it starting `- ` is a list, and
-/// one indented four spaces is code.
+/// `$$` or `\[` opening a line, through the line that closes it: a block rather
+/// than only the inline rule, since a formula spread over lines is otherwise
+/// read as markdown first — a line starting `- ` is a list.
 class _DisplayMathBlockSyntax extends md.BlockSyntax {
   const _DisplayMathBlockSyntax();
 

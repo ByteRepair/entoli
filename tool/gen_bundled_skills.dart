@@ -1,23 +1,19 @@
-// Generates packages/entoli_core/lib/model/bundled_skill_data.dart from the source tree
-// under assets/prompts/. Run by tool/prepare.sh before build_runner.
+// Generates packages/entoli_core/lib/model/bundled_skill_data.dart from the
+// tree under assets/prompts/. Run by tool/prepare.sh before build_runner.
 //
 // The bundled skills and agents are embedded in code rather than shipped as
-// Flutter assets: the app is the source of truth for the presets, and the
-// disk copy under skills-bundled/ is a self-healed cache for bash access.
-// Agents are code-only — never written to disk — since nothing reads them
-// by path.
+// Flutter assets: the app is the source of truth for the presets, and the disk
+// copy under skills-bundled/ is a self-healed cache for bash access. Agents are
+// code-only, since nothing reads them by path.
 //
-// The presets are the locally written skills alone. The skills the fork
-// ships are in the marketplace, and the app does not bundle them; the
-// user installs what they want from there.
+// The presets are the locally written skills alone; the fork's own are in the
+// marketplace. Every skill's SKILL.md is validated against the Agent Skills
+// spec before it is embedded: the loader skips a non-conformant skill with a
+// log line, so a preset that did not conform would silently ship broken.
 //
-// Every skill's SKILL.md is validated against the Agent Skills spec before
-// it is embedded: the loader skips a non-conformant skill with a log line,
-// so a preset that did not conform would silently ship broken.
-//
-// Each entry is tagged with the project it belongs to. `default` is the base
-// set every project inherits; another project's entries override a
-// same-named default one for that project alone. See "Skills and agents" in
+// Each entry is tagged with the project it belongs to: `default` is the base
+// set every project inherits; another project's entries override a same-named
+// default one for that project alone. See "Skills and agents" in
 // packages/entoli_core/lib/model/AGENTS.md.
 import "dart:convert";
 import "dart:io";
@@ -75,12 +71,11 @@ void main() {
 }
 
 /// Collects every file under one skill folder: [skillDir] is the folder the
-/// skill is addressed by, [relativePath] the path within it. The SKILL.md is
-/// validated first — a preset that does not conform would be skipped by the
-/// loader, so generation refuses it here where the failure is a build
-/// failure rather than a silent one. A file that is not text at all — a
-/// font, an archive — is embedded base64 with [BundledPromptFile.binary],
-/// where `readAsStringSync` could only have thrown or mangled it.
+/// skill is addressed by. The SKILL.md is validated first — a preset that does
+/// not conform would be skipped by the loader, so generation refuses it here. A
+/// file that is not text at all is embedded base64 with
+/// [BundledPromptFile.binary], where `readAsStringSync` could only have thrown
+/// or mangled it.
 List<BundledPromptFile> _collectSkill(Directory skillDir, String project) {
   final skillName = basename(skillDir.path);
   final entries = <BundledPromptFile>[];
@@ -124,10 +119,8 @@ List<BundledPromptFile> _collectSkill(Directory skillDir, String project) {
 }
 
 /// Whether a file is binary rather than text: a NUL byte anywhere, or a
-/// sequence the UTF-8 decoder refuses. Everything the skill tree carries as
-/// text — SKILL.md, scripts, the licences — decodes cleanly, so the sniff
-/// is for the fonts and archives, where those are the only two tells there
-/// are.
+/// sequence the UTF-8 decoder refuses. The sniff is for the fonts and archives,
+/// where those are the only two tells there are.
 bool _isBinary(List<int> bytes) {
   if (bytes.contains(0)) return true;
   try {
@@ -138,15 +131,15 @@ bool _isBinary(List<int> bytes) {
   }
 }
 
-/// Walks the `agents/` directory of a project: one `.md` file per agent,
-/// named by the filename without extension. [relativePath] is empty.
+/// One `.md` file per agent under a project's `agents/`, named by the filename
+/// without extension.
 List<BundledPromptFile> _collectAgents(Directory agentsRoot, String project) =>
     _collectBySuffix(agentsRoot, project, ".md");
 
 /// The Bot Avatars a project's bundled agents wear: `<name>.avatar.json`
-/// beside `<name>.md`, the layout a user's agent keeps its face in. Each is
-/// checked against the spec here, so a face that would not draw is a build
-/// failure rather than an agent quietly shown without one.
+/// beside `<name>.md`. Each is checked against the spec here, so a face that
+/// would not draw is a build failure rather than an agent quietly shown without
+/// one.
 List<BundledPromptFile> _collectFaces(Directory agentsRoot, String project) =>
     _collectBySuffix(agentsRoot, project, ".avatar.json", (name, content) {
       if (BotAvatarSpec.decode(content) == null) {
@@ -162,8 +155,8 @@ List<BundledPromptFile> _collectFaces(Directory agentsRoot, String project) =>
     });
 
 /// One entry per file in [agentsRoot] ending in [suffix], named by the file
-/// name without it, each [check]ed first where one is given. As the skills'
-/// collect: the hash and the embed read one normalized text (normalizeCr).
+/// name without it, each [check]ed first where one is given. The hash and the
+/// embed read one normalized text (normalizeCr).
 List<BundledPromptFile> _collectBySuffix(
   Directory agentsRoot,
   String project,

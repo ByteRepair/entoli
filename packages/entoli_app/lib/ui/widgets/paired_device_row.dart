@@ -11,7 +11,7 @@ import "peer_status.dart";
 import "search_field.dart" show ListHeading;
 
 /// [groups] as rows, those iCloud Sync keeps last under a heading of their
-/// own. "iCloud" is a name, so it is not translated.
+/// own; "iCloud" is a name, so it is not translated.
 List<Widget> pairedDeviceRows(
   PairedDeviceGroups groups,
   Widget Function(PeerState device, {required bool kept}) row,
@@ -23,8 +23,6 @@ List<Widget> pairedDeviceRows(
   ],
 ];
 
-/// A paired device: how it is reached, as a dot, its name and the button that
-/// connects it, over why the last try failed. [actions] follow the button.
 class PairedDeviceRow extends StatelessWidget {
   const PairedDeviceRow(
     this.device, {
@@ -83,8 +81,6 @@ class PairedDeviceRow extends StatelessWidget {
   }
 }
 
-/// Connects a paired device, calls off an attempt to, or disconnects one that
-/// is connected.
 class PeerConnectButton extends ConsumerWidget {
   const PeerConnectButton(this.deviceId, {super.key, required this.status});
 

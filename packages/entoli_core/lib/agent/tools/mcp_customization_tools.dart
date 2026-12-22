@@ -12,7 +12,6 @@ import "../mcp/mcp_server.dart" show McpServerKind;
 import "agent_tool.dart";
 import "turn.dart";
 
-/// The tools that add, list and remove the user's MCP servers.
 class McpCustomizationScope extends ToolScope {
   const McpCustomizationScope();
 
@@ -47,7 +46,6 @@ abstract class _McpTool extends AgentTool {
         "`app` for every project, `project` for this chat's project alone.",
   };
 
-  /// [call]'s gated [change], as its result: what it said, or the refusal.
   Stream<AgentEvent> gated(
     LlmToolCall call,
     Turn turn,
@@ -79,7 +77,6 @@ abstract class _McpTool extends AgentTool {
   }
 }
 
-/// The servers a chat in this project has.
 class McpListTool extends _McpTool {
   McpListTool(super.offer);
 
@@ -127,7 +124,6 @@ String _kind(McpServerConfig server) => switch (server) {
   LocalMcpServer() => "local",
 };
 
-/// Add a server, and show the user a card for the values it needs.
 class McpAddTool extends _McpTool {
   McpAddTool(super.offer);
 
@@ -310,7 +306,6 @@ class McpAddTool extends _McpTool {
       name is String && RegExp(r"^[A-Za-z0-9_-]+$").hasMatch(name);
 }
 
-/// Remove a server and everything kept for it.
 class McpDeleteTool extends _McpTool {
   McpDeleteTool(super.offer);
 

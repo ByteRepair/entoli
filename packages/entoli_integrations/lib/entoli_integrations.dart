@@ -26,11 +26,9 @@ import "src/music/android_music.dart";
 import "src/music/apple_music.dart";
 import "src/music/windows_music.dart";
 
-/// The integrations this device implements, one per kind. Where the
-/// platform has its own source the fallback is not offered beside it: the
-/// agent is never handed a guess where a fix was there to be had. Where it
-/// has none, email and the calendar reach the user's account itself, which
-/// they sign in to under the integration's pencil.
+/// The integrations this device implements, one per kind. Where the platform
+/// has its own source the fallback is not offered beside it: the agent is never
+/// handed a guess where a fix was there to be had.
 List<Integration> deviceIntegrations() => [
   if (Platform.isIOS || Platform.isMacOS)
     AppleLocation()

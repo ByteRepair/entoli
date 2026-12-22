@@ -8,9 +8,7 @@ import "package:path/path.dart" as p;
 import "package:entoli_core/agent/memory/store.dart";
 
 /// Runs [body] on a clock a second further on at every reading, so memories
-/// added one after another are dated one after another — "newest first" is
-/// then decided by the store, not by whether two writes landed inside the
-/// same tick of the machine's clock.
+/// added one after another are dated one after another.
 Future<T> ticking<T>(Future<T> Function() body) {
   var now = DateTime.utc(2026);
   return withClock(

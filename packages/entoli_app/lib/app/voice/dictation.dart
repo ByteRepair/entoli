@@ -13,11 +13,9 @@ import "../read_aloud.dart";
 import "dictation_models.dart";
 import "microphone.dart";
 
-/// What a composer's [Dictation] is doing.
 sealed class DictationState {
   const DictationState();
 
-  /// The user is dictating, as far as they can see.
   bool get isOn => this is! DictationOff;
 }
 
@@ -40,13 +38,12 @@ final class DictationListening extends DictationState {
   final ValueListenable<double> level;
 }
 
-/// Where a [Dictation] writes.
 abstract interface class DictationPad {
   /// What is written ahead of the words to come, null for nothing: it says
   /// what they are about and how a name in them is spelled.
   String? get context;
 
-  /// The utterance being said, as far as it has been heard: in place of what
+  /// The utterance being said, as far as it has been heard, in place of what
   /// it was before.
   void hearing(String words);
 
@@ -60,9 +57,8 @@ abstract interface class DictationPad {
 /// Speaking a message into the composer rather than typing it: a session that
 /// only listens, writing to a [DictationPad].
 ///
-/// **Not voice mode**: nothing is sent and nothing is answered. It shares the
-/// microphone with it, through [Microphone], so starting either ends the
-/// other.
+/// **Not voice mode**: nothing is sent and nothing is answered, and it shares
+/// the microphone with voice mode, so starting either ends the other.
 class Dictation extends ChangeNotifier {
   Dictation(this._ref, this._pad);
 
@@ -102,8 +98,8 @@ class Dictation extends ChangeNotifier {
     }
   }
 
-  /// The user has finished talking. The microphone shuts at once; what they
-  /// said before that still lands when it is transcribed.
+  /// The user has finished talking: the microphone shuts at once, and what
+  /// they said still lands when it is transcribed.
   Future<void> stop() async {
     switch (_state) {
       case DictationOff():
@@ -164,9 +160,9 @@ class Dictation extends ChangeNotifier {
   }
 }
 
-/// One [ListeningSession] being dictated into, and everything held for as long
-/// as it is open. It is what claims the microphone, rather than its
-/// [Dictation], so one abandoned while loading is waited for like any other.
+/// One [ListeningSession] being dictated into, which claims the microphone
+/// rather than its [Dictation], so one abandoned while loading is waited for
+/// like any other.
 class _DictationSession implements MicrophoneHolder {
   _DictationSession(this._ref, this._dictation)
     : _work = _ref.read(backgroundWorkProvider);
@@ -184,8 +180,8 @@ class _DictationSession implements MicrophoneHolder {
 
   bool get _closed => _closing != null;
 
-  /// Open the microphone, loading the model the first time. Gives its level,
-  /// or null where this was closed meanwhile.
+  /// Open the microphone, loading the model the first time; its level, or null
+  /// where this was closed meanwhile.
   Future<ValueListenable<double>?> open() async {
     final voice = _voice ?? await _load();
     if (voice == null || _closed) return null;

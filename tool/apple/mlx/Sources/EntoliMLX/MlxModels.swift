@@ -30,12 +30,10 @@ public enum Mlx {
   /// already holds of it is reused, and only the rest is read. `emit` hears
   /// the thinking, the reply and any tool calls as they come.
   ///
-  /// **The model is the one `load` kept, never loaded here.** Dart's
-  /// residency is the one account of what is loaded, and a generation that
-  /// loaded behind it would hold weights that account does not know of.
-  ///
-  /// `maxTokens` is the most the reply may run to, the app's Maximum response
-  /// length or the model's own; the reply that reaches it was cut off there.
+  /// **The model is the one `load` kept, never loaded here.** Dart's residency
+  /// is the one account of what is loaded, and a generation that loaded behind
+  /// it would hold weights that account does not know of. `maxTokens` is the
+  /// most the reply may run to.
   public static func generate(
     _ id: String,
     messages: [MlxMessage], tools: [MlxTool], temperature: Double?, maxTokens: Int,
@@ -186,8 +184,7 @@ public struct MlxFailure: Error, CustomStringConvertible {
 /// Runs `body` with MLX's errors thrown as `MlxFailure`. With no scoped
 /// handler MLX calls `fatalError`, so a refused command buffer or a failed
 /// allocation killed the app with nothing said. The handler is task-local:
-/// it reaches mlx-swift-lm's generation tasks, not the weight loading it
-/// runs on a dispatch queue.
+/// it reaches mlx-swift-lm's generation tasks.
 func catchingMlx<T>(_ body: (ErrorBox) async throws -> T) async throws -> T {
   do {
     return try await withError(body)
@@ -220,8 +217,7 @@ actor MlxModels {
   /// leaves nothing behind for the next ask to find.
   ///
   /// The weights are read on a dispatch queue, out of reach of MLX's error
-  /// handler and of any check a reply makes, so whether they fit is the
-  /// app's plan's to say before asking (`BudgetPlan.refusal`).
+  /// handler, so whether they fit is the app's plan's to say.
   func load(_ id: String, _ directory: String, limits: MlxLimits?) async throws -> MlxConversation {
     if models[id] == nil { MlxBudget.shared.admit(id, limits) }
     // MLX's errors caught inside the task, so a failed load throws from it
@@ -255,12 +251,8 @@ actor MlxModels {
   /// process. The model is let go of before its unload returns — see
   /// `MlxConversation` — and the cache is emptied of it once, here.
   ///
-  /// Not quite all of it is let go of by then: mlx-swift-lm's reply task
-  /// drops its hold on the model as it exits, a moment after the session's
-  /// wait for it returns, and nothing says when. So with no model left the
-  /// cache's limit is taken to nothing (`MlxBudget`), and MLX hands back
-  /// whatever is freed from then on as it is freed. While a model is loaded,
-  /// what is freed is kept for it, up to its budget's share.
+  /// With no model left the cache's limit is taken to nothing (`MlxBudget`),
+  /// and MLX hands back whatever is freed from then on as it is freed.
   func evict(_ id: String) async {
     if let conversation = try? await models.removeValue(forKey: id)?.value {
       await conversation.unload()

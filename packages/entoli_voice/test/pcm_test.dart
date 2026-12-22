@@ -28,8 +28,8 @@ void main() {
   test("carries a sample split across two chunks", () {
     final whole = _pcm([1000, -2000, 3000], before: 5);
     final reader = Pcm16Reader();
-    // Cut mid-sample, which is where a byte would be dropped and every sample
-    // after it shifted.
+    // Cut mid-sample, where a byte would be dropped and every sample after it
+    // shifted.
     expect(reader.read(Uint8List.sublistView(whole, 0, 3)), hasLength(1));
     expect(
       reader

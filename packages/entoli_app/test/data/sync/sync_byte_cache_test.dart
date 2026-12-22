@@ -3,9 +3,8 @@ import "dart:typed_data";
 import "package:entoli_app/data/sync/sync_byte_cache.dart";
 import "package:flutter_test/flutter_test.dart";
 
-/// A mirrored attachment has no disk behind it, so what this holds is all
-/// there is until the next round trip — and it is bounded by bytes, since one
-/// image outweighs a thousand text files.
+/// A mirrored attachment has no disk behind it, so this holds all there is,
+/// bounded by bytes.
 void main() {
   late SyncByteCache cache;
 
@@ -34,7 +33,6 @@ void main() {
   test("past the bound the least recently read goes first", () {
     cache.put("chat", "a.png", big(30));
     cache.put("chat", "b.png", big(30));
-    // Reading a puts b at the back of the queue.
     cache.get("chat", "a.png");
     cache.put("chat", "c.png", big(30));
 

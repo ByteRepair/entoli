@@ -32,8 +32,8 @@ import "../../fakes.dart";
 import "../../harness.dart";
 import "../../tracked_disk.dart";
 
-/// A host with no Riverpod behind it: the settings are fields, and what the
-/// room tells it is kept.
+/// A host with no Riverpod: settings are fields and what the room tells it is
+/// kept.
 class _Host implements RoomHost, RoomSettings {
   final states = <ChatViewState>[];
   final said = <String>[];
@@ -43,8 +43,8 @@ class _Host implements RoomHost, RoomSettings {
   /// Holds a turn's end open, as a title still being written does.
   Completer<void>? ending;
 
-  /// The room is gone, and the settings with it: reading one throws, as a
-  /// disposed controller's `ref` does.
+  /// The room is gone: reading a setting throws, as a disposed controller's
+  /// `ref` does.
   var gone = false;
 
   @override
@@ -197,8 +197,8 @@ void main() {
     await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
     await room.send("and another thing");
 
-    // The agent empties the inbox before it reports the say read, and the
-    // page is redrawn in between.
+    // The agent empties the inbox before reporting the say read, and the page
+    // is redrawn in between.
     final taken = app.backend.steers!.take();
     room.applyTitle("renamed");
 
@@ -998,7 +998,6 @@ void main() {
     expect(messages[2].reaction?.messageId, own.id);
     expect(messages[2].reaction?.emoji, "🤔");
     expect(messages[3].role, MessageRole.assistant);
-    // The log reads back the same.
     final reloaded = await app.repo.openChat(room.chatId);
     expect(reloaded.messages[2].reaction?.excerpt, "hello");
   });
@@ -1173,8 +1172,8 @@ void main() {
       );
 
       expect(host.states.last.jobOf("c1"), const JobEnded(end));
-      // The state changes before the append lands, which is real I/O; the
-      // wake the end starts writes its own records after it.
+      // The state changes before the append lands; the wake writes its own
+      // records after it.
       final recorded = ChatRecord.callEvent(
         callId: "c1",
         kind: jobEndedEvent,

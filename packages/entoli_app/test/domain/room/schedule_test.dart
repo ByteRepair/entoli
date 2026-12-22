@@ -9,8 +9,7 @@ Message _msg(String id, {MessageRole role = MessageRole.user}) =>
     Message(id: id, role: role, createdAt: DateTime(2026));
 
 void main() {
-  /// One dispatch, recording who ran what. [busy] is fixed for the pass, the
-  /// way a room with turns already in flight reads it.
+  /// One dispatch, recording who ran what, with [busy] fixed for the pass.
   Future<List<(String, String)>> dispatch(
     Schedule s,
     OmadaOrdering o, {
@@ -148,8 +147,8 @@ void main() {
       if (ran.length == 1) {
         ordering = OmadaOrdering.parallel;
         s.addPrompt(["c"], _msg("p2"));
-        // Asked for mid-pass and not awaited here: [run] awaiting a dispatch
-        // would be waiting on the pass it is part of.
+        // Not awaited: [run] awaiting a dispatch would wait on the pass it is
+        // part of.
         unawaited(
           s.dispatch(
             ordering: () => ordering,
@@ -167,8 +166,8 @@ void main() {
       busy: () => {},
       run: run,
     );
-    // The first pass ran "a" alone; the pass the re-entry asked for ran the
-    // rest at once under the ordering it was switched to.
+    // The first pass ran "a" alone; the re-entry ran the rest under the new
+    // ordering.
     expect(ran, ["a", "b", "c"]);
   });
 

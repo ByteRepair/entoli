@@ -12,12 +12,9 @@ import "live_events.dart";
 import "live_message.dart";
 import "http_stream.dart";
 
-/// A speech-to-speech model over OpenAI's Realtime API: the call is made by
-/// posting this end's offer with the session's settings to `/realtime/calls`,
-/// and everything but the audio is JSON on the call's channel.
-///
-/// The service hears where an utterance ends, answers it, and stops answering
-/// where the user speaks over it.
+/// A speech-to-speech model over OpenAI's Realtime API: this end's offer is
+/// posted to `/realtime/calls`, and everything but the audio is JSON on the
+/// call's channel.
 class RealtimeSession implements LiveSession {
   RealtimeSession(
     this._call, {

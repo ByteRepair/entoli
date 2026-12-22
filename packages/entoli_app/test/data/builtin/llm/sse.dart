@@ -4,8 +4,7 @@ import "dart:typed_data";
 import "package:http/http.dart" as http;
 
 /// An event-stream response carrying [frames], each one already in the shape
-/// the provider sends: a map is encoded as JSON, a string goes out as it is
-/// (which is how `[DONE]` and a malformed frame are written).
+/// the provider sends: a map is encoded as JSON, a string goes out as it is.
 http.StreamedResponse sseResponse(
   List<Object> frames, {
   int status = 200,
@@ -46,7 +45,6 @@ http.StreamedResponse errorResponse(int status, Object body) =>
 
 Uint8List bytesOf(List<int> values) => Uint8List.fromList(values);
 
-/// Stands in for a connection that never opened.
 class ConnectionRefused implements Exception {
   const ConnectionRefused();
 

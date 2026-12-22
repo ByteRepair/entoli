@@ -15,9 +15,8 @@ import "package:entoli_core/model/local_model_store.dart";
 
 import "../../fakes.dart" show downloadedAs, testLocalOptions;
 
-/// What the server is asked to do is the whole of what running a model on the
-/// device does, and it is the part of it that can be pinned on a machine with
-/// no Android on it — the bargain `proot_test.dart` already makes.
+/// What the server is asked to do is the part of running a model on the device
+/// that can be pinned on a machine with no Android (see `proot_test.dart`).
 void main() {
   const binaries = LlamaBinaries(
     server: "/data/app/pkg/lib/arm64/libllama-server.so",
@@ -28,7 +27,6 @@ void main() {
     file: "/cache/llm/${ggufCatalog.first.id}/model.gguf",
   );
 
-  /// The real engine over a server that cannot come up.
   LlamaEngine failing([LocalModelStore store = const _AlwaysInstalled()]) =>
       LlamaEngine(
         LlamaRuntime(
@@ -64,7 +62,6 @@ void main() {
     fitLayers: fitLayers,
   );
 
-  /// The value of the argument after [flag], or null where it was not passed.
   String? valueOf(List<String> command, String flag) {
     for (var i = 0; i < command.length - 1; i++) {
       if (command[i] == flag) return command[i + 1];
@@ -77,15 +74,14 @@ void main() {
 
     expect(valueOf(it.command, "--host"), "127.0.0.1");
     expect(valueOf(it.command, "--port"), "41234");
-    // Every app on the device can reach the loopback address, so this is the
-    // whole of what stops one of them spending the model's battery.
+    // Every app on the device can reach the loopback address, so this is what
+    // stops one spending the model's battery.
     expect(valueOf(it.command, "--api-key"), "abcdef");
   });
 
   test("the model is served under its catalog id, not its file name", () {
-    // What the picker offers and what a chat's `meta.json` pins. The file is
-    // `model.gguf` for every one of them, so without this they would all be
-    // called the same thing.
+    // What the picker offers and what a chat's `meta.json` pins; every model's
+    // file is `model.gguf`.
     expect(valueOf(launch().command, "-a"), model.id);
     expect(
       valueOf(launch().command, "-m"),
@@ -109,11 +105,10 @@ void main() {
   test("the CPU is asked for by name, since leaving it out means auto", () {
     final cpu = launch();
 
-    // The literal, not the constant: what is under test is the word llama.cpp
-    // takes, which a rename of the constant must not quietly change.
+    // The literal, not the constant: a rename must not change the word
+    // llama.cpp takes.
     expect(valueOf(cpu.command, "-dev"), "none");
-    // Without a device to put them on, asking for layers is a warning at
-    // startup and nothing else.
+    // Without a device, asking for layers is only a startup warning.
     expect(cpu.command, isNot(contains("-ngl")));
   });
 
@@ -121,8 +116,8 @@ void main() {
     final npu = launch(device: "HTP0");
 
     expect(valueOf(npu.command, "-dev"), "HTP0");
-    // A phone has no separate pool of memory to run out of, so holding layers
-    // back on the CPU buys nothing.
+    // A phone has no separate memory pool, so holding layers back on the CPU
+    // buys nothing.
     expect(int.parse(valueOf(npu.command, "-ngl")!), greaterThan(100));
   });
 
@@ -137,9 +132,8 @@ void main() {
 
   group("how many cores it runs on", () {
     test("the little cluster is left out of the count", () {
-      // Four big and four little, which is the common phone. ggml's threadpool
-      // moves at its slowest thread's pace, so the little four would hold up
-      // the big four rather than adding to them.
+      // ggml's threadpool runs at its slowest thread's pace, so the little
+      // cores would hold up the big ones.
       expect(
         bigCoreCount([
           1800000,
@@ -211,8 +205,8 @@ void main() {
       final it = launch(slotSavePath: "/cache/entoli/kv-cache");
 
       expect(valueOf(it.command, "--slot-save-path"), "/cache/entoli/kv-cache");
-      // q8_0 halves what a dump costs on disk, and rides on the cache being on
-      // so a user who turned it off keeps f16 generation.
+      // q8_0 halves what a dump costs on disk, and applies only with the cache
+      // on.
       expect(valueOf(it.command, "-ctk"), "q8_0");
       expect(valueOf(it.command, "-ctv"), "q8_0");
     });
@@ -227,9 +221,8 @@ void main() {
   });
 
   test("the context is the model's own until something says otherwise", () {
-    // Always passed, never left to llama.cpp: its `--fit` sizes the context
-    // against what the CPU backend calls free memory, which on Linux is every
-    // physical page — so a phone would be given a KV cache the size of its RAM.
+    // Always passed: llama.cpp's `--fit` treats Linux's free memory as every
+    // physical page, so a phone would get a KV cache the size of its RAM.
     expect(valueOf(launch().command, "-c"), "${model.defaultContext}");
     expect(valueOf(launch(contextLength: 16384).command, "-c"), "16384");
   });
@@ -239,9 +232,8 @@ void main() {
 
     // The linker's, for libllama and the backends beside it.
     expect(it.environment["LD_LIBRARY_PATH"], binaries.libDir);
-    // fastRPC's, for the DSP-side half of the Hexagon backend. Set whether or
-    // not this build carried one: the answer is the same directory either way,
-    // and a build that grows the NPU should not also have to grow a line here.
+    // fastRPC's, for the DSP-side half of the Hexagon backend: the same
+    // directory whether or not this build carried one.
     expect(it.environment["ADSP_LIBRARY_PATH"], binaries.libDir);
   });
 
@@ -263,16 +255,15 @@ Available devices:
     });
 
     test("a phone with no accelerator is an empty list, not a failure", () {
-      // The CPU is never in this list — it is what runs when nothing is
-      // offloaded — so `(none)` is the answer on most phones and has to read as
-      // "the CPU" rather than as an error.
+      // The CPU is never listed, so `(none)` means "the CPU" rather than an
+      // error.
       expect(parseDevices("Available devices:\n  (none)\n"), isEmpty);
       expect(parseDevices(""), isEmpty);
     });
 
     test("a line it cannot read is skipped rather than failing the list", () {
-      // The format is a `printf` in somebody else's repository, and what is at
-      // stake is one entry in a dropdown.
+      // The format is a `printf` in somebody else's repository; one dropdown
+      // entry is at stake.
       final devices = parseDevices("""
 Available devices:
   HTP0: Hexagon NPU (3584 MiB, 3584 MiB free)
@@ -306,15 +297,14 @@ something else entirely
     );
 
     test("auto takes the best accelerator, and the NPU beats the GPU", () {
-      // The default a turn arrives with: nobody picked, so it gets the fastest
-      // thing the phone has rather than the CPU it used to fall to.
+      // Nobody picked, so a turn gets the fastest accelerator the phone has.
       expect(resolveLocalDevice(null, [gpu, npu]), "HTP0");
       expect(resolveLocalDevice(null, [gpu]), "Vulkan0");
     });
 
     test("auto on a phone with no accelerator is the CPU", () {
-      // `none` is ggml offloading nothing, which is the CPU — so not picking is
-      // never worse than picking.
+      // `none` is ggml offloading nothing — the CPU — so not picking is never
+      // worse.
       expect(resolveLocalDevice(null, const []), noDevice);
     });
 
@@ -329,15 +319,8 @@ something else entirely
     });
   });
 
-  /// A server that cannot possibly come up, over weights that are claimed to be
-  /// there: `/bin/false` exits the moment it is started, which is what a real
-  /// one does when the model will not fit. Real code all the way down — the
-  /// process really is spawned — so this is what a machine with no Android on
-  /// it can check about the pool itself.
-  ///
-  /// A failed load still takes its place in the pool, which is what makes the
-  /// eviction order testable here: what a `serve` displaced is a property of
-  /// the list, not of whether the process came up.
+  /// A server that cannot come up still takes its place in the pool, so
+  /// eviction order is testable without Android.
   group("the pool, over a server that will not start", () {
     Future<void> askFor(LlamaEngine pool, String id, {int maxRunning = 1}) =>
         expectLater(
@@ -356,9 +339,8 @@ something else entirely
 
       await askFor(pool, model.id);
 
-      // Not a connection to localhost that was refused, which is both true and
-      // useless: for a model too big to fit, the server's own output is the
-      // only place that is said.
+      // Not a refused localhost connection: only the server's own output says
+      // a model is too big to fit.
       expect(pool.running.value.single.failure, isNotEmpty);
       expect(pool.running.value.single.phase, LocalLlmPhase.failed);
       // The failure is kept, so the settings page can draw why.
@@ -413,9 +395,8 @@ something else entirely
     test("every downloaded model is offered, not just the loaded one", () async {
       final pool = failing();
 
-      // Nothing has been asked for, so nothing is running — and the picker is
-      // full all the same. That is the whole change from the pick that used to
-      // live on the settings page.
+      // Nothing has been asked for, so nothing is running — yet the picker is
+      // full.
       expect(pool.running.value, isEmpty);
       expect(pool.installed, ggufCatalog.map((m) => m.id));
       expect(
@@ -465,8 +446,8 @@ something else entirely
         );
 
         expect(pool.running.value, isEmpty);
-        // Nothing on disk is nothing to offer, which is what keeps the entry out
-        // of every picker until there is something to pick.
+        // Nothing on disk is nothing to offer, keeping the entry out of every
+        // picker.
         expect(
           onDevice(
             const UnavailableLocalModelStore(),

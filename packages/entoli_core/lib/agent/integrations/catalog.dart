@@ -13,9 +13,9 @@ import "messages/messages_integration.dart";
 import "music/music_integration.dart";
 
 /// Every integration this build knows, whichever this device runs: what an
-/// agent's editor offers and writes its list against, so a list saved on a
-/// device without one still grants it where one runs. A sub-integration
-/// follows its parent.
+/// agent's editor offers and writes against, so a list saved on a device
+/// without one still grants it where one runs. A sub-integration follows its
+/// parent.
 final List<IntegrationKind> integrationKinds = [
   locationKind,
   calendarKind,

@@ -11,9 +11,7 @@ import "../widgets/side_panel_bars.dart";
 import "../widgets/unfold.dart";
 import "workspace_tree.dart";
 
-/// What the tree can ask the explorer for, and what the explorer lets it
-/// offer. The tree draws; the explorer holds the disk, the hand-offs and the
-/// open file.
+/// What the tree can ask the explorer for, and what the explorer lets it offer.
 abstract interface class WorkspaceActions {
   /// A file tapped: shown in the main view, or handed to another app.
   void openFile(WorkspaceNode file);
@@ -35,10 +33,8 @@ abstract interface class WorkspaceActions {
   /// Whether anything may be made or deleted: not in a shared chat's.
   bool get canChange;
 
-  /// Whether a file can be handed to another app.
   bool get canOpenElsewhere;
 
-  /// Whether there is a share sheet to hand an entry to.
   bool get canShare;
 
   /// The desktop's file manager by name, or null where there is none.
@@ -48,10 +44,9 @@ abstract interface class WorkspaceActions {
 /// What an empty workspace says, in place of the explorer's own words.
 typedef WorkspaceEmpty = ({String title, String detail});
 
-/// The explorer's sidebar: a header saying whose workspace this is, with the
-/// way out and nothing else; under it a bar for what acts on the root and
-/// Select or, while selecting, on the selection; then the tree.
-/// Clear, so it lies on the desk beneath it.
+/// The explorer's sidebar: a header saying whose workspace this is, a bar for
+/// what acts on the root and Select or, while selecting, on the selection, then
+/// the tree. Clear, so it lies on the desk beneath it.
 class WorkspaceTreePanel extends StatelessWidget {
   const WorkspaceTreePanel({
     super.key,
@@ -248,9 +243,8 @@ List<Widget> _entries(
           ),
 ];
 
-/// A folder's row and what it holds, which unfolds beneath it as it opens
-/// and folds away as it closes. Its own animation, so a folder opening deep
-/// in the tree moves only what is below it.
+/// A folder's row and what it holds, unfolding beneath it as it opens. Its own
+/// animation, so a folder opening deep in the tree moves only what is below it.
 class WorkspaceBranch extends StatelessWidget {
   const WorkspaceBranch({
     super.key,
@@ -295,11 +289,10 @@ class WorkspaceBranch extends StatelessWidget {
   }
 }
 
-/// One entry of the tree, indented by its depth. A folder's tap opens or
-/// closes it and leaves the main view alone; a file's opens it there, and
-/// the open file is a slip of paper laid on the desk. While selecting a tap
-/// picks, and a folder's chevron still opens and closes it; its icons stay,
-/// so the tree still reads, and the checkbox takes the menu's place.
+/// One entry of the tree, indented by its depth. A folder's tap opens or closes
+/// it and leaves the main view alone; a file's opens it there. While selecting
+/// a tap picks, and a folder's chevron still opens and closes it; the checkbox
+/// takes the menu's place.
 class WorkspaceEntryTile extends StatelessWidget {
   const WorkspaceEntryTile({
     super.key,
@@ -406,10 +399,9 @@ class WorkspaceEntryTile extends StatelessWidget {
   ];
 }
 
-/// An entry's own menu, each item with its icon: a file opens in another
-/// app, a folder takes a new one or shows in the file manager, and anything
-/// can be renamed, shared or deleted where that leads anywhere. Absent with
-/// nothing in it.
+/// An entry's own menu: a file opens in another app, a folder takes a new one
+/// or shows in the file manager, and anything can be renamed, shared or
+/// deleted where that leads anywhere. Absent with nothing in it.
 class _EntryMenu extends StatelessWidget {
   const _EntryMenu({required this.node, required this.actions});
 

@@ -3,8 +3,6 @@ import "dart:async";
 import "package:entoli_app/data/local/linux_reminder_alarms.dart";
 import "package:flutter_test/flutter_test.dart";
 
-/// The notifications bus as a daemon a test controls: what was posted is
-/// kept, and an action is delivered by hand the way a click would.
 class FakeNotificationsBus implements NotificationsBus {
   var nextId = 1;
 
@@ -40,7 +38,6 @@ class FakeNotificationsBus implements NotificationsBus {
   @override
   Stream<(int, String)> get actionInvoked => _actions.stream;
 
-  /// The user clicked a notification.
   void invoke(int id, String key) => _actions.add((id, key));
 }
 
@@ -69,7 +66,6 @@ void main() {
       expect(bus.posted.single.actions, ["default", "Open"]);
       expect(bus.posted.single.replacesId, 0);
 
-      // Nothing to open: no action offers itself.
       await alarms.notify(title: "Entoli", body: "The turn failed.");
       expect(bus.posted.last.actions, isEmpty);
     },

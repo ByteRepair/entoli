@@ -780,7 +780,6 @@ abstract class IshTransport {
   /// Non-blocking, safe to call while [run] is pending.
   void hangup(int handle);
 
-  /// Free the guest and its handle on the worker.
   void destroy(int sessionId);
 
   /// End the transport's own isolate, after every destroy posted before it

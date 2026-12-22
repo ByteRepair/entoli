@@ -25,28 +25,20 @@ const _stale = Duration(days: 1);
 /// and on macOS beside the bundle it will swap into.
 const _stagingPrefix = ".entoli-";
 
-/// The three desktops, replacing themselves from the release the tag names.
-/// One class, because the check is the same on all of them — tag, compare,
-/// download — and only what putting a build in place means differs:
-///
-/// - Linux: the AppImage file, renamed over the one this process is running
-///   from. POSIX takes the name out from under a running binary; the old
-///   inode keeps this process alive, the new one serves the next launch.
-/// - macOS: the disk image, mounted for the app bundle inside it, which is
-///   copied beside the running bundle and swapped in by one atomic rename.
-/// - Windows: the installer, armed to run the moment this process exits —
-///   a running exe cannot be renamed, and the install is the update.
-///
-/// The staged artifact is only ever put in place after the download has
-/// arrived whole; a check that fails at any point takes its own staging back.
+/// The three desktops, replacing themselves from the release the tag names:
+/// the check is the same on all of them, and only what putting a build in
+/// place means differs. Linux renames the AppImage over the one it runs from,
+/// POSIX taking the name out from under a running binary; macOS swaps in the
+/// bundle copied beside the running one by one atomic rename; Windows arms an
+/// installer to run when this process exits, since a running exe cannot be
+/// renamed. A check that fails at any point takes its own staging back.
 class DesktopUpdater implements AppUpdateHost {
   DesktopUpdater({
     required this.flavour,
     required this.cacheDir,
 
-    /// The AppImage file this build runs from, or null where it does not —
-    /// `flutter run` and an extracted bundle. Default: the `APPIMAGE`
-    /// variable the AppImage runtime sets.
+    /// The AppImage file this build runs from, or null where it does not;
+    /// default: the `APPIMAGE` variable the AppImage runtime sets.
     String? appImage,
 
     /// The `.app` this build executes from, or null where it is not inside
@@ -158,8 +150,8 @@ class DesktopUpdater implements AppUpdateHost {
   }
 
   /// Whether this build is anywhere it could be replaced from: Linux without
-  /// an AppImage under it, macOS out of a plain bundle and Windows out of
-  /// anything but the installed folder are checks that would run at nothing.
+  /// an AppImage under it, macOS out of a plain bundle and Windows out of the
+  /// installed folder would update nothing.
   Future<bool> _located() async => switch (flavour) {
     UpdateFlavour.linux => appImage != null,
     UpdateFlavour.macos => bundle != null && await _writableBeside(bundle!),
@@ -212,10 +204,9 @@ class DesktopUpdater implements AppUpdateHost {
     } finally {
       await sink.close();
     }
-    // A stream that ends cleanly short of what it said it brings is the one
-    // truncation that looks like success — no error, a whole-looking file.
-    // The length the response declared is the only check a download has, and
-    // a body no length was declared for (chunked) is not compared.
+    // A stream ending cleanly short of what it said it brings is the one
+    // truncation that looks like success, so the declared length is the only
+    // check a download has; a body with no length declared is not compared.
     final expected = response.contentLength;
     if (expected != null && received != expected) {
       throw HttpException("$asset arrived at $received of $expected bytes");
@@ -445,9 +436,8 @@ class DesktopUpdater implements AppUpdateHost {
     ], mode: ProcessStartMode.detached);
   }
 
-  /// Take back what a failed replace left behind. The download always goes —
-  /// it is refetchable — and where the platform half staged more than the
-  /// file, that goes too.
+  /// Take back what a failed replace left behind: the download always goes,
+  /// and where the platform half staged more than the file, that goes too.
   Future<void> _discard(String staged) async {
     try {
       await File(staged).delete();
@@ -470,13 +460,11 @@ class DesktopUpdater implements AppUpdateHost {
 }
 
 /// What the exit-armed installer runs, one line: hold until the app is gone,
-/// then install silently, under RunAs — the consent the user answers at
-/// quit. RunAs is load-bearing, not decorative: silent mode suppresses the
-/// elevation prompt itself, and a per-machine install that cannot ask fails
-/// with "insufficient privileges" and nothing to show for it. Start-Process
-/// joins -ArgumentList with bare spaces, so the paths carry their own double
-/// quotes; the log at [logPath] is the only trace an install that failed
-/// unattended leaves.
+/// then install silently, under RunAs — silent mode suppresses the elevation
+/// prompt itself, and a per-machine install that cannot ask fails with
+/// "insufficient privileges". Start-Process joins -ArgumentList with bare
+/// spaces, so the paths carry their own double quotes; the log at [logPath] is
+/// the only trace an unattended failure leaves.
 String windowsUpdateCommand(int pid, String msiPath, String logPath) {
   String quoted(String path) => "'\"${path.replaceAll("'", "''")}\"'";
   return "Wait-Process -Id $pid -ErrorAction SilentlyContinue; "

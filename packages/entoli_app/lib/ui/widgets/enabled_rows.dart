@@ -1,10 +1,7 @@
 import "package:flutter/widgets.dart";
 
-/// Whether the settings rows under it can be changed: off, each shared control
-/// draws itself disabled and keeps its value. For the rows another row turns
-/// off; see "Disabled or hidden" in
-/// `packages/entoli_app/lib/ui/settings/AGENTS.md`. Nested, an inner one cannot
-/// turn back on what an outer one turned off.
+/// For the rows another row turns off; see "Disabled or hidden" in
+/// `packages/entoli_app/lib/ui/settings/AGENTS.md`.
 class EnabledRows extends StatelessWidget {
   const EnabledRows({super.key, required this.enabled, required this.child});
 

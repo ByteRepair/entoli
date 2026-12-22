@@ -17,9 +17,7 @@ import "remote_turns.dart";
 import "sync_feature.dart";
 import "sync_host.dart";
 
-/// A paired device's project, while something here is showing it: its
-/// settings, the app settings they inherit from, and its skills and agents.
-/// RAM-only like a mirror, and only while followed.
+/// A paired device's project; RAM-only, and only while followed.
 class RemoteProject {
   RemoteProject(
     this.settings,
@@ -49,8 +47,7 @@ class RemoteProject {
   );
 }
 
-/// A paired device's projects, both ends: following one and writing its
-/// settings, and this device answering for its own.
+/// A paired device's projects, both followed here and served for others.
 class PairedProjects implements SyncFeature {
   PairedProjects(this._host, this._offline);
 
@@ -59,8 +56,7 @@ class PairedProjects implements SyncFeature {
   /// Where a kept chat's project is written while its device is away.
   final OfflineChats Function() _offline;
 
-  /// Per paired device, the projects it named last: its own, the default and
-  /// the built-ins being on every device. Kept while it is away, so that one
+  /// Per device, the projects it named last, kept while it is away so one
   /// open is not taken for gone.
   final names = ValueNotifier<Map<String, List<String>>>(const {});
 
@@ -112,7 +108,7 @@ class PairedProjects implements SyncFeature {
       ? null
       : _offline().settingsOf(project);
 
-  /// Read from now until [unfollow]. A device away now is asked when it is
+  /// Read from now until [unfollow]; a device away now is asked when it is
   /// back.
   void follow(ProjectRef project) =>
       _follows.follow(project, _host.peers[project.device!]);
@@ -128,7 +124,7 @@ class PairedProjects implements SyncFeature {
     );
   }
 
-  /// Whether [settings] landed. A follower has the snapshot of them first.
+  /// Whether [settings] landed; a follower has the snapshot of them first.
   Future<bool> write(ProjectRef project, ProjectSettings settings) async {
     if (!_host.peers.hasLive(project.device!) &&
         await _offline().writeSettings(project, settings)) {
@@ -146,8 +142,8 @@ class PairedProjects implements SyncFeature {
     );
   }
 
-  /// Whether [name] was made, with [settings] where given. Its listing has
-  /// arrived by the time this answers.
+  /// Whether [name] was made, with [settings] where given; its listing has
+  /// arrived by then.
   Future<bool> create(
     String deviceId,
     String name, {
@@ -176,8 +172,8 @@ class PairedProjects implements SyncFeature {
       (await _host.requests.reply(_host.peers[deviceId], about, request))?.ok ??
       false;
 
-  /// [peer] named its projects. A reconnect reads what is open again rather
-  /// than trusting what it last had; a project gone at home goes here too.
+  /// [peer] named its projects; a reconnect re-reads what is open, and a
+  /// project gone at home goes here too.
   void onListed(
     LivePeer peer,
     List<String> projects, {
@@ -223,16 +219,13 @@ class PairedProjects implements SyncFeature {
     _updates.add(ref);
   }
 
-  /// [deviceId] was unpaired.
   void forget(String deviceId) =>
       names.value = {...names.value}..remove(deviceId);
 
   // ------------------------------------------------------- the home device
 
-  /// Tell whoever follows [project] what its settings are now.
   void publishSettings(String? project) => _publish(project, prompts: false);
 
-  /// The same for its skills and agents.
   void publishPrompts(String? project) => _publish(project, settings: false);
 
   void _publish(String? project, {bool settings = true, bool prompts = true}) {
@@ -289,7 +282,7 @@ class PairedProjects implements SyncFeature {
       });
 
   /// Run [act] and tell [peer] whether it went through, behind the project
-  /// sends, so the snapshot a write set off reaches a follower first.
+  /// sends, so a follower gets the snapshot first.
   Future<void> _answer(
     LivePeer peer,
     String requestId,
@@ -318,7 +311,6 @@ class PairedProjects implements SyncFeature {
           .catchError((Object _) {})
           .then((_) => send());
 
-  /// [project]'s settings, its skills and agents, or both.
   Future<void> _send(
     LivePeer peer,
     String? project, {

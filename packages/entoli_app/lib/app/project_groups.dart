@@ -13,7 +13,7 @@ import "remote_projects.dart";
 import "selection.dart";
 
 /// A project as the lists show it: one device's, or in the combined view
-/// every device's of one name. By value and without chat counts, so a list
+/// every device's of one name; by value and without chat counts, so a list
 /// of them stands still while a mirrored chat changes.
 class ProjectGroup {
   const ProjectGroup(
@@ -27,10 +27,8 @@ class ProjectGroup {
   /// Null is the default project.
   final String? name;
 
-  /// Whether this device has a project of [name] in it.
   final bool here;
 
-  /// The paired devices' projects in it.
   final List<ProjectRef> elsewhere;
 
   /// What the paired device it is listed under is called, where it is that
@@ -102,7 +100,7 @@ sealed class ProjectListing {
           : _unlisted(at));
 
   /// What should be selected in place of [at], null where [at] is a paired
-  /// device's project not there to open. This device's are always their own.
+  /// device's project not there to open; this device's are always their own.
   ProjectRef? placeOf(ProjectRef at) => at.device == null ? at : _placeOf(at);
 
   ProjectGroup _unlisted(ProjectRef at);
@@ -168,7 +166,6 @@ class CombinedListing extends ProjectListing {
   }
 }
 
-/// Each paired device's projects are listed apart, under their device.
 class PerDeviceListing extends ProjectListing {
   PerDeviceListing(List<ProjectGroup> here, List<RemoteEntry> remotes)
     : super._(here, [
@@ -205,7 +202,6 @@ final projectListingProvider = Provider<ProjectListing>((ref) {
   );
 });
 
-/// The group of the project the sidebar is showing: whose chats it lists.
 final shownProjectProvider = Provider<ProjectGroup>(
   (ref) => ref
       .watch(projectListingProvider)

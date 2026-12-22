@@ -4,8 +4,6 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "../../../transcript/handoff.dart" show linkOpenerProvider;
 import "markdown_text.dart";
 
-/// Opens [href], tapped in model-written markdown, through the host's
-/// link opener.
 void openMarkdownLink(BuildContext context, String href) {
   final uri = Uri.tryParse(href);
   if (uri == null) return;
@@ -18,9 +16,8 @@ void openMarkdownLink(BuildContext context, String href) {
 /// One line of a message bubble: raw text while the reply streams or when it is
 /// an error, `MarkdownText` once finished.
 ///
-/// Public because two homes render reply text now: the bubble's, and the
-/// compaction summary beneath its divider — the same encoding, the same
-/// rendering, whether the model wrote it as a reply or as a summary.
+/// Public so the compaction summary beneath its divider renders reply text the
+/// same way the bubble does.
 class MessageText extends StatelessWidget {
   const MessageText({
     super.key,
@@ -40,8 +37,6 @@ class MessageText extends StatelessWidget {
 
   final ValueChanged<String>? onTapLink;
 
-  /// Raw while the reply streams or when it is an error: there is no markdown
-  /// to render yet, and an error is not the model's prose.
   bool get _rendered => !isWaiting && !isError;
 
   @override
@@ -78,13 +73,11 @@ class MessageText extends StatelessWidget {
   }
 }
 
-/// Sits at the end of the text while it is still arriving. The bubble's
-/// spinner answers for a reply that has said nothing yet; once there are
-/// words, the thing worth pointing at is where the next one goes.
+/// Sits at the end of the text while it is still arriving; the bubble's spinner
+/// answers for a reply that has said nothing yet.
 ///
-/// It fades rather than blinking on and off: a hard blink beside prose that is
-/// itself growing reads as two things moving, and this has to be noticed
-/// without being watched.
+/// It fades rather than blinking: a hard blink beside prose that is itself
+/// growing reads as two things moving.
 class StreamingCaret extends StatefulWidget {
   const StreamingCaret({super.key, required this.color, required this.height});
 
@@ -121,7 +114,6 @@ class _StreamingCaretState extends State<StreamingCaret>
   Widget build(BuildContext context) => FadeTransition(
     opacity: _opacity,
     child: Container(
-      // Beside the last word rather than against it.
       margin: const EdgeInsets.only(left: 2),
       width: 2,
       height: widget.height,

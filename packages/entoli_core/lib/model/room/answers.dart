@@ -32,10 +32,8 @@ final class Answers {
   void unanswered(String sayId) =>
       _answer(sayId, Answer(replyTo(_thread, sayId), null));
 
-  /// [turn] has left the table: whoever asked with the say it answered, or
-  /// with one it read while it worked, is its to answer from here, whatever
-  /// is dropped before the room has put it away. Not whoever asked with a
-  /// say still waiting behind it, which its own turn answers.
+  /// [turn] has left the table: whoever asked with the say it answered, or one
+  /// it read while it worked, is its to answer from here.
   void turnLeft(Turn turn) {
     final heard = {
       // A sub-agent's transcript from before follow-ups names its one reply

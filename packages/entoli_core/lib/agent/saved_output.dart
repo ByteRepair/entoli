@@ -57,9 +57,7 @@ Future<String?> saveIfLarge(
 ///
 /// Named by the call, and never over another call's file: a provider that
 /// gives no ids of its own has them numbered per response, so the same id
-/// comes round again, and an earlier result's path must keep naming what it
-/// named. Null where the file could not be written; the result is then
-/// worded as it always was, cut to its ends.
+/// comes round again. Null where the file could not be written.
 Future<String?> saveOutput(
   FileSystem fs,
   String output, {

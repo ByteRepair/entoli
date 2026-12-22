@@ -6,7 +6,6 @@ import "closed_by_back.dart";
 /// drawer here; the settings page's categories become a page of their own.
 const double navBreakpoint = 900.0;
 
-/// A docked panel's width, the same for both of them.
 const double navPanelWidth = 280.0;
 
 /// Material's compact breakpoint — a phone, either way up.

@@ -57,18 +57,14 @@ enum PairingStage { connecting, confirming, done, failed }
 
 /// Two devices meeting for the first time: a pairing window showing a code, or
 /// a code scanned or pasted — and the card every one of them is shown on, where
-/// the users compare codes.
-///
-/// Exactly one pairing is in flight at a time, and every route opens the
-/// card before its handshake: the codes gate asks on it, and a gate with no
-/// card has nobody to ask.
+/// the users compare codes. Exactly one pairing is in flight at a time, and
+/// every route opens the card before its handshake: the codes gate asks on it.
 class FirstContact implements PairingCard {
   FirstContact(this._connections, this._settings);
 
   final PeerConnections _connections;
   final AppSettings Function() _settings;
 
-  /// The pairing happening right now, if any.
   final activity = ValueNotifier<PairingActivity?>(null);
 
   Completer<bool>? _confirmation;
@@ -82,7 +78,6 @@ class FirstContact implements PairingCard {
   StreamSubscription<Map<String, dynamic>>? _relayWindow;
   RelaySignaling? _relaySocket;
 
-  /// Why there is no window to open.
   static const noRoute =
       "No way to be found: this build has no local "
       "network signaling and no relay URL is set.";
@@ -230,7 +225,6 @@ class FirstContact implements PairingCard {
     activity.value = null;
   }
 
-  /// The users said whether the codes match.
   void confirmed(bool ok) {
     _confirmation?.complete(ok);
     _confirmation = null;

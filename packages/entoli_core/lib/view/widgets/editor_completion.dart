@@ -1,8 +1,6 @@
-/// Autocomplete for the document editor, the way a customisable editor takes
-/// a completion provider: a [CompletionSource] says what to offer where the
-/// caret is, [EditorCompletion] runs it against the editor, and
-/// [CompletionMenu] draws what it offers. The editor knows nothing of what is
-/// being completed; a source knows nothing of the editor.
+/// Autocomplete for the document editor: a [CompletionSource] says what to
+/// offer where the caret is, [EditorCompletion] runs it against the editor,
+/// and [CompletionMenu] draws what it offers.
 library;
 
 import "package:flutter/material.dart";
@@ -25,9 +23,8 @@ class TextEdit {
     required this.caret,
   });
 
-  /// The one replacement that turns [before] into [after]: whatever lies
-  /// between the longest prefix and suffix the two share. Lets a source
-  /// that thinks in whole texts hand back an edit.
+  /// The one replacement that turns [before] into [after]: what lies between
+  /// the longest prefix and suffix the two share.
   factory TextEdit.between(String before, String after, {required int caret}) {
     var prefix = 0;
     while (prefix < before.length &&
@@ -56,7 +53,6 @@ class TextEdit {
   final int caret;
 }
 
-/// One row of the menu, and what taking it does.
 class CompletionItem {
   const CompletionItem({
     required this.label,
@@ -66,16 +62,13 @@ class CompletionItem {
     this.leading,
   });
 
-  /// What the row says, in bold.
   final String label;
 
   /// Beside [label], in italics: what follows it, such as an argument.
   final String? detail;
 
-  /// What it is, in what is left of the row.
   final String? description;
 
-  /// Before [label]: a face, an icon.
   final Widget? leading;
 
   final TextEdit edit;
@@ -95,8 +88,8 @@ class CompletionStarter {
   final TextEdit Function(CompletionRequest request) edit;
 }
 
-/// What a kind of document completes. Implement it to give the editor a
-/// menu; the editor asks it again on every edit and every caret move.
+/// What a kind of document completes; the editor asks it again on every edit
+/// and every caret move.
 abstract class CompletionSource {
   const CompletionSource();
 
@@ -104,14 +97,14 @@ abstract class CompletionSource {
   /// something this source completes.
   List<CompletionItem> complete(CompletionRequest request);
 
-  /// The Insert menu's entries. None by default.
+  /// The Insert menu's entries.
   List<CompletionStarter> get starters => const [];
 }
 
 /// A [CompletionSource] run against one editor: asks it on every change,
-/// keeps what it offered and which row is highlighted, and applies the row
-/// taken. While the menu is open it answers the arrow keys, return, tab and
-/// escape in the editor's place ([keyActions]).
+/// keeps what it offered and applies the row taken. While the menu is open it
+/// answers the arrow keys, return, tab and escape in the editor's place
+/// ([keyActions]).
 class EditorCompletion extends ChangeNotifier {
   EditorCompletion(this._editor, this._source) {
     _editor.addListener(_refresh);
@@ -127,8 +120,7 @@ class EditorCompletion extends ChangeNotifier {
   /// Escape closes the menu until the caret moves or the text changes.
   CompletionRequest? _dismissed;
 
-  /// A new source, such as one whose library has since loaded, asked at
-  /// once.
+  /// A new source, such as one whose library has since loaded, asked at once.
   set source(CompletionSource source) {
     if (identical(source, _source)) return;
     _source = source;
@@ -138,8 +130,8 @@ class EditorCompletion extends ChangeNotifier {
 
   bool get isOpen => _items.isNotEmpty;
 
-  /// Whether the menu is open, told only when that changes: what the
-  /// editor's keys depend on, rather than every move of the highlight.
+  /// Whether the menu is open, told only when that changes, rather than every
+  /// move of the highlight.
   final opened = ValueNotifier(false);
   List<CompletionItem> get items => _items;
   int get highlighted => _highlighted;
@@ -151,7 +143,6 @@ class EditorCompletion extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Take [item], or the highlighted row.
   void accept([CompletionItem? item]) {
     if (!isOpen) return;
     _apply((item ?? _items[_highlighted]).edit);
@@ -163,7 +154,6 @@ class EditorCompletion extends ChangeNotifier {
     _show(const []);
   }
 
-  /// Type [starter]'s trigger, which opens its menu.
   void start(CompletionStarter starter) {
     _dismissed = null;
     _asked = null;
@@ -173,8 +163,7 @@ class EditorCompletion extends ChangeNotifier {
   }
 
   /// What the editor's shortcuts run instead while the menu is open, for
-  /// `CodeEditor.shortcutOverrideActions`; null while it is shut, which
-  /// leaves every key to the editor.
+  /// `CodeEditor.shortcutOverrideActions`; null while it is shut.
   Map<Type, Action<Intent>>? get keyActions => isOpen ? _keyActions : null;
 
   late final Map<Type, Action<Intent>> _keyActions = {
@@ -275,8 +264,7 @@ class EditorCompletion extends ChangeNotifier {
   }
 }
 
-/// [completion]'s menu, unfolding from the edge it is placed against. A row
-/// is taken by a tap as well as by return.
+/// [completion]'s menu, unfolding from the edge it is placed against.
 class CompletionMenu extends StatefulWidget {
   const CompletionMenu({super.key, required this.completion});
 
@@ -384,8 +372,6 @@ class _CompletionRow extends StatelessWidget {
         color: highlighted ? theme.colorScheme.primaryContainer : null,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         alignment: Alignment.centerLeft,
-        // The label and detail keep up to most of the row; the description
-        // has what is left.
         child: LayoutBuilder(
           builder: (context, box) => Row(
             children: [

@@ -5,7 +5,6 @@ import "mcp_servers.dart";
 import "protocol/mcp_session.dart";
 
 /// `/server:prompt` and what follows it.
-/// What the user types to send [prompt] of [server].
 String mcpPromptCommand(String server, String prompt) => "/$server:$prompt";
 
 final _sent = RegExp(r"^/([a-z][a-z0-9-]*):(\S+)(?:\s+([\s\S]*))?$");
@@ -45,7 +44,6 @@ class McpServerPrompts implements ServerPrompts {
 
 /// What the user typed after `/server:prompt`, bound to [prompt]'s arguments
 /// in the order it declares them, a word each, the last taking the rest.
-/// One left out goes unsent, for the server to refuse where it needed it.
 Map<String, String> mcpPromptArguments(McpPromptInfo prompt, String typed) {
   final names = [for (final argument in prompt.arguments) argument.name];
   final words = typed.trim().split(RegExp(r"\s+"))

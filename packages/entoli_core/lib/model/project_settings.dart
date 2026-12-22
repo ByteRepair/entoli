@@ -10,10 +10,8 @@ import "tone.dart";
 import "tristate.dart";
 export "omada_ordering.dart";
 
-/// A project's own settings, `project.json`: a typed view of its document,
-/// where unset inherits the app's. What a project says to its turns is not
-/// here: that is the AGENTS.md at its workspace root, read with the
-/// instructions.
+/// A project's own settings, `project.json`, where unset inherits the app's;
+/// what a project says to its turns is the AGENTS.md at its workspace root.
 class ProjectSettings {
   ProjectSettings({
     TempChatTtl? tempChatTtl,
@@ -138,9 +136,7 @@ class ProjectSettings {
   ProjectSettings copy() => ProjectSettings.of(doc.copy());
 }
 
-/// Which project's memory store [project]'s chats use under [memory]: its own
-/// unless it shares its device's default project's ([Tristate.inherit]). A
-/// project with its memory off keeps its own unused directory, never the
-/// shared one.
+/// Which project's memory store [project]'s chats use: its own unless it
+/// inherits its device's default project's.
 String? memoryOwner(String? project, Tristate memory) =>
     memory == Tristate.inherit ? null : project;

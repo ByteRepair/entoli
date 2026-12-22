@@ -3,18 +3,15 @@ import "dart:async";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 
-/// The Swift half behind a mock of one of the native channels —
-/// `agent_chat/apple_fm` or `agent_chat/mlx`: what Dart asks for, and the
-/// door Swift's `send` knocks on. The real channels have no implementation on
-/// a test host. The channel under the mock is the export itself
-/// ([appleChannel], [mlxChannel]), so a name drift on the port is a compile
-/// error at the test rather than a hung test.
+/// The Swift half behind a mock of one of the native channels, which has no
+/// implementation on a test host; the channel under the mock is the export
+/// itself ([appleChannel], [mlxChannel]), so a name drift is a compile error
+/// rather than a hung test.
 class ChannelMock {
   ChannelMock(this.channel);
 
   final MethodChannel channel;
 
-  /// Every call Dart made, in order.
   final asked = <MethodCall>[];
 
   /// Each call as it is made, for [until] to wait on.
@@ -39,7 +36,6 @@ class ChannelMock {
     answer = (_) => null;
   }
 
-  /// A frame from Swift, delivered through the bridge.
   Future<void> incoming(String method, [Object? arguments]) async {
     await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .handlePlatformMessage(
@@ -60,7 +56,6 @@ class ChannelMock {
     await _calls.stream.firstWhere((call) => call.method == method);
   }
 
-  /// The one call to [method], as its arguments.
   Map<Object?, Object?> outgoing(String method) => asked
       .where((call) => call.method == method)
       .map((call) => call.arguments as Map<Object?, Object?>)

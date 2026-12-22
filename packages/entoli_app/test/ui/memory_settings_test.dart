@@ -33,7 +33,6 @@ void main() {
           )
           .first;
       expect(tester.widget<InkWell>(picker).onTap, isNull);
-      // The sub-gates are dead while the master is off.
       final switchTile = settingSwitch("Recall relevant memories");
       expect(switchOn(tester, switchTile).onChanged, isNull);
       expect(

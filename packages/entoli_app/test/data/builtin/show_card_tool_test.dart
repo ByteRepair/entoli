@@ -35,7 +35,6 @@ void main() {
   setUp(() => workspace = Directory.systemTemp.createTempSync("show-card"));
   tearDown(() => workspace.deleteSync(recursive: true));
 
-  /// The `show_card` call's result for [args], with the tools offered.
   Future<(ToolResult?, List<String>)> show(
     Map<String, Object?> args, {
     PromptDocument? skill,

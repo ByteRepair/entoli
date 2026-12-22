@@ -17,11 +17,10 @@ extension on IcalKind {
   };
 }
 
-/// Evolution Data Server over the session bus: GNOME's store of calendars
-/// and task lists, which GNOME Calendar, Evolution and the online accounts
-/// all share. Its sources are listed by the source registry, and one is
-/// opened by the calendar factory, which starts its backend; the bus names
-/// carry a version, and the newest each side offers is used.
+/// Evolution Data Server over the session bus: GNOME's store of calendars and
+/// task lists, which GNOME Calendar, Evolution and the online accounts all
+/// share. A source is opened by the calendar factory, which starts its backend;
+/// the bus names carry a version, and the newest each side offers is used.
 class Eds implements IcalBooks {
   Eds([DBusClient? bus]) : _bus = bus ?? DBusClient.session();
 
@@ -106,7 +105,6 @@ class Eds implements IcalBooks {
     ];
   }
 
-  /// Every enabled source of [kind], opened.
   @override
   Future<List<EdsBook>> books(IcalKind kind) async => Future.wait([
     for (final source in await sources(kind)) open(source, kind),

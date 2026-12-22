@@ -65,18 +65,16 @@ final activityCatalogProvider = Provider<ActivityCatalog>(
 /// while a turn is.
 typedef LiveMessage = ({Message? message, String? shellOutput, bool running});
 
-/// Message [id] of [view] as a detail follows it.
 LiveMessage liveMessageOf(ChatViewState view, String id) => (
   message: view.chat?.messages.where((m) => m.id == id).firstOrNull,
   shellOutput: view.shellOutput[id],
   running: view.isRunning,
 );
 
-/// Anything among the activities of a reply: a tool run, a thinking block,
-/// an instruction file read, a permission answered, an artifact. One class
-/// per kind, holding no state; what one is drawn from is a [Run]. A kind
-/// says what it is on screen ([node]) and what is behind it ([detail]), as
-/// data, which the UI draws.
+/// Anything among the activities of a reply: a tool run, a thinking block, an
+/// instruction file read, a permission answered, an artifact. One class per
+/// kind, holding no state; what one is drawn from is a [Run]. A kind says what
+/// it is on screen ([node]) and what is behind it ([detail]).
 abstract class Activity {
   const Activity();
 
@@ -164,9 +162,8 @@ class Run {
   /// it has not returned yet.
   final String? printing;
 
-  /// Still going where it is drawn: a tool the turn is running, the label of
-  /// a waiting turn that has already said something — the spinner below the
-  /// message handles the no-text-yet case — or a thinking block being
+  /// Still going where it is drawn: a tool the turn is running, the label of a
+  /// waiting turn that has already said something, or a thinking block being
   /// written; in a detail, one following a turn still running it.
   final bool going;
 
@@ -228,7 +225,6 @@ abstract interface class Opens {
   Future<void> open(TranscriptHandOff handOff);
 }
 
-/// An activity's detail for a run, following [source] while it is open.
 final class OpensDetail implements Opens {
   const OpensDetail(this.activity, this.run, {this.source});
 
@@ -236,7 +232,6 @@ final class OpensDetail implements Opens {
   final Run run;
   final ProviderListenable<LiveMessage>? source;
 
-  /// The detail as it stands: what an open detail page is drawn from.
   ActivityDetail? detail(SettingReader reader) =>
       activity.detailFollowing(reader, run, source);
 
@@ -244,11 +239,10 @@ final class OpensDetail implements Opens {
   Future<void> open(TranscriptHandOff handOff) => handOff.openDetail(this);
 }
 
-/// What an activity is on screen. A sealed set, each a kind of drawing
-/// rather than a kind of activity, so the UI's switch over them stays short
-/// and a new one is a compile error until it is drawn. Each knows the
-/// activity and run it came from, and what pressing it opens: its detail,
-/// following [source], unless the kind says otherwise.
+/// What an activity is on screen. A sealed set, each a kind of drawing rather
+/// than a kind of activity, so the UI's switch over them stays short and a new
+/// one is a compile error until it is drawn. Each knows the activity and run it
+/// came from, and pressing it opens its detail unless the kind says otherwise.
 sealed class ActivityNode {
   const ActivityNode(this.activity, this.run);
 
@@ -280,8 +274,7 @@ final class LabelNode extends ActivityNode {
   final String text;
   final bool isError;
 
-  /// Something the user should notice that is not a failure, drawn in the
-  /// warning colour.
+  /// Something the user should notice that is not a failure.
   bool get isWarning => glyph == TranscriptGlyph.warning;
 
   /// An [isError] label shows the error mark in place of [glyph]; false
@@ -310,7 +303,6 @@ final class DiffNode extends ActivityNode {
   final List<String> added;
 }
 
-/// The plan put to the user, drawn as the plan.
 final class PlanNode extends ActivityNode {
   const PlanNode(
     super.activity,
@@ -373,7 +365,6 @@ enum OutputKind {
   skill,
   integration;
 
-  /// What the card is headed with.
   Phrase get caption => Phrase(
     (tr) => switch (this) {
       artifact => tr.transcript.artifact,
@@ -450,8 +441,8 @@ class DetailAction {
 }
 
 /// What is behind an activity, whoever draws it: a title, the command set
-/// apart, a status, sections, actions, and where there is one the transcript
-/// it holds — a sub-agent's own reply.
+/// apart, a status, sections, actions, and where there is one the transcript it
+/// holds.
 class ActivityDetail {
   const ActivityDetail({
     required this.title,

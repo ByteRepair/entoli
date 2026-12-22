@@ -1,8 +1,5 @@
 import "package:flutter/material.dart";
 
-/// The small icon button the chat uses for what can be done to a message, and
-/// to a block inside one. Compact enough to sit in a row under a bubble or on
-/// a code block's bar without either growing to fit it.
 class ActionIcon extends StatelessWidget {
   const ActionIcon({
     super.key,

@@ -28,7 +28,6 @@ final class FirstPairing extends Meeting {
 /// Where a first pairing is shown: the codes compared on it, and how it
 /// ended.
 abstract interface class PairingCard {
-  /// Whether the users said the codes match.
   Future<bool> confirm(String sas, String peerName);
 
   void paired(String peerName);
@@ -44,7 +43,6 @@ final class Reconnect extends Meeting {
 
   String get deviceId => _attempt.deviceId;
 
-  /// Whether it may wake the device.
   bool get wakes => _attempt.wakes;
 
   @override

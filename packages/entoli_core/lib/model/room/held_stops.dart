@@ -2,16 +2,13 @@ import "dart:async";
 
 import "sitting.dart";
 
-/// The stops asked of turns that have not begun, by the say each will
-/// answer, as whoever asked for one has them: to look for, and to let go.
+/// The stops asked of turns that have not begun, by the say each will answer.
 abstract interface class HeldStops {
   bool holds(String sayId);
 
-  /// Completes as the next stop is held: a caller waiting on something else
-  /// before it asks looks again.
+  /// Completes as the next stop is held.
   Future<void> get next;
 
-  /// The stop held for [sayId] is no longer wanted.
   void drop(String sayId);
 }
 

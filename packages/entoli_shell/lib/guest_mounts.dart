@@ -4,7 +4,6 @@ import "package:path/path.dart" as p;
 /// [host] on the host's disk.
 typedef GuestMount = ({String guest, String host});
 
-/// [path], as the guest wrote it from [cwd], as a normalized guest path.
 String guestPathOf(String cwd, String path) =>
     p.posix.normalize(p.posix.join(cwd, path));
 

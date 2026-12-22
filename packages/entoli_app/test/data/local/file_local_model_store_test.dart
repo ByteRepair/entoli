@@ -12,11 +12,8 @@ import "../fake_network.dart";
 import "../../harness.dart";
 import "gguf_bytes.dart";
 
-/// For the reason `file_rootfs_store_test.dart` is: what is worth pinning is
-/// the shape of what lands on disk — the marker that says a model is whole,
-/// the record that says what it is, and the nothing a cancelled or corrupted
-/// download leaves. The network itself is [FakeNetwork], so a suite run binds
-/// no port.
+/// For the reason `file_rootfs_store_test.dart` is: the shape of what lands on
+/// disk — the marker, the record, the nothing a cancelled download leaves.
 void main() {
   late Directory root;
   late FakeNetwork net;
@@ -100,7 +97,6 @@ void main() {
     final dir = p.join(root.path, "test-model");
     expect(File(p.join(dir, ggufWeights)).readAsBytesSync(), weights);
     expect(File(p.join(dir, "tokenizer", "vocab.bin")).readAsBytesSync(), side);
-    // The second file's bar starts where the first's ended.
     expect(
       progress.every((each) => each.total == weights.length + side.length),
       isTrue,
@@ -127,8 +123,6 @@ void main() {
   test(
     "a model an older build downloaded is described from its header",
     () async {
-      // Weights and a marker, and no record: what every build before records
-      // left behind.
       final dir = Directory(p.join(root.path, "qwen3.5-2b-q4_0"))
         ..createSync(recursive: true);
       File(p.join(dir.path, "model.gguf")).writeAsBytesSync(weights);
@@ -153,8 +147,7 @@ void main() {
   });
 
   // Once stalled past the 30-second default on a loaded CI runner, the same
-  // commit green on the run beside it: runner load, not a race. Time to
-  // settle, and the default for every other test stands.
+  // commit green on the run beside it: runner load, not a race.
   test("cancelling leaves nothing behind", () async {
     net.hold = Completer<void>();
     final subscription = store().install(gguf()).listen(null);
@@ -166,16 +159,16 @@ void main() {
     );
 
     await subscription.cancel();
-    // Cancel's future is the teardown's: the half-written download went
-    // with the cancellation once its discard had run. Nothing to poll.
+    // Cancel's future is the teardown's: the half-written download went with
+    // the cancellation once its discard had run.
     expect(Directory(p.join(root.path, "test-model")).existsSync(), isFalse);
 
     expect(await store().installed(), isEmpty);
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test("an unfinished directory is not installed", () async {
-    // What a killed process leaves: the file, and no marker. Nothing may load
-    // it, because half a GGUF is a server that exits on its first read.
+    // What a killed process leaves: the file and no marker — half a GGUF is a
+    // server that exits on its first read.
     final dir = Directory(p.join(root.path, "test-model"))
       ..createSync(recursive: true);
     File(
@@ -205,10 +198,9 @@ void main() {
     expect(Directory(p.join(root.path, "test-model")).existsSync(), isFalse);
   });
 
-  /// The list is asked every time the provider list is built, which is
-  /// several times a turn — so it remembers what it found. One store across
-  /// all three calls, deliberately: a fresh one per call would have an empty
-  /// cache and prove nothing about the remembering.
+  /// The list is asked every time the provider list is built, several times a
+  /// turn, so it remembers what it found — all calls share one store, or the
+  /// cache proves nothing.
   group("what it remembers about the disk", () {
     test("an install and a delete both reach it", () async {
       final one = store();

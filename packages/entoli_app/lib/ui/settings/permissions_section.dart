@@ -14,9 +14,6 @@ import "../widgets/editable_row.dart";
 import "../widgets/section_header.dart";
 import "scoped.dart";
 
-/// The permission rules one level holds: a row per rule, tool and pattern on
-/// it, and the add button under the list. A header is drawn where
-/// [description] says whose rules these are.
 class PermissionRulesSection extends ConsumerWidget {
   const PermissionRulesSection({super.key, required this.at, this.description});
 
@@ -70,9 +67,7 @@ class PermissionRulesSection extends ConsumerWidget {
   }
 }
 
-/// One rule, asked as three questions. Each option names an outcome, and the
-/// line under it says what that means; Default is the rule leaving that
-/// question to everything else. Pops with the rule on Save.
+/// One rule as three questions; Default leaves a question to everything else.
 class PermissionRuleDialog extends StatefulWidget {
   const PermissionRuleDialog({super.key, this.rule, required this.sandboxed});
 
@@ -216,7 +211,6 @@ class _Question extends StatelessWidget {
   );
 }
 
-/// A dropdown of [options] whose helper line explains the one picked.
 class _OptionField<T> extends StatelessWidget {
   const _OptionField({
     required this.value,

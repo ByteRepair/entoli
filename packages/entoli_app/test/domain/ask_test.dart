@@ -60,8 +60,7 @@ void main() {
   });
 
   group("the shape the model actually sent", () {
-    /// Verbatim from a run: one question at the top level, its answers under
-    /// `angles`, each one a label, a query and a rationale.
+    /// Verbatim from a run: one question, its answers under `angles`.
     const decomposition = """
 {
   "question": "Understand the complete history of partial equivalence checking.",
@@ -125,9 +124,7 @@ void main() {
 
   group("nothing askable", () {
     test("nothing clickable is not a question", () {
-      // No options: nothing to click.
       expect(askQuestionsFrom(jsonEncode({"question": "What now?"})), isEmpty);
-      // Options with no question: nothing to answer about.
       expect(
         askQuestionsFrom(
           jsonEncode({
@@ -179,7 +176,6 @@ void main() {
         isNot(contains("skipped")),
       );
 
-      // Nothing given at all: the note says so.
       expect(askAnswers(asked, [null, null]), contains("answered nothing"));
     });
 

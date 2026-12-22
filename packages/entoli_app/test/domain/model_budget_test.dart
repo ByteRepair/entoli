@@ -2,9 +2,8 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/local_model.dart";
 import "package:entoli_core/model/model_budget.dart";
 
-/// Which catalog models a device is offered, from what it measured. The
-/// numbers are the shapes real devices answer with, so a change to the shares
-/// shows here as a model appearing or disappearing.
+/// Which catalog models a device is offered, from what it measured; the numbers
+/// are real devices' shapes.
 void main() {
   const gib = 1024 * 1024 * 1024;
 
@@ -42,8 +41,8 @@ void main() {
   });
 
   test("an Android phone is held to half its RAM", () {
-    // What Android reports for 6, 8, 12 and 16 GB phones, a little under the
-    // box. A Pixel 8 Pro is the 12: the 4B, and not the 9B.
+    // What Android reports for 6, 8, 12 and 16 GB phones; a Pixel 8 Pro is the
+    // 12.
     final six = ModelBudget.android(5 * gib + gib ~/ 2);
     final eight = ModelBudget.android(7 * gib + gib ~/ 2);
     final twelve = ModelBudget.android(11 * gib + gib ~/ 2);

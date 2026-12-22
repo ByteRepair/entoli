@@ -10,17 +10,14 @@ import "../activity.dart";
 import "../translation.dart";
 import "tool_run.dart";
 
-/// The instruction files a turn was the first to read into the model's
-/// context — the up-front `AGENTS.md` load, or a nested one a file read
-/// pulled in. One label per read; the detail says what was read and where
-/// each file sat, never what the files said. One with a large file in it is a
-/// warning that names it.
+/// The instruction files a turn was the first to read into the model's context.
+/// One label per read; the detail says what was read and where each file sat,
+/// never what the files said.
 final class InstructionsActivity extends Activity {
   const InstructionsActivity();
 
-  /// Important like a permission: it changed what the model is working
-  /// from, it happens at most once per file, and a collapse would hide the
-  /// one moment the turn grew.
+  /// Important like a permission: it changed what the model is working from,
+  /// and a collapse would hide the one moment the turn grew.
   @override
   bool important(Run run) => true;
 
@@ -64,7 +61,7 @@ final class InstructionsActivity extends Activity {
 }
 
 /// What the user and the voice said that went to the agent with a spoken say.
-/// It holds what it is drawn from, being about a message and no part of one.
+/// It is about a message and no part of one.
 final class VoiceContextActivity extends Activity {
   const VoiceContextActivity(this.context);
 
@@ -94,15 +91,14 @@ final class VoiceContextActivity extends Activity {
   }
 }
 
-/// The bare name where it is an instruction file proper, the path when it
-/// is anything else — a nested one is clearer as where it sits.
+/// The bare name where it is an instruction file proper, the path when it is
+/// anything else.
 String _basenameOf(String path) =>
     p.basename(path) == instructionFileName ? instructionFileName : path;
 
-/// A permission banner the turn raised, once it is history: what was asked
-/// and what was answered, read off the recorded part and the result the call
-/// produced. "asked" without an answer is a turn that ended with the banner
-/// up, which the deny-on-end recorded instead.
+/// A permission banner the turn raised, once it is history: what was asked and
+/// what was answered. "asked" without an answer is a turn that ended with the
+/// banner up.
 final class ApprovalActivity extends Activity {
   const ApprovalActivity();
 
@@ -182,8 +178,8 @@ final class ApprovalActivity extends Activity {
 }
 
 /// An `artifact` call, once it is history: a card the user taps to open the
-/// page the model rendered. Output the user came for rather than activity,
-/// so a card and not a label, and important. Its identity is in its part.
+/// page the model rendered. Output the user came for rather than activity, so a
+/// card and not a label, and important.
 final class ArtifactActivity extends Activity {
   const ArtifactActivity();
 
@@ -210,8 +206,7 @@ final class ArtifactActivity extends Activity {
 }
 
 /// A `create_skill` call, once it is history: a card the user taps to review
-/// and install the skill the model drafted. Important the way an artifact
-/// is, for the same reason.
+/// and install the skill the model drafted.
 final class SkillInstallActivity extends Activity {
   const SkillInstallActivity();
 
@@ -231,9 +226,9 @@ final class SkillInstallActivity extends Activity {
   }
 }
 
-/// An agent asking to switch an integration on: a card the user taps to
-/// answer, its second line the agent's reason. Important, being a question
-/// the turn ended on. Once answered it is spent, and says what it came to.
+/// An agent asking to switch an integration on: a card the user taps to answer,
+/// its second line the agent's reason. Once answered it is spent, and says what
+/// it came to.
 final class IntegrationRequestActivity extends Activity {
   const IntegrationRequestActivity();
 

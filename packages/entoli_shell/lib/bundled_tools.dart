@@ -14,13 +14,8 @@ class BundledTools {
   static const _channel = MethodChannel("agent_chat/tools");
 
   /// Where the extracted `lib*.so` files are, or null where nothing answers
-  /// the channel — every platform but Android.
-  ///
-  /// Asked once and kept: it is `applicationInfo.nativeLibraryDir`, constant
-  /// for the life of the install, and two things now want it — the tools laid
-  /// out below and the model server beside them. Holding the future rather than
-  /// the answer means the second caller waits on the first round trip instead
-  /// of starting a second.
+  /// the channel — every platform but Android. Asked once and kept: it is
+  /// `applicationInfo.nativeLibraryDir`, constant for the life of the install.
   static Future<String?>? _libDir;
 
   static Future<String?> nativeLibraryDir() =>
@@ -95,15 +90,9 @@ class BundledTools {
     );
   }
 
-  /// The guest's `/etc/resolv.conf`, written from what Android says the network
-  /// resolves with. Here rather than into the rootfs, and rewritten on every
-  /// launch, because it is one file whatever is installed and because the answer
-  /// changes with the network the device is on — a file written once at install
-  /// would name the resolver of whatever WiFi the user was on that day.
-  ///
-  /// Nothing is written where Android says nothing: a guest with no resolver
-  /// fails to look a name up, which is honest, where a public one picked here
-  /// would send the user's queries somewhere they never chose.
+  /// The guest's `/etc/resolv.conf`, rewritten on every launch from what
+  /// Android says the network resolves with; nothing is written where Android
+  /// says nothing, rather than pick a resolver the user never chose.
   static Future<String> _writeResolvConf(String root) async {
     final file = File(p.join(root, "etc", "resolv.conf"));
     final servers = await dnsServers();

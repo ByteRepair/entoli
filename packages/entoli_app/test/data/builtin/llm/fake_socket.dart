@@ -3,8 +3,6 @@ import "dart:convert";
 
 import "package:web_socket_channel/web_socket_channel.dart";
 
-/// The service's end of a live socket: [receive] is what it sends, and [sent]
-/// what it was sent.
 class FakeSocket implements WebSocketChannel {
   final sent = <Map<String, dynamic>>[];
   final _frames = StreamController<Object?>(sync: true);
@@ -13,7 +11,6 @@ class FakeSocket implements WebSocketChannel {
   void receive(Map<String, dynamic> message) =>
       _frames.add(jsonEncode(message));
 
-  /// The service ending the socket.
   Future<void> drop([String? reason]) {
     closeReason = reason;
     return _frames.close();

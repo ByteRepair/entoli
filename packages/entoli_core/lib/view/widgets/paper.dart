@@ -2,15 +2,9 @@ import "package:flutter/material.dart";
 
 import "../edition.dart";
 
-/// A sheet of Morning Edition's paper with corners of [radius]: lifted off
-/// whatever is beneath by the edition's shadow while [lifted], and edged by
-/// a hairline where [outlined]. [colour] stands in for the paper — clear,
-/// for a slip that is only paper while it is picked.
-///
-/// The paper is the scheme's `surface`. A [Material] rather than a painted
-/// box, so ink lands on the paper and not under it; what is inside is
-/// clipped to the corners by a rounded rect, cheaper than the path a shaped
-/// [Material] would clip with.
+/// A [Material] rather than a painted box, so ink lands on the paper and not
+/// under it; clipped to [radius] by a rounded rect, cheaper than the path a
+/// shaped [Material] would clip with.
 class Paper extends StatelessWidget {
   const Paper({
     super.key,

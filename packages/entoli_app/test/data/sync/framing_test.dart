@@ -10,12 +10,8 @@ import "package:flutter_test/flutter_test.dart";
 
 import "../../fakes.dart";
 
-/// The AEAD layer, over a pair of channels that are wired to each other and
-/// otherwise do nothing. What is worth pinning here is what no single-message
-/// test would show: that the counter, the nonce and the order on the wire
-/// still agree when several sends are in flight at once — which they are, all
-/// the time, since a turn publishes what it is doing while the records it
-/// wrote are still going out.
+/// The AEAD layer over wired channels: that the counter, nonce and order still
+/// agree when several sends are in flight.
 void main() {
   /// Two ends of one encrypted channel, handshaken for real.
   Future<(SecureChannel, SecureChannel)> connected() async {
@@ -107,10 +103,8 @@ void main() {
     addTearDown(a.close);
     b.listen();
 
-    // Not awaited between, which is exactly how the hub sends: a turn's state
-    // goes out while its records still are. Two seals overlapping took the
-    // same counter, so two frames went out under one nonce — a broken MAC at
-    // this end, and in ChaCha20-Poly1305 the one thing a nonce must not do.
+    // Not awaited between, as the hub sends: overlapping seals once took the
+    // same counter and nonce.
     final read = b.jsonIncoming.take(50).toList();
     for (var i = 0; i < 50; i++) {
       unawaited(a.sendJson({"n": i}));

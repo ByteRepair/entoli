@@ -10,7 +10,6 @@ import "copy_transfers.dart";
 abstract interface class OfflineLink {
   Iterable<String> get online;
 
-  /// How far each copy's files have got, as the pages show it.
   CopyTransfers get transfers;
 
   Future<void> send(String peerId, SyncMessage message);
@@ -36,7 +35,6 @@ abstract interface class OfflineLink {
   /// [chatId] was rewritten on disk: what has it open reads it again.
   void reload(String chatId);
 
-  /// Make [settings] this device's [project]'s, wherever they are shown.
   Future<void> writeProject(String? project, ProjectSettings settings);
 
   /// Which chats are kept here, or which of those are in use, changed.

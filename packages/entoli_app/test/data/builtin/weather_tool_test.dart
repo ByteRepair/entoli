@@ -33,7 +33,6 @@ const _forecast = {
 };
 
 void main() {
-  /// The `weather` call's result, with every request it made to Open-Meteo.
   Future<(ToolResult, List<Uri>)> weather(Map<String, Object?> args) async {
     final asked = <Uri>[];
     final client = MockClient((request) async {

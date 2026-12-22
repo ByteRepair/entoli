@@ -10,24 +10,13 @@ import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugins.GeneratedPluginRegistrant
 import java.io.File
-// The one place the app's engine is built. Every way the process comes to be
-// running Dart goes through [ensure] — an activity launch, or an alarm waking
-// nothing — so channels and plugins are registered exactly once and both paths
-// get an identical engine.
-//
-// MainActivity hands back whatever [ensure] returns and runs nothing itself;
-// the delegate sees Dart already executing and reattaches rather than running
-// main again. A reminder receiver calls [runIfIdle], which executes the
-// entrypoint headlessly — runApp builds the widget tree with no surface, and
-// frames begin when an activity eventually attaches.
+// The one place the engine is built, so channels and plugins are registered
+// once and every path gets the same engine.
 object AppEngine {
     const val ID = "agent_chat"
 
-    /// Whether an activity has ever attached in this process. An engine woken
-    /// by an alarm has no user anywhere near it; when its work drains and
-    /// nobody ever came, ForegroundWork releases it, because a sticky isolate
-    /// nobody opened is a restart that never comes — see "Staying alive off
-    /// screen".
+    /// Whether an activity has ever attached; an alarm-woken engine nobody met
+    /// is released when its work drains — see "Staying alive off screen".
     @Volatile
     var everAttached = false
         private set
@@ -41,8 +30,8 @@ object AppEngine {
         val appContext = context.applicationContext
         val engine = FlutterEngine(appContext)
         // Registered against the application context: the engine outlives any
-        // activity, and a handler closing over one would hold a destroyed
-        // activity for the life of the process.
+        // activity, so a handler closing over one would hold a destroyed
+        // activity.
         ClipboardChannel.register(appContext, engine.dartExecutor.binaryMessenger)
         DeviceChannel.register(appContext, engine.dartExecutor.binaryMessenger)
         ForegroundWork.register(appContext, engine.dartExecutor.binaryMessenger)
@@ -53,15 +42,14 @@ object AppEngine {
         RemindersChannel.register(appContext, engine.dartExecutor.binaryMessenger)
         BrowserChannel.register(appContext, engine.dartExecutor.binaryMessenger)
         // Before anything executes: main's first awaited calls hit plugins and
-        // channels immediately, and a MissingPluginException at startup is the
-        // symptom of getting this order wrong.
+        // channels immediately.
         GeneratedPluginRegistrant.registerWith(engine)
         FlutterEngineCache.getInstance().put(ID, engine)
         return engine
     }
 
-    /// Execute `main` where it is not already running. Both callers sit on the
-    /// main looper, so this cannot race the activity's own check-and-run.
+    /// Execute `main` if it is not already running; both callers sit on the
+    /// main looper, so this cannot race the activity's check-and-run.
     fun runIfIdle(context: Context) {
         val engine = ensure(context.applicationContext)
         if (engine.dartExecutor.isExecutingDart) return
@@ -71,16 +59,14 @@ object AppEngine {
         engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
     }
 
-    /// Throw the cached engine away while nothing needs it and no activity has
-    /// ever attached — the release half of a cold start. One an activity did
-    /// attach to belongs to MainActivity.onDestroy's rules instead.
+    /// Release a cold-start engine no activity attached to; one an activity did
+    /// attach to is MainActivity.onDestroy's to release.
     fun releaseIfUnwanted() {
         if (everAttached || ForegroundWork.busy) return
         release()
     }
 
-    /// Throw the cached engine away, so the next launch runs `main` afresh.
-    /// The process lives on, so what it decided about attachment goes too.
+    /// Drop the cached engine; the process lives on, so everAttached goes too.
     fun release() {
         everAttached = false
         val cache = FlutterEngineCache.getInstance()
@@ -90,10 +76,8 @@ object AppEngine {
         engine.destroy()
     }
 
-    // What Dart started with Process.start — a model server, a persistent
-    // shell — outlives the isolate, and the process with it; nothing on this
-    // platform stops them on the way out. Only direct children: their own
-    // die with them or are reparented, and are not ours to find.
+    // Process.start children outlive the isolate and nothing here stops them;
+    // only direct children, since deeper ones are reparented.
     private fun killChildren() {
         val me = Process.myPid()
         File("/proc").listFiles()?.forEach { dir ->

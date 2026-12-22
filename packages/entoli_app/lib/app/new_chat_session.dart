@@ -12,9 +12,6 @@ import "devices/project.dart";
 import "selection.dart";
 import "session_composer.dart";
 
-/// The new-chat screen apart from how it is drawn: its composer, the
-/// settings the chat it makes will run under, whether one is being made, and
-/// how the first message makes it. One for the app while the screen is up.
 class NewChatSession {
   NewChatSession(this._ref) {
     text = _ref.read(composerTextProvider)();
@@ -33,17 +30,15 @@ class NewChatSession {
   late final ComposerText text;
   late final ComposerModel composer;
 
-  /// What the chat this screen makes will run its first turn under. Dies
-  /// with the screen: armed app-wide it would land on whatever chat was made
-  /// next, from anywhere.
+  /// Dies with the screen: armed app-wide it would land on whatever chat was
+  /// made next, from anywhere.
   final meta = ValueNotifier<ChatMeta>(ChatMeta());
 
   /// A chat being made on a paired device, until it has answered.
   final starting = ValueNotifier<bool>(false);
 
-  /// Makes a chat in the selected project and says [said] in it. One that
-  /// could not be made puts the message back, since the composer has already
-  /// cleared itself, and tells [say].
+  /// One that could not be made puts the message back, since the composer has
+  /// already cleared itself, and tells [say].
   Future<void> send(
     String said,
     List<Attachment> attachments, {
@@ -60,11 +55,7 @@ class NewChatSession {
     }
   }
 
-  /// What stands where the composer goes at [at], what it depends on
-  /// watched through [reader]. A paired device's project has its voice on
-  /// that device. [say] is told what did not work, and
-  /// [startVoice] opens voice mode whose first word makes a chat under
-  /// [meta].
+  /// A paired device's project has its voice on that device.
   ComposerSlot slot(
     SettingReader reader,
     ProjectRef at, {
@@ -94,7 +85,6 @@ class NewChatSession {
   }
 }
 
-/// The new-chat screen's session, while anything reads it.
 final newChatSessionProvider = Provider.autoDispose<NewChatSession>((ref) {
   final session = NewChatSession(ref);
   ref.onDispose(session.dispose);

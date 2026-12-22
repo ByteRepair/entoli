@@ -12,8 +12,8 @@ void main() {
 
     test("* spans the arguments, and the bare command too", () {
       expect(globMatch("git checkout *", "git checkout -b foo"), isTrue);
-      // The bare command the rule was derived from, arguments and all:
-      // the pattern's trailing space is not a required one.
+      // The pattern's trailing space is not required, so the bare command
+      // matches too.
       expect(globMatch("git checkout *", "git checkout"), isTrue);
       expect(globMatch("git status *", "git status"), isTrue);
       expect(globMatch("git status *", "git statusfoo"), isFalse);
@@ -256,9 +256,8 @@ void main() {
     });
 
     test("an allow covered from two tiers names each of them", () {
-      // Two rules matching the same command, both allowing: neither wins, the
-      // wording carries every tier that spoke for the answer — the chat's and
-      // the app's, in the order the rules arrived.
+      // Two allowing rules: neither wins, and the wording names each tier in
+      // arrival order.
       final chatAllow = PermissionRule(
         tool: "bash",
         pattern: "git *",
@@ -292,8 +291,8 @@ void main() {
     });
 
     test("a deny on one segment refuses a compound with uncovered others", () {
-      // deny anywhere is a no for the whole: letting the rest ask would
-      // offer the user a banner to re-litigate a no they already wrote.
+      // A deny anywhere is a no for the whole, even with uncovered other
+      // segments.
       final verdict = rulesDecideTraced(
         [
           PermissionRule(
@@ -460,7 +459,6 @@ void main() {
       );
       expect(rule!.pattern, "*");
       expect(globMatch("*", "anything"), isTrue);
-      // The consult the standing answer covers, wherever it points.
       expect(
         rulesDecideTraced(
           [rule],
@@ -491,9 +489,8 @@ void main() {
       );
       expect(bare!.tool, "webfetch");
       expect(bare.pattern, "*");
-      // What the consult would not read again derives nothing: a
-      // redirecting or compound variant is command-shaped, its own shape
-      // being what matched it.
+      // A redirecting or compound variant derives nothing: its own shape is
+      // what matched it.
       for (final command in [
         "curl https://x.com > out.txt",
         "cd ~/repo && curl https://x.com",

@@ -6,15 +6,10 @@ import "../llm/llm_client.dart";
 import "agent_tool.dart";
 import "turn.dart";
 
-/// The chat's checklist: the whole list in every call, and the list read back
-/// as the result. What it is for is the model's own attention as much as the
-/// user's view — each call puts what is left in the newest part of the
-/// context, and the list outlives the reply that wrote it — so the result
-/// repeats it rather than saying "ok".
-///
-/// It is the plan's light half: no approval, no details, no file. An approved
-/// plan is worked through with `plan_done` instead, and the description says
-/// so, so the two never track the same work.
+/// The chat's checklist: the whole list in every call, read back as the result
+/// so each call puts what is left in the newest part of the context. The
+/// plan's light half: an approved plan is worked through with `plan_done`
+/// instead, so the two never track the same work.
 class TodoTool extends AgentTool {
   TodoTool(super.offer);
 
@@ -96,8 +91,7 @@ class TodoTool extends AgentTool {
   }
 
   /// A turn that stops with its own list unfinished is told so, once: a stop
-  /// after the reminder is taken as meant. Not for a list an earlier turn
-  /// left, or a one-line question would be sent back to an old job.
+  /// after the reminder is taken as meant. Not for a list an earlier turn left.
   @override
   int get stopNudges => 1;
 

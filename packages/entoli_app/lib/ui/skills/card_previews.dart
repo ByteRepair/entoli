@@ -5,9 +5,7 @@ import "package:flutter/material.dart";
 
 import "../../core/l10n/translation.dart";
 
-/// A skill's cards drawn as a turn would show them, each under its name,
-/// with the data its SKILL.md gives it or placeholder text, which the
-/// caption says.
+/// A skill's cards drawn as a turn would show them, each under its name.
 class CardPreviews extends StatelessWidget {
   const CardPreviews(this.previews, {super.key});
 

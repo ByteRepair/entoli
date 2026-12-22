@@ -15,13 +15,13 @@ import "file_tools.dart" show gatedFileRun;
 import "turn.dart";
 
 /// The plan tools, over a `PLAN.md` in the chat's own workspace. Named in
-/// `packages/entoli_core/lib/model/plan.dart` beside the parser, the way `artifactToolName` is.
+/// `packages/entoli_core/lib/model/plan.dart` beside the parser, the way
+/// `artifactToolName` is.
 ///
 /// The file is the model's own writing: the tools are line edits over it,
-/// written through `fs` directly rather than `edit` — the tools own the
-/// plan's lines, and an `edit` against them would be two writers on one file.
-/// The trio rides the floor beside the file tools, so a device with no shell
-/// has them; a sub-agent does not.
+/// written through `fs` directly rather than `edit` — an `edit` against them
+/// would be two writers on one file. The trio rides the floor beside the file
+/// tools, so a device with no shell has them; a sub-agent does not.
 abstract class _PlanTool extends AgentTool {
   _PlanTool(super.offer);
 
@@ -32,8 +32,7 @@ abstract class _PlanTool extends AgentTool {
   bool get offered => !offer.oneShot;
 }
 
-/// Where [turn]'s plan is, and what it holds — null where there is none. The
-/// one reader the plan tools and the agent share.
+/// Where [turn]'s plan is; the one reader the plan tools and the agent share.
 String planPath(Turn turn) => p.join(turn.workspace, planFileName);
 
 Future<String?> readPlan(Turn turn) async {
@@ -61,8 +60,7 @@ String? _planFragment(AgentTool tool) => sharedFragment(tool, [
 ], "to work through a plan ($planFileName in the workspace)");
 
 /// Record a task. One call per task, in the order the work goes, so the plan
-/// reads as an order rather than a heap; the call is reported with the task
-/// as its text, so the chat's label reads the plan growing.
+/// reads as an order rather than a heap.
 class PlanAddTool extends _PlanTool {
   PlanAddTool(super.offer);
 
@@ -145,10 +143,9 @@ class PlanAddTool extends _PlanTool {
   }
 }
 
-/// Take the next task. The mark in the file is the fact; the result is what
-/// the model says it is working on. Nothing to take is the answer, not a
-/// failure: the plan being finished is exactly the moment the model calls
-/// present_plan.
+/// Take the next task. The mark in the file is the fact; the result is what the
+/// model says it is working on. Nothing to take is the answer, not a failure:
+/// the plan being finished is exactly when the model calls present_plan.
 class PlanNextTool extends _PlanTool {
   PlanNextTool(super.offer);
 
@@ -181,8 +178,7 @@ class PlanNextTool extends _PlanTool {
 
 /// Mark [task] of [plan] in progress, write the plan, and answer with the
 /// task's own plan. Every way a task is taken — `plan_next`, Go, and
-/// `plan_done` going on to the next — comes through here. The index came
-/// from the text just read, so the mark cannot miss.
+/// `plan_done` going on to the next — comes through here.
 Future<String> _take(Turn turn, String plan, PlanTask task) async {
   final marked = planMark(plan, task.index, PlanTaskStatus.inProgress)!;
   await turn.fs.file(planPath(turn)).writeAsString(marked);
@@ -272,8 +268,8 @@ class PlanDoneTool extends _PlanTool {
   }
 
   /// A plan under way with tasks left: said where the model replies with no
-  /// tool call, so a progress report does not end the work. Asked of this
-  /// one plan tool, so it is said once and only where the plan is offered.
+  /// tool call, so a progress report does not end the work. Asked of this one
+  /// plan tool, so it is said once.
   @override
   Future<String?> beforeStop(Turn turn) async {
     final plan = await readPlan(turn);
@@ -292,11 +288,10 @@ class PlanDoneTool extends _PlanTool {
   }
 }
 
-/// The plan, put to the user: the chat draws the call as the plan itself,
-/// read off $planFileName, and the Go / changes question the panel asks sits
-/// under it — one call, so the model cannot show the plan without asking
-/// about it, or ask without showing it. It parks the turn on the panel's
-/// answer, so it rides `ask`: a turn with nobody to answer is not offered it.
+/// The plan, put to the user: the chat draws the call as the plan itself, and
+/// the Go / changes question sits under it — one call, so the model cannot
+/// show the plan without asking about it. It parks the turn on the panel's
+/// answer, so it rides `ask`.
 class PresentPlanTool extends AgentTool {
   PresentPlanTool(super.offer);
 
@@ -357,12 +352,11 @@ class PresentPlanTool extends AgentTool {
       yield toolFailed(call, missing);
       return;
     }
-    // Emitted before it is awaited, for the same reason an approval is: the
-    // panel is where the verdict comes from. The verdict is then the tool's
-    // result, so the model reads it as the outcome of presenting rather than
-    // as the user's prose. The questions ride as the request's document —
-    // what another device reads the call's arguments back out of — since the
-    // call's own arguments name a title, not a question.
+    // Emitted before it is awaited, like an approval: the panel is where the
+    // verdict comes from. The verdict is then the tool's result, so the model
+    // reads it as the outcome of presenting rather than as the user's prose.
+    // The questions ride as the request's document, since the call's own
+    // arguments name a title, not a question.
     final request = AskRequest(
       id: call.id,
       questions: [PlanApproval(args.title)],

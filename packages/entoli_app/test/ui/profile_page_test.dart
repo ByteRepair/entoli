@@ -20,8 +20,7 @@ void main() {
   setUp(() => app = TestApp.create());
   tearDown(() => app.dispose());
 
-  /// A project's page pushed over a host, so Save has somewhere to go back
-  /// to; the app's profile opened as Settings' category.
+  /// A project's page pushed over a host, so Save has somewhere to go back to.
   Future<void> open(WidgetTester tester, {String? project}) async {
     // Tall enough for the whole page, the list being lazy.
     useWindow(tester, const Size(800, 2400));
@@ -245,7 +244,6 @@ void main() {
       await settleIo(tester);
       expect(find.byType(TextFilePage), findsNothing);
 
-      // Held, then dragged above the first.
       final gesture = await tester.startGesture(
         tester.getCenter(find.text("GONE.md")),
       );

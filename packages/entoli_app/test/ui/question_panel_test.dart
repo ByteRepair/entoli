@@ -46,8 +46,7 @@ void main() {
     bars: bars,
   );
 
-  /// Let the held turn finish — the composer goes back to offering `send` when
-  /// it has.
+  /// Let the held turn finish.
   Future<void> endTurn(WidgetTester tester) async {
     app.backend.hold?.complete();
     app.backend.hold = null;
@@ -64,8 +63,7 @@ void main() {
     expect(find.text("Already running in staging."), findsOneWidget);
   });
 
-  // `Question 1 of 1` over a single segment, with two arrows that can only be
-  // dead, is the `1/1` the thread counter leaves out for the same reason.
+  // One question is left uncounted, like the thread counter's 1/1.
   testWidgets("one question is not counted, and has nowhere to move", (
     tester,
   ) async {
@@ -88,12 +86,9 @@ void main() {
 
     expect(find.text("Question 2 of 2"), findsOneWidget);
     expect(find.text("Migrate the old rows?"), findsOneWidget);
-    // Nothing is sent until the last one is answered.
     expect(app.backend.answered, isEmpty);
   });
 
-  // Picking the last option used to submit the lot, which left no moment in
-  // which an answer already given could be looked at again.
   testWidgets("answering every question sends nothing until Send is pressed", (
     tester,
   ) async {
@@ -135,8 +130,7 @@ void main() {
     await tester.enterText(find.byType(TextField).last, "  MySQL, actually ");
     await tester.pump();
     expect(find.text("Send"), findsOneWidget);
-    // Picking an option takes over from the typed answer, and the field keeps
-    // its text for going back to.
+    // Picking an option takes over; the field keeps its text.
     await tester.tap(find.text("Postgres"));
     await tester.pump();
     await tester.tap(find.byType(TextField).last);
@@ -159,8 +153,7 @@ void main() {
     expect(find.text("Skip"), findsOneWidget);
   });
 
-  // One button and one action. Two names for it would be two promises, and
-  // which one it is is the whole of what "nothing picked" changes.
+  // One button, one action: its label is all that "nothing picked" changes.
   testWidgets("the button offers to skip until something is picked", (
     tester,
   ) async {
@@ -176,8 +169,7 @@ void main() {
   });
 
   group("moving between them", () {
-    /// The segment standing for [question], which is the way to jump straight
-    /// to one rather than stepping through what is in between.
+    /// The segment standing for [question].
     Finder segmentFor(String question) => find.byTooltip(question);
 
     Finder step(String label) => find.widgetWithText(TextButton, label);
@@ -207,9 +199,8 @@ void main() {
       expect(app.backend.answered, isEmpty);
     });
 
-    // They stop rather than wrapping round, the way the thread arrows under a
-    // message do: one that comes back to where the reader started has done
-    // nothing they can see.
+    // They stop rather than wrapping round, like the thread arrows under a
+    // message.
     testWidgets("they are dead at either end", (tester) async {
       await asking(tester, request([database, migrate]));
       expect(enabled(tester, step("Back")), isFalse);

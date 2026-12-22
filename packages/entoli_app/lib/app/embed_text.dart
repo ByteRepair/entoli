@@ -39,7 +39,6 @@ class EmbedText<E extends Embed> {
 
   void clear() => _embeds.clear();
 
-  /// The embeds in [text], in order.
   List<E> embedsIn(String text) => _embeds.isEmpty
       ? const []
       : [for (final u in text.codeUnits) ?_embeds[u]];

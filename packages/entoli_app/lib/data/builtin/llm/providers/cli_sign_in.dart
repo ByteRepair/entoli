@@ -72,8 +72,6 @@ class CliSignIn {
   /// sign-in to explain itself; null once it succeeded.
   String? _failure;
 
-  /// Why the sign-in failed, once [result] is false: the exit code and the
-  /// program's own last words on its error output.
   String? get failure => _failure;
 
   /// The page to sign in on, null until the program names one: the page it
@@ -132,7 +130,6 @@ class CliSignIn {
 class _Lines {
   var _pending = "";
 
-  /// The line not yet ended, which the end of the stream ends.
   String get rest => _pending;
 
   /// [chunk] added: the lines it ends, and nothing of the one it leaves open.

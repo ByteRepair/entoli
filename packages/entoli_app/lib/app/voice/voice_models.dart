@@ -12,9 +12,7 @@ import "../settings/model_roles.dart" show ModelSlot;
 import "voice_slots.dart";
 
 /// What [setting] picks as the [T] some provider serves on this platform, or
-/// null. A system-engine pick is served only where the device has the engine,
-/// so a settings file carried off a phone does not light up voice on a machine
-/// that cannot use it.
+/// null; a system-engine pick is served only where the device has the engine.
 T? servedPick<T extends Model>(
   Ref ref,
   ModelRef? Function(AppSettings) setting,
@@ -25,8 +23,8 @@ T? servedPick<T extends Model>(
   return resolveIn<T>(device.serving, pick, (_) => device.host);
 }
 
-/// What finds the model a slot's setting comes to, as the kind asked for.
-/// Null where nothing is picked, or no provider serves it on this platform.
+/// What finds the model a slot's setting comes to, as the kind asked for; null
+/// where nothing is picked or no provider serves it on this platform.
 typedef SlotModels = T? Function<T extends Model>(ModelSlot slot);
 
 /// [SlotModels] to look at, as the settings and the providers change.
@@ -43,9 +41,9 @@ SlotModels runnableModels(Ref ref) {
   };
 }
 
-/// The voice picks as what they resolve to, for the settings that depend on
-/// which kind of model each is. Resolved to look at, not to run: a session
-/// gets its own from the backend.
+/// The voice picks as what they resolve to for the settings that depend on
+/// which kind of model each is; looked at, not run, since a session gets its
+/// own from the backend.
 final pickedRecognitionProvider = Provider<TranscriptionModel?>(
   (ref) => servedPick<TranscriptionModel>(ref, voiceRecognitionSlot.pick),
 );
@@ -65,8 +63,7 @@ final systemEngineProvider = Provider.family<bool, ModelSlot>(
 );
 
 /// Whether a message can be read out: a speech model picked that a provider
-/// serves. Less than voice mode needs, reading a message out having nothing to
-/// hear.
+/// serves, less than voice mode needs since reading out has nothing to hear.
 final speechReadyProvider = Provider<bool>(
   (ref) => ref.watch(pickedSpeechProvider) != null,
 );
@@ -116,7 +113,7 @@ Speaking? speakingOf(VoicePick? pick, AgentBackend backend) => pick == null
           .resolveModel<SynthesisModel>(pick.model)
           ?.speaking(voice: pick.voice);
 
-/// The recognition pick as what listens, or null where no provider serves it.
+/// The recognition pick as what listens, or null where no provider serves it;
 /// [context] is what is written ahead of each utterance.
 Hearing? hearingOf(
   AppSettings settings,

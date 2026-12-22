@@ -12,9 +12,8 @@ import "package:entoli_core/model/project.dart";
 import "../providers.dart";
 import "open_chats.dart";
 
-/// Which chat the pane is showing, or null for the new-chat screen. **Null is
-/// a screen rather than a chat to be made**: nothing is written until there is
-/// something to say — see "Nothing selected is a new chat".
+/// **Null is a screen rather than a chat to be made**: nothing is written until
+/// there is something to say — see "Nothing selected is a new chat".
 class SelectedChatId extends Notifier<String?> {
   @override
   String? build() {
@@ -34,12 +33,12 @@ class SelectedChatId extends Notifier<String?> {
     state = chat.id;
   }
 
-  /// Make a chat in [at] and select it. **The one place a chat is created
-  /// from the UI** — a method here rather than a function beside the widgets
-  /// because not every caller has a `WidgetRef`.
+  /// **The one place a chat is created from the UI** — a method here rather
+  /// than a function beside the widgets because not every caller has a
+  /// `WidgetRef`.
   ///
   /// [meta] is the settings it should run its first turn under, for a screen
-  /// that offered them before there was a chat to write them on. Null is a
+  /// that offered them before there was a chat to write them on; null is a
   /// chat that could not be made, which is already logged.
   ///
   /// With [select] off it is the caller's to select, once it is ready to be
@@ -73,7 +72,7 @@ final selectedChatIdProvider = NotifierProvider<SelectedChatId, String?>(
 );
 
 /// Text an `entoli://new` link put in the new-chat composer, unsent: the
-/// screen takes it and clears it. Null is nothing waiting.
+/// screen takes it and clears it.
 class NewChatPrompt extends Notifier<String?> {
   @override
   String? build() => null;
@@ -86,18 +85,16 @@ final newChatPromptProvider = NotifierProvider<NewChatPrompt, String?>(
 );
 
 /// Which project the sidebar is showing, on whichever device, and where a new
-/// chat goes. This device's default project is what the app opens in.
+/// chat goes.
 class SelectedProject extends Notifier<ProjectRef> {
   @override
   ProjectRef build() => localProject(null);
 
   void select(ProjectRef project) => state = project;
 
-  /// Switch to [project]. A chat of the one being left is not in the list
-  /// any more, so keeping it selected would leave the pane showing something
-  /// the sidebar denies — and dropping it is also what starts a chat in the
-  /// project just picked. The switcher, the empty chat's badges and deleting
-  /// a project are all this.
+  /// A chat of the one being left is not in the list any more, so keeping it
+  /// selected would leave the pane showing something the sidebar denies — and
+  /// dropping it is also what starts a chat in the project just picked.
   void switchTo(ProjectRef project) {
     state = project;
     ref.read(selectedChatIdProvider.notifier).select(null);

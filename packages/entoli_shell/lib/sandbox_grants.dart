@@ -8,18 +8,9 @@ import "package:entoli_core/model/git_link.dart" show repositoryGitDir;
 import "package:entoli_core/model/shell.dart"
     show SandboxFolders, repositoryRootOf;
 
-/// The caches developer tools write to as a matter of course, under the
-/// machine user's [home]: a package fetch, a build's derived data, a
-/// compiler's own scratch. A sandboxed command that cannot write them fails
-/// before it has done anything the sandbox exists to stop — `flutter test`
-/// dies stamping its engine, `npm install` on its cache — and the only way
-/// on was to leave the sandbox entirely, which grants far more than a cache.
-/// Only those that exist are named: a grant to a directory nobody made is
-/// one a tool would have to make outside the grant first anyway.
-///
-/// [path] is `PATH`, read for the SDKs that keep a cache inside their own
-/// install (Flutter's `bin/cache`), and [environment] for the variables a
-/// user moves a cache with.
+/// The caches developer tools write to under the machine user's [home],
+/// without which a sandboxed `flutter test` or `npm install` fails; only
+/// those that exist are named.
 List<String> findToolchainCaches({
   required String? home,
   required String path,
@@ -62,9 +53,8 @@ List<String> findToolchainCaches({
 }
 
 /// The `bin/cache` of the Flutter SDK first on [path], resolved through the
-/// symlink a package manager puts on `PATH` (Homebrew's `/opt/homebrew/bin`).
-/// Flutter writes its engine stamp there on every run, `flutter test`
-/// included.
+/// symlink a package manager puts on `PATH`; Flutter writes its engine stamp
+/// there on every run.
 String? _flutterCache(String path) {
   for (final dir in path.split(Platform.isWindows ? ";" : ":")) {
     if (dir.isEmpty) continue;
@@ -84,12 +74,8 @@ String? _flutterCache(String path) {
 }
 
 /// The git directories of the repositories [dirs] stand in, those outside
-/// [granted]: a checkout's own `.git`, and a worktree's repository, which
-/// its commits land in. Only the metadata is granted, never the
-/// repository's own files, so a sandboxed `git commit` lands where the
-/// tree it commits stays read-only.
-/// Read from the files git leaves (`GitLink`), not by running git per
-/// command.
+/// [granted]: only metadata is granted, so a sandboxed `git commit` lands
+/// while the tree stays read-only.
 List<String> repositoryGitDirs(
   FileSystem fs,
   Iterable<String> dirs,
@@ -107,12 +93,9 @@ List<String> repositoryGitDirs(
   return found.toList();
 }
 
-/// Where toolchains keep what they download under the machine user's
-/// [home], those that exist: uv's interpreters and tool environments, and
-/// rustup's toolchains. A `uv run --python 3.12` fetches its interpreter
-/// here, and denied it, the run left the sandbox for a download. Nothing on
-/// `PATH` is here — `~/.cargo/bin`, nvm's or pyenv's shims — since a
-/// program swapped there would be run later, unsandboxed, by the user.
+/// Where toolchains keep what they download under the machine user's [home],
+/// those that exist; nothing on `PATH` is here, since a program swapped there
+/// would be run later, unsandboxed, by the user.
 List<String> findToolchainHomes({required String? home}) {
   if (home == null) return const [];
   return [
@@ -126,17 +109,8 @@ List<String> findToolchainHomes({required String? home}) {
 
 /// The machine's own temp folders, which every confined command may write:
 /// `/private/tmp` and the per-user folder `getconf DARWIN_USER_TEMP_DIR`
-/// names on macOS, `/tmp` and `/var/tmp` where they exist on Linux, and
-/// nothing on a platform whose sandbox Entoli does not enforce. `TMPDIR`
-/// still names the chat's own tmp, but the tools a build reaches for most do
-/// not ask it: macOS's `mktemp` prefers the per-user folder to `TMPDIR`, as
-/// its manual says, and the system's bash 3.2 writes a here document to
-/// `/var/tmp` or `/tmp` and else the working directory, never to `TMPDIR`.
-/// Denied, each failed wherever a command stood outside the workspace.
-///
-/// Found once per process — the folders are the user's and do not move —
-/// and held as a future, so the first commands of parallel sub-agents share
-/// one `getconf` rather than racing to spawn their own.
+/// names on macOS, `/tmp` and `/var/tmp` on Linux, since `mktemp` and bash
+/// here documents do not ask `TMPDIR`.
 Future<List<String>> systemTemps() => _systemTempsOnce();
 
 Future<List<String>> _systemTempsOnce() => _systemTemps ??= _findSystemTemps();
@@ -154,8 +128,7 @@ Future<List<String>> _findSystemTemps() async {
   return const [];
 }
 
-/// The per-user temp folder, or null where `getconf` will not say — then
-/// `/private/tmp` is granted alone.
+/// The per-user temp folder, or null where `getconf` will not say.
 Future<String?> _darwinUserTemp() async {
   Object reason;
   try {

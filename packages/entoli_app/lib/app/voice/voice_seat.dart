@@ -6,15 +6,11 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "../selection.dart";
 import "../voice_controller.dart";
 
-/// Voice mode, where it is on: the session, and what it shows.
 typedef SeatedVoice = ({VoiceController session, VoiceViewState state});
 
 /// Voice mode in the composer's place, and **the one owner of its session**:
-/// a session is made by [open] and ended here, whichever page draws its dock.
-/// One at a time, the device having one microphone.
-///
-/// It ends when the user leaves its conversation: a microphone open over a
-/// chat nobody is looking at is the bug.
+/// one at a time, the device having one microphone, and ended when the user
+/// leaves its conversation.
 class VoiceSeat extends Notifier<SeatedVoice?> {
   /// The last session, which the app closing ends when the state is gone.
   VoiceController? _session;
@@ -34,9 +30,8 @@ class VoiceSeat extends Notifier<SeatedVoice?> {
     return null;
   }
 
-  /// Voice mode over [chatId], or over the new-chat screen for null, whose
-  /// chat is made with [meta]. It takes the place of a session over another
-  /// chat. Done once the session is on, or has said why it is not.
+  /// Voice mode over [chatId], or the new-chat screen for null, whose chat is
+  /// made with [meta]; done once the session is on, or has said why it is not.
   Future<void> open(String? chatId, {ChatMeta? meta}) async {
     if (state case final seated? when seated.state.chatId == chatId) return;
     _end((session) => session.giveWay());
@@ -49,7 +44,6 @@ class VoiceSeat extends Notifier<SeatedVoice?> {
     await session.start();
   }
 
-  /// Back to typing.
   void close() => _end((session) => session.stop());
 
   void _end(Future<void> Function(VoiceController session) ending) {

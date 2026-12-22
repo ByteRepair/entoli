@@ -30,10 +30,9 @@ class ModelCatalogRefresher {
   Future<bool>? _fetch;
   var _disposed = false;
 
-  /// Whether a fetch is under way.
   ValueListenable<bool> get refreshing => _refreshing;
 
-  /// Whether a catalog is in hand: fetched, or cached for [start] to read.
+  /// Whether a catalog is in hand, fetched or cached.
   bool get hasCatalog =>
       ModelCatalog.current.fetched != null ||
       File(_config.modelsFile).existsSync();
@@ -55,8 +54,8 @@ class ModelCatalogRefresher {
     _refreshing.dispose();
   }
 
-  /// A fetch where the catalog in hand is a day old or was never fetched,
-  /// and a provider would read it. The file is 6 MB, so not more often.
+  /// A fetch where the catalog in hand is a day old or was never fetched, and
+  /// a provider would read it; the file is 6 MB, so not more often.
   Future<void> refreshIfStale() async {
     final fetched = ModelCatalog.current.fetched;
     final stale =

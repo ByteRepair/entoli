@@ -7,25 +7,21 @@ import "../../providers.dart" show showAdvancedProvider;
 import "advanced.dart";
 import "scope.dart";
 
-/// A part of Settings: a category, a section of one, or a row. Parts nest,
-/// and one is drawn only where every [SettingsFilter] lets it through and,
-/// for a part with [parts], where one of them is drawn.
+/// A part of Settings: a category, a section of one, or a row. Parts nest.
 abstract mixin class SettingsPart {
   /// Stable across builds, so a filter can name the part.
   String get id;
 
-  /// The parts inside it, none for a row.
   List<SettingsPart> get parts => const [];
 
-  /// Whether this device can do what the part is for. What it depends on is
-  /// read through [reader]: a category's answer is kept until that changes.
+  /// What it depends on is read through [reader]: a category's answer is kept
+  /// until that changes.
   bool supported(SettingReader reader) => true;
 
   /// Whether the part is drawn as Advanced Settings stands. Only rows, and
   /// a part advanced as a whole, are ever not.
   bool advancedDrawn(SettingReader reader) => true;
 
-  /// Whether the part is drawn, and what to say where it is not.
   SettingsVerdict verdict(SettingReader reader) {
     for (final filter in reader.watch(settingsFiltersProvider)) {
       final verdict = filter.judge(this, reader);
@@ -47,7 +43,6 @@ mixin SettingsRowPart on SettingsPart {
   @override
   String get id => values.map((v) => v.id).join(",");
 
-  /// How the row stands with Advanced Settings.
   AdvancedSight sight(SettingReader reader) => AdvancedSight.of(
     values,
     scopeAt(reader, at),
@@ -60,7 +55,6 @@ mixin SettingsRowPart on SettingsPart {
       reader.watch(heldRowsProvider.select((held) => held.contains(id)));
 }
 
-/// A row of [values] at [at], judged like any other part.
 class SettingsRow with SettingsPart, SettingsRowPart {
   const SettingsRow(this.values, {this.at = const AppAddress()});
 
@@ -99,7 +93,6 @@ class SettingsVerdict {
   final Phrase Function(String title)? notice;
 }
 
-/// One reason Settings leaves a part out.
 abstract class SettingsFilter {
   const SettingsFilter();
 

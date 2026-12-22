@@ -7,20 +7,12 @@ import FlutterMacOS
 import Speech
 
 /// Both Apples' half of the `agent_chat/voice` channel — the same contract
-/// `VoiceChannel.kt` answers on Android, because the Dart `Native*` strategies
-/// are what drive it from every platform. Compiled into both Runners (the iOS
-/// project references this file here, as it does `RemindersShared.swift`);
-/// what differs is under `#if os(iOS)`: iOS has an `AVAudioSession` to
-/// configure and be interrupted through, macOS has none, and the microphone
-/// grant is asked a different way on each. Recognition is Apple's and
-/// on-device only, so nothing said leaves the device; the languages answer is
-/// what enforces that, since a locale the device cannot hear on-device is
-/// never offered.
+/// `VoiceChannel.kt` answers on Android. Compiled into both Runners; what
+/// differs is under `#if os(iOS)`: iOS has an `AVAudioSession` to configure and
+/// be interrupted through, macOS has none. Recognition is Apple's and on-device
+/// only, so nothing said leaves the device.
 ///
-/// The grants are asked at the first listening turn, never at the probe: a
-/// permission sheet nobody was pressing a button for is worse than one at the
-/// microphone button. A refusal arrives as a recognition error, which the voice
-/// screen shows; it is not remembered here, and the next launch re-probes.
+/// The grants are asked at the first listening turn, never at the probe.
 ///
 /// The input is tapped as it comes, never through voice processing: on a Mac
 /// that turns the microphone into several channels, which is what silenced
@@ -41,11 +33,9 @@ class VoiceChannel: NSObject {
   private var task: SFSpeechRecognitionTask?
   private var wantListening = false
 
-  // Endpointing: what says the person has stopped is the level. The Android
-  // channel learns it from the transcription stilling; the level is the
-  // shortcut here, self-calibrated against the loudest thing said so far.
-  // shortcut: level-based, so a noisy room may cut speech — the Touch-to-speak
-  // toggle is the answer, and the transcription rule is the upgrade.
+  // Endpointing: what says the person has stopped is the level, self-calibrated
+  // against the loudest thing said so far. shortcut: level-based, so a noisy
+  // room may cut speech.
   private var peak: Float = -90
   private var quietSince: Double?
   private var endpointTimer: Timer?
@@ -67,10 +57,8 @@ class VoiceChannel: NSObject {
     interruptionObserver = NotificationCenter.default.addObserver(
       forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
     ) { [weak self] notification in
-      // Only the beginning is the event; the ended phase answers it. An
-      // interruption leaves the engine idle either way, so what was queued is
-      // cancelled here to drain the pending count rather than held for a
-      // microphone state that is no longer coming.
+      // Only the beginning is the event; an interruption leaves the engine idle
+      // either way, so what was queued is cancelled here.
       guard let self,
             let raw = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
             AVAudioSession.InterruptionType(rawValue: raw) == .began
@@ -122,9 +110,8 @@ class VoiceChannel: NSObject {
     }
   }
 
-  /// Everything Dart hears goes through here: a `MethodChannel` may be
-  /// touched from the platform thread only, and callers — the audio tap, the
-  /// speech delegate — are not always on it. Where one already is, no hop.
+  /// Everything Dart hears goes through here: a `MethodChannel` may be touched
+  /// from the platform thread only, and callers are not always on it.
   private func send(_ method: String, _ arguments: Any? = nil) {
     guard Thread.isMainThread else {
       DispatchQueue.main.async { [weak self] in
@@ -135,12 +122,9 @@ class VoiceChannel: NSObject {
     channel.invokeMethod(method, arguments: arguments)
   }
 
-  /// What both halves can hear and say on-device, which is the intersection of
-  /// what the Speech framework can do without a server and what the system can
-  /// speak. Asked off the platform thread — the sweep is one recognizer
-  /// construction per supported locale and this thread is the settings
-  /// page's — answered once; the next launch asks again, the answer moving
-  /// with OS model packs.
+  /// What both halves can hear and say on-device: the intersection of what the
+  /// Speech framework can do without a server and what the system can speak.
+  /// Asked off the platform thread, and the next launch asks again.
   private func computeLanguages(_ answer: @escaping ([[String: String]]) -> Void) {
     if let languages {
       answer(languages)
@@ -174,11 +158,8 @@ class VoiceChannel: NSObject {
       endpointTimer?.invalidate()
       if finish {
         // The user saying they have finished talking: end the request and let
-        // the final deliver what was said — with no partial arrived yet,
-        // ending still answers the nothing it heard where a cancellation
-        // carries it away. recognizing then tears itself down, wantListening
-        // being false. The microphone is let go first: the request has all it
-        // is going to hear.
+        // the final deliver what was said. The microphone is let go first, the
+        // request having all it is going to hear.
         stopEngine()
         request?.endAudio()
       } else {
@@ -253,11 +234,8 @@ class VoiceChannel: NSObject {
     let newRequest = SFSpeechAudioBufferRecognitionRequest()
     newRequest.shouldReportPartialResults = true
     // On-device only, in every build: the network rung Android walks is
-    // deliberately absent, and the languages answer is what keeps an
-    // unsupported locale from here. The simulator has no carve-out for this
-    // flag — it ships no dictation assets at all, so the recognizer fails to
-    // initialize there in any mode (`kLSRErrorDomain` 300); the voice hand-run
-    // is a real device's.
+    // deliberately absent. The simulator ships no dictation assets at all, so
+    // the recognizer fails to initialize there in any mode.
     newRequest.requiresOnDeviceRecognition = true
     request = newRequest
     self.recognizer = recognizer
@@ -265,10 +243,9 @@ class VoiceChannel: NSObject {
     peak = -90
     quietSince = nil
 
-    // One utterance per request: the level says when it ended, the final
-    // result delivers what it heard, and a still-listening session starts the
-    // next request right there. Silence produces no callbacks at all, so
-    // there is nothing to restart on but the endpoint timer.
+    // One utterance per request: the level says when it ended, the final result
+    // delivers what it heard, and a still-listening session starts the next
+    // request right there.
     let input = engine.inputNode
     input.removeTap(onBus: 0)
     input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) {
@@ -298,8 +275,7 @@ class VoiceChannel: NSObject {
   private func taskCallback(
     _ live: SFSpeechRecognitionTask?, _ result: SFSpeechRecognitionResult?, _ error: Error?
   ) {
-    // Identity, not a flag: the task whose callback this is must still be the
-    // live one — the same check the tap puts its buffer through — since a
+    // Identity, not a flag: this task must still be the live one, since a
     // cancelled task's last callback can land after the next request started.
     guard let live, live === task else { return }
     if let result {
@@ -440,9 +416,7 @@ class VoiceChannel: NSObject {
     pendingUtterances[ObjectIdentifier(utterance)] = generation
 #if os(iOS)
     // The reply can begin seconds after the microphone was shut, which
-    // deactivated the session; whether the synthesiser re-activates one that
-    // was explicitly released is version-dependent, and this is a no-op when
-    // it was never down.
+    // deactivated the session; this is a no-op when it was never down.
     try? AVAudioSession.sharedInstance().setActive(true)
 #endif
     synthesizer.speak(utterance)
@@ -452,7 +426,7 @@ class VoiceChannel: NSObject {
 extension VoiceChannel: AVSpeechSynthesizerDelegate {
   // A cancelled utterance was never heard, but the pending count on the Dart
   // side is what keeps silence reporting honest, and a stop there has already
-  // zeroed it — the generation check is what makes the stale one land wrong.
+  // zeroed it.
   func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
     speechDone(utterance)
   }

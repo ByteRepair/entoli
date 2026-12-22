@@ -13,8 +13,7 @@ const athena = "athena";
 /// not read, so writing it back keeps keys a newer build or a hand edit put
 /// there.
 ///
-/// [tools] is the `tools:` frontmatter as tool ids: exactly what the agent is
-/// offered among the tools that can be granted, or null for each tool's own
+/// [tools] is the `tools:` frontmatter as tool ids, or null for each tool's own
 /// default. See "Tools per agent" in `packages/entoli_core/lib/model/AGENTS.md`.
 class AgentDefinition {
   const AgentDefinition._(this.document, this.tools);

@@ -7,13 +7,11 @@ import "permission.dart" show globMatch;
 import "workspace.dart" show safeFileName;
 
 /// Where a shared chat's link points: the read-only viewer
-/// (packages/entoli_share_viewer), and the host the phones claim so the app
-/// opens it where it is installed.
+/// (packages/entoli_share_viewer), and the host the phones claim.
 const shareHost = "share.entoli.byterepair.io";
 
-/// A chat exported as a file: the zip a link carries, under an extension
-/// every platform registers Entoli for. The MIME type and UTI are the ones
-/// the platforms declare (the Info.plists, the Linux mime package).
+/// A chat exported as a file: the zip a link carries, under an extension every
+/// platform registers Entoli for.
 const chatFileExtension = "entoli_chat";
 const chatFileTypes = FileTypes(
   label: "Entoli chat",
@@ -22,7 +20,6 @@ const chatFileTypes = FileTypes(
   uniformTypeIdentifiers: ["io.byterepair.entoli.chat"],
 );
 
-/// What a chat called [title] is saved as.
 String chatFileName(String title) =>
     "${safeFileName(title, empty: "chat")}.$chatFileExtension";
 
@@ -45,9 +42,9 @@ enum ShareSection {
     },
   );
 
-  /// The order sections are left out in when the link is too long: the
-  /// workspace first, the attachments — what the conversation shows — last,
-  /// and the cards, being under 64 KB, after them.
+  /// The order sections are left out in when the link is too long: workspace
+  /// first, attachments — what the conversation shows — last, and the cards,
+  /// being under 64 KB, after them.
   static const dropOrder = [workspace, artifacts, attachments, cards];
 }
 
@@ -58,15 +55,13 @@ typedef SharePicks = Map<ShareSection, Set<String>>;
 /// One thing the dialog can tick: an id in its section.
 typedef SharePiece = (ShareSection, String);
 
-/// Every piece [picks] names.
 Iterable<SharePiece> piecesOf(SharePicks picks) => [
   for (final MapEntry(key: section, value: ids) in picks.entries)
     for (final id in ids) (section, id),
 ];
 
 /// How a share with some picks comes out: how long its link is, and which
-/// sections are left out to bring it under [appLinkMaxLength]. [fits] is
-/// false where even the conversation alone is too long.
+/// sections are left out to bring it under [appLinkMaxLength].
 class ShareFit {
   const ShareFit({required this.length, required this.dropped});
 
@@ -82,10 +77,8 @@ class ShareFit {
   };
 }
 
-/// How [picks] fit, given what each costs in the zip. A zip compresses each
-/// member on its own, so the zip is [base] — the conversation, and the
-/// directory's end — plus each kept item's [cost], exactly. Whole sections
-/// go, in [ShareSection.dropOrder], until the link fits.
+/// How [picks] fit, given what each costs in the zip: a zip is [base] plus each
+/// kept item's [cost], exactly; whole sections go until the link fits.
 ShareFit shareFit({
   required int base,
   required SharePicks picks,
@@ -115,12 +108,11 @@ const _linkPrefix = "https://$shareHost/#";
 /// the server.
 String shareLinkOf(Uint8List zip) => "$_linkPrefix${encodeLinkBytes(zip)}";
 
-/// How long [shareLinkOf] comes out for a zip of [bytes].
 int shareLinkLength(int bytes) => _linkPrefix.length + encodedLinkLength(bytes);
 
-/// The zip a share link carries, or null where it is cut short or not one:
-/// a chat app that truncates a long link hands over something that still
-/// looks like one, and a zip's end record says whether all of it arrived.
+/// The zip a share link carries, or null where it is cut short or not one: a
+/// chat app that truncates a long link still hands over something that looks
+/// like one.
 Uint8List? shareZipOf(String payload) {
   try {
     final zip = decodeLinkBytes(payload);
@@ -130,8 +122,8 @@ Uint8List? shareZipOf(String payload) {
   }
 }
 
-/// Whether [zip] ends exactly where its end-of-central-directory record says
-/// it does: the record's signature, then its comment, then nothing.
+/// Whether [zip] ends exactly where its end-of-central-directory record says it
+/// does.
 bool zipEnds(Uint8List zip) {
   for (
     var at = zip.length - 22;
@@ -171,7 +163,6 @@ const _ignoredDirs = {
   "target",
 };
 
-/// Whether a folder called [name] is one the share dialog leaves unticked.
 bool isShareIgnoredDir(String name) => _ignoredDirs.contains(name);
 
 /// Files that hold secrets, by name, as [globMatch] globs.

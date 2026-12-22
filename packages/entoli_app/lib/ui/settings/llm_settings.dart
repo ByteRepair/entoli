@@ -27,8 +27,8 @@ import "settings_part_page.dart";
 
 const _app = AppAddress();
 
-/// What answers a new chat. A live reference, not a snapshot: retargeting it
-/// retargets every chat that pinned nothing.
+/// A live reference, not a snapshot: retargeting it retargets every chat
+/// that pinned nothing.
 ScopedModel newChatModelField(Translations tr) => ScopedModel(
   keys: defaultRole,
   at: _app,
@@ -36,7 +36,6 @@ ScopedModel newChatModelField(Translations tr) => ScopedModel(
   offLabel: noneOptionLabel.said(tr),
 );
 
-/// What names a new chat.
 ScopedModel titleModelField(Translations tr) => ScopedModel(
   keys: titleRole,
   at: _app,
@@ -45,8 +44,6 @@ ScopedModel titleModelField(Translations tr) => ScopedModel(
   description: tr.settings.namesAChatFromIts,
 );
 
-/// Settings > LLMs: what a new chat is answered by and what names it, how
-/// long it thinks, the agent's command gate, and how a turn is bounded.
 class LlmSettings extends SettingsCategoryPage {
   const LlmSettings({super.key});
 
@@ -101,7 +98,6 @@ class _NewChatsSection extends StatelessWidget {
   );
 }
 
-/// What suggests replies under an answer, and how many at most.
 class _SuggestRows extends ConsumerWidget {
   const _SuggestRows();
 
@@ -133,8 +129,8 @@ class _SuggestRows extends ConsumerWidget {
   }
 }
 
-/// Settings > Image Generation: the model behind the agent's
-/// `image_generation` tool. Off, the tool is not offered at all.
+/// Settings > Image Generation: the model behind `image_generation`; off, the
+/// tool is not offered.
 class ImageSettings extends SettingsCategoryPage {
   const ImageSettings({super.key});
 
@@ -179,8 +175,8 @@ class _ImageSection extends ConsumerWidget {
   }
 }
 
-/// The built-in agent's command gate. The classifier travels with the mode
-/// because auto mode is unusable without one.
+/// The classifier travels with the mode because auto mode is unusable
+/// without one.
 Widget _agentHeader(BuildContext context) => SectionHeader(
   context.tr.chat.agent,
   description: context.tr.settings.theBuiltInAgentRunning,
@@ -202,8 +198,6 @@ class _ClassifierRow extends SettingsRowWidget {
   );
 }
 
-/// Whether a command waits for the user, at [at]: the app's answer, or a
-/// chat's own.
 class ApproveModeChoice extends OneSettingRow<ApproveMode> {
   const ApproveModeChoice({super.key, required this.at});
 
@@ -234,13 +228,9 @@ class ApproveModeChoice extends OneSettingRow<ApproveMode> {
   }
 }
 
-/// How a turn runs and is bounded: the retry rounds, the step limit, the
-/// context window the auto-compact threshold reads against and acts at, and
-/// how long a reply may be.
 Widget _turnsHeader(BuildContext context) =>
     SectionHeader(context.tr.settings.turns);
 
-/// Off is the switch; the slider is the count.
 class _RetriesRow extends OneSettingRow<int> {
   const _RetriesRow();
 
@@ -408,8 +398,7 @@ class _AutoCompactRow extends SettingsRowWidget {
 }
 
 /// The number is always in use: off, it is what a model whose own limit is
-/// not known is held to; on, it caps every model's reply. Codex builds its
-/// own requests and offers no setting for their length.
+/// not known is held to; on, it caps every model's reply.
 class _ResponseLengthRow extends SettingsRowWidget {
   const _ResponseLengthRow();
 
@@ -464,8 +453,7 @@ class _ResponseLengthRow extends SettingsRowWidget {
   }
 }
 
-/// A token count over [setting] at the app's level, typed in a dialog
-/// rather than slid to — a value set occasionally — and kept within [min]
+/// A token count typed in a dialog rather than slid to, kept within [min]
 /// and [max].
 class _TokenCountTile extends ConsumerWidget {
   const _TokenCountTile({

@@ -6,12 +6,9 @@ import "l10n/translation.dart";
 String numberedName(String name, int n) =>
     "${p.basenameWithoutExtension(name)} ($n)${p.extension(name)}";
 
-/// A size as the workspace explorer shows it, and as the backup section says
-/// how big one came out. Rounded hard on purpose: it is there to tell an empty
-/// file from a big one, not to be added up.
-///
-/// Not what a saved result's notice says: that is Claude Code's wording,
-/// `_charSize` in `agent/templates.dart`.
+/// A size as the workspace explorer shows it: rounded hard on purpose, to tell
+/// an empty file from a big one, not to be added up. Not a saved result's
+/// notice, which is Claude Code's wording in `agent/templates.dart`.
 String formatSize(int bytes) {
   const units = ["B", "KB", "MB", "GB", "TB"];
   var size = bytes.toDouble();
@@ -26,7 +23,6 @@ String formatSize(int bytes) {
   return "$rounded ${units[unit]}";
 }
 
-/// "200K", "1M": a window as providers write it.
 /// "256k" for 256000; a count that is not whole thousands as it is.
 String inK(int n) => n >= 1000 && n % 1000 == 0 ? "${n ~/ 1000}k" : "$n";
 
@@ -55,7 +51,7 @@ String? modelPrice(double? input, double? output, Translations tr) {
 }
 
 /// The first [end] UTF-16 code units of [text], one fewer where [end] would
-/// split a surrogate pair: a cut that never leaves half a character.
+/// split a surrogate pair.
 String safeCut(String text, int end) {
   final at = end.clamp(0, text.length);
   if (at == 0 || at == text.length) return text.substring(0, at);
@@ -63,7 +59,6 @@ String safeCut(String text, int end) {
   return text.substring(0, last >= 0xD800 && last <= 0xDBFF ? at - 1 : at);
 }
 
-/// [s] trimmed, or null where that leaves nothing.
 String? nonBlank(String s) {
   final trimmed = s.trim();
   return trimmed.isEmpty ? null : trimmed;
@@ -78,20 +73,17 @@ String safeTail(String text, int count) {
   return text.substring(first >= 0xDC00 && first <= 0xDFFF ? at + 1 : at);
 }
 
-/// [text] as its two ends, [keep] code units of it between them, with [gap]
-/// of the number dropped in place of the middle.
+/// [text]'s two ends with [gap] of the dropped middle in place of it.
 String safeMiddleCut(String text, int keep, String Function(int) gap) {
   final head = safeCut(text, keep ~/ 2);
   final tail = safeTail(text, keep - keep ~/ 2);
   return "$head${gap(text.length - head.length - tail.length)}$tail";
 }
 
-/// "1 chat", "3 chats".
 String plural(int count, String unit) => "$count $unit${count == 1 ? "" : "s"}";
 
-/// "a moment ago", "5 minutes ago", "2 days ago" — how long ago something
-/// happened. Coarse on purpose: it is read to decide whether carrying on still
-/// makes sense, not to know exactly when.
+/// How long ago something happened, coarse on purpose: it is read to decide
+/// whether carrying on still makes sense.
 String formatAge(Duration age, Translations tr) {
   if (age.inMinutes < 1) return tr.model.aMomentAgo;
   if (age.inHours < 1) {
@@ -103,9 +95,8 @@ String formatAge(Duration age, Translations tr) {
   return tr.model.nDaysAgo(n: age.inDays);
 }
 
-/// "23m left", "5h left", "3d left" — how long before a temporary chat expires.
-/// Coarse like [formatAge]: the shortest TTL is 24 hours, so minute precision
-/// is enough. "expiring" is the brief edge state before the sweep hides it.
+/// How long before a temporary chat expires, coarse like [formatAge]: the
+/// shortest TTL is 24 hours, so minute precision is enough.
 String formatRemaining(Duration remaining, Translations tr) {
   if (remaining.inMinutes <= 0) return tr.model.expiring;
   if (remaining.inHours < 1) {
@@ -117,8 +108,8 @@ String formatRemaining(Duration remaining, Translations tr) {
   return tr.model.nDaysLeft(n: remaining.inDays);
 }
 
-/// "in 23 minutes", "in 5 hours", "in 3 days" — how long before something
-/// starts again. Coarse like [formatAge]; "now" under a minute.
+/// How long before something starts again, coarse like [formatAge]; "now" under
+/// a minute.
 String formatUntil(Duration left, Translations tr) {
   if (left.inMinutes < 1) return tr.model.now;
   if (left.inHours < 1) {

@@ -9,13 +9,10 @@ import "../../../core/l10n/translation.dart";
 
 /// Something in the composer that is not typed text: drawn in the field as a
 /// widget, sent as the markdown it stands for. The field holds one character
-/// in its place (see `ComposerController`), so the caret steps over it,
-/// Backspace deletes it and undo brings it back, all as the field's own
-/// editing does for a letter.
+/// in its place (see `ComposerController`).
 ///
 /// A new kind of thing to put in a message is a subclass, and a reader in
-/// `ComposerController.readers` where a message taken back should come back
-/// as one.
+/// `ComposerController.readers`.
 abstract class ComposerEmbed implements Embed {
   const ComposerEmbed();
 
@@ -23,7 +20,7 @@ abstract class ComposerEmbed implements Embed {
   @override
   bool get block => true;
 
-  /// Drawn where its character is. [remove] takes it out of the field.
+  /// Drawn where its character is.
   Widget build(BuildContext context, VoidCallback remove);
 }
 
@@ -31,7 +28,6 @@ abstract class ComposerEmbed implements Embed {
 /// null where it is not one of its.
 typedef EmbedReader = ComposerEmbed? Function(String block);
 
-/// A passage of the conversation being answered.
 class QuoteEmbed extends ComposerEmbed {
   const QuoteEmbed(this.quote);
 
@@ -50,9 +46,8 @@ class QuoteEmbed extends ComposerEmbed {
       QuoteCard(quote: quote, onRemove: remove);
 }
 
-/// A quote as the composer draws it: the passage under the handle it answers,
-/// cut to a few lines — the whole of it is in the message, and the card only
-/// has to say which passage this is.
+/// The passage under the handle it answers, cut to a few lines: the whole of
+/// it is in the message.
 class QuoteCard extends StatelessWidget {
   const QuoteCard({super.key, required this.quote, required this.onRemove});
 

@@ -7,10 +7,8 @@ import "own_prompts.dart";
 
 final agentGrantsProvider = Provider(AgentGrants.new);
 
-/// What the user switching a connector on grants the agents: its id, added
-/// to every agent's `tools:` list that does not name it. The user expects
-/// what they switched on to work, and an agent written before it existed
-/// would otherwise never see it.
+/// The user expects what they switched on to work, and an agent written
+/// before it existed would otherwise never see it.
 class AgentGrants {
   AgentGrants(this._ref);
 

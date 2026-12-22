@@ -1,9 +1,5 @@
-// The TLS fallback's mechanics against fakes. The certificate-verify refusal
-// is the one reason a handshake may be tried again under the bundled set;
-// every other keeps its error; the platform gate is a flag; and the clients'
-// calls and their closure are what count. The bundled set's own client is
-// injected: a test has no store to read and wants the mechanics, not a real
-// socket.
+// The TLS fallback's mechanics against fakes: only a certificate-verify
+// refusal is retried under the bundled set.
 import "dart:io";
 
 import "package:flutter_test/flutter_test.dart";
@@ -16,9 +12,8 @@ http.StreamedResponse _answered(String body) =>
 class _AnswerClient extends http.BaseClient {
   final String body;
 
-  /// A real IOClient finalizes its request before it opens the socket —
-  /// where the TLS handshake dies — so a fake playing one has to do the
-  /// same before it answers, or the retry's state is not the production one.
+  /// A real IOClient finalizes before opening the socket, so the fake must
+  /// too.
   final bool finalizeRequest;
   int sent = 0;
   int closed = 0;

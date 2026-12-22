@@ -12,8 +12,7 @@ import "sync_feature.dart";
 import "sync_host.dart";
 
 /// A sub-agent's transcript followed from a device mirroring its chat, both
-/// ends: the mirror asking from the line it holds and growing what it has,
-/// and the home device sending every append to those following it.
+/// ends.
 class SubAgentTranscripts implements SyncFeature {
   SubAgentTranscripts(this._host, this._chats);
 
@@ -27,8 +26,8 @@ class SubAgentTranscripts implements SyncFeature {
   final _updates =
       StreamController<({String chatId, String agentId})>.broadcast();
 
-  /// A followed transcript moved. Its own stream rather than the mirrors',
-  /// which replays the whole conversation per event.
+  /// A followed transcript moved; its own stream rather than the mirrors',
+  /// which replays the whole conversation.
   Stream<({String chatId, String agentId})> get updates => _updates.stream;
 
   @override
@@ -104,9 +103,8 @@ class SubAgentTranscripts implements SyncFeature {
 
   // ------------------------------------------------------- the home device
 
-  /// From a peer following the chat. The follow goes in before the read, so
-  /// an append landing during it arrives twice rather than not at all — the
-  /// numbering drops the second copy.
+  /// From a peer following the chat; the follow goes in before the read, so an
+  /// append landing during it arrives twice rather than not at all.
   Future<void> _serveOpen(LivePeer peer, SyncSubAgentOpen open) async {
     final repo = _host.repo;
     final SyncSubAgentOpen(:chatId, :agentId, :fromLine) = open;

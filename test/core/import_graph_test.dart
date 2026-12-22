@@ -4,8 +4,7 @@ import "package:path/path.dart" as p;
 import "workspace_packages.dart";
 
 /// The app's `lib/`, the core's and the adapters', each under its package
-/// name. The app and the core are one layout split in two, so a layer is a
-/// layer in either.
+/// name. The app and the core are one layout split in two.
 final _roots = {"entoli_app": appLib, "entoli_core": coreLib, ...adapters};
 
 /// [file] from the `lib/` it is in, so `model/models.dart` in either.
@@ -14,7 +13,6 @@ String _relative(String file) => p.relative(
   from: _roots.values.firstWhere((root) => p.isWithin(root, file)),
 );
 
-/// Every root's files by path, as text.
 final _texts = {
   for (final lib in _roots.values)
     for (final file in dartSources(lib)) file.path: file.readAsStringSync(),

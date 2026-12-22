@@ -20,19 +20,15 @@ import "../memory/instructions.dart" show LoadedInstructions;
 import "../memory/store.dart";
 import "grant_nudge.dart";
 
-/// What a running tool may reach of the turn it runs in: the workspaces, the
-/// shell, the gate, the user, and whichever of the optional collaborators
-/// this turn was handed. A collaborator a turn has none of is null, and the
-/// tool that needs it is not offered — [AgentTool.offered] reads the same
-/// fact off the offer — so a tool reads its own with `!`.
-///
-/// `BuiltinAgent` is the one implementation: a turn is an agent running.
+/// What a running tool may reach of the turn it runs in. An optional
+/// collaborator a turn has none of is null, and the tool that needs it is not
+/// offered — [AgentTool.offered] reads the same fact off the offer — so a tool
+/// reads its own with `!`. `BuiltinAgent` is the one implementation.
 abstract interface class Turn {
-  /// The chat's own directory, where the shell starts.
   String get workspace;
 
-  /// The project's workspace: shared between the project's chats where it is
-  /// shared, the chat's own where it is not.
+  /// Shared between the project's chats where it is shared, the chat's own
+  /// where it is not.
   String get projectWorkspace;
 
   /// A file-tool path, resolved through the workspaces, the guest root and
@@ -47,16 +43,14 @@ abstract interface class Turn {
   /// The project, for a per-project rootfs; null for the default and users'.
   String? get project;
 
-  /// What a command may read and must not write.
   List<String> get readOnlyDirs;
 
   BuiltinOptions get options;
 
-  /// What the workspaces are on, for the file tools.
   FileSystem get fs;
 
-  /// The app's own data directory, which no grant may reach. Null where a
-  /// test does not exercise the refusal.
+  /// The app's own data directory, which no grant may reach; null where a test
+  /// does not exercise the refusal.
   String? get dataDir;
 
   /// The files the model has read, as they stood when it read them: what
@@ -104,7 +98,6 @@ abstract interface class Turn {
 
   WebSearch? get webSearch;
 
-  /// This chat's tab in the agent's browser.
   BrowserTab? get browser;
 
   /// The mode the browser's navigation and actions are gated by, in place
@@ -123,10 +116,8 @@ abstract interface class Turn {
   /// What the MCP tools change the servers through; null withholds them.
   McpServerEditor? get editMcp;
 
-  /// The conversations this turn may hand work to, or null for none.
   Delegation? get delegation;
 
-  /// Whether the turn was stopped.
   bool get cancelled;
 
   /// [wait], or null where the turn is stopped first.

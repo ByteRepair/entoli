@@ -17,22 +17,15 @@ import io.flutter.Log
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
-// Says the process is busy while there is work it must not lose, so Android
-// does not kill it, and gives the user something to see and stop without
-// opening the app. The work itself stays in the Flutter isolate — see "Staying
-// alive off screen" in AGENTS.md.
-//
-// One service per kind rather than one for all, because they are different
-// things to stop, and because Android insists a service that holds the
-// microphone be of a different type from one that does not. What they share is
-// all of this: the channel, the wake lock, the Stop action and the refusal
-// handling.
+// Holds the process busy while there is work it must not lose. One service per
+// kind, since Android insists a service holding the microphone be of a
+// different type. See "Staying alive off screen" in AGENTS.md.
 abstract class ForegroundWork : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
 
     // The last intent this service was started for, what a swiped-away
-    // notification is rebuilt from. The Stop intent never lands here — it is
-    // answered above and returns before the assignment.
+    // notification is rebuilt from; the Stop intent is answered above and
+    // returns before the assignment.
     private var lastIntent: Intent? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private var watching = false
@@ -44,38 +37,32 @@ abstract class ForegroundWork : Service() {
     protected abstract val notificationId: Int
     protected abstract val serviceType: Int
 
-    /// A type added on top of serviceType where Android allows it, and dropped
-    /// where it refuses: location for a turn, which Android 14+ grants only
-    /// with the permission held and the app in use, not to a trigger's wake.
+    /// A type added on top of serviceType where Android allows it, such as
+    /// location for a turn, which Android 14+ grants only with the permission
+    /// held and the app in use.
     protected open val optionalServiceType: Int
         get() = 0
 
-    // What the slot was last attached with, so a resume re-attaches only when
-    // the optional type has become available since.
+    // What the slot was last attached with, so a resume re-attaches only once
+    // the optional type has become available.
     private var attachedType = 0
 
-    /// How loud the channel is. Low is a silent hold the user need not notice,
-    /// which is what a turn or a download wants. The prefill overrides it: it is
-    /// work the user set going and then left, so it is meant to be seen.
+    /// How loud the channel is; the prefill overrides it, being work the user
+    /// set going and then left.
     protected open val importance: Int
         get() = NotificationManager.IMPORTANCE_LOW
 
-    /// What the notification's one action button says. "Stop" for the three
-    /// that stop work mid-flight; the sync one says "Disconnect", since what
-    /// it stops is connections, and the devices go offline rather than stop.
-    /// Null for no button: a backup cut off part-way is a broken one.
+    /// What the notification's one action button says; null for no button,
+    /// since a backup cut off part-way is a broken one.
     protected open val actionLabel: String?
         get() = "Stop"
 
-    /// Whether a notification swiped off the shade is put back. Android 14+
-    /// lets the user dismiss any foreground-service notification — the
-    /// service keeps running, but the notice and its one button go, and the
-    /// button was the outside way to stop the work. Opted into per service;
-    /// see the sync one for why it wants this.
+    /// Whether a notification swiped off the shade is put back: Android 14+
+    /// lets the user dismiss one, taking its Stop button with it. See the sync
+    /// one.
     protected open val rePostOnSwipe: Boolean
         get() = false
 
-    /// What the notification says about this piece of work.
     protected abstract fun describe(intent: Intent, builder: Notification.Builder)
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -83,8 +70,8 @@ abstract class ForegroundWork : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             // Dart stops the work and the emptied hold stops this service, so
-            // the notification goes when the work does rather than when the
-            // button is pressed. With no channel there is nobody to ask.
+            // the notification goes when the work does; with no channel there
+            // is nobody to ask.
             channel?.invokeMethod("stopRequested", job) ?: stopSelf()
             return START_NOT_STICKY
         }
@@ -92,9 +79,8 @@ abstract class ForegroundWork : Service() {
         try {
             attach(intent ?: Intent())
         } catch (e: Exception) {
-            // Refusing is allowed — most likely the daily cap has already been
-            // spent, or the microphone permission is not held — and an uncaught
-            // refusal here is a crash.
+            // Refusing is allowed — the daily cap spent, or no microphone
+            // permission — and an uncaught refusal here is a crash.
             Log.w(TAG, "Foreground service refused: $e")
             stopSelf()
             return START_NOT_STICKY
@@ -109,18 +95,15 @@ abstract class ForegroundWork : Service() {
     }
 
     // Android 15 caps a service at six hours a day and crashes the app if it
-    // does not stop promptly once told. The work is left running: the process
-    // is merely killable again, which is where every other platform already is.
+    // does not stop promptly once told; the work is left running.
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.i(TAG, "Foreground service timed out; the process is killable again.")
         stopSelf()
     }
 
-    // Building the notification and putting it in the foreground slot, with
-    // the SDK branch both callers share. Service types arrived in Android 10;
-    // below it the manifest's is ignored and there is only the two-argument
-    // call. Throws what Android refuses with; each caller answers that its
-    // own way.
+    // Put the notification in the foreground slot; service types arrived in
+    // Android 10, below which the manifest's is ignored and only the
+    // two-argument call exists.
     private fun attach(intent: Intent) {
         val notification = notification(intent)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -141,9 +124,8 @@ abstract class ForegroundWork : Service() {
         attachedType = serviceType
     }
 
-    // A permission granted while the service runs (the agent asking for the
-    // location mid-turn) adds its type only through another startForeground,
-    // which is allowed now because the app has just come back to the front.
+    // A permission granted while the service runs adds its type only through
+    // another startForeground, allowed now the app has just come to the front.
     private fun reattachIfWider() {
         val optional = optionalServiceType
         if (optional == 0 || attachedType and optional != 0) return
@@ -154,8 +136,8 @@ abstract class ForegroundWork : Service() {
         }
     }
 
-    // What a running service's progress is: its notification redrawn in place,
-    // without another startForegroundService round through the system.
+    // A progress tick: the notification redrawn in place, without another
+    // startForegroundService round through the system.
     private fun update(intent: Intent) {
         lastIntent = intent
         getSystemService(NotificationManager::class.java).notify(notificationId, notification(intent))
@@ -168,10 +150,8 @@ abstract class ForegroundWork : Service() {
         super.onDestroy()
     }
 
-    // A foreground service is not kept awake: the device still suspends with
-    // the screen off, which stalls the work's own sockets and timers. The
-    // timeout is a backstop against leaking the lock, and work still running
-    // when it expires only becomes suspendable — the same outcome as onTimeout.
+    // A foreground service is not kept awake, so this holds the device up; the
+    // timeout is a backstop against leaking the lock.
     private fun acquireWakeLock() {
         if (wakeLock?.isHeld == true) return
         val power = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -180,13 +160,10 @@ abstract class ForegroundWork : Service() {
         }
     }
 
-    // Android 14+ lets a user swipe a foreground-service notification away
-    // while the service goes on, which takes the one outside button with it.
-    // Nothing is told of the dismissal, so the shade is polled instead: this
-    // app's notifications are already local, and one array scan a second under
-    // a wake lock the service already holds is nothing. Rebuilding and
-    // re-attaching through startForeground is legal on a running service and
-    // silent — setOnlyAlertOnce is on.
+    // Android 14+ lets a user swipe the notification away while the service
+    // goes on, taking the one outside button with it. Nothing is told of the
+    // dismissal, so the shade is polled; rebuilding through startForeground is
+    // legal and silent, setOnlyAlertOnce being on.
     private fun startSwipeWatch() {
         if (watching) return
         watching = true
@@ -201,9 +178,8 @@ abstract class ForegroundWork : Service() {
             try {
                 attach(lastIntent ?: Intent())
             } catch (e: Exception) {
-                // The same refusals onStartCommand catches. Logged and
-                // retried on the next tick: a daily cap reached mid-watch is
-                // a reason to stop, not to crash.
+                // The same refusals onStartCommand catches; logged and retried
+                // on the next tick.
                 Log.w(TAG, "Foreground service re-post refused: $e")
             }
         }
@@ -218,8 +194,7 @@ abstract class ForegroundWork : Service() {
         val builder = Notification.Builder(this, channelId)
             .setContentTitle(applicationInfo.loadLabel(packageManager))
             // The monochrome adaptive layer: already a silhouette on
-            // transparent, which is what a status bar icon has to be, and one
-            // fewer copy of path data that has no generator.
+            // transparent, which is what a status bar icon has to be.
             .setSmallIcon(R.drawable.ic_cookie_monochrome)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -239,8 +214,8 @@ abstract class ForegroundWork : Service() {
 
     private fun pendingStop() = PendingIntent.getService(
         this,
-        // Per service: three PendingIntents differing only in their component
-        // would otherwise be one, and every Stop would stop the same thing.
+        // Per service: PendingIntents differing only in their component would
+        // otherwise be one, and every Stop would stop the same thing.
         notificationId,
         Intent(this, javaClass).setAction(ACTION_STOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -253,8 +228,7 @@ abstract class ForegroundWork : Service() {
         private const val SWIPE_POLL_MS = 1000L
 
         // Static because a service has to reach the channel and is not what
-        // registered it. There is one engine per process and it is cached for
-        // the life of it, so there is nothing here to keep in step.
+        // registered it; there is one engine per process, cached for its life.
         private var channel: MethodChannel? = null
 
         private var turns = 0
@@ -265,21 +239,17 @@ abstract class ForegroundWork : Service() {
         private var signingIn = false
         private var backingUp = false
 
-        // A hold the alarm receiver took before Dart was listening. It starts
-        // AgentService itself, inside the one window a backgrounded app may —
-        // see ReminderReceiver — and what it started has to count here too, or
-        // `busy` says the process is idle while a reminder is being woken for
-        // and the engine is thrown away under the turn. Dart releases it
-        // through `doneFiring` once the fire has been dealt with.
+        // A hold the alarm receiver took before Dart was listening; it starts
+        // AgentService itself — see ReminderReceiver — so `busy` counts it, and
+        // Dart releases it through `doneFiring`.
         private var alarmHold = false
 
         // The services in the foreground now, so a progress tick updates one
         // rather than starting it again.
         private val live = mutableMapOf<Class<out ForegroundWork>, ForegroundWork>()
 
-        // Whether the isolate has work the process must not be killed for.
-        // MainActivity reads it to decide whether to keep the engine — voice
-        // mode counts, since the session it holds is in that isolate too.
+        // Whether the isolate has work the process must not be killed for;
+        // MainActivity reads it to decide whether to keep the engine.
         val busy: Boolean
             get() = turns > 0 || listening || downloading || prefilling ||
                 syncing || signingIn || backingUp || alarmHold
@@ -288,9 +258,8 @@ abstract class ForegroundWork : Service() {
             alarmHold = true
         }
 
-        // Dart has dealt with what an alarm woke it for. The service goes
-        // unless a turn is holding it, which by then is the usual case: a
-        // reminder that ran keeps it until the turn ends.
+        // Dart has dealt with what an alarm woke it for; the service goes
+        // unless a turn is holding it.
         fun releaseAlarmHold(context: Context) {
             alarmHold = false
             hold(context.applicationContext, AgentService::class.java, turns > 0) {
@@ -368,8 +337,7 @@ abstract class ForegroundWork : Service() {
         }
 
         // Only ever called from work that starts with a tap: a backgrounded app
-        // may not start a foreground service at all, so nothing here waits
-        // until the app is off screen to ask.
+        // may not start a foreground service at all.
         private fun hold(
             context: Context,
             service: Class<out ForegroundWork>,
@@ -383,11 +351,9 @@ abstract class ForegroundWork : Service() {
                 live.remove(service)
                 context.stopService(intent)
                 // The last piece of work just ended. If no activity ever
-                // attached — the process was woken by an alarm and nobody came
-                // — the isolate it built is a full app nobody is looking at
-                // and nothing will reattach to except through a launch that
-                // must then skip main, which is the restart contract quietly
-                // broken. Release it; see AppEngine.
+                // attached, the alarm-woken isolate is an app nobody is looking
+                // at, which nothing will reattach to; release it. See
+                // AppEngine.
                 AppEngine.releaseIfUnwanted()
                 return
             }

@@ -37,11 +37,9 @@ Uint8List secretBytesOf(Map<String, String> map) =>
 /// Where this device's sync secrets live: the identity key and the pairing
 /// secrets shared with each paired device.
 ///
-/// A system keyring on Linux — the Secret Service API seahorse reads, items
-/// labelled "Entoli" — Android's Keystore-backed storage where that is wired
-/// in, and a plain file under the data directory where there is neither.
-/// [encrypted] says which of those a build got; the Sync page warns on it and
-/// nothing else here cares, because every caller wants the same three verbs.
+/// A system keyring on Linux, Android's Keystore-backed storage where that is
+/// wired in, and a plain file under the data directory where there is neither.
+/// [encrypted] says which a build got; every caller wants the same three verbs.
 abstract interface class SecretStore {
   /// Null where nothing has been stored under [key] yet.
   Future<Uint8List?> read(String key);

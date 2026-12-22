@@ -12,9 +12,8 @@ import "package:path/path.dart" as p;
 import "fake_network.dart";
 import "../harness.dart";
 
-/// What is worth pinning is the shape of what lands on disk — the marker that
-/// says a model is whole, and the nothing a cancelled download leaves behind.
-/// The network itself is [FakeNetwork], so a suite run binds no port.
+/// What lands on disk: the marker saying a model is whole, and nothing after a
+/// cancel.
 void main() {
   late Directory root;
   late FakeNetwork net;
@@ -78,8 +77,8 @@ void main() {
     net.hold = Completer<void>();
     final model = plainModel();
     final sub = store.install(model).listen(null);
-    // Under way mid-response: the first file's target exists, which the
-    // progress stream never says at this size (it reports per megabyte).
+    // Mid-response: the first file exists, which the progress stream does not
+    // report at this size.
     await waitFor(
       () => File(p.join(store.directoryFor(model), "model.onnx")).existsSync(),
       what: "the download to be under way",
@@ -130,7 +129,6 @@ void main() {
       expect(dir, isNotNull);
       expect(File(p.join(dir!, "model.onnx")).readAsStringSync(), "weights");
       expect(File(p.join(dir, "dict", "words")).existsSync(), isTrue);
-      // The archive itself is not left beside what came out of it.
       expect(File(p.join(dir, "_archive.tar.bz2")).existsSync(), isFalse);
       expect(p.split(dir), containsAllInOrder(["models", "tts", "test-tts"]));
     },
@@ -176,8 +174,8 @@ void main() {
   );
 }
 
-/// A `.tar.bz2` shaped like the ones sherpa-onnx publishes: one top-level
-/// directory named after the model, with everything under it.
+/// A `.tar.bz2` shaped like sherpa-onnx's: one top-level directory named after
+/// the model.
 List<int> _archive() {
   final archive = Archive()
     ..add(ArchiveFile.string("some-voice-model/model.onnx", "weights"))

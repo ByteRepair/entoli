@@ -26,8 +26,8 @@ enum PeerStatus {
   bool get isOutOfReach => this == offline || this == error;
 }
 
-/// A paired device as the Sync page draws it. By value, so republishing the
-/// same list is not a change — the page copies and sorts on every one.
+/// A paired device as the Sync page draws it; by value, so republishing the
+/// same list is not a change.
 class PeerState {
   PeerState({
     required this.deviceId,
@@ -79,10 +79,8 @@ class LivePeer {
   final SecureChannel channel;
   final String deviceId;
 
-  /// The peer's name as the handshake gave it — the address book's where the
-  /// pair is known there, its own hello name otherwise. Establish-time only:
-  /// every screen that can move a name reads the [PeerState] a rename
-  /// updates, with this as their fallback.
+  /// The peer's name as the handshake gave it; establish-time only, as screens
+  /// read the [PeerState] a rename updates, with this as their fallback.
   final String deviceName;
   final void Function() _onClose;
   final _gone = Completer<void>();
@@ -93,9 +91,8 @@ class LivePeer {
   /// What is waited for of the peer on this connection.
   final _awaited = <Completer<Object?>>{};
 
-  /// What [completer] is given, or null once this connection is over, a
-  /// newer one's taking its place included. With no [timeout], for as long as
-  /// that takes.
+  /// What [completer] is given, or null once this connection is over; with no
+  /// [timeout], for as long as that takes.
   Future<T?> wait<T>(
     Completer<T?> completer, {
     Duration? timeout,
@@ -122,12 +119,12 @@ class LivePeer {
   /// not report the device gone, or it takes the new one down with it.
   bool _superseded = false;
 
-  /// This device's chat ids the peer is following. Only subscribers get
-  /// record and state pushes.
+  /// This device's chat ids the peer is following; only subscribers get record
+  /// and state pushes.
   final subscriptions = <String>{};
 
-  /// The sub-agent transcripts the peer is following, as (chatId, callId).
-  /// Only these get a running sub-agent's appends.
+  /// The sub-agent transcripts the peer is following, as (chatId, callId);
+  /// only these get a running sub-agent's appends.
   final subAgentFollows = <(String, String)>{};
 
   /// This device's projects the peer has open, null for the default one.
@@ -153,10 +150,8 @@ class LivePeer {
   /// Set once the peer exists; reads the hub's dispatcher.
   void Function(SyncMessage message)? handle;
 
-  /// A send that throws is a connection that has gone. Dropping the peer is
-  /// the only thing to do with that, and letting the error out instead turns
-  /// one vanishing mid-broadcast into an unhandled exception in whichever
-  /// loop happened to be writing to it.
+  /// A send that throws is a connection that has gone; letting the error out
+  /// instead turns one vanishing mid-broadcast into an unhandled exception.
   Future<void> send(SyncMessage message) async {
     if (isClosed) return;
     try {
@@ -170,8 +165,7 @@ class LivePeer {
   }
 
   /// Says the user here disconnected, so the other device does not dial
-  /// straight back, and closes. The other end closes on reading it; closing
-  /// this one at once would lose a message still on its way out.
+  /// straight back; the other end closes on reading it.
   Future<void> hangUp() async {
     await send(const SyncMessage.disconnect())
         .then((_) => _gone.future)
@@ -196,24 +190,18 @@ class LivePeer {
 }
 
 /// Who is connected, and what this device is serving them.
-///
-/// The piece both halves of sync stand on: [SyncPairing] puts a peer here,
-/// and everything [SyncHub] does with a chat reads or writes through one. It
-/// owns the connections and the status the Sync page draws, and nothing else.
 class SyncPeers {
   SyncPeers(this._registry);
 
   final DeviceRegistry _registry;
   final _live = <String, LivePeer>{};
 
-  /// Every paired device and whether it is reachable. Not only the connected
-  /// ones: [publish] seeds the registry's at startup, so the page has a list
-  /// from the first frame.
+  /// Every paired device and whether it is reachable; [publish] seeds the
+  /// registry's at startup, so the page has a list from the first frame.
   final states = ValueNotifier<Map<String, PeerState>>({});
 
-  /// Chats of this device that some peer is watching. The serving side keeps
-  /// a controller open per entry, which is what makes a turn's progress
-  /// visible at the other end.
+  /// Chats of this device that some peer is watching; the serving side keeps a
+  /// controller open per entry, which is what makes a turn's progress visible.
   final servedChats = ValueNotifier<Set<String>>(const {});
   final servedProjects = ValueNotifier<Set<String?>>(const {});
 
@@ -236,16 +224,15 @@ class SyncPeers {
   LivePeer? remove(String deviceId) => _live.remove(deviceId);
 
   /// To every peer following [chatId], so an arm carrying a chat's contents
-  /// cannot forget the subscription check. What reaches everyone instead — a
-  /// deletion, the chat list — loops [live] itself and says so there.
+  /// cannot forget the subscription check.
   void toSubscribers(String chatId, SyncMessage message) {
     for (final peer in _live.values) {
       if (peer.subscriptions.contains(chatId)) unawaited(peer.send(message));
     }
   }
 
-  /// Moves [deviceId]'s status, keeping the name it is listed under where
-  /// none is given. A device neither listed nor named is left out.
+  /// Moves [deviceId]'s status, keeping the name it is listed under where none
+  /// is given; one neither listed nor named is left out.
   void setStatus(
     String deviceId,
     PeerStatus status, {
@@ -268,11 +255,8 @@ class SyncPeers {
     if (!mapEquals(next, states.value)) states.value = next;
   }
 
-  /// What [deviceId] is filed under from now on. Only the name moves: a
-  /// rename is the address book's, not the connection's, and a status a
-  /// connection earned is not the rename's to touch. The screens that can
-  /// move a name read this [PeerState] — the row and the driven line among
-  /// them — so the live connection's own snapshot needs no writer here.
+  /// What [deviceId] is filed under from now on; only the name moves, as a
+  /// rename is the address book's, not the connection's.
   void renamed(String deviceId, String name) {
     final existing = states.value[deviceId];
     if (existing == null) return;
@@ -284,9 +268,8 @@ class SyncPeers {
 
   Future<void> refresh() async => publish(await _registry.list());
 
-  /// Fills in the paired-but-not-connected. Only gaps, and how each was
-  /// paired: a device that is online here must not be demoted by a registry
-  /// read.
+  /// Fills in the paired-but-not-connected; a device that is online here must
+  /// not be demoted by a registry read.
   void publish(List<PairedDevice> devices) {
     final next = {...states.value};
     for (final device in devices) {
@@ -316,11 +299,8 @@ class SyncPeers {
     }
   }
 
-  /// A ping every five seconds; fifteen without an answer is a connection
-  /// that has gone whether or not the transport says so. The one check for
-  /// both ways a peer goes: its process killed, which sends no close, and its
-  /// app stuck while WebRTC's own threads still answer ICE. Closing it is what
-  /// stops ICE probing the dead paths.
+  /// A ping every five seconds; fifteen without an answer is a connection that
+  /// has gone whether or not the transport says so.
   void watchLiveness() {
     _pingTimer?.cancel();
     _pingTimer = Timer.periodic(const Duration(seconds: 5), (_) {

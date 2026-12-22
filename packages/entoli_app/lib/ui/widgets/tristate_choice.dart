@@ -6,8 +6,6 @@ import "enabled_rows.dart";
 import "resettable_field.dart";
 import "section_header.dart";
 
-/// A setting with an answer either way or none, as three segments over a line
-/// saying what the one picked does.
 class TristateChoice extends StatelessWidget {
   const TristateChoice({
     super.key,

@@ -3,17 +3,10 @@ import UIKit
 import UserNotifications
 
 /// iOS's half of `ReminderAlarms`, beside the notification half both Apples
-/// share (`macos/Runner/RemindersShared.swift`). There is no process to wake
-/// — iOS refuses one — so the system clock's arm is a scheduled notification
-/// the OS posts with the process dead, carrying the label and chat id the arm
-/// was given: the words and the tap route are fixed at arm time, and the turn
-/// itself runs at the next launch's catch-up, a due notification's tap being
-/// that launch.
-///
-/// The call shapes are the macOS plugin's; `calendar`'s names map to
-/// DateComponents rather than launchd's entries, and there is no store
-/// namespacing — the notification centre is per-app, so one data directory is
-/// all one app ever has.
+/// share (`macos/Runner/RemindersShared.swift`). There is no process to wake —
+/// iOS refuses one — so the system clock's arm is a scheduled notification the
+/// OS posts with the process dead. The notification centre is per-app, so one
+/// data directory is all one app has.
 extension RemindersPlugin {
   /// The banner and its sound, where macOS asks for the banner alone.
   static let authorizationOptions: UNAuthorizationOptions = [.alert, .sound]
@@ -29,21 +22,17 @@ extension RemindersPlugin {
     case "cancel": cancel(call, result)
     case "staleCodes": staleCodes(call, result)
     case "canHoldTurn":
-      // A suspended process never claims a fire; the one place a claim could
-      // be killed mid-turn is the brief window after backgrounding, where
-      // the defer dance hands the fire back instead.
+      // A suspended process never claims a fire; the one place a claim could be
+      // killed mid-turn is the brief window after backgrounding.
       result(UIApplication.shared.applicationState == .active)
     default: return false
     }
     return true
   }
 
-  /// The arm: no calendar form counts from now — a one shot or a timer, a
-  /// changed time being the next diff's job — and a repeating schedule its
-  /// calendar form, wall-clock anchored like launchd's, so what a sleep
-  /// swallows coalesces into one delivery on wake where an interval arm is
-  /// missed outright. The moment is the notification's; nothing here waits
-  /// for the process.
+  /// The arm: no calendar form counts from now, and a repeating schedule its
+  /// calendar form, wall-clock anchored, so what a sleep swallows coalesces
+  /// into one delivery on wake.
   private func schedule(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
     guard let arguments = call.arguments as? [String: Any],
           let code = (arguments["code"] as? NSNumber)?.intValue,
@@ -61,9 +50,8 @@ extension RemindersPlugin {
       ?? ""
     content.body = "Due now — open to run it."
     content.sound = .default
-    // The tap route rides the content the way a completion notification's
-    // does; a chatless trigger has none, so its tap is the plain open and
-    // the catch-up finds the headless chat the fire makes.
+    // The tap route rides the content the way a completion notification's does;
+    // a chatless trigger has none, so its tap is the plain open.
     if let chatId = arguments["chatId"] as? String {
       content.userInfo["chatId"] = chatId
     }
@@ -90,11 +78,8 @@ extension RemindersPlugin {
   }
 
   /// The `UNCalendarNotificationTrigger` components of a repeating schedule's
-  /// arm, the schedule the macOS plugin maps to launchd's entries: the hourly
-  /// its minute, the rest their hour, the weekly its weekday and the monthly
-  /// its day. Whatever the source's arithmetic does to later occurrences, the
-  /// components only owe the next one — the stamp re-arms. No weekday remap:
-  /// DateComponents counts Sunday 1 through Saturday 7 natively.
+  /// arm, as the macOS plugin maps them to launchd: the hourly its minute, the
+  /// rest their hour, the weekly its weekday and the monthly its day.
   static func calendarComponents(_ repeatName: String, at: Date) -> DateComponents {
     let parts = Calendar.current
       .dateComponents([.weekday, .day, .hour, .minute], from: at)
@@ -119,19 +104,15 @@ extension RemindersPlugin {
     let identifier = Self.triggerIdentifier(code)
     UNUserNotificationCenter.current()
       .removePendingNotificationRequests(withIdentifiers: [identifier])
-    // A trigger cancelled after its notification was delivered — the prune's
-    // case, a trigger deleted while the app was closed — would otherwise sit
-    // in the centre saying the trigger is there when its tap runs catch-up
-    // to nothing.
+    // A trigger cancelled after its notification was delivered would otherwise
+    // sit in the centre saying the trigger is there.
     UNUserNotificationCenter.current()
       .removeDeliveredNotifications(withIdentifiers: [identifier])
     result(nil)
   }
 
-  /// The requests the centre still holds that nothing on the clock wants — a
-  /// trigger deleted or disabled while the app was closed left one behind,
-  /// and only the system's own listing can reach it. The manager cancels each
-  /// answer through the ordinary path.
+  /// The requests the centre still holds that nothing on the clock wants: a
+  /// trigger deleted or disabled while the app was closed left one behind.
   private func staleCodes(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
     guard let arguments = call.arguments as? [String: Any],
           let wantedRaw = arguments["wanted"] as? [Any]
@@ -152,10 +133,9 @@ extension RemindersPlugin {
     }
   }
 
-  /// An arm's identifier: the request code under the arms' namespace, which
-  /// the arm write, the cancel, the prune and the present policy all spell
-  /// through `triggerPrefix`. A completion post wears `chat.<id>` and nothing
-  /// parses it for a code.
+  /// An arm's identifier: the request code under the arms' namespace, which the
+  /// arm write, the cancel, the prune and the present policy all spell through
+  /// `triggerPrefix`; a completion post wears `chat.<id>`.
   static func triggerIdentifier(_ code: Int) -> String {
     triggerPrefix + "\(code)"
   }

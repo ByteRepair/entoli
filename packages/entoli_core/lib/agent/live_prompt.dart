@@ -194,8 +194,8 @@ String _cut(String text) => text.length <= _maxCall
 
 const _maxCall = 4000;
 
-/// What the voice is told the agent [said] as it works, between its steps.
-/// Whether to say any of it is the voice's to choose.
+/// What the voice is told the agent [said] as it works; whether to say it is
+/// the voice's to choose.
 String liveProgress(String said) =>
     "The work is still going. The latest on it, which you may pass on in a "
     "few words or leave with `${SilenceTool.name}`:\n"

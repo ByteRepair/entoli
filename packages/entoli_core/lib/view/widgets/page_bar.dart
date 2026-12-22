@@ -4,11 +4,6 @@ import "../translation.dart";
 import "discard_guard.dart";
 import "drawer_route.dart" show InDrawer;
 
-/// A pushed page's bar, said as what it holds rather than drawn: a [title],
-/// the line under it, how the page is left, and its [actions]. It is an
-/// [AppBar].
-///
-/// [bottom] is a page's tabs, or a search under its bar.
 class PageBar extends StatelessWidget implements PreferredSizeWidget {
   const PageBar({
     super.key,
@@ -29,7 +24,6 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
   final List<PageAction> actions;
   final PreferredSizeWidget? bottom;
 
-  /// The [AppBar]'s.
   @override
   Size get preferredSize =>
       Size.fromHeight(kToolbarHeight + (bottom?.preferredSize.height ?? 0));
@@ -64,8 +58,8 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
   );
 }
 
-/// How a page is left: back to the one under it, or closed, discarding what
-/// it holds (`DiscardGuard` asking first).
+/// How a page is left: back to the one under it, or closed (`DiscardGuard`
+/// asking first).
 enum PageLeading {
   back,
   close,
@@ -74,45 +68,40 @@ enum PageLeading {
   none,
 }
 
-/// One of a page's buttons, said once and drawn by whichever bar the page
-/// has: a button in its [AppBar], or an item of the window's title bar.
+/// One of a page's buttons, drawn by whichever bar the page has: its
+/// [AppBar], or the window's title bar.
 sealed class PageAction {
   const PageAction();
 
-  /// A button drawn as its [icon], named by [label].
   const factory PageAction.icon({
     required IconData icon,
     required String label,
     required VoidCallback? onPressed,
   }) = PageIconAction;
 
-  /// A button that says what it does; [prominent] is the page's one
-  /// action, in the accent's fill.
+  /// [prominent] is the page's one action, in the accent's fill.
   const factory PageAction.text({
     required String label,
     required VoidCallback? onPressed,
     bool prominent,
   }) = PageTextAction;
 
-  /// A button opening [items].
   const factory PageAction.menu({
     IconData? icon,
     required String label,
     required List<PageMenuItem> items,
   }) = PageMenuAction;
 
-  /// [item] out of its menu, as a button. It needs an icon, and a
-  /// [PageMenuItem.checked] one is drawn selected or not.
+  /// Needs an icon; a [PageMenuItem.checked] item is drawn selected or not.
   const factory PageAction.item(PageMenuItem item) = PageItemAction;
 
-  /// [items] as buttons of their own where the bar has the room ([spread]),
-  /// each as [PageAction.item], and folded into a menu where it does not.
+  /// [items] as buttons where the bar has the room ([spread]), else folded
+  /// into a menu.
   const factory PageAction.overflow({
     required List<PageMenuItem> items,
     required bool spread,
   }) = PageOverflowAction;
 
-  /// As the [AppBar] draws it.
   Widget _button(BuildContext context);
 }
 
@@ -188,7 +177,6 @@ class PageMenuAction extends PageAction {
       PageMenuButton(icon: icon, label: label, items: items);
 }
 
-/// A button opening [items], named by [label]: a bar's menu, and a row's.
 class PageMenuButton extends StatelessWidget {
   const PageMenuButton({
     super.key,
@@ -263,7 +251,6 @@ class PageOverflowAction extends PageAction {
   );
 }
 
-/// A [PageMenuItem] out of its menu, as a button.
 class _ItemButton extends StatelessWidget {
   const _ItemButton(this.item);
 

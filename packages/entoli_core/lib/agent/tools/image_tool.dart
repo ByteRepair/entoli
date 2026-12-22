@@ -8,9 +8,8 @@ import "turn.dart";
 const imageGenerationToolName = "image_generation";
 
 /// Generate an image and show it in the reply. Offered only where Settings >
-/// Image Generation names a model and there is somewhere to keep what it
-/// makes. Not gated: it touches neither the workspace nor the shell, and the
-/// setting is the user's consent.
+/// Image Generation names a model. Not gated: it touches neither the workspace
+/// nor the shell, and the setting is the user's consent.
 class ImageGenerationTool extends AgentTool {
   ImageGenerationTool(super.offer);
 

@@ -21,12 +21,12 @@ import "message.dart" show MessageMoment;
 class Transcript {
   const Transcript(this.chatId, this.rows);
 
-  /// [chat] walked off its thread in order. A turn opener carrying a mode
-  /// that differs from the running one leads with a [ModeRow] — both flips
-  /// are rows. A compaction boundary is said after the message it covers,
-  /// and a goal's change after the message its record names. A reply that
-  /// ended with `end_turn` is not a row: it is on the log, not the page. Nor
-  /// is a reaction: it shows on the message it answers.
+  /// [chat] walked off its thread in order. A turn opener carrying a mode that
+  /// differs from the running one leads with a [ModeRow]. A compaction boundary
+  /// is said after the message it covers, and a goal's change after the message
+  /// its record names. A reply that ended with `end_turn` is not a row: it is
+  /// on the log, not the page. Nor is a reaction: it shows on the message it
+  /// answers.
   factory Transcript.of(String chatId, Chat chat, {String? compactFailure}) {
     final rows = <TranscriptRow>[];
     var on = false;
@@ -102,13 +102,11 @@ final class MessageRow extends TranscriptRow {
   /// card in it shows once answered.
   final Map<String, IntegrationAnswer?> answers;
 
-  /// The states the chat's dynamic cards were moved to.
   final CardStates cardStates;
 
   @override
   String get key => keyOf(message.id);
 
-  /// The key of message [id]'s row.
   static String keyOf(String id) => "message:$id";
 
   /// The turn state it is laid out against in [view], acted on through
@@ -183,9 +181,9 @@ final class CompactionFailedRow extends TranscriptRow {
   String get key => "compaction-failed";
 }
 
-/// A change to the chat's goal, where the log says it happened: one label —
-/// "Goal set", "Goal paused", "Goal met" — opening the goal's prompt and
-/// where the goal stood after it. See "Goals" in `packages/entoli_core/lib/model/AGENTS.md`.
+/// A change to the chat's goal, where the log says it happened: one label
+/// opening the goal's prompt and where the goal stood after it. See "Goals" in
+/// `packages/entoli_core/lib/model/AGENTS.md`.
 final class GoalRow extends TranscriptRow {
   const GoalRow(this.mark, {required this.key});
 
@@ -395,7 +393,6 @@ class MessageActions {
     if (canReact) await driver!.react(message.id, reaction);
   }
 
-  /// The actions of [row] in [view], driven by [driver].
   static MessageActions of(
     MessageRow row,
     ChatViewState view,

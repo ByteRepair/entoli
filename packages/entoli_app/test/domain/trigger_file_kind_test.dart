@@ -44,7 +44,6 @@ void main() {
     expect(kind().armed(fileTrigger(paths: [])), isFalse);
     expect(FileKind(fileWatches: watches).armed(fileTrigger()), isFalse);
     expect(kind().armed(fileTrigger(enabled: false)), isFalse);
-    // Never matches another kind's source.
     expect(
       kind().armed(
         Trigger(

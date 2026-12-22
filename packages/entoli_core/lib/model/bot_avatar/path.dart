@@ -486,7 +486,6 @@ void insideRow(List<Poly> polys, double y, List<double> xs, Uint8List out) {
   }
 }
 
-/// An axis-aligned box.
 class Bounds {
   const Bounds(this.minX, this.minY, this.maxX, this.maxY);
 
@@ -539,7 +538,6 @@ int filledArea(List<Poly> polys, [Bounds? b]) {
   return n;
 }
 
-/// Normalised segments split into one list per subpath.
 List<List<Segment>> splitSubpaths(List<Segment> segs) {
   final out = <List<Segment>>[];
   for (final s in segs) {

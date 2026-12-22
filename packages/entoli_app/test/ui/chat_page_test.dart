@@ -51,11 +51,8 @@ void main() {
   setUp(() => app = TestApp.create());
   tearDown(() => app.dispose());
 
-  /// What is in the composer. The text rather than a finder over it: a
-  /// `find.text` would match the same words drawn anywhere else on the page.
   /// What the question headline shows mid-sweep: a hybrid, so it matches no
-  /// settled question. It is the page's only centred 16pt text — the
-  /// composer's hint is left-aligned and its labels smaller.
+  /// settled question.
   String questionShown(WidgetTester tester) => tester
       .widget<Text>(
         find.byWidgetPredicate(
@@ -117,9 +114,8 @@ void main() {
     Future<List<ChatState>> stored(WidgetTester tester) =>
         io(tester, () => app.repo.listChats());
 
-    /// Turn the command chips on through the notifier, the way the Appearance
-    /// switch does, and let the settings file land. Every test in this group
-    /// that needs a chip wants this first, since off is the default.
+    /// Every test in this group that needs a chip wants this first, since off
+    /// is the default.
     Future<void> showChips(WidgetTester tester) async {
       await io(
         tester,
@@ -131,7 +127,7 @@ void main() {
     }
 
     // The whole of the design: a screen nobody typed into leaves nothing on
-    // disk, so there is no draft to hold and nothing to sweep up.
+    // disk.
     testWidgets("leaving without typing writes nothing", (tester) async {
       await openEmpty(tester);
       await app.pump(tester, const SizedBox.shrink());
@@ -179,10 +175,9 @@ void main() {
       );
     });
 
-    // The row is discovery, and discovery is a choice: Settings > General >
-    // Appearance > "Show command chips in start page". Off is the default, so
-    // the screen a fresh install opens says nothing about the library — the
-    // composer's `/` and `@` menus are the only place those are named.
+    // Off is the default, so the screen a fresh install opens says nothing
+    // about the library — the composer's `/` and `@` menus are the only
+    // place those are named.
     testWidgets("no chips until the Appearance switch asks for them", (
       tester,
     ) async {
@@ -253,7 +248,7 @@ void main() {
         hasLength(1),
       );
       // The switch is app-level, so a paired device's start page answers it
-      // the same way this device's does: off, the row is absent.
+      // the same way this device's does.
       expect(find.byType(ActionChip), findsNothing);
 
       await showChips(tester);
@@ -330,7 +325,6 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(ChoiceChip), findsNWidgets(2));
-      // Each built-in's badge carries its icon as the chip's avatar.
       expect(find.byIcon(Icons.visibility_off), findsOneWidget);
       expect(find.byIcon(Icons.groups), findsOneWidget);
     });
@@ -377,15 +371,12 @@ void main() {
         find.widgetWithText(ChoiceChip, anonProjectLabel.english),
       );
       await tester.pump(const Duration(milliseconds: 1));
-      // The sweep mounted on that frame; this one runs 350 of the 400ms it
-      // takes. The two questions share their first thirty characters, so the
-      // front is past where they diverge — and not yet at the end.
+      // The two questions share their first thirty characters, so the front
+      // is past where they diverge — and not yet at the end.
       await tester.pump(const Duration(milliseconds: 350));
       final mid = questionShown(tester);
       expect(mid, isNot("What would you like to discuss?"));
       expect(mid, isNot("What would you like to discuss anonymously?"));
-      // The front starts at the first character: the new question's opening
-      // is already shown.
       expect(mid.startsWith("What would"), isTrue);
 
       await tester.pumpAndSettle();
@@ -396,8 +387,7 @@ void main() {
     });
 
     // The front runs the longer string's length: a shorter new question has
-    // to see the old one's tail eaten past the new question's end, not left
-    // standing behind the front forever.
+    // to see the old one's tail eaten past the new question's end.
     testWidgets("deselecting sweeps the old tail away", (tester) async {
       await openEmpty(tester);
 
@@ -414,8 +404,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1));
       await tester.pump(const Duration(milliseconds: 350));
 
-      // The front has eaten past the shorter question's end: what is shown
-      // is neither the old long question nor the new short one yet.
+      // The front has eaten past the shorter question's end.
       final mid = questionShown(tester);
       expect(mid, isNot("What would you like to discuss anonymously?"));
 
@@ -476,8 +465,8 @@ void main() {
       expect(find.text("What would you like to discuss?"), findsOneWidget);
     });
 
-    // The badge says where the next chat goes. Nothing selected is the
-    // default project, so leaving one is pressing it again.
+    // Nothing selected is the default project, so leaving one is pressing it
+    // again.
     testWidgets(
       "picking one highlights it, and pressing it again un-picks it",
       (tester) async {
@@ -535,7 +524,7 @@ void main() {
       });
 
       // Backed out of rather than saved, so the screen goes on holding what it
-      // had — which is nothing, and nothing is what the chat inherits.
+      // had.
       testWidgets("a page dismissed without saving changes nothing", (
         tester,
       ) async {
@@ -543,7 +532,6 @@ void main() {
         await pickNeverAsk(tester);
         await tester.tap(find.byType(CloseButton));
         await settleIo(tester);
-        // Leaving with a change asks first.
         await tester.tap(find.text("Discard"));
         await settleIo(tester);
 
@@ -557,9 +545,7 @@ void main() {
       });
     });
 
-    // The bug that started this: switching project used to drop the selection,
-    // which remounted the pane and took the composer's contents with it. There
-    // is nothing to remount now — the screen is not keyed on a chat.
+    // There is nothing to remount now — the screen is not keyed on a chat.
     testWidgets("picking one keeps what was typed", (tester) async {
       await openWithProject(tester);
       await tester.enterText(find.byType(TextField), "in which project?");
@@ -669,14 +655,12 @@ void main() {
           tester.getRect(find.widgetWithText(ReplyChip, reply));
       final widths = {for (final r in replies) r: chip(r).width};
 
-      // Two fit side by side; the third goes to the next line.
       expect(chip(replies[0]).top, chip(replies[1]).top);
       expect(chip(replies[2]).top, greaterThan(chip(replies[0]).top));
 
       tester.view.physicalSize = const Size(500, 900);
       await tester.pumpAndSettle();
 
-      // Narrow, one a line, none of them squeezed.
       expect(chip(replies[1]).top, greaterThan(chip(replies[0]).top));
       expect(chip(replies[2]).top, greaterThan(chip(replies[1]).top));
       expect({for (final r in replies) r: chip(r).width}, widths);
@@ -739,8 +723,6 @@ void main() {
     );
   });
 
-  // The case the scroll-position bar got wrong: nothing to scroll used to mean
-  // the app's name over every chat short enough to fit.
   testWidgets("a chat with nothing to scroll is named too", (tester) async {
     final chat = await io(tester, () => app.seedChat(title: "brand new"));
 
@@ -758,9 +740,8 @@ void main() {
     expect(find.text("Default"), findsNothing);
   });
 
-  /// The countdown is drawn, and the bar grew for it. The lines are laid out
-  /// inside the bar, so one too short to hold them overflows and fails the test
-  /// before either of these reads anything.
+  /// The lines are laid out inside the bar, so one too short to hold them
+  /// overflows and fails the test before either of these reads anything.
   void expectCountdownFits(WidgetTester tester) {
     final bar = find.byType(AppBar);
     expect(
@@ -770,8 +751,6 @@ void main() {
     expect(tester.getSize(bar).height, greaterThan(kToolbarHeight));
   }
 
-  // The project and the countdown share a line: the project at its left, the
-  // countdown held to the right edge.
   testWidgets(
     "a chat that is both in a project and temporary has one detail line",
     (tester) async {
@@ -801,9 +780,8 @@ void main() {
     },
   );
 
-  // A phone set to a large font, which is where this was found: two lines fit
-  // the 56dp toolbar at the default text size and not much past it, so the bar
-  // used to clip the countdown rather than grow for it.
+  // Two lines fit the 56dp toolbar at the default text size and not much past
+  // it, so the bar used to clip the countdown rather than grow for it.
   for (final scale in [1.3, 2.0]) {
     testWidgets("a temporary chat fits its bar at text scale $scale", (
       tester,
@@ -819,9 +797,7 @@ void main() {
     });
   }
 
-  // A pinned chat shows a pin in the title bar where a temporary chat's
-  // hourglass would go. Pinning clears the TTL anchor, so the two never both
-  // appear — and a pin is plain text, so no timer is needed to keep it current.
+  // Pinning clears the TTL anchor, so the two never both appear.
   testWidgets("a pinned chat shows a pin in the title bar", (tester) async {
     final chat = await seedLongChat(tester, title: "kept");
     await io(tester, () => app.repo.pinChat(chat.state.id, chat.state));
@@ -837,10 +813,8 @@ void main() {
   });
 
   group("a chat with nothing said in it", () {
-    /// The starters are off by default now — Settings > General > Appearance >
-    /// "Show command chips in start page" — and every test in this group is
-    /// about a chip, so each opens the screen with the switch on. Seeded
-    /// rather than tapped: what the switch does is `theme_test.dart`'s.
+    /// The command chips switch is seeded rather than tapped: what it does is
+    /// `theme_test.dart`'s.
     Future<void> openBlank(WidgetTester tester) async {
       app.seedSettings(AppSettings(showCommandChips: true));
       final chat = await io(tester, () => app.seedChat(title: "brand new"));
@@ -862,8 +836,8 @@ void main() {
     });
 
     // Appended wherever the caret was, a `/command` is text nothing expands:
-    // `prompt_library.dart`'s `_command` only reads one at the start of the message,
-    // and the composer's own menu gates `/` on the same rule.
+    // `prompt_library.dart`'s `_command` only reads one at the start of the
+    // message, and the composer's own menu gates `/` on the same rule.
     testWidgets("a command lands where a command is read from", (tester) async {
       await openBlank(tester);
       await tester.enterText(find.byType(TextField), "about the parser");
@@ -887,8 +861,7 @@ void main() {
       expect(typed(tester), "look here @explore ");
     });
 
-    // Everything the user has written is a menu, and `/` opens the menu. The
-    // screen scrolls, so nothing is held back to keep the page short.
+    // The screen scrolls, so nothing is held back to keep the page short.
     testWidgets("offers every command there is, not a handful of them", (
       tester,
     ) async {
@@ -904,8 +877,6 @@ void main() {
       expect(find.byType(ActionChip), findsNWidgets(12));
     });
 
-    // A change of set animates per chip: what stays keeps its slot, what
-    // arrives grows out of nothing, what leaves shrinks away before going.
     // Driving the library rather than a different TestApp: the swap has to
     // happen under a screen that is already open, which is the case the
     // animation exists for.
@@ -926,8 +897,6 @@ void main() {
         await reloadLibrary(tester, app, settle: false);
         await tester.pump();
 
-        // Still shrinking: the chip is held on screen for the animation, and
-        // is gone once it has run.
         expect(find.text("/review"), findsOneWidget);
         await tester.pumpAndSettle();
         expect(find.text("/review"), findsNothing);
@@ -936,9 +905,6 @@ void main() {
       testWidgets(
         "a project switch keeps what both share and grows in the rest",
         (tester) async {
-          // The default's set is what a project without its own inherits, so a
-          // switch to a project with one extra skill is the both-motions case:
-          // everything shared keeps its slot, the extra grows out of nothing.
           // Both skills are written to disk and both libraries reloaded, since
           // a reload reads the real sources rather than the test's seed.
           await io(tester, () async {
@@ -954,7 +920,6 @@ void main() {
           await tester.tap(find.widgetWithText(ChoiceChip, "work"));
           await tester.pump();
 
-          // Arrived mid-growth beside the chips that never left.
           expect(find.text("/extra"), findsOneWidget);
           expect(find.text("/review"), findsOneWidget);
           await tester.pumpAndSettle();
@@ -966,7 +931,7 @@ void main() {
 
   group("the conversation", () {
     /// A chat whose turn openers carry the Omada modes of a mixed history:
-    /// direct, then on, then off. Written the way the controller would have.
+    /// direct, then on, then off.
     Future<String> seedSectionedChat(WidgetTester tester) =>
         io(tester, () async {
           final at = DateTime(2026, 1, 1, 12);
@@ -1012,8 +977,6 @@ void main() {
         expect(find.text("Omada is turned on"), findsOneWidget);
         expect(find.text("Omada is turned off"), findsOneWidget);
         expect(find.byType(ConversationSeparator), findsNWidgets(2));
-        // Both user bubbles end at the same right edge either side of the
-        // separator, near the column's edge rather than mid-column.
         final first = tester.getRect(find.text("first")).right;
         final second = tester.getRect(find.text("second")).right;
         expect((first - second).abs(), lessThan(2));
@@ -1377,7 +1340,6 @@ void main() {
       expect(find.text("steer here").hitTestable(), findsNothing);
 
       await tester.tap(find.byTooltip("steer here"));
-      // Once it has arrived it stays.
       final seen = <double>[];
       for (var i = 0; i < 60; i++) {
         await tester.pump(const Duration(milliseconds: 16));
@@ -1395,8 +1357,6 @@ void main() {
       expect(top, inInclusiveRange(0, 200));
     });
 
-    // It used to jump to a guess at an unbuilt prompt first, which could be
-    // below the view, and animate up from there.
     testWidgets("a tick above the view only ever scrolls up", (tester) async {
       useWindow(tester, const Size(1400, 900));
       final chat = await seedLongChat(tester);
@@ -1464,7 +1424,6 @@ void main() {
       final chat = await seedLongChat(tester);
       await open(tester, chat.state.id);
 
-      // In view of the end: nothing to jump for yet.
       expect(find.byTooltip("Jump to latest"), findsNothing);
 
       await tester.drag(find.byType(SuperListView), const Offset(0, 600));
@@ -1481,7 +1440,7 @@ void main() {
 
     // The drag that detaches is often inside the follow slack, where the old
     // position test kept handing the view back to the end and the reader
-    // could not get away. A gesture is the whole of what counts now.
+    // could not get away; a gesture is the whole of what counts now.
     testWidgets("a small drag away stays put while a reply arrives", (
       tester,
     ) async {
@@ -1509,10 +1468,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byTooltip("Jump to latest"), findsOneWidget);
 
-      // A fling rather than a drag: a drag lands wherever the finger stops,
-      // and the extent it lands short of is still an estimate. A fling's
-      // ballistic settle runs to the actual end, which is the gesture that
-      // says "take me back".
+      // A fling's ballistic settle runs to the actual end, which is the
+      // gesture that says "take me back".
       await tester.fling(
         find.byType(SuperListView),
         const Offset(0, -800),
@@ -1552,7 +1509,6 @@ void main() {
     });
   });
 
-  /// How visible each message's row of actions currently is.
   Iterable<double> revealed(WidgetTester tester) => tester
       .widgetList<AnimatedOpacity>(
         find.descendant(
@@ -1562,7 +1518,6 @@ void main() {
       )
       .map((o) => o.opacity);
 
-  // Only the message that was touched: each keeps its own actions covered.
   testWidgets("touching a message uncovers that one's actions", (tester) async {
     final chat = await seedLongChat(tester, messages: 4);
     await open(tester, chat.state.id);
@@ -1574,7 +1529,6 @@ void main() {
     expect(revealed(tester).where((o) => o == 1), hasLength(1));
   });
 
-  // Starting a scroll on a message is not the same as touching it.
   testWidgets("dragging the list from a message leaves it covered", (
     tester,
   ) async {
@@ -1593,7 +1547,6 @@ void main() {
   });
 
   group("the paired devices' badges", () {
-    // What the welcome of a paired device named, as the hub would hold it.
     RemoteChatEntry mirrorOf(
       String deviceId,
       String deviceName,
@@ -1678,8 +1631,7 @@ void main() {
       tester,
     ) async {
       // The second caller of `_EmptyChat`: an existing chat, mid-turn at
-      // worst. A list of other devices under its question would say nothing
-      // true about it, which is why the badges are the new-chat screen's own.
+      // worst.
       app.dispose();
       app = TestApp.create(
         remotes: [mirrorOf("d1", "Desktop", makeState("r1"))],
@@ -1837,12 +1789,10 @@ void main() {
       expect(tester.widget<ChoiceChip>(deviceChip("work")).selected, isTrue);
       expect(app.container.read(selectedChatIdProvider), isNull);
 
-      // Unticked, it is this device's default again.
       await tester.tap(deviceChip("work"));
       await tester.pumpAndSettle();
       expect(app.container.read(selectedProjectProvider), localProject(null));
 
-      // And from a device's project, this device's own badge brings it back.
       await tester.tap(deviceChip("work"));
       await tester.pumpAndSettle();
       final local = find
@@ -1919,8 +1869,6 @@ void main() {
       });
       await open(tester, chat.state.id);
 
-      // The divider is there, and the summary text with it — always visible,
-      // not behind a tap.
       expect(find.byType(ConversationSeparator), findsOneWidget);
       expect(find.text("Compact Conversation"), findsOneWidget);
       expect(find.textContaining("The user said hello."), findsOneWidget);
@@ -1937,7 +1885,7 @@ void main() {
   group("an addressed member's picture", () {
     // An Omada-on section whose reply names the member it answers — what
     // `MessageBubble.author` draws — with the member's picture seeded beside
-    // its `.md`. Written the way the controller stamps a round of them.
+    // its `.md`.
     Future<String> seedOmadaChat(
       WidgetTester tester, {
       required String member,
@@ -2024,9 +1972,6 @@ void main() {
     });
   });
 
-  // The plan the agent presented is drawn in the conversation, each task
-  // opening to its details, and the bar carries a way to it for as long as
-  // the chat has one.
   testWidgets("a presented plan shows its tasks, their details, and a page", (
     tester,
   ) async {

@@ -5,41 +5,28 @@ import "package:file/file.dart";
 
 import "file_errors.dart";
 
-/// A file on its way into a workspace from outside Entoli: shared to the app
-/// by another one.
-///
-/// Deliberately not the bytes — a batch waits on screen while a workspace is
-/// picked, and holding it as buffers is what a phone gets killed for. Each
-/// variant holds whatever its own source already had; [writeTo] is where that
-/// becomes a file. See AGENTS.md, "The workspace explorer".
+/// A file on its way into a workspace from outside Entoli — deliberately not
+/// the bytes, which is what a phone gets killed for holding. See AGENTS.md,
+/// "The workspace explorer".
 abstract class IncomingFile {
   const IncomingFile(this.path);
 
-  /// Where it lands, relative to the folder it is written into. A folder upload
-  /// keeps its shape by naming `notes/today.md` rather than `today.md`, so this
-  /// is a path and not a filename — and it comes from outside, so it goes
-  /// through `safeRelativePath` before it is joined onto anything.
+  /// Where it lands, relative to the folder it is written into — a path, not a
+  /// filename, and it comes from outside so `safeRelativePath` before it is
+  /// joined onto anything.
   final String path;
 
-  /// Put it at [target], which the caller has already made room for, on
-  /// whichever filesystem [target] is on.
-  ///
-  /// Once, and it consumes what it was holding: a staged copy is moved out of
-  /// where the platform put it, so a second call has nothing left to write.
-  /// Whoever offers a retry has to offer it over files that have not landed
-  /// yet, never over the same list again.
+  /// Puts it at [target], consuming what it held — so a retry goes over the
+  /// files that have not landed, never the same list again.
   Future<void> writeTo(File target);
 }
 
-/// A copy the platform staged on disk before Entoli was told about it —
-/// Android's, under the app's cache, because the URI it was shared as is only
-/// readable while the task that received it lives. Moved rather than read, and
-/// the copy is the fallback for a device where that turns out to cross volumes.
+/// A copy the platform staged on disk (Android's, under the cache, since the
+/// shared URI dies with its receiving task); moved, copying across volumes.
 class IncomingStaged extends IncomingFile {
   const IncomingStaged(super.path, this.staged);
 
-  /// Where the platform put it. Consumed by [writeTo], which is also what
-  /// stops an abandoned share being left behind twice.
+  /// Where the platform put it, consumed by [writeTo].
   final String staged;
 
   @override
@@ -58,49 +45,32 @@ class IncomingStaged extends IncomingFile {
   }
 }
 
-/// What a workspace file can do outside Entoli, and what can come back in. Each
-/// route is gated the way `Shell.canRunCommands` gates the agent's commands,
-/// because the platforms answer differently rather than partially:
-///
-/// - Desktop opens a file in the viewer it is registered with, and shows a
-///   folder in the file manager. It has no share sheet and needs no chooser
-///   of its own — the file manager is already pointed at the workspace.
-/// - iOS is the same, its file manager being the Files app, which reaches the
-///   workspaces through a File Provider.
-/// - Android opens a file with an `ACTION_VIEW` intent, sends a selection out
-///   through the share sheet, and takes files in the same way: another app
-///   shares to Entoli, and [takeShare] is what is waiting when it does.
+/// What a workspace file can do outside Entoli, and what can come back in; each
+/// route is gated the way `Shell.canRunCommands` gates the agent's commands.
 abstract interface class FileHandoff {
-  /// Open [path] in whatever this platform views that kind of file with.
   Future<void> open(String path);
 
-  /// Show [dir] in the platform's file manager, called [fileManager] there;
-  /// null is a platform with none to show it in.
   Phrase? get fileManager;
   Future<void> reveal(String dir);
 
-  /// Hand [paths] to the rest of the device through the share sheet. It does
-  /// not take a folder, so a selection with one in it goes as a single zip.
-  /// False is a platform with no share sheet to hand them to.
+  /// Shares [paths]; a selection holding a folder goes as a single zip.
   bool get canShare;
   Future<void> export(List<String> paths);
 
-  /// What another app shared to Entoli and nothing has claimed yet. Reading it
-  /// empties it, so one share is offered a workspace exactly once.
+  /// What another app shared to Entoli, unclaimed; reading it empties it.
   Future<List<IncomingFile>> takeShare();
 
-  /// The bytes of a file Entoli was opened with. Where the platform made a
-  /// copy only Entoli has — iOS's in the app's Inbox — it goes once read.
+  /// The bytes of a file Entoli was opened with; iOS's Inbox copy goes once
+  /// read.
   Future<Uint8List> readOpened(OpenedFile file);
 
-  /// A share arrived while the app was already up. The one read at startup
-  /// covers the other case, where the share is what launched the app and Dart
-  /// was not listening yet.
+  /// A share that arrived while the app was already up; the read at startup
+  /// covers a share that launched it.
   Stream<void> get shareArrived;
 }
 
-/// A file another app or the file manager opened Entoli with: a path on
-/// this machine, or Android's `content://` URI, which only Android reads.
+/// A file another app or the file manager opened Entoli with: a path here, or
+/// Android's `content://` URI, which only Android reads.
 sealed class OpenedFile {
   const OpenedFile();
 }

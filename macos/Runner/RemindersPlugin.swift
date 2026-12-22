@@ -5,13 +5,8 @@ import UserNotifications
 /// macOS's half of `ReminderAlarms`, beside the notification half both Apples
 /// share (`RemindersShared.swift`): scheduling over launchd — one job per
 /// request code under `~/Library/LaunchAgents/`, each a one-line `sh` that
-/// checks its binary, names its store, spawns this executable detached with
-/// the wake argument the Runner hides the whole app under and exits — the
-/// shell is launchd's whole tracked instance, so every bootout and cancel the
-/// app performs touches nothing living — and removes itself when its binary
-/// is gone. The job is the wake: a fire with the process dead launches the
-/// app, the clock kinds' own launch catch-up runs what is due, and a session
-/// nobody came to look at quits from `doneFiring`.
+/// spawns this executable detached with the wake argument and exits. The job is
+/// the wake: a fire with the process dead launches the app.
 extension RemindersPlugin {
   /// The banner alone, where iOS adds the sound.
   static let authorizationOptions: UNAuthorizationOptions = [.alert]
@@ -71,27 +66,13 @@ extension RemindersPlugin {
     _ = try? runLaunchctl(["bootout", "gui/\(getuid())/\(label)"])
     let plist = Self.agentDirectory().appendingPathComponent("\(label).plist")
     try Self.agentDirectory().ensureDirectory()
-    // The job runs under launchd's environment, which is not the one the old
-    // app that armed it ran under — so the store rides in the command line
-    // and the wake re-derives the data directory from what was written here.
-    // ENTOLI_WAKE tells the app's startup it is a wake, which runs no update
-    // check. The wake is spawned detached and the shell exits at once:
-    // launchd's tracked instance is the shell alone, never the app, because
-    // teardown of a service is SIGTERM to its tracked instance and then
-    // SIGKILL (`launchd.plist(5)`, `ExitTimeOut`), and the app's own diffs
-    // boot out and cancel this label all the time — a wake that exec'd
-    // itself died at its first diff's bootout, before any fire ran. The app
-    // is spawned directly, never through `open`: backgrounded `open -g` is
-    // deferred by launch services and sometimes never reaches its engine, and
-    // `-j` is worse — hidden launches never started one at all here. What
-    // `open` would buy is one-instance activation, which the wake guard in
-    // the Runner answers instead. The line also carries the job's own
-    // removal, for the one case no writer survives — an uninstall — on which
-    // launchd never tidies anything: each interval re-runs `sh` into a
-    // nonzero exit forever. The binary it was written for is checked first;
-    // when it is gone the shell takes the plist and the service out itself —
-    // the one bootout that may exec, the shell meaning to die with the job. A
-    // moved-but-alive app rewrites the job at its next launch's diff.
+    // The job runs under launchd's environment, so the store rides in the
+    // command line and the wake re-derives the data directory from it. The wake
+    // is spawned detached and the shell exits at once: launchd's tracked
+    // instance is the shell alone, so a diff's bootout cannot kill a running
+    // wake. The app is spawned directly, never through `open`, which launch
+    // services may defer when backgrounded. The line also carries the job's own
+    // removal, the one case no writer survives — an uninstall.
     guard let executable = Bundle.main.executableURL?.path else {
       throw MessageError("no executable in \(Bundle.main.bundlePath)")
     }
@@ -116,16 +97,13 @@ extension RemindersPlugin {
       "AbandonProcessGroup": true,
     ]
     if let calendar {
-      // A repeating schedule's arm: wall-clock anchored, and what a sleep
-      // swallows coalesces into one firing on wake (launchd.plist(5)),
-      // where an interval arm is missed outright when the system is asleep
-      // at the moment and measures awake time besides. The entries are the
-      // next occurrence's only; the stamp re-arms after every fire.
+      // A repeating schedule's arm: wall-clock anchored, so what a sleep
+      // swallows coalesces into one firing on wake; the entries are the next
+      // occurrence's only.
       content["StartCalendarInterval"] = Self.calendarEntries(calendar, at: at)
     } else {
       // No calendar form exists for an arbitrary moment, so a one shot or a
-      // timer arms an interval counted from the load — which is what the
-      // rewrite re-dates.
+      // timer arms an interval counted from the load.
       content["StartInterval"] = max(1, Int(at.timeIntervalSinceNow.rounded(.up)))
     }
     guard (content as NSDictionary).write(toFile: plist.path, atomically: true) else {
@@ -170,9 +148,8 @@ extension RemindersPlugin {
     let label = Self.jobLabel(store: store, code: code)
     onLaunchd("cancel", result) {
       // A job that was loaded gets booted; that a never-loaded one's bootout
-      // reports failure is the usual answer, not news. The plist is what has
-      // to be gone — a job loaded without its file is launchd's to error on,
-      // and the next schedule rewrites both halves of it.
+      // reports failure is the usual answer, not news. The plist is what has to
+      // be gone.
       _ = try? self.runLaunchctl(["bootout", "gui/\(getuid())/\(label)"])
       do {
         try FileManager.default.removeItem(
@@ -183,15 +160,10 @@ extension RemindersPlugin {
     }
   }
 
-  /// The jobs launchd still holds that nothing on the clock wants — a trigger
-  /// deleted or disabled while the app was closed left its plist behind, and
-  /// without the prune below it would keep waking the app on the old
-  /// schedule. The listing is scoped to this store's own prefix, so a job
-  /// belonging to another data directory (the debug leaf, an
-  /// `ENTOLI_CONFIG` scratch) is never visible here and never pruned by
-  /// a session that is not its store's. The plist's name is the code; the
-  /// manager does the cancelling through the channel. Listed on the launchd
-  /// queue, behind the writes and removals asked before it.
+  /// The jobs launchd still holds that nothing on the clock wants: a trigger
+  /// deleted or disabled while the app was closed left its plist behind. The
+  /// listing is scoped to this store's own prefix, so another data directory's
+  /// jobs are never pruned by a session that is not its store's.
   private func staleCodes(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
     guard let arguments = call.arguments as? [String: Any],
           let store = arguments["store"] as? String
@@ -217,9 +189,8 @@ extension RemindersPlugin {
   }
 
   /// A wake session's work has drained; a launch nobody came to look at stops
-  /// being an app and quits, the next fire's job being launchd's — once no
-  /// turn runs either (`AppDelegate.quitIfUnwatched`). A session someone
-  /// activated keeps living, from there an ordinary one.
+  /// being an app and quits, the next fire's job being launchd's. See
+  /// `AppDelegate.quitIfUnwatched`.
   private func doneFiring(_ result: @escaping FlutterResult) {
     AppDelegate.wakePending = false
     AppDelegate.quitIfUnwatched()
@@ -227,10 +198,8 @@ extension RemindersPlugin {
   }
 
   /// The label carries the bundle identifier and the data directory the jobs
-  /// serve, Dart passing the latter per call so no rule of its is replicated
-  /// here. Two copies of one flavour with different data directories — the
-  /// debug leaf, an `ENTOLI_CONFIG` scratch — then never share a
-  /// namespace, which is what keeps each one's prune to its own jobs.
+  /// serve, Dart passing the latter per call; two copies with different data
+  /// directories then never share a namespace.
   static func jobPrefix(store: String) -> String {
     "\(Bundle.main.bundleIdentifier ?? "entoli").\(storeMark(store)).trigger."
   }
@@ -241,9 +210,7 @@ extension RemindersPlugin {
 
   /// The `StartCalendarInterval` entries of a repeating schedule's next
   /// occurrence: the hourly its minute, the rest their hour, the weekly its
-  /// weekday and the monthly its day. Whatever the clamp arithmetic does to
-  /// a monthly anchor's later occurrences, the entries only owe the next
-  /// one — the stamp re-arms. launchd counts Weekday from Sunday 0,
+  /// weekday and the monthly its day. launchd counts Weekday from Sunday 0,
   /// Calendar from Sunday 1.
   static func calendarEntries(_ repeatName: String, at: Date) -> [String: Int] {
     let parts = Calendar.current
@@ -260,9 +227,8 @@ extension RemindersPlugin {
   }
 
   /// launchd labels carry a restricted alphabet, and a store is an absolute
-  /// path: what a separator would have been becomes a dash. Paths differing
-  /// only in characters the label alphabet cannot hold, or sharing the first
-  /// hundred and sixty of them, would collide — vanishing among real paths.
+  /// path: paths differing only in characters the label alphabet cannot hold
+  /// would collide.
   static func storeMark(_ store: String) -> String {
     let mark = String(
       store.map { ch in
@@ -281,8 +247,8 @@ extension RemindersPlugin {
   }
 
   /// One launchctl call, its stderr and exit status in the error it answers
-  /// when it failed. Reading stderr to the end before waiting on the exit is
-  /// the order that cannot deadlock a pipe.
+  /// when it failed; stderr is read to the end before waiting on the exit, the
+  /// order that cannot deadlock a pipe.
   func runLaunchctl(_ arguments: [String]) throws {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/bin/launchctl")

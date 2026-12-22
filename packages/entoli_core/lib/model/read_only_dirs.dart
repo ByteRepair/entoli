@@ -1,8 +1,7 @@
 import "package:path/path.dart" as p;
 
-/// Turns write permission over a tree off ([writable] false) or back on for
-/// the owner, files and directories alike. [executable] gives every file its
-/// execute bit on the way to read-only.
+/// Turns write permission over a tree off ([writable] false) or back on;
+/// [executable] gives every file its execute bit on the way to read-only.
 typedef SetTreeWritable =
     Future<void> Function(
       List<String> paths, {
@@ -10,10 +9,10 @@ typedef SetTreeWritable =
       bool executable,
     });
 
-/// A directory the app writes and the agent only reads: a chat's attachments,
-/// the skills. Read-only on disk between the app's own writes, so a command
-/// cannot change what the conversation holds by accident. A deliberate
-/// `chmod` still can on the machine itself; the guests are patched not to.
+/// A directory the app writes and the agent only reads — a chat's attachments,
+/// the skills — locked between the app's own writes so a command cannot change
+/// what the conversation holds. A deliberate `chmod` still can on the machine
+/// itself; the guests are patched not to.
 class ReadOnlyDir {
   ReadOnlyDir._(this.path, this._set, {required this.executable});
 
@@ -29,8 +28,6 @@ class ReadOnlyDir {
   /// overlapping would have the first relock under the second.
   Future<void> _last = Future.value();
 
-  /// Runs [write] with the directory writable, and locks it after, whatever
-  /// [write] did.
   Future<T> write<T>(Future<T> Function() write) {
     final run = _last.then((_) async {
       await _set([path], writable: true);
@@ -49,13 +46,12 @@ class ReadOnlyDir {
   Future<void> lock() => _set([path], writable: false, executable: executable);
 }
 
-/// One [ReadOnlyDir] per path, which is what serialises a path's writes:
-/// two instances over one directory could not see each other's.
+/// One [ReadOnlyDir] per path, so a path's writes serialise; two instances over
+/// one directory could not see each other's.
 class ReadOnlyDirs {
   ReadOnlyDirs(this._set);
 
-  /// Nothing locked: every write goes straight through. A store a test builds
-  /// without the platform's.
+  /// Nothing locked: every write goes straight through, for a test store.
   ReadOnlyDirs.none() : _set = _none;
 
   static Future<void> _none(

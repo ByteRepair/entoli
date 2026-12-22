@@ -80,7 +80,6 @@ class ForecastCard extends StatelessWidget {
   }
 }
 
-/// One day of the week ahead: its name, the sky, the high and the low.
 class _Day extends StatelessWidget {
   const _Day(this.day, {required this.isToday});
 

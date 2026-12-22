@@ -68,10 +68,9 @@ export "host.dart"
 
 /// The agent, wired to what this platform can reach and to whatever the
 /// settings page last wrote. [libraries] is Entoli's commands and agents per
-/// project — the default's is the base set every other project inherits. The
-/// agent expands references itself, against the project's library. [store] is
-/// the chat store, which the agent needs to write artifacts to the chat's
-/// `artifacts/` dir, and [shell] is where its commands run.
+/// project, the default's being the base set every other project inherits;
+/// [store] is the chat store the agent writes artifacts into, and [shell] is
+/// where its commands run.
 BuiltinBackend createBackend(
   AppConfig config,
   Map<String?, PromptLibrary> libraries,
@@ -124,16 +123,11 @@ BuiltinBackend createBackend(
 }
 
 /// The on-device prompt warm-up, built where the shell that words the system
-/// prompt and the engine it warms both are. Null where the build runs no
-/// on-device models. It reads the settings fresh on each run for the reason
-/// the engine's client does: they are edited between turns.
-///
-/// The warm-up prompt is `systemPrompt` and nothing else — the body a real turn
-/// sends as its first system message, with the per-chat `turnPrompt` that
-/// follows it left off. That is what makes the warm-up's shortest key equal to
-/// every chat's: the two hash the same message. The tools and the prompt are read off
-/// one [ToolOffer] with the defaults a normal chat on this device has, for the
-/// same reason.
+/// prompt and the engine it warms both are; null where the build runs no
+/// on-device models. The warm-up prompt is `systemPrompt` and nothing else, so
+/// its shortest key equals every chat's: the two hash the same message. The
+/// tools and the prompt are read off one [ToolOffer] with the defaults a normal
+/// chat on this device has, for the same reason.
 LocalPrefill? createLocalPrefill(
   BuiltinBackend backend,
   LocalEngine engine,
@@ -198,9 +192,8 @@ LocalPrefill? createLocalPrefill(
 }
 
 /// The version this build was made from, out of the `version.json` asset that
-/// `tool/prepare.sh` writes from pubspec. It is the shipping app's asset, not
-/// this package's, so its key has no package prefix. Null if it could not be
-/// read, which About leaves the line out for.
+/// `tool/prepare.sh` writes from pubspec; it is the shipping app's asset, not
+/// this package's, so its key has no package prefix.
 Future<String?> appVersion() async {
   try {
     final source = await rootBundle.loadString("assets/version.json");

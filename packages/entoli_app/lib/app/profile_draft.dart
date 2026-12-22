@@ -15,12 +15,7 @@ import "../core/l10n/translation.dart";
 import "../core/platform/form_factor.dart";
 import "../providers.dart";
 
-/// What a turn knows about the user, as the profile page edits it. With no
-/// [project] it is the app's: the identity fields, how replies are worded,
-/// the global instructions and, on a desktop, the instruction files linked
-/// from elsewhere. With a [project] it is that project's: the AGENTS.md at
-/// its workspace root, its own answers for how replies are worded, and which
-/// of the user's files it reads. Saved whole by [ProfileEditor.save].
+/// What a turn knows about the user, as the profile page edits it.
 class ProfileDraft {
   ProfileDraft._(this.project, this.generalFile);
 
@@ -119,7 +114,6 @@ class ProfileDraft {
       off = on ? ({...off}..remove(path)) : {...off, path};
 }
 
-/// Loads and saves a [ProfileDraft].
 class ProfileEditor {
   ProfileEditor(this._ref);
 
@@ -251,7 +245,7 @@ class ProfileEditor {
   }
 
   /// Through a rename: a turn reads the file between turns, and a half-write
-  /// would be instructions half-followed. Empty deletes the file.
+  /// would be instructions half-followed.
   Future<void> _writeInstructions(String path, String text) async {
     if (text.trim().isEmpty) {
       final file = File(path);

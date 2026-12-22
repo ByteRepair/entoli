@@ -3,12 +3,10 @@ import FlutterMacOS
 import SwiftUI
 import entoli_menu
 
-/// The process's one fork in the road, before anything of AppKit loads. A
-/// model host launch — the app started this copy of its own executable, with
-/// `entoli-models`, to run the on-device models so their GPU work is not in
-/// the process that draws the window — has no window, no menu and no delegate
-/// of the app's: `ModelHost` is all it runs. Everything else is the app. See
-/// "The model host" in macos/AGENTS.md.
+/// The process's one fork in the road: a model host launch — the app started
+/// this copy of its own executable with `entoli-models` — runs `ModelHost`
+/// alone, and everything else is the app. See "The model host" in
+/// macos/AGENTS.md.
 @main
 enum Launch {
   static func main() {
@@ -23,9 +21,8 @@ enum Launch {
   }
 }
 
-/// The app, as SwiftUI's own template has one: its one window, whose content
-/// is the Flutter view, and the app's menus. The Flutter engine
-/// is the delegate's, started before the window is asked for.
+/// The app: its one window, whose content is the Flutter view, and the app's
+/// menus. The engine is the delegate's, started before the window is asked for.
 struct EntoliApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
@@ -39,10 +36,8 @@ struct EntoliApp: App {
   }
 }
 
-/// The Flutter view controller inside SwiftUI. Held by a container rather
-/// than handed to SwiftUI: the window reopened after a close during a turn
-/// makes a new container, and the one Flutter controller can have one parent
-/// at a time, so each container takes it as it appears.
+/// The Flutter view controller inside SwiftUI, held by a container rather than
+/// handed to SwiftUI: the one Flutter controller can have one parent at a time.
 struct FlutterPane: NSViewControllerRepresentable {
   let controller: NSViewController
 
@@ -86,15 +81,12 @@ final class FlutterContainer: NSViewController {
 
 /// A `FlutterAppDelegate` still, which is how plugins hear the app's events.
 final class AppDelegate: FlutterAppDelegate {
-  /// A wake launch: the trigger's launchd job started this process, which is
-  /// how a trigger fires with the app closed. The app hides at launch, and
-  /// the Reminders plugin quits a wake session nobody came to look at once
-  /// its drained work is done through `doneFiring`.
+  /// A wake launch: the trigger's launchd job started this process, so the app
+  /// hides at launch. See `doneFiring`.
   static let wake = ProcessInfo.processInfo.arguments.contains("entoli-wake")
 
-  /// Someone has looked at the app since it last went unwatched — a wake
-  /// launch starts unwatched, and so does a close during a turn. Set by
-  /// the activation watcher, the one signal for both.
+  /// Someone has looked at the app since it last went unwatched — a wake launch
+  /// starts unwatched, and so does a close during a turn.
   static var watched = !wake
 
   /// The wake's own work has not drained yet: until `doneFiring` says so, a
@@ -102,12 +94,10 @@ final class AppDelegate: FlutterAppDelegate {
   static var wakePending = wake
 
   /// The one way an unwatched session ends: nobody has looked, no turn runs
-  /// (`TurnHold`) and a wake's work has drained. Called whenever one of those
-  /// last two stops, so neither ends the app under the other. The quit waits
-  /// behind the launchd queue, so no rewrite is cut between its bootout and
-  /// its bootstrap, and a short delay lets the caller's reply reach Dart
-  /// before the process goes — after which it asks again, someone having
-  /// perhaps looked or a turn started in the meantime.
+  /// (`TurnHold`) and a wake's work has drained, so neither ends the app under
+  /// the other. The quit waits behind the launchd queue, so no rewrite is cut
+  /// between its bootout and its bootstrap; a short delay lets the caller's
+  /// reply reach Dart before the process goes.
   static func quitIfUnwatched() {
     guard canQuit else { return }
     RemindersPlugin.launchd.async {
@@ -121,9 +111,8 @@ final class AppDelegate: FlutterAppDelegate {
 
   let engine = FlutterEngine(name: "entoli", project: nil)
 
-  /// The engine's view, the engine running and every plugin and channel on
-  /// it, set up the first time anything asks: the window's content or the
-  /// launch, whichever SwiftUI gets to first.
+  /// The engine's view, with the engine running and every plugin and channel on
+  /// it, made the first time anything asks: the window or the launch.
   @MainActor private(set) lazy var flutter: FlutterViewController = {
     let flutter = FlutterViewController(engine: engine, nibName: nil, bundle: nil)
     // Until Flutter's first frame the view is its own background, black
@@ -145,12 +134,9 @@ final class AppDelegate: FlutterAppDelegate {
   /// Before AppKit says it finished launching: a plugin hears the launch
   /// through the delegate (`app_links` installs its URL handler here).
   override func applicationWillFinishLaunching(_ notification: Notification) {
-    // A wake whose app already runs leaves at once: no second engine over
-    // one store, and the running copy's own timer is what fires its due.
-    // Direct-exec launches are not deduplicated by launch services the way
-    // `open` is, so this is the guard the wake command line relies on. The
-    // same executable, not just the same bundle id: another copy (a debug
-    // build, a second install) serves its own store and fires none of ours.
+    // A wake whose app already runs leaves at once: no second engine over one
+    // store. Direct-exec launches are not deduplicated by launch services, so
+    // this compares the executable itself, not just the bundle id.
     if Self.wake {
       let executable = Bundle.main.executableURL?.resolvingSymlinksInPath()
       let others = NSWorkspace.shared.runningApplications.contains {
@@ -166,8 +152,7 @@ final class AppDelegate: FlutterAppDelegate {
     _ = flutter
 
     // An activation is the user's — a wake's launch and a close during a turn
-    // never activate — so it makes the session watched, unhides the app and
-    // shows the window a wake kept back or a close took away.
+    // never activate — so it makes the session watched and unhides the app.
     NotificationCenter.default.addObserver(
       forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
     ) { _ in
@@ -177,20 +162,18 @@ final class AppDelegate: FlutterAppDelegate {
     super.applicationWillFinishLaunching(notification)
   }
 
-  /// A wake session is not an opening anyone is watching: the trigger's
-  /// launchd job started the process, so the whole app hides — a window
-  /// ordered out alone loses to AppKit's visible-at-launch ordering.
-  /// No `super`: `FlutterAppDelegate` has no such method, and the call
-  /// throws, which AppKit swallows along with the rest of this.
+  /// A wake session is not an opening anyone is watching: the whole app hides,
+  /// since a window ordered out alone loses to AppKit's visible-at-launch
+  /// ordering. No `super`: `FlutterAppDelegate` has no such method, and the
+  /// call throws.
   override func applicationDidFinishLaunching(_ notification: Notification) {
     if Self.wake { NSApp.hide(nil) }
   }
 
-  /// The last window closing quits the app, unless a turn is running: then
-  /// the app stays, windowless — the Dock says it is running in the
-  /// background — and goes unwatched, so the turn's end quits it unless
-  /// someone comes back first. Asked here rather than of the window's close,
-  /// since SwiftUI closes the window without `performClose`.
+  /// The last window closing quits the app, unless a turn is running: then the
+  /// app stays windowless and goes unwatched, so the turn's end quits it. Asked
+  /// here rather than of the window's close, since SwiftUI closes the window
+  /// without `performClose`.
   override func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
     guard TurnHold.isRunning else { return true }
     Self.watched = false

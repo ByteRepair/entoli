@@ -25,8 +25,7 @@ void main() {
     backend = FakeBackend();
   });
 
-  /// A project whose directory exists, which saving its settings and running
-  /// its chats both need.
+  /// A project whose directory exists.
   void makeProject(String name) =>
       Directory(config.projectDir(project: name)).createSync(recursive: true);
 

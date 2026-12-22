@@ -5,8 +5,7 @@ import "package:entoli_core/model/voice.dart";
 
 /// An engine with nothing behind it, which is what a [MicrophoneListener] is
 /// once its engine is taken away. Both real ones reach the gate, the level and
-/// the event stream through exactly these calls, so what is asserted here is
-/// asserted for the pair of them.
+/// the event stream through these calls.
 class _Engine extends MicrophoneListener {
   _Engine() : super(LoudnessGate());
 
@@ -31,7 +30,6 @@ void room(MicrophoneListener engine, double amplitude) {
 void main() {
   group("decibels", () {
     test("puts a microphone's own numbers on a scale with a room on it", () {
-      // What the two ends of the range a listener actually sees look like.
       expect(decibels(1.0), closeTo(0, 0.001));
       expect(decibels(0.1), closeTo(-20, 0.001));
       expect(decibels(0.003), closeTo(-50.5, 0.1));
@@ -196,7 +194,6 @@ void main() {
           .where((e) => e is VoiceHeard)
           .listen((e) => heard.add((e as VoiceHeard).text));
 
-      // Said just before a mute.
       // Shutting the microphone is what ends the measuring, so the gate has
       // nothing left to refuse it on — which is the right answer for a sentence
       // somebody deliberately spoke. Whether anyone asked for it at all is

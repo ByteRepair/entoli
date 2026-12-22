@@ -124,8 +124,7 @@ bool offers(GdkAtom* atoms, gint count, GdkAtom target) {
 }
 
 // A file manager's copy carries the names as text too, so a file list wins
-// over text, and text over an image: a spreadsheet's cells come with a
-// picture of themselves.
+// over text, and text over an image.
 void got_targets(GtkClipboard* clipboard, GdkAtom* atoms, gint count,
                  gpointer user) {
   auto* call = static_cast<FlMethodCall*>(user);

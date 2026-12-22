@@ -90,8 +90,7 @@ void main() {
   ).nonNulls.where((s) => s.startsWith("/") || s.startsWith("@")).toList();
 
   // `/` offers skills and only at the start; `@` offers agents anywhere a word
-  // starts. Each in name order, narrowed by what follows; nothing matching is
-  // no menu.
+  // starts.
   testWidgets("the menu offers what the typed trigger matches", (tester) async {
     await pump(tester);
     for (final (text, offered) in [
@@ -374,7 +373,7 @@ void main() {
 
     // An empty last line is laid out as tall as the line above it, which
     // under a card is the card's: the line under one is drawn as a line of
-    // text, not left empty, so the field is no taller than with text on it.
+    // text, not left empty.
     testWidgets("the line under a card is a line of text tall", (tester) async {
       await pump(tester);
       await quote(tester, "one");
@@ -481,7 +480,6 @@ void main() {
     expect(controller.text, "/goal the tests pass");
     expect(controller.selection.baseOffset, controller.text.length);
 
-    // A message already a goal is left as it is.
     await insertVia(tester, "New Goal");
     expect(controller.text, "/goal the tests pass");
   });
@@ -734,7 +732,6 @@ void main() {
       await pump(tester);
 
       // The button is dead here, so this taps a live pixel that does nothing.
-      // `_submit`'s own guard is what Ctrl+Enter still meets.
       await tester.tap(find.byIcon(Icons.send));
       await settleIo(tester);
       expect(sent, isEmpty);
@@ -848,7 +845,6 @@ void main() {
         withBar(tester);
         await pump(tester, workspace: workspace);
 
-        // Nothing outside a command draws it.
         expect(find.text(workspace), findsNothing);
 
         await type(tester, "!");
@@ -928,7 +924,6 @@ void main() {
   });
 }
 
-/// A shell that knows where it is standing, for the bar to watch.
 class _ShellWithCwd extends FakeShell {
   _ShellWithCwd() : super((_) => ok(""));
 

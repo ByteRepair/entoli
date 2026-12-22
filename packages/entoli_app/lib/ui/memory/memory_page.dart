@@ -15,16 +15,13 @@ import "../../core/l10n/translation.dart";
 import "../chat/widgets/view_only_bar.dart" show MirrorStrip;
 import "../widgets/search_field.dart";
 
-/// Opens [project]'s memories, the bar saying [title].
 Future<void> openMemories(
   BuildContext context, {
   required ProjectRef project,
   required String title,
 }) => openDrawer(context, (_) => MemoryPage(project: project, title: title));
 
-/// A project's memories: what they are, and what can be done with them — add
-/// one, pin one, delete one, and a search that matches the way a turn's
-/// recall does. The rules are [MemoryListController]'s.
+/// A project's memories: the rules are [MemoryListController]'s.
 class MemoryPage extends ConsumerStatefulWidget {
   const MemoryPage({super.key, required this.project, required this.title});
 
@@ -32,7 +29,6 @@ class MemoryPage extends ConsumerStatefulWidget {
   /// away.
   final ProjectRef project;
 
-  /// What the bar says: whose memories these are.
   final String title;
 
   @override
@@ -51,7 +47,6 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
     super.dispose();
   }
 
-  /// What a write said went wrong, if it said anything.
   void _said(String? refusal) {
     if (refusal != null && mounted) say(context, refusal);
   }

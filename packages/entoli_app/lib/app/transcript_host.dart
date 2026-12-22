@@ -128,9 +128,8 @@ class AppTranscriptHost implements TranscriptHost {
   }
 }
 
-/// An attachment's bytes. Auto-disposed — held, a scrolled-past image would
-/// keep its megabytes for the whole session; a mirror's cache outlives it
-/// either way, so re-showing one costs no second fetch.
+/// An attachment's bytes, auto-disposed: held, a scrolled-past image would
+/// keep its megabytes for the whole session; a mirror's cache outlives it.
 final _resourceProvider = FutureProvider.autoDispose
     .family<Uint8List?, ({String chatId, String resource})>(
       (ref, of) =>

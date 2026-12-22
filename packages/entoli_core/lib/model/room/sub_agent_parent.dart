@@ -7,10 +7,8 @@ sealed class _Parent {
 
   final SubAgentRooms _registry;
 
-  /// Tell the parent [text].
   Future<ShellResult> tell(String text);
 
-  /// Post [text] to [parent] as said by [from], answered by [id].
   ShellResult _post(
     ConversationRef parent, {
     required String from,

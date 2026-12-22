@@ -16,9 +16,8 @@ import "voice_state.dart";
 
 /// A conversation a [LiveSession] holds: its voice answers what it can, which
 /// the chat keeps as the user's message and a reply, and hands the agent the
-/// rest as the user's own words, an ordinary spoken turn whose result the
-/// voice is told and says. What the work stops on is asked and answered
-/// aloud, by its [VoicePrompts].
+/// rest as the user's own words; what the work stops on is asked aloud by its
+/// [VoicePrompts].
 class LiveDialogue implements VoiceDialogue {
   LiveDialogue(this._stage, this._session);
 
@@ -104,10 +103,9 @@ class LiveDialogue implements VoiceDialogue {
     await (await _stage.chat())?.exchange(exchange);
   }
 
-  /// The user's own words go to the agent, into the turn that is running
-  /// where one is, or after it where they asked for that. The voice hears
-  /// back at once, so it is never left waiting on work that may take
-  /// minutes; what came of it follows in [chatChanged].
+  /// The user's own words go to the agent, into the turn that is running where
+  /// one is, or after it where they asked for that; the voice hears back at
+  /// once, so it is never left waiting on work that may take minutes.
   Future<void> _handOff(HandedOff call) async {
     final heard = _prompts.wordsOf(call);
     if (_prompts.refusal case final refusal?) {

@@ -1,8 +1,6 @@
-/// The ways a [CopiedDocument] is written out, and the clipboard entry they
-/// make together: HTML for a target that keeps formatting — a word processor
-/// pastes the headings, lists and bold — and markdown for one that takes plain
-/// text — an editor, a terminal, another markdown field — so what lands there
-/// is the reply as it was written rather than the words with the rest gone.
+/// The ways a [CopiedDocument] is written out: HTML for a target that keeps
+/// formatting, markdown for one that takes plain text, so what lands there
+/// is the reply as it was written rather than words with the rest gone.
 library;
 
 import "dart:math" as math;
@@ -17,7 +15,6 @@ import "../../model/formatted_text.dart"
 import "copied_document.dart";
 import "selectable_formula.dart" show formulaPicturesUnder;
 
-/// One way of writing a selection.
 abstract interface class CopyFormat {
   String write(CopiedDocument document);
 }
@@ -34,8 +31,7 @@ Future<ClipboardContent> clipboardContentOf(CopiedDocument document) async =>
 
 /// What the copy button puts on the clipboard: the whole of [markdown],
 /// formatted, each formula pasting as the picture [drawn] has of it — the
-/// one a selection's copy pastes, so a formula copied either way pastes
-/// alike.
+/// one a selection's copy pastes too.
 Future<ClipboardContent> replyContentOf(
   String markdown,
   RenderObject? drawn,
@@ -48,9 +44,8 @@ Future<ClipboardContent> replyContentOf(
 
 /// An HTML fragment, blocks grouped back into the lists, tables and quotes
 /// they were drawn in. Styles are inline, since a word processor reads no
-/// stylesheet; a formula is its picture, at the size it was on screen — no
-/// word processor can typeset TeX, and an unknown element would be dropped
-/// with its text — or its TeX where it could not be drawn.
+/// stylesheet, and a formula is its picture — no word processor can typeset
+/// TeX — or its TeX where it could not be drawn.
 class HtmlCopyFormat implements CopyFormat {
   const HtmlCopyFormat();
 
@@ -164,9 +159,8 @@ class HtmlCopyFormat implements CopyFormat {
 }
 
 /// Markdown, as near to how the reply was written as what was selected
-/// allows: the blocks' own syntax — heading marks, list markers, fences with
-/// their language, table pipes, quote marks — and the runs' — emphasis, code
-/// spans, links — with every formula the TeX it was written as.
+/// allows: the blocks' own syntax and the runs', with every formula the TeX
+/// it was written as.
 class MarkdownCopyFormat implements CopyFormat {
   const MarkdownCopyFormat();
 
@@ -208,8 +202,6 @@ class MarkdownCopyFormat implements CopyFormat {
     return out.toString();
   }
 
-  /// Items of one list are a line apart; anything else a blank line, which
-  /// inside a quote is a quote mark on its own.
   static void _separate(
     StringBuffer out,
     CopiedBlock? before,

@@ -76,7 +76,6 @@ class PeerConnections {
   /// can name the machine.
   final String? _hostname;
 
-  /// An offer the signaling server let in, to be answered.
   final void Function(IncomingOffer offer, LanSignaling server) _onOffer;
   final void Function(LivePeer peer, SyncMessage message) _onMessage;
   final void Function(String deviceId) _onPeerGone;
@@ -99,12 +98,9 @@ class PeerConnections {
   String get deviceName => _settings().deviceName ?? defaultDeviceName;
 
   /// What it would be called with nothing set: the machine's own name where
-  /// there is one, and four characters of the key's digest otherwise, which
-  /// at least cannot collide. Its own getter because the Sync page's hint
-  /// goes on saying what the default is after a name has been typed over it.
-  ///
-  /// Four rather than five of the grouped fingerprint, whose next character
-  /// is the group's space; and [SyncIdentity.digest]'s, so a regrouped
+  /// there is one, and four characters of the key's digest otherwise. Four
+  /// rather than five of the grouped fingerprint, whose next character is
+  /// the group's space; and [SyncIdentity.digest]'s, so a regrouped
   /// presentation would not change what a nameless machine announces.
   String get defaultDeviceName =>
       _hostname ?? "Entoli ${identity.digest.substring(0, 4)}";
@@ -176,7 +172,6 @@ class PeerConnections {
 
   // --------------------------------------------------------------- routes
 
-  /// The public STUN servers every ICE config starts from.
   static const defaultStun = [
     "stun:stun.l.google.com:19302",
     "stun:stun1.l.google.com:19302",
@@ -206,7 +201,6 @@ class PeerConnections {
         return (weOffered: false, address: null);
       });
 
-  /// A dial over a local network.
   Future<void> dialOverLan({
     required List<String> addresses,
     required Meeting meeting,
@@ -262,7 +256,6 @@ class PeerConnections {
     }
   }
 
-  /// Joins a relay room to wait in, for a route that answers what arrives.
   Future<RelaySignaling> joinRelay(String relayUrl, String psk) => _relayDial(
     relayUrl: relayUrl,
     room: RelaySignaler.roomFor(psk),

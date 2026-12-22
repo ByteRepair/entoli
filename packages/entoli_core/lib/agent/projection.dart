@@ -25,10 +25,8 @@ import "templates.dart";
 /// reads verbatim, so it is also what a read of [messages] costs.
 ///
 /// Reversed firstWhere: an earlier marker is a shadow the newest one replaced,
-/// and the log can hold any number of those. The ids are one set up front, so
-/// the scan is one pass over ids plus one per marker, not a pass per marker.
-/// Ids are unique on a thread, so the newest marker's boundary is where its
-/// message sits.
+/// and the log can hold any number of those. Ids are unique on a thread, so the
+/// newest marker's boundary is where its message sits.
 ({ConversationCompaction? marker, int from}) verbatimFrom(
   List<Message> messages,
   List<ConversationCompaction> compactions,
@@ -45,8 +43,7 @@ import "templates.dart";
 
 /// The viewer's task list where the summary swallowed it: the newest one its
 /// own replies wrote before [from], with nothing written since and tasks
-/// still open. One written after [from] is read verbatim, and a finished one
-/// is nothing left to work from.
+/// still open.
 TodoList? _carriedTodos(List<Message> messages, int from, String? viewer) {
   if (TodoList.latestIn(messages.skip(from), viewer: viewer) != null) {
     return null;
@@ -56,65 +53,44 @@ TodoList? _carriedTodos(List<Message> messages, int from, String? viewer) {
 }
 
 /// The conversation as a provider has to see it, built out of what `conv.jsonl`
-/// kept. This is what makes a session that missed the conversation — rewound,
-/// or belonging to a chat opened after a restart — answer as though it had been
-/// there all along.
+/// kept, so a session that missed it — rewound, or in a chat reopened after a
+/// restart — answers as though it had been there all along.
 ///
-/// A domain assistant [Message] is a whole turn, and a turn is several provider
-/// responses; each has to go back as one assistant message with its own
-/// thinking, text and calls, followed by the results answering them. The parts
-/// say which response they came out of, so the grouping is read rather than
-/// guessed.
+/// A domain assistant [Message] is a whole turn of several provider responses,
+/// each one assistant message with its own thinking, text and calls followed
+/// by the results answering them; the parts say which response they came out
+/// of, so the grouping is read rather than guessed.
 ///
 /// Named for the projection rather than `project`, which everywhere else in
 /// this codebase is the directory a chat lives in.
 ///
 /// **This is the only thing that words a conversation for a model**, the turn
-/// being sent included — `BuiltinAgent._openTurn` projects the message it is
-/// about to log rather than wording one of its own. See "The projection" in
-/// `packages/entoli_core/lib/model/AGENTS.md` for what that is worth and what it costs.
+/// being sent included. See "The projection" in
+/// `packages/entoli_core/lib/model/AGENTS.md` for what that is worth and what
+/// it costs.
 ///
 /// [first] says whether a user message in [messages] may be dressed as the
-/// task — the fragment question: false where this is a fragment appended to a
-/// session that already holds the rest, see `_runBypass`. The one dressed is
-/// the message that opened the viewer's work, not the conversation's opener:
-/// its first own mail — the first message the room addressed to [viewer].
-/// A call that has already decided the message
-/// is that first mail — a live prompt, a delta the session has never worded —
-/// passes the decision through [first]; the walk only adds that it dresses
-/// once and only its own mail.
+/// task: false for a fragment appended to a session that already holds the
+/// rest, see `_runBypass`. What is dressed is the viewer's first own mail, not
+/// the conversation's opener.
 ///
-/// [viewer] is whose session this projection words the conversation for — a
-/// participant's or a sub-agent's bare name. A reply authored by
-/// another participant is worded as a user-role message labeled with who wrote
-/// it and who it handed to, so the viewer's model never reads another agent's
-/// words as its own, nor a handoff to someone else as work of its own; the
-/// mail the user sent somewhere else is worded the same way, labeled with who
-/// it was for ([addressedUserTurnText], off `Message.addressees`, the room's
-/// routing record) — so no reader of a room mistakes someone else's mail for
-/// theirs. What the addressee's view word verbatim is theirs.
+/// [viewer] is whose session this words the conversation for: another
+/// participant's words, and mail the user sent elsewhere, reach the viewer
+/// labeled with who wrote or was sent them.
 ///
-/// [load] answers with a resource's bytes. Asynchronous for that alone, which
-/// is what it costs to hand a model the image it was sent rather than the name
-/// of it.
+/// [load] answers with a resource's bytes, asynchronous for that alone.
 ///
-/// [resourcesDir] is where the chat's attachments are, at the path a command
-/// reaches them by — every shell binds them at their host path — so the note
-/// naming a file says where to find it. Null names them alone.
+/// [resourcesDir] is where the chat's attachments are as a command reaches
+/// them; null names them alone.
 ///
-/// [library] is what a `/skill` message expands from — the skill as it reads
-/// now, the message having recorded only that it named one. Null expands
-/// nothing, which is a sub-agent's transcript: no user composed its task.
+/// [library] is what a `/skill` message expands from, the message having
+/// recorded only that it named one; null expands nothing.
 ///
-/// [compactions] are the markers on the thread [messages] walks — the last one
-/// is what the model reads instead of everything before its boundary, the
-/// earlier ones being shadows an earlier compaction left. A marker whose
-/// boundary is not among [messages] is ignored, which is what makes a fragment
-/// (a `history` that stops short of it) project the span it was handed whole.
-/// The boundary message itself is summarized too, so the first message after a
-/// marker is the first thing the model reads verbatim — and `first` applies
-/// to the message the summary stands in for, so the task dress lands on the
-/// turn that opened the work.
+/// [compactions] are the markers on the thread: the last one is what the model
+/// reads instead of everything before its boundary, and a marker whose
+/// boundary is not among [messages] is ignored, which lets a fragment project
+/// the span it was handed whole. The boundary message itself is summarized
+/// too.
 Future<List<LlmMessage>> projectionOf(
   List<Message> messages, {
   bool first = true,
@@ -205,10 +181,8 @@ Future<List<LlmMessage>> projectionOf(
         // Someone else's reply reaches this viewer labeled as theirs: an
         // assistant message is, by provider convention, the model's own words,
         // and another participant's reply projected as one would have the
-        // viewer's model believe it wrote what it reads. Identities are
-        // compared in the library's dialect, the sigil off, which is the one
-        // [viewer] is carried in. A reply with no author is the viewer's own:
-        // a sub-agent's from before its transcript named it.
+        // viewer's model believe it wrote what it reads. A reply with no author
+        // is the viewer's own.
         final theirs = nameOf(message.author);
         if (theirs != null && theirs != viewer) {
           // Silence is for the room too: another reader is not told a member
@@ -363,12 +337,11 @@ Future<Map<String, LlmAttachment>> attachmentsOf(
 }
 
 /// One turn's reply as the provider messages it becomes: one per response, each
-/// followed by the results answering its calls. What a running turn puts in
-/// front of the model, and what a reload rebuilds — the same function, so there
-/// is nothing to keep level. See "One accumulation" in `packages/entoli_core/lib/model/AGENTS.md`.
+/// followed by the results answering its calls, and the same function for a
+/// live turn and a reload, so there is nothing to keep level. See "One
+/// accumulation" in `packages/entoli_core/lib/model/AGENTS.md`.
 ///
-/// [files] are the bytes of the reply's [FilePart]s by resource, which a live
-/// turn holds already and a reload reads first.
+/// [files] are the bytes of the reply's [FilePart]s by resource.
 Iterable<LlmMessage> assistantMessages(
   List<MessagePart> parts, {
   Map<String, LlmAttachment> files = const {},
@@ -407,10 +380,8 @@ Iterable<LlmMessage> _assistant(
 
   // The directory the shell is standing in, as the parts of this message
   // report it, walked in the order the commands ran. It starts nowhere, which
-  // is what keeps the turn's opening move un-noted — the model ran the `cd`
-  // itself — and it is the whole of the tracking, since the note is derived
-  // from the fact the part carries rather than held on the session. A reload
-  // walks the same parts in the same order, so it words the same notes.
+  // keeps the turn's opening move un-noted, and a reload walks the same parts
+  // in the same order, so it words the same notes.
   String? cwd;
   String noted(String text, String? moved) {
     final note = cwdChangedNote(cwd, moved);
@@ -436,9 +407,6 @@ Iterable<LlmMessage> _assistant(
     // A tool's images go back on its result, the way an attachment rides the
     // message it came with. Recorded between the call that made them and its
     // result; an image outside that is the model's own answer, which it has.
-    // A FilePart names no response, so one the model answered with alone is
-    // grouped after the previous response's results — the reset is what keeps
-    // it off them.
     final images = <String, List<LlmAttachment>>{};
     String? lastCall;
     // Said by the user after this response's results landed: it names no
@@ -463,9 +431,7 @@ Iterable<LlmMessage> _assistant(
             ),
           );
         case ShellRunPart():
-          // The user's own command, worded as what the app did for them. It is
-          // the whole of its turn, so there is nothing else in this response
-          // for it to run into.
+          // The user's own command, worded as what the app did for them.
           text.write(
             noted(
               shellRunTranscript(
@@ -499,16 +465,10 @@ Iterable<LlmMessage> _assistant(
         case ApprovalPart():
         case InstructionsPart():
         case ErrorPart():
-          // Results are read off `results` by the call they answer. An error is
-          // what the turn reported to the user; the model never saw it, so
-          // putting it back would be inventing an exchange. An artifact is
-          // view-only output; the model sees the call that produced it, not the
-          // page. A permission banner is the gate's question, not the model's —
-          // the model saw the command it triggered and the result it produced,
-          // and nothing of the banner between them. An instructions record is
-          // the read's receipt, not a message: the files ride the second system
-          // message, rewritten every turn, and a nested find's content already
-          // rides the read result it was appended to.
+          // Results are read off `results` by the call they answer. An error,
+          // an artifact, a permission banner and an instructions record are
+          // not the model's words: it saw the call and its result, not the
+          // page or banner between them.
           break;
       }
     }
@@ -605,14 +565,11 @@ String? _responseIdOf(MessagePart part) => switch (part) {
 };
 
 /// **How a tool's outcome is worded for a model, and the only place it is.**
-/// A turn reports its results and nothing else: the model is answered with this,
-/// off the part that was reported, whether the turn is running now or being read
-/// back out of the log.
+/// A turn reports its results and nothing else: the model is answered with
+/// this, off the part that was reported.
 ///
-/// An `ask_user` that was answered reads as the answers themselves — it is the
-/// user talking, not a command reporting. One that failed does not: the reason
-/// is in `exceptionInfo` and the answers are empty, so it reads as any other
-/// failure would.
+/// An `ask_user` that was answered reads as the answers themselves, it being
+/// the user talking; one that failed reads as any other failure would.
 String _toolResultText(String tool, ToolResult result) {
   final text = tool == askToolName && result.returnCode == 0
       ? result.output
@@ -620,15 +577,10 @@ String _toolResultText(String tool, ToolResult result) {
   return result.notes.isEmpty ? text : "${result.notes.join("\n")}\n\n$text";
 }
 
-/// [observation] of a result, memoised on the result itself. A running turn
-/// re-words its whole reply after every step — see "One accumulation" — and
-/// encoding a ten-kilobyte command output as JSON forty times over is the bulk
-/// of what that costs. The result is an immutable value in an immutable part,
-/// so the same instance always words the same way; every instance a reload
-/// builds is fresh and simply misses.
-///
-/// Only this branch is memoised, and that is deliberate: it is the expensive
-/// one. A result is one call's, so it alone is the whole of the key.
+/// [observation] of a result, memoised on the result itself: a running turn
+/// re-words its whole reply after every step, and encoding a ten-kilobyte
+/// command output as JSON forty times over is the bulk of what that costs.
+/// Only this branch is memoised, being the expensive one.
 String _observed(String tool, ToolResult result) =>
     _observations[result] ??= _worded(tool, result);
 
@@ -651,11 +603,8 @@ String _worded(String tool, ToolResult result) {
 final _observations = Expando<String>("observation");
 
 /// A call whose result never landed, which is a turn killed between making it
-/// and writing the answer down. One wording for every tool: which one it was is
-/// in the call the model can already see, and refining "it may not have run"
-/// per tool is second-guessing an interruption nothing here witnessed. Split
-/// only where [_toolResultText] splits — an `ask_user` is answered in prose either
-/// way, never as a command's outcome.
+/// and writing the answer down. One wording for every tool: which one it was
+/// is in the call the model can already see.
 String _interruptedText(String tool) =>
     tool == askToolName ? _askInterrupted : _interrupted;
 

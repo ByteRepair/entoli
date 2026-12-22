@@ -5,7 +5,6 @@ import "floor.dart";
 import "loading.dart";
 import "room_view.dart";
 
-/// The user's answers to what an integration asked for.
 final class IntegrationAnswers {
   IntegrationAnswers(this._view, this._repo, this._floor, this._loading);
 
@@ -14,10 +13,8 @@ final class IntegrationAnswers {
   final Floor _floor;
   final Loading _loading;
 
-  /// Says the user's [answer] to the request [requestId] as the app's
-  /// notification, routed like a reaction to the agent that asked. The turn
-  /// that asked has ended, so this starts one. A request is answered once: a
-  /// second answer says nothing.
+  /// Says the user's [answer] as the app's notification, routed like a
+  /// reaction to the agent that asked; a request is answered once.
   Future<void> say(String requestId, IntegrationAnswer answer) async {
     await _loading.done;
     final chat = _view.chat;

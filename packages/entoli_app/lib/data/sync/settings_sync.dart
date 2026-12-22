@@ -12,16 +12,14 @@ import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/model/sync/settings_merge.dart";
 
 /// The settings a device keeps in step with its peers: read as items, and
-/// written back from what a merge made. The port the container binds, over
-/// the settings and the secret store; a test's is a map.
+/// written back from what a merge made.
 abstract interface class SyncedSettings {
   /// The profile and every provider, a provider's stored key among its
   /// fields.
   SyncedItems read();
 
-  /// Makes these the settings: an item that is null or missing from [items]
-  /// is not kept. [replaced] is a provider gone for another of its name, the
-  /// removed id to the kept one.
+  /// Makes these the settings; [replaced] is a provider gone for another of its
+  /// name, the removed id to the kept one.
   Future<void> write(
     SyncedItems items, {
     Map<String, String> replaced = const {},
@@ -51,7 +49,6 @@ class SettingsPairState {
       : SettingsPairState();
 }
 
-/// Where each pair's [SettingsPairState] is kept.
 abstract interface class SettingsLedger {
   Future<SettingsPairState> read(String peerId);
   Future<void> write(String peerId, SettingsPairState state);
@@ -59,8 +56,7 @@ abstract interface class SettingsLedger {
 }
 
 /// One JSON file per peer under [directory]: `sync/settings/<id>.json`,
-/// beside the registry and out of every backup with it. It holds hashes, not
-/// keys, so nothing secret is in it.
+/// beside the registry and out of every backup with it.
 class FileSettingsLedger implements SettingsLedger {
   FileSettingsLedger(this._fs, this.directory) : _writer = RenameWriter(_fs);
 
@@ -102,16 +98,8 @@ class FileSettingsLedger implements SettingsLedger {
   }
 }
 
-/// A pair's profile and providers kept in step: each device offers its
-/// items, the other merges them with its own against what the two last
-/// agreed ([mergeSettings]) and answers with the result, which both then
-/// hold. The latest edit wins; only where both changed the same field does
-/// the pair's [SyncPrecedence] decide, and until it has been chosen —
-/// [undecided] is the peers waiting on it — nothing is sent but the
-/// question. Every offer is answered, if only with the precedence.
-///
-/// Peers are by id: [greet] and [gone] are the hub's word on which are
-/// connected, and its send reaches them.
+/// A pair's profile and providers kept in step: the latest edit wins, and only
+/// where both changed the same field does the pair's [SyncPrecedence] decide.
 class SettingsSync {
   SettingsSync({
     required this.selfId,
@@ -123,7 +111,6 @@ class SettingsSync {
   final String selfId;
   final SettingsLedger ledger;
 
-  /// The hub's way to a connected peer.
   final Future<void> Function(String peerId, SyncMessage message) send;
 
   /// When the pair was made, which a choice the peer sends must postdate: one
@@ -146,11 +133,8 @@ class SettingsSync {
   /// writer.
   final _states = <String, SettingsPairState>{};
 
-  /// What this device's unanswered offer to each peer held, which the reply
-  /// is merged against: an edit made since it went is this device's, and
-  /// kept. One offer is out per pair at a time, since a second would move
-  /// what the first's reply is merged against; edits made meanwhile go with
-  /// the offer the reply prompts.
+  /// What this device's unanswered offer to each peer held, which the reply is
+  /// merged against; one offer is out per pair at a time.
   final _sent = <String, MergeBase>{};
 
   /// Every message of a pair is handled in turn, so one merge's write is in
@@ -224,7 +208,6 @@ class SettingsSync {
         if (_live.contains(peerId)) await _offer(peerId);
       });
 
-  /// The pair is unpaired: what it settled goes with it.
   Future<void> forget(String peerId) => _serial(peerId, () async {
     await ledger.forget(peerId);
     _states.remove(peerId);
@@ -232,8 +215,6 @@ class SettingsSync {
     gone(peerId);
   });
 
-  /// This device's settings changed: each synced peer that does not hold
-  /// them yet, and has no offer out, is offered them.
   void changed() {
     final items = settings?.read();
     if (items == null) return;
@@ -249,9 +230,8 @@ class SettingsSync {
     }
   }
 
-  /// [precedence] made the pair's, where it is new: a new choice is which
-  /// settings to keep, as at a first sync, so what was agreed goes. Whether
-  /// it was new.
+  /// [precedence] made the pair's, where it is new; a new choice is which
+  /// settings to keep, so what was agreed goes.
   bool _decide(String peerId, SettingsPairState state, SyncPrecedence? to) {
     if (to == state.precedence) return false;
     state
@@ -279,7 +259,6 @@ class SettingsSync {
     );
   }
 
-  /// This device's precedence and no items.
   Future<void> _tell(
     String peerId,
     SettingsPairState state, {
@@ -301,7 +280,6 @@ class SettingsSync {
     return paired != null && theirs.decidedAt.isBefore(paired) ? null : theirs;
   }
 
-  /// An offer or a reply from [peerId].
   Future<void> received(String peerId, SyncSettingsOffer offer) =>
       _serial(peerId, () async {
         final state = await _state(peerId);

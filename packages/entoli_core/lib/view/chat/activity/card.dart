@@ -12,11 +12,10 @@ import "glyphs.dart";
 export "../../../transcript/activity.dart" show LiveMessage, liveMessageOf;
 import "../../translation.dart";
 
-/// Where a label's drawer reads its message from once it is open. The label
-/// cannot be: it is rebuilt per delta, folded into a collapsed run when its
-/// block closes, and gone when the list scrolls it away, all while the drawer
-/// it opened is still up. Above each message on the chat page; absent, a
-/// drawer shows what it was opened with and nothing more.
+/// Where a label's drawer reads its message from once it is open: the label
+/// cannot be, since it is rebuilt per delta and gone once scrolled away while
+/// the drawer it opened is still up. Above each message on the chat page;
+/// absent, a drawer shows what it was opened with and nothing more.
 class ActivitySource extends InheritedWidget {
   const ActivitySource({super.key, required this.live, required super.child});
 
@@ -30,10 +29,9 @@ class ActivitySource extends InheritedWidget {
   bool updateShouldNotify(ActivitySource oldWidget) => false;
 }
 
-/// The drawer behind a label as a sheet, opened at most of the screen. A
-/// modal route, so the back key closes it; on a wide window as wide as a
-/// reading column, not Material's 640. On the surface a dialog sits on, which
-/// is what it is drawn after.
+/// The drawer behind a label as a sheet, opened at most of the screen. A modal
+/// route, so the back key closes it; on a wide window as wide as a reading
+/// column, not Material's 640.
 Future<T?> showActivityCard<T>(BuildContext context, WidgetBuilder builder) =>
     showModalBottomSheet<T>(
       context: context,
@@ -49,11 +47,9 @@ Future<T?> showActivityCard<T>(BuildContext context, WidgetBuilder builder) =>
 /// are left out, so a tool that returned nothing does not show an empty
 /// heading. [command] is set the way a `!` message is, under the title.
 ///
-/// As a sheet it opens at most of the screen and grows to the whole of it: a
-/// drawer sized to a one-line output was a strip at the bottom of the window,
-/// and a fraction of the height left empty below a long one is a fraction of
-/// the output not read. While [live] it keeps to the end of what is
-/// arriving until the reader scrolls back.
+/// As a sheet it opens at most of the screen and grows to the whole of it, so a
+/// one-line output is not a strip at the bottom. While [live] it keeps to the
+/// end of what is arriving until the reader scrolls back.
 class ActivityCard extends StatefulWidget {
   const ActivityCard({super.key, required this.detail, this.below});
 
@@ -154,7 +150,6 @@ class _ActivityCardState extends State<ActivityCard> {
     child: CircularProgressIndicator(strokeWidth: 2, color: color),
   );
 
-  /// The line under the title: how the run stands.
   Widget? _status(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
@@ -174,7 +169,6 @@ class _ActivityCardState extends State<ActivityCard> {
     );
   }
 
-  /// The command, the sections and what goes below them, scrolled.
   Widget _content(BuildContext context, {required double bottom}) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
@@ -270,16 +264,14 @@ class _ActivityCardState extends State<ActivityCard> {
   }
 }
 
-/// The hand-off over the [BuildContext] of what was tapped: how the host
-/// opens what the conversation asks it to. Bound where the app is assembled,
-/// since the pages it pushes are the app's and a reader of a shared chat has
-/// none of them.
+/// The hand-off over the [BuildContext] of what was tapped. Bound where the app
+/// is assembled, since the pages it pushes are the app's and a reader of a
+/// shared chat has none of them.
 final transcriptHandOffProvider =
     Provider<TranscriptHandOff Function(BuildContext)>(
       (ref) => throw UnimplementedError("bound where the app is assembled"),
     );
 
-/// The bound hand-off over [context].
 TranscriptHandOff handOffOf(BuildContext context) => ProviderScope.containerOf(
   context,
   listen: false,

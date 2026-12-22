@@ -5,7 +5,7 @@ import "package:entoli_core/view/widgets/empty_pane.dart";
 import "../../core/l10n/translation.dart";
 
 /// The one answer an unreachable marketplace has, on the list and on a
-/// preview alike, so the two cannot drift into two different failures.
+/// preview alike.
 class Unreachable extends StatelessWidget {
   const Unreachable({super.key, required this.onRetry, this.detail});
 

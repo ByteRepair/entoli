@@ -92,10 +92,10 @@ import "ui/triggers/incoming_open.dart";
 import "ui/selection.dart";
 import "ui/app_routes.dart";
 
-/// Whether the automatic update check has run. It belongs to the process, not
-/// to a session: a restart a restore builds is this process still running, and
-/// running the check again there would download the same release twice and —
-/// on Windows — arm a second exit-waiter over the first's.
+/// Whether the automatic update check has run: it belongs to the process, not
+/// to a session, since a restart a restore builds is this process still
+/// running and checking it again would download the same release twice — and
+/// arm a second exit-waiter on Windows.
 var _updateChecked = false;
 
 /// The menu bar's, once per process: it answers the platform's channel.
@@ -119,7 +119,7 @@ List<Override> overridesOver(List<Override> app, List<Override> own) {
 
 /// Everything the app reads out of the data directory, and the container it is
 /// all reached through. One per run of the app — and a second one when a backup
-/// is restored, which is what makes the restore land: see [AppRoot].
+/// is restored: see [AppRoot].
 class AppSession {
   AppSession._(this.container, this._sweep, this.overrides, this.terminals);
 
@@ -182,12 +182,10 @@ class AppSession {
     // release: the previous launch left these directories read-only.
     final projects = everyProject(await config.projectNames());
     await installBundledSkills(config, platform.readOnlyDirs);
-    // Read-only so a model running bash cannot unintentionally write to a
-    // skill directory. Per project: each project's skills dirs are read-only
-    // the way the default's are, since a `bash` command reaches any of them.
-    // The bundled roots were locked by the install; this covers the user's
-    // `skills/` and `agents/` beside them, which the app writes only through
-    // their managers. Every project's tiers, the shared ones once.
+    // Read-only so a model running bash cannot write to a skill directory: the
+    // bundled roots were locked by the install, and this covers every project's
+    // user `skills/` and `agents/` beside them, which the app writes only
+    // through their managers.
     await Future.wait(
       {
         for (final project in projects)
@@ -572,10 +570,9 @@ class AppSession {
       }
     }
     unawaited(container.read(modelCatalogRefresherProvider).start());
-    // Sweep expired temporary chats on startup, then every 30 minutes. The
-    // timer is in-process and dies with the session: a chat expiring while the
-    // app is closed is caught at the next launch. Skips the currently-open
-    // chat, which is handled by the on-open prompt.
+    // Sweep expired temporary chats on startup, then every 30 minutes; the
+    // timer dies with the session, and the currently-open chat is handled by
+    // the on-open prompt.
     Future<void> sweep() => container
         .read(chatRepositoryProvider)
         .sweepExpired(exceptId: container.read(selectedChatIdProvider));
@@ -607,9 +604,9 @@ class AppSession {
     );
   }
 
-  /// Everything of this session that writes: a running turn holds a subprocess,
-  /// and the sweep deletes chats. Both stop before the container holding them
-  /// goes, which is what lets a restore replace the files underneath.
+  /// Everything of this session that writes: a running turn holds a subprocess
+  /// and the sweep deletes chats, both stopped before the container holding
+  /// them goes.
   Future<void> dispose() async {
     _sweep.cancel();
     await container.read(syncHubProvider).dispose();
@@ -815,10 +812,9 @@ class _AgentChatAppState extends ConsumerState<AgentChatApp>
       onGenerateRoute: appRoute,
       navigatorObservers: [ref.read(appRoutesProvider)],
       // All wrapped rather than folded into the shell: what another app
-      // shared has to be offered a workspace over whatever is on screen, an
-      // entoli:// link has to open what it names over it and the assistant
-      // gesture has to open a chat over it, all of which want a
-      // Navigator that only exists below here; and the keyboard is the app's to answer for, over whichever field had it.
+      // shared, an entoli:// link and the assistant gesture all have to be
+      // offered over whatever is on screen, which wants a Navigator below here;
+      // and the keyboard is the app's to answer for.
       home: const FocusFollowsKeyboard(
         child: IncomingAssistant(
           child: IncomingShares(

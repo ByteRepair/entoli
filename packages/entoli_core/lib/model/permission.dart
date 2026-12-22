@@ -36,10 +36,9 @@ enum ApproveMode {
   /// reads aside.
   ask,
 
-  /// A sandboxed command runs. What asks to leave the sandbox, and every
-  /// call where there is none, goes to a classifier model: safe ones run,
-  /// dangerous ones are denied, and anything uncertain is escalated to the
-  /// user, as is everything where no classifier model is configured.
+  /// A sandboxed command runs; what asks to leave the sandbox, or runs where
+  /// there is none, goes to a classifier model: safe runs, dangerous is denied,
+  /// uncertain is escalated to the user.
   auto,
 
   /// Every command runs without asking.
@@ -47,9 +46,7 @@ enum ApproveMode {
 }
 
 /// Human-readable labels for each [ApproveMode], shared by the app and chat
-/// settings pages so they always agree. Each names the whole posture, not
-/// just the mechanism: what runs unasked, what waits, and what can be refused
-/// without the user ever seeing it.
+/// settings pages so they always agree.
 final approveModeLabels = {
   ApproveMode.ask: Phrase((tr) => tr.model.askBeforeEveryCommand),
   ApproveMode.auto: Phrase((tr) => tr.model.autoRunWhatTheClassifier),
@@ -58,14 +55,11 @@ final approveModeLabels = {
   ),
 };
 
-/// Classifies a tool call as safe, uncertain, or dangerous. The one
-/// implementation reaches a provider; [NoClassifier] is the safe fallback
-/// that asks for everything, used when no classifier model is configured.
+/// Classifies a tool call as safe, uncertain or dangerous; [NoClassifier] asks
+/// for everything where no classifier model is configured.
 ///
-/// [exit] is what a `bash` call asks for past its sandbox, null where it runs
-/// under none.
-/// [request] is what the user asked the turn for, so a call is judged
-/// against the work it serves; null where the turn has nothing to say.
+/// [exit] is what a `bash` call asks for past its sandbox; [request] is what
+/// the user asked the turn for, so a call is judged against the work it serves.
 abstract class PermissionClassifier {
   Future<ClassifierVerdict> classify(
     String toolName,
@@ -77,16 +71,10 @@ abstract class PermissionClassifier {
   });
 }
 
-/// What the user asked a turn for, in the words they typed: the message the
-/// turn opened on ([said]; a sub-agent's is its task), their messages before
-/// it, the reply it answers, what they steered in while it ran, and what they
-/// [answered] when a call was put to them. Read off the log rather than the session, where a `/skill` is expanded and a
-/// file's bytes inlined.
-///
-/// [answering] is the one piece of the agent's prose the classifier reads:
-/// the user read it and answered it, and a "do this" says nothing without it.
-/// Every text is trimmed and a blank one dropped here, so a part's presence
-/// past this point means it has something to say.
+/// What the user asked a turn for, in the words they typed, read off the log
+/// rather than the session, where a `/skill` is expanded and a file's bytes
+/// inlined; [answering] is the one piece of the agent's prose the classifier
+/// reads, and every text is trimmed with a blank one dropped.
 class Asked {
   Asked({
     String? said,
@@ -99,8 +87,8 @@ class Asked {
        answering = _kept(answering),
        steered = steered.map(_kept).nonNulls.toList();
 
-  /// From the whole [log] up to [said], a compaction taking back nothing the
-  /// user said: a resumed turn's [said] is in it, a new turn's is not yet.
+  /// From the whole [log] up to [said], since a compaction takes back nothing
+  /// the user said.
   factory Asked.fromLog(Iterable<Message> log, Message? said) {
     final before = log.takeWhile((m) => m.id != said?.id).toList();
     return Asked(
@@ -162,7 +150,6 @@ class Asked {
   }
 }
 
-/// What the user said when a call was put to them.
 class UserAnswer {
   const UserAnswer({
     required this.tool,
@@ -170,7 +157,6 @@ class UserAnswer {
     required this.allowed,
   });
 
-  /// The answer [result] records, or null where the user was not asked.
   static UserAnswer? to(
     String tool,
     String argumentsJson,
@@ -188,13 +174,10 @@ class UserAnswer {
   final bool allowed;
 }
 
-/// What the classifier reads beside a call: what was [asked], the chat's
-/// active goal, the plan's task under way, and the calls the agent made
-/// before this one, their arguments and what the sandbox refused them. Tool
-/// output is left out, as Claude Code's classifier leaves it, being where
-/// injected text arrives.
-/// Data the classifier weighs, never instructions it takes — see the rubric
-/// in `LlmClassifier`. Message content, so it is never put in a log line.
+/// What the classifier reads beside a call, tool output left out as Claude
+/// Code's classifier leaves it, being where injected text arrives; data it
+/// weighs, never instructions — see the rubric in `LlmClassifier` — and never
+/// put in a log line.
 class ClassifierRequest {
   ClassifierRequest({
     Asked? asked,
@@ -205,7 +188,6 @@ class ClassifierRequest {
        goal = Asked._kept(goal),
        task = Asked._kept(task);
 
-  /// Null where there is nothing to say.
   static ClassifierRequest? of({
     Asked? asked,
     String? goal,
@@ -234,21 +216,17 @@ class ClassifierRequest {
   final List<ClassifierCall> calls;
 }
 
-/// One call the agent made, as the classifier reads it: never its output.
-/// [refused] is what the sandbox refused it, the result's `violations` —
-/// paths the sandbox reported, not text the command printed — so the
-/// classifier tells a command that hit the sandbox's wall from one that
-/// never tried it.
+/// One call the agent made, never its output; [refused] is the sandbox's
+/// `violations`, paths it reported rather than text the command printed.
 typedef ClassifierCall = ({
   String tool,
   String argumentsJson,
   List<String> refused,
 });
 
-/// What the classifier answers about a call. [sandbox] is for a call asking
-/// for a [SandboxExit] it does not need: refused, with the agent
-/// told to run it sandboxed. Only the classifier says so; a [deny] of such a
-/// call is a deny.
+/// What the classifier answers about a call; [sandbox] refuses a call asking
+/// for a [SandboxExit] it does not need, with the agent told to run it
+/// sandboxed.
 enum ClassifierVerdict {
   allow,
   ask,
@@ -264,8 +242,8 @@ enum ClassifierVerdict {
   };
 }
 
-/// Always asks. What auto mode falls back to when no classifier model is
-/// configured, for whatever a sandbox does not hold.
+/// Always asks: what auto mode falls back to when no classifier model is
+/// configured.
 class NoClassifier implements PermissionClassifier {
   const NoClassifier();
 
@@ -280,11 +258,8 @@ class NoClassifier implements PermissionClassifier {
   }) async => ClassifierVerdict.ask;
 }
 
-/// One permission rule, written at the app, project or chat tier: for [tool]
-/// calls matching [pattern], the decision to take. Rules are consulted before
-/// the classifier and the banner in every mode, so a rule is a standing
-/// decision the user made in advance — the same answer a banner decision
-/// records, applied ahead of time.
+/// One permission rule, for [tool] calls matching [pattern]; rules are
+/// consulted before the classifier and the banner in every mode.
 class PermissionRule {
   const PermissionRule({
     required this.tool,
@@ -295,8 +270,8 @@ class PermissionRule {
     this.origin,
   });
 
-  /// The tool the rule names: `bash`, `read`, `write`, `edit` or `webfetch`.
-  /// A bare `*` names every tool.
+  /// The tool the rule names (`bash`, `read`, `write`, `edit` or `webfetch`),
+  /// or a bare `*` for every tool.
   final String tool;
 
   /// What the rule matches on, read per tool:
@@ -309,15 +284,13 @@ class PermissionRule {
   /// - `webfetch`: a host name, matching itself and subdomains.
   final String pattern;
 
-  /// Whether a matching call is asked about. Null where the rule speaks only
-  /// to [sandbox], leaving the asking to the other rules and the mode.
+  /// Whether a matching call is asked about; null where the rule speaks only
+  /// to [sandbox].
   final PermissionDecision? decision;
 
-  /// What a matching `bash` command may touch once it runs, whoever decided
-  /// it runs: no Landlock at all, or the turn's grant plus [writes] — for the
-  /// commands this rule matches and no others. Independent of [decision]: an
-  /// allow stops the asking, and the sandbox matters most for exactly the
-  /// runs nobody watches. Other tools ignore both.
+  /// What a matching `bash` command may touch once it runs, whoever decided it
+  /// runs: no Landlock at all, or the turn's grant plus [writes], independent
+  /// of [decision]; other tools ignore both.
   final bool unconfined;
   final List<String> writes;
 
@@ -330,17 +303,12 @@ class PermissionRule {
   bool get setsSandbox =>
       takesSandbox(tool) && decision != PermissionDecision.deny;
 
-  /// Whether this rule changes nothing — no decision, and no sandbox that
-  /// applies.
   bool get saysNothing =>
       decision == null && !(setsSandbox && (unconfined || writes.isNotEmpty));
 
-  /// Which tier carried this rule, stamped by the repository when it
-  /// composes a turn's settings. Not
-  /// persisted — the tier is a fact of the file a rule was read from, not
-  /// of the rule itself — so a rule moved between files is stamped anew
-  /// rather than lying about where it came from. Null on a rule written by
-  /// hand or read back alone.
+  /// Which tier carried this rule, stamped when a turn's settings are composed
+  /// and not persisted, so a rule moved between files is stamped anew; null on
+  /// one written by hand.
   final PermissionTier? origin;
 
   factory PermissionRule.fromJson(Map<String, dynamic> json) => PermissionRule(
@@ -367,9 +335,6 @@ class PermissionRule {
     if (writes.isNotEmpty) "sandboxWrites": writes,
   };
 
-  /// This rule with [origin] stamped — the one field a rule gains after it
-  /// is read, the tier the turn's composition found it in. Not persisted;
-  /// a rule moved between files is stamped anew.
   PermissionRule copyWith({PermissionTier? origin}) => PermissionRule(
     tool: tool,
     pattern: pattern,
@@ -379,9 +344,8 @@ class PermissionRule {
     origin: origin ?? this.origin,
   );
 
-  /// This rule with [resolve] applied wherever it names a path: the sandbox
-  /// [writes], and the pattern of a file tool. A command's pattern is left
-  /// alone — it is matched against the command as the model wrote it.
+  /// This rule with [resolve] applied wherever it names a path; a command's
+  /// pattern is left alone, matched as the model wrote it.
   PermissionRule withPaths(String Function(String path) resolve) =>
       PermissionRule(
         tool: tool,
@@ -414,15 +378,10 @@ class PermissionRule {
       "$decision${unconfined ? " unconfined" : ""} $tool $pattern";
 }
 
-/// The sandbox the rules set for one run of [segments]. The confinement is
-/// per run, not per segment, so the run is unconfined only where every
-/// segment that could use the freedom matches an unconfined rule — one that
-/// does not would otherwise leave with it. A segment the parse proves reads
-/// only (`podman ps | head`) has nothing to use it for, so it does not hold
-/// the run confined; one must still match. The extra writes are those of
-/// every rule that matched a segment. Only grants combine here: no rule can
-/// confine more than the turn does, so there is no stricter answer for a
-/// looser one to lose to.
+/// The sandbox the rules set for one run of [segments]; confinement is per run,
+/// so the run is unconfined only where every segment that could use the freedom
+/// matches an unconfined rule, and a segment the parse proves reads only
+/// (`podman ps | head`) does not hold it confined. Only grants combine here.
 ({bool unconfined, List<String> writes}) rulesSandbox(
   List<PermissionRule> rules,
   List<String> segments,
@@ -467,13 +426,9 @@ List<PermissionRule> permissionRulesFromJson(List<dynamic>? json) {
 List<Map<String, dynamic>> permissionRulesToJson(List<PermissionRule> rules) =>
     [for (final r in rules) r.toJson()];
 
-/// Whether [text] matches [glob], where `*` spans anything. Anchored at both
-/// ends, and a glob ending in ` *` — the shape every derived rule carries —
-/// also covers the bare prefix: `git status *` is the rule for `git status`.
-/// A command arrives as its words ([_subjectOf]), its operators and
-/// redirects already gone, so nothing here has to know shell syntax.
-/// Compiled once per glob: the patterns are few and repeat for the life of
-/// the process.
+/// Whether [text] matches [glob], anchored at both ends, where `*` spans
+/// anything and a glob ending in ` *` also covers the bare prefix: `git status
+/// *` is the rule for `git status`.
 final _globCache = <String, RegExp>{};
 
 bool globMatch(String glob, String text) => _globCache
@@ -489,23 +444,10 @@ RegExp _compileGlob(String glob) {
   return RegExp("^$body\$", caseSensitive: false, dotAll: true);
 }
 
-/// What the rules say about one tool call, deny first — a deny is the user's
-/// explicit no, an ask their "always show me", an allow the standing yes.
-/// Null where no rule matches, which the caller escalates. The tiers arrive
-/// merged, chat first; `PermissionDecision`'s declaration order is the
-/// strength order, so the stronger rule wins whatever tier wrote it.
-///
-/// A `bash` command is matched segment by segment — [segments] are the
-/// pieces a top-level operator splits it into, from the parse — and every
-/// one must find an allow: a compound command whose tail no rule covers is
-/// not allowed by its head, while one segment's ask or deny is the whole's.
-///
-/// The verdict and where it came from, together: a deny carries the tier
-/// that denied; an allow carries the tiers of every rule that covered a
-/// segment — a compound covered from two tiers says both — and a covered
-/// subject that matched more than one tier carries each of them, the
-/// wording naming the set. Null where no rule matches, which the caller
-/// escalates.
+/// What the rules say about one tool call, the stronger rule winning whatever
+/// tier wrote it — [PermissionDecision]'s declaration order is the strength
+/// order; a `bash` command is matched segment by segment, and every segment
+/// must find an allow.
 RuleVerdict? rulesDecideTraced(
   List<PermissionRule> rules,
   String toolName, {
@@ -542,8 +484,8 @@ RuleVerdict? rulesDecideTraced(
   return _strongestTraced(rules, toolName, subject);
 }
 
-/// What [rules] say of one command segment, an ask included: the
-/// deterministic tiers need to know a segment is one the user wants shown.
+/// What [rules] say of one command segment, an ask included, since the
+/// deterministic tiers need to know a segment the user wants shown.
 RuleVerdict? segmentVerdict(List<PermissionRule> rules, String segment) {
   final subject = _subjectOf(segment);
   return subject == null
@@ -552,9 +494,9 @@ RuleVerdict? segmentVerdict(List<PermissionRule> rules, String segment) {
 }
 
 /// Whether a `bash` rule deciding [decision] could match a command of
-/// [segments] that [segmentVerdict] does not see: one standing inside a loop
-/// or a substitution, or one whose words are not all plain text, which could
-/// be anything past the words that are. Null [segments] could hold anything.
+/// [segments] that [segmentVerdict] does not see — one inside a loop or a
+/// substitution, or one whose words are not all plain text; null [segments]
+/// could hold anything.
 bool rulesMayMatch(
   List<PermissionRule> rules,
   List<String>? segments,
@@ -572,8 +514,7 @@ bool rulesMayMatch(
 }
 
 /// Whether a `webfetch` rule deciding [decision] could match a host a fetcher
-/// command (`curl`) in [segments] reaches: every URL of it, wherever it stands,
-/// one that cannot be read being any host.
+/// command (`curl`) in [segments] reaches; one that cannot be read is any host.
 bool fetchRulesMayMatch(
   List<PermissionRule> rules,
   List<String>? segments,
@@ -608,9 +549,8 @@ bool _globMayMatch(String glob, CommandHead head) {
   return literal.startsWith(read) || read.startsWith(literal);
 }
 
-/// The verdict [rules] makes of one subject, with the tiers of the rules
-/// that made it — the strongest decision wins; every rule at that strength
-/// adds its origin, so a subject covered by two tiers says both.
+/// The verdict [rules] makes of one subject, with the tiers of the rules that
+/// made it; every rule at the winning strength adds its origin.
 RuleVerdict? _strongestTraced(
   List<PermissionRule> rules,
   String toolName,
@@ -634,8 +574,6 @@ RuleVerdict? _strongestTraced(
   return verdict == null ? null : (decision: verdict, tiers: tiers.toList());
 }
 
-/// The outcome of [rulesDecideTraced]: the decision and the tiers that
-/// spoke for it.
 typedef RuleVerdict = ({
   PermissionDecision decision,
   List<PermissionTier> tiers,
@@ -644,10 +582,9 @@ typedef RuleVerdict = ({
 PermissionDecision? _stronger(PermissionDecision? a, PermissionDecision b) =>
     a == null || b.index > a.index ? b : a;
 
-/// What a rule is matched against for one command segment: its words, the
-/// operators already split off by the parse and the redirects left out, so
-/// `podman ps 2>&1` is `podman ps`. Null where the words are not plain text
-/// (an expansion, a substitution): no rule speaks for what cannot be read.
+/// What a rule is matched against for one command segment: its words, redirects
+/// left out, or null where they are not plain text (an expansion, a
+/// substitution).
 String? _subjectOf(String segment) => plainCommand(segment)?.words.join(" ");
 
 bool _ruleMatches(PermissionRule rule, String toolName, String subject) =>
@@ -659,11 +596,9 @@ bool _ruleMatches(PermissionRule rule, String toolName, String subject) =>
       },
     );
 
-/// The alternatives a pattern names with shell brace syntax:
-/// `{podman,toolbox} *` is `podman *` and `toolbox *`. Braces rather than
-/// `|`, which is a pipe to the segment split, or a bare comma, which real
-/// arguments carry. A brace with no comma in it, or one left open, is
-/// literal, as it is to bash.
+/// The alternatives a pattern names with shell brace syntax (`{podman,toolbox}
+/// *` is `podman *` and `toolbox *`); a brace with no comma in it, or one left
+/// open, is literal, as it is to bash.
 List<String> expandBraces(String pattern) => pattern.contains("{")
     ? _braceCache.putIfAbsent(pattern, () => _expandBraces(pattern))
     : [pattern];
@@ -703,19 +638,16 @@ List<String> _expandBraces(String pattern) {
   return [pattern];
 }
 
-/// The host of [url], as the fetch itself would parse it. Null where the
-/// string names none — a scheme-less or malformed URL matches nothing.
+/// The host of [url] as the fetch itself would parse it, or null where it names
+/// none.
 String? _hostOf(String? url) {
   if (url == null || url.isEmpty) return null;
   final host = Uri.tryParse(url)?.host;
   return host == null || host.isEmpty ? null : host;
 }
 
-/// A host pattern matches itself and its subdomains: `example.com` covers
-/// `www.example.com` and `example.com`, not `notexample.com`. A pattern of
-/// `*` matches every host — what the webfetch banner's standing answers
-/// write, one answer covering the fetch tool and the fetcher commands
-/// alike, the per-domain rules being the settings page's to add.
+/// A host pattern matches itself and its subdomains, and `*` matches every
+/// host, as the webfetch banner's standing answers write.
 bool _hostMatch(String pattern, String host) {
   if (pattern == "*") return true;
   final p = pattern.toLowerCase();
@@ -723,15 +655,9 @@ bool _hostMatch(String pattern, String host) {
 }
 
 /// The standing rule an "Allow in Chat" or "Allow in Project" banner answer
-/// writes. Read from what the call carried: a `bash` command becomes a glob
-/// over its leading words up to the first operator (`git checkout *`), a file
-/// tool's path becomes its directory's scope, a fetch URL becomes the host.
-/// Null where the call carries nothing matchable.
-///
-/// The "always" on a call leaving the sandbox is about the sandbox, not the
-/// asking: it
-/// writes a no-sandbox rule for the same leading words and leaves the
-/// decision to whatever already made it.
+/// writes, read from what the call carried; the "always" on a call leaving the
+/// sandbox writes a no-sandbox rule and leaves the decision to whatever already
+/// made it.
 PermissionRule? ruleFromApproval(ToolApproval? approval) {
   if (approval == null) return null;
   switch (approval.toolName) {
@@ -745,12 +671,9 @@ PermissionRule? ruleFromApproval(ToolApproval? approval) {
           unconfined: true,
         );
       }
-      // A command that is one fetch — reach network, the fetcher family
-      // with a host the consult reads — is a network subject, not a
-      // command-prefix one: the standing answer is the same `webfetch *` a
-      // webfetch banner writes, so what the next identical call is read by
-      // is what this one was allowed by. A redirecting or compound variant
-      // stays command-shaped, where its own shape is what matched.
+      // A command that is one fetch is a network subject, not a command-prefix
+      // one: the standing answer is the same `webfetch *` a webfetch banner
+      // writes.
       final segments = ShellCommandAnalysis.parse(command).modelableSegments;
       if (segments != null &&
           segments.length == 1 &&
@@ -778,10 +701,7 @@ PermissionRule? ruleFromApproval(ToolApproval? approval) {
       final host = _hostOf(approval.argumentsText);
       if (host == null) return null;
       // `*` rather than the registrable suffix: the standing answer covers
-      // every host the model fetches, tool or fetcher command — webfetch
-      // itself, the curl and wget segments a command carries. Per-domain
-      // rules remain the settings page's to write, and an ask rule there
-      // still outranks this for the domain it names.
+      // every host the model fetches, tool or fetcher command.
       return const PermissionRule(
         tool: webfetchToolName,
         pattern: "*",
@@ -792,11 +712,9 @@ PermissionRule? ruleFromApproval(ToolApproval? approval) {
   }
 }
 
-/// The matchable prefix of a command: its first two words — the command and
-/// its subcommand — with ` *` appended, so the rule covers the arguments the
-/// same command may carry next time. `git checkout -b foo` => `git checkout
-/// *`; `ls -la` => `ls -la *`. The head is the parse's first segment, so a
-/// quoted operator does not cut it mid-quote.
+/// The matchable prefix of a command: its first two words with ` *` appended;
+/// the head is the parse's first segment, so a quoted operator does not cut it
+/// mid-quote.
 String _commandPrefix(String command) {
   final head =
       ShellCommandAnalysis.parse(command).modelableSegments?.firstOrNull ??

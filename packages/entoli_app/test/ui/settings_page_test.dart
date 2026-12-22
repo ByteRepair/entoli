@@ -90,10 +90,8 @@ void main() {
     testWidgets("and are the page itself where there is not", (tester) async {
       await app.pump(tester, const SettingsPage());
 
-      // The list is what settings opens on, and there is no hamburger because
-      // there is no drawer to open. Data is near the bottom, below the fold of
-      // a test window — proof the list scrolls as well as shows.
-      // General is what is selected until something else is picked.
+      // The list is what settings opens on: General selected, Data below the
+      // fold, and no hamburger since there is no drawer.
       expect(
         tester.widget<ListTile>(find.widgetWithText(ListTile, "General")),
         isA<ListTile>().having((t) => t.selected, "selected", isTrue),
@@ -105,8 +103,7 @@ void main() {
       expect(find.text("Appearance"), findsNothing);
     });
 
-    // Opened for a category on a narrow window: the category is in front of
-    // the list, the way a pick from it would have left it.
+    // Opened for a category on a narrow window: it sits in front of the list.
     testWidgets(
       "initialCategory opens the category directly on a narrow window",
       (tester) async {
@@ -121,9 +118,7 @@ void main() {
       },
     );
 
-    // The same focus mode on a wide window: the tour's rows
-    // push settings for one category, and the panel has nothing to
-    // do with how they got there.
+    // The tour's rows push settings for one category, even on a wide window.
     testWidgets("focus opens the category alone on a wide window", (
       tester,
     ) async {
@@ -139,12 +134,11 @@ void main() {
 
       expect(find.text("Add provider"), findsOneWidget);
       expect(find.widgetWithText(AppBar, "Settings"), findsNothing);
-      // The panel is not beside what it was not used to pick.
       expect(find.text("Appearance"), findsNothing);
     });
 
-    // A deep-link in without focus is a selection, not a replacement: the
-    // panel stays, and the named category is what is showing beside it.
+    // Without focus, a deep-link is a selection: the category shows beside the
+    // panel.
     testWidgets(
       "initialCategory without focus keeps the panel on a wide window",
       (tester) async {
@@ -174,8 +168,8 @@ void main() {
       expect(find.text("Add provider"), findsOneWidget);
       expect(find.byIcon(Icons.menu), findsNothing);
 
-      // Pushing claims the key from Android, which is what makes the press
-      // below one a device would actually deliver.
+      // Pushing claims the back key, so the press below is one a device would
+      // deliver.
       expect(handlesBack.last, isTrue);
       expect(await pressBack(tester), isTrue);
 
@@ -184,9 +178,7 @@ void main() {
       expect(tile("Providers"), findsOneWidget);
     });
 
-    // Half way through the push both pages are drawn, the list going out
-    // under the category, as a route pushed over it would; the way back is
-    // the same in reverse.
+    // Half way through the push both pages are drawn, and the same in reverse.
     testWidgets("a narrow window pushes the category over the list", (
       tester,
     ) async {
@@ -274,7 +266,6 @@ void main() {
       expect(find.text("New chats"), findsOneWidget);
       expect(find.widgetWithText(AppBar, "LLMs"), findsOneWidget);
 
-      // The bar's back button is the list's way back, as the key is.
       await tester.tap(find.byType(BackButton));
       await settleIo(tester);
       expect(find.widgetWithText(AppBar, "Settings"), findsOneWidget);
@@ -288,7 +279,7 @@ void main() {
     await pumpSettings(tester, app, SettingsCategory.general);
 
     // scrollTo ends in ensureVisible, which throws unless the finder matches
-    // exactly one widget — reaching each section is the assertion.
+    // one widget, so reaching each section is the assertion.
     await scrollTo(tester, find.text("Appearance"));
     await scrollTo(tester, find.text("Show command chips in start page"));
     await scrollTo(tester, find.text("Environment"));
@@ -358,8 +349,7 @@ void main() {
       );
     });
 
-    // The key box is the thing that actually configures the app: signing up
-    // does not, which is why the two steps sit side by side.
+    // The key box is what actually configures the app; signing up does not.
     testWidgets("adds Ollama Cloud from a pasted key", (tester) async {
       await pumpSettings(tester, app, SettingsCategory.providers);
 
@@ -399,9 +389,8 @@ void main() {
       await settleIo(tester, least: 3);
     }
 
-    // A preset added through its page keeps the defaults the preset names:
-    // the page is a form over the endpoint, not a second place to decide
-    // them, and losing them left the picker an initialValue nothing renders.
+    // The page is a form over the endpoint, not a second place to decide the
+    // preset's defaults.
     testWidgets("a preset added through its page keeps its defaults", (
       tester,
     ) async {
@@ -417,8 +406,8 @@ void main() {
     });
   });
 
-  // A CLI's entry says whether its program is signed in, and signs it in
-  // through the same dialog the welcome tour opens.
+  // A CLI's entry says whether its program is signed in; the dialog is the
+  // welcome tour's.
   testWidgets("a CLI's page signs its program in", (tester) async {
     final codex = FakeCli.codex(signedIn: false);
     app.dispose();
@@ -446,8 +435,7 @@ void main() {
     expect(find.text("Signed in to your ChatGPT account"), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
-  // Signed in, an entry can sign out and into another account: the program
-  // is told to sign out first, so the sign-in is a new one.
+  // Signing in again signs out first, so the sign-in is a new one.
   testWidgets("a signed-in CLI entry signs in again", (tester) async {
     final codex = FakeCli.codex();
     app.dispose();
@@ -527,8 +515,8 @@ void main() {
       await pumpSettings(tester, app, SettingsCategory.llms);
       await openTitleDropdown(tester);
 
-      // Off, then all four models by name: nothing inherits from this, so
-      // there is no provider to narrow the list to.
+      // Off, then all models by name: nothing inherits from this, so no
+      // provider narrows the list.
       const names = {
         "Off",
         "Claude Haiku 3",
@@ -578,7 +566,6 @@ void main() {
       expect(settings.titleModelId, isNull);
     });
 
-    // Its provider is gone, so Automatic answers and the field says so.
     testWidgets("a model whose provider is gone reads as Automatic", (
       tester,
     ) async {

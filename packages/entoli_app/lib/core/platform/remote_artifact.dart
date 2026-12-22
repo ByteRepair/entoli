@@ -9,13 +9,10 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/store/zip.dart" show extractInto;
 
 /// The mirror-side half of opening a remote artifact: the bytes come off the
-/// sync channel, are written to a temporary directory, and every platform
-/// viewer — `file://` on the desktop, the loopback HTTP server on Android —
-/// is the one the local artifact already had, which is why this writes a
-/// real directory rather than adding a second viewer over memory.
-///
-/// Member names came from wherever the zip was made, which [extractInto]
-/// holds inside the temp root.
+/// sync channel and are written to a real temporary directory, so every
+/// platform viewer is the one the local artifact already had. Member names
+/// came from wherever the zip was made, which [extractInto] holds inside the
+/// temp root.
 Future<String> unzipRemoteArtifact(Uint8List bytes) async {
   final dir = await Directory.systemTemp.createTemp("entoli-artifact");
   await extractInto(
@@ -28,18 +25,17 @@ Future<String> unzipRemoteArtifact(Uint8List bytes) async {
 
 /// Fetches an artifact of a mirrored chat and stages it in a temp directory,
 /// answering where it landed or null where the fetch or the zip came up
-/// short. The directories it makes are its own to keep: the previous one for
-/// the same chat and artifact goes only when the next one is in place, since
-/// an external viewer may still be reading it long after the tap that made it.
+/// short; the previous directory for the same chat and artifact goes only once
+/// the next is in place, an external viewer possibly still reading it.
 class RemoteArtifacts {
-  /// The one call into the hub is [ArtifactBytes.artifactBytes]; the
-  /// interface keeps this testable without a hub on a loopback under it.
+  /// The one call into the hub is [ArtifactBytes.artifactBytes], which keeps
+  /// this testable without a hub on a loopback under it.
   RemoteArtifacts(ArtifactBytes hub) : _hub = hub;
 
   final ArtifactBytes _hub;
 
-  /// The staged directories, by chat and artifact. A desktop open never has
-  /// a dispose to clean up in, so the newest replaces the older.
+  /// The staged directories by chat and artifact: a desktop open has no
+  /// dispose to clean up in, so the newest replaces the older.
   final _staged = <String, String>{};
 
   Future<String?> fetch(

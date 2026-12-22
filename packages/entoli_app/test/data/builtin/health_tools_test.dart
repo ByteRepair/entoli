@@ -13,8 +13,6 @@ import "package:flutter_test/flutter_test.dart";
 import "../../fakes.dart";
 import "builtin_fakes.dart";
 
-/// A store holding [held] of whatever is asked, which records what was
-/// asked of it and logged to it.
 class _Health extends HealthIntegration {
   _Health({this.held = const []});
 

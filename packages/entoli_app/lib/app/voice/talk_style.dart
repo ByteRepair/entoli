@@ -33,8 +33,8 @@ sealed class TalkStyle<M extends Object> {
   /// The model settings it talks with, in the order they are offered.
   List<ModelSlot> get slots;
 
-  /// Its models out of [models], null where any is missing. The one answer to
-  /// what it needs, for [ready] and [dialogue] both.
+  /// Its models out of [models], null where any is missing; the one answer for
+  /// [ready] and [dialogue] both.
   M? _found(SlotModels models);
 
   VoiceDialogue _over(M models, Ref ref, VoiceStage stage);

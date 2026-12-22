@@ -26,59 +26,44 @@ import java.util.Locale
 
 // The Android-system voice engines: `TextToSpeech` for the speaking half and
 // `SpeechRecognizer` for the listening half, behind the `agent_chat/voice`
-// method channel. One channel for both, the way `ForegroundWork` is one channel
-// for three services, and registered on the cached engine against the
-// application context for the same reason the others are — the engine outlives
-// the activity.
-//
-// Dart builds a `Listener`/`Speaker` pair per session and routes the
-// `android-recognition`/`android-speech` sentinels here; see
-// `android_voice.dart` for the Dart side and "What listens and what speaks" in
-// AGENTS.md for the design. No new permissions: `RECORD_AUDIO` is already
-// declared and Dart asks for the grant before starting a session, the way the
-// sherpa path does.
+// channel. See `android_voice.dart` for the Dart side and "What listens and
+// what speaks" in AGENTS.md for the design.
 object VoiceChannel {
-    // Failures and the arms nothing draws: a service walked past, an utterance
-    // the recogniser would not end, a rung of the request ladder refused. Every
-    // one of them is a turn that silently does not happen and none of them
-    // reaches the screen, so all of them are worth a line in a release build.
-    // No per-transition chatter, and never what was heard — the Dart side draws
-    // the same line, as `voiceFailed` against `voiceLog`.
+    // Failures and the arms nothing draws: each one is a turn that silently
+    // does not happen, so all are worth a line in a release build. Never what
+    // was heard — the Dart side draws the same line, as `voiceFailed` against
+    // `voiceLog`.
     private const val TAG = "VoiceChannel"
 
     private var channel: MethodChannel? = null
     private var tts: TextToSpeech? = null
 
-    // Whether [tts] has said it is ready. The object outlives the isolate that
+    // Whether [tts] has said it is ready; the object outlives the isolate that
     // asked, so a second `initSpeech` must be answered from this.
     private var ttsReady = false
     private var recognizer: SpeechRecognizer? = null
 
     // What Settings picked, or null for whatever the device is set to. One
-    // field for both engines: the two halves are built separately in Dart but
-    // land in this one object, and a language each would be two answers to a
-    // question the user was asked once. Set by whichever half starts first —
-    // see "Which language it is asked in".
+    // field for both engines, since the user was asked once; set by whichever
+    // half starts first. See "Which language it is asked in".
     private var language: String? = null
 
-    // The locale the engines are asked for. Null being the device's is settled
+    // The locale the engines are asked for; null being the device's is settled
     // here rather than at each call site.
     private fun asked(): Locale =
         language?.let { Locale.forLanguageTag(it) } ?: Locale.getDefault()
 
-    // Held rather than captured in the handler's closure the way the other
-    // channels do it: the recognition listener binds a service from inside a
-    // callback nothing hands a context to.
+    // Held rather than captured in the handler's closure: the recognition
+    // listener binds a service from inside a callback nothing hands a context
+    // to.
     private lateinit var appContext: Context
 
     // What the session has asked for, which is not what the recognizer is
-    // doing. `SpeechRecognizer` hears one utterance and stops, so continuous
-    // listening is this flag plus a restart from `onResults`/`onError` — see
-    // [restart].
+    // doing: `SpeechRecognizer` hears one utterance and stops — see [restart].
     private var wantListening = false
 
-    // Whether a session has opened since the recognizer was started. What
-    // tells the two meanings of ERROR_CLIENT apart — see [onError].
+    // Whether a session has opened since the recognizer was started; what tells
+    // the two meanings of ERROR_CLIENT apart — see [onError].
     private var sessionOpened = false
 
     private val main = Handler(Looper.getMainLooper())
@@ -90,14 +75,10 @@ object VoiceChannel {
         }
     }
 
-    // `TextToSpeech`'s progress callbacks arrive on a binder thread and a
-    // `MethodChannel` may only be used from the main one, so everything Dart
-    // hears goes through here rather than being invoked where it happens.
-    //
-    // `RecognitionListener`'s callbacks are already on the main thread, and
-    // `onRmsChanged` is on it many times a second for as long as voice mode
-    // listens — posting those would be a Handler round trip per audio frame to
-    // arrive where they already are.
+    // `TextToSpeech`'s progress callbacks arrive on a binder thread, so
+    // everything Dart hears goes through here. `RecognitionListener`'s are
+    // already on the main thread, where posting them would be a Handler round
+    // trip per audio frame.
     private fun send(method: String, argument: Any?) {
         if (Looper.myLooper() == main.looper) channel?.invokeMethod(method, argument)
         else main.post { channel?.invokeMethod(method, argument) }
@@ -133,22 +114,15 @@ object VoiceChannel {
         }
     }
 
-    // Whether this device has either engine at all. A phone with no Google
-    // apps on it may have neither, and the sentinels are only worth offering —
-    // or defaulting to — where the thing behind them exists. Recognition
-    // follows the system's pick rather than mere installation — see
-    // "The probe's answer" in AGENTS.md.
-    //
-    // Both answers need the `<queries>` block in the manifest: from Android 11
-    // an app sees only the packages it declares an interest in, and without it
-    // both of these report nothing on every modern phone rather than only on
-    // the ones that genuinely have nothing.
+    // Whether this device has either engine at all. Both answers need the
+    // `<queries>` block in the manifest: from Android 11 an app sees only the
+    // packages it declares. See "The probe's answer" in AGENTS.md.
     private fun engines(context: Context): Map<String, Boolean> {
         val speech = context.packageManager
             .queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0)
             .isNotEmpty()
-        // Set, and to something installed — a stale pick is no pick, the same
-        // rule [recognitionServices] applies to its own list.
+        // Set, and to something installed — a stale pick is no pick, the rule
+        // [recognitionServices] applies to its own list.
         val chosen = chosenRecognizer(context)
         val recognition =
             chosen != null && installedRecognitionServices(context).any { it == chosen }
@@ -159,14 +133,9 @@ object VoiceChannel {
     }
 
     // What the settings page offers as a language, and the device's own where
-    // it offers nothing. The synthesiser is the one engine that will simply
-    // list them — see `systemLanguages` in `android_voice.dart` for why the
-    // recogniser is not the one asked.
-    //
-    // The answer is deferred rather than returned: `getAvailableLanguages` is
-    // nothing until the engine says it is ready. A throwaway is shut down
-    // again — a settings page that leaves a synthesiser bound is one the
-    // notification shade shows as speaking.
+    // it offers nothing. The answer is deferred, since `getAvailableLanguages`
+    // is nothing until the engine is ready. See `systemLanguages` in
+    // `android_voice.dart` for why the synthesiser is the one asked.
     private fun languages(context: Context, result: MethodChannel.Result) {
         tts?.let { return result.success(languagesOf(it)) }
         var engine: TextToSpeech? = null
@@ -184,43 +153,36 @@ object VoiceChannel {
     }
 
     // Tag and display name, the name being what this device calls the language
-    // in its own — `getDisplayName` with no argument, so a phone set to Greek
-    // reads a list in Greek. Sorted by it, since that is what is read.
+    // in its own; sorted by it, since that is what is read.
     private fun languagesOf(engine: TextToSpeech): List<Map<String, String>> =
         runCatching { engine.availableLanguages ?: emptySet<Locale>() }
             .getOrDefault(emptySet())
             .sortedBy { it.displayName }
             .map { mapOf("tag" to it.toLanguageTag(), "name" to it.displayName) }
 
-    // The recognition services a session may connect to, best first, and empty
-    // where there are none. Named rather than left to the one-argument
-    // `createSpeechRecognizer`, which resolves
-    // `Settings.Secure.VOICE_RECOGNITION_SERVICE` and answers an unset one
-    // with ERROR_CLIENT as the session opens. See "The Android system engines"
+    // The recognition services a session may connect to, best first. Named
+    // rather than left to the one-argument `createSpeechRecognizer`, which
+    // answers an unset pick with ERROR_CLIENT. See "The Android system engines"
     // in AGENTS.md.
     private fun recognitionServices(context: Context): List<ComponentName> {
         val installed = installedRecognitionServices(context)
-        // Their pick and nothing else where they made one — walking past it
-        // would hand the microphone to another vendor without saying so. Where
-        // they made none, every installed service is a candidate, since the
-        // platform has not been told which either. One that is not installed
-        // is stale.
+        // Their pick and nothing else where they made one, since walking past
+        // it would hand the microphone to another vendor; a pick that is not
+        // installed is stale.
         val chosen = chosenRecognizer(context)
         return installed.firstOrNull { it == chosen }?.let { listOf(it) } ?: installed
     }
 
-    // The services answering the recognition intent, as components. One query,
-    // two readers: [recognitionServices] binds from the list and [engines]
-    // checks the system's pick against it.
+    // The services answering the recognition intent, as components; one query,
+    // two readers: [recognitionServices] binds from it, [engines] checks the
+    // pick.
     private fun installedRecognitionServices(context: Context): List<ComponentName> =
         context.packageManager
             .queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
             .map { ComponentName(it.serviceInfo.packageName, it.serviceInfo.name) }
 
-    // The system's pick of recognizer, as a component, and null where none is
-    // set — stale or not: what is set and what is installed are checked by the
-    // readers, against the list [installedRecognitionServices] answers. No
-    // public API for the constant — the key is read as a string.
+    // The system's pick of recognizer, and null where none is set; no public
+    // API for the constant, so the key is read as a string.
     private fun chosenRecognizer(context: Context): ComponentName? =
         Settings.Secure
             .getString(context.contentResolver, "voice_recognition_service")
@@ -228,10 +190,8 @@ object VoiceChannel {
 
     // --- Speech synthesis ---
 
-    // `TextToSpeech` may be constructed long before it can speak: a `speak` in
-    // that window returns an error code and nothing else — no callback, so
-    // nothing above would ever learn the utterance never happened. Dart holds
-    // its queue until `speechReady` says otherwise.
+    // `TextToSpeech` may be constructed long before it can speak, and a `speak`
+    // in that window returns an error code with no callback.
     private fun ensureTts(context: Context) {
         tts?.let {
             if (ttsReady) {
@@ -257,7 +217,7 @@ object VoiceChannel {
 
                 // One utterance failing is not the engine failing: named by its
                 // batch, dropped by Dart, and only repeated failure is reported
-                // up. Init failure alone comes through as `speechError`.
+                // up.
                 @Deprecated("Kept for the platforms that still call it.")
                 override fun onError(utteranceId: String?) {
                     onError(utteranceId, -1)
@@ -271,8 +231,7 @@ object VoiceChannel {
     }
 
     // `setLanguage` refuses by return code rather than by throwing, and an
-    // ignored one leaves the engine speaking whatever it spoke last — a reply
-    // read out in the wrong language with nothing anywhere saying why.
+    // ignored one leaves the engine speaking whatever it spoke last.
     private fun speakIn(engine: TextToSpeech) {
         val locale = asked()
         val set = runCatching { engine.setLanguage(locale) }
@@ -288,8 +247,7 @@ object VoiceChannel {
             return
         }
         // The generation rides as the utterance id, so `onDone` names the batch
-        // it belongs to and one arriving after a `stop` is ignored rather than
-        // counted against the batch that replaced it.
+        // it belongs to, and one arriving after a `stop` is ignored.
         engine.speak(text, TextToSpeech.QUEUE_ADD, null, generation.toString())
     }
 
@@ -314,16 +272,13 @@ object VoiceChannel {
     private var faults = 0
 
     // When the current request went out, and how many silences have come back
-    // almost instantly. A room with nobody in it answers after the service's
-    // own timeout; a rung that cannot work at all refuses within a fraction of
-    // a second. Two fast ones in a row is a refusal dressed as silence, and is
-    // asked again — see [onError]. Speech resets it: a working rung never
-    // descends.
+    // almost instantly: two fast ones in a row is a refusal dressed as silence
+    // — see [onError].
     private var listenedAt = 0L
     private var fastRefusals = 0
 
-    // The services already asked for a model. A fetch rather than a retry, so
-    // once each, and it outlives the session that discovered the gap.
+    // The services already asked for a model: a fetch rather than a retry, so
+    // once each, and outliving the session that discovered the gap.
     private val downloadAsked = mutableSetOf<ComponentName>()
 
     private fun startRecognition() {
@@ -337,34 +292,23 @@ object VoiceChannel {
     private const val FAST_REFUSAL_MS = 1500L
 
     // How long a refused session's tear-down is waited out before the next
-    // `startListening`: one inside that window is answered with a session
-    // that opens and then reports nothing at all — see [askDifferently].
+    // `startListening`, one inside that window opening onto nothing at all.
     private const val TEARDOWN_MS = 200L
 
     // --- Ending the utterance ---
     //
-    // **A session that never ends is a turn that is never sent**, and it is the
-    // ordinary way for this to fail in a room with anything happening in it.
+    // **A session that never ends is a turn that is never sent**:
     // `SpeechRecognizer` decides for itself when someone has stopped talking,
-    // and its own detector is generous: a fan, a television, a conversation
-    // elsewhere all read as speech continuing, so `onResults` never arrives,
-    // the turn is never handed over, and voice mode sits there listening and
-    // apparently deaf. Nothing above can see this — from Dart it looks exactly
-    // like a microphone that is not working.
-    //
-    // So the utterance is ended here when the service will not end it. What
-    // says the person has stopped is the *transcription* rather than the sound:
-    // partial results stop changing while the room goes on making noise. After
-    // [QUIET_MS] of a partial that has not moved, `stopListening` asks the
-    // service for what it has, which is the same call a mute makes.
+    // and a room with anything happening in it reads as speech continuing, so
+    // `onResults` never arrives. After [QUIET_MS] of a partial that has not
+    // moved, `stopListening` asks the service for what it has.
     private const val QUIET_MS = 1500L
 
     // The partial transcription as it was last seen to move.
     private var lastPartial = ""
 
     // One timer and one call, and it stays that way — see "Ending the
-    // utterance" for what a second and a third cost. A service that ignores
-    // `stopListening` is left where it was before any of this.
+    // utterance" for what a second and a third cost.
     private val endpoint: Runnable = Runnable {
         if (!wantListening) return@Runnable
         Log.i(TAG, "ending the utterance: the service did not")
@@ -384,9 +328,9 @@ object VoiceChannel {
         lastPartial = ""
     }
 
-    // An error voice mode will show. The recognizer goes with it: the Dart side
-    // is in its failed state from here, and one left bound is one the next
-    // unpause drives on rather than resolving a service again.
+    // An error voice mode will show; the recognizer goes with it, since the
+    // Dart side is failed from here and one left bound would drive the next
+    // unpause.
     private fun fail(message: String) {
         Log.w(TAG, "recognition failed: $message")
         stopRecognition()
@@ -438,9 +382,9 @@ object VoiceChannel {
             // talking from a room that has not — see [armEndpoint]. A service
             // that ignores this leaves the fallback below doing the work.
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            // How long a silence ends the utterance. Every one of these is
-            // documented as a hint the service may ignore, which is why none of
-            // them is the answer on its own.
+            // How long a silence ends the utterance. Each of these is a hint
+            // the service may ignore, which is why none of them is the answer
+            // on its own.
             putExtra(
                 RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
                 QUIET_MS,
@@ -455,18 +399,16 @@ object VoiceChannel {
             }
         }
 
-    // Stripped of the `u-` extension the locale may have been set with, which
-    // is a calendar or a numbering system rather than a language — and a tag a
-    // service cannot parse is a language it does not support. The script is
-    // left on, since for `sr-Latn` and `zh-Hant` it is the language.
+    // Stripped of the `u-` extension, which is a calendar or a numbering system
+    // rather than a language; the script is left on, since for `sr-Latn` and
+    // `zh-Hant` it is the language.
     private fun languageTag(): String? =
         asked().stripExtensions().takeIf { it.language.isNotEmpty() }?.toLanguageTag()
 
     // A recognizer that has just finished an utterance is asked for the next
-    // one. Posted rather than called straight from the callback: it is still
-    // inside the old recognition when `onResults` runs, and starting a new one
-    // there is what `ERROR_RECOGNIZER_BUSY` is. [after] is for the cases where
-    // a turn of the looper is not enough — see [onError].
+    // one; posted rather than called from the callback, where starting a new
+    // one is what `ERROR_RECOGNIZER_BUSY` is. [after] is for the cases where a
+    // turn of the looper is not enough — see [onError].
     private val relisten: Runnable = Runnable { listen() }
 
     private fun restart(after: Long = 0) {
@@ -507,10 +449,8 @@ object VoiceChannel {
         sessionOpened = false
     }
 
-    // A fault worth one more try: the service dropped, the network blinked, one
-    // request too many. Three in a row with nothing heard in between is not a
-    // blink. Backed off rather than retried straight away, since every one of
-    // these is something happening elsewhere.
+    // A fault worth one more try; three in a row with nothing heard in between
+    // is not a blink, so each is backed off rather than retried straight away.
     private fun retry(message: String) {
         faults++
         Log.i(TAG, "retrying after a transient fault ($faults)")
@@ -518,11 +458,9 @@ object VoiceChannel {
         restart(after = 500L * faults)
     }
 
-    // Ask for the on-device model when the device language turns out to be one
-    // the service could hold and does not, so a session that fell back to the
-    // network is heard on the device next time. The platform decides whether to
-    // prompt and whether to wait for wifi; nothing here waits or hears how it
-    // went.
+    // Ask for the on-device model when the device language could be held and is
+    // not, so a session that fell back to the network is heard on the device
+    // next time.
     private fun offerDownload() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val recognizer = this.recognizer ?: return
@@ -552,11 +490,8 @@ object VoiceChannel {
     }
 
     // [finish] ends the utterance in progress rather than dropping it, which is
-    // what releasing a touch-to-speak button means: `stopListening` is the one
-    // way to shut the microphone and still be told what went into it. Whether
-    // the result that comes back is wanted is not decided here — a closed
-    // session flushes results nobody asked for too, and `ComposedVoiceSession`
-    // is where the one rule about those lives.
+    // what releasing a touch-to-speak button means; `ComposedVoiceSession`
+    // decides whether the result that comes back is wanted.
     private fun setRecognitionListening(on: Boolean, finish: Boolean, language: String?) {
         if (on) {
             this.language = language
@@ -588,21 +523,17 @@ object VoiceChannel {
             faults = 0
         }
 
-        // Both of these are guarded to save the traffic rather than to decide
-        // anything: `onRmsChanged` is a codec encode and a main-thread hop many
-        // times a second, and in touch-to-speak mode the microphone is shut
-        // almost all of the time. What a shut microphone is allowed to say is
-        // `ComposedVoiceSession`'s, in one place for both engines.
+        // Both are guarded to save the traffic rather than to decide anything:
+        // `onRmsChanged` is a codec encode and a main-thread hop many times a
+        // second.
         override fun onBeginningOfSpeech() {
-            // The service is hearing something. Whatever comes back now is a
+            // The service is hearing something, so whatever comes back now is a
             // real cycle, not a rung refusing to listen — see [onError].
             fastRefusals = 0
             lastPartial = ""
-            // Not armed here: a service that streams no partials — Google's on
-            // the network rung streams none — gives the transcription nothing
-            // to judge, and an endpoint armed at the start of speech fires
-            // QUIET_MS in, mid-sentence. The only clock such a service has is
-            // its own detector, so it ends the utterance itself.
+            // Not armed here: a service that streams no partials gives the
+            // transcription nothing to judge, and an endpoint armed at the
+            // start of speech fires QUIET_MS in, mid-sentence.
         }
 
         override fun onRmsChanged(rmsdB: Float) {
@@ -612,23 +543,17 @@ object VoiceChannel {
         override fun onBufferReceived(buffer: ByteArray?) {}
 
         // The service thinks the utterance is over, which is not the same as
-        // having said what was in it. Results normally follow; where they do
-        // not, the endpoint armed here is what asks.
+        // having said what was in it; the endpoint armed here is what asks.
         override fun onEndOfSpeech() {
             armEndpoint()
         }
 
         override fun onError(error: Int) {
             disarmEndpoint()
-            // Silence is not a fault while listening continuously: a room with
-            // nobody talking in it produces one of these every few seconds, and
-            // reporting them would put voice mode in the failed state for the
-            // ordinary case of waiting to be spoken to. But a rung that cannot
-            // hear at all — offline preferred where no model is downloaded,
-            // say — refuses within a fraction of a second rather than after
-            // the timeout window, and some services answer that way instead of
-            // with a language error. Two near-instant silences in a row is a
-            // refusal dressed as silence, and is asked again like one.
+            // Silence is not a fault while listening continuously, but a rung
+            // that cannot hear at all refuses within a fraction of a second;
+            // two near-instant silences in a row is a refusal dressed as
+            // silence, and is asked again like one.
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH,
                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
@@ -641,19 +566,16 @@ object VoiceChannel {
                 }
 
                 // What the service answers while it still has the previous
-                // session open. Cancelled and retried on the fault budget:
-                // retrying into a busy recognizer immediately, forever, was a
+                // session open; retrying into a busy recognizer forever was a
                 // silent spin.
                 SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
                     recognizer?.cancel()
                     retry("Speech recognition did not answer.")
                 }
 
-                // What the service answers a restart that landed while it still
-                // had the last session open, and also a session that never
-                // connected. Retried once, far enough out for a tear-down to
-                // finish; a second with nothing opened in between is the other
-                // kind, and is not going to clear.
+                // A restart that landed while the last session was still open,
+                // and also a session that never connected; a second with
+                // nothing opened in between is not going to clear.
                 SpeechRecognizer.ERROR_CLIENT -> if (sessionOpened) {
                     sessionOpened = false
                     restart(after = TEARDOWN_MS)
@@ -662,10 +584,8 @@ object VoiceChannel {
                 }
 
                 // The request named a language this service cannot hear in, or
-                // one it could hear in and has not downloaded. Both are asked
-                // again rather than reported: this is what "Recognition failed
-                // (error 12)" was, on a phone that hears perfectly well over
-                // the network.
+                // one it has not downloaded; both are asked again rather than
+                // reported.
                 SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
                 SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> askDifferently()
 
@@ -695,8 +615,7 @@ object VoiceChannel {
 
         override fun onResults(results: Bundle?) {
             // Read before [disarmEndpoint] clears it: whether the partial held
-            // the transcript an empty final dropped is the arm nothing draws —
-            // never the words themselves.
+            // the transcript an empty final dropped.
             val partialHeld = lastPartial.isNotEmpty()
             disarmEndpoint()
             val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -714,9 +633,9 @@ object VoiceChannel {
             restart()
         }
 
-        // What the service has so far. The text rather than the sound is what
-        // says whether anyone is still talking: in a room with a television in
-        // it the sound never stops and the transcription does.
+        // The text rather than the sound is what says whether anyone is still
+        // talking: in a room with a television in it the sound never stops and
+        // the transcription does.
         override fun onPartialResults(partialResults: Bundle?) {
             val text = partialResults
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)

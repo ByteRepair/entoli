@@ -13,7 +13,6 @@ class PeerRequests {
   final _waiting = <_Waiter>[];
   var _seq = 0;
 
-  /// [message] arrived from [peer]: whoever waits on it has it.
   void heard(LivePeer peer, SyncMessage message) {
     for (final waiter in [..._waiting]) {
       if (waiter.peerId == peer.deviceId &&
@@ -24,8 +23,8 @@ class PeerRequests {
     }
   }
 
-  /// Sends [message] and waits for the one [echo] matches; null where [peer]
-  /// is away or none came. With no [timeout], waits as long as the peer is up.
+  /// Sends [message] and waits for the one [echo] matches; with no [timeout],
+  /// waits as long as the peer is up.
   Future<SyncMessage?> send(
     LivePeer? peer,
     String about,

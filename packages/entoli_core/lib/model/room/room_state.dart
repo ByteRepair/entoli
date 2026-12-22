@@ -4,7 +4,6 @@ import "../models.dart";
 import "../shell_job.dart";
 import "../sub_agents.dart";
 
-/// Per-chat state container exposed to the UI.
 class ChatViewState {
   ChatViewState({
     this.chat,
@@ -25,67 +24,53 @@ class ChatViewState {
   final Chat? chat;
   final bool isRunning;
 
-  /// What the turn is waiting to be allowed, keyed by the reply that asked
-  /// for it — each turn's banner answers its own turn, and a room with two
-  /// running shows both.
+  /// What each turn is waiting to be allowed, keyed by the reply that asked.
   final Map<String, List<ToolApproval>> approvals;
 
-  /// What the agent is waiting to be told. Turn-scoped like [approvals]: the
-  /// call and the answers are what the conversation keeps.
+  /// What the agent is waiting to be told, turn-scoped like [approvals].
   final Map<String, List<AskRequest>> questions;
 
-  /// The chat's sub-agents at work, by id: the backend's list, like
-  /// [runningJobs], since one in the background outlives its turn. Only the
-  /// running strip and the live transcript read it; the call and its result
-  /// are what the log keeps.
+  /// The chat's sub-agents at work, by id, like [runningJobs]: one in the
+  /// background outlives its turn.
   final Map<String, RunningSubAgent> runningSubAgents;
 
-  /// Set while the backend is retrying a failed attempt. Transient: it belongs
-  /// to the running turn, not to the conversation, so it is never persisted.
+  /// Set while the backend is retrying a failed attempt; transient, never
+  /// persisted.
   final String? retry;
 
-  /// What the turn is doing, for the row the spinner is on. Transient like
-  /// [retry], and null once the reply has started — from there the caret is
-  /// what says the turn is alive.
+  /// What the turn is doing, for the row the spinner is on; transient like
+  /// [retry], null once the reply has started.
   final String? status;
 
-  /// A notice for the [ResumeBar] when the turn ended resumable — "Step limit
-  /// reached" for a step limit, null otherwise. Turn-scoped: not persisted, so
-  /// a reload shows the default "Unfinished turn" text.
+  /// A notice for the [ResumeBar] when the turn ended resumable; turn-scoped,
+  /// not persisted.
   final Phrase? unfinishedNotice;
 
-  /// Why the last automatic compaction landed no marker, for the chat to say
-  /// in red where the divider would have been. An automatic one has no turn
-  /// to carry an error part, and one that fails without a word is the worst
-  /// way it can fail. Not persisted: the next settle tries again, and says
-  /// so again if it fails again; the next turn and a landed marker clear it.
+  /// Why the last automatic compaction landed no marker; not persisted, and
+  /// cleared by the next turn or a landed marker.
   final String? compactFailure;
 
   /// The tail of what a running command has printed, keyed by the reply it
-  /// belongs to — a message landing after that reply must not take it over.
-  /// Transient like [retry]: the call/result pair is what the conversation
-  /// keeps, so the block is gone the moment the pair completes.
+  /// belongs to; transient like [retry].
   final Map<String, String> shellOutput;
 
   /// What the user said to a running turn that it has not read yet, oldest
-  /// first. Not on the log until it is read, when it lands in the reply.
+  /// first; not on the log until read.
   final List<Message> steering;
 
-  /// What the user said that waits for a turn after the running ones, in the
-  /// order it will be said. On the log already, but drawn beside [steering]
-  /// rather than in the conversation until its turn opens.
+  /// What the user said that waits for a turn after the running ones, in order;
+  /// on the log already, drawn beside [steering].
   final List<Message> queued;
 
-  /// The background jobs running, by the call that started each. Not
-  /// turn-scoped: a job runs on past its turn. Empty on a mirror, whose jobs
-  /// are the other device's.
+  /// The background jobs running, by the call that started each; not
+  /// turn-scoped, and empty on a mirror.
   final Map<String, ShellJob> runningJobs;
 
   /// A chat that runs on another device: its jobs and their logs are there.
   final bool mirrored;
 
   /// Where the job [callId] started is: running here, or how the log says it
-  /// ended, or neither. The one place the two meet.
+  /// ended, or neither.
   JobState jobOf(String callId) {
     final running = runningJobs[callId];
     if (running != null) return JobRunning(running);
@@ -94,8 +79,7 @@ class ChatViewState {
     return mirrored ? const JobUnheard() : const JobLost();
   }
 
-  /// The conversation as the page draws it: without what is [queued], which
-  /// is drawn above the composer until its turn opens.
+  /// The conversation as the page draws it: without what is [queued].
   late final Chat? drawn = _drawn();
 
   Chat? _drawn() {
@@ -110,16 +94,15 @@ class ChatViewState {
     );
   }
 
-  /// Who may speak now — see [RoomPhase], whose facts "The room's phase is
-  /// one answer" in `packages/entoli_core/lib/model/room/AGENTS.md` owns.
+  /// Who may speak now — see [RoomPhase] and "The room's phase is one answer"
+  /// in `packages/entoli_core/lib/model/room/AGENTS.md`.
   RoomPhase get roomPhase => questions.values.any((q) => q.isNotEmpty)
       ? RoomPhase.waitingOnYou
       : isRunning
       ? RoomPhase.agentSpeaking
       : RoomPhase.open;
 
-  /// Without what the turn writing [replyId] was holding: its banners, its
-  /// questions and its command's live output leave with it, a sibling's kept.
+  /// Without what the turn writing [replyId] was holding; a sibling's is kept.
   ChatViewState withoutTurn(String replyId) => copyWith(
     approvals: {...approvals}..remove(replyId),
     questions: {...questions}..remove(replyId),
@@ -171,8 +154,7 @@ enum RoomPhase {
   /// Nothing is running; the composer is the user's.
   open,
 
-  /// A turn is running and has not asked anything: a participant is
-  /// speaking, the composer shows Stop.
+  /// A turn is running and has not asked anything.
   agentSpeaking,
 
   /// A turn is waiting on the user — the composer's place is taken by the

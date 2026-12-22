@@ -13,12 +13,9 @@ import "llm_client.dart";
 import "realtime_session.dart";
 import "realtime_transcription.dart";
 
-/// `/chat/completions` — OpenAI's shape, and everything that copied it:
-/// OpenRouter, Groq, Together, ollama, LM Studio, vLLM. The base URL and the
-/// key are the whole of what differs between them; [returnProgress] is the one
-/// knob that is not about a provider but about llama.cpp in particular. A host
-/// that bends the shape is a subclass overriding the protected hooks — see
-/// `GeminiClient`.
+/// `/chat/completions` — OpenAI's shape, and everything that copied it; the
+/// base URL and key are all that differ, and a host that bends the shape is a
+/// subclass overriding the protected hooks.
 class OpenAiClient implements LlmClient {
   OpenAiClient({
     required this.baseUrl,
@@ -31,19 +28,13 @@ class OpenAiClient implements LlmClient {
   final Uri baseUrl;
   final String? apiKey;
 
-  /// Ask for `prompt_progress` frames. llama.cpp's own extension, so it is off
-  /// unless the endpoint is known to be one — a hosted provider is entitled to
-  /// reject a field it has never heard of, and the strict ones do.
+  /// Ask for `prompt_progress` frames, llama.cpp's own extension, so off unless
+  /// the endpoint is known to be one; strict hosts reject unknown fields.
   final bool returnProgress;
 
   /// The assistant-message field a model's earlier reasoning goes back to it
-  /// in, on a request that does or does not carry [tools], or null for one it
-  /// is not sent on. A thinking model that interleaves reasoning with tool
-  /// calls reads its own earlier thoughts on every step, and DeepSeek answers
-  /// 400 to a tool-calling request without them. The name and the rule are
-  /// the server's — `reasoning_content` is DeepSeek's, `reasoning` is
-  /// ollama's — so the provider answers. Unset, nothing is sent, since a
-  /// strict host rejects a field it has never heard of.
+  /// in, or null for one it is not sent on; a thinking model that interleaves
+  /// reasoning with tool calls reads its own earlier thoughts on every step.
   final String? Function(String model, {required bool tools})? reasoningFieldOf;
 
   final http.Client _http;
@@ -66,8 +57,8 @@ class OpenAiClient implements LlmClient {
   @override
   void close() => _http.close();
 
-  /// What a refused request reports. A host whose status means something more
-  /// specific than its message says rewrites it here.
+  /// What a refused request reports, for a host whose status means more than
+  /// its message says.
   @protected
   LlmException refused(LlmException e) => e;
 
@@ -87,9 +78,8 @@ class OpenAiClient implements LlmClient {
   @protected
   String callIdOf(String id) => id;
 
-  /// Whether the request asks for usage on the last frame, which the shape
-  /// sends only when asked; a host that refuses `stream_options` sends it
-  /// unasked.
+  /// Whether the request asks for usage on the last frame, which a host
+  /// refusing `stream_options` sends unasked.
   @protected
   bool get asksUsage => true;
 
@@ -149,10 +139,8 @@ class OpenAiClient implements LlmClient {
           ),
         ),
         "stream": true,
-        // Ask for the usage object on the final frame: OpenAI's streaming
-        // shape sends it only when asked, and the auto-compact threshold
-        // reads it. A gateway that drops the field degrades to no usage,
-        // which the parse below already answers.
+        // Ask for the usage object on the final frame, which the shape sends
+        // only when asked; a gateway that drops the field degrades to no usage.
         if (asksUsage) "stream_options": {"include_usage": true},
         if (returnProgress) "return_progress": true,
         if (tools.isNotEmpty) ...{
@@ -298,12 +286,9 @@ class OpenAiClient implements LlmClient {
     );
   }
 
-  /// One image from [prompt]. OpenAI's own image models answer only the
-  /// Images API; everything else that makes images through this shape (OpenRouter's) answers
+  /// One image from [prompt]: OpenAI's own image models answer only the Images
+  /// API, and everything else that makes images through this shape answers
   /// `/chat/completions` asked for the image modality.
-  ///
-  /// [quality] is `low`, `medium` or `high`, null for the provider's default.
-  /// Only the Images API takes one; the chat shape has no such field.
   Future<List<LlmAttachment>> generateImage(
     String prompt, {
     required String model,
@@ -355,7 +340,7 @@ class OpenAiClient implements LlmClient {
     return message is Map ? imagesIn(message["images"]) : const [];
   }
 
-  /// What [wav] says, through `/audio/transcriptions`. [context] is what was
+  /// What [wav] says, through `/audio/transcriptions`; [context] is what was
   /// written before it.
   Future<String> transcribe(
     Uint8List wav, {
@@ -381,9 +366,8 @@ class OpenAiClient implements LlmClient {
   void addContext(http.MultipartRequest request, String context) =>
       request.fields["prompt"] = context;
 
-  /// A live conversation with [model] through [devices]. [transcriber] is
-  /// what writes the user's words down; a provider that names none speaks
-  /// OpenAI's protocol, so OpenAI's usual one is asked for.
+  /// A live conversation with [model] through [devices]; [transcriber] is what
+  /// writes the user's words down, and null asks for OpenAI's usual one.
   LiveSession converse(
     LiveDevices devices, {
     required String model,
@@ -414,9 +398,8 @@ class OpenAiClient implements LlmClient {
     headers: _auth,
   );
 
-  /// [text] spoken, through `/audio/speech`. WAV is asked for, since every
-  /// player here takes it; what comes back is whatever the server sent.
-  /// [voice] is the provider's own name for one, and null leaves it out.
+  /// [text] spoken through `/audio/speech`; WAV is asked for, since every
+  /// player here takes it, and [voice] is the provider's own name or left out.
   Future<Uint8List> speak(
     String text, {
     required String model,
@@ -538,9 +521,8 @@ class OpenAiClient implements LlmClient {
     }
   }
 
-  /// A plain string unless there is an image or PDF to send: the array form is
-  /// accepted by fewer of the compatible servers, so it is only used when it
-  /// has to be.
+  /// A plain string unless there is an image or PDF to send, since fewer
+  /// compatible servers accept the array form.
   Object _encodeContent(LlmMessage message) {
     final text = inlineText(message);
     final files = message.attachments.where((a) => a.isBlock).toList();
@@ -552,10 +534,8 @@ class OpenAiClient implements LlmClient {
   }
 }
 
-/// OpenRouter's `images`, on a message or a streamed delta: a list of
-/// `{"type": "image_url", "image_url": {"url": "data:..."}}`. Not in the OpenAI
+/// OpenRouter's `images`, on a message or a streamed delta; not in the OpenAI
 /// spec, so anything that is not a data URL is skipped rather than fetched.
-/// [start] numbers the names on from the images a stream already had.
 List<LlmAttachment> imagesIn(Object? images, {int start = 0}) {
   if (images is! List) return const [];
   final out = <LlmAttachment>[];
@@ -589,11 +569,9 @@ String? _thoughtSignature(Map<String, dynamic> call) {
   return signature is String && signature.isNotEmpty ? signature : null;
 }
 
-/// [arguments] as they can go back in a request. Gemini refuses a whole
-/// request, as an invalid argument, over one past call whose arguments are not
-/// a JSON object — and since the log keeps that call, it refused every turn
-/// after it. The tool already answered that it could not read them, so the
-/// model loses nothing it was not told.
+/// [arguments] as they can go back in a request; Gemini refuses a whole request
+/// over one past call whose arguments are not a JSON object, and since the log
+/// keeps it, every turn after would fail too.
 String _replayable(String arguments) {
   try {
     if (jsonDecode(arguments) is Map) return arguments;
@@ -610,20 +588,10 @@ class _PartialCall {
   final StringBuffer arguments = StringBuffer();
 }
 
-/// The system messages at the head of a request as one message.
-///
-/// A chat template renders `messages[0]` as the system block and nothing else:
-/// Qwen3.5's raises `System message must be at the beginning.` on the second,
-/// and llama.cpp's fallback for a template with no system role at all folds away
-/// only the first. The agent sends two — the body every chat shares and the
-/// turn's own — so on-device, and on any other server that renders a template,
-/// the second one is fatal.
-///
-/// A blank line between them, which leaves the body a byte prefix of the merged
-/// text and so still a token prefix of the rendered prompt: the warmed KV is
-/// found the way it was. Done here rather than where the two are built because
-/// `promptPrefixKeys` hashes per message and the body's own key is the shortest of
-/// them — merged any earlier, the prefill would warm a prefix no turn looks for.
+/// The system messages at the head of a request as one message: a chat template
+/// renders `messages[0]` as the system block and nothing else, so the agent's
+/// two would be fatal, and a blank line between them keeps the body a token
+/// prefix of the rendered prompt.
 List<LlmMessage> mergeLeadingSystem(List<LlmMessage> messages) {
   final head = messages.takeWhile((m) => m.role == LlmRole.system).toList();
   if (head.length < 2) return messages;
@@ -638,9 +606,8 @@ List<LlmMessage> mergeLeadingSystem(List<LlmMessage> messages) {
 }
 
 /// The message's text with the attachments that go as no block of their own
-/// folded in. A text file is worth reading inline; anything else is named, so
-/// the model knows to open it off disk rather than wait for bytes that will
-/// not come.
+/// folded in; text files are inlined, anything else is named so the model knows
+/// to open it off disk.
 String inlineText(LlmMessage message) {
   // The common case by far — every system message and every plain prompt — so
   // it does not pay for a buffer that would copy it back unchanged.

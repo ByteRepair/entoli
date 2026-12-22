@@ -11,9 +11,8 @@ import "package:entoli_core/model/models.dart";
 
 import "../../harness.dart";
 
-/// A `.skill` zip from [files] of relative-path to content, wrapped in a
-/// single top-level [folder] where one is given — the shape `package_skill.py`
-/// writes.
+/// A `.skill` zip from [files], wrapped in a top-level [folder] — the shape
+/// `package_skill.py` writes.
 Uint8List skillZip(Map<String, String> files, {String? folder}) {
   final archive = Archive();
   for (final entry in files.entries) {
@@ -50,8 +49,7 @@ void main() {
         isNot(contains("packaged/SKILL.md")),
       );
 
-      // Without a name in the frontmatter, the folder is the name — the zip's
-      // own folder, which is the only name there is.
+      // Without a frontmatter name, the zip folder is the name.
       final bare = parseSkillPackage(
         skillZip({
           "SKILL.md": "---\ndescription: d\n---\n\nBody.\n",

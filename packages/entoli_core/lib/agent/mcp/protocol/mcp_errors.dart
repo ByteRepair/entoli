@@ -21,7 +21,7 @@ sealed class McpException implements Exception {
   /// What a handshake that failed with this says of the version it was made
   /// in, which an [McpProtocol] may read otherwise of its own. An older server
   /// has no one way to refuse: it answers with an error of its choosing, a
-  /// bare 4xx, or nothing, and may end.
+  /// bare 4xx, or nothing.
   McpVerdict get verdict => McpVerdict.failed;
 
   @override

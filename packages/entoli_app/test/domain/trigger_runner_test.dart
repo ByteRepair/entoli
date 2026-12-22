@@ -39,8 +39,7 @@ void main() {
     config,
   );
 
-  /// The runner with its two callbacks and the fake driver captured, so a test
-  /// can assert what it stamped, when it told the sidebar, and what it drove.
+  /// The runner with its callbacks and fake driver captured for assertions.
   (TriggerRunner, List<Trigger>, List<String>, FakeTurnSender) runner(
     ChatRepository repository, {
     ReminderAlarms? alarms,
@@ -216,14 +215,11 @@ void main() {
 
       expect(result.chatId, chat.state.id);
       expect(driver.calls.single.chatId, chat.state.id);
-      // Not headless there: the created-chat flow wrote the trigger's meta;
-      // the existing chat keeps its own, and a trigger turn has an ask_user
-      // owner.
+      // The existing chat keeps its meta; a trigger turn has an ask_user owner.
       final meta = await repository.loadMeta(chat.state.id);
       expect(meta.approveMode, isNot(ApproveMode.never));
       // No sidebar entry to make: the chat exists already.
       expect(listed, isEmpty);
-      // The stamp still came first.
       expect(stamped.single.lastFiredAt, isNotNull);
     });
 
@@ -254,8 +250,7 @@ void main() {
         final (run, stamped, _, driver) = runner(repository, alarms: alarms);
         final result = await run.run(trigger(chatId: chatId), "", const []);
 
-        // No turn ran, and the notification is worded — the manager owns the
-        // disarm itself (targetGone), from the fire's own copy.
+        // No turn ran; the manager owns the disarm from the fire's own copy.
         expect(driver.calls, isEmpty);
         expect(result.targetGone, isTrue);
         expect(result.outcome, TurnOutcome.error);
@@ -272,8 +267,8 @@ void main() {
       final (run, _, _, driver) = runner(repo());
       await run.run(trigger(member: "researcher"), "", const []);
 
-      // Sigil included, on the head of the text: the composer resolves it
-      // into the message and the room routes it like any message sent.
+      // The sigil is kept on the head; the composer resolves it into the
+      // message.
       expect(driver.calls.single.prompt, "@researcher\n\nCheck the builds");
     });
 

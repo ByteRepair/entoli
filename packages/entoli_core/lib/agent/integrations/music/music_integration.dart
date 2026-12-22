@@ -11,7 +11,6 @@ final musicKind = IntegrationKind(
 
 enum PlaybackState { playing, paused, stopped }
 
-/// What the player has on.
 class NowPlaying {
   const NowPlaying({
     this.player,
@@ -46,7 +45,6 @@ class NowPlaying {
   };
 }
 
-/// One thing the player is told to do.
 sealed class MusicCommand {
   const MusicCommand();
 
@@ -129,10 +127,9 @@ class MusicItem {
   };
 }
 
-/// The device's music player: what is on, and the transport, every platform
-/// has. Searching the library and playing what is asked for by name are
-/// interfaces a platform's class implements where it can — [SearchesMusic],
-/// [PlaysMusicByQuery] — and `music_play` takes what it does.
+/// The device's music player, with library search and play-by-name as
+/// interfaces a platform implements where it can — [SearchesMusic],
+/// [PlaysMusicByQuery].
 abstract class MusicIntegration extends Integration {
   @override
   IntegrationKind get kind => musicKind;
@@ -162,9 +159,7 @@ abstract class MusicIntegration extends Integration {
   }
 }
 
-/// A player whose library can be searched and played from by id.
 abstract interface class SearchesMusic {
-  /// The kinds this library's search finds.
   Set<MusicItemKind> get searchable;
 
   Future<List<MusicItem>> search(
@@ -179,7 +174,6 @@ abstract interface class SearchesMusic {
   Future<void> playItem(String id);
 }
 
-/// A player that plays what is asked for by name, finding it itself.
 abstract interface class PlaysMusicByQuery {
   Future<void> playQuery(String query);
 }

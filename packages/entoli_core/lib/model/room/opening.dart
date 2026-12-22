@@ -4,11 +4,8 @@ import "../todo_reminder.dart";
 import "../wired_skill.dart";
 import "roster.dart";
 
-/// A turn about to open, worked out from the conversation it opens in: who
-/// answers, what they are handed, what they have heard, and what is written
-/// down to start it — the say where it is new to the log, and the empty
-/// reply, so a chat killed before the model says anything still shows what
-/// was asked.
+/// A turn about to open, worked out from the conversation: who answers, what
+/// they are handed, and what is written down to start it.
 final class Opening {
   Opening._({
     required this.answerer,
@@ -19,7 +16,6 @@ final class Opening {
     required this.records,
   });
 
-  /// The participant whose turn it is.
   final String answerer;
 
   /// The prompt as the participant is handed it, its routing stamped.
@@ -31,21 +27,15 @@ final class Opening {
   /// What the participant has heard: the conversation before [say].
   final List<Message> history;
 
-  /// The conversation with the turn in it.
   final Chat chat;
 
   /// What the log gains.
   final List<ChatRecord> records;
 
   /// The opening of a turn on [prompt] in [chat], or null for an edit whose
-  /// message has gone since, which has nothing to stand beside.
-  ///
-  /// [prompt] may be new or already on the log — said while the room ran, or
-  /// the reply a handoff answers. [replacing] is the message the turn is an
-  /// alternative to: the prompt an edit stands beside, the reply a
-  /// regenerate does. [member] is who the room's schedule decided answers,
-  /// where it decided ahead of the prompt; otherwise [roster] answers from
-  /// the prompt.
+  /// message has gone. [prompt] may be new or already on the log; [replacing]
+  /// is the message the turn is an alternative to, and [member] is who the
+  /// room's schedule decided answers.
   static Opening? of(
     Chat chat,
     Message prompt, {
@@ -66,8 +56,8 @@ final class Opening {
     if (at < 0) return null;
     final answerer = member ?? roster.answering(prompt);
 
-    // The app's note on the task list, only ahead of a prompt new to the
-    // log: one before a logged prompt would rewrite what the model has read.
+    // The task-list note only ahead of a prompt new to the log: before a logged
+    // one it would rewrite what the model has read.
     final reminder =
         replacing == null &&
             !logged &&
@@ -79,10 +69,8 @@ final class Opening {
           )?.message(id: newId(), to: answerer)
         : null;
 
-    // The routing record rides the say where it is written: stamped the one
-    // time here for a say new to the log, and the same copy logged and sent.
-    // One already on the log keeps the record the room made where it landed,
-    // since a member the library lost since does not rewrite the room's past.
+    // The routing record is stamped once here for a say new to the log; one
+    // already on the log keeps the record it landed with.
     final say = logged
         ? chat.messages[loggedAt]
         : prompt.copyWith(

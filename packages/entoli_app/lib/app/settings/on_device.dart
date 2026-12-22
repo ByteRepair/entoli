@@ -18,14 +18,14 @@ import "../../providers.dart";
 import "../downloads/model_downloads.dart";
 
 /// The accelerators this device turned out to have, or null where the engine
-/// offers no choice. Asked once and kept: it spawns the server with
+/// offers no choice; asked once and kept: it spawns the server with
 /// `--list-devices`, and the answer cannot change while the app runs.
 final localDevicesProvider = FutureProvider<List<LocalDevice>?>(
   (ref) => ref.watch(localEngineProvider).devices() ?? Future.value(null),
 );
 
 /// What the loaded models take up: [total] is the model host's whole
-/// footprint where it knows it, the models added up where not. [device] is
+/// footprint where it knows it, the models added up where not; [device] is
 /// what the device has to give, measured whether anything is loaded or not.
 typedef RunningUsage = ({
   int? total,
@@ -33,10 +33,9 @@ typedef RunningUsage = ({
   DeviceMemory? device,
 });
 
-/// [RunningUsage], asked again every few seconds while something shows it: a
-/// model's cache grows as a chat goes on, and the running list is a place to
-/// watch that happen. The clock stops the moment nothing listens, rather
-/// than when the provider is let go.
+/// [RunningUsage], asked again every few seconds while something shows it:
+/// the clock stops the moment nothing listens, rather than when the provider
+/// is let go.
 final runningUsageProvider = NotifierProvider<RunningUsageWatch, RunningUsage?>(
   RunningUsageWatch.new,
 );
@@ -157,9 +156,8 @@ Phrase? modelHashProblem(String sha256) {
       : Phrase((tr) => tr.models.sha256Hint);
 }
 
-/// A model from any link to a GGUF, added to the list and its download
-/// started. Only the link is needed: what the server needs is read off the
-/// file once it has arrived.
+/// Only the link is needed: what the server needs is read off the file once
+/// it has arrived.
 void addLocalModelByLink(
   T Function<T>(ProviderListenable<T> provider) read, {
   required String url,

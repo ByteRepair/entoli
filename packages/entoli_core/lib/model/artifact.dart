@@ -6,11 +6,10 @@ import "tool_arg.dart";
 /// tool call by this name.
 const artifactToolName = "artifact";
 
-/// What an `artifact` call's arguments hold. The [path] is required — a
-/// workspace-relative path to the HTML file to publish. [entryFile] is the
-/// basename of [path] — the file the viewer opens. [title] is optional, shown
-/// on the artifact card. [artifactId] is optional; if present, the artifact
-/// is updated in place rather than created anew.
+/// What an `artifact` call's arguments hold: [path] is a workspace-relative
+/// HTML file to publish, [entryFile] its basename, the file the viewer opens,
+/// [title] what the artifact card shows, and [artifactId] set to update one in
+/// place.
 class ArtifactArgs {
   const ArtifactArgs({
     required this.path,
@@ -25,9 +24,8 @@ class ArtifactArgs {
   final String? artifactId;
 }
 
-/// Parse an `artifact` call's arguments. A missing `path` is the one thing
-/// rejected, since the path is the whole point. The [entryFile] is derived
-/// from the basename of [path] — the viewer opens it.
+/// Parse an `artifact` call's arguments; only a missing `path` is rejected, and
+/// [entryFile] is derived from its basename.
 ArtifactArgs? artifactArgsFrom(String? argumentsJson) {
   final decoded = decodeArgs(argumentsJson);
   if (decoded == null) return null;

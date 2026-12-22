@@ -3,19 +3,18 @@ import "dart:io" as io;
 import "package:entoli_core/model/file_watches.dart";
 import "package:entoli_core/model/trigger.dart" show FileEvent;
 
-/// The machine's watcher: `dart:io`'s `Directory.watch`, recursive — the
-/// file tools read workspaces whole, and a trigger over `project:notes/`
-/// means everything under it. The platform's event shapes are translated to
-/// [FileEvent] here and nowhere else.
+/// The machine's watcher: `dart:io`'s `Directory.watch`, recursive, since the
+/// file tools read workspaces whole and a trigger over `project:notes/` means
+/// everything under it. Platform event shapes are translated to [FileEvent]
+/// here and nowhere else.
 class IoFileWatches implements FileWatches {
   const IoFileWatches();
 
   @override
   Stream<FileWatchEvent> watch(String root) {
-    // A path may be a file — the build-log case the tool schema itself
-    // suggests — and `Directory.watch` works over one on the platforms this
-    // runs; only *nothing there* is silence (the port's own bargain: the
-    // next registration rebuilds for a root that exists).
+    // A path may be a file — the build-log case the tool schema suggests —
+    // which `Directory.watch` handles here; only *nothing there* is silence,
+    // since the next registration rebuilds for a root that exists.
     if (io.FileSystemEntity.typeSync(root, followLinks: true) ==
         io.FileSystemEntityType.notFound) {
       return const Stream.empty();
@@ -47,9 +46,9 @@ class IoFileWatches implements FileWatches {
           ),
         )
         .handleError((Object _) {
-          // A watcher over a directory that has been removed since — a temp
-          // workspace swept, a project deleted — is silence, not a crash: the
-          // next registration rebuilds what the list still asks for.
+          // A watcher over a directory removed since — a temp workspace
+          // swept, a project deleted — is silence, not a crash: the next
+          // registration rebuilds what the list still asks for.
         });
   }
 }

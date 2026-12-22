@@ -59,7 +59,6 @@ abstract interface class TurnRoom {
   /// A turn read something said to it, so less is waiting to be read.
   void steerRead();
 
-  /// [turn]'s review moved the conversation's goal.
   void goalMoved(Turn turn, GoalEvent event);
 
   /// [turn] is over, written down, with [reason] — null where it was
@@ -68,12 +67,9 @@ abstract interface class TurnRoom {
 }
 
 /// One participant's turn, from the moment its reply opens to its true end:
-/// it hears what the participant answers, writes it down, carries itself on
-/// from a failure that may pass, and ends when its [Sitting] is stopped. The
-/// room starts it and is told when it is over.
-///
-/// What a turn keeps is its own — recorder, retry rounds — which is what
-/// lets a second turn run beside it without reaching across.
+/// it hears what the participant answers, writes it down, and ends when its
+/// [Sitting] is stopped. What it keeps is its own — recorder, retry rounds —
+/// so a second turn runs beside it without reaching across.
 final class Turn {
   Turn(
     this._room, {
@@ -93,17 +89,14 @@ final class Turn {
   final TurnRoom _room;
   RoomView get _view => _room.view;
 
-  /// The reply this turn writes.
   final String replyId;
 
   /// What the reply answers — a say, or the reply that handed off to it:
   /// what a stop held for a say, and whoever asked with it, find it by.
   final String? answers;
 
-  /// The sitting it was seated in.
   final Sitting sitting;
 
-  /// Who this turn speaks for.
   final Agent agent;
 
   /// The dispatch wave this turn belongs to: zero for the user's own, one
@@ -122,8 +115,7 @@ final class Turn {
   /// Its calls to sub-agents, by id.
   final _delegations = <String>{};
 
-  /// Whether the last failure may pass, and how many retry rounds were
-  /// spent finding out.
+  /// Whether the last failure may pass.
   bool _retryable = false;
   int _retryRound = 0;
 
@@ -132,7 +124,6 @@ final class Turn {
   String get errorLine => _errorLine;
   String _errorLine = "";
 
-  /// The reply as written so far.
   List<MessagePart> get parts => _recorder.parts;
 
   /// Completes at the turn's true end — across retry rounds, one completion.
@@ -366,11 +357,9 @@ final class Turn {
     return reason;
   }
 
-  /// A retryable failure is a blip the turn is carried on from, not an outcome:
-  /// wait out the backoff, then carry on as Continue would. The turn stays the
-  /// room's across the retry rounds, so whoever awaits [done] gets one
-  /// completion, at the true end. A stop ends the wait at once and is the
-  /// turn's ending.
+  /// A retryable failure is a blip: wait out the backoff, then carry on as
+  /// Continue would. The turn stays the room's across the retry rounds, so
+  /// whoever awaits [done] gets one completion. A stop ends the wait at once.
   Future<void> _retry(RetryPolicy retry) async {
     final retryRound = _retryRound++;
     if (_view.isClosed) return;
@@ -420,7 +409,6 @@ final class Turns {
 
   void leave(Turn turn) => _byReply.remove(turn.replyId);
 
-  /// The turn writing the reply [replyId].
   Turn? operator [](String replyId) => _byReply[replyId];
 
   /// The turn [handle] is speaking in.
@@ -431,7 +419,6 @@ final class Turns {
   Turn? answering(String sayId) =>
       _byReply.values.firstWhereOrNull((t) => t.answers == sayId);
 
-  /// Who is speaking.
   Set<String> get speaking => {
     for (final turn in _byReply.values) turn.agent.handle,
   };
@@ -442,7 +429,6 @@ final class Turns {
     for (final turn in _byReply.values) ...turn.steers.pending,
   ];
 
-  /// Take the say [id] back from the turn that has not read it yet.
   Message? withdrawSteer(String id) =>
       _byReply.values.map((t) => t.steers.withdraw(id)).nonNulls.firstOrNull;
 

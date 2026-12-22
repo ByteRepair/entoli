@@ -1,13 +1,10 @@
 import "l10n/translation.dart";
 
-/// How long a temporary chat lives after its TTL is enabled. Declaration
-/// order is the order the settings page offers them in.
-///
-/// A temporary chat is hidden from the sidebar once its expiry passes and
-/// deleted by a background sweep. The anchor and the denormalized expiry
-/// live on `ChatState`; the resolved duration is recomputed on every save
-/// from the anchor, so widening the app/project window extends an existing
-/// chat from its original anchor.
+/// How long a temporary chat lives after its TTL is enabled, declared in the
+/// order the settings page offers them. A temporary chat is hidden from the
+/// sidebar once its expiry passes and deleted by a background sweep; the expiry
+/// is recomputed on every save from the chat's anchor on `ChatState`, so
+/// widening the window extends an existing chat.
 enum TempChatTtl {
   off,
   hours24,
@@ -26,13 +23,11 @@ enum TempChatTtl {
   );
 }
 
-/// Human-readable labels, shared by the app, project and chat settings pages
-/// so they always agree.
+/// Labels shared by the app, project and chat settings pages so they agree.
 final tempChatTtlLabels = {for (final t in TempChatTtl.values) t: t.label};
 
-/// The window a TTL opens. Null for [TempChatTtl.off]. A month is 30 days and
-/// a year 365, as fixed [Duration]s: the codebase's tone is "dumb is fine", and
-/// calendar arithmetic would be a second answer to one comparison.
+/// The window a TTL opens, null for [TempChatTtl.off]; a month is 30 days and
+/// a year 365 as fixed [Duration]s rather than calendar arithmetic.
 Duration? tempChatTtlDuration(TempChatTtl t) => switch (t) {
   TempChatTtl.off => null,
   TempChatTtl.hours24 => const Duration(hours: 24),

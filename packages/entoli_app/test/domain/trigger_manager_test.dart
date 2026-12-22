@@ -13,12 +13,10 @@ import "package:entoli_core/model/turn_sender.dart";
 import "../fakes.dart";
 
 /// After every trigger fire date the suite seeds, so a trigger due "today" is
-/// due under it. Pinned rather than the wall clock so the suite does not rot
-/// against the calendar.
+/// due under it; pinned so the suite does not rot against the calendar.
 final _now = Clock.fixed(DateTime(2026, 8, 23, 9));
 
-/// The list, held in memory — the manager reads and writes it through this,
-/// exactly as it does through the provider in the app.
+/// The list, held in memory, read and written as the app's provider does.
 class FakeList implements TriggerList {
   FakeList(this.triggers);
 
@@ -75,9 +73,8 @@ void main() {
       ..nowOf = () {
         return DateTime(2026, 8, 23, 9);
       }
-      // The stamp goes through the list's replace, as the real runner's
-      // onTriggerFired does — but bound lazily, since the test rewires
-      // list.triggers after setUp.
+      // The stamp goes through the list's replace, bound lazily because tests
+      // rewire list.triggers.
       ..stampThrough = (trigger) => list.replace(trigger);
     alarms = FakeReminderAlarms();
   });
@@ -136,9 +133,7 @@ void main() {
       alarms.staleHeld = [1, 7];
       await manager(list, runner, alarms, clock: _now).reload();
 
-      // The job now wanted is scheduled; the one nobody wants is gone, and only
-      // the one nobody wants is — the just-scheduled code is not confused with
-      // the leftover.
+      // Only the unwanted job is cancelled, not the just-scheduled one.
       expect(alarms.scheduled.keys, {1});
       expect(alarms.cancelled, [7]);
     },
@@ -233,8 +228,8 @@ void main() {
     final mgr = manager(list, runner, alarms, clock: _now);
 
     final first = mgr.reload();
-    // Far enough in for the run to have started: asking the platform for the
-    // hold comes first, and it is a round trip.
+    // Far enough in for the run to start; asking the platform for the hold is
+    // a round trip.
     await pumpEventQueue();
     // While the first run hangs, another watcher arrives for the same id.
     await mgr.reload();
@@ -244,8 +239,8 @@ void main() {
     expect(runner.firedIds, ["r1"]);
   });
 
-  // Releasing mid-turn stops the service before the turn's own hold registers,
-  // killing the process under it — so doneFiring is a no-op while one runs.
+  // Releasing mid-turn would stop the service before the turn's hold
+  // registers.
   test(
     "a reload while a fire's turn is running does not release the hold",
     () async {
@@ -284,8 +279,8 @@ void main() {
   test(
     "sync arms every enabled trigger and cancels the dropped ones",
     () async {
-      // Before the triggers' fire time, so catch-up leaves them armed: this
-      // tests the alarm diff, not firing.
+      // Before the fire time, so catch-up leaves them armed; this tests the
+      // alarm diff.
       final before = Clock.fixed(DateTime(2026, 7, 1));
       final kept = trigger(id: "kept", nextFireAt: DateTime(2026, 9), code: 3);
       await list.write([
@@ -315,8 +310,8 @@ void main() {
         await manager(list, runner, alarms, clock: _now).reload();
 
         expect(runner.firedIds, isEmpty);
-        // Re-armed for the time it was already due, which the system delivers at
-        // once — and its receiver is what may hold the process.
+        // Re-armed for the time it was already due, which the system delivers
+        // at once.
         expect(alarms.scheduled[5], DateTime(2026, 8, 22, 9));
         expect(list.triggers.single.lastFiredAt, isNull);
       },
@@ -382,8 +377,8 @@ void main() {
     // nudge below.
     runner.firedIds.clear();
 
-    // Only the nudged id is claimed: the alarm stashed one, and the other
-    // trigger — no longer overdue — is not fired by the nudge's arrival.
+    // Only the nudged id is claimed; the other, no longer overdue, is not
+    // fired.
     list.triggers = [
       nudged,
       trigger(id: "other", nextFireAt: DateTime(2026, 9), code: 8),
@@ -424,10 +419,8 @@ void main() {
       alarms.fire("late-r");
       await mgr.onNudged();
 
-      // The nudge asked the kind, so the reason is the schedule's own words —
-      // what was set, the same a timer-spotted fire carries — and the
-      // lateness is the manager's one computation: "Ran late." in the
-      // notification, for a nudge-late fire and not only a caught-up one.
+      // The nudge asks the kind, so the reason is the schedule's own words;
+      // lateness is the manager's.
       expect(runner.reasons.single, contains("1 Aug"));
       expect(runner.reasons.single, contains("9:00 AM"));
       expect(alarms.posted.single.body, contains("late"));
@@ -435,9 +428,8 @@ void main() {
   );
 
   group("with the file kind registered", () {
-    // See `trigger_file_kind_test.dart` for the kind in isolation; here
-    // the registry — a FileKind over a fake watcher — reaches a fire
-    // through the whole manager, and the fire is stamped like any other.
+    // The registry, a `FileKind` over a fake watcher, reaches a fire through
+    // the whole manager here.
     late FakeFileWatches watches;
 
     setUp(() {
@@ -515,8 +507,8 @@ void main() {
         );
         await mgr.reload();
 
-        // The disarm is the fire's own stamp: disabled, nothing armed — and
-        // not silently reverted to armed the way a stale-copy stamp would.
+        // The disarm is the fire's own stamp, not silently reverted by a stale
+        // copy.
         final after = list.triggers.single;
         expect(after.enabled, isFalse);
         expect(after.nextFireAt, isNull);
@@ -524,17 +516,16 @@ void main() {
         // "The task failed." beside it.
         expect(runs.posts.single.body, contains("no longer exists"));
         expect(alarms.posted, isEmpty);
-        // The runner was asked once — and answered targetGone; the disarm is
-        // the manager's, from the fire's own copy.
+        // The runner was asked once; the disarm is the manager's, from the
+        // fire's own copy.
         expect(runs.firedIds, ["g1"]);
       },
     );
   });
 }
 
-/// A [TriggerRuns] that reports the target gone but posts as the real
-/// runner does — the worded notification being the runner's, before the
-/// manager's stamp.
+/// A [TriggerRuns] that reports the target gone but posts as the real runner
+/// does.
 class _GoneTargetRuns implements TriggerRuns {
   final firedIds = <String>[];
   final posts =

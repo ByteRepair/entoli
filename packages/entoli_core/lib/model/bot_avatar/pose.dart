@@ -6,7 +6,6 @@ import "dart:math" as math;
 
 import "../l10n/translation.dart";
 
-/// What the avatar is doing: at rest, working something out, or pleased.
 enum BotMood {
   idle,
   thinking,

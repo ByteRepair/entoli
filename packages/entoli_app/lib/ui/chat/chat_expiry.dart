@@ -9,9 +9,8 @@ import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../selection.dart";
 
-/// A temporary chat whose window has passed is offered a choice between
-/// keeping it — its TTL turned off — and deleting it, asked over [context].
-/// The chat page asks once per open.
+/// The chat page asks once per open whether to keep or delete a temporary
+/// chat past its window.
 Future<void> checkChatExpiry(
   BuildContext context,
   String chatId,

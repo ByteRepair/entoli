@@ -16,11 +16,6 @@ typedef ProviderDraft = ({LlmProviderConfig config, String? setKey});
 /// which adopts it.
 typedef SaveDraft = Future<void> Function(ProviderDraft draft);
 
-/// A provider being added or edited, as its page holds it. A new one starts
-/// from [preset], or from nothing for an endpoint typed in by hand; an edit
-/// is read as the preset its entry is of. What is left empty falls back to
-/// the preset's: its name, its base URL, its models.dev id. A field is
-/// changed through [change], which tells the page.
 class ProviderEdit extends ChangeNotifier {
   ProviderEdit(
     this.provider, {
@@ -39,11 +34,9 @@ class ProviderEdit extends ChangeNotifier {
     _saved = _fields;
   }
 
-  /// The entry edited; null for a new one.
   final LlmProviderConfig? provider;
 
-  /// The preset the entry is of. A CLI has none once it is saved: its entry
-  /// is its program.
+  /// A CLI has none once it is saved: its entry is its program.
   final LlmProvider? preset;
 
   /// The id it is saved under: a new entry's is given before the dialog
@@ -53,7 +46,6 @@ class ProviderEdit extends ChangeNotifier {
 
   final bool Function(String name) nameTaken;
 
-  /// The key kept for it now, where there is one.
   final String? storedKey;
 
   LlmApi _api;
@@ -64,8 +56,8 @@ class ProviderEdit extends ChangeNotifier {
 
   String name;
 
-  /// The key typed. Typing clears a refusal, and a "Remove saved key"
-  /// pressed before it: a key typed after that replaces rather than removes.
+  /// Typing clears a refusal, and a "Remove saved key" pressed before it: a
+  /// key typed after that replaces rather than removes.
   String get key => _key;
   set key(String value) {
     _key = value;
@@ -75,7 +67,6 @@ class ProviderEdit extends ChangeNotifier {
 
   String _key = "";
 
-  /// "Remove saved key" pressed.
   bool removeKey = false;
   String baseUrl;
   String modelsEndpoint;
@@ -93,7 +84,6 @@ class ProviderEdit extends ChangeNotifier {
   bool get rejected => _rejected;
   var _rejected = false;
 
-  /// What the fields held when the page opened.
   late final _Fields _saved;
 
   _Fields get _fields => (
@@ -105,7 +95,6 @@ class ProviderEdit extends ChangeNotifier {
     command: command,
   );
 
-  /// Whether Save has anything to save. A new entry always does.
   bool get edited =>
       adding ||
       key.trim().isNotEmpty ||
@@ -115,7 +104,6 @@ class ProviderEdit extends ChangeNotifier {
 
   var _disposed = false;
 
-  /// [edit] applied to the fields, and the page told.
   void change(void Function() edit) {
     edit();
     _notify();
@@ -123,7 +111,7 @@ class ProviderEdit extends ChangeNotifier {
 
   /// [draft] to [store], once its key is taken, there is no key to ask
   /// about, no answer came (which is not a no), or a refusal is being saved
-  /// anyway. One save at a time.
+  /// anyway.
   Future<void> save(KeyCheck check, SaveDraft store) async {
     if (_saving) return;
     _saving = true;
@@ -169,7 +157,7 @@ class ProviderEdit extends ChangeNotifier {
 
   /// What an empty name is saved as: the preset's, and where another entry
   /// already has it, numbered on from 02 — the unnumbered one being the
-  /// first. The name is what a model is picked by, so two cannot share one.
+  /// first.
   String get derivedName {
     final base = preset?.displayName ?? "";
     return base.isEmpty ? base : freeProviderName(base, nameTaken);
@@ -266,7 +254,6 @@ Future<bool?> checkProviderKey(KeyCheck check, ProviderDraft draft) async {
   }
 }
 
-/// What a refused key is told.
 String keyRefused(LlmProviderConfig config, Translations tr) =>
     switch (presetOf(config)) {
       final preset? => tr.models.providerDidNotAcceptThis(
@@ -275,8 +262,8 @@ String keyRefused(LlmProviderConfig config, Translations tr) =>
       null => tr.models.theProviderDidNotAccept,
     };
 
-/// Whether [config] can answer, in plain words for a preset. An endpoint
-/// typed in by hand is told apart by its address, which its owner knows.
+/// An endpoint typed in by hand is told apart by its address, which its owner
+/// knows.
 String providerStatus(
   LlmProviderConfig config, {
   required String? storedKey,

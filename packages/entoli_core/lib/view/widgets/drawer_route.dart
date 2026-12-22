@@ -6,7 +6,6 @@ import "nav_drawer.dart" show compactWidth;
 
 export "drawer_anchor.dart";
 
-/// Opens [page] in a [DrawerRoute] over [context]'s navigator.
 Future<T?> openDrawer<T>(
   BuildContext context,
   WidgetBuilder page, {
@@ -22,13 +21,9 @@ Future<T?> openDrawer<T>(
 
 /// A page over the one beneath, which is dimmed and takes no input: a tap on
 /// it, or Escape, leaves the way back does, so a `DiscardGuard` inside still
-/// asks first.
-///
-/// Where it sits is its [anchor]'s; narrower than [compactWidth], it is a
-/// plain page pushed the platform's way whatever the anchor. A resize moves
-/// between the two, the page keeping its state. Pushed straight over
-/// another drawer it is stacked: no scrim of its own, the one below already
-/// dimming the page, and gone back from rather than closed.
+/// asks first. Narrower than [compactWidth] it is a plain page whatever the
+/// anchor, and resizing moves between the two keeping state. Over another
+/// drawer it stacks: no scrim of its own, gone back from rather than closed.
 class DrawerRoute<T> extends PageRoute<T> {
   DrawerRoute({
     required this.builder,
@@ -41,9 +36,8 @@ class DrawerRoute<T> extends PageRoute<T> {
   final WidgetBuilder builder;
   final DrawerAnchor anchor;
 
-  /// Whether it is a drawer rather than a page: kept by [_Drawer] from the
-  /// window, and a field because the framework reads the barrier's getters
-  /// outside a build.
+  /// Whether it is a drawer rather than a page, kept by [_Drawer] from the
+  /// window; a field because the barrier's getters are read outside a build.
   bool _drawn = true;
 
   // The scope builds the transition before [_Drawer] has looked at the
@@ -77,8 +71,8 @@ class DrawerRoute<T> extends PageRoute<T> {
     });
   }
 
-  /// Whether the route below is a drawer too. A notifier, since [_Drawer]
-  /// is built once and the route below can change under it.
+  /// Whether the route below is a drawer too; a notifier since [_Drawer] is
+  /// built once and the route below can change under it.
   final _stacked = ValueNotifier(false);
 
   @override
@@ -159,9 +153,8 @@ class DrawerRoute<T> extends PageRoute<T> {
   }
 }
 
-/// Whether the page below is in a drawer that is left by closing rather than
-/// gone back from — one over a page, not stacked on another drawer: what
-/// [PageBar] draws its way out by.
+/// Whether the page below is in a drawer left by closing rather than gone back
+/// from; [PageBar] draws its way out by it.
 class InDrawer extends InheritedWidget {
   const InDrawer({super.key, required this.closes, required super.child});
 
@@ -184,13 +177,12 @@ class _Drawer extends StatefulWidget {
 }
 
 class _DrawerState extends State<_Drawer> {
-  // Built once and kept under a key, so a resize rebuilds none of the page
-  // and moving it between drawer and page keeps its state.
+  // Built once under a key, so a resize rebuilds none of the page and moving it
+  // between drawer and page keeps its state.
   //
   // Escape is bound here rather than left to the app's DismissIntent: a
-  // Scaffold in the page answers that intent for its own drawer, disabled,
-  // and a disabled answer still ends the search, so a focused field would
-  // keep the drawer open.
+  // Scaffold answers that intent for its own drawer, disabled, and a disabled
+  // answer still ends the search.
   late final Widget _page = Shortcuts(
     shortcuts: const {SingleActivator(LogicalKeyboardKey.escape): _Leave()},
     child: Actions(
@@ -226,8 +218,8 @@ class _Leave extends Intent {
   const _Leave();
 }
 
-/// Escape, the way a tap beside the drawer goes: only while it is a drawer.
-/// Disabled, the key goes on to the app as on any page.
+/// Escape, the way a tap beside the drawer goes, only while it is a drawer;
+/// disabled, the key goes on to the app as on any page.
 class _LeaveAction extends Action<_Leave> {
   _LeaveAction(this.route);
 

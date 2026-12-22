@@ -10,11 +10,9 @@ import "protocol/mcp_protocols.dart";
 import "protocol/mcp_session.dart";
 
 /// Which protocol version a server was found to speak, kept in a file so the
-/// next connection begins in it. A server that answers the preferred one at
-/// once has no entry: only an older one, or one slow to start.
-///
-/// An entry is dropped once the server may speak another version: it or the
-/// app was updated, its configuration changed, or a week has passed.
+/// next connection begins in it; an entry is dropped once the server may
+/// speak another version: it or the app was updated, its configuration
+/// changed, or a week has passed.
 class McpVersionMemory {
   McpVersionMemory(this._fs, this._path, {required this.appVersion})
     : _writer = RenameWriter(_fs);

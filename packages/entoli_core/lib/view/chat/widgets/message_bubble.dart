@@ -55,47 +55,36 @@ class MessageBubble extends ConsumerStatefulWidget {
   final Message message;
 
   /// The author's face, drawn beside the name where the message names an
-  /// addressed member — the page's answer is the whole gate. In hand — the
-  /// page resolves it — so the bubble stays a StatelessWidget-and-State over
-  /// what it is told. A Bot Avatar is live: it thinks while the reply is
-  /// being written and idles once it is done, follows the pointer, and is
-  /// happy for a while when tapped. Rows the list keeps built off screen
-  /// cost nothing, since an avatar that is not painted stops its ticker.
+  /// addressed member: the page's answer is the whole gate, and a prompt's
+  /// "You" is never one.
   final AgentFace? avatar;
 
-  /// The turn state it is drawn against: whether it is being written, what
-  /// the turn says beside the spinner, what a running command has printed.
   final MessageMoment moment;
 
-  /// The newest message of the thread: its author's Bot Avatar is the one
-  /// live in the conversation, the rest drawing stills — one avatar moving
-  /// per chat rather than one per reply. A tap still wakes any of them.
+  /// The newest message of the thread: its author's avatar is the one live in
+  /// the conversation — one avatar moving per chat rather than one per reply.
   final bool latest;
 
-  /// What can be done to the message, and when: threads, delete, edit,
-  /// regenerate, react. Null is a transcript shown read-only.
+  /// What can be done to the message. Null is a transcript shown read-only.
   final MessageActions? actions;
 
   /// Read this message out, or stop reading it. Null where there is no speech
   /// model to read it with.
   final VoidCallback? onSpeak;
 
-  /// This is the message being read out. The button then offers to stop, and
-  /// the row stays up while it reads — otherwise stopping would mean going
-  /// looking for the button that started it.
+  /// This is the message being read out; the action row stays up while it
+  /// reads, so stopping does not mean hunting for the button that started it.
   final bool isSpeaking;
 
-  /// Open a link tapped in the rendered markdown. Receives the `href`. Null
-  /// is [openMarkdownLink].
+  /// Open a link tapped in the rendered markdown; null is [openMarkdownLink].
   final ValueChanged<String>? onTapLink;
 
-  /// Answer this message: a passage selected in it, by the selection menu's
-  /// Reply, or the whole of it, by the action row's. A reply's quote carries
-  /// its author's handle, so the answer is addressed to them.
+  /// Answer this message; a reply's quote carries its author's handle, so the
+  /// answer is addressed to them.
   final ValueChanged<Quote>? onReply;
 
-  /// The emoji this message has been reacted with, drawn at the end of its
-  /// action row whether or not the actions are showing.
+  /// The emoji this message has been reacted with, drawn whether or not the
+  /// actions show.
   final List<String> reactions;
 
   /// The key for the bubble of a steer read into this reply, by the steer's
@@ -111,9 +100,9 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
   bool _tapped = false;
   Offset? _pressedAt;
 
-  /// Uncovering the icons redraws the icons. A `setState` would rebuild the
-  /// whole message — every label re-parsing its call's arguments — to change
-  /// one opacity, and the pointer crosses a message twice on its way past.
+  /// Uncovering the icons redraws them: a `setState` would rebuild the whole
+  /// message — every label re-parsing its call's arguments — to change one
+  /// opacity.
   final ValueNotifier<bool> _shown = ValueNotifier(false);
 
   void _show({bool? hovered, bool? tapped}) {
@@ -160,9 +149,8 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
       ? systemNotificationBody(widget.message.plainText)
       : widget.message.plainText;
 
-  /// What the message reads, not what conv.jsonl keeps: the formatted
-  /// text is what a reader would paste into another document, its formulas
-  /// drawn as they are here. Raw markdown is the button beside it.
+  /// What the message reads, not what conv.jsonl keeps; raw markdown is the
+  /// button beside it.
   Future<void> _copy() async {
     final content = await replyContentOf(_source, context.findRenderObject());
     if (!mounted) return;
@@ -174,7 +162,6 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
     );
   }
 
-  /// Quote [passage] of the message to the composer, or all of it.
   void _reply([String? passage]) =>
       widget.onReply?.call(Quote.of(widget.message, passage: passage));
 
@@ -198,10 +185,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
     final isUser = widget.message.role == MessageRole.user;
     final align = isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start;
     // The reply has no tint behind it and no name over it: it is the page
-    // rather than something said to one side of it, and nothing else in the
-    // conversation is drawn full width and unbubbled — so both were the layout
-    // said a second time. The other three keep a name, which is what makes the
-    // prompt something said and a tool run something reported.
+    // rather than something said to one side of it.
     final speaker = _layout.speaker;
     final name = speaker.name;
     final bg = _fillOf(theme, speaker.tint);
@@ -240,9 +224,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           // The member's face where there is one, beside the
-                          // name — the page's bytes are the whole gate already:
-                          // they arrive only where the label names a member,
-                          // and a prompt's "You" is never one.
+                          // name: the page's bytes are the whole gate.
                           if (widget.avatar != null) ...[
                             AgentPictureImage(
                               face: widget.avatar,
@@ -266,9 +248,9 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
                     ),
                   // One area for the whole reply, so a drag runs from the
                   // first paragraph to the last rather than stopping at the
-                  // bubble — or the tool label — it started in; the labels
-                  // inside stay disabled. What it copies is the area's own
-                  // business: see `RichSelectionArea`.
+                  // bubble it started in; the labels inside stay disabled. What
+                  // it copies is the area's own business: see
+                  // `RichSelectionArea`.
                   RichSelectionArea(
                     markdown: () => _source,
                     onReply: widget.onReply == null ? null : _reply,
@@ -289,8 +271,8 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
     );
   }
 
-  /// The replies suggested under this answer. Grown into rather than shown,
-  /// so a list following the end is pushed up as they arrive.
+  /// The replies suggested under this answer, grown into rather than shown so a
+  /// list following the end is pushed up as they arrive.
   Widget _suggestions() {
     final can = _can;
     return AnimatedSize(
@@ -387,13 +369,9 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
       ],
     ),
     // Kept whether or not there is anything to show, so a message does not
-    // shift under the pointer the moment the actions appear.
-    // The reactions stay put whether the actions show or not: they are what
-    // was said about the message, not something to do to it. They lead the
-    // row from its outer end — the left under a reply, the right under the
-    // user's own, the row read backwards there — so the actions fading beside
-    // them never move them. The divider goes with the actions, so it never
-    // stands alone.
+    // shift under the pointer. The reactions stay put whether the actions show
+    // or not, and lead the row from its outer end — the left under a reply,
+    // the right under the user's own. The divider goes with the actions.
     builder: (context, shown, child) {
       final up = shown || widget.isSpeaking;
       final reactions = widget.reactions;
@@ -445,7 +423,6 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
     onPressed: _can.canStep(step) ? () => _can.step(step) : null,
   );
 
-  /// The message as the core lays it out, each block drawn its own way.
   List<Widget> _rows(BuildContext context, Color? bg) {
     final theme = Theme.of(context);
     final blocks = _layout.blocks(WidgetReader(ref), widget.moment);
@@ -496,8 +473,7 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
 
   /// A label sits inside the message's selection region but is not part of
   /// what the message says, so dragging past one must not put "Thought for
-  /// 12 seconds" on the clipboard. Its own detail is a route and so is
-  /// outside the region already.
+  /// 12 seconds" on the clipboard.
   Widget _label(Widget child) => SelectionContainer.disabled(child: child);
 
   void _onTapLink(String href) => widget.onTapLink != null
@@ -592,9 +568,8 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
   }
 }
 
-/// Stands in for the reply until the first text arrives, beside the line
-/// the core picked for it — trouble, in the error colour, over what the turn
-/// is doing.
+/// Stands in for the reply until the first text arrives, beside the line the
+/// core picked for it; trouble shows in the error colour.
 class _Spinner extends StatelessWidget {
   const _Spinner({required this.color, this.line, this.isError = false});
   final Color color;

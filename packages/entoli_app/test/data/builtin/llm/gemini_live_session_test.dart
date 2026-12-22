@@ -12,13 +12,11 @@ import "fake_socket.dart";
 void main() {
   late List<FakeSocket> sockets;
 
-  /// Whether the service takes a socket's setup by itself.
   late bool answers;
   late FakeLiveAudio audio;
   late GeminiLiveSession session;
   late List<LiveEvent> events;
 
-  /// Dials, and has the service take the setup of each socket as it is sent.
   Future<FakeSocket> dial(Uri _, {List<String>? protocols}) async {
     final socket = FakeSocket();
     sockets.add(socket);
@@ -44,7 +42,6 @@ void main() {
 
   tearDown(() => session.close());
 
-  /// Everything sent since the setup.
   List<Map<String, dynamic>> said() => sockets.last.sent.skip(1).toList();
 
   Map<String, dynamic> turn(Map<String, dynamic> content) => {

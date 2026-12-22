@@ -6,17 +6,15 @@ import FlutterMacOS
 
 /// A method channel whose generations run as tasks and answer in frames —
 /// `reasoning`, `text`, `toolCall`, `done`, `error`, each carrying the id it
-/// was asked under — which Dart's `ChannelGeneration` reads. The system model
-/// (`AppleFmChannel`) and the MLX models (`MlxChannel`) are both one of
-/// these, each on a channel of its own; what they share is the bookkeeping a
-/// stop reaches a running generation through.
+/// was asked under — which Dart's `ChannelGeneration` reads; what the
+/// subclasses share is the bookkeeping a stop reaches a running generation
+/// through.
 class GenerationChannel: NSObject {
   let channel: FlutterMethodChannel
 
-  /// The generations in flight, by id — the handle a stop reaches the
-  /// running generation through. Written on the main thread only: the
-  /// handler inserts, and everything the generation itself does to the
-  /// dictionary is posted, so a background Task never touches it.
+  /// The generations in flight, by id — the handle a stop reaches the running
+  /// generation through. Written on the main thread only, so a background Task
+  /// never touches it.
   private var generations: [String: Task<Void, Never>] = [:]
 
   init(name: String, messenger: FlutterBinaryMessenger) {
@@ -40,9 +38,8 @@ class GenerationChannel: NSObject {
     }
   }
 
-  /// Runs `body` off the main thread and answers the call with what it
-  /// returns, on the main thread, or with a `FlutterError` coded `code`
-  /// whose message is what it threw — for a call that is not a generation.
+  /// Runs `body` off the main thread and answers with what it returns, or with
+  /// a `FlutterError` coded `code` whose message is what it threw.
   func answer(
     _ result: @escaping FlutterResult, code: String = "failed",
     _ body: @escaping () async throws -> Any?
@@ -71,10 +68,8 @@ class GenerationChannel: NSObject {
   }
 
   /// Starts the generation the call's `id` names and answers at once, its
-  /// frames following on the channel. Held before the reply, so a cancel
-  /// racing the start finds the task; retained until the generation ends,
-  /// which is what breaks the cycle the captured self would otherwise hold —
-  /// so every exit of `body`, the early ones included, ends it here.
+  /// frames following on the channel; held before the reply so a cancel racing
+  /// the start finds the task, and retained until the generation ends.
   func startGeneration(
     _ call: FlutterMethodCall, _ result: FlutterResult,
     _ body: @escaping (String, [String: Any]) async -> Void

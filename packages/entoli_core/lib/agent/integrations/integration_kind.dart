@@ -6,9 +6,8 @@ import "../connectors/connector_kind.dart";
 /// apart from `Integration` because an agent's file reaches devices with no
 /// implementation, and its editor still has to write the grant.
 ///
-/// A kind with a [parent] is a sub-integration: a part of its parent the user
-/// consents to on its own, being a separate permission or a larger reach. It
-/// works only while its parent does, and the lists draw it under it.
+/// A kind with a [parent] is a sub-integration, working only while its parent
+/// does and drawn under it in the lists.
 class IntegrationKind implements ConnectorKind {
   IntegrationKind({
     required this.id,

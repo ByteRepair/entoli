@@ -5,12 +5,9 @@ import "../templates.dart" show substitute, systemProse;
 import "agent_tool.dart";
 import "turn.dart";
 
-/// The one tool that runs nothing: the agent puts questions to the user and
-/// waits. Offered whether or not there is a shell — a device with none cannot
-/// run a command, but it can still ask — and never where nobody is there to
-/// answer.
-/// The call and its answers are a pair like any other, so a finished chat
-/// still shows what was asked and picked.
+/// Puts questions to the user and waits. Offered whether or not there is a
+/// shell, and never where nobody is there to answer. The call and its answers
+/// are a pair like any other, so a finished chat still shows what was asked.
 class AskTool extends AgentTool {
   AskTool(super.offer);
 
@@ -103,14 +100,13 @@ class AskTool extends AgentTool {
       questions: questions,
       argumentsJson: call.argumentsJson,
     );
-    // Emitted before it is awaited, for the same reason an approval is: the
-    // panel is where the answers come from.
+    // Emitted before it is awaited, like an approval: the panel is where the
+    // answers come from.
     yield QuestionRequestEvent(request);
     yield toolOk(call, askAnswers(questions, await turn.answer(request)));
   }
 }
 
-/// What the model is told when it called the tool with nothing askable in it.
 const askFormatError =
     'The $askToolName tool takes {"questions": [{"question": "...", "options": '
     '[{"label": "..."}]}]}. Every question needs at least one option, because '

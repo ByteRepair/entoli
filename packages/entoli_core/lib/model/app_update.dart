@@ -13,11 +13,8 @@ const updateRepo = "ByteRepair/entoli";
 Uri latestReleaseUrl([String repo = updateRepo]) =>
     Uri.https("github.com", "/$repo/releases/latest");
 
-/// The release assets, named after the app rather than the version — a
-/// person is what downloads them and the tag is where a version lives — so
-/// the same names serve every release. These are the names the app looks
-/// for, and a release that renames one is a release the updater skips with
-/// an error saying so.
+/// The release assets, named after the app rather than the version so the same
+/// names serve every release; the updater skips a release that renames one.
 const appImageAsset = "entoli-x86_64.AppImage";
 const dmgAsset = "entoli-arm64.dmg";
 const msiAsset = "entoli-installer.msi";
@@ -26,14 +23,12 @@ const msiAsset = "entoli-installer.msi";
 /// follows from it, and so does [available].
 enum UpdateFlavour { linux, macos, windows }
 
-/// The asset the release ships for [flavour].
 String assetFor(UpdateFlavour flavour) => switch (flavour) {
   UpdateFlavour.linux => appImageAsset,
   UpdateFlavour.macos => dmgAsset,
   UpdateFlavour.windows => msiAsset,
 };
 
-/// Where a release tags [asset] can be fetched from.
 String assetDownloadUrl(String tag, String asset) =>
     "https://github.com/$updateRepo/releases/download/$tag/$asset";
 
@@ -63,9 +58,8 @@ List<int> versionParts(String version) {
   return [for (final part in core.split(".")) int.tryParse(part) ?? 0];
 }
 
-/// The tag a `releases/latest` redirect points at, or null where it does not.
-/// The segment after the path's `tag/` is the whole of what the check wants,
-/// and GitHub puts it there — one segment, even where a stray `/` follows.
+/// The tag a `releases/latest` redirect points at, or null where it does not:
+/// the segment after the path's `tag/`.
 String? latestTagOf(Uri location) {
   const marker = "/tag/";
   final at = location.path.indexOf(marker);

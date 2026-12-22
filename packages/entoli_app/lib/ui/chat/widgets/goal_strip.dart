@@ -7,14 +7,11 @@ import "package:entoli_core/view/translation.dart";
 
 import "../../../core/l10n/translation.dart";
 
-/// The chat's goal, one row above the composer while there is one: what it
-/// is, where it stands, and the buttons `/goal pause`, `resume` and `clear`
-/// are — pressed, each is sent as that command, so the composer and the row
-/// are one route. See "Goals" in `packages/entoli_core/lib/model/AGENTS.md`.
+/// The chat's goal, one row above the composer while there is one. See "Goals"
+/// in `packages/entoli_core/lib/model/AGENTS.md`.
 class GoalStrip extends StatelessWidget {
   const GoalStrip({super.key, required this.goal, required this.onCommand});
 
-  /// The chat's goal as its log leaves it; null draws nothing.
   final ChatGoal? goal;
 
   /// Sends `/goal <verb>` the way the composer would.
@@ -90,6 +87,5 @@ class GoalStrip extends StatelessWidget {
   }
 }
 
-/// A goal standing at [status], as an icon — the row's, and the marks that
-/// leave it there.
+/// A goal standing at [status], as an icon.
 IconData goalStatusIcon(GoalStatus status) => iconOf(goalGlyph(status));

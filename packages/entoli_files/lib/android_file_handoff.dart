@@ -15,14 +15,12 @@ import "package:entoli_core/model/mime.dart";
 import "zip.dart";
 
 /// Android, where every route runs through an intent and `FilesChannel.kt` is
-/// the other end of `agent_chat/files`. There is no file manager to point at a
-/// folder and no chooser of Entoli's own: files leave through the share sheet
-/// and come back the same way, from another app sharing to Entoli.
-///
-/// Everything the channel is handed is a copy under the app's cache rather than
-/// the workspace file itself, because a `FileProvider` only mints URIs under
-/// the paths it is configured with and one cache directory is the whole of that
-/// configuration. See "The hand-offs" in this package's AGENTS.md.
+/// the other end of `agent_chat/files`. Files leave through the share sheet and
+/// come back the same way. What the channel is handed is a copy under the app's
+/// cache rather than the workspace file itself, because a `FileProvider` only
+/// mints URIs under the paths it is configured with and one cache directory is
+/// the whole of that configuration. See "The hand-offs" in this package's
+/// AGENTS.md.
 class AndroidFileHandoff implements FileHandoff {
   AndroidFileHandoff() {
     _channel.setMethodCallHandler(_onCall);
@@ -69,10 +67,9 @@ class AndroidFileHandoff implements FileHandoff {
     });
   }
 
-  /// The staged copies, named but not read. `FilesChannel` hands over the
-  /// directory it put them in, and each one is moved out of it when a workspace
-  /// is picked — so nothing here holds a share's bytes, and reading the queue
-  /// still empties it.
+  /// The staged copies, named but not read: `FilesChannel` hands over the
+  /// directory it put them in, and each is moved out of it when a workspace is
+  /// picked, so nothing here holds a share's bytes.
   @override
   Future<List<IncomingFile>> takeShare() async {
     final staged = await _invoke<List<Object?>>("takeShare") ?? const [];
@@ -92,10 +89,8 @@ class AndroidFileHandoff implements FileHandoff {
   };
 
   /// The copies the share sheet and the viewer are handed. A folder becomes one
-  /// zip, since an intent carries files; several files stay several, which is
-  /// what `ACTION_SEND_MULTIPLE` is for. A selection may span folders: the
-  /// zip names its members from the folder they share, and a file name
-  /// already staged is staged again numbered.
+  /// zip, since an intent carries files; a file name already staged is staged
+  /// again numbered.
   Future<List<String>> _stage(List<String> paths) async {
     final dir = await _emptyStagingDir();
     final folders = await Future.wait(paths.map(FileSystemEntity.isDirectory));

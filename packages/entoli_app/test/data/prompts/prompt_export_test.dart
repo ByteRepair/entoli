@@ -46,9 +46,8 @@ void main() {
           project: "work",
         );
         expect(bytes, isNotNull);
-        // The zip holds the folder's files under the folder's own name. Only
-        // the import, not the export, holds a package to the spec — the strict
-        // parser would refuse these bytes, which is the point.
+        // The zip holds the folder's files under its own name; only the import
+        // holds a package to the spec.
         final archive = ZipDecoder().decodeBytes(bytes!);
         expect(
           archive.files.map((f) => f.name),

@@ -60,7 +60,6 @@ class AgendaCard extends StatelessWidget {
   static DateTime _dayOf(DateTime at) => DateTime(at.year, at.month, at.day);
 }
 
-/// One event: when, beside what and where.
 class _EventRow extends StatelessWidget {
   const _EventRow(this.event);
 

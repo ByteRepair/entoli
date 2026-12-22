@@ -1,9 +1,8 @@
 import "package:entoli_core/model/memory_plan.dart";
 import "package:flutter_test/flutter_test.dart";
 
-/// How a budget is shared out inside MLX. The shape is Qwen3.5 4B's, the one
-/// MLX model the catalog offers, as its `config.json` and its weights say;
-/// the budget is an iPhone 18 Pro's (seven tenths of the 6 GB it allows).
+/// How a budget is shared out inside MLX, shaped like Qwen3.5 4B on an
+/// iPhone 18 Pro.
 void main() {
   const qwen = ModelShape(
     weightBytes: 3034300695,

@@ -23,17 +23,14 @@ class RateLimitHeader {
   final Phrase label;
   final UsageUnit unit;
 
-  /// A limit counted per minute: a pace rather than an allowance, which is
-  /// true only until it resets. A reading of one with no reset time could be
-  /// any age, so it is not kept.
+  /// A limit counted per minute: a pace rather than an allowance; a reading of
+  /// one with no reset time could be any age, so it is not kept.
   final bool pace;
 }
 
 /// An OpenAI-shaped host that says what is spent of its limits on every reply
-/// rather than at an endpoint, in `x-ratelimit-*` headers. What the last reply
-/// said is kept, and dropped once the time it said the limit resets has
-/// passed: past it the limit is whole again, and a number still on screen
-/// would be one that stopped being true.
+/// in `x-ratelimit-*` headers; what the last reply said is dropped once the
+/// reset it named has passed.
 abstract class RateLimitClient extends OpenAiClient implements ReportsUsage {
   RateLimitClient({required super.baseUrl, super.apiKey, super.httpClient});
 
@@ -57,9 +54,8 @@ abstract class RateLimitClient extends OpenAiClient implements ReportsUsage {
     if (read.isNotEmpty) _read = read;
   }
 
-  /// The windows [limits] name in [headers], received at [now]. A pair that
-  /// is missing, unreadable or says less than nothing is left out, and so is
-  /// a pace with no reset.
+  /// The windows [limits] name in [headers], received at [now]; a pair missing,
+  /// unreadable or negative is left out, and so is a pace with no reset.
   static List<UsageWindow> usageOfHeaders(
     List<RateLimitHeader> limits,
     Map<String, String> headers,

@@ -3,8 +3,8 @@ import "../chat_repository.dart";
 import "../goal.dart";
 import "../models.dart";
 
-/// A participant that takes turns. Each answers in a session of its own,
-/// which the backend keys by the handle; this is the room's hold on it.
+/// A participant that takes turns, in a session the backend keys by the
+/// handle.
 class Agent {
   Agent(this._repo, this.conversation, this.handle, {this.goal});
 
@@ -12,13 +12,11 @@ class Agent {
   final ConversationRef conversation;
   final String handle;
 
-  /// The room's goal as it stands, which the turn reads at every stop.
+  /// The room's goal as it stands, read at every stop.
   final GoalReader? goal;
 
-  /// Answer [say]. [history] ends before it; [replaces] says the session holds
-  /// a thread [say] does not continue; [mayDecline] says the participant may
-  /// answer it with `end_turn` rather than a reply.
-  ///
+  /// Answer [say]; [history] ends before it, [replaces] says the session holds
+  /// a thread [say] does not continue, and [mayDecline] allows `end_turn`.
   /// Pre: no other turn of this agent runs in the room.
   /// Post: the stream closes when the turn is over.
   Stream<AgentEvent> take(

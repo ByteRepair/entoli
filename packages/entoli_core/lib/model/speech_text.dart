@@ -85,11 +85,9 @@ final _marked = RegExp(r"^\s*([-*_+>#:|]|\d+[.)])");
 
 /// A reply as it should be read aloud: markdown is written to be looked at, and
 /// most of its punctuation is layout. **Fenced code is dropped whole** rather
-/// than flattened — a command read out character by character is unusable to
-/// listen to and unusable to type from, and the conversation is still on
-/// screen. So is inline code past a word or three, a path and a long hex id,
-/// and a bare URL is said as its host. Dropped rather than given a stand-in
-/// word: a reply written to be heard already says what the span was.
+/// than flattened, and so is inline code past a word or three, a path and a
+/// long hex id; a bare URL is said as its host. Dropped rather than given a
+/// stand-in word: a reply written to be heard already says what the span was.
 ///
 /// [growing] is a reply still being written, whose last line is unfinished.
 String speakable(String markdown, {bool growing = false}) {
@@ -162,22 +160,12 @@ String _joined(List<String> lines) =>
 /// each time, like [SentenceSplitter] and for the same reason — that is what
 /// the caller has — and a shorter one than last time is a different reply.
 ///
-/// What it saves is that a reply only ever grows: every line before the last
-/// break is settled, so it is stripped once instead of once per flush of the
-/// turn. Stripping is a dozen passes over each line, and the transcript is
-/// redrawn about sixty times a second, so on the whole reply each time the
-/// cost over a turn is quadratic.
-///
-/// That leaves the line being written, which is stripped afresh every look and
-/// so is quadratic in its own length — a reply written as one long paragraph
-/// settles nothing until it ends. So a line the rules cannot reach is trimmed
-/// rather than stripped: see [_plain]. Settling inside a line would be the
-/// other answer and is not worth its price — a split point has to be outside
-/// every construct, and a sentence end is not one. `. ` falls inside
-/// `[Fig. 3](x)` and `*One. Two*` as readily as a space does.
+/// Every line before the last break is settled, so it is stripped once rather
+/// than once per look; only the line being written is stripped afresh, and a
+/// line the rules cannot reach is trimmed rather than stripped: see [_plain].
 class SpeakableText {
-  /// The settled lines, already joined: a string rather than the list of them,
-  /// so that a look costs one copy of it rather than a join of every line.
+  /// The settled lines, already joined, so a look costs one copy of them
+  /// rather than a join.
   var _prefix = "";
 
   var _text = "";
@@ -245,12 +233,11 @@ class SpeakableText {
     return _was = out.trim();
   }
 
-  /// Whether [_spoken] would do no more to the line being written than trim it,
-  /// which is what a paragraph of prose is. The anchored rules read only how
-  /// the line starts and the rest read only the characters in [_markup], so a
-  /// line with neither is one every rewrite is about to leave alone. An id
-  /// rule needs seven hex digits in a row with a digit among them, so a number
-  /// in prose leaves a line plain.
+  /// Whether [_spoken] would do no more to the line being written than trim it.
+  /// The anchored rules read only how the line starts and the rest read only
+  /// the characters in [_markup], so a line with neither is one every rewrite
+  /// is about to leave alone; an id rule needs seven hex digits in a row with a
+  /// digit among them.
   bool _plain(String tail) {
     for (; _scanned < _text.length; _scanned++) {
       final c = _text.codeUnitAt(_scanned);
@@ -344,14 +331,12 @@ class SentenceSplitter {
     return out;
   }
 
-  /// Forget the reply so far. A new one to read, or one abandoned halfway.
   void reset() {
     _spoken = 0;
     _text = "";
     _said = "";
   }
 
-  /// The tail, once nothing more is coming. Empty if it was all spoken.
   String flush() {
     final rest = _text.substring(_spoken).trim();
     _spoken = _text.length;
@@ -361,9 +346,8 @@ class SentenceSplitter {
 
   /// Where the next sentence ends, or null while none has. A terminator counts
   /// only before whitespace, so `3.14` and `file.dart` are not two sentences,
-  /// and a line break ends one however it was punctuated — a heading and a
-  /// bullet are sentences with no full stop. The end of the text is
-  /// whitespace only where it has [_ended]: `3.` may be about to be `3.14`.
+  /// and a line break ends one however it was punctuated. The end of the text
+  /// is whitespace only where it has [_ended]: `3.` may be about to be `3.14`.
   /// Code units rather than characters: `_text[i]` allocates a one-character
   /// string per character scanned, and this runs over the tail of a growing
   /// reply every time one is looked at.
@@ -415,7 +399,6 @@ class SentenceSplitter {
   static const _space = 0x20;
   static const _newline = 0x0A;
 
-  /// `. ! ? … 。 ！ ？`
   static const _terminators = {
     _stop,
     0x21,

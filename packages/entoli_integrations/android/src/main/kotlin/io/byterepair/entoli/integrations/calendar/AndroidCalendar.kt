@@ -18,10 +18,9 @@ import java.util.Calendar
 import java.util.TimeZone
 import java.util.concurrent.Executors
 
-// The calendar integration over CalendarContract. An occurrence is named by
-// its event's id and the instant it begins as the provider keeps it, which
-// is what an exception to a repeating event is keyed by. Every query runs
-// off the main looper and answers back on it.
+// The calendar integration over CalendarContract. An occurrence is named by its
+// event's id and the instant it begins as the provider keeps it, which is what
+// an exception to a repeating event is keyed by.
 class AndroidCalendar(private val context: Context) : AndroidCalendarApi {
 
     private val main = Handler(Looper.getMainLooper())
@@ -242,8 +241,8 @@ class AndroidCalendar(private val context: Context) : AndroidCalendarApi {
         ?: fail("There is no event with the id $eventId.")
 
     // The fields given, as provider columns. A repeating event's length is a
-    // DURATION, never a DTEND, measured from [repeatingFrom] where no new
-    // start is given: the start of the occurrence the end was given for.
+    // DURATION, never a DTEND, measured from [repeatingFrom] where no new start
+    // is given.
     private fun values(fields: AndroidEventFields, allDay: Boolean, repeatingFrom: Long?) = ContentValues().apply {
         fields.title?.let { put(Events.TITLE, it) }
         fields.location?.let { put(Events.EVENT_LOCATION, it) }

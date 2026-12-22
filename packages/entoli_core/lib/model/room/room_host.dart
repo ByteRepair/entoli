@@ -10,8 +10,8 @@ import "room_state.dart";
 import "roster.dart";
 import "turn.dart";
 
-/// The settings a room runs by, each read fresh at its use, so an edit
-/// reaches the next dispatch or the next failure rather than the next launch.
+/// The settings a room runs by, each read fresh at its use, so an edit reaches
+/// the next dispatch rather than the next launch.
 abstract interface class RoomSettings {
   /// Who [project]'s room can address.
   Roster roster(String? project);
@@ -25,9 +25,8 @@ abstract interface class RoomSettings {
   RetryPolicy get retry;
 }
 
-/// A room of one: [lead] answers everything said in it, so nobody hands off,
-/// and a failed turn is a result whoever asked can redo rather than one the
-/// room tries again. A sub-agent's room.
+/// A room of one: [lead] answers everything said in it, and a failed turn is
+/// a result whoever asked can redo. A sub-agent's room.
 class SoloSettings implements RoomSettings {
   const SoloSettings(this._library, {this.lead = athena});
 
@@ -49,9 +48,7 @@ class SoloSettings implements RoomSettings {
 }
 
 /// Whoever holds a room: where its state goes, what it is told as turns come
-/// and go, and the conversations around it. The services that are not the
-/// room's own hang off what it is told — naming the chat, saying a failure
-/// out loud, compacting a grown session.
+/// and go, and the conversations around it.
 abstract interface class RoomHost {
   RoomSettings get settings;
 
@@ -65,7 +62,6 @@ abstract interface class RoomHost {
   Future<void> turnEnded(TurnEnd? reason, String errorLine);
 
   /// A turn ended `done` and the room has dispatched what was said meanwhile.
-  /// Nothing waits on the answer.
   void settledDone();
 
   /// The sub-agents this room's conversation started, at work.
@@ -77,6 +73,5 @@ abstract interface class RoomHost {
 }
 
 extension RosterOfChat on RoomSettings {
-  /// Who is in [chat]'s room.
   Roster rosterOf(Chat chat) => roster(chat.state.project);
 }

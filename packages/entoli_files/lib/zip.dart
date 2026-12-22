@@ -4,16 +4,14 @@ import "package:archive/archive_io.dart";
 import "package:entoli_core/store/zip.dart";
 import "package:file/local.dart";
 
-/// Zip [paths] — files and folders alike — into a new file at [to]. Each
-/// member is read and compressed in turn, straight into the file, so a tree of
-/// any size costs one member's memory rather than the whole archive's. Entries
-/// are named relative to [base], defaulting to each path's own parent, so
-/// unzipping a folder gives the folder back rather than its contents loose.
-/// [skip] drops a file by its path, and is never asked about a directory;
-/// [skipDir] drops a directory by its path, and is asked before recursing into
-/// it. [extra] goes in last, for a member of the caller's own. [followLinks]
-/// and [followInto] are [walkTree]'s. [onMember] hears each member's name as
-/// it is added, for a caller showing progress.
+/// Zip [paths] — files and folders alike — into a new file at [to], each
+/// member read and compressed in turn so a tree of any size costs one member's
+/// memory rather than the whole archive's. Entries are named relative to
+/// [base], defaulting to each path's own parent, so unzipping a folder gives
+/// the folder back rather than its contents loose. [skip] is never asked about
+/// a directory; [skipDir] is asked before recursing into it. [followLinks] and
+/// [followInto] are [walkTree]'s; [extra] goes in last. [onMember] hears each
+/// member's name as it is added, for a caller showing progress.
 Future<void> zipTo(
   String to,
   List<String> paths, {
@@ -51,9 +49,8 @@ Future<void> zipTo(
   }
 }
 
-/// [path] into [encoder] as [name], read as it is compressed. One stat of the
-/// path for the time and the mode, where `ZipFileEncoder.addFile` takes two —
-/// beside the length the open reads off the handle either way.
+/// [path] into [encoder] as [name], read as it is compressed: one stat for the
+/// time and the mode, where `ZipFileEncoder.addFile` takes two.
 Future<void> _addStreamed(
   ZipFileEncoder encoder,
   String path,

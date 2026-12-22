@@ -3,25 +3,18 @@ import "installable.dart";
 import "l10n/translation.dart";
 import "local_model.dart";
 
-/// Where a downloaded model is kept, and what fetching one costs.
-///
-/// **Not under the data directory**, for the reason the voice models and a
-/// downloaded Linux are not: `backup.dart` zips that directory whole, so a
-/// model in there would put a gigabyte of bytes-you-can-fetch-again into every
-/// export, and a restore — which *replaces* the data directory — would carry it
-/// between machines and delete whatever was already downloaded. Outside it,
-/// both are true by construction rather than by a rule someone has to remember.
+/// Where a downloaded model is kept; **not under the data directory**, since
+/// `backup.dart` zips that directory whole — a model there would put a gigabyte
+/// in every export, and a restore would carry it between machines.
 abstract class LocalModelStore {
   const LocalModelStore();
 
-  /// The ids that are installed and whole, read again from the disk. A
-  /// directory a download was killed halfway through is not one of them:
-  /// [install] writes its marker last.
+  /// The ids that are installed and whole, read again from disk; [install]
+  /// writes its marker last, so a killed download is not one.
   Future<Set<String>> installed();
 
-  /// Every model on disk, whatever it was fetched from. Synchronous because
-  /// that is what starting the server and listing the pickers need, and kept
-  /// in step by [install] and [delete] rather than read for every ask.
+  /// Every model on disk, whatever it was fetched from; synchronous because
+  /// starting the server and listing the pickers need it so.
   List<DownloadedModel> downloadedSync();
 
   DownloadedModel? downloadedOfSync(String id) {
@@ -31,23 +24,18 @@ abstract class LocalModelStore {
     return null;
   }
 
-  /// Fetch [model], reporting as it goes. The stream closes when it is
-  /// installed and errors if it cannot be; **cancelling the subscription
-  /// cancels the download** and leaves nothing behind, which is what the Cancel
-  /// button does.
-  ///
-  /// There is no unpacking phase, unlike the other two catalogs: a model's
-  /// files are used where they land, once they have said what they are.
+  /// Fetch [model], reporting as it goes; **cancelling the subscription cancels
+  /// the download** and leaves nothing behind. There is no unpacking phase,
+  /// unlike the other two catalogs.
   Stream<DownloadProgress> install(LocalModel model);
 
-  /// By id rather than by [LocalModel]: most of what is downloaded is no
-  /// catalog entry, and one the catalog has dropped is still the gigabytes it
-  /// always was.
+  /// By id rather than by [LocalModel]: a model the catalog has dropped is still
+  /// the gigabytes it always was.
   Future<void> delete(String id);
 }
 
-/// A text model as a catalogue row, kept in [store]. Once it is on disk its
-/// facts are the file's own rather than what the catalogue promised.
+/// A text model as a catalogue row, kept in [store]; once on disk its facts are
+/// the file's own.
 class InstallableLocalModel implements Installable {
   const InstallableLocalModel(this.model, this.store);
 

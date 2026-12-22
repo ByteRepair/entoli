@@ -14,24 +14,19 @@ import "llm/llm_client.dart";
 import "templates.dart" show notExecuted;
 import "tool_outcome.dart";
 
-/// How one gated call came out, filled in by the gate for the call that made
-/// it: what ran or refused it ([result]) and what decided ([decision]). A
-/// value the caller holds rather than state on the gate, so nothing of one
-/// call can be read as another's.
+/// How one gated call came out, held by the caller rather than on the gate so
+/// nothing of one call can be read as another's.
 class GateOutcome {
   ShellResult? result;
   Decision? decision;
 
-  /// The outcome as [call]'s result.
   ToolResult resultOf(LlmToolCall call) =>
       toolRan(call, result!, decision: decision);
 }
 
 /// What stands between a call and its run: the standing rules, then the
-/// sandbox where one holds the call, then the approval mode — the banner, the
-/// classifier, or nothing. One per turn,
-/// holding what is the turn's: the policy as this call reads it and the
-/// directories granted mid-turn. See "Approvals" in AGENTS.md.
+/// sandbox, then the approval mode — one per turn. See "Approvals" in
+/// AGENTS.md.
 class ApprovalGate {
   ApprovalGate({
     required this.policy,
@@ -48,23 +43,20 @@ class ApprovalGate {
     this.request,
   });
 
-  /// What the permission pages set, read afresh at every gated call: a rule
-  /// saved while the turn runs — a banner's "always" included — covers the
-  /// next call.
+  /// What the permission pages set, read afresh at every gated call so a rule
+  /// saved while the turn runs covers the next call.
   final PolicyReader policy;
 
-  /// How a call the rules leave uncovered is decided, where the turn keeps
-  /// one of its own; null reads the chat's from [policy].
+  /// How a call the rules leave uncovered is decided; null reads the chat's
+  /// from [policy].
   final ApproveMode? approveMode;
 
-  /// Builds the judge for [ApproveMode.auto] from the model the policy names
-  /// at each call, so one picked mid-turn judges the next. Null, or a model
-  /// that answers nothing, asks for every call.
+  /// Builds the judge for [ApproveMode.auto] from the model the policy names at
+  /// each call, so one picked mid-turn judges the next; null asks every call.
   final PermissionClassifier? Function(ModelChoice model)? classifierFor;
   ModelChoice? _model;
   PermissionClassifier? _judge;
 
-  /// Raises the banner and waits for the answer.
   final Future<ApprovalResponse> Function(ToolApproval approval) approve;
 
   final String workspace;
@@ -74,34 +66,27 @@ class ApprovalGate {
   /// A file-tool path as the turn resolves one, for the `~` in a rule.
   final String Function(String path) resolvePath;
 
-  /// Whether the turn was stopped, and the moment it was.
   final bool Function() cancelled;
   final Future<void> stopped;
 
-  /// The sandbox helper a test hands in, where the shell is a fake with no
-  /// driver behind it; the shell's own wins where both exist.
+  /// A test's sandbox helper, where the shell is a fake with no driver; the
+  /// shell's own wins where both exist.
   final SandboxHelper? sandboxHelper;
 
-  /// What the user asked the turn for, read at each classifier call — every
-  /// one, so the judge has one set of inputs whatever brought the call to
-  /// it — given the id of the call being judged, so the calls before it can
-  /// be told. Null where the turn keeps nothing to say.
+  /// What the user asked the turn for, read at each classifier call with the
+  /// id of the call being judged; null where the turn keeps nothing to say.
   final Future<ClassifierRequest?> Function(String callId)? request;
 
   Future<StandingPermissions>? _callPolicy;
 
-  /// Directories an `add_directory` banner agreed to, for the rest of this
-  /// turn — the tier's copy of an "always" is read too, and a mirrored
+  /// Directories an `add_directory` banner agreed to, for this turn: a mirrored
   /// chat's plain Allow writes none.
   final Set<String> _runtimeDirs = {};
 
-  /// [policy] as this call reads it: once per tool call, so the gate and the
-  /// run it decides see one answer; `~` read the way a file-tool path is, so
-  /// a rule is in the same words as the call it is matched against, guest or
-  /// host; and this turn's own grants beside the writable ones.
+  /// [policy] as this call reads it, once per call, with `~` resolved as a
+  /// file-tool path.
   Future<StandingPermissions> permissions() => _callPolicy ??= _read();
 
-  /// A new call: the policy is read again when it is next asked for.
   void nextCall() {
     _callPolicy = null;
     _confinement = null;
@@ -125,40 +110,33 @@ class ApprovalGate {
       ? resolvePath(path)
       : path;
 
-  /// Grants [dirs] for the rest of this turn.
   void grant(Iterable<String> dirs) {
     _runtimeDirs.addAll(dirs);
     _callPolicy = null;
     _confinement = null;
   }
 
-  /// The confinement a command runs under, from the shell's driver. Only
-  /// ever offered where the machine itself is the driver — a guest's rootfs
-  /// is already the boundary, and Android's per-app sandbox is the OS's.
+  /// The confinement a command runs under: only offered where the machine is
+  /// the driver, a guest's rootfs or Android's sandbox already being the
+  /// boundary.
   SandboxHelper? get helper => sandboxHelper ?? shell.driverSandboxHelper;
 
-  /// What the grants open, from the shell: only the machine knows its
-  /// folders.
   SandboxFolders? get _folders => shell.sandboxFolders;
 
-  /// The toolchain caches and homes, looked up once per turn rather than per
-  /// command: a folder made since the last turn is in the next one's grant.
+  /// The toolchain caches and homes, looked up once per turn, so a folder made
+  /// since is in the next turn's grant.
   late final List<String> _toolchainCaches =
       _folders?.toolchainCaches() ?? const [];
   late final List<String> _toolchainHomes =
       _folders?.toolchainHomes() ?? const [];
 
-  /// Whether a command runs confined under [permissions]: the switch on and
-  /// a helper to enforce it. What the turn's context reads before it names
-  /// the folders the sandbox grants, so it never names any it does not.
+  /// Whether a command runs confined under [permissions]: the switch on and a
+  /// helper to enforce it.
   bool confines(StandingPermissions permissions) =>
       permissions.sandboxed && helper != null;
 
-  /// The sandbox a command runs in under [permissions]: the chat's workspace,
-  /// its tmp, the project's workspace beside it — where work another
-  /// conversation should find goes — the granted directories, and the
-  /// [SandboxGrant]s the user left on. [dirs] are where the command works,
-  /// for the git grant.
+  /// The sandbox a command runs in under [permissions]; [dirs] are where the
+  /// command works, for the git grant.
   CommandSandbox? _sandboxFor(
     StandingPermissions permissions,
     List<String> systemTemps, {
@@ -182,22 +160,15 @@ class ApprovalGate {
     );
   }
 
-  /// What [permissions] grant beside the chat's workspace: the project's
-  /// workspace and the writable folders.
   List<String> _alsoGranted(StandingPermissions permissions) => [
     if (projectWorkspace != workspace) projectWorkspace,
     ...permissions.writableDirs,
   ];
 
   /// The sandbox [analysis]'s command runs under once the rules have their
-  /// word on it — none where a no-sandbox rule covers every segment that
-  /// could write, the rules' own folders added where they match. One answer
-  /// for the gate asking whether leaving it is being asked for, and the run.
-  /// Worked out once per call: the gate and the run ask about the same
-  /// analysis, from the same place.
-  ///
-  /// [standing] is where the command starts, where the caller has worked it
-  /// out already; the shell is asked otherwise.
+  /// word: none where a no-sandbox rule covers every segment that could write,
+  /// and the rules' own folders added where they match. Worked out once per
+  /// call, so the gate and the run see the same answer.
   Future<CommandSandbox?> confinementOf(
     ShellCommandAnalysis analysis, {
     String? standing,
@@ -242,23 +213,9 @@ class ApprovalGate {
   }
 
   /// Run [run] gated by the rules, then the sandbox, then the mode, into
-  /// [outcome]. Rules are the standing decision, so they are consulted first in
-  /// every mode: an allow runs, a deny refuses without running or asking, an
-  /// ask raises the banner, but in `never`. With no match, a command its
-  /// sandbox holds runs, whatever it says: what it could do wrong, the system
-  /// refuses. Only the rest is the mode's — a command asking for an [exit], one
-  /// with no sandbox, another tool — but for `ask`, which is asked for
-  /// everything.
-  ///
-  /// What a rule is matched against is the caller's to say: [ruleSubject] —
-  /// the path for a file tool, the URL for a fetch, null where the rules
-  /// match the tool alone — or [analysis] for a command, judged segment by
-  /// segment, so an allow that covers the head but not the tail escalates
-  /// the whole.
-  ///
-  /// [argumentsText] is what the banner shows, worded where the call is in
-  /// hand rather than parsed back out of the JSON by whoever draws it. [mode]
-  /// stands in for the turn's own, as the browser's does.
+  /// [outcome]; the rules match [ruleSubject] or [analysis] segment by
+  /// segment, so an allow covering the head but not the tail escalates the
+  /// whole.
   Stream<AgentEvent> decide(
     LlmToolCall call,
     String toolName,
@@ -368,12 +325,8 @@ class ApprovalGate {
   }
 
   /// Run [run] behind the workspace gate, into [outcome]: a [path] the
-  /// workspaces (or [granted]) hold runs straight, one past them goes through
-  /// [decide], with [ruleSubject] as it takes one.
-  ///
-  /// A throw inside [run] is the tool failing, not the turn: it is answered
-  /// as a failed result the model reads — a decode failure on a binary file
-  /// used to end the turn.
+  /// workspaces (or [granted]) hold runs straight, and one past them goes
+  /// through [decide].
   Stream<AgentEvent> path(
     LlmToolCall call,
     String path,
@@ -402,9 +355,8 @@ class ApprovalGate {
     }
   }
 
-  /// Answer what [run] throws as a failed result, so an unexpected failure —
-  /// a decode, a full disk, a write that could not land — is one the model
-  /// reads and works around rather than one that ends the turn.
+  /// Answer what [run] throws as a failed result the model reads and works
+  /// around, not one that ends the turn.
   static Future<ShellResult> _guarded(
     Future<ShellResult> Function() run,
   ) async {
@@ -415,7 +367,6 @@ class ApprovalGate {
     }
   }
 
-  /// Emit the approval banner, wait for the user, and run [run] if allowed.
   Stream<AgentEvent> _ask(
     LlmToolCall call,
     String toolName,
@@ -453,8 +404,6 @@ class ApprovalGate {
         : const ShellResult.failed(_deniedByUser);
   }
 
-  /// Classify the call, then allow (run), deny (refuse), or ask (escalate to
-  /// the banner).
   Stream<AgentEvent> _classify(
     LlmToolCall call,
     String toolName,
@@ -521,8 +470,6 @@ class ApprovalGate {
       "Denied by auto mode as dangerous. Do not retry this command; tell the "
       "user what you were trying to do and let them decide.";
 
-  /// What the classifier's sandbox verdict says: it judged the call does not
-  /// need [exit].
   static String _stayInSandbox(SandboxExit exit) =>
       "Auto mode refused this `${exit.name}` request: it judged the sandbox "
       "can run the command as it is. Run it again without `${exit.name}`. If "
@@ -544,10 +491,8 @@ class ApprovalGate {
       "retry this command; tell the user what you were trying to do and let "
       "them decide.";
 
-  /// What stands for a command no rule covers whole: an allow where every
-  /// segment is covered by a rule, proven non-modifying by its own text, or a
-  /// fetch the network rules allow, and their deny or ask where any segment is
-  /// a fetch they refuse or want shown. Null leaves it to the mode.
+  /// What stands for a command no rule covers whole, or null to leave it to
+  /// the mode.
   Decision? _deterministicVerdict(
     ShellCommandAnalysis analysis,
     List<PermissionRule> rules,
@@ -561,8 +506,7 @@ class ApprovalGate {
     var covered = true;
     for (final segment in segments) {
       final profile = profileSegment(segment);
-      // The same consult a `webfetch` call takes: one standing answer covers
-      // the tool and the fetcher commands alike.
+      // The same consult a `webfetch` call takes, so one rule covers both.
       final verdict =
           segmentVerdict(rules, segment) ??
           rulesDecideTraced(rules, webfetchToolName, url: profile.url);

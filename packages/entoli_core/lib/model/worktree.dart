@@ -17,9 +17,8 @@ final class Worktree {
   /// The git directory of the repository this is a worktree of.
   String get repository => _link.commonDir;
 
-  /// Every worktree at or below [dir]. Links, `.git` directories and the
-  /// worktrees' own checkouts are not looked in, nor is anything more than
-  /// [maxDepth] directories down, where one is given.
+  /// Every worktree at or below [dir], not looking in links, `.git` directories
+  /// or worktrees' own checkouts, nor more than [maxDepth] directories down.
   static Future<List<Worktree>> under(
     FileSystem fs,
     String dir, {
@@ -49,10 +48,9 @@ final class Worktree {
     return found;
   }
 
-  /// Deletes this worktree's entry in its repository, which is what
-  /// `git worktree prune` does for one. Only where the entry names this
-  /// directory or one that is gone: a full prune would also take the user's
-  /// own stale worktrees.
+  /// Deletes this worktree's entry in its repository, as `git worktree prune`
+  /// does for one. Only where the entry names this directory or one that is
+  /// gone: a full prune would also take the user's own stale worktrees.
   void forget() {
     final fs = _fs;
     final named = fs.file(p.join(_link.adminDir, "gitdir"));

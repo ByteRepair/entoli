@@ -22,7 +22,6 @@ import "../model/plan.dart" show planFileName;
 import "../model/artifact_style.dart";
 import "../model/project.dart";
 
-/// The `ChatStore`, over the data directory's filesystem.
 class FileChatStore implements ChatStore {
   FileChatStore(this.config, {this.deleteTree, ReadOnlyDirs? readOnlyDirs})
     : _write = RenameWriter(config.fs),
@@ -33,17 +32,16 @@ class FileChatStore implements ChatStore {
   FileSystem get _fs => config.fs;
 
   /// The platform's tree delete, which gets past the read-only directories
-  /// (`ReadOnlyDirs`) and proot's mode-0000 stubs a plain recursive delete
-  /// dies on. Null in a test that makes neither.
+  /// (`ReadOnlyDirs`) and proot's mode-0000 stubs. Null in a test that makes
+  /// neither.
   final Future<void> Function(String path)? deleteTree;
 
   /// A chat's `resources/` is one of these: the agent reads its attachments
   /// and never writes them.
   final ReadOnlyDirs _readOnly;
 
-  /// Which project each chat is in. A chat is addressed by its id alone, so
-  /// this is how its directory is found: [list] fills it, and an id it has
-  /// never seen is looked for on the filesystem.
+  /// Which project each chat is in, since a chat is addressed by its id alone.
+  /// [list] fills it, and an id it has never seen is looked for on disk.
   final Map<String, String?> _projects = {};
 
   /// The moves under way, and how many there have been.
@@ -112,9 +110,9 @@ class FileChatStore implements ChatStore {
     ];
   }
 
-  /// What a listing finds can be taken away before it is read: a chat by a
-  /// move, which [list] looks again for, or by its deletion or its project's.
-  /// A thunk, since memory's `list` throws before there is a future to catch.
+  /// A chat can be taken away before a listing reads it: by a move, which
+  /// [list] looks again for, or by its deletion or its project's. A thunk,
+  /// since memory's `list` throws before there is a future to catch.
   static Future<T?> _unlessGone<T>(Future<T?> Function() read) async {
     try {
       return await read();
@@ -159,8 +157,7 @@ class FileChatStore implements ChatStore {
     return null;
   }
 
-  /// A chat nothing has been written for is answered as the default project,
-  /// which is where a new one goes unless it says otherwise.
+  /// A chat nothing has been written for is answered as the default project.
   @override
   Future<String?> projectOf(String chatId) async =>
       (await _locate(chatId))?.project;
@@ -527,10 +524,10 @@ class FileChatStore implements ChatStore {
   }
 
   /// Copies [source] — a directory, or a file standing for its parent — into
-  /// [target], then writes the base stylesheet into the entry file at publish
-  /// time; see "Artifacts" in `packages/entoli_core/lib/agent/AGENTS.md`. A
-  /// missing entry file is a line:
-  /// nothing downstream would otherwise say why an artifact opened unstyled.
+  /// [target], then writes the base stylesheet into the entry file; see
+  /// "Artifacts" in `packages/entoli_core/lib/agent/AGENTS.md`. A missing entry
+  /// file is logged, since nothing downstream would otherwise say why an
+  /// artifact opened unstyled.
   Future<void> _publish(String target, String source, String entryFile) async {
     if (_fs.file(source).existsSync()) source = p.dirname(source);
     await _fs.directory(target).create(recursive: true);
@@ -553,8 +550,7 @@ class FileChatStore implements ChatStore {
     String artifactId, {
     String? project,
   }) async {
-    // On the far side of this call is a peer-named id (`_serveResource` strips
-    // the prefix off the wire and hands the rest over), so the id is held to
+    // On the far side of this call is a peer-named id, so the id is held to
     // what `createArtifact` hands out — one path segment, the way
     // `readResource` basenames what it reads back.
     final id = p.basename(artifactId);
@@ -597,8 +593,7 @@ class FileChatStore implements ChatStore {
 
 /// A link is never followed, which a link back up would make endless: it is
 /// copied as the link, or with [links] false left out — for an artifact, where
-/// what one leads to is the workspace's, which a share would then offer, and
-/// the stylesheet written into an entry file that is one would land there.
+/// what one points at is the workspace's.
 Future<void> _copyDir(
   Directory source,
   String target, {

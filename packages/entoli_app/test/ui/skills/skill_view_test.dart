@@ -49,7 +49,6 @@ void main() {
     expect(find.textContaining("Do letterbox."), findsOneWidget);
     expect(find.text("author"), findsOneWidget);
     expect(find.text("me"), findsOneWidget);
-    // No optional spec field is set, so no spec-field row is drawn.
     expect(find.text("License"), findsNothing);
     expect(find.text("Compatibility"), findsNothing);
     expect(find.text("Allowed tools"), findsNothing);

@@ -96,8 +96,8 @@ class OllamaCloudProvider extends OpenAiCompatibleProvider
   Phrase get connectHint => Phrase((tr) => tr.catalog.openModelsRunOnline);
 
   /// `/api/balance`, documented: the plan's monthly credits and what was
-  /// bought on top of them, both in dollars. A plan from before credits
-  /// answers with its session and weekly limits in their place.
+  /// bought on top, both in dollars; an older plan answers with its session and
+  /// weekly limits instead.
   @override
   Future<List<ProviderUsage>> usage(
     String? apiKey, {
@@ -110,9 +110,9 @@ class OllamaCloudProvider extends OpenAiCompatibleProvider
     ),
   );
 
-  /// [json], `/api/balance`'s answer, as what it says is spent and left. The
-  /// included credits are an allowance; the purchased ones are a balance with
-  /// none, left out when there are none, since most accounts never buy any.
+  /// [json], `/api/balance`'s answer, as what it says is spent and left; the
+  /// included credits are an allowance, the purchased ones a balance left out
+  /// when there are none.
   static List<ProviderUsage> usageOf(Map<String, dynamic> json) {
     final included = json["included"];
     final purchased = json["purchased"];

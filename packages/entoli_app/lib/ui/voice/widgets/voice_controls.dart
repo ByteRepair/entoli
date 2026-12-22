@@ -10,11 +10,8 @@ import "../../../core/l10n/translation.dart";
 import "../voice_look.dart";
 
 /// The three things there are to do to a voice session: shut the microphone,
-/// stop the reply being read out, and go back to typing.
-///
-/// One button each, because they are three different promises. One
-/// target for all three would mean a different thing at each status, with
-/// nothing on screen to say which.
+/// stop the reply being read out, and go back to typing. One button each,
+/// since one target for all three would mean a different thing at each status.
 class VoiceControls extends StatelessWidget {
   const VoiceControls({
     super.key,
@@ -64,10 +61,9 @@ class VoiceControls extends StatelessWidget {
   }
 }
 
-/// Mute, which is also how to talk with the microphone otherwise shut: held,
-/// it is open for as long as the finger is down; tapped, it toggles. Both
-/// open it on the press, so the first word is never clipped, and only the
-/// release tells them apart. See "Touch to speak".
+/// Mute, which is also how to talk with the microphone otherwise shut: held, it
+/// is open for as long as the finger is down; tapped, it toggles. Both open it
+/// on the press and only the release tells them apart. See "Touch to speak".
 class _TalkKey extends StatefulWidget {
   const _TalkKey({required this.state, required this.onPaused});
 
@@ -200,8 +196,7 @@ class _TalkKeyState extends State<_TalkKey> with TickerProviderStateMixin {
   }
 }
 
-/// The light around a held microphone button, swelling with the voice it
-/// hears. Painted past the button's bounds, under whatever is drawn after it.
+/// The light around a held microphone button, swelling with the voice it hears.
 class _Glow extends CustomPainter {
   _Glow({
     required this.colour,

@@ -3,11 +3,9 @@ import "dart:async";
 import "../models.dart";
 import "../project_settings.dart" show OmadaOrdering;
 
-/// One item of the room's schedule: the message a participant has been
-/// addressed to answer, and the dispatch wave it belongs to. Generation zero
-/// is something said to the room — already on the log — and is uncapped; one
-/// and up is a handoff, the reply that names the member, counted against the
-/// cap.
+/// One item of the room's schedule. Generation zero is something said to the
+/// room — already on the log — and is uncapped; one and up is a handoff,
+/// counted against the cap.
 class ScheduledItem {
   const ScheduledItem(this.prompt, {required this.generation, this.said = 0});
 
@@ -23,14 +21,11 @@ class ScheduledItem {
 
 /// The room's order of speaking: one FIFO per member of what they have been
 /// addressed to run, the replies a wave parked until it settles, and how deep
-/// each finished turn ran. No I/O — the room hands [dispatch] the one thing
-/// that does any, opening a turn.
+/// each finished turn ran. No I/O.
 ///
 /// Invariant: a member holds at most one waiting handoff. A later reply naming
 /// them replaces it rather than queueing a second turn, since the turn reads
-/// the whole room up to the newest; without it a room whose members all name
-/// each other fans out by the member count every wave, and the generation cap
-/// bounds depth, not breadth.
+/// the whole room up to the newest.
 class Schedule {
   final Map<String, List<ScheduledItem>> _queues = {};
 
@@ -62,7 +57,6 @@ class Schedule {
     return [for (final item in items) item.prompt];
   }
 
-  /// Queue a user prompt for [members].
   void addPrompt(List<String> members, Message prompt) {
     final said = _said++;
     for (final member in members) {
@@ -114,18 +108,13 @@ class Schedule {
   ///
   /// A dispatched item is off its FIFO before [run] opens its turn, so a
   /// settle re-entering while the turn runs finds the schedule behind it and
-  /// not the item running. Re-entering is real — a say landing mid-[run]
-  /// reads the same queue — so a second call asks for a pass rather than
-  /// running one beside it, and completes when that pass has run. Whoever
-  /// awaits a dispatch has its answer: what it may run has opened, and what
-  /// it may not is still queued. [run] must not itself await a dispatch,
-  /// which would be waiting on the pass it is part of.
+  /// not the item running. A second call asks for a pass rather than running
+  /// one beside it, and completes when that pass has run. [run] must not
+  /// itself await a dispatch, which would be waiting on the pass it is part
+  /// of.
   ///
   /// [ordering] and [cap] are read at each pass, so a settings edit reaches
   /// the pass a re-entering dispatch asks for.
-  ///
-  /// Post: nothing past [cap] was run, and under relay nothing was run for a
-  /// member [busy] named.
   Future<void> dispatch({
     required OmadaOrdering Function() ordering,
     required int Function() cap,
@@ -206,7 +195,6 @@ class Schedule {
     return ids;
   }
 
-  /// How deep the round ran when [replyId] finished; zero where unknown.
   int generationOf(String replyId) => _finished[replyId] ?? 0;
 
   /// Take back the user prompt [id] from every queue it waits in: a say
@@ -221,8 +209,8 @@ class Schedule {
     return dropped;
   }
 
-  /// Nothing queued, nothing parked to hand off from: what was stopped or
-  /// failed is over. The says that waited, which nothing answers now.
+  /// Nothing queued, nothing parked: what was stopped or failed is over. The
+  /// says that waited, which nothing answers now.
   List<Message> clear() {
     final waited = waiting;
     _queues.clear();

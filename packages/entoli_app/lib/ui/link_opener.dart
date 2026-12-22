@@ -23,23 +23,11 @@ import "../data/sync/sync_hub.dart";
 bool isOpenableLink(Uri url) =>
     const {"http", "https", "mailto", "tel"}.contains(url.scheme.toLowerCase());
 
-/// Opens links from rendered markdown, and artifacts the model rendered.
-///
-/// On Android, `http`/`https` open in the [WebView] it is handed so the user
-/// stays in the app; other schemes (`mailto:`, `tel:`), which a webview cannot load,
-/// go to the [LinkLauncher]. Everywhere else every URL goes to the external
-/// browser through it.
-///
-/// Artifacts open the same way on Android (in-app webview) and desktop (external
-/// browser). Android serves the artifact over a local HTTP server because the
-/// WebView blocks `file://` URLs on modern Android.
-///
-/// An artifact of a mirrored chat has no files here — they live on the chat's
-/// home device — so the sync hub is asked for the one zip the resource
-/// channel carries them over, staged in a temp directory by
-/// [RemoteArtifacts], and opened by the same platform path a local
-/// artifact takes. The hub is null in tests, which is also the shape of "no
-/// sync running": the local paths answer.
+/// Opens links from rendered markdown, and artifacts the model rendered: on
+/// Android `http`/`https` open in the app's webview, on the phones artifacts
+/// do too (a webview blocks `file://`, so they are served over loopback);
+/// anything else goes to the external browser, and a mirror's artifact is
+/// fetched from its home device first.
 class PlatformLinkOpener implements LinkOpener {
   PlatformLinkOpener(this._store, this._launcher, this._webView, [this._hub])
     : _remote = _hub == null ? null : RemoteArtifacts(_hub);
@@ -48,7 +36,7 @@ class PlatformLinkOpener implements LinkOpener {
   final LinkLauncher _launcher;
   final WebView _webView;
 
-  /// Set in `main`, where the hub is built before the container is. Null
+  /// Set in `main`, where the hub is built before the container is; null
   /// leaves every artifact on the local paths.
   final RemoteArtifacts? _remote;
 
@@ -56,10 +44,8 @@ class PlatformLinkOpener implements LinkOpener {
   /// same null in tests that keeps sync-unaware callers on the local paths.
   final SyncHub? _hub;
 
-  /// Where an artifact opens in the app's own webview, served from loopback,
-  /// rather than as a `file://` page handed to another app. The phones: iOS
-  /// has no app that will open a file inside Entoli's container, so the
-  /// desktop route's launch did nothing there at all.
+  /// Where an artifact opens in the app's own webview, served from loopback, on
+  /// the phones: iOS has no app that will open a file in Entoli's container.
   static bool get _inAppArtifacts => isPhone;
 
   @override
@@ -150,9 +136,8 @@ class PlatformLinkOpener implements LinkOpener {
   );
 
   /// The remote arm, where [chatId] is a mirror: fetch the zip, stage it, and
-  /// open it by the same viewer a local artifact takes. False is everything
-  /// that is not that — no hub, a local chat — and hands the call to the
-  /// local paths.
+  /// open it by the same viewer a local artifact takes; false hands the call
+  /// to the local paths.
   Future<bool> _remoteArtifact(
     BuildContext context,
     String chatId,
@@ -177,14 +162,10 @@ class PlatformLinkOpener implements LinkOpener {
     return true;
   }
 
-  /// Desktop opens the artifact's entry file itself: the store injects the
-  /// base stylesheet into it at publish time, so the file on disk is the
-  /// whole page and `file://` resolves its relative references — images,
-  /// scripts — against the artifact directory they sit in. Nothing is copied
-  /// to a temp location, because the copy would break exactly those paths.
-  ///
-  /// The remote arm opens out of a staged directory whose entry file the
-  /// port has already checked, so it launches straight away instead.
+  /// Desktop opens the artifact's entry file itself: the store injects the base
+  /// stylesheet at publish time, so `file://` resolves relative references
+  /// against the artifact directory, and copying it to a temp location would
+  /// break them.
   Future<void> _openDesktopArtifact(
     String chatId,
     String artifactId,
@@ -199,9 +180,8 @@ class PlatformLinkOpener implements LinkOpener {
   }
 }
 
-/// A web page in the app on Android, so a link tap keeps the user here.
-/// Copy link and Open in browser act on the page navigated to rather than
-/// the link that opened it.
+/// A web page in the app on Android, so a link tap keeps the user here; Copy
+/// link and Open in browser act on the page navigated to, not the link opened.
 class _WebViewPage extends StatefulWidget {
   const _WebViewPage({
     required this.url,
@@ -253,10 +233,9 @@ class _WebViewPageState extends State<_WebViewPage> {
   );
 }
 
-/// An artifact on a phone: its directory served on loopback while the page
-/// is open, so its relative references resolve. No Copy link or Open in
-/// browser, since the port is gone by the time anything else could follow
-/// it. See "Artifacts" in `packages/entoli_core/lib/agent/AGENTS.md`.
+/// An artifact on a phone: its directory served on loopback while the page is
+/// open, so its relative references resolve. See "Artifacts" in
+/// `packages/entoli_core/lib/agent/AGENTS.md`.
 class _ArtifactWebViewPage extends StatefulWidget {
   const _ArtifactWebViewPage({
     required this.dir,

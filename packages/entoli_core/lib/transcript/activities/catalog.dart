@@ -36,11 +36,9 @@ final _byName = {for (final tool in toolActivities) tool.tool: tool};
 /// A tool run no tool claims: a result whose call is gone.
 const genericToolActivity = GenericToolActivity("");
 
-/// How the conversation shows a call of [tool].
 ToolActivity toolActivityFor(String tool) =>
     _byName[tool] ?? GenericToolActivity(tool);
 
-/// Every kind of activity, by the part it is.
 class TranscriptActivities implements ActivityCatalog {
   const TranscriptActivities();
 

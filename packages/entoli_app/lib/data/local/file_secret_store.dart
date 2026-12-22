@@ -9,12 +9,10 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/documents.dart" show RenameWriter;
 import "package:entoli_core/model/secret_store.dart";
 
-/// Secrets in a plain file under the data directory — what a platform gets
-/// where there is no system keyring to hold them: Android before its Keystore
-/// wiring lands, and a Linux whose session has no Secret Service.
-///
-/// The Sync page says when this is behind a device's secrets rather than the
-/// keyring; nothing else in the app can tell the difference.
+/// Secrets in a plain file under the data directory, for a platform with no
+/// system keyring: Android before its Keystore wiring lands, and a Linux whose
+/// session has no Secret Service. The Sync page says when this is behind a
+/// device's secrets rather than the keyring.
 class FileSecretStore implements SecretStore {
   FileSecretStore(AppConfig config)
     : _file = File(p.join(config.syncDir, "secrets.json")),
@@ -23,8 +21,8 @@ class FileSecretStore implements SecretStore {
   final File _file;
   final RenameWriter _writer;
 
-  /// Loaded once and shared: two first calls racing each other would each
-  /// load a map of their own, and the later write would drop the earlier key.
+  /// Loaded once and shared: two racing first calls would each load a map of
+  /// their own, and the later write would drop the earlier key.
   late final Future<Map<String, String>> _values = _load();
 
   Future<Map<String, String>> _load() async {

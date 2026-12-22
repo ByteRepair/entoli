@@ -66,7 +66,6 @@ class SkillFiles {
     }
   }
 
-  /// Whether [name] is already installed in [target].
   bool has(String name, {String? target}) =>
       Directory(skillDirectory(config, name, project: target)).existsSync();
 
@@ -103,11 +102,8 @@ String _newSkillMd(String name, String description) =>
     "---\nname: $name\ndescription: ${jsonEncode(description)}\n---\n\n"
     "# $name\n\nWhat the agent does when this skill is loaded, step by step.\n";
 
-/// What a skill's page says where its files could not be read.
 final skillUnreadable = Phrase((tr) => tr.library.theSkillsFilesCouldNot);
 
-/// A skill as its view page shows it: its SKILL.md read, what its
-/// frontmatter is wrong about, its other files, and its cards drawn.
 typedef SkillDetail = ({
   Frontmatter? skillMd,
   List<String> problems,

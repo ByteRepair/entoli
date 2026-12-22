@@ -8,16 +8,14 @@ import "reset.dart";
 
 export "reset.dart";
 
-/// Label of the option that stores `null`, meaning "inherit whatever the next
-/// level up decides" — the app default for a chat, the backend default for the
-/// app. Always the first entry in a list of options.
+/// Label of the option that stores `null` — inherit what the level above
+/// decides — and always the first entry in a list of options.
 final defaultOptionLabel = Phrase((tr) => tr.common.defaultLabel);
 
-/// Label of the option that stores nothing at all: no provider, no model.
-/// Distinct from [defaultOptionLabel], which resolves to something.
+/// Label of the option that stores nothing at all, unlike [defaultOptionLabel].
 final noneOptionLabel = Phrase((tr) => tr.common.none);
 
-/// A field with its reset beside it, the slot kept while there is none.
+/// A field with its reset beside it; the slot is kept while there is no reset.
 class ResettableField extends StatelessWidget {
   const ResettableField({super.key, required this.child, required this.reset});
 
@@ -40,10 +38,8 @@ class ResettableField extends StatelessWidget {
   }
 }
 
-/// A settings field under its caption. Shared so the settings pages cannot
-/// drift apart on spacing. [padding] is for the caller whose page already
-/// insets itself — the agent editor's ListView carries the 16 — and defaults
-/// to the settings row's own.
+/// A settings field under its caption; [padding] is for a caller whose page
+/// already insets itself, as the agent editor's ListView does.
 class LabelledField extends StatelessWidget {
   const LabelledField({
     super.key,
@@ -75,11 +71,9 @@ class LabelledField extends StatelessWidget {
   );
 }
 
-/// The one switch over a setting: [value] is what it answers, and the
-/// reset sits before the switch, apart from it, so a tap meant for one does
-/// not land on the other. A tap anywhere else on the row flips it. Under a
-/// disabled [EnabledRows] it is drawn off and unflippable whatever is held,
-/// as what it turns on is off; the reset stays live.
+/// A setting's switch: the reset sits apart so a tap cannot land on both,
+/// and under a disabled [EnabledRows] it is drawn off yet the reset stays
+/// live.
 class ResettableSwitch extends StatelessWidget {
   const ResettableSwitch({
     super.key,
@@ -97,8 +91,6 @@ class ResettableSwitch extends StatelessWidget {
   final ValueChanged<bool> onChanged;
   final Reset? reset;
 
-  /// Whether the switch can be flipped, while something runs; the reset
-  /// stays live.
   final bool enabled;
 
   @override
@@ -128,9 +120,8 @@ class ResettableSwitch extends StatelessWidget {
   }
 }
 
-/// The one dropdown over a setting. Where [offersUnset], its first entry
-/// stores null and names what null resolves to ([inherited]); where not,
-/// [standard] is the option that is the default, tagged so in the menu.
+/// A setting's dropdown: [offersUnset] puts a null-storing entry first,
+/// named by [inherited]; otherwise [standard] is tagged as the default.
 class ResettableDropdown<T> extends StatelessWidget {
   const ResettableDropdown({
     super.key,
@@ -161,8 +152,8 @@ class ResettableDropdown<T> extends StatelessWidget {
   /// Called with null by the `Default` entry.
   final ValueChanged<T?> onChanged;
 
-  /// Options that cannot be selected. The entry is still shown, but greyed
-  /// out, so the user knows it exists and what they need to enable it.
+  /// Options that cannot be selected; shown greyed out, so the user knows
+  /// they exist.
   final Set<T> disabled;
 
   /// What acts on the pick, between the field and its reset.
@@ -233,10 +224,8 @@ class ResettableDropdown<T> extends StatelessWidget {
   }
 }
 
-/// A slider over sparse stops with its reset: a count whose steps are not
-/// every number (five waves, ten, twenty) reads better as a slider whose
-/// thumb snaps to them. A [value] no stop carries — whatever a file left
-/// there — reads as the stop nearest it, so the slider never asserts.
+/// A slider over sparse stops with its reset; a [value] no stop carries
+/// reads as the nearest stop, so the slider never asserts.
 class ResettableSlider extends StatelessWidget {
   const ResettableSlider({
     super.key,
@@ -255,7 +244,6 @@ class ResettableSlider extends StatelessWidget {
   final ValueChanged<int> onChanged;
   final Reset? reset;
 
-  /// The stop nearest [value], where a stored value reads as.
   static int _index(List<int> stops, int value) {
     var best = 0;
     for (var i = 1; i < stops.length; i++) {
@@ -266,7 +254,6 @@ class ResettableSlider extends StatelessWidget {
     return best;
   }
 
-  /// The stop [value] reads as.
   static int snap(List<int> stops, int value) => stops[_index(stops, value)];
 
   @override

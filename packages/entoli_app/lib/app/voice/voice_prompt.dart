@@ -44,7 +44,6 @@ sealed class PromptStep {
   final String told;
 }
 
-/// The prompt has more to ask.
 final class AsksMore extends PromptStep {
   const AsksMore(super.told, this.next);
   final VoicePrompt next;
@@ -94,8 +93,8 @@ final class PermissionPrompt extends VoicePrompt {
   }
 }
 
-/// One question of a request, asked after those [_answered]. The turn is
-/// given the answers once the last has its own.
+/// One question of a request, asked after those [_answered]; the turn is given
+/// the answers once the last has its own.
 final class QuestionPrompt extends VoicePrompt {
   const QuestionPrompt(this._request, [this._answered = const []]);
 

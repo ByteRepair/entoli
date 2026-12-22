@@ -1,9 +1,8 @@
 import "../../model/settings/setting.dart" show JsonCodec;
 import "integration_settings.dart";
 
-/// A folder the user picked from the system's file picker: the name it is
-/// shown and addressed by, and the platform's handle on it (an iOS bookmark,
-/// an Android tree URI), which only the platform reads.
+/// A folder the user picked from the system's file picker; the handle is an
+/// iOS bookmark or an Android tree URI, which only the platform reads.
 class PickedFolder {
   const PickedFolder({required this.name, required this.ref});
 
@@ -32,8 +31,8 @@ class PickedFolder {
   Map<String, String> toJson() => {"name": name, "ref": ref};
 }
 
-/// An integration whose settings hold folders picked from the system's
-/// file picker: it shows the picker, and says whether a folder still opens.
+/// An integration whose settings hold folders picked from the system's file
+/// picker.
 abstract interface class PicksFolders {
   /// The folder the user picked, or null where they cancelled.
   Future<PickedFolder?> pickFolder();
@@ -43,8 +42,7 @@ abstract interface class PicksFolders {
   Future<bool> opens(PickedFolder folder);
 }
 
-/// A field holding a list of folders, which the form fills from [picker]
-/// rather than from typing.
+/// A field holding folders the form fills from [picker] rather than by typing.
 class FolderListField extends IntegrationField<List<PickedFolder>> {
   const FolderListField(
     super.setting, {
@@ -55,7 +53,6 @@ class FolderListField extends IntegrationField<List<PickedFolder>> {
 
   final PicksFolders picker;
 
-  /// How such a field's folders are kept.
   static const codec = JsonCodec<List<PickedFolder>>(
     _decode,
     _encode,

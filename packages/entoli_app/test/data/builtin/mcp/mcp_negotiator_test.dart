@@ -17,8 +17,7 @@ const _ended = McpUnanswered("The server's program ended.");
 
 /// A server's program that takes [wakes] to start, and then answers each
 /// handshake it was sent, in order, with what [answers] holds for it: a
-/// result, an error, or nothing at all. Started over, where it can be, it
-/// answers with [afterRestart] at once.
+/// result, an error, or nothing at all.
 class _Server implements McpTransport {
   _Server(this.answers, {this.wakes = Duration.zero, this.afterRestart})
     : _awake = Future.delayed(wakes);

@@ -23,7 +23,6 @@ import "../widgets/provider_mark.dart";
 import "provider_page.dart";
 import "provider_picker.dart";
 
-/// The providers editor, open on [provider].
 Future<void> editProviders(BuildContext context, LlmProviderConfig provider) =>
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -33,9 +32,8 @@ Future<void> editProviders(BuildContext context, LlmProviderConfig provider) =>
       ),
     );
 
-/// The providers editor, open on a new entry from [preset], none for one
-/// typed in by hand. Whether a provider was added while it was open, this
-/// one or another: the picker under it stays until one is.
+/// The providers editor on a new entry from [preset], none for one typed in by
+/// hand; whether a provider was added while it was open, this one or another.
 Future<bool> addProvider(BuildContext context, LlmProvider? preset) async {
   final container = _containerOf(context);
   Set<String> ids() => {
@@ -54,8 +52,7 @@ Future<bool> addProvider(BuildContext context, LlmProvider? preset) async {
 /// [preset]'s page on its own, with no list beside it: the tour's connect,
 /// which has it answer new chats at its own defaults. Whether it was saved.
 Future<bool> connectProvider(BuildContext context, LlmProvider preset) async {
-  // Read now: the page that asked can go away while this one is open, and
-  // the save must outlive it.
+  // Read now: the page that asked can go away while this one is open.
   final container = _containerOf(context);
   final notifier = container.read(appSettingsProvider.notifier);
   final edit = _editOf(container, preset: preset);
@@ -86,8 +83,8 @@ Future<bool> connectProvider(BuildContext context, LlmProvider preset) async {
   return saved;
 }
 
-/// Removes [provider], asked first: the key and a program's sign-in go with
-/// it, and neither comes back with a second Add. Whether it went.
+/// Removes [provider], asked first; its key and a program's sign-in go with
+/// it.
 Future<bool> removeProvider(
   BuildContext context,
   LlmProviderConfig provider,
@@ -116,7 +113,6 @@ Future<bool> removeProvider(
   return true;
 }
 
-/// Whether [config] can answer, as its row says it.
 String providerStatusOf(
   WidgetRef ref,
   LlmProviderConfig config,
@@ -138,10 +134,8 @@ ProviderContainer _containerOf(BuildContext context) =>
 bool _isSaved(ProviderContainer container, String id) =>
     container.read(appSettingsProvider).llmProviders.any((p) => p.id == id);
 
-/// An edit of [provider], or of a new entry on [preset], over the settings
-/// and the secrets as they stand. A new entry is given its id now: a
-/// program's account is kept in a folder named by it, and can be signed in
-/// before Save.
+/// An edit of [provider], or of a new entry on [preset]. A new entry gets its
+/// id now: a program's account lives in a folder named by it.
 ProviderEdit _editOf(
   ProviderContainer container, {
   LlmProviderConfig? provider,
@@ -162,10 +156,9 @@ String _discardMessage(ProviderEdit edit, Translations tr) => edit.adding
     ? tr.models.thisProviderIsNotSaved
     : tr.view.throwAwayTheseEdits;
 
-/// Every provider in the sidebar, and the one picked open beside it, the
-/// way the workspace explorer has its files. A new entry is a row of its
-/// own until it is saved, and dropped if it is left unsaved, its program's
-/// sign-in with it.
+/// Every provider in the sidebar, and the one picked open beside it, as the
+/// workspace explorer has its files. A new entry is dropped if left unsaved,
+/// its program's sign-in with it.
 class ProvidersEditorPage extends ConsumerStatefulWidget {
   const ProvidersEditorPage({super.key, required this.opening});
 
@@ -178,7 +171,6 @@ class ProvidersEditorPage extends ConsumerStatefulWidget {
 }
 
 class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
-  /// The entry open; null once the open one is removed.
   late ProviderEdit? _edit = widget.opening;
 
   // Held up front: dispose drops a new entry's folders, and may not read.
@@ -196,8 +188,8 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
     super.dispose();
   }
 
-  /// [edit] let go of: a new entry never saved takes its folders with it,
-  /// and any sign-in in them.
+  /// [edit] let go of: a new entry never saved takes its folders and any
+  /// sign-in with it.
   void _drop(ProviderEdit edit) {
     if (edit.adding && !_isSaved(_container, edit.id)) {
       unawaited(forgetCliEntry(_container.read(cliProgramsProvider), edit.id));
@@ -205,7 +197,6 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
     edit.dispose();
   }
 
-  /// [next] open in place of what was.
   void _open(ProviderEdit? next) {
     final old = _edit;
     setState(() => _edit = next);
@@ -216,7 +207,7 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
   }
 
   /// Whether the open entry may be left: nothing unsaved, or the user says.
-  /// Never mid-save, which would drop what is being saved.
+  /// Never mid-save.
   Future<bool> _mayLeave() async {
     final edit = _edit;
     if (edit == null) return true;
@@ -273,7 +264,6 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
     _open(_editFor(provider: saved));
   }
 
-  /// Out of the editor, once the open entry may be left.
   Future<void> _leave() async {
     if (await _mayLeave() && mounted) Navigator.of(context).pop();
   }
@@ -288,8 +278,8 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_leave());
       },
-      // Narrow, the sidebar would repeat the list the editor was opened
-      // from, so the open entry is the page and back returns to that list.
+      // Narrow: the sidebar would repeat the list the editor was opened from,
+      // so the open entry is the page and back returns to that list.
       child: SidePanelFrame(
         narrow: const SidePanelNarrow.none(),
         panel: _ProvidersPanel(
@@ -322,9 +312,7 @@ class _ProvidersEditorPageState extends ConsumerState<ProvidersEditorPage> {
   }
 }
 
-/// The editor's sidebar: its header, Add provider under it, and a row per
-/// provider with its menu, a new entry's after them. Clear, so it lies on
-/// the desk beneath it.
+/// The editor's sidebar, clear so it lies on the desk beneath it.
 class _ProvidersPanel extends ConsumerWidget {
   const _ProvidersPanel({
     required this.open,
@@ -339,7 +327,6 @@ class _ProvidersPanel extends ConsumerWidget {
   final VoidCallback onAdd;
   final ValueChanged<LlmProviderConfig> onRemove;
 
-  /// The new entry dropped.
   final VoidCallback onDiscard;
 
   @override
@@ -406,8 +393,6 @@ class _ProvidersPanel extends ConsumerWidget {
   }
 }
 
-/// One provider in the sidebar: its mark, name and status, a slip of paper
-/// while it is the one open, and its menu.
 class _ProviderRow extends StatelessWidget {
   const _ProviderRow({
     required this.title,

@@ -274,7 +274,6 @@ class ChatInbox {
   // on: a job's end reaches the chat before the job leaves the running list.
   final _posted = StreamController<BackgroundReport>.broadcast(sync: true);
 
-  /// Each report as it is posted.
   Stream<BackgroundReport> get posted => _posted.stream;
 
   /// Whether its chat is gone.
@@ -389,7 +388,6 @@ class ChatInboxes {
     _saving[chatId] = saved;
   }
 
-  /// The chat's own inbox.
   ChatInbox forChat(String chatId) => of(ConversationRef.chat(chatId));
 
   /// Close the inboxes of [chatId] and of every sub-agent in it.

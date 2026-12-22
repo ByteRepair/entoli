@@ -29,7 +29,7 @@ export "codex_cli.dart";
 export "copilot_cli.dart";
 
 /// Each preset's class, read with a config. The one list a new provider is
-/// added to: the presets and [providerOf] are both built from it.
+/// added to: the presets and [providerOf] are built from it.
 const _kinds = <LlmProvider Function([LlmProviderConfig])>[
   AnthropicProvider.new,
   OpenAiProvider.new,
@@ -71,7 +71,6 @@ final welcomeProviders = <OfferedByName>[
   MistralProvider(),
 ];
 
-/// The preset of the program [api] runs.
 CliProvider cliPresetOf(LlmApi api) => _cliKinds[api]!();
 
 /// The class [config] is read as. By host first, since a provider's quirks are

@@ -226,7 +226,6 @@ abstract final class SettingKeys {
     StringCodec(),
   );
 
-  /// How many replies are suggested at most.
   static const suggestCount = DefaultedSetting<int>(
     "suggestCount",
     IntCodec(min: 1, max: 5),
@@ -487,7 +486,6 @@ abstract final class SettingKeys {
     fallback: defaultMadeUsingEntoli,
   );
 
-  /// Whether Made using Entoli starts on.
   static const defaultMadeUsingEntoli = true;
 
   /// Whether the app is light, dark, or follows the system. App-level only:
@@ -507,9 +505,8 @@ abstract final class SettingKeys {
   );
 
   /// Whether the new-chat screen offers a chip per `/skill` and `@agent` the
-  /// library holds. Off, the row is absent from the screen rather than a
-  /// blank one, and the composer's menus are the only place those are named.
-  /// App-level only, like the theme and the icon.
+  /// library holds. Off, the row is absent from the screen rather than a blank
+  /// one, and the composer's menus are the only place those are named.
   static const showCommandChips = DefaultedSetting<bool>(
     "showCommandChips",
     BoolCodec(),
@@ -552,9 +549,8 @@ abstract final class SettingKeys {
 
   /// Which voice models listen and speak, and which of a multi-voice model's
   /// speakers is used. A model id is the on-device catalog's where its provider
-  /// is [localProviderId], and that provider's own otherwise. App-level only,
-  /// like the icon and the theme: a voice is the app's, not a conversation's.
-  /// With nothing to answer either, the button is off the composer.
+  /// is [localProviderId], and that provider's own otherwise. With nothing to
+  /// answer either, the button is off the composer.
   static const voiceRecognitionModelId = Setting<String>(
     "voiceRecognitionModelId",
     StringCodec(),
@@ -588,7 +584,6 @@ abstract final class SettingKeys {
     StringCodec(),
   );
 
-  /// How voice mode is held.
   static const voiceStyle = DefaultedSetting<VoiceStyle>(
     "voiceStyle",
     EnumCodec(VoiceStyle.values),
@@ -627,12 +622,10 @@ abstract final class SettingKeys {
   /// as a BCP-47 tag. Null is the device's own — see `Voice.systemLanguages`.
   static const voiceLanguage = Setting<String>("voiceLanguage", StringCodec());
 
-  /// Whether voice mode opens muted. Off is voice mode listening for as long
-  /// as it is on screen, which is what it is for; on is for a room where that
-  /// does not work — a recogniser transcribes whatever is loud enough, and
-  /// somewhere noisy enough the only reliable answer is for the user to say
-  /// when, by holding the microphone button. The key is the name it had when
-  /// it was called touch to speak.
+  /// Whether voice mode opens muted. Off is voice mode listening for as long as
+  /// it is on screen; on is for a room where a recogniser transcribes whatever
+  /// is loud enough. The key is the name it had when it was called touch to
+  /// speak.
   static const voiceStartsMuted = DefaultedSetting<bool>(
     "voiceTouchToSpeak",
     BoolCodec(),
@@ -656,18 +649,14 @@ abstract final class SettingKeys {
   );
 
   /// The Linux the agent's commands run inside, by catalog id. Null is Android
-  /// itself, which is where every command ran before there was anything else to
-  /// run one in — and so what an existing `settings.json` already says by
-  /// saying nothing. App-level: which machine the agent is on is the app's, and
-  /// a chat moved between the two mid-conversation would be a conversation
-  /// about a filesystem that is no longer there.
+  /// itself, which is what an existing `settings.json` already says by saying
+  /// nothing. App-level: which machine the agent is on is the app's.
   static const rootfsId = Setting<String>("rootfsId", StringCodec());
 
   /// How many on-device models may be loaded at once, capped at
   /// [maxLocalModelsAllowed]. One is the default because each is a process
-  /// holding a set of weights and a gigabyte of KV cache; two is what makes a
-  /// small model naming chats beside a large one answering them worth setting,
-  /// and is what stops the two evicting each other turn after turn.
+  /// holding weights and a gigabyte of KV cache; two makes a small model naming
+  /// chats beside a large one answering them worth setting.
   static const maxLocalModels = DefaultedSetting<int>(
     "maxLocalModels",
     IntCodec(min: 1, max: maxLocalModelsAllowed),
@@ -687,10 +676,8 @@ abstract final class SettingKeys {
   );
 
   /// How much context every on-device model is loaded with, or null to let each
-  /// one answer for itself — `LocalModel.defaultContext`, which is what its own
-  /// KV cache costs divided into [kvBudgetBytes]. Set here, it overrides that
-  /// for all of them, which is the honest shape now that any downloaded model
-  /// can be the one a turn asks for.
+  /// one answer for itself — `LocalModel.defaultContext`, its KV cache cost
+  /// divided into [kvBudgetBytes]. Set here, it overrides that for all of them.
   static const localModelContext = Setting<int>(
     "localModelContext",
     IntCodec(),
@@ -800,10 +787,9 @@ abstract final class SettingKeys {
     advancedAt: _advancedInApp,
   );
 
-  /// How many times a turn that died on a retryable error — a connection that
-  /// dropped, a provider hiccup — is carried on automatically before it is
-  /// left failed. `0` is off: the turn stops where it failed and the Continue
-  /// bar is the only way on. App-level, like the model default it sits beside.
+  /// How many times a turn that died on a retryable error is carried on
+  /// automatically before it is left failed. `0` is off: the turn stops where
+  /// it failed and the Continue bar is the only way on.
   static const turnRetries = DefaultedSetting<int>(
     "turnRetries",
     IntCodec(min: 0, max: maxTurnRetries),
@@ -835,13 +821,10 @@ abstract final class SettingKeys {
   );
 
   /// The room's scheduling default for a project that picked none of its own:
-  /// sequential runs the schedule one turn at a time, parallel answers with
-  /// one turn per member at once, and relay answers what a reply names the
-  /// moment it is written — per member still one turn at a time, but with no
-  /// wave barrier between the waves. `ProjectSettings.omadaOrdering` overrides
-  /// it per project; when neither names one the round runs relay. The enum
-  /// lives with the project settings, where a per-project answer was first
-  /// written.
+  /// sequential runs the schedule one turn at a time, parallel answers with one
+  /// turn per member at once, and relay answers what a reply names the moment
+  /// it is written. `ProjectSettings.omadaOrdering` overrides it per project;
+  /// when neither names one the round runs relay.
   static const omadaOrdering = Setting<OmadaOrdering>(
     "omadaOrdering",
     EnumCodec(OmadaOrdering.values),
@@ -892,12 +875,10 @@ abstract final class SettingKeys {
   );
 
   /// The most context a chat is let grow to, in tokens: the window
-  /// [autoCompactPercent] is a share of is the model's own or this, whichever
-  /// is smaller, and this where the catalog does not know the model — so a
-  /// million-token model compacts at a share of this rather than at 800k, a
-  /// context no model reads well. The summarizer's own ask is held to the
-  /// model's real window where it is known, this only where it is not. The
-  /// constant is the row's "(256k)" and the check's number both.
+  /// [autoCompactPercent] is a share of is the model's own or this, whichever is
+  /// smaller, and this where the catalog does not know the model. The
+  /// summarizer's own ask is held to the model's real window where it is known,
+  /// this only where it is not.
   static const totalContext = DefaultedSetting<int>(
     "totalContext",
     IntCodec(min: minTotalContext, max: maxTotalContext),
@@ -947,9 +928,9 @@ abstract final class SettingKeys {
 
   /// Whether the app checks the latest release at startup and puts the newer
   /// build in place of this one, where the platform can do that — the three
-  /// desktops are, and each sees the row. Default on, and written only when
-  /// off, so a settings file from before it existed says nothing and gets the
-  /// on default. See `app_update.dart` for what the check does.
+  /// desktops are, and each sees the row. Written only when off, so a settings
+  /// file from before it existed gets the on default. See `app_update.dart`
+  /// for what the check does.
   static const autoUpdate = DefaultedSetting<bool>(
     "autoUpdate",
     BoolCodec(),

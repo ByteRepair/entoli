@@ -14,7 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 // The health integration over Health Connect: each call finds the type's
-// HealthKind and hands it the work. Health Connect's calls are suspending;
+// HealthKind and hands it the work. Health Connect's calls are suspending, and
 // each runs on the main scope and answers there.
 class AndroidHealth(private val context: Context) : HealthApi {
 

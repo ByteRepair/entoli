@@ -1,8 +1,6 @@
-// The room's tools: the roster, how a participant of an Omada room learns
-// who is in it, and `end_turn`, how a member says nothing.
-// The room contract names handles (`@name`); this is the model's way of
-// reading the roster, from the project's agent library rather than the room
-// contract's prose.
+// The room's tools: the roster and `end_turn`, how a member says nothing. The
+// room contract names handles (`@name`); the roster comes from the project's
+// agent library rather than the contract's prose.
 import "../../model/end_turn.dart";
 import "../../model/models.dart" show CompletionKind;
 import "../../model/prompt_library.dart";
@@ -12,15 +10,13 @@ import "../llm/llm_client.dart";
 import "agent_tool.dart";
 import "turn.dart";
 
-/// A participant's way to say nothing: a reply is a message, and a model
-/// given only messages writes one — a thank-you, an "all set" — that hands
-/// the room another turn. Offered on an Omada turn that may decline its say
-/// (`ToolOffer.mayDecline`): a handoff, or a say that named this participant.
-/// Never on a say that reached them by default — nobody else was asked, and
-/// declining it would leave the user with no answer at all.
-/// The call and its result stay on the log, where the reason is the record of
-/// why; the loop stops without asking the model again, since a follow-up
-/// step would be the reply the call declined to write.
+/// A participant's way to say nothing: a reply is a message, and a model given
+/// only messages writes one — a thank-you, an "all set" — that hands the
+/// room another turn. Offered only on an Omada turn that may decline its say
+/// (`ToolOffer.mayDecline`), never on a say that reached them by default:
+/// nobody else was asked, and declining it would leave the user with no
+/// answer. The call stays on the log as the record of why, and the loop stops
+/// without asking the model again.
 class EndTurnTool extends AgentTool {
   EndTurnTool(super.offer);
 
@@ -64,9 +60,7 @@ class EndTurnTool extends AgentTool {
 
 const listParticipantsToolName = "list_participants";
 
-/// The room's roster: an Omada turn only, the room being what names
-/// handles. Read-only and instant, like `skill` — the answer is what the
-/// project's library holds, and the tool takes no arguments.
+/// The room's roster: an Omada turn only, the room being what names handles.
 class ListParticipantsTool extends AgentTool {
   ListParticipantsTool(super.offer);
 
@@ -95,13 +89,12 @@ class ListParticipantsTool extends AgentTool {
   }
 }
 
-/// The roster as the tool answers it: one line per member, the handle with
-/// its sigil on and the description as written. A member with no description
-/// is the handle alone. Athena is always among them.
+/// The roster as the tool answers it: one line per member, the handle with its
+/// sigil on and the description as written. Athena is always among them.
 ///
 /// The set is what a mention can reach — every agent in the library, the
-/// `user-invocable: false` ones included, mention resolution ignoring the
-/// flag the way the @ menu does not.
+/// `user-invocable: false` ones included, mention resolution ignoring the flag
+/// the way the @ menu does not.
 String participantsListing(Iterable<PromptDocument> members) {
   final sigil = CompletionKind.agent.trigger;
   final lines = [

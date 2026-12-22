@@ -43,8 +43,8 @@ class Attempts {
     await _start(deviceId, work, wakes: true)._outcome.future;
   }
 
-  /// Stops the attempt at [deviceId]. Whoever waits on it hears of no
-  /// failure, there being none.
+  /// Stops the attempt at [deviceId]: whoever waits on it hears of no failure,
+  /// there being none.
   void cancel(String deviceId) => _inFlight.remove(deviceId)?._cancel();
 
   void cancelAll() => _inFlight.keys.toList().forEach(cancel);
@@ -67,7 +67,6 @@ class Attempts {
   }
 }
 
-/// One try at connecting to a paired device.
 class Attempt {
   Attempt._(this.deviceId, {required this.wakes}) {
     // An attempt nobody is waiting on may still fail.
@@ -76,7 +75,6 @@ class Attempt {
 
   final String deviceId;
 
-  /// Whether it may wake a device that is asleep.
   final bool wakes;
   final _outcome = Completer<void>();
   final _closers = <Future<void> Function()>[];
@@ -111,7 +109,6 @@ class Attempt {
 
   void _replacedBy(Attempt next) => _stop(next._outcome.future);
 
-  /// Ends this attempt early, with [outcome] for whoever waits on it.
   void _stop(Future<void> outcome) {
     if (_outcome.isCompleted) return outcome.ignore();
     _outcome.complete(outcome);

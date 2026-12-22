@@ -7,12 +7,10 @@ import "../model/html_text.dart";
 import "../model/shell.dart";
 import "../model/web_search.dart";
 
-/// DuckDuckGo Lite, reached through plain HTTP — no API key. It does limit:
-/// a client it takes for a bot gets HTTP 202 and no results, often after the
-/// first few searches of a session, which `websearch` answers by running the
-/// search in the agent's browser. The search page is HTML, not JSON, so the
-/// results are parsed out of the table it renders. `webfetch` is a plain GET with markup stripped to
-/// text, the same way the model would read a page if it could.
+/// DuckDuckGo Lite through plain HTTP, no API key. It limits: a client it takes
+/// for a bot gets HTTP 202 and no results, which `websearch` answers by running
+/// the search in the agent's browser. The page is HTML, so results are parsed
+/// out of the table it renders.
 class DuckDuckGoSearch extends WebSearch {
   DuckDuckGoSearch({
     http.Client? httpClient,
@@ -100,9 +98,9 @@ class DuckDuckGoSearch extends WebSearch {
   @override
   void close() => _http.close();
 
-  /// Parse DuckDuckGo Lite's result table. Each result is three rows: the
-  /// title link, the snippet, and the display URL. The actual URL is encoded
-  /// in the redirect's `uddg` query parameter, or is the href itself.
+  /// DuckDuckGo Lite's result table: each result is three rows — title link,
+  /// snippet, display URL — and the real URL is the redirect's `uddg`
+  /// parameter, or the href itself.
   List<SearchHit> _parseResults(String html) {
     final doc = parse(html);
     final links = doc.querySelectorAll("a.result-link");

@@ -7,11 +7,9 @@ import "file_watches.dart";
 import "reminder_alarms.dart";
 import "trigger.dart";
 
-/// What a kind reports to the manager — which trigger fired, and the words
-/// the fire says for itself. The reason rides in the prompt the runner sends
-/// rather than in a side channel, so the log says why a turn started. How
-/// late a fire was is the manager's to say: it owns the clock and answers
-/// once, whatever watcher noticed.
+/// What a kind reports to the manager: which trigger fired and the words the
+/// fire says, the reason riding in the prompt the runner sends rather than a
+/// side channel; how late a fire was is the manager's to say.
 class TriggerFire {
   const TriggerFire(this.triggerId, this.reason);
 
@@ -19,11 +17,9 @@ class TriggerFire {
   final String reason;
 }
 
-/// What [TriggerKind.watch] answers: the fires, and how far they have
-/// started — [started] is past the catch-up, so what awaited it comes back
-/// to a settled watch, not to one still parked on port round trips. A
-/// promise a pump cannot keep on half the platforms, which is why the
-/// manager awaits it rather than guessing.
+/// What [TriggerKind.watch] answers: the fires, and [started], past the
+/// catch-up, so whoever awaits it comes back to a settled watch rather than
+/// one parked on port round trips.
 class TriggerWatch {
   TriggerWatch(this.stream, {required this.started});
 
@@ -33,77 +29,53 @@ class TriggerWatch {
   final Future<void> started;
 }
 
-/// The behaviour of one source kind: what watches the source becoming true,
-/// and what to call when it is. One registration in [TriggerManager]'s
-/// registry; nothing in the manager switches on kind.
-///
-/// A kind sees the model and its own port and nothing else. It never runs a
-/// turn, never touches the list, never notifies — the manager is the one
-/// that claims a fire, stamps the trigger, and hands the reason to the
-/// runner.
+/// The behaviour of one source kind, registered in [TriggerManager]'s registry
+/// so nothing in the manager switches on kind; a kind never runs a turn,
+/// touches the list or notifies, the manager claiming a fire, stamping the
+/// trigger and handing its reason to the runner.
 abstract class TriggerKind {
-  /// Whether this trigger is this kind's — the registry's dispatch, read
-  /// off the source rather than a stored name.
+  /// Whether this trigger is this kind's, read off the source rather than a
+  /// stored name.
   bool matches(Trigger trigger);
 
-  /// Whether this kind has anything waiting for this trigger — a schedule
-  /// its `nextFireAt`, a file source its paths, an off one nothing. False
-  /// lets the manager skip building a watch it would never read.
+  /// Whether this kind has anything waiting for this trigger; false lets the
+  /// manager skip building a watch it would never read.
   bool armed(Trigger trigger);
 
-  /// What to watch. Covers the triggers given, which are exactly
-  /// [matches] and [armed] over one snapshot of the list: the manager swaps
-  /// the list under one subscription per reload rather than one per
-  /// trigger. A clock kind's watch carries its own catch-up of what passed
-  /// while nothing was running and its own timer; a file kind's, its
-  /// watchers, each debounced.
-  ///
-  /// The stream is controller-backed rather than a generator: a watcher
-  /// torn down on a list change has to stop *now*, whatever it is parked
-  /// on — a countdown hours out being a generator's undoing. One listen, so
-  /// a single-subscription controller is right.
+  /// What to watch, covering exactly the triggers given, [matches] and [armed]
+  /// over one snapshot, under one subscription per reload; controller-backed
+  /// rather than a generator so a watcher torn down on a list change stops
+  /// now. A clock kind's watch carries its own catch-up of what passed while
+  /// nothing was running and its own timer; a file kind's, its watchers, each
+  /// debounced.
   TriggerWatch watch(List<Trigger> triggers, Clock clock);
 
-  /// Hand a fire back rather than run it, where the platform will not hold
-  /// the process for the turn — answered before the runner is called, once
-  /// per fire. False where there is nothing to hand back to: a desktop has
-  /// no alarm, a file source no clock, and running it merely killable is
-  /// where every such platform already is.
+  /// Hand a fire back rather than run it where the platform will not hold the
+  /// process for the turn, answered once per fire; false on a desktop with no
+  /// alarm or a file source with no clock.
   Future<bool> defer(Trigger trigger);
 
-  /// The deferred fire ran (or was given up on); it may be handed back
-  /// again next time.
+  /// The deferred fire ran (or was given up on); it may be handed back again
+  /// next time.
   void ran(Trigger trigger);
 
-  /// This source's next moment, after [after], through its own arithmetic —
-  /// what the manager stamps as [Trigger.nextFireAt] once a fire has run.
-  /// Null where the kind is never on the clock.
+  /// This source's next moment after [after], through its own arithmetic,
+  /// which the manager stamps as [Trigger.nextFireAt]; null where the kind is
+  /// never on the clock.
   DateTime? nextFire(Trigger trigger, DateTime after);
 
-  /// Why this trigger's fire says it fired — the line the runner appends to
-  /// the prompt, the log's answer to why a turn started. Owned here because
-  /// it is the kind that witnessed what happened; the manager asks, it does
-  /// not invent.
+  /// Why this trigger fired — the line the runner appends to the prompt,
+  /// owned by the kind that witnessed it.
   String reasonOf(Trigger trigger);
 }
 
-/// What the wall-clock kinds are, without a class each: a match over the
-/// source and everything the clock kinds share — the in-process
-/// timer aimed at the nearest armed `nextFireAt`, catch-up for what passed
-/// while nothing was running, the alarm diff that lets Android fire with
-/// the process dead, and the defer-to-alarm dance for a fire the platform
-/// cannot hold a turn under.
-///
-/// The timer is this class's own rather than the manager's because it is
-/// the "what to check" of a clock source: it fires on time whether or not
-/// anyone is looking, and off screen on Android the only moment the process
-/// may take the hold that keeps it alive is inside the broadcast its own
-/// alarm delivers — so a fire nothing can hold is re-armed for the time it
-/// was already due, which [ReminderAlarms.schedule] delivers at once: the
-/// receiver holds the process and the fire comes back through the manager
-/// seconds later, held. A watch is torn down on every list change, which is
-/// exactly when the diff has to run — one place, not two kept level by
-/// hand.
+/// What the wall-clock kinds are, without a class each: the in-process timer
+/// aimed at the nearest armed `nextFireAt`, catch-up for what passed while
+/// nothing was running, the alarm diff that lets Android fire with the process
+/// dead, and the defer-to-alarm dance for a fire the platform cannot hold a
+/// turn under. A fire nothing can hold is re-armed for the time it was already
+/// due, which [ReminderAlarms.schedule] delivers at once; the watch torn down
+/// on every list change is exactly when the diff has to run.
 class ClockKind extends TriggerKind {
   ClockKind(this.alarms, {required this.matchOf});
 
@@ -111,21 +83,17 @@ class ClockKind extends TriggerKind {
 
   final ReminderAlarms alarms;
 
-  /// How long past its time a fire may arrive without counting as missed.
-  /// An exact alarm lands within seconds; an inexact one can be minutes
-  /// late under Doze, which is honest lateness and worth saying.
+  /// How long past its time a fire may arrive without counting as missed; an
+  /// inexact alarm can be minutes late under Doze.
   static const late = Duration(minutes: 2);
 
-  /// What is currently registered with the system, by request code — the
-  /// diff between this and the watch's snapshot is what _diffAlarms
-  /// cancels. The whole arm is the record, so a renamed trigger re-arms its
-  /// words rather than a moment nothing changed about.
+  /// What is currently registered with the system, by request code; the whole
+  /// arm is the record, so a renamed trigger re-arms its words.
   final Map<int, (DateTime, String?, String, String?)> _armed = {};
 
-  /// Triggers handed back to the alarm once already, without a run in
-  /// between. Coming back still unable to hold means the broadcast is not
-  /// getting a hold either — exact alarms denied — and by then running it
-  /// merely killable beats not running it at all.
+  /// Triggers handed back to the alarm once already; coming back still unable
+  /// to hold means exact alarms are denied, and by then running merely killable
+  /// beats not running.
   final Set<String> _deferred = {};
 
   @override
@@ -212,20 +180,16 @@ class ClockKind extends TriggerKind {
     return TriggerWatch(controller.stream, started: done.future);
   }
 
-  /// Re-register every armed trigger with the system, cancelling whatever
-  /// the snapshot no longer asks for. Idempotent; nothing to ask where the
-  /// platform keeps no clock — the whole diff would be round trips into
-  /// no-ops.
+  /// Re-register every armed trigger with the system, cancelling whatever the
+  /// snapshot no longer asks for; nothing to ask where the platform keeps no
+  /// clock.
   Future<void> _diffAlarms(List<Trigger> triggers) async {
     if (!alarms.available || !alarms.schedules) return;
-    // One arm per request code: the moment, the repeat's calendar name so
-    // the platforms with a calendar form arm that instead of a count (a one
-    // shot and a timer have none and carry null), and the words the platform
-    // that shows the arm composes from. The diff is the whole record, so an
-    // unchanged time a rename no longer disguises is a re-arm; a repeating
-    // schedule's calendar arm is wall-clock anchored and coalesces what a
-    // sleep swallows, where an interval arm can be missed outright and
-    // measures awake time.
+    // One arm per request code: the moment, the repeat's calendar name (null
+    // for a one shot and a timer), the label and the chat. The diff is the
+    // whole record, so a rename re-arms; a repeating schedule's calendar arm
+    // is wall-clock anchored and coalesces what a sleep swallows, where an
+    // interval arm can be missed outright and measures awake time.
     final wanted = <int, (DateTime, String?, String, String?)>{
       for (final t in triggers)
         if (t.nextFireAt != null && t.requestCode != null)
@@ -243,8 +207,8 @@ class ClockKind extends TriggerKind {
     for (final code in _armed.keys) {
       if (!wanted.containsKey(code)) await alarms.cancel(code);
     }
-    // _armed is the diff against what is already registered, so an
-    // unchanged arm is a no-op skipped here rather than a round trip.
+    // _armed is the diff against what is registered, so an unchanged arm is
+    // skipped.
     for (final entry in wanted.entries) {
       if (_armed[entry.key] != entry.value) {
         final (at, calendar, label, chatId) = entry.value;
@@ -281,27 +245,24 @@ class ClockKind extends TriggerKind {
   }
 }
 
-/// The file source's kind: watchers over resolved roots, debounced. A file
-/// trigger is never on the clock — nothing is handed to a system scheduler,
-/// and a fire missed while the process was not running is not re-delivered
-/// by anything. On Android a frozen process holds its inotify events until
-/// it thaws; the app closed drops them, which the settings page says.
+/// The file source's kind: watchers over resolved roots, debounced; never on
+/// the clock, so a fire missed while the process was not running is not
+/// re-delivered. On Android a frozen process holds its inotify events until it
+/// thaws; a closed app drops them.
 class FileKind extends TriggerKind {
   FileKind({required this.fileWatches, this.resolve});
 
   /// The platform's watcher, or a test's.
   final FileWatches fileWatches;
 
-  /// Resolves a stored path to a watchable root, through the same rules the
-  /// file tools read — `project:`/`chat:` prefixes, relative paths in the
-  /// chat's workspace, `~` expanded. Set by whoever builds the kind, since
-  /// where the workspaces are is the builder's to say.
+  /// Resolves a stored path to a watchable root through the same rules the
+  /// file tools read, set by whoever builds the kind since the workspaces are
+  /// the builder's to say.
   final Future<String> Function(Trigger trigger, String path)? resolve;
 
-  /// What each trigger fired last, for the cooldown — on the kind rather
-  /// than the watch, so a registration's rebuild (a stamp re-entering
-  /// reload, a toggle) does not reset it: the burst the cooldown exists to
-  /// damp is exactly the one a rebuild lands inside.
+  /// What each trigger fired last, for the cooldown; on the kind rather than
+  /// the watch so a rebuild does not reset it, the burst being exactly when a
+  /// rebuild lands.
   final Map<String, DateTime> _seen = {};
 
   @override
@@ -383,10 +344,9 @@ class FileKind extends TriggerKind {
     return TriggerWatch(controller.stream, started: done.future);
   }
 
-  /// Whether the event is one this trigger asks for, and whether its
-  /// cooldown lets the answer be yes. The event is matched by *what* fired
-  /// ([FileEvent], the one vocabulary) and the trigger by *where* — its
-  /// paths are roots, and anything under one is in its reach.
+  /// Whether the event is one this trigger asks for and its cooldown allows,
+  /// matched by what fired ([FileEvent]) and where, paths being roots whose
+  /// subtrees are in reach.
   TriggerFire? _fireFor(
     FileWatchEvent event,
     Trigger trigger,

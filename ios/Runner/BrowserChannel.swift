@@ -3,9 +3,7 @@ import UIKit
 import WebKit
 
 // The agent's browser on iOS: one WKWebView per chat, driven from Dart by
-// packages/entoli_browser/lib/webkit_connection.dart, which speaks the slice of
-// the DevTools Protocol the tab sends in terms of these calls. WebKit serves no
-// protocol an app can reach. See "On iOS" in
+// packages/entoli_browser/lib/webkit_connection.dart. See "On iOS" in
 // packages/entoli_browser/lib/AGENTS.md.
 final class BrowserChannel: NSObject, WKNavigationDelegate, WKUIDelegate {
   private static var shared: BrowserChannel?
@@ -22,9 +20,9 @@ final class BrowserChannel: NSObject, WKNavigationDelegate, WKUIDelegate {
   // root, where the page script cannot find it.
   private var frames: [String: [String]] = [:]
   private var navigating: [String: FlutterResult] = [:]
-  // A window of its own under the app's: visible, so WebKit keeps drawing
-  // and running the pages, but covered, and never key — a script's focus
-  // counts as a gesture, and in the app's window it brought the keyboard up.
+  // A window of its own under the app's: visible, so WebKit keeps drawing and
+  // running the pages, but covered, and never key — a script's focus counts as
+  // a gesture.
   private var host: UIWindow?
   private var shown: UINavigationController?
 
@@ -169,9 +167,9 @@ final class BrowserChannel: NSObject, WKNavigationDelegate, WKUIDelegate {
     host = nil
   }
 
-  // The rect is in CSS pixels of the visual viewport; the image is too, at
-  // one pixel each, which is what a click takes. A page with no viewport tag
-  // is drawn zoomed out, so the view's points are not CSS pixels.
+  // The rect is in CSS pixels of the visual viewport; the image is too, at one
+  // pixel each, which is what a click takes. A page with no viewport tag is
+  // drawn zoomed out.
   private func snapshot(_ view: WKWebView, _ args: [String: Any], _ result: @escaping FlutterResult) {
     let size = CGSize(width: args["width"] as? Double ?? 0, height: args["height"] as? Double ?? 0)
     let zoom = view.scrollView.zoomScale

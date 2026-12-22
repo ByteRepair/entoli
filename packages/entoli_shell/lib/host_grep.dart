@@ -507,7 +507,6 @@ int _upper(int c) => _isLower(c) ? c - 32 : c;
 /// musl's isalnum or `_`, which is ASCII alone.
 bool _isWord(int c) => _isAlpha(c) || _isDigit(c) || c == 0x5f;
 
-/// A code point as a Dart `unicode` regex escape.
 String _u(int c) => "\\u{${c.toRadixString(16)}}";
 
 /// A POSIX pattern, translated into a Dart one that matches the same lines
@@ -626,7 +625,6 @@ int _firstInvalid(Uint8List b) {
   return -1;
 }
 
-/// What a translated pattern is.
 class _Shape {
   const _Shape({
     required this.source,

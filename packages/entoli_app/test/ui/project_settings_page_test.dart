@@ -25,8 +25,7 @@ void main() {
   setUp(() => app = TestApp.create(hostConfinement: Confinement.landlock));
   tearDown(() => app.dispose());
 
-  /// Opened over a host page, as the sidebar opens it, so a delete has
-  /// somewhere to go back to.
+  /// Opened over a host page so a delete has somewhere to go back to.
   Future<void> open(WidgetTester tester, String project) async {
     useWindow(tester, const Size(1000, 4000));
     await app.pump(

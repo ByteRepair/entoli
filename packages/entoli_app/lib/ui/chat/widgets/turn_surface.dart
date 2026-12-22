@@ -16,11 +16,8 @@ import "todo_strip.dart";
 import "waiting_tray.dart";
 
 /// Everything a running turn puts on screen above whatever is used to answer
-/// it, what waits on the user nearest the composer.
-///
-/// The question panel is [TurnQuestions], beside this rather than in it: the
-/// chat page draws it in the composer's place, there being nothing useful to
-/// type until it is answered.
+/// it. The question panel is [TurnQuestions], beside this rather than in it:
+/// the chat page draws it in the composer's place.
 class TurnSurface extends StatelessWidget {
   const TurnSurface({
     super.key,
@@ -73,7 +70,6 @@ class TurnSurface extends StatelessWidget {
   }
 }
 
-/// What the turn is waiting to be told.
 class TurnQuestions extends StatelessWidget {
   const TurnQuestions({super.key, required this.view, required this.notifier});
 

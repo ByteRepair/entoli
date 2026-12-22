@@ -9,8 +9,7 @@ import "backup_handoff.dart";
 /// A phone, where `file_selector` implements no save dialog: the file is made
 /// in a temporary directory, [send] hands it to another app, and the directory
 /// goes once it has. Coming back in is the same chooser as everywhere else,
-/// which that half of the plugin does have — hence extending rather than
-/// implementing.
+/// hence extending rather than implementing.
 abstract class HandedOffBackup extends FileSelectorBackup {
   const HandedOffBackup();
 

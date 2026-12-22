@@ -8,7 +8,7 @@ import "paper.dart";
 /// [child] as a strip at the right edge, over whatever this is laid over:
 /// swiped in from there, and closed by a tap beside it, a swipe or the back
 /// key. What is beside it is not dimmed, since what the strip does shows
-/// there. [controller] is the way in from outside it.
+/// there.
 class EdgeDrawer extends StatefulWidget {
   const EdgeDrawer({super.key, this.controller, required this.child});
 
@@ -74,8 +74,6 @@ class _EdgeDrawerState extends State<EdgeDrawer> {
   }
 }
 
-/// An [EdgeDrawer] from outside it, which comes and goes with the room there
-/// is for what it holds.
 class EdgeDrawerController extends ChangeNotifier {
   _EdgeDrawerState? _drawer;
   bool _disposed = false;
@@ -107,7 +105,6 @@ class EdgeDrawerController extends ChangeNotifier {
   }
 }
 
-/// Opens and closes [controller]'s drawer; nothing where there is none.
 class EdgeDrawerButton extends StatelessWidget {
   const EdgeDrawerButton({
     super.key,

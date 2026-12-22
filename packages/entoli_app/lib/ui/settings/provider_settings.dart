@@ -16,7 +16,6 @@ import "provider_picker.dart";
 import "settings_category.dart";
 import "settings_part_page.dart";
 
-/// Settings > Providers, as [ProvidersSection].
 class ProviderSettings extends SettingsCategoryPage {
   const ProviderSettings({super.key});
 
@@ -29,9 +28,6 @@ class ProviderSettings extends SettingsCategoryPage {
   ];
 }
 
-/// The Providers category, the overview: where the models come from, each
-/// with its status and its allowances, and a recommended one standing in for
-/// an empty list. A row opens the providers editor on it.
 class ProvidersSection extends ConsumerWidget {
   const ProvidersSection({super.key});
 
@@ -76,9 +72,6 @@ class ProvidersSection extends ConsumerWidget {
   }
 }
 
-/// The nudge an empty Providers page stands in for: a recommended provider,
-/// the reason for it, and the two ways to act on it, signing up or pasting a
-/// key already in hand. Gone the moment a provider of any kind is configured.
 class _RecommendedProvider extends ConsumerStatefulWidget {
   const _RecommendedProvider();
 
@@ -105,7 +98,7 @@ class _RecommendedProviderState extends ConsumerState<_RecommendedProvider> {
     final key = _apiKey.text.trim();
     if (key.isEmpty) return;
     // Notifier first: adding the provider unmounts this card on the next
-    // frame, and the save must outlive it. The key goes to the store.
+    // frame, and the save must outlive it.
     final notifier = ref.read(appSettingsProvider.notifier);
     await notifier.upsertProvider(_ollamaCloud.config, setKey: key);
   }
@@ -157,9 +150,8 @@ class _RecommendedProviderState extends ConsumerState<_RecommendedProvider> {
   }
 }
 
-/// A configured provider's allowances, one bar each, under its row. Nothing
-/// at all while it is being asked or where the provider says nothing, which
-/// is most of them.
+/// A configured provider's allowances, one bar each; nothing while it is
+/// asked or where the provider says nothing.
 class ProviderUsageView extends ConsumerWidget {
   const ProviderUsageView(this.providerId, {super.key});
 

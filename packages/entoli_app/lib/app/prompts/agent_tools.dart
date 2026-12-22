@@ -12,9 +12,8 @@ final grantableAgentTools = [
     if (tool.group != null) tool,
 ];
 
-/// The tools an agent is granted as they are being picked. Two tools of one
-/// name are one tool worded two ways (`bash` and its read-only form), so at
-/// most one of them is on.
+/// Two tools of one name are one tool worded two ways (`bash` and its
+/// read-only form), so at most one of them is on.
 class AgentToolPicks {
   /// [connectors] are the connectors beyond the build's integrations the
   /// agent may be granted where it is edited: the MCP servers there.
@@ -46,8 +45,8 @@ class AgentToolPicks {
 
   final bool _listed;
 
-  /// What the agent was granted to begin with. Ids this build does not know
-  /// stay, so a save keeps what a newer build's list named.
+  /// Ids this build does not know stay, so a save keeps what a newer
+  /// build's list named.
   late final Set<String> initial;
   late final Set<String> _on;
 
@@ -106,8 +105,8 @@ class AgentToolPicks {
       if (tool.group == group) tool,
   ];
 
-  /// What the file's list becomes. An agent left at the defaults writes no
-  /// list, so a default added later reaches it.
+  /// An agent left at the defaults writes no list, so a default added later
+  /// reaches it.
   Set<String>? get written => !_listed && !changed
       ? null
       : {

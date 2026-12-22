@@ -30,9 +30,7 @@ class TriggerScope extends ToolScope {
 }
 
 /// The trigger tools: what sends a message into this chat later. Only a
-/// top-level turn is its own chat's, so only it may register, list or
-/// remove; a sub-agent, whose fire would send into a chat it is not, is
-/// offered none of them.
+/// top-level turn is its own chat's, so a sub-agent is offered none of them.
 abstract class _TriggerTool extends AgentTool {
   _TriggerTool(super.offer);
 
@@ -116,11 +114,8 @@ const _setSchema = {
   "required": ["source", "prompt"],
 };
 
-/// Register a trigger whose fire sends into this chat: a message this
-/// conversation sends itself at a time, after a countdown, or when a file
-/// changes. The prompt is worded for this conversation, since it is this
-/// conversation that will read it, and the registration is watched the
-/// moment the list lands.
+/// Register a trigger whose fire sends into this chat. The prompt is worded for
+/// this conversation, since it is this conversation that will read it.
 class TriggerSetTool extends _TriggerTool {
   TriggerSetTool(super.offer);
 
@@ -157,11 +152,9 @@ class TriggerSetTool extends _TriggerTool {
       );
       return;
     }
-    // A file watch is never asked before it fires (and a fire's headless
-    // turn runs approveMode never), so the outside paths the read tool
-    // raises a banner over are refused here, where the call can still be
-    // answered — a watch over `~` or the machine is not a shape the tool
-    // takes.
+    // A file watch is never asked before it fires (and a fire's headless turn
+    // runs approveMode never), so the outside paths the read tool raises a
+    // banner over are refused here, where the call can still be answered.
     if (draft.source case FileSource(:final paths)) {
       final outside = [
         for (final path in paths)
@@ -201,8 +194,8 @@ class TriggerSetTool extends _TriggerTool {
   }
 
   /// What registration says back: the id every later call speaks, and the
-  /// source's own description — one wording of what was armed, shared with
-  /// the settings row and the fire's reason rather than a second here.
+  /// source's own description, shared with the settings row and the fire's
+  /// reason rather than a second wording here.
   static String _setAnswer(Trigger stored) =>
       "Trigger ${stored.id} set. "
       "${stored.member == null ? "" : "Fires addressed to @${stored.member}. "}"
@@ -210,9 +203,8 @@ class TriggerSetTool extends _TriggerTool {
       "${stored.source is FileSource ? " Fires only while the app is running." : ""}";
 }
 
-/// Remove one of this chat's own triggers, by id as `trigger_list` speaks
-/// it. Another chat's is not here to remove, and neither is a user-set one:
-/// the tools speak for the chat that registered their targets.
+/// Remove one of this chat's own triggers, by id as `trigger_list` speaks it.
+/// Another chat's is not here to remove, and neither is a user-set one.
 class TriggerRemoveTool extends _TriggerTool {
   TriggerRemoveTool(super.offer);
 
@@ -261,7 +253,6 @@ class TriggerRemoveTool extends _TriggerTool {
   }
 }
 
-/// The triggers this chat registered, with what each is waiting for.
 class TriggerListTool extends _TriggerTool {
   TriggerListTool(super.offer);
 
@@ -294,16 +285,15 @@ class TriggerListTool extends _TriggerTool {
     yield toolOk(call, lines.join("\n"));
   }
 
-  /// The stored fire time, worded for the answer — what is armed now, not
-  /// the anchor a repeating source steps from, which goes stale as it fires
-  /// and would tell the model its own trigger is overdue.
+  /// The stored fire time, worded for the answer — what is armed now, not the
+  /// anchor a repeating source steps from, which goes stale and would tell the
+  /// model its own trigger is overdue.
   static String _whenLine(Trigger trigger) {
     final at = trigger.nextFireAt;
     return at == null ? "" : ". Next: ${_nextWording(at, trigger)}";
   }
 
-  /// The source's own relative wording where it is on the clock ("in 30
-  /// minutes", "Sat 22 Aug, daily" from the *next* occurrence), the plain
+  /// The source's own relative wording where it is on the clock, the plain
   /// moment otherwise. [TriggerSource.describe] reads the anchor, so the
   /// schedule has to be re-worded here against the stored time.
   static String _nextWording(DateTime at, Trigger trigger) {
@@ -317,11 +307,10 @@ class TriggerListTool extends _TriggerTool {
   }
 }
 
-/// One registration's shape, parsed — what the arguments spell, and nothing
+/// One registration's shape, parsed — what the arguments spell, nothing
 /// anchored to a clock. The registry arms it (a timer against its own
-/// registering moment), so no parse carries a fabricated moment and no
-/// holder has to overwrite one. Null where the arguments do not spell a
-/// registration — the caller rejects with [triggerSetProblem]'s words.
+/// registering moment), so no parse carries a fabricated moment. Null where the
+/// arguments do not spell a registration.
 class TriggerDraft {
   const TriggerDraft({
     required this.source,
@@ -334,9 +323,8 @@ class TriggerDraft {
   final String prompt;
   final String name;
 
-  /// The member the fire is addressed to, sigil off. Null where the
-  /// arguments named none; validation is the registry's, which holds the
-  /// library.
+  /// The member the fire is addressed to, sigil off. Null where the arguments
+  /// named none; validation is the registry's.
   final String? member;
 }
 
@@ -362,8 +350,8 @@ TriggerDraft? triggerDraftFromArgs({required Map<String, dynamic> args}) {
 TriggerSource? _scheduleSource(Map<String, dynamic> args) {
   final rawAt = args["at"];
   // `is` over `as`: the arguments are the model's writing, and a number where
-  // the ISO string belongs is a bad argument to reject, not a TypeError to
-  // fail the turn with.
+  // the ISO string belongs is a bad argument to reject, not a TypeError to fail
+  // the turn with.
   final at = rawAt is String ? DateTime.tryParse(rawAt) : null;
   if (at == null) return null;
   final rawRepeat = args["repeat"];
@@ -391,10 +379,9 @@ TriggerSource? _timerSource(Map<String, dynamic> args) {
 }
 
 /// The parse's placeholder for a timer's anchor: the epoch, a moment no
-/// registry keeps. `registeredAt` is required by the model's constructor; a
-/// draft carries a duration alone, so this stands where nothing reads it —
-/// the registry re-dates the source before anything is stored, and
-/// `nextAfter` on a draft is never asked.
+/// registry keeps. `registeredAt` is required by the constructor, so this
+/// stands where nothing reads it — the registry re-dates the source before
+/// anything is stored.
 final _draftAnchor = DateTime.fromMillisecondsSinceEpoch(0);
 
 TriggerSource? _fileSource(Map<String, dynamic> args) {
@@ -417,13 +404,13 @@ TriggerSource? _fileSource(Map<String, dynamic> args) {
 }
 
 /// The names the model wrote as events, through the enum's own
-/// [FileEvent.fromName] — one list of what an event is called. Null where
-/// one is not a name, the call being malformed rather than partial.
+/// [FileEvent.fromName]. Null where one is not a name, the call being malformed
+/// rather than partial.
 Set<FileEvent>? _eventsFrom(List<dynamic> eventNames) {
   final events = <FileEvent>{};
   for (final name in eventNames) {
     // `is` rather than `as`: a non-string element is rejected with the rest of
-    // the malformed call, and no cast error reaches the turn.
+    // the malformed call.
     if (name is! String) return null;
     try {
       events.add(FileEvent.fromName(name));
@@ -434,8 +421,6 @@ Set<FileEvent>? _eventsFrom(List<dynamic> eventNames) {
   return events;
 }
 
-/// What went wrong with a `trigger_set` call's arguments, worded for the
-/// result the tool answers with.
 String triggerSetProblem(String? source) =>
     'The $triggerSetName tool takes {"source": "schedule"|"timer"|"file", '
     '"prompt": "..."} — a schedule wants {"at": "<ISO 8601>"}, a timer '

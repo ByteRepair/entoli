@@ -17,9 +17,8 @@ import "scoped.dart";
 import "settings_category.dart";
 import "settings_part_page.dart";
 
-/// Settings > Data: everything as one file, out and back in. The work is
-/// [BackupBusy]'s; this is the two buttons and the confirm between picking a
-/// backup and restoring it.
+/// Settings > Data: everything as one file, out and back in, the work
+/// [BackupBusy]'s.
 class DataSettings extends SettingsCategoryPage {
   const DataSettings({super.key});
 

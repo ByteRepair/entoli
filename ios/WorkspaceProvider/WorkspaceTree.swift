@@ -3,11 +3,10 @@ import Foundation
 import UniformTypeIdentifiers
 
 // The workspaces as the Files app sees them, compiled into the Runner as well
-// as the extension: the Runner names a folder by the same identifier when it
-// opens Files at one. See "The workspaces in the Files app" in ios/AGENTS.md.
-//
+// as the extension, since the Runner names a folder by the same identifier.
 // Read with no Flutter engine running, so the layout `AppConfig` composes is
-// read off the disk here, as Android's `WorkspaceProvider` reads it.
+// read off the disk here. See "The workspaces in the Files app" in
+// ios/AGENTS.md.
 
 /// `iosAppGroup`, in packages/entoli_paths/lib/entoli_paths.dart. Both
 /// Info.plists carry it, from the `APP_ID` build setting.
@@ -44,9 +43,8 @@ enum WorkspaceNode: Equatable {
   static let defaultProject = "default"
 
   /// The built-in projects whose workspace is not shared
-  /// (packages/entoli_core/lib/model/builtin_project.dart), kept in step by hand as Android's
-  /// `UNBROWSED` is: a chat that must not reach past itself is not one whose
-  /// scratch the Files app browses.
+  /// (packages/entoli_core/lib/model/builtin_project.dart), kept in step by
+  /// hand as Android's `UNBROWSED` is.
   static let unbrowsed: Set<String> = ["anonymous"]
 
   /// `projects/<name>/workspace`, which every path starts with.
@@ -235,8 +233,8 @@ struct WorkspaceTree {
   }
 
   // The title lives with the conversation rather than in the workspace named
-  // after it. Read behind the app's back, which is safe because documents are
-  // written through a rename: there is no half-written `state.json` to catch.
+  // after it; read behind the app's back, safe because documents are written
+  // through a rename.
   private func chatTitle(project: String, chatId: String) -> String {
     let state = dataDir.appendingPathComponent("projects/\(project)/chats/\(chatId)/state.json")
     guard let data = try? Data(contentsOf: state),
@@ -249,8 +247,7 @@ struct WorkspaceTree {
 
   /// The children of a folder [resolve] has checked. A link among them is
   /// resolved rather than trusted: the agent's own commands run in these
-  /// folders, so a link out of one is something it can have been told to
-  /// leave behind. Anything else is inside, its folder being.
+  /// folders.
   private func listed(_ segments: [String]) throws -> [URL] {
     let dir = try resolve(segments)
     let workspace = realPath(workspaceOf(segments))

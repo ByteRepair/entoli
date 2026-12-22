@@ -8,8 +8,8 @@ import "../widgets/drawer_route.dart";
 import "../widgets/page_bar.dart";
 import "widgets/plan_view.dart";
 
-/// Open [chatId]'s plan: the app bar's button, the plan card's and the app's
-/// Chat menu. A drawer over the chat like its settings, a page when narrow.
+/// Open [chatId]'s plan: a drawer over the chat like its settings, a page when
+/// narrow.
 Future<void> openPlan(BuildContext context, String chatId) =>
     openDrawer(context, (_) => PlanPage(chatId: chatId));
 

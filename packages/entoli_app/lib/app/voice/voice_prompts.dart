@@ -11,10 +11,8 @@ import "voice_state.dart";
 
 /// The prompts of a live conversation: puts what the work waits on to the
 /// user through the voice, one at a time, and gives the work their answers.
-///
-/// **Only the user answers.** The voice reads what a prompt asks, which may
-/// hold anything, so its word that they agreed is not enough: they must have
-/// spoken since it finished telling them.
+/// **Only the user answers**: the prompt may hold anything, so the user must
+/// have spoken since the voice finished telling them.
 class VoicePrompts {
   VoicePrompts(this._stage, {required this._onUpdate});
 

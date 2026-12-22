@@ -24,18 +24,13 @@ import "scoped.dart";
 import "settings_category.dart";
 import "settings_part_page.dart";
 
-/// The default project's: the tier every other project inherits before its
-/// own, shown on the app's page beside what it governs.
+/// The default project: the tier every project inherits before its own.
 const _defaultProject = ProjectAddress(null);
 
-/// The Terminal category: where commands run, whether they are sandboxed,
-/// the default project's rules, and the Linux catalog.
-///
-/// The one category advanced as a whole, the automatic setup having picked
-/// its driver: listed while Advanced Settings is shown, while the Linux
-/// picked is not the setup's (none on a phone whose setup failed, the
-/// catalog being the way to install one), or while anything it sets in the
-/// default project differs from the default.
+/// The Terminal category. It is advanced as a whole, the automatic setup
+/// having picked its driver: listed while Advanced Settings is shown, while the
+/// Linux picked is not the setup's, or while anything it sets in the default
+/// project differs from the default.
 class TerminalSettings extends SettingsCategoryPage {
   const TerminalSettings({super.key});
 
@@ -97,7 +92,6 @@ class _RulesSection extends StatelessWidget {
   );
 }
 
-/// The catalog, where this device could run a Linux with one installed.
 class _CatalogPart extends SettingsSection {
   const _CatalogPart() : super("terminal.catalog", const _CatalogSection());
 
@@ -106,10 +100,9 @@ class _CatalogPart extends SettingsSection {
       reader.watch(linuxHostProvider).runsLinux;
 }
 
-/// Where the agent's commands run: the host driver, or, where this build
-/// ships proot or an emulator, a Linux installed from the catalog. The
-/// picker offers only what is on disk: a choice that fails when it is used
-/// rather than when it is made is worse than no choice at all.
+/// Where the agent's commands run: the host driver, or a Linux installed from
+/// the catalog. The picker offers only what is on disk: a choice that fails
+/// when it is used is worse than no choice at all.
 class TerminalSection extends ConsumerWidget {
   const TerminalSection({super.key});
 
@@ -117,8 +110,8 @@ class TerminalSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final canRun = ref.watch(shellProvider.select((s) => s.canRunCommands));
     final linux = ref.watch(linuxHostProvider);
-    // A phone with no Linux installed has nothing to run, but the catalog
-    // below is the way one gets installed, so the section stays for it.
+    // A phone with no Linux installed has nothing to run, but the catalog below
+    // is the way one gets installed.
     if (!canRun && !linux.runsLinux) {
       return SectionHeader(
         context.tr.settings.driver,
@@ -137,9 +130,8 @@ class TerminalSection extends ConsumerWidget {
               ? context.tr.settings.driverDescriptionNote
               : context.tr.settings.driverDescription,
         ),
-        // An APK built without proot looks exactly like the feature having
-        // been removed. Only whoever built it can reach this, so the banner
-        // names the two commands.
+        // An APK built without proot looks just like a removed feature; the
+        // banner names the two commands to rebuild with.
         if (missingProot != null)
           SettingsWarningBanner(
             icon: Icons.warning_amber_rounded,
@@ -157,8 +149,7 @@ class TerminalSection extends ConsumerWidget {
         InstalledPicker(
           label: context.tr.settings.commandsRunOn,
           // A phone offers no shell of its own, so nothing picked is no
-          // terminal rather than an entry. On a desktop it is the machine's
-          // own shell, an answer.
+          // terminal rather than an entry; a desktop's own shell is an answer.
           none: linux.hasHostShell ? context.tr.settings.host : null,
           options: {
             for (final rootfs in linux.catalog)
@@ -176,8 +167,7 @@ class TerminalSection extends ConsumerWidget {
   }
 }
 
-/// The one place the sandbox policy is shown: whether the picked driver can
-/// enforce one, and whether the default project's switch lets it.
+/// The one place the sandbox policy is shown.
 class SandboxStatusCard extends ConsumerWidget {
   const SandboxStatusCard({super.key});
 
@@ -219,11 +209,9 @@ class SandboxStatusCard extends ConsumerWidget {
   }
 }
 
-/// The sandbox switch at [at], and a switch for each folder granted beside
-/// the workspaces that nobody named, where [at] holds them: a chat holds
-/// only the sandbox. The default project's are plain switches, the tier
-/// every project inherits; a project's or a chat's inherit what is above
-/// them until set. Nothing at all where the driver enforces no sandbox.
+/// The sandbox switch at [at], and a switch for each folder granted beside the
+/// workspaces that nobody named, where [at] holds them: a chat holds only the
+/// sandbox. Nothing at all where the driver enforces no sandbox.
 class SandboxSettings extends ConsumerWidget {
   const SandboxSettings({super.key, required this.at});
 
@@ -291,8 +279,6 @@ class _CatalogSection extends ConsumerWidget {
   );
 }
 
-/// One distribution as a row: what it is, what it costs, and the single
-/// button that applies to it — download, cancel, or delete.
 class RootfsTile extends ConsumerWidget {
   const RootfsTile({super.key, required this.rootfs});
 
@@ -342,14 +328,12 @@ class _Action extends ConsumerWidget {
       onCancel: () => downloads.cancel(rootfs.id),
       onDelete: () => guarded(context, () => downloads.delete(rootfs)),
       deleteTitle: context.tr.settings.deleteName(name: rootfs.name),
-      // What it costs to agree depends on whether commands are running in
-      // it.
+      // What agreeing costs depends on whether commands run in it.
       deleteMessage:
           ref.watch(appSettingsProvider.select((s) => s.rootfsId)) == rootfs.id
           ? context.tr.settings.everythingInstalledInItGoesWithItAnd
           : context.tr.settings.everythingInstalledInItGoesWithIt,
-      // An architecture with no image is a row drawn dead rather than left
-      // out, so the reader can see the distribution exists.
+      // An architecture with no image is a row drawn dead rather than left out.
       onDownload: rootfs.imageFor(ref.watch(linuxHostProvider).imageKey) == null
           ? null
           : () => downloads.install(rootfs),

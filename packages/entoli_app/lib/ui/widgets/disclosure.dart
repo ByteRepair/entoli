@@ -1,7 +1,6 @@
 import "package:entoli_core/view/widgets/unfold.dart";
 import "package:flutter/material.dart";
 
-/// What [builder] builds, folded under a [label] and a chevron to press.
 class Disclosure extends StatelessWidget {
   const Disclosure({
     super.key,

@@ -17,10 +17,8 @@ import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../widgets/reading_page.dart";
 
-/// What an entry or a collection of another repository's says it is.
 final externalBadge = Phrase((tr) => tr.library.external);
 
-/// How many [kind] there are, as a heading or a card says it.
 String countOf(Translations tr, CompletionKind kind, int n) => switch (kind) {
   CompletionKind.skill => tr.library.nSkills(n: n),
   CompletionKind.agent => tr.library.nAgents(n: n),
@@ -33,8 +31,8 @@ String _short(String text, [int max = 140]) {
   return "${safeCut(text, cut > max ~/ 2 ? cut : max).trimRight()}…";
 }
 
-/// What is known of [entry], for a [FactTable]: who made it, its version,
-/// its tags and where its source is. An entry a link carried knows little.
+/// What is known of [entry], for a [FactTable]; an entry a link carried knows
+/// little.
 List<Fact> entryFacts(
   MarketplaceEntry entry,
   T Function<T>(ProviderListenable<T> provider) read,
@@ -60,9 +58,8 @@ List<Fact> entryFacts(
   ];
 }
 
-/// A row's face: a still Bot Avatar picked from [slug], or the kind's icon
-/// until the presets load. Stills, since a list of hundreds of live faces is
-/// a ticker a row.
+/// A row's face: stills, since a list of hundreds of live faces is a ticker
+/// a row.
 class MarketplaceFace extends ConsumerWidget {
   const MarketplaceFace({
     super.key,
@@ -117,9 +114,8 @@ class MarketplaceByline extends StatelessWidget {
   }
 }
 
-/// One entry of a column, for scanning: its face, its name, who made it and
-/// the version, and the description cut short. A line of the index rather
-/// than a box: rows are parted by hairlines ([EntryRows]), not cards.
+/// A line of the index rather than a box: rows are parted by hairlines
+/// ([EntryRows]), not cards.
 class EntryRow extends StatelessWidget {
   const EntryRow({
     super.key,
@@ -198,7 +194,6 @@ class EntryRow extends StatelessWidget {
   }
 }
 
-/// Collections as cards, up to three across.
 class CollectionCards extends StatelessWidget {
   const CollectionCards({
     super.key,
@@ -242,10 +237,8 @@ class CollectionCards extends StatelessWidget {
   );
 }
 
-/// A collection on the front page: paper lifted off the sheet by the
-/// edition's shadow, the depth the sidebar's picked row has, rather than a
-/// box drawn flat on the paper. Its name in the title face over what it
-/// holds, and its summary.
+/// A collection on the front page: paper lifted off the sheet by the edition's
+/// shadow, the depth the sidebar's picked row has.
 class CollectionCard extends StatelessWidget {
   const CollectionCard({
     super.key,

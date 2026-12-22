@@ -80,10 +80,9 @@ sealed class AppLink {
     return null;
   }
 
-  /// [def] decoded, or null where it is not whole. Both formats end in what
-  /// says the rest arrived — a gzip's CRC and length, a zip's end record —
-  /// so a link a chat app or a command line cut short is caught here rather
-  /// than installed as part of itself; a plain-text agent could not be.
+  /// [def] decoded, or null where it is not whole: both formats end in what
+  /// says the rest arrived — a gzip's CRC and length, a zip's end record — so a
+  /// link cut short is caught here rather than installed as part of itself.
   static Uint8List? _whole(CompletionKind kind, String def) {
     try {
       final raw = decodeLinkBytes(def);
@@ -91,8 +90,7 @@ sealed class AppLink {
         CompletionKind.agent => _gunzipWhole(raw),
         CompletionKind.skill => zipEnds(raw) ? raw : null,
       };
-      // Bad base64 is a FormatException, a bad deflate stream whatever the
-      // decoder throws: either way the link did not arrive whole.
+      // Bad base64 or a bad deflate stream: either way not the whole link.
     } catch (_) {
       return null;
     }
@@ -172,9 +170,8 @@ final class InstallLink extends AppLink {
 }
 
 /// A skill or agent the link carries whole: [bytes] are a `.skill` zip or a
-/// PROMPT.md, unparsed — the parsers are above the domain — and null where
-/// the link was cut short. [name] is an agent's, which its file does not
-/// carry.
+/// PROMPT.md, unparsed, and null where the link was cut short; [name] is an
+/// agent's, which its file does not carry.
 final class SharedEntryLink extends AppLink {
   const SharedEntryLink(this.kind, this.name, this.bytes);
   final CompletionKind kind;

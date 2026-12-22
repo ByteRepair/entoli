@@ -5,13 +5,8 @@ import "package:entoli_core/model/sync/channel.dart";
 import "package:entoli_core/model/sync/peer_link.dart";
 import "package:flutter_webrtc/flutter_webrtc.dart" as webrtc;
 
-/// A WebRTC peer connection reduced to what a data channel needs: negotiate
-/// SDP out-of-band (the signaling layer's business), wait for the channel,
-/// then behave as a [ByteChannel].
-///
-/// Negotiation is trickle-less — the local description is only handed over
-/// once gathering has finished — which costs a second or two and buys a
-/// single blob per side, which every route hands over in one message.
+/// A WebRTC peer connection reduced to what a data channel needs: SDP is
+/// negotiated out-of-band and trickle-less, then it behaves as a [ByteChannel].
 class RtcLink implements PeerLink {
   RtcLink._(this._pc);
 
@@ -19,8 +14,8 @@ class RtcLink implements PeerLink {
   final _ready = Completer<ByteRtcChannel>();
   var _closed = false;
 
-  /// Creates the connection over [iceServers], STUN and TURN as pairing
-  /// builds them. A [PeerLinkFactory].
+  /// Creates the connection over [iceServers], STUN and TURN as pairing builds
+  /// them.
   static Future<PeerLink> create({
     required List<Map<String, Object>> iceServers,
   }) async {
@@ -73,9 +68,8 @@ class RtcLink implements PeerLink {
     }
 
     _pc.onIceGatheringState = onState;
-    // Gathering usually finishes in well under a second on a LAN; the timer
-    // is for networks where a candidate never resolves and waiting forever is
-    // the one outcome worse than an address that would have worked.
+    // Gathering usually finishes in well under a second on a LAN; the timer is
+    // for networks where a candidate never resolves.
     await gathering.future.timeout(
       const Duration(seconds: 4),
       onTimeout: () {},
@@ -107,7 +101,7 @@ class RtcLink implements PeerLink {
   }
 }
 
-/// [ByteChannel] over an open RTCDataChannel. SCTP preserves message
+/// [ByteChannel] over an open RTCDataChannel; SCTP preserves message
 /// boundaries, so one send is exactly one receive.
 class ByteRtcChannel implements ByteChannel {
   ByteRtcChannel(this._channel, this._onClose) {
@@ -127,7 +121,7 @@ class ByteRtcChannel implements ByteChannel {
   final Future<void> Function() _onClose;
   late final StreamSubscription<dynamic> _subscription;
   // Single-subscription, so bytes that arrive before the reader is attached
-  // are held rather than dropped. See [ByteChannel.incoming].
+  // are held rather than dropped.
   final _controller = StreamController<Uint8List>();
 
   @override

@@ -37,7 +37,6 @@ final class IntentChat {
 final class IntentProject {
   const IntentProject(this.dir);
 
-  /// The project a wire id names.
   IntentProject.of(String id) : dir = id == defaultProjectDir ? null : id;
 
   final String? dir;
@@ -97,16 +96,11 @@ abstract interface class ChatEditor {
   Future<void> delete(String chatId);
 }
 
-/// What Shortcuts can do with chats, typed. Nothing here knows about the
-/// wire or Shortcuts: [ChatIntentAction] adapts it. It runs with no screen
-/// — only [open] shows anything — so an action that arrives while the app
-/// launches in the background still finds it.
-///
-/// Only this device's chats: a mirror's are its home device's to list and
-/// drive. A turn goes through the same [TurnSender] a trigger's does,
-/// so it is the turn the user sees on opening the chat while it runs. It
-/// runs under the chat's own settings: an action never loosens what the
-/// agent may do, since a shortcut's input can come from anywhere.
+/// What Shortcuts can do with chats, typed; [ChatIntentAction] adapts it to the
+/// wire. It runs with no screen — only [open] shows anything — and only for
+/// this device's chats. A turn goes through the same [TurnSender] a trigger's
+/// does, under the chat's own settings: an action never loosens what the agent
+/// may do, since a shortcut's input can come from anywhere.
 final class ChatIntents {
   ChatIntents({
     required this.repo,

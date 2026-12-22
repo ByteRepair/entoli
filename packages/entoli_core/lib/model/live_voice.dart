@@ -5,15 +5,11 @@ import "package:web_socket_channel/web_socket_channel.dart";
 
 import "l10n/translation.dart";
 
-/// Two-way audio with a service that hears and speaks, where this platform
-/// can hold one, in the two shapes a service takes it. Each is one
-/// conversation's.
+/// Two-way audio with a service that hears and speaks, in the two shapes a
+/// service takes it; each is one conversation's.
 abstract interface class LiveDevices {
-  /// A call the platform carries the audio of.
   LiveCall call();
 
-  /// The microphone and the speaker as samples, for a service that takes and
-  /// sends those.
   LiveAudio audio();
 
   LiveDial get dial;
@@ -40,8 +36,6 @@ final class LiveFailure implements Exception {
     Phrase((tr) => tr.model.theMicrophoneWasRefused),
   );
 
-  /// What the user is told of [error]: its own words where it is one of
-  /// these, and its text as it is otherwise.
   static Phrase wordsOf(Object error) =>
       error is LiveFailure ? error.message : Verbatim("$error");
 
@@ -57,31 +51,27 @@ abstract interface class LiveAudio {
   static const heardRate = 16000;
   static const spokenRate = 24000;
 
-  /// Opens the microphone, shut, and the [speaker] where anything is to be
-  /// played.
+  /// Opens the microphone, shut, and the speaker where anything is to be played.
   Future<void> open({bool speaker = true});
 
-  /// What the open microphone hears, at [heardRate], in whole samples. An
-  /// error is the microphone lost.
+  /// What the open microphone hears, at [heardRate], in whole samples; an error
+  /// is the microphone lost.
   Stream<Uint8List> get heard;
 
   /// Plays [samples], at [spokenRate], after what is already queued.
   void play(Uint8List samples);
 
-  /// Drops what is queued and not yet played.
   void hush();
 
-  /// Whether anything is being played, as that changes.
   Stream<bool> get speaking;
 
-  /// How loud the microphone is, 0 to 1.
   ValueListenable<double> get level;
 
   /// Whether what it plays is taken out of what it hears.
   bool get cancelsEcho;
 
-  /// Whether the user is heard. Off, the device is kept, so a mute does not
-  /// disturb what is being played.
+  /// Whether the user is heard; off, the device is kept so a mute does not
+  /// disturb what is played.
   void setMicrophone(bool on);
 
   /// Off, and the device let go. [setMicrophone] opens it again.
@@ -90,25 +80,23 @@ abstract interface class LiveAudio {
   Future<void> close();
 }
 
-/// The device's half of a live conversation: the microphone going out, the
-/// service's voice coming in, and a channel of text beside them. It takes what
-/// it plays out of what it hears, so the microphone can stay open under a
-/// reply.
+/// The device's half of a live conversation, a channel of text beside the
+/// audio; it takes what it plays out of what it hears, so the microphone can
+/// stay open under a reply.
 abstract interface class LiveCall {
-  /// Opens the microphone, shut, and the speaker, and answers what this end
-  /// offers the service, with a text channel named [channel].
+  /// Opens the microphone and speaker, and answers what this end offers the
+  /// service.
   Future<String> offer(String channel);
 
-  /// What the service answered the offer with. Completes once the text
-  /// channel is open.
+  /// What the service answered the offer with; completes once the text channel
+  /// is open.
   Future<void> accept(String answer);
 
-  /// What the service says on the text channel. Done when the call ends.
+  /// What the service says on the text channel; done when the call ends.
   Stream<String> get messages;
 
   void send(String message);
 
-  /// How loud the microphone is, 0 to 1.
   ValueListenable<double> get level;
 
   /// See [LiveAudio.setMicrophone].
@@ -121,12 +109,11 @@ abstract interface class LiveCall {
 }
 
 /// A voice that holds a conversation by itself: it hears the user, answers
-/// aloud what it can, and hands on what is work for the agent. One model that
-/// does it all, or several put together; nothing above knows which.
+/// aloud what it can, and hands on what is work for the agent, whether one
+/// model does it all or several put together.
 abstract interface class LiveSession {
-  /// Opens the devices, the microphone shut, and starts the conversation
-  /// under [instructions]. Throws where something refused, or [close] came
-  /// first; closing is the caller's either way.
+  /// Opens the devices, the microphone shut, and starts the conversation under
+  /// [instructions]; closing is the caller's either way.
   Future<void> open(String instructions);
 
   /// Done after the one [LiveEnded], where it ends by itself.
@@ -135,41 +122,35 @@ abstract interface class LiveSession {
   /// How loud the microphone is, 0 to 1. Null where that is not known.
   ValueListenable<double>? get level;
 
-  /// Whether the microphone may stay open while the voice speaks, the echo of
-  /// it taken out before it is heard. Where it may not, an open microphone
-  /// would have the voice answering itself.
+  /// Whether the microphone may stay open while the voice speaks — where it
+  /// may not, the voice would answer itself.
   bool get canBeSpokenOver;
 
   /// [finish] where the user shut it having finished talking, so what was
   /// being said is still answered.
   void setMicrophone(bool on, {bool finish = false});
 
-  /// Tells the voice how the agent's work goes, which it then says. [to] is
-  /// the call this answers, null for what it did not ask for.
+  /// Tells the voice how the agent's work goes, which it then says; [to] is the
+  /// call this answers.
   void report(String result, {ToolCalled? to});
 
-  /// Stops what the voice is saying, the conversation going on.
   void hush();
 
   Future<void> close();
 }
 
-/// What a [LiveSession] reports.
 sealed class LiveEvent {
   const LiveEvent();
 }
 
-/// The voice started talking, or stopped.
 final class VoiceSpeaking extends LiveEvent {
   const VoiceSpeaking(this.speaking);
   final bool speaking;
 }
 
-/// The voice answered what the user said by itself.
 final class Answered extends LiveEvent {
   const Answered({required this.heard, required this.said});
 
-  /// The user's words, as heard.
   final String heard;
 
   /// Empty where it chose to say nothing.
@@ -180,10 +161,8 @@ final class Answered extends LiveEvent {
 sealed class ToolCalled extends LiveEvent {
   const ToolCalled(this.id, {required this.heard});
 
-  /// The tools whose call is one of these.
   static const tools = {HandOffTool.name, AnswerTool.name, SendNowTool.name};
 
-  /// The call [id] of [tool], one of [tools].
   factory ToolCalled.of(
     String tool,
     String id, {
@@ -214,13 +193,12 @@ sealed class ToolCalled extends LiveEvent {
 
   final String id;
 
-  /// The user's words, as heard. Empty where an earlier call answered them.
+  /// The user's words, as heard; empty where an earlier call answered them.
   final String heard;
 
   String get tool;
 }
 
-/// The voice takes what the user said for the agent's work.
 final class HandedOff extends ToolCalled {
   const HandedOff(super.id, {required super.heard, this.later = false});
 
@@ -232,8 +210,6 @@ final class HandedOff extends ToolCalled {
   String get tool => HandOffTool.name;
 }
 
-/// The voice takes what the user said for asking that what it handed off for
-/// later go into the work under way now.
 final class SentNow extends ToolCalled {
   const SentNow(super.id, {required super.heard});
 
@@ -241,7 +217,6 @@ final class SentNow extends ToolCalled {
   String get tool => SendNowTool.name;
 }
 
-/// The voice takes what the user said for their answer to a prompt.
 final class PromptAnswered extends ToolCalled {
   const PromptAnswered(
     super.id, {
@@ -267,9 +242,8 @@ final class LiveEnded extends LiveEvent {
   final Phrase? error;
 }
 
-/// The tool a [LiveSession]'s model hands on what the user asked for with,
-/// which is the agent's to do. It takes no words, since the agent is given the
-/// user's own; only whether they are for after the work under way.
+/// The tool a [LiveSession]'s model hands on what the user asked for with; it
+/// takes no words, since the agent is given the user's own.
 abstract final class HandOffTool {
   static const name = "hand_off";
   static const description =
@@ -291,8 +265,8 @@ abstract final class HandOffTool {
   };
 }
 
-/// The tool a [LiveSession]'s model sends what it handed off for later into
-/// the work under way with, once the user asked for it now.
+/// The tool a [LiveSession]'s model sends what it handed off for later into the
+/// work under way with.
 abstract final class SendNowTool {
   static const name = "send_now";
   static const description =
@@ -307,8 +281,8 @@ const _noArguments = <String, dynamic>{
   "properties": <String, dynamic>{},
 };
 
-/// The tool a [LiveSession]'s model answers a prompt with, a permission or a
-/// question the work waits on, once the user has said what their answer is.
+/// The tool a [LiveSession]'s model answers a permission or a question the work
+/// waits on with.
 abstract final class AnswerTool {
   static const name = "answer_prompt";
   static const description =
@@ -329,9 +303,8 @@ abstract final class AnswerTool {
   };
 }
 
-/// The tool a [LiveSession]'s model says nothing with: everything it is told
-/// asks it for a reply, and how the work is going is not always worth one.
-/// The session answers it, without asking for another reply.
+/// The tool a [LiveSession]'s model says nothing with; the session answers it,
+/// without asking for another reply.
 abstract final class SilenceTool {
   static const name = "remain_silent";
   static const description =
@@ -344,7 +317,6 @@ abstract final class SilenceTool {
   static const result = "Nothing was said.";
 }
 
-/// Every tool a [LiveSession] gives its model.
 const liveTools = [
   (
     name: HandOffTool.name,

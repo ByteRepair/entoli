@@ -96,7 +96,6 @@ FakeShell _mergedShell() => FakeShell(
 class _Finder implements PullRequestFinder {
   List<PullRequest> found = const [_open];
 
-  /// The chats asked about.
   final asked = <String>[];
 
   @override

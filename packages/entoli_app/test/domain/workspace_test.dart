@@ -61,7 +61,7 @@ void main() {
     });
 
     // A workspace is created with the chat and may never be written to, so a
-    // missing one is empty rather than a page that fails to draw.
+    // missing one is empty.
     test("a folder that is not there is empty", () async {
       expect(
         await const LocalWorkspace(LocalFileSystem()).list("$dir/never-made"),
@@ -206,8 +206,7 @@ void main() {
   });
 
   /// What the platform staged is moved, not read: a share of twenty photos
-  /// would otherwise be twenty photos of heap for as long as the user takes to
-  /// pick a workspace.
+  /// would otherwise sit in heap while the user picks a workspace.
   group("what the platform staged", () {
     late String staging;
 
@@ -216,8 +215,7 @@ void main() {
       Directory(staging).createSync(recursive: true);
     });
 
-    /// Staged flat and named by its basename, the way Android's cache holds
-    /// one, then offered under the workspace path it asked for.
+    /// Staged flat by basename, the way Android's cache holds one.
     IncomingStaged staged(String path, [String text = "hi"]) {
       final file = File("$staging/${p.basename(path)}")
         ..writeAsStringSync(text);
@@ -242,9 +240,8 @@ void main() {
       expect(File("$dir/notes/a.txt").readAsStringSync(), "deep");
     });
 
-    // A missing source is the one failure the move's fallback to a copy must
-    // not swallow. Pinned because a copy failing the same way would bury the
-    // real cause and look like nothing.
+    // A missing source is the failure the move's fallback to a copy must not
+    // swallow.
     test("a staged copy that is no longer there is reported, not skipped", () {
       expect(
         const LocalWorkspace(
@@ -280,10 +277,6 @@ void main() {
   });
 
   group("deleting", () {
-    // The page's own deleting tests drive the same `deleteEntries` over the
-    // real disk: a file gone with its neighbours standing, a folder gone
-    // with everything in it. What is pinnaed here is the already-gone arm.
-
     // The listing under a selection is re-read, and the agent writes to the
     // same folder — so a path can be gone by the time this runs.
     test("one that is already gone is a deletion that happened", () async {

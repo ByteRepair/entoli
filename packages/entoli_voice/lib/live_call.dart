@@ -89,8 +89,7 @@ class WebRtcCall implements LiveCall {
           };
     final offer = await connection.createOffer({});
     await connection.setLocalDescription(offer);
-    // Closed while it opened: what was opened since is let go here, the
-    // close having found nothing to.
+    // Closed while it opened: the close found nothing to let go.
     if (_closed) {
       await _letGo();
       throw LiveFailure.over;
@@ -163,10 +162,9 @@ class WebRtcCall implements LiveCall {
     unawaited(_settle());
   }
 
-  /// Brings the device to what was asked for last, one change after another.
-  ///
-  /// By the sender's encodings: the platform records for as long as one of
-  /// them is active, whether or not its track is muted, stopped or gone.
+  /// Brings the device to what was asked for last, by the sender's encodings:
+  /// the platform records for as long as one of them is active, whether or not
+  /// its track is muted, stopped or gone.
   Future<void> _settle() => _settling = _settling.then((_) async {
     final connection = _connection;
     if (_closed || connection == null || _held == _sending) return;
@@ -191,7 +189,6 @@ class WebRtcCall implements LiveCall {
 
   var _reading = false;
 
-  /// The microphone's level, out of the connection's own statistics.
   Future<void> _meter() async {
     final connection = _connection;
     if (_reading || _closed || !_open || connection == null) return;

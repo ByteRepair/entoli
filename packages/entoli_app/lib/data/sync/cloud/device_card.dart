@@ -9,11 +9,9 @@ import "package:entoli_core/model/sync/identity.dart";
 import "../key_derivation.dart";
 
 /// What a device leaves on the cloud board for the user's others to pair with
-/// it by: its public keys and its name, signed.
-///
-/// Two devices that read each other's cards each work out the same pairing
-/// secret from their own private key and the other's public one, so the board
-/// never holds it.
+/// it by: its public keys and its name, signed. Two devices that read each
+/// other's cards each work out the same pairing secret from their own private
+/// key and the other's public one, so the board never holds it.
 class DeviceCard {
   DeviceCard._({
     required this.device,
@@ -33,7 +31,6 @@ class DeviceCard {
   /// Whether reaching the device may mean waking it, as a phone's does.
   final bool sleeps;
 
-  /// The day the device last put its card up.
   final DateTime _postedOn;
 
   /// Whether the device, or the install of Entoli on it, is gone.
@@ -116,7 +113,6 @@ class DeviceCard {
     }
   }
 
-  /// The secret [identity] and this card's device share.
   Future<String> pairingSecret(SyncIdentity identity) async {
     final shared = await X25519().sharedSecretKey(
       keyPair: await _exchangeKeys(identity),

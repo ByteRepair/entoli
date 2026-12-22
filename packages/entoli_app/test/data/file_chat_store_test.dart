@@ -56,7 +56,6 @@ void main() {
     expect(stateJson["id"], "c1");
     expect(stateJson["title"], "Test chat c1");
 
-    // One line per record: the message, then the part it holds.
     final lines = logLines(
       "c1",
     ).map((line) => jsonDecode(line) as Map<String, dynamic>).toList();
@@ -66,7 +65,6 @@ void main() {
     expect(lines[1]["runtimeType"], "part");
     expect(lines[1]["index"], 0);
 
-    // Reading it back gives the chat as it was written.
     final loaded = await store.load("c1");
     expect(loaded.state.id, "c1");
     expect(loaded.state.title, "Test chat c1");
@@ -139,7 +137,6 @@ void main() {
         store,
         Chat(state: makeState("c1"), messages: [userMessage("m1", "hello")]),
       );
-      // What a process dying mid-append leaves behind.
       File(config.convFile("c1")).writeAsStringSync(
         '{"runtimeType":"message","id":"m2","role":"assis',
         mode: FileMode.append,
@@ -193,7 +190,6 @@ void main() {
   );
 
   test("list reads only the dirs that carry a state.json", () async {
-    // Nothing written: nothing.
     expect(await store.list(), isEmpty);
 
     Directory(p.join(config.chatsDir(), "junk")).createSync();
@@ -228,7 +224,6 @@ void main() {
     expect(resource, isNot(contains("..")));
   });
 
-  // Two turns attaching the same filename must not overwrite each other.
   test("saveResource gives each attachment its own name", () async {
     await store.saveState(makeState("c5b"));
 
@@ -331,8 +326,8 @@ void main() {
       },
     );
 
-    // A chat is addressed by its id alone, so a store that has not listed
-    // anything yet still has to find one that is not in the default project.
+    // A chat is addressed by its id alone, so a store that has not listed must
+    // still find one outside the default project.
     test(
       "a chat in one is found by id by a store that has never listed",
       () async {
@@ -499,8 +494,8 @@ void main() {
       },
     );
 
-    // The UI can be holding a copy from before the move; saving it must not
-    // write the chat back where it used to be.
+    // The UI can hold a copy from before the move; saving it must not write the
+    // chat back where it was.
     test("saving a stale copy does not put the chat back", () async {
       await store.saveState(makeState("p6"));
       await store.moveChat("p6", "work");
@@ -511,9 +506,9 @@ void main() {
       expect((await store.load("p6")).state.project, "work");
     });
 
-    // Deleting one deletes a directory, so a name that climbs out of
-    // `projects/` would delete something that is not a project. The check is
-    // `AppConfig.projectDir`'s, which every project path goes through.
+    // Deleting a project deletes a directory, so a name that climbs out of
+    // `projects/` is refused by `AppConfig.projectDir`, which every project
+    // path goes through.
     test("a name that is not one directory under projects/ is refused", () {
       expect(() => store.createProject("../elsewhere"), throwsArgumentError);
       expect(() => store.deleteProject(".."), throwsArgumentError);
@@ -590,7 +585,6 @@ void main() {
   group("artifacts", () {
     test("createArtifact copies a workspace dir and returns an id", () async {
       await store.saveState(makeState("a1"));
-      // Write a workspace dir with files to copy from.
       final ws = config.workspaceDir("a1");
       final src = p.join(ws, "report");
       await Directory(src).create(recursive: true);
@@ -612,7 +606,6 @@ void main() {
         File(p.join(dir.path, "css", "style.css")).readAsStringSync(),
         "body{color:red}",
       );
-      // The workspace copy the model reads is untouched.
       expect(File(p.join(src, "index.html")).readAsStringSync(), "<h1>hi</h1>");
     });
 
@@ -661,7 +654,6 @@ void main() {
       final dir = Directory(config.artifactDir("a1", id));
       expect(File(p.join(dir.path, "old.txt")).existsSync(), isTrue);
 
-      // Update with a new version.
       final src2 = p.join(ws, "v2");
       await Directory(src2).create(recursive: true);
       await File(p.join(src2, "index.html")).writeAsString("v2");
@@ -712,9 +704,8 @@ void main() {
   });
 }
 
-/// The disk, but the next read of [watched], a file's or a directory's
-/// listing, runs [before] first: the moment between the store seeing it and
-/// reading it.
+/// The disk, but the next read of [watched] runs [before] first: the moment
+/// between the store seeing it and reading it.
 class _BeforeRead extends files.ForwardingFileSystem {
   _BeforeRead(this.watched) : super(const LocalFileSystem());
 

@@ -6,13 +6,9 @@ import "goal_mark_row.dart";
 import "message_text.dart";
 import "omada_separator.dart";
 
-/// The conversation's share of a wide window. Past this a reply is a line of
-/// text too long to track back to the start of.
+/// Past this a reply is a line of text too long to track back to the start of.
 const double readableWidth = 760;
 
-/// One row of a conversation. A message is the host's to draw, [message]
-/// being given what it holds; the marks between messages are the same
-/// wherever the conversation is shown.
 class TranscriptRowView extends StatelessWidget {
   const TranscriptRowView(this.row, {super.key, required this.message});
 

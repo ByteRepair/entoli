@@ -15,7 +15,6 @@ void main() {
   late List<LiveEvent> events;
   late http.MultipartRequest request;
 
-  /// A session opened against a service that answers the call.
   Future<void> open({int status = 201}) async {
     final devices = FakeLiveDevices();
     session =
@@ -48,7 +47,6 @@ void main() {
       jsonDecode(message) as Map<String, dynamic>,
   ];
 
-  /// The user said [words], as the service reports an utterance.
   void hear(String item, String words) {
     call.receive({
       "type": "input_audio_buffer.speech_started",

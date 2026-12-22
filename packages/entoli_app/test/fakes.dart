@@ -88,7 +88,6 @@ import "package:entoli_app/app/app_menus.dart";
 import "package:entoli_app/app/mirror_controller.dart";
 import "package:uuid/uuid.dart";
 
-/// A [LinkLauncher] that records what it was handed and opens nothing.
 class FakeLinkLauncher implements LinkLauncher {
   final List<Uri> external = [];
   final List<Uri> inAppBrowser = [];
@@ -106,7 +105,6 @@ class FakeLinkLauncher implements LinkLauncher {
   }
 }
 
-/// A [ShareSheet] that records what it was handed and says it took it.
 class FakeShareSheet implements ShareSheet {
   final List<Uri> shared = [];
 
@@ -117,7 +115,6 @@ class FakeShareSheet implements ShareSheet {
   }
 }
 
-/// A [CodeScanner] with no camera: its view is empty and reads nothing.
 class FakeCodeScanner implements CodeScanner {
   @override
   Widget view({
@@ -127,8 +124,6 @@ class FakeCodeScanner implements CodeScanner {
   }) => const SizedBox.shrink();
 }
 
-/// A [LinkOpener] that records what it was asked to open, for UI tests that
-/// assert on the call rather than on a browser opening.
 class FakeLinkOpener implements LinkOpener {
   final List<Uri> opened = [];
   final List<
@@ -139,7 +134,6 @@ class FakeLinkOpener implements LinkOpener {
   @override
   Future<void> open(BuildContext context, Uri url) async => opened.add(url);
 
-  /// Every sign-in page opened, apart from [opened].
   final List<Uri> signIns = [];
 
   /// False is a device with no browser to open one in.
@@ -171,15 +165,15 @@ class FakeLinkOpener implements LinkOpener {
 }
 
 /// The models [testProvider] is answered with, labelled the way the real
-/// registry labels them: `<provider display name> · <model id>`, and
-/// deliberately out of order so tests can assert the UI sorts them.
+/// registry labels them, and deliberately out of order so tests can assert the
+/// UI sorts them.
 final testProviderModels = [
   for (final id in ["qwen-2.5", "claude-sonnet-4", "llama-3", "claude-haiku-3"])
     ModelOption(providerId: testProviderId, modelId: id, label: "Test · $id"),
 ];
 
-/// [models] as the model catalog, as models.dev would list them: each one
-/// able to answer turns, and fetched, so no page reads as offline.
+/// [models] as the model catalog, as models.dev would list them: each able to
+/// answer turns, and fetched, so no page reads as offline.
 void seedCatalog(List<ModelOption> models) =>
     ModelCatalog.notifier.value = ModelCatalog.parse(
       jsonEncode({
@@ -195,7 +189,7 @@ void seedCatalog(List<ModelOption> models) =>
     );
 
 /// The provider the model-picker tests configure: one entry with both defaults
-/// named, so the injected "Default" entry has something to point at.
+/// named.
 const testProviderId = "test";
 const testProvider = LlmProviderConfig(
   id: testProviderId,
@@ -207,8 +201,8 @@ const testProvider = LlmProviderConfig(
   defaultLightModelId: "nemotron-3-nano:30b",
 );
 
-/// A provider that suggests no model, so configuring it answers nothing by
-/// itself. [models] are added by hand, able to call tools.
+/// A provider that suggests no model; [models] are added by hand, able to call
+/// tools.
 LlmProviderConfig bareProvider(String id, {List<String> models = const []}) =>
     LlmProviderConfig(
       id: id,
@@ -217,8 +211,8 @@ LlmProviderConfig bareProvider(String id, {List<String> models = const []}) =>
       customModels: [for (final m in models) ModelInfo(id: m, toolCall: true)],
     );
 
-/// A library whose skills include two names sharing a prefix, so tests can
-/// assert the menu filters, and whose entries are deliberately out of order.
+/// A library whose skills include two names sharing a prefix, and whose entries
+/// are deliberately out of order.
 PromptLibrary testLibrary() => PromptLibrary([
   _doc(CompletionKind.skill, "review", "review changes"),
   _doc(CompletionKind.skill, "revert", "undo the last turn"),
@@ -235,13 +229,12 @@ PromptDocument _doc(CompletionKind kind, String name, String description) =>
     );
 
 /// A real 1x1 PNG: the chip decodes what it is given, so a stand-in string of
-/// bytes would fail the codec rather than render.
+/// bytes would fail the codec.
 final onePixelPng = base64Decode(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
 );
 
-/// An attachment with recognisable bytes, so a test can follow the same file
-/// from the composer to the backend and back off disk.
+/// An attachment with recognisable bytes, so a test can follow the same file.
 Attachment testAttachment(
   String filename, {
   String mimeType = "text/plain",
@@ -252,8 +245,8 @@ Attachment testAttachment(
   bytes: Uint8List.fromList(bytes),
 );
 
-/// The menu bar, keeping what it was last shown: each item's title and
-/// whether it was enabled, in any menu. [pick] is the user choosing one.
+/// The menu bar, keeping what it was last shown: each item's title and whether
+/// it was enabled.
 class FakeAppMenus implements AppMenus {
   Map<String, ({AppItem item, bool enabled})> shown = {};
   void Function(AppItem item)? _picked;
@@ -281,8 +274,7 @@ class FakeAppMenus implements AppMenus {
 }
 
 /// The automatic update's platform half, as a test sees it: whether the
-/// settings page draws its row. The harness default is the unavailable one,
-/// which is every non-desktop answer.
+/// settings page draws its row.
 class FakeAppUpdateHost implements AppUpdateHost {
   FakeAppUpdateHost({this.available = false});
 
@@ -293,9 +285,7 @@ class FakeAppUpdateHost implements AppUpdateHost {
   Future<void> check({required String? version, required bool enabled}) async {}
 }
 
-/// The platform's hold on the process, which a test has none of. Records what
-/// it was told of each kind, and [stop] is one of the notifications' Stop being
-/// pressed.
+/// The platform's hold on the process, which a test has none of.
 class FakeBackgroundWork implements BackgroundWork {
   final List<int> told = [];
   final List<bool> listened = [];
@@ -339,9 +329,7 @@ class FakeBackgroundWork implements BackgroundWork {
 }
 
 /// What a turn would serve with under the default settings, but for [device]
-/// and how many prompts are kept — none unless a test says, so the prompt
-/// cache stays out of every test that is not about it. A load is reused only
-/// under the same options, so [testWarmup] is built from this too.
+/// and how many prompts are kept (none unless a test says).
 LocalOptions testLocalOptions({
   String? device,
   int keptPrompts = 0,
@@ -355,8 +343,7 @@ LocalOptions testLocalOptions({
 );
 
 /// The prefill's [Warmup], with the settings a test cares about and defaults
-/// for the rest. One spelling: the record has five option fields, and a rename
-/// of any of them should not be a hunt through the suite.
+/// for the rest.
 Warmup Function() testWarmup({
   int kvCachePrompts = 0,
   List<LlmMessage> messages = const [
@@ -371,10 +358,8 @@ Warmup Function() testWarmup({
       tools: tools,
     );
 
-/// A user message as the app would have logged one, for the tests that hand a
-/// turn to an agent or a backend. `sendPrompt` and `BuiltinAgent.run` take the
-/// message rather than its text, since what the model is shown of a turn is the
-/// message plus what is recorded on it — see "The projection".
+/// A user message as the app would have logged one, for tests that hand a turn
+/// to an agent or a backend — see "The projection".
 Message userMessage(
   String text, {
   DateTime? at,
@@ -391,7 +376,6 @@ Message userMessage(
   references: references,
 );
 
-/// Stands in for the platform's folder and file choosers.
 class FakeFilePicker implements FilePicker {
   /// What the next folder pick returns. Null is a cancelled dialog.
   String? scripted;
@@ -426,7 +410,6 @@ class FakeFilePicker implements FilePicker {
     ];
   }
 
-  /// How many times the photo library was opened.
   var imagesAsked = 0;
 
   @override
@@ -481,7 +464,6 @@ class FakePickedFile implements PickedFile {
   Future<Uint8List> readAsBytes() => File(path).readAsBytes();
 }
 
-/// Stands in for the runner's clipboard channel.
 class FakeClipboardFiles implements ClipboardFiles {
   /// What a paste finds. Empty is a clipboard holding text.
   List<Attachment> files = const [];
@@ -493,11 +475,9 @@ class FakeClipboardFiles implements ClipboardFiles {
   Future<List<Attachment>> read() async => files;
 }
 
-/// The app building itself again, which a test has no `AppRoot` to do. The work
-/// handed to it still runs — that is a restore, and a fake that swallowed it
-/// would leave every test asserting on a data directory nothing had touched.
+/// The app building itself again, which a test has no `AppRoot` to do; the work
+/// handed to it still runs.
 class FakeAppRestart implements AppRestart {
-  /// Those whose work has run.
   var restarts = 0;
 
   /// Heard as a restart begins, before its work runs.
@@ -512,8 +492,7 @@ class FakeAppRestart implements AppRestart {
 }
 
 /// The save dialog and the chooser a backup leaves and arrives through, neither
-/// of which a test can answer. What was saved is kept so a test can read the
-/// document back, which is the only witness there is that Export did anything.
+/// of which a test can answer.
 class FakeBackupHandoff implements BackupHandoff {
   /// Each one written into [dir], where the save dialog would have put it.
   final List<({String name, String path})> saved = [];
@@ -544,8 +523,7 @@ class FakeBackupHandoff implements BackupHandoff {
 }
 
 /// The system's assistant gesture, as the app sees it. [pending] is a launch
-/// Kotlin noticed before Dart was listening — the gesture that started the app
-/// — and [launch] is one arriving while it is already up.
+/// Kotlin noticed before Dart was listening.
 class FakeAssistantLaunch implements AssistantLaunch {
   FakeAssistantLaunch({this.hasGesture = true});
 
@@ -575,9 +553,8 @@ class FakeAssistantLaunch implements AssistantLaunch {
   }
 }
 
-/// The alarm port a trigger is set against, with the answers a test wants
-/// to control. [fire] and [tap] are the two things Android does on its own:
-/// an alarm going off, and a notification being tapped.
+/// The alarm port a trigger is set against, with the answers a test wants to
+/// control.
 class FakeReminderAlarms implements ReminderAlarms {
   FakeReminderAlarms({this.available = true, this.schedulesOverride});
 
@@ -706,18 +683,14 @@ class FakeReminderAlarms implements ReminderAlarms {
   Stream<String> get openChat => _opens.stream;
 }
 
-/// What a workspace file can do outside the app, which no test can drive: no
-/// viewer opens, no share sheet appears. The capability flags are the point —
-/// the explorer draws a different toolbar on a desktop and on Android, and the
-/// named constructors are those two.
+/// What a workspace file can do outside the app, which no test can drive: the
+/// capability flags are the point.
 class FakeFileHandoff implements FileHandoff {
   FakeFileHandoff({bool canReveal = false, this.canShare = false})
     : fileManager = canReveal ? Phrase((tr) => tr.model.fileManager) : null;
 
-  /// A desktop: a file manager and a viewer, nothing else.
   factory FakeFileHandoff.desktop() => FakeFileHandoff(canReveal: true);
 
-  /// Android: the share sheet both ways.
   factory FakeFileHandoff.android() => FakeFileHandoff(canShare: true);
 
   @override
@@ -781,7 +754,6 @@ class _IncomingBytes extends IncomingFile {
   Future<void> writeTo(File target) => target.writeAsBytes(bytes);
 }
 
-/// A chat's background jobs as a test sets them.
 class FakeShellJobs implements ChatShellJobs {
   FakeShellJobs(this.inbox);
 
@@ -794,7 +766,6 @@ class FakeShellJobs implements ChatShellJobs {
   /// What each job's log reads, by id.
   final Map<int, String> logs = {};
 
-  /// The jobs [stop] was asked to stop.
   final List<int> stopped = [];
 
   /// Where a test ends a job: what it ran and how it went, to the inbox.
@@ -815,12 +786,10 @@ class FakeShellJobs implements ChatShellJobs {
   Stream<String> log(ShellJob job) => Stream.value(logs[job.id] ?? "");
 }
 
-/// A chat's sub-agents at work, as a test sets them.
 class FakeSubAgents implements ChatSubAgents {
   @override
   final ValueNotifier<List<RunningSubAgent>> running = ValueNotifier(const []);
 
-  /// The sub-agents [stop] was asked to stop.
   final List<String> stopped = [];
 
   @override
@@ -849,14 +818,13 @@ class FakeBackend implements AgentBackend {
   @override
   int get subAgentsAtOnce => 8;
 
-  /// Which chats have a turn running. Driven by hand — a scripted turn is over
-  /// the moment its events are yielded — so a test of the foreground service
-  /// sets it and watches what follows.
+  /// Which chats have a turn running. Driven by hand — a scripted turn is
+  /// over the moment its events are yielded — so a test of the foreground
+  /// service sets it and watches what follows.
   @override
   final ValueNotifier<Set<String>> runningTurns = ValueNotifier(const {});
 
-  /// The memory notes a test wants the page to see: a real holder, so a test
-  /// adds one the way the backend would.
+  /// The memory notes a test wants the page to see: a real holder.
   final MemoryNotes memoryNoteHolder = MemoryNotes();
 
   @override
@@ -911,9 +879,8 @@ class FakeBackend implements AgentBackend {
     return scriptedAnswer;
   }
 
-  /// The message itself rather than fields taken off it: what the model is
-  /// shown of a turn is the whole message, so a test that wants the text, the
-  /// date or what a `/skill` meant asks the message for it.
+  /// The message itself rather than fields taken off it, since what the model
+  /// is shown of a turn is the whole message.
   final List<
     ({
       Message prompt,
@@ -929,10 +896,8 @@ class FakeBackend implements AgentBackend {
   /// What the next turn streams back. Defaults to an immediate, empty reply.
   List<AgentEvent> scriptedEvents = const [DoneEvent()];
 
-  /// What each of the next turns streams back, one entry per call: a retry
-  /// round takes a different reply from the send that started it, and this is
-  /// how a test scripts the whole sequence. [scriptedEvents] is still read
-  /// first, so a test setting either gets what it set.
+  /// What each of the next turns streams back, one entry per call;
+  /// [scriptedEvents] is still read first.
   List<List<AgentEvent>> scriptedRounds = const [];
 
   /// [scriptedRounds] per participant, read before them: turns run in
@@ -1004,8 +969,8 @@ class FakeBackend implements AgentBackend {
   final StreamController<AgentEvent> _pushed =
       StreamController<AgentEvent>.broadcast();
 
-  /// Read what was said to the running turn, the way the agent does between
-  /// steps. Reaches a turn held open by [hold].
+  /// Read what was said to the running turn, reaching a turn held open by
+  /// [hold].
   void deliverSteers() {
     for (final said in steers?.take() ?? const <Message>[]) {
       _pushed.add(SteerEvent(said));
@@ -1018,7 +983,6 @@ class FakeBackend implements AgentBackend {
   /// Fail a turn held open by [hold], which ends it once the hold is let go.
   void failHeld(String message) => _pushed.add(ErrorEvent(message));
 
-  /// While [hold] is set, the turn stays open and streams what is pushed.
   Stream<AgentEvent> _held() {
     final held = hold;
     if (held == null) return const Stream.empty();
@@ -1038,9 +1002,8 @@ class FakeBackend implements AgentBackend {
   Future<void> resetSession(ConversationRef conversation) async =>
       resets.add(conversation.chatId);
 
-  /// What `compact` answers. Null is a summarizer that said nothing; set a
-  /// record for a scripted summary, whose `upToMessageId` is the history's
-  /// last message.
+  /// What `compact` answers. Null is a summarizer that said nothing; set for a
+  /// scripted summary.
   String? scriptedSummary;
 
   /// Why a compaction with no [scriptedSummary] came back empty.
@@ -1199,12 +1162,8 @@ class FakeBackend implements AgentBackend {
   LiveSession? composed;
 }
 
-/// A `ChatStore` that keeps everything in memory, for the tests whose subject
-/// is *what* gets written rather than where it lands. `FileChatStore` over a
-/// temp directory is still what the store's own tests use — the layout on a
-/// disk is the thing under test there — but a test asking which records a turn
-/// produced does not need a filesystem, and polling one for them is how those
-/// tests turn flaky.
+/// A `ChatStore` that keeps everything in memory, for tests whose subject is
+/// what gets written rather than where it lands.
 class FakeChatStore implements ChatStore {
   final Map<String, ChatState> _states = {};
   final Map<String, List<ChatRecord>> _logs = {};
@@ -1218,7 +1177,7 @@ class FakeChatStore implements ChatStore {
   final Map<String, Map<String, Uint8List>> _skillInstalls = {};
   final Set<String> _projects = {};
 
-  /// The chat's log, as it has been appended to. What the log tests assert on.
+  /// The chat's log, as it has been appended to.
   List<ChatRecord> records(String chatId) =>
       List.unmodifiable(_logs[chatId] ?? const []);
 
@@ -1390,10 +1349,7 @@ class FakeChatStore implements ChatStore {
     return ZipEncoder().encodeBytes(archive, autoClose: true);
   }
 
-  /// Puts files into a staged artifact, the way the backend's publish does —
-  /// what a sync test wants on the far side of the wire is the content the
-  /// artifact holds, and `createArtifact` copies a source directory a test
-  /// building a wire case has no reason to make.
+  /// Puts files into a staged artifact, the way the backend's publish does.
   void stageArtifact(
     String chatId,
     String artifactId,
@@ -1457,9 +1413,8 @@ class FakeChatStore implements ChatStore {
   ) async => unheard[chatId] = kept;
 }
 
-/// Listening and speaking, with neither. [hear] is the user saying something
-/// and [spoken] is what the reply came out as, which is the pair every voice
-/// test is written against.
+/// Listening and speaking, with neither: [hear] is the user saying something
+/// and [spoken] is what the reply came out as.
 class FakeVoice extends Voice {
   FakeVoice({this.hasEngineInstalls = true, this.hasModelCatalog = true});
 
@@ -1525,9 +1480,8 @@ class FakeVoice extends Voice {
   }
 }
 
-/// A live conversation with nobody at the other end: [say] is what the voice
-/// reports, and [reports] what it was told, each with the hand-off it
-/// answered.
+/// A live conversation with nobody at the other end: [say] reports events and
+/// [reports] records what it was told.
 class FakeLiveSession implements LiveSession {
   FakeLiveSession({this.canBeSpokenOver = true});
 
@@ -1584,8 +1538,8 @@ class FakeLiveSession implements LiveSession {
   Future<void> close() async => closed = true;
 }
 
-/// A call's device half, with no device: [messages] is fed by [receive], and
-/// [sent] is what went out on the channel.
+/// A call's device half, with no device: [receive] feeds [messages], and [sent]
+/// is what went out on the channel.
 class FakeLiveCall implements LiveCall {
   final sent = <String>[];
   final _messages = StreamController<String>();
@@ -1633,7 +1587,7 @@ class FakeLiveCall implements LiveCall {
 }
 
 /// The microphone and the speaker, with neither: [hear] is the microphone,
-/// and [played] what was handed to the speaker.
+/// [played] what went to the speaker.
 class FakeLiveAudio implements LiveAudio {
   final played = <Uint8List>[];
   final _heard = StreamController<Uint8List>();
@@ -1851,8 +1805,7 @@ class FakeRootfsStore extends RootfsStore {
   }
 }
 
-/// [model] as the store would describe it once downloaded: a 4B's cache cost
-/// and a 256K window, at [file].
+/// [model] as the store would describe it once downloaded, at [file].
 DownloadedModel downloadedAs(LocalModel model, {String? file}) =>
     DownloadedModel(
       id: model.id,
@@ -1867,9 +1820,8 @@ DownloadedModel downloadedAs(LocalModel model, {String? file}) =>
       url: model.source,
     );
 
-/// Models that are simply there, or simply are not, like the two catalogs
-/// beside it — downloading is tested against the real store and a real socket.
-/// An id the catalog does not have is described by the id alone.
+/// Models that are simply there, or simply are not; an id the catalog does not
+/// have is described by the id alone.
 class FakeLocalModelStore extends LocalModelStore {
   FakeLocalModelStore({
     Set<String> installed = const {},
@@ -1918,12 +1870,9 @@ class FakeLocalModelStore extends LocalModelStore {
 }
 
 /// The on-device runtime with nothing behind it: [Residency], the client, the
-/// prompt cache and the prefill are the real ones over it, so a test of any of
-/// them exercises the shared code rather than a copy. [served] is one entry
-/// per serve, as it was asked for — including the ones answered from what was
-/// already loaded, since "it did not load a second copy" is worth asserting —
-/// and [ready] is whether a load gets there, so the failed row can be drawn
-/// without a model that will not load.
+/// prompt cache and the prefill are the real ones over it. [served] is one
+/// entry per serve, including the ones answered from what was already loaded;
+/// [ready] is whether a load gets there.
 class FakeLocalRuntime extends LocalRuntime {
   FakeLocalRuntime({
     this.devicesFound = const [],
@@ -1958,8 +1907,7 @@ class FakeLocalRuntime extends LocalRuntime {
   /// for a runtime that starts over after one, as MLX does.
   final bool keepsUnfinished;
 
-  /// What the cores slider tops out at, and whether it is drawn at all. Null by
-  /// default, which takes the slider off the page.
+  /// What the cores slider tops out at; null takes the slider off the page.
   @override
   final int? maxThreads;
 
@@ -1982,9 +1930,8 @@ class FakeLocalRuntime extends LocalRuntime {
   /// a prompt still being read, which is where a warm-up's Stop lands.
   Completer<void>? hold;
 
-  /// Held open where a test wants a model that has not finished loading: an
-  /// instance publishes its row and then waits on this, which is where the
-  /// settings page draws one and where a warm-up sits until it has a model.
+  /// Held open where a test wants a model that has not finished loading, so an
+  /// instance publishes its row and then waits on this.
   Completer<void>? loading;
 
   @override
@@ -2086,9 +2033,8 @@ class FakeLocalInstance extends LocalInstance {
   }
 }
 
-/// Models that are simply there, or simply are not. Downloading is tested
-/// against the real store and a real socket — see `voice_model_store_test.dart`
-/// — so this only has to answer what is installed.
+/// Models that are simply there, or simply are not; downloading is tested
+/// against the real store — see `voice_model_store_test.dart`.
 class FakeVoiceModelStore extends VoiceModelStore {
   FakeVoiceModelStore({Set<String> installed = const {}})
     : _installed = {...installed};
@@ -2134,8 +2080,7 @@ class FakeVoiceModelStore extends VoiceModelStore {
   }
 }
 
-/// The Remotes half of the sidebar with no hub under it. Every test that is
-/// not about sync gets an empty list; a sync one seeds the rows it wants.
+/// The Remotes half of the sidebar with no hub under it.
 class FakePairedDevices extends PairedDevices {
   FakePairedDevices(this.peers);
 
@@ -2144,7 +2089,6 @@ class FakePairedDevices extends PairedDevices {
   @override
   Map<String, PeerState> build() => peers;
 
-  /// What the hub says next.
   void set(Map<String, PeerState> next) => state = next;
 }
 
@@ -2183,7 +2127,6 @@ class FakeCopiesInProgress extends CopiesInProgress {
   @override
   Map<String, CopyProgress> build() => const {};
 
-  /// What the hub says next.
   void set(Map<String, CopyProgress> next) => state = next;
 }
 
@@ -2192,8 +2135,8 @@ class FakeMirrorsLoading extends MirrorsLoading {
   Map<String, int> build() => const {};
 }
 
-/// A [SecretStore] with nothing behind it. `encrypted` is false, which is
-/// what the Sync page warns about — the weakest of the three ports.
+/// A [SecretStore] with nothing behind it; `encrypted` is false, which the Sync
+/// page warns about.
 class FakeSecretStore implements SecretStore {
   final _items = <String, Uint8List>{};
 
@@ -2256,7 +2199,7 @@ class FakeCloudBoard implements CloudBoard {
 }
 
 /// A [DeviceRegistry] in memory: paired devices with no `devices.json` under
-/// them, for the tests about what the Sync page draws.
+/// them.
 class FakeDeviceRegistry implements DeviceRegistry {
   FakeDeviceRegistry([List<PairedDevice> devices = const []]) {
     for (final device in devices) {
@@ -2313,10 +2256,8 @@ class FakeDeviceRegistry implements DeviceRegistry {
       _secrets[id] = secret;
 }
 
-/// A relay room with nobody else in it. What the hub does with a relay URL is
-/// dial it, so a test that only wants the window open needs somewhere for the
-/// dial to land — a real one is a DNS lookup and a socket, in a test that is
-/// about neither.
+/// A relay room with nobody else in it, so a test that only wants the window
+/// open needs somewhere for the dial to land.
 class FakeRelaySignaling implements RelaySignaling {
   final _incoming = StreamController<Map<String, dynamic>>.broadcast();
 
@@ -2366,10 +2307,8 @@ PairedDevice testPairedDevice(String id, {String name = "Desktop"}) =>
       addedAt: DateTime.utc(2026),
     );
 
-/// A mirrored chat's view, already resolved. What the real controller derives
-/// from a live mirror — and the offline status line it puts there — is pinned
-/// in `sync_hub_pair_test.dart` over two real hubs; here the page is the
-/// subject and there is no wire.
+/// A mirrored chat's view, already resolved; here the page is the subject and
+/// there is no wire.
 class FakeMirrorChat extends MirrorChatController {
   FakeMirrorChat(super.chatId, this.views);
 
@@ -2379,10 +2318,8 @@ class FakeMirrorChat extends MirrorChatController {
   ChatViewState build() => views[chatId] ?? ChatViewState();
 }
 
-/// Two [ByteChannel]s wired to each other, for the tests about everything
-/// above a transport: the handshake, the framing, and the hub on top. One
-/// message in is one message out, in order — which is all a real data channel
-/// promises, and all any of that code may assume.
+/// Two [ByteChannel]s wired to each other, for tests about everything above a
+/// transport; one message in is one message out, in order.
 (LoopbackChannel, LoopbackChannel) loopbackPair() {
   final a = LoopbackChannel();
   final b = LoopbackChannel();
@@ -2438,8 +2375,8 @@ class LoopbackChannel implements ByteChannel {
   LoopbackChannel? other;
 
   /// Every frame's size as it goes out, for the tests about what has to be
-  /// paged. A real data channel refuses one past its maximum; this one does
-  /// not, so a test has to look.
+  /// paged: a real data channel refuses one past its maximum, this one does
+  /// not.
   void Function(int bytes)? _sizes;
 
   void watchSends(void Function(int bytes) sizes) => _sizes = sizes;
@@ -2465,17 +2402,13 @@ class LoopbackChannel implements ByteChannel {
     if (_closed) return;
     _closed = true;
     await _incoming.close();
-    // Both ends, the way a real transport does: closing one side of a data
-    // channel is something the other side is told about. Closing only this
-    // one left the peer waiting out its timeouts for a channel already gone.
+    // Both ends, the way a real transport does: closing one side is something
+    // the other side is told about.
     await other?.close();
   }
 }
 
-/// A [TurnSender] that records what it was asked and returns a canned
-/// result. The runner's unit tests care about the orchestration — chat
-/// creation, stamping, the sidebar — not the turn itself, which is
-/// [ChatController]'s job and tested through it.
+/// A [TurnSender] that records what it was asked and returns a canned result.
 class FakeTurnSender implements TurnSender {
   final List<({String chatId, String prompt})> calls = [];
   TurnOutcome outcome = TurnOutcome.done;
@@ -2491,10 +2424,8 @@ class FakeTurnSender implements TurnSender {
   }
 }
 
-/// The file system's push, driven by hand: the roots a kind asked to watch,
-/// and the events [push] delivers to every watcher. The one
-/// [FileWatches] fake — the file-kind tests and the manager-through-file
-/// tests drive the same one, so a shape change is one edit.
+/// The file system's push, driven by hand: the roots asked to watch, and the
+/// events [push] delivers to every watcher.
 class FakeFileWatches implements FileWatches {
   final _events = StreamController<FileWatchEvent>.broadcast();
   final roots = <String>[];
@@ -2510,11 +2441,8 @@ class FakeFileWatches implements FileWatches {
       _events.add(FileWatchEvent(path: path, kind: kind));
 }
 
-/// A [TriggerRuns] that records what it was asked and hangs on demand —
-/// the manager tests' stand-in, beside [FakeTurnSender]. Stamps
-/// [Trigger.lastFiredAt] like the real runner does (before the run), since
-/// "one stamp owner" is the design: the manager's replacement carries this
-/// rather than writing its own.
+/// A [TriggerRuns] that records what it was asked and hangs on demand,
+/// stamping [Trigger.lastFiredAt] like the real runner does (before the run).
 class StubRuns implements TriggerRuns {
   final firedIds = <String>[];
   final reasons = <String>[];
@@ -2551,11 +2479,8 @@ class StubRuns implements TriggerRuns {
   }
 }
 
-/// A CLI program that runs nothing. Whether Entoli has its own copy and
-/// whether it is signed in are fields; an install lands when [installing]
-/// completes, at once where it is null; a sign-in is a [FakeCliProcess] in
-/// [processes] that the test drives, printing its page and ending it with
-/// [finishSignIn].
+/// A CLI program that runs nothing; an install lands when [installing]
+/// completes and a sign-in is a [FakeCliProcess] in [processes].
 class FakeCli extends CliProvider {
   FakeCli._(
     super.config,
@@ -2692,9 +2617,8 @@ class FakeCli extends CliProvider {
   Future<CliSession> start(CliSessionSpec spec) => throw UnimplementedError();
 }
 
-/// This machine, with a terminal that leaves the command as it is: a test
-/// sees the program's own words whether or not it was asked for one, and
-/// what it reads and writes on one is a [TerminalCliProcess]'s.
+/// This machine, with a terminal that leaves the command as it is: a test sees
+/// the program's own words whether or not it was asked for one.
 class FakeHostGuest extends HostCliGuest {
   const FakeHostGuest({super.launch});
 
@@ -2717,9 +2641,8 @@ class FakeHostGuest extends HostCliGuest {
   );
 }
 
-/// A CLI's process as a test drives it: [say] prints a line, [complain]
-/// writes to its error output, [exit] ends it, and what it was sent is
-/// [sent].
+/// A CLI's process as a test drives it: [say] prints a line, [complain] to
+/// error output, [exit] ends it, and what it was sent is [sent].
 class FakeCliProcess implements CliProcess {
   FakeCliProcess(this.arguments);
 
@@ -2758,9 +2681,8 @@ class FakeCliProcess implements CliProcess {
   void kill({bool force = false}) => exit(force ? -9 : -15);
 }
 
-/// A location integration with no system behind it. [access] is what the
-/// system says now and [answers] is what its prompt answers, so a test can
-/// grant, refuse, or take the permission back between two reads.
+/// A location integration with no system behind it: [access] is what the system
+/// says now and [answers] what its prompt answers.
 class FakeLocation extends LocationIntegration {
   FakeLocation({
     this.now = ConnectorAccess.notAsked,

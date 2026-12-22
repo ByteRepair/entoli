@@ -17,17 +17,14 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
 // The agent's browser on Android: one WebView per chat, driven from Dart over
-// the DevTools Protocol that debugging serves on `@webview_devtools_remote_<pid>`.
-// The WebView cannot open a page of its own over the protocol, so this is
-// where a chat's page is made, its first address naming the chat for Dart to
-// find it by. See "On Android" in packages/entoli_browser/lib/AGENTS.md.
+// the DevTools Protocol. See "On Android" in
+// packages/entoli_browser/lib/AGENTS.md.
 object BrowserChannel {
     private val views = mutableMapOf<String, WebView>()
 
-    // The pages are drawn on a display of the app's own that nobody sees: a
-    // WebView whose window is not visible stops answering even clicks, and the
-    // activity's window is not visible while a turn runs with the app in the
-    // background. The frames go into a reader that throws each one away.
+    // Drawn on a hidden display of the app's own: a WebView whose window is not
+    // visible stops answering clicks, and the activity is not visible while a
+    // turn runs in the background.
     private class Offscreen(
         val reader: ImageReader,
         val display: VirtualDisplay,
@@ -68,8 +65,8 @@ object BrowserChannel {
         }
     }
 
-    // Dart asks only for a page it has lost, so a view still here for the
-    // chat is stale and is replaced rather than found by its first address.
+    // Dart asks only for a page it has lost, so a view still here is stale and
+    // is replaced.
     private fun open(context: Context, chat: String) {
         val frame = (offscreen ?: show(context).also { offscreen = it }).frame
         views.remove(chat)?.let {

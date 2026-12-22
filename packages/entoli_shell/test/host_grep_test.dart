@@ -109,11 +109,11 @@ void main() {
     ).createSync("/etc/passwd", recursive: true);
 
     for (final args in [
-      ["-n", "abc", "d/f"], // not recursive
-      ["-rn", "abc"], // stdin
+      ["-n", "abc", "d/f"],
+      ["-rn", "abc"],
       ["-ro", "abc", "d"],
       ["-rn", "-f", "pats", "d"],
-      ["-rn", r"\(a\)\1", "d"], // a back reference
+      ["-rn", r"\(a\)\1", "d"],
       ["-rn", "[[:alpha:]]", "d"], // musl's tables past ASCII
       ["-rn", "abc", "out"], // a link off the mounts
       ["-rn", "abc", "/etc"],

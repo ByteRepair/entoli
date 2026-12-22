@@ -46,7 +46,6 @@ const _agentFiles = FileTypes(
   uniformTypeIdentifiers: ["net.daringfireball.markdown"],
 );
 
-/// The Agents category: the default project's agents.
 class AgentsSettingsPage extends SettingsCategoryPage {
   const AgentsSettingsPage({super.key});
 
@@ -63,12 +62,7 @@ class AgentsSettingsPage extends SettingsCategoryPage {
 }
 
 /// The agents a message can address by name, at [at]: the default project's
-/// on the app's page, a project's on its own. A bundled or inherited agent
-/// is listed and not editable; the project's own are written here. A
-/// built-in project's and a paired device's are shown read-only.
-///
-/// Add, Import and View Bot Avatars are the footer, fixed to the bottom of
-/// the page so they do not scroll with the list.
+/// on the app's page, a project's on its own.
 class AgentsSettings extends ConsumerStatefulWidget {
   const AgentsSettings({super.key, this.at});
 
@@ -155,8 +149,8 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
     );
   }
 
-  /// The one write the page makes, editor save and import alike. An agent
-  /// written over another does not keep the face of the one it replaced.
+  /// An agent written over another does not keep the face of the one it
+  /// replaced.
   Future<void> _write(
     String name,
     String source, {
@@ -337,14 +331,11 @@ class _AgentsSettingsState extends ConsumerState<AgentsSettings> {
 }
 
 /// What the editor hands back on save: the [agent] as edited and the [face]
-/// it now has, null for none. The editor opens on the agent's own face, so
-/// an untouched one goes back as it was.
+/// it now has, null for none.
 typedef AgentEdit = ({AgentDefinition agent, AgentFace? face});
 
-/// An agent's name, which is its file's, what it is for, its system prompt,
-/// its face and the tools it is granted, saved together. A rename onto a
-/// name another agent holds is refused here; an add onto one is the list's
-/// to confirm.
+/// A rename onto a name another agent holds is refused here; an add onto one
+/// is the list's to confirm.
 class AgentEditorPage extends ConsumerStatefulWidget {
   const AgentEditorPage({
     super.key,
@@ -376,7 +367,6 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
   );
   late String _body = widget.initial.instructions;
 
-  /// The MCP servers the agent may be granted where it is edited.
   late final _servers = ref
       .read(mcpServersProvider)
       .configuredFor(widget.project);
@@ -386,8 +376,8 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
   );
   String? _nameError;
 
-  /// What the face row shows. Touched with [_face] null is "removed on
-  /// save"; untouched is "leave it alone".
+  /// Touched with [_face] null is "removed on save"; untouched is "leave it
+  /// alone".
   late AgentFace? _face = widget.initialFace;
   bool _faceTouched = false;
 
@@ -506,9 +496,7 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
   }
 
   /// One switch per integration this build knows, whichever this device
-  /// runs: the agent's file reaches the user's other devices too. A
-  /// sub-integration sits indented under its parent and is granted only
-  /// with it.
+  /// runs: the agent's file reaches the user's other devices too.
   List<Widget> _integrations() {
     final here = {
       for (final state
@@ -537,7 +525,6 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
     ];
   }
 
-  /// The face, which is also the button that changes it.
   Widget _faceRow() {
     final face = _face;
     return Row(

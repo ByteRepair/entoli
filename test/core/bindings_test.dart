@@ -5,7 +5,6 @@ import "package:path/path.dart" as p;
 
 import "workspace_packages.dart";
 
-/// Every source under the packages' `lib/`s by path, as text.
 final _texts = {
   for (final package in packageDirs)
     if (Directory(p.join(package.path, "lib")).existsSync())
@@ -37,7 +36,6 @@ final _lists = {
       m.group(1)!: m.group(2)!,
 };
 
-/// [file]'s text with every override list it spreads written out.
 String _composition(String file) {
   var text = File(file).readAsStringSync();
   final seen = <String>{};

@@ -5,11 +5,9 @@ import "../model/log.dart" show logFailure;
 import "../model/documents.dart" show RenameWriter;
 import "../model/linked_instructions.dart";
 
-/// [LinkedInstructions] at `<dataDir>/instruction_files.json`. Read by every
-/// turn and written by two pages, the profile's list and a project's
-/// switches, so a change is a read, an edit and a write in one queue: two
-/// pages saving at once would otherwise each write back what the other had
-/// not seen.
+/// [LinkedInstructions] at `<dataDir>/instruction_files.json`. Written by two
+/// pages, so a change is a read, an edit and a write in one queue: two pages
+/// saving at once would otherwise each write back what the other had not seen.
 class LinkedInstructionsStore {
   LinkedInstructionsStore(this._config) : _write = RenameWriter(_config.fs);
 

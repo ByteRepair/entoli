@@ -5,7 +5,7 @@ import "tool_arg.dart";
 
 const todoToolName = "todo";
 
-/// Where one step of a [TodoList] stands. The wire names are Claude Code's
+/// Where one step of a [TodoList] stands; the wire names are Claude Code's
 /// `TodoWrite`'s, the shape models are most often trained on.
 enum TodoStatus {
   pending("pending"),
@@ -16,7 +16,6 @@ enum TodoStatus {
 
   final String wire;
 
-  /// The plan's state it is drawn as.
   PlanTaskStatus get asPlan => switch (this) {
     pending => PlanTaskStatus.pending,
     inProgress => PlanTaskStatus.inProgress,
@@ -31,7 +30,6 @@ enum TodoStatus {
   }
 }
 
-/// One step: a line saying what it is, and where it stands.
 class TodoItem {
   const TodoItem(this.content, this.status);
 
@@ -41,21 +39,17 @@ class TodoItem {
   bool get finished => status == TodoStatus.completed;
 }
 
-/// The model's checklist for the work, as its newest `todo` call wrote it.
-/// Every call sends the whole list, so the newest call is the list and
-/// nothing else is kept: the conversation log is where it lives, a rewind
-/// takes it back with the message, and a mirror has it with the reply.
-///
-/// It is the chat's rather than a turn's: it stands, finished or not, until a
+/// The model's checklist for the work, as its newest `todo` call wrote it;
+/// it lives in the conversation log, and being the chat's stands until a
 /// newer call replaces it or an empty one clears it.
 class TodoList {
   const TodoList(this.items);
 
   final List<TodoItem> items;
 
-  /// The list a call's arguments hold, or null where they are not one: not
-  /// an object with a `todos` array of `{content, status}`, a step with no
-  /// words, or a status the tool does not know.
+  /// The list a call's arguments hold, or null where they are not one: not a
+  /// `todos` array of `{content, status}`, a step with no words, or an
+  /// unknown status.
   static TodoList? parse(String? argumentsJson) {
     final todos = decodeArgs(argumentsJson)?["todos"];
     if (todos is! List) return null;
@@ -72,11 +66,9 @@ class TodoList {
     return TodoList(items);
   }
 
-  /// The newest list [messages] hold: the last `todo` call that ran, read
-  /// back from the newest reply. A call that was refused wrote nothing.
-  ///
-  /// [viewer] keeps to what that participant wrote, or what has no author;
-  /// null takes the newest whoever wrote it.
+  /// The newest list [messages] hold, read back from the newest reply (a call
+  /// that was refused wrote nothing); [viewer] keeps to that participant's or
+  /// an unowned list, null taking the newest whoever wrote it.
   static TodoList? latestIn(Iterable<Message> messages, {String? viewer}) {
     // Not copied where it can be helped: the strip asks on every rebuild.
     final held = messages is List<Message> ? messages : messages.toList();
@@ -87,7 +79,7 @@ class TodoList {
   }
 
   /// The newest list [message] holds, or null where it made no `todo` call
-  /// that ran. [viewer] is [latestIn]'s.
+  /// that ran; [viewer] is [latestIn]'s.
   static TodoList? lastOf(Message message, {String? viewer}) {
     final author = nameOf(message.author);
     if (viewer != null && author != null && author != viewer) return null;
@@ -104,8 +96,8 @@ class TodoList {
     return null;
   }
 
-  /// Why the model's list cannot stand, or null where it can. One step at a
-  /// time is the rule that keeps a step from being passed over unmarked.
+  /// Why the model's list cannot stand, or null where it can; one step in
+  /// progress at a time keeps a step from being passed over unmarked.
   String? get problem {
     final going = _going;
     if (going.length > 1) {
@@ -124,7 +116,6 @@ class TodoList {
 
   int get done => items.where((i) => i.finished).length;
 
-  /// The step under way, where one is.
   TodoItem? get current => _going.firstOrNull;
 
   List<TodoItem> get unfinished => [
@@ -132,8 +123,8 @@ class TodoList {
       if (!item.finished) item,
   ];
 
-  /// The list as the model reads it back: what is under way and what is
-  /// left, so the next step is in the newest part of its context.
+  /// The list as the model reads it back, so the next step is in the newest
+  /// part of its context.
   String get summary {
     if (isEmpty) return "The task list is cleared.";
     if (allDone) return "All ${items.length} tasks are done.";

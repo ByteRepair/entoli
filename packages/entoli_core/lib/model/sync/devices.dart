@@ -63,9 +63,8 @@ class PairedDevice {
   );
 
   /// The fingerprint over this record's stored key, or null where it will
-  /// not decode. A record this app wrote, so only a hand-edit breaks one;
-  /// the code itself comes from [SyncIdentity.fingerprintOf], so both ends'
-  /// screens derive the same answer from the same key by construction.
+  /// not decode. The code comes from [SyncIdentity.fingerprintOf], so both
+  /// ends' screens derive the same answer from the same key.
   String? get fingerprint {
     try {
       return SyncIdentity.fingerprintOf(base64Decode(publicKey));

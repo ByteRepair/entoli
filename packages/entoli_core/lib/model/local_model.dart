@@ -1,18 +1,12 @@
-/// The models Entoli can run on the device itself, as data. `local_model_store.dart`
-/// is what fetches one and `llama_server.dart` is what answers with it.
-///
-/// Two lists that are not the same thing. An engine's catalog ([ggufCatalog])
-/// is what is offered, each entry a download filled in ahead of time, sizes and checksums
-/// exact so a row says what it costs and the download refuses a file that is
-/// not the one that was checked. What is downloaded is a [DownloadedModel],
-/// one per directory on disk, whatever it was fetched from: an entry here, a
-/// link the user typed, or an entry an older build offered and this one does
-/// not.
+/// The models Entoli can run on the device itself, as data; `local_model_store.dart`
+/// fetches one and `llama_server.dart` answers with it. An engine's catalog
+/// ([ggufCatalog]) is what is offered, with exact sizes and checksums; what is
+/// downloaded is a [DownloadedModel], one per directory on disk, whatever it was
+/// fetched from.
 library;
 
-/// What an accelerator is, for the label beside its name. There is no CPU here
-/// deliberately: the CPU is what runs when nothing is offloaded, so ggml leaves
-/// it out of `--list-devices` and there is no kind for it to have.
+/// What an accelerator is, for the label beside its name; there is no CPU here,
+/// ggml leaving it out of `--list-devices`.
 enum LocalCompute {
   gpu("GPU"),
   npu("NPU");
@@ -22,12 +16,8 @@ enum LocalCompute {
   final String label;
 }
 
-/// One accelerator the bundled server reported, as it named it.
-///
-/// Discovered rather than declared: which backends a build carried and which of
-/// them find hardware on *this* phone is a question only the binary can answer,
-/// and the answer differs between two devices of the same ABI. See
-/// [LocalLlm.devices].
+/// One accelerator the bundled server reported; discovered rather than declared,
+/// since which backends find hardware on *this* phone only the binary can answer.
 class LocalDevice {
   const LocalDevice({
     required this.name,
@@ -39,34 +29,24 @@ class LocalDevice {
   /// What `--device` takes, e.g. `HTP0` or `Vulkan0`.
   final String name;
 
-  /// The stored choice that forces the CPU when the phone does have an
-  /// accelerator — distinct from a null choice, which is "use the best one
-  /// found". Never a real device: ggml leaves the CPU out of `--list-devices`,
-  /// so nothing it reports is named this. What the server is then passed is
-  /// `noDevice`, which is llama.cpp's word rather than this one.
+  /// The stored choice that forces the CPU where the phone has an accelerator —
+  /// distinct from a null choice, "use the best one found"; what the server is
+  /// passed is `noDevice`, which is llama.cpp's word.
   static const cpu = "cpu";
 
-  /// The hardware behind it, in the backend's own words.
   final String description;
 
   final LocalCompute compute;
 
-  /// What the backend says it has, where it says anything.
   final int? totalBytes;
 
-  /// Which of the three a device name belongs to. Read off the name because
-  /// that is all `--list-devices` guarantees: the description is the vendor's
-  /// prose and has no shape worth parsing.
-  ///
-  /// Anything unrecognised is a [LocalCompute.gpu], which is what every ggml
-  /// accelerator but Hexagon is — and is the harmless way round to be wrong,
-  /// since the label is all this decides.
+  /// Which of the three a device name belongs to, read off the name because that
+  /// is all `--list-devices` guarantees; anything unrecognised is a
+  /// [LocalCompute.gpu], the harmless way round to be wrong.
   static LocalCompute computeOf(String name) =>
       name.startsWith("HTP") ? LocalCompute.npu : LocalCompute.gpu;
 }
 
-/// One file of a model to download, and where it lands in the model's
-/// directory.
 class ModelFile {
   const ModelFile({
     required this.path,
@@ -80,20 +60,18 @@ class ModelFile {
 
   final String url;
 
-  /// What the server will send, exactly. The bar reads it before the first
-  /// byte arrives; null takes the response's own length.
+  /// What the server will send, exactly; the bar reads it before the first byte
+  /// arrives, null taking the response's own length.
   final int? bytes;
 
-  /// Checked before the file is kept, where one is given. Weights are not code,
-  /// but they are a gigabyte fetched over somebody's mobile data and the
-  /// publisher already says what they should be.
+  /// Checked before the file is kept; weights are not code, but they are a
+  /// gigabyte over somebody's mobile data.
   final String? sha256;
 }
 
-/// One model to download: a catalog entry, or a link the user typed. What it
-/// needs to run is read off its files once they have arrived, so none of that
-/// is asked of either. Which files make a model is the format's: see
-/// [GgufModel].
+/// One model to download: a catalog entry, or a link the user typed; what it
+/// needs to run is read off its files once they have arrived, so which files
+/// make a model is the format's: see [GgufModel].
 abstract class LocalModel {
   const LocalModel({
     required this.id,
@@ -102,15 +80,14 @@ abstract class LocalModel {
     this.licence,
   });
 
-  /// Stable, and the name of the directory it installs into. It is also what
-  /// the running server is told to call itself, so it is the model id that
-  /// appears in the pickers and is written into a chat's `meta.json`.
+  /// Stable, and the name of the directory it installs into; it is also what the
+  /// running server is told to call itself, so it appears in the pickers and in
+  /// a chat's `meta.json`.
   final String id;
 
   final String name;
 
-  /// As the publisher writes it — `1.7B`. Shown rather than computed, since
-  /// what a row is answering is "will this run on my phone".
+  /// As the publisher writes it — `1.7B`; shown rather than computed.
   final String? parameters;
 
   final String? licence;
@@ -120,7 +97,6 @@ abstract class LocalModel {
   /// Where it came from, recorded beside the download.
   String? get source;
 
-  /// The whole download, or null where a file does not say.
   int? get bytes {
     var total = 0;
     for (final file in files) {
@@ -136,13 +112,9 @@ abstract class LocalModel {
 /// as.
 const ggufWeights = "model.gguf";
 
-/// A model that is one GGUF file, which is what llama.cpp runs.
-///
-/// **The catalog is Q4_0 rather than the Q4_K_M everyone publishes**, and that
-/// is the entry requirement rather than a preference. The Hexagon backend
-/// repacks Q4_0, Q8_0 and MXFP4 and nothing else, so a K-quant is a model that
-/// quietly runs on the CPU on the one device that has an NPU to run it on. A
-/// link the user typed may be anything the server reads.
+/// A model that is one GGUF file. **The catalog is Q4_0 rather than the Q4_K_M
+/// everyone publishes**: the Hexagon backend repacks Q4_0, Q8_0 and MXFP4 and
+/// nothing else, so a K-quant runs on the CPU on the one device with an NPU.
 class GgufModel extends LocalModel {
   const GgufModel({
     required super.id,
@@ -167,9 +139,8 @@ class GgufModel extends LocalModel {
   String get source => url;
 }
 
-/// A model already on disk that no catalog offers: an older catalog's entry,
-/// or one added by link in an earlier session. There is nothing to fetch, only
-/// a row to delete.
+/// A model already on disk that no catalog offers, so there is nothing to fetch,
+/// only a row to delete.
 class OnDiskModel extends LocalModel {
   const OnDiskModel({required super.id, required super.name, this.source});
 
@@ -181,8 +152,7 @@ class OnDiskModel extends LocalModel {
 }
 
 /// A model in MLX's layout: a Hugging Face repository's files at one pinned
-/// revision, of which [weights] names the ones loading needs. The rest — the
-/// README, the images, a vision model's preprocessors — are never fetched.
+/// revision, only the ones [weights] names being fetched.
 class MlxModel extends LocalModel {
   const MlxModel({
     required super.id,
@@ -216,7 +186,6 @@ class MlxModel extends LocalModel {
   String get source => "$_hf/$repo";
 }
 
-/// A model on disk, described by its own file and by what it was fetched as.
 class DownloadedModel {
   const DownloadedModel({
     required this.id,
@@ -242,15 +211,12 @@ class DownloadedModel {
   /// The GGUF's file type as llama.cpp names it — `Q4_0`.
   final String quantisation;
 
-  /// What the model was trained to handle. Not what it is *run* with — a
-  /// phone's memory is the KV cache's limit long before the model's is, which
-  /// is what [defaultContext] and `AppSettings.localModelContext` are for.
+  /// What the model was trained to handle, not what it is run with — a phone's
+  /// memory is the KV cache's limit long before the model's.
   final int contextLength;
 
-  /// What one token of context costs, resident, for the whole conversation:
-  /// K and V for every layer with attention heads, f16, read off the GGUF's own
-  /// metadata rather than worked out from the parameter count, which does not
-  /// decide it. It is what makes [defaultContext] per model.
+  /// What one token of context costs, resident, for the whole conversation; read
+  /// off the GGUF's own metadata, which is what makes [defaultContext] per model.
   final int kvBytesPerToken;
 
   final String? parameters;
@@ -259,11 +225,9 @@ class DownloadedModel {
   /// Where it came from; null for one an older build downloaded.
   final String? url;
 
-  /// How much context this model is given when nothing overrides it.
-  ///
+  /// How much context this model is given when nothing overrides it:
   /// [kvBudgetBytes] divided by what a token costs, rounded down to a power of
-  /// two and never past what the model was trained on — so the answer follows
-  /// from the model's own architecture and needs no number invented for it.
+  /// two and never past what it was trained on.
   int get defaultContext {
     final affordable = kvBudgetBytes ~/ kvBytesPerToken;
     var context = 1024;
@@ -319,22 +283,16 @@ class DownloadedModel {
   }
 }
 
-/// What one running model's KV cache may take.
-///
-/// The weights are mapped and paged, so the file's size is not what decides
-/// whether Android kills the app; the KV cache is resident, and it is. A
-/// gigabyte is what leaves the smallest model a context worth having and
-/// still fits beside the weights on a phone that can run them at all —
-/// remembering that `maxLocalModels` lets two of these be resident at once, and
-/// that this is the budget for each.
+/// What one running model's KV cache may take: the weights are mapped and paged,
+/// so the KV cache is what decides whether Android kills the app. A gigabyte
+/// leaves the smallest model a context worth having, and this is the budget for
+/// each of the models that may be resident.
 const kvBudgetBytes = 1024 * 1024 * 1024;
 
 const _hf = "https://huggingface.co";
 
-/// What llama.cpp is offered, smallest first, each the strongest at its
-/// size that the bundled server runs: a phone of any size, one with 8 GB, and
-/// one with 12. The Q4_0 of the third is bartowski's, since Ornith publishes
-/// none.
+/// What llama.cpp is offered, smallest first; the Q4_0 of the third is
+/// bartowski's, since Ornith publishes none.
 const ggufCatalog = <GgufModel>[
   GgufModel(
     id: "lfm3-1.7b-q4_0",
@@ -366,9 +324,8 @@ const ggufCatalog = <GgufModel>[
   ),
 ];
 
-/// What MLX is offered: [ggufCatalog]'s two larger sizes in MLX's 4-bit
-/// format, each a model mlx-swift-lm has an architecture for. The 9B is
-/// Ornith's own conversion.
+/// What MLX is offered: [ggufCatalog]'s two larger sizes in MLX's 4-bit format;
+/// the 9B is Ornith's own conversion.
 const mlxCatalog = <MlxModel>[
   MlxModel(
     id: "qwen3.5-4b-mlx-4bit",
@@ -452,8 +409,6 @@ const mlxCatalog = <MlxModel>[
   ),
 ];
 
-/// An id for a model downloaded from [url], unused by [taken]: the file's own
-/// name without its extension, lower-cased, numbered past one in use.
 String localModelIdFor(String url, Iterable<String> taken) {
   final file = Uri.tryParse(url)?.pathSegments.lastOrNull ?? "";
   final stem = file
@@ -469,13 +424,12 @@ String localModelIdFor(String url, Iterable<String> taken) {
   }
 }
 
-/// The provider id the running server is offered under. Fixed rather than
-/// configurable: it is written into a chat's `meta.json` beside the model, and
-/// a chat that pinned one has to find it again on the next launch.
+/// The provider id the running server is offered under; fixed rather than
+/// configurable, since it is written into a chat's `meta.json` and a pinned chat
+/// has to find it again.
 const localProviderId = "on-device";
 
-/// The identifiers the Apple on-device model is offered under, in every
-/// picker and in a chat's `meta.json` — for the same reason [localProviderId]
-/// is fixed rather than configurable.
+/// The identifiers the Apple on-device model is offered under, fixed for the
+/// same reason [localProviderId] is.
 const appleProviderId = "apple-foundation";
 const appleModelId = "apple-foundation-model";

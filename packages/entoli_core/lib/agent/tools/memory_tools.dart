@@ -5,17 +5,16 @@ import "../memory/store.dart";
 import "agent_tool.dart";
 import "turn.dart";
 
-/// Named beside the tools the way every other tool's is, so that matching on
-/// it is compiler-linked to the name the model is actually told.
+/// Named beside the tools the way every other tool's is, so matching on it is
+/// compiler-linked to the name the model is actually told.
 const memorySaveToolName = "memory_save";
 const memorySearchToolName = "memory_search";
 const memoryUpdateToolName = "memory_update";
 const memoryDeleteToolName = "memory_delete";
 
 /// The memory tools: ordinary tools over the project's store, offered where
-/// the turn has one. None raises an approval — two read, and the other two
-/// write to the app's own store, which the approval regime does not police;
-/// a memory nobody wants is a line the user deletes in the explorer.
+/// the turn has one. None raises an approval: they write to the app's own
+/// store, which the approval regime does not police.
 abstract class _MemoryTool extends AgentTool {
   _MemoryTool(super.offer);
 
@@ -82,9 +81,8 @@ class MemorySaveTool extends _MemoryTool {
   }
 }
 
-/// Find the memories that are about what the turn is being asked. The hits
-/// carry the ids the update and delete tools take, and this is the only place
-/// the model sees them.
+/// Find the memories about what the turn is asked. Hits carry the ids the
+/// update and delete tools take, the only place the model sees them.
 class MemorySearchTool extends _MemoryTool {
   MemorySearchTool(super.offer);
 
@@ -132,8 +130,8 @@ class MemorySearchTool extends _MemoryTool {
 }
 
 /// Correct a memory a search turned up: the replacement stands where the old
-/// fact was, so a memory the user corrected is not left to drift beside its
-/// newer version.
+/// fact was, so a corrected memory is not left to drift beside its newer
+/// version.
 class MemoryUpdateTool extends _MemoryTool {
   MemoryUpdateTool(super.offer);
 
@@ -200,8 +198,6 @@ class MemoryUpdateTool extends _MemoryTool {
   }
 }
 
-/// Drop a memory a search turned up: the fact it held is wrong or no longer
-/// true, and nothing replaces it, so a later recall does not carry it.
 class MemoryDeleteTool extends _MemoryTool {
   MemoryDeleteTool(super.offer);
 

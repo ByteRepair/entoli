@@ -1,6 +1,5 @@
 /// What the app knows of one model: the fields of models.dev it reads, in
-/// models.dev's own JSON shape, which is also how a model the user adds by
-/// hand is stored.
+/// models.dev's own JSON shape, which is also how a hand-added model is stored.
 class ModelInfo {
   const ModelInfo({
     required this.id,
@@ -69,17 +68,17 @@ class ModelInfo {
   final String id;
   final String? name;
 
-  /// Whether an image may be sent to it. A listed model that does not say is
-  /// false, since an image a model cannot take fails the whole request.
+  /// Whether an image may be sent to it: a listed model that does not say is
+  /// false, since an image it cannot take fails the whole request.
   final bool readsImages;
 
-  /// Whether a PDF may be sent to it, which is the model's half of the
-  /// question: the endpoint has to take one too (`LlmProvider.takesPdfs`).
+  /// Whether a PDF may be sent to it; the endpoint has to take one too
+  /// (`LlmProvider.takesPdfs`).
   final bool readsPdfs;
   final bool makesImages;
 
   /// The context window in tokens, null where unknown — read as
-  /// `AppSettings.totalContext`, the app-wide guess.
+  /// `AppSettings.totalContext`.
   final int? context;
   final int? output;
   final bool reasoning;
@@ -87,11 +86,10 @@ class ModelInfo {
 
   /// The assistant-message field this model's reasoning goes back to it in,
   /// where it reads its earlier reasoning between tool calls: models.dev's
-  /// `interleaved.field`. Null where models.dev does not name one.
+  /// `interleaved.field`.
   final String? interleavedField;
 
-  /// Takes text in and gives text out: a chat model, rather than a speech,
-  /// transcription or image-only one.
+  /// Takes text in and gives text out.
   final bool talks;
 
   /// Answers `/audio/transcriptions`: speech in, text out.
@@ -110,20 +108,17 @@ class ModelInfo {
   String get displayName => name ?? id;
 
   /// What the agent needs of a model that answers turns: it works through
-  /// tools. The background roles — title, classifier, memory — need only
-  /// [talks].
+  /// tools; the background roles need only [talks].
   bool get answersTurns => talks && toolCall;
 
   /// Whether its window, where known, holds the agent's own prompt and tools
-  /// with room to work, which a chat, a memory pass or a sub-agent needs. A
-  /// title or a verdict is one short ask and needs none of it.
+  /// with room to work, which a chat, a memory pass or a sub-agent needs.
   bool get holdsTurns => (context ?? turnContext) >= turnContext;
 
   /// The window [holdsTurns] asks for: the agent's prompt and tools are about
-  /// 6k tokens before the first message, so less would compact every turn.
+  /// 6k tokens, so less would compact every turn.
   static const turnContext = 16384;
 
-  /// This, with what is given in place of what it says.
   ModelInfo copyWith({
     String? id,
     String? name,

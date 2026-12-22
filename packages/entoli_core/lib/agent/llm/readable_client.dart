@@ -1,11 +1,8 @@
 import "llm_client.dart";
 
-/// [inner] for a model or endpoint that cannot take every file the
-/// conversation holds: each image or PDF it cannot read is replaced by a line
-/// naming it, as are the oldest past [fileBudgetBytes]. A provider rejects the
-/// whole request over one file it cannot read, or one byte too many, and the
-/// file stays in the history, so without this every later turn of the chat
-/// fails the same way.
+/// [inner] for a model that cannot take every file the conversation holds: each
+/// image or PDF it cannot read, and the oldest past [fileBudgetBytes], is named
+/// in a line instead, since one rejected file would fail every later turn.
 class ReadableClient implements LlmClient {
   ReadableClient(this.inner, {required this.images, required this.pdfs});
 
@@ -34,16 +31,12 @@ class ReadableClient implements LlmClient {
   void close() => inner.close();
 }
 
-/// What the images and PDFs of one request may add up to, before base64.
-/// Anthropic caps a request at 32 MB, as Ollama Cloud does with a 413, and
-/// base64 is a third again, so this leaves room for the rest of the
-/// conversation.
+/// What the images and PDFs of one request may add up to, before base64;
+/// Anthropic caps a request at 32 MB and base64 is a third again.
 const fileBudgetBytes = 20 * 1024 * 1024;
 
-/// [messages] with what the model cannot read named instead of sent. Images
-/// and PDFs are kept newest first while they fit [fileBudgetBytes]: every
-/// request resends all of them, and the older ones are the ones the model has
-/// already seen.
+/// [messages] with what the model cannot read named instead of sent; images and
+/// PDFs are kept newest first while they fit [fileBudgetBytes].
 List<LlmMessage> readable(
   List<LlmMessage> messages, {
   required bool images,

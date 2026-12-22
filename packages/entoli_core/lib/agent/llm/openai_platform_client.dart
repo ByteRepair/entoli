@@ -2,10 +2,9 @@ import "../../model/l10n/translation.dart";
 import "../../model/provider_usage.dart";
 import "rate_limit_client.dart";
 
-/// OpenAI's own API. Its documented `x-ratelimit-*` reply headers carry the
-/// requests and tokens a minute, and the project's tokens a minute where a
-/// project-scoped limit applies. All of them are paces; OpenAI's spend is in
-/// usage reports that want an admin key.
+/// OpenAI's own API, whose documented `x-ratelimit-*` reply headers carry the
+/// requests and tokens a minute; its spend is in usage reports that want an
+/// admin key.
 class OpenAiPlatformClient extends RateLimitClient {
   OpenAiPlatformClient({
     required super.baseUrl,

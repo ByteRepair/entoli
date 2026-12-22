@@ -43,8 +43,7 @@ class SyncIdentity {
 
   /// Hex of the public key's SHA-256, grouped in fours — a stable name for
   /// this device's key. Shown on a paired device's page, where it can be
-  /// compared with what the other device shows under "This device"; nowhere
-  /// else reaches a user with it.
+  /// compared with what the other device shows under "This device".
   String get fingerprint => fingerprintOf(publicKey);
 
   /// This device's own [digestOf] — the name's fallback slice reads it.
@@ -70,7 +69,6 @@ class SyncIdentity {
     return SyncIdentity._(pair, Uint8List.fromList(pub), idOf(pub));
   }
 
-  /// The device id [publicKey] stands for.
   static String idOf(List<int> publicKey) =>
       base64Url.encode(slow.sha256.convert(publicKey).bytes.sublist(0, 12));
 }

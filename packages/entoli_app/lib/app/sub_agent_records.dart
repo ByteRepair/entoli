@@ -9,10 +9,8 @@ import "../data/sync/sync_hub.dart";
 /// One sub-agent's records — its whole transcript, every exchange — for as
 /// long as it is followed, from its chat's device.
 abstract class SubAgentRecords {
-  /// What is held of them now.
   List<ChatRecord> get records;
 
-  /// Runs [changed] as they change, until [stop].
   void follow(void Function() changed);
 
   void stop();

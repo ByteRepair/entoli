@@ -20,7 +20,7 @@ class IntegrationSwitches {
   /// Asks the system first where it has not been asked, switching on every
   /// integration above [integration] that is off, and answers the system's
   /// word and whose it was, for the caller to say what to do about a
-  /// refusal. Every agent is granted those it switched on.
+  /// refusal.
   Future<SwitchAnswer> switchOn(Integration integration) async {
     final answer = await _device.switchOn(integration);
     for (final on in answer.switched) {
@@ -62,17 +62,13 @@ class IntegrationSettingsDraft {
 
   List<IntegrationField> get fields => integration.fields;
 
-  /// What [field] holds now, as the form shows it.
   Object? valueOf(IntegrationField field) => switch (field.setting) {
     final DefaultedSetting setting => values.read(setting) ?? setting.fallback,
     final setting => values.read(setting),
   };
 
-  /// What [field]'s text box starts with.
   String textOf(IntegrationField field) => valueOf(field)?.toString() ?? "";
 
-  /// Reads [text] into [field]: a number for a number, trimmed text for
-  /// text, nothing where it is empty or does not read.
   void setText(IntegrationField field, String text) {
     final trimmed = text.trim();
     set(field, switch (field.setting.codec) {
@@ -84,6 +80,5 @@ class IntegrationSettingsDraft {
   void set(IntegrationField field, Object? value) =>
       values.setAll({field.setting: value});
 
-  /// Whether every field the integration needs is filled in.
   bool get ready => fields.every((field) => field.filledIn(values));
 }

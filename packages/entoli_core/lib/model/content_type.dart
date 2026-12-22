@@ -1,6 +1,5 @@
-/// Content type for a file path, inferred from its extension. Used by the
-/// phones' local HTTP server, which serves artifact files and needs to set the
-/// right `Content-Type` header.
+/// Content type for a file path, inferred from its extension, for the phones'
+/// local HTTP server.
 String contentTypeFor(String path) {
   final ext = path.lastIndexOf(".");
   if (ext < 0) return "application/octet-stream";

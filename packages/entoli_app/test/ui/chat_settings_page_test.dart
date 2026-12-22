@@ -75,7 +75,6 @@ void main() {
   ) async {
     final id = await seed(tester);
     await open(tester, id);
-    // Off until something changes, and the page stays up once saved.
     expect(enabled(tester, saveButton), isFalse);
     await tester.tap(find.text("Project memory"));
     await tester.pump();
@@ -282,7 +281,6 @@ void main() {
     await settleIo(tester);
     await tester.tap(find.text("Project memory"));
     await tester.pump();
-    // Beside the drawer, over the host page.
     await tester.tapAt(const Offset(10, 300));
     await tester.pumpAndSettle();
     expect(find.text("Discard"), findsOneWidget);
@@ -299,7 +297,6 @@ void main() {
     await tester.tap(find.text("Context"));
     await settleIo(tester);
     expect(find.byType(ContextPage), findsOneWidget);
-    // A drawer stacked on the settings drawer, gone back from.
     expect(
       ModalRoute.of(tester.element(find.byType(ContextPage))),
       isA<DrawerRoute<void>>(),

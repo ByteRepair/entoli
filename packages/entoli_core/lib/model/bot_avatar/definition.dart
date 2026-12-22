@@ -35,7 +35,6 @@ abstract final class HappyArc {
 /// the eyes look around.
 const eyeClearance = 1.5;
 
-/// Where the pair of eyes sits on the body.
 class BotAvatarEyes {
   const BotAvatarEyes({
     required this.x,
@@ -47,7 +46,6 @@ class BotAvatarEyes {
   /// The pair's centre, box units.
   final double x, y;
 
-  /// Centre to centre.
   final double spacing;
 
   /// 1 is a neutral eye about 4 wide and 11 tall.
@@ -96,7 +94,6 @@ class BotAvatarDefinition {
   /// A lowercase slug.
   final String id;
 
-  /// A short display name.
   final String name;
 
   /// One filled path, nonzero rule.
@@ -252,7 +249,6 @@ class BotAvatarDefinition {
     );
   }
 
-  /// The definition JSON, as the contract writes it.
   Map<String, Object> toJson() => {
     "version": version,
     "id": id,
@@ -261,7 +257,6 @@ class BotAvatarDefinition {
     "eyes": eyes.toJson(),
   };
 
-  /// What makes two definitions draw the same: everything but the name.
   @override
   bool operator ==(Object other) =>
       other is BotAvatarDefinition &&
@@ -274,7 +269,6 @@ class BotAvatarDefinition {
   int get hashCode => Object.hash(id, name, path, eyes);
 }
 
-/// What [BotAvatarDefinition.validate] made of its input.
 sealed class BotAvatarValidation {
   const BotAvatarValidation();
 }
@@ -299,8 +293,6 @@ String _r1(double n) {
   return r == r.truncateToDouble() ? r.toInt().toString() : r.toString();
 }
 
-/// One subpath of a body: its own outline, and whether it cuts rather than
-/// fills.
 class BodySubpath {
   const BodySubpath({
     required this.polys,
@@ -315,8 +307,6 @@ class BodySubpath {
   final Pt? probe;
 }
 
-/// A body path flattened and taken apart: its polygons, extent, area, and
-/// which of its subpaths are holes.
 class BodyAnalysis {
   const BodyAnalysis._({
     required this.polys,

@@ -16,9 +16,8 @@ import "settings_part_page.dart";
 
 final _repository = Uri.parse("https://github.com/ByteRepair/entoli");
 
-/// What this build is, who made it, and where the source is. The libraries are
-/// Flutter's own licence page rather than a list kept here — see "What the app
-/// is".
+/// The libraries are Flutter's own licence page rather than a list kept here
+/// — see "What the app is".
 class AboutSettings extends SettingsCategoryPage {
   const AboutSettings({super.key});
 
@@ -118,7 +117,6 @@ class _ShortcutsSection extends StatelessWidget {
   );
 }
 
-/// A chord's keys, each on a cap of its own.
 class _Keys extends StatelessWidget {
   const _Keys(this.caps);
 

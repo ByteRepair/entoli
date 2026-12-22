@@ -21,11 +21,8 @@ void main() {
   });
 
   test("null where no path can come of it", () {
-    // The key is not there.
     expect(artifactArgsFrom('{"title": "no path"}'), isNull);
-    // Or the path is empty.
     expect(artifactArgsFrom('{"path": ""}'), isNull);
-    // The json is not json, or nothing at all.
     expect(artifactArgsFrom("not json"), isNull);
     expect(artifactArgsFrom(""), isNull);
     expect(artifactArgsFrom(null), isNull);

@@ -15,7 +15,6 @@ class RemoteWorkspaceFailure implements Exception {
 
   final String message;
 
-  /// This failure as [device]'s.
   RemoteWorkspaceFailure on(String device) =>
       RemoteWorkspaceFailure("$device: $message");
 
@@ -28,9 +27,8 @@ class RemoteWorkspaceFailure implements Exception {
 typedef MakeCall =
     Future<WorkspaceAnswer> Function(WorkspaceCall call, {Uint8List? file});
 
-/// A chat's files on its home device: each call is made there, and what it
-/// read is held here in memory alone. One that fails throws, so an editor
-/// keeps what was typed.
+/// A chat's files on its home device; each call is made there, and one that
+/// fails throws so an editor keeps what was typed.
 class RemoteWorkspace implements Workspace {
   const RemoteWorkspace(this._call);
 
