@@ -35,10 +35,9 @@ import "../repo.dart";
 const _providerId = "live";
 
 void main() {
-  // Deliberately no `TestWidgetsFlutterBinding.ensureInitialized()`: it installs
-  // an HttpOverrides that answers every request with a 400, which is the whole
-  // of what this file exists to avoid. That rules out `rootBundle`, so the
-  // presets are copied off disk below rather than read out of the bundle.
+  // Deliberately no `TestWidgetsFlutterBinding.ensureInitialized()`: it answers
+  // every request with a 400, which is what this file exists to avoid. That
+  // rules out `rootBundle`, so the presets are copied off disk below.
   final env = Platform.environment;
   final baseUrl = env["BUILTIN_BASE_URL"] ?? "https://ollama.com/v1";
   final model = env["BUILTIN_MODEL"];

@@ -1,6 +1,5 @@
 /// The in-app browser a CLI's sign-in page was opened in, which the app
-/// closes once the program has exited: the page is done with then, and the
-/// user would otherwise have to close it to see what came of it.
+/// closes once the program has exited, so the user does not have to.
 abstract interface class SignInPages {
   Future<void> close();
 }

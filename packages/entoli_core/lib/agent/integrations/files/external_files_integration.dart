@@ -37,9 +37,9 @@ class ExternalPath {
   String toString() => [folder.name, ...inside].join("/");
 }
 
-/// What a platform throws where a path names nothing. A tool says it as
-/// the reason a call failed; [ExternalFilesIntegration.entryAt] and the
-/// search take it as the answer.
+/// What a platform throws where a path names nothing: a tool says it as the
+/// reason a call failed, and [ExternalFilesIntegration.entryAt] and the search
+/// take it as the answer.
 class NothingAt implements Exception {
   const NothingAt(this.path);
 
@@ -80,14 +80,13 @@ class ExternalEntry {
 }
 
 /// Files outside the app: folders the user picked from the system's file
-/// picker, which is where every cloud provider on a phone hands its files
-/// over, so one picker reaches them all. A phone's alone: a desktop's
-/// providers sync to ordinary folders, which a work folder already grants.
+/// picker, where every cloud provider on a phone hands its files over, so one
+/// picker reaches them all. A phone's alone: a desktop's providers sync to
+/// ordinary folders, which a work folder already grants.
 ///
-/// The agent names a file by the picked folder's name and the path inside
-/// it, and sees only folders that still open. A platform's class implements
-/// the picker and four calls on a path; reading, searching and writing text
-/// are built here over those, so both phones mean the same by each tool.
+/// The agent names a file by the picked folder's name and the path inside it.
+/// A platform's class implements the picker and four calls on a path, and the
+/// tools are built here over those.
 abstract class ExternalFilesIntegration extends Integration
     with NeedsSettings
     implements PicksFolders {
@@ -186,9 +185,9 @@ abstract class ExternalFilesIntegration extends Integration
     return path;
   }
 
-  /// The paths under [from] whose names hold [query], ignoring case,
-  /// folders before what is in them. A provider lists one folder per call,
-  /// and may be slow, so the walk stops after [budget] folders.
+  /// The paths under [from] whose names hold [query], ignoring case, folders
+  /// before what is in them; the walk stops after [budget] folders, since a
+  /// provider lists one folder per call and may be slow.
   Future<List<String>> search(
     String query,
     List<ExternalPath> from, {
@@ -235,7 +234,6 @@ abstract class ExternalFilesIntegration extends Integration
 /// fetches the file into its workspace and works on it there.
 const _readLimit = 256 * 1024;
 
-/// A tool of [ExternalFilesIntegration].
 abstract class _ExternalTool<R> extends IntegrationTurnTool<R> {
   _ExternalTool(super.offer, this.integration);
 

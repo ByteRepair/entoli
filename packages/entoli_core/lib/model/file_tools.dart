@@ -4,16 +4,15 @@ import "package:path/path.dart" as p;
 import "tool_arg.dart";
 import "workspace.dart";
 
-/// The tool names, named here rather than beside the schemas, for the same
-/// reason `artifactToolName` is: the agent dispatches on these and the UI
-/// draws tool labels from them, so one source for each.
+/// The tool names, here rather than beside the schemas, for the same reason
+/// `artifactToolName` is: the agent dispatches on these and the UI draws tool
+/// labels from them.
 const readToolName = "read";
 const writeToolName = "write";
 const attachmentSaveToolName = "attachment_save";
 const editToolName = "edit";
 
-/// What a `read` call's arguments hold. [path] is required; [offset] and
-/// [limit] are optional 1-indexed line numbers.
+/// A `read` call's arguments; [offset] is 1-indexed.
 class ReadArgs {
   const ReadArgs({required this.path, this.offset, this.limit});
 
@@ -22,8 +21,8 @@ class ReadArgs {
   final int? limit;
 }
 
-/// What a `write` call's arguments hold. [path] is required; [content] is the
-/// full file content — no append or merge.
+/// What a `write` call's arguments hold; [content] is the full file content,
+/// with no append or merge.
 class WriteArgs {
   const WriteArgs({required this.path, required this.content});
 
@@ -31,8 +30,7 @@ class WriteArgs {
   final String content;
 }
 
-/// What an `edit` call's arguments hold. [oldString] must appear exactly once
-/// unless [replaceAll] is true.
+/// An `edit` call's arguments; [oldString] must appear once unless [replaceAll].
 class EditArgs {
   const EditArgs({
     required this.path,
@@ -89,22 +87,18 @@ EditArgs? editArgsFrom(String? json) {
   );
 }
 
-/// A file as it stood when the model read it. Modification time and size
-/// rather than the content: a change neither moves is one this misses, which
-/// is Claude Code's bargain too.
+/// A file as it stood when the model read it, by modification time and size; a
+/// change neither moves is one this misses, which is Claude Code's bargain too.
 typedef FileStamp = ({DateTime modified, int size});
 
-/// [path]'s stamp now, or null where nothing is there.
 FileStamp? fileStampOf(FileSystem fs, String path) {
   final stat = fs.file(path).statSync();
   if (stat.type == FileSystemEntityType.notFound) return null;
   return (modified: stat.modified, size: stat.size);
 }
 
-/// Why `write` or `edit` may not touch [path] yet, or null where it may. An
-/// existing file must have been read, and not changed since: the model edits
-/// what it saw, and what it saw has to be what is there. A file that does not
-/// exist is a `write` creating it, which needs no read.
+/// Why `write` or `edit` may not touch [path] yet, or null where it may: an
+/// existing file must have been read, and not changed since.
 Future<String?> unreadFileProblem(
   FileSystem fs,
   String path, {
@@ -126,11 +120,6 @@ Future<String?> unreadFileProblem(
   return null;
 }
 
-/// The guest path of a chat workspace, given the [guestRoot] where the project
-/// workspace is mounted inside the guest, the project workspace [projectWorkspace]
-/// on the host, and the chat workspace [workspace] on the host. The chat
-/// workspace is a folder inside the project workspace, so its guest path is
-/// [guestRoot] + the suffix of [workspace] past [projectWorkspace].
 String guestWorkspacePath(
   String guestRoot,
   String projectWorkspace,
@@ -142,12 +131,9 @@ String guestWorkspacePath(
   return "$guestRoot$suffix";
 }
 
-/// The workspaces as every command's environment names them, in the words of
-/// wherever the command runs: [guestRoot] and the guest path inside a guest,
-/// the host paths otherwise. They are there in every project because `HOME`
-/// is the project workspace only inside a guest; on a desktop it is the
-/// user's own, and a script had no way to find the workspace but a path the
-/// model copied out of its prompt.
+/// The workspaces as every command's environment names them; they are there in
+/// every project because `HOME` is the project workspace only inside a guest,
+/// and a script otherwise had no way to find the workspace.
 Map<String, String> workspaceEnvironment({
   required String projectWorkspace,
   required String workspace,
@@ -162,22 +148,18 @@ Map<String, String> workspaceEnvironment({
 const _projectVariable = "ENTOLI_PROJECT_WORKSPACE";
 const _chatVariable = "ENTOLI_CHAT_WORKSPACE";
 
-/// The variables a command names the workspaces by, and the prefix each one
-/// means to a file tool. A model copies paths between the two, and without
-/// this `$ENTOLI_PROJECT_WORKSPACE/x` in a `write` landed in a directory of
-/// that literal name inside the chat's workspace, silently.
+/// The variables a command names the workspaces by, and the file-tool prefix
+/// each means; without this `$ENTOLI_PROJECT_WORKSPACE/x` in a `write` landed in
+/// a directory of that literal name.
 const _workspaceVariables = {
   _projectVariable: "project:",
   _chatVariable: "chat:",
 };
 
-/// The workspace variables' names, which a command may lead a word with.
 final workspaceVariableNames = _workspaceVariables.keys.toSet();
 
-/// The workspace variable [path] starts with, `$NAME` or `${NAME}`, with the
-/// prefix it means and the path after it; null where it starts with none.
-/// The variable must be the whole first segment, so a longer name that merely
-/// starts the same is not it.
+/// The workspace variable [path] starts with, `$NAME` or `${NAME}`, and the
+/// prefix it means; the variable must be the whole first segment.
 ({String variable, String prefix, String rest})? _workspaceVariable(
   String path,
 ) {
@@ -199,13 +181,10 @@ final workspaceVariableNames = _workspaceVariables.keys.toSet();
   return null;
 }
 
-/// Whether [path] starts with a workspace variable, which [resolveWorkspacePath]
-/// reads as the workspace it names.
 bool isWorkspaceVariablePath(String path) => _workspaceVariable(path) != null;
 
-/// What a file tool tells the model when [path] named a workspace by its
-/// variable: the call worked, and the prefix is the tool's own word for it.
-/// Null for any other path.
+/// The note a file tool gives the model when [path] named a workspace by its
+/// variable.
 String? workspaceVariableNote(String path) {
   final v = _workspaceVariable(path);
   if (v == null) return null;
@@ -213,23 +192,13 @@ String? workspaceVariableNote(String path) {
       "take `project:` and `chat:`; the variables are for commands.";
 }
 
-/// Resolve a file tool's path. A path starting with `project:` is joined onto
-/// [projectWorkspace]; anything else — `chat:` included, which names it
-/// explicitly — is joined onto [workspace]. A leading
-/// `$ENTOLI_PROJECT_WORKSPACE` or `$ENTOLI_CHAT_WORKSPACE`, a command's words
-/// for the same places, is read as `project:` or `chat:`, sanitised the same
-/// way. A relative path is sanitised by
-/// [safeRelativePath] before joining, so `..` and a leading separator cannot
-/// escape. An absolute path is the machine naming a place of its own: it is
-/// used as written, normalised.
-///
-/// [guestRoot] is where [projectWorkspace] appears inside a proot guest (e.g.
-/// `/root`), or null on the machine itself. Paths starting with `~/` are
-/// expanded to [homePath], what `HOME` is; where it names nothing, `~` falls
-/// back to [projectWorkspace]. On the machine `homePath` is the user's home
-/// and a `~` path lands past the workspaces, so it is gated like any absolute
-/// path out. Paths starting with [guestRoot] are translated back to
-/// [projectWorkspace] so the host filesystem can find them.
+/// Resolve a file tool's path: `project:` onto [projectWorkspace], anything
+/// else onto [workspace], a command's `$ENTOLI_…` variable read as the matching
+/// prefix, `~` onto [homePath] (falling back to [projectWorkspace]), and a path
+/// under [guestRoot] — where [projectWorkspace] appears inside a proot guest —
+/// back onto [projectWorkspace] for the host filesystem. On the machine
+/// [homePath] is the user's home, so a `~` path lands past the workspaces and
+/// is gated like any absolute path out.
 String resolveWorkspacePath(
   String path,
   String workspace,
@@ -254,8 +223,7 @@ String resolveWorkspacePath(
   } else if (rest == "~") {
     rest = homePath ?? projectWorkspace;
   }
-  // Translate a guest path back to the host's, so the file tools — which use
-  // the host filesystem — can find what the model named inside the guest.
+  // Translate a guest path back to the host's, which is what the file tools use.
   if (guestRoot != null && rest.startsWith(guestRoot)) {
     final suffix = rest.substring(guestRoot.length);
     rest = suffix.isEmpty ? projectWorkspace : p.join(projectWorkspace, suffix);
@@ -266,19 +234,10 @@ String resolveWorkspacePath(
   return p.normalize(rest);
 }
 
-/// Whether [path] — one [resolveWorkspacePath] has already resolved — is one
-/// the workspaces do not hold: an absolute path reaching past both of them,
-/// the machine itself. An absolute path *into* a workspace is the model using the place
-/// it was told, and is not outside. The file tools are gated on this: a path
-/// the workspaces hold runs without asking, one they do not is offered to the
-/// user first.
-///
-/// [granted] is the turn's writable set beside the workspaces — the sandbox's
-/// own extras. A directory granted there has the chat workspace's own
-/// permissions ("add_directory" agreed to it on a banner), so a file tool
-/// reading or writing under it is not asked again behind a decision the user
-/// already made: one store of granted directories, read by the command
-/// confinement and by this gate alike.
+/// Whether [path] — one [resolveWorkspacePath] has already resolved — reaches
+/// past both workspaces; [granted] is the turn's writable set beside them,
+/// whose directories carry the chat workspace's own permissions, so a file tool
+/// under one is not asked again behind a decision the user already made.
 bool outsideWorkspaces(
   String path,
   String workspace,

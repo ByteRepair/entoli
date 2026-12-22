@@ -1,12 +1,7 @@
-// The bundled skills, written from embedded code to a real directory — a
-// skill's scripts and reference files have to be somewhere a command can
-// reach, and an asset key is not. The embedded data is the source of truth;
-// the disk copy is a self-healed cache for bash access.
-//
-// Each project that ships bundled skills has its own `skills-bundled/`
-// directory, beside its `skills/`. The default project's is the base set;
-// another project's holds its overrides. Self-heal runs over both, so an
-// edit or a stray in either is repaired on the next launch.
+// The bundled skills, written from embedded code to a real directory: a
+// skill's scripts have to be somewhere a command can reach, and an asset key
+// is not. The embedded data is the source of truth. Each project that ships
+// bundled skills has its own `skills-bundled/` beside its `skills/`.
 import "dart:convert";
 import "dart:io";
 
@@ -19,19 +14,14 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/bundled_skill_data.dart";
 
 /// Writes every bundled skill file from [bundledSkillFiles] into the project
-/// directories it belongs to, keeping the tree. **Self-healing**: a file that
-/// exists but differs from the embedded copy (by SHA-256) is re-written, so
-/// an edit — accidental or deliberate — is repaired on the next launch. A
-/// file not in the embedded list is deleted, so nothing an LLM left behind
-/// survives.
+/// directories it belongs to, keeping the tree, self-healing: a file that
+/// differs from the embedded copy is re-written and one not in the embedded
+/// list is deleted, so nothing an LLM left behind survives. The prompt
+/// library reads the embedded const rather than this disk write, so a
+/// self-heal failure leaves it correct.
 ///
-/// Runs at startup, before the prompt library is built. The library reads
-/// from the embedded const, not from this disk write, so even a self-heal
-/// failure leaves the library correct — this is purely for bash access.
-///
-/// The directories it writes are read-only between writes (a skill's scripts
-/// run, so their files keep an execute bit), and each project's root is
-/// written through its [ReadOnlyDir] in [dirs].
+/// Each project's root is written through its [ReadOnlyDir] in [dirs], whose
+/// directories are read-only between writes.
 Future<void> installBundledSkills(AppConfig config, ReadOnlyDirs dirs) async {
   final projects = bundledSkillFiles.map((f) => f.project).toSet();
   for (final project in projects) {
@@ -97,10 +87,9 @@ Future<void> _deleteStrays(Directory dir, Set<String> known) async {
   }
 }
 
-/// One licence entry per bundled skill that carries its own `LICENSE.txt` —
-/// the notice has to travel with the skill wherever it is redistributed.
-/// Read from the embedded data rather than the asset bundle, and rendered by
-/// the licence page About opens.
+/// One licence entry per bundled skill that carries its own `LICENSE.txt`,
+/// read from the embedded data rather than the asset bundle: the notice has
+/// to travel with the skill wherever it is redistributed.
 void registerBundledSkillLicences() {
   final groups = <String, String>{};
   for (final file in bundledSkillFiles) {

@@ -20,24 +20,14 @@ import "../../providers.dart";
 import "../widgets/choice.dart";
 import "colour_dialog.dart";
 
-/// The spec an import is held to. The prompt a model designs one with is the
-/// marketplace's `bot-avatar-creator` skill.
+/// The spec an import is held to; a model designs one with the marketplace's
+/// `bot-avatar-creator` skill.
 final _spec = Uri.parse(
   "https://dominikscholz.github.io/open-bot-avatar/#/docs",
 );
 
-/// Choose and colour the Bot Avatar an agent wears. The live preview stands
-/// over the controls on a tall screen and beside them on a wide one; the
-/// controls are two tabs — **Bots**, every preset and import in its own
-/// colour over a bar of colours for the chosen one, and **Import**, where a
-/// definition a model wrote is pasted in. An import joins the Bots tab and
-/// leaves it by a long press or a right click.
-///
-/// Choosing, it pops the [BotAvatarSpec] chosen, or null where the page was
-/// closed. [BotAvatarEditorPage.browse] is the same page with nothing to
-/// choose for — opened from the agents list to look through the avatars and
-/// import or delete them — so it has no Use and goes back rather than
-/// closing.
+/// Chooses and colours a Bot Avatar; [BotAvatarEditorPage.browse] is the same
+/// page with nothing to choose for.
 class BotAvatarEditorPage extends ConsumerStatefulWidget {
   const BotAvatarEditorPage({super.key, this.initial}) : choosing = true;
 
@@ -45,7 +35,6 @@ class BotAvatarEditorPage extends ConsumerStatefulWidget {
     : initial = null,
       choosing = false;
 
-  /// What the agent wears now, selected as the page opens.
   final BotAvatarSpec? initial;
 
   /// For an agent: Use pops the one chosen.
@@ -63,8 +52,7 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
   late final _specLink = TapGestureRecognizer()
     ..onTap = () => ref.read(linkOpenerProvider).open(context, _spec);
 
-  /// The chosen shape; null takes the first entry there is. The page opens
-  /// on what the agent wears, coloured as it was.
+  /// The chosen shape; null takes the first entry there is.
   late BotAvatarDefinition? _selected = widget.initial?.definition;
 
   /// Colours picked this visit, by shape.
@@ -464,8 +452,7 @@ class _BotAvatarEditorPageState extends ConsumerState<BotAvatarEditorPage>
   }
 }
 
-/// What an import said: a failure's errors in the error colour and its hints,
-/// then the reader's notes. The editor's Import tab and the install page.
+/// What an import said: errors, hints and the reader's notes.
 class BotAvatarImportNotes extends StatelessWidget {
   const BotAvatarImportNotes(this.result, {super.key});
 

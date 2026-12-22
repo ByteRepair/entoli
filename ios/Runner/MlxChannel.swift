@@ -10,15 +10,9 @@ import FlutterMacOS
 import EntoliMLX
 
 /// The Swift half of `agent_chat/mlx` — `MlxEngine` is the Dart half —
-/// compiled into both Runners and registered only where the models run: the
-/// model host on macOS, the app itself on iOS. A process that never
-/// registers it has no way to load a model, which is what keeps MLX's GPU
-/// work out of the process that draws the Mac's window.
-///
-/// A model is loaded from the directory Dart downloaded it to and kept
-/// (`EntoliMLX`'s `Mlx`) until Dart evicts it, with the conversation its
-/// cache holds; Dart decides which are loaded. See "The MLX models" in
-/// ios/AGENTS.md.
+/// registered only where the models run: the model host on macOS, the app
+/// itself on iOS, which keeps MLX's GPU work out of the process that draws the
+/// Mac's window. See "The MLX models" in ios/AGENTS.md.
 final class MlxChannel: GenerationChannel {
   private static var instance: MlxChannel?
 
@@ -31,9 +25,7 @@ final class MlxChannel: GenerationChannel {
   }
 
   /// Off screen, iOS refuses an app's GPU work, so a reply there could only
-  /// fail at its next command buffer and a load would end the app. Replies
-  /// are stopped as the app leaves, each ending in `background`, and a
-  /// reply, load or restore asked for meanwhile is refused.
+  /// fail at its next command buffer and a load would end the app.
   private let screen = Screen()
 
   #if os(iOS)
@@ -54,15 +46,13 @@ final class MlxChannel: GenerationChannel {
   #endif
 
   /// Every generation cancelled, returning once each has ended: what a model
-  /// host does before it leaves, so no generation is still encoding GPU work
-  /// as the process goes.
+  /// host does before it leaves.
   @MainActor static func stopAll() async {
     await instance?.stopGenerations()
   }
 
-  /// `load` and `evict` are the residency Dart decides: a load that fails
-  /// answers a `FlutterError` whose message is the reason, which is what the
-  /// settings row shows.
+  /// `load` and `evict` are the residency Dart decides; a load that fails
+  /// answers a `FlutterError` whose message is the reason.
   override func handle(call: FlutterMethodCall, result: @escaping FlutterResult) {
     let args = call.arguments as? [String: Any] ?? [:]
     let model = args["model"] as? String ?? ""

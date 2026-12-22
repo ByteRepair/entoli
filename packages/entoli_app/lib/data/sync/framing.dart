@@ -187,7 +187,6 @@ final class SecureChannel implements ByteChannel {
     }();
   }
 
-  /// The message being put back together.
   final _pieces = BytesBuilder(copy: false);
 
   /// When the last frame arrived, a piece of a message included: what the

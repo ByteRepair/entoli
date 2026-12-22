@@ -14,7 +14,7 @@ final clockKind = IntegrationKind(
 
 enum Weekday { monday, tuesday, wednesday, thursday, friday, saturday, sunday }
 
-/// A time of day as the model reads and writes it: 24-hour HH:MM.
+/// 24-hour HH:MM, the form the model reads and writes.
 String _hhmm(int hour, int minute) =>
     "${hour.toString().padLeft(2, "0")}:${minute.toString().padLeft(2, "0")}";
 
@@ -52,11 +52,10 @@ class ClockAlarm {
   };
 }
 
-/// The device's clock: alarms and timers the agent sets, each once the user
-/// approves. AlarmKit on iOS, the Clock app's intents on Android. What a
+/// The device's clock: alarms and timers the agent sets once the user
+/// approves — AlarmKit on iOS, the Clock app's intents on Android. What a
 /// platform can do past setting them is an interface its class implements
-/// — [ListsAlarms], [ReadsNextAlarm] — and a tool is offered for each it
-/// does.
+/// ([ListsAlarms], [ReadsNextAlarm]), and a tool is offered for each it does.
 abstract class ClockIntegration extends Integration {
   @override
   IntegrationKind get kind => clockKind;
@@ -64,8 +63,8 @@ abstract class ClockIntegration extends Integration {
   @override
   bool get trusted => true;
 
-  /// Sets an alarm at [hour]:[minute], on [days] or once, and answers it as
-  /// the clock holds it, or null where the clock takes it without saying.
+  /// Sets an alarm, answering it as the clock holds it, or null where the
+  /// platform takes it without saying.
   Future<ClockAlarm?> setAlarm(
     int hour,
     int minute, {

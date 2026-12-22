@@ -25,10 +25,8 @@ import "../providers.dart";
 import "hosted_chat.dart";
 import "open_chats.dart";
 
-/// A chat on this device: the [ChatRoom] that drives it, held by Riverpod.
-/// What is here is what the room is not — the services around a turn:
-/// naming the chat, saying a failure out loud, compacting a session that has
-/// grown.
+/// A chat on this device: the [ChatRoom] that drives it, held by Riverpod,
+/// plus the services around a turn that the room is not.
 class ChatController extends Notifier<ChatViewState>
     implements HostedChat, RoomHost {
   ChatController(this.chatId);
@@ -120,7 +118,7 @@ class ChatController extends Notifier<ChatViewState>
   // What the page drives.
 
   /// Completes with the last [TurnEnd] when every turn in flight now is over.
-  /// Null where nothing is running. See [ChatRoom.turnDone].
+  /// See [ChatRoom.turnDone].
   @override
   Future<TurnEnd?>? get turnDone => _room.turnDone;
 
@@ -238,7 +236,7 @@ class ChatController extends Notifier<ChatViewState>
 
   /// Name the chat after what started it, unless it is headless — a reminder's
   /// chat is already named. Nothing waits on this: it is a model call of its
-  /// own, and the turn it belongs to is already under way.
+  /// own.
   ///
   /// Guards after each await, before any read of [state]: an invalidated
   /// controller (a chat moved while a turn was starting) keeps its in-flight
@@ -257,7 +255,6 @@ class ChatController extends Notifier<ChatViewState>
     ref.invalidate(chatListProvider);
   }
 
-  /// Suggest replies under the answer the room settled on.
   Future<void> _maybeSuggestReplies() async {
     if (!ref.mounted) return;
     final suggester = ref.read(chatRepositoryProvider).replySuggester;
@@ -274,15 +271,12 @@ class ChatController extends Notifier<ChatViewState>
   }
 
   /// Compacts when the session has grown past the configured share of the
-  /// model's window: once the room settles, and when the chat's model changes
-  /// to one with a smaller window. Runs unawaited, the next turn waiting on it
-  /// at the [_TurnGate], and refuses while anything else is running, which
-  /// the compaction also guards.
+  /// model's window. Runs unawaited, the next turn waiting on it at the
+  /// [_TurnGate], and refuses while anything else is running.
   ///
-  /// Skipped where nothing has reported a usage: a provider that says
-  /// nothing and a chat with no turn yet are both "unknown", and compacting
-  /// on a guess is not this feature's business — the estimate lives in the
-  /// summarizer's own budget, where a too-big ask is read in pieces, not here.
+  /// Skipped where nothing has reported a usage: a provider that says nothing
+  /// and a chat with no turn yet are both "unknown", and the estimate lives in
+  /// the summarizer's own budget, not here.
   Future<void> _maybeAutoCompact() async {
     if (!ref.mounted) return;
     // The backend's one per-chat fact: the newest request's reading of the
@@ -297,12 +291,11 @@ class ChatController extends Notifier<ChatViewState>
     }
   }
 
-  /// The notification. A failure the user cannot see is a failure the app has
-  /// to say — the turn is over, the chat is on disk, and the tap opens it.
-  /// [line] is what the failing turn reported. Gated on the app being hidden
-  /// and the chat not headless: a trigger's completion is its manager's,
-  /// and a second would be a double. Where the platform has no notification
-  /// route the port is the no-op it always was.
+  /// A failure the user cannot see is one the app has to say: the turn is
+  /// over, the chat is on disk, and the tap opens it. [line] is what the
+  /// failing turn reported. Gated on the app being hidden and the chat not
+  /// headless: a trigger's completion is its manager's, and a second would be
+  /// a double.
   Future<void> _notifyFailure(TurnEnd? reason, String line) async {
     if (reason != TurnEnd.error) return;
     if (!ref.read(appHiddenProvider)) return;

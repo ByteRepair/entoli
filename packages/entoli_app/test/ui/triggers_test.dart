@@ -18,8 +18,8 @@ import "package:entoli_app/ui/settings/settings_category.dart";
 import "../fakes.dart";
 import "../harness.dart";
 
-/// The clock every page here reads, so a row's "when" is worded against a
-/// known today rather than the machine's.
+/// The clock every page here reads, so a row's "when" is worded against a known
+/// today.
 final _now = DateTime(2026, 7, 1, 12);
 
 /// Save on the editor's bar, which is over the list's own words.
@@ -47,8 +47,8 @@ void main() {
   testWidgets(
     "the description is the honest one per what the platform can do",
     (tester) async {
-      // Linux's answer: notifications over the session bus, nothing to wake
-      // the process with. The list works; the description is the honest one.
+      // Linux's answer: notifications over the session bus, nothing to wake the
+      // process with.
       final alarms = FakeReminderAlarms(schedulesOverride: false);
       var app = TestApp.create(reminderAlarms: alarms);
       addTearDown(app.dispose);
@@ -120,9 +120,8 @@ void main() {
       await pumpSettings(tester, app, SettingsCategory.triggers);
       expect(find.text("Exact times are not granted"), findsOneWidget);
 
-      // Granted while the app is behind the system settings, then the app is
-      // brought back to the foreground: the page needs to re-read rather than
-      // keep what it first asked.
+      // Granted behind the system settings, then the app resumes: the page must
+      // re-read rather than keep what it first asked.
       alarms.exact = true;
       app.container.read(appResumesProvider.notifier).resumed();
       await settleIo(tester);
@@ -168,10 +167,9 @@ void main() {
     await writePrompt(tester, "Summarise the workspace");
     await _save(tester);
 
-    // The editor closed and the row is there, named by its only text.
+    // The editor closed; the row is named by its only text.
     await pumpUntil(tester, find.textContaining("Summarise the workspace"));
     expect(app.container.read(triggersProvider), hasLength(1));
-    // The alarm request code was assigned.
     expect(
       app.container.read(triggersProvider).single.requestCode,
       greaterThanOrEqualTo(1),

@@ -8,17 +8,15 @@ import "package:flutter_test/flutter_test.dart";
 import "../../fakes.dart";
 import "../../harness.dart";
 
-/// The prompt cache against a real directory and an instance that only
-/// records what it was asked to save and restore — the two things it is made
-/// of. What is worth pinning is the eviction order, since the file every chat
-/// depends on is the one that is never written twice.
+/// The prompt cache against a real directory and a recording instance; what is
+/// worth pinning is the eviction order.
 void main() {
   late FakeLocalRuntime runtime;
   late PromptCache cache;
   late LocalInstance model;
 
-  // Three prompts, each the one before and a message more: the body every chat
-  // shares, a turn of one chat, and the turn after it.
+  // Three prompts, each one message longer: the shared body, a turn, and the
+  // next.
   const body = [LlmMessage(role: LlmRole.system, text: "s")];
   const turn = [...body, LlmMessage(role: LlmRole.user, text: "a")];
   const next = [...turn, LlmMessage(role: LlmRole.user, text: "b")];
@@ -37,12 +35,11 @@ void main() {
   PromptEntry entry(List<LlmMessage> messages, {int count = 10}) =>
       cache.lookup(model, testLocalOptions(keptPrompts: count), messages, [])!;
 
-  /// The file the whole of [messages] is kept in.
   File fileOf(List<LlmMessage> messages) =>
       File(cache.fileOf(model, promptPrefixKeys(messages, []).first));
 
-  /// A file already on disk, dated [daysAgo] so the eviction order is decided
-  /// rather than left to the resolution of the filesystem's clock.
+  /// A file on disk dated [daysAgo], so eviction order does not depend on
+  /// clock resolution.
   File saved(List<LlmMessage> messages, {int daysAgo = 0}) {
     final file = fileOf(messages)..writeAsBytesSync(List.filled(16, 0));
     file.setLastModifiedSync(DateTime.now().subtract(Duration(days: daysAgo)));
@@ -59,9 +56,8 @@ void main() {
 
     expect(await entry(turn).warm(), isTrue);
 
-    // Written once by the prefill and read by every chat after, so on write
-    // order it is the oldest file within a chat or two and both bounds reap it
-    // first. Read as a use, it is the newest.
+    // Written once by prefill and read by every chat after: by write order it
+    // is the oldest, by use the newest.
     expect(runtime.restored, [file.path]);
     expect(file.lastModifiedSync().isAfter(before), isTrue);
   });
@@ -85,8 +81,8 @@ void main() {
   test("what the instance already holds is not restored again", () async {
     saved(body);
 
-    // A turn saves the whole prompt, so its instance holds it; the next turn
-    // of the same chat is a continuation the live state serves.
+    // A turn saves the whole prompt; the next turn of the same chat continues
+    // the live state.
     await entry(turn).keep();
     expect(await entry(next).warm(), isTrue);
 
@@ -99,8 +95,7 @@ void main() {
     model = runtime.create(model.model, model.load, onChange: () {});
     final file = saved(turn);
 
-    // The turn finished and was kept; the next one was stopped part-way, and
-    // the model holds nothing of either now.
+    // The turn finished and was kept; the next was stopped part-way.
     await entry(turn).keep();
     entry(next).unfinished();
     expect(await entry(next).warm(), isTrue);
@@ -136,8 +131,8 @@ void main() {
     final old = saved(turn, daysAgo: 30);
     final recent = saved(other, daysAgo: 1);
 
-    // The save is answered but writes no file — that is the runtime's job —
-    // so the count is over the two files that were already there.
+    // The save writes no file, so the count is over the two files already
+    // there.
     await entry(next, count: 1).keep();
 
     // Eviction is deliberately un-awaited by `keep` — it must not gate a turn

@@ -15,11 +15,11 @@ import "../templates.dart" show notExecuted;
 import "agent_tool.dart";
 import "turn.dart";
 
-/// The browser tools, offered where Settings > Agent Browser has picked one,
-/// on a top-level turn — a fan-out of workers on one window would navigate
-/// each other's pages. Every one but the screenshot answers with the page as
-/// the call left it: what is in view, its interactive elements numbered for
-/// `browser_click` and `browser_type`. See "The browser" in AGENTS.md.
+/// The browser tools, offered where Settings > Agent Browser has picked one, on
+/// a top-level turn — a fan-out of workers on one window would navigate each
+/// other's pages. Every one but the screenshot answers with the page as the
+/// call left it, its interactive elements numbered for `browser_click` and
+/// `browser_type`. See "The browser" in AGENTS.md.
 const browserGotoToolName = "browser_goto_url";
 const browserSearchToolName = "browser_search";
 const browserClickToolName = "browser_click";
@@ -79,8 +79,6 @@ abstract class BrowserTool extends AgentTool {
   @override
   bool get offered => offer.caps.browser;
 
-  /// The refusal every browser tool answers with while the user holds the
-  /// browser, or null where it is the agent's.
   static Stream<AgentEvent>? refusedWhileHeld(LlmToolCall call, Turn turn) =>
       turn.browser!.hold.value == null ? null : _refused(call, turn);
 
@@ -97,9 +95,8 @@ abstract class BrowserTool extends AgentTool {
 
   /// [result] under what happened in the browser that this agent did not do
   /// since its last browser call — the user's back and forward, their hiding
-  /// and giving back, the browser quitting. A turn is never handed a
-  /// message mid-flight, so the next browser result is where the agent
-  /// hears of it, and the log keeps it there.
+  /// and giving back, the browser quitting. A turn is never handed a message
+  /// mid-flight, so the next browser result is where the agent hears of it.
   static ToolResultEvent noted(Turn turn, ToolResult result) {
     final happened = turn.browser?.takeNotes() ?? const [];
     return ToolResultEvent(
@@ -130,7 +127,6 @@ abstract class BrowserTool extends AgentTool {
         argumentsJson: jsonEncode({"action": described}),
       );
 
-  /// [run]'s text as a result, a throw as a failed one.
   static Future<ShellResult> Function() attempt(
     Future<String> Function() run,
   ) => () async {
@@ -160,9 +156,9 @@ class PageStep {
   /// network rules.
   final String? navigate;
 
-  /// What it does to the page — a click, a typed field, a key or a drag —
-  /// which is gated the way a command is, worded with [target] so the banner
-  /// and the classifier read an element rather than a number.
+  /// What it does to the page — a click, a typed field, a key or a drag — gated
+  /// the way a command is, worded with [target] so the banner and the
+  /// classifier read an element rather than a number.
   final String? acting;
   final Future<String> Function()? target;
 }
@@ -173,14 +169,10 @@ class PageStep {
 abstract class PageTool extends BrowserTool {
   PageTool(super.offer);
 
-  /// What the model is told when [step] finds the arguments are not what the
-  /// tool takes.
   String get usage => "The $name tool's arguments were not what it takes.";
 
-  /// The step [args] ask for, or null where they are not what the tool takes.
   PageStep? step(Map<String, dynamic> args, BrowserTab tab);
 
-  /// A non-empty string argument, as [stringArg] reads one.
   static String? string(Map<String, dynamic> args, String key) =>
       args[key] is String && (args[key] as String).isNotEmpty
       ? args[key] as String
@@ -248,7 +240,6 @@ abstract class PageTool extends BrowserTool {
   }
 }
 
-/// Open an address.
 class BrowserGotoTool extends PageTool {
   BrowserGotoTool(super.offer);
 
@@ -702,8 +693,7 @@ class BrowserScreenshotTool extends BrowserTool {
 }
 
 /// The tools that park the turn on the user — a sign-in, the browser handed
-/// over — and so ride `ask`, as `present_plan` does: a headless turn has
-/// nobody to answer.
+/// over — and so ride `ask`: a headless turn has nobody to answer.
 abstract class _AskingBrowserTool extends BrowserTool {
   _AskingBrowserTool(super.offer);
 
@@ -711,10 +701,9 @@ abstract class _AskingBrowserTool extends BrowserTool {
   bool get offered => super.offered && offer.caps.ask;
 }
 
-/// Ask the user to fill in a sign-in. What they type goes from the chat's
-/// panel to the tab and into the page; the model is told only that it was
-/// done, and what the page then shows — passwords and the filled fields
-/// redacted.
+/// Ask the user to fill in a sign-in. What they type goes from the chat's panel
+/// to the tab and into the page; the model is told only that it was done, and
+/// what the page then shows — passwords and the filled fields redacted.
 class BrowserCredentialsPromptTool extends _AskingBrowserTool {
   BrowserCredentialsPromptTool(super.offer);
 
@@ -831,9 +820,9 @@ class BrowserCredentialsPromptTool extends _AskingBrowserTool {
   }
 }
 
-/// Hand the browser to the user: every other browser tool refuses until
-/// they give it back, which is what this waits for — an agent told only
-/// that the browser refuses tends to give up or end its turn.
+/// Hand the browser to the user: every other browser tool refuses until they
+/// give it back, which is what this waits for — an agent told only that the
+/// browser refuses tends to give up or end its turn.
 class BrowserCredentialsHideTool extends _AskingBrowserTool {
   BrowserCredentialsHideTool(super.offer);
 
@@ -905,11 +894,10 @@ class BrowserCredentialsHideTool extends _AskingBrowserTool {
 
 /// Upload through the page's file chooser. Uploads are their own scope
 /// ([ToolOffer.uploads]): where the user chooses, the paths are out of the
-/// schema altogether and the call opens the chooser and waits on the chat's
-/// panel — so a turn with nobody to answer is not offered it; otherwise the
-/// agent's own paths go in, past the classifier unless the user said not to
-/// ask, described by the files' whole paths, so the classifier sees where
-/// they come from, and the element and page they go to.
+/// schema and the call opens the chooser and waits on the chat's panel, so a
+/// turn with nobody to answer is not offered it; otherwise the agent's own
+/// paths go in, described by the files' whole paths so the classifier sees
+/// where they come from.
 class BrowserUploadTool extends BrowserTool {
   BrowserUploadTool(super.offer);
 

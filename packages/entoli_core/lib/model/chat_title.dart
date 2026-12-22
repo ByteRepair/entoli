@@ -8,7 +8,7 @@ const _maxWords = 20;
 /// the sidebar around.
 const _maxChars = 120;
 
-/// What the title model is asked. One message, and the answer names the chat.
+/// What the title model is asked; the answer names the chat.
 String titlePrompt(String message) =>
     """
 Name this conversation from the user's first message, in at most $_maxWords words.
@@ -20,9 +20,8 @@ The message:
 
 ${message.length > _promptLimit ? message.substring(0, _promptLimit) : message}""";
 
-/// The title as it can be shown. Every rule here is one of the instructions
-/// above being ignored, which models do — and the reply names the chat
-/// verbatim, so none of it is taken on trust.
+/// The title as it can be shown; every rule here is one of the prompt's
+/// instructions being ignored, which models do.
 String? cleanTitle(String raw) {
   var title = raw
       .trim()

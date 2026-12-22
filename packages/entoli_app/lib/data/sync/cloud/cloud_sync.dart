@@ -28,7 +28,6 @@ class CloudSync {
   final bool Function() _enabled;
   final String Function() _deviceName;
 
-  /// A device was paired with.
   final Future<void> Function() _onPaired;
 
   /// A paired device is dialling. Completes once it is connected, or not.
@@ -47,7 +46,6 @@ class CloudSync {
   /// Whether this device's card may be up.
   bool _joined = false;
 
-  /// The cards on the board when it was last read, by device.
   Map<String, DeviceCard> _cards = const {};
 
   /// Brings this device and the board up to date with each other: its card
@@ -58,8 +56,6 @@ class CloudSync {
     return _refreshing ??= _refreshAll();
   }
 
-  /// The user came back to the app: [refresh], and whatever was silent
-  /// before may have come back too.
   Future<void> reopened() {
     _dialer.forgetSilences();
     return refresh();

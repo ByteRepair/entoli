@@ -28,9 +28,7 @@ void main() {
   late TestApp app;
   ModelChoice? reported;
 
-  // The Apple system model is listed by the device before anything is set
-  // up; only the short-ask pickers offer it. A model only listed says no
-  // tools, so no chat runs on it.
+  // A model only listed says no tools, so only the short-ask pickers offer it.
   test("a model too small for turns is offered for short asks alone", () {
     final apple = const AppleFm(AppleFmProbe("available")).endpoint;
     const listed = [
@@ -143,7 +141,6 @@ void main() {
     );
   }
 
-  /// What the closed field reads.
   String fieldText(WidgetTester tester) => tester
       .widget<Text>(
         find
@@ -482,7 +479,6 @@ void main() {
     expect(provider.customModels.single.id, "ft:glm:acme");
     expect(provider.customModels.single.context, 65536);
     expect(provider.customModels.single.answersTurns, isTrue);
-    // Back on the catalog, searched for, ready to pick.
     expect(cards(tester), ["Test · ft:glm:acme"]);
     expect(find.text("Added by you"), findsOneWidget);
   });

@@ -11,12 +11,8 @@ import "package:path/path.dart" as p;
 import "fake_network.dart";
 import "../harness.dart";
 
-/// Against the machine's real `tar`, in one test, for the reason
-/// `voice_model_store_test.dart` is: what is worth pinning is the shape of
-/// what lands on disk — the marker that says a Linux is whole, the nothing a
-/// cancelled download leaves, and the symlinks and execute bits that are why
-/// this shells out to `tar` at all. The network itself is [FakeNetwork], so a
-/// suite run binds no port.
+/// Against the machine's real `tar`, as `voice_model_store_test.dart` is: the
+/// symlinks and execute bits `tar` writes are what is worth pinning.
 void main() {
   late Directory root;
   late Directory source;
@@ -27,7 +23,6 @@ void main() {
     root = await Directory.systemTemp.createTemp("rootfs-store");
     source = await Directory.systemTemp.createTemp("rootfs-source");
 
-    // A rootfs in miniature: something to run, and a name that is a link to it.
     final bin = Directory(p.join(source.path, "bin"))
       ..createSync(recursive: true);
     File(p.join(bin.path, "busybox")).writeAsStringSync("#!/bin/sh\necho hi\n");
@@ -161,8 +156,8 @@ void main() {
       what: "the download to be under way",
     );
     await sub.cancel();
-    // Cancel's future is the teardown's: the half-written download went
-    // with the cancellation once its discard had run. Nothing to poll.
+    // Cancel's future is the teardown's: the half-written download went with
+    // the cancellation once its discard had run.
     expect(
       Directory(p.join(root.path, "rootfs", "testix")).existsSync(),
       isFalse,

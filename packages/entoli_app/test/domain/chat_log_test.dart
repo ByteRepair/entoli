@@ -89,8 +89,7 @@ void main() {
   });
 
   test("supersession reaches a part that is no longer last", () {
-    // What closing a thinking block looks like: the block is timed after a
-    // tool call has already landed behind it.
+    // A thinking block timed after a tool call has landed behind it.
     final messages = replay([
       message("m1", MessageRole.assistant),
       ChatRecord.part(
@@ -139,7 +138,6 @@ void main() {
       expect(messages.single.parts.single, isA<ToolCallPart>());
     });
 
-    // What decides between an append and writing the part again.
     test("only growth is written as a piece; anything else goes whole", () {
       expect(
         textGrownFrom(
@@ -277,8 +275,7 @@ void main() {
       });
     });
 
-    // The case a parent named on the message could not express: the thread
-    // replacing the first message of a chat has nothing above it to name.
+    // A thread replacing the first message has no parent to name.
     test("branching the first message has no parent to hang off", () {
       final replayed = replayTree([
         ...oneTurn(),
@@ -343,7 +340,6 @@ void main() {
       ]);
 
       expect(replayed.messages.map(textOf), ["hello", "hi"]);
-      // Nothing left to count once it is alone again.
       expect(replayed.branches, isEmpty);
     });
 
@@ -371,10 +367,8 @@ void main() {
       expect(replayed.branches, isEmpty);
     });
 
-    // Whether the log stops mid-turn is now a question about the thread being
-    // read, so cycling changes the answer. The reply left open is the end of
-    // its own thread, so carrying it on still only ever appends — which is the
-    // reason the middle of a conversation was refused, and it does not apply.
+    // Whether the log stops mid-turn depends on the thread read; the open
+    // reply is the end of its own thread.
     test(
       "an interrupted thread is offered again once it is stepped back to",
       () {
@@ -435,8 +429,7 @@ void main() {
       () => expect(unfinishedIn(turn()), isTrue),
     );
 
-    // Ended turns are not offered: a finished one because it finished, a
-    // stopped one because the user has already said they want it to stop.
+    // Ended turns are not offered: finished, or stopped by the user.
     test("a turn that ended is not offered", () {
       expect(unfinishedIn(turn(end: TurnEnd.done)), isFalse);
       expect(unfinishedIn(turn(end: TurnEnd.aborted)), isFalse);
@@ -447,8 +440,7 @@ void main() {
       () => expect(unfinishedIn(turn(end: TurnEnd.error)), isTrue),
     );
 
-    // Resuming appends to the reply, and a command has nothing to append: the
-    // only way to carry one on would be to run it again.
+    // A command has nothing to append: carrying it on would run it again.
     test("a command the user ran is never offered, however it was cut off", () {
       expect(unfinishedIn(turn(said: "!make")), isFalse);
       expect(unfinishedIn(turn(said: "!make", end: TurnEnd.error)), isFalse);
@@ -677,8 +669,7 @@ void main() {
       ChatRecord.rewind(messageId: "m2"),
     ];
 
-    // The boundary message is gone, so the marker has nothing to cover and
-    // the projection of what is left is the whole conversation again.
+    // The boundary message is gone, so the marker covers nothing.
     expect(chatFrom(state(), records).compactions, isEmpty);
     expect(replay(records), hasLength(1));
   });
@@ -707,10 +698,8 @@ void main() {
       const ChatRecord.compaction(upToMessageId: "m2", summary: "so far"),
     ];
 
-    // The thread the log leaves being read runs through m3, the newest — so
-    // m2 is a message beside the path, and the marker covering it is not one
-    // the thread's projection applies. The user reading m3's thread gets a
-    // whole conversation; stepping back to m2's puts the divider back.
+    // The marker covers m2, which is beside the thread the log leaves being
+    // read.
     final chat = chatFrom(state(), records);
     expect(chat.compactions, isEmpty);
   });

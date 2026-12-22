@@ -4,8 +4,6 @@ import "package:entoli_core/model/provider_usage.dart";
 
 import "../core/l10n/translation.dart";
 
-/// [usage] as one line, at [now]: what is spent of what and when it starts
-/// again where the provider says, or what is left of a balance.
 String describeUsage(ProviderUsage usage, DateTime now, Translations tr) =>
     switch (usage) {
       CreditBalance(:final label, :final usd) => tr.chat.labelAmountLeft(

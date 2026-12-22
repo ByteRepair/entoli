@@ -36,21 +36,14 @@ import "sub_agents.dart" show ForkSource, forkOf, forkRecords;
 import "temp_chat_ttl.dart";
 import "tristate.dart";
 
-/// What changed on disk, as [ChatRepository.changes] reports it. The sync
-/// layer's whole view of this device: everything a mirror needs to follow.
-///
-/// The repository knows nothing about who listens; the stream is broadcast,
-/// and nobody subscribed is the ordinary case for every test that predates
-/// sync.
+/// What changed on disk, as [ChatRepository.changes] reports it; the sync
+/// layer's whole view of this device.
 sealed class RepoEvent {
   const RepoEvent();
 }
 
-/// The chats this device mirrors from a paired one, as [ChatRepository] routes
-/// them: reads answer from what the mirror holds, writes go to the chat's home
-/// device and complete once it has echoed them back. The sync hub's, set on
-/// attach; everything above the repository reads a mirrored chat the way it
-/// reads a local one.
+/// The chats this device mirrors from a paired one: reads answer from the mirror
+/// and writes complete once the home device echoes them back.
 abstract interface class RemoteChats {
   /// The mirror's head, or null where [chatId] is not a mirror.
   ChatState? stateOf(String chatId);
@@ -82,7 +75,7 @@ class MetaChanged extends RepoEvent {
   final ChatMeta meta;
 }
 
-/// A chat's dynamic cards moved: the whole `sm.json`, which is small.
+/// A chat's dynamic cards moved: the whole `sm.json`.
 class CardStatesChanged extends RepoEvent {
   const CardStatesChanged(this.chatId, this.states);
 
@@ -103,25 +96,22 @@ class Moved extends RepoEvent {
   final String? project;
 }
 
-/// A project made or deleted. The chats a deletion took with it are in the
-/// list this sends a mirror again, not a [Deleted] each.
+/// A project made or deleted; chats a deletion took are in the list this sends a
+/// mirror again, not a [Deleted] each.
 class ProjectsChanged extends RepoEvent {
   const ProjectsChanged({this.deleted = const []});
 
-  /// The chats a deletion took.
   final List<String> deleted;
 }
 
-/// A project's own settings were saved.
 class ProjectSettingsChanged extends RepoEvent {
   const ProjectSettingsChanged(this.project);
 
   final String? project;
 }
 
-/// The UI's door to storage and the agent. Resolves which model a chat runs
-/// on, and owns which thread of a conversation is being read. The turn itself
-/// is accumulated and saved by `ChatController` as events arrive.
+/// The UI's door to storage and the agent; resolves which model a chat runs on
+/// and owns which thread is being read.
 class ChatRepository {
   ChatRepository(
     this._store,
@@ -150,8 +140,8 @@ class ChatRepository {
   /// Where project settings live. Read on use, like [_settings].
   final AppConfig _config;
 
-  /// Resolves the library a message's references are composed against, by
-  /// project. See [composeUserPrompt].
+  /// Resolves the library a message's references are composed against. See
+  /// [composeUserPrompt].
   final PromptLibrary Function(String? project) _libraryFor;
 
   /// Where a `/server:prompt` is fetched before its message is composed.
@@ -169,7 +159,6 @@ class ChatRepository {
   /// Whether [chatId] is a paired device's, and runs there.
   bool isMirrored(String chatId) => remote?.stateOf(chatId) != null;
 
-  /// Everything written through this repository, as it lands.
   Stream<RepoEvent> get changes => _changes.stream;
 
   Future<List<ChatState>> listChats() => _store.list();
@@ -185,17 +174,8 @@ class ChatRepository {
         project,
   ];
 
-  /// Make a chat and write it. **Callers create one only when there is
-  /// something to put in it** — the new-chat screen as the first message is
-  /// sent, voice mode on the way in, a reminder as it fires — so a screen
-  /// nobody used leaves nothing behind. See "Starting a chat, and naming it".
-  ///
-  /// The model is deliberately not pinned: a chat with nothing in its
-  /// `meta.json` follows the app default wherever it moves. [project] is,
-  /// because it is where the chat's files go — null is the default project.
-  /// [meta] is the settings it should run its first turn under, for a caller
-  /// that decided them before there was a chat to hang them on — the reminder
-  /// that pins `approveMode`, and the new-chat screen's own settings page.
+  /// Make a chat and write it; a chat with nothing in its `meta.json` follows the
+  /// app default wherever it moves. See "Starting a chat, and naming it".
   Future<Chat> createChat({
     String? title,
     String? project,
@@ -207,9 +187,8 @@ class ChatRepository {
       state: base.state.copyWith(project: project, parent: parent),
     );
     // Only where there is a meta to place: the store learns where a chat lives
-    // from its first `saveState`, and a meta written before that goes under
-    // the default project whatever [project] says. With none, this write is
-    // the anchored one below over again.
+    // from its first `saveState`, and a meta written before that goes under the
+    // default project whatever [project] says.
     if (meta != null && !meta.isEmpty) {
       await _store.saveState(chat.state);
       await _store.saveMeta(chat.state.id, meta);
@@ -217,9 +196,8 @@ class ChatRepository {
     return chat.copyWith(state: await saveState(chat.state));
   }
 
-  /// Copy [from]'s conversation into [into], an empty chat: [forkOf] it, so
-  /// the turn under way is left out, with the files attached to it saved
-  /// again under [into]'s own `resources/`.
+  /// Copy [from]'s conversation into [into], an empty chat, leaving out the turn
+  /// under way and saving its files under [into]'s `resources/`.
   Future<void> forkInto(String from, String into, ForkSource fork) async {
     Future<MessagePart> copied(MessagePart part) async => part is FilePart
         ? part.copyWith(resource: await _copyResource(from, into, part))
@@ -244,16 +222,14 @@ class ChatRepository {
 
   Future<List<String>> listProjects() => _store.listProjects();
 
-  /// Whether [project] — null the default — is one there is, for a caller
-  /// naming one from outside: the default and the built-ins always are, a
-  /// user's while its directory is.
+  /// Whether [project] — null the default — is one there is: the default and the
+  /// built-ins always are, a user's while its directory is.
   Future<bool> isProject(String? project) async =>
       project == null ||
       isBuiltinProject(project) ||
       (await listProjects()).contains(project);
 
-  /// A name the user may create: [isProjectName] is the gate, and the app's
-  /// own projects — the default's and the built-ins' — are not among them.
+  /// A name the user may create: [isProjectName] is the gate.
   Future<void> createProject(String name) async {
     if (!isProjectName(name)) {
       throw ArgumentError.value(name, "name", "not a project name");
@@ -283,12 +259,8 @@ class ChatRepository {
     _changes.add(ProjectsChanged(deleted: deleted));
   }
 
-  /// File a chat under another project. Its own workspace travels with it; the
-  /// shared one it can reach is the new project's from the next turn on. A
-  /// turn still running is ended first — it holds the directories that are
-  /// about to move, and the next command it ran would quietly remake them
-  /// under the project it left. The shell it stood in ends with the move, for
-  /// the project it left: the next turn starts one in the new one.
+  /// File a chat under another project, ending a turn still running first: it
+  /// holds the directories about to move.
   Future<void> moveChat(String chatId, String? project) async {
     final from = await _store.projectOf(chatId);
     if (from != project) {
@@ -304,8 +276,8 @@ class ChatRepository {
     _changes.add(Moved(chatId, project));
   }
 
-  /// The chats a report kept from the last launch would wake: nothing else
-  /// opens them, and a room hears what is kept as it loads.
+  /// The chats a report kept from the last launch would wake; nothing else opens
+  /// them.
   Future<List<String>> chatsOwedAWake() async {
     final owed = <String>[];
     for (final chat in await listChats()) {
@@ -319,9 +291,8 @@ class ChatRepository {
     return owed;
   }
 
-  /// [conversation] as a room holds it: the chat, or a sub-agent's
-  /// transcript under the chat's state, which says the project its turns run
-  /// in and which a sub-agent's room never writes.
+  /// [conversation] as a room holds it: the chat, or a sub-agent's transcript
+  /// under the chat's state.
   Future<Chat> openConversation(ConversationRef conversation) async {
     // A mirror's agent runs on its home, which keeps what it has unheard.
     if (!isMirrored(conversation.chatId)) {
@@ -334,8 +305,8 @@ class ChatRepository {
     return chatFrom(state, await subAgentRecords(conversation.chatId, agentId));
   }
 
-  /// Add to [conversation]'s log: the chat's, or a sub-agent's transcript,
-  /// held by the backend's feed while it runs.
+  /// Add to [conversation]'s log: the chat's, or a sub-agent's transcript held by
+  /// the backend's feed while it runs.
   Future<void> appendTo(
     ConversationRef conversation,
     List<ChatRecord> records,
@@ -362,25 +333,12 @@ class ChatRepository {
     (chatId, states) => _changes.add(CardStatesChanged(chatId, states)),
   );
 
-  /// Write `state.json` and the directories under it. Called at the head of
-  /// every turn, not only the first, and from the TTL propagation helpers when
-  /// a setting change re-anchors chats. The conversation is deliberately not
-  /// written here: it arrives as records, through [append].
+  /// Write `state.json` and the directories under it, maintaining the chat's TTL
+  /// anchor; the conversation is written separately through [append].
   ///
-  /// Also maintains the chat's TTL anchor: the resolved TTL is recomputed on
-  /// every save so widening the app/project window extends an existing chat
-  /// from its original anchor. `tempTtlSince` is set once when the TTL is
-  /// enabled and cleared when it goes back to off; `tempTtlExpiresAt` is
-  /// `since + duration`, recomputed each save.
-  ///
-  /// [reanchor] resets `tempTtlSince` to now when the TTL is non-off, rather
-  /// than preserving an existing anchor. Used by the propagation helpers when a
-  /// setting change is the source of truth — flipping the app TTL on should
-  /// anchor every chat to now, not keep one from 23h ago. The turn path leaves
-  /// it false: a turn does not change the TTL, so the anchor is preserved.
-  ///
-  /// Returns what was written, anchor and all, since it is not what was passed
-  /// in and a caller showing the chat has to draw the difference.
+  /// The TTL is resolved afresh on every save, so a widened window extends a
+  /// chat from its original anchor; [reanchor] resets `tempTtlSince` to now for
+  /// a setting change, where a turn leaves it false.
   Future<ChatState> saveState(ChatState state, {bool reanchor = false}) async {
     if (isMirrored(state.id)) {
       return remote!.saveState(state, reanchor: reanchor);
@@ -405,8 +363,7 @@ class ChatRepository {
       tempTtlExpiresAt: expiresAt,
     );
     // A stored chat's title is [retitle]'s to change, and its pull requests
-    // [setPullRequests]': the list, a room and a paired device each hold a
-    // copy from before the last of either.
+    // [setPullRequests]': callers hold a copy from before the last of either.
     final written = await _update(
       state.id,
       (saved) => anchored.copyWith(
@@ -417,13 +374,13 @@ class ChatRepository {
     return written!;
   }
 
-  /// The one way a chat's pull requests are written. Onto what is on disk:
-  /// the chat may have been renamed, or deleted, while they were looked up.
+  /// The one way a chat's pull requests are written; onto what is on disk, since
+  /// the chat may have been renamed or deleted meanwhile.
   Future<void> setPullRequests(String chatId, List<PullRequest> found) =>
       _update(chatId, (saved) => saved?.copyWith(pullRequests: found));
 
-  /// [ChatStore.updateState], and the word of it. The whole state, which is
-  /// what a mirror is sent.
+  /// [ChatStore.updateState], and the word of it; the whole state, which is what
+  /// a mirror is sent.
   Future<ChatState?> _update(
     String chatId,
     ChatState? Function(ChatState? saved) change,
@@ -433,14 +390,13 @@ class ChatRepository {
     return written;
   }
 
-  /// Re-anchor one chat to now: what was written, null where it has no state.
+  /// Re-anchor one chat to now; null where it has no state.
   Future<ChatState?> reanchorTtl(String chatId) async {
     final state = remote?.stateOf(chatId) ?? await loadState(chatId);
     return state == null ? null : saveState(state, reanchor: true);
   }
 
-  /// Re-anchor every chat in a project to now, so a project-level TTL change
-  /// is reflected immediately. Null is the default project.
+  /// Re-anchor every chat in a project to now; null is the default project.
   Future<void> reanchorProjectTtl(String? project) async {
     final chats = await listChats();
     await Future.wait([
@@ -449,15 +405,13 @@ class ChatRepository {
     ]);
   }
 
-  /// Re-anchor every chat, in every project, to now. Called when the app-level
-  /// TTL changes.
+  /// Re-anchor every chat, in every project, to now.
   Future<void> reanchorAllTtl() async {
     final chats = await listChats();
     await Future.wait(chats.map((c) => saveState(c, reanchor: true)));
   }
 
-  /// Add to a chat's log. What a running turn does with everything it produces,
-  /// and the only way a conversation is written.
+  /// Add to a chat's log; the only way a conversation is written.
   Future<void> append(String chatId, List<ChatRecord> records) async {
     await _store.append(chatId, records);
     _changes.add(Appended(chatId, records));
@@ -494,7 +448,7 @@ class ChatRepository {
   }
 
   /// Whether [chatId] is a chat of this device's own, rather than a copy of
-  /// another's: a device restored from another's backup has its chats' ids.
+  /// another's.
   Future<bool> isOwn(String chatId) async =>
       !await isCopy(chatId) && await _store.loadState(chatId) != null;
 
@@ -512,8 +466,8 @@ class ChatRepository {
     await _backend.resetSession(ConversationRef.chat(chatId));
   }
 
-  /// A title change on its own — the title and nothing else. The conversation
-  /// is deliberately not written: a turn may still be adding to it.
+  /// A title change on its own, the title and nothing else; the conversation is
+  /// deliberately not written since a turn may still be adding to it.
   Future<void> retitle(String chatId, String title) async {
     if (isMirrored(chatId)) return remote!.retitle(chatId, title);
     // Onto what is on disk: the caller's copy is older than the turn writing
@@ -521,17 +475,8 @@ class ChatRepository {
     await _update(chatId, (saved) => saved?.copyWith(title: title));
   }
 
-  /// A name for a new chat, from the first thing said in it. Null when no
-  /// title provider is configured: naming chats is off, and this one keeps the
-  /// name it was created with. A provider named without a model resolves to
-  /// its light default in the backend.
-  ///
-  /// A `!` message names nothing either. It is not a thing said, and it is the
-  /// one turn the user routed away from a model — in a chat that may have no
-  /// provider configured at all. A `invocation: callback` skill is the same:
-  /// a callback turn is not a thing said, and naming one is a model call on
-  /// the turn the user routed away from a model — except `/goal`'s, whose
-  /// objective is what the chat is about.
+  /// A name for a new chat from the first thing said in it; null when no title
+  /// provider is configured, for a `!` message, and for a callback but `/goal`.
   Future<String?> suggestTitle(String text) async {
     final settings = _settings();
     final provider = settings.titleProviderId;
@@ -571,8 +516,8 @@ class ChatRepository {
     _changes.add(MetaChanged(chatId, meta));
   }
 
-  /// Make what this device holds of a paired device's chat what it was told:
-  /// the copy's own write, so it is nobody's change to hear of.
+  /// Make what this device holds of a paired device's chat what it was told,
+  /// without reporting it as a change.
   Future<void> saveCopy(ChatState state, ChatMeta meta) async {
     await _store.saveState(state);
     final local = await _store.loadMeta(state.id);
@@ -580,7 +525,6 @@ class ChatRepository {
     await _store.saveMeta(state.id, local);
   }
 
-  /// Everything this device kept of [deviceId]'s chats.
   Future<void> deleteCopies(String deviceId) async {
     for (final project in await _config.offlineProjects()) {
       if (project.deviceId == deviceId) {
@@ -604,25 +548,20 @@ class ChatRepository {
 
   Future<ChatState?> loadState(String chatId) => _store.loadState(chatId);
 
-  /// The chat's raw log, in order — what [openChat] replays and discards. The
-  /// sync layer streams these to a mirror asking to follow from where it
-  /// already is.
+  /// The chat's raw log, in order; the sync layer streams these to a mirror
+  /// following from where it already is.
   Future<List<ChatRecord>> readRecords(String chatId) =>
       _store.readRecords(chatId);
 
-  /// [chatId]'s background jobs.
   ChatShellJobs jobsOf(String chatId) => _backend.jobsOf(chatId);
 
-  /// What [conversation]'s background work has reported.
   ChatInbox inboxOf(ConversationRef conversation) =>
       _backend.inboxOf(conversation);
 
-  /// Every running sub-agent's appends to its transcript, as they land.
   Stream<SubAgentAppend> get subAgentAppends => _backend.subAgents.appends;
 
-  /// Sub-agent [agentId]'s transcript: what memory holds while it runs, the
-  /// file once it is over. Read whole and then followed through
-  /// [subAgentAppends].
+  /// Sub-agent [agentId]'s transcript: what memory holds while it runs, the file
+  /// once it is over.
   Future<List<ChatRecord>> subAgentRecords(
     String chatId,
     String agentId,
@@ -630,17 +569,9 @@ class ChatRepository {
       _backend.subAgents.held(chatId, agentId) ??
       await _store.readSubAgentRecords(chatId, agentId);
 
-  /// [history] is what was said before this prompt, for a backend that is not
-  /// holding the chat's session — see `AgentBackend.sendPrompt`. It comes from
-  /// the caller rather than being read back here: the turn's own records are
-  /// still on their way to the store.
-  ///
-  /// [replaces] says the turn stands in for one already in the conversation —
-  /// beside it as a thread, or in place of it — so the session the backend
-  /// holds is a conversation this prompt does not continue. It rides with the
-  /// prompt for the reason [history] does: a separate "forget what you were
-  /// told" call is one a caller can forget, and forgetting it is silent, the
-  /// model answering fluently from the turn the user has just left.
+  /// [history] is what was said before this prompt, passed in because the turn's
+  /// own records are still on their way to the store; [replaces] says the turn
+  /// stands in for one already in the conversation.
   Stream<AgentEvent> sendPrompt(
     ConversationRef conversation,
     Message prompt, {
@@ -667,9 +598,8 @@ class ChatRepository {
     );
   }
 
-  /// Carry on the turn [history] ends in — see `AgentBackend.resumeTurn`. It
-  /// runs under whatever the chat's settings are now, not whatever they were
-  /// when the turn was cut off: the same rule an edit or a regenerate follows.
+  /// Carry on the turn [history] ends in; it runs under the chat's settings as
+  /// they are now, not as they were when the turn was cut off.
   Stream<AgentEvent> resumeTurn(
     ConversationRef conversation, {
     List<Message> history = const [],
@@ -688,8 +618,7 @@ class ChatRepository {
     );
   }
 
-  /// The context chat [chatId]'s model reads: its own window held to Total
-  /// Context, or Total Context where the catalog does not know it.
+  /// The context chat [chatId]'s model reads, held to Total Context.
   Future<int> contextWindowOf(String chatId) async {
     final settings = _settings();
     return settings.contextWindow(
@@ -699,18 +628,14 @@ class ChatRepository {
     );
   }
 
-  /// Whether [used] tokens reach the Auto Compact share of chat [chatId]'s
-  /// window, past which a conversation in it compacts on its own.
+  /// Whether [used] tokens reach the Auto Compact share of chat [chatId]'s window.
   Future<bool> fillsContext(String chatId, int used) async {
     final limit = _settings().compactsAt(await contextWindowOf(chatId));
     return limit != null && used >= limit;
   }
 
-  /// Summarize the conversation through the backend, resolved under the same
-  /// settings a turn in this chat would run. The boundary is the one the
-  /// summarizer actually read to — the caller's last message, or newer after
-  /// a ladder halve — and the answer is the pair a [CompactionRecord] is made
-  /// of, or why there is none.
+  /// Summarize the conversation through the backend; the answer is the pair a
+  /// [CompactionRecord] is made of, or why there is none.
   Future<CompactOutcome> compact(
     ConversationRef conversation, {
     required List<Message> history,
@@ -728,28 +653,16 @@ class ChatRepository {
     );
   }
 
-  /// Append the record a compaction leaves, and load back what the log now
-  /// says — [CompactionRecord] through [_rethread], the same walk a thread
-  /// change takes, session rebuild included. One caller cannot forget the
-  /// reset: the repository is the one place a session is told what the
-  /// conversation is.
+  /// Append the record a compaction leaves, and load back what the log now says;
+  /// the repository resets the session.
   Future<Chat> appendCompaction(
     ConversationRef conversation,
     ConversationCompaction marker,
   ) => _rethread(conversation, ChatRecord.compactionOf(marker));
 
-  /// The chat's own choice wins, else the app default, else whatever the
-  /// backend picks. Never mix halves: a chat's model under the app default's
-  /// provider is not a combination anyone asked for.
-  ///
-  /// Where the chat is in a built-in project, the project's spec answers for
-  /// its profile, its memory and its workspace, and the takes on top — a
-  /// headless turn's, where it parks on nothing — so a turn in one runs under
-  /// whatever the app ships it with, whatever the settings say. A chat's own
-  /// `memoryOff` is one of those takes: it turns the subsystem off for this
-  /// chat alone, and where the project already took it away it cannot be given
-  /// it back from here. `headless` is the other: a chat nobody watches (a
-  /// reminder's) drops `ask_user` and `task`, since nobody is there to answer.
+  /// The chat's own choice wins, else the app default, else whatever the backend
+  /// picks; never mix halves. A built-in project's spec answers for its profile,
+  /// memory and workspace, with the chat's takes on top.
   Future<TurnSettings> _turnSettings(String chatId, {GoalReader? goal}) async {
     final settings = _settings();
     // Hiding the composer is not the only way a turn starts: a resume, a
@@ -762,6 +675,8 @@ class ChatRepository {
     final project = await projectOf(chatId);
     final builtIn = builtinProjectOf(project);
     final disabled = {...builtIn?.disabled ?? const <AgentCapability>{}};
+    // A headless chat (a reminder's) drops `ask_user` and `task`: nobody is
+    // there to answer.
     if (meta.headless == true) {
       disabled
         ..add(AgentCapability.ask)
@@ -772,17 +687,12 @@ class ChatRepository {
     final folder = _foldersOf(project).of(projectSettings.projectFolder);
     // Whether Omada runs, resolved once by [omadaFor]: a built-in's answer is
     // its spec, a user project's its toggle, and the default project's is
-    // false. In an Omada-on project, members are brought in by mentioning
-    // them — their turn follows — so the `task` relay has no job left. The
-    // capability mechanism drops it from the tool list and the prompt
-    // together.
+    // false; when on, the `task` relay has no job left.
     final omada = omadaFor(project, projectOmada: projectSettings.omada);
     if (omada) disabled.add(AgentCapability.task);
-    // The instructions the turn runs under — the room contract where Omada is
-    // on and the project ships no note of its own — resolved by
+    // The instructions the turn runs under, resolved by
     // [BuiltinProject.turnInstructions] for a built-in and
-    // [BuiltinProject.turnInstructionsForUserProject] for a user project,
-    // with the user's own files read after the note where the answer says so.
+    // [BuiltinProject.turnInstructionsForUserProject] for a user project.
     var instructions = builtIn != null
         ? builtIn.turnInstructions(omada: omada)
         : BuiltinProject.turnInstructionsForUserProject(omada: omada);
@@ -816,9 +726,8 @@ class ChatRepository {
       disabled: disabled,
       bundledInstructions: instructions.note,
       includesUserInstructions: instructions.includesUser,
-      // The room fact beside the note it words — also what puts the roster
-      // tool on the turn's list, [bundledInstructions] being wording, not a
-      // gate.
+      // The room fact beside the note it words; also what puts the roster tool
+      // on the turn's list.
       omada: omada,
       // The project's own command variables, beside the app-level ones.
       environment: projectSettings.environment ?? const {},
@@ -835,9 +744,8 @@ class ChatRepository {
     );
   }
 
-  /// [chatId]'s permissions as the settings say now, the reader a turn's gate
-  /// calls per call. Cheap: the project files are held in memory, and the
-  /// chat's meta is one small read.
+  /// [chatId]'s permissions as the settings say now, the reader a turn's gate calls
+  /// per call.
   Future<StandingPermissions> _policyOf(
     String chatId,
     ProjectFolder? folder,
@@ -852,11 +760,9 @@ class ChatRepository {
         ? projectSettings
         : ProjectSettings.load(_config);
     return StandingPermissions(
-      // Chat rules first, then the project's, then the default project's:
-      // a later rule wins only by strength (deny over ask over allow), and
-      // the tiers break the tie. Each rule is stamped with the tier it was
-      // read from — what the outcome recorded on a call's result names —
-      // and copyWith keeps the stamp through the merge.
+      // Chat rules first, then the project's, then the default project's; a
+      // later rule wins only by strength (deny over ask over allow), and the
+      // tiers break the tie. Each rule is stamped with its tier.
       permissions: [
         ...meta.permissions.map((r) => r.copyWith(origin: PermissionTier.chat)),
         ...projectSettings.permissions.map(
@@ -866,11 +772,8 @@ class ChatRepository {
           (r) => r.copyWith(origin: PermissionTier.defaultProject),
         ),
       ],
-      // The project's writable roots — its work folders, granted up front —
-      // and the chat's own grants, where an `add_directory` always answer
-      // lands; once each, a folder granted at two tiers being one grant. The
-      // turn drops what grants nothing on this machine. A rule's writes are
-      // the agent's to apply, to the commands that rule matches.
+      // The project's writable roots, then the chat's own grants; once each, a
+      // folder granted at two tiers being one grant.
       writableDirs: {
         ...meta.writableDirs,
         ...projectSettings.writableDirs,
@@ -897,14 +800,8 @@ class ChatRepository {
     );
   }
 
-  /// Which memories a turn reads and writes: the app-level gates over which
-  /// project's store answers, resolved by [memoryOwner] from [memory], the
-  /// setting the turn already read. A project with its memory off carries no
-  /// store and never reaches here. Both halves of the background model travel
-  /// together or not at all, and until one is picked nothing in the subsystem
-  /// writes. With the master off there is no store and the value carries
-  /// nothing, but it is built rather than skipped: the AGENTS.md files a turn
-  /// reads do not ride on it.
+  /// Which memories a turn reads and writes, resolved by [memoryOwner] from
+  /// [memory]; until a background model is picked nothing writes.
   Future<MemorySettings> _resolveMemory(
     AppSettings settings,
     String? project,
@@ -928,10 +825,8 @@ class ChatRepository {
     );
   }
 
-  /// Which TTL applies to a chat: its own choice wins, else the project's, else
-  /// a built-in project's shipped default, else the app default. [project] is
-  /// passed in by [saveState], which is holding the state it is about to write
-  /// and so already knows; without it the answer is read back off disk.
+  /// Which TTL applies to a chat: its own choice wins, else the project's, else a
+  /// built-in project's shipped default, else the app default.
   Future<TempChatTtl> _resolveTempTtl(String chatId, {String? project}) async {
     final meta = await loadMeta(chatId);
     if (meta.tempChatTtl != null) return meta.tempChatTtl!;
@@ -943,23 +838,15 @@ class ChatRepository {
     );
   }
 
-  /// Which project a chat's files are in.
   Future<String?> projectOf(String chatId) async => isMirrored(chatId)
       ? remote!.stateOf(chatId)!.project
       : await _store.projectOf(chatId);
 
-  /// **The one place a user's message is made.** What they typed, the files it
-  /// carries, and what its `/command` and `@agent` references meant when they
-  /// sent it — resolved here, against the library as it is now, and never
-  /// looked up again. A message built anywhere else would carry no references
-  /// and quietly send the four characters the user typed; see "Commands and
-  /// agents" in `packages/entoli_core/lib/model/AGENTS.md`.
-  ///
-  /// [files] are already under the chat's `resources/`: the composer saves what
-  /// it is holding with [saveAttachments] first, and a resend passes on the
-  /// parts the message it branches from already had. [spoken] is a say from
-  /// voice mode: see [Message.spoken], and [voiceContext] what was said
-  /// around it.
+  /// **The one place a user's message is made**: text, files and references are
+  /// resolved here and never looked up again. [files] are already under the
+  /// chat's `resources/`, saved by [saveAttachments] or carried over from the
+  /// message a resend branches from. See "Commands and agents" in
+  /// `packages/entoli_core/lib/model/AGENTS.md`.
   Message composeUserPrompt(
     String text, {
     String? project,
@@ -987,8 +874,7 @@ class ChatRepository {
   );
 
   /// Save what the user attached and describe it as the parts that outlive the
-  /// turn. Only the composer has bytes to save: a message being resent already
-  /// has its parts and passes those along instead.
+  /// turn.
   Future<List<MessagePart>> saveAttachments(
     String chatId,
     List<Attachment> attachments,
@@ -1018,8 +904,7 @@ class ChatRepository {
 
   Future<String?> readPlan(String chatId) => _store.readPlan(chatId);
 
-  /// A whole artifact as one zip — what a peer's `resourceRequest` naming one
-  /// is answered with. Null where there is no artifact by that id.
+  /// A whole artifact as one zip; null where there is no artifact by that id.
   Future<Uint8List?> readArtifactZip(String chatId, String artifactId) =>
       _store.readArtifactZip(chatId, artifactId);
 
@@ -1029,11 +914,8 @@ class ChatRepository {
     ChatRecord.select(messageId: messageId),
   );
 
-  /// Delete the thread [messageId] heads, and everything below it. The last one
-  /// at a branch can go too: what is left is the conversation cut off there,
-  /// which is what this record meant before there were threads.
-  /// A card on a call that went with it goes back to as shown, its state
-  /// dropped.
+  /// Delete the thread [messageId] heads, and everything below it; a card on a
+  /// call that went with it goes back to as shown.
   Future<Chat> deleteThread(Chat chat, String messageId) async {
     final now = await _rethread(
       ConversationRef.chat(chat.state.id),
@@ -1046,10 +928,8 @@ class ChatRepository {
     return now.copyWith(cardStates: await cards.keepOnly(id, live));
   }
 
-  /// Append a record that changes which thread is being read, and load back
-  /// what the log now says. Reading it again rather than working it out here:
-  /// which messages a branch leaves live is `replayTree`'s to answer, and a
-  /// second version of that walk is a second version to disagree.
+  /// Append a record that changes which thread is being read, and load back what
+  /// the log now says; `replayTree` answers which messages a branch leaves live.
   Future<Chat> _rethread(
     ConversationRef conversation,
     ChatRecord record,
@@ -1057,8 +937,7 @@ class ChatRepository {
     await appendTo(conversation, [record]);
     final now = await openConversation(conversation);
     // A session is the conversation the model has seen, and which conversation
-    // that is has just changed — markers included, since a rewind past one
-    // un-applies it.
+    // that is has just changed.
     await _backend.resetSession(conversation);
     return now;
   }
@@ -1072,8 +951,7 @@ class ChatRepository {
   Future<void> deleteChat(String id) =>
       isMirrored(id) ? remote!.delete(id) : deleteHere(id);
 
-  /// What this device holds of [id]: the chat, or the copy kept of a paired
-  /// device's.
+  /// What this device holds of [id]: the chat, or the copy of a paired device's.
   Future<void> deleteHere(String id) async {
     cards.forget(id);
     await _backend.disposeChat(id);
@@ -1090,11 +968,9 @@ class ChatRepository {
     await Future.wait(chats.map((c) => deleteChat(c.id)));
   }
 
-  /// Delete every expired chat except [exceptId] (the one currently open, which
-  /// is handled by the on-open prompt). Called at startup and on a 30-minute
-  /// timer. One that cannot be deleted — a workspace file a container left
-  /// owned by another user — is said and left for the next sweep: startup
-  /// waits on this, and one stuck chat must not keep the app from opening.
+  /// Delete every expired chat except [exceptId]; one that cannot be deleted is
+  /// said and left for the next sweep, since startup waits on this and one
+  /// stuck chat must not keep the app from opening.
   Future<void> sweepExpired({String? exceptId}) async {
     final chats = await listChats();
     await Future.wait([
@@ -1106,10 +982,8 @@ class ChatRepository {
     ]);
   }
 
-  /// Keep an expired chat by turning its TTL off — overriding any project/app
-  /// setting — and clearing the anchor and expiry. The on-open prompt's "keep"
-  /// answer; the "delete" answer is [deleteChat]. The TTL override lives here
-  /// beside [saveState]'s anchoring, so the rules about it stay in one place.
+  /// Keep an expired chat by turning its TTL off and clearing the anchor and
+  /// expiry.
   Future<ChatState> keepExpiredChat(String chatId, ChatState state) async {
     final meta = await loadMeta(chatId);
     await saveMeta(chatId, meta..tempChatTtl = TempChatTtl.off);
@@ -1118,22 +992,18 @@ class ChatRepository {
     );
   }
 
-  /// Pin a chat. Pinned chats sit under a "Pinned" heading in the sidebar and
-  /// cannot be temporary: the TTL anchor is cleared and the chat's override is
-  /// set to off so `saveState`'s resolution keeps it that way. The chat-level
-  /// override is written even when it already resolved to off, so a later
-  /// app/project change cannot revive the expiry under a pinned chat.
+  /// Pin a chat; pinned chats cannot be temporary, so the TTL override is set to
+  /// off even when it already resolved to off.
   Future<ChatState> pinChat(String chatId, ChatState state) =>
       keepExpiredChat(chatId, state.copyWith(pinned: true));
 
-  /// Unpin a chat. The TTL override set by [pinChat] stays, so the chat remains
-  /// non-temporary; the chat settings page offers the TTL combobox again, with
-  /// `Off` selected, and the user can re-enable temporary from there.
+  /// Unpin a chat; the TTL override set by [pinChat] stays, so the chat remains
+  /// non-temporary.
   Future<ChatState> unpinChat(String chatId, ChatState state) =>
       saveState(state.copyWith(pinned: false));
 
-  /// Let an imported chat run. Without [keepWorkspace] the files that came
-  /// with it go first, so only the conversation is trusted.
+  /// Let an imported chat run; without [keepWorkspace] the files that came with
+  /// it go first, so only the conversation is trusted.
   Future<ChatState> enableChat(
     String chatId,
     ChatState state, {
@@ -1148,15 +1018,8 @@ class ChatRepository {
     return saveState(state.copyWith(imported: false));
   }
 
-  /// Answer an approval banner. An "always" answer derives the standing rule
-  /// from the approval — the command's leading words, the file's directory, or
-  /// the fetch's host; for a call leaving the sandbox, a no-sandbox rule for the
-  /// same words — and writes it to the tier the answer names before the
-  /// answer reaches the turn, whose gate reads the policy live, so its next
-  /// call is covered. The `add_directory` banner carries its directory in
-  /// `deniedDirs` instead: an "always" answer extends the tier's
-  /// `writableDirs` and no rule is written. The project is the chat's own,
-  /// read from the store — a UI snapshot may be from before a move.
+  /// Answer an approval banner; an "always" answer writes the derived rule or
+  /// directory to the tier it names before the turn's gate reads the policy.
   Future<void> respondApproval(
     String chatId,
     String approvalId,
@@ -1167,8 +1030,7 @@ class ChatRepository {
         r == ApprovalResponse.alwaysAllowProject) {
       final deniedDirs = approval?.deniedDirs ?? const [];
       // A directory grant's "always" is the path: it becomes the tier's
-      // writable directory. Never over the app's own data — this door could
-      // outlive the turn.
+      // writable directory; never over the app's own data.
       final dirs = [
         for (final d in deniedDirs)
           if (!pathsOverlap(_config.fs, d, _config.dataDir)) d,
@@ -1212,9 +1074,8 @@ class ChatRepository {
     await _backend.respondApproval(chatId, approvalId, r);
   }
 
-  /// [rules] and [dirs] with [rule] and [newDirs] added, or null where they
-  /// already hold them: two banners over the same call derive the same grant,
-  /// and pressing Always twice should not stack copies.
+  /// [rules] and [dirs] with [rule] and [newDirs] added, or null where they are
+  /// already held.
   static ({List<PermissionRule> rules, List<String> dirs})? _grant(
     List<PermissionRule> rules,
     List<String> dirs,
@@ -1237,14 +1098,9 @@ class ChatRepository {
   ) => _backend.respondQuestions(chatId, requestId, answers);
 }
 
-/// The model a chat's turns run on: its own choice, else the app default.
-/// Never mixed halves: a chat's model under the app default's provider is not
-/// a combination anyone asked for. The provider decides whose choice it is,
-/// since a null model under a provider is that provider's own Default entry
-/// in the picker — reading it as no choice at all sent the turn to whatever
-/// the app default named instead. A choice [here] says is not here is passed
-/// by for the app default, as the app's own model settings pass theirs by,
-/// and comes back with its model.
+/// The model a chat's turns run on: its own choice, else the app default, never
+/// mixed halves; a choice [here] says is not here is passed by. A null model
+/// under a provider is that provider's own Default entry, not no choice at all.
 ModelChoice chatModelOf(
   ChatMeta meta,
   AppSettings settings, {

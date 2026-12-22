@@ -1,18 +1,15 @@
 import "package:flutter/material.dart";
 
-/// A part of a [SegmentedMeter]: what fills [fraction] of the bar.
 class MeterSegment {
   const MeterSegment(this.label, this.amount, this.fraction, this.color);
 
   final String label;
 
-  /// How much it is, said: "3.2k".
   final String amount;
   final double fraction;
   final Color color;
 }
 
-/// A line across a meter at [fraction], [label] over it.
 class MeterMark {
   const MeterMark(this.fraction, this.label);
 
@@ -20,8 +17,7 @@ class MeterMark {
   final String label;
 }
 
-/// A figure the legend gives beside the segments that is not one of them:
-/// what the whole was measured from.
+/// A legend figure that is not a segment: what the whole was measured from.
 class MeterReading {
   const MeterReading(this.label, this.amount);
 
@@ -29,8 +25,6 @@ class MeterReading {
   final String amount;
 }
 
-/// A meter of segments laid end to end, its mark a line across it named
-/// over it, and a legend of what each segment is under it.
 class SegmentedMeter extends StatelessWidget {
   const SegmentedMeter({
     super.key,
@@ -46,7 +40,6 @@ class SegmentedMeter extends StatelessWidget {
   /// Listed after the segments in the legend, with no colour of their own.
   final List<MeterReading> readings;
 
-  /// What a segment's amount counts, said in its tooltip: "tokens".
   final String? unit;
 
   static const _height = 14.0;

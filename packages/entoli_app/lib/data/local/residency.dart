@@ -7,29 +7,25 @@ import "local_instance.dart";
 /// Which models are loaded, and the one rule for loading another: at most
 /// [LocalOptions.maxRunning], the least recently served stopped first, and
 /// stopped *before* the next one loads — overlapping them would put two sets of
-/// weights in memory at once, which is the thing the cap exists to prevent.
-/// Every runtime gets this rule from here rather than writing its own.
+/// weights in memory at once. Every runtime gets this rule from here.
 ///
-/// [serve] is the only thing that reconciles what is loaded with the settings,
-/// and there is no second path to forget: a model loaded under the same
-/// [LocalLoad] is answered untouched, one loaded under a different one is
-/// loaded again, and one not loaded is loaded.
+/// [serve] is the only thing that reconciles what is loaded with the settings:
+/// a model loaded under the same [LocalLoad] is answered untouched, one loaded
+/// under a different one is loaded again, and one not loaded is loaded.
 class Residency {
   Residency(this._runtime, this._store);
 
   final LocalRuntime _runtime;
 
   /// Asked synchronously at the moment of loading, so a model deleted behind
-  /// the app's back is a refusal here rather than a load that fails later
-  /// saying it could not open a file.
+  /// the app's back is a refusal here rather than a load that fails later.
   final LocalModelStore _store;
 
   /// Least recently served first, which is the order [serve] stops them in.
   final _loaded = <LocalInstance>[];
 
-  /// What is loaded and how far each one has got, least recently served first.
-  /// A [ValueListenable] rather than a stream because the settings page draws
-  /// it, and a rebuild per frame of a model load is the wrong shape.
+  /// What is loaded and how far each one has got, least recently served first;
+  /// a [ValueListenable] because the settings page draws it.
   final ValueNotifier<List<LocalLlmState>> running = ValueNotifier(const []);
 
   /// [modelId], loading it first where it is not loaded under these
@@ -72,7 +68,6 @@ class Residency {
     return instance;
   }
 
-  /// Unloads [modelId], where it is loaded.
   Future<void> stop(String modelId) async {
     final instance = instanceOf(modelId);
     if (instance == null) return;
@@ -88,7 +83,6 @@ class Residency {
     await Future.wait([for (final instance in all) instance.stop()]);
   }
 
-  /// The loaded instance of [modelId], or null where it is not loaded.
   LocalInstance? instanceOf(String modelId) {
     for (final instance in _loaded) {
       if (instance.model.id == modelId) return instance;

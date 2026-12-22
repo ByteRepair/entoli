@@ -17,8 +17,8 @@ export "mcp_tokens.dart";
 export "oauth_discovery.dart";
 
 /// The document that names Entoli to a sign-in server which takes client
-/// metadata documents: its URL is the client id. The file is
-/// `tool/mcp/oauth-client.json`, served from there.
+/// metadata documents, its URL the client id: `tool/mcp/oauth-client.json`,
+/// served from there.
 const mcpClientMetadataUrl =
     "https://mcp.entoli.byterepair.io/oauth/client.json";
 
@@ -54,9 +54,7 @@ class McpClient {
   final String? secret;
 }
 
-/// Signs the user in to an MCP server with OAuth 2.1: the server's sign-in
-/// found, Entoli named to it, the user sent to its page in the browser and
-/// the code they come back with exchanged for tokens.
+/// Signs the user in to an MCP server with OAuth 2.1.
 class McpSignIn {
   McpSignIn({
     required this.httpClient,
@@ -176,8 +174,6 @@ class McpSignIn {
     }
   }
 
-  /// Entoli as a client of [server]: by its metadata document where the
-  /// server takes one, else registered on the spot.
   Future<McpClient> _register(McpAuthServer server, Uri redirect) async {
     if (server.takesMetadataDocuments) {
       return const McpClient(mcpClientMetadataUrl);

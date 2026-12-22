@@ -1,28 +1,24 @@
-/// Instruction files the user linked from elsewhere on a desktop — a
-/// CLAUDE.md, another repo's AGENTS.md — read after the global AGENTS.md in
-/// [files]' order, and the global files each project switched off. Every
-/// file is on in every project until a project says otherwise, so only the
-/// exceptions are kept, and a file linked later reaches every project.
+/// Instruction files the user linked from elsewhere on a desktop — a CLAUDE.md,
+/// another repo's AGENTS.md — read after the global AGENTS.md in [files]' order;
+/// only the files a project switched off are kept.
 class LinkedInstructions {
   const LinkedInstructions({this.files = const [], this.off = const {}});
 
   final List<String> files;
 
-  /// Project name to the paths it switched off. The global AGENTS.md can be
-  /// among them, under its own path, beside the linked ones.
+  /// Project name to the paths it switched off, the global AGENTS.md included
+  /// under its own path.
   final Map<String, List<String>> off;
 
   bool isOn(String? project, String path) =>
       project == null || !(off[project]?.contains(path) ?? false);
 
-  /// The user's files [project]'s turns read, in reading order: [global]
-  /// first, then the linked ones.
   List<String> filesFor(String? project, String global) => [
     for (final path in [global, ...files])
       if (isOn(project, path)) path,
   ];
 
-  /// [files] replaced. A path no longer linked loses its switches, other than
+  /// [files] replaced; a path no longer linked loses its switches except
   /// [keep]'s, so linking it again starts it on everywhere.
   LinkedInstructions withFiles(List<String> files, {required String keep}) {
     final linked = {...files, keep};
@@ -35,7 +31,6 @@ class LinkedInstructions {
     );
   }
 
-  /// [project]'s switched-off [paths] replaced.
   LinkedInstructions withOff(String project, Iterable<String> paths) =>
       LinkedInstructions(
         files: files,

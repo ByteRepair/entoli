@@ -4,16 +4,15 @@ import "../l10n/translation.dart";
 import "../models.dart";
 import "room_state.dart";
 
-/// The room as the page reads it, and the one place it changes: every piece
-/// of the room writes its facts here, and whoever holds the room hears each
-/// one whole.
+/// The room as the page reads it, and the one place it changes: whoever holds
+/// the room hears each state whole.
 final class RoomView {
   RoomView(this._changed, {required this._running});
 
   final void Function(ChatViewState state) _changed;
 
-  /// Whether a turn is in flight: the turn table's answer, which every
-  /// state shown carries, so nothing else says it.
+  /// Whether a turn is in flight: the turn table's answer, carried by every
+  /// state shown.
   final bool Function() _running;
   ChatViewState _state = ChatViewState();
   bool _closed = false;
@@ -31,15 +30,15 @@ final class RoomView {
     if (!_closed) _changed(_state);
   }
 
-  /// Change the chat as it is now — read after whatever was awaited, so what
-  /// changed in flight is not reverted. Nothing where no chat is loaded.
+  /// Changes the chat as it is now, read after whatever was awaited, so nothing
+  /// changed in flight is reverted.
   void updateChat(Chat Function(Chat chat) change) {
     final chat = _state.chat;
     if (chat != null) show(_state.copyWith(chat: change(chat)));
   }
 
-  /// Change the message [id], by id rather than by position: the last
-  /// message is a running turn's only while it is the only turn.
+  /// Changes the message [id] by id rather than position: the last message is
+  /// a running turn's only while it is the only turn.
   void updateMessage(String id, Message Function(Message) change) {
     final chat = _state.chat;
     if (chat == null) return;
@@ -71,18 +70,14 @@ final class RoomView {
   );
 
   /// The tail of what the command of the turn writing [replyId] has printed,
-  /// or null once its result is what the conversation keeps.
+  /// or null.
   void printing(String replyId, String? tail) {
     final others = {..._state.shellOutput}..remove(replyId);
     show(_state.copyWith(shellOutput: {...others, replyId: ?tail}));
   }
 
-  /// The turn that wrote [replyId] has ended, [reason] how. What is left is
-  /// what a reload would now make of the log, so a turn that gave up is
-  /// offered to be carried on straight away — and only one a reload would
-  /// offer, a callback having nothing to carry on.
-  ///
-  /// Pre: the turn has left the table.
+  /// The turn that wrote [replyId] has ended, [reason] how; what is left is
+  /// what a reload would make of the log. Pre: the turn has left the table.
   void turnEnded(String replyId, TurnEnd? reason) {
     final quiet = !_running();
     final messages = _state.chat?.messages ?? const <Message>[];

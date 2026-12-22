@@ -30,7 +30,6 @@ sealed class DeviceChat {
   final Ref _ref;
   final String id;
 
-  /// Whether this device is its home.
   bool get livesHere;
 
   /// The paired device its turns run on, its files and its browser there too;
@@ -86,7 +85,6 @@ sealed class DeviceChat {
   /// What sub-agent [agentId] wrote: its whole transcript.
   SubAgentRecords subAgent(String agentId);
 
-  /// An attachment's bytes.
   Future<Uint8List?> readResource(String name);
 
   /// The text of its `PLAN.md`.
@@ -259,7 +257,6 @@ final class HeldChat {
   /// looking at.
   bool get isOpen => _ref.exists(chatControllerProvider(id));
 
-  /// [hosted], where it is open.
   HostedChat? get openHosted => isOpen ? hosted : null;
 
   /// Whether a turn of its own runs; false where it is not open.

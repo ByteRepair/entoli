@@ -15,7 +15,6 @@ import "../../../repo.dart";
 final _server = Uri.parse("https://mcp.example/mcp");
 const _issuer = "https://auth.example";
 
-/// A sign-in server and the MCP server it protects, over a `MockClient`.
 class _Auth {
   _Auth({this.metadataDocuments = true, this.methods = const ["S256"]});
 
@@ -69,8 +68,6 @@ class _Auth {
       posts.lastWhere((r) => r.url.path == "/token");
 }
 
-/// The user in the browser: approves whatever page they are sent to,
-/// coming back with what [back] adds or replaces.
 class _Browser implements LinkLauncher, McpRedirectCatcher {
   _Browser([this.back = const {}]);
 

@@ -16,9 +16,8 @@ import "package:entoli_app/ui/settings/settings_sync_choice.dart";
 import "../fakes.dart";
 import "../harness.dart";
 
-/// The Sync category, over a real [SyncHub] with no transport under it. What
-/// it draws is the hub's own — the fingerprint, the peers, the pairing window
-/// — so a faked hub would only ever prove the fake.
+/// The Sync category, over a real [SyncHub] with no transport: a faked hub
+/// would only prove the fake.
 /// The list is lazy, so what is far above its window is not built.
 Future<void> scrollUpTo(WidgetTester tester, Finder target) async {
   await tester.dragUntilVisible(
@@ -62,12 +61,12 @@ void main() {
       relayDial: relay.dial,
       cloudBoard: cloudBoard,
     );
-    // What `main` does once the container exists: it is what puts the
-    // already-paired devices into `peers`, which is what the page draws.
+    // What `main` does once the container exists: it puts the already-paired
+    // devices into `peers`, which is what the page draws.
     await hub.ensureReady();
     app = TestApp.create(hub: hub);
-    // The app-level settings the page's rows read, the same relay URL and
-    // name the hub dials and announces.
+    // The app settings the page's rows read: the relay URL and name the hub
+    // dials.
     unawaited(
       app.seedSettings(
         AppSettings(
@@ -84,8 +83,7 @@ void main() {
   testWidgets("the fingerprint is nowhere on the page", (tester) async {
     await open(tester);
 
-    // The user has no use for it: nothing on screen pairs, mirrors or
-    // verifies with it, and no peer fingerprint is shown to compare against.
+    // The user has no use for it: nothing on screen pairs, mirrors or verifies.
     expect(find.text(hub.identity.fingerprint), findsNothing);
     expect(find.text("Device fingerprint"), findsNothing);
   });
@@ -95,8 +93,7 @@ void main() {
       await open(tester, hostname: "yiannis-laptop");
 
       expect(hub.deviceName, "yiannis-laptop");
-      // The field is empty and the hint is what the default would be, rather
-      // than a stand-in for it.
+      // The field is empty; the hint is what the default would be.
       expect(
         find.widgetWithText(TextFormField, "yiannis-laptop"),
         findsOneWidget,
@@ -126,8 +123,8 @@ void main() {
       await open(tester);
 
       expect(hub.deviceName, startsWith("Entoli "));
-      // Four hex, and none of the grouping's spaces: the name carries the
-      // fingerprint's first group, and nothing else of it.
+      // Four hex, no grouping spaces: the name carries the fingerprint's first
+      // group.
       expect(hub.deviceName, matches(RegExp(r'^Entoli [0-9A-F]{4}$')));
     });
   });
@@ -158,8 +155,7 @@ void main() {
       expect(find.textContaining("No devices paired yet"), findsOneWidget);
 
       // What completing a pairing does: the registry gains the device and the
-      // hub publishes it online. Read off the registry instead, the page went
-      // on showing the list it had loaded when it was built.
+      // hub publishes it online.
       await registry.add(testPairedDevice("d1", name: "Laptop"));
       hub.peers.value = {
         "d1": PeerState(
@@ -259,8 +255,7 @@ void main() {
       await tester.tap(find.text("Connect"));
       await settleIo(tester);
 
-      // No address and no relay: nowhere to look. The row keeps the reason
-      // and the snack bar says which device it was.
+      // No address and no relay: nowhere to look; the row keeps the reason.
       expect(find.textContaining("no known address or relay"), findsWidgets);
       expect(
         find.textContaining("Could not connect to Laptop"),
@@ -284,7 +279,6 @@ void main() {
       );
       await settleIo(tester);
 
-      // Cancelled: the device stays in the registry and on the page.
       expect(await registry.list(), hasLength(1));
       expect(find.text("Laptop"), findsOneWidget);
       expect(hub.peers.value, hasLength(1));
@@ -300,7 +294,7 @@ void main() {
       await settleIo(tester);
 
       expect(await registry.list(), isEmpty);
-      // And out of the list the page draws, without leaving and coming back.
+      // And out of the list without leaving and coming back.
       await settleIo(tester);
       expect(find.text("Laptop"), findsNothing);
     });
@@ -334,8 +328,7 @@ void main() {
       // Holding the window is the "i" side, in the room the secret derives.
       expect(relay.dialled.single.$1, "wss://relay.example.com");
       expect(relay.dialled.single.$3, "i");
-      // The window page renders the QR and the selectable code, not the inline
-      // box the list used to draw.
+      // The window page renders the QR and the selectable code.
       expect(find.byType(QrImageView), findsOneWidget);
       expect(find.textContaining("entoli-pair:"), findsOneWidget);
     });
@@ -384,7 +377,6 @@ void main() {
       await tester.pageBack();
       await settleIo(tester);
 
-      // Back on the same page, rows and controls intact.
       expect(find.text("Internet relay"), findsOneWidget);
       await scrollUpTo(tester, find.text("Open pairing window"));
       expect(find.text("Open pairing window"), findsOneWidget);
@@ -401,9 +393,8 @@ void main() {
   group("a finished pairing", () {
     testWidgets("this page keeps its controls", (tester) async {
       await open(tester);
-      // What completing a pairing leaves behind here now: nothing — the
-      // paired screen was wherever the pairing ran, and this page's controls
-      // were never swapped out for a status.
+      // Completing a pairing leaves nothing behind here: the paired screen is
+      // wherever the pairing ran.
       hub.pairing.value = PairingActivity(
         stage: PairingStage.done,
         peerName: "Laptop",
@@ -463,7 +454,6 @@ void main() {
       expect(hub.pairing.value?.stage, PairingStage.connecting);
       expect(relay.dialled.length, 2);
 
-      // Leaving the second window cancels it and its page.
       await tester.pageBack();
       await settleIo(tester);
 
@@ -522,21 +512,15 @@ void main() {
       await settleIo(tester);
 
       expect(find.textContaining("not an Entoli pairing code"), findsOneWidget);
-      // Back where the pair started, controls never gone.
       expect(find.text("Or paste a pairing code"), findsOneWidget);
     });
 
-    // A paired screen for a pasted code is the same `_PairingStageView` the
-    // window page's test above proves, over an activity this file has no way
-    // of starting on the wire: `pairWith` on a real code reaches a
-    // `PeerLink`, which needs a WebRTC engine the VM has none of. Between the
-    // two, one honest screen each way and the stages shared, the joiner's
-    // flows are covered to the point where only a live channel would add to
-    // it.
+    // A paired screen for a pasted code is the window page's own view, proved
+    // above: `pairWith` needs a WebRTC engine the VM has none of.
   });
 
-  /// How often [text] is on the page, less the settings-sync choice, whose
-  /// segments name the two devices too.
+  /// How often [text] is on the page, less the settings-sync choice, which
+  /// names both devices.
   int onPage(String text) => find
       .text(text)
       .evaluate()
@@ -554,8 +538,8 @@ void main() {
       await tester.tap(find.text("Laptop"));
       await settleIo(tester);
 
-      // The record, the rename, and both fingerprints — nothing of the sync
-      // page's rows behind it. The header is a category, not the name again.
+      // The record, the rename and both fingerprints; the header is a category,
+      // not the name.
       expect(find.text("Paired device"), findsOneWidget);
       expect(onPage("Laptop"), 1);
       // Who wins a settings conflict: this device, neither, or the peer.
@@ -601,8 +585,7 @@ void main() {
 
       expect(await registry.byId("d1"), isNotNull);
       expect((await registry.byId("d1"))!.name, "Desk");
-      // The page's name followed (once — the header stays a category), and
-      // the row behind kept it.
+      // The page's name followed once; the header stays a category.
       expect(onPage("Desk"), 1);
       await tester.pageBack();
       await settleIo(tester);
@@ -646,8 +629,7 @@ void main() {
       await tester.tap(find.text("Connect"));
       await settleIo(tester);
 
-      // The page kept the device, and said why — the snack bar on it and the
-      // reason on its own status row, the way the list row's dial does.
+      // The page keeps the device and says why: a snack bar and a status row.
       expect(
         find.textContaining("Could not connect to Laptop"),
         findsOneWidget,
@@ -676,8 +658,7 @@ void main() {
       );
       await settleIo(tester);
 
-      // Off the page: the record is gone and so is the row behind, without
-      // the page having to be closed and reopened.
+      // Off the page: the record is gone, and so is the row behind it.
       expect(await registry.list(), isEmpty);
       expect(find.text("Laptop"), findsNothing);
       final none = find.textContaining("No devices paired yet");
@@ -798,9 +779,8 @@ void main() {
   });
 
   group("keeping connected off screen", () {
-    // The phones' row only — the platforms whose process freezes with the
-    // screen. The override is undone in the body: flutter_test refuses
-    // letting it leak past the test.
+    // Phones only: the platforms whose process freezes with the screen.
+    // flutter_test refuses the override leaking past the test.
     for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
       testWidgets("the switch is on ${platform.name}, and writes the setting", (
         tester,

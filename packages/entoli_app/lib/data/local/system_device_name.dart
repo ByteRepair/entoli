@@ -10,10 +10,9 @@ import "package:entoli_core/model/log.dart";
 class SystemDeviceName {
   static const _channel = MethodChannel("agent_chat/device");
 
-  /// The system device name, or null where the channel refused. A failure is
-  /// logged rather than dropped: the repo's rule is that anything caught and
-  /// carried on from gets a line, and a pairing that silently fell back to the
-  /// fingerprint would otherwise say nothing about why.
+  /// The system device name, or null where the channel refused; a failure is
+  /// logged, since a pairing silently falling back to the fingerprint should
+  /// say why.
   static Future<String?> read() async {
     try {
       return await _channel.invokeMethod<String>("name");

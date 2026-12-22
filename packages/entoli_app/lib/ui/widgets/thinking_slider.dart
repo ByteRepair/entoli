@@ -11,14 +11,10 @@ import "enabled_rows.dart";
 import "noise.dart";
 import "section_header.dart" show mutedParagraph;
 
-/// A choice of how hard something thinks, as a bar of points: the left is the
-/// least thought and the right the most. The bar is a field of dots drawn from
-/// [ValueNoise], sparse and slow on the left and dense with detail on the
-/// right, lit up to the point picked. It moves for as long as it is on screen,
-/// unless [DecorativeMotion] says not to.
-///
-/// [stops] are the points left to right, each with the label shown under it;
-/// what they mean is the caller's. [help] is the line under the labels.
+/// A choice of how hard something thinks, as a bar of points left to right,
+/// lit up to the one picked and moving unless [DecorativeMotion] says not to.
+/// [stops] are the points in that order, each with its label under it, and
+/// [help] is the line under them.
 class ThinkingSlider<T> extends StatefulWidget {
   const ThinkingSlider({
     super.key,
@@ -184,9 +180,8 @@ class _ThinkingSliderState<T> extends State<ThinkingSlider<T>>
   }
 }
 
-/// The bar: a halftone of filaments — the ridges of a noise field warped by
-/// itself — whose frequency and layers of detail grow from left to right, and
-/// the points over it.
+/// The bar: a halftone of filaments, its frequency and detail growing from
+/// left to right, and the points over it.
 class _ThoughtPainter extends CustomPainter {
   _ThoughtPainter({
     required this.phase,
@@ -203,8 +198,8 @@ class _ThoughtPainter extends CustomPainter {
   static final _noise = ValueNoise(7);
   static const _cell = 3.5;
 
-  /// A dot's colour by how much of a line it is, in [_steps] steps, lit and
-  /// not: built once per pair of colours rather than per dot, or per pick.
+  /// A dot's colour by how much of a line it is, in [_steps] steps, built
+  /// once per pair of colours rather than per dot.
   static const _steps = 64;
   static final _ramps = <(Color, Color), (List<Color>, List<Color>)>{};
   late final _shades = _ramps.putIfAbsent((
@@ -240,9 +235,8 @@ class _ThoughtPainter extends CustomPainter {
 
     final t = phase.value;
     final litTo = _pointX(index, size.width) + _cell;
-    // A dot's colour and size both follow its step, so the dots are sorted by
-    // step and each step drawn as one batch of points rather than a circle
-    // apiece. Lit steps come after the dim ones.
+    // A dot's colour and size both follow its step, so dots are sorted by
+    // step and drawn a batch per step; lit steps come after the dim ones.
     final columns = (size.width / _cell).ceil(),
         rows = (size.height / _cell).ceil();
     final cells = columns * rows;

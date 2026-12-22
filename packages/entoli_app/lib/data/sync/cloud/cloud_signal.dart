@@ -23,7 +23,6 @@ class CloudSignal {
     "sentAt": sentAt.toUtc().toIso8601String(),
   });
 
-  /// The signal in a note, or null where there is none.
   static CloudSignal? decode(String text) {
     try {
       final json = jsonDecode(text) as Map<String, dynamic>;

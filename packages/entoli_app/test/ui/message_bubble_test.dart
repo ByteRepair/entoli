@@ -42,7 +42,6 @@ Message _message(MessageRole role, List<MessagePart> parts, {String? author}) =>
       author: author,
     );
 
-/// A chat's driver that tells the test what the actions asked of it.
 class _Driver implements TurnDriver {
   _Driver({
     this.onStep,
@@ -181,7 +180,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// How visible the row of action icons currently is.
   double actionsOpacity(WidgetTester tester) =>
       tester.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity;
 
@@ -292,11 +290,8 @@ void main() {
   });
 
   // A running turn shows a spinner while nothing is being written and a caret
-  // at the end of text that is, never both. `hasText` ignores whitespace, so
-  // asking it and the caret separately drew both for a blank first flush.
-  // Text with a tool call under it finished arriving before the call started,
-  // so a caret there would point at nothing. An error still spins (a retry may
-  // follow) but is not text being written, so it gets no caret.
+  // at the end of text that is, never both: `hasText` ignores whitespace, text
+  // with a tool call under it gets no caret, and an error spins without one.
   testWidgets("a turn shows a spinner or a caret, never both", (tester) async {
     const call = ToolCallPart(
       toolCall: ToolCall(id: "1", name: "bash"),
@@ -374,7 +369,6 @@ void main() {
       expect(find.text("@researcher"), findsOneWidget);
       expect(shown(), onePixelPng);
 
-      // No bytes: the label alone.
       await pump(tester, reply(author: "@researcher"));
       expect(find.text("@researcher"), findsOneWidget);
       expect(find.byType(Image), findsNothing);
@@ -506,7 +500,6 @@ void main() {
     expect(find.text("391"), findsOneWidget);
     expect(find.text("17*23 = 391"), findsNothing);
 
-    // A long think is worded in minutes.
     await pump(
       tester,
       _message(MessageRole.assistant, const [
@@ -1005,9 +998,7 @@ void main() {
         await tester.tap(find.text("Used tool: read"));
         await tester.pumpAndSettle();
 
-        // The file's own content is there...
         expect(find.textContaining("the contents"), findsOneWidget);
-        // ...and the rendered instructions block is not.
         expect(
           find.textContaining("OVERRIDE any default behavior"),
           findsNothing,
@@ -1289,7 +1280,6 @@ void main() {
     expect(find.byTooltip("Edit"), findsNothing);
     expect(find.byTooltip("Regenerate"), findsOneWidget);
 
-    // Neither offered: neither is drawn.
     await pump(
       tester,
       _message(MessageRole.user, [const TextPart(text: "hello")]),
@@ -1320,7 +1310,6 @@ void main() {
       expect(actionsOpacity(tester), 1);
       expect(tester.getRect(find.byType(MessageBubble)), before);
 
-      // And touching it again covers them back up.
       await reveal(tester, find.text("hello"));
 
       expect(actionsOpacity(tester), 0);
@@ -1345,10 +1334,8 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    // Left: the page is all it is, nothing sent.
     expect(edited, isNull);
 
-    // And what was typed on it comes back through the callback.
     await tester.tap(find.byTooltip("Edit"));
     await tester.pumpAndSettle();
     typeInPrompt(tester, "hello");
@@ -1360,8 +1347,8 @@ void main() {
   });
 
   group("threads", () {
-    /// This message as one of [count] threads, at [index]. [stepping] false is
-    /// a turn running, where the row is still uncovered but moving is refused.
+    /// [stepping] false is a turn running, where the row is still
+    /// uncovered but moving is refused.
     Future<void> pumpThread(
       WidgetTester tester, {
       required int index,
@@ -1456,9 +1443,7 @@ void main() {
       expect(deleted, 0);
     });
 
-    // The row is uncovered while a turn runs, and delete disappears there. The
-    // arrows have to say the same thing rather than looking live and doing
-    // nothing when tapped.
+    // The row is uncovered while a turn runs, and delete disappears there.
     testWidgets("the arrows are dead while a turn is running", (tester) async {
       await pumpThread(tester, index: 1, count: 3, stepping: false);
 
@@ -1494,9 +1479,8 @@ void main() {
   });
 
   // While the turn is running, the bubble shows the raw text as it streams; a
-  // finished message renders markdown. Both so a streaming reply does not
-  // re-parse partial markdown on every delta, and so the finished one is read
-  // the way it was meant.
+  // finished message renders markdown. Both so a streaming reply is not
+  // re-parsed on every delta, and the finished one reads as it was meant.
   testWidgets("a finished message renders markdown, not the raw syntax", (
     tester,
   ) async {
@@ -1508,8 +1492,6 @@ void main() {
     );
 
     expect(find.byType(MarkdownBody), findsOneWidget);
-    // The asterisks are consumed by the markdown renderer, so the raw syntax
-    // is gone while the word inside it remains.
     expect(find.text("here is **bold** code"), findsNothing);
     expect(find.textContaining("bold"), findsOneWidget);
 
@@ -1547,7 +1529,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(copied, ["here is bold code"]);
 
-      // The raw button is the kept form.
       await tester.tap(find.byTooltip("Copy raw markdown"));
       await tester.pumpAndSettle();
       expect(copied, ["here is bold code", "here is **bold** code"]);
@@ -1618,8 +1599,6 @@ void main() {
       expect(find.byTooltip("Copy message"), findsNothing);
     });
 
-    // A selection used to stop at the element it started in, and copied whole
-    // parts as markdown rather than what was highlighted.
     // Plain text is what an editor, a terminal or another markdown field
     // takes, so it gets the reply as written; the HTML beside it is what a
     // word processor takes.
@@ -1709,7 +1688,6 @@ void main() {
 
       // The caret position of the range's ends, laid out: 4 is before
       // "first", 10 is before "words", so the drag covers "first" alone.
-      // Positions rather than guessed widths.
       final paragraph = tester.renderObject<RenderParagraph>(
         find.descendant(
           of: find.byType(MarkdownBody),
@@ -2155,12 +2133,10 @@ void main() {
     );
 
     testWidgets("the recorded answers read what they granted", (tester) async {
-      // Allowed, plainly.
       await pump(tester, _message(MessageRole.assistant, [part("allow")]));
 
       expect(find.textContaining("Permission: bash — allowed"), findsOneWidget);
 
-      // The scoped answers name what they granted.
       await pump(
         tester,
         _message(MessageRole.assistant, [
@@ -2235,7 +2211,6 @@ void main() {
     testWidgets("the outcome on the label reads its source and tier", (
       tester,
     ) async {
-      // A rule in this chat's tier said so.
       await pump(
         tester,
         _message(MessageRole.assistant, [
@@ -2297,7 +2272,6 @@ void main() {
       );
       expect(find.textContaining("by the rules of"), findsNothing);
 
-      // A rule refusal reads what refused it.
       await pump(
         tester,
         _message(MessageRole.assistant, [
@@ -2463,7 +2437,6 @@ void main() {
     expect(find.text("Thinking…"), findsOneWidget);
     expect(find.text("weighing the options"), findsOneWidget);
 
-    // Closed, it is a label again and the thought is behind it.
     await pump(
       tester,
       _message(MessageRole.assistant, const [

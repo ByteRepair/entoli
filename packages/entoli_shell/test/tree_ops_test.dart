@@ -4,8 +4,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_shell/tree_ops.dart";
 
-/// The real tar, the real chmod and the real rm, the way
-/// `file_rootfs_store_test.dart` unpacks with the machine's own tar: only a
+/// The real tar, chmod and rm, as `file_rootfs_store_test.dart` uses: only a
 /// real one proves a mode-0000 entry survives neither tool's notice.
 void main() {
   late Directory scratch;

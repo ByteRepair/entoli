@@ -3,23 +3,19 @@ import "dart:async";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 
-/// What the app's Navigator holds over the conversation, which is its first
-/// route: what [toConversation] closes to get back to it. On the Navigator
-/// from `main`.
+/// What the app's Navigator holds over the conversation, its first route;
+/// installed on the Navigator from `main`.
 class AppRoutes extends NavigatorObserver {
   final List<Route<Object?>> _stack = [];
 
-  /// How many routes the Navigator holds, the conversation's included.
   int get depth => _stack.length;
 
-  /// Told of every change to [depth].
   final ValueNotifier<int> _depth = ValueNotifier(0);
 
   void _changed() {
     _depth.value = _stack.length;
   }
 
-  /// Once [depth] is at most [most]: a question a page opened, answered.
   Future<void> _downTo(int most) async {
     if (depth <= most) return;
     final answered = Completer<void>();
@@ -64,19 +60,9 @@ class AppRoutes extends NavigatorObserver {
 
 final appRoutesProvider = Provider<AppRoutes>((ref) => AppRoutes());
 
-/// Close the pages over the conversation, one at a time and each the way the
-/// back key would, so a page that asks before it goes — an edited file, a
-/// prompt being written — is asked. Answers whether the conversation was
-/// reached. What opening a chat, a new one or another project does first,
-/// from the sidebar or the palette: what the pane shows is what a page pushed
-/// over it replaces, and the pick is taken once it is there.
-///
-/// A page that asks opens its question, a route more, and this waits for the
-/// answer: the page going with it is a discard, and the closing goes on to
-/// the next page; the page staying is a no, and nothing else is closed — what
-/// wanted the conversation does nothing, rather than happen under a page the
-/// user chose to keep. A page that says no without asking is the same no.
-/// Asking again instead would close the question and ask again, for ever.
+/// Close the pages over the conversation one at a time, as the back key
+/// would, so a page that asks is asked; if one stays, nothing else closes.
+/// Asking again instead would close its question and ask again, for ever.
 Future<bool> toConversation(BuildContext context, AppRoutes routes) async {
   final navigator = Navigator.of(context);
   while (routes.depth > 1) {

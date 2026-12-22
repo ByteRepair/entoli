@@ -57,7 +57,6 @@ void main() {
     final opened = script.update(closed, on: "open", value: "skip_ws");
     expect(open(opened, "skip_ws"), isTrue);
     expect(open(opened, "parse_int"), isNull);
-    // The rest of the data comes back as it went in.
     expect(opened["coverage"], preview()["coverage"]);
   });
 

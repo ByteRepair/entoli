@@ -7,21 +7,15 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_shell/ish_shell.dart";
 import "package:entoli_core/model/shell.dart";
 
-/// The session logic of the iSH shell, over [FakeIshTransport] — the seam the
-/// tests run through, since `ishLinked` is false everywhere the suite runs and
-/// the worker would answer nothing. What is pinned here is what a command's
-/// start, stop, timeout and close decide: that a stop reaches the bridge while
-/// its run is still pending rather than queueing behind it, and what a guest
-/// that ignores the SIGINT is answered with. That a real guest honours the
-/// 130, and that a hangup unblocks a worker parked in its read, is confirmed
-/// by hand on the simulator, the way the wire and the WebRTC are elsewhere.
+/// The session logic of the iSH shell, over [FakeIshTransport], since
+/// `ishLinked` is false everywhere the suite runs; what is pinned here is what
+/// a command's start, stop, timeout and close decide.
 void main() {
   const cwd = "/ws/chats/cb764c2a";
   const home = "/ws";
 
-  /// What [run] answered, once the fake clock's microtasks have run. A
-  /// `fakeAsync` body must stay synchronous: an `await` in it suspends the
-  /// body past the end of the test, and every expect after it never runs.
+  /// What [run] answered, once the fake clock's microtasks have run; a
+  /// `fakeAsync` body must stay synchronous.
   ShellResult resultOf(FakeAsync async, ShellRun run) {
     ShellResult? result;
     run.result.then((r) => result = r);
@@ -167,19 +161,17 @@ void main() {
         );
         async.flushMicrotasks();
         // The guest answered within the escalation's second: rc 130, the
-        // trap's doing, the interrupt honoured.
+        // interrupt honoured.
         async.elapse(const Duration(seconds: 2));
         final result = resultOf(async, run);
         expect(result.returnCode, 130);
         expect(result.exceptionInfo, contains("timed out after 2s"));
-        // The escalation's second runs out against an answered run, and the
-        // session keeps its life, cd and exports with it — a stop and a
-        // timeout agree here, unlike LocalShell, whose timeout kills the
-        // group at the command's own sentinel.
+        // The session keeps its life, cd and exports with it, unlike
+        // LocalShell, whose timeout kills the group at the command's own
+        // sentinel.
         async.elapse(const Duration(seconds: 1));
         expect(fake.hangups, isEmpty);
         expect(fake.destroys, isEmpty);
-        // The next command is served by that same session, not a cold start.
         shell.start(
           "echo hi",
           cwd: cwd,
@@ -237,8 +229,7 @@ void main() {
         expect(fake.destroys, isEmpty);
         run.kill();
         async.flushMicrotasks();
-        // The command's words already shown keep their place through the
-        // stop, as the host shell's do.
+        // The command's words already shown keep their place through the stop.
         expect(output.value, "hello");
         expect(resultOf(async, run).returnCode, 130);
       });
@@ -257,8 +248,7 @@ void main() {
         async.flushMicrotasks();
         fake.emit(fake.lastSession!, "hello");
         async.flushMicrotasks();
-        // The ask that follows does not backfill what nobody was there to
-        // see — the same gate LocalShell's runs keep.
+        // The ask that follows does not backfill what nobody was there to see.
         expect(run.output!.value, isNull);
         expect(fake.hangups, isEmpty);
       });
@@ -543,7 +533,7 @@ void main() {
       buf.add(Uint8List.fromList(utf8.encode("hello\n${marker(0, "/ws")}")));
       buf.finish();
       // The command's own newline belongs to the output; only the marker's
-      // shape stops it, as the bridge's cut did.
+      // shape stops it.
       expect(deltas, ["hello\n"]);
       expect(buf.done, isTrue);
       final result = buf.finish();
@@ -585,8 +575,8 @@ void main() {
 
     test("an unterminated foreign line waits for its newline, then drops", () {
       buf.add(Uint8List.fromList(utf8.encode("keep\n@@EFOREIGN rc=1")));
-      // Held whole: the line may yet complete, and dropping now would leak
-      // its remainder when the rest arrives as an unrecognizable chunk.
+      // Held whole: the line may yet complete, and dropping now would leak its
+      // remainder.
       expect(deltas, isEmpty);
       buf.add(Uint8List.fromList(utf8.encode(" cwd=/x@@\nafter")));
       expect(deltas.join(), "keep\nafter");
@@ -710,24 +700,19 @@ void main() {
   });
 }
 
-/// What the worker would answer, in the test's hands. Sessions are handed
-/// out straight away; a run is held in [pendingSessions] until the test or
-/// the fake's own rules — the interrupt's 130, the hangup's "did not
-/// complete" — resolve it, which is how the timing of a stop against a run
-/// is pinned without a real guest.
+/// What the worker would answer, in the test's hands: a run is held in
+/// [pendingSessions] until the test or the fake's own rules resolve it.
 class FakeIshTransport implements IshTransport {
   int _nextSession = 0;
   int _nextHandle = 0x1000;
 
-  /// init throws this where set.
   String? initError;
 
   /// init answers not-linked where true: id -1, no handle.
   bool answersNotLinked = false;
 
   /// interrupt answers its run with the dispatcher's 130 where true; where
-  /// false the guest ignored the SIGINT and the run stays pending for the
-  /// hangup.
+  /// false the run stays pending for the hangup.
   bool interruptEnds = true;
 
   final List<String> inits = [];
@@ -739,8 +724,7 @@ class FakeIshTransport implements IshTransport {
   final List<int> destroys = [];
   final Map<int, Completer<ShellResult>> pending = {};
 
-  /// The sessions whose run is still held — what the test asks to tell a run
-  /// the worker would still be parked in from one already over.
+  /// The sessions whose run is still held.
   List<int> get pendingSessions => pending.keys.toList();
 
   int? lastSession;
@@ -794,8 +778,7 @@ class FakeIshTransport implements IshTransport {
   }
 
   /// What the test feeds a pending command as live output, the way the
-  /// worker's chunks would land: nothing unless a watch exists, which is the
-  /// run's own ask.
+  /// worker's chunks would land.
   void emit(int sessionId, String text) => sinks[sessionId]?.call(text);
 
   final Map<int, void Function(String)> sinks = {};

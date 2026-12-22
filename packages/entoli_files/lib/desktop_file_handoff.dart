@@ -13,15 +13,14 @@ typedef LaunchFile = Future<bool> Function(Uri file);
 Future<bool> _launchExternally(Uri file) =>
     launchUrl(file, mode: LaunchMode.externalApplication);
 
-/// A desktop, which needs almost none of this port. It has a registry of
-/// viewers and a file manager, so opening a file and showing its folder are
-/// the same call — and it needs no chooser and no share sheet, because
-/// the file manager this opens is already pointed at the workspace.
+/// A desktop, which needs almost none of this port: it has a registry of
+/// viewers and a file manager, so opening a file and showing its folder are the
+/// same call, and the file manager this opens is already pointed at the
+/// workspace.
 ///
 /// `url_launcher` rather than `xdg-open`/`open`/`explorer` by hand: it is
 /// already a dependency and already how `PlatformLinkOpener` leaves the app,
-/// and per-OS binary names are a kind of knowledge this codebase keeps in
-/// plugins.
+/// and per-OS binary names are knowledge this codebase keeps in plugins.
 class DesktopFileHandoff implements FileHandoff {
   const DesktopFileHandoff({this._launch = _launchExternally});
 

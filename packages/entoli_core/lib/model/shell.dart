@@ -1,7 +1,6 @@
 /// Where the agent's commands run. Desktop and Android have a real shell; a
 /// browser does not, and that is the whole of the difference between the
-/// platforms' agent. The `!` syntax that sends a message to the shell instead
-/// of the model is here too, since it is the same shell it reaches.
+/// platforms' agent.
 library;
 
 import "dart:async";
@@ -22,11 +21,7 @@ const bashToolName = "bash";
 /// The command a message runs itself, or null where it is prose for the model.
 /// A leading `!` is the whole of the rule, and what follows it is the command —
 /// blank included, so the composer can say what it is about to do from the
-/// keystroke that decides it rather than a word later.
-///
-/// Read in four places: the backend dispatches on it, the projection words the
-/// run for the model, and the composer and the bubble draw a command rather
-/// than something said. See "Running a command yourself".
+/// keystroke that decides it. See "Running a command yourself".
 String? shellBypassCommand(String text) =>
     text.startsWith("!") ? text.substring(1).trim() : null;
 
@@ -62,13 +57,10 @@ class ShellResult {
   final String? exceptionInfo;
 
   /// The working directory the command left the chat in: the session
-  /// shell's, or a sandboxed run's, which the chat's next command starts in.
-  /// Null where there is no such state to report: a sub-agent's one-shot
-  /// subshell is gone with the command, and a command that was killed or
-  /// never ran left no directory to read.
+  /// shell's, or a sandboxed run's. Null where there is none: a sub-agent's
+  /// one-shot subshell, or a command killed or never run.
   final String? cwd;
 
-  /// The background job the command started, where it started one.
   final int? jobId;
 
   /// Whether the command was stopped because it ran past its timeout, as
@@ -80,12 +72,11 @@ class ShellResult {
   /// tells the model a failure was the sandbox's rather than the command's.
   final List<String> violations;
 
-  /// Why the command did not succeed, null where it did.
   String? get failure =>
       returnCode == 0 ? null : exceptionInfo ?? output.trim();
 
   /// This result with the fields given replaced. A null keeps the field as
-  /// it is, so a field is not cleared through this.
+  /// it is.
   ShellResult copyWith({
     int? returnCode,
     String? output,
@@ -107,13 +98,11 @@ class ShellResult {
 
 /// The confinement one command runs under, described where it will be
 /// applied. [CommandSandbox.workspace] is the directory the conversation may
-/// write to freely — the chat's own workspace on the host — and [tmp] the
-/// scratch the OS gives the command; writes anywhere else are what the kernel
-/// refuses. The profile files in `$HOME` — `.bashrc`, `.gitconfig`, `.ssh` —
-/// are *inside* [home] where the desktop's real home is reachable, which is
-/// why the sandbox's write side is an allowlist rather than a denylist: read
-/// everything, write the workspace and tmp, and those files fall outside the
-/// granted set without being named. Nor may it signal a process it did not
+/// write to freely, and [tmp] the scratch the OS gives the command; writes
+/// anywhere else are what the kernel refuses. The profile files in `$HOME` —
+/// `.bashrc`, `.gitconfig`, `.ssh` — are *inside* [home] where the desktop's
+/// real home is reachable, which is why the sandbox's write side is an
+/// allowlist rather than a denylist. Nor may it signal a process it did not
 /// start, or ask one outside to act for it.
 class CommandSandbox {
   const CommandSandbox({
@@ -145,8 +134,7 @@ class CommandSandbox {
   final bool network;
 
   /// Every directory (or file) the command may write to: [workspace], [tmp]
-  /// and [extraWrites]. What each helper grants and what a refusal is
-  /// checked against. The devices the helpers also open (`/dev/null` and
+  /// and [extraWrites]. The devices the helpers also open (`/dev/null` and
   /// their kin) are each helper's own and not here.
   List<String> get writes => [workspace, ?tmp, ...extraWrites];
 
@@ -283,16 +271,13 @@ String _trimSlash(String path) => path.length > 1 && path.endsWith("/")
 /// the platform — which is the only case where a confinement-requiring
 /// command fails closed.
 abstract class SandboxHelper {
-  /// The argv that runs everything after it confined: the helper's own
-  /// invocation, ending where the confined command's argv continues. Null
-  /// where the helper cannot be built — the binary is missing, the kernel is
-  /// too old — which the caller reports rather than working around.
+  /// The argv that runs everything after it confined, or null where the
+  /// helper cannot be built — the binary is missing, the kernel is too old.
   ///
   /// A prefix rather than a whole command, because the two run shapes need
   /// different tails: a one-shot subshell appends its shell with the script,
   /// and the chat's persistent shell appends its shell with the dispatcher —
-  /// the session's `cd` and exports live *inside* the confined shell, which
-  /// is the shape that keeps the state a session exists to keep.
+  /// the session's `cd` and exports live *inside* the confined shell.
   Future<List<String>?> prefixFor(
     CommandSandbox sandbox, {
     Map<String, String> environment = const {},
@@ -302,13 +287,10 @@ abstract class SandboxHelper {
 /// The machine's folders a `SandboxGrant` opens beside the workspace, which
 /// only the machine can answer for.
 abstract class SandboxFolders {
-  /// The toolchains' download caches that exist here.
   List<String> toolchainCaches();
 
-  /// The toolchains' own stores that exist here.
   List<String> toolchainHomes();
 
-  /// The OS's shared temp folders.
   Future<List<String>> systemTemps();
 
   /// The git directories of the repositories [dirs] are in, outside [granted].
@@ -325,17 +307,14 @@ abstract class ShellRun {
   /// that waits on a handle it cannot close is a turn that can never end.
   Future<ShellResult> get result;
 
-  /// What the command has printed so far, as it prints it. Only the tail is
-  /// promised — the live view of a command whose output is measured in
-  /// megabytes is the last of it, not the whole — and it stops changing once
-  /// [result] completes. Null where nothing has printed yet, and null while
-  /// nobody is watching: **asking is the watch**. A shell is free to keep
-  /// nothing at all per chunk until this is first read, which is what keeps
-  /// an unwatched run — a sub-agent's — from paying for a view nobody sees.
+  /// What the command has printed so far, as it prints it: only the tail is
+  /// promised, and it stops changing once [result] completes. Null where
+  /// nothing has printed yet, and null while nobody is watching: **asking is
+  /// the watch**, which is what keeps an unwatched run from paying for a view
+  /// nobody sees.
   ///
-  /// The sentinel that ends a run never appears here: whatever is held back is
-  /// only the remainder of a possible one, and [result]'s [ShellResult.output]
-  /// is still the whole of what the command printed.
+  /// The sentinel that ends a run never appears here; [result]'s
+  /// [ShellResult.output] is still the whole of what the command printed.
   ValueListenable<String?>? get output => null;
 
   /// The process the command runs in, once it has started: the leader of its
@@ -350,32 +329,18 @@ abstract class ShellRun {
 abstract class Shell {
   const Shell();
 
-  /// [cwd] is where the command starts, [home] the `HOME` it is given where
-  /// its driver takes one — the chat's directory or the project workspace
-  /// above it; where the driver runs on the machine itself the machine user's
-  /// own home stands and nothing is set. [environment] is layered over
-  /// whatever the app's settings provide, with a name set in it winning over
-  /// the app-level one — the project's own variables, which the app-level are
-  /// the fallback for.
+  /// [cwd] is where the command starts, and [home] the `HOME` it is given
+  /// where its driver takes one. [environment] is layered over the app's
+  /// settings, with a name set in it winning over the app-level one.
   ///
-  /// [oneShot] runs the command in a subshell that is gone when it finishes:
-  /// no `cd` or export carries over to anything after it. That is what
-  /// sub-agents run under — a fan-out of workers that need concurrency, not a
-  /// terminal. The default is the chat's own persistent shell, one per [cwd],
-  /// whose state carries over from one command to the next and which the
-  /// agent's commands and the user's `!` commands share.
+  /// [oneShot] runs the command in a subshell that is gone when it finishes,
+  /// which is what sub-agents run under; the default is the chat's own
+  /// persistent shell, one per [cwd], shared with the user's `!` commands.
   ///
-  /// [restart] drops that shell's state before running: the command starts
-  /// back in [cwd] with nothing exported.
-  ///
-  /// [sandbox] is the confinement this one command runs under, where the
-  /// driver offers one and the caller wants it — null runs the command as the
-  /// shell itself runs, which is what a session shell does with its state,
-  /// and what a platform with no confinement to offer is handed.
-  ///
-  /// [readOnly] are host directories the command may read and must not
-  /// write, the chat's attachments among them: a guest binds them in, and
-  /// they are read-only on disk already wherever the machine is the shell.
+  /// [restart] drops that shell's state before running. [sandbox] is the
+  /// confinement this one command runs under, or null to run as the shell
+  /// itself runs. [readOnly] are host directories the command may read and
+  /// must not write.
   ShellRun start(
     String command, {
     required String cwd,
@@ -415,15 +380,11 @@ abstract class Shell {
   }
 
   /// What the model is told it is operating on, e.g. `Linux 6.11.0 x86_64`.
-  /// The agent's system prompt names it, so a command can be written for the
-  /// right platform.
   String get platformDescription;
 
   /// Whether there is anything to run at all. False turns the whole loop into
   /// a plain conversation: the agent stops offering the tool, and a reply with
-  /// no command in it becomes the end of the turn rather than a format error.
-  /// Without that, a device with no Linux installed could never finish a
-  /// turn — submitting is itself a command.
+  /// no command in it ends the turn, since submitting is itself a command.
   bool get canRunCommands => true;
 
   /// Whether a `oneShot` run may be left running past the call that started
@@ -432,19 +393,18 @@ abstract class Shell {
   bool get canRunInBackground => false;
 
   /// Whether a command's `HOME` is the workspace rather than the machine's
-  /// own, because the driver that runs it takes one — a guest's home is one
-  /// directory every project would share, and a host with no real user home
-  /// (Android) takes the workspace. A shell on the desktops is false: the
-  /// machine user's own home stands. See [Shell.machineHome].
+  /// own: a guest's home is one directory every project would share, and a
+  /// host with no real user home (Android) takes the workspace. See
+  /// [Shell.machineHome].
   bool get projectHome => false;
 
   /// The machine user's own home directory; null where there is no machine
   /// behind the shell or no real user home to name.
   String? get machineHome => null;
 
-  /// The `HOME` a command in this chat is given — and, being that, what `~`
-  /// means to it. One answer, so the prompt and the file tools read the same
-  /// place [composeEnvironment] sets. Null where there is nothing to name.
+  /// The `HOME` a command in this chat is given, and so what `~` means to it:
+  /// one answer, so the prompt and the file tools read the same place
+  /// [composeEnvironment] sets.
   String? homeFor(String home) => machineHome;
 
   /// Where the project workspace appears inside the guest (`/root` for proot),
@@ -460,25 +420,21 @@ abstract class Shell {
   /// paths the model is told into the guest's vocabulary. Empty on the machine.
   Map<String, String> get hostToGuestPaths => const {};
 
-  /// Where [cwd]'s persistent shell is standing, live: the directory a `cd`
-  /// in it leaves it in. Null where this shell runs nothing persistent or has
-  /// no session for [cwd] yet, which the caller falls back to the guest's own
-  /// words for [cwd] where one masks this shell. [home] is the project
-  /// workspace the shell's own starts are handed, only for that fallback —
-  /// a shell that shows nothing in the guest for [cwd] before the guest has
-  /// spoken seeds nothing. The composer's bar is what asks.
+  /// Where [cwd]'s persistent shell is standing, live. Null where this shell
+  /// runs nothing persistent or has no session for [cwd] yet, which the caller
+  /// falls back to the guest's own words for [cwd] where one masks this
+  /// shell. [home] is the project workspace the shell's own starts are handed,
+  /// only for that fallback. The composer's bar is what asks.
   ValueListenable<String?>? sessionCwd(String cwd, {String? home}) => null;
 
-  /// The machine directory [cwd]'s commands are standing in — where the last
-  /// one left the chat, sandboxed or not — or null where it is [cwd] itself,
-  /// or this shell keeps no such place. What a background job starts in, so
-  /// it runs where the commands before it did.
+  /// The machine directory [cwd]'s commands are standing in, or null where it
+  /// is [cwd] itself, or this shell keeps no such place. What a background job
+  /// starts in, so it runs where the commands before it did.
   String? standingIn(String cwd) => null;
 
-  /// End [cwd]'s persistent shell, where this one runs them. A no-op where it
-  /// does not. Called when the chat the shell belongs to is deleted or leaves
-  /// its project: a shell standing in a directory that is gone — or moving —
-  /// is a process outliving the thing it was for.
+  /// End [cwd]'s persistent shell, called when its chat is deleted or leaves
+  /// its project: a shell standing in a directory that is gone, or moving, is
+  /// a process outliving the thing it was for.
   void closeSession(String cwd) {}
 
   /// The confinement a command can be run under, from the driver that would
@@ -496,15 +452,12 @@ abstract class Shell {
       const ProjectFolders.none();
 
   /// The scratch directory a sandboxed command may write beside [workspace],
-  /// or null where this shell lays none out. The workspace itself is granted
-  /// by every sandbox; this is the second path a command's temp files land
-  /// in, and it is named by the shell because the shell knows where its
-  /// platform's tmp is.
+  /// or null where this shell lays none out. Named by the shell because it
+  /// knows where its platform's tmp is.
   String? tmpDirFor(String workspace) => null;
 
   /// Whether this shell's commands are modeled as POSIX shell. False only on
-  /// Windows, whose `cmd` is not; a parse there would be a guess, and a guess
-  /// in the deterministic layer is the thing this layer does not make.
+  /// Windows, whose `cmd` is not; a parse there would be a guess.
   bool get platformIsWindows => false;
 }
 
@@ -576,17 +529,12 @@ const guestPath =
     "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 
 /// The persistent-shell dispatcher script, templated on a per-session token.
-/// Both the host shell ([LocalShell]) and the in-process emulator
-/// ([IshShell]) use it, which is why it lives here: the contract — a Ctrl-C
-/// the shell traps into a 130 while keeping its state, an `EXIT` trap that
-/// reports where the shell died, and a base64 line that keeps a multi-line
-/// command from stealing the queue — is the same whether the shell is a child
-/// process or an emulated guest. The marker carries the token so a command's
-/// output cannot forge the end of a run.
-///
-/// `IshShell`'s guest runs this inside iSH's `/bin/sh`, so a `cd` or an
-/// `export` in one emulated command sticks for the next, the same way it does
-/// on a real child process.
+/// Both the host shell ([LocalShell]) and the in-process emulator ([IshShell])
+/// use it: the contract — a Ctrl-C the shell traps into a 130 while keeping
+/// its state, an `EXIT` trap that reports where the shell died, and a base64
+/// line that keeps a multi-line command from stealing the queue — is the same
+/// whether the shell is a child process or an emulated guest. The marker
+/// carries the token so a command's output cannot forge the end of a run.
 String dispatcherScript(String token) =>
     _dispatcherTemplate.replaceAll("@TOKEN@", token);
 
@@ -606,15 +554,12 @@ String dispatcherMarker(String token) => "@@E$token rc=";
 
 /// Reports [run]'s output as it prints, each change no more than
 /// [shellWatchInterval] apart. The watch holds the latest value rather than
-/// queueing reports behind a timer — what is shown is the tail as it is now,
-/// not what it was — and the timer is cancelled with the result, so a command
-/// that finished inside an interval is not followed by a report of what it
-/// printed on the way out. Unsubscribed on the result, so the watch spans the
-/// whole run whatever awaits it.
+/// queueing reports behind a timer, and the timer is cancelled with the
+/// result. Unsubscribed on the result, so the watch spans the whole run.
 ///
 /// The one shape of it: the agent's commands, the user's `!` command and a
 /// setup's log all report through it. Reading [ShellRun.output] is what tells
-/// the shell the run is watched; before that it pays nothing per chunk.
+/// the shell the run is watched.
 void watchShellOutput(ShellRun run, void Function(String text) report) {
   final output = run.output;
   if (output == null) return;

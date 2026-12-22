@@ -17,9 +17,8 @@ import "../widgets/add_button_row.dart";
 import "../widgets/section_header.dart";
 import "mcp_server_page.dart";
 
-/// The MCP servers of one level: the app's on Settings > MCP, or a
-/// project's own on its page, where the app's follow with a switch each for
-/// the project alone.
+/// The MCP servers of one level: a project's own, then the app's with a
+/// switch each for the project alone.
 class McpServersSection extends ConsumerWidget {
   const McpServersSection({super.key, required this.at});
 
@@ -79,8 +78,6 @@ class McpServersSection extends ConsumerWidget {
   }
 }
 
-/// One server: what it is and where its connection stands, the pencil that
-/// opens its page, and its switch.
 class _ServerTile extends ConsumerWidget {
   const _ServerTile({
     required this.server,
@@ -122,7 +119,6 @@ class _ServerTile extends ConsumerWidget {
   }
 }
 
-/// A project's own MCP servers, as a page its settings open.
 class ProjectMcpPage extends StatelessWidget {
   const ProjectMcpPage({super.key, required this.at});
 

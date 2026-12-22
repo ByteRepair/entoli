@@ -161,7 +161,6 @@ class _LayoutCardViewState extends State<LayoutCardView> {
   }
 }
 
-/// What a press on a button calls.
 typedef _Press =
     void Function(BuildContext context, LayoutButton button, Scope scope);
 

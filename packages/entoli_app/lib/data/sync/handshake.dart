@@ -37,7 +37,6 @@ class Handshake {
   static const _sigContext = "entoli-handshake-v1";
   static const _sasInfo = "entoli-sas";
 
-  /// How long to wait for any one handshake message.
   static const timeout = Duration(seconds: 15);
 
   final SyncIdentity _local;
@@ -248,7 +247,6 @@ class Handshake {
   }
 }
 
-/// Who we just shook hands with, before they are in the registry.
 class PeerIdentity {
   PeerIdentity({required this.id, required this.publicKey, required this.name});
 
@@ -259,7 +257,6 @@ class PeerIdentity {
   String get publicKeyB64 => base64Encode(publicKey);
 }
 
-/// The directional keys a completed handshake produced.
 class SessionKeys {
   SessionKeys({required this.send, required this.recv});
 

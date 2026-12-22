@@ -1,9 +1,7 @@
 import "package:flutter/material.dart";
 
-/// One entry in an editable list: tap the row to change it, the cross to drop
-/// it. The provider list, the environment variable lists, a trigger's paths
-/// and an integration's folders are the same affordance over different data,
-/// which is what makes this shared.
+/// The provider list, the environment variable lists, a trigger's paths
+/// and an integration's folders are the same affordance over different data.
 class EditableRow extends StatelessWidget {
   const EditableRow({
     super.key,
@@ -20,21 +18,15 @@ class EditableRow extends StatelessWidget {
 
   final String title;
 
-  /// Null draws none.
   final String? subtitle;
   final String removeLabel;
 
-  /// Null where an entry is only added and removed, never changed.
   final VoidCallback? onTap;
 
-  /// Null where the list cannot be changed: no cross.
   final VoidCallback? onRemove;
 
-  /// Drawn under the subtitle, for what one kind of entry has to say beyond
-  /// a line — a provider's allowances.
   final Widget? detail;
 
-  /// An icon saying what kind of entry it is.
   final IconData? leading;
 
   /// An entry that no longer reaches what it names, in the error colour.

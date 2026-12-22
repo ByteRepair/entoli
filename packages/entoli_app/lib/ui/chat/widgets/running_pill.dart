@@ -1,8 +1,7 @@
 import "package:flutter/material.dart";
 import "package:entoli_core/view/fonts.dart";
 
-/// One thing the chat has running, as a pill in the row above the composer:
-/// a spinner, or [icon] where there is one, and what it is.
+/// One thing the chat has running, as a pill in the row above the composer.
 class RunningPill extends StatelessWidget {
   const RunningPill({
     super.key,
@@ -51,7 +50,6 @@ class RunningPill extends StatelessWidget {
   }
 }
 
-/// The small spinner of a pill or a group of them.
 Widget runningSpinner(Color colour) => SizedBox(
   width: 12,
   height: 12,

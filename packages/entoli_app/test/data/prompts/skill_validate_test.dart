@@ -29,10 +29,10 @@ void main() {
       // Each carries its own reason; only the shape is being asked about, so
       // one not-empty assertion per row.
       for (final name in [
-        "PDF-Processing", // uppercase
-        "-pdf", // leading hyphen
-        "pdf--processing", // consecutive hyphens
-        "pdf-", // trailing hyphen
+        "PDF-Processing",
+        "-pdf",
+        "pdf--processing",
+        "pdf-",
       ]) {
         expect(
           skillFrontmatterProblems(named(name), name),
@@ -51,8 +51,7 @@ void main() {
       );
       expect(skillNameOk("a" * 64), isTrue);
 
-      // Hyphens and digits are characters like any other: the list of 64
-      // names joined by 63 hyphens is 127 long.
+      // 64 names joined by 63 hyphens is 127 long.
       final joined = List.filled(64, "a").join("-");
       expect(skillNameOk(joined), isFalse);
     });

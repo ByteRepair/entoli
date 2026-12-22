@@ -66,8 +66,7 @@ void main() {
     LlmClient? judge,
     List<LlmProvider> endpoints = const [],
   }) {
-    // Its own: work a test leaves running outlives it, and would take a reply
-    // scripted for the next test.
+    // Its own: work a test leaves running would take the next test's reply.
     final model = client = FakeLlmClient(turns);
     shell = FakeShell(respond ?? okEmpty);
     final backend = BuiltinBackend(
@@ -103,8 +102,8 @@ void main() {
         lookupKey: (_) => null,
       ),
     );
-    // Athena, the default route, is in every library the app builds; a test
-    // with no library of its own gets the default project's bundled agents.
+    // Athena, the default route, is in every library; a test with no library
+    // of its own gets the default project's bundled agents.
     backend.setLibrary(
       null,
       PromptLibrary([
@@ -119,13 +118,11 @@ void main() {
     return backend;
   }
 
-  /// Most of these are not about approvals, so the default here is the chat
-  /// setting that does not stop to ask.
-  /// The message is dated [sentAt] rather than by the clock, because what the
-  /// model is shown of a user turn carries the date it was sent — so a test
-  /// comparing a live session against one rebuilt from a log has to date both
-  /// the same. [references] are the turn's `/skill` and `@agent` names, the
-  /// way the app records them when it composes.
+  /// Defaults to the chat setting that does not stop to ask, and dates the
+  /// message at [sentAt], since what the model is shown of a user turn carries
+  /// the date it was sent — so a test comparing a live session against one
+  /// rebuilt from a log has to date both the same. [references] are the
+  /// turn's `/skill` and `@agent` names.
   Future<List<AgentEvent>> send(
     BuiltinBackend backend,
     String text, {
@@ -195,8 +192,8 @@ void main() {
       )
       .toList();
 
-  /// A turn left running for the test to answer, whether what it stops on is a
-  /// command to approve or a question to pick from.
+  /// A turn left running for the test to answer, on a command to approve or a
+  /// question to pick from.
   Stream<AgentEvent> asking(
     BuiltinBackend backend,
     String text, {
@@ -279,8 +276,7 @@ void main() {
         );
 
         // The capability mechanism drops `task` from the tool list; the room
-        // contract is the turn's instructions, resolved in the repository and
-        // rendered under it.
+        // contract is the turn's instructions, resolved in the repository.
         final tools = client.calls.single.tools.map((t) => t.name).toSet();
         expect(tools, isNot(contains("task")));
         final turnMessage = client.sent.first[1].text;
@@ -624,8 +620,8 @@ void main() {
       // The user's files are read on top of it, global then project.
       expect(system, contains("global rules"));
       expect(system, contains("project rules"));
-      // The note renders before the files — the project file wins on conflict
-      // because it is rendered last, the way it is for a user's project.
+      // The note renders before the files: the project file wins on conflict,
+      // rendered last.
       expect(
         system.indexOf("This is a team room."),
         lessThan(system.indexOf("project rules")),
@@ -640,8 +636,7 @@ void main() {
       );
 
       /// The reply whose parts record [first]'s read events and say "done" —
-      /// the shape a turn's own log entry takes, which is what the next
-      /// turn's history holds.
+      /// the shape a turn's log entry takes.
       Message replyRecording(List<AgentEvent> first) => Message(
         id: "reply-1",
         role: MessageRole.assistant,
@@ -653,9 +648,8 @@ void main() {
         ],
       );
 
-      /// The shape `instructions_test.dart` builds, on this config's layout:
-      /// the global file at the data dir's root and the project's at its
-      /// workspace root.
+      /// The shape `instructions_test.dart` builds: the global file at the data
+      /// dir's root, the project's at its workspace root.
       void writeInstructions({bool importsIntoProject = false}) {
         File(config.globalInstructionsFile).writeAsStringSync(
           importsIntoProject ? "see @./notes.md" : "global rules",
@@ -716,8 +710,8 @@ void main() {
         );
 
         expect(events.whereType<InstructionsReadEvent>(), isEmpty);
-        // The files are still in front of the model: recorded once, read
-        // every turn as ever.
+        // The files are still in front of the model: recorded once, read every
+        // turn.
         expect(client.sent.last[1].text, contains("project rules"));
       });
 
@@ -731,8 +725,8 @@ void main() {
           writeInstructions();
 
           final first = await send(backend, "hi");
-          // Between turns, the project file gains an import pointing at a new
-          // file, the way a user editing it between turns reaches the next one.
+          // Between turns the project file gains an import pointing at a new
+          // file.
           File(
             p.join(config.projectWorkspaceDir(), "AGENTS.md"),
           ).writeAsStringSync("project rules\nsee @./notes.md");
@@ -785,9 +779,8 @@ void main() {
         expect(nested.single.files, [
           ref(p.join(sub, "AGENTS.md"), InstructionKind.directory),
         ]);
-        // The block rides the result, which is the only route nested
-        // instructions reach the model by — the read's own numbered lines
-        // first, then the rendered instructions.
+        // The block rides the result, the only route nested instructions reach
+        // the model by: the read's numbered lines first, then the instructions.
         final result = events.whereType<ToolResultEvent>().first.result;
         expect(
           result.output,
@@ -965,9 +958,9 @@ void main() {
       );
 
       test("a file read before a resume can be written after it", () async {
-        // A resume rebuilds the session from the log, which is what the step
-        // limit's Continue and a stopped turn's carry-on both do; the read
-        // the model made a step ago still stands.
+        // A resume rebuilds the session from the log, as the step limit's
+        // Continue and a stopped turn's carry-on both do; the read the model
+        // made a step ago still stands.
         final backend = backendOver([
           [readCall("notes.txt")],
           [finish],
@@ -1033,10 +1026,9 @@ void main() {
       );
 
       test("a retry round re-running the load is not recorded twice", () async {
-        // The first attempt fails the request; the turn's automatic retry
-        // (the controller's half — here the caller drives it) re-enters
-        // `resumeTurn` over a history holding the first round's part, so the
-        // second send's claim set already names every file.
+        // The retry (the controller's half — here the caller drives it)
+        // re-enters `resumeTurn` over a history holding the first round's
+        // part, so the second send's claim set already names every file.
         final backend = backendOver([
           [finish],
           [finish],
@@ -1136,9 +1128,8 @@ void main() {
       final system = client.sent.first[1].text;
       expect(system, contains("Recalled memories"));
       expect(system, contains("the user likes code formatted with tabs"));
-      // The other memory shares only a word the recalled one has too, which
-      // is not specific enough: it is on the index's line, nowhere else — the
-      // recall did not over-fetch it.
+      // The other memory shares only a word the recalled one has too, which is
+      // not specific enough: it is on the index's line, nowhere else.
       expect(system.split("notes about the weather").length - 1, 1);
     });
 
@@ -1262,9 +1253,8 @@ void main() {
       expect(system, contains("they take `chat:` and `project:` instead"));
     });
 
-    // A project that does not share a workspace is the answer to "a chat that
-    // must not reach past itself": the prompt names the chat's own workspace
-    // and nothing of a shared one.
+    // A project that does not share a workspace: the prompt names the chat's
+    // own workspace and nothing of a shared one.
     test("a turn with no shared workspace is told nothing of one", () async {
       final backend = backendOver([
         [finish],
@@ -1273,9 +1263,7 @@ void main() {
 
       final workspace = config.workspaceDir(chatId, project: "anonymous");
       final system = client.sent.first[1].text;
-      // The chat's own workspace is named...
       expect(system, contains(workspace));
-      // ...and the shared project workspace is not.
       expect(system, isNot(contains("shared with every other")));
     });
 
@@ -1685,11 +1673,10 @@ void main() {
     test(
       "an ordinary chat carried on after a restart is the one that was left",
       () async {
-        // The same invariant the `!` turn below keeps, for the path every other
-        // turn takes. It is what the on-device KV cache rests on: a chat reopened
-        // or regenerated has to send the text that was sent before, or every
-        // cached prefix past the system prompt misses and the whole history is
-        // read again. See "The projection" in `packages/entoli_core/lib/model/AGENTS.md`.
+        // The same invariant the `!` turn below keeps, for every other turn: a
+        // chat reopened or regenerated has to send the text that was sent
+        // before, or the on-device KV cache misses. See "The projection" in
+        // `packages/entoli_core/lib/model/AGENTS.md`.
         final live = backendOver([
           [finish],
           [finish],
@@ -1726,9 +1713,8 @@ void main() {
       },
     );
 
-    // A tool's outcome was worded twice — once as the turn ran, once out of the
-    // log — and for the file tools the two said different things, so every chat
-    // that had read or edited anything diverged the moment it was reopened.
+    // A tool's outcome was worded twice — the turn's own and the log's —
+    // and for the file tools the two differed, so a chat diverged on reopen.
     test(
       "a tool result reads the same live as it does after a restart",
       () async {
@@ -1786,8 +1772,8 @@ void main() {
     );
 
     // The live session is filled as the command finishes and a reload builds
-    // the same exchange back out of the log. Attached, because what is named to
-    // the model is the half a hand-written session line would get wrong.
+    // the same exchange out of the log. Attached, because what is named to the
+    // model is what a hand-written session line would get wrong.
     test(
       "a chat carried on after a restart is the one that was left",
       () async {
@@ -2378,10 +2364,8 @@ void main() {
       },
     );
 
-    // Why a turn is being carried on is that turn's own business, and nothing
-    // logs it. A session that went on holding it would send every later turn a
-    // conversation `conv.jsonl` cannot rebuild — the miss the projection exists
-    // to stop, in the one place that could still cause one.
+    // Why a turn was resumed is not logged: a session that kept holding it
+    // would send later turns a conversation `conv.jsonl` cannot rebuild.
     test("the reason a turn was resumed does not outlive the turn", () async {
       final interrupted = [
         Message(
@@ -2485,10 +2469,8 @@ void main() {
 
   group("the room's sessions", () {
     // The room's turns: Athena answering first, then a say addressed to
-    // @explore with their reply - the shape everything below syncs through.
-    // The constructed messages are what a turn's settle left on the log, so a
-    // reply's text is the one its script said; its id comes off the text,
-    // unique inside each test, which is all a conversation needs.
+    // @explore with their reply. The reply's text is what its script said, and
+    // its id comes off the text.
     Message sayFor(String text, List<String> addressees) => Message(
       id: "m-$text",
       role: MessageRole.user,
@@ -2517,9 +2499,8 @@ void main() {
         await send(backend, "hello");
         expect(client.sent, hasLength(1));
 
-        // What the room said since: a say addressed to @explore, and their
-        // reply, neither an exchange this backend ran. Athena's next
-        // dispatch words them into its session before the turn opens.
+        // What the room said since, neither an exchange this backend ran;
+        // Athena's next dispatch words them into its session.
         final m2 = sayFor("explore the logs, @explore", const ["@explore"]);
         final r2 = replyBy("done two", author: "@explore");
         await send(
@@ -2601,9 +2582,8 @@ void main() {
     });
 
     test("a member's warm session catches up with the room's turns", () async {
-      // One member turn, then the room runs (an exchange with Athena and another
-      // member's turn), then their say: the sync words the room's turns on
-      // the covered end, in log order.
+      // One member turn, then the room's turns, then their say: the sync words
+      // the room's turns on the covered end, in log order.
       final backend = backendOver([
         [saidOnly("done one")],
         [saidOnly("done two")],
@@ -2637,10 +2617,8 @@ void main() {
     test(
       "a caller whose thread diverges from the log is not trusted",
       () async {
-        // The session holds an exchange this backend filled; the next dispatch
-        // brings a history that words something else in the covered ids'
-        // place. The sync re-words from the log itself, never from a caller's
-        // copy.
+        // The next dispatch's history words something else in the covered ids'
+        // place; the sync re-words from the log itself, never a caller's copy.
         final backend = backendOver([
           [saidOnly("done one")],
         ]);
@@ -2676,13 +2654,10 @@ void main() {
     test(
       "a warm session's live tail confirms across a tool-calling turn",
       () async {
-        // The turn before this dispatch called a tool; the session's wording of
-        // it holds a tool call and an observation. The sync re-words the same
-        // records per message to confirm the tail, and the two wordings must
-        // agree by content: an entry that matched only by instance identity
-        // would break the confirm here, leave the session's covered ids where
-        // they were, and every room turn after it never worded into this
-        // session at all.
+        // The sync re-words the same records per message to confirm the tail,
+        // and the two wordings must agree by content: matching on instance
+        // identity would break the confirm and freeze the session's covered
+        // ids.
         final backend = backendOver([
           [bashCall("grep logs", id: "c1")],
           [saidOnly("found ten hits")],
@@ -2735,9 +2710,8 @@ void main() {
           participant: "athena",
         );
 
-        // And @explore's next dispatch words Athena's exchange in; the tool
-        // call's wording confirms once, and the prompt below words nothing
-        // twice.
+        // And @explore's next dispatch words Athena's exchange in; the prompt
+        // below words nothing twice.
         await send(
           backend,
           "carry on, @explore",
@@ -2746,8 +2720,7 @@ void main() {
         );
         expect(transcript(), contains("anyone home?"));
         expect(transcript(), contains("Message from athena"));
-        // And the turn's own prompt is the say, never worded twice, whether
-        // directly or inside the wording of the tool turn that confirmed it.
+        // The turn's own prompt is the say, never worded twice.
         expect(transcript().split("grep the logs"), hasLength(2));
       },
     );
@@ -2773,9 +2746,7 @@ void main() {
     test("an ask that fails answers nothing rather than failing", () async {
       final backend = backendOver([]);
 
-      // The provider is not one the settings know.
       expect(await backend.ask("hi", model: "m", provider: "ghost"), isNull);
-      // And a request that fails mid-call answers null too.
       client.failures[0] = const LlmException("no", statusCode: 500);
       expect(
         await backend.ask("hi", model: "fake-model", provider: "fake"),
@@ -3220,7 +3191,6 @@ void main() {
       () => store = MemoryStore(const LocalFileSystem(), config.memoryDir()),
     );
 
-    /// A store grown to [n] facts, one memory each.
     Future<List<MemoryEntry>> seed(int n) async => [
       for (var i = 0; i < n; i++) await store.add("the user likes thing $i"),
     ];

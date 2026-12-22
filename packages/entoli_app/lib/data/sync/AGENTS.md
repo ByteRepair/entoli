@@ -283,7 +283,8 @@ fields are optional: an older home sends neither, and what it sends is then
 all there is; an older mirror sends no hash, and is answered from the line it
 asked, since it would splice a whole log onto what it holds. The snapshot also
 carries the chat's `sm.json`, and every move after it arrives whole as
-`cardStatesPatch`; it is under 64 KB, so no diff.
+`cardStatesPatch`, so no diff (see "Cards" in
+`packages/entoli_core/lib/transcript/AGENTS.md`).
 
 A peer that goes away keeps its mirrors, marked stale. `ChatMirroring.peerGone` notifies in
 both directions — the chats this device served them, and the ones it mirrors
@@ -1238,10 +1239,9 @@ Backups skip `sync/` entirely (`writeBackup` passes `skipDir` to `archiveOf`):
 a backup must not carry private keys, and a restore wipes the data directory
 first — so `sync/` in a backup would silently unpair this device on every
 restore. The identity key itself lives in the keyring where there is one, not
-in `identity.json`, which holds only public facts. The provider keys and the
-TURN password are skipped with the same directory, which keeps them out of an
-export unless the user turns on Settings > Data > Include provider keys; see
-"Backing it all up" in `packages/entoli_app/lib/ui/settings/AGENTS.md`.
+in `identity.json`, which holds only public facts. See "Backing it all up" in
+`packages/entoli_app/lib/ui/settings/AGENTS.md` for what else the skip keeps
+out of a backup.
 
 **`AppConfig.ensureDirs` is what creates the directory**, beside `projects/`
 and the prompt directories, and neither writer here makes it. That is not a

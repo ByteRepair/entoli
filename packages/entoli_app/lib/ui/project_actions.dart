@@ -1,6 +1,5 @@
 /// The pages a project has beside its chats, opened by the buttons beside the
-/// sidebar's switcher and by the app's Project menu. Which it has is
-/// `Project`'s.
+/// sidebar's switcher and by the app's Project menu.
 library;
 
 import "package:flutter/material.dart";

@@ -9,22 +9,12 @@ import "package:entoli_core/model/secret_store.dart";
 const _tag = "secrets";
 
 /// Secrets in the desktop's keyring — the Secret Service API that seahorse
-/// and KWallet's manager read. One item per stored key, labelled so a user
-/// browsing their passwords knows where they came from:
-///
-///   Entoli — sync identity
-///   Entoli — paired devices
-///   Entoli — provider keys
-///   Entoli — TURN password
-///
-/// (in a debug build, "Entoli (Debug)" throughout). Lookups carry a `build`
-/// attribute beside the schema, so a debug install's items are its own and
-/// never touch the release one's — the keyring-side twin of the
-/// `entoli-debug` data directory. Where no service answers — a headless
-/// session, a minimal window manager, the dev toolbox — reads and writes
-/// fall through to the plain file under the data directory, the same store
-/// Android uses. The fallback is decided once, at first use: a session whose
-/// daemon appears later is next launch's business.
+/// and KWallet's manager read, one item per stored key labelled
+/// `$appBrand — …`. Lookups carry a `build` attribute beside the schema, so
+/// a debug install's items never touch the release one's. Where no service
+/// answers — a headless session, a minimal window manager — reads and writes
+/// fall through to the plain file under the data directory, decided once at
+/// first use: a session whose daemon appears later is next launch's business.
 class KeyringSecretStore implements SecretStore {
   KeyringSecretStore(this._fallback, {SecretServiceClient Function()? service})
     : _connect = service ?? SecretServiceClient.new;

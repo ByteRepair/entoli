@@ -1,9 +1,7 @@
 import "dart:async";
 
-/// A fixed number of places, handed out in the order they were asked for. A
-/// freed place passes straight to the first waiter, so a fresh ask cannot
-/// take it before the waiter wakes. Each wait has a key it can be taken away
-/// by.
+/// A fixed number of places handed out in order; a freed place passes straight
+/// to the first waiter, so a fresh ask cannot take it first.
 class FifoLimit<K extends Object> {
   FifoLimit(this.size, {this.changed});
 
@@ -15,11 +13,10 @@ class FifoLimit<K extends Object> {
   var _taken = 0;
   final _waiting = <K, Completer<void>>{};
 
-  /// Who waits now, in the order they asked.
   Iterable<K> get waiting => _waiting.keys;
 
-  /// A place, once one is free; [release] gives it back. Throws
-  /// [WaitDropped] where [drop] or [close] took the wait away.
+  /// A place, once one is free; throws [WaitDropped] where [drop] or [close]
+  /// took the wait away.
   Future<void> acquire(K key) async {
     if (_taken < size) {
       _taken++;
@@ -42,7 +39,6 @@ class FifoLimit<K extends Object> {
     }
   }
 
-  /// [run] in a place, given back when it is done.
   Future<T> hold<T>(K key, Future<T> Function() run) async {
     await acquire(key);
     try {
@@ -65,7 +61,6 @@ class FifoLimit<K extends Object> {
   bool dropWhere(bool Function(K key) test) =>
       [..._waiting.keys.where(test)].map(drop).fold(false, (a, b) => a || b);
 
-  /// Every wait ends without a place.
   void close() => dropWhere((_) => true);
 }
 

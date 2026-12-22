@@ -15,15 +15,8 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-// Reminders on the system's clock. Dart owns everything about what a reminder
-// is and when it next fires — this end only arms AlarmManager against times it
-// is handed, posts the completion notification, and holds what arrived while
-// nobody was listening.
-//
-// Held rather than pushed, like every channel that can be the reason the
-// process exists: an alarm may start it, so a fired reminder waits in
-// [pendingFired] until Dart asks, and the invoke behind [fired] is only a
-// nudge for an isolate that was already up.
+// Reminders on the system's clock: this end only arms AlarmManager, posts
+// notifications, and holds a fire that arrives before Dart is listening.
 object RemindersChannel {
     private const val TAG = "RemindersChannel"
     private const val CHANNEL_ID = "reminders"
@@ -41,7 +34,7 @@ object RemindersChannel {
                     handle(appContext, call, result)
                 } catch (e: Exception) {
                     // A throw in a handler reaches Dart as a platform error;
-                    // answering explicitly keeps the failure named.
+                    // answering keeps the failure named.
                     result.error("reminders", "$e", null)
                 }
             }
@@ -89,8 +82,8 @@ object RemindersChannel {
     }
 
     /// Exact where permitted, else inexact, which may fire minutes late under
-    /// Doze. Asked per schedule rather than cached: the user grants the
-    /// permission while we are up. The boot receiver re-arms through this too.
+    /// Doze; asked per schedule since the user may grant the permission while
+    /// we are up.
     internal fun schedule(context: Context, code: Int, atMs: Long) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val pending = fireIntent(context, code)
@@ -106,11 +99,10 @@ object RemindersChannel {
             .cancel(fireIntent(context, code))
     }
 
-    // The same intent shape every time for one code, or cancel would miss what
-    // schedule armed. FLAG_IMMUTABLE because Android 12 insists, UPDATE_CURRENT
-    // because re-arming replaces rather than piles up. The code rides as an
-    // extra too, since the request code itself never reaches the receiver;
-    // extras are not part of a PendingIntent's identity.
+    // The same intent shape for one code every time, or cancel would miss what
+    // schedule armed; the code rides as an extra, since the request code itself
+    // never reaches the receiver and extras are not part of a PendingIntent's
+    // identity.
     private fun fireIntent(context: Context, code: Int): PendingIntent =
         PendingIntent.getBroadcast(
             context,
@@ -121,18 +113,15 @@ object RemindersChannel {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    /// Whether a turn started right now could hold the process. A backgrounded
-    /// app may not start a foreground service at all — so a reminder's timer
-    /// firing off screen would run a turn nothing keeps alive, and Android
-    /// kills the process halfway through it. Already holding one is the other
-    /// yes: a receiver's hold, or another turn's, is a service that is already
-    /// up and may be started again.
+    /// Whether a turn started now could hold the process: a backgrounded app
+    /// may not start a foreground service, so a fire off screen would run a
+    /// turn nothing keeps alive.
     private fun canHoldTurn(): Boolean {
         if (ForegroundWork.busy) return true
         val state = ActivityManager.RunningAppProcessInfo()
         ActivityManager.getMyMemoryState(state)
-        // Lower is nearer the user; foreground is the one importance that is
-        // allowed to start a service of its own accord.
+        // Lower is nearer the user; foreground is the one importance allowed to
+        // start a service of its own accord.
         return state.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
     }
 
@@ -153,9 +142,8 @@ object RemindersChannel {
             context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
 
-    /// Open the system's notification settings for this app. A settings page
-    /// has an activity behind it but this object does not hold one, and a cold
-    /// start never has one at all — the indirection is what makes both work.
+    /// Open the system's notification settings; a settings page needs an
+    /// activity and this object holds none.
     private fun requestNotifications(context: Context) {
         val intent = if (Build.VERSION.SDK_INT >= 26) {
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -168,9 +156,8 @@ object RemindersChannel {
 
     private fun postNotification(context: Context, call: MethodCall) {
         val manager = context.getSystemService(NotificationManager::class.java)
-        // Two channels, one port: the reminder completions and a turn failure
-        // post through the same method and the same tap route, but a user who
-        // wants one half quiet silences a channel, not the other feature.
+        // Two channels, one port: a user who wants reminder completions quiet
+        // silences that channel, not the turn failures.
         val channelId = call.argument<String>("channel") ?: CHANNEL_ID
         val channelName = if (channelId == "turns") "Turn failures" else "Finished reminders"
         manager.createNotificationChannel(
@@ -203,8 +190,7 @@ object RemindersChannel {
         manager.notify(chatId?.hashCode() ?: NO_CHAT_NOTIFICATION_ID, builder.build())
     }
 
-    /// A completion notification was tapped. Called from MainActivity onCreate
-    /// and onNewIntent, whichever ran; consumed like the fires are.
+    /// A completion notification was tapped; consumed like the fires are.
     fun receive(context: Context, intent: Intent?) {
         val chatId = intent?.getStringExtra(EXTRA_CHAT_ID) ?: return
         intent.removeExtra(EXTRA_CHAT_ID)

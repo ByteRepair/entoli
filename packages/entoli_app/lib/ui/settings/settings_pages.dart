@@ -24,7 +24,6 @@ import "terminal_settings.dart";
 import "trigger_settings.dart";
 import "voice_settings.dart";
 
-/// [category]'s page, in either of Settings' layouts.
 SettingsCategoryPage settingsPageOf(SettingsCategory category, {Key? key}) =>
     switch (category) {
       SettingsCategory.profile => _ProfileSettings(key: key),
@@ -61,7 +60,6 @@ final _offeredProvider = Provider.family<bool, SettingsCategory>(
   (ref, category) => settingsPageOf(category).verdict(RefReader(ref)).shown,
 );
 
-/// The profile, as the draft page its card opens.
 class _ProfileSettings extends SettingsCategoryPage {
   const _ProfileSettings({super.key});
 
@@ -77,7 +75,6 @@ class _ProfileSettings extends SettingsCategoryPage {
   ];
 }
 
-/// The welcome tour, which is not settings and opens as a page of its own.
 class _WelcomeSettings extends SettingsCategoryPage {
   const _WelcomeSettings({super.key});
 

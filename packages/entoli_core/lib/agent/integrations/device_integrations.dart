@@ -7,9 +7,9 @@ import "../../model/documents.dart" show RenameWriter;
 import "../../model/log.dart" show logFailure;
 import "integration.dart";
 
-/// One of the device's integrations as it stands: whether the user switched
-/// it on here, and what the system says about it now. A sub-integration's
-/// names its parent's, and is live only while that is.
+/// One of the device's integrations as it stands: whether the user switched it
+/// on here, and what the system says about it now. A sub-integration's is live
+/// only while its parent's is.
 class IntegrationState {
   IntegrationState({
     required this.integration,
@@ -40,17 +40,15 @@ class IntegrationState {
       (parent == null || parent!.live || parent!.switchable);
 }
 
-/// The integrations this device implements, which of them the user
-/// switched on here, and what was filled in for those with settings. Both
-/// are `<dataDir>/integrations.json`, one of the machine-local files: a
-/// backup leaves it out and sync never carries it, since what a device lets
-/// the agent reach is that device's to say. A secret field is in [AppSecrets]
-/// instead, out of backups too.
+/// The integrations this device implements, which the user switched on here,
+/// and what was filled in for those with settings: both in
+/// `<dataDir>/integrations.json`, a machine-local file a backup leaves out,
+/// since what a device lets the agent reach is that device's to say. A secret
+/// field is in [AppSecrets] instead.
 ///
-/// A switch is the app's own and the system's permission is the platform's,
-/// and a turn is handed an integration only where both say yes: the
-/// permission may have been granted for some other reason, and taken back in
-/// the system's settings since.
+/// A turn is handed an integration only where the app's switch and the
+/// system's permission both say yes, the permission having possibly been
+/// granted for some other reason or taken back since.
 class DeviceIntegrations {
   DeviceIntegrations(this._config, this.all, {this._secrets})
     : _write = RenameWriter(_config.fs);
@@ -68,10 +66,9 @@ class DeviceIntegrations {
 
   final List<Integration> all;
 
-  /// Every integration with its switch and the system's word, each before
-  /// its sub-integrations. One the device turns out not to have is left
-  /// out, and so is everything under it, which is not asked. Each level's
-  /// platforms are asked at once.
+  /// Every integration with its switch and the system's word, each before its
+  /// sub-integrations, each level's platforms asked at once. One the device
+  /// does not have is left out, and so is everything under it.
   Future<List<IntegrationState>> states() async {
     if (all.isEmpty) return const [];
     final switched = (await _read()).on;
@@ -131,11 +128,10 @@ class DeviceIntegrations {
     }
   }
 
-  /// Switches [integration] on, and every integration above it that is
-  /// off, the topmost first, asking the system where it has not been asked.
-  /// Each stays off unless access is granted, and the first refusal stops
-  /// the rest: the answer names which integration answered, so the caller
-  /// can say what to do about a refusal.
+  /// Switches [integration] on, and every integration above it that is off,
+  /// the topmost first, asking the system where it has not been asked. Each
+  /// stays off unless access is granted, and the first refusal stops the rest,
+  /// the answer naming which integration answered.
   Future<SwitchAnswer> switchOn(Integration integration) async {
     final states = {
       for (final state in await this.states()) state.integration: state,
@@ -270,8 +266,7 @@ class _File {
 }
 
 /// What switching an integration on came to: the system's word, which
-/// integration said it — the one asked for, or one above it that had to be
-/// switched on first — and which were switched on on the way.
+/// integration said it, and which were switched on on the way.
 class SwitchAnswer {
   const SwitchAnswer(this.integration, this.access, [this.switched = const []]);
 

@@ -17,10 +17,8 @@ import "../harness.dart";
 void main() {
   late TestApp app;
 
-  // What the picker names each environment, and what it reads with none
-  // picked: a phone has no shell of its own to offer in its place. Whether
-  // one enforces the sandbox is the status card's alone; the tests' host
-  // enforces nothing unless told.
+  // What the picker names each environment: a phone has no shell of its own to
+  // offer in its place.
   const none = "None";
   const host = "Host";
   const alpine = "Alpine Linux";
@@ -83,8 +81,7 @@ void main() {
     expect(find.byTooltip("Delete"), findsNothing);
     expect(find.textContaining("tool/android/build.sh"), findsNothing);
 
-    // Nothing installed yet, so nothing to pick, and no shell of the
-    // device's own offered in its place.
+    // Nothing installed yet, so nothing to pick.
     expect(find.text("Commands run on"), findsOneWidget);
     expect(find.text("Nothing downloaded yet."), findsOneWidget);
     expect(find.text("Host"), findsNothing);
@@ -118,8 +115,7 @@ void main() {
 
     expect(app.container.read(installedRootfsProvider), {"alpine"});
     expect(find.byTooltip("Delete"), findsOneWidget);
-    // Installed is not the same as chosen: what commands run on is the user's
-    // to say, and a download is not that.
+    // Installed is not chosen: what commands run on is the user's to say.
     expect(app.container.read(appSettingsProvider).rootfsId, isNull);
     await tester.tap(find.text(none));
     await settleIo(tester);

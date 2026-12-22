@@ -6,9 +6,9 @@ import "../workspace.dart";
 part "workspace_call.freezed.dart";
 part "workspace_call.g.dart";
 
-/// One call of a [Workspace]'s, made on one device and run [on] the other's.
-/// A file's text is not in it, nor in its answer: it crosses beside them.
-/// A case added, removed or renamed is a change of the protocol's.
+/// One call of a [Workspace]'s, made on one device and run [on] the other's;
+/// a file's text is not in it, nor in its answer, and a case added, removed or
+/// renamed changes the protocol.
 @freezed
 sealed class WorkspaceCall with _$WorkspaceCall {
   const WorkspaceCall._();
@@ -69,7 +69,6 @@ sealed class WorkspaceCall with _$WorkspaceCall {
   }
 }
 
-/// What a [WorkspaceCall] returned, under what it is.
 @freezed
 abstract class WorkspaceAnswer with _$WorkspaceAnswer {
   const factory WorkspaceAnswer({
@@ -78,7 +77,6 @@ abstract class WorkspaceAnswer with _$WorkspaceAnswer {
     /// Null where what was read is not text.
     @JsonKey(includeFromJson: false, includeToJson: false) String? text,
 
-    /// Whether [text] stops short of the file's end.
     @Default(false) bool truncated,
     String? path,
   }) = _WorkspaceAnswer;

@@ -19,8 +19,8 @@ const mlxChannel = MethodChannel("agent_chat/mlx");
 
 /// MLX through mlx-swift-lm: iOS 27 and macOS 27, where the build links the
 /// package. Its models are loaded by the Swift half of [mlxChannel], in
-/// whichever process the [ModelProcess] says — the model host on macOS, this one
-/// on iOS. See "The MLX models" in `ios/AGENTS.md`.
+/// whichever process the [ModelProcess] says. See "The MLX models" in
+/// `ios/AGENTS.md`.
 class MlxEngine extends RuntimeEngine {
   MlxEngine(
     LocalModelStore store,
@@ -44,18 +44,16 @@ class MlxEngine extends RuntimeEngine {
   @override
   List<LocalModel> get catalog => mlxCatalog;
 
-  /// Where the models have a process of their own, all of it: every model
-  /// in it shares one runtime, one Metal device and one buffer cache, which
-  /// the rows' sum would leave out. In the app's own process, the rows.
+  /// Where the models have a process of their own, all of it: every model in it
+  /// shares one runtime, one Metal device and one buffer cache, which the rows'
+  /// sum would leave out. In the app's own process, the rows.
   @override
   Future<int?> footprint() => _process.footprint();
 }
 
 /// How an MLX model is loaded: by name and directory, over the channel to its
-/// Swift half. The GPU is the only device, so there is no device or thread
-/// count to choose, and the context is the [BudgetPlan]'s, so there is none
-/// to choose there either. Keeping prompts changes nothing about a load, so
-/// it is not in one.
+/// Swift half. The GPU is the only device, the context is the [BudgetPlan]'s,
+/// and keeping prompts changes nothing about a load.
 class MlxRuntime extends LocalRuntime {
   MlxRuntime(this._process, {this.budget, this.budgetRequired = false})
     : _channel = _process.channel(mlxChannel.name);
@@ -135,8 +133,8 @@ class MlxInstance extends LocalInstance {
     super.load, {
     required super.onChange,
   }) {
-    // A row that says why, as a llama.cpp server that exited leaves one, and
-    // the next turn to ask for the model loads it again in a new process.
+    // A row that says why, and the next turn to ask for the model loads it
+    // again in a new process.
     unawaited(
       _lease.lost.then(
         (_) => markFailed("The model host quit, taking the model with it."),
@@ -209,8 +207,7 @@ class MlxInstance extends LocalInstance {
       });
 
   /// A reply whose peak came within a tenth of MLX's budget says the plans'
-  /// working memory is short of what MLX takes. Both are the process's —
-  /// every loaded model's — as MLX counts them.
+  /// working memory is short of what MLX takes.
   void _checkPeak(Map<Object?, Object?> done) {
     final peak = done["peakBytes"], budget = done["budgetBytes"];
     if (peak is! int || budget is! int) return;
@@ -219,7 +216,6 @@ class MlxInstance extends LocalInstance {
     }
   }
 
-  /// A message as the Swift half reads it.
   static Map<String, Object?> _wire(LlmMessage message) => {
     "role": message.role.name,
     "content": channelText(message),

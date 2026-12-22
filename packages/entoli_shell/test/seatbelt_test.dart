@@ -11,8 +11,7 @@ import "temp_dir.dart";
 
 void main() {
   // `sandbox-exec` is run for real: what Seatbelt denies is decided in the
-  // kernel, and nothing short of it says whether the profile does what it
-  // claims. Only a Mac has it.
+  // kernel.
   final skip = Platform.isMacOS ? null : "Seatbelt is macOS's";
 
   late Directory root;
@@ -108,8 +107,7 @@ void main() {
     );
   }, skip: skip);
 
-  /// Sends a datagram to an address of documentation, which nothing answers:
-  /// the kernel refuses it or not, with no network needed to tell.
+  /// Sends a datagram to an address of documentation, which nothing answers.
   const reachOut = "echo x > /dev/udp/192.0.2.1/9";
 
   test("localhost is open and the network is not, unless granted", () async {

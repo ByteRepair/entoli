@@ -371,7 +371,6 @@ void main() {
     );
     expect(boxOf("src").value, isNull);
 
-    // Folded and opened again by its chevron, b.txt is still picked.
     await tester.tap(find.byIcon(Icons.chevron_right));
     await settleIo(tester);
     expect(find.text("b.txt"), findsNothing);
@@ -386,7 +385,6 @@ void main() {
     expect(boxOf("src").value, isTrue);
     expect(find.text("2 selected"), findsOneWidget);
 
-    // Unpicking src unpicks all it holds; picking it picks it whole.
     await tester.tap(find.text("src"));
     await tester.pump();
     expect(boxOf("b.txt").value, isFalse);
@@ -395,7 +393,6 @@ void main() {
     await tester.pump();
     expect(find.text("2 selected"), findsOneWidget);
 
-    // Unpicking one file of a picked folder keeps the rest picked.
     await tester.tap(find.text("b.txt"));
     await tester.pump();
     expect(boxOf("src").value, isNull);

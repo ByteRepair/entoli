@@ -19,12 +19,9 @@ import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
 
-// The workspaces in the Files app and in every picker that asks for a file or a
-// folder. See "The workspaces in the Files app" in AGENTS.md.
-//
-// Queried with no Flutter engine running — the Files app starts the process by
-// asking — so the layout `AppConfig` composes is read off the disk here, and
-// `isWorkspacePath` with `projectOf` is the whole of that agreement.
+// The workspaces in the Files app and in every picker; queried with no engine
+// running, so the layout `AppConfig` composes is read off the disk here. See
+// "The workspaces in the Files app" in AGENTS.md.
 class WorkspaceProvider : DocumentsProvider() {
     override fun onCreate() = true
 
@@ -71,9 +68,9 @@ class WorkspaceProvider : DocumentsProvider() {
         }
         val parent = locate(parentDocumentId)
         parent.file.listFiles()?.sortedWith(BY_NAME)?.forEach { child ->
-            // Resolved rather than trusted: the agent's own commands run in
-            // these directories, so a link out of one is something it can have
-            // been told to leave behind.
+            // Resolved rather than trusted: the agent's commands run in these
+            // directories, so a link out of one is something it can leave
+            // behind.
             if (contains(parent.workspace, child.canonicalFile)) {
                 cursor.addFile(
                     "$parentDocumentId/${child.name}",
@@ -114,9 +111,8 @@ class WorkspaceProvider : DocumentsProvider() {
     override fun deleteDocument(documentId: String) {
         val found = locate(documentId)
         if (isFixed(found)) throw UnsupportedOperationException("$documentId cannot be deleted")
-        // The link itself, not what `locate` resolved it to, and links inside a
-        // folder are removed rather than followed: one can point out of the
-        // workspace, or at a sibling the user did not ask to lose.
+        // The link itself, not what `locate` resolved it to: one can point out
+        // of the workspace or at a sibling the user did not ask to lose.
         deleteTree(File(dataDir, documentId).toPath())
         revokeDocumentPermission(documentId)
         notifyChildren(documentId.substringBeforeLast('/'))
@@ -185,9 +181,8 @@ class WorkspaceProvider : DocumentsProvider() {
     }
 
     /**
-     * Only the workspaces are reachable: a document id has to name one before
-     * anything under it resolves, and has to still be inside it once every link
-     * in it has been followed.
+     * Only the workspaces are reachable: a document id has to name one, and has
+     * to still be inside it once every link in it has been followed.
      */
     private fun locate(documentId: String): Found {
         val segments = documentId.split('/')
@@ -203,11 +198,9 @@ class WorkspaceProvider : DocumentsProvider() {
     }
 
     /**
-     * The project a project document id names, empty for the root — which is
-     * every project rather than one. Held to `AppConfig.projectDir`'s rule of
-     * one directory under `projects/`, because a tree grant lets the app holding
-     * it compose ids of its own: `:..` is one that arrives rather than one that
-     * was handed out.
+     * The project a project document id names, empty for the root. Held to
+     * `AppConfig.projectDir`'s rule of one directory under `projects/`, since a
+     * tree grant lets the app compose ids of its own.
      */
     private fun projectOf(documentId: String): String {
         val name = documentId.substring(PROJECT.length)
@@ -216,10 +209,8 @@ class WorkspaceProvider : DocumentsProvider() {
     }
 
     /**
-     * Whether a document id names a workspace or something inside one — so
-     * `chats/`, holding the conversation and what was attached to it, is not in
-     * the tree and cannot be asked for. A chat's own workspace is inside the
-     * project's, so there is one shape to name and not two.
+     * Whether a document id names a workspace or something inside one; `chats/`
+     * is not in the tree and cannot be asked for.
      */
     private fun isWorkspacePath(segments: List<String>) =
         segments.size >= WORKSPACE_DEPTH &&
@@ -239,9 +230,9 @@ class WorkspaceProvider : DocumentsProvider() {
         if (!workspace.isDirectory) return
         val id = "projects/$project/workspace"
         addFile(id, Found(workspace, workspace), WORKSPACE)
-        // The chats' own, which are folders in the workspace above them. Named
-        // here as well as reachable by opening `chats/`, since a title is what
-        // the user picked one by.
+        // The chats' own, folders in the workspace above them; named here as
+        // well as reachable by opening `chats/`, since a title is what the user
+        // picked one by.
         File(workspace, "chats").listFiles()?.sortedWith(BY_NAME)?.forEach { chat ->
             if (chat.isDirectory) {
                 addFile("$id/chats/${chat.name}", Found(chat, workspace), chatTitle(dir, chat.name))
@@ -305,9 +296,8 @@ class WorkspaceProvider : DocumentsProvider() {
     }
 
     // The chat's title lives with the conversation rather than in the workspace
-    // named after it. Read behind the app's back, which is safe for the reason
-    // the documents are written through a rename: there is no half-written
-    // `state.json` to catch.
+    // named after it; read behind the app's back, safe because documents are
+    // written through a rename.
     private fun chatTitle(projectDir: File, chatId: String): String = try {
         JSONObject(File(projectDir, "chats/$chatId/state.json").readText())
             .optString("title").ifBlank { chatId }
@@ -315,19 +305,16 @@ class WorkspaceProvider : DocumentsProvider() {
         chatId
     }
 
-    // The shape rule, `isProjectDirName` in packages/entoli_core/lib/model/project.dart, bar
-    // `default`, a name Dart has no need of because `null` is the default
-    // project there, and a directory like any other here. And a workspace
-    // that is not shared is not in the tree either, `UNBROWSED` below: a
-    // chat that must not reach past itself is not one whose scratch the
-    // Files app browses.
+    // The shape rule, `isProjectDirName` in
+    // packages/entoli_core/lib/model/project.dart, bar `default`, a name Dart
+    // has no need of; a workspace that is not shared is not in the tree either,
+    // as `UNBROWSED` below.
     private fun isProjectDir(name: String) =
         name.isNotEmpty() && !name.startsWith(".") && !name.contains('/') && name !in UNBROWSED
 
     // `viewerMime`, in packages/entoli_core/lib/model/mime.dart: octet-stream
-    // throws away the one fact that decides whether anything opens the file at
-    // all, so an unrecognised one is offered as text, which is what most of a
-    // workspace is.
+    // throws away the one fact that decides whether anything opens the file, so
+    // an unrecognised one is offered as text.
     private fun mimeOf(file: File): String = when {
         file.isDirectory -> Document.MIME_TYPE_DIR
         else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase())
@@ -351,18 +338,17 @@ class WorkspaceProvider : DocumentsProvider() {
     private companion object {
         // A document id is either a project — ":" for the root, which is all of
         // them, and ":<name>" for one — or a path relative to the data
-        // directory, which is what every file and folder in a workspace is.
-        // Nothing can be read as both: a real path always starts `projects`.
+        // directory. Nothing can be read as both: a real path always starts
+        // `projects`.
         const val PROJECT = ":"
 
         // `defaultProjectDir`, in packages/entoli_core/lib/model/project.dart.
         const val DEFAULT = "default"
 
-        // The built-in projects' directories whose workspace is not shared,
-        // in packages/entoli_core/lib/model/builtin_project.dart, restated because no Dart is
-        // running when this is queried. Kept in step by hand, like `DEFAULT`.
-        // A built-in that shared its workspace would be in the tree like any
-        // other project, and would leave this set.
+        // The built-in projects' directories whose workspace is not shared, in
+        // packages/entoli_core/lib/model/builtin_project.dart, restated because
+        // no Dart is running when this is queried. Kept in step by hand, like
+        // `DEFAULT`.
         val UNBROWSED = setOf("anonymous")
 
         // `projects/<name>/workspace`, which every reachable path starts with.
@@ -372,9 +358,9 @@ class WorkspaceProvider : DocumentsProvider() {
         // directory called `workspace`.
         const val WORKSPACE = "Workspace"
 
-        // `Workspace.list`'s order, in packages/entoli_core/lib/model/workspace.dart, minus the
-        // folders-first half: DocumentsUI re-sorts by whatever the user picked,
-        // so a second stat per row to group them buys nothing.
+        // `Workspace.list`'s order, in
+        // packages/entoli_core/lib/model/workspace.dart, minus the
+        // folders-first half: DocumentsUI re-sorts by whatever the user picked.
         val BY_NAME: Comparator<File> = compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
 
         val ROOT_COLUMNS = arrayOf(

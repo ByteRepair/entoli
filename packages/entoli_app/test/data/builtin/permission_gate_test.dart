@@ -61,8 +61,8 @@ void main() {
   ToolResult results(List<AgentEvent> events, {int which = 0}) =>
       events.whereType<ToolResultEvent>().toList()[which].result;
 
-  /// The agent under test, carrying [rules]. The rest mirrors `agentOver` in
-  /// builtin_agent_test.dart, trimmed to what the rule gate needs.
+  /// The agent under test, carrying [rules]; the rest mirrors `agentOver` in
+  /// builtin_agent_test.dart.
   BuiltinAgent agentOver(
     FakeLlmClient client, {
     List<PermissionRule> permissions = const [],
@@ -198,7 +198,6 @@ void main() {
           ),
         ],
       ).run(userMessage("go")).toList();
-      // The banner answered deny: nothing ran.
       expect(shell.ran, isEmpty);
     });
 
@@ -219,8 +218,7 @@ void main() {
           ),
         ],
       ).run(userMessage("go")).toList();
-      // `curl example.com` found no allow: the call went to the banner, which
-      // the test denied. The command never ran.
+      // `curl example.com` found no allow, so the banner denied it.
       expect(shell.ran, isEmpty);
     });
 
@@ -262,7 +260,7 @@ void main() {
             ),
           ],
         ).run(userMessage("go")).toList();
-        // Escalated to the banner (the test answered deny), never run silently.
+        // Escalated to the banner, never run silently.
         expect(shell.ran, isEmpty);
         expect(events.whereType<ApprovalRequestEvent>(), isNotEmpty);
       },
@@ -271,12 +269,9 @@ void main() {
     test(
       "a bare command an Always answer covered is not asked again",
       () async {
-        // The shape the live run tripped over: the rule an Always answer writes
-        // is `npm test *`, and the next call is the bare `npm test` — no
-        // arguments, nothing after the pattern's space. The banner must not
-        // return for what the user already said always to. `npm test` because
-        // the tier must not cover it first: the derivation is what is under
-        // test, not the parse's own read-only answer.
+        // The shape the live run tripped over: Always writes `npm test *`, and
+        // the next call is the bare `npm test`, with nothing after the space;
+        // `npm test` so the tier does not cover it first.
         final client = FakeLlmClient([
           [bashCall("npm test")],
           [bashCall("npm test")],
@@ -309,8 +304,6 @@ void main() {
         approveMode: ApproveMode.ask,
         approvals: [ApprovalResponse.allow, ApprovalResponse.deny],
       ).run(userMessage("go")).toList();
-      // The first ran on the user's one answer; the second waited for the
-      // banner again and was denied there.
       expect(shell.ran, ["npm test"]);
     });
 
@@ -471,9 +464,8 @@ void main() {
 
   group("auto mode with no sandbox", () {
     test("a read the parse proves non-modifying runs silently", () async {
-      // The live shape this pins: chat with no rules, app mode auto, the
-      // parse rates `git status` non-modifying before any model is asked —
-      // the command runs and neither classifier nor banner saw it.
+      // The live shape this pins: no rules and mode auto, the parse rates
+      // `git status` non-modifying, so neither classifier nor banner sees it.
       final client = FakeLlmClient([
         [bashCall("git status")],
         [finish],
@@ -548,10 +540,8 @@ void main() {
         approvals: [ApprovalResponse.deny],
         classifier: FakeClassifier(decision: ClassifierVerdict.ask),
       ).run(userMessage("go")).toList();
-      // The classifier's ask reached the banner; the test denied it there.
       expect(shell.ran, isEmpty);
 
-      // The answer rules: an allow runs it after the same banner.
       final allowedClient = FakeLlmClient([
         [bashCall("cp notes.txt /etc/notes-backup")],
         [finish],
@@ -567,7 +557,6 @@ void main() {
       expect(shell.ran.last, contains("cp notes.txt"));
     });
 
-    /// One message calling `bash` once per name in [names].
     List<LlmChunk> commands(List<String> names) => [
       LlmCompletion(
         message: LlmMessage(
@@ -628,9 +617,8 @@ void main() {
     });
 
     test("no classifier falls back to asking for every command", () async {
-      // A command the parse does not cover: `auto` without a classifier is
-      // the fallback that asks — the bare `ls` beside it would run from the
-      // deterministic tier.
+      // A command the parse does not cover: `auto` with no classifier falls
+      // back to asking, where a bare `ls` would run from the tier.
       final client = FakeLlmClient([
         [bashCall("touch note.txt")],
         [finish],
@@ -684,7 +672,6 @@ void main() {
           ),
         ],
       ).run(userMessage("go")).toList();
-      // The user's deny outranks whatever the classifier would have said.
       expect(shell.ran, isEmpty);
     });
   });
@@ -734,8 +721,8 @@ void main() {
       final agent = agentOver(client, approveMode: ApproveMode.ask);
       final events = await agent.run(userMessage("go")).toList();
       expect(events.whereType<ApprovalRequestEvent>(), hasLength(1));
-      // The harness's default answers the banner; what the test pins is that
-      // the banner is where the answer comes from, not the parse's vouch.
+      // The harness's default answers the banner: the test pins that the banner
+      // is where the answer came from, not the parse's vouch.
       expect(shell.ran, hasLength(1));
     });
 
@@ -770,7 +757,7 @@ void main() {
         approveMode: ApproveMode.ask,
       ).run(userMessage("go")).toList();
       // The banner is where the standing answer comes from; the harness's
-      // default allows it, and the command runs.
+      // default allows it.
       expect(events.whereType<ApprovalRequestEvent>(), hasLength(1));
       expect(shell.ran, hasLength(1));
     });
@@ -1373,10 +1360,8 @@ void main() {
         approveMode: ApproveMode.never,
         writableDirs: [repo, gone, p.join(repo, "missing.txt"), logs],
       ).run(userMessage("go")).toList();
-      // The project's workspace, then the persisted tier's grant — a folder
-      // gone from the machine, or never one, granting nothing — is what the
-      // command's confinement carries, ahead of the toolchain caches this
-      // machine happens to have.
+      // The project's workspace, then the persisted grants that are still
+      // folders, ahead of the toolchain caches this machine happens to have.
       expect(shell.sandboxes.single!.extraWrites.take(3), [
         p.dirname(p.dirname(workspaceDir)),
         repo,

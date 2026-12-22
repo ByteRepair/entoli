@@ -13,7 +13,7 @@ abstract interface class DocumentHost {
 }
 
 /// What a `TextFileView` edits: a file on disk, or text a page holds and is
-/// handed back. The view asks the document rather than which kind it is.
+/// handed back.
 sealed class EditorDocument {
   const EditorDocument();
 
@@ -40,7 +40,7 @@ sealed class EditorDocument {
   Future<void> save(String text, DocumentHost host);
 
   /// What Copy puts on the clipboard: [shown], or the whole where it was too
-  /// large to be shown and [shown] is null.
+  /// large to be shown.
   Future<String> copyText(String? shown);
 }
 
@@ -50,7 +50,6 @@ final class FileDocument extends EditorDocument {
 
   final String path;
 
-  /// What [path] is in.
   final Workspace workspace;
 
   @override
@@ -84,7 +83,7 @@ final class FileDocument extends EditorDocument {
 }
 
 /// Markdown a page is editing, such as a prompt: opened for editing, and on
-/// save handed back to whoever opened it rather than written.
+/// save handed back rather than written.
 final class DraftDocument extends EditorDocument {
   const DraftDocument({required this.text, this.hint});
 

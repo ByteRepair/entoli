@@ -24,7 +24,6 @@ import "package:entoli_core/agent/tools/agent_tool.dart";
 import "../../fakes.dart";
 import "builtin_fakes.dart";
 
-/// A tab that records what it was asked and answers with fixed text.
 class FakeBrowserTab implements BrowserTab {
   final calls = <String>[];
 
@@ -125,7 +124,6 @@ class FakeBrowserTab implements BrowserTab {
   );
   Completer<String>? _waiting;
 
-  /// What a sign-in typed into the page, as the real tab would.
   final typedIn = <String>[];
 
   @override
@@ -798,7 +796,6 @@ void main() {
           classifier: classifier,
           inWorkspace: report,
         ).run(userMessage("go")).toList();
-        // The click asked nobody; only the upload reached the classifier.
         expect(
           [for (final (tool, _) in classifier.asked) tool],
           [browserUploadToolName],

@@ -27,7 +27,6 @@ import "package:entoli_core/view/widgets/paper_slip.dart";
 import "project_palette.dart";
 import "pull_requests.dart";
 
-/// The sidebar's width where it is docked beside the chat pane.
 const sidebarWidth = 300.0;
 
 class Sidebar extends ConsumerStatefulWidget {
@@ -41,14 +40,9 @@ class _SidebarState extends ConsumerState<Sidebar> {
   final TextEditingController _search = TextEditingController();
 
   /// A notifier rather than `setState`: the list is what a keystroke changes,
-  /// and the project switcher above it has no business rebuilding to answer one.
-  ///
-  /// Rather than listening to `_search` directly, which is a
-  /// `ValueListenable<TextEditingValue>` and would do — but the value it
-  /// carries is the text *and the caret*, so moving the caret in the field
-  /// would rebuild and regroup the whole list. This holds the text alone, and
-  /// so only fires when the text is what changed. Same reason `Composer` keeps
-  /// `_canSend`.
+  /// and the switcher above it has no business rebuilding to answer one. It
+  /// holds the text alone, not `_search`'s value, so moving the caret does not
+  /// rebuild and regroup the whole list.
   final ValueNotifier<String> _query = ValueNotifier("");
 
   @override
@@ -65,8 +59,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
   }
 
   /// The buttons beside the switcher: the pages the project has beside its
-  /// chats, which `project_actions.dart` says. A project on several devices
-  /// has its memories and settings on each.
+  /// chats, which `project_actions.dart` says.
   List<Widget> _projectButtons(
     BuildContext context,
     WidgetRef ref,
@@ -197,9 +190,7 @@ class _ProjectPageButton extends ConsumerWidget {
 final _noMatch = Phrase((tr) => tr.shell.noChatsTitleMatchesThat);
 
 /// [list] under the search field, whose round button is new chat while the
-/// field is empty and clear once it holds anything. With no [list] — no chats
-/// to search — the field goes and the button stays, being where a new chat is
-/// made, over [nothing].
+/// field is empty and clear once it holds anything.
 class _Searchable extends ConsumerWidget {
   const _Searchable({required this.search, required this.nothing, this.list});
 
@@ -243,10 +234,9 @@ class _Searchable extends ConsumerWidget {
 }
 
 /// The chats of the project being shown: this device's where it is here, and
-/// the paired devices' it holds. [chatListProvider] — which re-reads
-/// every chat's `state.json` when it is invalidated, and every local turn
-/// invalidates it — is watched only where the group is here, and the paired
-/// devices' chats only where it is elsewhere too.
+/// the paired devices' it holds. [chatListProvider] is watched only where the
+/// project is here: it re-reads every chat's `state.json` when invalidated, and
+/// every local turn invalidates it.
 class _ProjectChatList extends ConsumerWidget {
   const _ProjectChatList({required this.query, required this.search});
 
@@ -305,10 +295,8 @@ class _ProjectChatList extends ConsumerWidget {
   }
 }
 
-/// A paired device's chat. Read-only by nature — the home device owns the
-/// log — so the row carries none of a local chat's menu that would write to a
-/// disk this device does not have ([onPairedChat]). With the device away, the
-/// chat being read says it is offline.
+/// A paired device's chat, read-only by nature: the home device owns the log,
+/// so the row carries none of a local chat's menu ([onPairedChat]).
 class _MirroredChatTile extends StatelessWidget {
   const _MirroredChatTile(this.entry);
 
@@ -334,9 +322,8 @@ class _MirroredChatTile extends StatelessWidget {
   }
 }
 
-/// The chats of the project being shown, filtered by what is in the search
-/// field and under a heading for the day, the week or the month they were last
-/// touched in.
+/// The chats of the project being shown, filtered by the search field and
+/// headed by when they were last touched.
 class _ChatList extends ConsumerWidget {
   const _ChatList({required this.chats, required this.query, this.tile});
 
@@ -360,9 +347,8 @@ class _ChatList extends ConsumerWidget {
         if (groups.isEmpty) return Nothing(_noMatch.said(context.tr));
         Widget row(ChatState chat) => tile?.call(chat) ?? _ChatTile(chat: chat);
         // A sliver per group rather than one list over headings and chats
-        // flattened together: the flat form has to say which of the two each
-        // row is, and there is no shape for that which is not two nullable
-        // fields of which exactly one is ever set.
+        // flattened together: the flat form would have to say which of the two
+        // each row is.
         return CustomScrollView(
           slivers: [
             for (final group in groups) ...[
@@ -531,7 +517,6 @@ class _ChatTile extends ConsumerWidget {
       ];
 }
 
-/// The project being shown, and the way to the palette that changes it.
 class _ProjectMenu extends ConsumerWidget {
   const _ProjectMenu();
 

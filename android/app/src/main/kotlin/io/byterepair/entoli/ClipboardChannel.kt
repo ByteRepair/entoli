@@ -11,9 +11,9 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
-// The copy with formatting, which Flutter's own clipboard call cannot make:
-// it writes plain text only. And the files a paste brings, which it cannot
-// read. See rich_clipboard.dart and clipboard_files.dart.
+// The copy with formatting, which Flutter's clipboard call cannot make, and the
+// files a paste brings, which it cannot read. See rich_clipboard.dart and
+// clipboard_files.dart.
 object ClipboardChannel {
     private val reads = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -42,8 +42,7 @@ object ClipboardChannel {
                     )
                 }
                 "readFiles" -> {
-                    // A text clip has no URIs, so it answers nothing and the
-                    // field pastes it.
+                    // A text clip has no URIs, so the field pastes it.
                     val uris = clipboard.primaryClip?.let { clip ->
                         (0 until clip.itemCount).mapNotNull { clip.getItemAt(it).uri }
                     }.orEmpty()

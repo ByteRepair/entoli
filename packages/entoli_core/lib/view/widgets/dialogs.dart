@@ -24,8 +24,7 @@ Future<void> copyToClipboard(
 }
 
 /// Run a [work] whose future nobody would await — a sync verb handed to an
-/// `onPressed` — and catch its failure with [say], where dropping it left a
-/// button that did nothing and an unhandled error. Reported only while the
+/// `onPressed` — and catch its failure with [say]. Reported only while the
 /// context survives; the work itself runs whatever the tree does.
 void catchAndSay(BuildContext context, Future<void> Function() work) =>
     unawaited(
@@ -75,9 +74,8 @@ Widget _indentable(
   Widget field,
 ) => maxLines == 1 ? field : TabIndents(controller: controller, child: field);
 
-/// Ask for a line (or a few) of text. Returns null if dismissed or, unless
-/// [allowBlank], left blank — a blank answer names nothing. [helper] says
-/// under the field what the text is for, where the title alone does not.
+/// Ask for a line (or a few) of text: null if dismissed or, unless
+/// [allowBlank], left blank — a blank answer names nothing.
 Future<String?> promptForText(
   BuildContext context, {
   required String title,

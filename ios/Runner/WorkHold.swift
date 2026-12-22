@@ -3,10 +3,9 @@ import Flutter
 import UIKit
 
 /// Answers `agent_chat/background`, the channel Android's foreground services
-/// answer: while a turn, a setup, a download, a backup, a sign-in or a sync
-/// connection is held, one continued-processing task keeps the app running
-/// off screen, and the system shows it as a Live Activity with its own stop.
-/// See "Running off screen" in ios/AGENTS.md.
+/// answer: while a job is held, one continued-processing task keeps the app
+/// running off screen, and the system shows it as a Live Activity with its own
+/// stop. See "Running off screen" in ios/AGENTS.md.
 enum WorkHold {
   private static let taskPrefix = "io.byterepair.entoli.work"
   private static let title = "Entoli"
@@ -29,9 +28,7 @@ enum WorkHold {
   /// The identifier of the request submitted, its task not yet begun.
   private static var requested: String?
   /// The jobs held when the user stopped the activity in front. They go on,
-  /// unheld, until the app is next opened, and only a job not among them
-  /// holds again: otherwise a download's next percent would bring the
-  /// activity straight back.
+  /// unheld, and only a job not among them holds again.
   private static var declined: Set<String> = []
   private static var heartbeat: Timer?
   private static var channel: FlutterMethodChannel?
@@ -47,9 +44,8 @@ enum WorkHold {
   static func register(with messenger: FlutterBinaryMessenger) {
     channel = FlutterMethodChannel(name: "agent_chat/background", binaryMessenger: messenger)
     channel?.setMethodCallHandler(handle)
-    // Refused from the background: work that began there, or a task the
-    // system expired, is held again once the app is in front. Leaving is the
-    // last chance to replace a request the system dropped.
+    // Refused from the background: work that began there, or a task the system
+    // expired, is held again once the app is in front.
     for moment in [
       UIApplication.didBecomeActiveNotification, UIApplication.willResignActiveNotification,
     ] {
@@ -95,8 +91,8 @@ enum WorkHold {
           subtitle: names.count == 1 ? "Connected to \(names[0])" : "\(names.count) devices connected",
           stop: "sync")
       }
-    // Not held: the prefill is MLX's, and iOS gives the GPU only to the app
-    // in front, so off screen it would fail rather than finish.
+    // Not held: the prefill is MLX's, and iOS gives the GPU only to the app in
+    // front.
     default: return result(FlutterMethodNotImplemented)
     }
     held[call.method] = job
@@ -159,12 +155,9 @@ enum WorkHold {
     guard busy else { return started.setTaskCompleted(success: true) }
     task = started
     started.updateTitle(title, subtitle: summary)
-    // The user's stop and the system's expiry both land here, and iOS does
-    // not say which. Off screen the app is suspended next, which would cut
-    // the work off anyway, so each held job with a stop is asked to stop, as
-    // its Android notification's button would; in front, the work goes on,
-    // killable again, as on Android when its service times out. A backup has
-    // no stop: it is left to finish or be cut off.
+    // The user's stop and the system's expiry both land here, and iOS does not
+    // say which. Off screen the app is suspended next, so each held job with a
+    // stop is asked to stop, as its Android notification's button would.
     started.expirationHandler = {
       DispatchQueue.main.async {
         if task === started {
@@ -181,10 +174,8 @@ enum WorkHold {
       }
     }
     // The system expires a task whose progress stalls, and nothing that holds
-    // it knows its length: a turn, a setup, a backup, a connection. Even a
-    // download's percent is reported only as it moves, which on a slow link
-    // is minutes, so its share is the subtitle's. Held is alive, so the
-    // progress moves while it is held, a minute ahead.
+    // it knows its length, so the progress is moved a minute ahead while it is
+    // held.
     started.progress.totalUnitCount = 60
     heartbeat = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
       started.progress.completedUnitCount += 1

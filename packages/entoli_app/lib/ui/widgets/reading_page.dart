@@ -32,14 +32,11 @@ class ReadingColumn extends StatelessWidget {
   );
 }
 
-/// A section of a [ReadingColumn], as a newspaper heads one: its name in the title
-/// face, how many it holds at the far end, and a hairline under both.
 class ReadingHeading extends StatelessWidget {
   const ReadingHeading(this.title, {super.key, this.count});
 
   final String title;
 
-  /// How many the section holds; none is no count.
   final int? count;
 
   @override
@@ -81,8 +78,7 @@ class ReadingHeading extends StatelessWidget {
   }
 }
 
-/// What is known of a thing, as a newspaper's box of facts: a label in the
-/// glance face, its value in the reading face, a hairline between rows.
+/// What is known of a thing, as a newspaper's box of facts.
 class FactTable extends StatelessWidget {
   const FactTable({super.key, required this.facts});
 

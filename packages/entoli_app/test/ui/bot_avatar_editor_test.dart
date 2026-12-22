@@ -121,7 +121,6 @@ void main() {
     await tester.tap(_importButton);
     await frames(tester, 30);
 
-    // Back on Bots with it chosen, and written where the library lives.
     final file = File(app.config.botAvatarsFile);
     expect((jsonDecode(file.readAsStringSync()) as List).single["id"], "box");
     final box = find.bySemanticsLabel("Box");

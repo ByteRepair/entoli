@@ -20,8 +20,7 @@ abstract interface class ImageModel implements Model {
 class ModelHost {
   const ModelHost({required this.client, this.cutsUtterances = true});
 
-  /// For a host that only asks what a pick resolves to — the readiness gates —
-  /// and never runs one.
+  /// For a host that only asks what a pick resolves to, and never runs one.
   ModelHost.resolving({this.cutsUtterances = true})
     : client = (() => throw StateError("Resolved to check, not to run."));
 
@@ -33,7 +32,6 @@ class ModelHost {
 }
 
 /// A hosted provider's model, each kind a call over the provider's client.
-/// The calls are handed in rather than the provider, which builds these.
 class HostedChatModel implements ChatModel {
   const HostedChatModel(this.ref, this.info, this._client);
 

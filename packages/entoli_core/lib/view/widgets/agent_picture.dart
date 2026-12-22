@@ -6,10 +6,9 @@ import "../../model/agent_face.dart";
 import "../../model/bot_avatar/pose.dart";
 import "../bot_avatar/bot_avatar_view.dart";
 
-/// An agent's face as the project shows it: the `<name>.avatar.json` or
-/// `<name>.png` beside the agent's `.md`, resolved over the library's tier
-/// walk — a project's own answers over an inherited one — or the fallback
-/// where no tier holds one. Read through the host ([TranscriptHost.face]).
+/// An agent's face: the `<name>.avatar.json` or `<name>.png` beside its `.md`,
+/// resolved over the library's tier walk — a project's own over an inherited
+/// one — or the fallback. Read through the host ([TranscriptHost.face]).
 class AgentPicture extends ConsumerWidget {
   const AgentPicture({
     super.key,
@@ -39,16 +38,12 @@ class AgentPicture extends ConsumerWidget {
   );
 }
 
-/// An agent's face from one already in hand: its photo, circular; its Bot
-/// Avatar, drawn in place of the circle; or the person mark where it has
-/// neither. The leaf of [AgentPicture], kept separate so a caller holding an
-/// edited face can show it: the provider-backed copy reads what is on disk,
-/// and an editor shows what it is about to write.
+/// An agent's face from one already in hand, the leaf of [AgentPicture], kept
+/// separate so a caller holding an edited face can show it: the
+/// provider-backed copy reads what is on disk.
 ///
-/// A Bot Avatar is a still unless [animate] — a list of agents would
-/// otherwise run a ticker a row. Live, it moves in [mood], looks toward the
-/// pointer and glances at a touch, and where [reactToTap] a tap makes it
-/// happy for a while.
+/// A Bot Avatar is a still unless [animate]; a list of agents would
+/// otherwise run a ticker a row.
 class AgentPictureImage extends StatelessWidget {
   const AgentPictureImage({
     super.key,

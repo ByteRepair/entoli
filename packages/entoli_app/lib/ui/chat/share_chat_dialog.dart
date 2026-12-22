@@ -21,9 +21,8 @@ import "../widgets/palette_drawer.dart";
 import "../widgets/search_field.dart";
 import "../widgets/nothing.dart";
 
-/// Share on a chat: which of its files go with it, as a link or a file, then
-/// the system's share sheet with the link or a save for the file. Framed as
-/// the project palette is.
+/// Shares a chat: which files go with it, as a link or a file, then the
+/// system share sheet or a save.
 Future<void> showShareChat(
   BuildContext context,
   ChatState chat, {
@@ -88,7 +87,6 @@ Future<void> _saveFile(BuildContext context, SharedFile file) async {
   }
 }
 
-/// The dialog's choices, and what it pops with: a [ShareResult].
 class ShareChatDialog extends ConsumerStatefulWidget {
   const ShareChatDialog({super.key, required this.chat});
 
@@ -113,8 +111,7 @@ final class _Heading extends _Item {
   final Phrase text;
 }
 
-/// One line of the list, the one the arrow keys move between: a file, or
-/// the line ticking every chat attachment at once.
+/// One line of the list, the one the arrow keys move between.
 sealed class _Line extends _Item {
   const _Line();
 }
@@ -182,9 +179,8 @@ class _ShareChatDialogState extends ConsumerState<ShareChatDialog>
       .where((r) => _query.isEmpty || r.label.toLowerCase().contains(_query))
       .toList();
 
-  /// What the list draws, in order, and the lines among it. A search opens
-  /// the attachments to show which of them match; a divider parts them from
-  /// the rest.
+  /// What the list draws, in order, and the lines among it; a search opens
+  /// the attachments.
   (List<_Item>, List<_Line>) get _entries {
     final items = <_Item>[];
     final lines = <_Line>[];

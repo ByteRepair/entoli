@@ -3,11 +3,9 @@ import "dart:math";
 
 import "package:flutter/services.dart";
 
-/// What crosses between the app and its model host, one value per frame.
-///
-/// A frame is its [fields]: a tag, then values Flutter's standard message
-/// codec carries — the same values a method channel or an isolate port does,
-/// which is what lets a channel call or a worker's message cross unchanged.
+/// What crosses between the app and its model host: a tag then values
+/// Flutter's standard message codec carries, so a channel call or a worker's
+/// message crosses unchanged.
 sealed class HostFrame {
   const HostFrame();
 
@@ -39,8 +37,8 @@ sealed class HostFrame {
   };
 }
 
-/// The host's first word: the key the app handed it, which is what tells the
-/// app the connection is its own host's.
+/// The key the app handed the host, which tells the app the connection is its
+/// own host's.
 class HelloFrame extends HostFrame {
   const HelloFrame(this.key);
 
@@ -152,15 +150,9 @@ class FrameCodec {
     return [header, Uint8List.sublistView(body)];
   }
 
-  /// A socket's chunks into frames. A chunk ends wherever the network put the
-  /// end, so a frame — its header included — may arrive in pieces or several
-  /// to a chunk.
-  ///
-  /// Each body is copied once, into a buffer of its own length allocated when
-  /// its header is whole. A buffer of its own is also what the codec needs:
-  /// it reads a typed list straight out of the bytes, which wants them
-  /// aligned to its element size, and a fresh buffer starts at offset 0
-  /// where a view into a chunk starts wherever the frame before it ended.
+  /// A socket's chunks into frames — a frame may arrive in pieces or several
+  /// to a chunk — each body copied into a buffer of its own so the codec's
+  /// typed list reads from an aligned offset 0.
   StreamTransformer<Uint8List, HostFrame> get decoder =>
       StreamTransformer.fromBind((chunks) async* {
         final header = Uint8List(4);

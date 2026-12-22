@@ -7,11 +7,9 @@ import "hosted_chat.dart";
 import "devices/chat.dart";
 import "selection.dart";
 
-/// The writes behind a chat's edits, with no dialog: what the row menu,
-/// the Chat menu and Shortcuts share. Each works out for itself whether its
-/// chat is the one on screen, whose controller holds a copy of what it
-/// writes, and whether it is a mirror, whose controller is its home
-/// device's.
+/// The writes behind a chat's edits, with no dialog: what the row menu, the
+/// Chat menu and Shortcuts share, each working out whether its chat is the
+/// one on screen, whose controller holds a copy of what it writes.
 class ChatEdits implements ChatEditor {
   ChatEdits(this._ref);
 

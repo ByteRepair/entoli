@@ -1,8 +1,7 @@
 import "../../model/l10n/translation.dart";
 
-/// What a [Connector] is, whether or not it is reachable now: the id an
-/// agent's `tools:` list grants it by, how it is named to the user, and the
-/// skill whose loading shows the model its tools.
+/// What a [Connector] is: the id an agent's `tools:` list grants it by, how it
+/// is named to the user, and the skill that shows the model its tools.
 abstract interface class ConnectorKind {
   String get id;
   Phrase get label;
@@ -11,7 +10,6 @@ abstract interface class ConnectorKind {
   /// Null where its tools are shown from the start.
   String? get skill;
 
-  /// Whether a tool list that [grants] ids grants this kind.
   bool grantedBy(bool Function(String id) grants);
 }
 

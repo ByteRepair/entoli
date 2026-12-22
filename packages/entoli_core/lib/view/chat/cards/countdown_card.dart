@@ -90,7 +90,6 @@ class _CountdownCardState extends State<CountdownCard> {
     );
   }
 
-  /// "1:04:09", "4:09".
   static String _clock(Duration left) {
     String two(int n) => n.toString().padLeft(2, "0");
     final minutes = left.inMinutes % 60;

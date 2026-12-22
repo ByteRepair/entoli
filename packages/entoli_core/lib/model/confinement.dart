@@ -1,9 +1,6 @@
-/// What an environment does with the sandbox half of the permission policy.
-/// The policy — the rules' "What it can write to", the sandbox switch and its
-/// grants — is offered only where the environment enforces it, and the
-/// Terminal page's status card says which, everywhere. What is already set
-/// is kept where it is not offered, for when it is again. The rules'
-/// approval half is the app's own gate and holds everywhere.
+/// What an environment does with the sandbox half of the permission policy: the
+/// policy is offered only where the environment enforces it, and what is
+/// already set is kept where it is not offered.
 enum Confinement {
   /// Linux's host shell under the Landlock helper.
   landlock,
@@ -25,7 +22,6 @@ enum Confinement {
   bool get heldByOs =>
       this == Confinement.appSandbox || this == Confinement.guest;
 
-  /// Whether the sandbox half of the permission policy is enforced here.
   bool get enforcesSandbox =>
       this == Confinement.landlock || this == Confinement.seatbelt;
 }

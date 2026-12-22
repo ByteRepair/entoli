@@ -6,10 +6,7 @@ import "package:entoli_core/view/widgets/action_icon.dart";
 import "../../../core/l10n/translation.dart";
 
 /// What the user has said that no turn has yet, above the composer: what the
-/// running turn reads at its next step, then what waits for a turn after it,
-/// in the order it will be said. Framed as the task strip is, its header
-/// opening and closing the whole of it. Each row can move to the other group,
-/// be taken back into the composer, or be removed.
+/// running turn reads at its next step, then what waits for a turn after it.
 class WaitingTray extends StatefulWidget {
   const WaitingTray({
     super.key,
@@ -80,8 +77,6 @@ class _WaitingTrayState extends State<WaitingTray> {
   }
 }
 
-/// One kind of waiting say: its icon, its label, and the button that moves a
-/// say to the other kind.
 class _Group {
   const _Group({
     required this.says,
@@ -101,7 +96,6 @@ class _Group {
   final String moveTooltip;
   final ValueChanged<String> onMove;
 
-  /// Whether a say of this kind can move to the other now.
   final bool Function(Message say) canMove;
   final WaitingTray tray;
 
@@ -132,7 +126,6 @@ class _Group {
     ].where((g) => g.says.isNotEmpty).toList();
   }
 
-  /// Its label, then a row for each say.
   List<Widget> build(BuildContext context) {
     final theme = Theme.of(context);
     return [
@@ -150,8 +143,6 @@ class _Group {
   }
 }
 
-/// The tray's top row: its title, how many of each kind wait, and whether it
-/// is open.
 class _Header extends StatelessWidget {
   const _Header({
     required this.groups,
@@ -195,7 +186,6 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// One waiting say, on one line, with what can be done with it.
 class _Row extends StatelessWidget {
   const _Row(this.say, {required this.group});
 

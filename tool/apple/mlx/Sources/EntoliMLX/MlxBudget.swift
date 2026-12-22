@@ -28,12 +28,10 @@ public struct MlxLimits: Sendable {
 
 /// MLX's share of this process: the sum of the loaded models' budgets, which
 /// MLX's own limits are set to and a reply is stopped at. Measured by MLX's
-/// counters, never the app's free memory, so the rest of the app is not
-/// what moves the line.
+/// counters, never the app's free memory.
 ///
-/// MLX's soft limit only makes an evaluation wait for work in flight — its
-/// allocator never fails at it — so `isOver`, checked after each prefill
-/// chunk and each output chunk, is what holds MLX to the budget.
+/// MLX's soft limit only makes an evaluation wait for work in flight; its
+/// allocator never fails at it, so `isOver` is what holds MLX to the budget.
 final class MlxBudget: @unchecked Sendable {
   static let shared = MlxBudget()
 
@@ -50,8 +48,7 @@ final class MlxBudget: @unchecked Sendable {
 
   /// Evicted models' budgets, still counted: their buffers are freed a moment
   /// after their unload returns, and a reply on another model must not be
-  /// stopped for memory that is on its way out. Dropped once MLX holds no
-  /// more than the loaded models' budgets.
+  /// stopped for memory on its way out.
   private var draining = 0
 
   /// MLX's own, read before anything changes them.
@@ -89,9 +86,8 @@ final class MlxBudget: @unchecked Sendable {
     }
   }
 
-  /// With no budget MLX keeps its own limits, and with nothing loaded its
-  /// cache keeps nothing: an evicted model's buffers are freed a moment after
-  /// its unload returns, and are handed back as they are.
+  /// With no budget MLX keeps its own limits, and with nothing loaded its cache
+  /// keeps nothing.
   private func apply() {
     if let total {
       Memory.memoryLimit = total + draining

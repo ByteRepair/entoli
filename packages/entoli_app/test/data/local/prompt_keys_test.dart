@@ -34,16 +34,15 @@ void main() {
         );
 
     test("is a faithful function of what the state is tied to", () {
-      // The same binding answers the same string: no hidden entropy to make
-      // two files land apart for no reason.
+      // The same binding answers the same string, with no hidden entropy.
       expect(
         instance("qwen", device: "HTP0").stateNamespace,
         instance("qwen", device: "HTP0").stateNamespace,
       );
 
       final base = instance("qwen").stateNamespace;
-      // A different model, context, or device makes another namespace — which
-      // is the whole of the invalidation: the file lands where nothing looks.
+      // A different model, context or device makes another namespace, so the
+      // file lands where nothing looks.
       expect(instance("llama").stateNamespace, isNot(base));
       expect(instance("qwen", context: 4096).stateNamespace, isNot(base));
       expect(instance("qwen", device: "HTP0").stateNamespace, isNot(base));
@@ -66,8 +65,8 @@ void main() {
     });
 
     test("chats sharing a system prompt share their body key", () {
-      // The shortest key — the system+tools body — is what the prefill warms and
-      // every chat reuses, so two chats with the same head must agree on it.
+      // The shortest key, the system+tools body, is what prefill warms and
+      // every chat reuses.
       final a = promptPrefixKeys([sys("same"), user("hello")], tools);
       final b = promptPrefixKeys([sys("same"), user("different")], tools);
       expect(a.last, b.last);
@@ -122,8 +121,8 @@ void main() {
         file("other.old.bin", 1, size: 100),
         file("other.new.bin", 4, size: 100),
       ];
-      // Room for two of the three: the single oldest survivor is dropped, and it
-      // belongs to the abandoned namespace the count never looks at.
+      // Room for two of three: the oldest survivor drops, from the abandoned
+      // namespace.
       final doomed = promptEvictions(
         files,
         namespace: "ns",

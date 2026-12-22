@@ -72,10 +72,8 @@ class ChatPage extends ConsumerWidget {
   }
 }
 
-/// Nothing selected: the chat that has not been made yet. Nothing here is keyed
-/// on a chat, because there is none — the project is `selectedProjectProvider`'s
-/// and the settings are this screen's own, until the first message makes one
-/// out of both. See "Nothing selected is a new chat".
+/// Nothing selected: the chat not yet made, keyed on no chat; see "Nothing
+/// selected is a new chat".
 class _NewChat extends ConsumerStatefulWidget {
   const _NewChat();
 
@@ -87,8 +85,7 @@ class _NewChatState extends ConsumerState<_NewChat> {
   /// Found once, not on every build: the root overlay does not move.
   late final _say = sayLater(context);
 
-  /// The screen's session: its composer, its settings, and how the first
-  /// message makes a chat. Watched in the build, which keeps it.
+  /// The screen's session, watched in the build, which keeps it.
   NewChatSession get _session => ref.read(newChatSessionProvider);
   ComposerController get _controller => _session.text.controller;
   ComposerModel get _model => _session.composer;
@@ -104,7 +101,6 @@ class _NewChatState extends ConsumerState<_NewChat> {
     );
   }
 
-  /// The composer, or what the session's slot puts in its place.
   Widget _bottomBar() {
     final slot = _session.slot(
       WidgetReader(ref),
@@ -177,10 +173,7 @@ class _NewChatState extends ConsumerState<_NewChat> {
                   project: at.project,
                   device: at.device,
                   controller: _controller,
-                  // The paired devices' badges are the new-chat screen's own
-                  // — a chat that exists with nothing said in it yet is
-                  // mid-turn at worst, and a list of other devices under its
-                  // question would say nothing true about it.
+                  // The paired devices' badges are the new-chat screen's own.
                   showSyncedCards: true,
                 ),
               ),
@@ -189,18 +182,8 @@ class _NewChatState extends ConsumerState<_NewChat> {
   }
 }
 
-/// The projects a new chat could happen in, as badges, with the one picked out.
-/// The named projects the user has made, and the built-in ones the app ships —
-/// a built-in is always on offer, so the row is never empty — with, in the
-/// combined project view, those of the paired devices folded in by name. The
-/// default project is nothing selected, so it has no badge — see "The chat
-/// page" in AGENTS.md.
-///
-/// The row is a [ChipRow], so it animates both ways a badge moves: picking
-/// one grows the check, and the `AnimatedSize` in each badge's `ToggleChip` turns that
-/// into a width change whose re-flow every other badge glides along with —
-/// one pushed onto a new line travels there rather than teleports — and a
-/// project made or deleted elsewhere grows in or shrinks out.
+/// The projects a new chat could happen in, as badges; the default project
+/// has none, see "The chat page" in AGENTS.md.
 class _ProjectBadges extends ConsumerWidget {
   const _ProjectBadges({required this.selected, required this.settled});
 
@@ -237,13 +220,7 @@ class _ProjectBadges extends ConsumerWidget {
 }
 
 /// A chat with nothing said in it yet, which is also the page the app opens
-/// on. Athena, the question, the project it would happen in, and — while the
-/// user has asked for them — the start page's chips, which are the only place
-/// the composer's `/` and `@` menus are named before their trigger is typed.
-/// See [_StarterChips] for what "asked for" means.
-///
-/// Its rows are `settled`, so what the user arrives on is static and every
-/// change from their first interaction on animates.
+/// on; its rows are `settled`, so the arrival is static.
 class _EmptyChat extends ConsumerWidget {
   const _EmptyChat({
     required this.project,
@@ -252,20 +229,17 @@ class _EmptyChat extends ConsumerWidget {
     this.showSyncedCards = false,
   });
 
-  /// The paired device [project] is on, or null for this one. Its question
-  /// and starters are that device's.
+  /// The paired device [project] is on, or null for this one.
   final String? device;
 
   /// The project this chat is in, or on the new-chat screen the one the next
-  /// chat goes to. Either way it is the badge picked out.
+  /// chat goes to.
   final String? project;
 
-  /// The composer's, so a chip can type into it. See [insertCompletion] for
-  /// where a trigger lands and why it does not ask for the focus.
+  /// The composer's, so a chip can type into it.
   final TextEditingController controller;
 
-  /// The paired devices' badges, which only the new-chat screen asks for —
-  /// see its own call for why.
+  /// The paired devices' badges, which only the new-chat screen asks for.
   final bool showSyncedCards;
 
   @override
@@ -308,20 +282,13 @@ class _EmptyChat extends ConsumerWidget {
   }
 }
 
-/// The start page's chips: a `/skill` or `@agent` per thing the library holds.
-/// Discovery is a choice, so the row is drawn only while
-/// `showCommandChipsProvider` says the user asked for it — see "The chat page"
-/// in AGENTS.md.
-///
-/// A widget of its own rather than a block of `_EmptyChat` so the library is
-/// watched only while the row is on screen: a library reload walks every
-/// project's prompts and comes back through here, and there is no reason for
-/// that to rebuild a screen drawing nothing about it.
+/// The start page's chips, shown only when asked for — see "The chat page" in
+/// AGENTS.md; a widget of its own so the library is watched only while on
+/// screen.
 class _StarterChips extends ConsumerWidget {
   const _StarterChips({required this.at, required this.controller});
 
-  /// The project whose library is read, and whose paired device it is on — the
-  /// same reference the badges above are given.
+  /// The project whose library is read, and whose paired device it is on.
   final ProjectRef at;
 
   /// The composer's, so a chip can type into it.
@@ -331,7 +298,6 @@ class _StarterChips extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     if (!ref.watch(showCommandChipsProvider)) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    // Hoisted out of the loop: one style for every chip, built once a build.
     final labelStyle = theme.textTheme.bodySmall?.copyWith(
       fontFamily: monoFamily,
     );
@@ -389,10 +355,8 @@ class _CommandHint extends StatelessWidget {
   }
 }
 
-/// The empty chat's figure. Full length rather than cropped to a square, so
-/// it is sized by the screen's height and capped where a phone held sideways
-/// would otherwise lose the question below the fold. The feet fade into the
-/// page, so the figure stands on the question rather than ending above it.
+/// The empty chat's figure, full length and capped so a sideways phone keeps
+/// the question in view.
 class _Athena extends StatelessWidget {
   const _Athena();
 
@@ -420,18 +384,8 @@ class _Athena extends StatelessWidget {
   }
 }
 
-/// The empty-chat screen's question, which changes with the project by
-/// sweeping rather than by snapping or fading: the new text takes over from
-/// the first character and the change front moves progressively towards the
-/// end, so the left of the line already reads the new question while the
-/// tail is still the old one. The front runs the longer string's length, so
-/// a shorter new question sees the old one's tail eaten past its own end
-/// rather than left standing behind the front.
-///
-/// The tween carries the strings, so a change mid-sweep retargets from the
-/// hybrid on screen — the framework's own interruptible path — rather than
-/// restarting. Constant speed: a fade would rush the left end and hide the
-/// sweep the motion is.
+/// The empty-chat question, swept left to right; the tween carries the strings
+/// so a mid-sweep change retargets.
 class _QuestionSweep extends ImplicitlyAnimatedWidget {
   const _QuestionSweep({required this.text, required this.style})
     : super(duration: const Duration(milliseconds: 400), curve: Curves.linear);
@@ -444,11 +398,8 @@ class _QuestionSweep extends ImplicitlyAnimatedWidget {
       _QuestionSweepState();
 }
 
-/// The sweep as a tween: at [t] the front sits [t] of the way along the
-/// longer of the two strings, left of it the new question, right of it the
-/// old one. Larping the strings rather than animating a bare scalar is what
-/// lets the framework retarget from the hybrid mid-sweep — the alternative
-/// was bookkeeping in the builder to recover what the tween never carried.
+/// The sweep as a tween: left of the front is the new question, right of it
+/// the old; carrying the strings lets the framework retarget mid-sweep.
 class _SweepTween extends Tween<String> {
   _SweepTween({super.begin, super.end});
 
@@ -509,9 +460,8 @@ class _AppBrand extends StatelessWidget {
   );
 }
 
-/// The page with no conversation on it yet — one still being read off disk,
-/// or still on its way from a paired device. Carries the way back to the
-/// sidebar the real page would, where there is one.
+/// The page with no conversation on it yet, still being read off disk or on
+/// its way; it carries the sidebar way back.
 class _Waiting extends StatelessWidget {
   const _Waiting();
 
@@ -540,8 +490,8 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
   /// not move.
   late final _say = sayLater(context);
 
-  /// The chat's session: its composer, and how a message is sent. Watched in
-  /// the build, which keeps it while the page is up.
+  /// The chat's session, watched in the build, which keeps it while the page
+  /// is up.
   ChatSession get _session => ref.read(chatSessionProvider(widget.chatId));
   ComposerController get _controller => _session.text.controller;
   ComposerModel get _model => _session.composer;
@@ -554,12 +504,11 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
 
   final _railDrawer = EdgeDrawerController();
 
-  /// Chats we have already asked about since they were opened. Keeps a rebuild
-  /// from re-prompting for the same expired chat.
+  /// The chat already asked about, so a rebuild does not prompt again.
   String? _expiryChecked;
 
-  /// The page's half of the memory notes: the ones this chat is about land as
-  /// a line, since the turn they came from is over by then.
+  /// The page's memory notes, landing as a line once the turn they came from
+  /// is over.
   StreamSubscription<MemoryNote>? _memoryNotes;
 
   @override
@@ -582,9 +531,8 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     super.dispose();
   }
 
-  /// Ask whether to keep an expired temporary chat (turning its TTL off) or
-  /// delete it. The sweep handles non-open chats silently; this is the one
-  /// case where the chat being deleted is the one the user is looking at.
+  /// Asks whether to keep or delete an expired temporary chat; the sweep
+  /// handles unopened ones silently.
   Future<void> _checkExpiry(BuildContext context, ChatState state) =>
       checkChatExpiry(context, widget.chatId, state);
 
@@ -596,8 +544,6 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     final driver = ref.watch(on.driver);
     final chat = view.chat;
     if (chat == null) return const _Waiting();
-    // Check expiry once per open: a temporary chat whose window has passed is
-    // offered a choice between keeping it (turning its TTL off) and deleting it.
     if (on.runsHere && _expiryChecked != widget.chatId) {
       _expiryChecked = widget.chatId;
       _checkExpiry(context, chat.state);
@@ -620,10 +566,8 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     );
   }
 
-  /// The chat, however it is being read. [editing] is what the message
-  /// row acts through, null where it cannot be.
-  /// [banner] sits above the conversation, and [bottom] is whatever answers
-  /// the turn — a composer, or a bar saying why there is none.
+  /// The chat, however it is read, with [banner] above and [bottom] answering
+  /// the turn.
   Widget _page(
     BuildContext context, {
     required Chat chat,
@@ -711,9 +655,8 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     );
   }
 
-  /// What a running turn puts on screen, and what answers it. A question takes
-  /// the composer's place rather than sitting above it: the turn is waiting on
-  /// this answer, and there is nothing useful to type until it has it.
+  /// What a running turn puts on screen; a question takes the composer's
+  /// place, waiting on an answer.
   Widget _turnBar({required ChatViewState view, required TurnDriver? driver}) {
     final slot = _session.slot(
       WidgetReader(ref),
@@ -758,8 +701,8 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     };
   }
 
-  /// A passage being answered, into the composer — or, while a question
-  /// stands in its place, into what the composer will hold when it is back.
+  /// A passage being answered, into the composer or the controller while a
+  /// question stands.
   void _reply(ComposerEmbed quote) {
     final composer = _composer.currentState;
     composer == null ? _controller.append(quote) : composer.embed(quote);
@@ -791,9 +734,8 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     );
   }
 
-  /// What the bar says about the chat under its title, a line each. The
-  /// conditions are here and nowhere else: [_barHeight] counts what this
-  /// returns, so a line added here is one the bar makes room for.
+  /// What the bar says under the title, one line each; [_barHeight] counts
+  /// these, so a line added here is one it makes room for.
   List<Widget> _details(ChatState state) {
     // Every chat is in a project, so naming the default one says nothing.
     // A built-in's directory name is read as its label, not its path.
@@ -818,11 +760,10 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
     ];
   }
 
-  /// What the title takes, and what the row drawing it is held to.
   static const _titleHeight = 28.0;
 
-  /// Tall enough for the title and its detail lines, with Material's toolbar
-  /// as the floor rather than as the first line's allowance.
+  /// Tall enough for the title and detail lines, with Material's toolbar as
+  /// the floor.
   double _barHeight(BuildContext context, int details) {
     final scaler = MediaQuery.textScalerOf(context);
     final lines =
@@ -831,17 +772,12 @@ class _ChatBodyState extends ConsumerState<_ChatBody> {
   }
 }
 
-/// One line under the chat's title in the bar: the project it is in, the pin
-/// on a pinned chat, or the countdown on a temporary one. A small
-/// `onSurfaceVariant` icon where there is one, a 4px gap, and `bodySmall` text
-/// in the same colour.
+/// One line under the chat's title: the project, the pin, or the countdown.
 class _TitleLine extends StatelessWidget {
   const _TitleLine({this.icon, required this.text});
 
-  /// What one of these takes, which the bar has to know before laying one out.
-  /// The row is held to it rather than measured against it, so the number the
-  /// bar adds per line is the number the line costs — and it is over the 16dp
-  /// `bodySmall` renders at so that the text still fits once scaled.
+  /// What one of these takes, which the bar uses to count lines; over
+  /// `bodySmall`'s 16dp so scaled text still fits.
   static const height = 18.0;
 
   final IconData? icon;
@@ -871,9 +807,8 @@ class _TitleLine extends StatelessWidget {
   }
 }
 
-/// The hourglass and time-remaining shown in the title bar of a temporary
-/// chat. Ticks once a minute on its own timer so the countdown stays accurate
-/// without re-rendering the rest of the app bar.
+/// The hourglass and time remaining in a temporary chat's title bar, ticking
+/// on its own timer.
 class _TtlLine extends StatefulWidget {
   const _TtlLine({required this.expiresAt});
 

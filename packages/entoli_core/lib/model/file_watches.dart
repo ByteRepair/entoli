@@ -2,32 +2,21 @@ import "dart:async";
 
 import "trigger.dart" show FileEvent;
 
-/// The file system's own push: the platform's directory watcher, behind a
-/// port so the file kind of trigger cannot know which API it is being read
-/// from — `dart:io`'s, and the rest behind it is the test's to stand in for.
-///
-/// Everything a watch is asked for is an *event under a root*, not a stream
-/// per path: one watcher per directory tree, matched against the triggers in
-/// it, is what keeps a fan of triggers over the same workspace from being a
-/// fan of inotify subscriptions.
+/// The platform's directory watcher: watches are per root rather than per path,
+/// so a fan of triggers over a workspace shares one subscription.
 abstract interface class FileWatches {
-  /// Events under [root], recursively. Never completes; cancelled when the
-  /// kind's watch is torn down. A root that does not exist is not an error:
-  /// the stream stays silent until the next registration builds the
-  /// watcher for a root that does.
+  /// Events under [root], recursively, as a stream that never completes; a root
+  /// that does not exist is silent, not an error.
   Stream<FileWatchEvent> watch(String root);
 }
 
-/// One change the file system pushed, in [FileEvent]'s vocabulary — the
-/// platform's own shapes translated at the edge (the one watch impl), so
-/// nothing inside matches by string names.
+/// One change the file system pushed, translated to [FileEvent] at the edge so
+/// nothing inside matches by string name.
 class FileWatchEvent {
   const FileWatchEvent({required this.path, required this.kind});
 
-  /// The path the event names, however the platform words it.
   final String path;
 
-  /// The change. One wording, matching a trigger's own [FileSource.events]
-  /// directly.
+  /// The change, matching a trigger's own [FileSource.events].
   final FileEvent kind;
 }

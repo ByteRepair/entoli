@@ -4,9 +4,8 @@ import "package:entoli_core/model/menu_bar.dart";
 
 import "../core/l10n/translation.dart";
 
-/// A key as the menus and the key handlers take it: the chord key (Cmd on
-/// Apple's platforms, Ctrl elsewhere) plus [char], with Shift and Alt
-/// (Option) as given. [char] is what the key types, lower case.
+/// A chord key (Cmd on Apple's platforms, Ctrl elsewhere) plus [char], with
+/// Shift and Alt (Option) as given. [char] is what the key types, lower case.
 class AppKey {
   const AppKey(this.char, {this.shift = false, this.alt = false});
 
@@ -16,17 +15,13 @@ class AppKey {
 }
 
 /// Everything the app can be told to do by name, wherever it is told: a key,
-/// the menu bar, Shortcuts. An [AppAction], which changes what happens, or a
-/// [Destination], which changes what is on screen. The name is the id, so it
-/// is never renamed.
+/// the menu bar, Shortcuts. The name is the id, so it is never renamed.
 sealed class AppItem {
-  /// The enum's name: what Shortcuts and the menu bar know it by.
   String get id;
   Phrase get title;
   AppKey? get key;
 
-  /// Runs with a page pushed over the chat pane. The rest would act on a pane
-  /// nobody can see.
+  /// Runs with a page pushed over the chat pane.
   bool get anywhere;
 }
 
@@ -68,7 +63,7 @@ enum AppAction implements AppItem {
 }
 
 /// Where the app can be taken, each reached by an exhaustive switch in
-/// `Commands`, so a new one does not compile until it is.
+/// `Commands`.
 enum Destination implements AppItem {
   about(anywhere: true),
   settings(key: AppKey(","), anywhere: true),
@@ -156,8 +151,7 @@ typedef AppFacts = ({
   bool hasSettings,
 });
 
-/// Whether [item] can run now, and why not where it cannot: the one answer
-/// the keys, the menus and Shortcuts all ask.
+/// Whether [item] can run now, and why not where it cannot.
 Availability availabilityOf(AppItem item, AppFacts facts) {
   if (!item.anywhere && !facts.front) {
     return Unavailable(Phrase((tr) => tr.shell.aPageIsOpenOver));
@@ -198,8 +192,7 @@ Availability availabilityOf(AppItem item, AppFacts facts) {
 }
 
 /// What of [item] a paired device's chat cannot have here: its projects and
-/// its files are its home device's. The row menu, the settings page and the
-/// commands themselves ask this too.
+/// its files are its home device's.
 Availability onPairedChat(AppItem item) => switch (item) {
   AppAction.moveChat => Unavailable(
     Phrase((tr) => tr.shell.aPairedDevicesChatIsMoved),
@@ -220,7 +213,6 @@ Phrase titleOf(AppItem item, AppFacts facts) => switch (item) {
   _ => item.title,
 };
 
-/// One menu of the bar: its items in groups.
 class AppMenu {
   const AppMenu(this.title, this.role, this.groups);
 
@@ -229,8 +221,8 @@ class AppMenu {
   final List<List<AppItem>> groups;
 }
 
-/// The menu bar, as data. The app's
-/// menu is titled with the app's name by the platform whatever this says.
+/// The menu bar, as data. The app's menu is titled with the app's name by the
+/// platform whatever this says.
 final List<AppMenu> appMenus = [
   AppMenu(Verbatim("Entoli"), MenuBarRole.app, [
     [Destination.about],

@@ -10,10 +10,8 @@ import "package:entoli_core/model/voice.dart";
 
 /// The microphone, once the user has allowed it. `AudioRecorder` is the only
 /// thing here that can ask for the grant, so both kinds of listener ask through
-/// it: the sherpa one keeps the recorder and reads from it, while
-/// `SpeechRecognizer` opens one of its own and throws this away, wanting only
-/// the answer — it reports a missing grant as an error rather than asking, so
-/// nothing on that path would ask at all.
+/// it: `SpeechRecognizer` reports a missing grant as an error rather than
+/// asking, so nothing on that path would ask at all.
 Future<AudioRecorder> openMicrophone() async {
   final recorder = AudioRecorder();
   if (await recorder.hasPermission()) return recorder;
@@ -40,8 +38,7 @@ abstract class Listener {
 
 /// Everything a [Listener] with a microphone behind it shares across engines:
 /// the event stream, the level, and the [LoudnessGate] that decides whether
-/// what was heard was meant for the phone. A subclass supplies readings
-/// through [measured] and words through [heard].
+/// what was heard was meant for the phone.
 abstract class MicrophoneListener implements Listener {
   MicrophoneListener(this.gate);
 
@@ -50,15 +47,13 @@ abstract class MicrophoneListener implements Listener {
 
   /// Single-subscription, not broadcast: a failure to start is emitted before
   /// anything has subscribed, and a broadcast controller drops it on the floor.
-  /// That was voice mode sitting there showing a microphone that was never
-  /// going to hear anything.
   final _events = StreamController<VoiceEvent>();
   final _levelOf = ValueNotifier(0.0);
 
-  /// Whether the microphone is open. False until something asks: a session
-  /// opens shut. What a shut microphone is allowed to *say* is
-  /// [ComposedVoiceSession]'s; what is here is what only this side knows — a
-  /// reading taken while it is shut is not a reading of the room.
+  /// Whether the microphone is open, false until something asks. What a shut
+  /// microphone is allowed to *say* is [ComposedVoiceSession]'s; what is here
+  /// is what only this side knows — a reading taken while it is shut is not a
+  /// reading of the room.
   bool listening = false;
 
   bool closed = false;
@@ -70,16 +65,12 @@ abstract class MicrophoneListener implements Listener {
   ValueListenable<double> get level => _levelOf;
 
   /// The shared half of [setListening]: the microphone's state, and the gate
-  /// and the level going quiet with it. Each engine does its own half around
-  /// this.
+  /// and the level going quiet with it.
   ///
   /// **The utterance is over whichever way this went**, and that is also what a
-  /// `finish` needs. Nothing more is measured with the microphone shut, so the
-  /// result that arrives after one, the sentence just before a mute, is one the
-  /// gate has nothing to judge on and lets through, which is the right answer
-  /// for a sentence somebody deliberately spoke. Whether anyone asked for it at
-  /// all is a different question, and [ComposedVoiceSession] is where it is
-  /// answered.
+  /// `finish` needs: the result that arrives after one is one the gate has
+  /// nothing to judge on and lets through. Whether anyone asked for it at all
+  /// is [ComposedVoiceSession]'s.
   void asked(bool on) {
     listening = on;
     gate.quiet();
@@ -104,7 +95,7 @@ abstract class MicrophoneListener implements Listener {
 
   /// An utterance, transcribed — emitted only if it was loud enough to have
   /// been meant for the phone. [judged] is an utterance the gate already let
-  /// through when it ended, before it was sent away to be transcribed.
+  /// through when it ended.
   void heard(String text, {bool judged = false}) {
     if (closed) return;
     final spoken = judged || gate.spoken();
@@ -130,8 +121,7 @@ abstract class MicrophoneListener implements Listener {
     _events.add(VoiceFailed(message));
   }
 
-  /// The half of [dispose] that is the same either way, called once the engine
-  /// has been let go.
+  /// The half of [dispose] that is the same either way.
   void disposeParts() {
     // Not awaited: on a single-subscription stream the future from close waits
     // for a listener to take the done event off the buffer, and a listener
@@ -159,10 +149,8 @@ class SpeechFailed extends SpeechSignal {
   final Phrase message;
 }
 
-/// The speaking half: sentence-sized chunks queued and played. [speak] is
-/// called per sentence; [stop] drops what is queued and stops what is playing.
-/// [signals] carries the two things the session needs to know: silence (queue
-/// drained, nothing pending) and failure.
+/// The speaking half: sentence-sized chunks queued and played. [signals]
+/// carries the two things the session needs to know: silence and failure.
 abstract class Speaker {
   Stream<SpeechSignal> get signals;
 
@@ -193,8 +181,8 @@ class SpeechFailures {
 }
 
 /// A [VoiceSession] composed of a [Listener] and a [Speaker], neither knowing
-/// about the other. It forwards both halves' events and owns one rule: what a
-/// microphone that has been shut is still allowed to say.
+/// about the other. It owns one rule: what a microphone that has been shut is
+/// still allowed to say.
 class ComposedVoiceSession implements VoiceSession {
   ComposedVoiceSession(this._listener, this._speaker) {
     _listener?.events.listen(_onListener);
@@ -216,13 +204,9 @@ class ComposedVoiceSession implements VoiceSession {
   /// is asked to: a cancelled `SpeechRecognizer` session flushes what it had,
   /// and audio already handed to sherpa's worker decodes after the recorder is
   /// released. Forwarded, that is words nobody spoke into a microphone that is
-  /// off, landing in the middle of somebody else's turn.
+  /// off.
   ///
-  /// The exception is the utterance a `finish` asked for, the user muting: the
-  /// microphone closed because the sentence was over, not to throw it away. One
-  /// utterance in a conversation, where it starts a turn a second would
-  /// interrupt; a session that only listens has no turns, and keeps everything
-  /// said until the listener is [VoiceHeardOut].
+  /// The exception is the utterance a `finish` asked for, the user muting.
   bool _wanted(VoiceEvent event) {
     // Reopened since the `finish` this answers.
     if (_listening) return event is! VoiceHeardOut;

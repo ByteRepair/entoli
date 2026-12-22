@@ -19,12 +19,11 @@ class GgufFacts {
   final int kvBytesPerToken;
 }
 
-/// Reads [path]'s header. Throws a [FormatException] for a file that is not a
-/// GGUF or does not say what a model's context costs.
-///
-/// The cost is K and V for every layer, f16: `head_count_kv` is one number for
-/// every layer, or a list where a layer with none — a convolution, in a hybrid
-/// such as LFM3 — holds no cache.
+/// Reads [path]'s header, throwing a [FormatException] for a file that is not
+/// a GGUF or does not say what a model's context costs. The cost is K and V
+/// for every layer, f16: `head_count_kv` is one number for every layer, or a
+/// list where a layer with none — a convolution, in a hybrid such as LFM3 —
+/// holds no cache.
 GgufFacts readGgufFacts(String path) {
   final file = File(path).openSync();
   try {

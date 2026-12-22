@@ -21,7 +21,6 @@ sealed class McpReach {
 class McpReached extends McpReach {
   const McpReached(this.tools);
 
-  /// How many tools it lists.
   final int tools;
 }
 
@@ -35,14 +34,13 @@ class McpUnreached extends McpReach {
   final String reason;
 }
 
-/// The MCP servers as an agent may change them, at the user's asking: the
-/// app binds it where the app's settings are. No secret's value passes
-/// through it; those are the user's to type into the setup card.
+/// The MCP servers as an agent may change them, at the user's asking. No
+/// secret's value passes through it; those are the user's to type into the
+/// setup card.
 abstract interface class McpServerEditor {
   /// Whether this device starts local servers.
   bool get runsLocal;
 
-  /// Whether [level] holds no server named [name].
   bool nameFree(String name, McpLevel level, String? project);
 
   /// The servers a chat in [project] has, the app's first.
@@ -55,9 +53,7 @@ abstract interface class McpServerEditor {
   /// Removes [server] from [level], with everything kept for it.
   Future<void> remove(McpServerConfig server, McpLevel level, String? project);
 
-  /// The names of [server]'s secrets that hold no value yet.
   List<String> unset(McpServerConfig server);
 
-  /// Connects to [server], to say whether it answers.
   Future<McpReach> reach(McpServerConfig server);
 }

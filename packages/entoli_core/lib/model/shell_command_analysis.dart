@@ -6,7 +6,6 @@ library;
 import "log.dart" show logFailure;
 import "file_tools.dart" show workspaceVariableNames;
 
-/// One command's parse.
 class ShellCommandAnalysis {
   ShellCommandAnalysis._(this.modelableSegments);
 
@@ -36,9 +35,9 @@ class ShellCommandAnalysis {
 
 /// The top-level pieces [command] parses to: cut at the separators [tokens]
 /// found outside a group, so a quote or a substitution stays in the segment
-/// it belongs to. A here-document body is cut out of wherever it lies and put
-/// back after the segment whose `<<` it feeds, so `cat <<EOF |` followed by a
-/// body and `rm x` is `rm x` to a rule, not the body.
+/// it belongs to. A here-document body is cut out and put back after the
+/// segment whose `<<` it feeds, so `cat <<EOF |` followed by a body and
+/// `rm x` is `rm x` to a rule, not the body.
 List<String> _segmentsOf(String command, List<_Tok> tokens) {
   final texts = <String>[];
   final starts = <int>[];
@@ -88,10 +87,9 @@ List<String> _segmentsOf(String command, List<_Tok> tokens) {
 /// [segment] as the read-only tier reads it: its words in order, leading
 /// assignments included, and the file each output redirect writes (null for
 /// one with no target), the redirects' own syntax and any here-document body
-/// left out of the words. Null where any of it is not plain text — an
-/// expansion, a substitution, a group — or the segment does not tokenize,
-/// the same answer the whole-command parse gives. A word led by a workspace
-/// variable is kept as written: see [_plainWord].
+/// left out of the words. Null where any of it is not plain text or the
+/// segment does not tokenize. A word led by a workspace variable is kept as
+/// written: see [_plainWord].
 ({List<String> words, List<String?> writes})? plainCommand(String segment) {
   final (:tokens, :complete) = _tokenize(segment);
   if (!complete ||
@@ -350,27 +348,24 @@ class _Redirect {
 }
 
 /// An assignment is a word of name=value shape whose name is a valid variable
-/// name — a shell name, letters, digits and underscores. A git config key is
-/// not one: `include.path=x` is a command word to the shell, and it is `git
-/// config`'s business, not an environment rewrite.
+/// name. A git config key is not one: `include.path=x` is a command word to
+/// the shell, not an environment rewrite.
 bool _isAssignmentWord(String word) {
   final eq = word.indexOf("=");
   if (eq <= 0) return false;
   return RegExp(r"^[A-Za-z_][A-Za-z0-9_]*$").hasMatch(word.substring(0, eq));
 }
 
-/// The word's whole text, where it has no substitutions in it. Null where it
-/// does, because an assignment whose value is a substitution is not read here
-/// as one — it is a word like any other.
+/// The word's whole text, where it has no substitutions in it: an assignment
+/// whose value is a substitution is not read here as one.
 String? _plainOf(_Tok tok) => _plain(tok.pieces!);
 
 String? _plain(List<Object> pieces) =>
     pieces.every((piece) => piece is String) ? pieces.join() : null;
 
 /// [_plain], except that a word led by a workspace variable is read as the
-/// variable's name and the text after it. The app sets those last, after
-/// every setting, to an absolute workspace path, so the word names a path
-/// and never a flag — which is all a reading of the words needs. Only in
+/// variable's name and the text after it: the app sets those last, to an
+/// absolute workspace path, so the word names a path and never a flag. Only in
 /// the lead: `-o$ENTOLI_CHAT_WORKSPACE/x` would make the variable part of a
 /// flag, and stays unread.
 String? _plainWord(List<Object> pieces) {
@@ -387,12 +382,10 @@ final _descriptor = RegExp(r"^(\d+|-)$");
 
 /// Splits [source] into words and operators. Not `complete` where it stopped
 /// at something it does not read — an unterminated quote, a `$( ` never
-/// closed: the caller leaves that unread rather than guessing what the rest
-/// meant.
+/// closed — which the caller leaves unread rather than guessing.
 ///
 /// A here-document's body is text, not shell: it is skipped, and only the
-/// substitutions an unquoted delimiter leaves live in it come out, as a word
-/// of the command it feeds, which ends after the body's closing line.
+/// substitutions an unquoted delimiter leaves live in it come out.
 ({List<_Tok> tokens, bool complete}) _tokenize(String source) {
   final tokens = <_Tok>[];
   var complete = true;
@@ -620,10 +613,8 @@ class _Heredoc {
 
 /// Reads the bodies of [pending], in order, starting at [i]: the line after
 /// the one that named them. Returns the end of the last closing line, or null
-/// where one never closes. Each body goes into [tokens] as its span, from the
-/// newline before it to the end of its closing line; an unquoted body's
-/// substitutions follow it as one word, so the parse walks them like any
-/// other.
+/// where one never closes. Each body goes into [tokens] as its span, and an
+/// unquoted body's substitutions follow it as one word.
 int? _readBodies(
   String source,
   int i,

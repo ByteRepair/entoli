@@ -13,18 +13,12 @@ extension ComposerTextField on ComposerText {
   ComposerController get controller => this as ComposerController;
 }
 
-/// The composer's field, holding typed text and [ComposerEmbed]s together.
+/// The composer's field, holding typed text and [ComposerEmbed]s together; one
+/// field rather than a column of fields and cards, so the `/` and `@` menus,
+/// undo and the IME go on working across an embed.
 ///
-/// Each embed is one character of [text], a private-use code point the
-/// controller hands out and keeps a map from, and [buildTextSpan] draws it as
-/// the embed's widget. One field rather than a column of fields and cards, so
-/// everything the field already does — the `/` and `@` menus, the shortcuts,
-/// paste, undo, the keyboard and its IME — goes on working across an embed
-/// without being told about it.
-///
-/// [text] is the field's and has those characters in it; [message] is what is
-/// sent, each embed written out as its markdown. Read [message] wherever the
-/// question is what the user is saying.
+/// [text] is the field's and has each embed's character in it; [message] is
+/// what is sent, each embed written out as its markdown.
 class ComposerController extends TextEditingController implements ComposerText {
   ComposerController({List<EmbedReader> readers = const [QuoteEmbed.read]})
     : _text = EmbedText<ComposerEmbed>(readers: readers);
@@ -44,7 +38,6 @@ class ComposerController extends TextEditingController implements ComposerText {
     selection: TextSelection.collapsed(offset: caret),
   );
 
-  /// The embeds in the field, in order.
   List<ComposerEmbed> get embeds => _text.embedsIn(text);
 
   /// What is sent: [text] with each embed written out.
@@ -66,8 +59,6 @@ class ComposerController extends TextEditingController implements ComposerText {
     edit(next, next.length);
   }
 
-  /// Add [embed] at the end, on a line of its own, and put the caret on the
-  /// line under it.
   void append(ComposerEmbed embed) {
     final next = _text.appended(text, embed);
     edit(next, next.length);
@@ -135,15 +126,10 @@ class ComposerController extends TextEditingController implements ComposerText {
     return TextSpan(style: style, children: children);
   }
 
-  /// The line break under the last card, drawn as an invisible word joiner
-  /// on the line under it. Drawn as a line break, it left the field's last
-  /// line empty, and an empty last line is as tall as the line above it — the
-  /// card's — so the caret stood a card's height tall under it. A placeholder
-  /// would not do either: under a strut, a line of nothing but one is taller
-  /// than a line of text. One character for one, so every offset the field
-  /// reads off what is drawn is still one of [text]'s, and nothing of it is in
-  /// what is copied or sent. Spaced half a pixel wider than what [_LineWide]
-  /// leaves beside a card, it wraps under it.
+  /// The line break under the last card, drawn as an invisible word joiner so
+  /// every offset the field reads off what is drawn is still one of [text]'s
+  /// and nothing of it is copied or sent; a placeholder under a strut is taller
+  /// than a line of text.
   static const _lineUnder = TextSpan(
     text: "\u2060",
     style: TextStyle(letterSpacing: _LineWide.slack + 0.5),
@@ -169,10 +155,8 @@ class ComposerController extends TextEditingController implements ComposerText {
     ];
   }
 
-  /// A block takes the line's width less the field's caret margin. Laid out
-  /// any wider it overflows the line, and the line under it — the one the
-  /// caret is put on to answer it — is not laid out at all: the caret is
-  /// drawn at the card's right edge instead.
+  /// A block takes the line's width less the field's caret margin; laid out any
+  /// wider it overflows the line, and the line under it is not laid out at all.
   WidgetSpan _span(BuildContext context, ComposerEmbed embed) {
     final drawn = embed.build(context, () => remove(embed));
     return WidgetSpan(
@@ -182,8 +166,7 @@ class ComposerController extends TextEditingController implements ComposerText {
   }
 }
 
-/// As wide as the line it is placed on, less [inset]. A `SizedBox` of
-/// infinite width is the whole of the line, and a `LayoutBuilder` cannot
+/// As wide as the line it is placed on, less [inset]; a `LayoutBuilder` cannot
 /// answer the intrinsic sizes a field asks its placeholders for.
 class _LineWide extends SingleChildRenderObjectWidget {
   const _LineWide({required Widget super.child});

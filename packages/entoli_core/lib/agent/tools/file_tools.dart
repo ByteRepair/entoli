@@ -23,7 +23,7 @@ import "agent_tool.dart";
 import "turn.dart";
 
 /// The types `read` hands to the model as the file itself rather than decoding
-/// it as text: the images every provider takes, and PDFs.
+/// it as text.
 const readBlockTypes = {
   "image/png",
   "image/jpeg",
@@ -36,9 +36,8 @@ const readBlockTypes = {
 /// that is of the base64.
 const maxReadImageBytes = 3750000;
 
-/// What [bytes] are, where they are one of [readBlockTypes]. By their magic
-/// number alone: a name says `.png` of a file that is not one just as easily,
-/// and a block a provider cannot decode fails every request it stays in.
+/// What [bytes] are, where they are one of [readBlockTypes]. By magic number
+/// alone: a name says `.png` of a file that is not one just as easily.
 String? readBlockTypeOf(Uint8List bytes) {
   final type = sniffMime(bytes);
   return readBlockTypes.contains(type) ? type : null;
@@ -51,7 +50,6 @@ const _pathArg = {
       "workspace, or an absolute path (asked of the user).",
 };
 
-/// Whether [path] is under the chat's attachments, which nothing changes.
 bool _inAttachments(Turn turn, String path) =>
     turn.attachmentsDir != null && isUnder(path, turn.attachmentsDir!);
 
@@ -59,8 +57,6 @@ String _readOnlyAttachment(String path) =>
     "$path is an attachment, and attachments are read-only. Copy it with "
     "$attachmentSaveToolName and change the copy.";
 
-/// Why [path] may not be changed yet — never read, or changed since — or
-/// null where it may.
 Future<String?> _unread(
   Turn turn,
   String path,
@@ -136,15 +132,14 @@ String? _filesSection(AgentTool tool) {
   });
 }
 
-/// Read a file. A path the workspaces hold runs without asking, the way
-/// `bash` reads in `never` mode; one that reaches past them is offered to
-/// the user first, on the same terms a command is. An image or a PDF comes
-/// back as itself where the model takes one, and the AGENTS.md above the file
-/// comes with it.
+/// Read a file. A path the workspaces hold runs without asking, the way `bash`
+/// reads in `never` mode; one that reaches past them is offered to the user
+/// first. An image or a PDF comes back as itself where the model takes one, and
+/// the AGENTS.md above the file comes with it.
 ///
-/// The file tools are the floor: offered on every turn, since they work on
-/// the app's own filesystem, which every platform has. This one carries their shared
-/// words in the prompt.
+/// The file tools are the floor: offered on every turn, since they work on the
+/// app's own filesystem, which every platform has. This one carries their
+/// shared words in the prompt.
 class ReadTool extends AgentTool {
   ReadTool(super.offer);
 
@@ -210,9 +205,8 @@ class ReadTool extends AgentTool {
     }
     final path = turn.resolvePath(args.path);
     yield toolCalled(call, args.path);
-    // Held beside the run rather than in it, for the event below: what the
-    // read pulled in, if anything. Empty is the honest "nothing" — a denied
-    // or gated read never ran, so it pulled nothing in.
+    // Held beside the run rather than in it, for the event below: what the read
+    // pulled in, if anything.
     var nested = const <InstructionFile>[];
     // An image or PDF read, saved the way a screenshot is so it rides this
     // call's result on every reading of the conversation.
@@ -296,11 +290,10 @@ class ReadTool extends AgentTool {
               excludes: turn.memory.excludes,
             )
           : const <InstructionFile>[];
-      // Once per conversation, not once per turn: a file the conversation
-      // has already been shown — since its last compaction, which is where
-      // the claim set starts — is in front of the model in that earlier
-      // result, and a second copy is context spent on nothing. An AGENTS.md
-      // read on purpose is claimed and not appended to itself.
+      // Once per conversation, not once per turn: a file already shown — since
+      // the last compaction, where the claim set starts — is in front of the
+      // model in that earlier result. An AGENTS.md read on purpose is claimed
+      // and not appended to itself.
       final claim = turn.claimInstruction;
       nested = [
         for (final file in found)
@@ -330,8 +323,8 @@ class ReadTool extends AgentTool {
     // for a tool's files.
     if (attached != null) yield attached!;
     yield ToolResultEvent(outcome.resultOf(call));
-    // A successful read reports what it reached here: [nested] is already
-    // the claim's answer, the conversation's first reach of each.
+    // A successful read reports what it reached here: [nested] is already the
+    // claim's answer.
     if (nested.isNotEmpty) {
       yield InstructionsReadEvent([for (final file in nested) file.ref]);
     }
@@ -339,20 +332,16 @@ class ReadTool extends AgentTool {
 }
 
 /// How many lines a `read` with no `limit` returns, and the most a read may
-/// come to: Claude Code's own 2,000 lines and 25,000 tokens, the tokens
-/// counted the way the rest of the app estimates them, four characters each
-/// ([charsPerToken], beside `estimateTokens`). See "Tools" in
+/// come to: Claude Code's own 2,000 lines and 25,000 tokens, counted four
+/// characters each ([charsPerToken]). See "Tools" in
 /// `packages/entoli_core/lib/agent/AGENTS.md`.
 const readLineLimit = 2000;
 const readTokenCap = 25000;
 
-/// [content] as `read` answers with it: lines [offset] on, [limit] of them
-/// or [readLineLimit], each numbered. Over [readTokenCap] a read of the
-/// whole file — no offset past the first line, no limit — is cut to the
-/// whole lines that fit and says where the next page starts, and a read that
-/// asked for a range is [refused], the range being the model's to narrow.
-/// Both in Claude Code's words. Where the default window stops short of the
-/// end, the page says so, which Claude Code leaves its description to say.
+/// [content] as `read` answers with it: lines [offset] on, [limit] of them or
+/// [readLineLimit], each numbered. Over [readTokenCap] a read of the whole file
+/// is cut to the whole lines that fit and says where the next page starts, and
+/// a read that asked for a range is [refused].
 @visibleForTesting
 ({String text, String? refused}) readPage(
   String content, {
@@ -424,7 +413,6 @@ const readTokenCap = 25000;
   );
 }
 
-/// Write a file, creating or overwriting. The same gate as `read`.
 class WriteTool extends AgentTool {
   WriteTool(super.offer);
 
@@ -508,7 +496,6 @@ class WriteTool extends AgentTool {
   }
 }
 
-/// Edit a file by exact string replacement. The same gate as `read`.
 class EditTool extends AgentTool {
   EditTool(super.offer);
 
@@ -633,9 +620,9 @@ class EditTool extends AgentTool {
 }
 
 /// Copy an attachment out of the read-only `resources/` into the workspace, as
-/// a file that can be changed. A tool rather than `cp` because the copy has
-/// to come out writable, and a copy of a read-only file does not: read whole
-/// and written new. Offered where the chat has attachments to copy.
+/// a file that can be changed. A tool rather than `cp` because the copy has to
+/// come out writable, and a copy of a read-only file does not. Offered where
+/// the chat has attachments to copy.
 class AttachmentSaveTool extends AgentTool {
   AttachmentSaveTool(super.offer);
 
@@ -717,8 +704,7 @@ class AttachmentSaveTool extends AgentTool {
       }
       await turn.fs.directory(p.dirname(to)).create(recursive: true);
       await turn.fs.file(to).writeAsBytes(await file.readAsBytes());
-      // Copied, so read as far as the edit tools are concerned: changing it
-      // next needs no read of a file the model has not seen as text.
+      // Copied, so read as far as the edit tools are concerned.
       await _stamp(turn, to);
       return ShellResult(
         returnCode: 0,
@@ -728,8 +714,8 @@ class AttachmentSaveTool extends AgentTool {
   }
 }
 
-/// What `read` answers for a directory: its entries, directories marked with
-/// a trailing slash, sorted, and cut at [_listingMax] with the count left.
+/// What `read` answers for a directory: its entries, directories marked with a
+/// trailing slash, sorted, and cut at [_listingMax].
 ShellResult _listing(String shown, Directory dir) {
   final List<String> names;
   try {

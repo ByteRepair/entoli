@@ -13,10 +13,9 @@ import "../tools/agent_tool.dart";
 import "../tools/turn.dart";
 import "connector.dart";
 
-/// A tool of a [Connector]. It is granted by the connector's id rather than
-/// its own, so an agent's editor has one switch per connector, and it is on
-/// for an agent with no `tools:` list: switching the connector on is the
-/// consent, and the user expects it to work.
+/// A tool of a [Connector], granted by the connector's id so an agent's editor
+/// has one switch per connector; it is on for an agent with no `tools:` list,
+/// switching the connector on being the consent.
 abstract class ConnectorTool extends AgentTool {
   ConnectorTool(super.offer);
 
@@ -39,13 +38,11 @@ abstract class ConnectorTool extends AgentTool {
       );
 }
 
-/// A connector's tool whose work is one call: the arguments read into an
-/// [R], the work done in the turn it runs in, and its answer handed back as
-/// JSON. One that [changes] something goes through the turn's approval gate
-/// first, the banner showing [describe]'s words.
-///
-/// An answer with more to it than its data, such as a card the chat draws
-/// beside the call, is a [ToolAnswer].
+/// A connector's tool whose work is one call: arguments read into an [R], the
+/// work done in the turn, the answer sent back as JSON. One that [changes]
+/// something goes through the turn's approval gate, whose banner shows
+/// [describe]'s words. An answer with more to it than its data, such as a card
+/// the chat draws, is a [ToolAnswer].
 abstract class ConnectorCallTool<R> extends ConnectorTool {
   ConnectorCallTool(super.offer);
 
@@ -59,13 +56,12 @@ abstract class ConnectorCallTool<R> extends ConnectorTool {
   R parse(ToolArgs args);
 
   /// What the transcript and the approval banner say the call does, or null
-  /// for the tool's name alone. Asynchronous, so a change to something named
-  /// by id can say what it is: the user approves a title, not an id.
+  /// for the tool's name alone. Asynchronous so a change named by id can say
+  /// what it is: the user approves a title, not an id.
   Future<String?> describe(R request) async => null;
 
-  /// What the classifier reads beside the call's arguments, all of it named
-  /// untrusted, since other people wrote it: [described] where there is one,
-  /// an id saying nothing of what it names.
+  /// What the classifier reads beside the call's arguments, named untrusted
+  /// since other people wrote it.
   Map<String, Object?> judgedBeside(String? described) => {
     if (described != null) "untrusted_description": safeCut(described, 300),
   };
@@ -73,9 +69,8 @@ abstract class ConnectorCallTool<R> extends ConnectorTool {
   /// The work, in [turn]. Its answer is sent as JSON, a string as it is.
   Future<Object?> performIn(Turn turn, R request);
 
-  /// [performIn], for work that has the user see something while it runs:
-  /// each event it hands [show], a question put to them, goes out before
-  /// its answer.
+  /// [performIn] for work that shows the user something while it runs: each
+  /// event handed to [show] goes out before its answer.
   Future<Object?> performShowing(
     Turn turn,
     R request,

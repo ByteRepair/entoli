@@ -4,8 +4,8 @@ import "package:flutter_test/flutter_test.dart";
 
 import "../../fakes.dart";
 
-// The one rule every runtime gets for loading a model, over a runtime that
-// only records what it was asked to do.
+// The one rule every runtime gets for loading a model, over a recording
+// runtime.
 void main() {
   late FakeLocalRuntime runtime;
   late Residency residency;
@@ -24,8 +24,7 @@ void main() {
     await residency.serve("a", testLocalOptions());
     await residency.serve("b", testLocalOptions());
 
-    // Overlapping them would put two sets of weights in memory at once,
-    // which is the thing the cap exists to prevent.
+    // Overlapping would put two sets of weights in memory at once.
     expect(runtime.events, ["load a", "stop a", "load b"]);
     expect(loaded(), ["b"]);
   });

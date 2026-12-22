@@ -1,7 +1,7 @@
 import "l10n/translation.dart";
 
-/// A setting with an answer of its own either way, or none: [inherit] defers
-/// to whatever the tier above says.
+/// A setting with an answer of its own either way, or none; [inherit] defers
+/// to the tier above.
 enum Tristate {
   off,
   inherit,
@@ -13,7 +13,6 @@ enum Tristate {
     false => off,
   };
 
-  /// Null is [inherit].
   bool? get answer => switch (this) {
     off => false,
     inherit => null,

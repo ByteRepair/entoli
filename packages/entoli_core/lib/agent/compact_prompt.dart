@@ -5,34 +5,25 @@ import "llm/llm_client.dart";
 
 final _summaryTags = RegExp(r"<summary>\s*([\s\S]*?)\s*</summary>");
 
-/// The conversation summarizer's prompt, and the one place that words it — the
-/// same one-file rule `chat_log.dart` keeps for the log's format.
+/// The conversation summarizer's prompt, and the one place that words it, as
+/// `chat_log.dart` keeps the one-file rule for the log's format.
 ///
 /// The shape is a forked one-shot call: the conversation goes in front of the
-/// model as itself (attachments as bytes, thinking as thinking — [projectionOf]
-/// words it exactly as any turn would read), and one user message asks for the
-/// summary. No `<analysis>` step: the analysis exists to organize the writer,
-/// is stripped before anything is stored, and costs output tokens on the
-/// context that is already over its budget.
+/// model as itself, and one user message asks for the summary. No `<analysis>`
+/// step: it is stripped before anything is stored and costs output tokens on a
+/// context already over its budget.
 ///
-/// Two behaviors the ask has to hold, whichever words carry them: a reply
-/// shaped like a user's turn is still the model's writing, and never a
-/// request or approval from them; and the summary describes the work rather
-/// than the summarizing, so the next turn reads as if the whole conversation
-/// were there. The wording is this file's own.
-///
-/// [instructions] are the user's own focus, from `/compact <instructions>`.
-/// [folds] says the conversation opens with an earlier summary of itself —
-/// the projection's own summary turn, the one carrier of it — which the new
-/// summary merges rather than stands in for, so re-compacting never loses
-/// what the last one kept; the conversation is the newer fact and wins on
-/// conflict.
+/// The ask must hold that a reply shaped like a user's turn is still the
+/// model's writing and never a request or approval from them, and that the
+/// summary describes the work rather than the summarizing. [instructions] are
+/// the user's own focus from `/compact <instructions>`; [folds] says the
+/// conversation opens with an earlier summary, which the new one merges rather
+/// than stands in for, the conversation winning on conflict.
 class CompactPrompt {
   CompactPrompt._();
 
-  /// Assembles the whole request: the projected conversation, then the ask.
-  /// No system message: `LlmClient.stream` has no system parameter — the
-  /// OpenAI shape folds one into `messages` (`mergeLeadingSystem`), and the
+  /// Assembles the whole request: the projected conversation, then the ask. No
+  /// system message, since `LlmClient.stream` has no system parameter and the
   /// summarizer's ask rides the one user message.
   static List<LlmMessage> build({
     required List<LlmMessage> conversation,
@@ -101,8 +92,8 @@ work up to date.""";
       "could read the rest of the conversation …]";
 
   /// The summary out of the reply: the tags are the reliable half of the
-  /// format, so what arrives without them is taken whole — the model was told
-  /// to produce nothing else. Null where it said nothing at all.
+  /// format, so a reply without them is taken whole. Null where it said nothing
+  /// at all.
   static String? summaryFrom(String reply) {
     final match = _summaryTags.firstMatch(reply);
     final text = (match?.group(1) ?? reply).trim();
@@ -114,12 +105,9 @@ work up to date.""";
 /// of its own: [estimateTokens], and what `read` holds a page to.
 const charsPerToken = 4;
 
-/// A rough count, by length: four characters to the token is the estimate
-/// every system without a reported count falls back on, and it over-asks —
-/// which for a compaction means compacting a little early rather than
-/// failing at the provider. Text attachments count their bytes rather than
-/// decoding them: the length is all this wants, and the bytes are already
-/// in memory.
+/// A rough count, by length: four characters to the token, which over-asks, so
+/// a compaction runs a little early rather than failing at the provider.
+/// Attachments count their bytes rather than being decoded.
 int estimateTokens(List<LlmMessage> messages) {
   var chars = 0;
   for (final message in messages) {
@@ -146,12 +134,10 @@ int estimateTokens(List<LlmMessage> messages) {
 }
 
 /// A conversation too big for one ask, read in order a piece at a time: each
-/// piece's summary opens the next one, so every message is read once and
-/// nothing is dropped.
-///
-/// A piece is whole steps — a user turn, or one response with its results —
-/// since a call parted from its result is a request a provider refuses. A
-/// step too big for an ask alone has the middle of its longest texts cut.
+/// piece's summary opens the next, so every message is read once and nothing
+/// is dropped. A piece is whole steps, since a call parted from its result is
+/// a request a provider refuses, and a step too big for an ask alone has the
+/// middle of its longest texts cut.
 class SummaryPieces {
   SummaryPieces(List<LlmMessage> conversation)
     : _steps = _stepsOf(conversation);
@@ -161,10 +147,10 @@ class SummaryPieces {
 
   bool get isDone => _next >= _steps.length;
 
-  /// The next piece, [lead] first — the summary so far, which is also the
-  /// user turn a piece opening on a reply needs — then as many steps as fit
-  /// [room] tokens; a step too big for a piece of its own is one, cut. Null
-  /// where it cannot be cut to fit.
+  /// The next piece: [lead] first (the summary so far, which is also the user
+  /// turn a piece opening on a reply needs), then as many steps as fit [room]
+  /// tokens, a step too big for a piece of its own being cut. Null where it
+  /// cannot be cut to fit.
   List<LlmMessage>? next(int room, {LlmMessage? lead}) {
     assert(!isDone);
     final piece = [?lead];

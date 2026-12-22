@@ -9,10 +9,9 @@ typedef Decision = ({
   PermissionDecision decided,
 });
 
-/// A command's outcome as the result of the call that asked for it: one that
-/// ran, one that was refused, one that was never reached. The directory the
-/// shell was left in rides on it as a fact, and [decision] — what let it run
-/// or refused it — beside it.
+/// A command's outcome as the result of the call that asked for it: the
+/// directory the shell was left in rides on it, and what let it run or refused
+/// it in [decision].
 ToolResult toolRan(
   LlmToolCall call,
   ShellResult result, {

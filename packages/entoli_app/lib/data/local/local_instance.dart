@@ -11,8 +11,8 @@ import "package:entoli_core/agent/llm/llm_client.dart";
 export "package:entoli_core/model/memory_plan.dart";
 
 /// How a model is to be loaded, as a turn asks for it. Read from the settings
-/// fresh for every call, the way `LocalShell` re-reads its environment, so a
-/// change reaches the next turn rather than the next launch.
+/// fresh for every call, so a change reaches the next turn rather than the next
+/// launch.
 ///
 /// What a runtime makes of it — the device "auto" resolves to, the context a
 /// model defaults to — is [LocalLoad]; this is what was asked.
@@ -25,11 +25,9 @@ class LocalOptions {
     this.threads,
   });
 
-  /// The settings' answer. One reading so the client that reaches a model and
-  /// the prefill that warms it read them the same way — a loaded model is
-  /// reused only under the same [LocalLoad], so a warm built from a different
-  /// reading would be thrown away rather than reused. `keptPrompts` collapses
-  /// the "Default (10)" the UI shows into the number the cache counts.
+  /// The settings' answer, read once so the client and the prefill read them
+  /// the same way — a loaded model is reused only under the same [LocalLoad].
+  /// `keptPrompts` collapses the "Default (10)" the UI shows into a count.
   LocalOptions.fromSettings(AppSettings settings)
     : this(
         device: settings.localModelDevice,
@@ -55,11 +53,10 @@ class LocalOptions {
   bool get keepsPrompts => keptPrompts > 0;
 }
 
-/// What a loaded model was loaded with, resolved: the device "auto" became,
-/// the context the model defaults to where nothing overrode it. Compared to
-/// decide whether a loaded model is still the one being asked for, which is
-/// what makes a settings change reach the next turn — so it holds only what
-/// changes how a runtime loads a model.
+/// What a loaded model was loaded with, resolved: the device "auto" became and
+/// the context the model defaults to. Compared to decide whether a loaded
+/// model is still the one asked for, so it holds only what changes how a
+/// runtime loads a model.
 class LocalLoad {
   const LocalLoad({
     required this.memory,
@@ -104,7 +101,7 @@ class LocalLoad {
 ///
 /// How far it has got is kept here, once, so every runtime's model reports a
 /// load the same way: a runtime says when its model is [markReady] or has
-/// [markFailed], and what loading and unloading are.
+/// [markFailed].
 abstract class LocalInstance {
   LocalInstance(this.model, this.load, {required this._onChange});
 
@@ -137,9 +134,9 @@ abstract class LocalInstance {
   /// why it never will. Nothing completes it before [start].
   Future<void> get ready => _ready.future;
 
-  /// Starts loading it. Separate from making it because [Residency] stops
-  /// the models it displaces first: a load begun before they had gone would
-  /// put two sets of weights in memory at once.
+  /// Starts loading it. Separate from making it because [Residency] stops the
+  /// models it displaces first: a load begun before they had gone would put
+  /// two sets of weights in memory.
   void start();
 
   @protected
@@ -150,10 +147,9 @@ abstract class LocalInstance {
     _onChange();
   }
 
-  /// Kept rather than cleared, so a turn sent at a model that will not load
-  /// is told why instead of being told nothing is loaded. The row carries the
-  /// reason alone — the settings page names the model above it — and the
-  /// turn is told both.
+  /// Kept rather than cleared, so a turn sent at a model that will not load is
+  /// told why. The row carries the reason alone — the settings page names the
+  /// model above it.
   @protected
   void markFailed(String why) {
     _phase = LocalLlmPhase.failed;
@@ -177,8 +173,8 @@ abstract class LocalInstance {
   });
 
   /// What makes one model's saved state unreadable by another, which the
-  /// prompt cache files it under: the model, the context and device it loaded
-  /// with, and [stateFormat]. NUL-separated, since no field can hold one.
+  /// prompt cache files it under: model, context, device and [stateFormat],
+  /// NUL-separated since no field can hold one.
   String get stateNamespace => [
     model.id,
     load.contextLength,
@@ -191,8 +187,8 @@ abstract class LocalInstance {
   @protected
   String get stateFormat;
 
-  /// Writes the prompt state it holds to [path]. False where it could not,
-  /// which is a miss to fall back from rather than an error.
+  /// Writes the prompt state it holds to [path]. False where it could not — a
+  /// miss to fall back from, not an error.
   Future<bool> saveState(String path);
 
   /// Reads [path] back as the prompt state it holds. False where it could
@@ -200,26 +196,23 @@ abstract class LocalInstance {
   Future<bool> restoreState(String path);
 
   /// Whether a generation that did not finish — stopped, or failed — leaves
-  /// the prompt it was given in the live state. llama.cpp's slot keeps the
-  /// tokens it read; a runtime that starts over after one ([MlxInstance])
-  /// says no, so the prompt cache stops believing it holds what it held.
+  /// the prompt it was given in the live state: llama.cpp's slot keeps the
+  /// tokens it read, while [MlxInstance] starts over.
   bool get keepsUnfinished => true;
 
-  /// Never awaited past a moment: nothing waiting on this is waiting on the
-  /// memory coming back. A load still under way is over, for whoever waits
-  /// on [ready], before the model is let go.
+  /// Never awaited past a moment: a load still under way is finished for
+  /// whoever waits on [ready] before the model is let go.
   Future<void> stop() {
     _abandon(const LocalLlmFailure("The on-device model was stopped."));
     return unload();
   }
 
-  /// Lets the model go.
   @protected
   Future<void> unload();
 
   /// Tell whoever is waiting that this attempt is over. [Future.ignore] is the
-  /// half that is easy to forget: an error completed into a future nobody is
-  /// waiting on is otherwise reported as unhandled, and usually nobody is.
+  /// half that is easy to forget: nobody is usually waiting on it, and an error
+  /// nobody observes is unhandled.
   void _abandon(Object why) {
     if (_ready.isCompleted) return;
     _ready.completeError(why);
@@ -255,8 +248,8 @@ abstract class LocalRuntime {
   Set<LocalControl> get controls;
 
   /// How [model]'s memory is laid out under [options], and so how much
-  /// conversation it has room for. Synchronous, since the chat's window is
-  /// read from it before anything is loaded.
+  /// conversation it has room for; synchronous, since the chat's window is
+  /// read before anything loads.
   MemoryPlan plan(DownloadedModel model, LocalOptions options);
 
   /// Whether [model] is offered for download under [budget], before it is on
@@ -264,8 +257,8 @@ abstract class LocalRuntime {
   bool offers(LocalModel model, ModelBudget budget) => budget.fits(model);
 
   /// What [options] mean for [model] here: "auto" made a device, the [plan]
-  /// made a context. Asynchronous because a runtime may have to ask the
-  /// hardware what it has.
+  /// made a context; asynchronous because a runtime may have to ask the
+  /// hardware.
   Future<LocalLoad> resolve(DownloadedModel model, LocalOptions options);
 
   /// A new instance of [model], not yet loading. [onChange] is called as its
@@ -287,18 +280,14 @@ abstract class LocalRuntime {
 
 /// Which settings an engine reads.
 enum LocalControl {
-  /// How many models may be resident at once.
   maxRunning,
 
-  /// How much context a model is loaded with.
   context,
 
-  /// Prompts kept warm on disk between turns.
   kvCache,
 
-  /// The system prompt read in ahead of the first turn. Only where what the
-  /// warm-up reads is a prefix the turn after it reuses — llama.cpp's slot,
-  /// which matches tokens; MLX's session is carried on from by whole
-  /// messages, which a warm-up's are not.
+  /// The system prompt read in ahead of the first turn; only where what the
+  /// warm-up reads is a prefix the turn after reuses — llama.cpp's slot
+  /// matches tokens, MLX's session carries on by whole messages.
   prefill,
 }

@@ -25,9 +25,7 @@ void main() {
 
   setUp(() => session = BuiltinSession());
 
-  /// The agent over [members] — an omada turn's roster. Null is a direct
-  /// turn's, which offers nothing to call. [asked] collects what, if anything,
-  /// the turn put behind the banner.
+  /// A null [members] is a direct turn's, which offers nothing to call.
   BuiltinAgent agentWith(
     FakeLlmClient client,
     List<PromptDocument>? members, {

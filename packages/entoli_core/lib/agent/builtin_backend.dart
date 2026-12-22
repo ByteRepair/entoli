@@ -60,11 +60,10 @@ import "tools/agent_tool.dart" show AgentCapabilities;
 import "tools/bash_tool.dart" show BashTool, runningCommand;
 import "builtin_options.dart";
 
-/// The built-in agent, running in this process. The loop is [BuiltinAgent];
-/// this is what Entoli talks to: it holds a session per chat, resolves which
-/// endpoint a turn runs against, and hands the agent the message to run. What
-/// the composer's `/` and `@` syntax meant is already on that message — see
-/// "Commands and agents" in `packages/entoli_core/lib/model/AGENTS.md`.
+/// The built-in agent, running in this process: the loop is [BuiltinAgent] and
+/// this is what Entoli talks to. What the composer's `/` and `@` syntax meant
+/// is already on the message it hands over — see "Commands and agents" in
+/// `packages/entoli_core/lib/model/AGENTS.md`.
 class BuiltinBackend implements AgentBackend {
   BuiltinBackend({
     required this.config,
@@ -89,19 +88,18 @@ class BuiltinBackend implements AgentBackend {
   /// Read only here; the pages write through their own.
   late final _linkedInstructions = LinkedInstructionsStore(config);
 
-  /// The chat store, which the agent writes artifacts to. Held here rather
-  /// than passed per-turn: the store resolves which project a chat is in.
+  /// The chat store, which the agent writes artifacts to; held here because it
+  /// resolves which project a chat is in.
   final ChatStore store;
 
   /// A chat-scoped registry per chat, built where a turn asks for one. Null
-  /// where the app runs no trigger manager — every turn is then offered the
-  /// trio nowhere, the same answer a missing artifact store is.
+  /// where the app runs no trigger manager, and then no turn is offered the
+  /// trio.
   final TriggerRegistryFactory? triggerRegistry;
 
-  /// What a turn hands work to — its sub-agents, its sub-sessions, its
-  /// parent — built where a turn asks for it. Null where the front end binds
-  /// none, and then no turn is offered `task`, `send_message` or
-  /// `start_session`.
+  /// What a turn hands work to — its sub-agents, its sub-sessions, its parent
+  /// — built where a turn asks for it. Null where the front end binds none,
+  /// and then no turn is offered `task`, `send_message` or `start_session`.
   final DelegationFactory? delegation;
 
   /// What the customization tools write the app's settings through. Null
@@ -111,30 +109,23 @@ class BuiltinBackend implements AgentBackend {
   /// What the MCP tools change the servers through. Null withholds them.
   final McpServerEditor? editMcp;
 
-  /// Entoli's own skills and agents, per project. A turn's own references
-  /// travel on the message, resolved where it was composed against the
-  /// project's library, so this is left for the `task` tool — which names an
-  /// `@agent` the user never wrote — and for the skills offered to the model.
-  /// Mutable because the Skills page can change what is on disk and reload the
-  /// library; a turn already running keeps what it started with, the way a
-  /// running command keeps its environment.
-  ///
-  /// Keyed by project, `null` the default the way it is everywhere a project is
-  /// named. A project inherits the default's set and overrides same-named
-  /// entries of its own.
+  /// Entoli's own skills and agents, per project: left for the `task` tool —
+  /// which names an `@agent` the user never wrote — and for the skills it
+  /// offers the model. Mutable because the Skills page reloads the library, a
+  /// running turn keeping what it started with; a project inherits the
+  /// default's set and overrides same-named entries.
   final Map<String?, PromptLibrary> _libraries = {};
   void setLibrary(String? project, PromptLibrary library) =>
       _libraries[project] = library;
 
-  /// [project]'s library as a turn under [madeUsingEntoli] reads it: skill
-  /// bodies with their attribution blocks resolved the way the turn's
-  /// settings say. The stored library itself is kept raw.
+  /// [project]'s library as a turn under [madeUsingEntoli] reads it, skill
+  /// bodies with their attribution blocks resolved as the turn's settings say;
+  /// the stored library is kept raw.
   PromptLibrary? libraryFor(String? project, {required bool madeUsingEntoli}) =>
       (_libraries[project] ?? _libraries[null])?.withAttribution(
         credit: madeUsingEntoli,
       );
 
-  /// [settings]'s project library as its turn reads it.
   PromptLibrary? _turnLibrary(TurnSettings settings) =>
       libraryFor(settings.project, madeUsingEntoli: settings.madeUsingEntoli);
 
@@ -193,11 +184,8 @@ class BuiltinBackend implements AgentBackend {
   final Map<ConversationRef, Map<String, BuiltinSession>> _sessions = {};
 
   /// The newest usage each chat's model reported, in context tokens — the
-  /// fact the auto-compact threshold reads, and what a backend that forgets
-  /// on dispose must not keep. Not a session: it is the newest request's
-  /// fact, not the conversation's, and the controller reads it the way the
-  /// controller reads everything else of the backend — through the callback
-  /// that reported it.
+  /// fact the auto-compact threshold reads; not a session, but the newest
+  /// request's fact.
   final Map<String, int> _usage = {};
   final _RunningTurns _running = _RunningTurns();
 
@@ -221,8 +209,8 @@ class BuiltinBackend implements AgentBackend {
   /// own banners and leaves the chat's.
   final Map<ConversationRef, List<ToolApproval>> _approvals = {};
 
-  /// One per approval on screen, created when the request is forwarded and
-  /// completed by whichever comes first: the user's answer, or the turn ending.
+  /// One per approval on screen, completed by whichever comes first: the
+  /// user's answer, or the turn ending.
   final Map<String, Completer<ApprovalResponse>> _pending = {};
 
   /// The same two, for the questions the model puts to the user.
@@ -286,10 +274,8 @@ class BuiltinBackend implements AgentBackend {
 
   /// The turn starts when its stream is listened to, so the caller is
   /// listening before it starts (closing a controller nobody listens to never
-  /// completes), and a caller stopped before it listened, still resolving the
-  /// turn's settings, leaves no turn running behind its back. A resumed turn
-  /// is never [mayDecline]: it is carrying on a reply, not choosing whether
-  /// to give one.
+  /// completes) and a caller stopped before it listened leaves no turn running
+  /// behind its back. A resumed turn is never [mayDecline].
   Stream<AgentEvent> _start(
     ConversationRef conversation,
     Message? prompt, {
@@ -322,9 +308,7 @@ class BuiltinBackend implements AgentBackend {
   }
 
   /// [prompt] is the message the user sent, or null to carry on the turn
-  /// [history] ends in. Everything either needs — the model, the directories, the gate, the
-  /// sub-agent runner — is the same; they differ only in what the agent is
-  /// asked and in how much of the session is rebuilt first.
+  /// [history] ends in; everything else either needs is the same.
   Future<void> _runTurn(
     ConversationRef conversation,
     Message? prompt,
@@ -398,12 +382,12 @@ class BuiltinBackend implements AgentBackend {
         return;
       }
 
-      // A turn runs as its participant's file, as the turn's library holds it.
-      // The roster routes only to agents the library holds, so a file that is
-      // missing went since the turn was asked for — a member deleted while
-      // their turn was queued, or a reply carried on after its agent was
-      // deleted. Nobody else can answer as them. A sub-agent was started
-      // under a name the library held, or under no file at all.
+      // A turn runs as its participant's file, as the turn's library holds it:
+      // the roster only routes to agents the library holds, so a missing file
+      // went since the turn was asked for, a member deleted while their turn
+      // was queued, or a reply carried on after its agent was deleted. Nobody
+      // else can answer as them. A sub-agent was started under a name the
+      // library held, or under no file at all.
       final file = library?.find(CompletionKind.agent, participant);
       if (file == null && seat.attended) {
         _fail(
@@ -461,8 +445,7 @@ class BuiltinBackend implements AgentBackend {
           ? mcp?.forTurn(project, attended: seat.attended) ?? const []
           : const <McpServer>[];
       // One gate per chat, shared by its turn and every sub-agent's: bounds
-      // in-flight stream() calls and coordinates 429 backoff so a fan-out
-      // doesn't each-retry-into the same rate limit.
+      // in-flight stream() calls and coordinates 429 backoff.
       final rateLimitGate = _gates.hold(chatId);
       final gatedClient = GatedLlmClient(target.client, rateLimitGate);
       // Only to a model the catalog says reasons: another may refuse the field.
@@ -484,17 +467,10 @@ class BuiltinBackend implements AgentBackend {
       // Before revival, which runs sub-agents ahead of the agent's own cancel.
       unawaited(stop.future.then((_) => delegation?.cancel()));
       // The AGENTS.md block, loaded once where the two workspace paths are
-      // known: the files are read into every turn, and the imports and
-      // excludes answers are the only halves a turn may withhold. Where the
-      // turn's project ships a note of its own it stands in for the whole
-      // block: no file is read, and nothing a file read would pull in can
-      // either. Where it ships a note *and* asks for the user's instructions
-      // (`includesUserInstructions`), the files are read after the note, so
-      // the user's rules reach the turn and win on conflict. Started before
-      // the recall reads below, which it is independent of: a turn's two file
-      // loads are not a queue.
-      // A sub-agent's brief is its prompt: it reads no instruction files and
-      // keeps no memories.
+      // known: a project's own note stands in for the whole block, and where it
+      // also asks for the user's instructions the files are read after it so
+      // the user's rules win on conflict. A sub-agent's brief is its prompt: it
+      // reads no instruction files and keeps no memories.
       final bundled = seat.ifAttended(() => settings.bundledInstructions);
       final readFiles =
           seat.attended &&
@@ -511,9 +487,9 @@ class BuiltinBackend implements AgentBackend {
               ),
             )
           : Future.value(const <InstructionFile>[]);
-      // The project's memory store, when the subsystem runs at all. Which
-      // project's is on the settings; the dir is never built twice for a
-      // turn, so recall and the agent's tools share one.
+      // The project's memory store, when the subsystem runs at all: the dir is
+      // never built twice for a turn, so recall and the agent's tools share
+      // one.
       final memoryStore = seat.ifAttended(
         () => switch (settings.memory) {
           MemorySettings(autoMemory: true, :final memoryDir?) => MemoryStore(
@@ -523,10 +499,9 @@ class BuiltinBackend implements AgentBackend {
           _ => null,
         },
       );
-      // The memories this turn is about, rendered ready to read, and the
-      // always-loaded half of the store: the pinned ones in full, and the
-      // rest as an index. A store that will not answer recalls nothing and
-      // costs the turn nothing: the memories are a convenience, not the turn.
+      // The memories this turn is about, rendered ready to read: the pinned
+      // ones in full and the rest as an index. A store that will not answer
+      // recalls nothing, the memories being a convenience.
       String recall = "";
       String pinned = "";
       String index = "";
@@ -553,15 +528,9 @@ class BuiltinBackend implements AgentBackend {
         }
       }
       final loaded = await instructionsF;
-      // What the conversation has already recorded reading — one pass over the
-      // history's parts, the claim set the label emission below spends. Derived
-      // per turn rather than held on this object, so a rewind that takes a part
-      // out of the history also takes the file back out of it, and re-running
-      // the turn records the read again — the log as it now reads stays true.
-      // Held state would drift from the log and lie; this cannot.
-      // Only since the last compaction: what a summary stands in for is no
-      // longer in front of the model, so the rules it was shown come back
-      // with the next read that reaches them.
+      // What the conversation has already recorded reading, derived per turn
+      // rather than held so a rewind or a re-run keeps the log true; only since
+      // the last compaction, whose summary no longer shows the rules.
       final cut = compactions.isEmpty
           ? -1
           : history.indexWhere((m) => m.id == compactions.last.upToMessageId);
@@ -579,16 +548,11 @@ class BuiltinBackend implements AgentBackend {
         for (final file in loaded) file.path: file.ref,
       }.values.where((ref) => ref.isLarge);
 
-      // The read is the turn's own to claim, so it is claimed the moment the
-      // load answers: what it claims is what the history does not yet name,
-      // and two turns claiming the same new file would both have had to pass
-      // this synchronous stretch — the serialized-dispatch case. Two members'
-      // first turns dispatched in parallel each derive from a history that
-      // predates the other's reply and could both label a file new; the
-      // claim set answers for what the log can say, not for a window nobody
-      // else on this path guards.
-      // `add` answers what was new, and what was new is exactly what the
-      // event says.
+      // The read is claimed the moment the load answers: what it claims is what
+      // the history does not yet name, and two turns claiming the same new file
+      // would both have had to pass this synchronous stretch. Two members'
+      // first turns dispatched in parallel can still both label a file new,
+      // each deriving from a history that predates the other's reply.
       final fresh = [
         for (final file in loaded)
           if (reached.add(file.path)) file.ref,
@@ -650,21 +614,17 @@ class BuiltinBackend implements AgentBackend {
         reasoningEffort: reasoningEffort,
         outputLimit: outputLimit,
         // One attempt per request: the controller retries a failed turn itself,
-        // and the two retrying would be the same patience twice. Sub-agents
-        // keep the default — see the parent runner below. The step limit is
-        // the turn's own, resolved per turn from the settings levels; null
-        // leaves the backend's.
-        // A sub-agent keeps the default patience: a failed worker is a
-        // result its parent can redo, not a turn the user retries.
+        // and the two retrying would be the same patience twice. A sub-agent
+        // keeps the default patience, a failed worker being a result its parent
+        // can redo.
         options: seat.attended
             ? options.copyWith(maxAttempts: 1, stepLimit: settings.turnMaxSteps)
             : options,
         oneShot: seat.oneShot,
         library: library,
         // An Omada room's participants: the library's agents, already
-        // tier-walked (the default set under My Team's under the project's
-        // own). Null — a direct room, Athena alone — keeps the roster tool
-        // and `end_turn` off the list.
+        // tier-walked. Null — a direct room, Athena alone — keeps the
+        // roster tool and `end_turn` off the list.
         roomParticipants: seat.ifAttended(
           () => settings.omada ? library?.entries(CompletionKind.agent) : null,
         ),
@@ -832,10 +792,8 @@ class BuiltinBackend implements AgentBackend {
           : null;
       if (memoryStore != null && writer != null) {
         // Unwatched on purpose: the turn is over, and the background memory
-        // work must neither slow anything down nor be able to fail. The
-        // consolidation rides behind the extraction rather than beside it —
-        // the two would race over the store, and the call order is the
-        // script's in a test.
+        // work must neither slow anything down nor fail. Consolidation rides
+        // behind the extraction, the two racing over the store otherwise.
         unawaited(
           _extractMemories(
             target: writer,
@@ -875,10 +833,9 @@ class BuiltinBackend implements AgentBackend {
     }
   }
 
-  /// Where a turn in [project] reaches for the project's files, and the
-  /// `HOME` of its commands where the driver takes one: the shared workspace
-  /// where it is shared, the chat's own otherwise, so that nothing reaches
-  /// past the conversation.
+  /// Where a turn in [project] reaches the project's files and its commands'
+  /// `HOME`: the shared workspace where it is shared, the chat's own otherwise,
+  /// so nothing reaches past the conversation.
   String _projectWorkspaceFor({
     required String workspace,
     required String? project,
@@ -959,11 +916,9 @@ class BuiltinBackend implements AgentBackend {
     );
     controller.add(ShellRunEvent(part));
     if (!_stopping.contains(controller)) controller.add(const DoneEvent());
-    // The same two functions a turn with a model in it uses, over the same one
-    // part that was just reported: the prompt through `projectionOf`, the reply
-    // through `assistantMessages`. The `!` turn writes its own reply, and that
-    // is the only way it differs. The dress is the room's fact, read like
-    // every dispatch's — see [mayDress].
+    // The same two functions a turn with a model uses, over the one part just
+    // reported: the prompt through `projectionOf`, the reply through
+    // `assistantMessages`.
     final dress = mayDress(session, history, participant);
     session.messages
       ..addAll(
@@ -979,27 +934,17 @@ class BuiltinBackend implements AgentBackend {
   }
 
   /// Whether the turn this dispatch opens may dress its prompt as the task:
-  /// the viewer's first own mail, which is what a whole-span walk of
-  /// [history] would decide (one message at a call site, decided here).
-  /// Only a user message is mail — the projection words replies by their
-  /// author, never through the dresser. An empty history on a warm session
-  /// is the caller saying nothing about the room, and not this predicate's
-  /// call — the held words stand.
+  /// the viewer's first own mail, only a user message being mail. An empty
+  /// history on a warm session says nothing about the room, so the held words
+  /// stand.
   bool mayDress(BuiltinSession session, List<Message> history, String viewer) =>
       (session.isFresh || history.isNotEmpty) &&
       !history.any((m) => isMailTo(m, viewer));
 
-  /// The chat's session for the participant [viewer], filled
-  /// from [history] where a fill is due: a participant's first turn fills
-  /// whole, worded for them, and a resume rebuilds whether or not the
-  /// session is held. **A warm session runs `_syncSession` first** — the
-  /// room's history worded onto it, appended where the log has gained since
-  /// the covered ids. See that method for the one rule it is.
-  ///
-  /// [compactions] ride with [history] the way it rides with the prompt: the
-  /// projection reads only the markers whose boundary the history holds, so a
-  /// fragment projects the span it names and the summary lands where the log
-  /// put it.
+  /// The chat's session for [viewer], filled from [history] where a fill is
+  /// due: a first turn fills whole and a resume rebuilds, while **a warm
+  /// session runs `_syncSession` first**. [compactions] ride with [history] the
+  /// way they ride with the prompt.
   Future<BuiltinSession> _sessionOf(
     ConversationRef conversation,
     List<Message> history, {
@@ -1036,25 +981,12 @@ class BuiltinBackend implements AgentBackend {
     return session;
   }
 
-  /// The warm session behind [history] — which is the thread as the room
-  /// holds it now, ending before the prompt this dispatch is sending. The
-  /// session is a cache the log is the truth of; in a room other
-  /// participants write while this one is idle, and **this one rule is how
-  /// every participant catches up**: the span the log gained since the
-  /// session's covered prefix is worded onto the covered end, one wording per
-  /// message — which is one a projection of a whole span also builds, the cwd
-  /// note included — with the messages already held (say the last turn's own
-  /// prompt and reply, the live tail) confirmed against the log's wordings
-  /// and covered, so nothing is worded and nothing re-encodes twice, and the
-  /// warm prefix stays a prefix.
-  ///
-  /// What the log no longer explains is re-worded **from the log itself** —
-  /// the store's records, replayed — never from the caller's history, whose
-  /// stale copy is exactly what a held session's own words are there to win
-  /// over: a rewind the explicit reset missed, a tail richer than the log (a
-  /// checkpoint that failed, an aborted turn's last second). The wording
-  /// failures a divergence can have are the store's; a session left behind
-  /// here is re-synced at the next dispatch over whatever the log says then.
+  /// The warm session behind [history], which is the thread as the room holds
+  /// it now. The session is a cache the log is the truth of: the span the log
+  /// gained since the session's covered prefix is worded onto the covered end
+  /// and confirmed, so the warm prefix stays a prefix, and what the log no
+  /// longer explains is re-worded **from the log itself**, never from the
+  /// caller's stale history.
   Future<void> _syncSession(
     BuiltinSession session,
     String chatId,
@@ -1062,9 +994,8 @@ class BuiltinBackend implements AgentBackend {
     required String viewer,
     required PromptLibrary? library,
   }) async {
-    // No history is the caller saying nothing about the room — the held
-    // words stand, whatever they are. The room's own dispatches always pass
-    // the thread; the shortcut belongs to the fills.
+    // No history is the caller saying nothing about the room: the held words
+    // stand.
     if (history.isEmpty) return;
     final covered = session.covered;
     // The covered ids are the history's head, or the session is beyond what
@@ -1083,19 +1014,17 @@ class BuiltinBackend implements AgentBackend {
     if (gained.isEmpty) return;
 
     // The dress, per message, is a fact of the room: the viewer's first own
-    // mail dresses and nothing after it does. [ownBefore] is whether the
-    // covered span has had theirs; it carries through the walk.
+    // mail dresses and nothing after it does; [ownBefore] carries through the
+    // walk.
     var ownBefore = history
         .take(covered.length)
         .any((m) => isMailTo(m, viewer));
 
     final tail = session.tail;
-    // The live tail beyond the covered prefix is the last turns' own wording,
-    // which the log now explains: each gained message is worded and confirmed
-    // against the tail's next slice until the tail runs out, and the rest
-    // words as one span — which batches the attachments' reads. The first
-    // message whose wording disagrees inside the tail sends the whole thing
-    // to the log; one partial append is overwritten by the refill's own.
+    // The live tail beyond the covered prefix is the last turns' own wording:
+    // each gained message is confirmed against the tail's next slice, and the
+    // rest words as one span. A first disagreement sends the whole thing to
+    // the log.
     var confirmed = 0;
     final confirmedIds = <String>[];
     final fresh = <Message>[];
@@ -1142,10 +1071,8 @@ class BuiltinBackend implements AgentBackend {
     session.advance(confirmed, confirmedIds);
   }
 
-  /// Fill [session] whole from the log, the room's one source of truth. A
-  /// log that says nothing leaves the session as it stands — the held words
-  /// are all the truth there is, and a divergence with nothing to resolve
-  /// against is left alone.
+  /// Fill [session] whole from the log, the room's one source of truth; a log
+  /// that says nothing leaves the session as it stands.
   Future<void> _refillFromLog(
     BuiltinSession session,
     String chatId, {
@@ -1166,11 +1093,9 @@ class BuiltinBackend implements AgentBackend {
     session.coveredBy(replayed.messages);
   }
 
-  /// Byte-for-byte the same conversation entry — what parity says a live
-  /// accumulation and a projection of the same records are. By field, and by
-  /// the value classes' own [LlmToolCall]/[LlmAttachment] equality: two
-  /// independently built wordings of the same records have to compare equal
-  /// or the sync's confirm would refuse every entry that carries a call.
+  /// Byte-for-byte the same conversation entry: two independently built
+  /// wordings of the same records must compare equal, or the sync's confirm
+  /// refuses every entry that carries a call.
   static bool _sameWording(LlmMessage a, LlmMessage b) =>
       a.role == b.role &&
       a.text == b.text &&
@@ -1206,12 +1131,10 @@ class BuiltinBackend implements AgentBackend {
   ResourceLoader _resourcesOf(String chatId) =>
       (resource) => store.readResource(chatId, resource);
 
-  /// What a command in this chat may read and must not write: its own
-  /// attachments, and every prompt directory its project reads
-  /// ([promptDirsOf]). One list for every shell, so proot and iSH guard the
-  /// same places. Only those that exist: proot refuses a bind whose host path
-  /// is missing, and a project's skills directories appear only once it has
-  /// some.
+  /// What a command in this chat must not write: its own attachments and every
+  /// prompt directory its project reads ([promptDirsOf]), one list for every
+  /// shell so proot and iSH guard the same places. Only those that exist, proot
+  /// refusing a bind whose host path is missing.
   Future<List<String>> _readOnlyFor(String chatId, String? project) async {
     final dirs = [
       config.resourcesDir(chatId, project: project),
@@ -1223,10 +1146,8 @@ class BuiltinBackend implements AgentBackend {
     ];
   }
 
-  /// [messages] of this chat as the model reads them, the attachments read
-  /// and named from its own `resources/`, its skills from the turn's
-  /// [library]. The one way the backend projects,
-  /// so no rebuild words an attachment's note differently from another.
+  /// [messages] of this chat as the model reads them, the attachments read and
+  /// named from its own `resources/`: the one way the backend projects.
   Future<List<LlmMessage>> _projected(
     String chatId,
     List<Message> messages, {
@@ -1247,23 +1168,11 @@ class BuiltinBackend implements AgentBackend {
     );
   }
 
-  /// Carry on the sub-agents the interrupted turn left in flight. A `task`
-  /// or `send_message` call to a sub-agent whose result never landed is
-  /// answered by reviving the sub-agent that was answering it, rather than by
-  /// the projection's "this was interrupted" — the parent asked for that work
-  /// and is owed the answer, and the sub-agent's own transcript is right
-  /// there to carry on from.
-  ///
-  /// Nothing asks the user, and nothing asks the model. Only the top of the
-  /// conversation is the user's to resume; a sub-agent is machinery inside a
-  /// turn they have already said to continue.
-  ///
-  /// A call whose sub-agent never wrote this call's answer is left alone: it
-  /// never started, so there is nothing to carry on and the projection's
-  /// wording is the honest answer.
-  ///
-  /// What background work reported meanwhile rides the last of them, as it
-  /// would any call's result.
+  /// Carry on the sub-agents the interrupted turn left in flight: a `task` or
+  /// `send_message` call whose result never landed is answered by reviving the
+  /// sub-agent that was answering it. Nothing asks the user or the model, a
+  /// sub-agent being machinery inside a turn they already said to continue; a
+  /// call whose sub-agent never wrote an answer is left alone.
   Future<List<Message>> _reviveSubAgents(
     List<Message> history,
     Delegation delegation,
@@ -1334,8 +1243,8 @@ class BuiltinBackend implements AgentBackend {
 
   /// Asked outside every chat's session, so this is never part of the
   /// conversation the agent is holding. The timeout is on the stream rather
-  /// than the future it collects: a timed-out future leaves the response being
-  /// read to nobody.
+  /// than the future it collects, a timed-out future leaving the response read
+  /// to nobody.
   @override
   Future<String?> ask(
     String prompt, {
@@ -1360,14 +1269,10 @@ class BuiltinBackend implements AgentBackend {
   }
 
   /// The summarizer: the conversation as any turn would read it, one ask, one
-  /// reply. Unlike [ask] this runs on the chat's own model — the summary is
-  /// only as good as the context it had, and the light default was not the one
-  /// that saw the work. The window is minutes rather than [ask]'s sixty
-  /// seconds: a long conversation is a long read.
-  ///
-  /// [summaryFrom] cuts the tags, so what this hands back is the text the
-  /// marker carries. A failure is [NotCompacted] with the reason, said in the
-  /// log too, since the chat draws it and a log is what gets sent.
+  /// reply, on the chat's own model — the summary is only as good as the
+  /// context it had. The window is minutes rather than [ask]'s sixty: a long
+  /// conversation is a long read. A failure is [NotCompacted] with the reason,
+  /// said in the log too, since the chat draws it and a log is what gets sent.
   @override
   Future<CompactOutcome> compact(
     ConversationRef conversation, {
@@ -1390,10 +1295,9 @@ class BuiltinBackend implements AgentBackend {
     if (target == null) {
       return fail("No model is set up to summarize this chat with.");
     }
-    // Each ask has to fit the window with room for the summary it produces;
-    // a budget that would fill the whole window is how the last attempt got
-    // here in the first place. The window is the model's own where the
-    // registry knows it, the settings' global guess where it does not.
+    // Each ask has to fit the window with room for the summary it produces; the
+    // window is the model's own where the registry knows it, the settings'
+    // global guess otherwise.
     final window =
         target.info?.context ?? AppSettings.load(config).totalContext;
     final budget = window ~/ 2;
@@ -1487,8 +1391,7 @@ class BuiltinBackend implements AgentBackend {
 
   /// What a turn that ended cleanly leaves behind: a background model reads
   /// the exchange and keeps the facts that outlive it. Runs unwatched, so it
-  /// fails by writing nothing and leaving a line in the log — a turn is over
-  /// when its last event is out, whatever this is still doing.
+  /// fails by writing nothing and leaving a line in the log.
   Future<void> _extractMemories({
     required _Target target,
     required MemoryStore store,
@@ -1503,10 +1406,9 @@ class BuiltinBackend implements AgentBackend {
         "";
     final replyText = reply.trim();
     if (said.trim().isEmpty && replyText.isEmpty) return;
-    // What is already kept, the newest first — the ones a new exchange is
-    // most likely to restate or spend. The ids ride with them: they are the
-    // handles for the replaces and delete keys. A store that will not answer
-    // is no better than an empty one.
+    // What is already kept, the newest first, with the ids that are the handles
+    // for the replaces and delete keys. A store that will not answer is no
+    // better than an empty one.
     String existing = "";
     try {
       existing = renderRecall(
@@ -1561,14 +1463,11 @@ class BuiltinBackend implements AgentBackend {
     }
   }
 
-  /// The slow half of the memory's housekeeping: where extraction keeps what
-  /// one exchange is worth, consolidation tidies what the store has grown
-  /// into — the duplicates an exchange at a time leaves behind, the entries a
-  /// newer one superseded. It rides extraction's gate and runs unwatched like
-  /// it, but earns its model call with a threshold: a store grown past
-  /// [consolidationMinEntries], at most one pass per
-  /// [consolidationMinInterval], one at a time. A tidy store says nothing on
-  /// success, and a failure is a log line like any other background failure.
+  /// The slow half of the memory's housekeeping: consolidation tidies what
+  /// extraction has grown — duplicates and superseded entries. It rides
+  /// extraction's gate and earns its model call with a threshold, a store grown
+  /// past [consolidationMinEntries] and at most one pass per
+  /// [consolidationMinInterval].
   Future<void> _consolidateMemories({
     required _Target target,
     required MemoryStore store,
@@ -1655,9 +1554,7 @@ class BuiltinBackend implements AgentBackend {
 
   /// The maintenance JSON, read as liberally as the model writes it: the old
   /// shape — an array of strings, or an object holding one — reads as new
-  /// facts, and the object adds the replaces and delete keys. What is not a
-  /// string where a string is owed is nothing, because that is all the store
-  /// takes.
+  /// facts, and the object adds the replaces and delete keys.
   ({List<String> add, Map<String, String> replaces, List<String> delete})
   _maintainFrom(String answer) {
     const empty = (
@@ -1728,18 +1625,15 @@ class BuiltinBackend implements AgentBackend {
     return facts;
   }
 
-  /// The config is read once and reused: going back through the registry by id
-  /// would re-read and re-parse `settings.json` for each question asked of it.
+  /// The config is read once and reused, since going back through the registry
+  /// by id would re-read `settings.json` for each question.
   ///
-  /// [defaultOf] says which provider field a null model resolves to — the chat
-  /// default for a turn, the light one for the title, memory and classifier
-  /// roles. None is None: a provider without that field leaves nothing to
-  /// answer with, which is the caller's error, not a guess from a model list.
-  ///
-  /// [shortAsk] is a title's or a verdict's ask, which a model whose window
-  /// is too small for turns answers ([ModelInfo.holdsTurns]); everything else
-  /// resolves one to nothing, so a setting naming one leaves its feature off
-  /// rather than compacting on every turn.
+  /// [defaultOf] says which provider field a null model resolves to; None is
+  /// None, a provider without that field leaving nothing to answer with, not a
+  /// guess from a model list. [shortAsk] is a title's or a verdict's ask, which
+  /// a model too small for turns answers ([ModelInfo.holdsTurns]); everything
+  /// else resolves one to nothing, so a setting naming one leaves its feature
+  /// off rather than compacting on every turn.
   _Target? _resolveModel(
     String? model,
     String? provider, {
@@ -1755,9 +1649,7 @@ class BuiltinBackend implements AgentBackend {
     final client = registry.clientOf(endpoint);
     final info = endpoint.modelInfo(modelId);
     // Here rather than at each request: everything that asks the model
-    // resolves it through this, the compaction's one-shot read included.
-    // Unknown passes images through: a model only the endpoint lists is
-    // trusted as it was before there was a catalog to ask. Not PDFs, which
+    // resolves it through this. Unknown passes images through; not PDFs, which
     // most endpoints refuse outright whatever the model.
     final images = info?.readsImages ?? true;
     final pdfs = (info?.readsPdfs ?? false) && endpoint.takesPdfs;
@@ -1772,9 +1664,8 @@ class BuiltinBackend implements AgentBackend {
     );
   }
 
-  /// The classifier model, resolved the same way the main model is. Null when
-  /// no classifier provider is named. A provider named without a model
-  /// resolves to its light default.
+  /// The classifier model, resolved the same way the main model is; null when
+  /// no classifier provider is named.
   _Target? _classifierTarget(ModelChoice choice) => _resolveModel(
     choice.modelId,
     choice.providerId,
@@ -1794,10 +1685,10 @@ class BuiltinBackend implements AgentBackend {
     );
   }
 
-  /// Who reviews a goal at a stop: the classifier model where one is named —
-  /// a small fast model, as Claude Code's reviewer is — else [fallback], the
-  /// turn's own model, as OpenCode's is. A short-ask classifier is the
-  /// fallback's too: a digest of the conversation is no short ask.
+  /// Who reviews a goal at a stop: the classifier model where one is named, as
+  /// Claude Code does, else [fallback], the turn's own model, as OpenCode does.
+  /// A classifier model too small for turns ([ModelInfo.holdsTurns]) falls
+  /// back too, since a digest of the conversation is no short ask.
   GoalReviewer _goalReviewer(
     ModelChoice choice, {
     required GoalReviewer fallback,
@@ -1857,11 +1748,8 @@ class BuiltinBackend implements AgentBackend {
     }
   }
 
-  /// What is on screen for [chatId]. Not on `AgentBackend` — the UI tracks
-  /// approvals from the event stream; this is for tests of this class.
-  ///
-  /// A copy: answering one removes it, and a caller that walks the list while
-  /// answering each would be mutating what it is reading.
+  /// What is on screen for [chatId], for tests of this class: a copy, since
+  /// answering one removes it.
   @visibleForTesting
   Future<List<ToolApproval>> pendingApprovals(String chatId) async =>
       List.unmodifiable([
@@ -1883,10 +1771,8 @@ class BuiltinBackend implements AgentBackend {
       if (key.chatId == chatId) value.removeWhere((a) => a.id == approvalId);
     }
     // Completed in place rather than removed: the agent may not have got round
-    // to awaiting it yet, and it has to find this answer rather than a fresh
-    // completer nobody will ever complete. `_clearApprovals` does the removing.
-    // The "always" answers reach the agent whole: it derives the standing rule
-    // from the approval it holds and grants it for the rest of the turn.
+    // to awaiting it yet, and has to find this answer rather than a fresh
+    // completer nobody will complete. `_clearApprovals` does the removing.
     final completer = _pending[approvalId];
     if (completer != null && !completer.isCompleted) {
       completer.complete(response);
@@ -1991,18 +1877,16 @@ class BuiltinBackend implements AgentBackend {
   T? resolveModel<T extends Model>(ModelRef ref) => registry.resolve<T>(ref);
 }
 
-/// The turns in flight, and which chats they belong to as that changes. One
-/// object rather than a map beside a notifier: two structures kept in step by
-/// hand are one forgotten update away from a foreground service that never goes
-/// away.
+/// The turns in flight, and which chats they belong to as that changes: one
+/// object rather than a map beside a notifier, since two structures kept in
+/// step by hand are one forgotten update away from a foreground service that
+/// never goes away.
 class _RunningTurns extends ValueNotifier<Set<String>> {
   _RunningTurns() : super(const {});
 
-  /// How to stop each, rather than what is running it: an agent's own `cancel`
-  /// for a turn the model is driving, the command's `kill` for a `!` one, and
-  /// nothing here has to tell them apart. Keyed by conversation **and a
-  /// token** — a parallel round runs several turns of one conversation at
-  /// once, and a second registration must not drop the first's kill.
+  /// How to stop each: an agent's own `cancel` for a model-driven turn, the
+  /// command's `kill` for a `!` one. Keyed by conversation **and a token**,
+  /// since a parallel round runs several turns of one conversation at once.
   final Map<(ConversationRef, int), Future<void> Function()> _turns = {};
 
   var _token = 0;
@@ -2019,10 +1903,9 @@ class _RunningTurns extends ValueNotifier<Set<String>> {
     return key;
   }
 
-  /// The turn [key] registered finished on its own; the conversation keeps
-  /// any sibling still running. Publishes only where something was actually
-  /// removed — a `Set` compares by identity, so a fresh one would notify
-  /// every time and cost a round trip to the platform.
+  /// The turn [key] registered finished on its own. Publishes only where
+  /// something was actually removed — a `Set` compares by identity, so a
+  /// fresh one would notify every time.
   void removeKey((ConversationRef, int) key) {
     if (_turns.remove(key) != null) value = chats;
   }
@@ -2030,7 +1913,6 @@ class _RunningTurns extends ValueNotifier<Set<String>> {
   /// The chats with a turn in flight — what [runningTurns] publishes.
   Set<String> get chats => {for (final (ref, _) in _turns.keys) ref.chatId};
 
-  /// The conversations with a turn in flight.
   Set<ConversationRef> get conversations => {
     for (final (ref, _) in _turns.keys) ref,
   };
@@ -2045,8 +1927,8 @@ class _RunningTurns extends ValueNotifier<Set<String>> {
       _turns.keys.where((k) => k.$1 == conversation);
 
   /// Whether [conversation] holds a turn in flight — the guard a background
-  /// call checks before it runs, since the session it would summarize is
-  /// being rewritten underneath it while one does.
+  /// call checks, since the session it would summarize is being rewritten
+  /// underneath it.
   bool any(ConversationRef conversation) => _keysOf(conversation).isNotEmpty;
 
   /// Kills every stop [conversation] holds, in the order they were registered.

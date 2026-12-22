@@ -36,7 +36,6 @@ import "package:http/http.dart" as http;
 
 import "../../fakes.dart";
 
-/// A provider whose client is whatever the test builds.
 class FakeProvider extends LlmProvider {
   FakeProvider(super.config, this.build);
 
@@ -55,12 +54,10 @@ class FakeProvider extends LlmProvider {
   Future<bool> checkKey(String apiKey, {http.Client? httpClient}) async => true;
 }
 
-/// The names of the tools [offer] hands.
 Set<String> offered(ToolOffer offer) => {
   for (final tool in offeredTools(offer)) tool.name,
 };
 
-/// An agent whose file grants it [tools].
 AgentDefinition agentGranted(String tools) => AgentDefinition.of(
   PromptDocument.parse(
     CompletionKind.agent,
@@ -132,16 +129,15 @@ BuiltinSession sessionOpening(ToolScope scope) => BuiltinSession()
     LlmMessage(role: LlmRole.user, text: "Body", skill: scope.skill),
   );
 
-/// A model that says whatever the test scripted, one list of chunks per call.
 class FakeLlmClient implements LlmClient {
   FakeLlmClient(this.turns);
 
-  /// One entry per model call, in order. A turn that throws is how a failing
-  /// request is scripted.
+  /// One entry per model call, in order; a turn that throws scripts a failing
+  /// request.
   final List<List<LlmChunk>> turns;
 
-  /// What each call was sent, so a test can assert the observation the model
-  /// was shown rather than only the event the UI saw.
+  /// What each call was sent, for asserting the observation the model saw
+  /// rather than only the event the UI saw.
   final List<List<LlmMessage>> sent = [];
   final List<
     ({
@@ -209,9 +205,7 @@ class FakeLlmClient implements LlmClient {
 }
 
 /// Wraps a [FakeLlmClient] to track how many [stream] calls were in flight at
-/// once, for asserting the [RateLimitGate]'s concurrency cap. Each call
-/// increments a counter on entry and decrements it on stream close (normal,
-/// thrown, or cancelled), recording the high-water mark in [maxConcurrent].
+/// once, for asserting the [RateLimitGate]'s concurrency cap.
 class ConcurrentFakeLlmClient implements LlmClient {
   ConcurrentFakeLlmClient(this.inner);
 
@@ -249,7 +243,6 @@ class ConcurrentFakeLlmClient implements LlmClient {
   void close() => inner.close();
 }
 
-/// A shell that answers from a table instead of running anything.
 class FakeShell extends Shell {
   FakeShell(
     this.respond, {
@@ -284,33 +277,24 @@ class FakeShell extends Shell {
 
   final List<String> ran = [];
 
-  /// Where each of [ran] was started, in step with it.
   final List<String> cwds = [];
 
-  /// The `HOME` each of [ran] was given, in step with it.
   final List<String> homes = [];
 
-  /// The directories each command was told it must not write.
   final List<List<String>> readOnlys = [];
 
-  /// The timeout each of [ran] was given, in step with it.
   final List<Duration> timeouts = [];
 
-  /// The project environment each of [ran] was handed, in step with it.
   final List<Map<String, String>?> environments = [];
 
-  /// Whether each of [ran] was a one-shot, in step with it.
   final List<bool> oneShots = [];
 
-  /// Whether each of [ran] asked for a restart, in step with it.
   final List<bool> restarts = [];
 
-  /// The sandbox each of [ran] was handed, in step with it.
   final List<CommandSandbox?> sandboxes = [];
 
   final List<String> killed = [];
 
-  /// The sessions [closeSession] ended, in the order they ended.
   final List<String> closedSessions = [];
 
   /// Commands that never finish on their own, so a test can drive an abort.
@@ -324,7 +308,6 @@ class FakeShell extends Shell {
 
   final List<_FakeRun> _hung = [];
 
-  /// Ends every hung command with [result].
   void finishHung(ShellResult result) {
     for (final run in _hung) {
       if (!run._done.isCompleted) run._done.complete(result);
@@ -340,7 +323,6 @@ class FakeShell extends Shell {
   @override
   final bool canRunInBackground;
 
-  /// The pid every run reports, counting up from here.
   int nextPid = 4000;
 
   @override
@@ -409,7 +391,6 @@ class _FakeRun implements ShellRun {
   }
 }
 
-/// One assistant turn that calls `bash` with [command].
 LlmCompletion bashCall(
   String command, {
   String id = "call-1",
@@ -429,9 +410,9 @@ LlmCompletion bashCall(
   ),
 );
 
-/// One assistant turn that calls a tool by name with a map of arguments —
-/// the shape any structured tool call takes in a test. Named for the file
-/// tools because that is what most tests call, but not limited to them.
+/// One assistant turn that calls a tool by name with a map of arguments; named
+/// for the file tools because that is what most tests call, but not limited to
+/// them.
 LlmCompletion fileCall(
   String tool,
   Map<String, Object?> arguments, {
@@ -445,7 +426,7 @@ LlmCompletion fileCall(
   ),
 );
 
-/// One assistant turn that asks the user something. [arguments] is passed as
+/// One assistant turn that asks the user something; [arguments] is passed as
 /// the model wrote it, so a test can hand over a shape nobody designed for.
 LlmCompletion askCall(Object arguments, {String id = "ask-1"}) => LlmCompletion(
   message: LlmMessage(
@@ -460,16 +441,14 @@ LlmCompletion askCall(Object arguments, {String id = "ask-1"}) => LlmCompletion(
   ),
 );
 
-/// One assistant turn that says something and calls nothing.
 LlmCompletion saidOnly(String text, {LlmStop stop = LlmStop.answered}) =>
     LlmCompletion(
       stop: stop,
       message: LlmMessage(role: LlmRole.assistant, text: text),
     );
 
-/// One assistant turn that spawns several sub-agents at once, the fan-out a
-/// `task` batch is for. [tasks] is agent-name to prompt, and the call ids are
-/// `t1`, `t2`, ... in the order given — which is the order the model made them.
+/// One assistant turn that spawns several sub-agents at once; [tasks] is
+/// agent-name to prompt and call ids are `t1`, `t2`, ... in the order given.
 LlmCompletion taskCalls(List<(String, String)> tasks) => LlmCompletion(
   message: LlmMessage(
     role: LlmRole.assistant,
@@ -484,7 +463,6 @@ LlmCompletion taskCalls(List<(String, String)> tasks) => LlmCompletion(
   ),
 );
 
-/// One assistant turn that spawns a sub-agent via the `task` tool.
 LlmCompletion taskCall(
   String agent,
   String prompt, {
@@ -523,7 +501,6 @@ LlmCompletion sendMessageCall(
   ),
 );
 
-/// One assistant turn that calls `websearch`.
 LlmCompletion searchCall(
   String query, {
   String id = "search-1",
@@ -542,7 +519,6 @@ LlmCompletion searchCall(
   ),
 );
 
-/// One assistant turn that calls `webfetch`.
 LlmCompletion fetchCall(
   String url, {
   String id = "fetch-1",
@@ -561,7 +537,6 @@ LlmCompletion fetchCall(
   ),
 );
 
-/// One assistant turn that calls `artifact`.
 LlmCompletion artifactCall(
   String path, {
   String? title,
@@ -586,7 +561,6 @@ LlmCompletion artifactCall(
   ),
 );
 
-/// One assistant turn that calls `read`.
 LlmCompletion readCall(
   String path, {
   int? offset,
@@ -611,7 +585,6 @@ LlmCompletion readCall(
   ),
 );
 
-/// One assistant turn that calls `write`.
 LlmCompletion writeCall(
   String path,
   String content, {
@@ -631,7 +604,6 @@ LlmCompletion writeCall(
   ),
 );
 
-/// One assistant turn that calls `edit`.
 LlmCompletion editCall(
   String path,
   String oldString,
@@ -658,14 +630,11 @@ LlmCompletion editCall(
   ),
 );
 
-/// A web search that answers from a table instead of reaching the network.
 class FakeWebSearch extends WebSearch {
   FakeWebSearch({this.searchResult, this.fetchResult});
 
-  /// What `search` returns. Defaults to no hits.
   WebSearchResult Function(String query)? searchResult;
 
-  /// What `fetch` returns. Defaults to a generic success.
   ShellResult Function(String url)? fetchResult;
 
   final List<String> searched = [];
@@ -692,12 +661,11 @@ class FakeWebSearch extends WebSearch {
 ShellResult ok(String output, {String? cwd}) =>
     ShellResult(returnCode: 0, output: output, cwd: cwd);
 
-/// A classifier that answers from a table instead of reaching a model.
 class FakeClassifier implements PermissionClassifier {
   FakeClassifier({this.decision = ClassifierVerdict.allow});
 
-  /// What every call returns. Tests that need per-command decisions swap this
-  /// out between turns.
+  /// What every call returns; tests that need per-command decisions swap it out
+  /// between turns.
   ClassifierVerdict Function(String toolName, String arguments)? decide;
 
   /// The default decision when [decide] is not set.
@@ -731,8 +699,7 @@ class FakeClassifier implements PermissionClassifier {
   }
 }
 
-/// A chat's goal held where a test can move it, as the room's log would:
-/// [read] is the reader a turn is handed.
+/// A chat's goal held where a test can move it, as the room's log would.
 class FakeGoal {
   FakeGoal(this.goal);
 
@@ -741,9 +708,8 @@ class FakeGoal {
   ChatGoal? read() => goal;
 }
 
-/// A reviewer that answers [verdicts] in order — null being one that gave no
-/// usable answer — and keeps what it was shown. [whileReading] runs inside
-/// the review, the moment a user's pause would land in.
+/// A reviewer that answers [verdicts] in order, null being no usable answer;
+/// [whileReading] runs inside the review, where a user's pause would land.
 class FakeGoalReviewer implements GoalReviewer {
   FakeGoalReviewer(List<GoalVerdict?> verdicts, {this.whileReading})
     : _verdicts = [...verdicts];

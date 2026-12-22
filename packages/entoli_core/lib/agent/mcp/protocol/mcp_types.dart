@@ -5,10 +5,8 @@ library;
 
 typedef Json = Map<String, Object?>;
 
-/// [value] where it is a [T], else null.
 T? jsonAs<T>(Object? value) => value is T ? value : null;
 
-/// [value] where it is an object, else an empty one.
 Json jsonObject(Object? value) =>
     value is Map ? value.cast<String, Object?>() : {};
 

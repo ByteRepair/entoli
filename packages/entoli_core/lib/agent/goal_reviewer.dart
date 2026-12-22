@@ -17,10 +17,9 @@ class GoalVerdict {
   final String? next;
 }
 
-/// Reads a conversation and says whether its goal is met. The working model
-/// never marks its own goal done — Claude Code's `/goal` and OpenCode's both
-/// put that call to a separate reviewer, and so does this: a model that
-/// believes it finished is the case the goal exists to catch.
+/// Reads a conversation and says whether its goal is met: the working model
+/// never marks its own goal done, a model that believes it finished being the
+/// case the goal exists to catch.
 abstract interface class GoalReviewer {
   /// Null where the reviewer gave no usable answer: the turn then ends as it
   /// would have with no goal, and the goal stays active for the next stop.
@@ -51,21 +50,19 @@ class DeferredGoalReviewer implements GoalReviewer {
 
 /// The reviewer as one model call: the classifier model where the settings
 /// name one, as Claude Code uses a small fast model, else the turn's own, as
-/// OpenCode does. No tools and no session — it reads a digest of the
-/// conversation and answers in JSON.
+/// OpenCode does; no tools and no session.
 class LlmGoalReviewer implements GoalReviewer {
   LlmGoalReviewer({required this.client, required this.model});
 
   final LlmClient client;
   final String model;
 
-  /// Long enough for a slow local model to read a long digest; a review that
-  /// takes longer has stopped being a check on a stop.
+  /// Long enough for a slow local model to read a long digest; longer has
+  /// stopped being a check on a stop.
   static const _timeout = Duration(minutes: 2);
 
-  /// How much of the conversation's end the reviewer reads. The evidence for
-  /// a goal met is in the last stretch of work; the goal itself is in the
-  /// prompt.
+  /// How much of the conversation's end the reviewer reads, the evidence being
+  /// in the last stretch of work and the goal in the prompt.
   static const transcriptBudget = 40000;
 
   @override
@@ -97,7 +94,7 @@ class LlmGoalReviewer implements GoalReviewer {
   }
 
   /// The JSON object in [answer], read leniently: a model that wraps it in a
-  /// fence or a sentence still answered. Null where there is no verdict.
+  /// fence or a sentence still answered, and null where there is no verdict.
   static GoalVerdict? parseVerdict(String? answer) {
     if (answer == null) return null;
     final start = answer.indexOf("{");
@@ -128,8 +125,8 @@ class LlmGoalReviewer implements GoalReviewer {
   }
 
   /// The goal and the end of the conversation, as text: the reviewer may be
-  /// another provider, and a transcript of tool calls it was never offered
-  /// tools for is a request some providers refuse.
+  /// another provider, and a transcript of tool calls it never offered tools
+  /// for is a request some providers refuse.
   static String reviewPrompt(String objective, List<LlmMessage> transcript) {
     // Walked from the end, so a long run costs the budget rather than the
     // whole transcript: the head the budget leaves out is never built.
@@ -175,8 +172,8 @@ class LlmGoalReviewer implements GoalReviewer {
     ].join("\n");
   }
 
-  /// One message's share: a long tool result is mostly its end that matters
-  /// — the test summary, the exit status — so the head is what goes.
+  /// One message's share: a long tool result matters at its end — the test
+  /// summary, the exit status — so the head is what goes.
   static String _clip(String text) {
     const most = 4000;
     final t = text.trim();

@@ -61,9 +61,9 @@ void main() {
 
       expect(package.name, "from-arg");
 
-      // Without a name argument or frontmatter name, the folder is the name:
-      // the folder is a temp dir whose name is not a spec name, so the
-      // packager is handed the name the folder would be renamed to.
+      // With no name argument or frontmatter name, the folder is the name: the
+      // temp dir's own name is not a spec name, so the packager is handed the
+      // name the folder would be renamed to.
       write({"SKILL.md": "---\ndescription: d\n---\n\nDo it.\n"});
       final fromFolder = await packageSkillDirectory(
         const LocalFileSystem(),
@@ -120,7 +120,6 @@ void main() {
         "SKILL.md",
         "scripts/run.sh",
       });
-      // The bytes survived the trip intact.
       final skillMd = reparsed.entries.firstWhere((e) => e.$1 == "SKILL.md").$2;
       expect(utf8(skillMd), contains("Do it."));
     });

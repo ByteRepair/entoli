@@ -9,8 +9,6 @@ import "../../app/settings/scope.dart";
 import "agents_settings.dart";
 import "skills_settings.dart";
 
-/// A project's own skills or agents as a page of their own. The list owns
-/// the scroll, so its footer stays pinned to the bottom.
 class ProjectPromptsPage extends StatelessWidget {
   const ProjectPromptsPage({super.key, required this.kind, required this.at});
 

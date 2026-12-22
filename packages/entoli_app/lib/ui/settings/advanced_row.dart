@@ -14,10 +14,7 @@ import "scope_of.dart";
 import "settings_part_page.dart";
 
 /// A row of advanced settings: drawn while Advanced Settings is shown, or
-/// while its level holds something other than the default, with a reset
-/// while it holds anything. Like any row it is drawn only where the filters
-/// let it through. Put back to its default with Advanced Settings hidden, it
-/// goes, and the filter's notice says where it went.
+/// while its level holds something other than the default.
 ///
 /// Inside another, it draws [child] as it is: the outer row, which holds
 /// the header and notes around the control, decides for both.
@@ -49,7 +46,6 @@ class AdvancedRow extends ConsumerStatefulWidget {
 }
 
 class _AdvancedRowState extends ConsumerState<AdvancedRow> {
-  /// Whether the last build drew the row only because it was changed.
   bool _drawnForChange = false;
 
   /// Pointers down on the row, which hold it ([heldRowsProvider]).
@@ -151,7 +147,6 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
     super.deactivate();
   }
 
-  /// How the row stands, and the filters' verdict on it.
   (AdvancedSight, SettingsVerdict) _judge(SettingReader reader) {
     final sight = SettingsRow(widget.values, at: widget.at).sight(reader);
     return (
@@ -175,8 +170,7 @@ class _AdvancedRowState extends ConsumerState<AdvancedRow> {
           for (final key in value.settings) key: null,
       });
 
-  /// Says why the row went, with the Undo of the reset that took it. The
-  /// row may be going with its section, so it is said where the row is now.
+  /// The row may be going with its section, so it is said where the row is now.
   void _sayHidden(SettingsVerdict verdict) {
     final notice = verdict.notice;
     if (notice == null) return;
@@ -217,8 +211,7 @@ class _Inside extends InheritedWidget {
   bool updateShouldNotify(_Inside oldWidget) => false;
 }
 
-/// A row whose sight is already worked out, so the filters reuse it. It
-/// leaves the hold out: the row holds itself, and says so when let go.
+/// A row whose sight is already worked out, so the filters reuse it.
 class _SeenRow extends SettingsRow {
   const _SeenRow(super.values, this.drawn, {super.at});
 

@@ -16,8 +16,7 @@ import "widgets/voice_controls.dart";
 import "widgets/voiceprint.dart";
 
 /// Open voice mode over [chatId], or offer the settings that would make it
-/// possible. Every way in goes through here or [startVoiceChat], so there is
-/// one answer to what asking for it means with no models picked.
+/// possible.
 Future<void> openVoice(
   BuildContext context,
   WidgetRef ref,
@@ -33,8 +32,7 @@ Future<void> openVoice(
 
 /// Voice mode with nothing to speak into yet: the new-chat screen's button,
 /// and the assistant gesture's voice view. **Nothing is created here**: the
-/// session makes the chat when it hears the first words, which is the rule
-/// the composer keeps. [meta] is the settings that screen offered.
+/// session makes the chat when it hears the first words.
 Future<void> startVoiceChat(
   BuildContext context,
   WidgetRef ref, {
@@ -49,10 +47,8 @@ Future<void> startVoiceChat(
   await opened;
 }
 
-/// Voice mode, in the composer's place: the conversation stays the page's, as
-/// it is written, and this is what there is to see and do of the session
-/// speaking into it. Drawn by whichever page holds the conversation the
-/// [VoiceSeat] is over; it starts and ends nothing itself but Done.
+/// Voice mode, in the composer's place: the conversation stays the page's, and
+/// this is what there is to see and do of the session speaking into it.
 class VoiceDock extends ConsumerWidget {
   const VoiceDock({super.key, required this.seated, this.compact = false});
 

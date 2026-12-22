@@ -20,8 +20,7 @@ import "live_log.dart";
 final backupBusyProvider = NotifierProvider<BackupBusy, bool>(BackupBusy.new);
 
 /// Everything the app holds, out as one file and back in. The format is
-/// `data/backup.dart`'s; this is the two directions, and what is checked
-/// before the second goes ahead.
+/// `data/backup.dart`'s.
 class BackupBusy extends Notifier<bool> {
   @override
   bool build() {
@@ -97,8 +96,8 @@ class BackupBusy extends Notifier<bool> {
       ? null
       : ref.read(translationProvider).devices.aTurnIsStillRunning;
 
-  /// The backup the user picks, opened to say what is in it; null where they
-  /// picked nothing. Throws [BackupFormatException] for a file that is not one.
+  /// The backup the user picks, opened to say what is in it. Throws
+  /// [BackupFormatException] for a file that is not one.
   Future<Backup?> pick() async {
     final path = await ref.read(backupHandoffProvider).pick();
     return path == null ? null : openBackup(path);

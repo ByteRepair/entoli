@@ -36,9 +36,8 @@ void main() {
   setUp(() => app = TestApp.create());
   tearDown(() => app.dispose());
 
-  /// The wide layout: the sidebar sits beside the chat pane, no drawer. [beside]
-  /// is that pane, for the tests about what the sidebar does to the chat it is
-  /// not.
+  /// The wide layout: the sidebar beside the chat pane, no drawer. [beside] is
+  /// that pane.
   Future<void> pumpBeside(
     WidgetTester tester, {
     EdgeInsets bars = EdgeInsets.zero,
@@ -83,8 +82,8 @@ void main() {
     await settleIo(tester);
   }
 
-  // The button goes to the new-chat screen rather than making anything: what
-  // it does is drop the selection, and nothing selected is that screen.
+  // The button goes to the new-chat screen rather than making anything: it
+  // drops the selection.
   testWidgets("the new chat button drops the selection and writes nothing", (
     tester,
   ) async {
@@ -166,8 +165,8 @@ void main() {
     ]);
   });
 
-  // The list is what the new-chat screen's first message reaches, and it only
-  // reaches it because creating the chat invalidates it.
+  // Creating the chat invalidates the list, which is how its first message
+  // reaches it.
   testWidgets("its first message puts it in the list", (tester) async {
     await pumpBeside(tester, beside: const ChatPage());
     expect(listed("New chat"), findsNothing);
@@ -275,8 +274,8 @@ void main() {
       expect(find.byType(TextField), findsOneWidget);
     });
 
-    // The list it was written against has just been replaced, which is also why
-    // switching clears the selected chat.
+    // The list the search was written against has been replaced, which also
+    // clears the selection.
     testWidgets("switching projects clears the search", (tester) async {
       await io(tester, () => app.seedChat(title: "porting the shell"));
       await io(tester, () => app.seedChat(title: "at work", project: "work"));
@@ -302,7 +301,6 @@ void main() {
       await pumpBeside(tester);
       await tester.enterText(find.byType(TextField), "shell");
       await tester.pump();
-      // The button beside the field is the one clear; new chat is back after.
       expect(find.byTooltip("Clear search"), findsOneWidget);
       expect(find.byTooltip("New chat"), findsNothing);
 
@@ -357,9 +355,8 @@ void main() {
       await settleIo(tester);
     }
 
-    // The slot beside the switcher is whatever the project it names can be
-    // asked about: a named one has a settings page, the default one has only
-    // its workspace.
+    // The slot beside the switcher offers what the project it names has: the
+    // default has only its workspace.
     testWidgets("the default project's button goes to its workspace", (
       tester,
     ) async {
@@ -373,8 +370,7 @@ void main() {
       expect(find.byType(WorkspacePage), findsOneWidget);
     });
 
-    // A built-in project is in the menu like any other, but it is not one the
-    // user made, so there is nothing to delete it with.
+    // A built-in project is in the menu, but it is not the user's to delete.
     testWidgets("a built-in project is offered, and not deletable", (
       tester,
     ) async {
@@ -528,8 +524,8 @@ void main() {
       expect(app.container.read(selectedChatIdProvider), chat.state.id);
     });
 
-    // A pick changes what the pane shows, and a page over it that asks
-    // before it goes is asked: a discard takes the pick, a keep does not.
+    // A pick changes what the pane shows, so a page that asks before it goes is
+    // asked first.
     group("a pick over a page that asks first", () {
       late String picked;
       late WidgetRef widgetRef;
@@ -633,9 +629,8 @@ void main() {
       );
     });
 
-    // Anonymous has neither a settings page nor a shared workspace, so the
-    // slot beside the switcher holds nothing for it. My Team has both,
-    // since its spec ships a note and reads the user's files on top of it.
+    // Anonymous has no settings page or workspace button; My Team has both,
+    // since its spec ships a note.
     testWidgets("anonymous has no settings page or workspace button", (
       tester,
     ) async {
@@ -689,7 +684,6 @@ void main() {
       expect(find.text("at home"), findsNothing);
     });
 
-    // A chat of the project just left is not in the list any more.
     testWidgets("switching projects deselects the chat that was open", (
       tester,
     ) async {
@@ -706,8 +700,8 @@ void main() {
       expect(app.container.read(selectedChatIdProvider), isNull);
     });
 
-    // The switcher says where the next chat goes, and the next chat is made by
-    // the first thing said on the screen switching to it lands on.
+    // The switcher says where the next chat goes, and the first thing said
+    // makes it.
     testWidgets("a new chat is created in the project being shown", (
       tester,
     ) async {
@@ -744,7 +738,6 @@ void main() {
         app.container.read(selectedProjectProvider).project,
         "My-Side-Project",
       );
-      // Made, the page and the palette under it both go.
       expect(find.byType(ProjectPalette), findsNothing);
       expect(
         Directory(
@@ -911,9 +904,8 @@ void main() {
       await settleIo(tester, least: 20);
 
       expect(await io(tester, () => app.repo.projectOf(chat.state.id)), "work");
-      // The selection is set at the end of the move's chain and the list is
-      // read again after it, so both are waited for rather than counted: the
-      // title alone was on screen before the move landed.
+      // The selection is set at the end of the move's chain and the list read
+      // again after it, so both are waited for rather than counted.
       await settleUntil(
         tester,
         () => app.container.read(selectedProjectProvider).project == "work",
@@ -923,9 +915,8 @@ void main() {
       expect(find.text("at home"), findsOneWidget);
     });
 
-    // The open controller held the chat as it was when it read it — project
-    // included — so a move disposes it and the page reloads from where the
-    // chat now is. The title bar names the new project from the next read.
+    // The open controller held the chat as it was, project included, so a move
+    // disposes it and the page reloads.
     testWidgets("moving the open chat reloads its page in the new project", (
       tester,
     ) async {
@@ -947,14 +938,12 @@ void main() {
       await tester.tap(find.text("work").last);
       await settleIo(tester, least: 20);
 
-      // The page was invalidated by the move; the reload draws the new project.
       await pumpUntil(tester, find.text("work"));
       expect(find.text("work"), findsWidgets);
     });
 
-    // Only once the menu is out of the way does back reach the drawer — and
-    // the app has to still hold the key by then, or the second press never
-    // arrives to be answered.
+    // Back reaches the drawer only once the menu is out of the way, and the app
+    // must still hold the key by then.
     testWidgets("closes the drawer on the second press", (tester) async {
       final claimed = frameworkHandlesBack(tester);
       await pumpAsDrawer(tester);
@@ -976,7 +965,7 @@ void main() {
         .toList();
 
     // One round trip: the menu's word, the heading the chat moves under, and
-    // the TTL override pinning writes and unpinning leaves.
+    // its TTL override.
     testWidgets("pin and unpin move the chat and keep it non-temporary", (
       tester,
     ) async {
@@ -993,9 +982,8 @@ void main() {
       await openMenu(tester);
       expect(find.text("Unpin"), findsNothing);
       await tester.tap(find.text("Pin"));
-      // The date group it was in goes when the list is read again, after the
-      // heading — waited for rather than counted. Which date heading it was is
-      // the clock's, and chat_groups_test's.
+      // The date group it was in goes when the list is read again; which
+      // heading it was is the clock's, and chat_groups_test's.
       await settleUntil(
         tester,
         () => headings(tester).join() == pinnedHeading.english,
@@ -1025,7 +1013,6 @@ void main() {
       final chat = await io(tester, () => app.seedChat(title: "temp"));
       await io(tester, () => app.makeTemporary(chat.state));
       await pumpBeside(tester);
-      // The hourglass says it is temporary.
       expect(find.byIcon(Icons.hourglass_empty), findsOneWidget);
 
       await openMenu(tester);
@@ -1041,8 +1028,7 @@ void main() {
     });
 
     // The countdown is drawn from the open chat's own state, which the sidebar
-    // does not go through — so pinning used to leave the bar counting down to
-    // an expiry that had just been cleared, until the chat was opened again.
+    // does not go through.
     testWidgets("pinning the open chat stops its title bar counting down", (
       tester,
     ) async {
@@ -1084,11 +1070,6 @@ void main() {
       await settleIo(tester);
     }
 
-    // The only thing that used to refresh the sidebar on a local deletion was
-    // the deleting widget's own ref.invalidate, called after awaits — and
-    // nothing reacted to the repo's Deleted event locally. When that invalidate
-    // did not take hold the row stayed in the list pointing at a chat whose data
-    // was gone.
     testWidgets("deleting the open chat drops it from the list and closes it", (
       tester,
     ) async {
@@ -1104,9 +1085,8 @@ void main() {
       expect(await io(tester, () => app.repo.listChats()), isEmpty);
     });
 
-    // The controller is not auto-disposed, so before the fix it stayed alive
-    // holding the deleted chat in memory: selecting its id again opened the
-    // cached conversation rather than an empty page.
+    // The controller is not auto-disposed, so it holds the deleted chat in
+    // memory.
     testWidgets(
       "re-selecting the deleted chat's id does not open its cached view",
       (tester) async {

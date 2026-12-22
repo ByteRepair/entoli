@@ -85,7 +85,6 @@ void _setPosix(
   if (next != mode) _chmodTo(path, next);
 }
 
-/// libc's `chmod` of [path] to [mode].
 void _chmodTo(String path, int mode) {
   final native = path.toNativeUtf8();
   try {

@@ -2,10 +2,10 @@ import FileProvider
 import Flutter
 import UIKit
 
-/// The app's half of the workspaces in the Files app: it adds the provider's
-/// domain, tells the provider when to look again, and opens Files at a
-/// folder; and the share sheet a backup or an exported chat leaves through.
-/// See "The workspaces in the Files app" in ios/AGENTS.md.
+/// The app's half of the workspaces in the Files app: adds the provider's
+/// domain, signals it, and opens Files at a folder; and the share sheet a
+/// backup or an exported chat leaves through. See "The workspaces in the Files
+/// app" in ios/AGENTS.md.
 enum FilesChannel {
   static func register(with messenger: FlutterBinaryMessenger) {
     // Added on every launch, which is a no-op for a domain already there and
@@ -50,8 +50,7 @@ enum FilesChannel {
   }
 
   /// Files at [dir], or at the nearest folder above it the tree holds.
-  /// `shareddocuments://` is the scheme Files answers, with the path its
-  /// user-visible URL has; where no URL comes back, Files opens where it was.
+  /// `shareddocuments://` is the scheme Files answers.
   @MainActor private static func reveal(_ dir: URL) async {
     signal()
     var target = URL(string: "shareddocuments://")!
@@ -71,8 +70,8 @@ enum FilesChannel {
     }
   }
 
-  /// The share sheet over [file], answering whether it went anywhere once the
-  /// sheet is done with it: Dart deletes the file on the answer.
+  /// The share sheet over [file], answering whether it went anywhere: Dart
+  /// deletes the file on the answer.
   @MainActor private static func export(_ file: URL) async -> Bool {
     // The window the user is in, where an iPad has several.
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }

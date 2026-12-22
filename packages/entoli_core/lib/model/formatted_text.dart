@@ -1,5 +1,5 @@
-/// What a reply reads once rendered. Nothing here reaches the screen, so the
-/// rules about what a message reads as are tested rather than pasted.
+/// What a reply reads once rendered; nothing here reaches the screen, so its
+/// rules are tested.
 library;
 
 import "dart:convert";
@@ -8,11 +8,9 @@ import "package:markdown/markdown.dart" as md;
 
 import "math_syntax.dart";
 
-/// A message's markdown as it reads once rendered: the formatted text the copy
-/// button takes, where the selection's copy answers from what is on screen.
-/// Inline styles fall away, links by the words they carry, blocks as lines.
-/// A formula is its TeX as it was written, delimiters and all, which is the
-/// one plain-text form every place it is pasted can read back.
+/// A message's markdown as it reads once rendered, as the copy button takes it:
+/// inline styles fall away, links by their words, blocks as lines, a formula as
+/// its TeX delimiters and all.
 String formattedTextOf(String markdown) {
   final buffer = StringBuffer();
   final visitor = _FormattedTextVisitor(buffer);
@@ -27,8 +25,7 @@ class _FormattedTextVisitor implements md.NodeVisitor {
 
   final StringBuffer buffer;
 
-  /// A paragraph or heading writes into a fresh line, so the next one starts
-  /// below it rather than glued to its last word.
+  /// A paragraph or heading ends a line, so the next one starts below it.
   bool _needsBreak = false;
 
   void _break() {
@@ -43,8 +40,7 @@ class _FormattedTextVisitor implements md.NodeVisitor {
       case "h1" || "h2" || "h3" || "h4" || "h5" || "h6" || "p" || "li":
         _break();
     }
-    // The children carry the content; nothing is written for the element
-    // itself, so there is nothing to stand in for it.
+    // The children carry the content, so there is nothing to stand in for.
     return true;
   }
 
@@ -63,21 +59,10 @@ class _FormattedTextVisitor implements md.NodeVisitor {
   }
 }
 
-/// A message's markdown as HTML: the rich half of what the copy button puts on
-/// the clipboard, beside [formattedTextOf], for a word processor to paste with
-/// its formatting. Parsed as [formattedTextOf] parses it, so the two halves
-/// agree about what a block is.
-///
-/// Not `markdownToHtml`: that passes HTML the model wrote straight through,
-/// where the renderer shows it as the characters it is. Every text node is
-/// escaped here, so `<div>` in prose pastes as `<div>`. Styles are inline,
-/// since a word processor reads no stylesheet.
-///
-/// A formula is what [formula] makes of its TeX as written — a picture of
-/// it, where the screen has one to give — or that TeX, escaped: a word
-/// processor has no element that draws it, and an unknown one would be
-/// dropped with its text. One on a line of its own is centred, as drawn: the
-/// block syntax puts [displayMathStyle] on its paragraph.
+/// A message's markdown as HTML, the rich half of the copy button beside
+/// [formattedTextOf]; not `markdownToHtml`, which passes the model's HTML
+/// through, so every text node is escaped here. Styles are inline, and a
+/// formula is [formula]'s picture of its TeX or the escaped TeX itself.
 String formattedHtmlOf(
   String markdown, {
   String Function(String written)? formula,
@@ -90,9 +75,9 @@ String formattedHtmlOf(
   return buffer.toString();
 }
 
-/// [fragment] as the document a clipboard's HTML entry holds. The charset is
-/// stated because a paste target guesses otherwise, and the fragment markers
-/// are what Windows' `HTML Format` header counts its offsets to.
+/// [fragment] as the document a clipboard's HTML entry holds; the charset is
+/// stated and the fragment markers are what Windows' `HTML Format` header
+/// counts its offsets to.
 String htmlClipboardDocument(String fragment) =>
     '<html><head><meta charset="utf-8"></head><body>'
     "<!--StartFragment-->$fragment<!--EndFragment--></body></html>";
@@ -103,9 +88,8 @@ String escapeHtml(String text) =>
 String escapeHtmlAttribute(String text) =>
     const HtmlEscape(HtmlEscapeMode.attribute).convert(text);
 
-/// The inline style each tag pastes with, where its default would not read as
-/// the reply did. Shared with the selection's copy, so a block reads the same
-/// copied whole or in part.
+/// The inline style each tag pastes with; shared with the selection's copy so a
+/// block reads the same whole or in part.
 const htmlTagStyles = {
   "pre":
       "font-family: Consolas, Menlo, 'Courier New', monospace; "
@@ -119,19 +103,16 @@ const htmlTagStyles = {
       "border-left: 3px solid #d0d7de; margin-left: 0; padding-left: 12px",
 };
 
-/// The grammar a reply is read with: GitHub's, and the maths ahead of it so
-/// that nothing inside a formula is read as markdown first. One value for the
-/// renderer and the copy alike, so the two cannot disagree about what a reply
-/// is.
+/// The grammar a reply is read with: GitHub's, maths ahead of it so nothing
+/// inside a formula is read as markdown; one value for renderer and copy alike.
 final replyExtensionSet = md.ExtensionSet(
   [...mathBlockSyntaxes, ...md.ExtensionSet.gitHubFlavored.blockSyntaxes],
   [...mathInlineSyntaxes, ...md.ExtensionSet.gitHubFlavored.inlineSyntaxes],
 );
 
-/// A reply's markdown as the renderer reads it, with HTML encoding off the way
-/// the renderer has it (flutter_markdown_plus builds every document with
-/// `encodeHtml: false`): encoding on would rewrite the quotes and ampersands of
-/// what was said as `&quot;` and friends, entities that were never drawn.
+/// A reply's markdown as the renderer reads it, with `encodeHtml: false` the way
+/// flutter_markdown_plus has it; encoding on would rewrite quotes and ampersands
+/// as entities that were never drawn.
 List<md.Node> parseReply(String markdown) => md.Document(
   extensionSet: replyExtensionSet,
   encodeHtml: false,
@@ -162,7 +143,7 @@ class _HtmlVisitor implements md.NodeVisitor {
       buffer.write(' style="${escapeHtmlAttribute(style)}"');
     }
     buffer.write(">");
-    // A void element — `br`, `hr`, `img` — has no children and no end tag.
+    // A void element has no children and no end tag.
     return element.children != null;
   }
 
@@ -174,9 +155,8 @@ class _HtmlVisitor implements md.NodeVisitor {
       buffer.write("</${element.tag}>");
 }
 
-/// What kind of block a rendered paragraph is, read back from the markdown
-/// that produced it: the selection's copy has only the paragraph on screen,
-/// and whether it was a list item or a cell is not in its text.
+/// What kind of block a rendered paragraph is, read back from the markdown,
+/// since the selection's copy has only the text on screen.
 enum BlockKind { paragraph, heading, listItem, code, cell, headerCell }
 
 class RenderedBlock {
@@ -190,22 +170,17 @@ class RenderedBlock {
 
   final BlockKind kind;
 
-  /// A heading's level.
   final int level;
 
-  /// A list item's list is numbered, and this item is [number] in it.
   final bool ordered;
   final int number;
 
-  /// Inside a block quote.
   final bool quoted;
 }
 
-/// A message's blocks by the text each renders as, and its links by theirs.
-/// Keyed by text because that is all a rendered paragraph shares with the
-/// markdown; whitespace is collapsed on both sides, since the renderer folds a
-/// soft line break into a space. Two blocks with the same words answer as the
-/// first.
+/// A message's blocks and links by the text each renders as, whitespace
+/// collapsed, since that is all a rendered paragraph shares with the markdown;
+/// two with the same words answer as the first.
 class RenderedOutline {
   RenderedOutline.of(String markdown) {
     for (final node in parseReply(markdown)) {
@@ -218,8 +193,7 @@ class RenderedOutline {
 
   RenderedBlock? blockOf(String text) => _blocks[_key(text)];
 
-  /// What [node] reads as once drawn: its words, a formula being none — what
-  /// stands in for one on screen is the renderer's to leave out.
+  /// What [node] reads as once drawn, a formula reading as nothing.
   static String _drawn(md.Node node) => switch (node) {
     md.Element(:final tag) when mathTags.contains(tag) => "",
     md.Element(:final children) =>

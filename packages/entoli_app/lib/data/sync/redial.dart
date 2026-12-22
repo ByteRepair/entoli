@@ -49,15 +49,13 @@ class Redial {
     }
   }
 
-  /// [connect] for every device not connected already, each one's row
-  /// saying how its own went.
   void connectAll() {
     for (final peer in _peers.states.value.values) {
       if (!peer.status.isEngaged) connect(peer.deviceId).ignore();
     }
   }
 
-  /// Dial a paired device again, or join the attempt already under way. Its
+  /// Dial a paired device again, or join the attempt already under way; its
   /// status moves only once it is online, or as what called the dial set it.
   Future<void> dial(String deviceId, {bool wakes = false}) async {
     if (_peers.hasLive(deviceId)) return;
@@ -72,10 +70,8 @@ class Redial {
     _peers.setStatus(deviceId, PeerStatus.disconnected);
   }
 
-  /// Unpairs [deviceId]. The secret is read before the registry loses it:
-  /// the token derived from it is what admits the device, and clearing
-  /// everything *except* that left a revoked device still dialling in, and
-  /// still being answered, until something restarted.
+  /// Unpairs [deviceId]; the secret is read before the registry loses it, as
+  /// the token derived from it is what admits the device.
   Future<void> forget(String deviceId) async {
     _attempts.cancel(deviceId);
     final secret = await _registry.pairingSecret(deviceId);
@@ -97,7 +93,6 @@ class Redial {
         ourDialStands: _leads(deviceId),
       );
 
-  /// Answers a dial over the cloud account the two share.
   Future<void> answerFromCloud(CloudOffer offer) async {
     final psk = await _registry.pairingSecret(offer.deviceId);
     if (psk == null) return;
@@ -126,7 +121,6 @@ class Redial {
   bool _leads(String deviceId) =>
       _connections.identity.id.compareTo(deviceId) > 0;
 
-  /// Tries each way to a paired device until one connects it.
   Future<void> _dialRoutes(Attempt attempt) async {
     final deviceId = attempt.deviceId;
     final device = await _registry.byId(deviceId);
@@ -178,7 +172,6 @@ class Redial {
     throw failure;
   }
 
-  /// Dials a paired device at [addresses]. False where there are none.
   Future<bool> _dialKnown(
     Reconnect meeting,
     String token,
@@ -194,7 +187,6 @@ class Redial {
     return true;
   }
 
-  /// False where the device is not to be reached over the cloud.
   Future<bool> _dialViaCloud(Reconnect meeting) async {
     final cloud = _cloud;
     final deviceId = meeting.deviceId;

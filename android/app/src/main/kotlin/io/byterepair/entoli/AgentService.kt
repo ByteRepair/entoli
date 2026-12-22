@@ -7,8 +7,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 
-// The turns. How a foreground service is held, stopped and refused is all in
-// ForegroundWork; this says which one this is and what its notification reads.
+// The turns. Holding, stopping and refusing a service is ForegroundWork's.
 class AgentService : ForegroundWork() {
     override val job = "turns"
     override val channelId = "turns"
@@ -16,9 +15,8 @@ class AgentService : ForegroundWork() {
     override val notificationId = 1
     override val serviceType = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
 
-    // Location, so a turn still running with the app closed can read where
-    // the device is. Asked for only with the permission held, since Android
-    // 14+ refuses the type without it.
+    // Location, so a turn with the app closed can read it; Android 14+ refuses
+    // the type without the permission.
     override val optionalServiceType: Int
         get() {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 0
@@ -30,8 +28,8 @@ class AgentService : ForegroundWork() {
     override fun describe(intent: Intent, builder: Notification.Builder) {
         val turns = intent.getIntExtra(EXTRA_TURNS, 1)
         builder.setContentText(if (turns == 1) "Running a turn" else "Running $turns turns")
-        // What Android 16 puts in the status bar chip if it promotes this.
-        // There is no API to ask for the chip, only to say what it would read.
+        // Android 16's status bar chip; there is no API to read the chip, only
+        // to say what it would show.
         if (Build.VERSION.SDK_INT >= 36) builder.setShortCriticalText(turns.toString())
     }
 

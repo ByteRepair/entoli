@@ -5,24 +5,14 @@ internal import MLXLMCommon
 /// One loaded model and the conversation its cache holds.
 ///
 /// **What the cache already holds is not read again.** The app sends the whole
-/// conversation on every call — nothing is held between turns on its side —
-/// and an agent's turn is many calls, each the last plus a tool's result. So
-/// the session is kept, with the messages it has taken in, its own reply
-/// included: a call that carries those on gets only its new messages read,
-/// and one that does not starts a session over the whole of it. Reading the
-/// agent's prompt once rather than every step is the difference between a
-/// tool round of seconds and one of a minute. A model whose cache cannot be
-/// rewound — Qwen3.5's recurrent layers — is served by exactly this, since an
-/// agent's turn only ever extends what came before.
+/// conversation on every call, so the session is kept with the messages it has
+/// taken in; a call that carries those on gets only its new messages read. A
+/// model whose cache cannot be rewound — Qwen3.5's recurrent layers — is served
+/// by exactly this.
 ///
-/// **It owns its model, and lets go of it in one place.** The weights are held
-/// by the container, and by the session built over it; a generation, a save
-/// or a restore holds them too while it runs, and so does the task
-/// mlx-swift-lm runs each reply in. Each of ours runs as an operation the
-/// conversation counts, and `unload` refuses new ones, stops a generation,
-/// waits for the rest and for the session's own task, and then drops the
-/// session and the container itself — so when it returns, nothing holds the
-/// model, rather than whenever a straggler finishes.
+/// **It owns its model.** Every operation is counted, and `unload` refuses new
+/// ones, stops a generation, waits for the rest and the session's own task,
+/// then drops the session and the container.
 actor MlxConversation {
   init(_ container: ModelContainer, weightBytes: Int, limits: MlxLimits?) {
     self.container = container
@@ -68,13 +58,11 @@ actor MlxConversation {
   /// model and the box MLX's errors land in (`catchingMlx`); throws
   /// `MlxUnloaded` once the model is being let go of.
   ///
-  /// **One at a time.** An actor lets the next call in at every `await`, so
-  /// without the queue a title asked of the chat's own model, a sub-agent or
-  /// a restore would start mid-reply and replace the session the reply is
-  /// carrying on. llama.cpp's one slot queues the same way. Whatever
-  /// `body` holds is let go of before the count falls, since nothing awaits
-  /// between its return and the unload that count wakes running on this
-  /// actor.
+  /// **One at a time**: an actor lets the next call in at every `await`, so
+  /// without the queue a title asked of the chat's own model would start
+  /// mid-reply and replace the session the reply is carrying on. What `body`
+  /// holds is let go of before the count falls, so the unload that count wakes
+  /// cannot run alongside it.
   private func operation<T>(
     _ body: (ModelContainer, ErrorBox) async throws -> T
   ) async throws -> T {
@@ -120,14 +108,12 @@ actor MlxConversation {
     queued.remove(at: index).resume.resume(returning: false)
   }
 
-  /// Refuses what comes next, stops a generation, waits for every operation
-  /// to end, then lets go of the model. Returns once nothing holds it.
+  /// Refuses what comes next, stops a generation, waits for every operation to
+  /// end, then lets go of the model.
   ///
-  /// A generation's end here is not the end of its work: mlx-swift-lm runs
-  /// each reply in a task of its own, which a stopped reader only asks to
-  /// stop, and which goes on holding the model and its cache until the
-  /// generation has wound down — for the rest of a prompt still being read.
-  /// `synchronize` is the session's own wait for that.
+  /// A generation's end here is not the end of its work: mlx-swift-lm runs each
+  /// reply in a task of its own, which goes on holding the model until it has
+  /// wound down; `synchronize` is the session's own wait for that.
   func unload() async {
     unloaded = true
     stopGeneration?()
@@ -148,10 +134,8 @@ actor MlxConversation {
       guard let last = messages.last else { return }
       let limits = self.limits
       let carriesOn = session != nil && held?.carriesOn(messages, tools) == true
-      // The prefill is where a reply's memory peaks, and it says nothing
-      // until it is done but this, after each chunk: where the prompt is too
-      // long for the model's room, or MLX has outgrown its budget, it asks
-      // for the stop.
+      // The prefill is where a reply's memory peaks, and it says nothing until
+      // it is done but this, after each chunk.
       let stop = Stop()
       var parameters = GenerateParameters(maxTokens: maxTokens)
       if let temperature { parameters.temperature = Float(temperature) }
@@ -268,20 +252,19 @@ actor MlxConversation {
     }
   }
 
-  /// The weights' bytes, counted at load, and the tokens the cache held when
-  /// a generation last ended — what the settings page shows, answered from
-  /// what is already known: asking the model would wait out a generation's
-  /// whole reading of its prompt, which holds it.
+  /// The weights' bytes, counted at load, and the tokens the cache held when a
+  /// generation last ended — what the settings page shows, answered from what
+  /// is already known: asking the model would wait out a generation's whole
+  /// reading of its prompt, which holds it.
   private let weightBytes: Int
   private var heldTokens = 0
 
   func usage() -> (weightBytes: Int, tokens: Int) { (weightBytes, heldTokens) }
 
   /// Writes the cache to `path` and what it holds beside it, `path.json`: a
-  /// cache file says nothing of which messages it covers, and a session
-  /// restored without that would read its own reply a second time.
-  /// A save MLX failed part-way leaves no file behind, since a cache that
-  /// says it covers messages it never computed would be restored as one.
+  /// cache file says nothing of which messages it covers. A save MLX failed
+  /// part-way leaves no file behind, since a cache that claims to cover
+  /// messages it never computed would be restored as one.
   func save(to path: String) async -> Bool {
     (try? await operation { _, mlxError in
       guard let session, let held else { return false }
@@ -373,10 +356,8 @@ private struct HeldRecord: Codable {
   let messages: [MlxMessage]
   let tools: [MlxTool]
 
-  /// Whether `messages` is this and more: the same messages in the same
-  /// order, under the same tools. A reply the session wrote comes back as the
-  /// app recorded it, so it is matched by its text and calls rather than by
-  /// the ids the app gave them.
+  /// Whether `messages` is this and more: the same messages in the same order,
+  /// under the same tools.
   func carriesOn(_ messages: [MlxMessage], _ tools: [MlxTool]) -> Bool {
     !self.messages.isEmpty && messages.count > self.messages.count && tools == self.tools
       && zip(self.messages, messages).allSatisfy { $0.sameAs($1) }
@@ -384,12 +365,9 @@ private struct HeldRecord: Codable {
 }
 
 /// A model's thinking markers, as its configuration names them, and whether
-/// its template opens the thinking itself — Qwen3.5's ends the prompt inside
-/// `<think>`, so the output starts inside it. That is the template's doing,
-/// not the conversation's, so it is told once per model from the smallest
-/// prompt there is, one user message and no tools, rendered and its end read
-/// as the model will: rendering the whole conversation for it held back the
-/// first output of every step.
+/// its template opens the thinking itself — Qwen3.5's does. Told once per model
+/// from the smallest prompt there is, since rendering the whole conversation
+/// for it held back the first output of every step.
 struct ThinkingMarkers: Sendable {
   let start: String
   let end: String

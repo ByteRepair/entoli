@@ -10,7 +10,6 @@ import "../../../core/l10n/translation.dart";
 import "../../../app/devices/chat.dart";
 import "stand_in_bar.dart";
 
-/// Why an imported chat has no composer, and the two ways to enable it.
 class ImportedBar extends ConsumerStatefulWidget {
   const ImportedBar({super.key, required this.chat});
 

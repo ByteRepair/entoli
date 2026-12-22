@@ -95,7 +95,6 @@ class MistralSocket extends LiveSocket {
     return socket;
   }
 
-  /// The utterance so far.
   var said = "";
 
   @override

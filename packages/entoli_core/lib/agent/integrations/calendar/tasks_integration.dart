@@ -3,9 +3,9 @@ import "../../tools/agent_tool.dart";
 import "../integration.dart";
 import "calendar_integration.dart";
 
-/// Under the calendar, since the stores that keep tasks are the calendar's
-/// — EventKit's reminders, Evolution's task lists — but a switch of its own:
-/// on Apple it is a permission of its own, and Android keeps no tasks.
+/// Under the calendar, whose stores keep tasks (EventKit's reminders,
+/// Evolution's task lists), but with a switch of its own: on Apple it is a
+/// permission of its own, and Android keeps no tasks.
 final tasksKind = IntegrationKind(
   id: "tasks",
   label: Phrase((tr) => tr.catalog.tasks),

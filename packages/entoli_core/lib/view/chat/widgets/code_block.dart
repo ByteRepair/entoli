@@ -20,15 +20,12 @@ final codeBlockBuilders = <String, MarkdownElementBuilder>{
   "pre": CodeBlockBuilder(),
 };
 
-/// Highlighted spans, kept because the same block is highlighted again far
-/// more often than it changes. `MarkdownBody` re-parses whenever its style
-/// sheet does, so switching palette re-runs every grammar on screen once per
-/// frame of the theme's cross-fade, and scrolling a block out of the list and
-/// back rebuilds it from scratch.
+/// Highlighted spans, kept because the same block is highlighted again far more
+/// often than it changes: `MarkdownBody` re-parses whenever its style sheet
+/// does, and scrolling a block out of the list and back rebuilds it.
 ///
 /// Bounded by count and evicted oldest-first, since what it holds is the text
-/// of every block in it: a cache that grew with the conversation would be a
-/// second copy of the chat, in a process that already holds one.
+/// of every block in it.
 final _spans =
     <
       ({String code, String? language, TextStyle style, Brightness brightness}),
@@ -40,8 +37,8 @@ const _spanCacheLimit = 16;
 /// and the code highlighted underneath.
 ///
 /// A builder rather than `MarkdownBody.syntaxHighlighter`, which is handed the
-/// code and nothing else — the language is an attribute of the `code` element
-/// inside the `pre`, and the copy button needs somewhere of its own to sit.
+/// code and nothing else: the language is an attribute of the `code` element
+/// inside the `pre`, and the copy button needs somewhere of its own.
 class CodeBlockBuilder extends MarkdownElementBuilder {
   @override
   Widget visitElementAfterWithContext(
@@ -96,8 +93,7 @@ class CodeBlockBuilder extends MarkdownElementBuilder {
 
   /// The code as one span. Plain for a language nothing here knows — the
   /// highlighter throws on a name it was not given — and plain again for a run
-  /// that broke off, where what was emitted is only the code up to the break
-  /// and showing part of a command is worse than showing all of it uncoloured.
+  /// that broke off, where what was emitted is only the code up to the break.
   /// `result.illegal` is not the second of those: it is only ever set behind
   /// `ignoreIllegals`, which is on.
   static TextSpan _spanOf(
@@ -114,11 +110,9 @@ class CodeBlockBuilder extends MarkdownElementBuilder {
     final result = highlighter.highlight(code: code, language: language);
     if (result.errorRaised != null) return plain;
 
-    // github and github-dark for their token colours. Their `root` entry, the
-    // one thing in a highlight theme that is not a token colour, is ignored by
-    // the renderer and would be wrong here anyway: the surface below comes
-    // from the app's own scheme, so a block belongs to the page it is on
-    // rather than to highlight.js.
+    // github and github-dark for their token colours. Their `root` entry is
+    // ignored by the renderer: the surface comes from the app's own scheme, so
+    // a block belongs to the page it is on rather than to highlight.js.
     final renderer = TextSpanRenderer(
       style,
       brightness == Brightness.dark ? githubDarkTheme : githubTheme,
@@ -138,21 +132,13 @@ TextStyle _codeFont(ThemeData theme) => TextStyle(
   color: theme.colorScheme.onSurface,
 );
 
-/// What inline `code` adds: a surface, so a word in a sentence reads as code
-/// rather than as the same sentence in another face. `fromTheme` asks for
-/// `cardTheme.color`, which M3 leaves null, so until now it added nothing.
+/// What inline `code` adds: a surface, so a word in a sentence reads as code.
 ///
-/// A `backgroundColor` paints tight to the glyphs with no room either side.
-/// The alternative is a builder for `code` returning a padded `WidgetSpan`,
-/// which is what a block gets — but a block is one thing on a line of its own,
-/// while inline code has to wrap with the sentence, and a `WidgetSpan` cannot
-/// break across lines.
-///
-/// **Translucent, not a surface colour.** A paragraph paints its selection
-/// highlight first and its text after, span backgrounds included, so an
-/// opaque background hid the highlight wherever it fell on inline code.
-/// [_inlineCodeTint] of the text colour over the page reads as the same
-/// raised surface and lets the highlight show through.
+/// A `backgroundColor` paints tight to the glyphs with no room either side,
+/// where a builder returning a padded `WidgetSpan` would not wrap with the
+/// sentence. **Translucent, not a surface colour**: a paragraph paints its
+/// selection highlight first, so an opaque background hid the highlight on
+/// inline code; [_inlineCodeTint] of the text colour lets it show through.
 TextStyle inlineCodeStyle(ThemeData theme) => _codeFont(theme).copyWith(
   backgroundColor: theme.colorScheme.onSurface.withValues(
     alpha: _inlineCodeTint,
@@ -171,16 +157,15 @@ TextStyle codeBlockStyle(ThemeData theme) =>
 
 /// The surface a code block sits on, above the page behind it. It belongs to
 /// the markdown style sheet rather than to the block: `pre` is wrapped in the
-/// sheet's `codeblockDecoration` whether or not a builder drew what is inside.
+/// sheet's `codeblockDecoration` whether or not a builder drew inside it.
 BoxDecoration codeBlockDecoration(ThemeData theme) => BoxDecoration(
   color: theme.colorScheme.surfaceContainer,
   borderRadius: BorderRadius.circular(Corners.control),
   border: Border.all(color: theme.colorScheme.outlineVariant),
 );
 
-/// One fenced block, already highlighted: [CodeBlockBuilder] does that while
-/// the markdown is parsed, so a scroll frame redraws the block without running
-/// a grammar over it again.
+/// One fenced block, already highlighted by [CodeBlockBuilder] while the
+/// markdown is parsed, so a scroll frame redraws it without running a grammar.
 class CodeBlock extends StatelessWidget {
   const CodeBlock({
     super.key,
@@ -260,16 +245,14 @@ class CodeBlock extends StatelessWidget {
 }
 
 /// A long line scrolls rather than wrapping, since a wrapped one is no longer
-/// the code that was written — nor the formula, which is the other thing set
-/// in it. Stateful for the controller alone: a `Scrollbar` and the view it
-/// reports on have to be given the same one.
+/// the code that was written — nor the formula, which is the other thing set in
+/// it. Stateful for the controller alone: a `Scrollbar` and the view it reports
+/// on have to be given the same one.
 ///
-/// **What it holds is selected as part of the page around it.** A scroll view
-/// is a selection container of its own, which made a code block a block apart
-/// to whatever selection crossed it: its highlight and handles were the
-/// scroll's to draw, and what it copied was the scroll's text alone. The
-/// registrar above is handed straight through, so the lines inside register
-/// with the same container as the paragraphs either side of them.
+/// **What it holds is selected as part of the page around it.** A scroll view is
+/// a selection container of its own, so the registrar above is handed straight
+/// through, and the lines inside register with the same container as the
+/// paragraphs either side of them.
 class SidewaysScroll extends StatefulWidget {
   const SidewaysScroll({
     super.key,

@@ -11,18 +11,17 @@ import "log.dart";
 /// Deletes a directory whole, what is read-only or a guest's included.
 typedef DeleteTree = Future<void> Function(String path);
 
-/// A change to the data directory that a release makes once, to files an
-/// earlier release wrote. See "Migrations" in AGENTS.md for writing one.
+/// A change to the data directory that a release makes once. See "Migrations"
+/// in AGENTS.md.
 class Migration {
   const Migration(this.version, this.apply);
 
-  /// The release this shipped in. A name rather than a number to compare: what
-  /// runs is decided by where the entry sits in [migrations].
+  /// The release this shipped in; what runs is decided by where the entry sits
+  /// in [migrations].
   final String version;
 
-  /// A data directory rather than the `AppConfig` over it:
-  /// an entry describes a layout that no longer exists, and a path helper
-  /// answers for the one this build has.
+  /// A data directory rather than the `AppConfig` over it: an entry describes a
+  /// layout that no longer exists.
   final Future<void> Function(
     FileSystem fs,
     String dataDir,
@@ -31,13 +30,11 @@ class Migration {
   apply;
 }
 
-/// The stamp in [dataDir] naming the release whose entry last ran there.
-/// Not the app's version: a release that leaves the layout alone leaves it
-/// where it was.
+/// The stamp in [dataDir] naming the entry that last ran there, not the app's
+/// version: a release that leaves the layout alone leaves it where it was.
 String migrationStamp(String dataDir) => p.join(dataDir, "version");
 
-/// The chain, oldest first: each entry moves what the one above it left, and
-/// nothing older.
+/// The chain, oldest first: each entry moves what the one above it left.
 const List<Migration> migrations = [
   Migration("8.0.0", _athena),
   Migration("8.4.0", _todaysShapes),
@@ -52,11 +49,10 @@ const List<Migration> migrations = [
   Migration("byte-repair-skills", _retireByteRepair),
 ];
 
-/// 8.0.0: the main agent is Athena, a participant like any other. Every
-/// reply names its author and every say whom it was for, so a reply with no
-/// author is hers and a say addressed to nobody was said to her. And a
-/// message records the `/skill` and `@agent` it named rather than what they
-/// meant: the `documents` map becomes `references`, its keys in order.
+/// 8.0.0: every reply names its author and every say whom it was for, so a
+/// reply with no author is Athena's, and a message records the `/skill` and
+/// `@agent` it named: the `documents` map becomes `references`, its keys in
+/// order.
 Future<void> _athena(FileSystem fs, String dataDir, DeleteTree _) async {
   final projects = fs.directory(p.join(dataDir, "projects"));
   if (!projects.existsSync()) return;
@@ -106,15 +102,13 @@ Future<void> _athenaIn(File log) async {
   }
 }
 
-/// Moves a whole data directory from where an earlier release kept it to
-/// [to], before the chain runs over it: iOS's, from Documents into the App
-/// Group (see "The workspaces in the Files app" in ios/AGENTS.md). Not an
-/// entry: an entry moves things under a data directory, and this moves the
-/// directory itself, before there is one to stamp.
+/// Moves a whole data directory from where an earlier release kept it to [to],
+/// before the chain runs over it: iOS's, from Documents into the App Group (see
+/// "The workspaces in the Files app" in ios/AGENTS.md). Not an entry: it moves
+/// the directory itself, before there is one to stamp.
 ///
 /// A rename, the two being on one volume, where a copy would be gigabytes of
-/// rootfs. Where [to] is already there, or [from] is not, there is nothing to
-/// move. False only where the rename failed, so the caller keeps [from].
+/// rootfs. False only where the rename failed, so the caller keeps [from].
 bool relocateDataDir(
   FileSystem fs, {
   required String from,
@@ -131,10 +125,9 @@ bool relocateDataDir(
   }
 }
 
-/// 8.4.0: what the readers used to accept in an older shape, written in
-/// today's, so they read one shape. Settings under a name they had before —
-/// at the app's level, a project's and a chat's — provider entries from 7.0.0
-/// or older, and triggers in the reminder shape they began as.
+/// 8.4.0: settings under a name they had before — at the app's level, a
+/// project's and a chat's — provider entries from 7.0.0 or older, and
+/// triggers in the reminder shape they began as, written in today's shape.
 Future<void> _todaysShapes(FileSystem fs, String dataDir, DeleteTree _) async {
   await _rewriteJson<Map<String, dynamic>>(
     fs,
@@ -198,9 +191,9 @@ Future<void> _suggestFromTitle(FileSystem fs, String dataDir, DeleteTree _) =>
       return true;
     });
 
-/// A provider's hand-added models sync one at a time, where what a pair last
-/// agreed was one hash for them all. Which models it covered cannot be read
-/// out of it, so it goes, and the next sync keeps both devices' models.
+/// What a sync pair last agreed was one hash for a provider's hand-added
+/// models, which cannot say which models it covered: it goes, and the next
+/// sync keeps both devices' models.
 Future<void> _modelByModelBases(
   FileSystem fs,
   String dataDir,
@@ -222,9 +215,9 @@ Future<void> _modelByModelBases(
   }
 }
 
-/// A voice model on the device names the on-device provider, as every other
-/// pick names its own, where a file naming none used to mean it. And holding a
-/// button to talk is gone: voice mode opens muted instead.
+/// A voice model on the device names the on-device provider, where a file
+/// naming none used to mean it; holding a button to talk is gone, since voice
+/// mode opens muted instead.
 Future<void> _voiceSettings(FileSystem fs, String dataDir, DeleteTree _) =>
     _rewriteJson<Map<String, dynamic>>(fs, p.join(dataDir, "settings.json"), (
       json,
@@ -245,10 +238,10 @@ Future<void> _voiceSettings(FileSystem fs, String dataDir, DeleteTree _) =>
       return changed;
     });
 
-/// Each setting under the key it had before, moved under today's: kept where
-/// today's key is already set, since that is the newer word. And a command
-/// rule's `writes`, which granted every command in the turn rather than the
-/// rule's own, goes: such rules were reset rather than carried over.
+/// Each setting under the key it had before, moved under today's where that is
+/// not already set, since today's is the newer word. And a command rule's
+/// `writes`, which granted every command in the turn rather than the rule's
+/// own, goes.
 bool _settingShapes(Map<String, dynamic> json) {
   var changed = false;
   void move(
@@ -291,10 +284,9 @@ bool _settingShapes(Map<String, dynamic> json) {
   return changed;
 }
 
-/// A provider entry written by 7.0.0 or older had no name: its id was its name
-/// and its models.dev id both, and a `label` said what to show. And an
-/// `apiKey` left in one is dropped: keys live in the secret store, and the
-/// reader never took it.
+/// A provider entry written by 7.0.0 or older had no name and a `label`
+/// instead, its id its name and its models.dev id both; an `apiKey` left in one
+/// is dropped, since keys live in the secret store.
 bool _providerEntries(Map<String, dynamic> json) {
   final entries = json["llmProviders"];
   if (entries is! List) return false;
@@ -312,8 +304,7 @@ bool _providerEntries(Map<String, dynamic> json) {
 }
 
 /// A trigger began as a reminder: its schedule in flat `at` and `repeat` keys
-/// rather than a `source`, and a `temporary` bool where the TTL now is, false
-/// meaning the one TTL a bool could name.
+/// rather than a `source`, and a `temporary` bool where the TTL now is.
 bool _triggerShapes(List<dynamic> triggers) {
   var changed = false;
   for (final trigger in triggers) {
@@ -334,9 +325,8 @@ bool _triggerShapes(List<dynamic> triggers) {
 }
 
 /// iOS's Linux became an arm64 one, which runs nothing installed for the x86
-/// one. Every CLI provider there goes, what it answered moves to one that is
-/// left, and the next launch asks for a provider again. Nothing on the other
-/// platforms.
+/// one: every CLI provider there goes, and what it answered moves to one that
+/// is left.
 Future<void> _arm64Linux(FileSystem fs, String dataDir, DeleteTree _) async {
   if (defaultTargetPlatform != TargetPlatform.iOS) return;
   await _rewriteJson<Map<String, dynamic>>(
@@ -344,8 +334,8 @@ Future<void> _arm64Linux(FileSystem fs, String dataDir, DeleteTree _) async {
     p.join(dataDir, "settings.json"),
     _withoutCliProviders,
   );
-  // The programs, and the accounts signed in to them. Only moved, since the
-  // launch waits on this: [deleteLeftovers] deletes it.
+  // The programs and the accounts signed in to them: only moved, since the
+  // launch waits on this, and [deleteLeftovers] deletes it.
   final programs = fs.directory(p.join(dataDir, "cli-cache"));
   if (!programs.existsSync()) return;
   try {
@@ -391,11 +381,10 @@ bool _withoutCliProviders(Map<String, dynamic> json) {
 }
 
 /// Deletes what earlier releases left that nothing reads: the tools Byte
-/// Repair's setup put in [cacheDir] and, on iOS, what it ran before its Linux
-/// became an arm64 one, the Alpines and the CLI programs the entry above moved
-/// aside. Beside the chain rather than in it: a launch does not wait on it,
-/// and the next one finishes what was cut short. [deleteTree] gets past what a
-/// guest made unwritable.
+/// Repair's setup put in [cacheDir] and, on iOS, the Alpines and the CLI
+/// programs the entry above moved aside. Beside the chain rather than in it: a
+/// launch does not wait on it. [deleteTree] gets past what a guest made
+/// unwritable.
 Future<void> deleteLeftovers(
   FileSystem fs, {
   required String dataDir,
@@ -420,19 +409,17 @@ Future<void> deleteLeftovers(
   }
 }
 
-/// Bring [dataDir] to the end of [chain]. Called at launch and
-/// again after a restore, since a backup unpacks the layout of the build that
-/// made it, stamp and all.
+/// Bring [dataDir] to the end of [chain]. Called at launch and again after a
+/// restore, since a backup unpacks the layout of the build that made it, stamp
+/// and all.
 ///
 /// [fresh] is a data directory this launch created, which is stamped and left
 /// alone: without that the next release's entry would run over files that were
 /// never in the shape it moves from.
 ///
 /// [deleteTree] is a plain delete where none is given, which is enough where
-/// nothing is read-only: in memory, or a shared chat's copy.
-///
-/// [chain] is a parameter so a test can drive the engine with entries of its
-/// own.
+/// nothing is read-only: in memory, or a shared chat's copy. [chain] is a
+/// parameter so a test can drive the engine with entries of its own.
 Future<void> runMigrations(
   FileSystem fs,
   String dataDir, {
@@ -454,8 +441,7 @@ Future<void> runMigrations(
 
 /// Nothing, where the stamp names no entry this build has — the directory was
 /// written by a newer build, and moving its files to an older idea of the
-/// layout is worse than leaving them where they are. No stamp at all is a
-/// directory older than every entry there is.
+/// layout is worse than leaving them where they are.
 Future<List<Migration>> _pending(
   FileSystem fs,
   String dataDir,
@@ -468,10 +454,9 @@ Future<List<Migration>> _pending(
   return at < 0 ? const [] : chain.sublist(at + 1);
 }
 
-/// Through a rename, the way every other small file here is written: a
-/// `writeAsString` killed between its truncate and its write leaves a stamp
-/// naming no entry, and that directory is frozen out of every migration to
-/// come.
+/// Through a rename: a `writeAsString` killed between its truncate and its
+/// write leaves a stamp naming no entry, and that directory is frozen out of
+/// every migration to come.
 Future<void> _stamp(FileSystem fs, String dataDir, Migration migration) =>
     writeThroughRename(
       fs,
@@ -479,10 +464,9 @@ Future<void> _stamp(FileSystem fs, String dataDir, Migration migration) =>
       utf8.encode(migration.version),
     );
 
-/// 8.9.0: a paired device's record takes the name the device gives on every
-/// connection unless it is `renamed`, the user's own. A record from before
-/// cannot say which its name was, so each is the user's: a rename is not
-/// undone by an upgrade. All but "localhost", which is what a phone's
+/// 8.9.0: a paired device's record takes the name the device gives unless it is
+/// `renamed`, the user's own. A record from before cannot say which its name
+/// was, so each is the user's, bar "localhost", which is what a phone's
 /// hostname said and nobody's choice.
 Future<void> _ownNames(FileSystem fs, String dataDir, DeleteTree _) =>
     _rewriteJson(fs, p.join(dataDir, "sync", "devices.json"), (
@@ -569,9 +553,9 @@ Future<void> _dropMemoryIndexes(
   }
 }
 
-/// Byte Repair was a built-in project, and is now skills every project has.
-/// Its directory becomes an ordinary project: the copies of its bundled skills
-/// and its setup marker go, and all of it where no chat was ever had in it.
+/// Byte Repair was a built-in project, and is now skills every project has: its
+/// directory becomes an ordinary project, without the copies of its bundled
+/// skills and its setup marker, and all of it where no chat was ever had in it.
 Future<void> _retireByteRepair(
   FileSystem fs,
   String dataDir,

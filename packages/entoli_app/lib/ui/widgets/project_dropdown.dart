@@ -8,9 +8,8 @@ import "../../providers.dart";
 import "enabled_rows.dart";
 import "resettable_field.dart";
 
-/// A field picking one of every project, the default first, under its
-/// caption: where a new chat goes. A name since deleted reads as the default
-/// project.
+/// A field picking one of every project, the default first, where a new chat
+/// goes; a name since deleted reads as the default project.
 /// `InstallDestination` is the compact one beside an Install button, over the
 /// user's own projects alone.
 class ProjectDropdown extends ConsumerWidget {

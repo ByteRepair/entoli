@@ -17,9 +17,8 @@ Future<void> openChatWorkspace(
   ),
 );
 
-/// The explorer over a chat's own files, on whichever device they are. It
-/// stays on the files it opened, so an edit is never left behind: where the
-/// chat goes between this device and its home, those are only read.
+/// The explorer over a chat's own files; it stays on the files it opened, so
+/// they are only read where the chat is not home.
 class ChatWorkspacePage extends ConsumerStatefulWidget {
   const ChatWorkspacePage({
     super.key,

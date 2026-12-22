@@ -24,7 +24,6 @@ void main() {
   late Directory projectWorkspace;
   late BuiltinSession session;
 
-  /// What the model's `create_skill` call is answered with, in order.
   final List<({String path, String? name})> packaged = [];
 
   setUp(() async {
@@ -41,7 +40,6 @@ void main() {
     await projectWorkspace.delete(recursive: true);
   });
 
-  /// Writes [dir]/SKILL.md (and any [extra] files) under the workspace.
   Future<String> writeSkill(
     String dir,
     String skillMd, [
@@ -206,7 +204,6 @@ void main() {
         [createCall("skills/incomplete")],
         [finish],
       ]);
-      // Make the directory exist but hold no SKILL.md.
       Directory(
         "${workspace.path}/skills/incomplete",
       ).createSync(recursive: true);
@@ -286,7 +283,6 @@ void main() {
     test(
       "a path the workspaces do not hold is offered for approval first",
       () async {
-        // A skill directory outside both workspaces, on the real disk.
         final outside = await Directory.systemTemp.createTemp(
           "create-skill-outside",
         );

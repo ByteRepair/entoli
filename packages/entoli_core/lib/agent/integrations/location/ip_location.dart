@@ -6,10 +6,8 @@ import "../../../model/l10n/translation.dart";
 import "../integration.dart";
 import "location_integration.dart";
 
-/// The location guessed from the IP address, by ipinfo.io: a device with no
-/// location service of its own — a Linux or Windows desktop — has this and
-/// nothing better. It is never bound where the platform has a fix, so the
-/// agent is not handed a guess when a fix was there to be had.
+/// The location guessed from the IP address by ipinfo.io, used only where the
+/// platform has no fix of its own.
 class IpLocation extends LocationIntegration with NeedsNoPermission {
   IpLocation({http.Client? httpClient, super.clock})
     : _http = httpClient ?? http.Client();

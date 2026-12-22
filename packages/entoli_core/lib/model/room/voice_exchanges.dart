@@ -6,8 +6,7 @@ import "room_view.dart";
 
 /// What the user and the voice of a live conversation say to each other with
 /// no turn. Kept as messages of the chat once they part no reply from its
-/// turn, and take no place from one Continue could carry on: that is offered
-/// only on the chat's last message. Held until then.
+/// turn, and take no place from one Continue could carry on.
 final class VoiceExchanges {
   VoiceExchanges(
     this._view,

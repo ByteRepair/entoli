@@ -21,14 +21,9 @@ import "settings/settings_category.dart";
 import "voice/voice_dock.dart";
 import "sidebar/project_palette.dart";
 
-/// What each [AppItem] does, and whether it can now: one snapshot of the app
-/// taken from [context], which is the chat pane's — below the Navigator, so
-/// every page an item opens goes over it. An [AppAction] is run here, asking
-/// first for what it needs; a [Destination] is gone to.
-///
-/// [Commands.watch] is for a build, so a menu greys and labels its items
-/// afresh as the app changes; [Commands.read] for a key or a click, which
-/// runs a command against the app as it is at that moment.
+/// What each [AppItem] does, and whether it can now, from [context], the chat
+/// pane's below the Navigator: [Commands.watch] for a build, [Commands.read]
+/// for a key or click.
 class Commands {
   Commands._(
     this.context,
@@ -51,9 +46,8 @@ class Commands {
   ) {
     final id = get(selectedChatIdProvider);
     final chat = id == null ? null : get(deviceChatProvider(id));
-    // A mirror's state is its home device's, and so is everything done to it.
-    // The two facts a menu draws, not the whole state, which changes with
-    // every message that lands.
+    // A mirror's state is its home device's, and so is everything done to it;
+    // only the two facts a menu draws are read, not the whole state.
     final open = chat == null || !chat.runsHere
         ? null
         : get(
@@ -95,13 +89,11 @@ class Commands {
   /// What the menus are greyed and labelled by.
   final AppFacts facts;
 
-  /// Whether [item] can run now, and why not where it cannot.
   Availability availability(AppItem item) => availabilityOf(item, facts);
 
   /// [item]'s title, saying which way a toggle goes.
   String label(AppItem item) => titleOf(item, facts).said(context.tr);
 
-  /// Run [item] if it can be; what stopped it where it cannot.
   Availability run(AppItem item) {
     final availability = this.availability(item);
     if (availability.isAvailable) {
@@ -161,7 +153,7 @@ class Commands {
         openChatSettings(context, chatId!);
       case Destination.showPlan:
         openPlan(context, chatId!);
-      // Into the open chat, or a new one where none is open — the new-chat
+      // Into the open chat, or a new one where none is open: the new-chat
       // screen's button.
       case Destination.voiceMode:
         await (chatId == null

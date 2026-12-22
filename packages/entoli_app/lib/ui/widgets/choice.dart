@@ -1,8 +1,7 @@
 import "package:flutter/material.dart";
 
-/// One of a row of round things to pick: a Bot Avatar's colour. The ring the
-/// selected one wears is here rather than at each row, which is what keeps
-/// them the same ring.
+/// The ring the selected one wears is here rather than at each row, which is
+/// what keeps them the same ring.
 class Choice extends StatelessWidget {
   const Choice({
     super.key,
@@ -19,11 +18,9 @@ class Choice extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  /// What a reader is told, where the choice draws no text of its own.
   final String? label;
   final Color? fill;
 
-  /// Painted over [fill] where given.
   final Gradient? gradient;
   final double size;
 

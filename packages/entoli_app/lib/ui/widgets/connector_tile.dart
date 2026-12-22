@@ -1,7 +1,5 @@
 import "package:flutter/material.dart";
 
-/// A connector's row, an integration's or an MCP server's: what it is, the
-/// pencil to its settings where it has them, and its switch.
 class ConnectorTile extends StatelessWidget {
   const ConnectorTile({
     super.key,
@@ -21,15 +19,12 @@ class ConnectorTile extends StatelessWidget {
   final String subtitle;
   final bool on;
 
-  /// Null draws the switch disabled.
   final ValueChanged<bool>? onSwitch;
 
-  /// Null leaves the pencil out.
   final VoidCallback? onEdit;
   final String? editTooltip;
   final VoidCallback? onTap;
 
-  /// How far it sits in under its parent's row.
   final double indent;
 
   @override

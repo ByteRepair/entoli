@@ -7,10 +7,7 @@ import "package:entoli_core/model/app_update.dart";
 
 import "../../data/fake_network.dart";
 
-/// The release check over a network with no socket under it, and the
-/// replaces-itself halves that are this repo's own contract: the AppImage
-/// renamed over the file a build runs from, and the bundle swap mounted for
-/// real. The macOS halves want hdiutil and ditto, so they run where those do;
+/// The macOS halves want hdiutil and ditto, so they run where those do;
 /// everything else runs wherever dart:io does.
 void main() {
   late Directory tmp;
@@ -18,8 +15,7 @@ void main() {
   tearDown(() => tmp.deleteSync(recursive: true));
 
   /// The release the page answers with: the redirect's tag, and past it the
-  /// asset under that tag. [body] arrives as one piece — the check never
-  /// stops halfway, so halves would prove only that they arrive.
+  /// asset under that tag.
   FakeNetwork release(String tag, String asset, List<int> body) => FakeNetwork(
     {
       "/$updateRepo/releases/latest": const [<int>[]],
@@ -28,8 +24,6 @@ void main() {
     headers: {"location": "https://github.com/$updateRepo/releases/tag/$tag"},
   );
 
-  /// The Linux updater a check test uses, over [image] as the AppImage this
-  /// build is said to run from and [network] as the release page.
   DesktopUpdater linuxUpdater(String image, FakeNetwork network) =>
       DesktopUpdater(
         flavour: UpdateFlavour.linux,
@@ -133,8 +127,8 @@ void main() {
     test("a network that is not there takes nothing down", () async {
       final image = File("${tmp.path}/entoli-x86_64.AppImage")
         ..writeAsStringSync("old");
-      // One body anywhere would pass the newest-version check. With none, the
-      // release page itself refuses, which is what a dead dial fails at.
+      // With none, the release page itself refuses, which is what a dead dial
+      // fails at.
       final network = FakeNetwork({});
 
       await linuxUpdater(
@@ -283,9 +277,7 @@ void main() {
 
   group("macOS", () {
     /// A bundle at [name] with the engine whose contents tell old from new —
-    /// the two files the swap's own check looks at. [at] is a directory the
-    /// bundle is written into whole: the Applications directory for the one
-    /// running, the volume tree for one staged into the release.
+    /// the two files the swap's own check looks at.
     void bundle(String at, String name, String engine) {
       final macos = Directory("$at/$name/Contents/MacOS")
         ..createSync(recursive: true);
@@ -344,8 +336,6 @@ void main() {
           ).readAsStringSync(),
           "new-engine",
         );
-        // The image is gone once the swap landed, and with it anything staged
-        // beside the bundle or mounted for the copy.
         expect(
           File("${tmp.path}/cache/updates/$pid-$dmgAsset").existsSync(),
           isFalse,

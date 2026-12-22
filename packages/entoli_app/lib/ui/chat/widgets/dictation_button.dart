@@ -11,9 +11,6 @@ import "../../voice/voice_setup.dart";
 import "../../voice/widgets/voiceprint.dart";
 import "tucked.dart";
 
-/// The composer's microphone: pressed, it turns into an X and the user's voice
-/// is drawn in a box that slides out of its left side. Keyed by its dictation,
-/// which it is over for as long as it is there.
 class DictationButton extends ConsumerStatefulWidget {
   const DictationButton(this.dictation, {super.key});
 
@@ -76,7 +73,6 @@ class _DictationButtonState extends ConsumerState<DictationButton> {
     ],
   );
 
-  /// One icon turns into the other rather than being replaced by it.
   static Widget _turn(Widget icon, Animation<double> animation) =>
       RotationTransition(
         turns: Tween(begin: 0.75, end: 1.0).animate(animation),

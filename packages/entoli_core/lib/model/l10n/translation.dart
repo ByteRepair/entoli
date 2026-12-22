@@ -9,7 +9,6 @@ final _translations = translationsOf<TranslationLocale, Translations>(
   TranslationLocale.values,
 );
 
-/// What each of a package's [locales] says, by its language's code.
 Map<String, T> translationsOf<
   E extends BaseAppLocale<E, T>,
   T extends BaseTranslations<E, T>
@@ -20,14 +19,14 @@ Map<String, T> translationsOf<
     ),
 };
 
-/// How a language slang has no plural rule for counts; null for one it has.
+/// Greek has no plural rules slang knows, so it borrows English's; null for a
+/// language it has.
 PluralResolver? _pluralsOf(String code) => switch (code) {
   "el" => PluralResolvers.cardinal("en"),
   _ => null,
 };
 
 extension TranslatedLanguage on AppLanguage {
-  /// What the core says in this language.
   Translations get translations => _translations[resolve(const []).code]!;
 }
 
@@ -80,7 +79,6 @@ class Verbatim extends Phrase {
 }
 
 extension SaidLabels<T> on Map<T, Phrase> {
-  /// The labels of a map of options, each in [tr]'s language.
   Map<T, String> said(Translations tr) => {
     for (final MapEntry(:key, :value) in entries) key: value.said(tr),
   };

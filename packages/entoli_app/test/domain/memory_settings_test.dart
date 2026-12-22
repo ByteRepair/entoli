@@ -39,8 +39,8 @@ void main() {
       Directory(config.projectDir(project: name)).createSync(recursive: true);
 
   group("settings round-trip", () {
-    // Defaults write nothing: an untouched settings.json carries no memory
-    // keys, so a file from before the feature stays exactly as it was.
+    // Defaults write nothing, so a settings.json from before the feature stays
+    // as it was.
     test("defaults leave no trace", () async {
       await AppSettings().save(config);
       final json =
@@ -82,8 +82,7 @@ void main() {
       expect(memory.autoMemory, isFalse);
       expect(memory.memoryDir, isNull);
       expect(memory.bgModel, isNull);
-      // The AGENTS.md half does not ride on the store: its answers travel
-      // with the turn whatever the store says.
+      // The AGENTS.md half travels with the turn whatever the store says.
       expect(memory.imports, isTrue);
       expect(memory.nested, isTrue);
     });

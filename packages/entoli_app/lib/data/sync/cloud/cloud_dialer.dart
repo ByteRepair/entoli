@@ -30,10 +30,8 @@ class CloudDialer {
   /// unasked: every note put up wakes the user's phones.
   static const _rest = Duration(hours: 1);
 
-  /// When each device last left a dial unanswered.
   final _unansweredAt = <String, DateTime>{};
 
-  /// The answers waited on, by the offer's id.
   final _awaited = <String, Completer<String>>{};
 
   /// The offers already answered: one stays up until its sender sees that.
@@ -47,7 +45,6 @@ class CloudDialer {
   /// Completes once every offer being answered has been.
   Future<void> get settled => Future.wait(_answering.toList());
 
-  /// Whether [deviceId] left a dial unanswered not long ago.
   bool isSilent(String deviceId) {
     final at = _unansweredAt[deviceId];
     return at != null && DateTime.now().difference(at) < _rest;
@@ -100,7 +97,6 @@ class CloudDialer {
     }
   }
 
-  /// Takes in what is left for this device among [notes].
   void hear(Map<String, String> notes) {
     final offers = _offersTo(_selfId);
     final answers = _answersTo(_selfId);

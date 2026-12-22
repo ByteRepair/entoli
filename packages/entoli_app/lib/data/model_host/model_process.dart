@@ -7,16 +7,13 @@ import "host_connection.dart";
 import "host_frame.dart";
 import "worker.dart";
 
-/// The host process's own native half: `quit`, which it is asked as it
-/// leaves, and `footprint`, its memory as the app shows it. Served beside
-/// whatever channels the host was given, since every host has one.
+/// The host process's own native half — `quit` as it leaves, `footprint` for
+/// its memory — served beside whatever channels the host was given.
 const modelHostChannel = MethodChannel("agent_chat/model_host");
 
 /// The models in this process, everywhere but macOS: iOS cannot start a
-/// process, and the other platforms' models are a server of their own or run
-/// on the CPU. macOS runs them in a second process ([HelperModelProcess])
-/// because MLX's GPU work in the process that draws the window starves the
-/// window's frames: the GPU interleaves processes, not the queues of one.
+/// process, and macOS runs them in a second process ([HelperModelProcess])
+/// because MLX's GPU work in the window's process starves its frames.
 class InAppModelProcess implements ModelProcess {
   const InAppModelProcess();
 
@@ -42,10 +39,8 @@ class InAppModelProcess implements ModelProcess {
 /// goes, and let go once nothing has held it for [idle]. [_launch] starts one
 /// and answers its connection; see `HelperProcess.launch`.
 ///
-/// The wait is for the uses that come back: a voice conversation picked up
-/// again, a model unloaded and asked for. Relaunching costs a second, which a
-/// model's load hides and a tap on the microphone does not; five idle minutes
-/// is the point past which the process is only taking up room.
+/// The wait is for the uses that come back: relaunching costs a second, which
+/// a model's load hides and a tap on the microphone does not.
 class HelperModelProcess implements ModelProcess {
   HelperModelProcess(this._launch, {this.idle = const Duration(minutes: 5)});
 
@@ -58,9 +53,8 @@ class HelperModelProcess implements ModelProcess {
 
   Future<HostConnection>? _connection;
 
-  /// The leases out. The app decides when the process is done rather than
-  /// the process itself, since only this side knows a load is about to
-  /// arrive.
+  /// The leases out: the app decides when the process is done, since only
+  /// this side knows a load is about to arrive.
   final _leases = <ModelProcessLease>{};
   final _channels = <String, _RemoteChannel>{};
   final _workers = <int, _RemoteWorker>{};
@@ -115,10 +109,9 @@ class HelperModelProcess implements ModelProcess {
     for (final channel in _channels.values) {
       channel._gone();
     }
-    // Every holder hears it went, and none of them still holds it: a lease
-    // left out would keep the next process from ever going idle. Taken
-    // rather than released, so no idle wait starts for a process that is
-    // not there.
+    // Taken rather than released: a lease left out would keep the next
+    // process from ever going idle, and a release would arm an idle wait for
+    // a process that is not there.
     final leases = [..._leases];
     _leases.clear();
     for (final lease in leases) {

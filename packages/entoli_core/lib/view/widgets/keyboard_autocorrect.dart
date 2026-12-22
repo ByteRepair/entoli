@@ -1,7 +1,6 @@
 /// A phone keyboard's auto-correct, for `re_editor`, which asks for a keyboard
 /// with it off and takes no say. [KeyboardAutocorrect] says whether the field
-/// below it wants it, and [AutocorrectMessenger], which the app's binding
-/// installs, puts that in what the field asks the platform for.
+/// below it wants it; [AutocorrectMessenger] puts that in the platform request.
 library;
 
 import "package:flutter/foundation.dart";
@@ -21,13 +20,11 @@ class KeyboardAutocorrect extends StatelessWidget {
   final bool enabled;
   final Widget child;
 
-  /// Whether this device's keyboard corrects anything.
   static bool get supported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
-  /// Whether the focused field is below one that is [enabled].
   static bool get wanted {
     final field = FocusManager.instance.primaryFocus?.context;
     if (!supported || field == null || !field.mounted) return false;
@@ -41,8 +38,6 @@ class KeyboardAutocorrect extends StatelessWidget {
   Widget build(BuildContext context) => child;
 }
 
-/// Passes every message on, with auto-correct turned on in a field's request
-/// for a keyboard where [KeyboardAutocorrect.wanted].
 class AutocorrectMessenger extends BinaryMessenger {
   const AutocorrectMessenger(this._inner);
 

@@ -7,16 +7,12 @@ import Foundation
 import UserNotifications
 
 /// The half of the `agent_chat/reminders` channel both Apples answer the same
-/// way: the notification centre — posting, its permission, the tap route —
-/// and the dispatch. Compiled into both Runners (the iOS project references
-/// this file here); what differs per platform is in each Runner's
-/// `RemindersPlugin.swift`, an extension answering `handlePlatform`: the arm
-/// itself, which is a launchd job on macOS and a scheduled notification on
-/// iOS, its cancel and prune, and the two answers only one platform has.
-///
-/// The call shapes are `RemindersChannel.kt`'s, and the errors stay on this
-/// side as a `FlutterError` for Dart to log: the clock kind's diff awaits
-/// every schedule, and a thrown error there would hold every reload after it.
+/// way: the notification centre — posting, its permission, the tap route — and
+/// the dispatch. Compiled into both Runners; what differs per platform is in
+/// each Runner's `RemindersPlugin.swift`, an extension answering
+/// `handlePlatform`. An error stays on this side as a `FlutterError` for Dart
+/// to log: the clock kind's diff awaits every schedule, and a thrown error
+/// there would hold every reload after it.
 class RemindersPlugin: NSObject, UNUserNotificationCenterDelegate {
   static let shared = RemindersPlugin()
 
@@ -36,8 +32,7 @@ class RemindersPlugin: NSObject, UNUserNotificationCenterDelegate {
   private var channel: FlutterMethodChannel?
 
   /// The chat id a tapped notification carries before Dart's handler was
-  /// listening — held for the first drain of `takeOpenChat`, the
-  /// held-pending split the Android receive makes of the same launch-by-tap.
+  /// listening, held for the first drain of `takeOpenChat`.
   private var pendingOpen: String?
 
   private func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
@@ -46,9 +41,8 @@ class RemindersPlugin: NSObject, UNUserNotificationCenterDelegate {
     case "notificationsAllowed": notificationsAllowed(result)
     case "requestNotifications": requestNotifications(result)
     case "takeOpenChat":
-      // The stash is the answer: a tap that launched the process delivered
-      // its chat id here before Dart's handler was listening, and the first
-      // drain takes it now. The "open" invoke was only the nudge.
+      // The stash is the answer: a tap that launched the process delivered its
+      // chat id here before Dart's handler was listening.
       result(pendingOpen)
       pendingOpen = nil
     default:
@@ -56,9 +50,8 @@ class RemindersPlugin: NSObject, UNUserNotificationCenterDelegate {
     }
   }
 
-  /// The arms' namespace on iOS, where an arm is a notification request: a
-  /// due arm's banner is not presented over a running app. No macOS request
-  /// wears it — an arm there is a launchd job — so the check is a no-op there.
+  /// The arms' namespace on iOS, where an arm is a notification request; no
+  /// macOS request wears it, so the check is a no-op there.
   static let triggerPrefix = "trigger."
 
   private func post(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
@@ -74,8 +67,7 @@ class RemindersPlugin: NSObject, UNUserNotificationCenterDelegate {
     content.title = title
     content.body = body
     // The identifier named after the chat is the tap route and the replace at
-    // once: a repost rewrites the one notification rather than piling up
-    // beside it, and a tap carries the id back through [open].
+    // once: a repost rewrites the one notification rather than piling up.
     let identifier: String
     if let chatId {
       content.userInfo["chatId"] = chatId
@@ -118,9 +110,8 @@ class RemindersPlugin: NSObject, UNUserNotificationCenterDelegate {
     }
   }
 
-  /// A tapped notification takes its chat id back through the channel —
-  /// held for `takeOpenChat` and nudged, the two routes in. A due arm's and
-  /// a completion's both name their chat in userInfo.
+  /// A tapped notification takes its chat id back through the channel — held
+  /// for `takeOpenChat` and nudged, the two routes in.
   func open(chatId: String) {
     pendingOpen = chatId
     channel?.invokeMethod("open", arguments: chatId)
@@ -145,11 +136,8 @@ class RemindersPlugin: NSObject, UNUserNotificationCenterDelegate {
   }
 
   /// The frontmost app is shown the completion banner it would otherwise
-  /// swallow, the way Android's always-posted notification reads — but not
-  /// a due arm's: when the process is here, its own clock runs that fire a
-  /// moment behind the system's, so the banner would arrive beside the run
-  /// it came with. A hidden macOS wake session is a background app and is
-  /// never asked.
+  /// swallow — but not a due arm's, whose own clock runs that fire a moment
+  /// behind the system's.
   @MainActor
   func userNotificationCenter(
     _ center: UNUserNotificationCenter, willPresent notification: UNNotification

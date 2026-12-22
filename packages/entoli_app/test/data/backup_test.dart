@@ -362,8 +362,7 @@ void main() {
     expect((await roundTrip()).chats, 2);
   });
 
-  // The restore reads every member before the data directory is touched, so
-  // a backup saved into a workspace is still there to read.
+  // The restore reads every member before the data directory is touched.
   test("a backup kept inside the data directory still restores", () async {
     write("projects/default/chats/a/state.json", "{}");
     final inside = "${config.projectWorkspaceDir()}/backup.zip";

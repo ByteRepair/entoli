@@ -1,14 +1,12 @@
 import "models.dart";
 import "reaction.dart" show Reactions;
 
-/// The tool a room member calls to say nothing. Named in the domain because
-/// the controller, the projection and the page all read a reply by it.
+/// The tool a room member calls to say nothing; controller, projection and page
+/// all read a reply by its name.
 const endTurnToolName = "end_turn";
 
-/// Whether [message] is a reply that ended with `end_turn` and said nothing:
-/// on the log for the record, absent from the page and from every other
-/// participant's reading of the room. A reply that wrote text as well is a
-/// reply.
+/// Whether [message] ended with `end_turn` and said nothing, so it stays on the
+/// log but off the page.
 bool endedSilently(Message message) =>
     message.role == MessageRole.assistant &&
     !message.hasText &&
@@ -16,9 +14,8 @@ bool endedSilently(Message message) =>
       (p) => p is ToolCallPart && p.toolCall.name == endTurnToolName,
     );
 
-/// Whether [message] is a row on the page. A silent reply is on the log
-/// alone, a reaction shows on the message it answers, and a say taken back
-/// before its turn was never said.
+/// Whether [message] is a row on the page; a say taken back before its turn
+/// was never said.
 bool drawnAsRow(Message message) =>
     !endedSilently(message) &&
     message.reaction == null &&

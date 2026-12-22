@@ -10,8 +10,8 @@ import "package:entoli_core/model/download.dart";
 
 import "package:entoli_core/model/app_update.dart" show latestReleaseTag;
 
-/// Which desktop a Helium release is fetched for. Each has a repository of its
-/// own, and its asset names carry the version.
+/// Which desktop a Helium release is fetched for; each has a repository of its
+/// own.
 enum HeliumOs { linux, macos, windows }
 
 HeliumOs? get _hostOs => Platform.isLinux
@@ -29,9 +29,8 @@ bool get _arm =>
 
 String heliumRepo(HeliumOs os) => "imputnet/helium-${os.name}";
 
-/// The asset a release of [version] ships for [os] on this architecture: the
-/// AppImage on Linux, which runs where it is put, the disk image on macOS and
-/// the portable zip on Windows. Named as the release names them.
+/// The asset a release of [version] ships for [os]: AppImage on Linux, disk
+/// image on macOS, portable zip on Windows, named as the release names them.
 String heliumAsset(
   HeliumOs os,
   String version, {
@@ -42,9 +41,8 @@ String heliumAsset(
   HeliumOs.windows => "helium_${version}_${arm ? "arm64" : "x64"}-windows.zip",
 };
 
-/// Helium, downloaded into `<cache>/browser/download/`. Installed whole into a
-/// staging directory beside it and renamed over it, so a download that dies
-/// leaves the last one working.
+/// Helium, downloaded into `<cache>/browser/download/` and renamed into place
+/// from a staging directory, so a failed download leaves the last one working.
 class HeliumDownload implements EmbeddedBrowser {
   HeliumDownload(this.browserDir, {http.Client Function()? client})
     : _client = client ?? http.Client.new;

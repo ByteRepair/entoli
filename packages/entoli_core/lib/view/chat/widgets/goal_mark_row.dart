@@ -7,10 +7,9 @@ import "../activity/glyphs.dart";
 import "../activity/label.dart";
 
 /// A change to the chat's goal, where the log says it happened: one activity
-/// label in the conversation that opens the goal's detail — both the core's
-/// ([GoalRow]). Drawn off a `GoalMark`, which `replayTree` keeps from the
-/// `goal` records, so a restart draws the same rows. See "Goals" in
-/// `packages/entoli_core/lib/model/AGENTS.md`.
+/// label in the conversation that opens the goal's detail ([GoalRow]). Drawn
+/// off a `GoalMark`, which `replayTree` keeps from the `goal` records. See
+/// "Goals" in `packages/entoli_core/lib/model/AGENTS.md`.
 class GoalMarkRow extends StatelessWidget {
   const GoalMarkRow({super.key, required this.row});
 
@@ -29,7 +28,6 @@ class GoalMarkRow extends StatelessWidget {
   );
 }
 
-/// [row]'s detail, a sheet as every activity's is.
 Future<void> openGoalMark(BuildContext context, GoalRow row) =>
     showActivityCard<void>(
       context,

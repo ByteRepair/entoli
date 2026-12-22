@@ -43,9 +43,8 @@ import java.time.ZoneOffset
 import kotlin.reflect.KClass
 
 // One type the core names, as Health Connect holds it: its record, and what
-// logging an entry of it writes. How it reads is its subclass's, a total
-// being summed by the store and everything else read record by record.
-// Adding a type is one entry in ALL.
+// logging an entry of it writes. How it reads is its subclass's. Adding a type
+// is one entry in ALL.
 internal sealed class HealthKind<R : Record>(val id: String, val record: KClass<R>) {
 
     val permissions: List<String> =

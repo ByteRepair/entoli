@@ -1,6 +1,5 @@
 // Animations a live Bot Avatar plays over its mood for a while: a reaction
-// rather than a state, so it ends by itself and the mood underneath comes
-// back. Pure: what it shows is a function of how far in it is.
+// rather than a state, so it ends by itself and the mood comes back.
 import "dart:math" as math;
 
 import "pose.dart";
@@ -14,8 +13,6 @@ class BotAnimation {
     this.spin = false,
   });
 
-  /// What a tap plays: pleased for five seconds, turning right round once
-  /// in [_spinChance] of them.
   factory BotAnimation.tapped(math.Random random) => BotAnimation._(
     mood: BotMood.happy,
     duration: const Duration(seconds: 5),
@@ -33,8 +30,8 @@ class BotAnimation {
   final Duration duration;
   final bool spin;
 
-  /// The extra yaw [elapsed] in, radians: one eased full turn, then none,
-  /// so the end of the spin is the pose it started from.
+  /// The extra yaw [elapsed] in, radians: one eased full turn, so the spin ends
+  /// at the pose it started from.
   double yawAt(Duration elapsed) {
     if (!spin) return 0;
     final u =

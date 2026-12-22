@@ -109,12 +109,10 @@ class _TextFilePageState extends State<TextFilePage> {
   );
 }
 
-/// A text file, read and edited in the app rather than handed to another —
-/// a workspace file, or an instruction file the user linked — with its own
-/// bar. Wherever it is shown: a page of its own ([TextFilePage]) or the
-/// workspace explorer's main view. See
-/// `packages/entoli_core/lib/view/workspace/AGENTS.md`, "The workspace
-/// explorer".
+/// A text file, read and edited in the app rather than handed to another, with
+/// its own bar: a page of its own ([TextFilePage]) or the workspace explorer's
+/// main view. See `packages/entoli_core/lib/view/workspace/AGENTS.md`, "The
+/// workspace explorer".
 class TextFileView extends ConsumerStatefulWidget {
   const TextFileView({
     super.key,
@@ -133,7 +131,6 @@ class TextFileView extends ConsumerStatefulWidget {
 
   final EditorDocument document;
 
-  /// What the bar says. The caller already has it.
   final String name;
 
   /// Read and never edited: a file of a chat shared from someone else.
@@ -143,16 +140,15 @@ class TextFileView extends ConsumerStatefulWidget {
   /// before the file is left.
   final ValueNotifier<bool>? edited;
 
-  /// What a file whose bytes are not text does, the name having said text:
-  /// handed back to the caller to hand off. Null says so here.
+  /// What a file whose bytes are not text does; null says so here.
   final VoidCallback? onNotText;
 
   /// The bar's way out, as `PageBar` takes it.
   final PageLeading leading;
   final VoidCallback? onBack;
 
-  /// Every entry of the More menu as a button of its own in the bar: where
-  /// the view has the width, beside a docked sidebar.
+  /// Every entry of the More menu as a button of its own in the bar, where the
+  /// view has the width.
   final bool spreadMenu;
 
   /// Under the bar.
@@ -279,8 +275,6 @@ class _TextFileViewState extends ConsumerState<TextFileView>
   @override
   Future<void> save() => document.save(_controller!.text, this);
 
-  // What the document's save reports back.
-
   @override
   Future<void> whileWriting(Future<void> Function() write) =>
       whileBusy(context, _busy, write);
@@ -315,8 +309,6 @@ class _TextFileViewState extends ConsumerState<TextFileView>
       );
     }
   });
-
-  // What the toolbar sees of the editor, beside save, copy and openElsewhere.
 
   @override
   EditorDocument get document => widget.document;

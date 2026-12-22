@@ -16,8 +16,7 @@ import "cli.dart";
 /// what it keeps where.
 ///
 /// Its own tools are refused by the subclass's flags and by every permission
-/// it asks for; Entoli's are offered over a [ToolBridge] as an MCP server of
-/// the session, the way [ClaudeCliSession] offers them.
+/// it asks for; Entoli's are offered over a [ToolBridge] as an MCP server.
 abstract class AcpProvider extends CliProvider {
   const AcpProvider(
     super.config, {
@@ -63,13 +62,12 @@ abstract class AcpProvider extends CliProvider {
     return session != null;
   }
 
-  /// By the protocol's `logout` where the program offers it; one that does
-  /// not keeps its sign-in in [dataDirectory], which Sign in again then
-  /// starts over.
+  /// By the protocol's `logout` where the program offers it; one that does not
+  /// keeps its sign-in in [dataDirectory], which Sign in again then starts
+  /// over.
   ///
-  /// A sign-in that outlives both is somewhere Entoli does not keep it,
-  /// the system's credential store, and is said rather than left for Sign
-  /// in again to find signed in.
+  /// A sign-in that outlives both is in the system's credential store, and is
+  /// said rather than left for Sign in again to find signed in.
   @override
   Future<void> signOut() async {
     try {
@@ -121,11 +119,10 @@ class AcpRefused extends LlmException {
 
 /// One ACP agent and the one session it holds.
 ///
-/// A prompt turn runs from `session/prompt` to its response, and a reply
-/// ends where the agent calls Entoli's tools over the bridge: the calls are
-/// the reply's, the agent waits on each, and the next step's results answer
-/// them. Calls that arrive together are one reply; one that arrives after
-/// its reply was handed on goes out with the next.
+/// A prompt turn runs from `session/prompt` to its response, and a reply ends
+/// where the agent calls Entoli's tools over the bridge. Calls that arrive
+/// together are one reply; one that arrives after its reply was handed on goes
+/// out with the next.
 class AcpSession extends CliProcessSession {
   AcpSession._(super.spec, super.name);
 
@@ -139,7 +136,6 @@ class AcpSession extends CliProcessSession {
   /// of the first prompt.
   var _systemSent = false;
 
-  /// Whether a prompt turn is open.
   var _turnOpen = false;
 
   final _text = StringBuffer();
@@ -316,7 +312,6 @@ class AcpSession extends CliProcessSession {
     });
   }
 
-  /// [key] of each map in [list].
   static List<String> _each(Object? list, String key) => [
     if (list is List)
       for (final item in list.whereType<Map<dynamic, dynamic>>())
@@ -486,9 +481,8 @@ class AcpSession extends CliProcessSession {
       };
 
   /// Adds [delta] to [said] and streams it, where an exchange is open; held
-  /// for the next where the turn is still open on calls handed out. Output
-  /// with no turn open is the agent going on without Entoli's loop, and what
-  /// it holds is no longer the conversation the loop has.
+  /// for the next where the turn is open on calls handed out. Output with no
+  /// turn open is the agent going on without Entoli's loop.
   void _say(StringBuffer said, String delta, LlmChunk Function(String) chunk) {
     final out = current;
     said.write(delta);
@@ -510,7 +504,6 @@ class AcpSession extends CliProcessSession {
   /// The prompt turn's end, with its response where it answered one.
   void _turnEnded(Object? result) {
     _turnOpen = false;
-    // A turn that ended leaves nothing waiting on its calls.
     _dropHeld();
     _late.clear();
     if (result is! Map) return;

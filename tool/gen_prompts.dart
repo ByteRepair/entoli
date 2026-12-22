@@ -1,14 +1,12 @@
-// Generates packages/entoli_core/lib/model/bundled_project_prompts.dart from the source tree
-// under assets/prompts/. Run by tool/prepare.sh before build_runner.
+// Generates packages/entoli_core/lib/model/bundled_project_prompts.dart from
+// the tree under assets/prompts/. Run by tool/prepare.sh before build_runner.
 //
-// The built-in projects' prompt files — today the instruction notes that stand
-// in for AGENTS.md, and the default agent's prompt prose — are embedded in
-// code rather than shipped as Flutter assets: the app is the source of truth,
-// and nothing on the user's disk can edit what the model reads. The prose is
-// authored in markdown; this collects it, tagged with the project it belongs
-// to. `default` is the base set every project inherits; another project's
-// files override a same-named default one for that project alone. The lookup
-// with that fallback is `bundledPromptFileOf` (packages/entoli_core/lib/model/bundled_prompt_file.dart).
+// The built-in projects' prompt files are embedded in code rather than shipped
+// as Flutter assets: the app is the source of truth, and nothing on the user's
+// disk can edit what the model reads. `default` is the base set every project
+// inherits; another project's files override a same-named default one for that
+// project alone. The lookup with that fallback is `bundledPromptFileOf`
+// (packages/entoli_core/lib/model/bundled_prompt_file.dart).
 import "dart:io";
 
 import "package:entoli_core/model/bundled_prompt_file.dart";

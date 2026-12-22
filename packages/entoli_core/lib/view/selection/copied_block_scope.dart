@@ -1,10 +1,8 @@
 import "package:flutter/rendering.dart";
 import "package:flutter/widgets.dart";
 
-/// Says a block drawn by the app's own widget is code, for the selection to
-/// read back. Markdown's own blocks — headings, list items, cells — are read
-/// from the reply's markdown; a block the app draws itself says so here, and
-/// says what the markdown cannot tie to it: which language it was fenced as.
+/// Marks a block the app draws itself as code for the selection to read back,
+/// with the language the markdown cannot tie to it.
 class CopiedBlockScope extends SingleChildRenderObjectWidget {
   const CopiedBlockScope.code({super.key, this.language, required super.child});
 

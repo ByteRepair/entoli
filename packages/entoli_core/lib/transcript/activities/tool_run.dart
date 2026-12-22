@@ -8,11 +8,10 @@ import "../reader.dart" show SettingReader;
 import "../activity.dart";
 import "../translation.dart";
 
-/// How one tool's calls are shown: an [Activity] like any other in a reply,
-/// plus what the approval banner asks.
-/// One class per tool that shows anything of its own; every other tool gets
-/// the defaults. A call is matched by the name the log recorded, so a
-/// mirrored chat, or an old one, shows whatever this device offers.
+/// How one tool's calls are shown: an [Activity] plus what the approval banner
+/// asks. One class per tool that shows anything of its own; every other tool
+/// gets the defaults. A call is matched by the name the log recorded, so a
+/// mirrored or old chat shows whatever this device offers.
 abstract class ToolActivity extends Activity {
   const ToolActivity();
 
@@ -29,7 +28,6 @@ abstract class ToolActivity extends Activity {
   /// The detail's title, where the tool's name is not it.
   String? title(Run run, Translations tr) => null;
 
-  /// The line under the detail's title.
   DetailStatus? status(Run run, Translations tr) => null;
 
   /// The label in place of the tool's name, where the call said what it was
@@ -96,13 +94,12 @@ final class GenericToolActivity extends ToolActivity {
   final String tool;
 }
 
-/// The sections of a tool run's detail. The Output section is cut below the
-/// rendered-instructions header where a nested read appended one to the
-/// result: the detail says what the file held, and the instructions block —
-/// the model's reading, not the file's — lives in its own record's detail.
-/// Cut at the last occurrence, since the block is appended at the tail.
-/// [printing] stands in for output not returned yet; the argument named
-/// [besides] is drawn above as the command, and left out here.
+/// The sections of a tool run's detail. Output is cut below the
+/// rendered-instructions header a nested read appended, at the last occurrence
+/// since the block is appended at the tail: the detail says what the file held,
+/// and the instructions block lives in its own record's detail. [printing]
+/// stands in for output not returned yet; [besides] is drawn above as the
+/// command, and left out here.
 List<DetailSection> runSections(
   Translations tr,
   ToolCall? call,
@@ -143,10 +140,9 @@ String? _argsBesides(ToolCall? call, String? key) {
   return rest.isEmpty ? null : jsonEncode(rest);
 }
 
-/// What a recorded decision reads as, on a label and in its detail's
-/// Outcome section: one helper so they cannot disagree. Null where the
-/// result carries none: a log from before the field existed, or a call
-/// nothing stood in front of.
+/// What a recorded decision reads as, on a label and in its detail's Outcome
+/// section — one helper so they cannot disagree. Null where the result carries
+/// none, as for a log from before the field existed and an ungated call.
 String? _outcomeText(
   Translations tr,
   PermissionSource? source,
@@ -205,8 +201,7 @@ String _tierName(Translations tr, PermissionTier tier) => switch (tier) {
 };
 
 extension PermissionOutcome on ToolResult {
-  /// The outcome wording for this run's recorded decision. Null where
-  /// nothing was recorded, which is the old-log case and the ungated call's.
+  /// The outcome wording for this run's recorded decision.
   String? permissionOutcome(Translations tr) {
     final wording = _outcomeText(tr, decidedBy, decidedTier, decided);
     if (wording == null) return null;

@@ -15,9 +15,7 @@ import "package:entoli_core/model/tristate.dart";
 
 import "../harness.dart";
 
-/// 8.4.0, the entry that writes what the readers once took in an older shape
-/// in today's: the files below read as they always did, through readers that
-/// know one shape.
+/// 8.4.0, the entry that writes what the readers once took in an older shape.
 void main() {
   late String dataDir;
 
@@ -132,7 +130,6 @@ void main() {
     });
     expect((entries[1] as Map)["name"], "ollama");
     expect((entries[1] as Map)["catalogId"], "ollama");
-    // Today's shape is left as it was.
     expect(entries[2], {
       "id": "mine",
       "api": "openai",

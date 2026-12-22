@@ -13,15 +13,13 @@ export "integration_settings.dart";
 export "picked_folders.dart";
 
 /// Something on the device the agent may reach — the location, the
-/// calendar — and the tools it reaches it with. The domain subclass
-/// (`LocationIntegration`) declares what the integration does and builds the
-/// tools once over it; each platform's subclass implements the data and the
-/// permission calls and nothing else, so two platforms cannot disagree about
-/// what a tool means.
+/// calendar — and the tools it reaches it with: the domain subclass declares
+/// what it does and builds the tools once over it, and each platform's
+/// subclass implements the data and permission calls only, so two platforms
+/// cannot disagree about what a tool means.
 ///
-/// An integration may have [children], its sub-integrations: each has a kind
-/// whose parent is this one's, a switch and a permission of its own, and
-/// works only while this one does.
+/// An integration may have [children], each a sub-integration with its own
+/// switch and permission, working only while this one does.
 abstract class Integration extends Connector {
   @override
   IntegrationKind get kind;
@@ -39,9 +37,9 @@ abstract class Integration extends Connector {
   /// The sub-integrations this device implements.
   List<Integration> get children => const [];
 
-  /// Whether this device has what the integration reaches: a mail account
-  /// to draft from, Evolution's calendar server. One that has not is not
-  /// listed, rather than offered and failing.
+  /// Whether this device has what the integration reaches, such as a mail
+  /// account to draft from; one that has not is not listed rather than offered
+  /// and failing.
   Future<bool> available() async => true;
 
   /// Opens the system's settings at this app, where a denied permission is
@@ -51,8 +49,8 @@ abstract class Integration extends Connector {
   /// What the user fills in for it, under the pencil beside its switch.
   List<IntegrationField> get fields => const [];
 
-  /// What the user set for [fields], the secrets among them: handed over by
-  /// `DeviceIntegrations` before anything is asked of this integration, and
+  /// What the user set for [fields], the secrets among them, handed over by
+  /// `DeviceIntegrations` before anything is asked of this integration and
   /// again on each save.
   SettingsDocument settings = SettingsDocument(root: true);
 
@@ -78,10 +76,9 @@ mixin NeedsSettings on Integration {
   Future<void> openSystemSettings() async {}
 }
 
-/// An integration's tool: the connector's call template, over the
-/// integration it reaches. Most need nothing of the turn and are an
-/// [IntegrationCallTool]; one that copies a file into the workspace needs its
-/// paths.
+/// An integration's tool over the integration it reaches. Most need nothing of
+/// the turn and are an [IntegrationCallTool]; one that copies a file into the
+/// workspace needs its paths.
 abstract class IntegrationTurnTool<R> extends ConnectorCallTool<R> {
   IntegrationTurnTool(super.offer);
 

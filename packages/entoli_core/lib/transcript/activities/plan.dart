@@ -9,9 +9,8 @@ import "../host.dart";
 import "../translation.dart";
 import "tool_run.dart";
 
-/// The plan put to the user is what the turn stopped to show, not activity on
-/// the way to a reply: shown as the plan itself, read off the file, until the
-/// call fails.
+/// The plan put to the user is what the turn stopped to show: shown as the plan
+/// itself, read off the file, until the call fails.
 final class PresentPlanActivity extends ToolActivity {
   const PresentPlanActivity();
 
@@ -25,8 +24,8 @@ final class PresentPlanActivity extends ToolActivity {
   ActivityNode node(SettingReader reader, Run run) {
     final call = run.call;
     if (run.failed || call == null) return super.node(reader, run);
-    // Read off the file rather than the call, so it shows where the work
-    // stands now, and is built again as the plan moves.
+    // Read off the file rather than the call, so it shows where the work stands
+    // now and is built again as the plan moves.
     final plan = reader.watch(
       reader.read(transcriptHostProvider).plan(run.chatId),
     );
@@ -45,7 +44,6 @@ final class PresentPlanActivity extends ToolActivity {
   }
 }
 
-/// The line under a plan's title.
 String planProgressLine(
   Translations tr,
   List<PlanSection>? sections, {

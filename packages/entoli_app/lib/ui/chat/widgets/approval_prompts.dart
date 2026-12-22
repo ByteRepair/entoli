@@ -11,8 +11,7 @@ import "../../../app/approvals.dart";
 import "approval_banner.dart";
 import "prompt_pager.dart";
 
-/// The calls waiting to be allowed, one [ApprovalBanner] at a time: stacked,
-/// a few of them were taller than the page.
+/// The calls waiting to be allowed, one [ApprovalBanner] at a time.
 class ApprovalPrompts extends StatefulWidget {
   const ApprovalPrompts({
     super.key,
@@ -40,9 +39,8 @@ class _ApprovalPromptsState extends State<ApprovalPrompts> {
     super.dispose();
   }
 
-  /// Stays on the call being read as others come and go around it. Once that
-  /// one is answered, the next takes its place. Found by the whole call: two
-  /// sub-agents can ask under one id.
+  /// Stays on the call being read as others come and go, found by the whole
+  /// call as two sub-agents can share an id.
   @override
   void didUpdateWidget(ApprovalPrompts old) {
     super.didUpdateWidget(old);

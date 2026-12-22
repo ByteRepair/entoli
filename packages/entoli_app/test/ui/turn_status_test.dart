@@ -10,20 +10,18 @@ import "package:entoli_app/ui/selection.dart";
 
 import "../harness.dart";
 
-/// The row the spinner is on. A spinner alone cannot be told apart from a hang,
-/// and against a model running on the device that wait is minutes — so what is
-/// worth pinning is that whatever the turn last said about itself is on screen
-/// beside it, and that trouble still wins the row when there is any.
+/// The row the spinner is on: what the turn last said about itself is shown
+/// beside it, and trouble wins the row.
 void main() {
   late TestApp app;
 
   setUp(() => app = TestApp.create());
   tearDown(() => app.dispose());
 
-  /// A turn parked mid-flight after [events], the way `heldTurn` does it — but
-  /// over a list, since what this file is about is one event replacing another.
-  /// Pumps until [until], the last event's row: the spinner is up as soon as
-  /// the turn starts, before the events reach the screen.
+  /// A turn parked mid-flight after [events], over a list the way `heldTurn`
+  /// does one event, since what this file is about is one event replacing
+  /// another. Pumps until [until], the last event's row; the spinner is up as
+  /// soon as the turn starts, before the events reach the screen.
   Future<void> waitingAfter(
     WidgetTester tester,
     List<AgentEvent> events, {
@@ -77,8 +75,8 @@ void main() {
       RetryEvent(attempt: 2, message: "you have been rate limited"),
     ], until: trouble);
 
-    // "Thinking" beside a retry would be the turn claiming to be fine while it
-    // is not, and what the reader needs is the half that is news.
+    // "Thinking" beside a retry would claim the turn is fine; the reader needs
+    // the news.
     expect(trouble, findsOneWidget);
     expect(find.text("Thinking"), findsNothing);
   });

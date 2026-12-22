@@ -13,9 +13,8 @@ import "../llm/llm_client.dart";
 import "agent_tool.dart";
 import "turn.dart";
 
-/// Shows the user one of a skill's cards, filled in with data from a file a
-/// script wrote or passed inline. Offered only where a skill the model can
-/// load has a card. See `docs/cards/`.
+/// Shows the user one of a skill's cards. Offered only where a skill the model
+/// can load has a card. See `docs/cards/`.
 class ShowCardTool extends AgentTool {
   ShowCardTool(super.offer);
 
@@ -53,7 +52,6 @@ class ShowCardTool extends AgentTool {
     "required": ["skill", "card"],
   };
 
-  /// Large enough for any card worth glancing at.
   static const maxDataBytes = 64 * 1024;
 
   @override
@@ -120,7 +118,6 @@ class ShowCardTool extends AgentTool {
     );
   }
 
-  /// [file]'s text, refused where it is too large to be a card's.
   Future<ShellResult> _read(Turn turn, String path, String file) async {
     final source = turn.fs.file(path);
     if (!source.existsSync()) {
@@ -134,8 +131,7 @@ class ShowCardTool extends AgentTool {
     "$from is over the ${maxDataBytes ~/ 1024} KB a card holds.",
   );
 
-  /// [json], read [from] a file or inline, as [skill]'s [card] filled in,
-  /// or why it cannot be.
+  /// [json] as [skill]'s [card] filled in, or why it cannot be.
   (ShellResult, ToolCard?) _fill(
     String json, {
     required String from,

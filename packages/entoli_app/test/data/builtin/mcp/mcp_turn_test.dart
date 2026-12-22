@@ -38,7 +38,6 @@ class _Transports implements McpTransports {
       HttpMcpTransport(_config.url, client: server.client);
 }
 
-/// A server with one tool that reads and one that writes.
 FakeMcpServer _github() => FakeMcpServer()
   ..on(
     "tools/list",
@@ -78,7 +77,6 @@ ToolOffer _offer(McpServer server, {bool loaded = true, String? tools}) =>
       agent: tools == null ? const ToolOffer().agent : agentGranted(tools),
     );
 
-/// A turn that only answers questions, as [answers] says.
 class _AskedTurn implements Turn {
   _AskedTurn(this.answers);
 
@@ -99,7 +97,6 @@ class _AskedTurn implements Turn {
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
-/// A turn that answers every question with its first choice.
 class _FirstChoiceTurn extends _AskedTurn {
   _FirstChoiceTurn() : super(const []);
 

@@ -683,7 +683,6 @@ void main() {
       expect(find.textContaining("Skipped"), findsNothing);
       app.container.read(firstRunSetupProvider.notifier).skip();
 
-      // The fetch is tried again, fails again, and the page stays.
       await tester.tap(find.text("Retry"));
       await settleUntil(
         tester,

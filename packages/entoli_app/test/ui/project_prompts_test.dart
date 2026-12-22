@@ -25,8 +25,7 @@ void main() {
   group("the project's skills page", () {
     testWidgets("the project's own entry is editable in its directory; the "
         "default project's is badged Inherited and read-only", (tester) async {
-      // Both written before the page opens: the section scans its directory
-      // once, the same one look the global page makes.
+      // Written before the page opens: the section scans its directory once.
       await io(tester, () async {
         await app.repo.createProject("work");
         await writeSkill(app, "review");
@@ -36,16 +35,14 @@ void main() {
       await pumpProjectPrompts(tester, app, CompletionKind.skill, "work");
       await reloadLibrary(tester, app, project: "work");
 
-      // The bundled presets sort ahead of the user's entries, and the list
-      // scrolls one way: `local-note` is brought up from below `review`
-      // first, and `review` is then below it, still a forward scroll away.
+      // Bundled presets sort ahead of the user's entries; the list scrolls one
+      // way, so each row is brought up in turn.
       await scrollTo(tester, find.text("local-note"));
       expect(find.text("local-note"), findsOneWidget);
       expect(find.byIcon(Icons.close), findsOneWidget);
 
-      // Removing it deletes the project's own directory, not the default's —
-      // tapped while the row is on screen, since bringing `review` up from
-      // below would take this one off the top of the window again.
+      // Tapped while the row is on screen: bringing `review` up would take this
+      // one off the top of the window again.
       await tester.tap(find.byIcon(Icons.close));
       await settleIo(tester);
       await tester.tap(find.text("Remove"));
@@ -60,7 +57,6 @@ void main() {
         isTrue,
       );
 
-      // The default project's entry is badged Inherited and read-only.
       await scrollTo(tester, find.text("review"));
       expect(find.text("review"), findsOneWidget);
       expect(find.text("Inherited"), findsOneWidget);
@@ -195,15 +191,12 @@ void main() {
       );
       expect(File("$dir/notes.md").readAsStringSync(), "draft");
 
-      // Left: the explorer is gone with the page it replaced, the skill
-      // offered.
       await tester.binding.handlePopRoute();
       await settleIo(tester, least: 15);
       expect(find.byType(WorkspacePage), findsNothing);
       await scrollTo(tester, find.text("release-notes"));
       expect(find.text("release-notes"), findsOneWidget);
 
-      // A second by the same name is refused.
       await scrollTo(tester, find.text("New skill"));
       await tester.tap(find.text("New skill"));
       await settleIo(tester);
@@ -240,9 +233,8 @@ void main() {
       await pumpProjectPrompts(tester, app, CompletionKind.agent, "work");
       await reloadLibrary(tester, app, project: "work");
 
-      // Reloaded, the library is the real sources: the bundled agents for
-      // both projects, and none of the test's seed. The default project's
-      // are inherited here.
+      // Reloaded, the library holds only the bundled agents; the default
+      // project's are inherited.
       expect(find.byType(AgentsSettings), findsOneWidget);
       expect(find.text("general"), findsOneWidget);
       expect(find.text("Bundled"), findsNWidgets(4));
@@ -264,14 +256,12 @@ void main() {
       expect(file.existsSync(), isTrue);
       expect(file.readAsStringSync(), contains("You test things."));
 
-      // Own rows edit and remove; removing takes the project's file only.
       expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
       await tester.tap(find.byIcon(Icons.close));
       await settleIo(tester);
       await tester.tap(find.text("Remove"));
       await settleIo(tester, least: 15);
       expect(file.existsSync(), isFalse);
-      // The default project's agents are untouched.
       final globalDir = Directory(app.config.promptsDir(CompletionKind.agent));
       expect(
         globalDir.existsSync() && globalDir.listSync().isNotEmpty,
@@ -287,7 +277,6 @@ void main() {
       await pumpProjectPrompts(tester, app, CompletionKind.agent, "my-team");
       await reloadLibrary(tester, app, project: "my-team");
 
-      // The defaults it inherits: all bundled, all inert.
       expect(find.text("esbmc-verifier"), findsOneWidget);
       expect(find.text("Bundled"), findsNWidgets(4));
       expect(find.text("Inherited"), findsNothing);
@@ -302,8 +291,6 @@ void main() {
       await pumpProjectPrompts(tester, app, CompletionKind.skill, "my-team");
       await reloadLibrary(tester, app, project: "my-team");
 
-      // The bundled presets the library serves every project — the
-      // locally written skills, one badge each.
       await scrollTo(tester, find.text("artifact"));
       expect(find.text("artifact"), findsOneWidget);
       expect(find.text("Bundled"), findsWidgets);

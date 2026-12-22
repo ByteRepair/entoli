@@ -5,8 +5,7 @@ import "../model_trait.dart";
 
 /// What the Add provider page narrows its offers to. A tag is picked one of
 /// its group at a time, and every tag picked must be one the offer carries,
-/// as must every trait: a model of each kind asked for. A company picked is
-/// one of those the offer may be from, an offer having one company.
+/// as must every trait: a model of each kind asked for.
 class ProviderFilter {
   const ProviderFilter({
     this.tags = const {},
@@ -49,12 +48,9 @@ class ProviderFilter {
   );
 }
 
-/// [set] with [item] in it, or out where it was.
 Set<T> toggled<T>(Set<T> set, T item) =>
     set.contains(item) ? ({...set}..remove(item)) : {...set, item};
 
-/// Every provider the page offers — the presets, and the programs this
-/// platform can run — with each company's offers side by side.
 List<LlmProvider> providerOffers() {
   final offers = <LlmProvider>[
     ...llmProviderPresets,

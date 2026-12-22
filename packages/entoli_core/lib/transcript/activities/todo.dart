@@ -5,9 +5,8 @@ import "../activity.dart";
 import "../translation.dart";
 import "tool_run.dart";
 
-/// A `todo` call reads as the task it moved to, and opens to the whole list
-/// as that call wrote it. Not said aloud: the list is bookkeeping, the reply
-/// is what was done.
+/// A `todo` call opens to the list as that call wrote it, and is not said
+/// aloud: the list is bookkeeping, the reply is what was done.
 final class TodoActivity extends ToolActivity {
   const TodoActivity();
 
@@ -59,9 +58,7 @@ final class TodoActivity extends ToolActivity {
   }
 }
 
-/// How a task list is worded.
 extension TodoWords on TodoList {
-  /// A `todo` call's label: the task it moved to.
   String label(Translations tr) => switch (current) {
     _ when isEmpty => tr.transcript.clearedTheTaskList,
     _ when allDone => tr.transcript.allNTasksDone(n: items.length),

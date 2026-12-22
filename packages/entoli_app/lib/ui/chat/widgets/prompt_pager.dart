@@ -5,10 +5,8 @@ import "package:entoli_core/view/translation.dart";
 /// answer.
 typedef PromptPage = ({String name, bool answered});
 
-/// Several prompts shown one at a time, and the way between them. The question
-/// panel and the approvals each have one, drawn by [PromptIndicator] and
-/// [PromptArrows]. With one prompt there is nowhere to go and neither draws
-/// anything.
+/// Several prompts shown one at a time, and the way between them; with one
+/// prompt neither [PromptIndicator] nor [PromptArrows] draws anything.
 class PromptPager {
   const PromptPager({
     required this.pages,
@@ -18,7 +16,6 @@ class PromptPager {
 
   final List<PromptPage> pages;
 
-  /// The page on screen.
   final int at;
   final ValueChanged<int> onGoTo;
 
@@ -30,7 +27,6 @@ class PromptPager {
   VoidCallback? get next => at < pages.length - 1 ? () => onGoTo(at + 1) : null;
 }
 
-/// Which prompt this is, in words over a segment for each.
 class PromptIndicator extends StatelessWidget {
   const PromptIndicator({
     super.key,
@@ -44,7 +40,6 @@ class PromptIndicator extends StatelessWidget {
   /// "Question 2 of 3", in the reader's language.
   final String Function({required Object n, required Object total}) label;
 
-  /// Left under it, where it is drawn.
   final double gap;
 
   @override
@@ -69,12 +64,8 @@ class PromptIndicator extends StatelessWidget {
   }
 }
 
-/// One segment per prompt: filled once it has an answer, and taller under the
-/// one on screen. Tapping jumps, which is what makes an answer already given
-/// something the user can go back and change.
-///
-/// The two facts are on two channels — colour for answered, height for where
-/// you are — so neither is read out of the other.
+/// One segment per prompt; answered is colour and where you are is height, so
+/// neither is read out of the other.
 class _Segments extends StatelessWidget {
   const _Segments(this.pager);
 
@@ -83,9 +74,8 @@ class _Segments extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    // A prompt paints its own background over the page's `Material`, so an
-    // `InkWell` splashing on that one would splash underneath it. This is the
-    // surface the ripple has to land on.
+    // A prompt paints its own background over the page's `Material`, so the
+    // ripple needs a surface of its own.
     return Material(
       type: MaterialType.transparency,
       child: Row(
@@ -122,7 +112,6 @@ class _Segments extends StatelessWidget {
   }
 }
 
-/// Back and Next, each dead where there is nothing that way.
 class PromptArrows extends StatelessWidget {
   const PromptArrows(this.pager, {super.key});
 

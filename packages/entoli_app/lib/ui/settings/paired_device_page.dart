@@ -17,15 +17,10 @@ import "../widgets/peer_status.dart";
 import "../widgets/section_header.dart";
 import "settings_sync_choice.dart";
 
-/// The verbatim values' face: this page's fingerprints and last address
-/// render in the bundled mono, not the platform alias the rest of the sync
-/// screens' older literals spell.
+/// This page's verbatim values render in the bundled mono, not the platform
+/// alias the rest of the sync screens spell.
 const _monoStyle = TextStyle(fontFamily: monoFamily, fontSize: 13);
 
-/// A paired device's own page, reached by clicking its row on the Sync page:
-/// the record as this device holds it — the name, the connection, when it
-/// was last reached — with the rename beside it, and then the two
-/// fingerprints a pair exists to compare.
 class PairedDevicePage extends ConsumerStatefulWidget {
   const PairedDevicePage({super.key, required this.deviceId});
 
@@ -36,9 +31,8 @@ class PairedDevicePage extends ConsumerStatefulWidget {
 }
 
 class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
-  /// The record, read once. A name change travels through [PeerState] instead
-  /// — the rename updates both sides — and everything else here only changes
-  /// at a reconnect, where being on this page is the odd case.
+  /// Read once: a rename travels through [PeerState], and the rest only
+  /// changes at a reconnect.
   PairedDevice? _device;
   bool _loaded = false;
   String? _readError;
@@ -83,8 +77,8 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
     try {
       await ref.read(syncHubProvider).rename(widget.deviceId, next);
     } catch (error) {
-      // A registry write that could not get through is said, not dropped:
-      // an unawaited failure under a pressed button does nothing on screen.
+      // A failed registry write must be said: an unawaited failure under a
+      // button does nothing on screen.
       if (mounted) say(context, error);
     }
   }
@@ -92,17 +86,15 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
   @override
   Widget build(BuildContext context) {
     final hub = ref.watch(syncHubProvider);
-    // One device's state, and only that device's: the page is rebuilt when
-    // its own name, status or error moves, not when an unrelated device's
-    // dial does.
+    // Only this device's state: another device's dial should not rebuild
+    // the page.
     final peer = ref.watch(
       syncPeersProvider.select((peers) => peers[widget.deviceId]),
     );
     final device = _device;
     final theme = Theme.of(context);
-    // The record's fresh half is what this page's own Connect writes — a
-    // dial that ends marks the device seen. The one change worth re-reading
-    // for, answered when the status settles rather than as a comment.
+    // A dial that ends marks the device seen, the one change worth
+    // re-reading.
     ref.listen(
       syncPeersProvider.select((peers) => peers[widget.deviceId]?.status),
       (_, status) {
@@ -110,17 +102,15 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
       },
     );
 
-    // The header stays a category ("Paired device"); the name it would have
-    // repeated sits one line down, and a title saying who this is a page
-    // about would show it twice on a screen this short.
+    // The header stays a category: the name sits one line down and would
+    // show twice on a screen this short.
     return Scaffold(
       appBar: PageBar(title: context.tr.devices.pairedDevice),
       body: !_loaded
           ? const Center(child: CircularProgressIndicator())
           : device == null
-          // Revoked (there as here) while the page was open: the record
-          // went. A read that could not get through says what did not;
-          // the answer would otherwise be the same false "gone".
+          // Revoked while the page was open, or the read failed: the two
+          // cases must say different things.
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -140,8 +130,8 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
     );
   }
 
-  // The state's own context: the closures below cross async gaps, and a
-  // context guarded by `mounted` is this class's to guard.
+  // The closures below cross async gaps, so `mounted` guards this class's
+  // context.
   List<Widget> _content(
     SyncHub hub,
     PairedDevice device,
@@ -154,8 +144,8 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
     final peerFingerprint = device.fingerprint;
     final cloudKeeps = ref.watch(cloudKeepsProvider(widget.deviceId)).value;
     return [
-      // The name as this device files it, and the rename beside it. Nothing
-      // here renames the peer itself: names are each side's own.
+      // The name as this device files it: a rename here does not rename the
+      // peer, since names are each side's own.
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
         child: Row(
@@ -174,7 +164,6 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
         leading: Icon(status.icon, size: 20, color: status.color(context)),
         title: Text(status.word.said(context.tr)),
         subtitle: peer?.error == null ? null : SelectableText(peer!.error!),
-        // The row's action, beside the status it acts on.
         trailing: PeerConnectButton(widget.deviceId, status: status),
       ),
       ListTile(
@@ -204,7 +193,6 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
         child: SettingsSyncChoice(deviceId: widget.deviceId, peerName: name),
       ),
       const Divider(),
-      // The peer's key, as this device stores it.
       SectionHeader(
         context.tr.devices.deviceFingerprint,
         description: context.tr.devices.theCodeOverNameS(name: name),
@@ -217,7 +205,6 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
           child: Text(context.tr.devices.theStoredKeyIsNot),
         ),
       const Divider(),
-      // This device's own — the other side of the same comparison.
       SectionHeader(context.tr.devices.thisDevice),
       _FingerprintLine(hub.identity.fingerprint),
       Padding(
@@ -227,9 +214,6 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
           context.tr.devices.aFingerprintIsACode(name: name),
         ),
       ),
-      // The row's destructive action, at the end of the page the way a
-      // destructive action ends a page. A successful one leaves nothing for
-      // this screen to stand in for.
       const Divider(),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -262,12 +246,8 @@ class _PairedDevicePageState extends ConsumerState<PairedDevicePage> {
   }
 }
 
-/// Revoking asks first, wherever it is asked from. The row on the Sync page
-/// and the device's own page share this one dialog, so the two wordings (and
-/// the promise about what a revoke does not do) cannot drift apart; the
-/// revoke's own failure is its catch, where the row's connect and disconnect
-/// go through `catchAndSay` — [say]'s rule holds for every verb under a
-/// button. False leaves both surfaces as they were: not revoked, not popped.
+/// Revoking asks first, from the row and the device's page alike, so the two
+/// wordings cannot drift apart. False leaves both surfaces as they were.
 Future<bool> confirmRevokeDevice(
   BuildContext context,
   String name,
@@ -290,8 +270,7 @@ Future<bool> confirmRevokeDevice(
   return true;
 }
 
-/// A fingerprint as a row: the key icon, the grouped hex, and the copy
-/// affordance. One shape for both fingerprints, so neither looks like more.
+/// One shape for both fingerprints, so neither looks like more.
 class _FingerprintLine extends StatelessWidget {
   const _FingerprintLine(this.value);
 

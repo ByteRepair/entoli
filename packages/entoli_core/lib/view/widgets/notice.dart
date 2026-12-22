@@ -12,13 +12,10 @@ import "../translation.dart";
 /// closes the notice.
 typedef NoticeAction = ({String label, VoidCallback onPressed});
 
-/// Says [message] in passing, in a notice, with [action] beside it.
 void notify(BuildContext context, String message, {NoticeAction? action}) =>
     _show(context, message, action: action);
 
-/// Report [error] in a notice. The one-line form several pages spell out
-/// for a caught failure, hoisted so they stop duplicating it. The notice
-/// can copy it, for an issue.
+/// Report [error] in a notice, which can copy it for an issue.
 void say(BuildContext context, Object error) =>
     _show(context, "$error", error: true);
 

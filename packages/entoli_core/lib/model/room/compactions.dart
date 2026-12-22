@@ -13,9 +13,8 @@ import "room_command.dart";
 import "room_view.dart";
 import "turn.dart";
 
-/// Compacting the conversation: `/compact`, whose turn is the summarizer
-/// rather than a participant, and the automatic one between turns. Either
-/// way the result is a marker on the log and no reply. See "Compaction" in
+/// Compacting the conversation, `/compact` or automatic: the result is a marker
+/// on the log and no reply. See "Compaction" in
 /// `packages/entoli_core/lib/model/AGENTS.md`.
 final class Compactions implements RoomCommand {
   Compactions(
@@ -37,12 +36,10 @@ final class Compactions implements RoomCommand {
   /// Whose reading of the conversation is summarized.
   final String Function(Chat chat) _lead;
 
-  /// Open a turn on [prompt].
   final Future<void> Function(Message prompt) _open;
 
-  /// Refused while a turn runs rather than queued: a compaction mid-turn is
-  /// the session that turn is rewriting underneath it. Otherwise the ask goes
-  /// on the log like anything said, and its turn is [opened].
+  /// Refused while a turn runs, since a compaction mid-turn rewrites the
+  /// session underneath it.
   @override
   Future<void> sent(String arguments) async {
     final chat = _view.chat;
@@ -58,10 +55,8 @@ final class Compactions implements RoomCommand {
     );
   }
 
-  /// The turn is one status row while the summarizer reads: a spinner that
-  /// cannot be told apart from a hang is the row that says nothing. It ends
-  /// with an empty reply, the divider being its whole trace — or, where no
-  /// marker landed, as a turn that failed, saying why.
+  /// The turn is one status row while the summarizer reads, ending with an
+  /// empty reply or as a failed turn saying why.
   @override
   bool opened(Turn turn, Message prompt, String arguments) {
     _view.status(englishWords.transcript.compactingTheConversation);
@@ -80,15 +75,8 @@ final class Compactions implements RoomCommand {
     return true;
   }
 
-  /// Ask the summarizer, then land the marker. Answers why none landed, or
-  /// null where one did.
-  ///
-  /// [recheck] is the automatic path's answer to the minutes the summarizer
-  /// takes: the room is settled when it starts and may not be when it ends,
-  /// and landing would rewrite the session under a turn that started
-  /// meanwhile. So the landing is skipped whole — null, and no failure — and
-  /// the next settle may try again. Its failures have no turn to be said on,
-  /// and go to `ChatViewState.compactFailure`.
+  /// Ask the summarizer, then land the marker; answers why none landed, or null
+  /// where one did. [recheck] skips the landing if a turn started meanwhile.
   Future<String?> _compact({
     required String? instructions,
     bool recheck = false,
@@ -114,9 +102,8 @@ final class Compactions implements RoomCommand {
     }
   }
 
-  /// Compact where the last reply's context reached the auto-compact share
-  /// of the model's window. [used] is the context the last request held,
-  /// where the caller knows it better than the last reply's record does.
+  /// Compact where the last reply's context reached the auto-compact share of
+  /// the model's window; [used] overrides the last reply's record.
   Future<void> ifFull({int? used}) async {
     await _loading.done;
     final reading =
@@ -133,7 +120,7 @@ final class Compactions implements RoomCommand {
     final chat = _view.chat;
     if (_view.isClosed || chat == null || _view.isRunning) return;
     // Not twice without a turn below the threshold between: a marker covering
-    // the last thing said is the record, which a failed attempt leaves unset.
+    // the last thing said is the record.
     if (chat.compactions.lastOrNull?.upToMessageId ==
         chat.messages.lastOrNull?.id) {
       return;

@@ -6,13 +6,8 @@ import android.provider.Settings
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
-// The sync device name's default: the name the user set in system settings,
-// which is `Settings.Global device_name` from Android 7 (API 24). `minSdk` is
-// 26, so the setting is always available. `Platform.localHostname` answers
-// "localhost" on Android, which is what the default was before this.
-//
-// Registered against the application context: the engine outlives the
-// activity.
+// The sync device name's default: `Settings.Global device_name`, since
+// `Platform.localHostname` answers "localhost" on Android.
 object DeviceChannel {
     fun register(context: Context, messenger: BinaryMessenger) {
         val appContext = context.applicationContext

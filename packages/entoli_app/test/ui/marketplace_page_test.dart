@@ -29,7 +29,6 @@ Uint8List letterboxPackage() => packageSkillBytes(
   ]),
 );
 
-/// An agent's PROMPT.md, frontmatter and body, as the site serves it.
 const _diaryPrompt = """---
 description: Keeps a diary of what was done.
 ---
@@ -84,9 +83,7 @@ void main() {
   ).path;
 
   /// An index naming a local and a remote skill and agent, the files they
-  /// answer, and a collection holding the remote skill. [skillPackageBody]
-  /// stands in for the `.skill` bytes; [agentPicture] is whether the local
-  /// agent carries a `profile.png`.
+  /// answer, and a collection holding the remote skill.
   Map<String, List<List<int>>> site({
     String? skillPackageBody,
     bool agentPicture = true,
@@ -185,9 +182,8 @@ Frame it, from upstream.
       entryPath(CompletionKind.agent, "diary", "profile.png"): [onePixelPng],
   };
 
-  /// Pumps [child] over the faked site. Inside `runAsync`: the fetch starts
-  /// on the first frame, and a fetch mid-flight is the one thing `settleIo`
-  /// cannot advance.
+  /// Inside `runAsync`: the fetch starts on the first frame, and a fetch
+  /// mid-flight is the one thing `settleIo` cannot advance.
   Future<void> pumpMarket(
     WidgetTester tester, {
     Map<String, List<List<int>>>? bodies,
@@ -203,7 +199,6 @@ Frame it, from upstream.
     await settleIo(tester, least: 10);
   }
 
-  /// A section's heading, by its title and its count.
   Finder heading(String title, int count) => find.byWidgetPredicate(
     (w) => w is ReadingHeading && w.title == title && w.count == count,
   );
@@ -213,8 +208,6 @@ Frame it, from upstream.
     kind == CompletionKind.skill ? "Install skill" : "Install agent",
   );
 
-  /// Opens [name]'s preview from the list, on its tab, and waits for it to
-  /// load: its Install button, or [until].
   Future<void> openEntry(
     WidgetTester tester, {
     required CompletionKind kind,

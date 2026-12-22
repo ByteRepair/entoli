@@ -14,8 +14,7 @@ void main() {
     updatedAt: updatedAt,
   );
 
-  /// A pinned chat, which is the one shape `groupChatsByDate` reads the flag
-  /// from. Defaults to "now" so it lands at the top of the Pinned group.
+  /// A pinned chat: the one shape `groupChatsByDate` reads the flag from.
   ChatState pinnedChat(
     String title, {
     DateTime? updatedAt,
@@ -101,9 +100,8 @@ void main() {
       );
     });
 
-    // Pinned chats are drawn under their own heading ahead of every date group,
-    // newest first among themselves. The category is a fact the user set, not
-    // a date the reader has to place, so a single pinned chat still gets it.
+    // Pinned chats get their own heading ahead of every date group, newest
+    // first, even a lone one: pinned is a fact the user set, not a date.
     group("pinned", () {
       test("a pinned chat sits under Pinned", () {
         final groups = groupChatsByDate(

@@ -22,7 +22,6 @@ void main() {
   late ChatInboxes inboxes;
   late String workspace;
 
-  /// Each job's end, as the chat's inbox hears it.
   Stream<JobReport> endsOf(String chatId) =>
       inboxes.forChat(chatId).posted.cast<JobReport>();
 

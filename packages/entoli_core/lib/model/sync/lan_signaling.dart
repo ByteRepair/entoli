@@ -1,14 +1,12 @@
 /// The port a device is normally found on. An ephemeral one changes every
 /// launch, so an address a peer stored at pairing time is refused the moment
-/// either side restarts — and a LAN reconnect could never work twice. Here
+/// either side restarts, and a LAN reconnect could never work twice. Here
 /// rather than on the io implementation because the dialling side needs it
 /// too, to guess where a device that restarted has gone.
 ///
-/// One port, not a range. A second Entoli on the same machine falls back to
-/// an ephemeral one and is then dialable only until it restarts — which is a
-/// development arrangement, and not worth multiplying every failed dial's
-/// wait by, since a host that drops rather than refuses costs the full
-/// timeout per port tried.
+/// One port, not a range. A second Entoli on the same machine falls back to an
+/// ephemeral one; a range would multiply every failed dial's wait, since a
+/// host that drops rather than refuses costs the full timeout per port.
 const preferredSignalingPort = 47921;
 
 /// Where [LanSignaling.discover] broadcasts from this device's [own]

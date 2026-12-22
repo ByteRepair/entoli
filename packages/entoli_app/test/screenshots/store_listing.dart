@@ -18,7 +18,6 @@ import "devices.dart";
 const _shots = String.fromEnvironment("SCREENSHOTS_IN");
 const _out = String.fromEnvironment("LISTING_OUT");
 
-/// Each screenshot's caption: a headline, and a smaller line under it.
 const captions = <String, (String, String?)>{
   "01-agent-at-work": (
     "Multi-agentic workflows",
@@ -132,8 +131,6 @@ class ListingImage extends StatelessWidget {
   }
 }
 
-/// The screenshot in a bezel, as large as the space allows; a laptop adds a
-/// base wider than the screen.
 class _Frame extends StatelessWidget {
   const _Frame({required this.shot, required this.laptop});
 

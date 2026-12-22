@@ -56,7 +56,6 @@ class _SearchCardState extends State<SearchCard> {
   }
 }
 
-/// One result: where it is, its title as the link, and what it says.
 class _HitRow extends ConsumerWidget {
   const _HitRow(this.hit);
 

@@ -40,8 +40,6 @@ Future<void> connectCli(
       .where((p) => p.api == service.config.api && p.command == null)
       .firstOrNull;
   // A new entry's id first: its account is kept in a folder named by it.
-  // Under a name no other entry has: one with a command of its own may
-  // already be called this.
   final config =
       existing ??
       service.config.copyWith(
@@ -121,7 +119,6 @@ final class CliFinishing extends CliAccountStage {
 final class CliFailed extends CliAccountStage {
   const CliFailed(this.reason);
 
-  /// What the program said, or null where it said nothing.
   final String? reason;
 
   @override
@@ -152,7 +149,6 @@ class CliAccount extends ChangeNotifier {
   var _run = 0;
   var _disposed = false;
 
-  /// [stage] shown, where [run] is still the latest.
   void _show(int run, CliAccountStage stage) {
     // A cancel's check can outlive the account.
     if (run != _run || _disposed) return;
@@ -160,7 +156,6 @@ class CliAccount extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Asks the program whether it is signed in.
   Future<void> check() async {
     final run = ++_run;
     _show(run, const CliChecking());
@@ -175,7 +170,7 @@ class CliAccount extends ChangeNotifier {
 
   /// Installs the program where needed and signs it in; where [again], out
   /// of its account first, so the sign-in is a new one rather than the
-  /// program saying it already is. True once it says it is signed in.
+  /// program saying it already is.
   Future<bool> signIn({bool again = false}) async {
     final run = ++_run;
     try {
@@ -241,9 +236,8 @@ class CliAccount extends ChangeNotifier {
   /// A code the page showed, for a program that asks for one to be pasted.
   void answer(String code) => _signIn?.answer(code);
 
-  /// Stops a sign-in, and says where the account was left. The program is
-  /// stopped behind this rather than before it returns: one that does not
-  /// take its SIGTERM is given seconds more.
+  /// The program is stopped behind this rather than before it returns: one
+  /// that does not take its SIGTERM is given seconds more.
   Future<void> cancel() async {
     _run++;
     if (_signIn case final signIn?) unawaited(signIn.cancel());

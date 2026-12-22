@@ -13,21 +13,10 @@ import "../core/l10n/translation.dart";
 import "../data/sync/sync_hub.dart";
 import "../providers.dart";
 
-/// The controller a mirrored chat is read through — the counterpart
-/// [ChatController] would have been if it read from the wire instead of the
-/// store. Deliberately its own family rather than an arm of
-/// [chatControllerProvider]: that one's build hits the local disk and wires
-/// appends into the repository, both of which are exactly wrong for a chat
-/// whose home device is somewhere else.
-///
-/// State comes from [SyncHub]'s mirror of the peer: records replay through
-/// the same pure `chatFrom`/`replayTree` a reload uses, so what the page
-/// draws is the log, not a second rendering of it.
-///
-/// It is a [TurnDriver] as well, and none of that runs anything here. Every
-/// verb goes over the wire to the chat's home device, which runs it through
-/// its own [ChatController]. A paired device is the user's own, so any one
-/// following the chat may drive it.
+/// The controller a mirrored chat is read through — deliberately its own
+/// family rather than an arm of [chatControllerProvider]: that one's build
+/// hits the local disk and wires appends into the repository, both of which
+/// are exactly wrong for a chat whose home device is somewhere else.
 class MirrorChatController extends Notifier<ChatViewState>
     implements TurnDriver {
   MirrorChatController(this.chatId);
@@ -87,7 +76,6 @@ class MirrorChatController extends Notifier<ChatViewState>
 
   SyncHub get _hub => ref.read(syncHubProvider);
 
-  /// Attachments go with the prompt, and are saved under the chat there.
   /// Throws [Undelivered] where it did not arrive: the composer has already
   /// cleared, so the page says so.
   @override
@@ -184,7 +172,7 @@ final mirrorChatControllerProvider =
       MirrorChatController.new,
     );
 
-/// A message a paired device did not take. [message] is said to the user.
+/// [message] is said to the user.
 class Undelivered implements Exception {
   const Undelivered(this.message);
 

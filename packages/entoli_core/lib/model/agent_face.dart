@@ -8,7 +8,6 @@ import "bot_avatar/spec.dart";
 sealed class AgentFace {
   const AgentFace();
 
-  /// The Bot Avatar it wears, where it is one.
   BotAvatarSpec? get bot => null;
 }
 

@@ -4,8 +4,8 @@ import android.app.Notification
 import android.content.Intent
 import android.content.pm.ServiceInfo
 
-// A backup being written or restored. No button: cut off part-way, a backup
-// is a broken file and a restore a broken data directory.
+// A backup being written or restored. No button: cut off part-way, a backup is
+// a broken file.
 class BackupService : ForegroundWork() {
     override val job = "backup"
     override val channelId = "backup"

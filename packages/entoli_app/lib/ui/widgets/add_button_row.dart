@@ -1,8 +1,7 @@
 import "package:flutter/widgets.dart";
 
-/// The row an editable list ends on: the padding the rows above carry, and
-/// the button that adds one more. The provider list, the environment variable
-/// lists and the backup row are the same shape over different buttons.
+/// The row an editable list ends on: the padding the rows above carry, and the
+/// button that adds one more.
 class AddButtonRow extends StatelessWidget {
   const AddButtonRow({super.key, required this.child});
 

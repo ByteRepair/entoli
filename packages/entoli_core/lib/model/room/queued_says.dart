@@ -8,13 +8,10 @@ import "room_log.dart";
 import "room_view.dart";
 import "steers.dart";
 
-/// What the user said that waits for its turn, as the tray offers it: said
-/// into the running turn now, taken back into the composer, or removed. See
-/// "Steering a turn" in `packages/entoli_core/lib/model/room/AGENTS.md`.
-///
-/// A queued say is on the log already, so taking it off the schedule also
-/// writes it down as taken back before its turn: never said, as far as the
-/// model and the page are concerned.
+/// What the user said that waits for its turn, as the tray offers it. A queued
+/// say is on the log already, so taking it off the schedule writes it down as
+/// taken back before its turn. See "Steering a turn" in
+/// `packages/entoli_core/lib/model/room/AGENTS.md`.
 final class QueuedSays {
   QueuedSays(
     this._view,
@@ -38,9 +35,8 @@ final class QueuedSays {
   final void Function(List<Message> says) _withdrawn;
   final String Function() _newId;
 
-  /// Say the queued say [id] into the running turn it addresses instead,
-  /// under an id of its own, since the queued one stays on the log. False
-  /// where it is not waiting, or no running turn would read it.
+  /// Says the queued say [id] into the running turn instead, under a new id
+  /// since the queued one stays on the log.
   Future<bool> steer(String id) async {
     final say = _waiting(id);
     if (say == null) return false;
@@ -50,14 +46,14 @@ final class QueuedSays {
     return true;
   }
 
-  /// Take back the queued say [id] as the composer held it. Null where its
+  /// Takes back the queued say [id] as the composer held it, or null where its
   /// turn has opened.
   Future<Draft?> withdraw(String id) async {
     final say = await _take(id);
     return say == null ? null : draftOf(_repo, _chatId, say);
   }
 
-  /// Remove the queued say [id], files and all.
+  /// Removes the queued say [id], files and all.
   Future<void> remove(String id) async {
     final say = await _take(id);
     if (say != null) await dropFiles(_repo, _chatId, say);
@@ -74,11 +70,9 @@ final class QueuedSays {
   Message? _waiting(String id) =>
       _view.state.queued.firstWhereOrNull((say) => say.id == id);
 
-  /// Off the schedule, and written down as taken back before its turn: shown
-  /// taken back before it leaves the queue, so whoever watches sees why it
-  /// left, and before it is written, so a turn opening meanwhile follows it.
-  /// [say] was found waiting with nothing awaited since, so the schedule
-  /// still holds it.
+  /// Off the schedule and written down as taken back before its turn, shown
+  /// taken back first so whoever watches sees why it left, and before it is
+  /// written, so a turn opening meanwhile follows it.
   Future<void> _retract(Message say) async {
     _view.updateMessage(
       say.id,

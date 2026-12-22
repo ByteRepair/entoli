@@ -12,13 +12,9 @@ import "../http_stream.dart";
 import "../llm_client.dart";
 import "../openai_client.dart";
 
-/// A configured endpoint, and everything about it that differs by who runs it
-/// rather than by the wire format it speaks: how a key is checked, which of
-/// models.dev's models it offers, what it shows the user. The wire formats
-/// are the clients; a provider has one rather than being one, since half of
-/// these speak the same protocol.
-///
-/// Which class a config is read as is `providerOf`'s to decide.
+/// A configured endpoint and everything about it that differs by who runs it
+/// rather than by the wire format it speaks; a provider has a client rather
+/// than being one, since half of these speak the same protocol.
 abstract class LlmProvider {
   const LlmProvider(this.config, [this.terms]);
 
@@ -31,13 +27,11 @@ abstract class LlmProvider {
   String get id => config.id;
   String get displayName => config.displayName;
 
-  /// The company behind it, which the Add provider page filters by: two
-  /// offers of one company (its API and its plan's program) share it. An
-  /// endpoint typed in by hand is its own.
+  /// The company behind it, which the Add provider page filters by; an endpoint
+  /// typed in by hand is its own.
   String get maker => terms?.maker ?? displayName;
 
-  /// What the Add provider page filters it by, read off [terms]: none for an
-  /// endpoint typed in by hand.
+  /// What the Add provider page filters it by, read off [terms].
   Set<ProviderTag> get tags {
     final terms = this.terms;
     if (terms == null) return const {};
@@ -69,13 +63,12 @@ abstract class LlmProvider {
   /// Whether this platform can reach it at all.
   bool get supported => true;
 
-  /// Whether a PDF goes to it as a block. Most compatible servers reject the
-  /// `file` part outright, so it is off unless the provider is known to take
-  /// one.
+  /// Whether a PDF goes to it as a block; most compatible servers reject the
+  /// `file` part, so off unless the provider is known to take one.
   bool get takesPdfs => false;
 
   /// What its Default resolves to for new chats, and for short asks and
-  /// background work, which want a lighter one. Null where it has none.
+  /// background work, which want a lighter one; null where it has none.
   String? get chatModel => config.defaultModelId;
   String? get lightModel => config.defaultLightModelId;
 
@@ -87,9 +80,8 @@ abstract class LlmProvider {
   /// What the Image LLM's Default resolves to. Null where it makes no images.
   String? get imageModel => null;
 
-  /// What voice mode's Defaults resolve to: the model that hears, the one
-  /// that speaks, and the one that holds a conversation by itself. Null
-  /// where it offers none.
+  /// What voice mode's Defaults resolve to: the model that hears, the one that
+  /// speaks, and the one that holds a conversation by itself.
   String? get transcriptionModel => null;
   String? get speechModel => null;
   String? get liveModel => null;
@@ -98,8 +90,8 @@ abstract class LlmProvider {
   /// over [transcriptionModel]. Null where it has none.
   String? get streamingTranscriptionModel => null;
 
-  /// Its names for the voices its speech models read in and its live models
-  /// answer in, the one used unasked first. Empty where it lists none.
+  /// Its names for the voices its speech and live models use, the first used
+  /// unasked; empty where it lists none.
   List<String> get speechVoices => const [];
   List<String> get liveVoices => const [];
 
@@ -138,8 +130,8 @@ abstract class LlmProvider {
   /// The headers a request to it carries [apiKey] in.
   Map<String, String> authOf(String? apiKey) => OpenAiClient.authOf(apiKey);
 
-  /// The models it serves and what it says of each: [modelsUrl]'s where one
-  /// is set, else [models]. An OpenAI listing says nothing but the id.
+  /// The models it serves and what it says of each: [modelsUrl]'s where one is
+  /// set, else [models]; an OpenAI listing says nothing but the id.
   Future<List<ServerModel>> describeModels(
     String? apiKey, {
     http.Client? httpClient,
@@ -172,9 +164,8 @@ abstract class LlmProvider {
   Future<bool> checkKey(String apiKey, {http.Client? httpClient});
 
   /// How much of each allowance the account behind [apiKey] has spent, where
-  /// the provider has somewhere to ask. Nothing for one that does not, which
-  /// is most of them; one that says it only on its replies has a client that
-  /// [ReportsUsage] instead. Throws where it could not be asked.
+  /// the provider has somewhere to ask; one that says it only on its replies
+  /// has a [ReportsUsage] client instead.
   Future<List<ProviderUsage>> usage(
     String? apiKey, {
     http.Client? httpClient,
@@ -195,9 +186,8 @@ abstract class LlmProvider {
     ];
   }
 
-  /// What the app knows of [modelId] here: [modelInfoOf] — the provider's own
-  /// models, then models.dev — unless a class knows of models neither lists.
-  /// Null where nothing is known, which is the global context guess.
+  /// What the app knows of [modelId] here, unless a class knows of models
+  /// neither list; null where nothing is known.
   ModelInfo? modelInfo(String? modelId) => modelInfoOf(config, modelId);
 
   /// Whether [modelId], as far as is known of it, holds a turn
@@ -205,9 +195,8 @@ abstract class LlmProvider {
   bool holdsTurns(String? modelId) => modelInfo(modelId)?.holdsTurns ?? true;
 
   /// [id] as each thing it can do here, which is what its API answers: chat,
-  /// unless a class says more. One this provider does not describe — a pick
-  /// made before the catalog arrived — is taken to be anything the API
-  /// answers, since it was picked for that, a chat model calling no tools.
+  /// unless a class says more; one this provider does not describe is taken to
+  /// be anything the API answers, a chat model calling no tools.
   List<Model> serve(String id, ModelInfo? info, ModelHost host) => [
     if (info?.talks ?? true)
       hostedChat(
@@ -227,8 +216,8 @@ abstract class LlmProvider {
       serve(modelId, modelInfo(modelId), host).whereType<T>().firstOrNull;
 
   /// [request] sent with the key on it, answered by its status: success is
-  /// yes, one of [rejecting] is no. A spent balance or a rate limit is a key
-  /// that was accepted. Anything else could not tell.
+  /// yes, one of [rejecting] is no, and a spent balance or a rate limit is a
+  /// key that was accepted.
   static Future<bool> askWith(
     http.BaseRequest request, {
     http.Client? httpClient,
@@ -244,9 +233,9 @@ abstract class LlmProvider {
     throw LlmException("Could not check the key", statusCode: status);
   });
 
-  /// The JSON object at [url], asked with [headers]. Throws on anything but
-  /// a 200 with an object in it, since a usage endpoint that answers
-  /// otherwise has changed under us and saying nothing would hide it.
+  /// The JSON object at [url], asked with [headers]; throws on anything but a
+  /// 200 with an object in it, since a usage endpoint that answers otherwise
+  /// has changed under us.
   static Future<Map<String, dynamic>> getJson(
     Uri url, {
     required Map<String, String> headers,
@@ -324,8 +313,7 @@ T? resolveIn<T extends Model>(
 }
 
 /// A provider the welcome tour offers by the name of the service, to someone
-/// who knows they pay for ChatGPT rather than which API answers for it. Which
-/// ones it offers, and in what order, is `welcomeProviders`'.
+/// who knows they pay for ChatGPT rather than which API answers for it.
 mixin OfferedByName on LlmProvider {
   /// The service as its user knows it: "ChatGPT", not "Codex CLI".
   String get serviceName;
@@ -344,8 +332,8 @@ mixin KeyFree on LlmProvider {
 }
 
 /// Anything that copied OpenAI's `/chat/completions`, and what an endpoint
-/// typed in by hand is read as. The image and audio endpoints are OpenAI's
-/// shape too, so they are offered wherever an image or speech model is picked.
+/// typed in by hand is read as; its image and audio endpoints are the same
+/// shape.
 class OpenAiCompatibleProvider extends LlmProvider {
   const OpenAiCompatibleProvider(super.config, [super.terms]);
 
@@ -356,13 +344,9 @@ class OpenAiCompatibleProvider extends LlmProvider {
     reasoningFieldOf: replayedReasoningField,
   );
 
-  /// The field [modelId]'s earlier reasoning is sent back to it in, or null
-  /// for a request it is not sent on: what models.dev says the model reads.
-  /// Only beside [tools], DeepSeek's rule — without them it ignores the field,
-  /// so it would be bytes for nothing. `reasoning_details` is OpenRouter's
-  /// structured form, a list of blocks rather than the text a reply's
-  /// reasoning is kept as, so it is not one. A server whose own field is known
-  /// overrides this.
+  /// The field [modelId]'s earlier reasoning is sent back to it in, or null for
+  /// a request it is not sent on; only beside [tools], since DeepSeek ignores
+  /// it without them.
   String? replayedReasoningField(String modelId, {required bool tools}) {
     if (!tools) return null;
     return switch (modelInfo(modelId)?.interleavedField) {
@@ -432,15 +416,14 @@ class OpenAiCompatibleProvider extends LlmProvider {
     ];
   }
 
-  /// Whether [id] answers transcription here: what models.dev says, and for
-  /// one it does not describe, yes — it was picked for that. One that streams
-  /// takes no recording.
+  /// Whether [id] answers transcription here: what models.dev says, and yes
+  /// for one it does not describe, since it was picked for that; one that
+  /// streams takes no recording.
   bool transcribes(String id, ModelInfo? info) =>
       id != streamingTranscriptionModel && (info?.transcribes ?? true);
 
-  /// Whether [id] holds a live conversation here. Not by its description
-  /// alone: an audio chat model has the same one, and the call is a surface
-  /// few of these serve.
+  /// Whether [id] holds a live conversation here: not by its description alone,
+  /// since an audio chat model has the same one.
   bool converses(String id, ModelInfo? info) => false;
 
   /// What the key is asked about: the model list, which most of these keep
@@ -460,22 +443,18 @@ class OpenAiCompatibleProvider extends LlmProvider {
       );
 }
 
-/// A one-token reply from the light model, for a provider whose model list is
-/// public or not there: a completion is the one thing every one of them keeps
-/// behind the key.
-/// An Ollama server, local or hosted. Its compat layer reads an assistant's
-/// earlier thinking from `reasoning` and drops a field it does not know, so
-/// DeepSeek's name would arrive as nothing. Every model: the server puts it in
-/// the model's own template, which keeps it or leaves it out as the model was
-/// trained to. Only beside tools, where a thinking model reads it between its
-/// steps; a request without them is a title or a classifier's, with nothing
-/// earlier to replay.
+/// An Ollama server, local or hosted: its compat layer reads an assistant's
+/// earlier thinking from `reasoning` and drops a field it does not know, and
+/// only beside tools, where a thinking model reads it between its steps.
 mixin OllamaCompat on OpenAiCompatibleProvider {
   @override
   String? replayedReasoningField(String modelId, {required bool tools}) =>
       tools ? "reasoning" : null;
 }
 
+/// A one-token reply from the light model, for a provider whose model list is
+/// public or not there: a completion is the one thing every one of them keeps
+/// behind the key.
 mixin ChecksKeyByCompletion on OpenAiCompatibleProvider {
   @override
   Future<bool> checkKey(String apiKey, {http.Client? httpClient}) {

@@ -17,12 +17,9 @@ void main() {
   CodeBlock block(WidgetTester tester) => tester.widget(find.byType(CodeBlock));
 
   /// The block's highlighted span. Never null here: every one of these comes
-  /// out of the markdown builder, which highlights while it parses. It is
-  /// omitted only where there is no language to highlight — a `!` command's
-  /// output, in `shell_run.dart`.
+  /// out of the markdown builder, which highlights while it parses.
   TextSpan spanOf(WidgetTester tester) => block(tester).span!;
 
-  /// Every colour the highlighted span paints, in the order the code reads.
   /// A span with no style of its own takes its parent's, which is how a token
   /// keeps the monospace font while carrying only a colour.
   List<Color?> colours(InlineSpan span, [Color? inherited]) {
@@ -104,7 +101,6 @@ void main() {
     testWidgets("a language it does not know is drawn plain", (tester) async {
       await app.pumpReply(tester, "```brainfuck\n+[----->+++<]>+.\n```");
 
-      // Not an error and not empty: the code is all there, in one colour.
       expect(spanOf(tester).toPlainText(), "+[----->+++<]>+.");
       expect(colours(spanOf(tester)).toSet().length, 1);
     });
@@ -220,9 +216,7 @@ void main() {
       expect(copied, ["read this:\n\n```python\nprint(1)\n```"]);
     });
 
-    // The block's scroll used to be a selection container of its own, so a
-    // drag from inside it was the scroll's to highlight and to copy, and
-    // stopped there. Its lines are the reply's now, like any paragraph's.
+    // Its lines are the reply's now, like any paragraph's.
     testWidgets("a drag from inside the code runs on into the reply", (
       tester,
     ) async {

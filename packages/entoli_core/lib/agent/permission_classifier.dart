@@ -13,10 +13,9 @@ import "compact_prompt.dart" show charsPerToken;
 import "llm/llm_client.dart";
 import "tools/browser_tools.dart";
 
-/// One-shot LLM classification of a tool call. Sends the tool name and its
-/// arguments to a configured model with a system prompt of allow/ask/deny
-/// rules, and reads back a single word. No tools and no session: the agent's
-/// turn is waiting on this, so it has to be fast.
+/// One-shot LLM classification of a tool call, read back as a single word. No
+/// tools and no session: the agent's turn is waiting on this, so it has to be
+/// fast.
 ///
 /// A timeout, a failure or a reply with no verdict in it is tried once more:
 /// each one is a banner the call did not earn. A second falls back to
@@ -325,7 +324,6 @@ call matches; where there is none, the answer is allow.
   static String _ends(String text, int most) =>
       text.length <= most ? text : safeMiddleCut(text, most, (_) => " … ");
 
-  /// [text]'s end, quoted, in at most [most] characters.
   static String _quoted(String text, int most) =>
       "$_open${_tail(text, most - _open.length - _close.length - 1)}$_close";
 
@@ -421,9 +419,7 @@ call matches; where there is none, the answer is allow.
     ].join("\n");
   }
 
-  /// Render the arguments as something the model can read. A bash command is
-  /// shown plainly; a webfetch URL is shown as the URL; anything else falls
-  /// back to the raw JSON.
+  /// Render the arguments as something the model can read.
   static String _pretty(String argumentsJson, String toolName) {
     final key = switch (toolName) {
       bashToolName => "command",

@@ -10,17 +10,15 @@ import "reaction.dart" show Reactions;
 import "goal.dart" show GoalSet, goalCommandOf;
 import "wired_skill.dart" show answeredByModel, wiredSkillFromText;
 
-/// The replies suggested under one answer, kept on the log as a `callEvent`
-/// keyed by the answer's id: an older build or peer keeps it unread, where a
-/// record type of its own would stop their reader.
+/// The replies suggested under one answer, a `callEvent` keyed by the answer's
+/// id so an older build or peer still reads the log.
 final class SuggestedReplies {
   SuggestedReplies(this.answerId, Iterable<String> replies)
     : replies = List.unmodifiable(replies);
 
-  /// The `callEvent` kind they are logged as.
   static const eventKind = "suggestedReplies";
 
-  /// One short sentence, not an answer: two lines of a chip on a phone.
+  /// One short sentence, two lines of a chip on a phone.
   static const maxChars = 80;
 
   final String answerId;
@@ -28,7 +26,6 @@ final class SuggestedReplies {
 
   Map<String, dynamic> toJson() => {"replies": replies};
 
-  /// The ones logged under [answerId] in [chat], or null.
   static SuggestedReplies? of(Chat chat, String answerId) {
     final data = chat.callEvents[answerId]?[eventKind];
     if (data == null) return null;
@@ -44,9 +41,8 @@ final class SuggestedReplies {
 
   static final _read = Expando<SuggestedReplies>();
 
-  /// Read out of the model's [answer], at most [count]: it is asked for JSON
-  /// and often wraps it in a code fence or a sentence. Null where nothing
-  /// usable is in it.
+  /// Reads the model's [answer] as JSON, at most [count] replies; it often
+  /// wraps JSON in a code fence or a sentence.
   static SuggestedReplies? parse(
     String answerId,
     String answer, {
@@ -75,8 +71,8 @@ final class SuggestedReplies {
     return null;
   }
 
-  /// [reply] on one line, or null where it cannot be offered: too long for
-  /// a chip, or a `!` command, which a tap would run on the user's machine.
+  /// [reply] on one line, or null where it cannot be offered: too long, or a
+  /// `!` command a tap would run on the user's machine.
   static String? _shown(String reply) {
     final r = reply.replaceAll(RegExp(r"\s+"), " ").trim();
     if (r.isEmpty || r.length > maxChars || r.startsWith("!")) return null;
@@ -104,15 +100,13 @@ final class ReplyOnTheEnd extends PickedReply {
   const ReplyOnTheEnd(super.text);
 }
 
-/// A new thread beside [messageId], what the user said after the answer,
-/// as an edit of that message is.
+/// A new thread beside [messageId], what the user said after the answer.
 final class ReplyBeside extends PickedReply {
   const ReplyBeside(super.text, this.messageId);
   final String messageId;
 }
 
-/// Asks a light model what the user might say next under an answer, once
-/// the chat has gone on long enough to guess from.
+/// Asks a light model what the user might say next under an answer.
 final class ReplySuggester {
   ReplySuggester._(this._backend, this._provider, this._model, this._count);
 
@@ -131,7 +125,6 @@ final class ReplySuggester {
   /// Below this many prompts the topic is too thin to guess the next one.
   static const _afterPrompts = 5;
 
-  /// How much of the conversation the model is shown.
   static const _history = 10;
 
   /// Per message: a reply can be a whole file, and every token is paid for.
@@ -142,8 +135,8 @@ final class ReplySuggester {
   final String? _model;
   final int _count;
 
-  /// Whether [thread] ends in an answer worth suggesting under: a model's,
-  /// to a prompt it answered, five prompts in.
+  /// Whether [thread] ends in an answer worth suggesting under; five prompts
+  /// in.
   bool wants(List<Message> thread) {
     if (thread.lastOrNull?.role != MessageRole.assistant) return false;
     final prompts = thread.reversed.where((m) => m.isPrompt);
@@ -152,7 +145,7 @@ final class ReplySuggester {
   }
 
   /// Suggestions under [thread]'s last answer, or null where it is not
-  /// [wants]ed or the model offered nothing usable.
+  /// [wants]ed.
   Future<SuggestedReplies?> suggest(List<Message> thread) async {
     if (!wants(thread)) return null;
     final answer = await _backend.ask(

@@ -16,27 +16,15 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.util.concurrent.Executors
 
-// The workspace explorer's way out of the app and back in: ACTION_VIEW to open
-// a file, the share sheet to send a selection anywhere, and ACTION_SEND from
-// another app to bring one in. The Dart end is AndroidFileHandoff; see "The
-// hand-offs" in packages/entoli_files/lib/AGENTS.md.
-//
-// Everything handed out is a copy under cacheDir, because a FileProvider only
-// mints URIs under the paths in res/xml/file_paths.xml and one cache directory
-// is the whole of that file. Dart stages those copies; this end only wraps them
-// in intents.
-//
-// Registered on the engine against the application context: the engine
-// outlives the activity, so a handler closing over one would hold a destroyed
-// activity for the life of the process.
-// FLAG_ACTIVITY_NEW_TASK is what an app context needs to start anything, and
-// the chooser wants it anyway.
+// The workspace explorer's way out of the app and back in: everything handed
+// out is a copy under cacheDir, since a FileProvider only mints URIs under
+// res/xml/file_paths.xml. See "The hand-offs" in
+// packages/entoli_files/lib/AGENTS.md.
 object FilesChannel {
     private var channel: MethodChannel? = null
 
-    // Staged and waiting for Dart to say which workspace they belong in. Held
-    // rather than pushed, because a share can be what launched the app and Dart
-    // is not listening for a good while after that.
+    // Staged and waiting for Dart to say which workspace they belong in; held
+    // rather than pushed, because a share can be what launched the app.
     private val pending = mutableListOf<Staged>()
 
     private data class Staged(val name: String, val file: File)
@@ -56,10 +44,8 @@ object FilesChannel {
         }
     }
 
-    // Copy whatever an ACTION_SEND intent carries into the cache. Right away
-    // and not on demand: the read permission on those URIs is granted to the
-    // activity's task and dies with it, and the user takes a while to pick a
-    // workspace.
+    // Copy an ACTION_SEND intent's URIs into the cache at once: the read
+    // permission on them dies with the activity's task.
     fun receive(context: Context, intent: Intent?) {
         if (intent == null) return
         val uris = when (intent.action) {
@@ -82,9 +68,9 @@ object FilesChannel {
         }
     }
 
-    // The bytes of an exported chat another app opened Entoli with, read out
-    // of its content URI for Dart, which cannot read one. Off the main thread,
-    // as a provider may download it first.
+    // The bytes of an exported chat another app opened Entoli with, read out of
+    // its content URI; off the main thread, as a provider may download it
+    // first.
     private fun readOpened(context: Context, call: MethodCall, result: MethodChannel.Result) {
         val uri = Uri.parse(call.argument<String>("uri")!!)
         copier.execute {
@@ -112,7 +98,7 @@ object FilesChannel {
     private fun stage(context: Context, uri: Uri, dir: File): Staged? = try {
         val name = displayName(context, uri)
         // Prefixed, so two shares of the same filename do not land on each
-        // other while both are waiting to be claimed.
+        // other.
         val file = File(dir, "${System.nanoTime()}-$name")
         context.contentResolver.openInputStream(uri)?.use { input ->
             file.outputStream().use { output -> input.copyTo(output) }
@@ -123,12 +109,9 @@ object FilesChannel {
         null
     }
 
-    // Pruned here rather than on the way in, because Dart now holds the staged
-    // copies until a workspace is picked instead of reading them at once: a
-    // second share arriving while that page is open would otherwise delete the
-    // paths the page is still pointing at. Anything left over at this moment is
-    // an earlier batch nobody claimed, since only one is ever offered at a
-    // time — see `IncomingShares`.
+    // Pruned here rather than on the way in, since Dart holds the staged copies
+    // until a workspace is picked: a second share would otherwise delete paths
+    // the page still points at. See `IncomingShares`.
     private fun take(context: Context): List<Map<String, String>> {
         val taken = synchronized(pending) { pending.toList().also { pending.clear() } }
         copier.execute {
@@ -177,9 +160,8 @@ object FilesChannel {
     private fun uriFor(context: Context, path: String): Uri =
         FileProvider.getUriForFile(context, "${context.packageName}.files", File(path))
 
-    // Another app wrote this, a share or a clip, so it is trimmed to a single
-    // segment here and sanitised again in Dart before it is joined onto a
-    // workspace.
+    // Another app wrote this, so it is trimmed to a single segment here and
+    // sanitised again in Dart before it is joined onto a workspace.
     fun displayName(context: Context, uri: Uri): String {
         val name = context.contentResolver
             .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
@@ -204,8 +186,8 @@ object FilesChannel {
             getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) ?: emptyList()
         }
 
-    // A refusal reaches Dart, which puts it on the page. Uncaught it would be a
-    // crash, and a share sheet that will not open is not worth one.
+    // A refusal reaches Dart, which puts it on the page; uncaught it would be a
+    // crash.
     private fun MethodChannel.Result.wrap(body: () -> Unit) = try {
         body()
         success(null)

@@ -4,10 +4,9 @@ import "../../model/settings/setting.dart";
 export "../../model/settings/setting.dart"
     show DefaultedSetting, Setting, SettingsDocument;
 
-/// One field of an integration's settings, under the pencil beside its
-/// switch in Settings > Integrations: a [Setting] of the settings schema,
-/// kept in `integrations.json`, or in the secret store where [secret], and
-/// the words the form asks for it with. A [secret] field is a string.
+/// One field of an integration's settings, under the pencil beside its switch
+/// in Settings > Integrations: a [Setting] kept in `integrations.json`, or in
+/// the secret store where [secret]; a [secret] field is a string.
 class IntegrationField<T extends Object> {
   const IntegrationField(
     this.setting, {
@@ -24,8 +23,8 @@ class IntegrationField<T extends Object> {
   final Phrase? hint;
   final bool secret;
 
-  /// Whether the integration works with the field left empty. A field
-  /// with a fallback works empty too.
+  /// Whether the integration works with the field left empty; one with a
+  /// fallback works empty too.
   final bool optional;
 
   String get key => setting.key;

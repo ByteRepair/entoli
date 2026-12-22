@@ -13,11 +13,7 @@ import "resettable_field.dart";
 
 /// Prose the model reads — a trigger's prompt, an agent's system prompt, a
 /// set of instructions — shown as the chat will render it, the preview itself
-/// opening [PromptEditor] to change it. Formatted rather than raw: it is
-/// markdown everywhere it is read, so a list in it is checked here. Written
-/// once and read many times afterwards, so the page it sits on shows it, and
-/// one long enough to need the room gets a whole page to grow in rather than
-/// a box a few lines tall.
+/// opening [PromptEditor] to change it.
 class PromptField extends StatelessWidget {
   const PromptField({
     super.key,
@@ -36,12 +32,10 @@ class PromptField extends StatelessWidget {
   final String value;
   final String hint;
 
-  /// Given the edited text, where [PromptEditor] edits it.
   final ValueChanged<String>? onChanged;
 
   /// Opens the editor in place of [PromptEditor], where the page that holds
-  /// the field opens its own: a core page's prompt. [onChanged] is then not
-  /// called.
+  /// the field opens its own; [onChanged] is then not called.
   final Future<void> Function()? onEdit;
 
   /// See [PromptEditor.project] and [PromptEditor.completions].
@@ -97,9 +91,8 @@ class PromptField extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
               border: Border.all(color: theme.colorScheme.outlineVariant),
             ),
-            // Clipped rather than overflowing: the whole of it is a tap
-            // away, and this is only the look of it. The tap lands on the
-            // box, not on a link in the markdown.
+            // Clipped rather than overflowing: the tap lands on the box, not on
+            // a link in the markdown.
             child: IgnorePointer(
               child: SingleChildScrollView(
                 physics: const NeverScrollableScrollPhysics(),
@@ -120,13 +113,9 @@ class PromptField extends StatelessWidget {
   }
 }
 
-/// [PromptField]'s text in the workspace editor's file view, with its
-/// preview, text size and wrapping. Where [completions] holds, `/skills` and
-/// `@agents` complete as they do in the composer — a trigger's prompt and an
-/// agent's are dispatched through the same library. Instructions do not: an
-/// `@` there is a file to pull in, and offering agents would mislead.
-///
-/// Pops the new text, or nothing where it was discarded.
+/// [PromptField]'s text in the workspace editor's file view: `/skills` and
+/// `@agents` complete here as in the composer, and instructions do not, since
+/// an `@` there is a file to pull in and offering agents would mislead.
 class PromptEditor extends ConsumerWidget {
   const PromptEditor({
     super.key,
@@ -143,8 +132,8 @@ class PromptEditor extends ConsumerWidget {
   final String text;
   final String hint;
 
-  /// The project whose library the `/` and `@` menus offer. Null is the
-  /// default project, the way it is everywhere a project is named.
+  /// The project whose library the `/` and `@` menus offer; null is the
+  /// default project, as everywhere a project is named.
   final String? project;
 
   /// The paired device whose project [project] is, where it is not this

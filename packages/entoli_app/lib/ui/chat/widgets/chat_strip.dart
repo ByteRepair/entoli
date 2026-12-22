@@ -5,8 +5,6 @@ import "../../../app/devices/chat.dart";
 import "../../../app/devices/device.dart" show Access;
 import "view_only_bar.dart";
 
-/// The [MirrorStrip] over a paired device's chat: that device, and how the
-/// chat stands between it and this one. Nothing over one of this device's.
 class ChatStrip extends ConsumerWidget {
   const ChatStrip({super.key, required this.chatId});
 

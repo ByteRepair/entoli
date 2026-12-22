@@ -37,14 +37,12 @@ class ChatListing {
 
   final SyncHost _host;
 
-  /// Which chats the peers were last told of. Only so a chat appearing can be
-  /// noticed: reading the list off disk on every `saveState` of every turn
-  /// would not be cheap.
+  /// Which chats the peers were last told of; only so a chat appearing can be
+  /// noticed, as reading the list on every `saveState` would not be cheap.
   var _told = <String>{};
 
-  /// The listing last read and sent. The next is read only once it has gone:
-  /// two read at once could go out oldest last, and a chat made between the
-  /// reads would leave the peers' lists with nothing to bring it back.
+  /// The listing last read and sent; the next is read only once it has gone,
+  /// or two read at once could go out oldest last.
   Future<void> _last = Future.value();
 
   /// A chat nobody was told of is a new one, at its first save, and goes out
@@ -83,7 +81,6 @@ class ChatListing {
     });
   }
 
-  /// Every peer, told again.
   Future<void> announce() async {
     final repo = _host.repo;
     if (repo == null || _host.peers.isEmpty) return;

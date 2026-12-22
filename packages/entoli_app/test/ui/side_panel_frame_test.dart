@@ -47,8 +47,8 @@ void main() {
   });
 }
 
-/// A narrow frame, its content halfway through being pushed over the panel
-/// by a transition noting where it paints into [offsets].
+/// A narrow frame, its content halfway pushed over the panel by a transition
+/// noting [offsets].
 Future<void> _openContent(WidgetTester tester, List<Offset> offsets) async {
   useWindow(tester, const Size(500, 800));
   var shown = false;

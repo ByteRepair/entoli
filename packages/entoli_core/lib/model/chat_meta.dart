@@ -6,9 +6,8 @@ import "settings/keys.dart";
 import "settings/setting.dart";
 import "temp_chat_ttl.dart";
 
-/// A chat's overrides of the app defaults, persisted to `meta.json`: a typed
-/// view of its document, where unset inherits the project's and the app's.
-/// Distinct from `state.json` (chat metadata) and `conv.jsonl` (message tree).
+/// A chat's overrides of the app defaults, persisted to `meta.json`, where unset
+/// inherits the project's and the app's.
 class ChatMeta {
   ChatMeta({
     String? model,
@@ -59,14 +58,14 @@ class ChatMeta {
   set tempChatTtl(TempChatTtl? value) =>
       doc.set(SettingKeys.tempChatTtl, value);
 
-  /// In front of the project's and the app's. What "Allow in Chat" on a
-  /// banner writes.
+  /// In front of the project's and the app's; what "Allow in Chat" on a banner
+  /// writes.
   List<PermissionRule> get permissions =>
       doc.read(SettingKeys.permissions) ?? const [];
   set permissions(List<PermissionRule> value) =>
       doc.set(SettingKeys.permissions, value);
 
-  /// What "Allow in Chat" on a sandbox-denied write grants. In front of the
+  /// What "Allow in Chat" on a sandbox-denied write grants; in front of the
   /// project's list.
   List<String> get writableDirs =>
       doc.read(SettingKeys.writableDirs) ?? const [];
@@ -109,13 +108,12 @@ class ChatMeta {
     }
   }
 
-  /// The same overrides again, to be edited without the original moving. The
-  /// values are mutable and the settings page writes them in place, so a page
-  /// backed out of has to leave what it was handed alone.
+  /// The same overrides again, to be edited without the original moving; the
+  /// values are mutable and the settings page writes them in place.
   ChatMeta copy() => ChatMeta.of(doc.copy());
 
   /// Nothing overridden, so nothing to write down: this chat inherits the
-  /// project's answers and the app's, which is what no `meta.json` means.
+  /// project's answers and the app's.
   bool get isEmpty => doc.isEmpty;
 
   Map<String, dynamic> toJson() => doc.toJson();

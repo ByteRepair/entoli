@@ -13,9 +13,8 @@ void main() {
   setUp(() => app = TestApp.create());
   tearDown(() => app.dispose());
 
-  /// Under Voice, and below the pickers, so the window is a tall one and the
-  /// section is scrolled to. The finders are scoped to the section for the same
-  /// reason: the page above it has dropdowns of its own.
+  /// Under Voice and below the pickers, so the window is tall and the section
+  /// is scrolled to; finders are scoped because the page above has dropdowns.
   Future<void> pumpAssistant(WidgetTester tester) async {
     useWindow(tester, const Size(1200, 1600));
     await pumpSettings(tester, app, SettingsCategory.voice);
@@ -25,9 +24,8 @@ void main() {
   Finder inSection(Finder matching) =>
       find.descendant(of: find.byType(VoiceSettings), matching: matching);
 
-  /// What a reload would read, rather than what the notifier is holding: the
-  /// setting is only worth anything if it survives to the next launch, which is
-  /// where an assistant gesture arrives from.
+  /// What a reload would read, rather than what the notifier holds: the setting
+  /// only matters if it survives to the next launch.
   AppSettings onDisk() => AppSettings.load(app.config);
 
   testWidgets("every project is offered", (tester) async {

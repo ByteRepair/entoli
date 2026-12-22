@@ -7,15 +7,11 @@ import "agent_tool.dart";
 import "tool_scopes.dart";
 import "turn.dart";
 
-/// The one tool that answers from the library rather than the machine: the
-/// model names a skill and is handed its instructions, base directory
-/// included. Offered wherever a model-invocable skill exists — reading text
-/// needs no shell, so it is offered with or without one, like `ask_user`.
-/// Read-only and instant, so no approval and no running label.
-///
-/// The refusal for a `disable-model-invocation` skill is deliberate wording
-/// rather than a plain no: the skill is *available*, just not to the model,
-/// and one that is told only "no" will try the workflow by other means.
+/// The one tool that answers from the library rather than the machine. Offered
+/// with or without a shell, since reading text needs none. The refusal for a
+/// `disable-model-invocation` skill is deliberately worded rather than a plain
+/// no: the skill is *available*, just not to the model, and one told only "no"
+/// will try the workflow by other means.
 class SkillTool extends AgentTool {
   SkillTool(super.offer);
 
@@ -25,7 +21,6 @@ class SkillTool extends AgentTool {
   @override
   String get name => skillToolName;
 
-  /// The skill [call] loads, or null for a call to another tool.
   static String? loadedBy(LlmToolCall call) => call.name == skillToolName
       ? stringArg(call.argumentsJson, "skill")
       : null;
@@ -142,8 +137,7 @@ class SkillSearchTool extends AgentTool {
 
   static const _limit = 10;
 
-  /// Not granted on its own: it goes with [SkillTool], whose loading is what
-  /// finding one is for.
+  /// Not granted on its own: it goes with [SkillTool].
   @override
   ToolGroup? get group => null;
 
@@ -212,28 +206,25 @@ String _descriptionOf(PromptDocument skill) =>
 const skillToolName = "skill";
 const skillSearchToolName = "skill_search";
 
-/// What the model is told when it called the tool with no skill named.
 const skillFormatError =
     'The $skillToolName tool takes {"skill": "...", "args": "..."}; the '
     '"skill" argument was missing.';
 
-/// What a name the library does not know is answered with. Listing the rest
-/// is what turns a refusal into a correction; the tool is offered only where
-/// there is something to list.
+/// What a name the library does not know is answered with. Listing the rest is
+/// what turns a refusal into a correction.
 String skillUnknown(String name, Iterable<String> available) =>
     "There is no skill called '$name'. The skills you can load are "
     "${available.map((s) => "'$s'").join(", ")}.";
 
-/// What a skill reserved for the user is answered with. The refusal says not
-/// to work around it, because a model told only "no" will try the same thing
-/// by other means.
+/// What a skill reserved for the user is answered with. The refusal says not to
+/// work around it, because a model told only "no" will try the same thing by
+/// other means.
 String skillReserved(String name) =>
     "The skill '$name' is reserved for explicit user invocation: it runs only "
     "when the user sends it as /$name. Do not replicate this skill's workflow "
     "by other means.";
 
-/// The skill as the tool hands it over — [withArguments] over the document's
-/// body, which is the same string a `/name` message records, so both routes
-/// put the same words in front of the model.
+/// The skill as the tool hands it over: the same string a `/name` message
+/// records, so both routes put the same words in front of the model.
 String skillPrompt(PromptDocument document, String arguments) =>
     withArguments(document.body, arguments);

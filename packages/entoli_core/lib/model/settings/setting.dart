@@ -17,9 +17,7 @@ enum SettingReach {
 }
 
 /// How a value is kept in a JSON document. [decode] answers null for
-/// anything it cannot read, which a document treats as unset: a value a
-/// later build wrote, or a file edited by hand, falls back rather than
-/// failing the whole load.
+/// anything it cannot read, which a document treats as unset.
 abstract class SettingCodec<T extends Object> {
   const SettingCodec();
 
@@ -63,8 +61,8 @@ class IntCodec extends SettingCodec<int> {
   Object encode(int value) => value;
 }
 
-/// Text. An empty string reads as unset unless [keepEmpty]: builds before
-/// the provider flattening fix wrote empty ids.
+/// An empty string reads as unset unless [keepEmpty]: builds before the
+/// provider flattening fix wrote empty ids.
 class StringCodec extends SettingCodec<String> {
   const StringCodec({this.keepEmpty = false});
 
@@ -159,7 +157,6 @@ class ModelRefListCodec extends SettingCodec<List<ModelRef>> {
   bool isEmpty(List<ModelRef> value) => value.isEmpty;
 }
 
-/// A type with a JSON form of its own.
 class JsonCodec<T extends Object> extends SettingCodec<T> {
   const JsonCodec(this._decode, this._encode, {this.empty});
 
@@ -177,8 +174,6 @@ class JsonCodec<T extends Object> extends SettingCodec<T> {
   bool isEmpty(T value) => empty?.call(value) ?? false;
 }
 
-/// One value a settings document holds: the key it is under, how it is
-/// kept, the levels it may be set at, and the levels where it is advanced.
 class Setting<T extends Object> {
   const Setting(
     this.key,
@@ -226,10 +221,8 @@ class DefaultedSetting<T extends Object> extends Setting<T> {
 /// One level's settings: a JSON document read through [Setting]s. The JSON
 /// is the source of truth, so a key this build does not know — a later
 /// build's — is kept through a save. What a key decodes to is cached, since
-/// some are read on every model call.
-///
-/// Below the app's level it also keeps when each setting was last set or
-/// cleared, so that of two devices' documents the later change is kept.
+/// some are read on every model call. Below the app's level it also keeps
+/// when each key last changed, so two devices keep the later change.
 class SettingsDocument {
   /// [root] is the app's level, where nothing above inherits: a value equal
   /// to its setting's fallback is not written there, so a file that predates
@@ -254,18 +247,14 @@ class SettingsDocument {
   final Map<String, int> _modified;
   final _cache = <Setting, Object?>{};
 
-  /// What this level holds for [setting], or null where it holds nothing.
   T? read<T extends Object>(Setting<T> setting) {
     if (_cache.containsKey(setting)) return _cache[setting] as T?;
     return _cache[setting] = setting.codec.decode(_json[setting.key]);
   }
 
-  /// What this level holds for [setting], or its fallback.
   T of<T extends Object>(DefaultedSetting<T> setting) =>
       read(setting) ?? setting.fallback;
 
-  /// Sets [setting] to [value], or clears it where [value] is null, empty, or
-  /// the fallback at the [root].
   void set<T extends Object>(Setting<T> setting, T? value) {
     final unset =
         value == null ||
@@ -312,7 +301,6 @@ class SettingsDocument {
     return changed;
   }
 
-  /// This document's answers to [groups] alone.
   SettingsDocument only(Iterable<List<Setting>> groups) =>
       SettingsDocument()..takeNewer(this, groups, yielding: true);
 
@@ -320,7 +308,6 @@ class SettingsDocument {
   int _lastChanged(List<Setting> group) =>
       [for (final setting in group) _modified[setting.key] ?? 0].max;
 
-  /// Sets each of [values], as [set] would one at a time.
   void setAll(Map<Setting, Object?> values) {
     for (final MapEntry(key: setting, :value) in values.entries) {
       setting._setIn(this, value);

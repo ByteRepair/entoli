@@ -21,7 +21,6 @@ class TrackedDisk extends ForwardingFileSystem {
 
   static final _disks = <TrackedDisk>{};
 
-  /// Whether any disk in use has an answer outstanding.
   static bool get busy => _disks.any((disk) => disk._pending > 0);
 
   static final _delay = switch (int.tryParse(
@@ -43,13 +42,12 @@ class TrackedDisk extends ForwardingFileSystem {
     } while (seen != _changes || _disks.any((disk) => disk._owed > 0));
   }
 
-  /// How many times anything was asked or answered.
   static var _changes = 0;
 
   var _pending = 0;
 
-  /// Those of [_pending] asked on the real clock. A widget test's clock stops
-  /// with its body, and what it asked then is never read.
+  /// Those of [_pending] asked on the real clock: a widget test's clock stops
+  /// with its body, so what it asked then is never read.
   var _owed = 0;
 
   /// The test that made it is over: wait out what it left running, so none of

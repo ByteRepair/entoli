@@ -5,11 +5,9 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.ServiceInfo
 
-// The on-device model's system prompt being warmed. Like a download, its
-// wording comes from Dart — which model is being prefilled is the catalog's.
-// Unlike the other three it is meant to be seen: the user set it going and then
-// left, so the channel is at the default importance rather than the silent
-// LOW the holds that accompany work already on screen keep.
+// The on-device model's system prompt being warmed; its wording comes from
+// Dart. Unlike the other holds it is meant to be seen, so the channel is at the
+// default importance rather than the silent LOW.
 class PrefillService : ForegroundWork() {
     override val job = "prefill"
     override val channelId = "prefill"
@@ -21,9 +19,7 @@ class PrefillService : ForegroundWork() {
     override fun describe(intent: Intent, builder: Notification.Builder) {
         val model = intent.getStringExtra(EXTRA_MODEL) ?: "a model"
         builder.setContentText("Prefilling $model so the first chat starts sooner")
-        // Indeterminate: Dart reports which model, not how far. A bar that says
-        // "something is happening" is the honest one when the fraction is not
-        // sent.
+        // Indeterminate: Dart reports which model, not how far.
         builder.setProgress(0, 0, true)
     }
 

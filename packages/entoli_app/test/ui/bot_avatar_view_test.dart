@@ -54,8 +54,8 @@ BotAvatarFrame _frameOf(WidgetTester tester, Finder avatar) {
 BotAvatarFrame _frame(WidgetTester tester) =>
     _frameOf(tester, find.byType(BotAvatarView, skipOffstage: false));
 
-/// Pumps six 60 Hz frames, after a few for whatever was under way to settle,
-/// and says whether the avatar drew a new frame among them.
+/// Pumps six 60 Hz frames after a few to settle, and says whether the avatar
+/// drew a new frame among them.
 Future<bool> _moving(WidgetTester tester) async {
   for (var i = 0; i < 3; i++) {
     await tester.pump(_vsync);

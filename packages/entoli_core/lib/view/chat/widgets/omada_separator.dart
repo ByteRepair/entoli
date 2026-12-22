@@ -1,9 +1,7 @@
 import "package:flutter/material.dart";
 
 /// A boundary said between the turns either side of it. Metadata rather than a
-/// message: untinted, not selectable — the same furniture the labels above a
-/// bubble are. The caption names it, so a conversation explains its own
-/// boundaries on a reload.
+/// message: untinted, not selectable.
 ///
 /// Two boundaries share it: the room's Omada mode changing, and a compaction
 /// — the divider naming where the conversation's summary for the model began.
@@ -12,11 +10,8 @@ import "package:flutter/material.dart";
 class ConversationSeparator extends StatelessWidget {
   const ConversationSeparator({super.key, required this.text, this.body});
 
-  /// What the divider says happened here.
   final String text;
 
-  /// Furniture beneath the line — a compaction's summary, in the gutter a
-  /// reply keeps. Null for a boundary that is only a line.
   final Widget? body;
 
   @override

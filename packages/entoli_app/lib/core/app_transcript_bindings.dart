@@ -14,10 +14,8 @@ import "../providers.dart" show appConfigProvider;
 import "../ui/chat/activity/context_hand_off.dart";
 import "../ui/chat/widgets/composer_controller.dart";
 
-/// The conversation's ports as the app binds them: the drawing ports, the
-/// composer's field, the app as the transcript's host, the editor's
-/// preferences in its settings, and the disk as the config's. `main` and the
-/// test harness bind the same list.
+/// The conversation's ports as the app binds them; `main` and the test harness
+/// bind the same list.
 final appTranscriptOverrides = <Override>[
   ...transcriptOverrides,
   composerTextProvider.overrideWithValue(ComposerController.new),

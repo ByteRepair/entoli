@@ -6,20 +6,12 @@ import "package:entoli_core/model/sync/relay_signaling.dart";
 
 import "../../tls.dart";
 
-/// The joiner-or-host half of a relay pairing. Both sides dial the same
-/// user-supplied WebSocket endpoint and join the same room — derived from the
-/// pairing secret, so the relay learns nothing it could not already be told —
-/// and everything either sends is forwarded to the other.
-///
-/// The relay sees only this framing and opaque SDP payloads; nothing readable
-/// crosses it, because the channel keys come from the handshake that runs
-/// after the data channel is up, not from anything here.
+/// The joiner-or-host half of a relay pairing: both sides dial the same
+/// user-supplied WebSocket endpoint and join the same room, derived from the
+/// pairing secret.
 class RelaySignaler implements RelaySignaling {
-  /// The socket as two halves rather than a `WebSocketChannel`, because
-  /// nothing below needs one — and a pair of controllers is then a whole
-  /// relay a test can hold both ends of without dialling anything.
-  ///
-  /// Joins on construction: there is no useful state before that.
+  /// The socket as two halves rather than a `WebSocketChannel`, so a test can
+  /// hold both ends without dialling anything; joins on construction.
   RelaySignaler({
     required Stream<Object?> incoming,
     required this.outgoing,
@@ -42,9 +34,8 @@ class RelaySignaler implements RelaySignaling {
   final _decoded = StreamController<Map<String, dynamic>>.broadcast();
   StreamSubscription<Object?>? _sub;
 
-  /// The room token for a pairing secret: 12 bytes of its SHA-256. Both ends
-  /// compute the same value from the same secret; nobody without it finds the
-  /// room to shout into.
+  /// The room token for a pairing secret: 12 bytes of its SHA-256, so nobody
+  /// without the secret finds the room.
   static String roomFor(String psk) {
     final digest = slow.sha256.convert(utf8.encode(psk)).bytes;
     return base64Url

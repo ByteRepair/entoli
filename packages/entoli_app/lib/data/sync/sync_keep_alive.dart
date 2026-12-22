@@ -6,12 +6,7 @@ import "sync_hub.dart";
 
 /// Holds the platform's background permission for as long as a paired device
 /// is connected and the keep-alive setting is on — what keeps the WebRTC
-/// channel through the screen going dark on Android. Reads the setting live
-/// the way the hub reads its own, and through [refresh] the moment the switch
-/// moves rather than waiting for a status to move first.
-///
-/// Nothing addresses one: it is read into being by `syncKeepAliveProvider`
-/// and thereafter listens.
+/// channel through the screen going dark on Android.
 class SyncKeepAlive {
   SyncKeepAlive(this._hub, this._work, {required this._keepAlive}) {
     _hub.peers.addListener(_peersChanged);
@@ -26,8 +21,8 @@ class SyncKeepAlive {
   late final StreamSubscription<void> _stops;
 
   /// The last notice, so a peers change that reports the same thing does not
-  /// cross the channel again. Null is both "never reported" and "reporting
-  /// nothing", which is the same answer: the platform starts holding nothing.
+  /// cross the channel again; null is both "never reported" and "reporting
+  /// nothing".
   SyncNotice? _last;
 
   /// The connected devices right now, by id — what Disconnect-all is for.
@@ -38,9 +33,8 @@ class SyncKeepAlive {
 
   void _peersChanged() => unawaited(_report());
 
-  /// Re-reads the peers and the setting. A change in what it answers is one
-  /// call; the rest — the failing dial of a device the hold never covered, a
-  /// registry seed, the switch off with nothing connected — is free.
+  /// Re-reads the peers and the setting; a change in what it answers is one
+  /// call, the rest free.
   Future<void> refresh() => _report();
 
   Future<void> _report() async {
@@ -52,8 +46,7 @@ class SyncKeepAlive {
   }
 
   /// The notification's Disconnect: the same call the Sync page's row makes,
-  /// which is what drops the statuses and so releases the service. Asked
-  /// while nothing is connected it is nothing to do.
+  /// which drops the statuses and so releases the service.
   Future<void> _disconnectAll() =>
       Future.wait(_connected.keys.map(_hub.disconnect));
 

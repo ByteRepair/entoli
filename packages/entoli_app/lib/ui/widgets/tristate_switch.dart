@@ -4,9 +4,7 @@ import "package:flutter/material.dart";
 import "../../core/l10n/translation.dart";
 
 /// A [Switch] with a middle state: a null value draws the thumb in the middle
-/// of the track, for a switch over a set that is partly on. The unlabelled
-/// form of the Off / Inherit / On segmented control. A tap from the middle
-/// turns it on.
+/// of the track, and a tap from the middle turns it on.
 class TristateSwitch extends Switch {
   const TristateSwitch({
     super.key,
@@ -35,8 +33,8 @@ class TristateSwitch extends Switch {
   );
 }
 
-/// An off track with the thumb centred, between the off and on thumb sizes:
-/// Flutter's switch has no third position to put its own thumb in.
+/// An off track with the thumb centred: Flutter's switch has no third
+/// position to put its own thumb in.
 class _MiddleTrack extends StatelessWidget {
   const _MiddleTrack({required this.enabled});
 

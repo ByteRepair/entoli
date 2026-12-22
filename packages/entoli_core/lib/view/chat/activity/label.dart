@@ -98,15 +98,12 @@ ButtonStyle labelStyle(Color color, TextStyle? text) => TextButton.styleFrom(
 );
 
 /// A run of consecutive activities none of which is important (see
-/// `Activity.important`), gathered by `MessageBubble._rows` and shown behind a single
-/// centered toggle, under which they unfold the way a workspace folder does
-/// ([Unfold]). Two or more such labels in a row are worth hiding behind it;
-/// one on its own is not, and `_rows` leaves a lone label where it is.
+/// `Activity.important`), shown behind a single centered toggle under which
+/// they unfold the way a workspace folder does ([Unfold]).
 ///
 /// State is per-run and in-memory: a run is [ValueKey]ed on its first part's
-/// index so a per-delta rebuild of the message keeps the same [_collapsed]
-/// across the rebuilds the streamer triggers, but a reload or a thread switch
-/// starts collapsed again, the way every fresh view does.
+/// index so a per-delta rebuild keeps the same [_collapsed], but a reload or a
+/// thread switch starts collapsed again.
 class ActivityGroup extends StatefulWidget {
   const ActivityGroup({super.key, required this.children});
 

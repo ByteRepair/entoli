@@ -22,10 +22,8 @@ import "integration_settings_dialog.dart";
 final _answering = <String>{};
 
 /// Answers an agent's [request] to switch an integration on: the app's own
-/// words first, then the agent's reason, quoted as its own so it cannot
-/// pass for the app's. A dialog closed without a choice answers nothing,
-/// and the card stays to tap again. An answered card opens nothing; the
-/// check here covers an answer that landed while the dialog was open.
+/// words first, then the agent's reason, quoted as its own so it cannot pass
+/// for the app's.
 Future<void> answerIntegrationRequest(
   BuildContext context,
   String chatId,
@@ -126,8 +124,8 @@ Future<void> _answer(
 }
 
 /// Switches [integration] on, and every integration above it, opening the
-/// settings of the first that has its fields to fill in before it can be.
-/// A form closed without saving leaves it off.
+/// settings of the first that has its fields to fill in; a form closed without
+/// saving leaves it off.
 Future<SwitchAnswer> switchOnWithSetup(
   BuildContext context,
   Integration integration,
@@ -146,9 +144,8 @@ Future<SwitchAnswer> switchOnWithSetup(
 }
 
 /// What to do about a refusal the system will not ask about again, or a
-/// permission only its settings give; nothing for any other answer. The
-/// integration named is the one that answered, which may be a parent that
-/// had to be switched on first.
+/// permission only its settings give; the integration named is the one that
+/// answered, which may be a parent switched on first.
 Future<void> explainRefusal(BuildContext context, SwitchAnswer answer) async {
   final integration = answer.integration;
   final label = integration.kind.label.said(context.tr);

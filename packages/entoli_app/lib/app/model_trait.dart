@@ -28,7 +28,6 @@ enum ModelTrait {
     },
   );
 
-  /// Whether [model], as its provider serves it, does it.
   bool has(Model model) => switch (this) {
     reasoning => model is ChatModel && model.info.reasoning,
     seesImages => model is ChatModel && model.info.readsImages,

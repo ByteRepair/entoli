@@ -96,7 +96,6 @@ void main() {
   });
 }
 
-/// A [LlmClient] that answers one [stream] call from a fixed [Stream].
 class _SingleCallClient implements LlmClient {
   _SingleCallClient(this._stream);
 

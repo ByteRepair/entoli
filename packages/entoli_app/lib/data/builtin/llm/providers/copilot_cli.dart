@@ -11,10 +11,9 @@ import "../mcp_tool_bridge.dart";
 import "acp.dart";
 import "cli.dart";
 
-/// GitHub Copilot CLI (`copilot`) as a provider: the user's Copilot plan,
-/// Microsoft's, answering Entoli's turns. Copilot has no API a third party
-/// may call under the plan, so it is driven as an editor drives it, over
-/// ACP (`copilot --acp`).
+/// GitHub Copilot CLI (`copilot`) as a provider: the user's Copilot plan
+/// answering Entoli's turns. Copilot has no API a third party may call under
+/// the plan, so it is driven over ACP (`copilot --acp`).
 class CopilotCliProvider extends AcpProvider with OfferedByName {
   const CopilotCliProvider([LlmProviderConfig config = preset])
     : this.over(config);
@@ -57,8 +56,8 @@ class CopilotCliProvider extends AcpProvider with OfferedByName {
   @override
   String get workFolder => "copilot-cli";
 
-  /// The browser sign-in, whose page hands back to a server the program
-  /// runs on loopback for as long as it waits.
+  /// The browser sign-in, whose page hands back to a loopback server the
+  /// program runs while it waits.
   @override
   List<String> get signInArguments => const ["login", "--web-flow"];
 

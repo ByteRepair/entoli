@@ -1,8 +1,6 @@
 import "package:flutter/material.dart";
 import "package:entoli_core/view/edition.dart" show Edition;
 
-/// A slide's head as a newspaper sets one: the headline, the standfirst
-/// under it in the reading face, and a hairline closing both.
 class SlideHead extends StatelessWidget {
   const SlideHead({
     super.key,
@@ -57,8 +55,8 @@ class SlideHead extends StatelessWidget {
   }
 }
 
-/// Head, then whatever the slide adds under it. The head stays put and
-/// only what is under its hairline scrolls, so the hairline is the edge.
+/// Head, then whatever the slide adds under it. The head stays put and only
+/// what is under its hairline scrolls.
 class Slide extends StatelessWidget {
   const Slide({
     super.key,

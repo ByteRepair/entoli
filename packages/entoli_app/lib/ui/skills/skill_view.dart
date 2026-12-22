@@ -27,16 +27,12 @@ import "skill_editor.dart";
 
 // One page for one skill, put together from where the skill comes from (a
 // [SkillSource]) and what the page offers to do about it (a [SkillAction]).
-// The pairs that make sense are its two constructors: a library skill with
-// Edit, and a skill not yet installed with Install.
 
-/// Push [page].
 Future<void> openSkillPage(BuildContext context, SkillViewPage page) =>
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
 /// What a [SkillSource] read: the skill as its page shows it.
 class SkillContent {
-  /// A skill the library serves, with nothing to install.
   const SkillContent.ofLibrary(SkillDetail this.detail, {this.badge})
     : package = null,
       refusal = null,
@@ -60,39 +56,33 @@ class SkillContent {
   /// there is no package to read them from.
   final SkillDetail? detail;
 
-  /// What Install installs.
   final SkillPackage? package;
 
-  /// Why there is nothing to install.
   final Phrase? refusal;
 
   /// Where it came from, in a pill: Inherited, External.
   final Phrase? badge;
 
-  /// What it is for, in its source's own words, over its SKILL.md's: a
-  /// marketplace listing's.
+  /// What it is for, in its source's own words, over its SKILL.md's.
   final String? standfirst;
 
-  /// What is known of it besides its frontmatter: who made it, its source.
+  /// What is known of it besides its frontmatter.
   final List<Fact> about;
   final String? readme;
 }
 
-/// Where a skill page's skill comes from.
 sealed class SkillSource {
   const SkillSource();
 
   /// The bar's title until the skill's own name is read.
   String title(Translations tr);
 
-  /// Under [title]: where the page is.
   String? subtitle(Translations tr) => null;
 
-  /// The skill, or null where nothing could be read. May throw where it
-  /// comes over a network.
+  /// The skill, or null where nothing could be read. May throw where it comes
+  /// over a network.
   Future<SkillContent?> load(WidgetRef ref);
 
-  /// What the page says where nothing could be read.
   String unreadable(Translations tr) => skillUnreadable.said(tr);
 
   /// What the page says where [load] threw.
@@ -131,7 +121,6 @@ final class LibrarySkill extends SkillSource {
   }
 }
 
-/// A skill not yet installed.
 sealed class InstallableSkill extends SkillSource {
   const InstallableSkill();
 
@@ -139,7 +128,6 @@ sealed class InstallableSkill extends SkillSource {
   String title(Translations tr) => tr.transcript.installSkill;
 }
 
-/// A `.skill` file the user picked to import.
 final class PickedSkill extends InstallableSkill {
   const PickedSkill(this.package);
 
@@ -210,7 +198,6 @@ final class MarketplaceSkill extends InstallableSkill {
       Unreachable(onRetry: retry, detail: "$error");
 }
 
-/// What a skill page offers to do about its skill, under what it is for.
 sealed class SkillAction {
   const SkillAction();
 
@@ -219,7 +206,6 @@ sealed class SkillAction {
   Widget? build(SkillContent content, Future<void> Function() reload);
 }
 
-/// Edit skill: the workspace explorer over [skill]'s folder.
 final class EditSkill extends SkillAction {
   const EditSkill(this.skill);
 
@@ -231,8 +217,8 @@ final class EditSkill extends SkillAction {
 }
 
 /// Install, beside where it lands: the project picker unless [choosable] is
-/// off, then [destination] it is. [importing] says Import, for a file the
-/// user picked; the rest say Install.
+/// off, then [destination]. [importing] says Import, for a file the user
+/// picked; the rest say Install.
 final class InstallSkill extends SkillAction {
   const InstallSkill({
     this.destination,
@@ -254,11 +240,7 @@ final class InstallSkill extends SkillAction {
       };
 }
 
-/// One skill, laid out as a page of the paper, less the name its bar says:
-/// where it came from, what it is for, its [SkillAction], what does not
-/// conform to the Agent Skills spec (which is where a skill the loader
-/// skipped says why), what is known of it, its README, its SKILL.md
-/// rendered and its other files.
+/// One skill, laid out as a page of the paper, less the name its bar says.
 class SkillViewPage extends ConsumerStatefulWidget {
   /// A skill the library serves, with Edit skill where [editable].
   SkillViewPage.library(LibrarySkill skill, {super.key, bool editable = false})
@@ -268,7 +250,6 @@ class SkillViewPage extends ConsumerStatefulWidget {
           ? Phrase((tr) => tr.library.fixItWithEditSkill)
           : Phrase((tr) => tr.library.fixTheSkillMdAnd);
 
-  /// A skill not yet installed, with Install.
   SkillViewPage.install(
     InstallableSkill skill, {
     super.key,
@@ -286,7 +267,7 @@ class SkillViewPage extends ConsumerStatefulWidget {
   final SkillSource source;
   final SkillAction? action;
 
-  /// How a skill that does not conform gets fixed, where the page can say.
+  /// How a skill that does not conform gets fixed.
   final Phrase? fix;
 
   @override
@@ -439,8 +420,8 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
     ];
   }
 
-  /// The spec's optional fields the frontmatter carries, then its
-  /// `metadata:` map, one fact a key.
+  /// The spec's optional fields the frontmatter carries, then its `metadata:`
+  /// map, one fact a key.
   static List<Fact> _factsOf(Frontmatter? parsed, Translations tr) {
     if (parsed == null) return const [];
     final scalars = parsed.scalars;
@@ -457,8 +438,7 @@ class _SkillViewPageState extends ConsumerState<SkillViewPage> {
   }
 }
 
-/// [EditSkill]'s button. The library is read again once the explorer is
-/// left, and the page with it.
+/// [EditSkill]'s button. The library is read again once the explorer is left.
 class _EditButton extends ConsumerWidget {
   const _EditButton({required this.skill, required this.reload});
 
@@ -480,8 +460,8 @@ class _EditButton extends ConsumerWidget {
   );
 }
 
-/// [InstallSkill]'s button and picker, which own what is being installed
-/// and where.
+/// [InstallSkill]'s button and picker, which own what is being installed and
+/// where.
 class _InstallRow extends ConsumerStatefulWidget {
   const _InstallRow({required this.package, required this.action});
 

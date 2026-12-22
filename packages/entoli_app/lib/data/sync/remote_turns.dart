@@ -5,10 +5,9 @@ import "package:entoli_core/model/models.dart" show Attachment, ChatState;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
 
-/// What a chat's home device does when the mirror holding it drives a turn.
-/// Registered on the hub by the container, because running a turn is
-/// `ChatController`'s and the hub has no way to reach one — the same reason
-/// the repository arrives through `SyncHub.attach`.
+/// What a chat's home device does when the mirror holding it drives a turn,
+/// registered on the hub by the container as the hub cannot reach
+/// `ChatController`.
 abstract interface class RemoteTurns {
   void prompt(
     String chatId,

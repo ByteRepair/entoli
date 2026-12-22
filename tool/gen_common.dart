@@ -42,10 +42,9 @@ String sha256Of(String content) =>
 
 /// CRs read out to LF: a line ending is an accident of the checkout that
 /// read the file, and the pair (sha256, content) a BundledPromptFile carries
-/// must describe the same bytes whatever host collected them — the content
-/// is embedded through stringLiteral, which reads the same way, so the hash
-/// of a CR-bearing file would disagree with its own content and the
-/// self-heal would rewrite it on every launch.
+/// must describe the same bytes whatever host collected them — the hash of a
+/// CR-bearing file would otherwise disagree with its own embedded content and
+/// the self-heal would rewrite it on every launch.
 String normalizeCr(String s) =>
     s.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
 
@@ -97,10 +96,7 @@ void emitPromptFileList(
 /// is avoided: the content may contain both " and ', and a raw string cannot
 /// escape. Every line is a separate concatenation so the diff stays readable.
 /// `$` is escaped to `\$` so JavaScript template literals (`${item}`) in the
-/// embedded content are not read as Dart interpolations. CRs are read out
-/// first (normalizeCr), so one literal carries one line ending whatever ended
-/// the file it came from — the generators' own reads normalize too, this
-/// being the last place it still matters.
+/// embedded content are not read as Dart interpolations.
 String stringLiteral(String s) {
   s = normalizeCr(s);
   final escaped = s

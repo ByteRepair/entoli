@@ -27,8 +27,6 @@ void main() {
   setUp(() => app = TestApp.create());
   tearDown(() => app.dispose());
 
-  // The bundled agents the default project ships: athena,
-  // esbmc-verifier, explore and general.
   const bundledAgents = ["athena", "esbmc-verifier", "explore", "general"];
 
   group("the agents settings page", () {
@@ -38,9 +36,7 @@ void main() {
       await pumpSettings(tester, app, SettingsCategory.agents);
 
       // The initial library is the test's, but the scan reads the real agents
-      // directory (empty), so every agent is bundled from the library's side.
-      // After the page's first scan completes, the bundled agents show their
-      // tag. Reload to get the real bundled set rather than the test library's.
+      // directory (empty); reload to get the real bundled set.
       await reloadLibrary(tester, app);
 
       for (final name in bundledAgents) {
@@ -78,7 +74,6 @@ void main() {
         await tester.tap(find.text("Save"));
         await settleIo(tester, least: 15);
 
-        // The file and the picture picked alongside it landed on disk.
         final dir = app.config.promptsDir(CompletionKind.agent);
         final file = File("$dir/researcher.md");
         expect(file.existsSync(), isTrue);
@@ -87,7 +82,6 @@ void main() {
         expect(file.readAsStringSync(), isNot(contains("tools:")));
         expect(File("$dir/researcher.png").readAsBytesSync(), onePixelPng);
 
-        // The row shows the user agent with a remove button, not a Bundled tag.
         expect(find.text("researcher"), findsOneWidget);
         expect(find.byIcon(Icons.close), findsOneWidget);
         expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
@@ -159,8 +153,7 @@ void main() {
 
     testWidgets("editing a user agent rewrites its file", (tester) async {
       // Seed a user agent on disk before the page opens, so its initial scan
-      // finds it and draws the row with edit and remove. The writes are real
-      // file I/O, so they go through `runAsync`.
+      // finds it; the writes are real file I/O, so they go through `runAsync`.
       final file = File(
         "${app.config.promptsDir(CompletionKind.agent)}/researcher.md",
       );
@@ -182,8 +175,8 @@ void main() {
       );
       await settleIo(tester);
 
-      // The editor is pre-filled with the agent's current contents. The name
-      // field is first, and editable: editing it renames the agent.
+      // The editor is pre-filled; the name field is first, and editing it
+      // renames the agent.
       expect(
         tester.widget<TextField>(find.byType(TextField).at(0)).controller!.text,
         "researcher",
@@ -235,7 +228,6 @@ void main() {
       // The picture follows the name.
       expect(File("$dir/archivist.png").readAsBytesSync(), onePixelPng);
       expect(File("$dir/researcher.png").existsSync(), isFalse);
-      // The list follows the rename.
       expect(find.text("archivist"), findsOneWidget);
       expect(find.text("researcher"), findsNothing);
     });
@@ -267,7 +259,6 @@ void main() {
       await tester.tap(find.text("Save"));
       await settleIo(tester);
 
-      // Still on the editor with the error; no file was touched.
       expect(
         find.text("An agent with that name already exists."),
         findsOneWidget,
@@ -294,7 +285,6 @@ void main() {
       );
       await settleIo(tester);
 
-      // The confirm dialog.
       await tester.tap(find.text("Remove"));
       await settleIo(tester, least: 15);
 
@@ -313,7 +303,6 @@ void main() {
       await tester.tap(find.text("Save"));
       await settleIo(tester);
 
-      // Still on the editor page with an error, and no file written.
       expect(find.textContaining("cannot be a file name"), findsOneWidget);
       expect(
         File(
@@ -399,7 +388,6 @@ void main() {
       await settleIo(tester);
       await pickImage(tester, app, name: "photo.jpg");
 
-      // Still on the editor, nothing set, no file written.
       expect(find.textContaining("pick a PNG image"), findsOneWidget);
       expect(File("$dir/researcher.png").existsSync(), isFalse);
     });
@@ -421,7 +409,6 @@ void main() {
       );
       await settleIo(tester);
 
-      // The editor shows what is on disk, with a way to take it off.
       expect(find.textContaining("is set on save"), findsNothing);
       expect(find.textContaining("No picture"), findsNothing);
       await openFaceMenu(tester);
@@ -498,16 +485,14 @@ void main() {
       );
       await settleIo(tester);
 
-      // The editor shows this project's directory — nothing in it yet.
       expect(find.textContaining("No picture"), findsOneWidget);
       expect(find.textContaining("is set on save"), findsNothing);
     });
 
     testWidgets("an agent added and removed on the global page reaches the "
         "other projects' @ menus", (tester) async {
-      // No manual reload after the save: the reload the page does itself is
-      // what is under test. A My Team chat's menu reads its own project's
-      // library, whose default rung is the directory the global page wrote.
+      // No manual reload after the save: the page's own reload is under test,
+      // and a My Team chat's default rung is the directory this page wrote.
       await pumpSettings(tester, app, SettingsCategory.agents);
       await reloadLibrary(tester, app);
 
@@ -535,8 +520,7 @@ void main() {
         contains("researcher"),
       );
 
-      // Removing it reaches the menus the same way, the page's own reload
-      // again the witness.
+      // Removing it reaches the menus the same way.
       await tester.tap(
         find.descendant(
           of: find.widgetWithText(ListTile, "researcher"),
@@ -603,7 +587,7 @@ void main() {
     testWidgets("adding an agent on a project's own page reaches that "
         "project's @ menu", (tester) async {
       // One project's directory is one project's tier rung, so the reload a
-      // project page does is enough — pinned here so it stays that way.
+      // project page does is enough.
       await io(tester, () => app.repo.createProject("work"));
       await pumpProjectPrompts(tester, app, CompletionKind.agent, "work");
       await reloadLibrary(tester, app, project: "work");
@@ -677,9 +661,8 @@ void main() {
   });
 }
 
-/// Simulate a picture pick: the editor's chooser is `FilePicker`, which
-/// the harness fakes, so scripting the answer and tapping the picture is the
-/// whole of it — the pick carries [onePixelPng] under [name].
+/// Simulate a picture pick: the harness fakes `FilePicker`, so scripting the
+/// answer and tapping the picture is the whole of it.
 Future<void> pickImage(
   WidgetTester tester,
   TestApp app, {
@@ -695,8 +678,6 @@ Future<void> pickImage(
   await settleIo(tester);
 }
 
-/// The picture itself is the tap target — it opens the menu of an upload, a
-/// Bot Avatar, and a remove where there is something to remove.
 Future<void> openFaceMenu(WidgetTester tester) async {
   await tester.tap(find.byTooltip("Change the profile picture"));
   // The menu is a route: its entries take a tap once it has come in.

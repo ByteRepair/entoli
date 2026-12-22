@@ -4,13 +4,8 @@ import "package:entoli_app/data/local/apple_fm.dart";
 
 import "channel_mock.dart";
 
-// What Dart asks of the Swift half, and what it does with what the
-// framework reports, over [ChannelMock]. `AppleFmBridge.shared`
-// installs the one handler the mock's deliveries reach.
-//
-// Plain `test`s, not `testWidgets`: the client is protocol machinery driven
-// by real futures, and a suspended generator under the fake clock is the
-// hang that made the first of these need rewriting.
+// Plain `test`s, not `testWidgets`: the client is protocol machinery driven by
+// real futures, and a suspended generator under the fake clock is a hang.
 
 const sampleSchema = {
   "type": "object",

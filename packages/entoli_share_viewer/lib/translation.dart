@@ -8,7 +8,6 @@ final _translations =
       ViewerTranslationLocale.values,
     );
 
-/// The viewer's words, read beside the core's.
 extension ViewerTranslated on Translations {
   ViewerTranslations$viewer$en get viewer =>
       _translations[$meta.locale.languageCode]!.viewer;

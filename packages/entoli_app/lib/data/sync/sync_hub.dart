@@ -60,9 +60,7 @@ export "signaling/pairing_payload.dart"
 
 /// What two Entolis do with a channel once [SyncPairing] has opened one:
 /// serve this device's chats to whoever is watching, and mirror the ones it
-/// watches elsewhere. Each thing they do is a feature holding both of its
-/// ends; this is where they are wired together, where a peer's messages are
-/// routed to them, and the one object everything outside sync is handed.
+/// watches elsewhere.
 class SyncHub implements ArtifactBytes {
   SyncHub({
     required this.identity,
@@ -107,15 +105,13 @@ class SyncHub implements ArtifactBytes {
   /// The user's own devices meeting through iCloud, where this build can.
   CloudSync? get cloud => _signaling.cloud;
 
-  /// The profile and providers kept in step with each peer that syncs them.
   late final SettingsSync settingsSync;
 
   late final SyncPeers _peers = SyncPeers(registry);
 
-  /// Getting two devices talking, and keeping a way back.
   late final SyncPairing _signaling;
 
-  /// Every paired device with how it stands. The UI's whole view of sync.
+  /// Every paired device with how it stands; the UI's whole view of sync.
   ValueNotifier<Map<String, PeerState>> get peers => _peers.states;
 
   // What the pairing side hands out, forwarded so that it stays the hub a
@@ -193,17 +189,13 @@ class SyncHub implements ArtifactBytes {
   StreamSubscription<SubAgentAppend>? _subAgentSub;
 
   /// Whether the hub has been given the repository the serving side is built
-  /// on. False is a device that pairs, and then serves nothing at all — which
-  /// is what shipped, because `attach` was called by every test's harness and
-  /// by nothing in the app.
+  /// on; false is a device that pairs, and then serves nothing at all.
   @visibleForTesting
   bool get isServing => _host.repo != null;
 
-  /// The repository arrives after construction — the container that holds it
-  /// does not exist yet when [SyncHub] is built. Serving-side everything is
-  /// inert until this is called.
-  ///
-  /// With [offline], chats are kept for when their device is away.
+  /// The repository arrives after construction, and serving-side everything is
+  /// inert until this is called; with [offline], chats are kept for when their
+  /// device is away.
   void attach(ChatRepository repo, {OfflineStorage? offline}) {
     if (_host.repo != null) return;
     _host.repo = repo..remote = _writes;
@@ -224,17 +216,15 @@ class SyncHub implements ArtifactBytes {
     }
   }
 
-  /// Set by the container once there is a way to run a turn. Null until then,
+  /// Set by the container once there is a way to run a turn; null until then,
   /// which is every test that is only about the wire.
   RemoteTurns? get remoteTurns => _host.turns;
   set remoteTurns(RemoteTurns? turns) => _host.turns = turns;
 
   // -------------------------------------------------------------- the router
 
-  /// Every arm of [SyncMessage] lands here, in arrival order per peer: what
-  /// the connection itself answers is answered, and the rest goes to the
-  /// feature it is about, which holds up what [peer] sent next for as long
-  /// as it must. Whatever it was, a request waiting on it hears it after.
+  /// Every arm of [SyncMessage] lands here, in arrival order per peer;
+  /// whatever it was, a request waiting on it hears it after.
   Future<void> _dispatch(LivePeer peer, SyncMessage message) async {
     switch (message) {
       case SyncPing():
@@ -328,7 +318,6 @@ class SyncHub implements ArtifactBytes {
     ),
   };
 
-  /// Everything written through the repository, to the features serving it.
   void _onRepoEvent(RepoEvent event) {
     if (_offline.heard(event)) return;
     _mirroring.heard(event);
@@ -336,7 +325,6 @@ class SyncHub implements ArtifactBytes {
   }
 
   /// A peer finished the handshake: what this device serves goes out first.
-  /// The mirror side answers it with chatOpens for whatever it follows.
   Future<void> _greet(LivePeer peer) async {
     unawaited(settingsSync.greet(peer.deviceId));
     await _welcome(peer);
@@ -349,9 +337,8 @@ class SyncHub implements ArtifactBytes {
     }
   }
 
-  /// A live connection ended. The peer goes offline; its mirrors stay as
-  /// stale snapshots — the page shows its banner and disables the composer,
-  /// and a reconnect replaces the whole lot with fresh data.
+  /// A live connection ended; its mirrors stay as stale snapshots, which a
+  /// reconnect replaces with fresh data.
   void _peerGone(String deviceId) {
     settingsSync.gone(deviceId);
     _offline.disconnected(deviceId);
@@ -377,8 +364,8 @@ class SyncHub implements ArtifactBytes {
   ChatState? stateOf(String chatId) => _writes.stateOf(chatId);
   Chat? chatOf(String chatId) => _writes.chatOf(chatId);
 
-  /// Whether the connection to [chatId]'s home device is up. False for a
-  /// stale snapshot: the page disables the composer and shows its banner.
+  /// Whether the connection to [chatId]'s home device is up; false for a stale
+  /// snapshot.
   bool isChatOnline(String chatId) => _chats.hostOf(chatId) != null;
 
   void followChat(String chatId) => _mirroring.follow(chatId);
@@ -391,7 +378,6 @@ class SyncHub implements ArtifactBytes {
     await _offline.load();
   }
 
-  /// Whether to keep a chat that does not say has changed.
   void keepByDefaultChanged() {
     for (final peer in _peers.live) {
       for (final chatId in _chats.of(peer.deviceId)) {
@@ -513,21 +499,16 @@ class SyncHub implements ArtifactBytes {
   Future<bool> deleteRemoteProject(String deviceId, String name) =>
       _projects.delete(deviceId, name);
 
-  /// Home side: tell whoever follows [project] what its settings are now.
   void publishProject(String? project) => _projects.publishSettings(project);
 
-  /// Home side: the same for its skills and agents.
   void publishPrompts(String? project) => _projects.publishPrompts(project);
 
-  /// A paired device's [project]'s memories.
   Memories memoriesOf(ProjectRef project) => _memories.of(project);
 
   // ------------------------------------------------------------ files
 
-  /// A mirrored chat's files.
   Workspace workspaceOf(String chatId) => _workspaces.of(chatId);
 
-  /// An attachment of a mirrored chat, from the cache or over the wire.
   Future<Uint8List?> resourceBytes(String chatId, String resource) =>
       _resources.bytes(chatId, resource);
   Future<Uint8List?> fetchResource(String chatId, String resource) =>
@@ -541,9 +522,8 @@ class SyncHub implements ArtifactBytes {
 
   // ------------------------------------------------------------ devices
 
-  /// What [deviceId] is filed under here, from now on. A rename is local to
-  /// this device's address book, like every name in it: the other device
-  /// keeps what it calls this one until renamed there too.
+  /// What [deviceId] is filed under here, from now on; a rename is local to
+  /// this device's address book, like every name in it.
   Future<void> rename(String deviceId, String name) async {
     await _refuseIfCloudKeeps(deviceId);
     await registry.rename(deviceId, name);
@@ -570,8 +550,8 @@ class SyncHub implements ArtifactBytes {
     }
   }
 
-  /// Unpairs: drops the record, its secret, and any live connection. The
-  /// other device keeps ours until someone revokes there too.
+  /// Unpairs: drops the record, its secret, and any live connection; the other
+  /// device keeps ours until someone revokes there too.
   Future<void> revoke(String deviceId) async {
     await _refuseIfCloudKeeps(deviceId);
     await _peers.remove(deviceId)?.close();

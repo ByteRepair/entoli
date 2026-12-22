@@ -22,8 +22,8 @@ class AnthropicClient implements LlmClient {
 
   static const _version = "2023-06-01";
 
-  /// How much of the budget each effort buys. Anthropic takes a token count
-  /// where the OpenAI shape takes a word, so the words are mapped onto counts.
+  /// How much of the budget each effort buys; Anthropic takes a token count
+  /// where the OpenAI shape takes a word.
   static const _thinkingBudget = {
     "minimal": 1024,
     "low": 4096,
@@ -36,11 +36,8 @@ class AnthropicClient implements LlmClient {
   static const _minReply = 1024;
   static const _minThinking = 1024;
 
-  /// What a request asks for: `max_tokens`, and the thinking budget inside
-  /// it, which Anthropic requires to be below it. A fallback limit gives the
-  /// reply its room on top of the thinking, as the old fixed 8192 did; the
-  /// user's cap or the model's own limit is the whole, thinking inside it
-  /// with room left for the reply — and where there is not room for both,
+  /// What a request asks for: `max_tokens`, and the thinking budget inside it,
+  /// which Anthropic requires to be below it; where there is no room for both,
   /// thinking is not asked for.
   @visibleForTesting
   static ({int maxTokens, int? thinking}) budgetOf(
@@ -171,7 +168,7 @@ class AnthropicClient implements LlmClient {
       },
   ];
 
-  /// [message], a user or tool turn, as the content blocks Anthropic takes.
+  /// [message], a user or tool turn, as the content blocks Anthropic takes;
   /// Claude CLI's stream-json input carries the same blocks.
   static List<Map<String, dynamic>> userBlocks(LlmMessage message) {
     if (message.role == LlmRole.tool) {
@@ -208,9 +205,9 @@ class AnthropicClient implements LlmClient {
     },
   };
 
-  /// A truncated tool call leaves half a JSON object behind. Sending it back as
-  /// an empty input keeps the turn replayable; the model sees its own mistake
-  /// in the result.
+  /// A truncated tool call leaves half a JSON object behind; an empty input
+  /// keeps the turn replayable, and the model sees its own mistake in the
+  /// result.
   Map<String, dynamic> _decodeArguments(String json) {
     try {
       final decoded = jsonDecode(json.isEmpty ? "{}" : json);
@@ -222,8 +219,8 @@ class AnthropicClient implements LlmClient {
 }
 
 /// Anthropic's stream events folded into chunks and, at the end, the whole
-/// reply. Its own class because Claude CLI's partial messages are these same
-/// events, one JSON line each rather than one SSE frame each.
+/// reply; its own class because Claude CLI's partial messages are these same
+/// events.
 class AnthropicEventReader {
   final _blocks = <int, _Block>{};
   String? _stopReason;
@@ -357,9 +354,8 @@ class AnthropicEventReader {
     );
   }
 
-  /// Anthropic's `stop_reason` as an [LlmStop]. `pause_turn` is not mapped:
-  /// it is Anthropic's own server tools running long, and none are sent.
-  /// Claude CLI's stream is these same events, so it reads them here too.
+  /// Anthropic's `stop_reason` as an [LlmStop]; `pause_turn` is not mapped,
+  /// being Anthropic's own server tools running long, none of which are sent.
   LlmStop stopOf(String? reason) {
     switch (reason) {
       case "end_turn" || "stop_sequence" || null:

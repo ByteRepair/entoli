@@ -9,8 +9,7 @@ import "section_header.dart";
 
 /// The editable list of command environment variables, over whatever level
 /// holds them — the app's, and a project's beside it. The values are mostly
-/// API keys, so they are drawn masked, and the edit and remove are the pair
-/// dialog and the row's cross.
+/// API keys, so they are drawn masked.
 class EnvironmentSection extends StatelessWidget {
   const EnvironmentSection({
     super.key,
@@ -33,8 +32,7 @@ class EnvironmentSection extends StatelessWidget {
   );
 }
 
-/// The variables under a header someone else draws: one row each, opened to
-/// edit, and a button to add one.
+/// The variables under a header someone else draws.
 class EnvironmentRows extends StatefulWidget {
   const EnvironmentRows({
     super.key,
@@ -46,11 +44,8 @@ class EnvironmentRows extends StatefulWidget {
   /// What the add button says, for pairs other than variables.
   final String? addLabel;
 
-  /// The variables as they stand.
   final Map<String, String> env;
 
-  /// What the whole map is saved as. A rename is a new map with the old name
-  /// out of it.
   final Future<void> Function(Map<String, String>) onSaved;
 
   @override

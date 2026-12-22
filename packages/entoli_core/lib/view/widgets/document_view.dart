@@ -58,7 +58,6 @@ class DocumentEditor extends ConsumerWidget {
   /// The page's own keys, beside the reading ones.
   final Map<ShortcutActivator, VoidCallback> shortcuts;
 
-  /// Autocomplete while editing, its menu under the text.
   final EditorCompletion? completion;
 
   final EditorLook look;

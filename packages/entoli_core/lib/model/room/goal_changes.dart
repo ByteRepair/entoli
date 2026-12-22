@@ -10,11 +10,9 @@ import "room_log.dart";
 import "room_view.dart";
 import "turn.dart";
 
-/// The conversation's goal, which the room is the one writer of, and `/goal`,
-/// the command that moves it. Every change is a record after a message, on
-/// the log through the room's queue and on the chat on screen at once; the
-/// goal itself is never kept beside the log, being what the records fold to.
-/// See "Goals" in `packages/entoli_core/lib/model/AGENTS.md`.
+/// The conversation's goal, of which the room is the one writer, and `/goal`.
+/// Every change is a record after a message; the goal is what the records fold
+/// to. See "Goals" in `packages/entoli_core/lib/model/AGENTS.md`.
 final class GoalChanges implements RoomCommand {
   GoalChanges(this._view, this._log, {required this._say, required this._note});
 
@@ -27,10 +25,8 @@ final class GoalChanges implements RoomCommand {
   /// Write [text] down as a message nobody answers.
   final Future<void> Function(String text) _note;
 
-  /// Setting a goal and resuming one start the work, so both wait for a
-  /// running turn to finish. Pausing and clearing are a record alone and land
-  /// mid-turn too: the running turn reads the goal at its next stop. A
-  /// command that changes nothing still says what it found.
+  /// Setting or resuming waits for a running turn to finish; pausing and
+  /// clearing are records that land mid-turn too.
   @override
   Future<void> sent(String arguments) async {
     final chat = _view.chat;
@@ -64,9 +60,8 @@ final class GoalChanges implements RoomCommand {
     }
   }
 
-  /// The turn of a goal set or resumed is the work, a participant's like any
-  /// other: the record goes after the prompt, and the projection words the
-  /// message as the kickoff.
+  /// A goal set or resumed runs as a participant's turn; the record goes after
+  /// the prompt.
   @override
   bool opened(Turn turn, Message prompt, String arguments) {
     switch (goalCommandOf(arguments)) {
@@ -88,9 +83,8 @@ final class GoalChanges implements RoomCommand {
     _mark(event.change, event.objective, reason: event.reason, after: after),
   );
 
-  /// A goal record after [after], or after the last message where none is
-  /// named. Completes when the line has landed; the chat on screen has it at
-  /// once, so the turn reading the goal next sees it.
+  /// A goal record after [after], or the last message where none is named; the
+  /// chat on screen has it at once.
   Future<void> _mark(
     GoalChange change,
     String objective, {
@@ -113,17 +107,14 @@ final class GoalChanges implements RoomCommand {
     return written;
   }
 
-  /// A set or a resume is a turn: while one runs it is only too early, which
-  /// the status row says.
+  /// A set or resume is a turn; while one runs it is only too early.
   Future<void> _start(GoalCommand command, {required String tooEarly}) async {
     if (_view.isRunning) return _view.status(tooEarly);
     await _say(command.text);
   }
 
-  /// Say what a command that changed nothing found, as the row every change
-  /// leaves. A record names the message it stands after, and a chat with
-  /// nothing said in it has none, so there the command is written down first
-  /// — as its own message, which no model is asked to answer.
+  /// Says what a command that changed nothing found; in an empty chat the
+  /// record has no anchor, so the command is written down first.
   Future<void> _answer(GoalCommand command, ChatGoal? goal) async {
     if (_view.chat?.messages.isEmpty ?? false) await _note(command.text);
     await _mark(GoalChange.answered, goalAnswer(goal));

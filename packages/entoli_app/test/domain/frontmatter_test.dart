@@ -72,8 +72,7 @@ void main() {
     expect(parsed.metadata, {"a": "b"});
   });
 
-  // The parser reads real YAML, so every scalar form the Agent Skills spec
-  // allows parses as the spec means it.
+  // Every scalar form the Agent Skills spec allows parses as the spec means it.
 
   test("folded block scalar description", () {
     final parsed = Frontmatter.parse(
@@ -91,9 +90,8 @@ void main() {
   });
 
   test("malformed yaml falls back to the legacy scalar parse", () {
-    // `name: [unclosed` is not YAML; the strict path refuses it and the
-    // legacy regex parse still extracts the plain keys — no throw, no lost
-    // frontmatter.
+    // `name: [unclosed` is not YAML; the legacy regex parse still extracts the
+    // plain keys.
     final parsed = Frontmatter.parse(
       "---\nname: [unclosed\ndescription: d\n---\n\nBody.",
     );

@@ -22,8 +22,7 @@ void main() {
     pid: 4000 + id,
   );
 
-  /// A real chat whose room feeds the strip, as the turn bar does: jobs reach
-  /// it through the room, the way they do in the app.
+  /// A real chat whose room feeds the strip, as the turn bar does.
   Future<(TestApp, String, FakeShellJobs)> pumpStrip(
     WidgetTester tester, {
     List<ChatRecord> records = const [],
@@ -50,8 +49,8 @@ void main() {
     return (app, chatId, app.backend.jobsOf(chatId));
   }
 
-  // A running pill spins, so nothing here settles: pump through the
-  // drawer's entrance instead.
+  // A running pill spins, so nothing settles: pump through the drawer's
+  // entrance instead.
   Future<void> open(WidgetTester tester, String pill) async {
     await tester.tap(find.text(pill));
     await tester.pump();
@@ -140,7 +139,6 @@ void main() {
     expect(find.text("built"), findsOneWidget);
     expect(find.text("Stop"), findsNothing);
     expect(find.text("Open log"), findsOneWidget);
-    // Its pill went with it.
     expect(find.textContaining("background task"), findsNothing);
   });
 

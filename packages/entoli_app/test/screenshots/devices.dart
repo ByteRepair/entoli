@@ -1,4 +1,3 @@
-// What both store runs share: the devices each store asks for, and the fonts.
 import "dart:convert";
 import "dart:io";
 import "dart:typed_data";
@@ -34,7 +33,6 @@ class Device {
     _ => "desktop",
   };
 
-  /// A phone's and a tablet's screenshot has the bars; a desktop's has none.
   EdgeInsets get bars => EdgeInsets.only(
     top: top ?? (platform == TargetPlatform.android ? 24 : 0),
     bottom: bottom ?? (platform == TargetPlatform.android ? 16 : 0),
@@ -92,7 +90,6 @@ Future<void> loadFonts() async {
   );
 }
 
-/// Writes what [boundary] paints to [path] as a PNG.
 Future<void> savePng(
   WidgetTester tester,
   GlobalKey boundary,

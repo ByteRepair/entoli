@@ -70,11 +70,10 @@ message's text only in `attributedBody`, a typedstream that only the deprecated
 which no prompt asks for, so its access is `inSettings` and a failed open is
 the answer.
 
-The usage strings are in each Runner's `Info.plist`, and macOS's hardened
-runtime wants `com.apple.security.personal-information.location` and
-`.calendars` in `Release.entitlements`; Apple Events need
-`com.apple.security.automation.apple-events`, already there for the agent's
-own scripts.
+The usage strings are in each Runner's `Info.plist`; the hardened-runtime
+entitlements macOS wants for Location, Calendar and Apple Events — Apple
+Events already there for the agent's own scripts — are in "The entitlements"
+and "The DMG" in `macos/AGENTS.md`.
 
 ## External Files
 
@@ -134,10 +133,9 @@ refusals, so a first is remembered to tell the two apart, as
 `RuntimePermission` does. Its calls are suspending and run on the main scope.
 What it logs is marked a manual entry.
 
-On iOS it is HealthKit, which wants the `com.apple.developer.healthkit`
-entitlement in `Runner.entitlements` (the App ID needs the capability too) and
-both usage strings. It is asked through HealthKit's async API, and every
-answer is sent back on the main thread. A blood pressure is a correlation of two quantities,
+On iOS it is HealthKit — its entitlement and usage strings are in "Privacy
+declarations" in `ios/AGENTS.md`. It is asked through HealthKit's async API,
+and every answer is sent back on the main thread. A blood pressure is a correlation of two quantities,
 so its permission is asked for and checked on those. A workout is logged
 through `HKWorkoutBuilder`, its energy and distance added as samples so they
 are its own statistics, as a watch's are.

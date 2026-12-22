@@ -23,11 +23,8 @@ class SkillAuthoringScope extends ToolScope {
   List<AgentTool> tools(ToolOffer offer) => [CreateSkillTool(offer)];
 }
 
-/// Package a skill the model drafted in its workspace and offer it to the
-/// user to install. Mirrors `artifact`: the model writes files, calls the
-/// tool, and a card appears in the chat. The user reviews and installs from
-/// the card — the model cannot install it itself, and a sub-agent is not
-/// offered it, having no card to show.
+/// Packages a skill the model drafted and offers it to the user to install
+/// from a card; a sub-agent is not offered it, having no card to show.
 class CreateSkillTool extends AgentTool {
   CreateSkillTool(super.offer);
 
@@ -40,9 +37,8 @@ class CreateSkillTool extends AgentTool {
   @override
   bool get offered => offer.caps.createSkill;
 
-  // Interpolates the spec's caps and key list from [skill_validate.dart] —
-  // the validator is what the model's draft is held to, so the description
-  // is not a second copy of its numbers to drift.
+  // Interpolates the caps and key list from [skill_validate.dart], so the
+  // description is not a second copy of the validator's numbers to drift.
   @override
   String get description =>
       "Package a skill you have drafted in the "
@@ -130,12 +126,10 @@ class CreateSkillTool extends AgentTool {
 
 const createSkillToolName = "create_skill";
 
-/// What the model is told when it called the tool with no path named.
 const createSkillFormatError =
     'The $createSkillToolName tool takes {"path": "...", "name": "..."}; the '
     '"path" argument was missing.';
 
-/// Parsed arguments from a `create_skill` call.
 class CreateSkillArgs {
   const CreateSkillArgs({required this.path, this.name});
   final String path;

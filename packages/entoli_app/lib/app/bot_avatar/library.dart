@@ -26,8 +26,8 @@ enum BotAvatarSource {
   current,
 }
 
-/// What the editor offers: the presets, then the user's imports in their
-/// own colours, with what the agent wears now first where it is neither.
+/// What the editor offers: the presets, then the user's imports, with what the
+/// agent wears now first where it is neither.
 List<BotAvatarEntry> botAvatarEntries(
   List<BotAvatarSpec> presets,
   List<BotAvatarDefinition> imported, {

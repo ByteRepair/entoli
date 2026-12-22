@@ -217,10 +217,9 @@ private final class WorkingSet: NSObject, NSFileProviderEnumerator {
   }
 }
 
-/// The folders the system has listed and what each held at the time, kept
-/// in the extension's own container. Nothing tells the extension a workspace
-/// changed — the app's commands write straight to the disk — so the working
-/// set is a fresh listing of these, compared against the last.
+/// The folders the system has listed and what each held at the time. Nothing
+/// tells the extension a workspace changed — the app's commands write straight
+/// to the disk — so the working set is a fresh listing against the last.
 private final class KnownFolders {
   private let lock = NSLock()
   private let file: URL?

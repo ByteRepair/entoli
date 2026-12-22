@@ -14,17 +14,17 @@ import "../model/shell.dart";
 import "../model/shell_job.dart";
 
 /// Every chat's background jobs, held by the backend so a job outlives the
-/// turn that started it. The agent starts them through a chat's [ChatJobs];
-/// the chat page reaches the same object as a [ChatShellJobs]; how one ended
-/// goes to the chat's [ChatInbox], which the agent hears it from.
+/// turn that started it. The agent starts them through a chat's [ChatJobs],
+/// the chat page reaches the same object as a [ChatShellJobs], and how one
+/// ended goes to the chat's [ChatInbox], which the agent hears it from.
 class BackgroundJobs {
   BackgroundJobs(this._fs, this._inboxes);
 
   final FileSystem _fs;
   final ChatInboxes _inboxes;
 
-  /// How long one may run before it is killed. A job nobody stopped is still
-  /// a process the user did not ask to keep forever.
+  /// How long one may run before it is killed; a job nobody stopped is still a
+  /// process the user did not ask to keep forever.
   static const timeout = Duration(hours: 12);
 
   final _chats = <String, ChatJobs>{};
@@ -34,27 +34,21 @@ class BackgroundJobs {
     () => ChatJobs._(_fs, _inboxes.forChat(chatId)),
   );
 
-  /// Kill [chatId]'s jobs and forget them: the chat is being deleted.
   Future<void> closeChat(String chatId) async =>
       _chats.remove(chatId)?._close();
 
-  /// Kill every job: the app is going.
   Future<void> close() => Future.wait([..._chats.keys].map(closeChat));
 }
 
-/// What a job's shell runs: its streams pointed at its log and at nothing
-/// before [command] starts, so a child it leaves behind holds no pipe of the
-/// app's, then [command] as written — from [startIn] where the chat's
-/// commands have moved, so a job runs where the commands before it did. The
-/// log is opened first, so it lands in the workspace wherever the job runs.
-/// A log that cannot be opened ends the job there rather than letting it
-/// print into the app.
+/// What a job's shell runs: its streams pointed at its log before [command]
+/// starts, so a child it leaves behind holds no pipe of the app's. A log that
+/// cannot be opened ends the job there rather than letting it print into the
+/// app.
 String backgroundScript(String callId, String command, {String? startIn}) =>
     "mkdir -p .entoli-jobs; exec >${backgroundLog(callId)} 2>&1 </dev/null || exit 1\n"
     "${startIn == null ? "" : "cd -- ${shellQuoted(startIn)} || exit 1\n"}"
     "$command";
 
-/// One chat's jobs.
 class ChatJobs implements ChatShellJobs {
   ChatJobs._(this._fs, this._inbox);
 
@@ -65,12 +59,9 @@ class ChatJobs implements ChatShellJobs {
   final ValueNotifier<List<ShellJob>> jobs = ValueNotifier(const []);
   final _runs = <int, ShellRun>{};
 
-  /// What the agent and the pill call a job. Not what names its log, so
-  /// starting again with the app overwrites nothing.
+  /// What the agent and the pill call a job, not what names its log.
   int _count = 0;
 
-  /// Start [command] as the next job for the call [callId], [spawn] running
-  /// the script it is wrapped in from [workspace], where its log lands.
   Future<ShellJob> start(
     String command, {
     required String callId,

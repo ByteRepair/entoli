@@ -19,7 +19,7 @@ struct PasteboardFiles {
 
   var isEmpty: Bool { files.isEmpty }
 
-  /// The name and bytes of each, as `ChannelClipboardFiles` reads them. Not
+  /// The name and bytes of each, as `ChannelClipboardFiles` reads them; not
   /// through the item providers, whose loads iOS refuses where this asks the
   /// user.
   func read() -> [[String: Any]] {

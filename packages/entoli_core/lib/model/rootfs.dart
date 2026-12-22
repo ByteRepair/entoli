@@ -1,11 +1,10 @@
 /// The Linux systems Entoli can put on a phone, as data. `rootfs_store.dart`
 /// is what fetches one and `sandbox.dart` is what runs commands inside it.
 ///
-/// A list for the reason `voice_model.dart` is one: a distribution Entoli
-/// can run is one someone checked the tarball of, so a new entry is a line here
-/// rather than anything to discover. Sizes and checksums are exact, so the
-/// settings page can say what a row costs before it is fetched and the download
-/// can refuse a tarball that is not the one that was checked.
+/// A list rather than discovery: a distribution Entoli can run is one someone
+/// checked the tarball of. Sizes and checksums are exact, so the settings page
+/// can say what a row costs before it is fetched and the download can refuse a
+/// tarball that is not the one that was checked.
 library;
 
 /// One distribution's rootfs, per architecture.
@@ -72,13 +71,11 @@ class RootfsImage {
   final String sha256;
 }
 
-/// **Alpine, and one version of it.** It is 4 MB against Debian's 120, it is an
-/// official tarball rather than somebody's build of one, it is `.tar.gz` where
-/// the alternatives are `.tar.xz` — which the system `tar` on a phone cannot
-/// pipe and Dart decodes at a crawl — and `apk` is a package manager from the
-/// first command. What it is not is glibc, so a binary someone downloads
-/// prebuilt may refuse to run; that is the trade, and a second entry here is
-/// what would answer it.
+/// **Alpine, and one version of it.** It is 4 MB against Debian's 120, an
+/// official tarball, `.tar.gz` where the alternatives are `.tar.xz` — which the
+/// system `tar` on a phone cannot pipe and Dart decodes at a crawl — and `apk`
+/// is a package manager from the first command. What it is not is glibc, so a
+/// prebuilt binary may refuse to run; that is the trade.
 const alpine = Rootfs(
   id: "alpine",
   name: "Alpine Linux",
@@ -133,10 +130,9 @@ const alpineEmulated = Rootfs(
 const rootfsCatalog = [alpine, alpineEmulated];
 
 /// How this device runs a Linux, if it does: what decides the distributions
-/// it is offered, which image of each it downloads, and whether one
-/// installed can run anything. One answer per launch, from what the device
-/// is and what this build carries. Each terminal environment says which it
-/// is, so a new environment can describe its own.
+/// it is offered, which image of each it downloads, and whether one installed
+/// can run anything. One answer per launch, from what the device is and what
+/// this build carries.
 abstract class LinuxHost {
   const LinuxHost();
 

@@ -13,10 +13,8 @@ import "package:flutter_test/flutter_test.dart";
 
 import "../harness.dart";
 
-/// The form's field labelled [label].
 Finder field(String label) => find.widgetWithText(TextFormField, label);
 
-/// The switch on [label]'s row.
 Finder switchOf(String label) => find.descendant(
   of: find.widgetWithText(ListTile, label),
   matching: find.byType(Switch),

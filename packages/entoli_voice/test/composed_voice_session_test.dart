@@ -82,9 +82,7 @@ void main() {
         await session.setListening(true);
 
         await session.setListening(false);
-        // What a cancelled recognition session hands back on its way out, and
-        // what sherpa's worker decodes from audio it already had — words nobody
-        // spoke into a microphone that is off.
+        // What a cancelled recognition session hands back on its way out.
         listener.hear("the reply, half transcribed");
         await Future.delayed(Duration.zero);
 
@@ -108,7 +106,6 @@ void main() {
         await session.setListening(true);
         listener.hear("now they did");
         await Future.delayed(Duration.zero);
-        // Forwarded unchanged.
         expect(events.whereType<VoiceHeard>().single.text, "now they did");
         await session.dispose();
       },
@@ -131,7 +128,6 @@ void main() {
         "what was said while it was held",
       );
 
-      // One, and only the one that was asked for.
       listener.hear("and whatever came after");
       await Future.delayed(Duration.zero);
       expect(events.whereType<VoiceHeard>().length, 1);
@@ -186,7 +182,7 @@ void main() {
 
       expect(events, contains(const VoiceFellSilent()));
 
-      // A speaker failure is re-published too, as the failure it was.
+      // A speaker failure is re-published too.
       speaker.fail("boom");
       await Future.delayed(Duration.zero);
       expect(

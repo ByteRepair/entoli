@@ -83,10 +83,9 @@ final class Steers {
     return unread;
   }
 
-  /// Show what no turn has read yet. A snapshot taken when a say is
-  /// offered, taken back or reported read, not a reading of the turns: a
-  /// turn empties its inbox before the reply shows what it took, and the
-  /// say must not be on neither in between.
+  /// Show what no turn has read yet. A snapshot taken when a say is offered,
+  /// taken back or reported read: a turn empties its inbox before the reply
+  /// shows what it took, and the say must not be on neither in between.
   void show() => _view.show(_view.state.copyWith(steering: _turns.steering));
 
   Message? _take(String id) {
@@ -97,9 +96,8 @@ final class Steers {
 }
 
 /// [say] as the composer held it: its text and its files, read back from
-/// where sending saved them and removed there, since nothing on the log
-/// reads them any more and a resend saves its own. A file whose resource has
-/// gone is left out.
+/// where sending saved them and removed there. A file whose resource has gone
+/// is left out.
 Future<Draft> draftOf(ChatRepository repo, String chatId, Message say) async {
   final attachments = await Future.wait(
     say.files.map((f) async {

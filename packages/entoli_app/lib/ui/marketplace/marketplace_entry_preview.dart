@@ -43,8 +43,6 @@ Future<void> openMarketplaceEntry(
   ),
 };
 
-/// One marketplace agent before it is installed: its face, who made it,
-/// what it says of itself, its README, and where it goes.
 class MarketplaceAgentPage extends ConsumerStatefulWidget {
   const MarketplaceAgentPage({super.key, required this.entry, this.preview});
 
@@ -140,8 +138,6 @@ class _MarketplaceAgentPageState extends ConsumerState<MarketplaceAgentPage> {
   }
 }
 
-/// The agent as a page of the paper: its masthead, with Install, then what
-/// is known of it and its README.
 class _Body extends ConsumerWidget {
   const _Body({
     required this.entry,

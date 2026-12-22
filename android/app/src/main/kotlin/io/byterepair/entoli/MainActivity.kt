@@ -14,8 +14,8 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         AppEngine.noteActivityAttached()
         requestNotifications()
-        // A recreated activity is handed the intent it was first launched
-        // with, which was already consumed in the process that has since died.
+        // A recreated activity is handed the launch intent again, already
+        // consumed in a process that has since died.
         if (savedInstanceState == null) receive(intent)
     }
 
@@ -25,16 +25,15 @@ class MainActivity : FlutterActivity() {
         ForegroundWork.onAppResumed()
     }
 
-    // The share or the assistant gesture that arrives while the app is already
-    // up. onCreate above is the one that launched it; singleTop is what keeps
-    // the two apart.
+    // A share or assistant gesture arriving while the app is already up;
+    // singleTop keeps the two apart.
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         receive(intent)
     }
 
-    // Reopened from recents, Android replays the original launch intent; the
-    // share, gesture or tap it carried was dealt with the first time.
+    // Reopened from recents, Android replays the launch intent; what it carried
+    // was dealt with the first time.
     private fun receive(intent: Intent?) {
         if (intent == null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
         FilesChannel.receive(this, intent)
@@ -43,34 +42,26 @@ class MainActivity : FlutterActivity() {
     }
 
     // Cached, so the isolate outlives this activity and a turn survives the app
-    // being swiped off the recents list — and so an alarm that started the
-    // process cold reattaches to its isolate rather than starting a second.
-    // Everything about the build is AppEngine.ensure's; nothing else to
-    // override. The delegate runs the Dart entrypoint only while Dart is not
-    // already executing, so `main` never runs twice.
+    // being swiped off the recents list; see AppEngine.
     override fun provideFlutterEngine(context: Context): FlutterEngine {
         AppEngine.noteActivityAttached()
         return AppEngine.ensure(context)
     }
 
-    // Plugin registration moved into AppEngine.ensure, where every way of
-    // building the engine goes through; the default here would register them a
-    // second time.
+    // Empty because AppEngine.ensure registers plugins; the default would
+    // register them a second time.
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {}
 
-    // Kept only for as long as something needs it. Cached unconditionally the
-    // app would never restart again — `main` would not re-run, so a settings
-    // file or a prompt edited behind its back would go on being ignored until
-    // Android happened to reclaim the process.
+    // Kept only while something needs it: cached unconditionally, `main` would
+    // never re-run, and a setting edited behind its back would be ignored.
     override fun onDestroy() {
         super.onDestroy()
         if (isFinishing && !isChangingConfigurations && !ForegroundWork.busy) AppEngine.release()
     }
 
-    // On launch rather than when a turn first needs one: the service is started
-    // from a running turn, and by then there may be no activity in front of the
-    // user to ask through. A foreground service whose notification cannot be
-    // shown is one nobody can see or stop.
+    // Asked on launch, not when a turn first needs one: by then there may be no
+    // activity in front to ask through, and a service whose notification cannot
+    // be shown is one nobody can stop.
     private fun requestNotifications() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         val granted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)

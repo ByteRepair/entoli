@@ -41,9 +41,9 @@ Future<Archive> archiveOf(
   return archive;
 }
 
-/// The deepest folder every one of [paths] is in: what a zip of them names
-/// its members from, so picks from different folders keep their places and
-/// two of one name in different folders do not collide.
+/// The deepest folder every one of [paths] is in: what a zip of them names its
+/// members from, so picks from different folders keep their places and two of
+/// one name in different folders do not collide.
 String commonFolder(List<String> paths) {
   var folder = p.dirname(paths.first);
   for (final path in paths.skip(1)) {
@@ -73,8 +73,8 @@ String? linkTargetOf(ArchiveFile member) => member.mode & 0xf000 == 0xa000
     ? utf8.decode(member.readBytes() ?? Uint8List(0))
     : null;
 
-/// One member [walkTree] makes: its [path] on disk, and its [name] in a zip.
-/// [link] is set where the member is a link kept as one, to what it names.
+/// One member [walkTree] makes: its [path] on disk, its [name] in a zip, and
+/// [link] set where it is a link kept as one.
 typedef TreeEntry = ({
   String path,
   String name,
@@ -84,15 +84,13 @@ typedef TreeEntry = ({
 
 /// Every member [paths] make on [fs], in walk order: each folder before what
 /// is in it, named relative to [base] or the path's own parent. A link is
-/// followed, so a member is what the link points at; with [followLinks] false
-/// it is no member at all, even as one of [paths], for a tree handed to
-/// someone else, where what it points at outside itself is not the tree's to
-/// give. A link to a folder the walk is already inside is never a member,
-/// which would never end. [followInto] is asked where a link lands, by its
-/// real path: refused, or broken, the link is a member as the link, with
-/// nothing it leads to; without it a broken link is no member. [skip] drops a
-/// file by its path, and is never asked about a directory; [skipDir] drops a
-/// directory by its path, and is asked before recursing into it.
+/// followed unless [followLinks] is false, where it is no member at all; a link
+/// to a folder the walk is already inside is never a member. [followInto] is
+/// asked where a link lands, by its real path: refused, or broken, the link is
+/// a member as the link, with nothing it leads to; without it a broken link is
+/// no member. [skip] drops a file by its path, and is never asked about a
+/// directory; [skipDir] drops a directory by its path, and is asked before
+/// recursing into it.
 Stream<TreeEntry> walkTree(
   FileSystem fs,
   List<String> paths, {
@@ -103,8 +101,8 @@ Stream<TreeEntry> walkTree(
   bool Function(String real)? followInto,
 }) async* {
   // The real paths of the folders the walk is inside, where it follows links:
-  // only those, not every folder seen, since two links to one folder
-  // elsewhere are two copies of it rather than a loop.
+  // only those, not every folder seen, since two links to one folder elsewhere
+  // are two copies of it rather than a loop.
   final inside = <String>{};
 
   Stream<TreeEntry> walk(
@@ -127,8 +125,8 @@ Stream<TreeEntry> walkTree(
     if (skipDir != null && skipDir(path)) return;
     if (real != null && !inside.add(real)) return;
     // Its own entry as well as its contents': an empty folder is otherwise
-    // nothing at all, and a zip of one alone would come out empty. The base
-    // itself is not one of its own entries — `.` names nothing to unzip.
+    // nothing at all. The base itself is not one of its own entries — `.`
+    // names nothing to unzip.
     final name = _member(path, from);
     if (name != ".") {
       yield (path: path, name: name, isDirectory: true, link: null);
@@ -203,8 +201,8 @@ String? _realOf(FileSystem fs, String path) {
 }
 
 /// [archive]'s files written out under [dir]. Each name goes through
-/// [safeRelativePath] first, so `../x` lands inside [dir] rather than beside
-/// it; [accept] drops a member by the path it would be written to.
+/// [safeRelativePath] first, and [accept] drops a member by the path it would
+/// be written to.
 Future<void> extractInto(
   FileSystem fs,
   Archive archive,

@@ -90,7 +90,6 @@ class Volume {
   final List<VolumePart> parts;
   final Bounds bounds;
 
-  /// The part carrying the eyes.
   final int eyePart;
 
   /// Each eye's plane: the highest surface under it and its gaze travel.
@@ -103,7 +102,6 @@ class Volume {
   /// edge): an eye is hidden once any of them turns away.
   final (List<Vec3>, List<Vec3>) eyeNormals;
 
-  /// Build the volume of [def], at the reference's natural depth.
   factory Volume.build(BotAvatarDefinition def) => _build(def);
 }
 

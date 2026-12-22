@@ -116,10 +116,8 @@ void main() {
       said(MessageRole.assistant, const [MessagePart.text(text: "four")]),
     ]);
 
-    // The user's turn is worded by [userTurnText] rather than handed back raw:
-    // it is what the live turn sent, so it is what a rebuilt session has to
-    // send too — the date off the message, and the task framing on the one that
-    // opened the chat.
+    // Worded by [userTurnText] as the live turn is: the date off the message,
+    // and the task framing on the one that opened the chat.
     expect(projected.map((m) => (m.role, m.text)), [
       (LlmRole.user, userTurnText("what is 2+2?", at: at, first: true)),
       (LlmRole.assistant, "four"),
@@ -386,8 +384,7 @@ void main() {
       );
 
   // The note is derived at wording time from the directory the result carries,
-  // so the parts worded live and the same parts worded on a reload say the
-  // same thing.
+  // so live and reloaded wording agree.
   group("the directory a command leaves the shell in", () {
     test(
       "the turn's opening move is not noted: the model ran the cd itself",
@@ -716,8 +713,8 @@ void main() {
       expect(projected.last.toolCalls, isEmpty);
       expect(projected.last.text, contains("echo hello"));
       expect(projected.last.text, contains('"returncode": 0'));
-      // Real newlines, not the literal `\n` the text once carried: the
-      // transcript is prose the model reads, not an escaped string.
+      // Real newlines, not the literal `\n`: the transcript is prose the model
+      // reads, not an escaped string.
       expect(projected.last.text, contains("me to:\n\necho hello\n\n"));
     },
   );
@@ -853,9 +850,8 @@ void main() {
     test(
       "the room's says word who they were addressed to, per viewer",
       () async {
-        // A say addressed to the researcher, read by the reviewer: the
-        // addressee is on the face of it, and the reviewer's model is not told
-        // the user was talking to them.
+        // Addressed to the researcher, read by the reviewer: the reviewer's
+        // model is not told the user was talking to them.
         final forReviewer = await project([
           addressed("check the logs for @researcher", ["@researcher"]),
           authoredReply("@researcher"),
@@ -937,8 +933,8 @@ void main() {
         expect(forAthena.last.text, contains("addressed to @reviewer"));
         expect(forAthena.last.text, isNot(contains("The user asks:")));
 
-        // And once dressed, a viewer's later mail does not dress again — the
-        // dress is once per conversation, per viewer.
+        // Once dressed, a viewer's later mail does not dress again: once per
+        // conversation, per viewer.
         final later = [
           ...[
             addressed("anyone home?", ["@athena"]),
@@ -1075,9 +1071,8 @@ void main() {
     });
 
     test("a marker the projection was not handed is ignored", () async {
-      // A fragment — a history that stops short of the boundary — projects
-      // the span it was handed whole, which is what makes the slicing of a
-      // history safe without knowing where markers sit.
+      // A history that stops short of the boundary projects whole, which is
+      // what makes slicing safe without knowing where markers sit.
       final projected = await projectionOf(
         [asked("only")],
         load: noResources,
