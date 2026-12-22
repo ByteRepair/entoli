@@ -3,13 +3,16 @@ import "package:flutter/rendering.dart";
 import "package:flutter/scheduler.dart";
 import "package:flutter/widgets.dart";
 
+/// How long a row takes to reach its new place.
+const _slideTime = Duration(milliseconds: 220);
+
 /// One row of a [SlidingList]: [key] is how the list knows the same row across
-/// a reorder, and [child] is what it draws.
+/// a reorder, and [builder] builds what it draws, only for the rows mounted.
 class SlidingItem {
-  const SlidingItem({required this.key, required this.child});
+  const SlidingItem({required this.key, required this.builder});
 
   final Key key;
-  final Widget child;
+  final WidgetBuilder builder;
 }
 
 /// A sliver list whose rows slide from where they were to where they now sit
@@ -19,16 +22,13 @@ class SlidingItem {
 /// later snaps, rather than flying in from an offset it last held when it was
 /// on screen.
 class SlidingList extends StatefulWidget {
-  const SlidingList({
-    super.key,
-    required this.items,
-    this.duration = const Duration(milliseconds: 220),
-  });
+  const SlidingList({super.key, required this.items, this.sliding = true});
 
   final List<SlidingItem> items;
 
-  /// How long a row takes to reach its new place.
-  final Duration duration;
+  /// Whether a change of order slides or snaps. A filter that changes what is
+  /// listed snaps: it did not move anything.
+  final bool sliding;
 
   @override
   State<SlidingList> createState() => _SlidingListState();
@@ -40,18 +40,25 @@ class _SlidingListState extends State<SlidingList> {
   @override
   Widget build(BuildContext context) {
     final items = widget.items;
-    _motion.hear([for (final item in items) item.key]);
+    _motion.hear([for (final item in items) item.key], sliding: widget.sliding);
     final indexOfKey = {for (var i = 0; i < items.length; i++) items[i].key: i};
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final duration = still ? Duration.zero : widget.duration;
-    return SliverList.builder(
-      itemCount: items.length,
-      findChildIndexCallback: (key) => indexOfKey[key],
-      itemBuilder: (context, i) => _SlidingRow(
-        key: items[i].key,
-        motion: _motion,
-        duration: duration,
-        child: items[i].child,
+    final duration = still ? Duration.zero : _slideTime;
+    return SliverList(
+      delegate: SliverChildBuilderDelegate(
+        (context, i) => _SlidingRow(
+          key: items[i].key,
+          index: i,
+          motion: _motion,
+          duration: duration,
+          child: items[i].builder(context),
+        ),
+        childCount: items.length,
+        findChildIndexCallback: (key) => indexOfKey[key],
+        // The row is the sliver's own child, so the box hit testing answers to
+        // is the one it slides in, not the one it was laid out in.
+        addRepaintBoundaries: false,
+        addSemanticIndexes: false,
       ),
     );
   }
@@ -59,16 +66,19 @@ class _SlidingListState extends State<SlidingList> {
 
 /// Whether the list is in the frame its order changed in.
 class _OrderMotion {
-  bool get settled => _settled;
-  bool _settled = true;
+  bool settled = true;
 
   List<Key> _keys = const [];
 
-  void hear(List<Key> keys) {
+  void hear(List<Key> keys, {required bool sliding}) {
     if (listEquals(keys, _keys)) return;
     _keys = keys;
-    _settled = false;
-    SchedulerBinding.instance.addPostFrameCallback((_) => _settled = true);
+    if (!sliding) {
+      settled = true;
+      return;
+    }
+    settled = false;
+    SchedulerBinding.instance.addPostFrameCallback((_) => settled = true);
   }
 }
 
@@ -77,11 +87,13 @@ class _OrderMotion {
 class _SlidingRow extends StatefulWidget {
   const _SlidingRow({
     super.key,
+    required this.index,
     required this.motion,
     required this.duration,
     required this.child,
   });
 
+  final int index;
   final _OrderMotion motion;
   final Duration duration;
   final Widget child;
@@ -99,9 +111,9 @@ class _SlidingRowState extends State<_SlidingRow>
   void didUpdateWidget(_SlidingRow oldWidget) {
     super.didUpdateWidget(oldWidget);
     _slide.duration = widget.duration;
-    // Rows are inside a repaint boundary the sliver adds, so a new place for a
-    // row whose paint is otherwise unchanged would reuse its old picture and
-    // never reach the render object to be slid.
+    // A reorder can leave the sliver's own extent unchanged, and with it the
+    // sliver's paint; a row whose content is unchanged is not painted again
+    // unless it says so, and paint is where it learns its new place.
     _slide.render?.markNeedsPaint();
   }
 
@@ -112,8 +124,13 @@ class _SlidingRowState extends State<_SlidingRow>
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _SlideBox(slide: _slide, child: widget.child);
+  Widget build(BuildContext context) => _SlideBox(
+    slide: _slide,
+    child: IndexedSemantics(
+      index: widget.index,
+      child: RepaintBoundary(child: widget.child),
+    ),
+  );
 }
 
 /// One row's slide: where it was last painted, how far it is painted from its
@@ -189,12 +206,6 @@ class _SlideBox extends SingleChildRenderObjectWidget {
 
   @override
   _RenderSlide createRenderObject(BuildContext context) => _RenderSlide(slide);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderSlide renderObject) {
-    // The row's state owns the one slide for its life, so a rebuild only
-    // changes the child.
-  }
 }
 
 class _RenderSlide extends RenderProxyBox {
@@ -203,34 +214,34 @@ class _RenderSlide extends RenderProxyBox {
   }
 
   final _RowSlide _slide;
-  double _shift = 0;
 
   @override
   void paint(PaintingContext context, Offset offset) {
     final at = _sliverOffset();
-    if (at != null) _shift = _slide.place(at);
-    if (child != null) super.paint(context, offset + Offset(0, _shift));
+    if (at != null) _slide.place(at);
+    super.paint(context, offset + Offset(0, _slide.shift));
   }
 
   /// The row's place in the sliver's own content, which does not move as the
-  /// list scrolls. The sliver sets it on the outermost render object of the
-  /// child it builds, so it is found walking up from here.
+  /// list scrolls.
   double? _sliverOffset() {
-    for (RenderObject? node = parent; node != null; node = node.parent) {
-      final data = node.parentData;
-      if (data is SliverLogicalParentData) return data.layoutOffset;
-    }
-    return null;
+    final data = parentData;
+    return data is SliverLogicalParentData ? data.layoutOffset : null;
   }
 
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) {
-    transform.translateByDouble(0.0, _shift, 0.0, 1.0);
+    transform.translateByDouble(0.0, _slide.shift, 0.0, 1.0);
   }
 
   @override
-  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
-      super.hitTest(result, position: position - Offset(0, _shift));
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    return result.addWithPaintOffset(
+      offset: Offset(0, _slide.shift),
+      position: position,
+      hitTest: (result, position) => super.hitTest(result, position: position),
+    );
+  }
 
   @override
   void dispose() {

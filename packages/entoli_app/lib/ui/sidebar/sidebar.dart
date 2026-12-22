@@ -278,6 +278,10 @@ class _ProjectChatList extends ConsumerWidget {
       list: chats.isEmpty
           ? null
           : _ChatList(
+              // A project of its own, so switching projects starts a fresh
+              // list rather than sliding this project's rows from the last
+              // one's places.
+              key: ValueKey(group.name),
               chats: chats,
               query: query,
               tile: (chat) => switch (mirrored[chat.id]) {
@@ -361,8 +365,13 @@ class _FamilyEntry extends _ChatEntry {
 
 /// The chats of the project being shown, filtered by the search field and
 /// headed by when they were last touched.
-class _ChatList extends ConsumerWidget {
-  const _ChatList({required this.chats, required this.query, this.tile});
+class _ChatList extends StatefulWidget {
+  const _ChatList({
+    super.key,
+    required this.chats,
+    required this.query,
+    this.tile,
+  });
 
   final List<ChatState> chats;
   final ValueNotifier<String> query;
@@ -371,18 +380,28 @@ class _ChatList extends ConsumerWidget {
   final Widget Function(ChatState chat)? tile;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  State<_ChatList> createState() => _ChatListState();
+}
+
+class _ChatListState extends State<_ChatList> {
+  String? _query;
+
+  @override
+  Widget build(BuildContext context) {
     return ValueListenableBuilder<String>(
-      valueListenable: query,
+      valueListenable: widget.query,
       builder: (context, text, _) {
+        final typed = _query != null && text != _query;
+        _query = text;
         final groups = groupChatsByDate(
-          chats,
+          widget.chats,
           now: DateTime.now(),
           tr: context.tr,
           query: text,
         );
         if (groups.isEmpty) return Nothing(_noMatch.said(context.tr));
-        Widget row(ChatState chat) => tile?.call(chat) ?? _ChatTile(chat: chat);
+        Widget row(ChatState chat) =>
+            widget.tile?.call(chat) ?? _ChatTile(chat: chat);
         final entries = [
           for (final group in groups) ...[
             _HeadingEntry(group.heading),
@@ -395,9 +414,10 @@ class _ChatList extends ConsumerWidget {
         return CustomScrollView(
           slivers: [
             SlidingList(
+              sliding: !typed,
               items: [
                 for (final entry in entries)
-                  SlidingItem(key: entry.key, child: entry.build(row)),
+                  SlidingItem(key: entry.key, builder: (_) => entry.build(row)),
               ],
             ),
           ],

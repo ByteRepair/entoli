@@ -57,10 +57,16 @@ When the order changes, a row is painted at its old place and slides to the new
 one over 220ms, easing out, and takes no time where the platform asks for no
 animation. Only the frame the new order is laid out in slides: `_OrderMotion`
 closes it after that frame, so a row scrolled into view later snaps rather than
-flying in from an offset it last held on screen. The row's render object reads
-the sliver child's `layoutOffset` in `paint`; the sliver wraps each row in a
-repaint boundary, so `didUpdateWidget` marks it needing paint or a moved row
-would reuse its old picture and never slide.
+flying in from an offset it last held on screen. Typing in the search field
+snaps too, having moved nothing, and the list is keyed by its project so a
+switch starts fresh.
+
+A row is the sliver's own child — the delegate's repaint boundary and
+`IndexedSemantics` sit inside it — so hit testing answers to where the row is
+drawn rather than where it was laid out. Its render object reads its own
+`layoutOffset` in `paint`, and `didUpdateWidget` marks it needing paint,
+because a reorder can leave the sliver's extent unchanged and so leave it
+unpainted.
 
 ## Projects
 

@@ -3,19 +3,34 @@ import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
-  SlidingItem row(String id) => SlidingItem(
+  SlidingItem row(String id, {List<String>? taps}) => SlidingItem(
     key: ValueKey(id),
-    child: SizedBox(height: 40, child: Text(id)),
+    builder: (_) => SizedBox(
+      height: 40,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => taps?.add(id),
+        child: Align(alignment: Alignment.topLeft, child: Text(id)),
+      ),
+    ),
   );
 
-  Widget page(List<String> ids, {bool motion = true}) => MaterialApp(
+  Widget page(
+    List<String> ids, {
+    bool motion = true,
+    bool sliding = true,
+    List<String>? taps,
+  }) => MaterialApp(
     home: Builder(
       builder: (context) => MediaQuery(
         data: MediaQuery.of(context).copyWith(disableAnimations: !motion),
         child: Scaffold(
           body: CustomScrollView(
             slivers: [
-              SlidingList(items: [for (final id in ids) row(id)]),
+              SlidingList(
+                sliding: sliding,
+                items: [for (final id in ids) row(id, taps: taps)],
+              ),
             ],
           ),
         ),
@@ -39,6 +54,26 @@ void main() {
     expect(tester.getTopLeft(find.text("b")).dy, inExclusiveRange(0, oldTop));
 
     await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.text("b")).dy, 0);
+    expect(tester.getTopLeft(find.text("a")).dy, oldTop);
+  });
+
+  testWidgets("a sliding row answers a tap where it is drawn", (tester) async {
+    final taps = <String>[];
+    await tester.pumpWidget(page(["a", "b"], taps: taps));
+    final oldTop = tester.getTopLeft(find.text("b")).dy;
+
+    await tester.pumpWidget(page(["b", "a"], taps: taps));
+    await tester.tapAt(Offset(100, oldTop + 20));
+
+    expect(taps, ["b"]);
+  });
+
+  testWidgets("a changed order snaps when sliding is off", (tester) async {
+    await tester.pumpWidget(page(["a", "b"], sliding: false));
+    final oldTop = tester.getTopLeft(find.text("b")).dy;
+
+    await tester.pumpWidget(page(["b", "a"], sliding: false));
     expect(tester.getTopLeft(find.text("b")).dy, 0);
     expect(tester.getTopLeft(find.text("a")).dy, oldTop);
   });
