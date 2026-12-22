@@ -1,5 +1,5 @@
 import "package:entoli_app/app/new_chat_session.dart"
-    show newChatSessionProvider;
+    show newChatPlaceProvider, newChatSessionProvider;
 import "package:entoli_app/app/project_groups.dart";
 import "package:entoli_app/app/remote_projects.dart" show RemoteEntry;
 import "package:entoli_app/data/sync/peers.dart" show PeerState, PeerStatus;
@@ -621,6 +621,32 @@ void main() {
           );
           expect(place(), localProject("work"));
           expectChip("On this device");
+        },
+      );
+
+      testWidgets(
+        "the menus see where the new-chat screen would make the chat",
+        (tester) async {
+          app = TestApp.create(remotes: [mirror("r1", "work")]);
+          await openWork(tester, "work");
+          expect(
+            app.container.read(newChatPlaceProvider),
+            localProject("work"),
+          );
+
+          await pickDevice(tester, "Desktop");
+          expect(app.container.read(newChatPlaceProvider), (
+            device: "desk",
+            project: "work",
+          ));
+
+          // A chat open leaves no new-chat screen, and so no place to read.
+          final chat = await io(tester, () => app.seedChat(project: "work"));
+          app.container
+              .read(selectedChatIdProvider.notifier)
+              .select(chat.state.id);
+          await settleIo(tester);
+          expect(app.container.read(newChatPlaceProvider), isNull);
         },
       );
 

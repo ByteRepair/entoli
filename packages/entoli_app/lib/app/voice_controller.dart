@@ -5,6 +5,7 @@ import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/l10n/translation.dart" show Phrase;
 import "package:entoli_core/model/live_voice.dart" show LiveFailure;
+import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/voice.dart";
 import "package:entoli_core/transcript/translation.dart";
@@ -14,6 +15,7 @@ import "../core/l10n/translation.dart";
 import "../providers.dart";
 import "devices/chat.dart";
 import "hosted_chat.dart";
+import "new_chat_session.dart" show newChatPlaceProvider;
 import "selection.dart";
 import "read_aloud.dart";
 import "voice/microphone.dart";
@@ -269,13 +271,17 @@ class VoiceController implements VoiceStage, MicrophoneHolder {
   /// at a time — a second utterance arrives while this is still writing. See
   /// "How a session talks".
   Future<String?> _startChat() async {
+    // Where the new-chat screen says the chat goes, as its send would: a
+    // paired device's copy is not a chat this session can speak into.
+    final ProjectRef at =
+        _ref.read(newChatPlaceProvider) ?? _ref.read(selectedProjectProvider);
+    if (at.device != null) {
+      fail(Phrase((tr) => tr.shell.voiceModeRunsOnTheChatsDevice));
+      return null;
+    }
     final id = await (_creating ??= _ref
         .read(selectedChatIdProvider.notifier)
-        .create(
-          _ref.read(selectedProjectProvider),
-          meta: _meta,
-          select: false,
-        ));
+        .create(at, meta: _meta, select: false));
     // Made by the utterance that asked first, and its chat is this one's too.
     if (_chatId != null || !_ref.mounted) return id;
     if (id == null) {

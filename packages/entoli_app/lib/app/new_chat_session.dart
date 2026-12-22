@@ -32,6 +32,9 @@ class NewChatSession {
     _ref.listen(shownProjectProvider, (_, _) => _settle());
     _ref.listen(syncPeersProvider, (_, _) => _settle());
     _settle();
+    _placeNotifier = _ref.read(newChatPlaceProvider.notifier);
+    place.addListener(_publishPlace);
+    _publishPlace();
     _ref.listen(newChatPromptProvider, (_, prompt) {
       if (prompt == null) return;
       text.edit(prompt, prompt.length);
@@ -136,7 +139,23 @@ class NewChatSession {
     );
   }
 
+  late final NewChatPlace _placeNotifier;
+
+  /// What [newChatPlaceProvider] keeps of this session to know whose place it
+  /// holds: the session itself is not kept alive by an app-lifetime provider.
+  final _token = Object();
+
+  /// Tells [newChatPlaceProvider] where the place is, after the providers
+  /// that made or moved it are done: one provider may not write another while
+  /// it is building or notifying.
+  void _publishPlace() => Future.microtask(() {
+    if (_ref.mounted) _placeNotifier.set(_token, place.value);
+  });
+
   void dispose() {
+    place.removeListener(_publishPlace);
+    // After the life-cycle callback: a provider may not be written inside one.
+    Future.microtask(() => _placeNotifier.clear(_token));
     composer.dispose();
     place.dispose();
     meta.dispose();
@@ -144,6 +163,35 @@ class NewChatSession {
     if (text case final ChangeNotifier field) field.dispose();
   }
 }
+
+/// Where the new-chat screen would make its chat, for what reads it without
+/// keeping the session alive: the menus, which leave Voice Mode off where
+/// that chat would run on another device, and voice mode, which makes its
+/// chat there. Null while that screen is not up.
+class NewChatPlace extends Notifier<ProjectRef?> {
+  @override
+  ProjectRef? build() => null;
+
+  Object? _owner;
+
+  void set(Object owner, ProjectRef at) {
+    if (!ref.mounted) return;
+    _owner = owner;
+    state = at;
+  }
+
+  /// Only the owner's place is cleared: a screen coming up may set its place
+  /// before the one it replaces has let go.
+  void clear(Object owner) {
+    if (!ref.mounted || _owner != owner) return;
+    _owner = null;
+    state = null;
+  }
+}
+
+final newChatPlaceProvider = NotifierProvider<NewChatPlace, ProjectRef?>(
+  NewChatPlace.new,
+);
 
 final newChatSessionProvider = Provider.autoDispose<NewChatSession>((ref) {
   final session = NewChatSession(ref);

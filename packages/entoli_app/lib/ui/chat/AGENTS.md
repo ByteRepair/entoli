@@ -551,8 +551,11 @@ project badge — or picking the group again in the switcher, which `ProjectPick
 counts every pick for — resets the place to the group's home; a chosen device
 that goes away, or whose copy leaves the listing, puts the place on a copy the
 group has that is online (this device's where there is one). `send` starts the
-chat on the place, so the question, the starters and the composer's device
-follow it.
+chat on the place, so the question, the starters, the composer's device and the
+settings all follow it. **Voice mode is this device's** — a mirror's voice is
+its home device's — so the composer's voice button and the Voice Mode command
+are both off where the chat runs elsewhere: the command reads the place through
+`NewChatPlace`, which is null while that screen is not up.
 
 In the new-chat screen's bar, **`SyncIndicator`** is a dot saying whether any
 paired device is connected, and opens the **`DevicesDrawer`**: those devices, to

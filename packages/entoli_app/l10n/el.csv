@@ -35,6 +35,7 @@ shell.thisProjectKeepsNoMemories,"Αυτό το έργο δεν κρατά μν�
 shell.thisProjectHasNoSettings,"Αυτό το έργο δεν έχει ρυθμίσεις."
 shell.aPairedDevicesChatIsMoved,"Η συνομιλία μιας συζευγμένης συσκευής μπορεί να μετακινηθεί μόνο σε εκείνη τη συσκευή."
 shell.aPairedDevicesChatIsShared,"Η συνομιλία μιας συζευγμένης συσκευής μπορεί να κοινοποιηθεί μόνο από εκείνη τη συσκευή."
+shell.voiceModeRunsOnTheChatsDevice,"Η λειτουργία φωνής εκτελείται στη συσκευή όπου βρίσκεται η συνομιλία."
 shell.pinned,"Καρφιτσωμένες"
 shell.yesterday,"Χθες"
 shell.previous7Days,"Προηγούμενες 7 ημέρες"

@@ -18,6 +18,9 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show localProject;
 import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
 import "package:entoli_app/providers.dart";
+import "package:entoli_app/app/new_chat_session.dart"
+    show newChatPlaceProvider, newChatSessionProvider;
+import "package:entoli_app/data/sync/sync_hub.dart" show RemoteChatEntry;
 import "package:entoli_app/app/voice/talk_style.dart";
 import "package:entoli_app/app/chat_controller.dart";
 import "package:entoli_app/app/composer.dart"
@@ -143,6 +146,56 @@ void main() {
       expect(spokenInto(), isNull);
       expect(await app.repo.listChats(), isEmpty);
       expect(app.container.read(selectedChatIdProvider), isNull);
+    });
+
+    test("refuses to make its chat where voice cannot run", () async {
+      final paired = TestApp.create(
+        voiceModels: voiceModelIds,
+        remotes: [
+          RemoteChatEntry(
+            chatId: "r1",
+            deviceId: "desk",
+            deviceName: "Desktop",
+            state: makeState("r1", project: "work"),
+            online: true,
+          ),
+        ],
+      );
+      addTearDown(paired.dispose);
+      await paired.pickVoiceModels();
+      await paired.repo.createProject("work");
+      final session = paired.container.listen(
+        newChatSessionProvider,
+        (_, _) {},
+      );
+      addTearDown(session.close);
+      paired.container
+          .read(selectedProjectProvider.notifier)
+          .select(localProject("work"));
+      await paired.container.read(projectListProvider.future);
+      paired.container.read(newChatSessionProvider).pick((
+        device: "desk",
+        project: "work",
+      ));
+      await pumpEventQueue();
+      expect(paired.container.read(newChatPlaceProvider), (
+        device: "desk",
+        project: "work",
+      ));
+
+      await paired.container.read(voiceSeatProvider.notifier).open(null);
+      paired.voice.session!.hear("hello");
+      await waitFor(
+        () =>
+            paired.container.read(voiceSeatProvider)?.state.status ==
+            VoiceStatus.failed,
+        what: "the session to refuse a chat on another device",
+      );
+
+      expect(paired.container.read(selectedChatIdProvider), isNull);
+      expect(await paired.repo.listChats(), isEmpty);
+      paired.container.read(voiceSeatProvider.notifier).close();
+      await pumpEventQueue();
     });
 
     test("leaving without a word leaves nothing behind", () async {

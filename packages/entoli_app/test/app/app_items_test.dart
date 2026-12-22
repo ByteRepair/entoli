@@ -7,6 +7,7 @@ void main() {
     front: true,
     chatOpen: false,
     livesElsewhere: false,
+    voiceElsewhere: false,
     pinned: false,
     running: false,
     sidebarShown: true,
@@ -39,11 +40,12 @@ void main() {
     expect(availabilityOf(AppAction.newChat, facts), isA<Available>());
   });
 
-  test("a paired device's chat is not moved or shared here", () {
+  test("a paired device's chat is not moved, shared or voiced here", () {
     final elsewhere = (
       front: true,
       chatOpen: true,
       livesElsewhere: true,
+      voiceElsewhere: true,
       pinned: false,
       running: false,
       sidebarShown: true,
@@ -53,7 +55,34 @@ void main() {
     );
     expect(availabilityOf(AppAction.shareChat, elsewhere), isA<Unavailable>());
     expect(availabilityOf(AppAction.moveChat, elsewhere), isA<Unavailable>());
+    expect(
+      availabilityOf(Destination.voiceMode, elsewhere),
+      isA<Unavailable>(),
+    );
     expect(availabilityOf(AppAction.renameChat, elsewhere), isA<Available>());
+  });
+
+  test("the next chat on another device leaves a chat's own items asking for "
+      "a chat", () {
+    final next = (
+      front: true,
+      chatOpen: false,
+      livesElsewhere: false,
+      voiceElsewhere: true,
+      pinned: false,
+      running: false,
+      sidebarShown: true,
+      hasWorkspace: true,
+      hasMemories: true,
+      hasSettings: true,
+    );
+    final move = availabilityOf(AppAction.moveChat, next) as Unavailable;
+    expect(move.reason.english, "No chat is open.");
+    final voice = availabilityOf(Destination.voiceMode, next) as Unavailable;
+    expect(
+      voice.reason.english,
+      "Voice mode runs on the device the chat is on.",
+    );
   });
 
   test("only an item that is anywhere runs over a page", () {
@@ -61,6 +90,7 @@ void main() {
       front: false,
       chatOpen: true,
       livesElsewhere: false,
+      voiceElsewhere: false,
       pinned: false,
       running: true,
       sidebarShown: true,
@@ -79,6 +109,7 @@ void main() {
         front: true,
         chatOpen: true,
         livesElsewhere: false,
+        voiceElsewhere: false,
         pinned: true,
         running: false,
         sidebarShown: false,
