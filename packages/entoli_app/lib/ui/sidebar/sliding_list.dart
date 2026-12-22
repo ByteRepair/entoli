@@ -18,17 +18,13 @@ class SlidingItem {
 /// A sliver list whose rows slide from where they were to where they now sit
 /// when their order changes, matched across the change by [SlidingItem.key].
 ///
-/// Only the frame the new order is laid out in slides; a row scrolled into view
-/// later snaps, rather than flying in from an offset it last held when it was
-/// on screen.
+/// Rows that only arrived or left do not move anything: their going is a snap.
+/// Only the frame a reorder is laid out in slides; a row scrolled into view
+/// later snaps, rather than flying in from an offset it last held on screen.
 class SlidingList extends StatefulWidget {
-  const SlidingList({super.key, required this.items, this.sliding = true});
+  const SlidingList({super.key, required this.items});
 
   final List<SlidingItem> items;
-
-  /// Whether a change of order slides or snaps. A filter that changes what is
-  /// listed snaps: it did not move anything.
-  final bool sliding;
 
   @override
   State<SlidingList> createState() => _SlidingListState();
@@ -40,9 +36,9 @@ class _SlidingListState extends State<SlidingList> {
   @override
   Widget build(BuildContext context) {
     final items = widget.items;
-    _motion.hear([for (final item in items) item.key], sliding: widget.sliding);
+    _motion.hear([for (final item in items) item.key]);
     final indexOfKey = {for (var i = 0; i < items.length; i++) items[i].key: i};
-    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final still = MediaQuery.disableAnimationsOf(context);
     final duration = still ? Duration.zero : _slideTime;
     return SliverList(
       delegate: SliverChildBuilderDelegate(
@@ -70,13 +66,23 @@ class _OrderMotion {
 
   List<Key> _keys = const [];
 
-  void hear(List<Key> keys, {required bool sliding}) {
+  void hear(List<Key> keys) {
     if (listEquals(keys, _keys)) return;
+    final before = _keys;
     _keys = keys;
-    if (!sliding) {
-      settled = true;
-      return;
-    }
+    final kept = keys.toSet();
+    final was = before.toSet();
+    final stayed = [
+      for (final key in before)
+        if (kept.contains(key)) key,
+    ];
+    final now = [
+      for (final key in keys)
+        if (was.contains(key)) key,
+    ];
+    // Rows only came or went: what remained is in the same order, so nothing
+    // moved. A filter is this.
+    if (listEquals(stayed, now)) return;
     settled = false;
     SchedulerBinding.instance.addPostFrameCallback((_) => settled = true);
   }
@@ -111,10 +117,10 @@ class _SlidingRowState extends State<_SlidingRow>
   void didUpdateWidget(_SlidingRow oldWidget) {
     super.didUpdateWidget(oldWidget);
     _slide.duration = widget.duration;
-    // A reorder can leave the sliver's own extent unchanged, and with it the
-    // sliver's paint; a row whose content is unchanged is not painted again
-    // unless it says so, and paint is where it learns its new place.
-    _slide.render?.markNeedsPaint();
+    // A row that stayed at its index moved nowhere; a reorder can leave the
+    // sliver's own extent unchanged, so the row it did move has to say it
+    // needs painting again to learn its new place.
+    if (widget.index != oldWidget.index) _slide.render?.markNeedsPaint();
   }
 
   @override
@@ -214,6 +220,11 @@ class _RenderSlide extends RenderProxyBox {
   }
 
   final _RowSlide _slide;
+
+  /// A layer of its own, so a slide repaints this row alone rather than the
+  /// viewport over it.
+  @override
+  bool get isRepaintBoundary => true;
 
   @override
   void paint(PaintingContext context, Offset offset) {

@@ -278,10 +278,6 @@ class _ProjectChatList extends ConsumerWidget {
       list: chats.isEmpty
           ? null
           : _ChatList(
-              // A project of its own, so switching projects starts a fresh
-              // list rather than sliding this project's rows from the last
-              // one's places.
-              key: ValueKey(group.name),
               chats: chats,
               query: query,
               tile: (chat) => switch (mirrored[chat.id]) {
@@ -330,33 +326,27 @@ class _MirroredChatTile extends StatelessWidget {
 /// One row of the sidebar's flat list: a date's heading, or the chats a family
 /// holds.
 sealed class _ChatEntry {
-  const _ChatEntry();
+  const _ChatEntry(this.key);
 
   /// What the list matches this row by across a reorder.
-  Key get key;
+  final Key key;
 
   Widget build(Widget Function(ChatState) row);
 }
 
 class _HeadingEntry extends _ChatEntry {
-  const _HeadingEntry(this.heading);
+  _HeadingEntry(this.heading) : super(ValueKey(("heading", heading)));
 
   final String heading;
-
-  @override
-  Key get key => ValueKey(("heading", heading));
 
   @override
   Widget build(Widget Function(ChatState) row) => ListHeading(heading);
 }
 
 class _FamilyEntry extends _ChatEntry {
-  const _FamilyEntry(this.family);
+  _FamilyEntry(this.family) : super(ValueKey(("family", family.chat.id)));
 
   final ChatFamily family;
-
-  @override
-  Key get key => ValueKey(("family", family.chat.id));
 
   @override
   Widget build(Widget Function(ChatState) row) =>
@@ -365,13 +355,8 @@ class _FamilyEntry extends _ChatEntry {
 
 /// The chats of the project being shown, filtered by the search field and
 /// headed by when they were last touched.
-class _ChatList extends StatefulWidget {
-  const _ChatList({
-    super.key,
-    required this.chats,
-    required this.query,
-    this.tile,
-  });
+class _ChatList extends StatelessWidget {
+  const _ChatList({required this.chats, required this.query, this.tile});
 
   final List<ChatState> chats;
   final ValueNotifier<String> query;
@@ -380,28 +365,18 @@ class _ChatList extends StatefulWidget {
   final Widget Function(ChatState chat)? tile;
 
   @override
-  State<_ChatList> createState() => _ChatListState();
-}
-
-class _ChatListState extends State<_ChatList> {
-  String? _query;
-
-  @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<String>(
-      valueListenable: widget.query,
+      valueListenable: query,
       builder: (context, text, _) {
-        final typed = _query != null && text != _query;
-        _query = text;
         final groups = groupChatsByDate(
-          widget.chats,
+          chats,
           now: DateTime.now(),
           tr: context.tr,
           query: text,
         );
         if (groups.isEmpty) return Nothing(_noMatch.said(context.tr));
-        Widget row(ChatState chat) =>
-            widget.tile?.call(chat) ?? _ChatTile(chat: chat);
+        Widget row(ChatState chat) => tile?.call(chat) ?? _ChatTile(chat: chat);
         final entries = [
           for (final group in groups) ...[
             _HeadingEntry(group.heading),
@@ -414,7 +389,6 @@ class _ChatListState extends State<_ChatList> {
         return CustomScrollView(
           slivers: [
             SlidingList(
-              sliding: !typed,
               items: [
                 for (final entry in entries)
                   SlidingItem(key: entry.key, builder: (_) => entry.build(row)),

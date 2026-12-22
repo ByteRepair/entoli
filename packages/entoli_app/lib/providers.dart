@@ -1444,10 +1444,8 @@ final chatListProvider = FutureProvider<List<ChatState>>(
 /// Keeps the sidebar's list in step with what is written to the chats on disk,
 /// wherever the write came from; read once at startup.
 ///
-/// A turn opening saves the chat's state with a new `updatedAt`, which is what
-/// moves its row up the list, so a [StateChanged] has to re-read the list.
-/// [Appended] is not heard: a reply streams records many times a second and
-/// none of them is drawn in the list, which reads `state.json` alone.
+/// [StateChanged] is what a turn opening writes when it stamps a chat's
+/// `updatedAt`; [Appended] is not heard, the list drawing `state.json` alone.
 final chatListRefreshProvider = Provider<void>((ref) {
   final repo = ref.watch(chatRepositoryProvider);
   final sub = repo.changes.listen((event) {

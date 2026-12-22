@@ -15,28 +15,23 @@ void main() {
     ),
   );
 
-  Widget page(
-    List<String> ids, {
-    bool motion = true,
-    bool sliding = true,
-    List<String>? taps,
-  }) => MaterialApp(
-    home: Builder(
-      builder: (context) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(disableAnimations: !motion),
-        child: Scaffold(
-          body: CustomScrollView(
-            slivers: [
-              SlidingList(
-                sliding: sliding,
-                items: [for (final id in ids) row(id, taps: taps)],
+  Widget page(List<String> ids, {bool motion = true, List<String>? taps}) =>
+      MaterialApp(
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: !motion),
+            child: Scaffold(
+              body: CustomScrollView(
+                slivers: [
+                  SlidingList(
+                    items: [for (final id in ids) row(id, taps: taps)],
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
-      ),
-    ),
-  );
+      );
 
   testWidgets("a row that moved is painted at its old place, then slides up", (
     tester,
@@ -69,13 +64,14 @@ void main() {
     expect(taps, ["b"]);
   });
 
-  testWidgets("a changed order snaps when sliding is off", (tester) async {
-    await tester.pumpWidget(page(["a", "b"], sliding: false));
-    final oldTop = tester.getTopLeft(find.text("b")).dy;
+  testWidgets("rows that only came or went snap", (tester) async {
+    await tester.pumpWidget(page(["a", "b", "c"]));
+    final oldTop = tester.getTopLeft(find.text("c")).dy;
 
-    await tester.pumpWidget(page(["b", "a"], sliding: false));
-    expect(tester.getTopLeft(find.text("b")).dy, 0);
-    expect(tester.getTopLeft(find.text("a")).dy, oldTop);
+    // b filtered out: what is left is in the order it was.
+    await tester.pumpWidget(page(["a", "c"]));
+    expect(tester.getTopLeft(find.text("c")).dy, oldTop - 40);
+    expect(tester.getTopLeft(find.text("a")).dy, 0);
   });
 
   testWidgets("takes no time where the platform asks for no animation", (

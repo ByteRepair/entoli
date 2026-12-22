@@ -53,20 +53,21 @@ chat's `updatedAt`: that is what brings a chat back to the top after a message.
 `Appended` is deliberately not heard: a reply streams log records many times a
 second and none of them is drawn in the list.
 
-When the order changes, a row is painted at its old place and slides to the new
-one over 220ms, easing out, and takes no time where the platform asks for no
-animation. Only the frame the new order is laid out in slides: `_OrderMotion`
-closes it after that frame, so a row scrolled into view later snaps rather than
-flying in from an offset it last held on screen. Typing in the search field
-snaps too, having moved nothing, and the list is keyed by its project so a
-switch starts fresh.
+When the order of the rows that stayed changes, a row is painted at its old
+place and slides to the new one over 220ms, easing out, and takes no time where
+the platform asks for no animation. Rows that only came or went are not a
+reorder: what is left is in the order it was, so a filter snaps. Only the frame
+the new order is laid out in slides: `_OrderMotion` closes it after that frame,
+so a row scrolled into view later snaps rather than flying in from an offset it
+last held on screen.
 
 A row is the sliver's own child — the delegate's repaint boundary and
 `IndexedSemantics` sit inside it — so hit testing answers to where the row is
-drawn rather than where it was laid out. Its render object reads its own
-`layoutOffset` in `paint`, and `didUpdateWidget` marks it needing paint,
-because a reorder can leave the sliver's extent unchanged and so leave it
-unpainted.
+drawn rather than where it was laid out, and its render object is a repaint
+boundary of its own so a slide redraws the one row. It reads its own
+`layoutOffset` in `paint`, and `didUpdateWidget` marks it needing paint only
+when its index changed, because a reorder can leave the sliver's extent
+unchanged and so leave the moved row unpainted.
 
 ## Projects
 
