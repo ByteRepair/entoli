@@ -544,7 +544,9 @@ one.** `work` on a laptop and `work` on a phone are different directories that
 happen to share a name; folding them into one entry would put two
 conversations under a heading that is true of neither. `selectedProjectProvider`
 holds one, so there is one selection rather than a local one and a remote one
-beside it, and it is where a new chat goes on whichever device that is. Paths
+beside it, and it is where a new chat goes on whichever device that is, unless
+the new-chat screen chose another device's copy of the same project
+(`NewChatSession.place`). Paths
 are still built from the name alone, and only for this device's: `AppConfig`
 and the other `String? project` parameters are about this disk, and nothing
 remote ever becomes one.

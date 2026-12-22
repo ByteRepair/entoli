@@ -90,6 +90,12 @@ class SelectedProject extends Notifier<ProjectRef> {
   @override
   ProjectRef build() => localProject(null);
 
+  /// Re-picking the project already selected still reaches the listeners: a
+  /// new chat may have been put on another device's copy of the group, and
+  /// picking the group again in the switcher is how that goes back to home.
+  @override
+  bool updateShouldNotify(ProjectRef previous, ProjectRef next) => true;
+
   void select(ProjectRef project) => state = project;
 
   /// A chat of the one being left is not in the list any more, so keeping it

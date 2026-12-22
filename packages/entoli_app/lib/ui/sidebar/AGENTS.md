@@ -73,8 +73,9 @@ unchanged and so leave the moved row unpainted.
 
 The sidebar shows one project at a time. `chatListProvider` holds every chat in
 every project (one store read), and the sidebar filters on
-`selectedProjectProvider`, where a new chat goes too. Switching projects clears
-the selected chat, no longer in the list.
+`selectedProjectProvider`, where a new chat goes unless the new-chat screen
+picked another device's copy of the same project (`NewChatSession.place`).
+Switching projects clears the selected chat, no longer in the list.
 
 ## Sub-sessions
 

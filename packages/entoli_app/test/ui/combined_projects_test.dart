@@ -131,12 +131,14 @@ void main() {
     RemoteChatEntry mirror(
       String id,
       String? project, {
+      String device = "desk",
+      String name = "Desktop",
       bool online = true,
       bool kept = false,
     }) => RemoteChatEntry(
       chatId: id,
-      deviceId: "desk",
-      deviceName: "Desktop",
+      deviceId: device,
+      deviceName: name,
       state: makeState(id, project: project),
       online: online,
       kept: kept,
@@ -506,6 +508,88 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text("On this device"), findsNothing);
         expect(find.byType(ActionChip), findsNothing);
+      });
+
+      testWidgets(
+        "a project only paired devices have goes to the copy that is up",
+        (tester) async {
+          app = TestApp.create(
+            remotes: [
+              mirror("r1", "art", online: false, kept: true),
+              mirror("r2", "art", device: "phone", name: "Phone"),
+            ],
+          );
+          await open(tester);
+          // The badge selects the group's home, Desktop, which is away.
+          await badge(tester, "art");
+
+          expect(place(), (device: "phone", project: "art"));
+          expect(find.widgetWithText(ActionChip, "On Phone"), findsOneWidget);
+        },
+      );
+
+      testWidgets("a device that is away still opens the menu", (tester) async {
+        app = TestApp.create(
+          remotes: [
+            mirror("r1", "art", online: false, kept: true),
+            mirror(
+              "r2",
+              "art",
+              device: "phone",
+              name: "Phone",
+              online: false,
+              kept: true,
+            ),
+          ],
+        );
+        await open(tester);
+        await badge(tester, "art");
+
+        expect(
+          find.widgetWithText(ActionChip, "On Desktop · offline"),
+          findsOneWidget,
+        );
+        await openMenu(tester);
+        expect(
+          tester
+              .widget<CheckedPopupMenuItem<ProjectRef>>(
+                menuItem("Desktop · offline"),
+              )
+              .enabled,
+          isFalse,
+        );
+        expect(
+          tester
+              .widget<CheckedPopupMenuItem<ProjectRef>>(
+                menuItem("Phone · offline"),
+              )
+              .enabled,
+          isFalse,
+        );
+      });
+
+      testWidgets("picking the project again puts the place back on its home", (
+        tester,
+      ) async {
+        app = TestApp.create(remotes: [mirror("r1", "work")]);
+        await io(tester, () => app.repo.createProject("work"));
+        await open(tester);
+        await badge(tester, "work");
+        await openMenu(tester);
+        await tester.tap(menuItem("Desktop"));
+        await tester.pumpAndSettle();
+        expect(place(), (device: "desk", project: "work"));
+
+        app.container
+            .read(selectedProjectProvider.notifier)
+            .switchTo(localProject("work"));
+        await tester.pumpAndSettle();
+
+        expect(place(), localProject("work"));
+        expect(
+          find.widgetWithText(ActionChip, "On this device"),
+          findsOneWidget,
+        );
       });
     });
   });

@@ -35,17 +35,26 @@ class NewChatDevicePicker extends ConsumerWidget {
           final project = ref.watch(projectProvider(place));
           final name = ref.watch(project.device.name);
           final online = ref.watch(project.device.online);
-          final label = place.device == null
-              ? context.tr.chat.onThisDevice
-              : context.tr.chat.onDevice(
-                  device: _deviceLabel(context, name, online: online),
-                );
-          if (alone || !online) return _DeviceChoice(label: label);
+          final label = switch ((place.device, online)) {
+            (null, _) => context.tr.chat.onThisDevice,
+            (_, true) => context.tr.chat.onDevice(
+              device: _deviceName(context, name),
+            ),
+            (_, false) => context.tr.chat.onDeviceOffline(
+              device: _deviceName(context, name),
+            ),
+          };
+          // A project only a paired device has says whose it is and offers
+          // nothing to pick; where there are places beside this one it stays
+          // a chip, even with the placed device away, so an online one is
+          // still in reach.
           return Builder(
             builder: (context) => _DeviceChoice(
               label: label,
-              tooltip: context.tr.chat.chooseTheDeviceForThisChat,
-              onTap: () => _choose(context, ref, session, places, place),
+              tooltip: alone
+                  ? null
+                  : context.tr.chat.chooseTheDeviceForThisChat,
+              onTap: alone ? null : () => _choose(context, ref, places, place),
             ),
           );
         },
@@ -56,19 +65,19 @@ class NewChatDevicePicker extends ConsumerWidget {
   Future<void> _choose(
     BuildContext context,
     WidgetRef ref,
-    NewChatSession session,
     List<ProjectRef> places,
     ProjectRef selected,
   ) async {
     PopupMenuEntry<ProjectRef> item(ProjectRef at) {
       final project = ref.read(projectProvider(at));
       final online = ref.read(project.device.online);
+      final name = _deviceName(context, ref.read(project.device.name));
       return CheckedPopupMenuItem<ProjectRef>(
         value: at,
         checked: at == selected,
         enabled: online,
         child: Text(
-          _deviceLabel(context, ref.read(project.device.name), online: online),
+          online ? name : context.tr.chat.deviceOffline(device: name),
         ),
       );
     }
@@ -76,18 +85,13 @@ class NewChatDevicePicker extends ConsumerWidget {
     final picked = await showAnchoredMenu<ProjectRef>(context, [
       for (final at in places) item(at),
     ]);
-    if (picked != null) session.place.value = picked;
+    if (picked == null || !context.mounted) return;
+    ref.read(newChatSessionProvider).pick(picked);
   }
 }
 
-String _deviceLabel(
-  BuildContext context,
-  String? name, {
-  required bool online,
-}) {
-  final device = name ?? context.tr.devices.thisDevice;
-  return online ? device : context.tr.chat.deviceOffline(device: device);
-}
+String _deviceName(BuildContext context, String? name) =>
+    name ?? context.tr.devices.thisDevice;
 
 /// A chip when [onTap] says the device can be changed, a quiet label where
 /// there is nothing to pick.
@@ -109,7 +113,7 @@ class _DeviceChoice extends StatelessWidget {
         ),
       );
     }
-    final chip = ActionChip(
+    return ActionChip(
       label: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -123,11 +127,8 @@ class _DeviceChoice extends StatelessWidget {
           const Icon(Icons.arrow_drop_down, size: 18),
         ],
       ),
+      tooltip: tooltip,
       onPressed: onTap,
     );
-    return switch (tooltip) {
-      null => chip,
-      final message => Tooltip(message: message, child: chip),
-    };
   }
 }
