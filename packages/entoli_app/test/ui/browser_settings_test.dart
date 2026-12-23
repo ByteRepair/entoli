@@ -1,3 +1,6 @@
+import "dart:io";
+
+import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
@@ -19,11 +22,8 @@ void main() {
   testWidgets("Android turns the WebView on and off rather than picking a "
       "browser", (tester) async {
     app = TestApp.create(
-      browser: (config) => CdpBrowser(
-        browserDir: p.join(config.dataDir, "browser"),
+      browser: (config) => WebViewBrowser(
         picked: () => AppSettings.load(config).agentBrowser,
-        visible: () => AppSettings.load(config).agentBrowserVisible,
-        environment: () => const {},
         embedded: HeliumDownload(p.join(config.dataDir, "browser")),
         webViews: const MethodChannel("agent_chat/browser"),
       ),
@@ -32,6 +32,7 @@ void main() {
     await pumpSettings(tester, app, SettingsCategory.agentBrowser);
 
     expect(find.text("Show the browser window"), findsNothing);
+    expect(find.text("Close an idle browser tab after"), findsNothing);
     expect(find.text("Embedded browser"), findsNothing);
     final browser = app.container.read(agentBrowserProvider);
     expect(browser.configured, isTrue);
@@ -50,5 +51,34 @@ void main() {
     await tester.tap(find.text("Let the agent use a browser"));
     await tester.pumpAndSettle();
     expect(browser.configured, isTrue);
+  });
+
+  testWidgets("a desktop's idle browser timeout is a setting", (tester) async {
+    app = TestApp.create(
+      browser: (config) => DesktopBrowser(
+        browserDir: p.join(config.dataDir, "browser"),
+        picked: () => Platform.resolvedExecutable,
+        visible: () => AppSettings.load(config).agentBrowserVisible,
+        environment: () => const {},
+        embedded: HeliumDownload(p.join(config.dataDir, "browser")),
+      ),
+    );
+    useWindow(tester, const Size(1200, 1600));
+    await pumpSettings(tester, app, SettingsCategory.agentBrowser);
+
+    expect(find.text("Close an idle browser tab after"), findsOneWidget);
+    expect(
+      app.container.read(appSettingsProvider).agentBrowserIdle,
+      BrowserIdle.tenMinutes,
+    );
+
+    await tester.tap(find.byType(DropdownButtonFormField<BrowserIdle?>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("30 minutes").last);
+    await tester.pumpAndSettle();
+    expect(
+      app.container.read(appSettingsProvider).agentBrowserIdle,
+      BrowserIdle.thirtyMinutes,
+    );
   });
 }

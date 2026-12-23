@@ -1,4 +1,5 @@
-import "../agent_browser.dart" show BrowserApproval, BrowserUploadPolicy;
+import "../agent_browser.dart"
+    show BrowserApproval, BrowserIdle, BrowserUploadPolicy;
 import "../app_theme.dart";
 import "../assistant_view.dart";
 import "../editor_preferences.dart";
@@ -959,6 +960,13 @@ abstract final class SettingKeys {
     BoolCodec(),
     fallback: false,
     advancedAt: _advancedInApp,
+  );
+
+  /// How long a desktop browser tab may go unused before its page is closed.
+  static const agentBrowserIdle = DefaultedSetting<BrowserIdle>(
+    "agentBrowserIdle",
+    EnumCodec(BrowserIdle.values),
+    fallback: BrowserIdle.tenMinutes,
   );
 
   /// Who is asked before the browser's agent opens a page or acts on one.

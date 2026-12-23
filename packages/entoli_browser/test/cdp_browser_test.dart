@@ -3,7 +3,7 @@ import "dart:io";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_browser/cdp_browser.dart"
-    show CdpBrowser, looksLikeChallenge, pageAddress, reapLostBrowser;
+    show DesktopBrowser, looksLikeChallenge, pageAddress, reapLostBrowser;
 import "package:entoli_browser/helium.dart";
 import "package:entoli_core/model/agent_browser.dart";
 
@@ -11,7 +11,7 @@ void main() {
   test("a quit ends the hiding and any sign-in waiting on the user", () async {
     final dir = Directory.systemTemp.createTempSync("agent-browser-quit");
     addTearDown(() => dir.deleteSync(recursive: true));
-    final browser = CdpBrowser(
+    final browser = DesktopBrowser(
       browserDir: dir.path,
       picked: () => null,
       embedded: HeliumDownload(dir.path),
@@ -73,7 +73,7 @@ void main() {
       addTearDown(() => dir.deleteSync(recursive: true));
       File("${dir.path}/profile/Default/Cookies").createSync(recursive: true);
       File("${dir.path}/download/kept").createSync(recursive: true);
-      final browser = CdpBrowser(
+      final browser = DesktopBrowser(
         browserDir: dir.path,
         picked: () => null,
         embedded: HeliumDownload(dir.path),

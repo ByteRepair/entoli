@@ -1342,17 +1342,22 @@ browser off still read pages.
 A real browser window, with a profile of its own under
 `<cache>/browser/profile/` so a login the agent makes is kept, driven over the
 Chrome DevTools Protocol. `AgentBrowser` is the port
-(`packages/entoli_core/lib/model/agent_browser.dart`), `CdpBrowser` the
-implementation (the `entoli_browser` adapter, bound in
-`packages/entoli_app/lib/core/platform/host.dart`) — iOS's through a stand-in
+(`packages/entoli_core/lib/model/agent_browser.dart`), implemented by
+`DesktopBrowser` on the desktops and `WebViewBrowser` on the phones in the
+`entoli_browser` adapter, bound in
+`packages/entoli_app/lib/core/platform/host.dart` — iOS's through a stand-in
 for the protocol — `UnavailableAgentBrowser` where there is none, and the
-settings category is not drawn where `available` is false. How the browser is
-launched, hidden, read and driven, Helium, the phones' web views, the file
-chooser and downloads are in `packages/entoli_browser/lib/AGENTS.md`. Settings >
-Agent Browser writes `agentBrowser`: null off, `embedded` for the downloaded
-Helium, or a Chromium-family executable's path, detected or picked with a file
-picker and launched once to prove it answers before it is saved. Firefox is not
-offered: it speaks WebDriver BiDi, not this protocol.
+settings category is not drawn where `available` is false. `beginTurn` and
+`endTurn` mark a chat's tab as needed while its turn runs, so the desktop
+driver does not reclaim it; `closeTab` drops it when the chat is deleted.
+How the browser is launched, hidden, read and driven, its idle timeout, the
+per-tab lifecycle, the phones' web views, the file chooser and downloads are
+in `packages/entoli_browser/lib/AGENTS.md`. Settings > Agent Browser writes
+`agentBrowser`: null off, `embedded` for the downloaded Helium, or a
+Chromium-family executable's path, detected or picked with a file picker and
+launched once to prove it answers before it is saved, and `agentBrowserIdle`
+for how long a desktop tab may go unused. Firefox is not offered: it speaks
+WebDriver BiDi, not this protocol.
 
 The tools are `BrowserScope`'s (see "Tools"), opened by the `browser` skill. A
 `webfetch` that met a wall names the skill.
@@ -1416,11 +1421,13 @@ the same. What is noted: the user's back and forward with the address reached
 (`historyBack` is the user's back; the agent's `back` leaves no note, it being
 the agent's own move), reload, hiding and giving back (the agent's own hide is
 not noted back to it), the quit with who quit it (`close(why:)`: the user, the
-idle timer; the window closed by hand or a crash, which `cdp.done` turns into
-the same quit), a restart (the settings changed, or the user opening a window
-from another chat's card, which every chat's tab but the showing one hears of),
-and one "clicked or typed in the page" however much the user did — never what
-they typed. A note is scrubbed of sign-in values as it is written, since the
+window closed by hand, or a restore that failed), a tab closed for idleness
+(the next call reopens it at its remembered address), a browser restarted
+after its connection dropped or the machine slept (and the page it reopened),
+a restart (the settings changed, or the user opening a window from another
+chat's card, which every chat's tab but the showing one hears of), and one
+"clicked or typed in the page" however much the user did — never what they
+typed. A note is scrubbed of sign-in values as it is written, since the
 quit it may describe drops them. A note waits for the agent's next browser call,
 in this turn or a later one; an agent that never uses the browser again is never
 told, and does not need to be.
