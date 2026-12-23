@@ -63,10 +63,15 @@ abstract class CdpBrowser extends AgentBrowser {
   @override
   ValueListenable<Set<String>> get openTabs => _openTabs;
 
-  void _tabsChanged() => _openTabs.value = {
-    for (final entry in _tabs.entries)
-      if (entry.value._shown.value != null) entry.key,
-  };
+  void _tabsChanged() {
+    final next = {
+      for (final entry in _tabs.entries)
+        if (entry.value._shown.value != null) entry.key,
+    };
+    final current = _openTabs.value;
+    if (next.length == current.length && next.containsAll(current)) return;
+    _openTabs.value = next;
+  }
 
   BrowserConnection? _running;
   Future<BrowserConnection>? _starting;
@@ -127,7 +132,6 @@ abstract class CdpBrowser extends AgentBrowser {
     for (final tab in _tabs.values) {
       tab._secrets.clear();
       tab._signedIn.clear();
-      tab._lastUrl = null;
       // Not `unhide`: nobody gave it back, and the quit is the note.
       tab._hold.value = null;
     }
@@ -212,7 +216,7 @@ class _CdpTab implements BrowserTab {
   String? get lastUrl => _lastUrl;
 
   void _rememberUrl(String url) {
-    if (url.isEmpty || url == "about:blank") return;
+    if (!restorableUrl(url)) return;
     _lastUrl = url;
     _browser._urlChanged(chatId, url);
   }
@@ -306,7 +310,9 @@ class _CdpTab implements BrowserTab {
     return notes;
   }
 
-  Future<({CdpConnection cdp, String target, String session})> _attach() async {
+  Future<({CdpConnection cdp, String target, String session})> _attach({
+    bool restore = true,
+  }) async {
     final running = await _browser._ensure(chatId);
     final cdp = running.cdp;
     var page = _page;
@@ -319,7 +325,7 @@ class _CdpTab implements BrowserTab {
         opened: ++_opened,
         url: "about:blank",
         title: "",
-        navigateTo: _lastUrl ?? _browser._savedUrl(chatId),
+        navigateTo: restore ? (_lastUrl ?? _browser._savedUrl(chatId)) : null,
       );
     }
     // In front, or Chrome throttles it and a screenshot of it never comes.
@@ -418,8 +424,9 @@ class _CdpTab implements BrowserTab {
           throw CdpException("The page did not load: $error");
         }
         await _waitReady(cdp, session);
-      } catch (_) {
+      } catch (e) {
         if (failOnNavigation) rethrow;
+        logFailure(_tag, "a remembered page could not be reopened", e);
         // The tab is still usable; leave it on the blank page.
       }
     }
@@ -429,8 +436,8 @@ class _CdpTab implements BrowserTab {
   /// Waits until a reopened page has a document, rather than describing one
   /// half-way through navigating.
   static Future<void> _waitReady(CdpConnection cdp, String session) async {
-    final deadline = DateTime.now().add(const Duration(seconds: 10));
-    while (DateTime.now().isBefore(deadline)) {
+    final watch = Stopwatch()..start();
+    while (watch.elapsed < const Duration(seconds: 10)) {
       try {
         final value = await cdp.send(
           "Runtime.evaluate",
@@ -469,8 +476,8 @@ class _CdpTab implements BrowserTab {
     await _openAt(cdp, windowed: windowed);
   }
 
-  /// Opens this tab's last page in [cdp].
-  Future<void> _openAt(CdpConnection cdp, {required bool windowed}) async {
+  /// Opens this tab's last page in [cdp], returning the address it was.
+  Future<String?> _openAt(CdpConnection cdp, {required bool windowed}) async {
     final restore = _lastUrl ?? _browser._savedUrl(chatId);
     final target = await _createTarget(cdp);
     await _attachTarget(
@@ -481,8 +488,9 @@ class _CdpTab implements BrowserTab {
       url: "about:blank",
       title: "",
       navigateTo: restore,
-      failOnNavigation: restore != null && restore != "about:blank",
+      failOnNavigation: restore != null,
     );
+    return restore;
   }
 
   /// Reopens this tab in a new process after the old browser died.
@@ -490,9 +498,8 @@ class _CdpTab implements BrowserTab {
     CdpConnection cdp, {
     required bool windowed,
   }) async {
-    final restore = _lastUrl ?? _browser._savedUrl(chatId);
-    await _openAt(cdp, windowed: windowed);
-    if (restore != null && restore != "about:blank") {
+    final restore = await _openAt(cdp, windowed: windowed);
+    if (restore != null) {
       _note("The browser restarted and reopened $restore.");
     }
   }
@@ -673,7 +680,7 @@ class _CdpTab implements BrowserTab {
   @override
   Future<String> goto(String url) => _using(() async {
     final target = pageAddress(url);
-    final page = await _attach();
+    final page = await _attach(restore: false);
     _lastClick = null;
     String? error;
     await _act(() async {

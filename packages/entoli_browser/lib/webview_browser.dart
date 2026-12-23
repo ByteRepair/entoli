@@ -24,9 +24,6 @@ class WebViewBrowser extends CdpBrowser {
   @override
   bool get _webKit => Platform.isIOS;
 
-  @override
-  bool get _usesWebViews => true;
-
   String? get _executable {
     final value = picked();
     return value == null || value == webViewBrowserId ? webViewBrowserId : null;
@@ -34,9 +31,6 @@ class WebViewBrowser extends CdpBrowser {
 
   @override
   bool get configured => _executable != null;
-
-  @override
-  bool get inApp => true;
 
   final _sinceUse = Stopwatch();
   Timer? _idleTimer;
@@ -57,7 +51,11 @@ class WebViewBrowser extends CdpBrowser {
     }
     _idleTimer = null;
     unawaited(
-      close(why: "The browser quit after ${idle.inMinutes} idle minutes."),
+      close(
+        why: "The browser quit after ${idle.inMinutes} idle minutes.",
+      ).catchError((Object e) {
+        logFailure(_tag, "the WebView browser could not quit", e);
+      }),
     );
   }
 
@@ -73,6 +71,9 @@ class WebViewBrowser extends CdpBrowser {
     final running = _running;
     if (running != null && !running.cdp.isClosed) {
       return running as _WebViewConnection;
+    }
+    if (running != null) {
+      await _quit("The browser restarted: its connection closed.");
     }
     final starting = _starting ??= _connectWebViews().then((started) {
       _running = started;
@@ -98,6 +99,9 @@ class WebViewBrowser extends CdpBrowser {
   /// named for this process, which Chromium lets only this app's own user
   /// (and adb's shell) connect to.
   Future<_WebViewConnection> _connectWebViews() async {
+    if (_webKit) {
+      return _WebViewConnection(WebKitConnection(_channel));
+    }
     await webViews!.invokeMethod<void>("start");
     final socket = InternetAddress(
       "@webview_devtools_remote_$pid",
@@ -153,7 +157,20 @@ class WebViewBrowser extends CdpBrowser {
           "The user deleted the browser's data: every site is "
           "signed out.",
     );
+    for (final tab in _tabs.values) {
+      tab._lastUrl = null;
+    }
     await webViews!.invokeMethod<void>("clearData");
+  }
+
+  @override
+  Future<void> close({String why = "The user quit the browser."}) async {
+    if (why == "The user quit the browser.") {
+      for (final tab in _tabs.values) {
+        tab._lastUrl = null;
+      }
+    }
+    await super.close(why: why);
   }
 
   @override
@@ -170,13 +187,11 @@ class WebViewBrowser extends CdpBrowser {
 
   @override
   Future<void> _show(_CdpTab tab) async {
+    await tab._attach();
     // iOS's page is put on screen as it is, with no restart.
     if (_webKit) {
-      await tab._attach();
       await webViews!.invokeMethod<void>("show", {"chat": tab.chatId});
-      return;
     }
-    await tab._attach();
   }
 
   @override

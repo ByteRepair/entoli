@@ -31,7 +31,7 @@ class DesktopBrowser extends CdpBrowser {
   /// own.
   final Map<String, String> Function() environment;
 
-  static Duration? _tenIdleMinutes() => const Duration(minutes: 10);
+  static Duration? _tenIdleMinutes() => BrowserIdle.tenMinutes.duration;
 
   /// How long a tab may go unused before it is closed; null never reclaims for
   /// idleness. Read afresh so a setting change reaches a running browser.
@@ -49,18 +49,6 @@ class DesktopBrowser extends CdpBrowser {
   @override
   bool get configured => _executable != null;
 
-  @override
-  bool get inApp => false;
-
-  @override
-  bool get trustedInput => true;
-
-  @override
-  bool get _usesWebViews => false;
-
-  @override
-  MethodChannel? get webViews => null;
-
   /// Each executable's own user agent with "Headless" taken out, learned on
   /// its first hidden launch this run.
   final _userAgents = <String, String>{};
@@ -70,6 +58,7 @@ class DesktopBrowser extends CdpBrowser {
   final _demand = <String, TabDemand>{};
   Timer? _idleTimer;
   Future<void>? _recovering;
+  var _lifetime = 0;
 
   TabDemand _demandOf(String chatId) =>
       _demand.putIfAbsent(chatId, () => TabDemand(_awake.elapsed));
@@ -78,7 +67,6 @@ class DesktopBrowser extends CdpBrowser {
   @override
   void _touch(String chatId) {
     _demandOf(chatId).touch(_awake.elapsed);
-    _rescheduleIdle();
   }
 
   @override
@@ -131,9 +119,9 @@ class DesktopBrowser extends CdpBrowser {
 
   @override
   Future<void> closeTab(String chatId) async {
+    _urls.forget(chatId);
     final tab = _tabs.remove(chatId);
     if (tab == null) return;
-    _urls.forget(chatId);
     _demand.remove(chatId);
     final page = tab._page;
     final cdp = _running?.cdp;
@@ -184,31 +172,39 @@ class DesktopBrowser extends CdpBrowser {
     }
   }
 
+  static const _idlePoll = Duration(minutes: 1);
+
   /// One timer for the earliest idle deadline among open tabs that nothing is
   /// waiting on. Sleep never moves the awake clock, so it never brings one
-  /// closer.
+  /// closer. A one-minute poll lets a changed setting reach a running browser.
   void _rescheduleIdle() {
     _idleTimer?.cancel();
     _idleTimer = null;
     if (_running == null) return;
     final idle = this.idle();
     final now = _awake.elapsed;
+    var open = false;
     Duration? soonest;
     for (final entry in _tabs.entries) {
       if (entry.value._shown.value == null) continue;
+      open = true;
       final remaining = _demandOf(entry.key).remaining(now, idle);
       if (remaining == null) continue;
       if (soonest == null || remaining < soonest) soonest = remaining;
     }
-    if (soonest == null) return;
-    _idleTimer = Timer(soonest, _idleCheck);
+    if (!open) return;
+    final wait = soonest == null || soonest > _idlePoll ? _idlePoll : soonest;
+    _idleTimer = Timer(wait, _idleCheck);
   }
 
   void _idleCheck() {
     _idleTimer = null;
     if (_running == null) return;
     final idle = this.idle();
-    if (idle == null) return;
+    if (idle == null) {
+      _rescheduleIdle();
+      return;
+    }
     final now = _awake.elapsed;
     final expired = <String>[
       for (final entry in _tabs.entries)
@@ -225,7 +221,10 @@ class DesktopBrowser extends CdpBrowser {
 
   Future<void> _reapIdle(List<String> chatIds, Duration idle) async {
     for (final chatId in chatIds) {
-      await _tabs[chatId]?._reapIdle(idle);
+      final tab = _tabs[chatId];
+      if (tab == null || tab._shown.value == null) continue;
+      if (_demandOf(chatId).held) continue;
+      await tab._reapIdle(idle);
     }
     if (_openTabs.value.isEmpty) {
       await _quit("The browser quit after ${idle.inMinutes} idle minutes.");
@@ -257,10 +256,16 @@ class DesktopBrowser extends CdpBrowser {
     if (running != null) {
       await _quit("The browser restarted: its settings changed.");
     }
-    final starting = _starting ??= _start(
-      exe,
-      windowed: windowed,
-    ).then((started) => _attachStarted(started));
+    final lifetime = _lifetime;
+    final starting = _starting ??= _start(exe, windowed: windowed).then((
+      started,
+    ) {
+      if (lifetime != _lifetime) {
+        unawaited(_stop(started));
+        throw const CdpException("The browser was closed while starting.");
+      }
+      return _attachStarted(started);
+    });
     try {
       return await starting as _Running;
     } finally {
@@ -284,22 +289,9 @@ class DesktopBrowser extends CdpBrowser {
         if (!identical(_running, running) || !identical(running.cdp, cdp)) {
           return;
         }
-        unawaited(_onConnectionDone(running));
+        unawaited(_recover());
       }),
     );
-  }
-
-  /// The connection ended without the driver asking: a window closed by hand,
-  /// a crash, or a socket dropped under a browser still running.
-  Future<void> _onConnectionDone(_Running running) async {
-    final code = await _waitExit(running, const Duration(milliseconds: 250));
-    if (!identical(_running, running)) return;
-    if (running.windowed && code == 0) {
-      _ended();
-      await _quit("The browser was closed.");
-      return;
-    }
-    await _recover();
   }
 
   Future<int?> _waitExit(_Running running, Duration limit) async {
@@ -313,17 +305,31 @@ class DesktopBrowser extends CdpBrowser {
   Future<void> _recover() {
     final recovering = _recovering;
     if (recovering != null) return recovering;
-    final future = _recoverOnce();
+    late final Future<void> future;
+    future = _recoverOnce()
+        .catchError((Object e) {
+          logFailure(_tag, "the browser could not be recovered", e);
+        })
+        .whenComplete(() {
+          if (identical(_recovering, future)) _recovering = null;
+        });
     _recovering = future;
-    return future.whenComplete(() {
-      if (identical(_recovering, future)) _recovering = null;
-    });
+    return future;
   }
 
   Future<void> _recoverOnce() async {
     final lost = _running as _Running?;
     if (lost == null) return;
-    await _waitExit(lost, const Duration(milliseconds: 250));
+    final wait = lost.windowed
+        ? const Duration(seconds: 2)
+        : const Duration(milliseconds: 250);
+    await _waitExit(lost, wait);
+    if (!identical(_running, lost)) return;
+    if (lost.windowed && lost.exitCode == 0) {
+      _ended();
+      await _quit("The browser was closed.");
+      return;
+    }
     if (lost.exitCode == null && await _reconnect(lost)) return;
     if (lost.exitCode == null) {
       // Still alive but unreachable: stop it before launching another.
@@ -342,18 +348,25 @@ class DesktopBrowser extends CdpBrowser {
   Future<bool> _reconnect(_Running lost) async {
     if (!identical(_running, lost)) return false;
     try {
-      final portFile = File(p.join(_profile, "DevToolsActivePort"));
-      if (!portFile.existsSync()) return false;
-      final lines = (await portFile.readAsString()).trim().split("\n");
-      if (lines.length < 2) return false;
-      final url = Uri.parse(
-        "ws://127.0.0.1:${lines[0].trim()}${lines[1].trim()}",
+      final url = await _devToolsUrl(
+        File(p.join(_profile, "DevToolsActivePort")),
       );
+      if (url == null) return false;
       final connection = await CdpConnection.connect(url);
+      if (!identical(_running, lost)) {
+        await connection.close();
+        return false;
+      }
+      try {
+        await lost.cdp.close();
+      } catch (_) {
+        // Already gone.
+      }
       lost.cdp = connection;
       _watchEnd(lost);
       await _watchDownloads(lost);
-      for (final tab in _tabs.values) {
+      for (final tab in [..._tabs.values]) {
+        if (!identical(_tabs[tab.chatId], tab)) continue;
         if (tab._shown.value == null && tab._page == null) continue;
         await tab._reattach(connection, windowed: lost.windowed);
         _touch(tab.chatId);
@@ -381,21 +394,33 @@ class DesktopBrowser extends CdpBrowser {
       await _quit("The browser was closed.");
       return;
     }
+    final lifetime = _lifetime;
     try {
       final started = await _start(exe, windowed: windowed);
-      await _watchDownloads(started);
-      _running = started;
-      _awake.start();
-      _isRunning.value = true;
-      _watchEnd(started);
-      for (final tab in open) {
-        await tab._restoreAcrossProcess(
-          started.cdp,
-          windowed: started.windowed,
-        );
-        _touch(tab.chatId);
+      if (lifetime != _lifetime) {
+        await _stop(started);
+        return;
       }
-      _rescheduleIdle();
+      await _attachStarted(started);
+      for (final tab in open) {
+        if (!identical(_tabs[tab.chatId], tab)) continue;
+        if (tab._shown.value == null && tab._page == null) continue;
+        try {
+          await tab._restoreAcrossProcess(
+            started.cdp,
+            windowed: started.windowed,
+          );
+          _touch(tab.chatId);
+        } catch (e) {
+          logFailure(_tag, "a tab could not be restored", e);
+          tab._lose("The browser was closed.");
+        }
+      }
+      if (_openTabs.value.isEmpty) {
+        await _quit("The browser was closed.");
+      } else {
+        _rescheduleIdle();
+      }
     } catch (e) {
       logFailure(_tag, "the browser could not be restored", e);
       await _quit("The browser was closed.");
@@ -441,6 +466,9 @@ class DesktopBrowser extends CdpBrowser {
   /// profile being deleted; Windows will not delete a file a browser holds.
   @override
   Future<void> clearData() async {
+    _lifetime++;
+    final recovering = _recovering;
+    if (recovering != null) await recovering;
     await _starting?.then((_) {}, onError: (_) {});
     await close(
       why:
@@ -450,13 +478,19 @@ class DesktopBrowser extends CdpBrowser {
     final profile = Directory(_profile);
     if (profile.existsSync()) await profile.delete(recursive: true);
     _urls.clear();
+    for (final tab in _tabs.values) {
+      tab._lastUrl = null;
+    }
   }
 
   @override
   Future<void> close({String why = "The user quit the browser."}) async {
-    _urls.clear();
-    for (final tab in _tabs.values) {
-      tab._lastUrl = null;
+    _lifetime++;
+    if (why == "The user quit the browser.") {
+      _urls.clear();
+      for (final tab in _tabs.values) {
+        tab._lastUrl = null;
+      }
     }
     await super.close(why: why);
   }
@@ -466,7 +500,7 @@ class DesktopBrowser extends CdpBrowser {
     _idleTimer?.cancel();
     _idleTimer = null;
     _awake.stop();
-    _demand.clear();
+    if (quietly == null) _ended();
     await super._quit(why, quietly: quietly);
   }
 
@@ -493,7 +527,7 @@ class DesktopBrowser extends CdpBrowser {
       "The user opened the browser in a window, which reloaded the page.",
     );
     if (url == null || url == "about:blank") {
-      await tab._attach();
+      await tab._attach(restore: false);
     } else {
       await tab.goto(url);
     }
@@ -752,6 +786,15 @@ Future<String> _commandLine(int pid) async {
   }
 }
 
+/// The browser's DevTools WebSocket address from [portFile], or null while it
+/// has not been written.
+Future<Uri?> _devToolsUrl(File portFile) async {
+  if (!portFile.existsSync()) return null;
+  final lines = (await portFile.readAsString()).trim().split("\n");
+  if (lines.length < 2) return null;
+  return Uri.parse("ws://127.0.0.1:${lines[0].trim()}${lines[1].trim()}");
+}
+
 /// Start [exe] on [profile] with a DevTools port of its choosing, and connect.
 /// The port is read from `DevToolsActivePort`, which the browser writes into
 /// the profile once it listens: no port is guessed, so none can be taken.
@@ -800,23 +843,18 @@ Future<_Running> _launch(
 
   final deadline = DateTime.now().add(const Duration(seconds: 30));
   while (true) {
-    if (portFile.existsSync()) {
-      final lines = (await portFile.readAsString()).trim().split("\n");
-      if (lines.length >= 2) {
-        final url = Uri.parse(
-          "ws://127.0.0.1:${lines[0].trim()}${lines[1].trim()}",
+    final url = await _devToolsUrl(portFile);
+    if (url != null) {
+      try {
+        return _Running(
+          exe,
+          process,
+          await CdpConnection.connect(url),
+          windowed: !headless,
         );
-        try {
-          return _Running(
-            exe,
-            process,
-            await CdpConnection.connect(url),
-            windowed: !headless,
-          );
-        } catch (error) {
-          process.kill();
-          throw CdpException("The browser would not take a connection: $error");
-        }
+      } catch (error) {
+        process.kill();
+        throw CdpException("The browser would not take a connection: $error");
       }
     }
     if (exited != null) {

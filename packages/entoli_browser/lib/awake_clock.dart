@@ -24,8 +24,6 @@ class AwakeClock {
 
   Duration get elapsed => _awake;
 
-  bool get running => _timer != null;
-
   void start() {
     if (_timer != null) return;
     _last = _now();

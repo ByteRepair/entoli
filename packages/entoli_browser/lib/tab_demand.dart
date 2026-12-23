@@ -19,5 +19,6 @@ class TabDemand {
     return left.isNegative ? Duration.zero : left;
   }
 
-  bool expired(Duration now, Duration idle) => !held && now - lastUsed >= idle;
+  bool expired(Duration now, Duration idle) =>
+      remaining(now, idle) == Duration.zero;
 }

@@ -337,7 +337,7 @@ class BuiltinBackend implements AgentBackend {
     final stopKey = _running.add(conversation, () async {
       if (!stop.isCompleted) stop.complete();
     });
-    var heldBrowser = false;
+    BrowserTab? turnBrowser;
     try {
       // Before the model is resolved, because a `!` turn never needs one: a
       // chat with no provider configured can still run a command.
@@ -595,13 +595,10 @@ class BuiltinBackend implements AgentBackend {
       // message that started it.
       final said =
           prompt ?? history.lastWhereOrNull((m) => m.role == MessageRole.user);
-      final turnBrowser = caps.browser
+      turnBrowser = caps.browser
           ? (browser.tab(chatId)..downloadDir = p.join(workspace, "downloads"))
           : null;
-      if (turnBrowser != null) {
-        browser.beginTurn(chatId);
-        heldBrowser = true;
-      }
+      if (turnBrowser != null) browser.beginTurn(chatId);
       final agent = BuiltinAgent(
         fs: config.fs,
         asked: Asked.fromLog(history, said),
@@ -819,7 +816,7 @@ class BuiltinBackend implements AgentBackend {
     } catch (e, trace) {
       _fail(controller, "$e", trace: trace);
     } finally {
-      if (heldBrowser) browser.endTurn(chatId);
+      if (turnBrowser != null) browser.endTurn(chatId);
       _clearApprovals(conversation);
       _clearQuestions(chatId);
       if (_stopping.remove(controller)) {
@@ -1872,7 +1869,7 @@ class BuiltinBackend implements AgentBackend {
     _sessions.clear();
     registry.close();
     webSearch.close();
-    await browser.close();
+    await browser.close(why: "The app quit.");
     await _memoryNotes.close();
     await subAgents.close();
   }

@@ -1,6 +1,8 @@
 import "dart:convert";
 import "dart:io";
 
+import "package:entoli_core/model/log.dart";
+
 /// The last web address each chat's tab had, kept beside the profile so a tab
 /// that was closed or whose browser died comes back to its page rather than
 /// about:blank.
@@ -9,8 +11,6 @@ class TabUrls {
 
   final File file;
   Map<String, String> _urls = {};
-
-  Map<String, String> get urls => Map.unmodifiable(_urls);
 
   void load() {
     try {
@@ -22,7 +22,12 @@ class TabUrls {
           if (entry.key is String && restorableUrl("${entry.value}"))
             entry.key as String: "${entry.value}",
       };
-    } catch (_) {
+    } catch (e) {
+      logFailure(
+        "browser",
+        "the remembered tab addresses could not be read",
+        e,
+      );
       _urls = {};
     }
   }
@@ -45,8 +50,12 @@ class TabUrls {
     _urls.clear();
     try {
       if (file.existsSync()) file.deleteSync();
-    } catch (_) {
-      // Nothing to clean up if the file is already gone.
+    } catch (e) {
+      logFailure(
+        "browser",
+        "the remembered tab addresses could not be deleted",
+        e,
+      );
     }
   }
 
@@ -54,8 +63,12 @@ class TabUrls {
     try {
       file.parent.createSync(recursive: true);
       file.writeAsStringSync(jsonEncode(_urls));
-    } catch (_) {
-      // Remembering the address is best effort; the browser still works.
+    } catch (e) {
+      logFailure(
+        "browser",
+        "the remembered tab addresses could not be saved",
+        e,
+      );
     }
   }
 }
