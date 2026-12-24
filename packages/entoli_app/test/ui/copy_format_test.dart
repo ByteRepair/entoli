@@ -7,8 +7,11 @@ import "package:entoli_core/view/selection/copy_format.dart";
 void main() {
   String markdown(List<CopiedBlock> blocks) =>
       const MarkdownCopyFormat().write(CopiedDocument(blocks));
-  String confinedMarkdown(List<CopiedBlock> blocks) =>
-      const MarkdownCopyFormat().write(CopiedDocument(blocks, confined: true));
+  String copyPlain(List<CopiedBlock> blocks) {
+    final document = CopiedDocument(blocks);
+    return plainCopyFormatFor(document).write(document);
+  }
+
   String plain(List<CopiedBlock> blocks) =>
       const PlainTextCopyFormat().write(CopiedDocument(blocks));
   String html(List<CopiedBlock> blocks) =>
@@ -117,9 +120,9 @@ void main() {
         "so \$x^2\$\n\n\$\$\\frac{a}{b}\$\$",
       );
     });
-    test("a confined selection is its words, not its syntax", () {
+    test("a selection inside one formatted construct copies the words", () {
       expect(
-        confinedMarkdown([
+        copyPlain([
           p([
             t("bold", {TextMark.bold}),
           ]),
@@ -127,16 +130,29 @@ void main() {
         "bold",
       );
       expect(
-        confinedMarkdown([
+        copyPlain([
           CopiedBlock(BlockKind.code, [t("x = 1")], language: "dart"),
         ]),
         "x = 1",
       );
       expect(
-        confinedMarkdown([
+        copyPlain([
           CopiedBlock(BlockKind.listItem, [t("item")]),
         ]),
         "item",
+      );
+    });
+
+    test("a selection reaching surrounding words keeps the markdown", () {
+      expect(
+        copyPlain([
+          p([
+            t("is "),
+            t("bold", {TextMark.bold}),
+            t(" now"),
+          ]),
+        ]),
+        "is **bold** now",
       );
     });
   });
@@ -152,6 +168,16 @@ void main() {
           p([t("after")]),
         ]),
         "a\tb\nc\td\nafter",
+      );
+    });
+
+    test("only cells on one row are a tab apart", () {
+      expect(
+        plain([
+          CopiedBlock(BlockKind.paragraph, [t("one")]),
+          CopiedBlock(BlockKind.paragraph, [t("two")], sameRow: true),
+        ]),
+        "one\ntwo",
       );
     });
 

@@ -23,11 +23,23 @@ abstract interface class CopyFormat {
 /// formulas drawn for the formatted half.
 Future<ClipboardContent> clipboardContentOf(CopiedDocument document) async =>
     ClipboardContent(
-      plain: const MarkdownCopyFormat().write(document),
+      plain: plainCopyFormatFor(document).write(document),
       html: htmlClipboardDocument(
         const HtmlCopyFormat().write(await document.drawn()),
       ),
     );
+
+/// The plain half alone, for Copy Text: the words with no formatting and no
+/// HTML beside them.
+ClipboardContent plainClipboardContentOf(CopiedDocument document) =>
+    ClipboardContent(plain: const PlainTextCopyFormat().write(document));
+
+/// The format a selection's plain half takes: markdown as near to how it was
+/// written as what was selected allows, or the words alone when the selection
+/// is [CopiedDocument.confined] to one formatted construct.
+CopyFormat plainCopyFormatFor(CopiedDocument document) => document.confined
+    ? const PlainTextCopyFormat()
+    : const MarkdownCopyFormat();
 
 /// What the copy button puts on the clipboard: the whole of [markdown],
 /// formatted, each formula pasting as the picture [drawn] has of it — the
@@ -168,16 +180,14 @@ class _HtmlCopiedDocument {
 
 /// Markdown, as near to how the reply was written as what was selected
 /// allows: the blocks' own syntax and the runs', with every formula the TeX
-/// it was written as. A selection confined to one formatted construct is its
-/// words alone, so copying inside bold or a code span does not bring the
-/// syntax with it.
+/// it was written as. Which selections take it rather than plain words is
+/// [plainCopyFormatFor]'s to decide.
 class MarkdownCopyFormat implements CopyFormat {
   const MarkdownCopyFormat();
 
   @override
-  String write(CopiedDocument document) => document.confined
-      ? const PlainTextCopyFormat().write(document)
-      : _MarkdownCopiedDocument().write(document);
+  String write(CopiedDocument document) =>
+      _MarkdownCopiedDocument().write(document);
 }
 
 /// The words alone: every block's text and every formula's TeX, with no
@@ -190,7 +200,7 @@ class PlainTextCopyFormat implements CopyFormat {
   String write(CopiedDocument document) {
     final out = StringBuffer();
     for (final (i, block) in document.blocks.indexed) {
-      if (i > 0) out.write(block.sameRow ? "\t" : "\n");
+      if (i > 0) out.write(block.isCell && block.sameRow ? "\t" : "\n");
       out.write(block.text);
     }
     return out.toString();

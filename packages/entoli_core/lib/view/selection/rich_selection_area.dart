@@ -51,16 +51,10 @@ class _RichSelectionAreaState extends State<RichSelectionArea> {
   }
 
   /// Read before anything is awaited: the menu clears the selection as soon
-  /// as its item returns.
-  Future<void> _copy() async {
-    final content = await _selection.clipboardContent();
-    if (content != null) await writeClipboard(content);
-  }
-
-  /// Copy Text: the words alone, without the marks or HTML a formatted copy
-  /// carries.
-  Future<void> _copyText() async {
-    final content = _selection.textClipboardContent();
+  /// as its item returns. [plainOnly] is Copy Text: the words alone, without
+  /// the marks or HTML a formatted copy carries.
+  Future<void> _copy({bool plainOnly = false}) async {
+    final content = await _selection.clipboardContent(plainOnly: plainOnly);
     if (content != null) await writeClipboard(content);
   }
 
@@ -96,7 +90,7 @@ class _RichSelectionAreaState extends State<RichSelectionArea> {
               ContextMenuButtonItem(
                 label: context.tr.view.copyText,
                 onPressed: () {
-                  unawaited(_copyText());
+                  unawaited(_copy(plainOnly: true));
                   _dismiss(region);
                 },
               ),
@@ -114,7 +108,9 @@ class _RichSelectionAreaState extends State<RichSelectionArea> {
                     }
                   },
                 ),
-            ] else
+            ] else if (item.type == ContextMenuButtonType.selectAll)
+              item.copyWith(label: context.tr.view.selectAll)
+            else
               item,
         ],
       );
@@ -156,20 +152,15 @@ class RichSelectionDelegate extends StaticSelectionContainerDelegate {
     return document.isEmpty ? null : document;
   }
 
-  /// Both halves of a copy; the selection is read before anything is awaited,
-  /// and only drawing its formulas waits.
-  Future<ClipboardContent?> clipboardContent() async {
+  /// Both halves of a copy, or the plain half alone for Copy Text; the
+  /// selection is read before anything is awaited, and only drawing its
+  /// formulas waits.
+  Future<ClipboardContent?> clipboardContent({bool plainOnly = false}) async {
     final document = selectedDocument();
-    return document == null ? null : clipboardContentOf(document);
-  }
-
-  /// The plain half alone, for Copy Text: the words with no formatting and no
-  /// HTML beside them.
-  ClipboardContent? textClipboardContent() {
-    final document = selectedDocument();
-    return document == null
-        ? null
-        : ClipboardContent(plain: const PlainTextCopyFormat().write(document));
+    if (document == null) return null;
+    return plainOnly
+        ? plainClipboardContentOf(document)
+        : clipboardContentOf(document);
   }
 
   @override
@@ -178,7 +169,7 @@ class RichSelectionDelegate extends StaticSelectionContainerDelegate {
     return document == null
         ? null
         : SelectedContent(
-            plainText: const MarkdownCopyFormat().write(document),
+            plainText: plainCopyFormatFor(document).write(document),
           );
   }
 

@@ -15,8 +15,9 @@ page subscribes for the chat's life and cancels the subscription on dispose.
 ## Replying to a passage
 
 The selection menu offers **Reply** beside Copy, wherever Copy is. It hands
-the composer the selection as a copy's plain half reads — markdown — and
-clears the selection, the passage having gone somewhere. The composer draws
+the composer the selection as the markdown it was written in, even where a
+copy's plain half would be words alone, and clears the selection, the passage
+having gone somewhere. The composer draws
 it as a card; the message sends it as a blockquote, a blank line either side
 of it, because markdown reads a line straight after a `>` line as more of the
 quote. A reply is quoted under its author's handle, `> @scout` and an empty

@@ -76,25 +76,7 @@ class SelectionReader {
         end: math.max(range.startOffset, range.endOffset),
       ));
     }
-    final blocks = [for (final entry in entries) _blockOf(entry)];
-    return CopiedDocument(
-      blocks,
-      confined: blocks.length == 1 && _confined(blocks.single),
-    );
-  }
-
-  /// Whether a selection wholly inside [block] is inside one formatted
-  /// construct. A block that is not a plain paragraph, a quoted block, or a
-  /// paragraph that is a single marked or linked run are all formats whose
-  /// markdown syntax the selection would otherwise carry around.
-  static bool _confined(CopiedBlock block) {
-    if (block.kind != BlockKind.paragraph || block.quoted) return true;
-    return switch (block.inlines) {
-      [CopiedText(marks: final marks, :final href)]
-          when marks.isNotEmpty || href != null =>
-        true,
-      _ => false,
-    };
+    return CopiedDocument([for (final entry in entries) _blockOf(entry)]);
   }
 
   CopiedBlock _blockOf(_Entry entry) {

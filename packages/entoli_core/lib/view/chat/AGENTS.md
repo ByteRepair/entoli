@@ -196,8 +196,10 @@ them:
   `SelectionArea` (the region's copy action is overridable, and defers to it),
   and the menu's Copy by swapping that one item and doing after it what the
   framework's does. Copy Text follows Copy and copies `PlainTextCopyFormat`
-  alone, with no HTML; Reply follows it and Select All stays last. All read
-  the selection before anything is awaited, because the menu clears it.
+  alone, with no HTML; Reply follows it and quotes the markdown as written,
+  even where a copy would not; Select All stays last, labelled from
+  `view.selectAll`. All read the selection before anything is awaited, because
+  the menu clears it.
 - `SelectionReader` reads the selected fragments into a `CopiedDocument`:
   blocks of `CopiedText` runs, each with its marks and link, and
   `CopiedFormula`s. The selection API answers in plain text only, so it reads
@@ -211,15 +213,16 @@ them:
   paragraph being drawn alike. A block the app draws itself says what it is
   with a `CopiedBlockScope` — a code block, and which language it was fenced
   as — rather than being guessed at from its font. A selection wholly inside
-  one formatted construct — a block that is not a plain paragraph, or one
-  marked or linked run — is marked `confined`, which is what keeps the
-  markdown copy from wrapping its words in syntax the user did not select.
+  one formatted construct — a block that is not a plain paragraph, or a
+  paragraph whose runs all share a mark or a link — is `confined`, which is
+  what keeps the markdown copy from wrapping its words in syntax the user did
+  not select.
 - A `CopyFormat` writes the document. **`MarkdownCopyFormat` is the plain
   half**: an editor, a terminal or another markdown field gets the reply as
   it was written — heading marks, list markers, fences with their language,
   table pipes, quote marks, emphasis, code spans, links, and every formula as
-  its TeX — rather than the words with the rest gone. A `confined` document is
-  the exception: its plain half is `PlainTextCopyFormat`, the words alone.
+  its TeX — rather than the words with the rest gone. A `confined` selection
+  takes `PlainTextCopyFormat` instead: the words alone.
   **`HtmlCopyFormat` is
   the rich half**, so a word processor pastes headings, bold, lists and tables
   (styles inline, since it reads no stylesheet; a formula as a picture of
