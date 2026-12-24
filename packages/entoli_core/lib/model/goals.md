@@ -38,7 +38,7 @@ names the chat from the objective. It still addresses nobody and never steers
 split of who decides: the working model never marks its own goal done. Each
 time a reply ends with no tool call, a reviewer reads the conversation and
 answers met, carry on, or blocked; the agent's claim is not evidence. See
-"The agent loop" in `packages/entoli_core/lib/agent/AGENTS.md` for the review
+"The agent loop" in `packages/entoli_core/lib/agent/loop.md` for the review
 itself.
 
 **The goal is the log's.** Every change to it is a `goal` record —

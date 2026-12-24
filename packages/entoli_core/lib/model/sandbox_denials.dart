@@ -6,7 +6,7 @@
 // logged at all. What both leave behind is the errno, printed by whatever made
 // the call: Seatbelt's EPERM and Landlock's EACCES, naming the path. A path
 // outside every write the sandbox granted is a write the sandbox refused.
-// See "Approvals" in `packages/entoli_core/lib/agent/AGENTS.md`.
+// See "Approvals" in `packages/entoli_core/lib/agent/approvals.md`.
 
 import "package:file/file.dart";
 import "package:path/path.dart" as p;

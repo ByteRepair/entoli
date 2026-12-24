@@ -404,7 +404,7 @@ stays sync-unaware. Two sources of truth, never merged.
 
 A `task` drawer open on a mirror follows the sub-agent's transcript on the
 home device (see "Following one while it runs" in
-`packages/entoli_core/lib/agent/AGENTS.md`). `subAgentOpen{fromLine}` asks for
+`packages/entoli_core/lib/agent/subagents.md`). `subAgentOpen{fromLine}` asks for
 it, from a peer already following the chat; the home device puts the follow in
 before it reads, so an append during the read arrives twice rather than not at
 all, and answers with a `subAgentAppend` from that line — memory for a running

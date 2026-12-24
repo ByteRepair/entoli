@@ -269,6 +269,6 @@ the summary describes the work rather than the summarizing — and there is no
 `<analysis>` step, the analysis being stripped before anything is stored and
 costing output tokens on the context that is already over budget.
 
-**Too big for one ask is read in pieces**, not dropped (see "Compaction (the
-`compact` callback)" in `packages/entoli_core/lib/agent/AGENTS.md`):
+**Too big for one ask is read in pieces**, not dropped (see "Compaction in
+detail" in `packages/entoli_core/lib/agent/compaction.md`):
 `upToMessageId` is the newest message, every one before it having been read.

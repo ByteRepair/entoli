@@ -1,8 +1,7 @@
 # Compaction in detail
 
-The detail behind "Compaction (the `compact` callback)" in
-`packages/entoli_core/lib/agent/AGENTS.md` — the pieces, the prompt, usage and
-the Total Context ceiling. Read it when changing compaction.
+The pieces, the prompt, usage and the Total Context ceiling. Read it when
+changing compaction.
 
 `AgentBackend.compact` is the summarizer: the conversation projected the way
 any turn would read it — attachments as bytes, thinking as thinking — one user

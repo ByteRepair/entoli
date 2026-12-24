@@ -1,9 +1,7 @@
 # The agent loop in detail
 
-The detail behind "The agent loop" and "Running a command yourself" in
-`packages/entoli_core/lib/agent/AGENTS.md` — upstream lineage, the protocol,
-`LlmStop` and goals, and the `!` bypass. Read it when changing the loop, how a
-reply ends or how a turn is stopped.
+Upstream lineage, the protocol, `LlmStop` and goals, and the `!` bypass. Read
+it when changing the loop, how a reply ends or how a turn is stopped.
 
 `BuiltinAgent` is mini-swe-agent's control flow in Dart: render the system and
 task prompts, ask the model, run the tool calls it made, show it the results,

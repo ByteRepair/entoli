@@ -274,7 +274,7 @@ The folders the sandbox grants by default — the temp folders, the caches, the
 toolchains' stores, a repository's `.git` — are not rows here. They are the
 app's, not the user's additions, so each is a toggle beside the Sandbox
 switch (a `SandboxGrant`; see "Approvals" in
-`packages/entoli_core/lib/agent/AGENTS.md`), on unless turned off.
+`packages/entoli_core/lib/agent/approvals.md`), on unless turned off.
 
 It is drawn only where the paths are this device's and the sandbox is what
 they open. It is not drawn for a paired device's project, whose folders a

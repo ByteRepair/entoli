@@ -1,9 +1,8 @@
 # Sub-agents in detail
 
-The detail behind "Hearing what was left running", "Sub-agents (the `task` and
-`send_message` tools)" and "Sub-sessions (the `start_session` tool)" in
-`packages/entoli_core/lib/agent/AGENTS.md`. Read it when changing the room,
-`Delegation`, sub-agent transcripts, background reports or sub-sessions.
+Background reports, sub-agents, their transcripts and sub-sessions. Read it
+when changing the room, `Delegation`, sub-agent transcripts, background
+reports or sub-sessions.
 
 ## Hearing what was left running
 

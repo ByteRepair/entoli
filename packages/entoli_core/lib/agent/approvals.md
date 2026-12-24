@@ -1,7 +1,6 @@
 # Approvals in detail
 
-The detail behind "Approvals" in `packages/entoli_core/lib/agent/AGENTS.md` —
-the measurements, the classifier's prompt, the sandbox's grants, exits and
+The measurements, the classifier's prompt, the sandbox's grants, exits and
 denials. Read it when changing the approval gate, the classifier, the sandbox
 or how a denial is read.
 

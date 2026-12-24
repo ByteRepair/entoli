@@ -27,7 +27,7 @@ and reads the same three, so its warmed prefix is the one a turn sends.
 What a turn *can run at all* is the platform's fact, which the offer passes
 through — `bash` and the prompt around it change with the shell. Sub-agents
 read the parent's capabilities through `unattended`, which zeroes `ask` and
-keeps `task` only where the sub-agent may nest further (see "Sub-agents" in `packages/entoli_core/lib/agent/AGENTS.md`).
+keeps `task` only where the sub-agent may nest further (see "Sub-agents" in `packages/entoli_core/lib/agent/subagents.md`).
 
 **A tool the model rarely needs is hidden in a `ToolScope`** until the session
 has loaded the skill that opens it, so the everyday list stays short. A scope is
@@ -248,7 +248,7 @@ workspace. It used to start in the workspace, so a `flutter run` after a
 `BackgroundJobs` holds them per chat on the backend, so a job outlives its
 turn. How one ended is a `JobReport` posted to the chat's inbox, with the last
 lines of the log (`jobTail`: ten lines, cut from the top to a kilobyte): the
-agent hears it as every background report is heard (see "Hearing what was left running" in `packages/entoli_core/lib/agent/AGENTS.md`), and the room keeps it on the log as a `jobEnded` call event.
+agent hears it as every background report is heard (see "Hearing what was left running" in `packages/entoli_core/lib/agent/subagents.md`), and the room keeps it on the log as a `jobEnded` call event.
 It is posted before the job leaves `jobs`, so the chat never sees a job
 neither running nor ended. A job the app killed on its way out has no end;
 that absence is what "ended with the app" reads. Each is killed after

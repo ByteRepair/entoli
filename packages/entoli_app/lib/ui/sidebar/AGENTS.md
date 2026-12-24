@@ -79,7 +79,7 @@ the selected chat, no longer in the list.
 ## Sub-sessions
 
 A chat the agent started with `start_session` (see "Sub-sessions" in
-`packages/entoli_core/lib/agent/AGENTS.md`) is drawn inside the row of the
+`packages/entoli_core/lib/agent/subagents.md`) is drawn inside the row of the
 chat that started it: the two in one outlined card, the sub-sessions a step
 in, newest first. A hairline rather than paper's lift, since what is picked
 inside is the slip and a lifted thing holds no second lift. `familiesOf`
