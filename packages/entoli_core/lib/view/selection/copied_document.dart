@@ -10,9 +10,13 @@ import "../../model/rendered_outline.dart" show BlockKind;
 export "../../model/rendered_outline.dart" show BlockKind;
 
 class CopiedDocument {
-  const CopiedDocument(this.blocks);
+  const CopiedDocument(this.blocks, {this.confined = false});
 
   final List<CopiedBlock> blocks;
+
+  /// The selection lies wholly inside one formatted construct, so its markdown
+  /// copy is the words rather than the syntax that made them formatted.
+  final bool confined;
 
   bool get isEmpty => blocks.every((block) => block.inlines.isEmpty);
 
@@ -42,7 +46,7 @@ class CopiedDocument {
               _ => inline,
             },
         ]),
-    ]);
+    ], confined: confined);
   }
 }
 

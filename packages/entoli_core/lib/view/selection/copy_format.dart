@@ -168,13 +168,33 @@ class _HtmlCopiedDocument {
 
 /// Markdown, as near to how the reply was written as what was selected
 /// allows: the blocks' own syntax and the runs', with every formula the TeX
-/// it was written as.
+/// it was written as. A selection confined to one formatted construct is its
+/// words alone, so copying inside bold or a code span does not bring the
+/// syntax with it.
 class MarkdownCopyFormat implements CopyFormat {
   const MarkdownCopyFormat();
 
   @override
-  String write(CopiedDocument document) =>
-      _MarkdownCopiedDocument().write(document);
+  String write(CopiedDocument document) => document.confined
+      ? const PlainTextCopyFormat().write(document)
+      : _MarkdownCopiedDocument().write(document);
+}
+
+/// The words alone: every block's text and every formula's TeX, with no
+/// marks, links, block syntax or table pipes. Blocks are a line apart and a
+/// table's cells a tab apart.
+class PlainTextCopyFormat implements CopyFormat {
+  const PlainTextCopyFormat();
+
+  @override
+  String write(CopiedDocument document) {
+    final out = StringBuffer();
+    for (final (i, block) in document.blocks.indexed) {
+      if (i > 0) out.write(block.sameRow ? "\t" : "\n");
+      out.write(block.text);
+    }
+    return out.toString();
+  }
 }
 
 /// One document's pass through markdown, holding the table rows and the block

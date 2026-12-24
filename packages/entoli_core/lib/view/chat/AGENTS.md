@@ -191,12 +191,13 @@ says only which markdown it drew. The pieces, in the order a copy passes through
 them:
 
 - `RichSelectionArea` owns the delegate (`RichSelectionDelegate`), Ctrl+C
-  and the menu's Copy. The region's own copy writes plain text, so both ways
-  in are taken over: Ctrl+C by an `Actions` above the `SelectionArea` (the
-  region's copy action is overridable, and defers to it), and the menu's Copy
-  by swapping that one item and doing after it what the framework's does.
-  Both read the selection before anything is awaited, because the menu
-  clears it.
+  and the menu's Copy and Copy Text. The region's own copy writes plain text,
+  so both ways in are taken over: Ctrl+C by an `Actions` above the
+  `SelectionArea` (the region's copy action is overridable, and defers to it),
+  and the menu's Copy by swapping that one item and doing after it what the
+  framework's does. Copy Text follows Copy and copies `PlainTextCopyFormat`
+  alone, with no HTML; Reply follows it and Select All stays last. All read
+  the selection before anything is awaited, because the menu clears it.
 - `SelectionReader` reads the selected fragments into a `CopiedDocument`:
   blocks of `CopiedText` runs, each with its marks and link, and
   `CopiedFormula`s. The selection API answers in plain text only, so it reads
@@ -209,12 +210,17 @@ them:
   a cell, a heading, a quote, which the spans cannot say, a list item and a
   paragraph being drawn alike. A block the app draws itself says what it is
   with a `CopiedBlockScope` — a code block, and which language it was fenced
-  as — rather than being guessed at from its font.
+  as — rather than being guessed at from its font. A selection wholly inside
+  one formatted construct — a block that is not a plain paragraph, or one
+  marked or linked run — is marked `confined`, which is what keeps the
+  markdown copy from wrapping its words in syntax the user did not select.
 - A `CopyFormat` writes the document. **`MarkdownCopyFormat` is the plain
   half**: an editor, a terminal or another markdown field gets the reply as
   it was written — heading marks, list markers, fences with their language,
   table pipes, quote marks, emphasis, code spans, links, and every formula as
-  its TeX — rather than the words with the rest gone. **`HtmlCopyFormat` is
+  its TeX — rather than the words with the rest gone. A `confined` document is
+  the exception: its plain half is `PlainTextCopyFormat`, the words alone.
+  **`HtmlCopyFormat` is
   the rich half**, so a word processor pastes headings, bold, lists and tables
   (styles inline, since it reads no stylesheet; a formula as a picture of
   itself, since none of them can typeset TeX — see below).
@@ -283,9 +289,10 @@ raw copy, delete, then Edit and Regenerate. **Copy takes the formatted text**
 parsed with the same `ReplyMarkdown` grammar the renderer reads, so the two
 cannot disagree about what a fence is) — what a reader would paste into
 another document, with
-its HTML beside it. A selection's plain half is markdown instead, since a range
-is more often pasted where it was written; the button for that at message scale
-is raw copy. **Raw copy (`<>`) takes the markdown**, every text part and no
+its HTML beside it. A selection's plain half is markdown instead — unless it is
+`confined` to one formatted construct, when it is the words alone — since a
+range is more often pasted where it was written; the button for that at message
+scale is raw copy. **Raw copy (`<>`) takes the markdown**, every text part and no
 thinking — the same rule a rewound session is seeded by — and the Edit field
 reads that too, since editing the rendered text would not resend to what
 produced it. Copy is offered only where something was said, since a message of

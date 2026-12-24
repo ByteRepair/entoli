@@ -7,6 +7,10 @@ import "package:entoli_core/view/selection/copy_format.dart";
 void main() {
   String markdown(List<CopiedBlock> blocks) =>
       const MarkdownCopyFormat().write(CopiedDocument(blocks));
+  String confinedMarkdown(List<CopiedBlock> blocks) =>
+      const MarkdownCopyFormat().write(CopiedDocument(blocks, confined: true));
+  String plain(List<CopiedBlock> blocks) =>
+      const PlainTextCopyFormat().write(CopiedDocument(blocks));
   String html(List<CopiedBlock> blocks) =>
       const HtmlCopyFormat().write(CopiedDocument(blocks));
 
@@ -111,6 +115,56 @@ void main() {
           p([const CopiedFormula(r"$$\frac{a}{b}$$")]),
         ]),
         "so \$x^2\$\n\n\$\$\\frac{a}{b}\$\$",
+      );
+    });
+    test("a confined selection is its words, not its syntax", () {
+      expect(
+        confinedMarkdown([
+          p([
+            t("bold", {TextMark.bold}),
+          ]),
+        ]),
+        "bold",
+      );
+      expect(
+        confinedMarkdown([
+          CopiedBlock(BlockKind.code, [t("x = 1")], language: "dart"),
+        ]),
+        "x = 1",
+      );
+      expect(
+        confinedMarkdown([
+          CopiedBlock(BlockKind.listItem, [t("item")]),
+        ]),
+        "item",
+      );
+    });
+  });
+
+  group("plain text", () {
+    test("blocks are lines apart and same-row cells a tab apart", () {
+      expect(
+        plain([
+          CopiedBlock(BlockKind.headerCell, [t("a")]),
+          CopiedBlock(BlockKind.headerCell, [t("b")], sameRow: true),
+          CopiedBlock(BlockKind.cell, [t("c")]),
+          CopiedBlock(BlockKind.cell, [t("d")], sameRow: true),
+          p([t("after")]),
+        ]),
+        "a\tb\nc\td\nafter",
+      );
+    });
+
+    test("marks, links and block syntax are dropped", () {
+      expect(
+        plain([
+          CopiedBlock(BlockKind.heading, [t("Title")], level: 2),
+          p([const CopiedText("a link", href: "https://example.com")]),
+          CopiedBlock(BlockKind.code, [t("a<b")]),
+          p([const CopiedText("quoted")], quoted: true),
+          p([t("so "), const CopiedFormula(r"$x^2$")]),
+        ]),
+        "Title\na link\na<b\nquoted\nso \$x^2\$",
       );
     });
   });

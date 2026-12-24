@@ -57,9 +57,30 @@ class _RichSelectionAreaState extends State<RichSelectionArea> {
     if (content != null) await writeClipboard(content);
   }
 
-  /// The framework's menu with its Copy swapped for [_copy]; what follows a
-  /// copy is what the framework's own does. Reply follows Copy, on offer
-  /// wherever Copy is.
+  /// Copy Text: the words alone, without the marks or HTML a formatted copy
+  /// carries.
+  Future<void> _copyText() async {
+    final content = _selection.textClipboardContent();
+    if (content != null) await writeClipboard(content);
+  }
+
+  /// What the framework's own Copy does after it sets the clipboard.
+  void _dismiss(SelectableRegionState region) {
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android || TargetPlatform.fuchsia:
+        region.clearSelection();
+      case TargetPlatform.iOS:
+        region.hideToolbar(false);
+      case TargetPlatform.linux ||
+          TargetPlatform.macOS ||
+          TargetPlatform.windows:
+        region.hideToolbar();
+    }
+  }
+
+  /// The framework's menu with its Copy swapped for [_copy] and a Copy Text
+  /// added beside it; what follows a copy is what the framework's own does.
+  /// Reply follows Copy Text, on offer wherever Copy is.
   Widget _menu(BuildContext context, SelectableRegionState region) =>
       AdaptiveTextSelectionToolbar.buttonItems(
         anchors: region.contextMenuAnchors,
@@ -69,16 +90,14 @@ class _RichSelectionAreaState extends State<RichSelectionArea> {
               item.copyWith(
                 onPressed: () {
                   unawaited(_copy());
-                  switch (defaultTargetPlatform) {
-                    case TargetPlatform.android || TargetPlatform.fuchsia:
-                      region.clearSelection();
-                    case TargetPlatform.iOS:
-                      region.hideToolbar(false);
-                    case TargetPlatform.linux ||
-                        TargetPlatform.macOS ||
-                        TargetPlatform.windows:
-                      region.hideToolbar();
-                  }
+                  _dismiss(region);
+                },
+              ),
+              ContextMenuButtonItem(
+                label: context.tr.view.copyText,
+                onPressed: () {
+                  unawaited(_copyText());
+                  _dismiss(region);
                 },
               ),
               if (widget.onReply case final reply?)
@@ -142,6 +161,15 @@ class RichSelectionDelegate extends StaticSelectionContainerDelegate {
   Future<ClipboardContent?> clipboardContent() async {
     final document = selectedDocument();
     return document == null ? null : clipboardContentOf(document);
+  }
+
+  /// The plain half alone, for Copy Text: the words with no formatting and no
+  /// HTML beside them.
+  ClipboardContent? textClipboardContent() {
+    final document = selectedDocument();
+    return document == null
+        ? null
+        : ClipboardContent(plain: const PlainTextCopyFormat().write(document));
   }
 
   @override
