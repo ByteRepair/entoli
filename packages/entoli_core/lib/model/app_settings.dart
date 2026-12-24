@@ -2,7 +2,8 @@ import "dart:convert";
 import "dart:math" show min;
 
 import "config.dart";
-import "agent_browser.dart" show BrowserApproval, BrowserUploadPolicy;
+import "agent_browser.dart"
+    show BrowserApproval, BrowserIdle, BrowserUploadPolicy;
 import "app_theme.dart";
 import "assistant_view.dart";
 import "editor_preferences.dart";
@@ -110,6 +111,7 @@ class AppSettings {
     bool? autoUpdate,
     String? agentBrowser,
     bool? agentBrowserVisible,
+    BrowserIdle? agentBrowserIdle,
     BrowserApproval? agentBrowserApproval,
     BrowserUploadPolicy? agentBrowserUploads,
   }) : doc = SettingsDocument(root: true) {
@@ -198,6 +200,7 @@ class AppSettings {
       ..set(SettingKeys.autoUpdate, autoUpdate)
       ..set(SettingKeys.agentBrowser, agentBrowser)
       ..set(SettingKeys.agentBrowserVisible, agentBrowserVisible)
+      ..set(SettingKeys.agentBrowserIdle, agentBrowserIdle)
       ..set(SettingKeys.agentBrowserApproval, agentBrowserApproval)
       ..set(SettingKeys.agentBrowserUploads, agentBrowserUploads);
   }
@@ -499,6 +502,10 @@ class AppSettings {
   bool get agentBrowserVisible => doc.of(SettingKeys.agentBrowserVisible);
   set agentBrowserVisible(bool value) =>
       doc.set(SettingKeys.agentBrowserVisible, value);
+
+  BrowserIdle get agentBrowserIdle => doc.of(SettingKeys.agentBrowserIdle);
+  set agentBrowserIdle(BrowserIdle value) =>
+      doc.set(SettingKeys.agentBrowserIdle, value);
 
   BrowserApproval get agentBrowserApproval =>
       doc.of(SettingKeys.agentBrowserApproval);

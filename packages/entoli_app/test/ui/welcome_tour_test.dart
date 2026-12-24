@@ -9,7 +9,8 @@ import "package:http/http.dart" as http;
 import "package:http/testing.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_app/app/first_run.dart";
-import "package:entoli_browser/entoli_browser.dart" show CdpBrowser;
+import "package:entoli_browser/entoli_browser.dart"
+    show DesktopBrowser, WebViewBrowser;
 import "package:entoli_app/data/builtin/llm/providers/presets.dart"
     show CliProvider;
 import "package:entoli_shell/entoli_shell.dart" show HostCliGuest;
@@ -836,11 +837,20 @@ AgentBrowser _cdp(
   AppConfig config,
   EmbeddedBrowser embedded, {
   MethodChannel? webViews,
-}) => CdpBrowser(
-  browserDir: p.join(config.dataDir, "browser"),
-  picked: () => AppSettings.load(config).agentBrowser,
-  visible: () => false,
-  environment: () => const {},
-  embedded: embedded,
-  webViews: webViews,
-);
+}) {
+  String? picked() => AppSettings.load(config).agentBrowser;
+  if (webViews != null) {
+    return WebViewBrowser(
+      picked: picked,
+      embedded: embedded,
+      webViews: webViews,
+    );
+  }
+  return DesktopBrowser(
+    browserDir: p.join(config.dataDir, "browser"),
+    picked: picked,
+    visible: () => false,
+    environment: () => const {},
+    embedded: embedded,
+  );
+}
