@@ -286,9 +286,10 @@ Android adaptive layers named by `mipmap-anydpi-v26/ic_cookie.xml`, and
 `tool/icons/cookie-512.png` is it rendered for the desktops that take a raster.
 Android reads no SVG, so its copies are the same path data as a vector
 drawable, and editing one means editing all of them — there is no generator.
-The Apples' copy is one file for both platforms: `entoli.icon` under
-`macos/Runner/`, the Liquid Glass layers, with `ios/Runner/entoli.icon/AGENTS.md`
-a symlink into it. The launcher layers are the exception:
+The Apples' copy is one package for both platforms: `entoli.icon` under
+`macos/Runner/`, the Liquid Glass layers, with `ios/Runner/entoli.icon` carrying
+the same files and its `AGENTS.md` pointing into it. The launcher layers are
+the exception:
 `drawable-*/dpi/ic_cookie_{bg,fg}.png` are `cookie.svg` rendered by `resvg`
 (`bg` is the gradient and sheen alone, `fg` the blob and glyphs with their drop
 shadows, at the five adaptive sizes), so an artwork edit means re-rendering
@@ -299,8 +300,8 @@ a tinted one; the debug build keeps its black vectors through its own
 
 `tool/icons/cookie-512.png` is the SVG rendered at 512 as it stands, squircle
 `clip-path` and all: the AppImage installs it and `tool/windows/make-ico.py`
-renders the Windows ico from it. See "The Linux AppImage" and "The icon" in
-`windows/AGENTS.md`.
+renders the Windows ico from it. See "The Linux AppImage" in `tool/linux/AGENTS.md`
+and "The icon" in `windows/AGENTS.md`.
 
 `minSdk` is pinned to 26 rather than following `flutter.minSdkVersion`, which
 is 24. Adaptive icons start at 26; below it every icon needs a full set of

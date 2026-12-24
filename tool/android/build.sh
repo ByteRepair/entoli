@@ -15,7 +15,7 @@
 # The NPU is opt-in, since what it emits is built by Qualcomm's own toolchain.
 # `tool/android/setup.sh` fetches the SDK and this picks it up from where that
 # put it; HEXAGON_SDK_ROOT overrides for an SDK installed some other way. See
-# "Running a model on the device" in AGENTS.md for what it buys and what it
+# "Running a model on the device" in packages/entoli_app/lib/data/local/AGENTS.md for what it buys and what it
 # costs.
 set -euo pipefail
 

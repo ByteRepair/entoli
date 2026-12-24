@@ -1,6 +1,6 @@
 /// A chat's goal: what `/goal <objective>` sets, and what keeps the agent
 /// working across stops until a reviewer finds it met. See "Goals" in
-/// `packages/entoli_core/lib/model/AGENTS.md`.
+/// `packages/entoli_core/lib/model/goals.md`.
 library;
 
 import "l10n/translation.dart";

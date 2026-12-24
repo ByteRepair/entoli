@@ -5,9 +5,9 @@
 `packages/entoli_app/assets/icons/cookie.svg` — the app's default icon, the one
 iOS and macOS show (launcher switching is Android's `activity-alias` alone; the
 other icon has no copy here, the way it has no Linux or Windows one).
-`ios/Runner/entoli.icon` is a symlink to this directory: it is one icon for both
-platforms, `supported-platforms: squares shared`, and the build compiles it to
-whatever each target needs.
+`ios/Runner/entoli.icon` carries the same files, its `AGENTS.md` pointing here:
+it is one icon for both platforms, `supported-platforms: squares shared`, and
+the build compiles it to whatever each target needs.
 
 The research below is what the format's shape and the guidelines' rules were
 verified from, for whoever regenerates or hand-edits this file next.

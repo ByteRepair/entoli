@@ -62,8 +62,8 @@ import "builtin_options.dart";
 
 /// The built-in agent, running in this process: the loop is [BuiltinAgent] and
 /// this is what Entoli talks to. What the composer's `/` and `@` syntax meant
-/// is already on the message it hands over — see "Commands and agents" in
-/// `packages/entoli_core/lib/model/AGENTS.md`.
+/// is already on the message it hands over — see "Skills and agents" in
+/// `packages/entoli_core/lib/model/skills-and-agents.md`.
 class BuiltinBackend implements AgentBackend {
   BuiltinBackend({
     required this.config,

@@ -24,7 +24,8 @@ The iSH XCFramework and the Android binaries are the app's native build (`ios/`,
 ## Running the commands
 
 The shell's contract, `bash`, background jobs and the user's `!` are the core's:
-see `packages/entoli_core/lib/agent/AGENTS.md`.
+see `packages/entoli_core/lib/agent/tools/AGENTS.md` and
+`packages/entoli_core/lib/agent/loop.md`.
 
 `Shell.canRunCommands` is what a machine with no shell changes, and it is not
 one failing command — it is the whole loop. With no shell there is nothing to
@@ -185,7 +186,7 @@ and fail, rather than skip, where it does not work.
 
 **A sandboxed command still moves the chat.** Under the sandbox every command is
 a confined subshell of its own (see "Approvals" in
-`packages/entoli_core/lib/agent/AGENTS.md`), so it cannot stand in the session
+`packages/entoli_core/lib/agent/approvals.md`), so it cannot stand in the session
 shell — and it used to start in the workspace whatever the session shell had
 been moved to, which gave a chat two working directories, the model told of one
 and standing in the other half the time. So `LocalShell` keeps one directory per

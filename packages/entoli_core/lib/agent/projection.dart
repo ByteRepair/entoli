@@ -66,7 +66,7 @@ TodoList? _carriedTodos(List<Message> messages, int from, String? viewer) {
 ///
 /// **This is the only thing that words a conversation for a model**, the turn
 /// being sent included. See "The projection" in
-/// `packages/entoli_core/lib/model/AGENTS.md` for what that is worth and what
+/// `packages/entoli_core/lib/model/projection.md` for what that is worth and what
 /// it costs.
 ///
 /// [first] says whether a user message in [messages] may be dressed as the
@@ -339,7 +339,7 @@ Future<Map<String, LlmAttachment>> attachmentsOf(
 /// One turn's reply as the provider messages it becomes: one per response, each
 /// followed by the results answering its calls, and the same function for a
 /// live turn and a reload, so there is nothing to keep level. See "One
-/// accumulation" in `packages/entoli_core/lib/model/AGENTS.md`.
+/// accumulation" in `packages/entoli_core/lib/model/projection.md`.
 ///
 /// [files] are the bytes of the reply's [FilePart]s by resource.
 Iterable<LlmMessage> assistantMessages(

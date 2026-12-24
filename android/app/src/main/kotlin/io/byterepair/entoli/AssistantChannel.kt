@@ -5,7 +5,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
 // The system's assistant gesture. Held in `pending` until Dart asks, since the
-// gesture usually starts the app; see "Assistant registration" in AGENTS.md.
+// gesture usually starts the app; see "Being the assistant" in AGENTS.md.
 object AssistantChannel {
     private var channel: MethodChannel? = null
 

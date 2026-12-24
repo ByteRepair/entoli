@@ -1,6 +1,6 @@
 /// What a selection copies, before it is anything in particular.
 /// See "Selecting a reply, and copying it" in
-/// `packages/entoli_core/lib/view/chat/AGENTS.md`.
+/// `packages/entoli_core/lib/view/chat/selection.md`.
 library;
 
 import "dart:typed_data";

@@ -12,7 +12,7 @@ import "turn.dart";
 
 /// The conversation's goal, of which the room is the one writer, and `/goal`.
 /// Every change is a record after a message; the goal is what the records fold
-/// to. See "Goals" in `packages/entoli_core/lib/model/AGENTS.md`.
+/// to. See "Goals" in `packages/entoli_core/lib/model/goals.md`.
 final class GoalChanges implements RoomCommand {
   GoalChanges(this._view, this._log, {required this._say, required this._note});
 

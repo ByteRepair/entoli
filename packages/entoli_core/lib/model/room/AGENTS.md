@@ -103,7 +103,7 @@ agent alone, no retries, no Omada, nobody watching. What it is asked arrives by
 `ask`, which says a message the way `send` does (queued, or steered into a turn
 under way) and completes with the `Answer`: the reply and how its turn ended.
 Only a chat's room wakes for a report; a sub-agent's reads its inbox at its next
-step. See "Sub-agents" in `packages/entoli_core/lib/agent/AGENTS.md`.
+step. See "Sub-agents" in `packages/entoli_core/lib/agent/subagents.md`.
 
 **A room is a list of participants.** A direct chat — Omada off, the
 default — holds one: Athena (`athena`, a bundled agent like any other,
@@ -131,7 +131,7 @@ file in a session of its own, and every reply names its author.
 - **What a participant may use is its own.** A participant's turn and a
   sub-agent's both run as the agent's `AgentDefinition`, so its `tools:` list
   holds in either role; see "Tools per agent" in
-  `packages/entoli_core/lib/model/AGENTS.md`.
+  `packages/entoli_core/lib/model/skills-and-agents.md`.
 
 ### The contract between direct and Omada chats
 
@@ -166,10 +166,11 @@ re-read of the text. A reply never addresses its own author: "hello @a, @b and
 `references` say what the text *named*, this says who the room sent it to, and a
 member deleted from the library after the fact does not rewrite the room's past.
 The wording half of it is the projection's, per viewer — see "The room's mail is
-worded per viewer too" in `packages/entoli_core/lib/model/AGENTS.md` — and what
+worded per viewer too" in
+`packages/entoli_core/lib/model/projection.md` — and what
 makes each participant's session current with it is the dispatch-time sync,
 **`_syncSession`** (see "The agent loop": `BuiltinBackend._syncSession`, in
-`packages/entoli_core/lib/agent/AGENTS.md`).
+`packages/entoli_core/lib/agent/loop.md`).
 
 **Logs from before Athena had a name** were brought forward by the 8.0.0
 migration (`packages/entoli_core/lib/model/migrations.dart`): every reply with
@@ -401,7 +402,7 @@ own end, with that turn's reply.
 
 **What was left running can start the next turn.** How a report is made and
 heard is in "Hearing what was left running" in
-`packages/entoli_core/lib/agent/AGENTS.md`; the room's half is `Background`,
+`packages/entoli_core/lib/agent/subagents.md`; the room's half is `Background`,
 which prompts the room with it (over `system_notification.dart`'s one format),
 and `Background.wakeIfQuiet`, which wakes the agent for the first report no
 call carried. It goes through `_prompt` like anything said, so it is on the log

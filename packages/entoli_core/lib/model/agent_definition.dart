@@ -14,7 +14,7 @@ const athena = "athena";
 /// there.
 ///
 /// [tools] is the `tools:` frontmatter as tool ids, or null for each tool's own
-/// default. See "Tools per agent" in `packages/entoli_core/lib/model/AGENTS.md`.
+/// default. See "Tools per agent" in `packages/entoli_core/lib/model/skills-and-agents.md`.
 class AgentDefinition {
   const AgentDefinition._(this.document, this.tools);
 

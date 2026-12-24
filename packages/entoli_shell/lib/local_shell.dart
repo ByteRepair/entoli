@@ -949,7 +949,7 @@ class _OneShotRun extends ShellRun {
   final List<String> readOnly;
 
   /// [result] naming the writes the sandbox refused; see "Approvals" in
-  /// `packages/entoli_core/lib/agent/AGENTS.md`.
+  /// `packages/entoli_core/lib/agent/approvals.md`.
   ShellResult _withDenials(ShellResult result) {
     final sandbox = this.sandbox;
     if (sandbox == null) return result;
