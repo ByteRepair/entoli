@@ -444,7 +444,8 @@ Chat chatFrom(ChatState state, List<ChatRecord> records) {
 bool carriesOn(Message prompt) => answeredByModel(prompt.plainText);
 
 /// Whether the log stops in the middle of a turn: the last message is a reply,
-/// and nothing closed it. See "Carrying on an interrupted turn" in AGENTS.md.
+/// and nothing closed it. See "Carrying on an interrupted turn" in
+/// `packages/entoli_core/lib/model/resuming.md`.
 bool endsUnfinished(List<Message> messages, List<ChatRecord> records) =>
     switch (_lastEnd(messages, records)) {
       null => false,

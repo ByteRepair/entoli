@@ -27,7 +27,7 @@ import java.util.Locale
 // The Android-system voice engines: `TextToSpeech` for the speaking half and
 // `SpeechRecognizer` for the listening half, behind the `agent_chat/voice`
 // channel. See `android_voice.dart` for the Dart side and "What listens and
-// what speaks" in AGENTS.md for the design.
+// what speaks" in `packages/entoli_voice/lib/AGENTS.md` for the design.
 object VoiceChannel {
     // Failures and the arms nothing draws: each one is a turn that silently
     // does not happen, so all are worth a line in a release build. Never what
@@ -116,7 +116,8 @@ object VoiceChannel {
 
     // Whether this device has either engine at all. Both answers need the
     // `<queries>` block in the manifest: from Android 11 an app sees only the
-    // packages it declares. See "The probe's answer" in AGENTS.md.
+    // packages it declares. See "The probe's answer" in
+    // `packages/entoli_voice/lib/system-engines.md`.
     private fun engines(context: Context): Map<String, Boolean> {
         val speech = context.packageManager
             .queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0)
