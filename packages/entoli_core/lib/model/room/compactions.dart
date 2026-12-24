@@ -15,7 +15,7 @@ import "turn.dart";
 
 /// Compacting the conversation, `/compact` or automatic: the result is a marker
 /// on the log and no reply. See "Compaction" in
-/// `packages/entoli_core/lib/model/AGENTS.md`.
+/// `packages/entoli_core/lib/model/projection.md`.
 final class Compactions implements RoomCommand {
   Compactions(
     this._view,

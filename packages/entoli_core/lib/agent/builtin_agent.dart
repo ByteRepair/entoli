@@ -258,7 +258,7 @@ class BuiltinAgent implements Turn {
 
   /// The chat's goal, read at each stop; null for a turn that keeps none. The
   /// turn never writes it: what a review finds goes out as a [GoalEvent]. See
-  /// "Goals" in `packages/entoli_core/lib/model/AGENTS.md`.
+  /// "Goals" in `packages/entoli_core/lib/model/goals.md`.
   final GoalReader? goal;
 
   /// Who decides, at a stop, whether [goal] is met; null reviews nothing.

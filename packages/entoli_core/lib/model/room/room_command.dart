@@ -3,7 +3,7 @@ import "turn.dart";
 
 /// A `/skill` the room runs as code rather than sending as words, one per
 /// `WiredSkill`. See "Callbacks, and the wired skill" in
-/// `packages/entoli_core/lib/model/AGENTS.md`.
+/// `packages/entoli_core/lib/model/goals.md`.
 abstract interface class RoomCommand {
   /// The user sent the command with [arguments] after its name; checked ahead
   /// of the room's own rules, so it never steers a turn.

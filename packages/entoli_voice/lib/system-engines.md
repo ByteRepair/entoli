@@ -1,0 +1,484 @@
+# The system engines
+
+**iOS is the same story over Apple's engines, and simpler.** See "Voice mode"
+in `ios/AGENTS.md` for the contract, the recognizer, the grants and what the
+simulator cannot do.
+
+A phone already has a speech recognizer and a speech synthesiser, and until this
+landed voice mode ignored both and asked for a download first. So on Android
+voice mode **is** the OS: `TextToSpeech` and `SpeechRecognizer` behind the
+`agent_chat/voice` channel, with nothing to fetch — and that is still the
+default wherever the device's engines answer, with sherpa beside them for the
+picks that name a downloaded model.
+
+**Why the system engines went first, and why sherpa came back beside them.**
+sherpa ran on the CPU, and there was no way to change that: the
+`libonnxruntime.so` in the pub package exports exactly two execution-provider
+factories, `..._CPU` and `..._Nnapi` (checked with `nm -D`), XNNPACK and QNN are
+named in its strings but have no code in the build, and ONNX Runtime has no
+Vulkan, OpenCL or GPU provider for Android at all. NNAPI is the only accelerator
+route and it is a bad one — deprecated in Android 15, frequently *slower* than
+ORT's own kernels because unsupported ops fall back to `nnapi-reference`, and it
+crashes outright on VITS TTS (k2-fsa/sherpa-onnx#2443). So the system engines
+answer where no provider does and nothing is downloaded: they run on whatever
+silicon the phone has, and a phone whose recognizer works has no reason to spend
+140 MB of flash on Whisper.
+
+**What brought sherpa back is a phone where the system recognizer is not
+merely absent but unusable, and app code cannot tell the difference.** The
+recognition service is chosen by the user, system-wide, and on Android 12+ the
+framework gives a bound service microphone capability only where it is that
+pick or a preinstalled system app — a service that is merely *installed*,
+however well it works for the keyboard, binds fine, opens its session, and then
+receives no audio at all: one RMS reading at the silence floor, no partials,
+`ERROR_SPEECH_TIMEOUT`, indistinguishable from a broken microphone from here.
+GrapheneOS with sandboxed Google services is the case in point — any de-Googled
+phone too: the recognizer that resolves is not the system default, and the
+session hears silence. No probe from the app can make the framework trust the
+service, and which service it trusts is the user's setting, not the app's, so
+the honest answer is the other engine: pick a downloaded model and listen
+through sherpa, the same way the desktops do. See "Android ships the libraries
+and downloads the models" in `AGENTS.md` for what that costs the APK. The same
+fact is why the probe reports the system's pick rather than any installed
+service — see "The probe's answer" below.
+
+**What that costs on a phone with neither system engine** is a choice the page
+offers either way: an install — RHVoice or eSpeak NG for speaking, FUTO
+VoiceInput for hearing — or a downloaded model from the catalog, which every
+platform sherpa runs on draws beside the engines; iOS offers no install, which
+is why its `hasEngineInstalls` stays false and the block is Android's alone.
+`_MissingEngines` in the app's `ui/settings/voice_settings.dart` is the engines'
+half said on the page, with the links, drawn from whether the device has them —
+and, for the recognizer, from whether the system's pick has been made. Nothing
+has to be told when one arrives: the next launch asks the device again.
+
+**They are catalog entries rather than a mode.** `android-recognition` and
+`android-speech` are a `RecognitionModel` and a `SpeechModel` with no downloads,
+in `voiceCatalog` but not in `recognitionModels`/`speechModels`. That is what
+makes them cost nothing: every gate the app already has — `voiceReadyProvider`,
+`speechReadyProvider`, the settings dropdowns, `ReadAloud`, `VoiceController` —
+resolves a pick through the on-device provider, which serves only what is
+installed, and a sentinel resolves without any of them learning a new shape. A
+`nativeVoice` flag beside the model id would have been a second thing every one
+of those had to consult, and the one that forgot would be wrong silently.
+
+`VoiceModel.isNative` is the whole of the routing, and it reads `engine` — the
+field that already decides what runs a model, rather than a second id constant
+beside it. `AndroidVoice.start` routes on it **per half**: a sentinel
+recognition pick builds `NativeSpeechRecognizer`, a downloaded one builds the
+same `SherpaListener` the desktops use (the `SherpaVoice` it holds, whose
+`sherpaListener`/`sherpaSpeaker` are what both platforms compose their halves
+through), and the speech half answers the same way — so the four pairings all
+work, including a system recognizer with a downloaded voice or the reverse.
+The catalog is the other half: it draws wherever sherpa runs, which is every
+platform but iOS, `hasModelCatalog` false being what takes it off the page
+where the engines are everything.
+
+**What decides is whether the engine is there, not whether this is Android**,
+and the answer goes into the set that already existed for the question.
+`Voice.systemEngines()` asks the device — `SpeechRecognizer` needs a recognition
+service installed and `TextToSpeech` needs an engine, and a phone with no Google
+apps on it may have neither — and `main` folds what it says into
+`installedVoiceModelsProvider` beside the models on disk. So a sentinel is
+usable on exactly the terms a downloaded model is, and every gate is the
+`installed.contains(...)` it already was: the ready providers, the settings
+dropdown, the defaulting. "Is this Android" was the first version and it was
+wrong on a real phone; a `nativeVoiceEnginesProvider` beside the installed set
+was the second, and it was the thing this section's own rule warns about — a
+second question each gate had to remember, silently wrong in the one that
+forgot.
+
+It is on `Voice` rather than beside it because that port is already per-platform
+and already built in `platformVoice`, which keeps it resolving
+`Platform.isAndroid` once instead of twice and leaves the app's `platform.dart`
+with no member exposed any way but its own. `FakeVoice` is then the test seam,
+so `TestApp.create` takes `nativeVoice` and nothing parallel has to be
+overridden.
+
+So **each side is defaulted on its own**. A phone with a synthesiser and no
+recognition service gets the speaking half and leaves the listening half
+unpicked, which is the honest answer: read-aloud works, the composer's voice
+button stays away. A sentinel pinned by hand or carried in a `settings.json` is
+refused by the same set, so it needs no rule of its own.
+
+The default is filled in `AppSettingsNotifier.build` and **not written to
+disk**. A file that names something is left as it is; only a null is read as
+"the system one". Saved, it would be a pick the user never made, following their
+data to a machine where it means nothing — and it would take the ability to say
+"no pick yet" away from the platforms that have an answer for it.
+
+The probe needs the manifest's `<queries>` block, and that is the trap in it:
+from Android 11 an app sees only the packages it declares an interest in, and
+both service queries are answered out of that view. Without it they report
+nothing on every modern phone rather than only on the ones that genuinely have
+nothing — which is a default that quietly stops working, in the direction that
+looks like a device problem.
+
+**The probe asks which service a session would connect to, rather than whether
+one exists**, and the difference was a bug that looked like a device problem
+too. `SpeechRecognizer.isRecognitionAvailable` is true when *any* installed
+package declares a `RecognitionService`, while the one-argument
+`createSpeechRecognizer` connects to the one named in
+`Settings.Secure.VOICE_RECOGNITION_SERVICE` — and an unset setting is
+`ERROR_CLIENT` the moment the session opens, which is voice mode saying
+"Recognition failed (error 5)" before it has heard a word. A phone with a
+recognizer installed and no assistant chosen is the ordinary way to be there.
+So `recognitionServices` picks the components, `listen` binds from it, and the
+probe reads the same key through `chosenRecognizer` — one place owns what the
+setting says. There is no public API for the setting, so it
+is read as a key — the constant itself is hidden.
+
+**The probe's answer is the system's pick, and that is what decides whether
+the sentinel is offered at all.** Since only the chosen recognizer hears
+anything (above), the offer follows the setting: a sentinel reaches the picker
+only where the user has made the system-wide pick, and an unset one is the
+missing-engine block's to explain — named as the setting it is, with the
+system path to set it and the catalog below as the other way out.
+
+**It answers with a list where there is no pick, and with the pick alone where
+there is one.** A service cannot be asked anything before it is bound, and a
+phone can carry one that holds no model at all with the one that would have
+worked listed behind it — so where Android has been told nothing, a service that
+never connects or that refuses every shape of the request below is fallen past
+rather than reported, and only the last one's refusal reaches the user. Where
+the user *has* chosen a recognizer, walking past it would hand the microphone to
+another company's service, over the network, without saying so. That is not a
+choice to make in a private Kotlin helper, so the walk is one service long and
+the refusal is theirs to see.
+
+`ERROR_CLIENT` is also what the framework's own `RecognitionService` answers a
+`startListening` on a listener that is still in a session, so the same error
+means two things: a restart posted from `onError` landing before the last
+session was closed, and one that never connected. **What tells them apart is
+whether a session ever opened**, which is what `onReadyForSpeech` says and what
+`sessionOpened` holds — so the first is retried once, 200 ms out rather than on
+the next turn of the looper, since a tear-down is what is being waited for, and
+the second falls to the next service. A count with a threshold was the other
+answer and it spends four failed binds arriving where the flag already is.
+
+The same hazard is why **stepping down the request ladder rebinds rather than
+re-listens**. The rung just refused can leave its session tearing down for tens
+of milliseconds after; a `startListening` for the next rung on the same
+recognizer inside that window goes out beside it, and a service that takes
+both answers the second with a session that opens and then reports nothing at
+all — no partials, no results, no error. Stepping down destroys the recognizer
+and starts the next rung on a fresh one, 200 ms out, which is the shape the
+service walk and the busy error already used.
+
+Reporting an error destroys the recognizer, and that is `fail` rather than a
+line in each branch. Voice mode is in its failed state from that moment — the
+Dart side has no way back short of leaving the screen — so a recognizer left
+bound is a microphone held for a screen that has given up, and worse, one the
+next unpause would drive on rather than resolve a service again. A phone that
+had one installed while the app was open gets it that way.
+
+## What is asked, and what to do when it is refused
+
+`startListening` takes an intent, and the two things Entoli puts in that intent
+are exactly the two a phone can refuse: `EXTRA_PREFER_OFFLINE`, and the language
+it is to be heard in. A phone with no downloaded model for its own language
+refuses both together as `ERROR_LANGUAGE_NOT_SUPPORTED` — **"Recognition failed
+(error 12)", which is what voice mode said instead of hearing anything, on a
+device whose recognizer would have worked perfectly well over the network.**
+`ERROR_LANGUAGE_UNAVAILABLE` is the same thing said one step more precisely, and
+means the same to us.
+
+So the intent has three shapes and they are a ladder: on-device in the language
+asked for, over the network in the language asked for, and over the network in
+whatever language the service itself is set to. A language error is a step down
+rather than a fault, and only a device that has refused every shape is told it
+has no speech recognition for that language. **On-device stays the first rung**,
+since the rest of voice mode is on the device, and being wrong about it now
+costs one fast refusal instead of the whole feature.
+
+**Asking first is the obvious alternative and is the slower one.**
+`checkRecognitionSupport` will name the languages a bound service has
+downloaded, so on Android 13 the rung could be picked rather than found — but it
+is a bind and a round trip of its own, paid at the start of *every* session
+including the ones that were about to work, to save a refusal that arrives in
+tens of milliseconds and sticks for the rest of the session. It is worth it for
+the one thing a refusal cannot do: **the fallback is not meant to be permanent,
+so the model is asked for.** `triggerModelDownload` is called the first time a
+service turns out to be missing a language it could hold, so the session that
+fell back to the network is heard on the device the next time voice mode opens.
+Once per service, since it is a fetch rather than a retry. The platform decides
+whether to prompt and whether to wait for wifi, and nothing here waits for it or
+hears how it went.
+
+**The tag is stripped rather than taken.** A locale carries whatever `u-`
+extension it was set with — a calendar, a numbering system — and a tag a service
+cannot parse is a language it does not support, which is the same error 12
+arriving for a reason that has nothing to do with what the device can hear. The
+script stays on: for `sr-Latn` and `zh-Hant` it *is* the language.
+`EXTRA_CALLING_PACKAGE` goes in beside it because nothing fills it in for a
+`SpeechRecognizer` session, and a service that wants to know who is asking
+answers a request without it as `ERROR_CLIENT`.
+
+Everything the walk learned is dropped when the session ends. It was learned by
+failing, and a phone that has since been given the language pack — or the
+recognizer, or the assistant setting — would otherwise keep paying for what was
+true when voice mode was last opened. Within a session it is kept, so pausing
+for a reply and unpausing does not walk it again.
+
+**A refusal does not always arrive dressed as a language error.** A rung that
+cannot work at all — offline preferred where nothing is downloaded, say — is
+answered by plenty of services with `ERROR_NO_MATCH` or `ERROR_SPEECH_TIMEOUT`
+instead, which are silence's codes and would restart forever a few hundred
+milliseconds in, voice mode listening and deaf. What separates that from a room
+with nobody in it is speed: genuine silence takes the service's own timeout to
+report, several seconds, while a refusal comes back almost instantly. Each
+request is timestamped, and two near-instant silences in a row descend the same
+ladder a language error does — `onBeginningOfSpeech` clears the count, so a
+rung that hears never steps down for being quiet. The worst case of being wrong
+is two fast cycles nobody noticed.
+
+**The remaining codes are three kinds rather than a list.** Silence restarts and
+says nothing — except as above, where it refuses fast enough to be asked again.
+Something happening elsewhere — the network, the server, one request too many,
+a service that went away under the session — is backed off and tried again,
+three times before it is called a fault, since each of those is a blink at least
+as often as it is a wall; `ERROR_RECOGNIZER_BUSY` is here rather than among the
+silences, cancelled first, because restarting into a recognizer still holding
+its last session was an immediate retry landing on the same error, forever.
+Everything else reports: no microphone, no permission, and an error code nothing
+here has a name for, which is still worth showing with its number rather than
+swallowing.
+
+## Which language it is asked in
+
+`Locale.getDefault()` until the Settings page offered anything else, and still
+the answer where it is left alone. A phone is set to one language and its owner
+speaks the phone's language at it — until they do not, which is the ordinary
+case for anyone bilingual, and there was no way to say so.
+
+So `settings.json` carries a `voiceLanguage`, a BCP-47 tag or null for the
+device's, and it reaches both halves: the recogniser's intent, and `setLanguage`
+on the synthesiser. Dart carries it per strategy, since that is where a session
+is composed, but **`VoiceChannel` keeps one field for both** — the two halves
+are built separately and land in the same object, and a language each would be
+two answers to a question the user was asked once. Null is not a special case
+below that field either: `asked()` resolves it to the device's locale in one
+place, and the recogniser and the synthesiser both read it from there.
+The settings page asks it once too: beneath the recognition model where the
+system's engine hears, else beneath the speech model where it speaks.
+
+**The list is the synthesiser's.** `getAvailableLanguages` is a plain getter on
+a ready `TextToSpeech`, and every phone that can speak at all answers it. Naming
+what the *recogniser* can hear is the harder half of the same question:
+`checkRecognitionSupport` is Android 13 and up and needs a service bound, and
+before that it is `ACTION_GET_LANGUAGE_DETAILS`, an ordered broadcast plenty of
+services never answer. Asking the engine that will answer, and letting a tag the
+recogniser dislikes descend the ladder above, is the cheaper shape of the same
+outcome — and the ladder was already there for the device's own language.
+
+A language is a **new session** rather than a live one. Changing it under a
+running one would mean rebuilding the intent mid-utterance and setting a locale
+on an engine with sentences queued behind it, for a setting nobody changes while
+talking; the field is written by whichever half of the next session starts
+first, and read from then on.
+
+**A pick either engine cannot do is said out loud.** The recogniser's refusal
+already walks the ladder and, at the end of it, names the language on screen.
+The synthesiser's does not refuse at all — `setLanguage` returns a code, and
+ignoring it leaves the engine speaking whatever it was speaking before, which is
+an answer read out in the wrong language with nothing anywhere to explain it. So
+the code is checked, the device's own is put back, and the fallback is a `Log.w`
+in a release build like any other arm nothing draws.
+
+## Ending the utterance
+
+**A session that never ends is a turn that is never sent**, and on a phone in a
+room with anything happening in it that is the ordinary way for voice mode to
+fail. `SpeechRecognizer` decides for itself when someone has stopped talking,
+and its own detector is generous: a fan, a television, a conversation elsewhere
+all read as speech continuing, so `onResults` never arrives and nothing is ever
+handed to a turn. From Dart it is indistinguishable from a microphone that is
+not working — voice mode sits there listening and apparently deaf.
+
+The intent asks for a silence length, and that is a hint every one of those
+extras is documented to be. What actually ends it is in `VoiceChannel.kt`:
+**what says the person has stopped is the transcription, not the sound.**
+Partial results stop changing while the room goes on making noise, so a partial
+that has not moved for `QUIET_MS` is answered with `stopListening`, which is
+the same call a mute makes and asks the service for what it
+has.
+
+The timer is armed only once there is a transcription to judge — on a partial
+that moved, and on `onEndOfSpeech`. Never at the start of speech: a service
+that streams no partials at all is a real one (Google's on the network rung
+streams none on some devices), and an endpoint armed there fires `QUIET_MS`
+into the sentence, asking for results before any have a chance to exist. On
+such a service the only clock is the recognizer's own detector, and it ends
+the utterance itself — which is what it did before any of this, and is the
+honest fallback below.
+
+**One timer and one call, and it is worth knowing what a second and a third
+cost.** The first version also capped the utterance's length and escalated to
+cancelling the session where `stopListening` went unanswered — three mechanisms
+interleaved with the restart machine, which already has timers of its own. The
+cap's arithmetic ran against a clock field that was still zero, so the timer
+fired immediately, `stopListening` landed on a session that had not opened, and
+the escalation raced the restart that the resulting error was already
+scheduling. Two `startListening` calls in flight is `ERROR_CLIENT` before a
+session opens, which walks the service list and reports "Speech recognition
+could not start." — on a phone whose recogniser works fine.
+
+So a service that ignores `stopListening` is left exactly where it was before
+any of this, which is the honest fallback, and `restart` now keeps at most one
+pending relisten so nothing else can stack them either.
+
+## What counts as being spoken to
+
+**Both engines are generous about what counts as speech**, in their own ways: a
+system recogniser transcribes a television two rooms away, and Silero calls
+plenty of it voice. Every one of those was a turn. So an utterance is judged
+after the fact by `LoudnessGate` in the core's `model/loudness.dart` — fed by
+`MicrophoneListener` from whatever its engine reports, and asked at each result.
+
+**There is not a single absolute number in it, and the first version's bug is
+why.** It compared the utterance against the room plus a fixed margin, in the
+units `onRmsChanged` reports — whose documented -2..10 is a typical range and
+not a contract. On a device reporting a narrower one the margin was unreachable,
+so nothing was ever loud enough and voice mode answered nobody. A gate that can
+be wrong that way is worse than no gate: it fails silently, and it looks exactly
+like a broken microphone.
+
+So the bar is a share of how loud this person turns out to be, measured rather
+than assumed. Nothing is refused until a voice has been heard to compare
+against, so the first utterance always carries whatever it was; that utterance
+sets the level and the bar is a fraction of it. A level set by the wrong thing
+corrects itself upward, since a real voice is louder than the television that
+set it, and downward, since the level decays at every judgement — one shout is
+not the bar for the rest of the session.
+
+What is left of the room is the **floor** the utterance is measured above, and
+that is a minimum rather than an average: a floor that follows what it hears
+climbs into a long sentence and reports that nobody said anything. It is the
+quietest reading of the last two blocks, so it takes a genuinely quieter room to
+move it and no amount of talking will. That is also why nothing tells the gate
+where speech began any more — it does not need protecting from it.
+
+The same measurement is what `level` follows, against the loudest anything has
+been rather than against a scale, so the voiceprint moves the same amount in a quiet
+room and a noisy one.
+
+## One listener, two engines
+
+`MicrophoneListener` is what a `Listener` with a microphone behind it is made
+of, which turned out to be everything except the engine: the event stream, the
+level, and the gate. It exists because the gate did not — it was written for the
+system recogniser and lived in that class, so the desktops answered the
+television for as long as Android had stopped. An engine now gets it by being a
+listener rather than by remembering to be one, and what a subclass supplies is
+only what its engine gives it: readings through `measured`, onset through
+`began`, words through `heard`. The sherpa half measures one reading per
+detector window — 32 ms of audio whatever size the platform's chunks are — on
+the `decibels` scale; the Android half passes `onRmsChanged` through. Since
+neither number is compared against anything absolute, one gate serves both.
+
+`SpeechFailures` is the same story on the speaking side: one sentence lost is
+not a broken engine and three in a row is, which was the system synthesiser's
+rule and only its own — so on the desktops one sentence a voice would not say,
+or one wav the player refused, ended voice mode. The sherpa worker also answers
+every sentence now, including the ones it generates no samples for: a sentence
+that came back as nothing left the count standing, so the queue never drained,
+silence was never reported — and with it the status that puts the microphone
+back. A reply that said nothing would have ended the conversation.
+
+## Mute is the user, not the conversation
+
+**Mute mutes the person, the way it does on a call.** The reply being read out
+goes on being read out, the next turn still runs, and — the part that is easy to
+get wrong — what was already being said into the microphone is handed over
+rather than dropped. Somebody who speaks and then mutes is saying they have
+finished talking and is waiting for an answer; a mute that threw that sentence
+away left the turn unsaid and voice mode looking broken.
+
+That is `setListening(false, finish: true)`: `stopListening` rather than `cancel`, so the service delivers
+what it has. Sherpa honours it too — the detector is holding a segment that no
+further audio is coming to end, so the worker is told to flush it.
+
+In a conversation that is one utterance, since it starts a turn a second would
+interrupt. A session that only listens (dictation) keeps everything said before
+the shut, which may be several sentences behind a slow provider, until the
+listener says `VoiceHeardOut`.
+
+**Everything else a shut microphone flushes is dropped**, and that rule is
+`ComposedVoiceSession`'s. Neither engine stops on the instant it is asked to: a
+cancelled `SpeechRecognizer` session hands back what it had, and audio already
+given to sherpa's worker decodes after the recorder is released. Forwarded, that
+is words nobody spoke into a microphone that is off, landing in the middle of
+somebody else's turn. The session owns `setListening` and owns the event stream,
+so it is the one place that knows both — and the flags are set before the call
+goes down, since what the engine does with the request takes a platform hop and
+what it flushes in between is exactly what this drops. Written in each
+`Listener` instead it was two copies, and the second one was not written: the
+sherpa path forwarded what its worker decoded after the recorder had gone. A
+failure is not covered by it, since it is why the microphone is doing nothing.
+
+Kotlin still guards `onRmsChanged` on `wantListening`, and that is about traffic
+rather than about the rule: it is a codec encode and a main-thread hop many
+times a second, and the microphone is shut for most of a conversation.
+
+## Per side, not per session
+
+`SherpaVoice` used to be one class holding a microphone, two workers and a play
+queue, and a native engine could not be half of that. So listening and speaking
+are `Listener` and `Speaker` in `voice_strategies.dart`, and
+`ComposedVoiceSession` holds one of each and wires them together. Neither half
+knows which the other is.
+
+The split was built to let the two kinds mix per side, which Android and macOS
+do — a system recognizer with a downloaded voice, or the reverse. It earns its
+keep anyway, twice: `AndroidVoice` is a dozen lines because the session, the
+shut-microphone rule and the silence reporting were already somewhere neither
+engine owned, and `read_aloud` gets a speak-only session by passing a null
+`Listener` rather than by either engine knowing what reading one message out is.
+
+## The Kotlin
+
+`VoiceChannel.kt`, registered on the cached engine against the application
+context like the other three — the engine outlives the activity. Three things
+about it are not obvious:
+
+**`SpeechRecognizer` hears one utterance and stops.** Continuous listening is a
+`wantListening` flag and a restart from `onResults`/`onError`, posted rather
+than called where it happens: the old recognition is still running inside the
+callback, and starting the next one there is what `ERROR_RECOGNIZER_BUSY` is.
+
+**Silence is not a fault.** A room with nobody talking in it produces
+`ERROR_NO_MATCH` or `ERROR_SPEECH_TIMEOUT` every few seconds, so those restart
+without a word — unless they come back near-instantly twice running, which the
+refusal section above covers. `ERROR_INSUFFICIENT_PERMISSIONS` is the one that
+stops.
+
+**The synthesiser answers only once it is up.** `TextToSpeech` is constructed
+long before its init callback runs, and a `speak` in that window returns an
+error code and no callback — Dart would count an utterance that never happened,
+and a `_pending` that never drains is a queue that never reports itself silent,
+which is the status stuck on `speaking` and a microphone that never reopens.
+So Kotlin says `speechReady` when init succeeds, and Dart holds what it is
+handed until then; an engine that has not answered within five seconds is said
+rather than waited for. One utterance failing is likewise not the engine
+failing: `speechUtteranceError` drops just that sentence, and three in a row
+with nothing heard between them are what fail the session.
+
+**`TextToSpeech` answers on a binder thread**, and a `MethodChannel` may only be
+touched from the main one. Everything Dart hears goes through `send`, which
+posts. Invoked where it happened it would be a crash in the one path nothing on
+a desktop exercises.
+
+`nativeVoiceCalls` is the Dart mirror of the same constraint from the other
+end: `setMethodCallHandler` takes one handler and two strategies each setting
+one would leave the second overwriting the first, so `PlatformModelChannel`
+owns the handler and the strategies subscribe to its broadcast stream.
+
+No new permissions — `RECORD_AUDIO` was already declared and the synthesiser and
+recognizer need none. The **grant** is a different matter: `SpeechRecognizer`
+reports the lack of one as an error rather than asking, and nothing else on the
+native path would ask at all. `SherpaVoice.start` asks for both kinds of
+listener through `AudioRecorder.hasPermission`, which is the only thing in the
+app that can, and the native branch throws the recorder away again.
+
+`VoiceService` is untouched. The microphone still needs holding for as long as
+voice mode is listening; only the engine behind it changed.

@@ -2,7 +2,7 @@
 
 A server the user adds under Settings > MCP servers gives the agent tools of
 its own over the Model Context Protocol. It is a connector (see "Connectors"
-in `packages/entoli_core/lib/agent/AGENTS.md`): granted by an id, behind a
+in `packages/entoli_core/lib/agent/connectors/AGENTS.md`): granted by an id, behind a
 skill, gated like any call that changes something.
 
 ## One standard, behind an interface

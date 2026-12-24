@@ -334,7 +334,7 @@ class ReadTool extends AgentTool {
 /// How many lines a `read` with no `limit` returns, and the most a read may
 /// come to: Claude Code's own 2,000 lines and 25,000 tokens, counted four
 /// characters each ([charsPerToken]). See "Tools" in
-/// `packages/entoli_core/lib/agent/AGENTS.md`.
+/// `packages/entoli_core/lib/agent/tools/AGENTS.md`.
 const readLineLimit = 2000;
 const readTokenCap = 25000;
 
