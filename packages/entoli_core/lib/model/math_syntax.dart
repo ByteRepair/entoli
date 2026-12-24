@@ -28,7 +28,7 @@ const mathBlockAttribute = "block";
 const displayMathStyle = "text-align: center";
 
 /// What a document is parsed with, ahead of GitHub's extensions, wherever a
-/// reply's markdown is read: `replyExtensionSet` puts the two together.
+/// reply's markdown is read: `ReplyMarkdown` puts the two together.
 final mathBlockSyntaxes = <md.BlockSyntax>[const _DisplayMathBlockSyntax()];
 final mathInlineSyntaxes = <md.InlineSyntax>[
   _MathSyntax(r"\$\$([\s\S]+?)\$\$", startCharacter: _dollar, display: true),

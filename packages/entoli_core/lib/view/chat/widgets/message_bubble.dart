@@ -28,8 +28,9 @@ import "../activity/label.dart" show ActivityGroup;
 import "../../selection/copy_format.dart" show replyContentOf;
 import "../../selection/rich_selection_area.dart";
 import "../../translation.dart";
-import "message_text.dart";
+import "markdown_link.dart" show openMarkdownLink;
 import "reaction_button.dart";
+import "said_text.dart";
 import "shell_run.dart";
 
 /// Renders a single message as the core lays it out (`MessageLayout`). The bubble holds what the model said; thinking
@@ -492,27 +493,11 @@ class _MessageBubbleState extends ConsumerState<MessageBubble> {
 
   Widget _said(Said said) => Padding(
     padding: const EdgeInsets.only(bottom: 4),
-    child: switch (said) {
-      ProseSaid(:final markdown, :final caret) => MessageText(
-        text: markdown,
-        isError: false,
-        isWaiting: widget.moment.waiting,
-        caret: caret,
-        onTapLink: _onTapLink,
-      ),
-      ErrorSaid() => MessageText(
-        text: said.text(context.tr),
-        isError: true,
-        isWaiting: widget.moment.waiting,
-        caret: false,
-        onTapLink: _onTapLink,
-      ),
-      CommandSaid(:final command) => ShellCommandText(command: command),
-      NoticeSaid(:final text) => Text(
-        text,
-        style: Theme.of(context).textTheme.bodyMedium,
-      ),
-    },
+    child: SaidText(
+      said,
+      waiting: widget.moment.waiting,
+      onTapLink: _onTapLink,
+    ),
   );
 
   Widget _trailing(BuildContext context, Trailing trailing) {

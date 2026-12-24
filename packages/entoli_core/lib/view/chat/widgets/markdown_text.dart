@@ -1,15 +1,15 @@
 import "package:flutter/material.dart";
 import "package:flutter_markdown_plus/flutter_markdown_plus.dart";
 
-import "../../../model/formatted_text.dart";
+import "../../../model/reply_markdown.dart";
 import "code_block.dart";
 import "math_block.dart";
 import "reply_style.dart";
 
 /// Markdown as the app sets it, wherever it is shown — a reply, a skill, a file
 /// in the workspace, a README: the reply's style sheet, code blocks, formulas
-/// drawn, and the grammar the copy reads (`replyExtensionSet`). One widget so a
-/// page showing markdown cannot get some of that and not the rest.
+/// drawn, and the grammar [ReplyMarkdown] reads. One widget so a page showing
+/// markdown cannot get some of that and not the rest.
 ///
 /// Owns the style sheet so a parent's build does not rebuild it on every
 /// scroll frame; it is rebuilt in `didChangeDependencies`, so a palette change
@@ -32,7 +32,7 @@ class _MarkdownTextState extends State<MarkdownText> {
   /// This widget's own: a formula's tree may be drawn in one place alone.
   final _formulas = MathBuilders();
   late final _builders = <String, MarkdownElementBuilder>{
-    ...codeBlockBuilders,
+    "pre": CodeBlockBuilder(),
     ..._formulas.builders,
   };
 
@@ -56,7 +56,7 @@ class _MarkdownTextState extends State<MarkdownText> {
       data: widget.data,
       styleSheet: _styleSheet,
       builders: _builders,
-      extensionSet: replyExtensionSet,
+      extensionSet: const ReplyMarkdown().extensionSet,
       bulletBuilder: _bullet,
       onTapLink: (text, href, title) {
         if (href != null) widget.onTapLink?.call(href);

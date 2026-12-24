@@ -6,13 +6,33 @@ library;
 import "dart:typed_data";
 
 import "../../transcript/copy.dart" show PastedFormula;
-import "../../model/formatted_text.dart" show BlockKind;
-export "../../model/formatted_text.dart" show BlockKind;
+import "../../model/rendered_outline.dart" show BlockKind;
+export "../../model/rendered_outline.dart" show BlockKind;
 
 class CopiedDocument {
   const CopiedDocument(this.blocks);
 
   final List<CopiedBlock> blocks;
+
+  /// The selection lies wholly inside one formatted construct, so its markdown
+  /// copy is the words rather than the syntax that made them formatted.
+  bool get confined => blocks.length == 1 && _oneConstruct(blocks.single);
+
+  /// Whether [block] is one formatted construct: a block that is not a plain
+  /// paragraph, a quoted block, or a paragraph whose runs all share a mark or
+  /// a link. A formula is inside whatever formatting surrounds it.
+  static bool _oneConstruct(CopiedBlock block) {
+    if (block.kind != BlockKind.paragraph || block.quoted) return true;
+    final runs = block.inlines.whereType<CopiedText>().toList();
+    if (runs.isEmpty) return false;
+    final first = runs.first;
+    final shared = {...first.marks};
+    for (final run in runs.skip(1)) {
+      shared.removeWhere((mark) => !run.marks.contains(mark));
+    }
+    return shared.isNotEmpty ||
+        (first.href != null && runs.every((run) => run.href == first.href));
+  }
 
   bool get isEmpty => blocks.every((block) => block.inlines.isEmpty);
 

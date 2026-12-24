@@ -51,15 +51,30 @@ class _RichSelectionAreaState extends State<RichSelectionArea> {
   }
 
   /// Read before anything is awaited: the menu clears the selection as soon
-  /// as its item returns.
-  Future<void> _copy() async {
-    final content = await _selection.clipboardContent();
+  /// as its item returns. [plainOnly] is Copy Text: the words alone, without
+  /// the marks or HTML a formatted copy carries.
+  Future<void> _copy({bool plainOnly = false}) async {
+    final content = await _selection.clipboardContent(plainOnly: plainOnly);
     if (content != null) await writeClipboard(content);
   }
 
-  /// The framework's menu with its Copy swapped for [_copy]; what follows a
-  /// copy is what the framework's own does. Reply follows Copy, on offer
-  /// wherever Copy is.
+  /// What the framework's own Copy does after it sets the clipboard.
+  void _dismiss(SelectableRegionState region) {
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android || TargetPlatform.fuchsia:
+        region.clearSelection();
+      case TargetPlatform.iOS:
+        region.hideToolbar(false);
+      case TargetPlatform.linux ||
+          TargetPlatform.macOS ||
+          TargetPlatform.windows:
+        region.hideToolbar();
+    }
+  }
+
+  /// The framework's menu with its Copy swapped for [_copy] and a Copy Text
+  /// added beside it; what follows a copy is what the framework's own does.
+  /// Reply follows Copy Text, on offer wherever Copy is.
   Widget _menu(BuildContext context, SelectableRegionState region) =>
       AdaptiveTextSelectionToolbar.buttonItems(
         anchors: region.contextMenuAnchors,
@@ -69,16 +84,14 @@ class _RichSelectionAreaState extends State<RichSelectionArea> {
               item.copyWith(
                 onPressed: () {
                   unawaited(_copy());
-                  switch (defaultTargetPlatform) {
-                    case TargetPlatform.android || TargetPlatform.fuchsia:
-                      region.clearSelection();
-                    case TargetPlatform.iOS:
-                      region.hideToolbar(false);
-                    case TargetPlatform.linux ||
-                        TargetPlatform.macOS ||
-                        TargetPlatform.windows:
-                      region.hideToolbar();
-                  }
+                  _dismiss(region);
+                },
+              ),
+              ContextMenuButtonItem(
+                label: context.tr.view.copyText,
+                onPressed: () {
+                  unawaited(_copy(plainOnly: true));
+                  _dismiss(region);
                 },
               ),
               if (widget.onReply case final reply?)
@@ -95,7 +108,9 @@ class _RichSelectionAreaState extends State<RichSelectionArea> {
                     }
                   },
                 ),
-            ] else
+            ] else if (item.type == ContextMenuButtonType.selectAll)
+              item.copyWith(label: context.tr.view.selectAll)
+            else
               item,
         ],
       );
@@ -137,11 +152,15 @@ class RichSelectionDelegate extends StaticSelectionContainerDelegate {
     return document.isEmpty ? null : document;
   }
 
-  /// Both halves of a copy; the selection is read before anything is awaited,
-  /// and only drawing its formulas waits.
-  Future<ClipboardContent?> clipboardContent() async {
+  /// Both halves of a copy, or the plain half alone for Copy Text; the
+  /// selection is read before anything is awaited, and only drawing its
+  /// formulas waits.
+  Future<ClipboardContent?> clipboardContent({bool plainOnly = false}) async {
     final document = selectedDocument();
-    return document == null ? null : clipboardContentOf(document);
+    if (document == null) return null;
+    return plainOnly
+        ? plainClipboardContentOf(document)
+        : clipboardContentOf(document);
   }
 
   @override
@@ -150,7 +169,7 @@ class RichSelectionDelegate extends StaticSelectionContainerDelegate {
     return document == null
         ? null
         : SelectedContent(
-            plainText: const MarkdownCopyFormat().write(document),
+            plainText: plainCopyFormatFor(document).write(document),
           );
   }
 

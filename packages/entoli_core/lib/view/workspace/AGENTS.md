@@ -127,7 +127,7 @@ file's alone. It opens as a preview: markdown rendered,
 anything else as code — `re_editor`'s `CodeEditor` in `DocumentEditor`
 (`view/widgets/document_view.dart`, the core shared with every other document
 page), read-only and highlighted by the grammar `grammarOfFile` picks from the
-name — the same thirty-one `CodeBlockBuilder` registers, found by a grammar's
+name — the same thirty-one `code_grammars.dart` registers, found by a grammar's
 alias the way a fence names one. Edit turns the editor writable (markdown
 switches to its source), and the save is a plain write rather than through
 `RenameWriter`, since a rename makes a new file and drops the mode an agent gave

@@ -5,8 +5,8 @@ import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "../../../transcript/reader.dart" show WidgetReader;
 import "../../../transcript/activity.dart";
 import "../../widgets/scrolling.dart" show ScrollFollow;
-import "../widgets/code_block.dart" show codeBlockDecoration, codeBlockStyle;
-import "../widgets/message_text.dart" show StreamingCaret;
+import "../widgets/code_style.dart" show codeBlockDecoration, codeBlockStyle;
+import "../widgets/message_text.dart" show caretText;
 import "../widgets/shell_run.dart" show ShellCommandText;
 import "glyphs.dart";
 export "../../../transcript/activity.dart" show LiveMessage, liveMessageOf;
@@ -188,21 +188,7 @@ class _ActivityCardState extends State<ActivityCard> {
             );
       final caret = live && last && !section.isError;
       final text = caret
-          ? Text.rich(
-              TextSpan(
-                text: section.body,
-                children: [
-                  WidgetSpan(
-                    alignment: PlaceholderAlignment.middle,
-                    child: StreamingCaret(
-                      color: theme.colorScheme.primary,
-                      height: style?.fontSize ?? 14,
-                    ),
-                  ),
-                ],
-              ),
-              style: style,
-            )
+          ? caretText(section.body!, style, color: theme.colorScheme.primary)
           // The newline output ends on would draw as a blank line under it.
           : Text(
               mono ? section.body!.trimRight() : section.body!,

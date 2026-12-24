@@ -1,7 +1,7 @@
 import "package:flutter/material.dart";
 import "package:flutter_markdown_plus/flutter_markdown_plus.dart";
 
-import "code_block.dart";
+import "code_style.dart";
 
 /// How a reply's markdown is set. `MarkdownStyleSheet.fromTheme` is the
 /// starting point and most of what it answers is right; what is overridden

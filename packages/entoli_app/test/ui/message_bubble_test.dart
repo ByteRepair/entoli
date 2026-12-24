@@ -1952,8 +1952,8 @@ void main() {
       expect(html.single, contains("<p>here is <b>bold</b></p>"));
     });
 
-    Future<void> openMenu(WidgetTester tester) async {
-      await dragOver(tester, copy: false);
+    /// Opens the selection menu where the selection already is.
+    Future<void> showMenu(WidgetTester tester) async {
       await tester.tapAt(
         tester.getCenter(find.byType(MarkdownBody)),
         buttons: kSecondaryMouseButton,
@@ -1962,7 +1962,228 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    // Reply hands the selection over as the markdown a copy's plain half is,
+    Future<void> openMenu(WidgetTester tester) async {
+      await dragOver(tester, copy: false);
+      await showMenu(tester);
+    }
+
+    /// The caret at [index] in the rendered paragraph whose words are [words].
+    Offset caretAt(WidgetTester tester, String words, int index) {
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.byType(MarkdownBody),
+          matching: find.text(words, findRichText: true),
+        ),
+      );
+      return paragraph.localToGlobal(
+            paragraph.getOffsetForCaret(TextPosition(offset: index), Rect.zero),
+          ) +
+          const Offset(0, 7);
+    }
+
+    /// Selects [start]..[end] of the rendered paragraph whose words are
+    /// [words].
+    Future<void> selectRange(
+      WidgetTester tester,
+      String words,
+      int start,
+      int end,
+    ) async {
+      final gesture = await tester.startGesture(
+        caretAt(tester, words, start),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await gesture.moveTo(caretAt(tester, words, end));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+    }
+
+    /// Selects [start]..[end], then Ctrl+C.
+    Future<void> selectAndCopy(
+      WidgetTester tester,
+      String words,
+      int start,
+      int end,
+    ) => dragCopy(
+      tester,
+      caretAt(tester, words, start),
+      to: caretAt(tester, words, end),
+    );
+
+    testWidgets(
+      "a selection inside bold copies the words, HTML keeps the formatting",
+      (tester) async {
+        final html = <String>[];
+        final copied = clipboard(tester, html: html);
+        await pump(
+          tester,
+          _message(MessageRole.assistant, [
+            const TextPart(text: "is **bold** now"),
+          ]),
+        );
+
+        await selectAndCopy(tester, "is bold now", 3, 7);
+
+        expect(copied, ["bold"]);
+        expect(html.single, contains("<b>bold</b>"));
+      },
+    );
+
+    testWidgets(
+      "a selection reaching past the bold carries the markdown, HTML as "
+      "formatted",
+      (tester) async {
+        final html = <String>[];
+        final copied = clipboard(tester, html: html);
+        await pump(
+          tester,
+          _message(MessageRole.assistant, [
+            const TextPart(text: "is **bold** now"),
+          ]),
+        );
+
+        await selectAndCopy(tester, "is bold now", 0, 11);
+
+        expect(copied, ["is **bold** now"]);
+        expect(html.single, contains("<p>is <b>bold</b> now</p>"));
+      },
+    );
+
+    testWidgets("a selection inside inline code copies just the code", (
+      tester,
+    ) async {
+      final html = <String>[];
+      final copied = clipboard(tester, html: html);
+      await pump(
+        tester,
+        _message(MessageRole.assistant, [
+          const TextPart(text: "use `x + 1` here"),
+        ]),
+      );
+
+      await selectAndCopy(tester, "use x + 1 here", 4, 9);
+
+      expect(copied, ["x + 1"]);
+      expect(html.single, matches(RegExp(r"<code[^>]*>x \+ 1</code>")));
+    });
+
+    testWidgets("a selection inside a code block copies just the code", (
+      tester,
+    ) async {
+      final html = <String>[];
+      final copied = clipboard(tester, html: html);
+      await pump(
+        tester,
+        _message(MessageRole.assistant, [
+          const TextPart(text: "```\nprint(1)\n```"),
+        ]),
+      );
+
+      await selectAndCopy(tester, "print(1)", 0, 8);
+
+      expect(copied, ["print(1)"]);
+      expect(html.single, matches(RegExp(r"<pre[^>]*>print\(1\)</pre>")));
+    });
+
+    testWidgets(
+      "a selection inside a construct split into runs is still confined",
+      (tester) async {
+        final html = <String>[];
+        final copied = clipboard(tester, html: html);
+        await pump(
+          tester,
+          _message(MessageRole.assistant, [
+            const TextPart(text: "**really *very* bold**"),
+          ]),
+        );
+
+        await selectAndCopy(tester, "really very bold", 0, 16);
+
+        expect(copied, ["really very bold"]);
+        expect(html.single, contains("<i>very</i>"));
+      },
+    );
+
+    testWidgets("Copy Text copies the words alone, with no HTML", (
+      tester,
+    ) async {
+      final html = <String>[];
+      final copied = clipboard(tester, html: html);
+      await pump(
+        tester,
+        _message(MessageRole.assistant, [
+          const TextPart(text: "is **bold** now"),
+        ]),
+      );
+
+      await openMenu(tester);
+      await tester.tap(find.text("Copy Text"));
+      await tester.pumpAndSettle();
+
+      expect(copied, ["is bold now"]);
+      expect(html, isEmpty);
+    });
+
+    testWidgets(
+      "the selection menu offers Copy, Copy Text, Reply and Select All in "
+      "order",
+      (tester) async {
+        clipboard(tester);
+        await pump(
+          tester,
+          _message(MessageRole.assistant, [
+            const TextPart(text: "hello there"),
+          ]),
+          onReply: (_) {},
+        );
+
+        await openMenu(tester);
+
+        const labels = ["Copy", "Copy Text", "Reply", "Select All"];
+        for (final label in labels) {
+          expect(find.text(label), findsOneWidget, reason: label);
+        }
+        final centers = [
+          for (final label in labels) tester.getCenter(find.text(label)),
+        ];
+        for (var i = 1; i < centers.length; i++) {
+          final before = centers[i - 1];
+          final after = centers[i];
+          final ordered = (before.dy - after.dy).abs() < 1
+              ? before.dx < after.dx
+              : before.dy < after.dy;
+          expect(
+            ordered,
+            isTrue,
+            reason: "${labels[i - 1]} before ${labels[i]}",
+          );
+        }
+      },
+    );
+
+    // Reply hands the selection over as the markdown as written, even when
+    // the selection is confined to a copy's plain words.
+    testWidgets("the selection menu's Reply keeps the markdown inside a "
+        "formatted span", (tester) async {
+      final quoted = <Quote>[];
+      await pump(
+        tester,
+        _message(MessageRole.assistant, [
+          const TextPart(text: "is **bold** now"),
+        ]),
+        onReply: quoted.add,
+      );
+      await selectRange(tester, "is bold now", 3, 7);
+      await showMenu(tester);
+      await tester.tap(find.text("Reply"));
+      await tester.pumpAndSettle();
+
+      expect(quoted, [Quote("**bold**")]);
+    });
+
+    // Reply hands the selection over as the markdown it was written in,
     // addressed to whoever wrote it.
     testWidgets("the selection menu's Reply quotes it, addressed to its "
         "author", (tester) async {

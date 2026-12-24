@@ -13,7 +13,7 @@ import "package:collection/collection.dart" show IterableNumberExtension;
 import "package:flutter/foundation.dart" show setEquals;
 import "package:flutter/rendering.dart";
 
-import "../../model/formatted_text.dart" show RenderedBlock, RenderedOutline;
+import "../../model/rendered_outline.dart" show RenderedBlock, RenderedOutline;
 import "../fonts.dart" show monoFamily;
 import "copied_block_scope.dart";
 import "copied_document.dart";

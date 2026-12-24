@@ -212,7 +212,7 @@ void main() {
     expect(find.byTooltip("More"), findsNothing);
     expect(find.byTooltip("Edit"), findsNothing);
 
-    await tester.tap(find.text("Copy text"));
+    await tester.tap(find.text("Copy Text"));
     await settleIo(tester);
     expect(copied.single.length, textViewLimit + 1);
     await tester.tap(find.text("Open in another app"));

@@ -1,5 +1,5 @@
 import "package:flutter/material.dart";
-import "package:entoli_core/model/formatted_text.dart";
+import "package:entoli_core/model/reply_plain_text.dart";
 import "package:entoli_core/model/quote.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/action_icon.dart";
@@ -85,7 +85,7 @@ class QuoteCard extends StatelessWidget {
                     ),
                   ),
                 Text(
-                  formattedTextOf(quote.text).trim(),
+                  const ReplyPlainText().of(quote.text).trim(),
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(

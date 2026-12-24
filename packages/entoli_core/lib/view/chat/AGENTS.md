@@ -186,7 +186,7 @@ ends `error` with the backend's reason on the reply, in an error part's red.
 Omada mode flips are, generalized to take a caption and furniture beneath the
 line — emitted by `entriesOf` just after the boundary message it covers,
 captioned "Compact Conversation". The summary is rendered beneath it in
-`MessageText`, the widget a reply's text is encoded in — the same markdown,
+`MarkdownMessageText`, the widget a reply's text is encoded in — the same markdown,
 code blocks and link taps, in the gutter a reply keeps, always visible,
 nothing to tap. It is not selectable: the divider is metadata, and a selection
 container of its own is the per-row container the bubble's single region
@@ -201,7 +201,7 @@ sized against the old window, and to a CLI program that is one stdin line.
 a word is the worst way it can fail: `ChatViewState.compactFailure` holds the
 reason, and the page appends a `CompactionFailedEntry` after the last
 message — a divider captioned "Could not compact the conversation" with the
-reason beneath it in `MessageText`'s error red. It is view state, not a log
+reason beneath it in `ErrorMessageText`'s error red. It is view state, not a log
 record: the next settle tries again and says so again if it fails, a turn
 opening clears it, and so does a marker landing.
 

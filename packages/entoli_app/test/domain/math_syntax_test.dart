@@ -1,5 +1,6 @@
-import "package:entoli_core/model/formatted_text.dart";
 import "package:entoli_core/model/math_syntax.dart";
+import "package:entoli_core/model/reply_markdown.dart";
+import "package:entoli_core/model/reply_plain_text.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:markdown/markdown.dart" as md;
 
@@ -12,7 +13,7 @@ void main() {
       node.children?.forEach(walk);
     }
 
-    parseReply(markdown).forEach(walk);
+    const ReplyMarkdown().parse(markdown).forEach(walk);
     return found;
   }
 
@@ -67,6 +68,6 @@ void main() {
   });
 
   test("copies a formula as the TeX it was written as", () {
-    expect(formattedTextOf(r"so $a_b_c$ holds"), r"so $a_b_c$ holds");
+    expect(const ReplyPlainText().of(r"so $a_b_c$ holds"), r"so $a_b_c$ holds");
   });
 }

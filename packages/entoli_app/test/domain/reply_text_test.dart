@@ -1,85 +1,81 @@
-import "package:entoli_core/model/formatted_text.dart";
+import "package:entoli_core/model/reply_html.dart";
+import "package:entoli_core/model/reply_plain_text.dart";
+import "package:entoli_core/model/rendered_outline.dart";
 import "package:flutter_test/flutter_test.dart";
 
 void main() {
-  group("formattedTextOf", () {
+  const plain = ReplyPlainText();
+  const html = ReplyHtml();
+
+  group("ReplyPlainText", () {
     test("strips inline emphasis and keeps the words", () {
       expect(
-        formattedTextOf("here is **bold** and *italic*"),
+        plain.of("here is **bold** and *italic*"),
         "here is bold and italic",
       );
     });
 
     test("keeps a link's text and drops its target", () {
-      expect(
-        formattedTextOf("See [the docs](https://example.com)."),
-        "See the docs.",
-      );
+      expect(plain.of("See [the docs](https://example.com)."), "See the docs.");
     });
 
     test("separates a heading from its paragraph", () {
       expect(
-        formattedTextOf("# Heading\n\nhere is **bold** code"),
+        plain.of("# Heading\n\nhere is **bold** code"),
         "Heading\nhere is bold code",
       );
     });
 
     test("keeps fenced code as it is written, once", () {
       expect(
-        formattedTextOf("read this:\n\n```python\nprint(1)\n```"),
+        plain.of("read this:\n\n```python\nprint(1)\n```"),
         "read this:\nprint(1)",
       );
     });
 
     test("reads a list as its items, one per line", () {
-      expect(formattedTextOf("- one\n- two"), "one\ntwo");
+      expect(plain.of("- one\n- two"), "one\ntwo");
     });
 
     test("keeps quotes and ampersands as the characters they encode", () {
       expect(
-        formattedTextOf('He said "hello" & <left> — quoted'),
+        plain.of('He said "hello" & <left> — quoted'),
         'He said "hello" & <left> — quoted',
       );
     });
 
     test("decodes an entity the markdown itself carried", () {
-      expect(formattedTextOf("call it &quot;done&quot;"), 'call it "done"');
+      expect(plain.of("call it &quot;done&quot;"), 'call it "done"');
     });
   });
 
-  group("formattedHtmlOf", () {
+  group("ReplyHtml", () {
     test("renders blocks and inline styles as HTML", () {
       expect(
-        formattedHtmlOf("# Title\n\nhere is **bold** and [it](https://x.org)"),
+        html.of("# Title\n\nhere is **bold** and [it](https://x.org)"),
         '<h1>Title</h1><p>here is <strong>bold</strong> and <a href="https://x.org">it</a></p>',
       );
     });
 
     test("escapes what was said rather than passing HTML through", () {
-      expect(
-        formattedHtmlOf('a <div> & "b"'),
-        '<p>a &lt;div&gt; &amp; "b"</p>',
-      );
+      expect(html.of('a <div> & "b"'), '<p>a &lt;div&gt; &amp; "b"</p>');
     });
 
     test("a formula is what the caller draws of it, else its TeX", () {
-      expect(formattedHtmlOf(r"so $a<b$"), r"<p>so $a&lt;b$</p>");
+      expect(html.of(r"so $a<b$"), r"<p>so $a&lt;b$</p>");
       expect(
-        formattedHtmlOf(r"so $x$", formula: (written) => "<img alt=$written>"),
+        ReplyHtml(formula: (written) => "<img alt=$written>").of(r"so $x$"),
         r"<p>so <img alt=$x$></p>",
       );
       // One on a line of its own is centred, as it was drawn.
       expect(
-        formattedHtmlOf("\$\$x\$\$", formula: (written) => "[$written]"),
+        ReplyHtml(formula: (written) => "[$written]").of("\$\$x\$\$"),
         r'<p style="text-align: center">[$$x$$]</p>',
       );
     });
 
     test("styles code inline, since a word processor reads no stylesheet", () {
-      expect(
-        formattedHtmlOf("```\nx\n```"),
-        startsWith('<pre style="font-family:'),
-      );
+      expect(html.of("```\nx\n```"), startsWith('<pre style="font-family:'));
     });
   });
 

@@ -7,6 +7,13 @@ import "package:entoli_core/view/selection/copy_format.dart";
 void main() {
   String markdown(List<CopiedBlock> blocks) =>
       const MarkdownCopyFormat().write(CopiedDocument(blocks));
+  String copyPlain(List<CopiedBlock> blocks) {
+    final document = CopiedDocument(blocks);
+    return plainCopyFormatFor(document).write(document);
+  }
+
+  String plain(List<CopiedBlock> blocks) =>
+      const PlainTextCopyFormat().write(CopiedDocument(blocks));
   String html(List<CopiedBlock> blocks) =>
       const HtmlCopyFormat().write(CopiedDocument(blocks));
 
@@ -111,6 +118,79 @@ void main() {
           p([const CopiedFormula(r"$$\frac{a}{b}$$")]),
         ]),
         "so \$x^2\$\n\n\$\$\\frac{a}{b}\$\$",
+      );
+    });
+    test("a selection inside one formatted construct copies the words", () {
+      expect(
+        copyPlain([
+          p([
+            t("bold", {TextMark.bold}),
+          ]),
+        ]),
+        "bold",
+      );
+      expect(
+        copyPlain([
+          CopiedBlock(BlockKind.code, [t("x = 1")], language: "dart"),
+        ]),
+        "x = 1",
+      );
+      expect(
+        copyPlain([
+          CopiedBlock(BlockKind.listItem, [t("item")]),
+        ]),
+        "item",
+      );
+    });
+
+    test("a selection reaching surrounding words keeps the markdown", () {
+      expect(
+        copyPlain([
+          p([
+            t("is "),
+            t("bold", {TextMark.bold}),
+            t(" now"),
+          ]),
+        ]),
+        "is **bold** now",
+      );
+    });
+  });
+
+  group("plain text", () {
+    test("blocks are lines apart and same-row cells a tab apart", () {
+      expect(
+        plain([
+          CopiedBlock(BlockKind.headerCell, [t("a")]),
+          CopiedBlock(BlockKind.headerCell, [t("b")], sameRow: true),
+          CopiedBlock(BlockKind.cell, [t("c")]),
+          CopiedBlock(BlockKind.cell, [t("d")], sameRow: true),
+          p([t("after")]),
+        ]),
+        "a\tb\nc\td\nafter",
+      );
+    });
+
+    test("only cells on one row are a tab apart", () {
+      expect(
+        plain([
+          CopiedBlock(BlockKind.paragraph, [t("one")]),
+          CopiedBlock(BlockKind.paragraph, [t("two")], sameRow: true),
+        ]),
+        "one\ntwo",
+      );
+    });
+
+    test("marks, links and block syntax are dropped", () {
+      expect(
+        plain([
+          CopiedBlock(BlockKind.heading, [t("Title")], level: 2),
+          p([const CopiedText("a link", href: "https://example.com")]),
+          CopiedBlock(BlockKind.code, [t("a<b")]),
+          p([const CopiedText("quoted")], quoted: true),
+          p([t("so "), const CopiedFormula(r"$x^2$")]),
+        ]),
+        "Title\na link\na<b\nquoted\nso \$x^2\$",
       );
     });
   });

@@ -3,7 +3,7 @@ import "package:flutter/material.dart";
 import "../../../model/l10n/translation.dart";
 import "../../../model/plan.dart";
 import "../../translation.dart";
-import "message_text.dart" show MessageText;
+import "message_text.dart" show MarkdownMessageText;
 
 class PlanTaskList extends StatelessWidget {
   const PlanTaskList({super.key, required this.sections});
@@ -59,16 +59,7 @@ class _PlanTaskTile extends StatelessWidget {
       collapsedShape: const Border(),
       childrenPadding: const EdgeInsets.fromLTRB(56, 0, 16, 12),
       expandedCrossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SelectionArea(
-          child: MessageText(
-            text: task.details,
-            isError: false,
-            isWaiting: false,
-            caret: false,
-          ),
-        ),
-      ],
+      children: [SelectionArea(child: MarkdownMessageText(task.details))],
     );
   }
 }

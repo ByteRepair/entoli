@@ -3,6 +3,7 @@ import "package:flutter/material.dart";
 import "../../../model/models.dart";
 import "../../translation.dart";
 import "code_block.dart";
+import "code_style.dart";
 
 /// The one strip both a live output block and a finished run bubble sit in.
 Widget _blockShell(BuildContext context, {required Widget child}) => Container(
