@@ -286,9 +286,10 @@ Android adaptive layers named by `mipmap-anydpi-v26/ic_cookie.xml`, and
 `tool/icons/cookie-512.png` is it rendered for the desktops that take a raster.
 Android reads no SVG, so its copies are the same path data as a vector
 drawable, and editing one means editing all of them — there is no generator.
-The Apples' copy is one file for both platforms: `entoli.icon` under
-`macos/Runner/`, the Liquid Glass layers, with `ios/Runner/entoli.icon/AGENTS.md`
-a symlink into it. The launcher layers are the exception:
+The Apples' copy is one package for both platforms: `entoli.icon` under
+`macos/Runner/`, the Liquid Glass layers, with `ios/Runner/entoli.icon` carrying
+the same files and its `AGENTS.md` pointing into it. The launcher layers are
+the exception:
 `drawable-*/dpi/ic_cookie_{bg,fg}.png` are `cookie.svg` rendered by `resvg`
 (`bg` is the gradient and sheen alone, `fg` the blob and glyphs with their drop
 shadows, at the five adaptive sizes), so an artwork edit means re-rendering

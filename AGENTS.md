@@ -183,6 +183,8 @@ instead of every session. A section named in a cross-reference is listed below.
   The workspaces in the Files app, Shortcuts
 - `ios/Runner/AGENTS.md` — Export compliance, Privacy declarations, The Apple
   model, Triggers, Running off screen, The SwiftUI host
+- `ios/Runner/entoli.icon/AGENTS.md` — the app icon's Icon Composer package,
+  pointing at the macOS one
 - `ios/WorkspaceProvider/AGENTS.md` — The workspaces in the Files app
 - `ios/ish.md` — The iSH driver, Bring-up status, The interrupt, and its
   escalation, The rootfs

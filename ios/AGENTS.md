@@ -2,10 +2,9 @@
 
 ## The icon
 
-`Runner/entoli.icon/AGENTS.md` is a symlink to
-`macos/Runner/entoli.icon/AGENTS.md`; see "The icon" in `macos/AGENTS.md`. The
-launcher switching being Android's `activity-alias` alone, only the default has
-a copy here.
+See `Runner/entoli.icon/AGENTS.md` — the icon package, the same files as
+macOS's. Read it when changing the icon. The launcher switching being Android's
+`activity-alias` alone, only the default has a copy here.
 
 ## Export compliance
 

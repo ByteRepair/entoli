@@ -120,13 +120,13 @@ and the microphone prompts. Read it when changing voice on macOS.
 ## The icon
 
 `Runner/entoli.icon` is the app icon's Icon Composer package — the layered
-format iOS 26 and macOS 26 render as Liquid Glass — one file for both platforms
-(`ios/Runner/entoli.icon` carries the same files, its `AGENTS.md` a symlink
-into this tree), its layers
+format iOS 26 and macOS 26 render as Liquid Glass — one package for both
+platforms (`ios/Runner/entoli.icon` carries the same files, its `AGENTS.md`
+pointing here), its layers
 generated from `packages/entoli_app/assets/icons/cookie.svg` with the squircle
 mask and the shadows left for the system: square layers only, the glass look is
 composed by the OS on top. The format's rules, the wiring and what was verified
-from where live in a AGENTS.md inside the package itself. The `prompt` icon has
+from where live in `Runner/entoli.icon/AGENTS.md`. The `prompt` icon has
 no macOS copy, the way it has no Linux or Windows one.
 
 ## The DMG
