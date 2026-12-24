@@ -131,7 +131,7 @@ class TriggerManager {
   /// under. It is a no-op while a fire's turn is running, since a fire stamps
   /// the list mid-turn, which re-enters here, and releasing then would drop
   /// the receiver's hold before the turn's own has registered. See "Waking for
-  /// a reminder" in `android/AGENTS.md`.
+  /// a trigger" in `android/AGENTS.md`.
   Future<void> reload() async {
     final started = <Future<void>>[];
     for (final sub in _watches.values) {

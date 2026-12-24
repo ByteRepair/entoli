@@ -263,12 +263,15 @@ sealed class SyncMessage with _$SyncMessage {
   const factory SyncMessage.chatDelete({required String chatId}) =
       SyncChatDelete;
 
-  /// Make a chat in [project] and say [text] in it. Answered by a
-  /// [SyncReply] carrying its id, after the chat list that names it.
+  /// Make a chat in [project] and say [text] in it, under [meta] where the
+  /// new-chat screen picked settings before there was a chat to hold them.
+  /// Answered by a [SyncReply] carrying its id, after the chat list that
+  /// names it.
   const factory SyncMessage.chatStart({
     required String requestId,
     String? project,
     required String text,
+    ChatMeta? meta,
     @Default(<SyncFile>[]) List<SyncFile> files,
   }) = SyncChatStart;
 

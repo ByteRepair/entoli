@@ -27,7 +27,7 @@ import java.util.Locale
 // The Android-system voice engines: `TextToSpeech` for the speaking half and
 // `SpeechRecognizer` for the listening half, behind the `agent_chat/voice`
 // channel. See `android_voice.dart` for the Dart side and "What listens and
-// what speaks" in AGENTS.md for the design.
+// what speaks" in `packages/entoli_voice/lib/AGENTS.md` for the design.
 object VoiceChannel {
     // Failures and the arms nothing draws: each one is a turn that silently
     // does not happen, so all are worth a line in a release build. Never what
@@ -45,7 +45,7 @@ object VoiceChannel {
 
     // What Settings picked, or null for whatever the device is set to. One
     // field for both engines, since the user was asked once; set by whichever
-    // half starts first. See "Which language it is asked in".
+    // half starts first. See "Which language it is asked in" in packages/entoli_voice/lib/system-engines.md.
     private var language: String? = null
 
     // The locale the engines are asked for; null being the device's is settled
@@ -116,7 +116,8 @@ object VoiceChannel {
 
     // Whether this device has either engine at all. Both answers need the
     // `<queries>` block in the manifest: from Android 11 an app sees only the
-    // packages it declares. See "The probe's answer" in AGENTS.md.
+    // packages it declares. See "The probe's answer" in
+    // `packages/entoli_voice/lib/system-engines.md`.
     private fun engines(context: Context): Map<String, Boolean> {
         val speech = context.packageManager
             .queryIntentServices(Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE), 0)
@@ -164,8 +165,9 @@ object VoiceChannel {
 
     // The recognition services a session may connect to, best first. Named
     // rather than left to the one-argument `createSpeechRecognizer`, which
-    // answers an unset pick with ERROR_CLIENT. See "The Android system engines"
-    // in AGENTS.md.
+    // answers an unset pick with ERROR_CLIENT. See "The probe asks which service
+    // a session would connect to" in
+    // `packages/entoli_voice/lib/system-engines.md`.
     private fun recognitionServices(context: Context): List<ComponentName> {
         val installed = installedRecognitionServices(context)
         // Their pick and nothing else where they made one, since walking past
@@ -264,7 +266,7 @@ object VoiceChannel {
     // --- Speech recognition ---
 
     // The shapes the request is tried in, declared in the order they are tried.
-    // See "What is asked, and what to do when it is refused" in AGENTS.md.
+    // See "What is asked, and what to do when it is refused" in packages/entoli_voice/lib/system-engines.md.
     private enum class Ask { OnDevice, Network, NetworkAnyLanguage }
 
     private var ask = Ask.OnDevice

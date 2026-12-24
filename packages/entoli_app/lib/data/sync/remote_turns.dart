@@ -53,8 +53,9 @@ abstract interface class RemoteTurns {
   /// once no turn is running in it.
   Future<void> reload(String chatId);
 
-  /// A chat made in [project] for a paired device to say the first thing in.
-  Future<String> startChat(String? project);
+  /// A chat made in [project] with [meta] for a paired device to say the
+  /// first thing in.
+  Future<String> startChat(String? project, {ChatMeta? meta});
   ProjectSettings projectSettings(String? project);
   AppSettings get appSettings;
 

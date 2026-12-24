@@ -136,7 +136,7 @@ is never clipped, and only the release tells them apart: a press longer than
 `kLongPressTimeout` (500 ms, iOS's and Flutter's long press) shuts it again
 on letting go, a shorter one leaves it open, the toggle. A press on an open microphone mutes it. Letting go is the
 end of the utterance, since muting hands over what was being said (see "Mute
-is the user, not the conversation" in `packages/entoli_voice/lib/AGENTS.md`),
+is the user, not the conversation" in `packages/entoli_voice/lib/system-engines.md`),
 so nothing waits for silence, which is when someone else's reply got in. A
 held press glows round the button in the accent, swelling with the level, so
 it is plain the microphone is open under the finger; a long press shows no
@@ -239,8 +239,11 @@ Whether the microphone stays open under the voice is the session's to say
 does not and shuts while it speaks, opening again while the agent works.
 
 **A session can exist before the chat does.** One started from the new-chat
-screen is over no chat, and makes it on the first words (`VoiceStage.chat`). A
-session nobody spoke in leaves nothing behind.
+screen is over no chat, and makes it on the first words (`VoiceStage.chat`),
+with the screen's draft — where it goes and the settings it is made under
+(`newChatDraftProvider`) — whether opened from the composer's button, the Voice
+Mode command or the assistant gesture. A session nobody spoke in leaves nothing
+behind.
 
 **`VoiceSeat` owns the session, and is the only thing that does.** A
 `VoiceController` is a plain object the seat makes, starts and ends, once each;
@@ -295,7 +298,7 @@ machinery they were written for.
 **The loudness gate is not one of these and is still here.** It answers a
 different question — whether what was heard was meant for the phone at all — and
 a television two rooms away is that whether or not anybody is speaking. See
-"What counts as being spoken to".
+"What counts as being spoken to" in `packages/entoli_voice/lib/system-engines.md`.
 
 What this costs is talking over a reply to interrupt it, which is now Stop:
 in the dock the whole time, instant, and not a transcription anyone has to

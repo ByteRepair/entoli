@@ -62,8 +62,8 @@ import "builtin_options.dart";
 
 /// The built-in agent, running in this process: the loop is [BuiltinAgent] and
 /// this is what Entoli talks to. What the composer's `/` and `@` syntax meant
-/// is already on the message it hands over — see "Commands and agents" in
-/// `packages/entoli_core/lib/model/AGENTS.md`.
+/// is already on the message it hands over — see "Skills and agents" in
+/// `packages/entoli_core/lib/model/skills-and-agents.md`.
 class BuiltinBackend implements AgentBackend {
   BuiltinBackend({
     required this.config,
@@ -337,6 +337,7 @@ class BuiltinBackend implements AgentBackend {
     final stopKey = _running.add(conversation, () async {
       if (!stop.isCompleted) stop.complete();
     });
+    BrowserTab? turnBrowser;
     try {
       // Before the model is resolved, because a `!` turn never needs one: a
       // chat with no provider configured can still run a command.
@@ -594,6 +595,10 @@ class BuiltinBackend implements AgentBackend {
       // message that started it.
       final said =
           prompt ?? history.lastWhereOrNull((m) => m.role == MessageRole.user);
+      turnBrowser = caps.browser
+          ? (browser.tab(chatId)..downloadDir = p.join(workspace, "downloads"))
+          : null;
+      if (turnBrowser != null) browser.beginTurn(chatId);
       final agent = BuiltinAgent(
         fs: config.fs,
         asked: Asked.fromLog(history, said),
@@ -651,10 +656,7 @@ class BuiltinBackend implements AgentBackend {
         delegation: delegation,
         inbox: _inboxes.of(conversation),
         webSearch: webSearch,
-        browser: caps.browser
-            ? (browser.tab(chatId)
-                ..downloadDir = p.join(workspace, "downloads"))
-            : null,
+        browser: turnBrowser,
         connectors: [...reachable, ...servers],
         switchable: switchable,
         seesImages: target.images,
@@ -814,6 +816,7 @@ class BuiltinBackend implements AgentBackend {
     } catch (e, trace) {
       _fail(controller, "$e", trace: trace);
     } finally {
+      if (turnBrowser != null) browser.endTurn(chatId);
       _clearApprovals(conversation);
       _clearQuestions(chatId);
       if (_stopping.remove(controller)) {
@@ -1830,6 +1833,7 @@ class BuiltinBackend implements AgentBackend {
     await _inboxes.closeChat(chatId);
     await abortChat(chatId);
     await _jobs.closeChat(chatId);
+    await browser.closeTab(chatId);
     _sessions.removeWhere((ref, _) => ref.chatId == chatId);
     _usage.remove(chatId);
   }
@@ -1865,7 +1869,7 @@ class BuiltinBackend implements AgentBackend {
     _sessions.clear();
     registry.close();
     webSearch.close();
-    await browser.close();
+    await browser.close(why: "The app quit.");
     await _memoryNotes.close();
     await subAgents.close();
   }

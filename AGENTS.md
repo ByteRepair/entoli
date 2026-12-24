@@ -22,23 +22,53 @@ instead of every session. A section named in a cross-reference is listed below.
 
 - `packages/AGENTS.md` — The adapters, The two front ends
 - `packages/entoli_core/AGENTS.md` — The core, its layers
-- `packages/entoli_core/lib/model/AGENTS.md` — The conversation log, Threads,
-  The projection, One accumulation, Compaction, Callbacks and the wired skill,
-  Goals, Carrying on an interrupted turn, Starting a chat and naming it, Skills
-  and agents, Tools per agent, Resending a message, Reactions, Attachments,
-  Triggers; On-disk layout, Read-only directories, Migrations, Projects,
-  The automatic update
+- `packages/entoli_core/lib/model/AGENTS.md` — The conversation log, Starting a
+  chat, and naming it, Skills and agents, Resending a message, Reactions,
+  Attachments, Triggers, On-disk layout, Read-only directories, Migrations,
+  Projects, The automatic update
+- `packages/entoli_core/lib/model/conversation-log.md` — The conversation log,
+  Threads, Merging two logs, Resending a message
+- `packages/entoli_core/lib/model/projection.md` — The projection, One
+  accumulation, Compaction
+- `packages/entoli_core/lib/model/goals.md` — Callbacks and the wired skill,
+  Goals
+- `packages/entoli_core/lib/model/resuming.md` — Carrying on an interrupted
+  turn
+- `packages/entoli_core/lib/model/starting-a-chat.md` — Starting a chat and
+  naming it, Suggested replies
+- `packages/entoli_core/lib/model/skills-and-agents.md` — Skills and agents,
+  Tools per agent
+- `packages/entoli_core/lib/model/reactions.md` — Reactions
+- `packages/entoli_core/lib/model/attachments.md` — Attachments
+- `packages/entoli_core/lib/model/triggers.md` — Triggers, The layers, The
+  agent's own, Who a fire addresses, What a fire says
+- `packages/entoli_core/lib/model/on-disk.md` — On-disk layout, Read-only
+  directories, Migrations, Projects
+- `packages/entoli_core/lib/model/update.md` — The automatic update
+- `packages/entoli_core/lib/model/sync/AGENTS.md` — Merging two logs
 - `packages/entoli_core/lib/model/l10n/AGENTS.md` — The app's languages
 - `packages/entoli_core/lib/model/bot_avatar/AGENTS.md` — Bot Avatars
 - `packages/entoli_core/lib/model/room/AGENTS.md` — The room and its
   participants, The contract between direct and Omada chats, When a turn is
   over, Automatic retry rounds
-- `packages/entoli_core/lib/agent/AGENTS.md` — The agent loop, Tools,
-  Background jobs, Running a command yourself, Approvals, Questions, Hearing
-  what was left running, Sub-agents, Their own transcripts, Following one while
-  it runs, Carrying one on, Sub-sessions, Connectors, Untrusted text, Web
-  search, The browser, Images, Attachments, Skills, The room's roster,
-  Compaction, The plan, The task list, Memory, Artifacts
+- `packages/entoli_core/lib/agent/AGENTS.md` — The agent loop, Approvals,
+  Running a command yourself, Hearing what was left running, Sub-agents,
+  Sub-sessions, Untrusted text, Compaction, Attachments, Artifacts
+- `packages/entoli_core/lib/agent/loop.md` — The agent loop in detail, Running a
+  command yourself
+- `packages/entoli_core/lib/agent/approvals.md` — Approvals in detail
+- `packages/entoli_core/lib/agent/subagents.md` — Sub-agents in detail
+- `packages/entoli_core/lib/agent/compaction.md` — Compaction in detail
+- `packages/entoli_core/lib/agent/tools/AGENTS.md` — Tools, Background jobs,
+  Questions, Web search, The browser, Images, Skills, The room's roster, The
+  plan, The task list
+- `packages/entoli_core/lib/agent/tools/browser.md` — The browser in detail
+- `packages/entoli_core/lib/agent/tools/websearch.md` — Web search in detail
+- `packages/entoli_core/lib/agent/tools/images.md` — Images in detail
+- `packages/entoli_core/lib/agent/tools/skills.md` — Skills in detail
+- `packages/entoli_core/lib/agent/memory/AGENTS.md` — Memory, The store, What
+  reaches the turn, Workspace instructions, Gating
+- `packages/entoli_core/lib/agent/connectors/AGENTS.md` — Connectors
 - `packages/entoli_core/lib/agent/integrations/AGENTS.md` — Integrations
 - `packages/entoli_core/lib/agent/mcp/AGENTS.md` — MCP servers
 - `packages/entoli_core/lib/agent/llm/AGENTS.md` — Reaching a provider, A live
@@ -46,9 +76,12 @@ instead of every session. A section named in a cross-reference is listed below.
   an allowance is spent, Errors, and how long the UI waits
 - `packages/entoli_core/lib/transcript/AGENTS.md` — Activities on screen,
   Background jobs in the reply, Cards
-- `packages/entoli_core/lib/view/chat/AGENTS.md` — Thinking and tool runs,
-  Selecting a reply and copying it, How a reply is set, Formulas, Code blocks,
-  A compact turn and its divider, The plan on screen, The scrolling list
+- `packages/entoli_core/lib/view/chat/AGENTS.md` — Thinking and tool runs, A
+  compact turn, and its divider, The plan on screen
+- `packages/entoli_core/lib/view/chat/widgets/AGENTS.md` — How a reply is set,
+  Formulas, Code blocks, The scrolling list
+- `packages/entoli_core/lib/view/chat/selection.md` — Selecting a reply, and
+  copying it
 - `packages/entoli_core/lib/view/widgets/AGENTS.md` — Shared UI (the core's),
   Notices, The side panel frame
 - `packages/entoli_core/lib/view/workspace/AGENTS.md` — The workspace explorer
@@ -62,13 +95,21 @@ instead of every session. A section named in a cross-reference is listed below.
 - `packages/entoli_app/lib/ui/sidebar/AGENTS.md` — The sidebar's list,
   Sub-sessions, Pinned chats, A chat's row menu, A chat's pull requests
 - `packages/entoli_app/lib/ui/chat/AGENTS.md` — What the turn's extraction kept,
-  Replying to a passage, A command the user ran, A goal on screen, The task list
-  on screen, A chat whose home device is elsewhere, The chats kept in memory,
-  What is running on screen, The agent's browser on screen, A shared chat, The
-  chat page
+  A chat whose home device is elsewhere, The chats kept in memory, A shared
+  chat, The chat page
+- `packages/entoli_app/lib/ui/chat/widgets/AGENTS.md` — Replying to a passage, A
+  command the user ran, A goal on screen, The task list on screen, What is
+  running on screen, The agent's browser on screen
 - `packages/entoli_app/lib/ui/settings/AGENTS.md` — How Settings is built,
-  Setting overrides, Work folders, Project folder, The trigger editor, What the
-  app is, Backing it all up
+  Disabled or hidden, Advanced settings, Setting overrides, Work folders,
+  Project folder, The trigger editor, What the app is, Backing it all up
+- `packages/entoli_app/lib/ui/settings/welcome.md` — The welcome tour and first
+  run
+- `packages/entoli_app/lib/ui/settings/providers.md` — Providers in settings
+- `packages/entoli_app/lib/ui/settings/skills-agents.md` — Skills and Agents
+  settings
+- `packages/entoli_app/lib/ui/settings/categories.md` — The settings categories
+- `packages/entoli_app/lib/ui/settings/backup.md` — Backing it all up
 - `packages/entoli_app/lib/ui/widgets/AGENTS.md` — Shared UI, A catalog of
   things to download, The model catalog
 - `packages/entoli_app/lib/ui/voice/AGENTS.md` — Reading one message out,
@@ -83,8 +124,29 @@ instead of every session. A section named in a cross-reference is listed below.
   the SyncHub, mirroring a chat, keeping one offline, a paired device's
   project, meeting through iCloud, driving a turn from the other end, what the
   Sync page can do about a peer, secrets at rest
+- `packages/entoli_app/lib/data/sync/mirroring.md` — Mirroring a chat
+- `packages/entoli_app/lib/data/sync/turns.md` — Driving a turn from the other
+  end
+- `packages/entoli_app/lib/data/sync/connection.md` — Being dialled again, When
+  something on the wire goes wrong
+- `packages/entoli_app/lib/data/sync/lifecycle.md` — Keeping a connection
+  through the screen going dark, The container's half of the hub
+- `packages/entoli_app/lib/data/sync/devices.md` — What a device is called,
+  What the Sync page can do about a peer
+- `packages/entoli_app/lib/data/sync/pairing.md` — The pairing flows as pages
+- `packages/entoli_app/lib/data/sync/settings.md` — Keeping the profile and
+  providers in step, Secrets at rest, Data dir layout
+- `packages/entoli_app/lib/data/sync/cloud/AGENTS.md` — Meeting through iCloud
+- `packages/entoli_app/lib/data/sync/signaling/AGENTS.md` — The relay, The LAN
+  dialler, The pairing secret is not a valid base64 length
 - `packages/entoli_app/lib/data/local/AGENTS.md` — The startup tools, Running a
-  model on the device, What the NPU actually is
+  model on the device
+- `packages/entoli_app/lib/data/local/models.md` — The engine, Loading one and
+  when, How much context, What is in the catalog
+- `packages/entoli_app/lib/data/local/native.md` — What the NPU actually is,
+  Where it lives and what it costs
+- `packages/entoli_app/lib/data/local/prompt-cache.md` — Prefilling the system
+  prompt, Persisting the KV cache to disk
 - `packages/entoli_app/lib/data/builtin/llm/AGENTS.md` — A program in the
   model's place (the CLI providers)
 - `packages/entoli_app/test/AGENTS.md` — how the tests are written and what they
@@ -92,10 +154,9 @@ instead of every session. A section named in a cross-reference is listed below.
 - `test/AGENTS.md` — the workspace tests
 - `packages/entoli_share_viewer/AGENTS.md` — The shared-chat viewer
 - `packages/entoli_voice/lib/AGENTS.md` — Voice mode, Live calls, What listens
-  and what speaks, The system engines, Which language it is asked in, Ending
-  the utterance, What counts as being spoken to, One listener two engines, Mute
-  is the user not the conversation, Per side not per session, The Kotlin, Where
-  the models live, Hearing and speaking
+  and what speaks, A provider's models, The system engines, Where the models
+  live, Hearing and speaking
+- `packages/entoli_voice/lib/system-engines.md` — The system engines in detail
 - `packages/entoli_files/lib/AGENTS.md` — The choosers, The hand-offs, A
   backup's way out
 - `packages/entoli_links/lib/AGENTS.md` — Opening links and receiving incoming
@@ -120,10 +181,27 @@ instead of every session. A section named in a cross-reference is listed below.
   host shell, The iSH driver, Bring-up status, The rootfs, Running off screen,
   The SwiftUI host, The menu bar, Voice mode, The workspace inside the guest,
   The workspaces in the Files app, Shortcuts
+- `ios/Runner/AGENTS.md` — Export compliance, Privacy declarations, The Apple
+  model, Triggers, Running off screen, The SwiftUI host
+- `ios/Runner/entoli.icon/AGENTS.md` — the app icon's Icon Composer package,
+  pointing at the macOS one
+- `ios/WorkspaceProvider/AGENTS.md` — The workspaces in the Files app
+- `ios/ish.md` — The iSH driver, Bring-up status, The interrupt, and its
+  escalation, The rootfs
+- `ios/guest.md` — The workspace inside the guest
+- `ios/host-tools.md` — Tools the host runs
+- `ios/mlx.md` — The MLX models, What a model holds between calls, The channel,
+  The build
 - `macos/AGENTS.md` — Why no sandbox, The entitlements, What a command runs on,
   The menu bar, The SwiftUI host, Shortcuts, Closing the window during a turn,
   What is absent and honestly so, Voice mode, The icon, The DMG, Self-update,
   Tests on this host
+- `macos/Runner/AGENTS.md` — The entitlements, The SwiftUI host, Closing the
+  window during a turn, Voice mode
+- `macos/waking.md` — Waking for a trigger
+- `macos/model-host.md` — The model host
+- `macos/shortcuts.md` — Shortcuts
+- `macos/dmg.md` — The DMG
 - `macos/Runner/entoli.icon/AGENTS.md` — the app icon's Icon Composer package
 - `windows/AGENTS.md` — The exe and its icon, The MSI, What is absent and
   honestly so, Self-update, and nothing Windows runs on this host

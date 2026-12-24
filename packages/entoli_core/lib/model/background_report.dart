@@ -17,7 +17,7 @@ import "system_notification.dart";
 /// reply. Each kind says for itself how it reads on the next tool result
 /// ([note]) and what it says when it wakes the agent between turns
 /// ([notification]), so the inbox and the room never ask which kind it is.
-/// See "Hearing what was left running" in `packages/entoli_core/lib/agent/AGENTS.md`.
+/// See "Hearing what was left running" in `packages/entoli_core/lib/agent/subagents.md`.
 sealed class BackgroundReport {
   const BackgroundReport();
 

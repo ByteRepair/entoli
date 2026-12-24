@@ -845,8 +845,8 @@ class ChatRepository {
   /// **The one place a user's message is made**: text, files and references are
   /// resolved here and never looked up again. [files] are already under the
   /// chat's `resources/`, saved by [saveAttachments] or carried over from the
-  /// message a resend branches from. See "Commands and agents" in
-  /// `packages/entoli_core/lib/model/AGENTS.md`.
+  /// message a resend branches from. See "Skills and agents" in
+  /// `packages/entoli_core/lib/model/skills-and-agents.md`.
   Message composeUserPrompt(
     String text, {
     String? project,

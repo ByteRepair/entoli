@@ -296,8 +296,8 @@ class RemoteTurnDriver implements RemoteTurns {
   }
 
   @override
-  Future<String> startChat(String? project) async {
-    final chat = await _repo.createChat(project: project);
+  Future<String> startChat(String? project, {ChatMeta? meta}) async {
+    final chat = await _repo.createChat(project: project, meta: meta);
     _ref.invalidate(chatListProvider);
     return chat.state.id;
   }

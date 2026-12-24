@@ -3,9 +3,11 @@ import "dart:io";
 import "dart:convert";
 
 import "package:file/local.dart";
+import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/config.dart";
+import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/agent/builtin_backend.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/llm_registry.dart";
@@ -65,6 +67,7 @@ void main() {
     BuiltinOptions options = const BuiltinOptions(),
     LlmClient? judge,
     List<LlmProvider> endpoints = const [],
+    AgentBrowser? browser,
   }) {
     // Its own: work a test leaves running would take the next test's reply.
     final model = client = FakeLlmClient(turns);
@@ -75,6 +78,7 @@ void main() {
       webSearch: FakeWebSearch(),
       store: FileChatStore(config),
       options: options,
+      browser: browser ?? const UnavailableAgentBrowser(),
       delegation:
           (
             _, {
@@ -1676,7 +1680,7 @@ void main() {
         // The same invariant the `!` turn below keeps, for every other turn: a
         // chat reopened or regenerated has to send the text that was sent
         // before, or the on-device KV cache misses. See "The projection" in
-        // `packages/entoli_core/lib/model/AGENTS.md`.
+        // `packages/entoli_core/lib/model/projection.md`.
         final live = backendOver([
           [finish],
           [finish],
@@ -2465,6 +2469,36 @@ void main() {
         expect(shell.closedSessions, [config.workspaceDir(chatId)]);
       },
     );
+
+    test(
+      "a turn holds its browser tab until it ends, even on a failure",
+      () async {
+        final browser = _RecordingBrowser();
+        final backend = backendOver([
+          [finish],
+          [finish],
+        ], browser: browser);
+        await send(backend, "first");
+        expect(browser.events, ["begin:$chatId", "end:$chatId"]);
+
+        browser.events.clear();
+        client.failures[1] = StateError("boom");
+        await send(backend, "second");
+        expect(browser.events, ["begin:$chatId", "end:$chatId"]);
+        expect(browser.closed, isEmpty);
+      },
+    );
+
+    test("disposing a chat closes its browser tab", () async {
+      final browser = _RecordingBrowser();
+      final backend = backendOver([
+        [finish],
+        [finish],
+      ], browser: browser);
+      await send(backend, "first");
+      await backend.disposeChat(chatId);
+      expect(browser.closed, [chatId]);
+    });
   });
 
   group("the room's sessions", () {
@@ -3409,4 +3443,54 @@ class _Held implements LlmClient {
 
   @override
   void close() {}
+}
+
+/// A browser that records when a turn holds its tab and when a chat's tab is
+/// closed.
+class _RecordingBrowser implements AgentBrowser {
+  final events = <String>[];
+  final closed = <String>[];
+
+  @override
+  bool get available => true;
+
+  @override
+  bool get configured => true;
+
+  @override
+  bool get inApp => false;
+
+  @override
+  bool get trustedInput => true;
+
+  @override
+  ValueListenable<bool> get running => ValueNotifier(false);
+
+  @override
+  ValueListenable<Set<String>> get openTabs => ValueNotifier(const {});
+
+  @override
+  BrowserTab tab(String chatId) => _RecordingTab();
+
+  @override
+  void beginTurn(String chatId) => events.add("begin:$chatId");
+
+  @override
+  void endTurn(String chatId) => events.add("end:$chatId");
+
+  @override
+  Future<void> closeTab(String chatId) async {
+    closed.add(chatId);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _RecordingTab implements BrowserTab {
+  @override
+  String? downloadDir;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

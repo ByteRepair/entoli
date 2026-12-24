@@ -33,7 +33,7 @@ part "sub_agent_parent.dart";
 /// outlives the turn that started it and a message to it later finds what it
 /// said. A sub-agent's room is a [ChatRoom] like a chat's, its host this
 /// registry rather than a page. See "Sub-agents" in
-/// `packages/entoli_core/lib/agent/AGENTS.md`.
+/// `packages/entoli_core/lib/agent/subagents.md`.
 class SubAgentRooms {
   SubAgentRooms(this._repo, {required this.openChat, this.maxInBackground = 8});
 

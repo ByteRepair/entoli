@@ -9,7 +9,7 @@ import "../../../core/l10n/translation.dart";
 import "strip_surface.dart";
 
 /// The chat's goal, one row above the composer while there is one. See "Goals"
-/// in `packages/entoli_core/lib/model/AGENTS.md`.
+/// in `packages/entoli_core/lib/model/goals.md`.
 class GoalStrip extends StatelessWidget {
   const GoalStrip({super.key, required this.goal, required this.onCommand});
 

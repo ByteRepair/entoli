@@ -38,7 +38,7 @@ import "package:entoli_shell/entoli_shell.dart"
         environmentWithoutAppImage,
         openRootfsStore;
 import "package:entoli_browser/entoli_browser.dart"
-    show CdpBrowser, HeliumDownload;
+    show DesktopBrowser, HeliumDownload, WebViewBrowser;
 export "package:entoli_shell/entoli_shell.dart"
     show
         captureLoginPath,
@@ -93,15 +93,22 @@ AppUpdateHost createAppUpdateHost(String cacheDir) {
 /// own web views.
 AgentBrowser createAgentBrowser(AppConfig config, String cacheDir) {
   final dir = p.join(cacheDir, "browser");
-  return CdpBrowser(
+  final embedded = HeliumDownload(dir, client: tlsClient);
+  String? picked() => AppSettings.load(config).agentBrowser;
+  if (Platform.isAndroid || Platform.isIOS) {
+    return WebViewBrowser(
+      picked: picked,
+      embedded: embedded,
+      webViews: const MethodChannel("agent_chat/browser"),
+    );
+  }
+  return DesktopBrowser(
     browserDir: dir,
-    picked: () => AppSettings.load(config).agentBrowser,
+    picked: picked,
     visible: () => AppSettings.load(config).agentBrowserVisible,
     environment: environmentWithoutAppImage,
-    embedded: HeliumDownload(dir, client: tlsClient),
-    webViews: Platform.isAndroid || Platform.isIOS
-        ? const MethodChannel("agent_chat/browser")
-        : null,
+    embedded: embedded,
+    idle: () => AppSettings.load(config).agentBrowserIdle.duration,
   );
 }
 

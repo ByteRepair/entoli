@@ -9,7 +9,7 @@ import "strip_frame.dart";
 
 /// The chat's task list, in the stack above the composer while it has one.
 /// See "The task list, on screen" in
-/// `packages/entoli_app/lib/ui/chat/AGENTS.md`.
+/// `packages/entoli_app/lib/ui/chat/widgets/AGENTS.md`.
 class TodoStrip extends StatefulWidget {
   const TodoStrip({super.key, required this.list});
 

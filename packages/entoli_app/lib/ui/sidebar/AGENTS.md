@@ -73,13 +73,14 @@ unchanged and so leave the moved row unpainted.
 
 The sidebar shows one project at a time. `chatListProvider` holds every chat in
 every project (one store read), and the sidebar filters on
-`selectedProjectProvider`, where a new chat goes too. Switching projects clears
-the selected chat, no longer in the list.
+`selectedProjectProvider`, where a new chat goes unless the new-chat screen
+picked another device's copy of the same project (`NewChatSession.place`).
+Switching projects clears the selected chat, no longer in the list.
 
 ## Sub-sessions
 
 A chat the agent started with `start_session` (see "Sub-sessions" in
-`packages/entoli_core/lib/agent/AGENTS.md`) is drawn inside the row of the
+`packages/entoli_core/lib/agent/subagents.md`) is drawn inside the row of the
 chat that started it: the two in one outlined card, the sub-sessions a step
 in, newest first. A hairline rather than paper's lift, since what is picked
 inside is the slip and a lifted thing holds no second lift. `familiesOf`
@@ -193,7 +194,7 @@ before the hourglass of a temporary one. While that copy is in use the row is
 not called offline, and its menu works. With the device away, its chats not
 kept here leave the list, and its projects with none kept the switcher
 (`openableRemotesProvider`): all but the chat being read, until it is left. See
-"A chat kept offline" in `packages/entoli_app/lib/data/sync/AGENTS.md`.
+"A chat kept offline" in `packages/entoli_app/lib/data/sync/mirroring.md`.
 
 ## The combined project view
 
@@ -207,7 +208,9 @@ It is `ProjectListing` (`packages/entoli_app/lib/app/project_groups.dart`) and
 nothing else: the start page, the switcher and the sidebar read its
 `ProjectGroup`s, and only how it groups depends on the setting: one subclass
 per view. A group is selected by its `home`, this device's project where there
-is one, so a new chat in it is made here; a name only a paired device has is
+is one, so a new chat in it is made here unless another of the group's places
+was picked on the new-chat screen (`NewChatSession.place`, session state since
+this view holds the selection to the home); a name only a paired device has is
 that device's. `placeSelectedProjectProvider` holds the selection to that,
 whatever set it. The copies on the other devices keep their own settings and
 memories, so those two buttons beside the switcher are a menu of the devices

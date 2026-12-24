@@ -20,7 +20,7 @@ class EmbeddedBrowserDownloads extends Downloads<String> {
   Download? begin(String item) {
     final browser = ref.read(agentBrowserProvider);
     Stream<DownloadProgress> install() async* {
-      await browser.close();
+      await browser.close(why: "The browser restarted to install Helium.");
       yield* browser.embedded.install();
     }
 
@@ -51,7 +51,9 @@ class EmbeddedBrowserDownloads extends Downloads<String> {
 
   @override
   Future<void> unpick(String item) async {
-    await ref.read(agentBrowserProvider).close();
+    await ref
+        .read(agentBrowserProvider)
+        .close(why: "The browser restarted to remove Helium.");
     if (ref.read(appSettingsProvider).agentBrowser == embeddedBrowserId) {
       await ref.read(appSettingsProvider.notifier).setAgentBrowser(null);
     }

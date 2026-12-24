@@ -71,7 +71,7 @@ class LlamaBinaries {
     "-c", "${load.contextLength}",
     // One slot, since the disk cache is `/slots/0`'s, and no 8 GiB RAM
     // prompt cache beside it. See "That `/slots/0` is why the server has
-    // one slot" in AGENTS.md.
+    // one slot" in `packages/entoli_app/lib/data/local/prompt-cache.md`.
     "-np", "1",
     "--cache-ram", "0",
     // The chat template as the publisher wrote it, which is what turns a
@@ -94,11 +94,11 @@ class LlamaBinaries {
       "q8_0",
     ],
     // Always named, [noDevice] included. See "The CPU is a device to name"
-    // in AGENTS.md.
+    // in `packages/entoli_app/lib/data/local/native.md`.
     "-dev", load.device ?? noDevice,
     // Every layer on a phone, whose accelerators share the RAM the weights
     // are in; `--fit`'s split on a laptop. See "How many layers go to the
-    // GPU" in AGENTS.md.
+    // GPU" in `packages/entoli_app/lib/data/local/native.md`.
     if (load.device != noDevice && !fitLayers) ...["-ngl", "999"],
   ],
   environment: binaries.environment,

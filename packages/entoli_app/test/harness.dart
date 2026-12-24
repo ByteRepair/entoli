@@ -469,8 +469,14 @@ class TestApp {
       .serve(modelId, testLocalOptions(device: device, maxRunning: maxRunning));
 
   /// Settings on disk, written the way the app writes them, which also updates
-  /// the synchronous copy `AppSettings.load` reads.
-  Future<void> seedSettings(AppSettings settings) => settings.save(config);
+  /// the synchronous copy `AppSettings.load` reads. Anything already holding
+  /// the old ones has to read again: the notifier is how the app would tell
+  /// them, and this goes behind its back.
+  Future<void> seedSettings(AppSettings settings) {
+    final saved = settings.save(config);
+    container.invalidate(appSettingsProvider);
+    return saved;
+  }
 
   /// Each paired device's projects listed apart from this device's rather than
   /// folded in by name.

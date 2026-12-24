@@ -108,6 +108,21 @@ class _BrowserSection extends ConsumerWidget {
                   // Restarts the browser, which a plain write would not.
                   write: ref.read(browserPickProvider.notifier).setVisible,
                 ),
+              if (!browser.inApp)
+                ScopedChoice(
+                  setting: SettingKeys.agentBrowserIdle,
+                  at: _app,
+                  title: tr.settings.browserIdleTimeout,
+                  options: {
+                    BrowserIdle.fiveMinutes: tr.settings.browserIdleFiveMinutes,
+                    BrowserIdle.tenMinutes: tr.settings.browserIdleTenMinutes,
+                    BrowserIdle.thirtyMinutes:
+                        tr.settings.browserIdleThirtyMinutes,
+                    BrowserIdle.oneHour: tr.settings.browserIdleOneHour,
+                    BrowserIdle.never: tr.settings.browserIdleNever,
+                  },
+                  description: tr.settings.browserIdleDescription,
+                ),
               ScopedChoice(
                 setting: SettingKeys.agentBrowserApproval,
                 at: _app,

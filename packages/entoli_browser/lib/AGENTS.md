@@ -1,20 +1,24 @@
 # The agent's browser
 
-`entoli_browser` is the browser the `browser_*` tools drive: `CdpBrowser`, the
-core's `AgentBrowser` (`model/agent_browser.dart`), over the Chrome DevTools
-Protocol (`cdp.dart`). On the desktops it launches a Chromium-family executable,
-or the Helium it downloads (`helium.dart`); on Android it connects to the app's
-own WebViews, and on iOS `webkit_connection.dart` stands in for the protocol
-over WKWebViews. `entoli_browser.dart` is the entry point; the app builds it in
-`createAgentBrowser` (`packages/entoli_app/lib/core/platform/host.dart`) and
-`main` hands the same instance to the backend and to `agentBrowserProvider`. The
-native halves, `BrowserChannel.kt` and `BrowserChannel.swift`, stay in the
-Runners, behind the `agent_chat/browser` method channel.
+`entoli_browser` is the browser the `browser_*` tools drive: `DesktopBrowser`
+on the desktops, `WebViewBrowser` on the phones, behind the core's
+`AgentBrowser` (`model/agent_browser.dart`) over the Chrome DevTools Protocol
+(`cdp.dart`). Both share `CdpBrowser` and the `_CdpTab` the tab code runs
+through; what differs is what the browser is and how long it lives.
+`DesktopBrowser` launches a Chromium-family executable, or the Helium it
+downloads (`helium.dart`); `WebViewBrowser` connects to the app's own
+WebViews, and on iOS `webkit_connection.dart` stands in for the protocol over
+WKWebViews. `entoli_browser.dart` is the entry point; the app builds the
+driver in `createAgentBrowser`
+(`packages/entoli_app/lib/core/platform/host.dart`) and `main` hands the same
+instance to the backend and to `agentBrowserProvider`. The native halves,
+`BrowserChannel.kt` and `BrowserChannel.swift`, stay in the Runners, behind
+the `agent_chat/browser` method channel.
 
 What the tools offer, how they are gated, signing in and the notes the agent is
-told are "The browser" in `packages/entoli_core/lib/agent/AGENTS.md`; the chat's
+told are "The browser" in `packages/entoli_core/lib/agent/tools/browser.md`; the chat's
 card is "The agent's browser, on screen" in
-`packages/entoli_app/lib/ui/chat/AGENTS.md`.
+`packages/entoli_app/lib/ui/chat/widgets/AGENTS.md`.
 
 ## On the desktops
 
@@ -28,9 +32,9 @@ Windows. Installed whole beside it and renamed over, so a download that dies
 leaves the last one working; the running browser is quit first, since Windows
 will not replace a file in use.
 
-The browser is launched on the first call that needs it and quit after ten
-idle minutes. `--remote-debugging-port=0` lets it pick a port, which it writes
-to `DevToolsActivePort` in the profile — nothing is guessed, so nothing can be
+`DesktopBrowser` launches the browser on the first call that needs it, with
+`--remote-debugging-port=0`: it picks a port, which it writes to
+`DevToolsActivePort` in the profile — nothing is guessed, so nothing can be
 taken. Its environment is the one `environment` gives, whole: the app binds
 `entoli_shell`'s `environmentWithoutAppImage`, the same a command gets, since
 Helium's own AppImage runtime would read ours. A launch that exits 0 at once
@@ -40,6 +44,34 @@ left by a crash or by an app that did not close it (an AppImage's browser
 outlives its parent): the session's dispose closes the browser at exit, and
 every launch first quits whatever process the lock names if it was started on
 this very profile (`reapLostBrowser`).
+
+**A tab belongs to its chat, and the process lasts while any tab is open.**
+Each chat has its own tab, and the tab is in use while a `browser_*` call is in
+flight, the chat's turn is running (`AgentBrowser.beginTurn`/`endTurn`), or
+the chat's browser card is watching its screencast. Only when none of those
+holds does the awake clock (`awake_clock.dart`) count it idle. `AwakeClock`
+ticks with the wall clock and drops any gap past its suspend threshold,
+reporting it as a resume, so time the laptop spent asleep never brings a tab
+closer to closing. Settings > Agent Browser's idle timeout
+(`agentBrowserIdle`, ten minutes by default, or Never) is read whenever the
+deadline is rescheduled. Past it, `DesktopBrowser` closes that tab's page and
+keeps its address for the next call, leaving the other chats' tabs and the
+process running; when the last open tab is gone it quits the browser. The
+address each chat last had is persisted in `<cache>/browser/tabs.json`
+(`tab_urls.dart`), and a tab reopened after an idle close or an app restart
+navigates back to it instead of `about:blank`; deleting the chat forgets it,
+and Quit or Delete browser data clears the file.
+
+**A dropped connection is recovered, not reported as a closed browser.** When
+the DevTools connection ends without the driver quitting, `DesktopBrowser`
+waits briefly to tell a process that exited from a socket that dropped. If the
+process still answers, it reconnects through `DevToolsActivePort`, reattaches
+each open tab to its target (opening another at its last address where the
+target is gone) and resumes the download routing; if the process is gone it
+relaunches with the same visibility and reopens every open tab at its last
+URL, noting the restart. The same probe runs on resume from sleep. Only a
+shown window closed by hand, an explicit Quit, or a restore that fails leaves
+the old "The browser was closed." note.
 Settings > Agent Browser's Quit is `close()`: `Browser.close`
 over the protocol, then a kill if it has not gone in five seconds. Its Delete
 browser data is `clearData()`: a launch in flight is waited out, the browser
@@ -114,9 +146,11 @@ There is no browser to launch, so the browser is the app's own WebView (the
 same Chromium), one per chat, made by `BrowserChannel.kt`. With debugging on,
 WebView serves the protocol on the abstract socket
 `@webview_devtools_remote_<pid>`, which Chromium lets the app's own user
-connect to. `CdpBrowser` with `webViews` set connects there rather than
-launching, and the rest of the tab code is unchanged, trusted
-`Input.dispatchMouseEvent` clicks included. Debugging is on only while the
+connect to. `WebViewBrowser` connects there rather than launching, and the
+rest of the tab code is unchanged, trusted `Input.dispatchMouseEvent` clicks
+included. It keeps its own single idle close; the per-tab, awake-clock,
+reconnect and restore policy is `DesktopBrowser`'s, since a phone has no
+process to launch or relaunch. Debugging is on only while the
 browser runs, since adb's shell can reach the socket too. The protocol cannot
 create a WebView (`Target.createTarget` fails), so the channel makes one on
 `about:blank?entoli=<chat>` and the tab finds its target by that address.

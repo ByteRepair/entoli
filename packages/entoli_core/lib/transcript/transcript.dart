@@ -183,7 +183,7 @@ final class CompactionFailedRow extends TranscriptRow {
 
 /// A change to the chat's goal, where the log says it happened: one label
 /// opening the goal's prompt and where the goal stood after it. See "Goals" in
-/// `packages/entoli_core/lib/model/AGENTS.md`.
+/// `packages/entoli_core/lib/model/goals.md`.
 final class GoalRow extends TranscriptRow {
   const GoalRow(this.mark, {required this.key});
 

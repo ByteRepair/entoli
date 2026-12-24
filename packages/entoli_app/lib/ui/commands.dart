@@ -12,6 +12,7 @@ import "package:entoli_core/view/translation.dart";
 import "app_command.dart";
 import "../app/devices/chat.dart";
 import "../app/devices/project.dart";
+import "../app/new_chat_session.dart" show newChatDraftProvider;
 import "chat/chat_settings_page.dart";
 import "chat_actions.dart";
 import "marketplace/marketplace_page.dart";
@@ -68,6 +69,15 @@ class Commands {
         front: ModalRoute.isCurrentOf(context) ?? true,
         chatOpen: open != null,
         livesElsewhere: chat != null && !chat.livesHere,
+        // With no chat open, where the new-chat screen says the chat goes:
+        // the menus ask where it runs, not which copy the sidebar shows.
+        voiceElsewhere: chat != null
+            ? !chat.livesHere
+            : get(
+                newChatDraftProvider.select(
+                  (draft) => draft?.place.device != null,
+                ),
+              ),
         pinned: open?.pinned ?? false,
         running: open?.running ?? false,
         sidebarShown: get(sidebarShownProvider),

@@ -45,7 +45,6 @@ void main() {
       );
       // Reloading re-runs `build`, where the default is filled: recognition
       // stays null, speech stays as seeded.
-      app.container.invalidate(appSettingsProvider);
       final settings = app.container.read(resolvedSettingsProvider);
       expect(voiceSpeechSlot.of(settings).modelId, "piper-en_US-amy");
       expect(voiceRecognitionSlot.of(settings).modelId, nativeRecognition.id);
@@ -64,7 +63,6 @@ void main() {
           voiceSpeechProviderId: "google",
         ),
       );
-      app.container.invalidate(appSettingsProvider);
       final settings = app.container.read(resolvedSettingsProvider);
       // The engine's name is no model of the provider's: it comes to the
       // provider's own.
@@ -143,7 +141,6 @@ void main() {
             voiceSpeechModelId: nativeSpeech.id,
           ),
         );
-        app.container.invalidate(appSettingsProvider);
         // Pinned by hand or carried from a phone with a synthesiser: there is
         // nothing here to say it with.
         expect(app.container.read(speechReadyProvider), isFalse);
@@ -156,7 +153,6 @@ void main() {
             voiceSpeechModelId: nativeSpeech.id,
           ),
         );
-        desktop.container.invalidate(appSettingsProvider);
         expect(desktop.container.read(speechReadyProvider), isFalse);
       },
     );

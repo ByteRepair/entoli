@@ -1817,6 +1817,23 @@ void main() {
     });
 
     test(
+      "a chat started from here is made with the settings picked for it",
+      () async {
+        await home.repo.createProject("work");
+        await mirrored();
+
+        final id = (await away.hub.startRemoteChat(
+          (device: home.identity.id, project: "work"),
+          "hello",
+          meta: ChatMeta(memoryOff: true),
+        ))?.chatId;
+
+        expect(id, isNotNull);
+        expect((await home.store.loadMeta(id!)).memoryOff, isTrue);
+      },
+    );
+
+    test(
       "a chat asked for in a project that is not there is not made",
       () async {
         await mirrored();
@@ -2049,8 +2066,8 @@ class _Turns implements RemoteTurns {
   Future<void> reload(String chatId) async {}
 
   @override
-  Future<String> startChat(String? project) async =>
-      (await repo.createChat(project: project)).state.id;
+  Future<String> startChat(String? project, {ChatMeta? meta}) async =>
+      (await repo.createChat(project: project, meta: meta)).state.id;
 
   @override
   Future<void> createProject(String name) => repo.createProject(name);
