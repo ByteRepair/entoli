@@ -11,81 +11,47 @@ import "package:entoli_core/model/formatting.dart" show numberedName;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/agent_browser.dart";
 
+import "awake_clock.dart";
+import "tab_demand.dart";
+import "tab_urls.dart";
 import "cdp.dart";
 import "helium.dart";
 import "page_script.dart";
 import "webkit_connection.dart";
 
+part "desktop_browser.dart";
+part "webview_browser.dart";
+
 const _tag = "browser";
 
-/// A Chromium-family browser launched with its own profile and driven over the
-/// DevTools Protocol: started on the first call that needs it, quit after
-/// [idle], with the profile kept so a login outlives the process.
-class CdpBrowser extends AgentBrowser {
-  CdpBrowser({
-    required this.browserDir,
-    required this.picked,
-    required this.embedded,
-    required this.visible,
-    required this.environment,
-    this.idle = const Duration(minutes: 10),
-    this.webViews,
-  });
-
-  /// The app's own WebViews, made one per chat by `BrowserChannel.kt` on
-  /// Android and `BrowserChannel.swift` on iOS, in place of a launched
-  /// browser. Null on the desktops.
-  final MethodChannel? webViews;
-
-  /// iOS's WKWebViews, which serve no protocol: `WebKitConnection` stands in.
-  bool get _webKit => webViews != null && Platform.isIOS;
-
-  /// `<cache>/browser`: the download, the profile and the probes under it.
-  final String browserDir;
-
-  /// The setting: null off, [embeddedBrowserId], or an executable's path.
-  final String? Function() picked;
+/// The shared half of the agent's browser: one Chromium page per chat driven
+/// over the DevTools Protocol. Which browser it drives — a launched
+/// executable on the desktops ([DesktopBrowser]) or the app's own WebViews on
+/// the phones ([WebViewBrowser]) — and how long it lives belong to those.
+abstract class CdpBrowser extends AgentBrowser {
+  CdpBrowser({required this.embedded});
 
   @override
   final EmbeddedBrowser embedded;
 
-  /// The setting: whether the browser runs with a window.
-  final bool Function() visible;
-
-  /// The whole environment a launched browser gets. The app binds its own
-  /// less the AppImage variables, which Helium's AppImage would read as its
-  /// own.
-  final Map<String, String> Function() environment;
-
-  final Duration idle;
-
-  String get _profile => p.join(browserDir, "profile");
-
-  String? get _executable {
-    final value = picked();
-    // The WebView is on unless turned off; a desktop's path, from a restored
-    // backup, is not a pick here.
-    if (webViews != null) {
-      return value == null || value == webViewBrowserId
-          ? webViewBrowserId
-          : null;
-    }
-    if (value == null) return null;
-    if (value == embeddedBrowserId) return embedded.executable;
-    return File(value).existsSync() ? value : null;
-  }
-
   @override
   bool get available => true;
-
-  @override
-  bool get configured => _executable != null;
 
   @override
   bool get inApp => webViews != null;
 
   @override
   bool get trustedInput => !_webKit;
+
+  /// The app's own WebViews, made one per chat by `BrowserChannel.kt` on
+  /// Android and `BrowserChannel.swift` on iOS, in place of a launched
+  /// browser. Null on the desktops.
+  MethodChannel? get webViews => null;
+
+  /// iOS's WKWebViews, which serve no protocol: [WebKitConnection] stands in.
+  bool get _webKit => false;
+
+  bool get _usesWebViews => webViews != null;
 
   final _isRunning = ValueNotifier(false);
 
@@ -97,200 +63,70 @@ class CdpBrowser extends AgentBrowser {
   @override
   ValueListenable<Set<String>> get openTabs => _openTabs;
 
-  void _tabsChanged() => _openTabs.value = {
-    for (final entry in _tabs.entries)
-      if (entry.value._shown.value != null) entry.key,
-  };
+  void _tabsChanged() {
+    final next = {
+      for (final entry in _tabs.entries)
+        if (entry.value._shown.value != null) entry.key,
+    };
+    final current = _openTabs.value;
+    if (next.length == current.length && next.containsAll(current)) return;
+    _openTabs.value = next;
+  }
 
-  _Running? _running;
-  Future<_Running>? _starting;
-  Timer? _idleTimer;
+  BrowserConnection? _running;
+  Future<BrowserConnection>? _starting;
   final _tabs = <String, _CdpTab>{};
 
-  /// A hidden browser shown for the user by [_CdpTab.show], until it quits.
+  /// A hidden browser shown for the user, until it quits.
   bool _shown = false;
-
-  /// Each executable's own user agent with "Headless" taken out, learned on
-  /// its first hidden launch this run.
-  final _userAgents = <String, String>{};
 
   @override
   BrowserTab tab(String chatId) =>
       _tabs.putIfAbsent(chatId, () => _CdpTab(this, chatId));
 
-  final _sinceUse = Stopwatch();
+  /// The running browser, launched or connected if none is.
+  Future<BrowserConnection> _ensure(String chatId);
 
-  /// Put off the idle quit: the agent or the user is using it. Called per
-  /// mouse move, so it restarts a stopwatch rather than a timer.
-  void _touch() {
-    _sinceUse
-      ..reset()
-      ..start();
-    _idleTimer ??= Timer(idle, _idleCheck);
-  }
+  /// The agent or the user is using [chatId]'s tab.
+  void _touch(String chatId);
 
-  void _idleCheck() {
-    final left = idle - _sinceUse.elapsed;
-    if (left > Duration.zero) {
-      _idleTimer = Timer(left, _idleCheck);
-      return;
-    }
-    _idleTimer = null;
-    unawaited(
-      close(why: "The browser quit after ${idle.inMinutes} idle minutes."),
-    );
-  }
+  /// A [BrowserTab] operation started or finished on [chatId]'s tab.
+  void _callStarted(String chatId) {}
 
-  /// The running browser, launched if none is or the pick has changed since.
-  Future<_Running> _ensure() async {
-    _touch();
-    final exe =
-        _executable ??
-        (throw const CdpException(
-          "No browser is picked, or the picked one is gone: see Settings > "
-          "Agent Browser.",
-        ));
-    // Android's WebView has no window to be without.
-    final windowed = inApp || visible() || _shown;
-    final running = _running;
-    if (running != null &&
-        running.executable == exe &&
-        running.windowed == windowed &&
-        !running.cdp.isClosed) {
-      return running;
-    }
-    if (running != null) {
-      await _quit("The browser restarted: its settings changed.");
-    }
-    return _starting ??= _start(exe, windowed: windowed)
-        .then((started) async {
-          // shortcut: a WebView's downloads go to a DownloadListener, not the
-          // protocol, so Android has none; route them through one when wanted.
-          if (webViews == null) await _watchDownloads(started);
-          _running = started;
-          _isRunning.value = true;
-          // The user closed its window, or it crashed: a quit like any other.
-          unawaited(
-            started.cdp.done.then((_) {
-              if (!identical(_running, started)) return;
-              _ended();
-              unawaited(_quit("The browser was closed."));
-            }),
-          );
-          return started;
-        })
-        .whenComplete(() => _starting = null);
-  }
+  void _callEnded(String chatId) {}
 
-  /// A hidden launch says it is headless in its user agent, which a bot check
-  /// reads, so the first asks for the browser's own and launches again with the
-  /// word taken out — by flag, so frames and workers send it too.
-  Future<_Running> _start(String exe, {required bool windowed}) async {
-    if (_webKit) {
-      return _Running(exe, null, WebKitConnection(webViews!), windowed: true);
-    }
-    if (webViews != null) return _connectWebViews(exe);
-    if (windowed) return _launch(exe, _profile, environment());
-    final known = _userAgents[exe];
-    if (known != null) {
-      return _launch(
-        exe,
-        _profile,
-        environment(),
-        headless: true,
-        userAgent: known,
-      );
-    }
-    final probe = await _launch(exe, _profile, environment(), headless: true);
-    final agent =
-        (await probe.cdp.send("Browser.getVersion"))["userAgent"] as String? ??
-        "";
-    if (!agent.contains("HeadlessChrome")) {
-      _userAgents[exe] = agent;
-      return probe;
-    }
-    await _stop(probe);
-    final fixed = agent.replaceAll("HeadlessChrome", "Chrome");
-    _userAgents[exe] = fixed;
-    return _launch(
-      exe,
-      _profile,
-      environment(),
-      headless: true,
-      userAgent: fixed,
-    );
-  }
+  /// The user opened or closed the browser card's view of [chatId]'s tab.
+  void _viewerStarted(String chatId) {}
 
-  /// Debugging on, the WebViews serve the protocol on an abstract socket
-  /// named for this process, which Chromium lets only this app's own user
-  /// (and adb's shell) connect to.
-  Future<_Running> _connectWebViews(String picked) async {
-    await webViews!.invokeMethod<void>("start");
-    final socket = InternetAddress(
-      "@webview_devtools_remote_$pid",
-      type: InternetAddressType.unix,
-    );
-    final client = HttpClient()
-      ..connectionFactory = (_, _, _) => Socket.startConnect(socket, 0);
-    try {
-      for (var attempt = 0; ; attempt++) {
-        try {
-          final request = await client.getUrl(
-            Uri.parse("http://localhost/json/version"),
-          );
-          final version =
-              jsonDecode(
-                    await (await request.close())
-                        .transform(utf8.decoder)
-                        .join(),
-                  )
-                  as Map;
-          final url = Uri.parse(version["webSocketDebuggerUrl"] as String);
-          return _Running(
-            picked,
-            null,
-            await CdpConnection.connect(url, client: client),
-            windowed: true,
-          );
-        } on SocketException {
-          // The server comes up on a thread of its own a moment after
-          // debugging is turned on: about 20 ms on an emulator.
-          if (attempt >= 40) rethrow;
-          await Future<void>.delayed(const Duration(milliseconds: 50));
-        }
-      }
-    } finally {
-      // The upgraded socket is the WebSocket's own; the client's pool is not.
-      client.close();
-    }
-  }
+  void _viewerEnded(String chatId) {}
 
-  /// Quit; the next start is hidden again if that is the setting. What a
-  /// sign-in typed goes too — not on [_quit] alone, which the card's "Open in
-  /// a window" restart runs before reopening the very address that may carry it.
+  /// The page closed under the driver: a target destroyed, not the driver's
+  /// own quit.
+  void _tabClosed(String chatId) {}
+
+  /// [chatId]'s tab moved to [url].
+  void _urlChanged(String chatId, String url) {}
+
+  /// The last address remembered for [chatId], for a tab about to be opened.
+  String? _savedUrl(String chatId) => null;
+
+  /// Bring the browser up with a window on [tab].
+  Future<void> _show(_CdpTab tab);
+
+  /// Quit whatever runs under: the launched process, or the WebViews.
+  Future<void> _stopRunning(BrowserConnection running) => running.cdp.close();
+
+  /// What follows the connection ending: the WebView channel closing.
+  Future<void> _afterQuit() async {}
+
   @override
   Future<void> close({String why = "The user quit the browser."}) async {
     _ended();
     await _quit(why);
   }
 
-  /// A launch in flight is waited out first, or it would come up on the
-  /// profile being deleted; Windows will not delete a file a browser holds.
-  @override
-  Future<void> clearData() async {
-    await _starting?.then((_) {}, onError: (_) {});
-    await close(
-      why:
-          "The user deleted the browser's data: every site is "
-          "signed out.",
-    );
-    await webViews?.invokeMethod<void>("clearData");
-    final profile = Directory(_profile);
-    if (profile.existsSync()) await profile.delete(recursive: true);
-  }
-
-  /// The browser is gone rather than restarting: the window it was shown
-  /// in, what a sign-in typed, and a hide nobody gave back go with it.
+  /// The browser is gone rather than restarting: the window it was shown in,
+  /// what a sign-in typed, and a hide nobody gave back go with it.
   void _ended() {
     _shown = false;
     for (final tab in _tabs.values) {
@@ -301,414 +137,26 @@ class CdpBrowser extends AgentBrowser {
     }
   }
 
-  /// Every tab's page goes; each tab that had one hears [why], but
-  /// [quietly], whose own call is the restart.
+  /// Every tab's page goes; each tab that had one hears [why], but [quietly],
+  /// whose own call is the restart.
   Future<void> _quit(String why, {_CdpTab? quietly}) async {
-    _idleTimer?.cancel();
-    _idleTimer = null;
     final running = _running;
     _running = null;
     _isRunning.value = false;
     for (final tab in _tabs.values) {
       tab._lose(identical(tab, quietly) ? null : why);
     }
-    if (running != null) await _stop(running);
-    await webViews?.invokeMethod<void>("close");
-  }
-
-  /// Quit the hidden browser so the next start comes up with a window.
-  Future<void> _showWindow(_CdpTab by) async {
-    await _quit("The browser restarted to open a window.", quietly: by);
-    _shown = true;
-  }
-
-  String get _staging => p.join(browserDir, "downloads");
-
-  /// Downloads land in [_staging] under the browser's own id and are moved into
-  /// the tab's [_CdpTab.downloadDir] once whole: the behaviour is the browser's
-  /// rather than a tab's. A hidden browser denies every download without this.
-  Future<void> _watchDownloads(_Running running) async {
-    final cdp = running.cdp;
-    final begun = <String, Future<(_CdpTab?, String)>>{};
-    cdp.events.where((e) => e.sessionId == null).listen((e) {
-      final guid = e.params["guid"];
-      if (guid is! String) return;
-      if (e.method == "Browser.downloadWillBegin") {
-        final name = "${e.params["suggestedFilename"] ?? ""}";
-        begun[guid] = _tabOf(
-          cdp,
-          "${e.params["frameId"]}",
-        ).then((tab) => (tab, name), onError: (_) => (null, name));
-      } else if (e.method == "Browser.downloadProgress") {
-        final state = e.params["state"];
-        if (state == "inProgress") return;
-        final download = begun.remove(guid);
-        if (download == null) return;
-        unawaited(
-          download.then(
-            (d) => state == "completed"
-                ? _deliver(guid, d.$1, d.$2)
-                : d.$1?._note("The download of ${d.$2} was cancelled."),
-          ),
-        );
-      }
-    });
-    try {
-      final staging = Directory(_staging);
-      // What is left here is a download no tab could be found for, kept
-      // until the next start.
-      if (staging.existsSync()) await staging.delete(recursive: true);
-      await staging.create(recursive: true);
-      await cdp.send(
-        "Browser.setDownloadBehavior",
-        params: {
-          "behavior": "allowAndName",
-          "downloadPath": _staging,
-          "eventsEnabled": true,
-        },
-      );
-    } catch (e) {
-      logFailure(_tag, "downloads could not be routed", e);
-    }
-  }
-
-  /// The tab [frameId] is in: its main frame (whose id is the tab's), a
-  /// frame inside it, or a popup it opened to download from.
-  Future<_CdpTab?> _tabOf(CdpConnection cdp, String frameId) async {
-    _CdpTab? byTarget(String? target) => _tabs.values
-        .where((tab) => tab._page != null && tab._page!.target == target)
-        .firstOrNull;
-    final direct = byTarget(frameId);
-    if (direct != null) return direct;
-    final targets = await cdp.send("Target.getTargets");
-    for (final info
-        in (targets["targetInfos"] as List? ?? const []).cast<Map>()) {
-      if (info["targetId"] == frameId) {
-        final opener = byTarget(info["openerId"] as String?);
-        if (opener != null) return opener;
-      }
-    }
-    bool holds(Map frame) =>
-        (frame["frame"] as Map?)?["id"] == frameId ||
-        (frame["childFrames"] as List? ?? const []).cast<Map>().any(holds);
-    for (final tab in _tabs.values) {
-      final page = tab._page;
-      if (page == null) continue;
-      try {
-        final tree = await cdp.send(
-          "Page.getFrameTree",
-          sessionId: page.session,
-        );
-        if (holds(tree["frameTree"] as Map? ?? const {})) return tab;
-      } on CdpException {
-        // That tab is closing; the download is not from it.
-      }
-    }
-    return null;
-  }
-
-  /// Move a finished download out of [_staging] under its own name, made
-  /// unique beside what is already there.
-  Future<void> _deliver(String guid, _CdpTab? tab, String suggested) async {
-    final dir = tab?.downloadDir;
-    final from = File(p.join(_staging, guid));
-    if (tab == null || dir == null) {
-      logFailure(_tag, "a download has no chat to go to; left at ${from.path}");
-      return;
-    }
-    try {
-      await Directory(dir).create(recursive: true);
-      final name = p.basename(suggested.trim()).isEmpty
-          ? "download"
-          : p.basename(suggested.trim());
-      var to = p.join(dir, name);
-      for (
-        var n = 1;
-        File(to).existsSync() || Directory(to).existsSync();
-        n++
-      ) {
-        to = p.join(dir, numberedName(name, n));
-      }
-      try {
-        await from.rename(to);
-      } on FileSystemException {
-        // The cache and the workspace may be on different filesystems.
-        await from.copy(to);
-        await from.delete();
-      }
-      tab._note(
-        "A download finished: ${p.basename(to)}, saved to "
-        "downloads/${p.basename(to)} in your workspace.",
-      );
-    } catch (e) {
-      logFailure(
-        _tag,
-        "a download could not be moved into ${tab.chatId}'s "
-        "workspace",
-        e,
-      );
-    }
-  }
-
-  /// One entry per name, the first that exists: a browser on `PATH` as both
-  /// `google-chrome` and `google-chrome-stable` is one browser.
-  @override
-  Future<List<FoundBrowser>> detect() async {
-    final found = <String, FoundBrowser>{};
-    for (final (name, path) in _candidates()) {
-      if (!found.containsKey(name) && File(path).existsSync()) {
-        found[name] = FoundBrowser(name, path);
-      }
-    }
-    return [...found.values];
-  }
-
-  @override
-  Future<String> verify(String picked) async {
-    final exe = picked.endsWith(".app") ? macAppExecutable(picked) : picked;
-    if (exe == null || !File(exe).existsSync()) {
-      throw CdpException("$picked is not a program this app can run.");
-    }
-    final probe = p.join(browserDir, "probe-$pid");
-    try {
-      final started = await _launch(exe, probe, environment(), headless: true);
-      await started.cdp.send("Browser.getVersion");
-      await _stop(started);
-      return exe;
-    } finally {
-      try {
-        await Directory(probe).delete(recursive: true);
-      } catch (_) {}
-    }
+    if (running != null) await _stopRunning(running);
+    await _afterQuit();
   }
 }
 
-class _Running {
-  _Running(this.executable, this.process, this.cdp, {required this.windowed});
+/// One browser under [CdpBrowser]: a launched process or the app's WebViews,
+/// with the connection the protocol runs over.
+abstract class BrowserConnection {
+  CdpConnection get cdp;
 
-  final String executable;
-
-  /// Null for Android's WebViews, which are this app's own.
-  final Process? process;
-  final CdpConnection cdp;
-  final bool windowed;
-}
-
-/// Ask the browser to quit, and kill it where it will not.
-Future<void> _stop(_Running running) async {
-  final process = running.process;
-  if (process == null) return running.cdp.close();
-  try {
-    await running.cdp.send(
-      "Browser.close",
-      timeout: const Duration(seconds: 5),
-    );
-  } catch (_) {
-    // Gone already, or not answering: the kill below covers both.
-  }
-  await running.cdp.close();
-  await process.exitCode.timeout(
-    const Duration(seconds: 5),
-    onTimeout: () {
-      process.kill(ProcessSignal.sigkill);
-      return -1;
-    },
-  );
-}
-
-/// Quit a browser left running on [profile] by an app that quit or crashed: it
-/// holds the profile's lock (`SingletonLock`), so every launch exits 21 until
-/// it goes. The lock is a symlink to `<host>-<pid>` on Linux and macOS, and
-/// Windows has none to read. Only a process on this very profile is touched.
-Future<void> reapLostBrowser(String profile) async {
-  if (Platform.isWindows) return;
-  final lock = Link(p.join(profile, "SingletonLock"));
-  final String held;
-  try {
-    held = await lock.target();
-  } on FileSystemException {
-    return;
-  }
-  final dash = held.lastIndexOf("-");
-  if (dash < 0) return;
-  final pid = int.tryParse(held.substring(dash + 1));
-  if (pid == null || held.substring(0, dash) != Platform.localHostname) return;
-  if (!(await _commandLine(pid)).contains("--user-data-dir=$profile")) return;
-  logFailure(_tag, "quitting browser $pid left running on the profile");
-  Process.killPid(pid);
-  // A browser deletes its lock as it quits; a stale one it can take over.
-  for (var i = 0; i < 50 && await _commandLine(pid) != ""; i++) {
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-  }
-  if (await _commandLine(pid) != "") {
-    Process.killPid(pid, ProcessSignal.sigkill);
-  }
-}
-
-/// [pid]'s command line, or empty where there is no such process.
-Future<String> _commandLine(int pid) async {
-  try {
-    if (Platform.isLinux) {
-      return (await File(
-        "/proc/$pid/cmdline",
-      ).readAsString()).replaceAll("\x00", " ");
-    }
-    final ps = await Process.run("ps", ["-p", "$pid", "-o", "command="]);
-    return ps.exitCode == 0 ? (ps.stdout as String).trim() : "";
-  } catch (_) {
-    return "";
-  }
-}
-
-/// Start [exe] on [profile] with a DevTools port of its choosing, and connect.
-/// The port is read from `DevToolsActivePort`, which the browser writes into
-/// the profile once it listens: no port is guessed, so none can be taken.
-Future<_Running> _launch(
-  String exe,
-  String profile,
-  Map<String, String> environment, {
-  bool headless = false,
-  String? userAgent,
-}) async {
-  await Directory(profile).create(recursive: true);
-  await reapLostBrowser(profile);
-  final portFile = File(p.join(profile, "DevToolsActivePort"));
-  if (portFile.existsSync()) await portFile.delete();
-  final process = await Process.start(
-    exe,
-    [
-      "--remote-debugging-port=0",
-      "--user-data-dir=$profile",
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--window-size=1280,900",
-      // Remote debugging alone sets `navigator.webdriver`, window or none, and
-      // it is the first thing a bot check reads.
-      "--disable-blink-features=AutomationControlled",
-      if (headless) "--headless=new",
-      if (userAgent != null) "--user-agent=$userAgent",
-      "about:blank",
-    ],
-    environment: environment,
-    includeParentEnvironment: false,
-  );
-  // Drained, or a chatty browser fills the pipe and stalls; the tail is kept
-  // for saying why one would not start.
-  final stderr = <String>[];
-  process.stdout.drain<void>().ignore();
-  process.stderr
-      .transform(const Utf8Decoder(allowMalformed: true))
-      .transform(const LineSplitter())
-      .listen((line) {
-        stderr.add(line);
-        if (stderr.length > 20) stderr.removeAt(0);
-      });
-  int? exited;
-  unawaited(process.exitCode.then((code) => exited = code));
-
-  final deadline = DateTime.now().add(const Duration(seconds: 30));
-  while (true) {
-    if (portFile.existsSync()) {
-      final lines = (await portFile.readAsString()).trim().split("\n");
-      if (lines.length >= 2) {
-        final url = Uri.parse(
-          "ws://127.0.0.1:${lines[0].trim()}${lines[1].trim()}",
-        );
-        try {
-          return _Running(
-            exe,
-            process,
-            await CdpConnection.connect(url),
-            windowed: !headless,
-          );
-        } catch (error) {
-          process.kill();
-          throw CdpException("The browser would not take a connection: $error");
-        }
-      }
-    }
-    if (exited != null) {
-      final why = stderr.isEmpty ? "" : ": ${stderr.last}";
-      logFailure(_tag, "$exe exited $exited before listening$why");
-      throw CdpException(
-        exited == 0
-            ? "The browser handed off to a copy already running on its profile. "
-                  "Quit that one and try again."
-            : "The browser exited with $exited before it could be driven$why",
-      );
-    }
-    if (DateTime.now().isAfter(deadline)) {
-      process.kill();
-      throw const CdpException(
-        "The browser did not open a DevTools port within 30 seconds. It may "
-        "not be a Chromium-family browser.",
-      );
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 100));
-  }
-}
-
-/// Where the Chromium family installs itself, by the name a user knows each
-/// one under. Firefox is not here: it speaks WebDriver BiDi rather than the
-/// DevTools Protocol.
-List<(String, String)> _candidates() {
-  if (Platform.isLinux) {
-    final path = (Platform.environment["PATH"] ?? "").split(":");
-    return [
-      for (final (name, bin) in const [
-        ("Google Chrome", "google-chrome-stable"),
-        ("Google Chrome", "google-chrome"),
-        ("Chromium", "chromium"),
-        ("Chromium", "chromium-browser"),
-        ("Brave", "brave-browser"),
-        ("Brave", "brave"),
-        ("Microsoft Edge", "microsoft-edge-stable"),
-        ("Microsoft Edge", "microsoft-edge"),
-        ("Vivaldi", "vivaldi-stable"),
-        ("Vivaldi", "vivaldi"),
-        ("Helium", "helium"),
-      ])
-        for (final dir in path)
-          if (dir.isNotEmpty) (name, p.join(dir, bin)),
-    ];
-  }
-  if (Platform.isMacOS) {
-    final home = Platform.environment["HOME"];
-    return [
-      for (final root in [
-        "/Applications",
-        if (home != null) "$home/Applications",
-      ])
-        for (final (name, app, exe) in const [
-          ("Google Chrome", "Google Chrome.app", "Google Chrome"),
-          ("Chromium", "Chromium.app", "Chromium"),
-          ("Brave", "Brave Browser.app", "Brave Browser"),
-          ("Microsoft Edge", "Microsoft Edge.app", "Microsoft Edge"),
-          ("Vivaldi", "Vivaldi.app", "Vivaldi"),
-          ("Helium", "Helium.app", "Helium"),
-        ])
-          (name, p.join(root, app, "Contents", "MacOS", exe)),
-    ];
-  }
-  if (Platform.isWindows) {
-    final env = Platform.environment;
-    return [
-      for (final root in [
-        env["ProgramFiles"],
-        env["ProgramFiles(x86)"],
-        env["LOCALAPPDATA"],
-      ].nonNulls)
-        for (final (name, exe) in const [
-          ("Google Chrome", r"Google\Chrome\Application\chrome.exe"),
-          ("Microsoft Edge", r"Microsoft\Edge\Application\msedge.exe"),
-          ("Brave", r"BraveSoftware\Brave-Browser\Application\brave.exe"),
-          ("Vivaldi", r"Vivaldi\Application\vivaldi.exe"),
-          ("Chromium", r"Chromium\Application\chrome.exe"),
-        ])
-          (name, p.join(root, exe)),
-    ];
-  }
-  return const [];
+  bool get windowed;
 }
 
 /// What [_CdpTab.snapshot] reads back from the page script.
@@ -742,7 +190,6 @@ const _viewText = 6000;
 const _pageElements = 400;
 const pageTextChunk = 15000;
 
-/// One chat's tab: opened on first use, and opened again if the user closes it.
 class _CdpTab implements BrowserTab {
   _CdpTab(this._browser, this.chatId) {
     _shown.addListener(_browser._tabsChanged);
@@ -762,15 +209,59 @@ class _CdpTab implements BrowserTab {
   final _shown = ValueNotifier<BrowserPage?>(null);
   var _opened = 0;
 
+  /// The last address this tab had a page on, kept when the page goes so the
+  /// driver can reopen it.
+  String? _lastUrl;
+
+  String? get lastUrl => _lastUrl;
+
+  void _rememberUrl(String url) {
+    if (!restorableUrl(url)) return;
+    _lastUrl = url;
+    _browser._urlChanged(chatId, url);
+  }
+
   @override
   ValueListenable<BrowserPage?> get page => _shown;
 
   @override
   bool get trustedInput => _browser.trustedInput;
 
+  /// Runs [body] with this tab counted as busy for its whole duration.
+  Future<T> _using<T>(Future<T> Function() body) async {
+    _browser._callStarted(chatId);
+    try {
+      return await body();
+    } finally {
+      _browser._callEnded(chatId);
+    }
+  }
+
+  /// Closes an idle page, remembering where it was for the next call.
+  Future<void> _reapIdle(Duration idle) async {
+    final page = _page;
+    final cdp = _browser._running?.cdp;
+    final had = _shown.value != null;
+    _forget();
+    if (had) {
+      _note("The browser tab was closed after ${idle.inMinutes} idle minutes.");
+    }
+    if (page != null && cdp != null && !cdp.isClosed) {
+      try {
+        await cdp.send("Target.closeTarget", params: {"targetId": page.target});
+      } catch (_) {
+        // Already gone: the page is forgotten either way.
+      }
+    }
+  }
+
+  StreamSubscription<CdpEvent>? _sub;
+
   void _forget() {
     _page = null;
     _world = null;
+    _sub?.cancel();
+    _sub = null;
     _shown.value = null;
   }
 
@@ -783,7 +274,7 @@ class _CdpTab implements BrowserTab {
     if (had && why != null) {
       _note(
         "$why Your tab and its page are gone; the next browser call "
-        "starts it again on a blank tab.",
+        "opens it again.",
       );
     }
     _endRequest(
@@ -819,72 +310,198 @@ class _CdpTab implements BrowserTab {
     return notes;
   }
 
-  Future<({CdpConnection cdp, String target, String session})> _attach() async {
-    final running = await _browser._ensure();
+  Future<({CdpConnection cdp, String target, String session})> _attach({
+    bool restore = true,
+  }) async {
+    final running = await _browser._ensure(chatId);
     final cdp = running.cdp;
     var page = _page;
     if (page == null) {
-      final target = _browser.webViews == null
-          ? (await cdp.send(
-                  "Target.createTarget",
-                  params: {"url": "about:blank"},
-                ))["targetId"]
-                as String
-          : await _webView(cdp);
-      final attached = await cdp.send(
-        "Target.attachToTarget",
-        params: {"targetId": target, "flatten": true},
+      final target = await _createTarget(cdp);
+      page = await _attachTarget(
+        cdp,
+        target,
+        windowed: running.windowed,
+        opened: ++_opened,
+        url: "about:blank",
+        title: "",
+        navigateTo: restore ? (_lastUrl ?? _browser._savedUrl(chatId)) : null,
       );
-      final session = attached["sessionId"] as String;
-      await cdp.send("Page.enable", sessionId: session);
-      // A passkey request opens Chrome's own dialog, which a hidden browser
-      // cannot draw, so the protocol's virtual authenticators stand in. A
-      // windowed browser keeps the real dialog; WebView has no WebAuthn.
-      if (!running.windowed) {
-        try {
-          await cdp.send(
-            "WebAuthn.enable",
-            params: {"enableUI": false},
-            sessionId: session,
-          );
-        } catch (e) {
-          logFailure(_tag, "passkeys could not be kept off a hidden tab", e);
-        }
-      }
-      page = (target: target, session: session);
-      _page = page;
-      _shown.value = BrowserPage(url: "about:blank", opened: ++_opened);
-      // The user closing the tab is the tab gone; the next call opens another.
-      // A navigation moves the chip's address as it happens, rather than only
-      // when the agent next reads the page.
-      final sub = cdp.events
-          .where((e) => e.sessionId == session || e.sessionId == null)
-          .listen(null);
-      sub.onData((e) {
-        if ((e.method == "Target.detachedFromTarget" &&
-                e.params["sessionId"] == session) ||
-            (e.method == "Target.targetDestroyed" &&
-                e.params["targetId"] == target)) {
-          if (_page?.session == session) _forget();
-          sub.cancel();
-        } else if (e.method == "Page.frameNavigated" &&
-            _page?.session == session) {
-          final frame = e.params["frame"] as Map? ?? const {};
-          if (frame["parentId"] == null) {
-            _world = null;
-            _shown.value = _shown.value?.copyWith(url: "${frame["url"]}");
-          }
-        }
-      });
     }
     // In front, or Chrome throttles it and a screenshot of it never comes.
-    if (_browser.webViews == null) {
+    if (!_browser._usesWebViews) {
       await cdp.send(
         "Target.activateTarget",
         params: {"targetId": page.target},
       );
     }
     return (cdp: cdp, target: page.target, session: page.session);
+  }
+
+  Future<String> _createTarget(CdpConnection cdp) async {
+    if (_browser._usesWebViews) return _webView(cdp);
+    return (await cdp.send(
+          "Target.createTarget",
+          params: {"url": "about:blank"},
+        ))["targetId"]
+        as String;
+  }
+
+  /// Attaches to [target], sets up its events and, where [navigateTo] names a
+  /// page, moves it there and waits until there is something to read.
+  Future<({String target, String session})> _attachTarget(
+    CdpConnection cdp,
+    String target, {
+    required bool windowed,
+    required int opened,
+    required String url,
+    required String title,
+    String? navigateTo,
+    bool failOnNavigation = false,
+  }) async {
+    final attached = await cdp.send(
+      "Target.attachToTarget",
+      params: {"targetId": target, "flatten": true},
+    );
+    final session = attached["sessionId"] as String;
+    await cdp.send("Page.enable", sessionId: session);
+    // A passkey request opens Chrome's own dialog, which a hidden browser
+    // cannot draw, so the protocol's virtual authenticators stand in. A
+    // windowed browser keeps the real dialog; WebView has no WebAuthn.
+    if (!windowed) {
+      try {
+        await cdp.send(
+          "WebAuthn.enable",
+          params: {"enableUI": false},
+          sessionId: session,
+        );
+      } catch (e) {
+        logFailure(_tag, "passkeys could not be kept off a hidden tab", e);
+      }
+    }
+    final page = (target: target, session: session);
+    _page = page;
+    _world = null;
+    _shown.value = BrowserPage(url: url, title: title, opened: opened);
+    // The user closing the tab is the tab gone; the next call opens another.
+    // A navigation moves the chip's address as it happens, rather than only
+    // when the agent next reads the page.
+    await _sub?.cancel();
+    final sub = cdp.events
+        .where((e) => e.sessionId == session || e.sessionId == null)
+        .listen(null);
+    _sub = sub;
+    sub.onData((e) {
+      if ((e.method == "Target.detachedFromTarget" &&
+              e.params["sessionId"] == session) ||
+          (e.method == "Target.targetDestroyed" &&
+              e.params["targetId"] == target)) {
+        if (_page?.session == session) {
+          _forget();
+          _browser._tabClosed(chatId);
+        }
+        sub.cancel();
+      } else if (e.method == "Page.frameNavigated" &&
+          _page?.session == session) {
+        final frame = e.params["frame"] as Map? ?? const {};
+        if (frame["parentId"] == null) {
+          _world = null;
+          final url = "${frame["url"]}";
+          _rememberUrl(url);
+          _shown.value = _shown.value?.copyWith(url: url);
+        }
+      }
+    });
+    if (navigateTo != null && navigateTo != "about:blank") {
+      try {
+        final result = await cdp.send(
+          "Page.navigate",
+          params: {"url": pageAddress(navigateTo)},
+          sessionId: session,
+        );
+        final error = result["errorText"] as String?;
+        if (error != null && error.isNotEmpty) {
+          throw CdpException("The page did not load: $error");
+        }
+        await _waitReady(cdp, session);
+      } catch (e) {
+        if (failOnNavigation) rethrow;
+        logFailure(_tag, "a remembered page could not be reopened", e);
+        // The tab is still usable; leave it on the blank page.
+      }
+    }
+    return page;
+  }
+
+  /// Waits until a reopened page has a document, rather than describing one
+  /// half-way through navigating.
+  static Future<void> _waitReady(CdpConnection cdp, String session) async {
+    final watch = Stopwatch()..start();
+    while (watch.elapsed < const Duration(seconds: 10)) {
+      try {
+        final value = await cdp.send(
+          "Runtime.evaluate",
+          params: {"expression": "document.readyState", "returnByValue": true},
+          sessionId: session,
+        );
+        final state = (value["result"] as Map?)?["value"];
+        if (state == "interactive" || state == "complete") return;
+      } catch (_) {
+        // The document is still being replaced.
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+
+  /// Reattaches after the connection dropped while the browser stayed up: the
+  /// target is normally still there, and a new one is opened at the remembered
+  /// address where it is not.
+  Future<void> _reattach(CdpConnection cdp, {required bool windowed}) async {
+    final old = _page;
+    if (old != null) {
+      try {
+        await _attachTarget(
+          cdp,
+          old.target,
+          windowed: windowed,
+          opened: ++_opened,
+          url: _shown.value?.url ?? _lastUrl ?? "about:blank",
+          title: _shown.value?.title ?? "",
+        );
+        return;
+      } catch (_) {
+        // The target went with the connection; open another below.
+      }
+    }
+    await _openAt(cdp, windowed: windowed);
+  }
+
+  /// Opens this tab's last page in [cdp], returning the address it was.
+  Future<String?> _openAt(CdpConnection cdp, {required bool windowed}) async {
+    final restore = _lastUrl ?? _browser._savedUrl(chatId);
+    final target = await _createTarget(cdp);
+    await _attachTarget(
+      cdp,
+      target,
+      windowed: windowed,
+      opened: ++_opened,
+      url: "about:blank",
+      title: "",
+      navigateTo: restore,
+      failOnNavigation: restore != null,
+    );
+    return restore;
+  }
+
+  /// Reopens this tab in a new process after the old browser died.
+  Future<void> _restoreAcrossProcess(
+    CdpConnection cdp, {
+    required bool windowed,
+  }) async {
+    final restore = await _openAt(cdp, windowed: windowed);
+    if (restore != null) {
+      _note("The browser restarted and reopened $restore.");
+    }
   }
 
   /// This chat's WebView, which the protocol cannot create: the app makes it
@@ -1061,9 +678,9 @@ class _CdpTab implements BrowserTab {
   }
 
   @override
-  Future<String> goto(String url) async {
+  Future<String> goto(String url) => _using(() async {
     final target = pageAddress(url);
-    final page = await _attach();
+    final page = await _attach(restore: false);
     _lastClick = null;
     String? error;
     await _act(() async {
@@ -1078,10 +695,10 @@ class _CdpTab implements BrowserTab {
       throw CdpException("The page did not load: $error");
     }
     return _describeView();
-  }
+  });
 
   @override
-  Future<String> back() async {
+  Future<String> back() => _using(() async {
     final page = await _attach();
     _lastClick = null;
     String? to;
@@ -1090,7 +707,7 @@ class _CdpTab implements BrowserTab {
       return "There is no earlier page in this tab.\n\n${await _describeView()}";
     }
     return _describeView();
-  }
+  });
 
   /// Move [by] entries through the tab's history; the address moved to, or
   /// null where there is none that far.
@@ -1112,7 +729,7 @@ class _CdpTab implements BrowserTab {
   }
 
   @override
-  Future<String> click({int? ref, double? x, double? y}) async {
+  Future<String> click({int? ref, double? x, double? y}) => _using(() async {
     if (ref != null) {
       await _act(() => _clickRef(ref));
     } else if (x != null && y != null) {
@@ -1121,59 +738,60 @@ class _CdpTab implements BrowserTab {
       throw const CdpException("Give the element's number, or x and y.");
     }
     return _describeView();
-  }
+  });
 
   @override
-  Future<String> drag(
-    ({double x, double y}) from,
-    ({double x, double y}) to,
-  ) async {
-    await _act(() async {
-      await _moveTo(from.x, from.y);
-      await _button("mousePressed", from.x, from.y);
-      final page = await _attach();
-      final steps = 15 + _random.nextInt(10);
-      for (var i = 1; i <= steps; i++) {
-        final t = i / steps;
-        // Quick to start, slow to settle, with a tremble.
-        final eased = 1 - pow(1 - t, 3).toDouble();
-        final x = from.x + (to.x - from.x) * eased;
-        final y =
-            from.y + (to.y - from.y) * eased + (_random.nextDouble() - 0.5) * 2;
-        await page.cdp.send(
-          "Input.dispatchMouseEvent",
-          params: {
-            "type": "mouseMoved",
-            "x": x,
-            "y": y,
-            "button": "left",
-            "buttons": 1,
-          },
-          sessionId: page.session,
-        );
-        await Future<void>.delayed(
-          Duration(milliseconds: 12 + _random.nextInt(25)),
-        );
-      }
-      await _button("mouseReleased", to.x, to.y);
-      _pointer = to;
-    });
-    return _describeView();
-  }
+  Future<String> drag(({double x, double y}) from, ({double x, double y}) to) =>
+      _using(() async {
+        await _act(() async {
+          await _moveTo(from.x, from.y);
+          await _button("mousePressed", from.x, from.y);
+          final page = await _attach();
+          final steps = 15 + _random.nextInt(10);
+          for (var i = 1; i <= steps; i++) {
+            final t = i / steps;
+            // Quick to start, slow to settle, with a tremble.
+            final eased = 1 - pow(1 - t, 3).toDouble();
+            final x = from.x + (to.x - from.x) * eased;
+            final y =
+                from.y +
+                (to.y - from.y) * eased +
+                (_random.nextDouble() - 0.5) * 2;
+            await page.cdp.send(
+              "Input.dispatchMouseEvent",
+              params: {
+                "type": "mouseMoved",
+                "x": x,
+                "y": y,
+                "button": "left",
+                "buttons": 1,
+              },
+              sessionId: page.session,
+            );
+            await Future<void>.delayed(
+              Duration(milliseconds: 12 + _random.nextInt(25)),
+            );
+          }
+          await _button("mouseReleased", to.x, to.y);
+          _pointer = to;
+        });
+        return _describeView();
+      });
 
   @override
-  Future<String> type(int? ref, String text, {bool submit = false}) async {
-    if (ref != null) {
-      await _fill(ref, text, submit: submit);
-    } else {
-      await _typeAtFocus(text);
-      if (submit) {
-        final page = await _attach();
-        await _act(() => _stroke(page.cdp, page.session, "Enter"));
-      }
-    }
-    return _describeView();
-  }
+  Future<String> type(int? ref, String text, {bool submit = false}) =>
+      _using(() async {
+        if (ref != null) {
+          await _fill(ref, text, submit: submit);
+        } else {
+          await _typeAtFocus(text);
+          if (submit) {
+            final page = await _attach();
+            await _act(() => _stroke(page.cdp, page.session, "Enter"));
+          }
+        }
+        return _describeView();
+      });
 
   /// [text] key by key at whatever has focus: an editor that draws its text
   /// (Google Docs, Slides) reads keys from a hidden field, where an inserted
@@ -1251,13 +869,14 @@ class _CdpTab implements BrowserTab {
   );
 
   @override
-  Future<String> press(String key, {Set<String> modifiers = const {}}) async {
-    final page = await _attach();
-    await _act(
-      () => _stroke(page.cdp, page.session, key, modifiers: modifiers),
-    );
-    return _describeView();
-  }
+  Future<String> press(String key, {Set<String> modifiers = const {}}) =>
+      _using(() async {
+        final page = await _attach();
+        await _act(
+          () => _stroke(page.cdp, page.session, key, modifiers: modifiers),
+        );
+        return _describeView();
+      });
 
   Future<void> _fill(int ref, String text, {bool submit = false}) async {
     final chosen = await _eval(
@@ -1342,18 +961,20 @@ class _CdpTab implements BrowserTab {
   ValueListenable<CredentialRequest?> get credentialRequest => _request;
 
   @override
-  Future<String> requestCredentials(CredentialRequest request) {
-    _waiting?.completeError(
-      const CredentialsDeclined("A newer sign-in request replaced this one."),
-    );
-    final waiting = Completer<String>();
-    _waiting = waiting;
-    _request.value = request;
-    return waiting.future;
-  }
+  Future<String> requestCredentials(CredentialRequest request) => _using(
+    () async {
+      _waiting?.completeError(
+        const CredentialsDeclined("A newer sign-in request replaced this one."),
+      );
+      final waiting = Completer<String>();
+      _waiting = waiting;
+      _request.value = request;
+      return waiting.future;
+    },
+  );
 
   @override
-  Future<void> submitCredentials(List<String> values) async {
+  Future<void> submitCredentials(List<String> values) => _using(() async {
     final request = _request.value;
     final waiting = _waiting;
     if (request == null || waiting == null) return;
@@ -1397,7 +1018,7 @@ class _CdpTab implements BrowserTab {
       _filling = false;
       if (!waiting.isCompleted) waiting.completeError(e);
     }
-  }
+  });
 
   @override
   void declineCredentials() => _endRequest(
@@ -1495,7 +1116,7 @@ class _CdpTab implements BrowserTab {
       paths.map((path) => p.basename(path)).join(", ");
 
   @override
-  Future<String> upload(int ref, List<String> paths) async {
+  Future<String> upload(int ref, List<String> paths) => _using(() async {
     final chooser = await _openChooser(ref);
     if (!chooser.multiple && paths.length > 1) {
       await _cancelChooser(chooser.node);
@@ -1504,10 +1125,10 @@ class _CdpTab implements BrowserTab {
     await _fillChooser(chooser.node, paths);
     return "Uploaded ${_named(paths)} into ${chooser.target}.\n\n"
         "${await _describeView()}";
-  }
+  });
 
   @override
-  Future<String> requestUpload(int ref) async {
+  Future<String> requestUpload(int ref) => _using(() async {
     final chooser = await _openChooser(ref);
     cancelUpload(why: "A newer upload replaced this one.");
     final waiting = Completer<String>();
@@ -1519,10 +1140,10 @@ class _CdpTab implements BrowserTab {
       multiple: chooser.multiple,
     );
     return waiting.future;
-  }
+  });
 
   @override
-  Future<void> submitUpload(List<String> paths) async {
+  Future<void> submitUpload(List<String> paths) => _using(() async {
     final waiting = _uploadWaiting;
     final node = _chooser;
     if (waiting == null || node == null || paths.isEmpty) return;
@@ -1538,7 +1159,7 @@ class _CdpTab implements BrowserTab {
     } catch (e) {
       if (!waiting.isCompleted) waiting.completeError(e);
     }
-  }
+  });
 
   @override
   void cancelUpload({String why = "The user cancelled the upload."}) {
@@ -1580,58 +1201,54 @@ class _CdpTab implements BrowserTab {
   }
 
   @override
-  Future<String> scroll({
-    bool up = false,
-    int? ref,
-    double? x,
-    double? y,
-  }) async {
-    final before = await _snapshot(all: false);
-    final page = await _attach();
-    _lastClick = null;
-    // A wheel scrolls the innermost scroller under it, frames included, so
-    // where it turns is what picks the target.
-    var at = (x: x ?? before.width / 2, y: y ?? before.view / 2);
-    var screen = before.view;
-    // Bringing a ref into view may move the page before the wheel does.
-    var from = before.scrollY;
-    if (ref != null) {
-      final rect = await _rect(ref);
-      final left = rect["left"] as num, top = rect["top"] as num;
-      final width = rect["width"] as num, height = rect["height"] as num;
-      // An element taller than the viewport is centred on it, its middle on
-      // screen; clamped anyway, since a wheel off screen lands on nothing.
-      at = (
-        x: (left + width / 2).clamp(0, before.width - 1).toDouble(),
-        y: (top + height / 2).clamp(0, before.view - 1).toDouble(),
-      );
-      screen = min(height.toDouble(), screen);
-      from = (rect["scrollY"] as num).round();
-    }
-    await _moveTo(at.x, at.y);
-    await page.cdp.send(
-      "Input.dispatchMouseEvent",
-      params: {
-        "type": "mouseWheel",
-        "x": at.x,
-        "y": at.y,
-        "deltaX": 0,
-        "deltaY": (up ? -1 : 1) * screen * 0.85,
-      },
-      sessionId: page.session,
-    );
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    final moved = (await _snapshot(all: false)).scrollY != from;
-    final view = await _describeView();
-    if (moved) return view;
-    // The position the view reports is the page's, so an inner panel that
-    // moved, or nothing having moved, would otherwise read the same.
-    return "The page itself did not move; a panel or frame under the wheel "
-        "may have. A screenshot shows which.\n\n$view";
-  }
+  Future<String> scroll({bool up = false, int? ref, double? x, double? y}) =>
+      _using(() async {
+        final before = await _snapshot(all: false);
+        final page = await _attach();
+        _lastClick = null;
+        // A wheel scrolls the innermost scroller under it, frames included, so
+        // where it turns is what picks the target.
+        var at = (x: x ?? before.width / 2, y: y ?? before.view / 2);
+        var screen = before.view;
+        // Bringing a ref into view may move the page before the wheel does.
+        var from = before.scrollY;
+        if (ref != null) {
+          final rect = await _rect(ref);
+          final left = rect["left"] as num, top = rect["top"] as num;
+          final width = rect["width"] as num, height = rect["height"] as num;
+          // An element taller than the viewport is centred on it, its middle on
+          // screen; clamped anyway, since a wheel off screen lands on nothing.
+          at = (
+            x: (left + width / 2).clamp(0, before.width - 1).toDouble(),
+            y: (top + height / 2).clamp(0, before.view - 1).toDouble(),
+          );
+          screen = min(height.toDouble(), screen);
+          from = (rect["scrollY"] as num).round();
+        }
+        await _moveTo(at.x, at.y);
+        await page.cdp.send(
+          "Input.dispatchMouseEvent",
+          params: {
+            "type": "mouseWheel",
+            "x": at.x,
+            "y": at.y,
+            "deltaX": 0,
+            "deltaY": (up ? -1 : 1) * screen * 0.85,
+          },
+          sessionId: page.session,
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        final moved = (await _snapshot(all: false)).scrollY != from;
+        final view = await _describeView();
+        if (moved) return view;
+        // The position the view reports is the page's, so an inner panel that
+        // moved, or nothing having moved, would otherwise read the same.
+        return "The page itself did not move; a panel or frame under the wheel "
+            "may have. A screenshot shows which.\n\n$view";
+      });
 
   @override
-  Future<String> pageText({int offset = 0}) async {
+  Future<String> pageText({int offset = 0}) => _using(() async {
     final page = await _snapshot(all: true);
     final text = page.text;
     final start = offset.clamp(0, text.length);
@@ -1659,42 +1276,16 @@ class _CdpTab implements BrowserTab {
         ..writeln("More follows: call again with offset $end.");
     }
     return _scrub(out.toString().trimRight());
-  }
-
-  /// Reopened at the page this tab was on: a hidden browser has no window to
-  /// raise, so it is quit and started again with one, on the same profile —
-  /// the cookies a check leaves are kept for when it is hidden again.
-  @override
-  Future<void> show() async {
-    // iOS's page is put on screen as it is, with no restart.
-    if (_browser._webKit) {
-      await _attach();
-      await _browser.webViews!.invokeMethod<void>("show", {"chat": chatId});
-      return;
-    }
-    if (_browser._running?.windowed ?? false) {
-      await _attach();
-      return;
-    }
-    String? url;
-    if (_page != null) {
-      try {
-        url = await _eval("location.href") as String?;
-      } catch (_) {
-        // Nothing to come back to: the window opens blank.
-      }
-    }
-    await _browser._showWindow(this);
-    _note("The user opened the browser in a window, which reloaded the page.");
-    if (url == null || url == "about:blank") {
-      await _attach();
-    } else {
-      await goto(url);
-    }
-  }
+  });
 
   @override
-  Future<BrowserShot> screenshot({int? ref, bool markClick = false}) async {
+  Future<void> show() => _using(() => _browser._show(this));
+
+  @override
+  Future<BrowserShot> screenshot({
+    int? ref,
+    bool markClick = false,
+  }) => _using(() async {
     if (_filling) {
       throw const CdpException(
         "A sign-in is being typed in; no screenshot until it is through.",
@@ -1771,18 +1362,19 @@ class _CdpTab implements BrowserTab {
       top: top,
       click: click,
     );
-  }
+  });
 
   @override
-  Future<String> describeTarget({int? ref, double? x, double? y}) async {
-    final what = await _eval(
-      "window.__entoli.line(${ref ?? "null"}, "
-      "${x ?? "null"}, ${y ?? "null"})",
-    );
-    final where = await _eval("location.href");
-    final at = ref == null && x != null ? " at ($x, $y)" : "";
-    return _scrub("${what ?? "nothing"}$at on $where");
-  }
+  Future<String> describeTarget({int? ref, double? x, double? y}) =>
+      _using(() async {
+        final what = await _eval(
+          "window.__entoli.line(${ref ?? "null"}, "
+          "${x ?? "null"}, ${y ?? "null"})",
+        );
+        final where = await _eval("location.href");
+        final at = ref == null && x != null ? " at ($x, $y)" : "";
+        return _scrub("${what ?? "nothing"}$at on $where");
+      });
 
   /// The cross-site frames in this tab, by URL: they run in their own processes
   /// and a challenge widget can hide its frame in a closed shadow root, so the
@@ -1805,15 +1397,15 @@ class _CdpTab implements BrowserTab {
     final page = _page;
     final running = _browser._running;
     if (page == null || running == null || running.cdp.isClosed) return null;
-    _browser._touch();
+    _browser._touch(chatId);
     return (cdp: running.cdp, session: page.session);
   }
 
   @override
-  Future<void> historyBack() => _step(-1, "went back");
+  Future<void> historyBack() => _using(() => _step(-1, "went back"));
 
   @override
-  Future<void> forward() => _step(1, "went forward");
+  Future<void> forward() => _using(() => _step(1, "went forward"));
 
   /// Move [by] entries through the tab's history, as the user.
   Future<void> _step(int by, String did) async {
@@ -1825,15 +1417,15 @@ class _CdpTab implements BrowserTab {
   }
 
   @override
-  Future<void> reload() async {
+  Future<void> reload() => _using(() async {
     final live = _live;
     if (live == null) return;
     await live.cdp.send("Page.reload", sessionId: live.session);
     _note("The user reloaded the page.");
-  }
+  });
 
   @override
-  Future<void> pointer(BrowserPointer event) async {
+  Future<void> pointer(BrowserPointer event) => _using(() async {
     final live = _live;
     if (live == null) return;
     final type = switch (event.kind) {
@@ -1862,18 +1454,18 @@ class _CdpTab implements BrowserTab {
     // The agent's next glide starts where the user left the pointer.
     _pointer = (x: event.x, y: event.y);
     if (event.kind != BrowserPointerKind.move) _handled = true;
-  }
+  });
 
   @override
-  Future<void> key(BrowserKey event) async {
+  Future<void> key(BrowserKey event) => _using(() async {
     final live = _live;
     if (live == null) return;
     await _sendKey(live.cdp, live.session, event);
     _handled = true;
-  }
+  });
 
   @override
-  Future<void> insertText(String text) async {
+  Future<void> insertText(String text) => _using(() async {
     final live = _live;
     if (live == null) return;
     await live.cdp.send(
@@ -1882,7 +1474,7 @@ class _CdpTab implements BrowserTab {
       sessionId: live.session,
     );
     _handled = true;
-  }
+  });
 
   @override
   String? downloadDir;
@@ -1890,7 +1482,7 @@ class _CdpTab implements BrowserTab {
   /// A field's selection is not the document's, so the focused one is asked
   /// first. Not through [_eval], which would start a closed browser.
   @override
-  Future<String?> selectedText() async {
+  Future<String?> selectedText() => _using(() async {
     final live = _live;
     if (live == null) return null;
     final result = await live.cdp.send(
@@ -1913,7 +1505,7 @@ class _CdpTab implements BrowserTab {
     );
     final text = (result["result"] as Map?)?["value"];
     return text is String && text.isNotEmpty ? text : null;
-  }
+  });
 
   /// The screencast: Chrome sends a frame on each repaint and waits for its
   /// ack, so a slow viewer slows the stream; started on listen, stopped on
@@ -1923,10 +1515,20 @@ class _CdpTab implements BrowserTab {
     final controller = StreamController<BrowserFrame>();
     StreamSubscription<CdpEvent>? sub;
     ({CdpConnection cdp, String session})? casting;
+    var viewing = false;
+    void endViewing() {
+      if (!viewing) return;
+      viewing = false;
+      _browser._viewerEnded(chatId);
+    }
+
     controller.onListen = () async {
+      viewing = true;
+      _browser._viewerStarted(chatId);
       final page = _page;
       final running = _browser._running;
       if (page == null || running == null) {
+        endViewing();
         await controller.close();
         return;
       }
@@ -1941,7 +1543,10 @@ class _CdpTab implements BrowserTab {
       }
 
       _shown.addListener(closed);
-      controller.done.then((_) => _shown.removeListener(closed)).ignore();
+      controller.done.then((_) {
+        _shown.removeListener(closed);
+        endViewing();
+      }).ignore();
       sub = cdp.events
           .where(
             (e) =>
@@ -1981,6 +1586,7 @@ class _CdpTab implements BrowserTab {
       }
     };
     controller.onCancel = () async {
+      endViewing();
       await sub?.cancel();
       final on = casting;
       if (on != null && !on.cdp.isClosed) {
@@ -1996,6 +1602,7 @@ class _CdpTab implements BrowserTab {
 
   Future<String> _describeView() async {
     final page = await _snapshot(all: false);
+    _rememberUrl(page.url);
     _shown.value = _shown.value?.copyWith(url: page.url, title: page.title);
     final out = StringBuffer()
       ..writeln(page.title.orUntitled)

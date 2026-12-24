@@ -208,6 +208,7 @@ Open Chat is the drawer the bar already opens.
 
 **And it is only a screen.** Nothing is created to stand behind it: no chat, no
 `ChatController`, nothing on disk. The project is `selectedProjectProvider`'s
+— or another device's copy of it picked on the screen, `NewChatSession.place` —
 and the settings are `_NewChat`'s own, and `Project.startChat` spends both on a
 `createChat` at the moment the first message is sent — or, for a paired
 device's project, asks that device to make it (see "A paired device's project,
@@ -234,8 +235,10 @@ and now means what it says rather than "and quietly make one".
 **Voice mode keeps the same rule**, and there is no exception left anywhere in
 the app: `startVoiceChat` opens the dock on no chat and `VoiceController` makes
 one when it hears the first word, so a session nobody spoke in leaves nothing
-either. What that cost is written up in "Taking turns" — the session had to
-stop being keyed on the chat to be able to exist without one.
+either. It makes that chat with the new-chat screen's draft — where it goes and
+the settings it is made under — whichever way voice mode was opened. What that
+cost is written up in "Taking turns" — the session had to stop being keyed on
+the chat to be able to exist without one.
 
 The two places that create, then, are the two that have something to put in a
 chat: `Project.startChat`, holding a message, and the voice controller, holding an
@@ -331,6 +334,30 @@ back. All of the projects sit above the `/`-`@` chips, so a pick changes only
 what is below it and nothing above moves. They are `_EmptyChat`'s only under
 `showSyncedCards`, which `_NewChat` alone passes: an existing empty chat has
 no business listing other devices under its question.
+
+**Where the next chat is made** is the new-chat screen's own, wherever the
+combined project view folded a project's copies into one badge:
+`NewChatDevicePicker` (`new_chat_device.dart`) sits centered under the badges,
+only in that view, only on that screen, and only while one of the group's other
+devices is up to make the chat on — a project on this device alone, or whose
+devices are all away, says nothing. It opens and closes through an `Unfold`, so
+its height eases rather than snapping and the chips around it move with it. A
+chip saying "On Desktop" or "On this device" opens a checked menu of the group's
+`places` (a device that is away listed and disabled), and a project only an up
+paired device has is a plain label saying which, with nothing to pick. The pick
+is `NewChatSession.place`, not `selectedProjectProvider`: combined view holds
+the selection to the group's `home` (`placeSelectedProjectProvider`), so the
+only place for a per-chat device is the screen that makes the chat. Changing the
+project badge — or picking the group again in the switcher, which `ProjectPicks`
+counts every pick for — resets the place to the group's home; a chosen device
+that goes away, or whose copy leaves the listing, puts the place on a copy the
+group has that is online (this device's where there is one). `send` starts the
+chat on the place, so the question, the starters, the composer's device and the
+settings all follow it. **Voice mode is this device's** — a mirror's voice is
+its home device's — so the composer's voice button and the Voice Mode command
+are both off where the chat runs elsewhere: the command reads the place through
+`NewChatDraft`, the screen's place and settings together, which is null while
+that screen is not up.
 
 In the new-chat screen's bar, **`SyncIndicator`** is a dot saying whether any
 paired device is connected, and opens the **`DevicesDrawer`**: those devices, to

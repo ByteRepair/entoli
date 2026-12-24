@@ -141,8 +141,13 @@ typedef AppFacts = ({
   bool front,
   bool chatOpen,
 
-  /// The chat on screen is a paired device's.
+  /// The chat on screen, or the one the new-chat screen would make, is a
+  /// paired device's.
   bool livesElsewhere,
+
+  /// Voice mode would run on a paired device: the open chat's home device, or
+  /// where the new-chat screen would make the chat.
+  bool voiceElsewhere,
   bool pinned,
   bool running,
   bool sidebarShown,
@@ -186,6 +191,10 @@ Availability availabilityOf(AppItem item, AppFacts facts) {
     Destination.projectSettings => needs(
       facts.hasSettings,
       Phrase((tr) => tr.shell.thisProjectHasNoSettings),
+    ),
+    Destination.voiceMode => needs(
+      !facts.voiceElsewhere,
+      Phrase((tr) => tr.shell.voiceModeRunsOnTheChatsDevice),
     ),
     _ => const Available(),
   };

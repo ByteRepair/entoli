@@ -1,4 +1,3 @@
-import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/view/edition.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
@@ -33,16 +32,12 @@ Future<void> openVoice(
 /// Voice mode with nothing to speak into yet: the new-chat screen's button,
 /// and the assistant gesture's voice view. **Nothing is created here**: the
 /// session makes the chat when it hears the first words.
-Future<void> startVoiceChat(
-  BuildContext context,
-  WidgetRef ref, {
-  ChatMeta? meta,
-}) async {
+Future<void> startVoiceChat(BuildContext context, WidgetRef ref) async {
   if (!await haveVoiceModels(context, ref) || !context.mounted) return;
   closeNavDrawer(context);
   // Before the chat on screen is left, which would end a session over it as
   // the user's doing rather than as this one taking its place.
-  final opened = ref.read(voiceSeatProvider.notifier).open(null, meta: meta);
+  final opened = ref.read(voiceSeatProvider.notifier).open(null);
   ref.read(selectedChatIdProvider.notifier).select(null);
   await opened;
 }

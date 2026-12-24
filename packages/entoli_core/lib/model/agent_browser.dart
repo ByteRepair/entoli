@@ -53,6 +53,16 @@ abstract class AgentBrowser {
   /// ships with.
   EmbeddedBrowser get embedded;
 
+  /// A turn in [chatId] is using its browser tab: the driver keeps that tab
+  /// while it runs.
+  void beginTurn(String chatId) {}
+
+  /// The turn that held [chatId]'s tab ended.
+  void endTurn(String chatId) {}
+
+  /// Drop [chatId]'s tab: the chat was deleted or expired.
+  Future<void> closeTab(String chatId) async {}
+
   /// Quit the browser, if one is running. The next call starts it again.
   /// [why] is the note each open tab's agent is left.
   Future<void> close({String why = "The user quit the browser."});
@@ -303,6 +313,21 @@ class CredentialsDeclined implements Exception {
 /// classifier (the default — a file leaving the machine is worth a look); or
 /// the user alone, in a panel the agent's call waits on.
 enum BrowserUploadPolicy { allow, classifier, user }
+
+/// How long a desktop browser tab may go unused before the driver closes it.
+enum BrowserIdle {
+  fiveMinutes(Duration(minutes: 5)),
+  tenMinutes(Duration(minutes: 10)),
+  thirtyMinutes(Duration(minutes: 30)),
+  oneHour(Duration(hours: 1)),
+  never(null);
+
+  const BrowserIdle(this.duration);
+
+  /// Null means never reclaim a tab for idleness; the browser still quits when
+  /// its last tab closes.
+  final Duration? duration;
+}
 
 /// A file chooser the page opened, waiting on the user's files.
 class UploadRequest {
