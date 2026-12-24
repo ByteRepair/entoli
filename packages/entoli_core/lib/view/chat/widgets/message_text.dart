@@ -1,75 +1,77 @@
 import "package:flutter/material.dart";
-import "package:flutter_riverpod/flutter_riverpod.dart";
 
-import "../../../transcript/handoff.dart" show linkOpenerProvider;
 import "markdown_text.dart";
 
-void openMarkdownLink(BuildContext context, String href) {
-  final uri = Uri.tryParse(href);
-  if (uri == null) return;
-  ProviderScope.containerOf(
-    context,
-    listen: false,
-  ).read(linkOpenerProvider).open(context, uri);
-}
-
-/// One line of a message bubble: raw text while the reply streams or when it is
-/// an error, `MarkdownText` once finished.
-///
-/// Public so the compaction summary beneath its divider renders reply text the
-/// same way the bubble does.
-class MessageText extends StatelessWidget {
-  const MessageText({
-    super.key,
-    required this.text,
-    required this.isError,
-    required this.isWaiting,
-    required this.caret,
-    this.onTapLink,
-  });
+/// A message's text in the form it is drawn in: finished markdown, raw text
+/// still arriving, or a failure. One class per form, so an impossible mix (an
+/// error with a caret) cannot be built.
+sealed class MessageText extends StatelessWidget {
+  const MessageText(this.text, {super.key});
 
   final String text;
-  final bool isError;
-  final bool isWaiting;
+}
+
+/// Finished text, drawn as markdown.
+final class MarkdownMessageText extends MessageText {
+  const MarkdownMessageText(super.text, {super.key, this.onTapLink});
+
+  final ValueChanged<String>? onTapLink;
+
+  @override
+  Widget build(BuildContext context) =>
+      MarkdownText(text, onTapLink: onTapLink);
+}
+
+/// Text still arriving: raw, ending in a caret where [caret] says the turn is
+/// writing it now.
+final class LiveMessageText extends MessageText {
+  const LiveMessageText(super.text, {super.key, this.caret = false});
 
   /// This is the text being written right now, so it ends in a caret.
   final bool caret;
 
-  final ValueChanged<String>? onTapLink;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodyMedium;
+    // Rich only where there is a caret to put in it. Folding both into one
+    // `Text.rich` reads tidier and costs the plain string: `Text.data` is
+    // null for a span, so a live part without a caret would stop being
+    // something `find.text` and `.data` can reach, for no gain on screen.
+    if (!caret) return Text(text, style: style);
+    return Text.rich(
+      TextSpan(
+        text: text,
+        children: [
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: StreamingCaret(
+              color: theme.colorScheme.primary,
+              // A bare rectangle inside the span rather than text in it, so
+              // nothing else gives it a height.
+              height: style?.fontSize ?? 14,
+            ),
+          ),
+        ],
+      ),
+      style: style,
+    );
+  }
+}
 
-  bool get _rendered => !isWaiting && !isError;
+/// A failure, in the error colour: never markdown.
+final class ErrorMessageText extends MessageText {
+  const ErrorMessageText(super.text, {super.key});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    if (!_rendered) {
-      final style = isError
-          ? theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error)
-          : theme.textTheme.bodyMedium;
-      // Rich only where there is a caret to put in it. Folding both into one
-      // `Text.rich` reads tidier and costs the plain string: `Text.data` is
-      // null for a span, so an error would stop being something `find.text`
-      // and `.data` can reach, for no gain to anything on screen.
-      if (!caret) return Text(text, style: style);
-      return Text.rich(
-        TextSpan(
-          text: text,
-          children: [
-            WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
-              child: StreamingCaret(
-                color: theme.colorScheme.primary,
-                // A bare rectangle inside the span rather than text in it, so
-                // nothing else gives it a height.
-                height: style?.fontSize ?? 14,
-              ),
-            ),
-          ],
-        ),
-        style: style,
-      );
-    }
-    return MarkdownText(text, onTapLink: onTapLink);
+    return Text(
+      text,
+      style: theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.error,
+      ),
+    );
   }
 }
 

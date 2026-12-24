@@ -8,10 +8,10 @@ import "dart:math" as math;
 import "package:flutter/rendering.dart" show RenderObject;
 
 import "../rich_clipboard.dart";
-import "../../transcript/copy.dart" show formulaHtml, replyClipboard;
+import "../../transcript/copy.dart" show replyClipboard;
+import "../../model/html_writer.dart" show HtmlWriter;
 import "../../model/quote.dart" show blockquoted;
-import "../../model/formatted_text.dart"
-    show escapeHtml, escapeHtmlAttribute, htmlClipboardDocument, htmlTagStyles;
+import "../../model/reply_html.dart" show formulaHtml;
 import "copied_document.dart";
 import "selectable_formula.dart" show formulaPicturesUnder;
 
@@ -24,7 +24,7 @@ abstract interface class CopyFormat {
 Future<ClipboardContent> clipboardContentOf(CopiedDocument document) async =>
     ClipboardContent(
       plain: const MarkdownCopyFormat().write(document),
-      html: htmlClipboardDocument(
+      html: HtmlWriter.document(
         const HtmlCopyFormat().write(await document.drawn()),
       ),
     );
@@ -50,88 +50,98 @@ class HtmlCopyFormat implements CopyFormat {
   const HtmlCopyFormat();
 
   @override
+  String write(CopiedDocument document) =>
+      _HtmlCopiedDocument().write(document);
+}
+
+/// One document's pass through [HtmlWriter]: the state is which list, table
+/// row and quote the blocks are still inside.
+class _HtmlCopiedDocument {
+  final _out = HtmlWriter();
+  String? _list;
+  var _table = false;
+  var _row = false;
+  var _quote = false;
+
   String write(CopiedDocument document) {
-    final out = StringBuffer();
-    String? list;
-    var table = false;
-    var row = false;
-    var quote = false;
-
-    void closeList() {
-      if (list != null) out.write("</$list>");
-      list = null;
-    }
-
-    void closeTable() {
-      if (row) out.write("</tr>");
-      if (table) out.write("</table>");
-      table = row = false;
-    }
-
     for (final block in document.blocks) {
       final inline = _inlines(block);
-      if (block.quoted != quote) {
-        closeList();
-        closeTable();
-        out.write(quote ? "</blockquote>" : _open("blockquote"));
-        quote = block.quoted;
+      if (block.quoted != _quote) {
+        _closeList();
+        _closeTable();
+        _quote ? _out.closeTag("blockquote") : _out.openTag("blockquote");
+        _quote = block.quoted;
       }
       // Closed before this block is written, or it lands inside them.
-      if (block.kind != BlockKind.listItem) closeList();
-      if (!block.isCell) closeTable();
+      if (block.kind != BlockKind.listItem) _closeList();
+      if (!block.isCell) _closeTable();
       switch (block.kind) {
         case BlockKind.cell || BlockKind.headerCell:
-          if (!table) out.write(_open("table"));
-          if (!table || !block.sameRow) {
-            if (row) out.write("</tr>");
-            out.write("<tr>");
+          if (!_table) _out.openTag("table");
+          if (!_table || !block.sameRow) {
+            if (_row) _out.closeTag("tr");
+            _out.openTag("tr");
           }
-          table = row = true;
+          _table = _row = true;
           final tag = block.kind == BlockKind.headerCell ? "th" : "td";
-          out.write("${_open(tag)}$inline</$tag>");
+          _tagged(tag, inline);
         case BlockKind.listItem:
           final tag = block.ordered ? "ol" : "ul";
-          if (list != tag) {
-            closeList();
-            out.write(
-              block.ordered && block.number != 1
-                  ? '<ol start="${block.number}">'
-                  : "<$tag>",
-            );
-            list = tag;
+          if (_list != tag) {
+            _closeList();
+            if (block.ordered && block.number != 1) {
+              _out.openTag(tag, attributes: {"start": "${block.number}"});
+            } else {
+              _out.openTag(tag);
+            }
+            _list = tag;
           }
-          out.write("<li>$inline</li>");
+          _tagged("li", inline);
         case BlockKind.heading:
-          out.write("<h${block.level}>$inline</h${block.level}>");
+          _tagged("h${block.level}", inline);
         case BlockKind.code:
-          out.write("${_open("pre")}$inline</pre>");
+          _tagged("pre", inline);
         case BlockKind.paragraph:
           final display = block.inlines.any(
             (inline) => inline is CopiedFormula && inline.display,
           );
-          out.write(
-            display
-                ? '<p style="text-align: center">$inline</p>'
-                : "<p>$inline</p>",
-          );
+          _out.openTag("p", style: display ? "text-align: center" : null);
+          _out.raw(inline);
+          _out.closeTag("p");
       }
     }
-    closeList();
-    closeTable();
-    if (quote) out.write("</blockquote>");
-    return out.toString();
+    _closeList();
+    _closeTable();
+    if (_quote) _out.closeTag("blockquote");
+    return _out.toString();
   }
 
-  static String _open(String tag) =>
-      '<$tag style="${escapeHtmlAttribute(htmlTagStyles[tag]!)}">';
+  void _tagged(String tag, String content) {
+    _out.openTag(tag);
+    _out.raw(content);
+    _out.closeTag(tag);
+  }
 
-  static String _inlines(CopiedBlock block) {
+  void _closeList() {
+    final list = _list;
+    if (list == null) return;
+    _out.closeTag(list);
+    _list = null;
+  }
+
+  void _closeTable() {
+    if (_row) _out.closeTag("tr");
+    if (_table) _out.closeTag("table");
+    _table = _row = false;
+  }
+
+  String _inlines(CopiedBlock block) {
     final code = block.kind == BlockKind.code;
-    final out = StringBuffer();
+    final out = HtmlWriter();
     for (final inline in block.inlines) {
       switch (inline) {
         case CopiedFormula(:final written, :final picture):
-          out.write(formulaHtml(written, picture?.pasted));
+          out.raw(formulaHtml(written, picture?.pasted));
         case CopiedText(:final text, :final marks, :final href):
           final tags = [
             if (marks.contains(TextMark.code)) "code",
@@ -139,19 +149,17 @@ class HtmlCopyFormat implements CopyFormat {
             if (marks.contains(TextMark.italic)) "i",
             if (marks.contains(TextMark.strike)) "s",
           ];
-          if (href != null) {
-            out.write('<a href="${escapeHtmlAttribute(href)}">');
-          }
+          if (href != null) out.openTag("a", attributes: {"href": href});
           for (final tag in tags) {
-            out.write(tag == "code" ? _open("code") : "<$tag>");
+            out.openTag(tag);
           }
           // Line breaks are kept by a `pre` and are `br` anywhere else.
-          final escaped = escapeHtml(text);
-          out.write(code ? escaped : escaped.replaceAll("\n", "<br>"));
+          final escaped = HtmlWriter.escape(text);
+          out.raw(code ? escaped : escaped.replaceAll("\n", "<br>"));
           for (final tag in tags.reversed) {
-            out.write("</$tag>");
+            out.closeTag(tag);
           }
-          if (href != null) out.write("</a>");
+          if (href != null) out.closeTag("a");
       }
     }
     return out.toString();
@@ -165,65 +173,69 @@ class MarkdownCopyFormat implements CopyFormat {
   const MarkdownCopyFormat();
 
   @override
+  String write(CopiedDocument document) =>
+      _MarkdownCopiedDocument().write(document);
+}
+
+/// One document's pass through markdown, holding the table rows and the block
+/// before it until the next one says how to part them.
+class _MarkdownCopiedDocument {
+  final _out = StringBuffer();
+  final _rows = <({bool header, List<String> cells})>[];
+  CopiedBlock? _previous;
+
   String write(CopiedDocument document) {
-    final out = StringBuffer();
-    final rows = <({bool header, List<String> cells})>[];
-    CopiedBlock? previous;
-
-    void flushTable() {
-      if (rows.isEmpty) return;
-      final lines = <String>[];
-      for (final (i, row) in rows.indexed) {
-        lines.add("| ${row.cells.join(" | ")} |");
-        if (i == 0 && row.header) {
-          lines.add("|${List.filled(row.cells.length, "---").join("|")}|");
-        }
-      }
-      _append(out, lines.join("\n"), quoted: previous!.quoted);
-      rows.clear();
-    }
-
     for (final block in document.blocks) {
       if (block.isCell) {
-        if (rows.isEmpty) _separate(out, previous, block);
-        if (rows.isEmpty || !block.sameRow) {
-          rows.add((header: block.kind == BlockKind.headerCell, cells: []));
+        if (_rows.isEmpty) _separate(block);
+        if (_rows.isEmpty || !block.sameRow) {
+          _rows.add((header: block.kind == BlockKind.headerCell, cells: []));
         }
-        rows.last.cells.add(_inlines(block).replaceAll("|", r"\|"));
-        previous = block;
+        _rows.last.cells.add(_inlines(block).replaceAll("|", r"\|"));
+        _previous = block;
         continue;
       }
-      flushTable();
-      _separate(out, previous, block);
-      _append(out, _block(block), quoted: block.quoted);
-      previous = block;
+      _flushTable();
+      _separate(block);
+      _append(_block(block), quoted: block.quoted);
+      _previous = block;
     }
-    flushTable();
-    return out.toString();
+    _flushTable();
+    return _out.toString();
+  }
+
+  void _flushTable() {
+    if (_rows.isEmpty) return;
+    final lines = <String>[];
+    for (final (i, row) in _rows.indexed) {
+      lines.add("| ${row.cells.join(" | ")} |");
+      if (i == 0 && row.header) {
+        lines.add("|${List.filled(row.cells.length, "---").join("|")}|");
+      }
+    }
+    _append(lines.join("\n"), quoted: _previous!.quoted);
+    _rows.clear();
   }
 
   /// Items of one list are a line apart; anything else a blank line, which
   /// inside a quote is a quote mark on its own.
-  static void _separate(
-    StringBuffer out,
-    CopiedBlock? before,
-    CopiedBlock next,
-  ) {
+  void _separate(CopiedBlock next) {
+    final before = _previous;
     if (before == null) return;
     final sameList =
         before.kind == BlockKind.listItem &&
         next.kind == BlockKind.listItem &&
         before.ordered == next.ordered;
     if (sameList) {
-      out.write("\n");
+      _out.write("\n");
     } else {
-      out.write(before.quoted && next.quoted ? "\n>\n" : "\n\n");
+      _out.write(before.quoted && next.quoted ? "\n>\n" : "\n\n");
     }
   }
 
-  static void _append(StringBuffer out, String text, {required bool quoted}) {
-    if (!quoted) return out.write(text);
-    out.write(blockquoted(text));
+  void _append(String text, {required bool quoted}) {
+    if (!quoted) return _out.write(text);
+    _out.write(blockquoted(text));
   }
 
   static String _block(CopiedBlock block) => switch (block.kind) {

@@ -5,9 +5,9 @@ library;
 
 import "dart:typed_data";
 
-import "../../transcript/copy.dart" show PastedFormula;
-import "../../model/formatted_text.dart" show BlockKind;
-export "../../model/formatted_text.dart" show BlockKind;
+import "../../model/reply_html.dart" show PastedFormula;
+import "../../model/rendered_outline.dart" show BlockKind;
+export "../../model/rendered_outline.dart" show BlockKind;
 
 class CopiedDocument {
   const CopiedDocument(this.blocks);

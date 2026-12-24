@@ -269,8 +269,8 @@ which answers a formula as its TeX where the paragraph holds a one-character
 placeholder — and `SelectableFormula` counts as one offset to match it.
 
 The copy **button** is apart from all this: it renders the whole message's
-markdown (`formattedHtmlOf`), escaping HTML the model wrote the way the
-screen shows it, beside the formatted words (`formattedTextOf`); raw copy is
+markdown (`ReplyHtml`), escaping HTML the model wrote the way the
+screen shows it, beside the formatted words (`ReplyPlainText`); raw copy is
 the markdown. Its formulas are the selection's pictures all the same
 (`replyContentOf`, from every `SelectableFormula` the bubble drew), so a
 formula pastes alike whichever way it was copied.
@@ -279,9 +279,10 @@ What can be done to a message is a row under it rather than a menu, uncovered by
 hovering the message or, where there is no pointer to hover with, by touching
 it. Left to right: which thread this is and the arrows between them, copy,
 raw copy, delete, then Edit and Regenerate. **Copy takes the formatted text**
-(`formattedTextOf`, in `packages/entoli_core/lib/model/formatted_text.dart`,
-parsed with the same grammar the renderer reads, so the two cannot disagree
-about what a fence is) — what a reader would paste into another document, with
+(`ReplyPlainText`, in `packages/entoli_core/lib/model/reply_plain_text.dart`,
+parsed with the same `ReplyMarkdown` grammar the renderer reads, so the two
+cannot disagree about what a fence is) — what a reader would paste into
+another document, with
 its HTML beside it. A selection's plain half is markdown instead, since a range
 is more often pasted where it was written; the button for that at message scale
 is raw copy. **Raw copy (`<>`) takes the markdown**, every text part and no
@@ -314,7 +315,7 @@ workspace file, a trigger's prompt, the privacy policy. It is the one place a
 `MarkdownBody` is built, and it carries everything that makes markdown look
 like the app's: the style sheet below, built once per theme rather than per
 build (a new sheet re-parses the whole document); the code-block and formula
-builders; `replyExtensionSet`, the grammar the copy reads; and the bullets,
+builders; `ReplyMarkdown`, the grammar the copy reads; and the bullets,
 drawn as chrome a drag does not pick up, numbered on a numbered list. A page
 that built its own `MarkdownBody` got some of that and not the rest — the skill
 pages had no code-block bar, and every page but one re-parsed on each rebuild.
@@ -413,8 +414,9 @@ beside it in a `Wrap`, which breaks the line around it. TeX the parser refuses
 is shown as it was written. A formula is selected whole and copies as its
 TeX; see "Selecting a reply, and copying it".
 
-The renderer and the copy read one grammar, `replyExtensionSet`, beside
-`parseReply` in `model/formatted_text.dart`. Parsed TeX is kept the way a code
+The renderer and the copy read one grammar, `ReplyMarkdown` in
+`model/reply_markdown.dart`, with the maths syntaxes from `math_syntax.dart`.
+Parsed TeX is kept the way a code
 block's spans are, and for the same re-parse on every frame of a cross-fade —
 keyed on the TeX, since the tree carries no style, so a theme change keeps every
 entry. **But a tree is drawn in one place at a time**: `flutter_math_fork` keeps
@@ -517,8 +519,8 @@ ends `error` with the backend's reason on the reply, in an error part's red.
 Omada mode flips are, generalized to take a caption and furniture beneath the
 line — emitted by `entriesOf` just after the boundary message it covers,
 captioned "Compact Conversation". The summary is rendered beneath it in
-`MessageText`, the widget a reply's text is encoded in — the same markdown,
-code blocks and link taps, in the gutter a reply keeps, always visible,
+`MarkdownMessageText`, the widget a reply's text is encoded in — the same
+markdown, code blocks and link taps, in the gutter a reply keeps, always visible,
 nothing to tap. It is not selectable: the divider is metadata, and a selection
 container of its own is the per-row container the bubble's single region
 replaced. Auto-compact
@@ -532,7 +534,7 @@ sized against the old window, and to a CLI program that is one stdin line.
 a word is the worst way it can fail: `ChatViewState.compactFailure` holds the
 reason, and the page appends a `CompactionFailedEntry` after the last
 message — a divider captioned "Could not compact the conversation" with the
-reason beneath it in `MessageText`'s error red. It is view state, not a log
+reason beneath it in `ErrorMessageText`'s error red. It is view state, not a log
 record: the next settle tries again and says so again if it fails, a turn
 opening clears it, and so does a marker landing.
 
