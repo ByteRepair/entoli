@@ -93,7 +93,7 @@ it says so and offers nothing, the way a row for a missing device would. The
 permission rows re-read on the way back to the app, since their answers can only
 change while it is behind in the system settings the rows open. The editor page
 is a route of its own; see "The trigger editor" in `AGENTS.md`, and "Waking for
-a reminder" in `android/AGENTS.md`.
+a trigger" in `android/AGENTS.md`.
 
 ## Skills, Agents, Integrations, MCP
 

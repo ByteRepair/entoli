@@ -165,8 +165,9 @@ object VoiceChannel {
 
     // The recognition services a session may connect to, best first. Named
     // rather than left to the one-argument `createSpeechRecognizer`, which
-    // answers an unset pick with ERROR_CLIENT. See "The Android system engines"
-    // in AGENTS.md.
+    // answers an unset pick with ERROR_CLIENT. See "The probe asks which service
+    // a session would connect to" in
+    // `packages/entoli_voice/lib/system-engines.md`.
     private fun recognitionServices(context: Context): List<ComponentName> {
         val installed = installedRecognitionServices(context)
         // Their pick and nothing else where they made one, since walking past

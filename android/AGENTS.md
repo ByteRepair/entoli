@@ -299,8 +299,8 @@ a tinted one; the debug build keeps its black vectors through its own
 
 `tool/icons/cookie-512.png` is the SVG rendered at 512 as it stands, squircle
 `clip-path` and all: the AppImage installs it and `tool/windows/make-ico.py`
-renders the Windows ico from it. See "The Linux AppImage" and "The icon" in
-`windows/AGENTS.md`.
+renders the Windows ico from it. See "The Linux AppImage" in `tool/linux/AGENTS.md`
+and "The icon" in `windows/AGENTS.md`.
 
 `minSdk` is pinned to 26 rather than following `flutter.minSdkVersion`, which
 is 24. Adaptive icons start at 26; below it every icon needs a full set of
