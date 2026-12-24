@@ -3,7 +3,7 @@ import "package:flutter/material.dart";
 import "../../../transcript/transcript.dart";
 import "../../translation.dart";
 import "goal_mark_row.dart";
-import "markdown_text.dart" show openMarkdownLink;
+import "markdown_link.dart" show openMarkdownLink;
 import "message_text.dart";
 import "omada_separator.dart";
 

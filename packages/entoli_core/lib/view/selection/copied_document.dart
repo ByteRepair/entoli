@@ -5,7 +5,7 @@ library;
 
 import "dart:typed_data";
 
-import "../../model/reply_html.dart" show PastedFormula;
+import "../../transcript/copy.dart" show PastedFormula;
 import "../../model/rendered_outline.dart" show BlockKind;
 export "../../model/rendered_outline.dart" show BlockKind;
 

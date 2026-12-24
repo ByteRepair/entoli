@@ -28,7 +28,7 @@ import "../activity/label.dart" show ActivityGroup;
 import "../../selection/copy_format.dart" show replyContentOf;
 import "../../selection/rich_selection_area.dart";
 import "../../translation.dart";
-import "markdown_text.dart" show openMarkdownLink;
+import "markdown_link.dart" show openMarkdownLink;
 import "reaction_button.dart";
 import "said_text.dart";
 import "shell_run.dart";

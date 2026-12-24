@@ -8,10 +8,10 @@ import "dart:math" as math;
 import "package:flutter/rendering.dart" show RenderObject;
 
 import "../rich_clipboard.dart";
-import "../../transcript/copy.dart" show replyClipboard;
+import "../../transcript/copy.dart" show formulaHtml, replyClipboard;
 import "../../model/html_writer.dart" show HtmlWriter;
+import "../../model/math_syntax.dart" show displayMathStyle;
 import "../../model/quote.dart" show blockquoted;
-import "../../model/reply_html.dart" show formulaHtml;
 import "copied_document.dart";
 import "selectable_formula.dart" show formulaPicturesUnder;
 
@@ -24,7 +24,7 @@ abstract interface class CopyFormat {
 Future<ClipboardContent> clipboardContentOf(CopiedDocument document) async =>
     ClipboardContent(
       plain: const MarkdownCopyFormat().write(document),
-      html: HtmlWriter.document(
+      html: htmlClipboardDocument(
         const HtmlCopyFormat().write(await document.drawn()),
       ),
     );
@@ -60,16 +60,18 @@ class _HtmlCopiedDocument {
   final _out = HtmlWriter();
   String? _list;
   var _table = false;
-  var _row = false;
   var _quote = false;
 
   String write(CopiedDocument document) {
     for (final block in document.blocks) {
-      final inline = _inlines(block);
       if (block.quoted != _quote) {
         _closeList();
         _closeTable();
-        _quote ? _out.closeTag("blockquote") : _out.openTag("blockquote");
+        if (_quote) {
+          _out.closeTag("blockquote");
+        } else {
+          _out.openTag("blockquote");
+        }
         _quote = block.quoted;
       }
       // Closed before this block is written, or it lands inside them.
@@ -77,14 +79,16 @@ class _HtmlCopiedDocument {
       if (!block.isCell) _closeTable();
       switch (block.kind) {
         case BlockKind.cell || BlockKind.headerCell:
-          if (!_table) _out.openTag("table");
-          if (!_table || !block.sameRow) {
-            if (_row) _out.closeTag("tr");
+          if (!_table) {
+            _out.openTag("table");
+            _out.openTag("tr");
+          } else if (!block.sameRow) {
+            _out.closeTag("tr");
             _out.openTag("tr");
           }
-          _table = _row = true;
+          _table = true;
           final tag = block.kind == BlockKind.headerCell ? "th" : "td";
-          _tagged(tag, inline);
+          _tagged(tag, block);
         case BlockKind.listItem:
           final tag = block.ordered ? "ol" : "ul";
           if (_list != tag) {
@@ -96,18 +100,16 @@ class _HtmlCopiedDocument {
             }
             _list = tag;
           }
-          _tagged("li", inline);
+          _tagged("li", block);
         case BlockKind.heading:
-          _tagged("h${block.level}", inline);
+          _tagged("h${block.level}", block);
         case BlockKind.code:
-          _tagged("pre", inline);
+          _tagged("pre", block);
         case BlockKind.paragraph:
           final display = block.inlines.any(
             (inline) => inline is CopiedFormula && inline.display,
           );
-          _out.openTag("p", style: display ? "text-align: center" : null);
-          _out.raw(inline);
-          _out.closeTag("p");
+          _tagged("p", block, style: display ? displayMathStyle : null);
       }
     }
     _closeList();
@@ -116,9 +118,9 @@ class _HtmlCopiedDocument {
     return _out.toString();
   }
 
-  void _tagged(String tag, String content) {
-    _out.openTag(tag);
-    _out.raw(content);
+  void _tagged(String tag, CopiedBlock block, {String? style}) {
+    _out.openTag(tag, style: style);
+    _writeInlines(block);
     _out.closeTag(tag);
   }
 
@@ -130,18 +132,18 @@ class _HtmlCopiedDocument {
   }
 
   void _closeTable() {
-    if (_row) _out.closeTag("tr");
-    if (_table) _out.closeTag("table");
-    _table = _row = false;
+    if (!_table) return;
+    _out.closeTag("tr");
+    _out.closeTag("table");
+    _table = false;
   }
 
-  String _inlines(CopiedBlock block) {
+  void _writeInlines(CopiedBlock block) {
     final code = block.kind == BlockKind.code;
-    final out = HtmlWriter();
     for (final inline in block.inlines) {
       switch (inline) {
         case CopiedFormula(:final written, :final picture):
-          out.raw(formulaHtml(written, picture?.pasted));
+          _out.raw(formulaHtml(written, picture?.pasted));
         case CopiedText(:final text, :final marks, :final href):
           final tags = [
             if (marks.contains(TextMark.code)) "code",
@@ -149,20 +151,18 @@ class _HtmlCopiedDocument {
             if (marks.contains(TextMark.italic)) "i",
             if (marks.contains(TextMark.strike)) "s",
           ];
-          if (href != null) out.openTag("a", attributes: {"href": href});
+          if (href != null) _out.openTag("a", attributes: {"href": href});
           for (final tag in tags) {
-            out.openTag(tag);
+            _out.openTag(tag);
           }
           // Line breaks are kept by a `pre` and are `br` anywhere else.
-          final escaped = HtmlWriter.escape(text);
-          out.raw(code ? escaped : escaped.replaceAll("\n", "<br>"));
+          _out.text(text, breaks: !code);
           for (final tag in tags.reversed) {
-            out.closeTag(tag);
+            _out.closeTag(tag);
           }
-          if (href != null) out.closeTag("a");
+          if (href != null) _out.closeTag("a");
       }
     }
-    return out.toString();
   }
 }
 

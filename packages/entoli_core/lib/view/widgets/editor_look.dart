@@ -1,7 +1,7 @@
 import "package:flutter/material.dart";
 import "package:re_editor/re_editor.dart";
 
-import "../chat/widgets/code_block.dart" show codeBlockStyle;
+import "../chat/widgets/code_style.dart" show codeBlockStyle;
 import "../chat/widgets/reply_style.dart" show replyProseStyle;
 
 sealed class EditorLook {

@@ -4,6 +4,7 @@ import "package:re_highlight/styles/github-dark.dart";
 import "package:re_highlight/styles/github.dart";
 
 import "../../code_grammars.dart";
+import "code_style.dart";
 
 /// Highlighted spans, kept because the same block is highlighted again far more
 /// often than it changes: `MarkdownBody` re-parses whenever its style sheet
@@ -12,11 +13,11 @@ import "../../code_grammars.dart";
 /// Bounded by count and evicted oldest-first, since what it holds is the text
 /// of every block in it.
 final class CodeHighlighter {
-  CodeHighlighter({this.limit = 16});
+  CodeHighlighter._();
 
-  static final shared = CodeHighlighter();
+  static final shared = CodeHighlighter._();
 
-  final int limit;
+  static const _cacheLimit = 16;
   final _spans =
       <
         ({
@@ -28,16 +29,13 @@ final class CodeHighlighter {
         TextSpan
       >{};
 
-  /// Keyed on everything the span is a function of, [style] included rather
+  /// Keyed on everything the span is a function of, the style included rather
   /// than only the brightness that picks it: a `TextStyle` is value-equal, so
   /// naming it is what stops a palette that changed anything else from being
   /// answered out of the cache.
-  TextSpan spanOf(
-    String code,
-    String? language,
-    TextStyle style,
-    Brightness brightness,
-  ) {
+  TextSpan spanOf(String code, String? language, ThemeData theme) {
+    final style = codeBlockStyle(theme);
+    final brightness = theme.brightness;
     final key = (
       code: code,
       language: language,
@@ -47,7 +45,7 @@ final class CodeHighlighter {
     final cached = _spans[key];
     if (cached != null) return cached;
 
-    if (_spans.length >= limit) _spans.remove(_spans.keys.first);
+    if (_spans.length >= _cacheLimit) _spans.remove(_spans.keys.first);
     return _spans[key] = _spanOf(code, language, style, brightness);
   }
 

@@ -6,14 +6,14 @@ import "reply_markdown.dart";
 /// it: inline styles fall away, links by their words, blocks as lines, a
 /// formula as its TeX delimiters and all.
 final class ReplyPlainText {
-  const ReplyPlainText([this.markdown = ReplyMarkdown.shared]);
+  const ReplyPlainText();
 
-  final ReplyMarkdown markdown;
+  String of(String source) => ofNodes(const ReplyMarkdown().parse(source));
 
-  String of(String source) {
+  String ofNodes(Iterable<md.Node> nodes) {
     final buffer = StringBuffer();
     final visitor = _PlainTextVisitor(buffer);
-    for (final node in markdown.parse(source)) {
+    for (final node in nodes) {
       node.accept(visitor);
     }
     return buffer.toString().trimRight();

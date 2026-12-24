@@ -25,13 +25,6 @@ final class HtmlWriter {
   static String escapeAttribute(String text) =>
       const HtmlEscape(HtmlEscapeMode.attribute).convert(text);
 
-  /// [fragment] as the document a clipboard's HTML entry holds; the charset is
-  /// stated and the fragment markers are what Windows' `HTML Format` header
-  /// counts its offsets to.
-  static String document(String fragment) =>
-      '<html><head><meta charset="utf-8"></head><body>'
-      "<!--StartFragment-->$fragment<!--EndFragment--></body></html>";
-
   /// Opens [tag] with its inline style (the tag's own, then [style]) and
   /// [attributes]; a `style` attribute is folded into the inline style.
   void openTag(
@@ -44,8 +37,10 @@ final class HtmlWriter {
       if (key == "style") continue;
       _out.write(' $key="${escapeAttribute(value)}"');
     }
-    final inline = [?_tagStyles[tag], ?style, ?attributes["style"]].join("; ");
-    if (inline.isNotEmpty) {
+    final own = _tagStyles[tag];
+    final attribute = attributes["style"];
+    if (own != null || style != null || attribute != null) {
+      final inline = [?own, ?style, ?attribute].join("; ");
       _out.write(' style="${escapeAttribute(inline)}"');
     }
     _out.write(">");
@@ -53,7 +48,11 @@ final class HtmlWriter {
 
   void closeTag(String tag) => _out.write("</$tag>");
 
-  void text(String text) => _out.write(escape(text));
+  /// [text] escaped, with its line breaks as `<br>` where [breaks] is set.
+  void text(String text, {bool breaks = false}) {
+    final escaped = escape(text);
+    _out.write(breaks ? escaped.replaceAll("\n", "<br>") : escaped);
+  }
 
   void raw(String html) => _out.write(html);
 

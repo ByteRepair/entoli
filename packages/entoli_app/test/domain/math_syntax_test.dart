@@ -13,7 +13,7 @@ void main() {
       node.children?.forEach(walk);
     }
 
-    ReplyMarkdown.shared.parse(markdown).forEach(walk);
+    const ReplyMarkdown().parse(markdown).forEach(walk);
     return found;
   }
 

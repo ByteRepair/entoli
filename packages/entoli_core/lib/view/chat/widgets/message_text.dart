@@ -39,23 +39,7 @@ final class LiveMessageText extends MessageText {
     // null for a span, so a live part without a caret would stop being
     // something `find.text` and `.data` can reach, for no gain on screen.
     if (!caret) return Text(text, style: style);
-    return Text.rich(
-      TextSpan(
-        text: text,
-        children: [
-          WidgetSpan(
-            alignment: PlaceholderAlignment.middle,
-            child: StreamingCaret(
-              color: theme.colorScheme.primary,
-              // A bare rectangle inside the span rather than text in it, so
-              // nothing else gives it a height.
-              height: style?.fontSize ?? 14,
-            ),
-          ),
-        ],
-      ),
-      style: style,
-    );
+    return caretText(text, style, color: theme.colorScheme.primary);
   }
 }
 
@@ -74,6 +58,26 @@ final class ErrorMessageText extends MessageText {
     );
   }
 }
+
+/// [text] ending in a [StreamingCaret], for text still arriving.
+Text caretText(String text, TextStyle? style, {required Color color}) =>
+    Text.rich(
+      TextSpan(
+        text: text,
+        children: [
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: StreamingCaret(
+              color: color,
+              // A bare rectangle inside the span rather than text in it, so
+              // nothing else gives it a height.
+              height: style?.fontSize ?? 14,
+            ),
+          ),
+        ],
+      ),
+      style: style,
+    );
 
 /// Sits at the end of the text while it is still arriving; the bubble's spinner
 /// answers for a reply that has said nothing yet.

@@ -3,12 +3,10 @@ import "package:markdown/markdown.dart" as md;
 import "math_syntax.dart";
 
 /// The grammar a reply is read with: GitHub's extensions with maths ahead of
-/// them, so nothing inside a formula is read as markdown first. One instance
-/// for the renderer and the copy alike.
+/// them, so nothing inside a formula is read as markdown first. One value for
+/// the renderer and the copy alike.
 final class ReplyMarkdown {
   const ReplyMarkdown();
-
-  static const shared = ReplyMarkdown();
 
   static final md.ExtensionSet _extensions = md.ExtensionSet(
     [...mathBlockSyntaxes, ...md.ExtensionSet.gitHubFlavored.blockSyntaxes],

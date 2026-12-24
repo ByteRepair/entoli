@@ -30,11 +30,8 @@ class RenderedBlock {
 /// collapsed, since that is all a rendered paragraph shares with the markdown;
 /// two with the same words answer as the first.
 class RenderedOutline {
-  RenderedOutline.of(
-    String markdown, {
-    ReplyMarkdown grammar = ReplyMarkdown.shared,
-  }) {
-    for (final node in grammar.parse(markdown)) {
+  RenderedOutline.of(String markdown) {
+    for (final node in const ReplyMarkdown().parse(markdown)) {
       _walk(node, quoted: false);
     }
   }

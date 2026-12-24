@@ -10,7 +10,7 @@ import "package:entoli_core/view/fonts.dart";
 import "package:entoli_core/view/widgets/attachment_chip.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/paper.dart";
-import "package:entoli_core/view/chat/widgets/code_block.dart";
+import "package:entoli_core/view/chat/widgets/code_style.dart";
 import "package:entoli_core/model/mime.dart" show pastedAttachment;
 import "package:entoli_core/view/translation.dart";
 
