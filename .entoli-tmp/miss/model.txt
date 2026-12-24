@@ -1,0 +1,231 @@
+paras 161 verbatim 140 missing 21
+---
+Eleven records. `message` opens one — before it holds anything, which is what the
+empty assistant message at the head of a turn is — and its `siblingOf` names
+what it is an alternative to, or nothing at all, which puts it on the end of the
+thread being read; `replacesSibling` takes that one away rather than joining it,
+and `references` records the `/skill` and `@agent` it named — see "Skills
+and agents". `part` is one part of it, at an
+index. `append` is more text
+on the end of the part at an index. `turnEnd` closes the turn and says why:
+`done`, `aborted`, or `error`. `select` says which of a message's alternatives
+to read. `rewind` forgets a message and everything below it. `compaction` says
+the conversation up to a message is summarized for the model, and still there
+for the user to read — see "Compaction" below.
+`callEvent` says something happened to a call after its turn — today, that
+the background job it started ended (`jobEnded`). `retract` takes back a
+reaction — see "Reactions". `goal` says the chat's goal moved, after a
+message — see "Goals".
+---
+`turnEnd` matters most when it is **missing**: a log whose last message has no
+`turnEnd` was being written when the process died, and that absence is the only
+thing that can tell a reload the difference between a killed turn and a finished
+one. `aborted` is kept distinct from `error` for the same reason — a turn
+someone chose to stop is not one to offer to resume. See "Carrying on an
+interrupted turn" for what reads all this.
+---
+Two writers would interleave lines, so the room's appends go through one queue
+(`RoomLog`). Queued work reads the state when it runs rather than capturing it,
+so calls that pile up behind a slow write collapse into one no-op each. Not the
+serialising queue rejected above: that one was in the store and made a read wait
+on a write, this one is per-room and write-only. It has a trap of its own — the
+chain starts null rather than at a completed future, because a `Future.value()`
+built on a widget test's fake clock only completes when the tree is pumped, and
+the first append is awaited from inside `runAsync`, where nothing can pump.
+`TurnRecorder` writes a part the moment it lands, from `addPart` /
+`_endReasoning` / `_appendError` rather than from the event arms that call them,
+so a new kind of event cannot forget to log what it added. Text is the exception
+and goes on a one-second timer, since it grows with no event to hang a write
+off. That timer is one-shot and re-armed by the next delta, not periodic: a
+timer that rearms itself forever is a widget test that never settles.
+---
+Starting a turn on a thread the model has not been down is where the session
+has to be forgotten, and that rides on `sendPrompt` as `replaces` rather than
+being a `resetSession` the caller makes first. Same reason `history` does — see
+"The projection": a separate call is one a caller can forget, and forgetting it
+is silent, the model answering fluently from the thread the user has just left.
+---
+That puts the whole burden on the log, which now has to hold everything the
+wording needs. The date is the message's own `createdAt`, so a regenerate — which
+re-runs the message rather than a copy of its text — sends the date that turn
+was sent under. The bytes are read back through a `ResourceLoader`, and that is
+the only reason the projection is asynchronous; a file whose resource has gone is
+left named rather than failing the turn, which is what every message did before
+this read any. A `/skill` is the exception to reading only the log: the
+message records that it named one, and the projection expands it from the
+library as it is now — see "Skills and agents".
+---
+**A result is worded once too, by `toolResultText`**, and that was the same bug
+one layer down. The agent answered a call as the turn ran and the projection
+worded that same result again out of the log, and for the file tools the two
+said different things: `read` told the live model `File not found: notes.txt`
+and told a reloaded one the JSON `observation` of a result with that in
+`exceptionInfo`. Reading an empty file said `(empty file)` live and `(empty)`
+from the log. Publishing an artifact told the live model how to update it and
+told a reloaded one only that it existed. So any chat that had read or edited
+anything — most of them — diverged the moment it was reopened, at every one of
+those results.
+---
+A call whose result never landed is answered anyway, since a provider that sees
+a tool call with no result rejects the next turn — worded by what was called,
+which is the next section.
+---
+What the projection restores is not free. `seed` collapsed any history into two
+messages of prose; this puts back every response, every thinking block with its
+signature, and every result verbatim, and the whole session is resent on every
+model call of the turn. That is parity — a live session that actually ran those
+steps holds exactly those messages — but it is what makes compaction, above, the
+thing that bounds a long chat.
+---
+**Each mark is a row.** `entriesOf` puts a `GoalEntry` after the message the
+mark names, drawn as an activity label — "Goal set: …", "Goal met: …" — that
+opens a drawer with where the goal stood after it, why, and the goal prompt
+the model was given (`goalKickoff`). See "A goal, on screen" in
+`packages/entoli_app/lib/ui/chat/AGENTS.md`.
+---
+`endsUnfinished` is the whole of the classifier: the last message of the thread
+being read, if it is a reply, and the last record naming it. `TurnEnd.resumable`
+decides — missing means the process was killed and `error` means the turn gave
+up, and nobody chose either; `done` finished and `aborted` is the one case where
+the user has already said to stop. It is on the enum because two places ask, the
+log's reader and the turn closing itself, and they have to agree or the
+offer flickers on the next reload. `chatFrom` is the classifier and `replayTree`
+together, and it is what both stores load through.
+---
+`BuiltinAgent.resume` is `run` without the task, over a session rebuilt from
+`projectionOf` the conversation **whether or not one is already held**. Not
+because a held session would double anything — it holds those messages exactly
+once — but so that carrying on in the same process and carrying on after a
+restart put the same thing in front of the model. A checkpoint that failed is
+swallowed on purpose, so a live session can hold more than the log does, and it
+is the log the user is reading. What it adds — `continueTask`, the reason the
+turn is being asked again — it takes away when the turn is over, so a session
+that has been resumed is still one the log could rebuild; see "The projection".
+---
+The projection's answer to a call whose result never landed is the other half of
+this, and it is **one wording for every tool**. Which tool it was is in the call
+the model can already see, and refining "it may not have run" per tool is
+second-guessing an interruption nothing witnessed — that was tried and removed.
+It splits only where `_resultText` already splits, since an `ask_user` is answered
+in prose either way. Answered rather than dropped, tempting as dropping a
+re-runnable read is: the call is in `conv.jsonl` and on the screen, so a model
+with no memory of making it is a model that disagrees with the conversation the
+user is reading, and the thinking and any command that did land in the same
+response would go with it.
+---
+`PromptLibrary` is the whole of what the composer's `/` and `@` menus offer,
+and it is **per project**: the default project's is the base set every other
+project inherits, and a project's own entry replaces a same-named default entry
+for that project alone. A preset shipped for one
+project is that project's alone, the generator tagging each with the project it
+belongs to and the library filtering by that tag. The library is built from two `PromptSource`s in
+precedence order: the presets embedded in the binary (see "On-disk layout"
+below, for why they are code rather than assets, and for the per-project
+tagging), then the user's own directory under the project. A skill
+the user wrote replaces the preset it shares a name with, and entries come back
+sorted by name, so the menu does not reorder when a source does. One library is
+built per project at startup, because the directories are read off disk and
+nothing downstream should wait on it; a skill dropped into the directory by
+hand therefore does not appear until a restart, though nothing would break if it
+did — a message resolves against whatever the library holds when it is
+composed, and keeps the answer. The routes that buy a refre
+---
+A skill is a **directory**, not a file: a `SKILL.md` and whatever files it runs
+with. Its frontmatter is held to the [Agent Skills spec](https://agentskills.io)
+— a `name` of lowercase letters, digits and hyphens matching the folder's, a
+`description` of at most 1024 characters, and only the spec's keys
+(name, description, license, compatibility, metadata, allowed-tools) at the
+top level. Entoli's own keys (`argument-hint`, `user-invocable`,
+`disable-model-invocation`, `invocation`, `listing`) live under the spec's `metadata:` map, which is
+its extension point for per-client settings — see "The conversation log" in
+this file's parent for what the flags do. `skillProblems`, in
+`packages/entoli_core/lib/store/prompts/skill_validate.dart`, is the one
+validator, and it runs everywhere a skill comes in: a `.skill` import refuses a
+non-conformant package with the reasons, `create_skill` refuses a draft the same
+way so the model can fix it in-process, the loader skips a folder that does not
+conform with a log line, and `tool/gen_bundled_skills.dart` fails the build
+rather than ship a preset the loader would skip. Nothing is migrated: a skill
+that stops loading says so on its settings row 
+---
+Continuing an interrupted turn is deliberately neither of these. It adds to a
+reply that is already there, so there is nothing to branch — see "Carrying on an
+interrupted turn".
+---
+**On screen it is not a row.** `drawnAsRow` (beside `endedSilently`, the
+other message on the log alone) is what `entriesOf` and the chapter rail both
+skip by, and the row a running turn appends to is the newest message that is
+not a reaction — a reaction queued behind the turn does not take the spinner
+from it. `reactionsOn` gives each message its live emoji, each once, drawn
+at the outer end of its action row — the left under a reply, the right under
+the user's own — with a divider between them and the actions.
+They stay up while the actions fade, being what was said about the message
+rather than something to do to it. The picker is a pill of the six over the
+smiley, centred on it (`showAnchoredPopup`, a route like `showAnchoredMenu`,
+so back, Escape and a tap outside close it). An edit is refused for a
+reaction in the room itself: rebuilt from text, it would be lost.
+---
+It is also what the model sees. `projectionOf` reads each resource back through
+the loader the backend hands it, so an image is an image on every reading of the
+conversation and not only on the turn that arrived with it — the whole reason the
+projection is asynchronous. A resource that has gone leaves the file named in the
+text and nothing else, which is what every projected message did before this.
+---
+`<project>/skills/<name>/` is a skill and `<project>/agents/*.md` a project's
+agents; per-project precedence and conformance are under "Skills and agents"
+above. An Omada-on project puts My Team between them: `default` < `my-team` <
+project, agents only (My Team ships no skills). Bundled skills and agents live
+in the binary (`model/bundled_skill_data.dart`), written at build time by
+`tool/gen_bundled_skills.dart` from `assets/prompts/projects/<project>/` (the
+locally written skills and agents) and tagged per project, so the library the
+model reads cannot be poisoned from the skills directory and a project sees
+only what it is meant to.
+---
+**The presets are the local skills; the fork's skills are the marketplace's.**
+Skills once bundled from `ByteRepair/skills` releases moved out: the
+marketplace repo carries the skills tree as a submodule pinned at a release
+tag and imports entries into `data/skills/` there (see the marketplace repo's
+notes). What a release ships is the fork's (`RELEASE_EXCLUDED`,
+`tool/release.sh`); the marketplace imports it, the app bundles none of it,
+the Skills tab serves those entries internally, and the user installs what
+they want. A locally written skill's licence files in its own directory,
+registered per skill for the licence page (see "What the app is" in
+`packages/entoli_app/lib/ui/settings/AGENTS.md`). A non-text file (a font, an
+archive) is embedded base64 beside its text siblings
+(`BundledPromptFile.binary`), read back as bytes by the self-heal and export.
+---
+`settings.json` holds the app-level model default, title model, classifier
+model, `approveMode`, `environment`, `appTheme` and `llmProviders` (whose
+entries carry no key: provider API keys and the TURN password live in the
+secret store beside the sync identity, `AppSecrets`, out of a backup zip —
+see "Backing it all up" in `packages/entoli_app/lib/ui/settings/AGENTS.md`).
+The user's global `AGENTS.md` — the instructions for every turn in every user
+project — sits beside it. `<dataDir>/reminders.json` is the triggers' one JSON
+list (see "Triggers" above); the boot receiver reads it with no engine running,
+hence the rename on write. `<dataDir>/instruction_files.json` holds the linked
+instruction files (see "Workspace instructions" in
+`packages/entoli_core/lib/agent/AGENTS.md`); being this machine's paths, it is
+out of backups and sync. `<dataDir>/sync/offline/<device>/`
+is a paired device's kept chats, laid out as `projects/` with a `copies/`
+ledger (see "A chat kept offline" in
+`packages/entoli_app/lib/data/sync/AGENTS.md`). `<dataDir>/integrations.json`
+is switched-on integrations and what was filled in for those that sign in,
+passwords in the secret store; out of backups and sync 
+---
+The first entry, 8.0.0's, names the main agent: every `conv.jsonl` reply with
+no author became `@athena`'s, every say addressed to nobody addressed to her
+(see "The room and its participants" in
+`packages/entoli_core/lib/model/room/AGENTS.md`), and each message's
+`documents` map became `references`, keys in order (see "Skills and agents"
+above). Meaning changes are migrations as much as moves. Then: 8.4.0's
+gathers what readers had been holding — settings under old names
+(`opencodeEnv`, `approveCommands`, `localModelKvCacheChats`,
+`useProjectMemory`), provider entries from 7.0.0 or
+older, and triggers in the reminder shape; a command rule's old `writes` key
+is dropped, not carried. 8.9.0's marks every paired device's name the user's
+(`renamed`), since a record from before could not say, except a phone's bare
+"localhost". 8.10.0's drops the palette keys (`primaryColour`,
+`secondaryColour`, `cornerRadius`, `systemPalette`) from `settings.json`, the
+palette being fixed. `arm64-linux` (iOS alone, whose Linux became arm64)
+deletes every CLI provider, moves the roles they held to a remaining provider
+and turns `providerSet` off, so the next launch asks for a provider (see "How
+Settings i

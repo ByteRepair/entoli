@@ -1,0 +1,67 @@
+paras 47 verbatim 42 missing 5
+---
+The agent runs in the app's own process, so the window's close — which quits
+the app, its one window being its last — would kill a turn under way. While
+one runs (`BackgroundWork.running`, which `TurnHold` in
+`MainFlutterWindow.swift` answers on `agent_chat/background`),
+`applicationShouldTerminateAfterLastWindowClosed` says no: the window closes,
+the app stays, and the Dock says it is running in the background. Clicking
+the icon (`applicationShouldHandleReopen`) or any activation brings the
+window back. The decision is the delegate's rather than the window's close
+because SwiftUI's close button closes the window without `performClose`,
+which an override there never saw. Cmd-H is an ordinary
+hide, and Cmd-Q quits at once, turn or no turn.
+---
+**A wake is not an opening.** The app hides itself — `orderOut` and
+`NSApp.hide` in `MainFlutterWindow.awakeFromNib`, where the delegate and the
+plugin register too — because `orderOut` alone loses to AppKit's
+visible-at-launch ordering, which re-fronts the window after the nib loads;
+the whole-app hide is what the `-j` launch flag would have done and cannot
+(relaunching hidden never runs an engine). The drained session quits the
+moment `doneFiring` says its work has drained — unless someone activated it,
+or a turn is still running, a Shortcuts action's say; both are
+`AppDelegate.quitIfUnwatched`, the one rule this shares with "Closing the
+window during a turn". `watched` is set by an activation watcher rather than
+a delegate override so nothing the framework forwards through is displaced.
+The turn the wake ran is the ordinary trigger flow: the clock kinds' catch-up
+runs it at watch start, unattended and headless exactly as it runs on an
+Android alarm's cold start, and the completion notification's tap opens the
+chat — a tap of a notification whose app has quit since launching a fresh
+process, whose `didReceive` holds the chat id the way `RemindersChannel.kt`
+holds a pending open, 
+---
+- **It is a helper bundle around this app's executable.**
+  `Contents/Helpers/Entoli Models.app` is made by the Runner's last build
+  phase (`tool/macos/embed-model-host.sh`): a copy of the Runner binary, an
+  rpath to the app's `Frameworks` — the engine, EntoliMLX and the Dart code
+  are the app's, not copies — one to the app's `MacOS`, where a debug build
+  keeps its code in `Entoli.debug.dylib` beside a stub executable (without it
+  the helper dies at launch and a model's load times out after thirty
+  seconds), and an `Info.plist` of its own:
+  `io.byterepair.entoli.models`, `LSBackgroundOnly`, so no Dock icon and no
+  second Entoli to LaunchServices. A copy rather than a target of its own,
+  since the host runs the app's own code and a second source list would only
+  drift. It is signed before the app's signature seals it as nested code; the
+  DMG's `--deep` pass re-signs it with the rest.
+- **It is opened, not spawned.** `HelperProcess` asks the app's native half
+  (`ModelHostLauncher` in `MainFlutterWindow.swift`), which opens the helper
+  with `NSWorkspace` as a new instance, not activated, with
+  `entoli-models <socket> <pid>` as its arguments. A child would be this
+  app's
+---
+What the mic costs is the prompts: `NSMicrophoneUsageDescription` and
+`NSSpeechRecognitionUsageDescription` in `Info.plist` are the text TCC
+reads — a process asking for speech recognition without the second is
+killed — and with Apple Events the only permissions a macOS build asks for.
+The release entitlements carry `device.audio-input`, which hardened runtime
+otherwise denies; speech recognition needs no entitlement outside the
+sandbox.
+---
+`Runner/entoli.icon` is the app icon's Icon Composer package — the layered
+format iOS 26 and macOS 26 render as Liquid Glass — one file for both platforms
+(`ios/Runner/entoli.icon` pointing into this tree through a symlink), its layers
+generated from `packages/entoli_app/assets/icons/cookie.svg` with the squircle
+mask and the shadows left for the system: square layers only, the glass look is
+composed by the OS on top. The format's rules, the wiring and what was verified
+from where live in a AGENTS.md inside the package itself. The `prompt` icon has
+no macOS copy, the way it has no Linux or Windows one.

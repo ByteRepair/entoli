@@ -1,0 +1,3 @@
+`packages/entoli_core/lib/agent/AGENTS.md`
+`packages/entoli_core/lib/model/AGENTS.md`
+`packages/entoli_core/lib/view/chat/AGENTS.md`

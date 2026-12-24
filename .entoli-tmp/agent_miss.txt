@@ -1,0 +1,175 @@
+paras 208 verbatim 189 missing 19
+---
+`BuiltinAgent` is mini-swe-agent's control flow in Dart: render the system and
+task prompts, ask the model, run the tool calls it made, show it the results,
+repeat. What is still upstream's, and it is worth knowing which parts are: that
+skeleton (`DefaultAgent.run`/`step`/`query`/`execute_actions`), the one `bash`
+tool and its schema, the observation JSON `observation()` writes — key for key,
+the 5,000-character head and tail included, though that elision is now only the
+fallback for a long result nothing saved, past 50,000 characters rather than
+upstream's 10,000 (see "Tools") — and the shell contract `LocalShell` keeps,
+which is `local.py`'s; see "Running the commands" in
+`packages/entoli_shell/lib/AGENTS.md`. Prompt furniture too: the `cd` prefix rule, the
+`<system_information>` block, the `cat <<'EOF'` and `sed -i` examples.
+---
+The tools' is the plan's today:
+where `PLAN.md` has a task in progress (`planUnderWay`) — approved and its
+work taken — a stop is in the middle rather than an answer, and `plan_done`
+says what is left. A model that stopped to report progress
+was the "why did you stop?" every long task ended in; one that means to stop
+still can, and one that needs the user asks with `ask_user`. See "The plan".
+---
+Past those, a goal. Where the chat has an active one (see "Goals" in
+`packages/entoli_core/lib/model/AGENTS.md`), the stop is put to `GoalReviewer`:
+one call, no tools, a text digest of the conversation's last 40,000 characters —
+text because the reviewer may be another provider, and a transcript of tool
+calls it was never offered is a request some refuse. The model is the classifier
+model where one is set, as Claude Code's reviewer is a small fast model, else
+the turn's own, as OpenCode's is. Short of the goal, the reason and the next
+step go in as a `<system-notification>` steer and the turn carries on; met or
+blocked goes out as a `GoalEvent` — the room logs it, the turn never writes the
+goal — and the turn ends. A send-back is not one of `maxStopNudges`: the step
+limit is what bounds them, each being a step, and the last step is never sent
+back. A review with no usable verdict ends the turn as a stop did before goals,
+and leaves the goal active. The goal is read again after the review, so a pause
+the user made while the reviewer read stands.
+---
+**One value decides what the prompt names and what the tool list carries.**
+`ToolOffer` is everything that decides which tools a turn has and how each is
+worded: `AgentCapabilities` — the platform's facts (a shell, web search) with
+the turn's `disabled` set folded out, then narrowed by the agent to what it
+was handed — beside the facts no capability names (a memory store, a model
+that sees images, the room). Every tool is built over it and reads its own
+gate off it (`offered`). `registry.dart` lists them all, in the order the
+model is handed them; `offeredTools` is the ones a turn has, and three things
+read it: the request's tool list, the system prompt (each tool's `fragment`
+in the sentence about calling a tool, its `section` after, in registry
+order), and the dispatch — a call to a tool the turn was not offered is
+answered as one that does not exist. The prefill builds the default offer
+and reads the same three, so its warmed prefix is the one a turn sends.
+What a turn *can run at all* is the platform's fact, which the offer passes
+through — `bash` and the prompt around it change with the shell. Sub-agents
+read the parent's capabilities through `unattended`, which zeroes `ask` a
+---
+**Then the agent picks.** A tool with a `group` is one an agent may be
+granted, and the offer's `AgentDefinition` decides it by `id` (see "Tools per
+agent" in `packages/entoli_core/lib/model/AGENTS.md`); a tool with none —
+`ask`, `task`, `end_turn`, `list_participants` — is the turn's machinery, which
+no list adds or takes. A tool that changes something the user owns is never
+machinery: `set_profile` and `set_tone` are grantable, and their own gate (the
+customization scope) still applies on top. `group` is also where the
+agent editor lists it. Two tools may share a name and differ by `id`, and
+`offeredTools` keeps the first an agent picked: `bash` and `bash(readonly)` are
+one tool to the model.
+---
+`BackgroundJobs` holds them per chat on the backend, so a job outlives its
+turn. How one ended is a `JobReport` posted to the chat's inbox, with the last
+lines of the log (`jobTail`: ten lines, cut from the top to a kilobyte): the
+agent hears it as every background report is heard (see "Hearing what was
+left running"), and the room keeps it on the log as a `jobEnded` call event.
+It is posted before the job leaves `jobs`, so the chat never sees a job
+neither running nor ended. A job the app killed on its way out has no end;
+that absence is what "ended with the app" reads. Each is killed after
+`timeout`; deleting the chat or quitting the app kills them, and ids are never
+reused while the app runs, since the model stops a job by its id.
+---
+Offered where `Shell.canRunInBackground` (the machine's shell, a guest under
+proot included), never to a sub-agent: nobody would hear how its job ended. The
+chat page draws them as pills and in the reply; see "What is running, on screen"
+in `packages/entoli_app/lib/ui/chat/AGENTS.md`.
+---
+The live session is filled through `projectionOf`, which is by now what every
+turn does — this one is unusual only in that the app wrote the reply rather than
+a model. It gets the prompt message itself and builds the reply beside it, so
+what the model is holding now and what a reload would build out of the log
+cannot be two different conversations. The reply it builds carries no id,
+because the projection does not read one; everything it does read — the date, an
+attachment's bytes, what a `/skill` stood for — is on the prompt, which is the
+message being logged. See "The projection".
+---
+**Two things outside this file ask the same question**, and both would otherwise
+send a command to a model. `endsUnfinished` never offers a `!` turn to be
+carried on, whatever cut it off (see "Carrying on an interrupted turn" in
+`packages/entoli_core/lib/model/AGENTS.md`).
+And `ChatRepository.suggestTitle` names nothing from one (see "Starting a chat,
+and naming it" in `packages/entoli_core/lib/model/AGENTS.md`).
+---
+Every call is reported and every call is answered, which is the invariant that
+keeps the next turn from being rejected — but nothing here answers one. A turn
+reports its result and the projection words it, so the report is the answer;
+`toolRan` is only the ShellResult a command hands back, said as the result of
+the call that asked for it. See "One accumulation".
+---
+An answer is read off the recorded message when the run ends rather than
+collected from the deltas as they stream, so one carried on after an
+interruption answers with both halves, which is what the call that asked for
+it is owed. See "One accumulation".
+---
+A connector is what the user switches on for the agent to reach beyond the
+app's own tools: an integration of the device, or an MCP server. `Connector`
+(`connectors/connector.dart`) is what the two share, and nothing else:
+---
+The turn's connectors are `ToolOffer.connectors`, typed `ToolSource`:
+`Connector` builds tools over a `ToolOffer`, so naming it there would make the
+two files import each other, and `connectorTools` turns them back. The scopes
+are per turn (`toolScopesOf`): every build's own and each integration's skill,
+then one for each connector whose skill none of those names, an MCP server's.
+What is each kind's own is in its notes: `integrations/AGENTS.md` and
+`mcp/AGENTS.md`.
+---
+The tools are `BrowserScope`'s (see "Tools"), opened by the `browser` skill. A
+`webfetch` that met a wall names the skill.
+---
+The user moves the page from the card, hides and gives back the browser, and
+quits it, and the agent has to hear of it — but a turn is never handed a
+message mid-flight (see "The projection" in
+`packages/entoli_core/lib/model/AGENTS.md`). So the tab keeps notes, and
+`BrowserTool.noted` puts them at the head of the agent's next browser result,
+success or refusal, as "Since your last browser call:". A tool result is in the
+log, so the note is part of the conversation from then on and a reload words it
+the same. What is noted: the user's back and forward with the address reached
+(`historyBack` is the user's back; the agent's `back` leaves no note, it being
+the agent's own move), reload, hiding and giving back (the agent's own hide is
+not noted back to it), the quit with who quit it (`close(why:)`: the user, the
+idle timer; the window closed by hand or a crash, which `cdp.done` turns into
+the same quit), a restart (the settings changed, or the user opening a window
+from another chat's card, which every chat's tab but the showing one hears of),
+and one "clicked or typed in the page" however much the user did — never what
+they typed. A note is scrubbed of sign-in values as it is written,
+---
+The chat watches its tab through two things on `BrowserTab`: `page`, the
+title and address while the tab is open and null once it is not, and
+`frames()`, the browser's own screencast (`Page.startScreencast`). The
+screencast is what makes a hidden browser watchable — it renders with no
+window — and it is started on listen and stopped on cancel, so nothing is
+encoded while nobody looks; Chrome waits for each frame's ack before the
+next, so a slow viewer slows the stream instead of queueing it. See "The
+agent's browser, on screen" in `packages/entoli_app/lib/ui/chat/AGENTS.md`.
+---
+`skill_search` finds skills by words of their names, tags and descriptions, ten
+at most, each with its whole description, since the prompt lists an installed
+one by its first sentence (see "Skills and agents" in
+`packages/entoli_core/lib/model/AGENTS.md`). It is a tool of its own so that a
+`skill` call always means a load, which is what opens a `ToolScope`. There is no
+search over tools: a hidden tool is behind a skill, so finding the skill finds
+it. It is always offered, and goes with `skill` in an agent's `tools:` rather
+than being granted apart, so a list from before it has both. `TextSearch` does
+the matching, the memory store's too (see "Searching" under "Memory"), a word in a
+skill's name counting for more than one in its tags, and that for more than one
+in its description.
+---
+`set_profile` and `set_tone` write the app-wide profile and reply tone through
+the settings notifier (`SettingsEditor`, late-bound in `main` like the trigger
+registry), so the Profile page sees the change. They are `CustomizationScope`'s
+(see "Tools"), as is `integration_enable`. A sub-agent has no editor, so never.
+`mcp_add`, `mcp_list` and `mcp_delete` are the same shape under
+`mcp-customization`, through `McpServerEditor`; see "The agent adding one"
+in `mcp/AGENTS.md`.
+---
+A mirrored chat's artifact has no local directory: the sync hub carries it as
+one zip over the ordinary resource channel (see "Attachments" in
+`packages/entoli_app/lib/data/sync/AGENTS.md`), `unzipRemoteArtifact` writes it
+to a temp directory, and the local paths take it from there. That staging is a
+port (`RemoteArtifacts` under `core/platform/`, the hub a one-method
+interface), not a page: it owns the temp directories, replacing the previous
+one for the same chat and artifact only when the next checks out.

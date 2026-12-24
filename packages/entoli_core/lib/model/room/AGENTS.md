@@ -166,7 +166,8 @@ re-read of the text. A reply never addresses its own author: "hello @a, @b and
 `references` say what the text *named*, this says who the room sent it to, and a
 member deleted from the library after the fact does not rewrite the room's past.
 The wording half of it is the projection's, per viewer — see "The room's mail is
-worded per viewer too" in `packages/entoli_core/lib/model/AGENTS.md` — and what
+worded per viewer too" in
+`packages/entoli_core/lib/model/projection.md` — and what
 makes each participant's session current with it is the dispatch-time sync,
 **`_syncSession`** (see "The agent loop": `BuiltinBackend._syncSession`, in
 `packages/entoli_core/lib/agent/AGENTS.md`).

@@ -1,0 +1,80 @@
+paras 65 verbatim 58 missing 7
+---
+The chat's newest `todo` list shows above the composer beside the goal's row —
+`TodoStrip` — done over total and the core's `TodoWords.headline`, opening in
+place to every task. It stays the chat's across turns (`ChatTodos.todos` over
+`TodoList.latestIn`; see "The task list (the `todo` tool)" in
+`packages/entoli_core/lib/agent/AGENTS.md`): a new prompt leaves it up, as does
+a say queued behind a running turn; it disappears when the list is replaced or
+cleared, and a finished list stays until then, saying it finished. Each `todo`
+call in the reply is a label (`TodoActivity`) reading as the task it moved to,
+"Task 2 of 5: …", opening to the list as that call wrote it; not spoken.
+---
+Jobs are not turn-scoped: a pill per job the chat is running (see
+"Background jobs" in `packages/entoli_core/lib/agent/AGENTS.md`), gone when it
+ends. They come from the room's `ChatViewState.runningJobs`, which a mirror
+never fills, so a mirrored chat draws none.
+---
+`BrowserPrompts`, the bar across the whole width above the row, draws the two
+private paths of "Signing in" in `packages/entoli_core/lib/agent/AGENTS.md`. A
+sign-in the agent asked for is `CredentialPanel`: the fields, obscured where the
+agent said `secret`, with autocorrect and suggestions off, and Sign in and
+Decline. What is typed lives in the panel's controllers and goes from them to
+`submitCredentials`, cleared when the panel goes. A browser the agent hid is its
+`reason` as a full-width button that opens the card, and the pill reads "hidden
+from the agent" either way; the card has the "Hide from agent" toggle and, while
+hidden, a band saying so with "Give back to agent".
+---
+**And it is only a screen.** Nothing is created to stand behind it: no chat, no
+`ChatController`, nothing on disk. The project is `selectedProjectProvider`'s
+and the settings are `_NewChat`'s own, and `Project.startChat` spends both on a
+`createChat` at the moment the first message is sent — or, for a paired
+device's project, asks that device to make it (see "A paired device's project,
+while it is open" in `packages/entoli_app/lib/data/sync/AGENTS.md`). So a screen
+nobody typed into leaves nothing, which is the property this has to have, and
+it gets it by choosing *when* to create rather than by holding something unsaved
+— see "Starting a chat, and naming it" for the eleven branches that bought.
+---
+**The screen opens settled.** It used to be that the rows animated their
+first build too — the screen was grown into, not shown settled — and what
+that bought was a page the user opens on that moves before anything has been
+touched. So both rows are built `settled`: what this screen is created with
+is already there, and everything from the first interaction on animates. The
+same body serves a chat that exists with nothing said in it yet — what voice
+mode and a trigger can leave — and it opens settled the same way. A remount
+across `navBreakpoint` rebuilds the rows, and they open settled again, which
+is right: that remount *is* the screen appearing. The say-so is scoped to the
+row's first build, so content that is not on screen at that moment — a cold
+start whose project list resolves a frame later — arrives the way any change
+does: animated.
+---
+Under this device's badges, and only on the new-chat screen, sit **the paired
+devices' badges** (`paired_project_badges.dart`): for each device that has
+any, a `ConversationSeparator` line naming it (with "· offline" while it is
+away), then its projects as `ProjectBadge`s, the default included, a project
+there rather than nothing selected: all it listed while it is connected, and
+while it is away those with a chat kept here, or the one being read. They come
+from `projectListingProvider`'s `apart`, the sidebar switcher's own list, and
+are not drawn in the combined project view, which folds them into this
+device's. A project that leaves it while selected gives way to this device's
+default one (`placeSelectedProjectProvider`). Ticking one is
+`selectProject`; unticking it is this device's default. This device's badges
+stay on screen whichever device is picked, unticked, so there is always a way
+back. All of the projects sit above the `/`-`@` chips, so a pick changes only
+what is below it and nothing above moves. They are `_EmptyChat`'s only under
+`showSyncedCards`, which `_NewChat` alone passes: a chat that exists with
+nothing said in it yet has no business listing other devices under 
+---
+Tapping one types it into the composer through `insertCompletion`, which is the
+field's own insertion lifted out of its `State` so both callers reach it — it
+sits beside `CompletionField` in `ui/widgets/`, which is the composer's menu
+now that the trigger editor writes a prompt too. Both halves of that mattered.
+**Where** it lands is a rule: a skill goes to offset 0, because
+`prompt_library.dart`'s `_skillReference` is anchored there and
+`activeCompletionToken` gates `/` on `start == 0` — appended at the caret it
+would be text that looks like a skill, dispatches as none, and is not even
+offered a menu. A mention goes at the caret, since `_mention` reads one wherever
+a word starts. And it **does not ask for the focus**, which is the composer's
+other rule — see "The keyboard and the caret": on Android focus is the keyboard,
+and a chip that raises one over a conversation nobody was typing in is exactly
+what that rule exists to stop.
