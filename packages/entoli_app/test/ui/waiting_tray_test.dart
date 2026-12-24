@@ -70,18 +70,21 @@ void main() {
     ]);
   });
 
-  testWidgets("its header closes and opens the whole of it", (tester) async {
+  testWidgets("its header folds the whole of it away and back", (tester) async {
     await pump(tester, steering: [steer], waiting: [queued]);
     expect(find.text("Waiting to send"), findsOneWidget);
     expect(find.text("use the other file"), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.expand_more));
     await tester.pump();
+    expect(find.text("use the other file"), findsOneWidget);
+
+    await tester.pumpAndSettle();
     expect(find.text("use the other file"), findsNothing);
     expect(find.text("run the code-review skill"), findsNothing);
 
-    await tester.tap(find.byIcon(Icons.expand_less));
-    await tester.pump();
+    await tester.tap(find.byIcon(Icons.expand_more));
+    await tester.pumpAndSettle();
     expect(find.text("run the code-review skill"), findsOneWidget);
   });
 

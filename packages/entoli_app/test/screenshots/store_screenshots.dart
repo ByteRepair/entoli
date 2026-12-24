@@ -20,6 +20,7 @@ import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/todo.dart" show todoToolName;
 import "package:entoli_core/view/bot_avatar/bot_avatar_view.dart";
+import "package:entoli_core/view/widgets/unfold.dart";
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -345,7 +346,7 @@ class ChatScreen extends Screen {
       find.text("Expand activities"),
       find.descendant(
         of: find.byType(TodoStrip),
-        matching: find.byIcon(Icons.expand_less),
+        matching: find.byWidgetPredicate((w) => w is UnfoldTurn && !w.open),
       ),
     ]) {
       if (opener.evaluate().isEmpty) continue;

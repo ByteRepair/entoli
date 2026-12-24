@@ -4,6 +4,7 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/action_icon.dart";
 
 import "../../../core/l10n/translation.dart";
+import "strip_frame.dart";
 
 /// What the user has said that no turn has yet, above the composer: what the
 /// running turn reads at its next step, then what waits for a turn after it.
@@ -46,32 +47,37 @@ class _WaitingTrayState extends State<WaitingTray> {
   Widget build(BuildContext context) {
     final groups = _Group.of(widget, context);
     if (groups.isEmpty) return const SizedBox.shrink();
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _Header(
-            groups: groups,
-            open: _open,
-            onTap: () => setState(() => _open = !_open),
+    final theme = Theme.of(context);
+    return StripFrame(
+      open: _open,
+      onToggle: () => setState(() => _open = !_open),
+      chevronLabel: _open
+          ? context.tr.chat.hideWhatIsWaiting
+          : context.tr.chat.showWhatIsWaiting,
+      header: [
+        Expanded(
+          child: Text(
+            context.tr.chat.waitingToSend,
+            style: theme.textTheme.bodyMedium,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
-          if (_open)
-            Padding(
-              padding: const EdgeInsets.only(left: 12, bottom: 2),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [for (final group in groups) ...group.build(context)],
-              ),
-            ),
+        ),
+        for (final group in groups) ...[
+          const SizedBox(width: 16),
+          Icon(group.icon, size: 16, color: theme.colorScheme.primary),
+          const SizedBox(width: 6),
+          Text("${group.says.length}", style: theme.textTheme.bodyMedium),
         ],
+        const SizedBox(width: 16),
+      ],
+      body: (context) => Padding(
+        padding: const EdgeInsets.only(left: 12, bottom: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [for (final group in groups) ...group.build(context)],
+        ),
       ),
     );
   }
@@ -140,49 +146,6 @@ class _Group {
       ),
       for (final say in says) _Row(say, group: this),
     ];
-  }
-}
-
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.groups,
-    required this.open,
-    required this.onTap,
-  });
-
-  final List<_Group> groups;
-  final bool open;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                context.tr.chat.waitingToSend,
-                style: theme.textTheme.bodyMedium,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            for (final group in groups) ...[
-              const SizedBox(width: 16),
-              Icon(group.icon, size: 16, color: theme.colorScheme.primary),
-              const SizedBox(width: 6),
-              Text("${group.says.length}", style: theme.textTheme.bodyMedium),
-            ],
-            const SizedBox(width: 16),
-            Icon(open ? Icons.expand_more : Icons.expand_less, size: 18),
-          ],
-        ),
-      ),
-    );
   }
 }
 

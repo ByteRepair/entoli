@@ -6,6 +6,7 @@ import "package:entoli_core/view/chat/activity/glyphs.dart";
 import "package:entoli_core/view/translation.dart";
 
 import "../../../core/l10n/translation.dart";
+import "strip_surface.dart";
 
 /// The chat's goal, one row above the composer while there is one. See "Goals"
 /// in `packages/entoli_core/lib/model/goals.md`.
@@ -33,13 +34,8 @@ class GoalStrip extends StatelessWidget {
     );
     return Tooltip(
       message: [goalHeadline(context.tr, goal), ?goal.reason].join(" · "),
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: StripSurface(
         padding: const EdgeInsets.only(left: 12, top: 2, bottom: 2),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(8),
-        ),
         child: Row(
           children: [
             Icon(goalStatusIcon(goal.status), size: 16, color: colour),

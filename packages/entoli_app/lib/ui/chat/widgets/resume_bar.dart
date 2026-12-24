@@ -4,6 +4,7 @@ import "package:entoli_core/model/formatting.dart";
 import "package:entoli_core/view/translation.dart";
 
 import "../../../core/l10n/translation.dart";
+import "strip_surface.dart";
 
 /// Offered under a turn that never finished: above the composer rather than in
 /// the list, like the approval banner, so scrolling back through the turn does
@@ -32,13 +33,8 @@ class ResumeBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+    return StripSurface(
       padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(8),
-      ),
       child: Row(
         children: [
           Icon(
