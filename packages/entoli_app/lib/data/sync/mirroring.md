@@ -293,7 +293,7 @@ does not overtake a save.
 These messages made the protocol 2; the project messages, the control lock's
 removal and splitting a message across frames made it 3; the LAN probe's
 proof and the hello's list of addresses made it 4; `disconnect` made it 10;
-`workspaceCall` made it 12.
+`workspaceCall` made it 12; `chatStart`'s settings made it 15.
 A build before them
 drops the link on the first frame it cannot parse, or reads the first piece of
 a large message as a whole one, so the handshake refuses it up front with a
@@ -312,7 +312,9 @@ one.** `work` on a laptop and `work` on a phone are different directories that
 happen to share a name; folding them into one entry would put two
 conversations under a heading that is true of neither. `selectedProjectProvider`
 holds one, so there is one selection rather than a local one and a remote one
-beside it, and it is where a new chat goes on whichever device that is. Paths
+beside it, and it is where a new chat goes on whichever device that is, unless
+the new-chat screen chose another device's copy of the same project
+(`NewChatSession.place`). Paths
 are still built from the name alone, and only for this device's: `AppConfig`
 and the other `String? project` parameters are about this disk, and nothing
 remote ever becomes one.
@@ -388,7 +390,9 @@ welcome opens every followed project again rather than trusting what is held.
 A project gone from the device's list is dropped.
 
 **Starting a chat there.** `chatStart` asks the home device to make one in the
-project and take the first prompt; it lists the new
+project with the new-chat screen's settings (`meta`, its shared part) and take
+the first prompt;
+it lists the new
 chat before its `reply`, and messages from one peer arrive in
 order, so the mirror is there to open by the time the id is. The new-chat
 screen shows a spinner until then and the chat page its own until the

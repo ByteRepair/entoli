@@ -161,16 +161,16 @@ between turns, and with the browser hidden nothing else on screen says so.
 
 `browserRunning` gives the first pill of `RunningStrip`, standing alone, for as
 long as the chat has a browser tab open — which is not turn-scoped: the tab
-outlives the turn that opened it, until the user or the idle timer quits the
-browser. It reads the tab straight off `agentBrowserProvider` rather than
-through the controller's view state, since the tab is the browser's, not the
-turn's — through a provider over the tab's listenables, so the row rebuilds as
-the page changes — and draws nothing on a mirrored chat, whose browser is on the
-device it came from. The pill names the page's host; tapping it opens
-`BrowserCard`, a dialog of the tab's screencast frames over its title and
-address. A hidden browser is watchable through it, which is the point. It
-listens again when the tab is reopened under it (`BrowserPage.opened`) and says
-so when the tab closes.
+outlives the turn that opened it, until the chat is deleted or its own idle
+timeout closes it (the process quits once no tab is open). It reads the tab
+straight off `agentBrowserProvider` rather than through the controller's view
+state, since the tab is the browser's, not the turn's — through a provider over
+the tab's listenables, so the row rebuilds as the page changes — and draws
+nothing on a mirrored chat, whose browser is on the device it came from. The
+pill names the page's host; tapping it opens `BrowserCard`, a dialog of the
+tab's screencast frames over its title and address. A hidden browser is
+watchable through it, which is the point. It listens again when the tab is
+reopened under it (`BrowserPage.opened`) and says so when the tab closes.
 
 The card is also the user's hands on the page: back, forward and reload, a
 Quit for the whole browser (every chat's tab with it — it is one process),
