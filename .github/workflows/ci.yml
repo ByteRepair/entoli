@@ -93,3 +93,22 @@ jobs:
       - uses: actions/checkout@v7.0.1
 
       - run: tool/macos/check-applescripts.sh
+
+  # The media shim is C over three pinned release archives: a shim change that
+  # stops linking, or a tool operation that stops working, fails here rather
+  # than in a release build.
+  media:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Restore the fetched sources
+        id: cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: tool/media/build/
+          key: media-sources-${{ hashFiles('tool/media/versions.sh', 'tool/media/build.sh') }}
+
+      - run: tool/media/test.sh linux-x64

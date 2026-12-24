@@ -8,6 +8,7 @@ import "../../model/permission.dart" show ApproveMode;
 import "../../model/turn_action.dart";
 import "../../model/shell.dart";
 import "../../model/delegation.dart";
+import "../../model/media_tools.dart";
 import "../../model/todo.dart";
 import "../../model/trigger_manager.dart" show TriggerRegistry;
 import "../../model/web_search.dart";
@@ -98,6 +99,15 @@ abstract interface class Turn {
   String? get memoryChat;
 
   WebSearch? get webSearch;
+
+  /// The bundled PDF library; null where this build has none.
+  PdfTools? get pdfTools;
+
+  /// The bundled media library; null where this build has none.
+  MediaTools? get mediaTools;
+
+  /// The bundled image editor; null where this build has none.
+  ImageTools? get imageTools;
 
   BrowserTab? get browser;
 

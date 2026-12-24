@@ -42,6 +42,7 @@ import "package:entoli_files/entoli_files.dart"
 import "package:entoli_links/entoli_links.dart"
     show InAppSignInPages, PluginLinkLauncher, incomingLinks;
 import "package:entoli_menu/entoli_menu.dart" show nativeMenuBar;
+import "package:entoli_media/entoli_media.dart" show NativeTools;
 import "package:entoli_scanner/entoli_scanner.dart" show PluginCodeScanner;
 import "package:entoli_share/entoli_share.dart" show PluginShareSheet;
 import "package:entoli_sync_transport/entoli_sync_transport.dart" show RtcLink;
@@ -241,6 +242,9 @@ class AppSession {
     final toolset = await tools;
     final engine = await localEngine;
     final browser = platform.createAgentBrowser(config, cache);
+    // Null where this build carries no bundled media libraries, and then the
+    // pdf, media and image_edit tools are simply not offered.
+    final media = await NativeTools.open();
     final integrations = DeviceIntegrations(
       config,
       deviceIntegrations(),
@@ -329,6 +333,9 @@ class AppSession {
       endpoints: () => endpoints(),
       cutsUtterances: voice.hasModelCatalog,
       browser: browser,
+      pdfTools: media,
+      mediaTools: media,
+      imageTools: media,
       integrations: integrations,
       mcp: mcp,
     );

@@ -270,6 +270,10 @@ jobs:
             need "^lib/$abi/libggml-htp-" "DSP libraries for the NPU backend"
           done
 
+          for lib in libentoli_media.so libavcodec.so; do
+            need "^lib/arm64-v8a/$lib\$" "$lib for arm64-v8a"
+          done
+
       - uses: ./.github/actions/upload-built
         with:
           file: dist/${{ env.AAB }}
@@ -288,8 +292,19 @@ jobs:
 
       - uses: ./.github/actions/linux-llama
 
+  linux-media:
+    needs: version
+    if: inputs.linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+
+      - uses: ./.github/actions/linux-media
+
   linux:
-    needs: [version, llama-linux]
+    needs: [version, llama-linux, linux-media]
     if: inputs.linux
     runs-on: ubuntu-latest
     steps:
@@ -566,6 +581,15 @@ jobs:
           ref: ${{ inputs.tag }}
 
       - uses: ./.github/actions/flutter-setup
+
+      - uses: msys2/setup-msys2@v2.35.0
+        with:
+          msystem: MINGW64
+          install: make mingw-w64-x86_64-gcc
+
+      - name: Build the media libraries
+        shell: msys2 {0}
+        run: ./tool/media/build.sh win-x64
 
       # Not the version code: FILEVERSION's 16-bit field overflows on it.
       - run: flutter build windows --release --build-number=0

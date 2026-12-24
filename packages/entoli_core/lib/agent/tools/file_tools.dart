@@ -13,6 +13,7 @@ import "../../model/shell.dart";
 import "../../model/tool_arg.dart";
 import "../../model/workspace.dart" show isUnder;
 import "../../model/mime.dart";
+import "../../model/media_tools.dart" show pdfToolName;
 import "../approval_gate.dart";
 import "../compact_prompt.dart" show charsPerToken;
 import "../llm/llm_client.dart";
@@ -20,7 +21,23 @@ import "../llm/readable_client.dart" show fileBudgetBytes;
 import "../memory/instructions.dart";
 import "../templates.dart" show sentenceList, substitute, systemProse;
 import "agent_tool.dart";
+import "pdf_tool.dart";
+import "skill_tool.dart";
 import "turn.dart";
+
+/// Where to send the model for a PDF it cannot read as itself: the `pdf` tool
+/// when it is handed, its skill when it can be loaded, else a command.
+String _pdfPointer(ToolOffer offer) {
+  if (PdfTool(offer).handed) {
+    return "Use the `$pdfToolName` tool on that path to extract its text or "
+        "render its pages.";
+  }
+  const documents = DocumentsScope();
+  if (SkillTool(offer).reaches(documents)) {
+    return "Load the `${documents.skill}` skill to use its tools on that path.";
+  }
+  return "Read it with a command at that path instead.";
+}
 
 /// The types `read` hands to the model as the file itself rather than decoding
 /// it as text.
@@ -220,8 +237,7 @@ class ReadTool extends AgentTool {
           returnCode: 0,
           output: pdf
               ? "${args.path} is a PDF, which this model cannot read "
-                    "directly. Read it with a command at that path instead, "
-                    "such as `pdftotext`."
+                    "directly. ${_pdfPointer(offer)}"
               : "${args.path} is an image, which this model cannot view. "
                     "A command can work with it at that path.",
         );
@@ -231,7 +247,7 @@ class ReadTool extends AgentTool {
         return ShellResult.failed(
           "${args.path} is ${formatSize(bytes.length)}, "
           "over the ${formatSize(limit)} a request can carry. "
-          "${pdf ? "Split it" : "Downscale it"} with a command, then read the result.",
+          "${pdf ? "Split or render it" : "Downscale it"}, then read the result.",
         );
       }
       attached = await turn.saved(

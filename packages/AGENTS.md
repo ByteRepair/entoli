@@ -5,7 +5,7 @@
 `packages/entoli_<capability>/` is one platform capability: the core's
 interfaces implemented with the Flutter plugins it takes, and nothing else.
 Adapters: voice, files, links, share, scanner, webview, sync_transport, shell,
-paths, menu, browser, integrations, cloud. An adapter depends on the core and
+paths, menu, browser, integrations, cloud, media. An adapter depends on the core and
 its plugins, never a front end, and on another adapter only where it builds on
 it. It may carry a self-registering plugin no Dart imports:
 `cryptography_flutter` in `entoli_sync_transport` puts the platform's ciphers

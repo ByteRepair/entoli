@@ -21,6 +21,7 @@ import "data/prompts/bundled_skills.dart";
 import "data/tls.dart";
 import "ui/app_licence.dart" show registerAppLicence;
 import "ui/bot_avatar/licence.dart";
+import "ui/native_media_licence.dart" show registerNativeMediaLicences;
 
 /// The app, started from the root's `main.dart`.
 class EntoliApp {
@@ -58,6 +59,7 @@ class EntoliApp {
     registerBundledFontLicences();
     registerBotAvatarLicence();
     registerBundledSkillLicences();
+    registerNativeMediaLicences();
     registerAppLicence();
     registerVoice();
     // Built here rather than by [AppRoot], so the platform's splash covers the

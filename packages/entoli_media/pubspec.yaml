@@ -1,0 +1,26 @@
+name: entoli_media
+description: >
+  The bundled PDFium, FFmpeg and ImageMagick behind the core's media ports:
+  located per platform, called over FFI on a worker isolate.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.12.2
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  entoli_core:
+    path: ../entoli_core
+  entoli_shell:
+    path: ../entoli_shell
+  ffi: ^2.1.4
+  path: ^1.9.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

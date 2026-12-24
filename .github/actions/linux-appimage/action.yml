@@ -25,6 +25,21 @@ runs:
         name: llama-linux
         path: ${{ runner.temp }}/llama-linux
 
+    - uses: actions/download-artifact@v8.0.1
+      with:
+        name: media-linux
+        path: ${{ runner.temp }}/media-linux
+
+    - name: Unpack the media libraries
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p build/media/linux-x64
+        tar -C build/media/linux-x64 -xf "$RUNNER_TEMP/media-linux/media-linux.tar"
+        test -f build/media/linux-x64/libentoli_media.so
+        compgen -G "build/media/linux-x64/libavcodec.so*" >/dev/null ||
+          { echo "::error::the media artifact has no libavcodec" >&2; exit 1; }
+
     - name: Unpack and check the model server
       shell: bash
       run: |
