@@ -5,6 +5,7 @@ import "package:entoli_core/view/chat/widgets/plan_view.dart" show taskLook;
 import "package:entoli_core/view/translation.dart";
 
 import "../../../core/l10n/translation.dart";
+import "strip_frame.dart";
 
 /// The chat's task list, in the stack above the composer while it has one.
 /// See "The task list, on screen" in
@@ -30,60 +31,37 @@ class _TodoStripState extends State<TodoStrip> {
     final scheme = theme.colorScheme;
     final total = list.items.length;
     final finished = list.allDone;
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          InkWell(
-            onTap: () => setState(() => _open = !_open),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Row(
-                children: [
-                  Icon(
-                    finished ? Icons.check_circle_outline : Icons.checklist,
-                    size: 16,
-                    color: scheme.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    "${list.done}/$total  ",
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                  Expanded(
-                    child: Text(
-                      list.headline(context.tr),
-                      style: theme.textTheme.bodyMedium,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  Icon(
-                    _open ? Icons.expand_more : Icons.expand_less,
-                    size: 18,
-                    semanticLabel: _open
-                        ? context.tr.chat.hideTheTasks
-                        : context.tr.chat.showTheTasks,
-                  ),
-                ],
-              ),
-            ),
+    return StripFrame(
+      open: _open,
+      onToggle: () => setState(() => _open = !_open),
+      chevronLabel: _open
+          ? context.tr.chat.hideTheTasks
+          : context.tr.chat.showTheTasks,
+      header: [
+        Icon(
+          finished ? Icons.check_circle_outline : Icons.checklist,
+          size: 16,
+          color: scheme.primary,
+        ),
+        const SizedBox(width: 8),
+        Text(
+          "${list.done}/$total  ",
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: scheme.onSurfaceVariant,
           ),
-          if (_open)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: _TodoChecklist(list: list),
-            ),
-        ],
+        ),
+        Expanded(
+          child: Text(
+            list.headline(context.tr),
+            style: theme.textTheme.bodyMedium,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      ],
+      body: (_) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: _TodoChecklist(list: list),
       ),
     );
   }

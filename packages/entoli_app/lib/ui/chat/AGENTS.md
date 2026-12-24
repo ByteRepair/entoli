@@ -115,14 +115,16 @@ their message.
 ## The task list, on screen
 
 The chat's newest `todo` list shows above the composer beside the goal's row —
-`TodoStrip` — done over total and the core's `TodoWords.headline`, opening in
-place to every task. It stays the chat's across turns (`ChatTodos.todos` over
-`TodoList.latestIn`; see "The task list (the `todo` tool)" in
-`packages/entoli_core/lib/agent/AGENTS.md`): a new prompt leaves it up, as does
-a say queued behind a running turn; it disappears when the list is replaced or
-cleared, and a finished list stays until then, saying it finished. Each `todo`
-call in the reply is a label (`TodoActivity`) reading as the task it moved to,
-"Task 2 of 5: …", opening to the list as that call wrote it; not spoken.
+`TodoStrip` — done over total and the core's `TodoWords.headline`, unfolding
+in place to every task. `TodoStrip` and `WaitingTray` draw in `StripFrame`: a
+header row whose chevron turns as its body unfolds (`Unfold`). It stays the
+chat's across turns (`ChatTodos.todos` over `TodoList.latestIn`; see "The task
+list (the `todo` tool)" in `packages/entoli_core/lib/agent/AGENTS.md`): a new
+prompt leaves it up, as does a say queued behind a running turn; it disappears
+when the list is replaced or cleared, and a finished list stays until then,
+saying it finished. Each `todo` call in the reply is a label (`TodoActivity`)
+reading as the task it moved to, "Task 2 of 5: …", opening to the list as that
+call wrote it; not spoken.
 
 ## A chat whose home device is elsewhere
 
@@ -195,7 +197,9 @@ built from disk. Disposal writes the chat's `sm.json` and drops its copy.
 
 `TurnSurface` stacks what stands above the composer, from the top: Continue,
 the approvals, what the browser needs, what is running, the says the turn has
-not read, the task list, and the goal.
+not read, the task list, and the goal. Every strip on it sits on
+`StripSurface` — the margin, the wash and `Corners.row` — a `Material`, so the
+ink of a tap lands on the wash rather than under it.
 
 `RunningStrip` is one row in `TurnSurface` above the composer. What is on it
 comes from `runningSources` in `packages/entoli_app/lib/app/running.dart`, a

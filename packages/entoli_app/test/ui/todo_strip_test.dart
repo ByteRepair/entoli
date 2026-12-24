@@ -23,11 +23,20 @@ void main() {
     expect(find.text("Fix the header"), findsOneWidget);
     expect(find.text("Run the tests"), findsNothing);
 
-    await tester.tap(find.text("Fix the header"));
-    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.expand_more));
+    await tester.pump();
+    expect(find.text("Read the parser"), findsOneWidget);
 
+    await tester.pumpAndSettle();
     expect(find.text("Read the parser"), findsOneWidget);
     expect(find.text("Run the tests"), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.expand_more));
+    await tester.pump();
+    expect(find.text("Read the parser"), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    expect(find.text("Read the parser"), findsNothing);
   });
 
   testWidgets("no list draws nothing", (tester) async {
