@@ -12,7 +12,7 @@ and each agent's editor one switch per integration the build knows.
 **An integration is a connector.** What it shares with an MCP server — a
 kind an agent is granted by, an access to ask for, tools behind a skill, the
 call template — is `Connector` (`../connectors/`); see "Connectors" in
-`packages/entoli_core/lib/agent/AGENTS.md`. What is the integration's own is
+`packages/entoli_core/lib/agent/connectors/AGENTS.md`. What is the integration's own is
 below.
 
 **An integration is three levels, each with one job.**
@@ -90,7 +90,7 @@ An integration's tools are hidden until the session has loaded the skill its
 kind names (`IntegrationKind.skill`, `device-calendar`): they are the longest
 part of the tool list on a device with several on, and most turns need none.
 `ConnectorScope` is the `ToolScope` of one such skill, built from the catalog
-by `tool_scopes.dart`; see "Tools" in `packages/entoli_core/lib/agent/AGENTS.md`.
+by `tool_scopes.dart`; see "Tools" in `packages/entoli_core/lib/agent/tools/AGENTS.md`.
 A sub-integration is behind its parent's skill, so one load shows both. The
 names start with `device-` because the app's skill is unlisted on a device
 without the integration, and a user's own skill called `email` must not be.

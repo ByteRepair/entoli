@@ -12,9 +12,9 @@ native halves, `BrowserChannel.kt` and `BrowserChannel.swift`, stay in the
 Runners, behind the `agent_chat/browser` method channel.
 
 What the tools offer, how they are gated, signing in and the notes the agent is
-told are "The browser" in `packages/entoli_core/lib/agent/AGENTS.md`; the chat's
+told are "The browser" in `packages/entoli_core/lib/agent/tools/browser.md`; the chat's
 card is "The agent's browser, on screen" in
-`packages/entoli_app/lib/ui/chat/AGENTS.md`.
+`packages/entoli_app/lib/ui/chat/widgets/AGENTS.md`.
 
 ## On the desktops
 

@@ -307,7 +307,7 @@ enum GoalChange {
 
 /// One change to the chat's goal, said after the message [afterMessageId], with
 /// [reason] saying why it stands where it does now; see "Goals" in
-/// `packages/entoli_core/lib/model/AGENTS.md`.
+/// `packages/entoli_core/lib/model/goals.md`.
 @freezed
 abstract class GoalMark with _$GoalMark {
   const factory GoalMark({
@@ -761,7 +761,7 @@ abstract class ToolResult with _$ToolResult {
     /// Where the whole of [output] was saved because it was too large to word
     /// in full, as the path the model was given; null where it was worded in
     /// full or the save failed. See "Tools" in
-    /// `packages/entoli_core/lib/agent/AGENTS.md`.
+    /// `packages/entoli_core/lib/agent/tools/AGENTS.md`.
     String? outputFile,
 
     /// What happened since the last call that the model should hear, beside the

@@ -7,7 +7,7 @@ import "room_view.dart";
 /// leaves live is replay's to answer, so a change is a [Rewrites] one, and
 /// is refused while any is in flight: a held-down arrow would compute each
 /// move from a conversation about to be replaced. See "Threads" in
-/// `packages/entoli_core/lib/model/AGENTS.md`.
+/// `packages/entoli_core/lib/model/conversation-log.md`.
 final class ThreadChanges {
   ThreadChanges(this._view, this._rewrites, this._loading);
 

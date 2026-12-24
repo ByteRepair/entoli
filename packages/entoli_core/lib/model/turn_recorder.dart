@@ -13,7 +13,7 @@ class TurnRecorder {
   /// A recorder with no log behind it, accumulating the parts and nothing else,
   /// which is what `BuiltinAgent` keeps so its conversation is derived from
   /// its own events — see "The projection" in
-  /// `packages/entoli_core/lib/model/AGENTS.md`.
+  /// `packages/entoli_core/lib/model/projection.md`.
   TurnRecorder.parts()
     : append = _writesNothing,
       onParts = null,

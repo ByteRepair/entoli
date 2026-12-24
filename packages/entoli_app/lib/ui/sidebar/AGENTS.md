@@ -193,7 +193,7 @@ before the hourglass of a temporary one. While that copy is in use the row is
 not called offline, and its menu works. With the device away, its chats not
 kept here leave the list, and its projects with none kept the switcher
 (`openableRemotesProvider`): all but the chat being read, until it is left. See
-"A chat kept offline" in `packages/entoli_app/lib/data/sync/AGENTS.md`.
+"A chat kept offline" in `packages/entoli_app/lib/data/sync/mirroring.md`.
 
 ## The combined project view
 

@@ -262,7 +262,7 @@ class SteerInbox {
 
 /// The turn's review moved the chat's goal: met, blocked, or paused for a model
 /// that kept stopping. The room writes it to the log as a `goal` record after
-/// the reply. See "Goals" in `packages/entoli_core/lib/model/AGENTS.md`.
+/// the reply. See "Goals" in `packages/entoli_core/lib/model/goals.md`.
 class GoalEvent extends AgentEvent {
   const GoalEvent(this.change, this.objective, {this.reason});
   final GoalChange change;
@@ -661,7 +661,7 @@ abstract class AgentBackend {
   ///
   /// [prompt] is the message being logged for this turn, not the text of it —
   /// what the model is shown of a user turn is the whole message, attachments
-  /// named rather than passed. See "The projection" in `packages/entoli_core/lib/model/AGENTS.md`.
+  /// named rather than passed. See "The projection" in `packages/entoli_core/lib/model/projection.md`.
   ///
   /// [participant] answers it, under their own file and in a session of
   /// their own. [mayDecline] offers it `end_turn`, in a room that has one —

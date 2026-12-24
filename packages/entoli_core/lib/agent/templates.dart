@@ -229,7 +229,7 @@ of this conversation, and answer from what it returns.""";
 /// **One renderer, called from both sides**: `BuiltinAgent` words the turn it
 /// is running and `projectionOf` words the same turn read back out of
 /// `conv.jsonl`, so [at] is the message's own `createdAt` rather than the
-/// clock. See "The projection" in `packages/entoli_core/lib/model/AGENTS.md`.
+/// clock. See "The projection" in `packages/entoli_core/lib/model/projection.md`.
 String userTurnText(String text, {required DateTime at, required bool first}) =>
     _withNow(first ? _firstTask(text) : text, at);
 
@@ -398,7 +398,7 @@ String hiddenTool(String name, String skill) =>
 /// the one it tracked just before it. Null where there is nothing to say: the
 /// turn's opening move, where nothing is tracked yet, a command that was killed
 /// or never ran, which leaves no directory to read, and one that stayed where
-/// it was. See "The projection" in `packages/entoli_core/lib/model/AGENTS.md`.
+/// it was. See "The projection" in `packages/entoli_core/lib/model/projection.md`.
 String? cwdChangedNote(String? before, String? after) =>
     (after == null || before == null || after == before)
     ? null
@@ -408,7 +408,7 @@ String? cwdChangedNote(String? before, String? after) =>
 /// preview of it, and the preview's length: Claude Code's own numbers — every
 /// tool at 50,000 unless it says otherwise (`bash` says 30,000:
 /// `BashTool.outputLimit`), a preview of the first 2,000. See "Tools" in
-/// `AGENTS.md`.
+/// `packages/entoli_core/lib/agent/tools/AGENTS.md`.
 const defaultInlineLimit = 50000;
 const previewChars = 2000;
 

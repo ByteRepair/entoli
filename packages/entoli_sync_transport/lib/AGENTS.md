@@ -20,7 +20,7 @@ keeps message boundaries, so one `send` is one message at the far end, which is
 what `ByteChannel` promises. Text messages are dropped. The incoming stream is
 single-subscription so nothing that arrives before the reader attaches is lost
 (see "Two things a loopback channel will not tell you" in
-`packages/entoli_app/lib/data/sync/AGENTS.md`). Closing the channel closes the
+`packages/entoli_app/lib/data/sync/turns.md`). Closing the channel closes the
 peer connection under it.
 
 `flutter_webrtc` is held below 1.6.2, whose Linux plugin segfaults on

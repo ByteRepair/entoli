@@ -147,7 +147,7 @@ sealed class ChatRecord with _$ChatRecord {
 
   /// The chat's goal changed, said after [afterMessageId] so a rewind past that
   /// message un-applies it. See "Goals" in
-  /// `packages/entoli_core/lib/model/AGENTS.md`.
+  /// `packages/entoli_core/lib/model/goals.md`.
   const factory ChatRecord.goal({
     required String afterMessageId,
     required GoalChange change,

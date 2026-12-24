@@ -45,7 +45,7 @@ object VoiceChannel {
 
     // What Settings picked, or null for whatever the device is set to. One
     // field for both engines, since the user was asked once; set by whichever
-    // half starts first. See "Which language it is asked in".
+    // half starts first. See "Which language it is asked in" in packages/entoli_voice/lib/system-engines.md.
     private var language: String? = null
 
     // The locale the engines are asked for; null being the device's is settled
@@ -264,7 +264,7 @@ object VoiceChannel {
     // --- Speech recognition ---
 
     // The shapes the request is tried in, declared in the order they are tried.
-    // See "What is asked, and what to do when it is refused" in AGENTS.md.
+    // See "What is asked, and what to do when it is refused" in packages/entoli_voice/lib/system-engines.md.
     private enum class Ask { OnDevice, Network, NetworkAnyLanguage }
 
     private var ask = Ask.OnDevice

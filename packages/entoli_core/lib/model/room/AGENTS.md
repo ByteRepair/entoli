@@ -131,7 +131,7 @@ file in a session of its own, and every reply names its author.
 - **What a participant may use is its own.** A participant's turn and a
   sub-agent's both run as the agent's `AgentDefinition`, so its `tools:` list
   holds in either role; see "Tools per agent" in
-  `packages/entoli_core/lib/model/AGENTS.md`.
+  `packages/entoli_core/lib/model/skills-and-agents.md`.
 
 ### The contract between direct and Omada chats
 

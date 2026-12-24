@@ -8,7 +8,7 @@ enum Stop {
 
   /// The app going away: the log is left open, so the chat offers Continue.
   /// See "Carrying on an interrupted turn" in
-  /// `packages/entoli_core/lib/model/AGENTS.md`.
+  /// `packages/entoli_core/lib/model/resuming.md`.
   interrupt,
 }
 

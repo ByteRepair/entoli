@@ -1676,7 +1676,7 @@ void main() {
         // The same invariant the `!` turn below keeps, for every other turn: a
         // chat reopened or regenerated has to send the text that was sent
         // before, or the on-device KV cache misses. See "The projection" in
-        // `packages/entoli_core/lib/model/AGENTS.md`.
+        // `packages/entoli_core/lib/model/projection.md`.
         final live = backendOver([
           [finish],
           [finish],
