@@ -17,6 +17,7 @@ import "package:entoli_core/model/sync/relay_signaling.dart";
 import "../tls.dart";
 import "cloud/cloud_sync.dart";
 import "connections.dart";
+import "crypto.dart";
 import "first_contact.dart";
 import "meeting.dart";
 import "peers.dart";
@@ -30,6 +31,7 @@ export "first_contact.dart" show PairingActivity, PairingStage;
 class SyncPairing {
   SyncPairing({
     required SyncIdentity identity,
+    required SyncCrypto crypto,
     required DeviceRegistry registry,
     required AppSettings Function() settings,
     String? Function()? turnPassword,
@@ -46,6 +48,7 @@ class SyncPairing {
   }) {
     _connections = PeerConnections(
       identity: identity,
+      crypto: crypto,
       registry: registry,
       settings: settings,
       turnPassword: turnPassword ?? () => null,

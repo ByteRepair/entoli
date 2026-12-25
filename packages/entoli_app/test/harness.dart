@@ -29,6 +29,7 @@ import "package:entoli_app/data/local/llama_engine.dart";
 import "package:entoli_app/data/local/local_engine.dart";
 import "package:entoli_app/data/local/startup_tools.dart";
 import "package:entoli_app/data/sync/peers.dart" show PeerState, PeerStatus;
+import "package:entoli_app/data/sync/crypto.dart";
 import "package:entoli_app/data/sync/sync_hub.dart"
     show FileSettingsLedger, RemoteChatEntry, RemoteProject, SyncHub;
 import "package:entoli_core/model/local_model.dart" show localProviderId;
@@ -40,6 +41,7 @@ import "package:entoli_core/model/sync/identity.dart";
 import "package:entoli_core/model/sync/peer_link.dart";
 import "package:entoli_core/model/sync/relay_signaling.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
+import "package:sodium/sodium.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/app_secrets.dart";
@@ -601,6 +603,11 @@ class TestApp {
   }
 }
 
+/// The libsodium instance the suite shares: the library is loaded once here.
+final Future<Sodium> _sodium = Future.sync(SodiumInit.init);
+
+Future<Sodium> testSodium() => _sodium;
+
 /// A real [SyncHub] with nothing under it: an in-memory registry and secret
 /// store, and no signaling, so it binds no socket and dials nothing.
 Future<SyncHub> testSyncHub({
@@ -610,24 +617,28 @@ Future<SyncHub> testSyncHub({
   RelayDial? relayDial,
   CloudBoard? cloudBoard,
   PeerLinkFactory? createLink,
-}) async => SyncHub(
-  identity: await SyncIdentity.load(FakeSecretStore()),
-  registry: devices ?? FakeDeviceRegistry(),
-  settings: settings ?? AppSettings.new,
-  lanSignaling: () => null,
-  // The VM has no WebRTC engine, so a route that gets as far as a peer
-  // connection fails here the way it would without the plugin.
-  createLink:
-      createLink ??
-      ({required iceServers}) =>
-          throw UnsupportedError("no peer connection under test"),
-  hostname: hostname,
-  // Nothing to dial by default, so a test that forgets one fails rather
-  // than reaching the network from whatever URL it configured.
-  relayDial: relayDial ?? FakeRelaySignaling().dial,
-  cloudBoard: cloudBoard,
-  settingsLedger: FileSettingsLedger(MemoryFileSystem(), "/sync/settings"),
-);
+}) async {
+  final identity = await SyncIdentity.load(FakeSecretStore());
+  return SyncHub(
+    identity: identity,
+    crypto: await SyncCrypto.load(await testSodium(), identity),
+    registry: devices ?? FakeDeviceRegistry(),
+    settings: settings ?? AppSettings.new,
+    lanSignaling: () => null,
+    // The VM has no WebRTC engine, so a route that gets as far as a peer
+    // connection fails here the way it would without the plugin.
+    createLink:
+        createLink ??
+        ({required iceServers}) =>
+            throw UnsupportedError("no peer connection under test"),
+    hostname: hostname,
+    // Nothing to dial by default, so a test that forgets one fails rather
+    // than reaching the network from whatever URL it configured.
+    relayDial: relayDial ?? FakeRelaySignaling().dial,
+    cloudBoard: cloudBoard,
+    settingsLedger: FileSettingsLedger(MemoryFileSystem(), "/sync/settings"),
+  );
+}
 
 /// Put a whole chat on disk as its state, then the records a turn would have
 /// appended; there is no whole-log write instead — see `ChatStore.append`.

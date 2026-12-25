@@ -12,6 +12,7 @@ import "package:entoli_core/model/sync/peer_link.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/model/sync/relay_signaling.dart";
 
+import "crypto.dart";
 import "framing.dart";
 import "handshake.dart";
 import "meeting.dart";
@@ -41,6 +42,7 @@ typedef Negotiation =
 class PeerConnections {
   PeerConnections({
     required this.identity,
+    required this.crypto,
     required this.registry,
     required this._settings,
     required this._turnPassword,
@@ -57,6 +59,7 @@ class PeerConnections {
   });
 
   final SyncIdentity identity;
+  final SyncCrypto crypto;
   final DeviceRegistry registry;
   final AppSettings Function() _settings;
 
