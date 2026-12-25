@@ -1,6 +1,10 @@
+import "dart:async";
+
 import "package:entoli_core/model/log.dart" show logFailure;
 import "package:entoli_core/model/models.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
 
+import "../providers.dart" show appHiddenProvider;
 import "composer.dart";
 
 /// The unsent content of one composer, kept on disk while the screen is left:
@@ -29,20 +33,29 @@ class ComposerDraft {
   Draft _current() =>
       (text: composer.field.message, attachments: composer.attachments);
 
+  /// Open the draft: read what was left and keep it whenever the app goes out
+  /// of sight, since a phone kills a hidden app without asking.
+  void start(Ref ref) {
+    unawaited(restore());
+    ref.listen(appHiddenProvider, (_, hidden) {
+      if (hidden) unawaited(keep());
+    });
+  }
+
   /// Read what was left and put it back, unless the user is already typing.
   Future<void> restore() async {
     try {
       final saved = await load();
-      _loaded = true;
-      if (_stopped || _closed || saved == null) return;
+      if (_stopped || saved == null) return;
       // Remember what is on disk even when not put back, so clearing the
       // composer later still clears it and replacing it drops its files.
       _saved = saved;
       if (composer.worthSending) return;
       composer.restore(saved);
     } catch (e) {
-      _loaded = true;
       logFailure("draft", "could not read $what", e);
+    } finally {
+      _loaded = true;
     }
   }
 
@@ -80,6 +93,7 @@ class ComposerDraft {
   /// The session is going: keep what is composed and stop any late restore.
   Future<void> close() async {
     _closed = true;
+    _stopped = true;
     await keep();
   }
 

@@ -11,7 +11,7 @@ import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
-import "../providers.dart" show appHiddenProvider, syncPeersProvider;
+import "../providers.dart" show syncPeersProvider;
 import "composer.dart";
 import "composer_draft.dart";
 import "devices/device.dart";
@@ -48,11 +48,7 @@ class NewChatSession {
       // notifies.
       Future(() => _ref.read(newChatPromptProvider.notifier).set(null));
     }, fireImmediately: true);
-    unawaited(_draft.restore());
-    _ref.listen(appHiddenProvider, (_, hidden) {
-      // A phone kills a hidden app without asking.
-      if (hidden) unawaited(_draft.keep());
-    });
+    _draft.start(_ref);
   }
 
   final Ref _ref;
@@ -132,13 +128,10 @@ class NewChatSession {
     final made = await _ref
         .read(projectProvider(place.value))
         .startChat(said, attachments: attachments, meta: meta.value);
-    if (made) {
-      unawaited(_draft.sent());
-      if (!_disposed) starting.value = false;
-      return;
-    }
+    if (made) unawaited(_draft.sent());
     if (_disposed) return;
     starting.value = false;
+    if (made) return;
     unawaited(_draft.restoreFailed((text: said, attachments: attachments)));
     say(_ref.read(translationProvider).shell.couldNotStartAChat);
   }

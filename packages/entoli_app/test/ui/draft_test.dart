@@ -42,6 +42,13 @@ void main() {
     await settleIo(tester);
   }
 
+  Future<(String, String)> twoChats(WidgetTester tester) =>
+      io(tester, () async {
+        final a = await app.repo.createChat(title: "first");
+        final b = await app.repo.createChat(title: "second");
+        return (a.state.id, b.state.id);
+      });
+
   Future<Map<String, dynamic>?> readAppState(WidgetTester tester) =>
       io(tester, () async {
         final file = File(app.config.appStateFile);
@@ -62,11 +69,7 @@ void main() {
   testWidgets("a chat's draft is saved to its state.json and comes back", (
     tester,
   ) async {
-    final (first, second) = await io(tester, () async {
-      final a = await app.repo.createChat(title: "first");
-      final b = await app.repo.createChat(title: "second");
-      return (a.state.id, b.state.id);
-    });
+    final (first, second) = await twoChats(tester);
     final selection = app.container.read(selectedChatIdProvider.notifier);
     await open(tester, first);
 
@@ -87,11 +90,7 @@ void main() {
   });
 
   testWidgets("typed blockquote text comes back as typed", (tester) async {
-    final (first, second) = await io(tester, () async {
-      final a = await app.repo.createChat(title: "first");
-      final b = await app.repo.createChat(title: "second");
-      return (a.state.id, b.state.id);
-    });
+    final (first, second) = await twoChats(tester);
     final selection = app.container.read(selectedChatIdProvider.notifier);
     await open(tester, first);
 
@@ -111,11 +110,7 @@ void main() {
   testWidgets("a draft's files are saved under the chat's draft directory", (
     tester,
   ) async {
-    final (first, second) = await io(tester, () async {
-      final a = await app.repo.createChat(title: "first");
-      final b = await app.repo.createChat(title: "second");
-      return (a.state.id, b.state.id);
-    });
+    final (first, second) = await twoChats(tester);
     final selection = app.container.read(selectedChatIdProvider.notifier);
     await open(tester, first);
 
@@ -146,11 +141,7 @@ void main() {
   });
 
   testWidgets("sending clears the saved draft and its files", (tester) async {
-    final (first, second) = await io(tester, () async {
-      final a = await app.repo.createChat(title: "first");
-      final b = await app.repo.createChat(title: "second");
-      return (a.state.id, b.state.id);
-    });
+    final (first, second) = await twoChats(tester);
     final selection = app.container.read(selectedChatIdProvider.notifier);
     await open(tester, first);
 
@@ -182,14 +173,7 @@ void main() {
   });
 
   testWidgets("a failed send puts the draft back and keeps it", (tester) async {
-    final first = (await io(
-      tester,
-      () => app.repo.createChat(title: "first"),
-    )).state.id;
-    final second = (await io(
-      tester,
-      () => app.repo.createChat(title: "second"),
-    )).state.id;
+    final (first, second) = await twoChats(tester);
     final selection = app.container.read(selectedChatIdProvider.notifier);
     await open(tester, first);
 

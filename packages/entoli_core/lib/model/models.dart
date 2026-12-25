@@ -854,7 +854,9 @@ bool draftIsEmpty(Draft draft) =>
 /// [ChatState] without its composer draft, which stays on the device it was
 /// typed on.
 extension ChatStateWithoutDraft on ChatState {
-  ChatState get withoutDraft => copyWith(draft: null, draftFiles: const []);
+  ChatState get withoutDraft => draft == null && draftFiles.isEmpty
+      ? this
+      : copyWith(draft: null, draftFiles: const []);
 }
 
 /// A file a saved draft is holding, under the directory its owner keeps: a

@@ -17,6 +17,7 @@ import "chat_meta.dart";
 import "chat_store.dart";
 import "chat_title.dart";
 import "documents.dart";
+import "draft_files.dart";
 import "goal.dart";
 import "keyed_queue.dart";
 import "models.dart";
@@ -419,13 +420,7 @@ class ChatRepository {
             await _dropDraftFiles(chatId, files);
             return;
           }
-          files.add(
-            DraftFile(
-              resource: resource,
-              filename: a.filename,
-              mimeType: a.mimeType,
-            ),
-          );
+          files.add(draftFileOf(a, resource));
         }
         final old = <DraftFile>[];
         // A draft is this device's alone: nothing else in the app reads it from
@@ -444,10 +439,7 @@ class ChatRepository {
           return;
         }
         final keep = {for (final f in files) f.resource};
-        await _dropDraftFiles(chatId, [
-          for (final f in old)
-            if (!keep.contains(f.resource)) f,
-        ]);
+        await _dropDraftFiles(chatId, draftFilesReplaced(old, keep));
       } catch (_) {
         await _dropDraftFiles(chatId, files);
         rethrow;
@@ -455,15 +447,12 @@ class ChatRepository {
     },
   );
 
-  Future<void> _dropDraftFiles(String chatId, List<DraftFile> files) async {
-    for (final f in files) {
-      try {
-        await _store.deleteDraftResource(chatId, f.resource);
-      } catch (e) {
-        logFailure("draft", "could not remove a draft file of $chatId", e);
-      }
-    }
-  }
+  Future<void> _dropDraftFiles(String chatId, List<DraftFile> files) =>
+      dropDraftFiles(
+        files,
+        (f) => _store.deleteDraftResource(chatId, f.resource),
+        "could not remove a draft file of $chatId",
+      );
 
   /// What [setDraft] saved with [chatId] left in its composer; null when it
   /// held nothing or the chat is gone.
@@ -1068,8 +1057,14 @@ class ChatRepository {
   /// Stop everything running in [chatId], its sub-agents included.
   Future<void> abortChat(String chatId) => _backend.abortChat(chatId);
 
-  Future<void> deleteChat(String id) =>
-      isMirrored(id) ? remote!.delete(id) : deleteHere(id);
+  Future<void> deleteChat(String id) async {
+    if (isMirrored(id)) {
+      await remote!.delete(id);
+      _mirrorDrafts.remove(id);
+    } else {
+      await deleteHere(id);
+    }
+  }
 
   /// What this device holds of [id]: the chat, or the copy of a paired device's.
   Future<void> deleteHere(String id) async {

@@ -21,11 +21,7 @@ class ChatSession {
   ChatSession(this._ref, this.chatId) {
     text = _ref.read(composerTextProvider)();
     composer = sessionComposer(_ref, text);
-    unawaited(_draft.restore());
-    _ref.listen(appHiddenProvider, (_, hidden) {
-      // A phone kills a hidden app without asking.
-      if (hidden) unawaited(_draft.keep());
-    });
+    _draft.start(_ref);
   }
 
   final Ref _ref;

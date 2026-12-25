@@ -31,16 +31,18 @@ class NewChatDraftStore {
     final json = await _read();
     if (json == null) return null;
     final text = json[_draftKey] as String? ?? "";
-    final attachments = <Attachment>[];
-    for (final f in _filesIn(json)) {
-      try {
-        final attachment = await _files.read(f);
-        if (attachment != null) attachments.add(attachment);
-      } catch (e) {
-        logFailure("draft", "a new-chat draft file could not be read", e);
-      }
-    }
-    final draft = (text: text, attachments: attachments);
+    final found = await Future.wait([
+      for (final f in _filesIn(json))
+        () async {
+          try {
+            return await _files.read(f);
+          } catch (e) {
+            logFailure("draft", "a new-chat draft file could not be read", e);
+            return null;
+          }
+        }(),
+    ]);
+    final draft = (text: text, attachments: found.nonNulls.toList());
     return draftIsEmpty(draft) ? null : draft;
   });
 
@@ -52,13 +54,7 @@ class NewChatDraftStore {
     try {
       for (final a in attachments) {
         final resource = await _files.save(a.filename, a.bytes);
-        written.add(
-          DraftFile(
-            resource: resource,
-            filename: a.filename,
-            mimeType: a.mimeType,
-          ),
-        );
+        written.add(draftFileOf(a, resource));
       }
       final next = {...json};
       if (draftIsEmpty(draft)) {
@@ -79,10 +75,7 @@ class NewChatDraftStore {
       rethrow;
     }
     final keep = {for (final f in written) f.resource};
-    await _drop([
-      for (final f in old)
-        if (!keep.contains(f.resource)) f,
-    ]);
+    await _drop(draftFilesReplaced(old, keep));
   });
 
   /// Wait for the draft writes queued so far, so a teardown can let them land.
@@ -117,15 +110,11 @@ class NewChatDraftStore {
     return files;
   }
 
-  Future<void> _drop(List<DraftFile> files) async {
-    for (final f in files) {
-      try {
-        await _files.delete(f);
-      } catch (e) {
-        logFailure("draft", "could not remove a new-chat draft file", e);
-      }
-    }
-  }
+  Future<void> _drop(List<DraftFile> files) => dropDraftFiles(
+    files,
+    _files.delete,
+    "could not remove a new-chat draft file",
+  );
 }
 
 final newChatDraftStoreProvider = Provider(

@@ -422,33 +422,33 @@ class FileChatStore implements ChatStore {
     String filename,
     Uint8List bytes,
   ) => _changes.run(chatId, () async {
-    if (await loadState(chatId) == null) return null;
-    final project = await projectOf(chatId);
-    await config.ensureChatDirs(chatId, project: project);
+    final located = await _locate(chatId);
+    if (located == null) return null;
     return DraftFiles(
       _fs,
-      config.draftDir(chatId, project: project),
+      config.draftDir(chatId, project: located.project),
     ).save(filename, bytes);
   });
 
   @override
   Future<Uint8List?> readDraftResource(String chatId, String resource) =>
       _changes.run(chatId, () async {
-        final file = await _draftFile(chatId, resource);
-        return file.existsSync() ? file.readAsBytes() : null;
+        final project = await projectOf(chatId);
+        return DraftFiles(
+          _fs,
+          config.draftDir(chatId, project: project),
+        ).readResource(resource);
       });
 
   @override
   Future<void> deleteDraftResource(String chatId, String resource) =>
       _changes.run(chatId, () async {
-        final file = await _draftFile(chatId, resource);
-        if (file.existsSync()) await file.delete();
+        final project = await projectOf(chatId);
+        await DraftFiles(
+          _fs,
+          config.draftDir(chatId, project: project),
+        ).deleteResource(resource);
       });
-
-  Future<File> _draftFile(String chatId, String resource) async {
-    final dir = config.draftDir(chatId, project: await projectOf(chatId));
-    return _fs.file(p.join(dir, p.basename(resource)));
-  }
 
   @override
   Future<ChatMeta> loadMeta(String chatId) async => ChatMeta.parse(
