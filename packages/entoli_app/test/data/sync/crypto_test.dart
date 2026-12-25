@@ -2,69 +2,94 @@ import "dart:async";
 import "dart:convert";
 import "dart:typed_data";
 
-import "package:entoli_app/data/sync/crypto.dart";
 import "package:entoli_core/model/sync/identity.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:sodium/sodium.dart";
 
 import "../../fakes.dart";
 
-/// That libsodium is loaded and does what sync asks of it.
+/// What `SyncCrypto` does over libsodium.
 void main() {
-  late Sodium sodium;
-
-  setUpAll(() async {
-    sodium = await SodiumInit.init();
-  });
-
   test("the signing key is the identity's key", () async {
     final identity = await SyncIdentity.load(FakeSecretStore());
-    final loaded = await SyncCrypto.load(sodium, identity);
+    final loaded = await testCrypto(identity);
     addTearDown(loaded.dispose);
 
     expect(loaded.publicKey, identity.publicKey);
-    final message = utf8.encode("hello");
+    final message = Uint8List.fromList(utf8.encode("hello"));
     expect(
       loaded.verify(message, loaded.sign(message), identity.publicKey),
       isTrue,
     );
     expect(
       loaded.verify(
-        utf8.encode("other"),
+        Uint8List.fromList(utf8.encode("other")),
         loaded.sign(message),
         identity.publicKey,
       ),
       isFalse,
     );
+    expect(loaded.verify(message, [1, 2, 3], identity.publicKey), isFalse);
+    expect(loaded.verify(message, loaded.sign(message), [1, 2, 3]), isFalse);
   });
 
-  test("two kx keypairs derive the same session keys on both sides", () {
-    final client = sodium.crypto.kx.keyPair();
-    final server = sodium.crypto.kx.keyPair();
-    addTearDown(client.secretKey.dispose);
-    addTearDown(server.secretKey.dispose);
+  test("the exchange key is its own key, not the seed's twin", () async {
+    final sodium = await testSodium();
+    final identity = await SyncIdentity.load(FakeSecretStore());
+    final loaded = await testCrypto(identity);
+    addTearDown(loaded.dispose);
 
-    final c = sodium.crypto.kx.clientSessionKeys(
-      clientPublicKey: client.publicKey,
-      clientSecretKey: client.secretKey,
-      serverPublicKey: server.publicKey,
+    // The key the identity seed would give if it were handed to crypto_box
+    // directly: the curve25519 twin of the signing key.
+    final seed = SecureKey.fromList(
+      sodium,
+      Uint8List.fromList(await identity.keyPair.extractPrivateKeyBytes()),
     );
-    final s = sodium.crypto.kx.serverSessionKeys(
-      serverPublicKey: server.publicKey,
-      serverSecretKey: server.secretKey,
-      clientPublicKey: client.publicKey,
-    );
-    addTearDown(c.rx.dispose);
-    addTearDown(c.tx.dispose);
-    addTearDown(s.rx.dispose);
-    addTearDown(s.tx.dispose);
+    addTearDown(seed.dispose);
+    final twin = sodium.crypto.box.seedKeyPair(seed);
+    addTearDown(twin.secretKey.dispose);
 
-    expect(c.tx.extractBytes(), s.rx.extractBytes());
-    expect(c.rx.extractBytes(), s.tx.extractBytes());
-    expect(c.tx.extractBytes(), isNot(c.rx.extractBytes()));
+    expect(loaded.exchangePublicKey, isNot(twin.publicKey));
+    expect(loaded.exchangePublicKey.length, 32);
+  });
+
+  test("two devices derive the same shared key, from either side", () async {
+    final a = await testCrypto(await SyncIdentity.load(FakeSecretStore()));
+    final b = await testCrypto(await SyncIdentity.load(FakeSecretStore()));
+    addTearDown(a.dispose);
+    addTearDown(b.dispose);
+
+    final aIsLower =
+        SyncIdentity.idOf(
+          a.publicKey,
+        ).compareTo(SyncIdentity.idOf(b.publicKey)) <
+        0;
+    final fromA = a.sharedKeyWith(b.exchangePublicKey, weAreLowerId: aIsLower);
+    final fromB = b.sharedKeyWith(a.exchangePublicKey, weAreLowerId: !aIsLower);
+
+    expect(fromA, fromB);
+    expect(fromA.length, 32);
+    expect(
+      () => a.sharedKeyWith(Uint8List(5), weAreLowerId: true),
+      throwsArgumentError,
+    );
+  });
+
+  test("a disposed SyncCrypto refuses to work", () async {
+    final identity = await SyncIdentity.load(FakeSecretStore());
+    final loaded = await testCrypto(identity);
+    loaded.dispose();
+    loaded.dispose();
+
+    expect(() => loaded.sign([1]), throwsA(isA<StateError>()));
+    expect(
+      () => loaded.verify([1], List.filled(64, 0), identity.publicKey),
+      throwsA(isA<StateError>()),
+    );
   });
 
   test("a secretstream push is pulled whole and in order", () async {
+    final sodium = await testSodium();
     final key = sodium.crypto.secretStream.keygen();
     addTearDown(key.dispose);
 

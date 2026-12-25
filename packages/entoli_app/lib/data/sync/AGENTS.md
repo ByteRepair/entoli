@@ -40,10 +40,12 @@ beside the keys, keyed by the same secret, for human confirmation — one 40-bit
 integer read out five bits at a time.
 
 Every cryptographic step is libsodium's (`sodium`, via `SyncCrypto` in
-`crypto.dart`, which holds the `Sodium` instance and this device's signing
-key seeded from its identity): `handshake.dart` only says what goes into the
-signature and the hash. There is no other crypto library in the app layer, and
-no nonce, KDF layout or key schedule is written here.
+`crypto.dart`, which holds the `Sodium` instance, the signing key and the
+exchange key seeded from the identity, and the one place `crypto_kx` roles are
+chosen): `handshake.dart` says which role and what goes into the signature and
+the hashes. No primitive, nonce or AEAD frame is written here;
+`package:crypto`'s SHA-256/HMAC remain for the relay room id, the reconnect
+token and the LAN probe proof, which are plain hashes.
 
 **`v` is the protocol version, and a mismatch is refused before anything
 else.** `SyncIdentity.protocolVersion` is bumped by any change an older build

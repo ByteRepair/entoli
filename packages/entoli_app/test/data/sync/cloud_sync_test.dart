@@ -57,7 +57,7 @@ void main() {
 
     test("a pair that has a secret keeps it", () async {
       await phone.cloud.refresh();
-      final card = await DeviceCard.read(
+      final card = DeviceCard.read(
         DeviceCard.noteOf(phone.id),
         board.notes[DeviceCard.noteOf(phone.id)]!,
         mac.crypto,
@@ -71,7 +71,7 @@ void main() {
     });
 
     test("a card older than a month is passed over", () async {
-      board.notes[DeviceCard.noteOf(phone.id)] = await DeviceCard.write(
+      board.notes[DeviceCard.noteOf(phone.id)] = DeviceCard.write(
         phone.crypto,
         name: "iPhone",
         sleeps: true,
@@ -94,7 +94,28 @@ void main() {
       });
 
       expect(
-        await DeviceCard.read(DeviceCard.noteOf(phone.id), forged, mac.crypto),
+        DeviceCard.read(DeviceCard.noteOf(phone.id), forged, mac.crypto),
+        isNull,
+      );
+    });
+
+    test("a card from before protocol 16 is passed over", () async {
+      await phone.cloud.refresh();
+      final theirCard =
+          jsonDecode(board.notes[DeviceCard.noteOf(phone.id)]!)
+              as Map<String, dynamic>;
+      final exchangeKey = base64Decode(theirCard["exchangeKey"] as String);
+      final oldSignature = phone.crypto.sign([
+        ...utf8.encode("entoli-cloud-card-v1"),
+        ...exchangeKey,
+      ]);
+      final old = jsonEncode({
+        ...theirCard,
+        "signature": base64Encode(oldSignature),
+      });
+
+      expect(
+        DeviceCard.read(DeviceCard.noteOf(phone.id), old, mac.crypto),
         isNull,
       );
     });
@@ -151,7 +172,7 @@ void main() {
 
     test("a device silent just now rests until the app is reopened", () async {
       final gone = await SyncIdentity.load(FakeSecretStore());
-      board.notes[DeviceCard.noteOf(gone.id)] = await DeviceCard.write(
+      board.notes[DeviceCard.noteOf(gone.id)] = DeviceCard.write(
         await testCrypto(gone),
         name: "Other Mac",
         sleeps: false,

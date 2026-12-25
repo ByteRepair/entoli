@@ -108,7 +108,7 @@ class CloudSync {
       _listening = true;
     }
     final notes = await _board.read();
-    _cards = await DeviceCard.allIn(notes, _crypto);
+    _cards = DeviceCard.allIn(notes, _crypto);
     await _pairWithNew();
     _dialer.hear(notes);
     // Last, as a device just woken has seconds to answer a dial in.
@@ -125,7 +125,7 @@ class CloudSync {
 
   Future<void> _putUpCard(Map<String, String> notes) async {
     final note = DeviceCard.noteOf(_identity.id);
-    final card = await DeviceCard.write(
+    final card = DeviceCard.write(
       _crypto,
       name: _deviceName(),
       sleeps: _board.wakesApp,
@@ -146,7 +146,7 @@ class CloudSync {
       if (passedOver.contains(card.device.id) || card.isStale) continue;
       await _registry.setPairingSecret(
         card.device.id,
-        await card.pairingSecret(_crypto),
+        card.pairingSecret(_crypto),
       );
       await _registry.add(card.device);
       paired = true;

@@ -1,5 +1,4 @@
 import "dart:async";
-import "dart:collection";
 import "dart:convert";
 import "dart:typed_data";
 
@@ -24,25 +23,23 @@ import "handshake.dart" show ChannelKeys, Handshake;
 /// bit) is inside the encrypted plaintext, so it is authenticated with the
 /// piece and cannot be changed or spliced.
 final class SecureChannel implements ByteChannel {
-  SecureChannel._(this._raw, this._reader, this._keys, this._sodium) {
-    _sendStream = _sodium.crypto.secretStream.pushEx(
+  SecureChannel._(this._raw, this._reader, this._keys, Sodium sodium) {
+    final sendStream = sodium.crypto.secretStream.pushEx(
       messageStream: _sendInput.stream,
       key: _keys.send,
     );
-    _sendSub = _sendStream.listen(
+    _sendSub = sendStream.listen(
       _onCipher,
       onError: (Object error, StackTrace stack) => _onSendFailed(error, stack),
     );
-    _recvStream = _sodium.crypto.secretStream
+    final recvStream = sodium.crypto.secretStream
         .createPullEx(_keys.recv, requireFinalized: false)
         .bind(_recvInput.stream);
-    _recvSub = _recvStream.listen(
+    _recvSub = recvStream.listen(
       _onPlain,
       onError: (Object error, StackTrace stack) =>
           _onReceiveFailed(error, stack),
-      onDone: () {
-        if (!_closed && !_controller.isClosed) unawaited(_controller.close());
-      },
+      onDone: _closeIncoming,
     );
   }
 
@@ -50,26 +47,23 @@ final class SecureChannel implements ByteChannel {
   static const typeBinary = 1;
   static const continued = 0x80;
 
-  /// Under the smallest maximum a peer negotiates (64KB), header and MAC
-  /// included.
+  /// A piece's plaintext is a type byte and at most this many payload bytes,
+  /// under the smallest data-channel maximum a peer negotiates (64KB).
   static const pieceBytes = 48 * 1024;
 
   final ByteChannel _raw;
   final ChannelReader _reader;
   final ChannelKeys _keys;
-  final Sodium _sodium;
 
-  late final SecretExStream<SecretStreamCipherMessage> _sendStream;
-  late final SecretExStream<SecretStreamPlainMessage> _recvStream;
   late final StreamSubscription<SecretStreamCipherMessage> _sendSub;
   late final StreamSubscription<SecretStreamPlainMessage> _recvSub;
 
   final _sendInput = StreamController<SecretStreamPlainMessage>();
   final _recvInput = StreamController<SecretStreamCipherMessage>();
 
-  /// One completer per plaintext handed to the push stream, completed when
-  /// its cipher message has left the raw channel.
-  final _sendQueue = Queue<Completer<void>>();
+  /// The send waiting for its cipher message to leave the raw channel. At most
+  /// one: [_producing] serialises the producers, each of which awaits its seal.
+  Completer<void>? _sealing;
 
   /// The stream this class exposes. Deliberately *not* a broadcast one: a
   /// broadcast controller drops what it is given while nobody is listening,
@@ -82,8 +76,12 @@ final class SecureChannel implements ByteChannel {
   @override
   Stream<Uint8List> get incoming => _controller.stream;
 
+  /// No more messages are accepted or sent in either direction.
   bool _closed = false;
-  bool _rawClosed = false;
+
+  /// The peer sent its final message; nothing more may be fed to the pull
+  /// stream, which is finalized as soon as it decrypts it.
+  bool _peerDone = false;
   bool _headerSent = false;
 
   /// Callers do not wait for each other: a turn publishes what it is doing
@@ -127,10 +125,11 @@ final class SecureChannel implements ByteChannel {
   /// [type] and the piece go inside the encrypted message; the continued bit
   /// is set on every piece but the last.
   Future<void> _dispatch(int type, Uint8List payload) {
-    if (_closed) throw StateError("secure channel closed");
+    if (_closed) return Future.error(StateError("secure channel closed"));
     final produced = _producing.then((_) async {
       var at = 0;
       do {
+        if (_closed) throw StateError("secure channel closed");
         final end = payload.length - at > pieceBytes
             ? at + pieceBytes
             : payload.length;
@@ -143,13 +142,12 @@ final class SecureChannel implements ByteChannel {
       } while (at < payload.length);
     });
     // The chain carries on after a failure; the caller still sees its own.
-    _producing = produced.catchError((_) {});
+    _producing = produced.then<void>((_) {}, onError: (_, _) {});
     return produced;
   }
 
   Future<void> _seal(Uint8List plain) {
-    final done = Completer<void>();
-    _sendQueue.add(done);
+    final done = _sealing = Completer<void>();
     _sendInput.add(SecretStreamPlainMessage(plain));
     return done.future;
   }
@@ -163,20 +161,38 @@ final class SecureChannel implements ByteChannel {
       _sendFrame(frame, null);
       return;
     }
-    _sendFrame(frame, _sendQueue.isEmpty ? null : _sendQueue.removeFirst());
+    final done = _sealing;
+    _sealing = null;
+    _sendFrame(frame, done);
   }
 
   void _sendFrame(Uint8List frame, Completer<void>? done) {
-    if (_rawClosed) {
-      done?.completeError(StateError("secure channel closed"));
+    if (_closed) {
+      _complete(done, StateError("secure channel closed"));
       return;
     }
     final sent = _sending.then((_) => _raw.send(frame));
-    _sending = sent.catchError((_) {});
-    if (done == null) {
-      unawaited(sent.then<void>((_) {}, onError: (_, _) {}));
+    _sending = sent.then<void>(
+      (_) => _complete(done),
+      onError: (Object error, StackTrace stack) {
+        if (done != null) {
+          _complete(done, error);
+        } else if (!_closed) {
+          // The header or a closing message: no caller is waiting, but the
+          // direction is broken all the same.
+          logFailure("sync", "a frame could not be sent", error);
+          _fail(error);
+        }
+      },
+    );
+  }
+
+  void _complete(Completer<void>? done, [Object? error]) {
+    if (done == null || done.isCompleted) return;
+    if (error == null) {
+      done.complete();
     } else {
-      unawaited(sent.then((_) => done.complete(), onError: done.completeError));
+      done.completeError(error);
     }
   }
 
@@ -185,7 +201,7 @@ final class SecureChannel implements ByteChannel {
   /// here.
   void listen() {
     unawaited(() async {
-      while (!_closed) {
+      while (!_closed && !_peerDone) {
         Uint8List frame;
         try {
           frame = await _reader.next();
@@ -197,25 +213,36 @@ final class SecureChannel implements ByteChannel {
           _controller.addError(error);
           break;
         }
-        if (_closed) break;
-        if (!_recvInput.isClosed) {
+        if (_closed || _peerDone) break;
+        try {
           _recvInput.add(SecretStreamCipherMessage(frame));
+        } catch (error, stack) {
+          _onReceiveFailed(error, stack);
+          break;
         }
       }
-      if (!_closed && !_recvInput.isClosed) unawaited(_recvInput.close());
+      if (!_recvInput.isClosed) unawaited(_recvInput.close());
     }());
   }
 
   void _onPlain(SecretStreamPlainMessage plain) {
+    if (plain.tag == SecretStreamMessageTag.finalPush) {
+      _peerDone = true;
+      _closeIncoming();
+      return;
+    }
     final bytes = plain.message;
-    // The empty final message a closing push stream sends, or a peer that
-    // only had a header to give.
-    if (bytes.isEmpty) return;
+    // The empty message a closing push stream sends.
+    if (bytes.isEmpty || _closed) return;
     final piece = Uint8List.sublistView(bytes, 1);
     _pieces.add(piece);
-    if (bytes[0] & continued == 0 && !_closed) {
+    if (bytes[0] & continued == 0) {
       _controller.add(_pieces.takeBytes());
     }
+  }
+
+  void _closeIncoming() {
+    if (!_controller.isClosed) unawaited(_controller.close());
   }
 
   final _pieces = BytesBuilder(copy: false);
@@ -239,44 +266,45 @@ final class SecureChannel implements ByteChannel {
   void _fail(Object error) {
     if (_closed) return;
     _closed = true;
-    _drainSendQueue(error);
+    _drainSeal(error);
     if (!_controller.isClosed) {
       _controller.addError(error);
       unawaited(_controller.close());
     }
-    _rawClosed = true;
+    unawaited(_teardown());
     unawaited(_raw.close());
   }
 
-  void _drainSendQueue(Object error) {
-    while (_sendQueue.isNotEmpty) {
-      final done = _sendQueue.removeFirst();
-      if (!done.isCompleted) done.completeError(error);
-    }
+  void _drainSeal(Object error) {
+    final pending = _sealing;
+    _sealing = null;
+    _complete(pending, error);
   }
+
+  Future<void>? _tearing;
+
+  /// Releases what this channel owns, exactly once. The input streams are
+  /// closed before their subscriptions are cancelled: closing them is what
+  /// makes the secretstream transformers dispose their native state, and
+  /// cancelling a subscription first never delivers that `done`.
+  Future<void> _teardown() => _tearing ??= () async {
+    _drainSeal(StateError("secure channel closed"));
+    await _sendInput.close();
+    await _recvInput.close();
+    await _sendSub.cancel();
+    await _recvSub.cancel();
+    _keys.dispose();
+  }();
 
   @override
   Future<void> close() async {
-    if (_closed) return;
     _closed = true;
-    // Closing the push stream sends its final empty message; let what was
-    // already queued go out, then take the channel down.
-    _drainSendQueue(StateError("secure channel closed"));
-    unawaited(_sendInput.close());
-    try {
-      await _producing.timeout(const Duration(seconds: 2));
-      await _sending.timeout(const Duration(seconds: 2));
-    } catch (_) {}
     // Not awaited: closing a single-subscription controller nobody ever
     // listened to does not complete until something does, and a channel torn
     // down before its reader was attached — a refused pairing — is exactly
     // that. The raw channel below has to be closed either way.
-    unawaited(_controller.close());
-    await _recvSub.cancel();
-    await _sendSub.cancel();
-    await _recvInput.close();
-    _keys.dispose();
-    _rawClosed = true;
+    _closeIncoming();
+    await _teardown();
     await _raw.close();
   }
 }
@@ -286,14 +314,6 @@ class FrameAuthenticationException implements Exception {
 
   @override
   String toString() => "a frame failed authentication";
-}
-
-class FrameFormatException implements Exception {
-  const FrameFormatException(this.message);
-  final String message;
-
-  @override
-  String toString() => message;
 }
 
 /// JSON helpers over a [SecureChannel]'s control type. Everything the two

@@ -71,17 +71,11 @@ them all.
 
 The pairing secret's base64 handling is in `signaling/AGENTS.md`.
 
-### Two things a loopback channel will not tell you
+### One thing a loopback channel will not tell you
 
-Both of these shipped, and both passed every test over a loopback
-`ByteChannel`. They are here because the next change to this layer can make
-either mistake again and nothing automated will notice.
-
-**A frame off a real data channel is a view into a larger buffer.** The header
-is read with `ByteData.sublistView(frame)`; `ByteData.view(frame.buffer)`
-ignores where the view starts, so the counter came out of whatever happened to
-be in front of it. A loopback channel hands back freshly allocated lists at
-offset zero, where the two spellings agree.
+It shipped, and it passed every test over a loopback `ByteChannel`. It is here
+because the next change to this layer can make the same mistake again and
+nothing automated will notice.
 
 **Nothing the peer sends may be dropped before this side listens.** The other
 side sends the moment *its* human has confirmed the codes, which can be long

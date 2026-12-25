@@ -2,6 +2,7 @@ import "dart:async";
 import "dart:convert";
 import "dart:typed_data";
 
+import "package:entoli_core/model/link_bytes.dart";
 import "package:entoli_core/model/sync/channel.dart";
 import "package:entoli_core/model/sync/identity.dart";
 import "package:sodium/sodium.dart";
@@ -27,7 +28,7 @@ import "crypto.dart";
 /// either victim, and its first framed message fails to authenticate. The SAS
 /// derived beside the keys lets two humans confirm it by eye as well.
 class Handshake {
-  Handshake(this._crypto, {required this.pairingSecret, this.name = ""});
+  Handshake(this.crypto, {required this.pairingSecret, this.name = ""});
 
   static const info = "entoli-channel-v1";
   static const _sigContext = "entoli-handshake-v1";
@@ -35,11 +36,9 @@ class Handshake {
 
   static const timeout = Duration(seconds: 15);
 
-  final SyncCrypto _crypto;
-  final String pairingSecret;
-
   /// What the channel built from these keys encrypts with.
-  SyncCrypto get crypto => _crypto;
+  final SyncCrypto crypto;
+  final String pairingSecret;
 
   /// This device's name, as the other side's registry will hold it.
   final String name;
@@ -63,14 +62,14 @@ class Handshake {
     required bool initiator,
     required ChannelReader reader,
   }) async {
-    final sodium = _crypto.sodium;
+    final sodium = crypto.sodium;
     final eph = sodium.crypto.kx.keyPair();
     try {
       final hello = {
         "v": SyncIdentity.protocolVersion,
         "role": initiator ? "i" : "j",
-        "id": SyncIdentity.idOf(_crypto.publicKey),
-        "pk": base64Encode(_crypto.publicKey),
+        "id": crypto.id,
+        "pk": crypto.publicKeyB64,
         "eph": base64Encode(eph.publicKey),
         "name": name,
       };
@@ -104,6 +103,10 @@ class Handshake {
       }
       final remotePk = base64Decode(remote["pk"] as String);
       final remoteEph = base64Decode(remote["eph"] as String);
+      if (remotePk.length != sodium.crypto.sign.publicKeyBytes ||
+          remoteEph.length != sodium.crypto.kx.publicKeyBytes) {
+        throw const HandshakeException("peer key is malformed");
+      }
       // The id is what the registry pins and a reconnect is held to, so it
       // must be the one the signing key stands for, not whatever the peer
       // claims.
@@ -112,24 +115,24 @@ class Handshake {
       }
       _peer = PeerIdentity(
         id: remote["id"] as String,
-        publicKey: Uint8List.fromList(remotePk),
+        publicKey: remotePk,
         name: (remote["name"] as String?) ?? "",
       );
 
       // Fixed order by role, so both sides hash the same bytes — local
       // first would have each side signing its own ordering.
-      List<int> transcript() => [
+      final transcript = Uint8List.fromList([
         ...utf8.encode(_sigContext),
         ...(initiator ? eph.publicKey : remoteEph),
         ...(initiator ? remoteEph : eph.publicKey),
-        ...(initiator ? _crypto.publicKey : remotePk),
-        ...(initiator ? remotePk : _crypto.publicKey),
-      ];
+        ...(initiator ? crypto.publicKey : remotePk),
+        ...(initiator ? remotePk : crypto.publicKey),
+      ]);
 
       bool verify(Object? sig) =>
-          _crypto.verify(transcript(), base64Decode(sig as String), remotePk);
+          crypto.verify(transcript, base64Decode(sig as String), remotePk);
 
-      List<int> sign() => _crypto.sign(transcript());
+      Uint8List sign() => crypto.sign(transcript);
 
       ChannelKeys keys;
       if (initiator) {
@@ -175,29 +178,28 @@ class Handshake {
   ChannelKeys _keys({
     required bool initiator,
     required KeyPair eph,
-    required List<int> remoteEph,
+    required Uint8List remoteEph,
   }) {
-    final sodium = _crypto.sodium;
-    final kx = initiator
-        ? sodium.crypto.kx.clientSessionKeys(
-            clientPublicKey: eph.publicKey,
-            clientSecretKey: eph.secretKey,
-            serverPublicKey: Uint8List.fromList(remoteEph),
-          )
-        : sodium.crypto.kx.serverSessionKeys(
-            serverPublicKey: eph.publicKey,
-            serverSecretKey: eph.secretKey,
-            clientPublicKey: Uint8List.fromList(remoteEph),
-          );
-    // Normalised before decoding: `generatePsk` strips the padding so the
-    // secret fits in a QR without an `=` in it, and a bare `base64Decode`
-    // refuses a length that is not a multiple of four — which every real
-    // secret is, being 32 bytes. `normalize` also accepts either alphabet, so
-    // a secret that came through a QR and one typed by hand agree.
-    final psk = SecureKey.fromList(
-      sodium,
-      base64Url.decode(base64Url.normalize(pairingSecret)),
-    );
+    final sodium = crypto.sodium;
+    final secret = decodeLinkBytes(pairingSecret);
+    // The keyed BLAKE2b below takes a key of 16..64 bytes; anything else is
+    // not a pairing secret at all.
+    if (secret.length < sodium.crypto.genericHash.keyBytesMin ||
+        secret.length > sodium.crypto.genericHash.keyBytesMax) {
+      throw const HandshakeException("pairing secret is malformed");
+    }
+    final SessionKeys kx;
+    try {
+      kx = SyncCrypto.sessionKeys(
+        sodium,
+        mine: eph,
+        theirs: remoteEph,
+        weAreClient: initiator,
+      );
+    } on SodiumException {
+      throw const HandshakeException("key exchange failed");
+    }
+    final psk = SecureKey.fromList(sodium, secret);
     try {
       // Both sides hold the same pair of kx session keys, one per direction:
       // the initiator's sending key is the joiner's receiving one.
@@ -207,34 +209,34 @@ class Handshake {
 
       // BLAKE2b keyed by the pairing secret over the kx session keys: the
       // pairing secret is mixed in without any other derivation.
-      final derived = sodium.crypto.genericHash.call(
-        message: Uint8List.fromList([...utf8.encode(info), ...material]),
-        outLen: 64,
-        key: psk,
-      );
-      final sasSeed = sodium.crypto.genericHash.call(
-        message: Uint8List.fromList([...utf8.encode(_sasInfo), ...material]),
-        outLen: 16,
-        key: psk,
-      );
-      _sasText = formatSas(sasSeed.sublist(0, 5));
+      Uint8List derive(String label, int outLen) =>
+          sodium.crypto.genericHash.call(
+            message: Uint8List.fromList([...utf8.encode(label), ...material]),
+            outLen: outLen,
+            key: psk,
+          );
+      final derived = derive(info, 64);
+      _sasText = formatSas(derive(_sasInfo, 16));
 
       // Labels are fixed to roles, not sides: a2b is always the initiator's
       // sending key, whichever end of the wire this is.
       return ChannelKeys(
         send: SecureKey.fromList(
           sodium,
-          initiator ? derived.sublist(0, 32) : derived.sublist(32),
+          initiator
+              ? Uint8List.sublistView(derived, 0, 32)
+              : Uint8List.sublistView(derived, 32),
         ),
         recv: SecureKey.fromList(
           sodium,
-          initiator ? derived.sublist(32) : derived.sublist(0, 32),
+          initiator
+              ? Uint8List.sublistView(derived, 32)
+              : Uint8List.sublistView(derived, 0, 32),
         ),
       );
     } finally {
       psk.dispose();
-      kx.rx.dispose();
-      kx.tx.dispose();
+      kx.dispose();
     }
   }
 

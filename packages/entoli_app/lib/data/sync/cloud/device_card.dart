@@ -20,7 +20,12 @@ class DeviceCard {
   });
 
   static const _prefix = "device/";
-  static const _signed = "entoli-cloud-card-v1";
+
+  /// Carries the version of what the card means: the signature context was
+  /// bumped with protocol 16 so a card from before the libsodium exchange key
+  /// is refused rather than paired into a secret neither side can derive.
+  static const _signed = "entoli-cloud-card-v2";
+  static final _signedBytes = utf8.encode(_signed);
 
   /// The device as pairing with it files it.
   final PairedDevice device;
@@ -35,21 +40,21 @@ class DeviceCard {
 
   static const _life = Duration(days: 30);
 
-  final List<int> _exchangeKey;
+  final Uint8List _exchangeKey;
 
   static String noteOf(String deviceId) => "$_prefix$deviceId";
 
   /// The text of [crypto]'s card, the same for the whole of [day].
-  static Future<String> write(
+  static String write(
     SyncCrypto crypto, {
     required String name,
     required bool sleeps,
     required DateTime day,
-  }) async {
+  }) {
     final exchangeKey = crypto.exchangePublicKey;
     final signature = crypto.sign(_toSign(exchangeKey));
     return jsonEncode({
-      "publicKey": base64Encode(crypto.publicKey),
+      "publicKey": crypto.publicKeyB64,
       "exchangeKey": base64Encode(exchangeKey),
       "signature": base64Encode(signature),
       "name": name,
@@ -59,13 +64,13 @@ class DeviceCard {
   }
 
   /// The cards among [notes], by the id of the device whose each is.
-  static Future<Map<String, DeviceCard>> allIn(
+  static Map<String, DeviceCard> allIn(
     Map<String, String> notes,
     SyncCrypto crypto,
-  ) async {
+  ) {
     final cards = <String, DeviceCard>{};
     for (final MapEntry(key: note, value: text) in notes.entries) {
-      final card = await read(note, text, crypto);
+      final card = read(note, text, crypto);
       if (card != null) cards[card.device.id] = card;
     }
     return cards;
@@ -73,16 +78,15 @@ class DeviceCard {
 
   /// The card in a note, or null where the note is not one or does not prove
   /// itself the device's it names.
-  static Future<DeviceCard?> read(
-    String note,
-    String text,
-    SyncCrypto crypto,
-  ) async {
+  static DeviceCard? read(String note, String text, SyncCrypto crypto) {
     if (!note.startsWith(_prefix)) return null;
     try {
       final json = jsonDecode(text) as Map<String, dynamic>;
       final publicKey = base64Decode(json["publicKey"] as String);
       final exchangeKey = base64Decode(json["exchangeKey"] as String);
+      if (exchangeKey.length != crypto.sodium.crypto.kx.publicKeyBytes) {
+        return null;
+      }
       final id = SyncIdentity.idOf(publicKey);
       final isTheirs = crypto.verify(
         _toSign(exchangeKey),
@@ -107,17 +111,14 @@ class DeviceCard {
     }
   }
 
-  Future<String> pairingSecret(SyncCrypto crypto) async {
+  String pairingSecret(SyncCrypto crypto) {
     final secret = crypto.sharedKeyWith(
-      Uint8List.fromList(_exchangeKey),
-      weAreLowerId:
-          SyncIdentity.idOf(crypto.publicKey).compareTo(device.id) < 0,
+      _exchangeKey,
+      weAreLowerId: crypto.id.compareTo(device.id) < 0,
     );
     return encodeLinkBytes(secret);
   }
 
-  static List<int> _toSign(List<int> exchangeKey) => [
-    ...utf8.encode(_signed),
-    ...exchangeKey,
-  ];
+  static Uint8List _toSign(List<int> exchangeKey) =>
+      Uint8List.fromList([..._signedBytes, ...exchangeKey]);
 }
