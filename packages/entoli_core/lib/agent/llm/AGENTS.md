@@ -124,13 +124,10 @@ a model.
 (`model/provider_logo.dart`), which the tour's model rows and the import cards
 draw with `ProviderLogoMark` (`view/widgets/provider_logo.dart`). A provider
 naming no mark — an endpoint typed in by hand — gets `ProviderLogo.generic`,
-the cloud the fallback wears. A brand's mark is the provider's own artwork from
-its press or brand kit, in `packages/entoli_core/assets/logos/` — a `light`
-and a `dark` file where the mark is a single ink, and the kit's own one-colour
-variant where the full-colour file needs masks or filters flutter_svg does not
-draw. The two that belong to
-nobody — the cloud and the chip of a model on this device — are drawn in the
-theme's ink.
+the cloud the fallback wears. A brand's mark is the provider's own artwork in
+`packages/entoli_core/assets/logos/` (see `ProviderLogoMark`); the two that
+belong to nobody — the cloud and the chip of a model on this device — are
+drawn in the theme's ink.
 
 `providerOf`, the presets and the tour's list are the app's
 (`packages/entoli_app/lib/data/builtin/llm/providers/presets.dart`), beside the

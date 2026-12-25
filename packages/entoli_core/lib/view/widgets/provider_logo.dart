@@ -122,10 +122,6 @@ class _DrawnMarkPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..isAntiAlias = true;
-    final fill = Paint()
-      ..color = ink
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
 
     Offset at(double x, double y) => Offset(x * size, y * size);
     void line(double x1, double y1, double x2, double y2) =>
@@ -173,7 +169,10 @@ class _DrawnMarkPainter extends CustomPainter {
         );
         canvas.drawRect(
           Rect.fromLTRB(0.44 * size, 0.44 * size, 0.56 * size, 0.56 * size),
-          fill,
+          Paint()
+            ..color = ink
+            ..style = PaintingStyle.fill
+            ..isAntiAlias = true,
         );
         for (final p in const [0.44, 0.56]) {
           line(0.26, p, 0.34, p);

@@ -11,9 +11,8 @@ carries its allowances), and its X asks before removing one, since the key and a
 program's sign-in go with it. A row opens the providers editor on it (see "The
 providers editor" below). Adding one opens `showProviderPicker`
 (`provider_picker.dart`), a page of its own: every preset and every program this
-platform runs, as a card under its company's `ProviderMark` (an initial, the
-model catalog's too; the tour and the import page wear the provider's own mark
-with `ProviderLogoMark`), with no grouping,
+platform runs, as a card under its company's `ProviderMark` (an initial — a
+provider's own mark is `ProviderLogoMark`'s), with no grouping,
 every card one size in a centred grid (`_CardGrid`), its tags scrolling inside
 it rather than growing it. Above the cards are three rows of `ToggleChip`s: the
 `ProviderTag`s (Private, Opt-in data collection, Opt-out data collection, Paid,

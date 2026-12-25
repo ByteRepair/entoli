@@ -32,11 +32,7 @@ void main() {
   });
 
   test("every mark has artwork, except the two nobody's", () {
-    final drawn = {
-      for (final logo in ProviderLogo.values)
-        if (providerLogoAsset(logo, brightness: Brightness.light) == null) logo,
-    };
-    expect(drawn, {ProviderLogo.generic, ProviderLogo.onDevice});
+    expect(_drawn(), {ProviderLogo.generic, ProviderLogo.onDevice});
   });
 
   test("every brand mark's artwork decodes for each brightness", () async {
@@ -66,22 +62,21 @@ void main() {
     }
   });
 
-  test("the licence page names the marks' owners", () async {
+  test("the licence page carries the marks' notice", () async {
     registerProviderMarkNotice();
     final notice = (await LicenseRegistry.licenses.toList()).where(
       (l) => l.packages.contains("Provider marks"),
     );
     expect(notice, isNotEmpty);
-    expect(notice.first.paragraphs.first.text, contains("trademarks"));
+    expect(
+      notice.first.paragraphs.first.text,
+      contains("trademarks of their respective owners"),
+    );
   });
 
   testWidgets("every mark paints at a row and a card size", (tester) async {
+    final withArt = ProviderLogo.values.length - _drawn().length;
     for (final brightness in Brightness.values) {
-      final withArt = ProviderLogo.values
-          .where(
-            (logo) => providerLogoAsset(logo, brightness: brightness) != null,
-          )
-          .length;
       await tester.pumpWidget(
         MaterialApp(
           theme: entoliTheme(brightness),
@@ -110,25 +105,26 @@ void main() {
   });
 }
 
+/// The marks with no artwork of their own, drawn in code.
+Set<ProviderLogo> _drawn() => {
+  for (final logo in ProviderLogo.values)
+    if (providerLogoAsset(logo, brightness: Brightness.light) == null) logo,
+};
+
+final _fill = RegExp(r'<(?:svg|path|polygon)[^>]*\bfill="([^"]+)"');
+
 /// The luminance of each fill in [svg] that paints a shape: 0 is black, 1 is
 /// white.
 Iterable<double> _inks(String svg) sync* {
-  for (final match in RegExp(
-    r'<(?:svg|path|polygon)[^>]*\bfill="([^"]+)"',
-  ).allMatches(svg)) {
+  for (final match in _fill.allMatches(svg)) {
     final fill = match.group(1)!;
     if (fill == "none" || fill.startsWith("url(")) continue;
     yield switch (fill) {
       "white" => 1,
       "black" => 0,
-      _ => _luminance(int.parse(fill.substring(1), radix: 16)),
+      _ => Color(
+        0xFF000000 | int.parse(fill.substring(1), radix: 16),
+      ).computeLuminance(),
     };
   }
-}
-
-double _luminance(int rgb) {
-  final r = ((rgb >> 16) & 0xff) / 255;
-  final g = ((rgb >> 8) & 0xff) / 255;
-  final b = (rgb & 0xff) / 255;
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
