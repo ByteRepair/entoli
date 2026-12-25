@@ -1,7 +1,8 @@
 import "dart:async";
 
 import "package:entoli_core/model/chat_repository.dart";
-import "package:entoli_core/model/models.dart" show ChatState;
+import "package:entoli_core/model/models.dart"
+    show ChatState, ChatStateWithoutDraft;
 import "package:entoli_core/model/sync/protocol.dart";
 
 import "peer_requests.dart";
@@ -106,6 +107,7 @@ class ChatListing {
   Future<List<ChatState>> _list(ChatRepository repo) async {
     final chats = await repo.listChats();
     _told = {for (final chat in chats) chat.id};
-    return chats;
+    // A composer draft stays on the device it was typed on.
+    return [for (final chat in chats) chat.withoutDraft];
   }
 }

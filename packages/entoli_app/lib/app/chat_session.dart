@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:flutter/foundation.dart" show ChangeNotifier;
 import "package:entoli_core/model/server_prompts.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -8,6 +10,7 @@ import "package:entoli_core/transcript/turn_driver.dart";
 
 import "../providers.dart";
 import "composer.dart";
+import "composer_draft.dart";
 import "devices/chat.dart";
 import "mirror_controller.dart" show Undelivered;
 import "session_composer.dart";
@@ -18,6 +21,7 @@ class ChatSession {
   ChatSession(this._ref, this.chatId) {
     text = _ref.read(composerTextProvider)();
     composer = sessionComposer(_ref, text);
+    _draft.start(_ref);
   }
 
   final Ref _ref;
@@ -25,6 +29,15 @@ class ChatSession {
 
   late final ComposerText text;
   late final ComposerModel composer;
+
+  late final _repo = _ref.read(chatRepositoryProvider);
+
+  late final _draft = ComposerDraft(
+    composer: composer,
+    load: () => _repo.loadDraft(chatId),
+    save: (draft) => _repo.setDraft(chatId, draft),
+    what: "$chatId's draft",
+  );
 
   /// [text] sent into [driver]'s turn, or queued after it. Something said
   /// over a browser upload waiting on the user is their answer to it: the
@@ -37,6 +50,7 @@ class ChatSession {
     bool queue = false,
     required void Function(String message) say,
   }) async {
+    _draft.sending();
     final browser = _ref.read(agentBrowserProvider);
     if (browser.available && browser.configured) {
       browser
@@ -47,9 +61,12 @@ class ChatSession {
     }
     try {
       await driver.send(text, attachments: attachments, queue: queue);
+      unawaited(_draft.sent());
     } on Undelivered catch (e) {
+      unawaited(_draft.restoreFailed((text: text, attachments: attachments)));
       say(e.message);
     } on UnsentPrompt catch (e) {
+      unawaited(_draft.restoreFailed((text: text, attachments: attachments)));
       say(e.message);
     }
   }
@@ -101,6 +118,7 @@ class ChatSession {
   }
 
   void dispose() {
+    unawaited(_draft.close());
     composer.dispose();
     if (text case final ChangeNotifier field) field.dispose();
   }

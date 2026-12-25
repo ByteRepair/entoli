@@ -1169,6 +1169,7 @@ class FakeChatStore implements ChatStore {
   final Map<String, List<ChatRecord>> _logs = {};
   final Map<String, ChatMeta> _metas = {};
   final Map<String, Map<String, Uint8List>> _resources = {};
+  final Map<String, Map<String, Uint8List>> _draftResources = {};
 
   /// artifactId → relativePath → bytes, per chat.
   final Map<String, Map<String, Map<String, Uint8List>>> _artifacts = {};
@@ -1275,6 +1276,7 @@ class FakeChatStore implements ChatStore {
     _logs.remove(id);
     _metas.remove(id);
     _resources.remove(id);
+    _draftResources.remove(id);
     _artifacts.remove(id);
   }
 
@@ -1296,6 +1298,26 @@ class FakeChatStore implements ChatStore {
   @override
   Future<void> deleteResource(String chatId, String resource) async =>
       _resources[chatId]?.remove(resource);
+
+  @override
+  Future<String?> saveDraftResource(
+    String chatId,
+    String filename,
+    Uint8List bytes,
+  ) async {
+    if (!_states.containsKey(chatId)) return null;
+    final resource = resourceName(filename);
+    _draftResources.putIfAbsent(chatId, () => {})[resource] = bytes;
+    return resource;
+  }
+
+  @override
+  Future<Uint8List?> readDraftResource(String chatId, String resource) async =>
+      _draftResources[chatId]?[resource];
+
+  @override
+  Future<void> deleteDraftResource(String chatId, String resource) async =>
+      _draftResources[chatId]?.remove(resource);
 
   @override
   Future<void> lockResources(String chatId) async {}

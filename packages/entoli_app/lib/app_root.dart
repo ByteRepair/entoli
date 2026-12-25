@@ -70,6 +70,7 @@ import "package:path/path.dart" as p;
 import "app/project_groups.dart" show placeSelectedProjectProvider;
 import "app/pull_request_watch.dart" show pullRequestWatchProvider;
 import "providers.dart";
+import "app/new_chat_draft.dart" show newChatDraftStoreProvider;
 import "app/remote_turns.dart";
 import "app/settings/mcp_servers.dart"
     show AgentMcpEditor, McpServerLists, mcpServerListsProvider;
@@ -609,11 +610,13 @@ class AppSession {
   /// them goes.
   Future<void> dispose() async {
     _sweep.cancel();
+    final repo = container.read(chatRepositoryProvider);
+    final newChatDrafts = container.read(newChatDraftStoreProvider);
     await container.read(syncHubProvider).dispose();
     // Before the backend is told to stop, which would abort them.
     await interruptLiveTurns(container);
     await container.read(agentBackendProvider).shutdown();
-    await container.read(chatRepositoryProvider).cards.save();
+    await repo.cards.save();
     // Before the container goes: each is a subprocess holding a gigabyte of the
     // phone's memory, and nothing else would ever kill them.
     await container.read(localEngineProvider).stopAll();
@@ -623,6 +626,10 @@ class AppSession {
     // otherwise.
     await container.read(mcpServersProvider).closeAll();
     container.dispose();
+    // The sessions queued their drafts while the container went; let them land
+    // before a backup restore swaps the data directory.
+    await repo.flushDrafts();
+    await newChatDrafts.flush();
   }
 }
 

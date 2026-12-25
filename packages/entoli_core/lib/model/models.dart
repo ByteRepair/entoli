@@ -148,6 +148,15 @@ abstract class ChatState with _$ChatState {
     /// `ChatRepository.setPullRequests` alone: any other save keeps what is on
     /// disk.
     @Default(<PullRequest>[]) List<PullRequest> pullRequests,
+
+    /// What was left in the composer when the chat was switched away from;
+    /// written by `ChatRepository.setDraft` alone, and kept by any other save.
+    /// Null when the composer held nothing.
+    String? draft,
+
+    /// The files the composer was holding for [draft], under the chat's
+    /// `draft/`; empty when it held none.
+    @Default(<DraftFile>[]) List<DraftFile> draftFiles,
   }) = _ChatState;
 
   factory ChatState.fromJson(Map<String, dynamic> json) =>
@@ -837,6 +846,32 @@ class Attachment {
 
 /// A message back in the composer's hands: a steer taken back unread.
 typedef Draft = ({String text, List<Attachment> attachments});
+
+/// Whether [draft] holds nothing worth keeping.
+bool draftIsEmpty(Draft draft) =>
+    draft.text.isEmpty && draft.attachments.isEmpty;
+
+/// [ChatState] without its composer draft, which stays on the device it was
+/// typed on.
+extension ChatStateWithoutDraft on ChatState {
+  ChatState get withoutDraft => draft == null && draftFiles.isEmpty
+      ? this
+      : copyWith(draft: null, draftFiles: const []);
+}
+
+/// A file a saved draft is holding, under the directory its owner keeps: a
+/// chat's `draft/`, or the new-chat screen's own.
+@freezed
+abstract class DraftFile with _$DraftFile {
+  const factory DraftFile({
+    required String resource,
+    required String filename,
+    required String mimeType,
+  }) = _DraftFile;
+
+  factory DraftFile.fromJson(Map<String, dynamic> json) =>
+      _$DraftFileFromJson(json);
+}
 
 /// What the composer's `+` button can attach: an image is a file narrowed
 /// down to, a photo one the camera takes.
