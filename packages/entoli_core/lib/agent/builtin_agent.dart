@@ -961,7 +961,10 @@ class BuiltinAgent implements Turn {
     for (final scope in toolScopesOf(offer)) {
       if (scope.isOpen(offer)) await scope.prepare(this, offer);
     }
-    for (var step = 0; step < options.stepLimit; step++) {
+    final limit = options.stepLimit;
+    final lastStep = options.hasStepLimit ? limit - 1 : null;
+    for (var step = 0; lastStep == null || step <= lastStep; step++) {
+      final last = step == lastStep;
       if (_cancelled) break;
       // Only after a step that ran tools: before the first, the prompt has
       // just gone, and a reply that ran none ends the turn, leaving what was
@@ -1022,7 +1025,6 @@ class BuiltinAgent implements Turn {
       // reply the reviewer finds short is sent back with the reason, each
       // send-back a step.
       if (completion.message.toolCalls.isEmpty) {
-        final last = step >= options.stepLimit - 1;
         final left = _nudges < maxStopNudges && !last
             ? await _unfinished(completion.stop)
             : null;
@@ -1049,8 +1051,8 @@ class BuiltinAgent implements Turn {
       _actedSinceReview = true;
       if (_cancelled || _ended) break;
 
-      if (step == options.stepLimit - 1) {
-        yield StepLimitEvent(options.stepLimit);
+      if (last) {
+        yield StepLimitEvent(limit);
       }
     }
 

@@ -27,6 +27,7 @@ import "../profile/profile_page.dart";
 import "../settings/permissions_section.dart";
 import "../settings/project_prompts_page.dart";
 import "../settings/general_settings.dart" show OmadaRows;
+import "../settings/llm_settings.dart" show MaxStepsRow;
 import "../settings/scoped.dart";
 import "../settings/terminal_settings.dart" show SandboxSettings;
 import "../widgets/add_button_row.dart";
@@ -214,13 +215,7 @@ class ProjectSettingsPage extends ConsumerWidget {
         child: OmadaRows(at: address),
       ),
       // A turn is a turn in every project, built-ins included.
-      ScopedCount(
-        setting: SettingKeys.turnMaxSteps,
-        at: address,
-        title: tr.shell.maxStepsPerTurn,
-        stops: SettingKeys.turnStepStops,
-        unsetMeans: SettingKeys.defaultTurnMaxSteps,
-      ),
+      MaxStepsRow(at: address),
       const Divider(),
       SectionHeader(tr.shell.temporaryChats),
       TempChatTtlField(

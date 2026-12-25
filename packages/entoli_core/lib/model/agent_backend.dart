@@ -445,8 +445,7 @@ class TurnSettings {
 
   /// How many model calls this turn may make before it stops. The app's own
   /// answer for the level that resolved the turn — a project's own, else the
-  /// app default, else the backend's. The backend's [BuiltinOptions.stepLimit]
-  /// is the floor this can only name a value for, not widen.
+  /// app default, else the backend's. `0` removes the limit.
   final int? turnMaxSteps;
 
   /// The user's Maximum response length, and whether it caps every reply

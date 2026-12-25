@@ -98,9 +98,13 @@ abstract final class SettingKeys {
 
   static const omadaGenerationStops = [5, 10, 20, 40, 60, 80, 100];
 
-  /// The stops of the max-steps dropdown, and the backend default the
-  /// "Default" entry names.
-  static const turnStepStops = [20, 40, 60, 80, 100, 150];
+  /// The stop that removes the step limit: the turn runs until the model
+  /// stops.
+  static const turnMaxStepsOff = 0;
+
+  /// The stops of the max-steps slider, and the backend default an unset
+  /// setting runs under.
+  static const turnStepStops = [20, 40, 60, 80, 100, 150, turnMaxStepsOff];
 
   static const defaultTurnMaxSteps = 80;
 
@@ -836,8 +840,9 @@ abstract final class SettingKeys {
 
   /// How many model calls one turn may make before it stops for the user —
   /// the step limit the backend runs under. Null is the backend's own
-  /// default; the value rides every turn, an Omada member turn included,
-  /// and the round's own bound is `omadaMaxGenerations` beside it.
+  /// default; [turnMaxStepsOff] removes the limit. The value rides every
+  /// turn, an Omada member turn included, and the round's own bound is
+  /// `omadaMaxGenerations` beside it.
   static const turnMaxSteps = Setting<int>(
     "turnMaxSteps",
     IntCodec(),
