@@ -638,6 +638,7 @@ class BuiltinBackend implements AgentBackend {
         approveMode: settings.approveMode,
         classifierFor: _resolveClassifier,
         goal: seat.ifAttended(() => settings.goal),
+        plan: seat.ifAttended(() => settings.plan),
         goalReviewer: seat.ifAttended(
           () => settings.goal == null
               ? null

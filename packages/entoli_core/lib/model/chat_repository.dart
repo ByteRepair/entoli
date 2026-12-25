@@ -19,6 +19,7 @@ import "chat_title.dart";
 import "documents.dart";
 import "goal.dart";
 import "models.dart";
+import "plan.dart";
 import "permission.dart";
 import "project.dart";
 import "wired_skill.dart";
@@ -582,6 +583,7 @@ class ChatRepository {
     bool mayDecline = false,
     SteerInbox? steers,
     GoalReader? goal,
+    PlanReader? plan,
   }) async* {
     if (replaces && conversation.isChat) {
       await _backend.resetSession(conversation);
@@ -593,7 +595,11 @@ class ChatRepository {
       compactions: compactions,
       participant: participant,
       mayDecline: mayDecline,
-      settings: await _turnSettings(conversation.chatId, goal: goal),
+      settings: await _turnSettings(
+        conversation.chatId,
+        goal: goal,
+        plan: plan,
+      ),
       steers: steers,
     );
   }
@@ -607,13 +613,18 @@ class ChatRepository {
     required String participant,
     SteerInbox? steers,
     GoalReader? goal,
+    PlanReader? plan,
   }) async* {
     yield* _backend.resumeTurn(
       conversation,
       history: history,
       compactions: compactions,
       participant: participant,
-      settings: await _turnSettings(conversation.chatId, goal: goal),
+      settings: await _turnSettings(
+        conversation.chatId,
+        goal: goal,
+        plan: plan,
+      ),
       steers: steers,
     );
   }
@@ -663,7 +674,11 @@ class ChatRepository {
   /// The chat's own choice wins, else the app default, else whatever the backend
   /// picks; never mix halves. A built-in project's spec answers for its profile,
   /// memory and workspace, with the chat's takes on top.
-  Future<TurnSettings> _turnSettings(String chatId, {GoalReader? goal}) async {
+  Future<TurnSettings> _turnSettings(
+    String chatId, {
+    GoalReader? goal,
+    PlanReader? plan,
+  }) async {
     final settings = _settings();
     // Hiding the composer is not the only way a turn starts: a resume, a
     // paired device or a trigger reaches here too.
@@ -734,6 +749,7 @@ class ChatRepository {
       projectFolder: folder,
       policy: () => _policyOf(chatId, folder),
       goal: goal,
+      plan: plan,
       turnMaxSteps: projectSettings.turnMaxSteps ?? settings.turnMaxSteps,
       responseLength: settings.responseLength,
       capResponseLength: settings.capResponseLength,

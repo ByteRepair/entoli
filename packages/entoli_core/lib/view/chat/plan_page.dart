@@ -23,7 +23,9 @@ class PlanPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final plan = ref.watch(ref.read(transcriptHostProvider).plan(chatId));
+    final host = ref.read(transcriptHostProvider);
+    final plan = ref.watch(host.plan(chatId));
+    final state = ref.watch(host.view(chatId)).chat?.planState;
     final sections = plan.value;
     return Scaffold(
       appBar: PageBar(title: context.tr.transcript.plan),
@@ -35,7 +37,7 @@ class PlanPage extends ConsumerWidget {
         final sections => ListView(
           padding: const EdgeInsets.only(bottom: 24),
           children: [
-            _Progress(sections),
+            _Progress(sections, state),
             PlanTaskList(sections: sections),
           ],
         ),
@@ -45,24 +47,41 @@ class PlanPage extends ConsumerWidget {
 }
 
 class _Progress extends StatelessWidget {
-  const _Progress(this.sections);
+  const _Progress(this.sections, this.state);
 
   final List<PlanSection> sections;
+
+  /// The plan's lifecycle state, shown where it is not active.
+  final PlanState? state;
 
   @override
   Widget build(BuildContext context) {
     final (done, total) = sectionsProgress(sections);
+    final state = this.state;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            context.tr.transcript.doneOfTotalTasksDone(
-              done: done,
-              total: total,
-            ),
-            style: Theme.of(context).textTheme.titleSmall,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  context.tr.transcript.doneOfTotalTasksDone(
+                    done: done,
+                    total: total,
+                  ),
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              if (state != null && !state.isActive)
+                Text(
+                  planStatusLabel(state.status).said(context.tr),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 8),
           LinearProgressIndicator(value: total == 0 ? 0 : done / total),

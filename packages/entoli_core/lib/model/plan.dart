@@ -2,6 +2,7 @@ import "ask.dart";
 import "l10n/translation.dart";
 import "models.dart";
 import "tool_arg.dart";
+import "work.dart";
 
 /// The tool names, here rather than beside the schemas so every reader that
 /// recognises a call by name — the dispatch, a test, a sync peer, the chat
@@ -10,6 +11,168 @@ const planAddToolName = "plan_add";
 const planNextToolName = "plan_next";
 const planDoneToolName = "plan_done";
 const presentPlanToolName = "present_plan";
+
+/// Where a plan stands; only [active] is carried on at a stop. The tasks
+/// themselves are `PLAN.md`'s; this is the lifecycle the user owns. [cleared]
+/// is kept as a tombstone so a cleared plan is not mistaken for one never
+/// started.
+enum PlanStatus { active, paused, done, cleared }
+
+/// A chat's plan as it stands, the fold of the `plan` records on the thread
+/// ([planStateOf]), so a restart rebuilds it and a rewind takes it away.
+class PlanState implements WorkState {
+  const PlanState({this.title, this.status = PlanStatus.active, this.reason});
+
+  /// The plan's title, from `present_plan`; null where none was named. Marks
+  /// about another title move nothing.
+  final String? title;
+
+  final PlanStatus status;
+
+  /// Why it stands where it does: the user pausing it, or the work ending.
+  final String? reason;
+
+  @override
+  bool get isActive => status == PlanStatus.active;
+
+  bool get isPaused => status == PlanStatus.paused;
+
+  bool get isDone => status == PlanStatus.done;
+
+  bool get isCleared => status == PlanStatus.cleared;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlanState &&
+      other.title == title &&
+      other.status == status &&
+      other.reason == reason;
+
+  @override
+  int get hashCode => Object.hash(title, status, reason);
+}
+
+/// The chat's plan as a turn reaches it, read at every stop so a pause or a
+/// clear mid-turn lands before the next nudge.
+typedef PlanReader = PlanState? Function();
+
+PlanStatus? planStatusAfter(PlanChange change) => switch (change) {
+  PlanChange.activated || PlanChange.resumed => PlanStatus.active,
+  PlanChange.paused => PlanStatus.paused,
+  PlanChange.done => PlanStatus.done,
+  PlanChange.cleared => PlanStatus.cleared,
+  // Nothing moved, so there is no status to leave it in; [planStateOf] reads
+  // this as no change.
+  PlanChange.answered => null,
+};
+
+/// The plan [marks] leave: activation starts one, a clear ends it, and a mark
+/// about another title moves nothing.
+PlanState? planStateOf(Iterable<PlanMark> marks) {
+  PlanState? state;
+  for (final mark in marks) {
+    if (!mark.change.changesWork) continue;
+    final starts = mark.change == PlanChange.activated;
+    if (!starts && (state == null || state.title != mark.title)) continue;
+    state = switch (planStatusAfter(mark.change)) {
+      null => null,
+      final status => PlanState(
+        title: mark.title,
+        status: status,
+        reason: status == PlanStatus.active ? null : mark.reason,
+      ),
+    };
+  }
+  return state;
+}
+
+extension ChatPlans on Chat {
+  PlanState? get planState => planStateOf(planMarks);
+}
+
+Phrase planStatusLabel(PlanStatus status) => switch (status) {
+  PlanStatus.active => Phrase((tr) => tr.transcript.planActive),
+  PlanStatus.paused => Phrase((tr) => tr.transcript.planPaused),
+  PlanStatus.done => Phrase((tr) => tr.transcript.planDone),
+  PlanStatus.cleared => Phrase((tr) => tr.transcript.planCleared),
+};
+
+Phrase planChangeLabel(PlanChange change) => switch (change) {
+  PlanChange.activated => Phrase((tr) => tr.transcript.planStarted),
+  PlanChange.resumed => Phrase((tr) => tr.transcript.planResumed),
+  PlanChange.paused => Phrase((tr) => tr.transcript.planPaused),
+  PlanChange.done => Phrase((tr) => tr.transcript.planDone),
+  PlanChange.cleared => Phrase((tr) => tr.transcript.planCleared),
+  PlanChange.answered => Phrase((tr) => tr.transcript.planAnswered),
+};
+
+/// Where a plan stands, in one line: "Plan active: Ship it".
+String planHeadline(Translations tr, PlanState plan) =>
+    tr.model.statusObjective(
+      objective: plan.title ?? tr.transcript.plan,
+      status: planStatusLabel(plan.status).said(tr),
+    );
+
+/// Where a plan stands, as an answered row says it.
+String planAnswer(PlanState? plan) => switch (plan) {
+  null || PlanState(isCleared: true) => "No plan is underway",
+  PlanState(:final status, :final title) =>
+    "Plan ${status.name}${title == null ? "" : ": $title"}",
+};
+
+sealed class PlanCommand {
+  const PlanCommand();
+
+  /// The message that sends this command — the inverse of [planCommandOf].
+  String get text;
+
+  /// Whether it hands a turn to a model; resuming one does.
+  bool get runsModel => false;
+}
+
+class PlanShow extends PlanCommand {
+  const PlanShow();
+
+  @override
+  String get text => "/plan";
+}
+
+class PlanPause extends PlanCommand {
+  const PlanPause();
+
+  @override
+  String get text => "/plan pause";
+}
+
+class PlanResume extends PlanCommand {
+  const PlanResume();
+
+  @override
+  String get text => "/plan resume";
+
+  @override
+  bool get runsModel => true;
+}
+
+/// `/plan clear`, and the words for it.
+class PlanClear extends PlanCommand {
+  const PlanClear();
+
+  @override
+  String get text => "/plan clear";
+}
+
+const _planClearWords = {"clear", "cancel", "stop", "off", "reset", "none"};
+
+/// The command [arguments] names; a word that is not a verb shows where the
+/// plan stands, so a mistyped verb leaves a row rather than doing anything.
+PlanCommand planCommandOf(String arguments) =>
+    switch (arguments.trim().toLowerCase()) {
+      "pause" => const PlanPause(),
+      "resume" => const PlanResume(),
+      final word when _planClearWords.contains(word) => const PlanClear(),
+      _ => const PlanShow(),
+    };
 
 /// The calls that can have changed the plan by the time their result lands:
 /// the plan tools, and the file tools the model edits `PLAN.md` with.

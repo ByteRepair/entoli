@@ -3,6 +3,7 @@ import "package:path/path.dart" as p;
 import "../../model/agent_backend.dart";
 import "../../model/ask.dart";
 import "../../model/l10n/translation.dart";
+import "../../model/models.dart";
 import "../../model/plan.dart";
 import "../../model/shell.dart";
 import "../../model/system_notification.dart";
@@ -265,20 +266,29 @@ class PlanDoneTool extends _PlanTool {
     }
     await turn.fs.file(planPath(turn)).writeAsString(marked);
     final (finished, total) = planProgress(marked);
+    // The last task ends the plan; the room writes that after the reply.
+    if (finished == total) yield const PlanEvent(PlanChange.done);
     yield toolOk(call, finished == total ? "$done\n\nAll tasks done." : done);
   }
 
   /// A plan under way with tasks left: said where the model replies with no
   /// tool call, so a progress report does not end the work. Asked of this one
-  /// plan tool, so it is said once.
+  /// plan tool, so it is said once. A plan the user paused, ended or cleared
+  /// is not carried on.
   @override
   Future<String?> beforeStop(Turn turn) async {
+    final state = turn.planState;
+    if (state != null && !state.isActive) return null;
     final plan = await readPlan(turn);
-    if (!planUnderWay(plan)) return null;
     final open = [
       for (final t in planTasksFrom(plan))
         if (t.status != PlanTaskStatus.done) "${t.index}. ${t.text}",
     ];
+    if (open.isEmpty) return null;
+    // A plan with a record is carried on while any task is open; one with no
+    // record — written before records existed, or without Go — only while a
+    // task is in progress, as it always was.
+    if (state == null && !planUnderWay(plan)) return null;
     return systemNotification([
       "The approved plan still has ${open.length} task(s) not done:",
       ...open,
@@ -367,8 +377,11 @@ class PresentPlanTool extends AgentTool {
     final answers = await turn.answer(request);
     final verdict = planVerdict(answers.firstOrNull);
     // Go takes the first task, so the work starts from what was approved
-    // with no call spent asking for it.
-    final first = answers.firstOrNull == "go" ? _nextToTake(plan!) : null;
+    // with no call spent asking for it. Go also activates the plan: the room
+    // records it after the reply, and the turn reads it at its next stop.
+    final go = answers.firstOrNull == "go";
+    final first = go ? _nextToTake(plan!) : null;
+    if (go) yield PlanEvent(PlanChange.activated, title: args.title);
     yield toolOk(
       call,
       first == null

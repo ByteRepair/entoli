@@ -1,5 +1,6 @@
 import "package:entoli_core/model/goal.dart";
 import "package:entoli_core/model/l10n/translation.dart";
+import "package:entoli_core/model/plan.dart";
 import "package:entoli_core/model/wired_skill.dart";
 
 import "../../../app/composer.dart";
@@ -37,5 +38,11 @@ Phrase callbackSendLabel(WiredCall wired) => switch (wired.skill) {
     GoalPause() => Phrase((tr) => tr.chat.pauseGoal),
     GoalClear() => Phrase((tr) => tr.chat.clearGoal),
     GoalShow() => Phrase((tr) => tr.chat.showGoal),
+  },
+  WiredSkill.plan => switch (planCommandOf(wired.arguments)) {
+    PlanResume() => Phrase((tr) => tr.chat.resumePlan),
+    PlanPause() => Phrase((tr) => tr.chat.pausePlan),
+    PlanClear() => Phrase((tr) => tr.chat.clearPlan),
+    PlanShow() => Phrase((tr) => tr.chat.showPlan),
   },
 };

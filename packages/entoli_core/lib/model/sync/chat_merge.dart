@@ -157,7 +157,10 @@ class _Copy {
             UsageRecord(:final messageId) ||
             RetractRecord(:final messageId):
           (_bodies[messageId] ??= []).add(record);
-        case CompactionRecord() || CallEventRecord() || GoalRecord():
+        case CompactionRecord() ||
+            CallEventRecord() ||
+            GoalRecord() ||
+            PlanRecord():
           notes.add(record);
         case SelectRecord():
           break;

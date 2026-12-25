@@ -12,6 +12,7 @@ import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/goal.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/plan.dart";
 import "package:entoli_core/transcript/transcript.dart" show MessageActions;
 import "package:entoli_core/model/reply_suggestions.dart";
 import "package:entoli_core/model/room/room_state.dart";
@@ -3220,6 +3221,141 @@ void main() {
         GoalChange.answered,
       ]);
       expect(await goalAfterRestart(id), const ChatGoal(objective: "ship it"));
+    });
+  });
+
+  group("plan", () {
+    Future<(String, ChatController)> openChat() async {
+      final chat = await app.repo.createChat();
+      return (
+        chat.state.id,
+        app.container.read(chatControllerProvider(chat.state.id).notifier),
+      );
+    }
+
+    PlanState? planOn(String id) =>
+        app.container.read(chatControllerProvider(id)).chat?.planState;
+    Future<Chat> restartedChat(String id) => app.repo.openChat(id);
+
+    /// A turn that reports what `present_plan` does on Go.
+    Future<void> activate(String id, ChatController controller) async {
+      app.backend.scriptedEvents = [
+        const PlanEvent(PlanChange.activated, title: "Ship it"),
+        const DoneEvent(),
+      ];
+      await controller.send("present it");
+      await waitIdle(id);
+      app.backend.scriptedEvents = const [DoneEvent()];
+    }
+
+    test(
+      "a turn that reports Go activates the plan, after its reply",
+      () async {
+        final (id, controller) = await openChat();
+        await activate(id, controller);
+
+        const plan = PlanState(title: "Ship it");
+        expect(planOn(id), plan);
+        final chat = await restartedChat(id);
+        expect(chat.planState, plan);
+        expect(chat.planMarks.single.afterMessageId, messagesOf(id).last.id);
+      },
+    );
+
+    test("pause and clear land mid-turn as records, and no message", () async {
+      final (id, controller) = await openChat();
+      await activate(id, controller);
+
+      app.backend.hold = Completer<void>();
+      await controller.send("carry on");
+      await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
+      final whileRunning = messagesOf(id).length;
+
+      await controller.send("/plan pause");
+      expect(planOn(id)?.status, PlanStatus.paused);
+      // The running turn reads the plan live at its next stop.
+      expect(
+        app.backend.prompts.last.settings.plan!()?.status,
+        PlanStatus.paused,
+      );
+      await controller.send("/plan clear");
+      expect(planOn(id)?.status, PlanStatus.cleared);
+      expect(messagesOf(id), hasLength(whileRunning));
+
+      app.backend.hold!.complete();
+      await waitIdle(id);
+      final chat = await restartedChat(id);
+      expect(chat.planMarks.map((m) => m.change), [
+        PlanChange.activated,
+        PlanChange.paused,
+        PlanChange.cleared,
+      ]);
+      expect(chat.planState?.status, PlanStatus.cleared);
+    });
+
+    test("resume runs the paused plan again and carries on", () async {
+      final (id, controller) = await openChat();
+      await activate(id, controller);
+      await controller.send("/plan pause");
+      await controller.send("/plan resume");
+      await waitIdle(id);
+
+      expect(planOn(id), const PlanState(title: "Ship it"));
+      expect(app.backend.prompts.last.prompt.plainText, "/plan resume");
+      expect(
+        (await restartedChat(id)).planMarks.last.change,
+        PlanChange.resumed,
+      );
+    });
+
+    test("alone, it says where the plan stands, as a row", () async {
+      final (id, controller) = await openChat();
+      await activate(id, controller);
+      final prompts = app.backend.prompts.length;
+
+      await controller.send("/plan");
+
+      final answered = (await restartedChat(id)).planMarks.last;
+      expect(answered.change, PlanChange.answered);
+      expect(answered.reason, "Plan active: Ship it");
+      expect(planOn(id), const PlanState(title: "Ship it"));
+      expect(app.backend.prompts, hasLength(prompts));
+    });
+
+    test("a command with nothing to change leaves a row saying so", () async {
+      final (id, controller) = await openChat();
+
+      await controller.send("/plan clear");
+
+      final chat = await restartedChat(id);
+      expect(chat.planMarks.single.change, PlanChange.answered);
+      expect(chat.planMarks.single.reason, "No plan is underway");
+      expect(chat.planState, isNull);
+      // A chat with nothing said in it has no message for a record to stand
+      // after, so the answer is said as one.
+      expect(chat.messages.single.plainText, "/plan clear");
+    });
+
+    test("pausing one already paused answers, and leaves it paused", () async {
+      final (id, controller) = await openChat();
+      await activate(id, controller);
+      await controller.send("/plan pause");
+      await controller.send("/plan pause");
+
+      final chat = await restartedChat(id);
+      expect(chat.planMarks.map((m) => m.change), [
+        PlanChange.activated,
+        PlanChange.paused,
+        PlanChange.answered,
+      ]);
+      expect(
+        chat.planState,
+        const PlanState(
+          title: "Ship it",
+          status: PlanStatus.paused,
+          reason: "Paused by you.",
+        ),
+      );
     });
   });
 

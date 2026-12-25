@@ -71,6 +71,7 @@ void main() {
     LlmOutputLimit outputLimit = const LlmOutputLimit(),
     String? provider,
     GoalReader? goal,
+    PlanReader? plan,
     GoalReviewer? goalReviewer,
     bool oneShot = false,
     Asked? asked,
@@ -118,6 +119,7 @@ void main() {
       readOnlyDirs: attachments ? [attachmentsDir] : const [],
       delegation: delegation,
       goal: goal,
+      plan: plan,
       goalReviewer: goalReviewer,
       oneShot: oneShot,
       asked: asked,
@@ -2563,8 +2565,17 @@ void main() {
     (BuiltinAgent, String) planAgent(
       FakeLlmClient client, {
       List<String?>? answers,
+      GoalReader? goal,
+      GoalReviewer? goalReviewer,
+      PlanReader? plan,
     }) {
-      final agent = agentOver(client, answers: answers);
+      final agent = agentOver(
+        client,
+        answers: answers,
+        goal: goal,
+        goalReviewer: goalReviewer,
+        plan: plan,
+      );
       return (agent, agent.workspace);
     }
 
@@ -2770,6 +2781,35 @@ void main() {
       );
     });
 
+    test("Go activates the plan, and the last task done ends it", () async {
+      final client = FakeLlmClient([
+        [
+          fileCall(presentPlanToolName, {"title": "Ship it"}, id: "pp-2"),
+        ],
+        [finish],
+      ]);
+      final (agent, workspace) = planAgent(client, answers: ["go"]);
+      File(p.join(workspace, "PLAN.md")).writeAsStringSync("- [ ] one\n");
+      final events = await agent.run(userMessage("present it")).toList();
+
+      final activated = events.whereType<PlanEvent>().single;
+      expect(activated.change, PlanChange.activated);
+      expect(activated.title, "Ship it");
+
+      final finishing = FakeLlmClient([
+        [
+          fileCall(planDoneToolName, {"task": "1"}, id: "d1"),
+        ],
+        [finish],
+      ]);
+      final (done, doneWorkspace) = planAgent(finishing);
+      File(p.join(doneWorkspace, "PLAN.md")).writeAsStringSync("- [~] one\n");
+      final doneEvents = await done.run(userMessage("done")).toList();
+
+      final ended = doneEvents.whereType<PlanEvent>().single;
+      expect(ended.change, PlanChange.done);
+    });
+
     test(
       "a request for changes tells the model to revise, not to start",
       () async {
@@ -2859,6 +2899,138 @@ void main() {
         hasLength(BuiltinAgent.maxStopNudges + 1),
         reason: "the third stop ends the turn",
       );
+    });
+
+    test("a paused, done or cleared plan is not carried on", () async {
+      for (final status in [
+        PlanStatus.paused,
+        PlanStatus.done,
+        PlanStatus.cleared,
+      ]) {
+        final client = FakeLlmClient([
+          [saidOnly("Stopping here.")],
+          [finish],
+        ]);
+        final (agent, workspace) = planAgent(
+          client,
+          plan: () => PlanState(title: "Ship it", status: status),
+        );
+        File(
+          p.join(workspace, "PLAN.md"),
+        ).writeAsStringSync("- [~] one\n- [ ] two\n");
+
+        final events = await agent.run(userMessage("carry on")).toList();
+
+        expect(events.whereType<SteerEvent>(), isEmpty, reason: "$status");
+        expect(client.sent, hasLength(1), reason: "$status");
+      }
+    });
+
+    test("an active plan is carried on while any task is open", () async {
+      final client = FakeLlmClient([
+        [saidOnly("Stopping here.")],
+        [saidOnly("Still on it.")],
+        [finish],
+      ]);
+      final (agent, workspace) = planAgent(
+        client,
+        plan: () => const PlanState(title: "Ship it"),
+      );
+      File(p.join(workspace, "PLAN.md")).writeAsStringSync("- [ ] one\n");
+
+      final events = await agent.run(userMessage("carry on")).toList();
+
+      final nudges = events.whereType<SteerEvent>().toList();
+      expect(nudges, isNotEmpty);
+      expect(nudges.first.message.plainText, contains("1. one"));
+    });
+
+    test("the plan has the stop before the goal reviewer", () async {
+      final reviewer = FakeGoalReviewer([
+        const GoalVerdict(GoalVerdictKind.met, "It shipped."),
+      ]);
+      final client = FakeLlmClient([
+        [saidOnly("Task 1 is done.")],
+        [finish],
+      ]);
+      final (agent, workspace) = planAgent(
+        client,
+        goal: FakeGoal(const ChatGoal(objective: "ship")).read,
+        goalReviewer: reviewer,
+        plan: () => const PlanState(title: "Ship it"),
+      );
+      File(p.join(workspace, "PLAN.md")).writeAsStringSync("- [~] one\n");
+
+      final events = await agent.run(userMessage("carry on")).toList();
+
+      expect(events.whereType<SteerEvent>(), isNotEmpty);
+      expect(reviewer.read, isEmpty);
+    });
+
+    test("a paused plan keeps the goal reviewer from driving", () async {
+      final reviewer = FakeGoalReviewer([
+        const GoalVerdict(GoalVerdictKind.met, "It shipped."),
+      ]);
+      final client = FakeLlmClient([
+        [saidOnly("Paused here.")],
+        [finish],
+      ]);
+      final (agent, workspace) = planAgent(
+        client,
+        goal: FakeGoal(const ChatGoal(objective: "ship")).read,
+        goalReviewer: reviewer,
+        plan: () =>
+            const PlanState(title: "Ship it", status: PlanStatus.paused),
+      );
+      File(p.join(workspace, "PLAN.md")).writeAsStringSync("- [~] one\n");
+
+      final events = await agent.run(userMessage("carry on")).toList();
+
+      expect(events.whereType<SteerEvent>(), isEmpty);
+      expect(reviewer.read, isEmpty);
+      expect(client.sent, hasLength(1));
+    });
+
+    test("a finished plan leaves the goal to the reviewer", () async {
+      final reviewer = FakeGoalReviewer([
+        const GoalVerdict(GoalVerdictKind.met, "It shipped."),
+      ]);
+      final client = FakeLlmClient([
+        [saidOnly("All done.")],
+        [finish],
+      ]);
+      final (agent, workspace) = planAgent(
+        client,
+        goal: FakeGoal(const ChatGoal(objective: "ship")).read,
+        goalReviewer: reviewer,
+        plan: () => const PlanState(title: "Ship it", status: PlanStatus.done),
+      );
+      File(p.join(workspace, "PLAN.md")).writeAsStringSync("- [x] one\n");
+
+      final events = await agent.run(userMessage("carry on")).toList();
+
+      expect(reviewer.read, hasLength(1));
+      expect(events.whereType<GoalEvent>().single.change, GoalChange.met);
+    });
+
+    test("a plan alone never calls the goal reviewer", () async {
+      final reviewer = FakeGoalReviewer([
+        const GoalVerdict(GoalVerdictKind.met, "It shipped."),
+      ]);
+      final client = FakeLlmClient([
+        [saidOnly("Stopping here.")],
+        [finish],
+      ]);
+      final (agent, workspace) = planAgent(
+        client,
+        goalReviewer: reviewer,
+        plan: () => const PlanState(title: "Ship it"),
+      );
+      File(p.join(workspace, "PLAN.md")).writeAsStringSync("- [x] one\n");
+
+      await agent.run(userMessage("carry on")).toList();
+
+      expect(reviewer.read, isEmpty);
     });
 
     test("a reply the provider marks unfinished is told so, "

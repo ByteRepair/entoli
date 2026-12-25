@@ -1,4 +1,5 @@
 import "goal.dart";
+import "plan.dart";
 import "prompt_library.dart";
 import "shell.dart" show shellBypassCommand;
 
@@ -13,9 +14,9 @@ import "shell.dart" show shellBypassCommand;
 /// name alone because the reader of a resent turn cannot ask what the
 /// frontmatter said when it ran.
 ///
-/// `goal` is the one whose callback can end in a model turn — see
+/// `goal` and `plan` are the ones whose callback can end in a model turn — see
 /// [wiredRunsModel].
-enum WiredSkill { compact, goal }
+enum WiredSkill { compact, goal, plan }
 
 typedef WiredCall = ({WiredSkill skill, String arguments});
 
@@ -35,9 +36,13 @@ WiredCall? wiredSkillFromText(String text) {
 }
 
 /// Whether the callback [text] runs hands a turn to a model after all: a goal
-/// being set or resumed. Such a turn is resumable like any other.
+/// being set or resumed, or a plan resumed. Such a turn is resumable like any
+/// other.
 bool wiredRunsModel(String text) => switch (wiredSkillFromText(text)) {
   (skill: WiredSkill.goal, :final arguments) => goalCommandOf(
+    arguments,
+  ).runsModel,
+  (skill: WiredSkill.plan, :final arguments) => planCommandOf(
     arguments,
   ).runsModel,
   _ => false,

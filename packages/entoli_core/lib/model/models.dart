@@ -5,6 +5,7 @@ import "package:freezed_annotation/freezed_annotation.dart";
 import "l10n/translation.dart";
 import "cards/card_states.dart";
 import "pull_request.dart";
+import "work.dart";
 
 export "cards/card_states.dart" show CardStates;
 export "pull_request.dart";
@@ -281,6 +282,12 @@ abstract class Chat with _$Chat {
     /// `ChatGoals.goal`.
     @Default([]) List<GoalMark> goals,
 
+    /// What happened to the chat's plan on the thread being read, in order,
+    /// derived by `replayTree` from `plan` records so a rewind past the one
+    /// that started it takes it away with the message; the plan as it stands
+    /// is `ChatPlans.planState`.
+    @Default([]) List<PlanMark> planMarks,
+
     /// Its dynamic cards' states, from `sm.json` rather than the log, which
     /// the repository fills in where it opens a chat.
     @Default(CardStates.none) CardStates cardStates,
@@ -291,7 +298,7 @@ abstract class Chat with _$Chat {
 
 /// What happened to a chat's goal; [answered] changes nothing and is kept so
 /// that "nothing changed" is still a row the user can read.
-enum GoalChange {
+enum GoalChange implements WorkChange {
   set,
   resumed,
   paused,
@@ -302,14 +309,15 @@ enum GoalChange {
 
   /// Whether this moved the goal; [answered] only says what it found, so the
   /// fold skips it.
-  bool get changesGoal => this != GoalChange.answered;
+  @override
+  bool get changesWork => this != GoalChange.answered;
 }
 
 /// One change to the chat's goal, said after the message [afterMessageId], with
 /// [reason] saying why it stands where it does now; see "Goals" in
 /// `packages/entoli_core/lib/model/goals.md`.
 @freezed
-abstract class GoalMark with _$GoalMark {
+abstract class GoalMark with _$GoalMark implements WorkMark {
   const factory GoalMark({
     required String afterMessageId,
     required GoalChange change,
@@ -319,6 +327,42 @@ abstract class GoalMark with _$GoalMark {
 
   factory GoalMark.fromJson(Map<String, dynamic> json) =>
       _$GoalMarkFromJson(json);
+}
+
+/// What happened to a chat's plan; [answered] changes nothing and is kept so
+/// that "nothing changed" is still a row the user can read.
+enum PlanChange implements WorkChange {
+  /// The user approved the plan (Go).
+  activated,
+  resumed,
+  paused,
+
+  /// Every task was marked done in `PLAN.md`.
+  done,
+  cleared,
+  answered;
+
+  /// Whether this moved the plan; [answered] only says what it found, so the
+  /// fold skips it.
+  @override
+  bool get changesWork => this != PlanChange.answered;
+}
+
+/// One change to the chat's plan, said after the message [afterMessageId], with
+/// [title] naming the plan the mark is about (a mark about another plan moves
+/// nothing) and [reason] saying why it stands where it does now. See "Goals"
+/// in `packages/entoli_core/lib/model/goals.md`.
+@freezed
+abstract class PlanMark with _$PlanMark implements WorkMark {
+  const factory PlanMark({
+    required String afterMessageId,
+    required PlanChange change,
+    String? title,
+    String? reason,
+  }) = _PlanMark;
+
+  factory PlanMark.fromJson(Map<String, dynamic> json) =>
+      _$PlanMarkFromJson(json);
 }
 
 /// The `callEvent` kind saying a background job ended, its data a [JobEnd].

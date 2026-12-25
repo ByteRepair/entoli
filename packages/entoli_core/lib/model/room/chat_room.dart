@@ -11,6 +11,7 @@ import "../chat_repository.dart";
 import "../goal.dart";
 import "../log.dart";
 import "../models.dart";
+import "../plan.dart";
 import "../prompt_library.dart" show nameOf;
 import "../reaction.dart";
 import "../reply_suggestions.dart";
@@ -24,6 +25,7 @@ import "compactions.dart";
 import "floor.dart";
 import "goal_changes.dart";
 import "held_stops.dart";
+import "plan_changes.dart";
 import "integration_answers.dart";
 import "loading.dart";
 import "opening.dart";
@@ -110,6 +112,12 @@ class ChatRoom {
   late final Rewrites _rewrites = Rewrites(_view, _repo);
   late final ThreadChanges _threads = ThreadChanges(_view, _rewrites, _loading);
   late final GoalChanges _goalChanges = GoalChanges(
+    _view,
+    _log,
+    say: _prompt,
+    note: _note,
+  );
+  late final PlanChanges _planChanges = PlanChanges(
     _view,
     _log,
     say: _prompt,
@@ -539,6 +547,7 @@ class ChatRoom {
   RoomCommand _command(WiredSkill skill) => switch (skill) {
     WiredSkill.compact => _compactions,
     WiredSkill.goal => _goalChanges,
+    WiredSkill.plan => _planChanges,
   };
 
   /// A turn for [handle], with its place in the table.
@@ -552,7 +561,13 @@ class ChatRoom {
     final turn = Turn(
       _forTurns,
       replyId: replyId,
-      agent: Agent(_repo, conversation, handle, goal: () => state.chat?.goal),
+      agent: Agent(
+        _repo,
+        conversation,
+        handle,
+        goal: () => state.chat?.goal,
+        plan: () => state.chat?.planState,
+      ),
       answers: answers,
       sitting: _floor.sitting,
       generation: generation,
@@ -742,6 +757,10 @@ final class _RoomForTurns implements TurnRoom {
   @override
   void goalMoved(Turn turn, GoalEvent event) =>
       _room._goalChanges.moved(event, after: turn.replyId);
+
+  @override
+  void planMoved(Turn turn, PlanEvent event) =>
+      _room._planChanges.moved(event, after: turn.replyId);
 
   @override
   Future<void> ended(Turn turn, TurnEnd? reason) =>

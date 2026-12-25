@@ -1,19 +1,23 @@
 import "package:flutter/material.dart";
-import "package:entoli_core/model/goal.dart" show ChatGoals;
+import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:entoli_core/model/goal.dart" show ChatGoal, ChatGoals;
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/plan.dart"
+    show ChatPlans, PlanState, sectionsProgress;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/todo.dart" show ChatTodos;
 import "package:entoli_core/transcript/turn_driver.dart";
 
+import "../../../app/plan.dart" show planProvider;
 import "../../../app/turn_surface.dart";
 import "approval_prompts.dart";
 import "browser_strip.dart";
-import "goal_strip.dart";
 import "question_panel.dart";
 import "resume_bar.dart";
 import "running_strip.dart";
 import "todo_strip.dart";
 import "waiting_tray.dart";
+import "work_strip.dart";
 
 /// Everything a turn puts on screen above whatever is used to answer it. The
 /// question panel is [TurnQuestions], beside this rather than in it: the chat
@@ -65,8 +69,42 @@ class TurnSurface extends StatelessWidget {
           onRemove: notifier.removeSay,
         ),
         TodoStrip(list: chat?.todos),
-        GoalStrip(goal: chat?.goal, onCommand: notifier.send),
+        if (chat != null)
+          _WorkStrip(
+            chatId: chat.state.id,
+            goal: chat.goal,
+            plan: chat.planState,
+            onCommand: notifier.send,
+          ),
       ],
+    );
+  }
+}
+
+/// [WorkStrip] with the plan's progress read off `PLAN.md` through the app's
+/// [planProvider], which reads again whenever a plan record or a plan write
+/// lands.
+class _WorkStrip extends ConsumerWidget {
+  const _WorkStrip({
+    required this.chatId,
+    required this.goal,
+    required this.plan,
+    required this.onCommand,
+  });
+
+  final String chatId;
+  final ChatGoal? goal;
+  final PlanState? plan;
+  final ValueChanged<String> onCommand;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sections = ref.watch(planProvider(chatId)).value;
+    return WorkStrip(
+      goal: goal,
+      plan: plan,
+      progress: sections == null ? null : sectionsProgress(sections),
+      onCommand: onCommand,
     );
   }
 }

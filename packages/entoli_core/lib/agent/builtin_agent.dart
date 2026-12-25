@@ -18,7 +18,15 @@ import "../model/goal.dart";
 import "../model/todo.dart";
 import "../model/models.dart";
 import "../model/permission.dart";
-import "../model/plan.dart" show planInProgress, writesPlan;
+import "../model/plan.dart"
+    show
+        PlanReader,
+        PlanState,
+        PlanTaskStatus,
+        planInProgress,
+        planTasksFrom,
+        planUnderWay,
+        writesPlan;
 import "../model/profile.dart";
 import "../model/project_folder.dart";
 import "../model/prompt_library.dart";
@@ -247,6 +255,7 @@ class BuiltinAgent implements Turn {
     this.dataDir,
     this.claimInstruction,
     this.goal,
+    this.plan,
     this.goalReviewer,
     Asked? asked,
   }) : asked = asked ?? Asked(),
@@ -260,6 +269,13 @@ class BuiltinAgent implements Turn {
   /// turn never writes it: what a review finds goes out as a [GoalEvent]. See
   /// "Goals" in `packages/entoli_core/lib/model/goals.md`.
   final GoalReader? goal;
+
+  /// The chat's plan, read at each stop; null for a turn that keeps none.
+  final PlanReader? plan;
+
+  /// The chat's plan as this turn's tools read it.
+  @override
+  PlanState? get planState => plan?.call();
 
   /// Who decides, at a stop, whether [goal] is met; null reviews nothing.
   final GoalReviewer? goalReviewer;
@@ -719,14 +735,19 @@ class BuiltinAgent implements Turn {
 
   /// The plan's task in progress, read once and kept until a call that can
   /// write the plan has run; a `bash` rewriting it is missed until the next
-  /// writer.
-  Future<String?> _planTask() => _planTaskHeld ??= readPlan(this).then(
-    (plan) => planInProgress(plan)?.text,
-    onError: (Object e) {
-      logFailure("agent", "plan unreadable for the classifier", "$e");
-      return null;
-    },
-  );
+  /// writer. A plan the user paused or ended has no current task.
+  Future<String?> _planTask() async {
+    final state = planState;
+    if (state != null && !state.isActive) return null;
+    return _planTaskHeld ??= readPlan(this).then(
+      (plan) => planInProgress(plan)?.text,
+      onError: (Object e) {
+        logFailure("agent", "plan unreadable for the classifier", "$e");
+        return null;
+      },
+    );
+  }
+
   Future<String?>? _planTaskHeld;
 
   /// Whether the call last dispatched could write the plan, which makes
@@ -1032,7 +1053,8 @@ class BuiltinAgent implements Turn {
           continue;
         }
         if (last) break;
-        if (_activeGoal() case final asked?) {
+        final asked = _activeGoal();
+        if (asked != null && !await _planHasTheFloor()) {
           // The reply that stopped is in the session before the reviewer
           // reads it.
           _sayWhatWasSaid();
@@ -1083,6 +1105,19 @@ class BuiltinAgent implements Turn {
     final asked? when asked.isActive => asked,
     _ => null,
   };
+
+  /// Whether the plan is what decides this stop: one active with tasks open
+  /// (its nudge is the answer), or one the user paused (the work waits for
+  /// them). A done or cleared plan leaves the goal to the reviewer.
+  Future<bool> _planHasTheFloor() async {
+    final state = planState;
+    if (state != null && state.isPaused) return true;
+    if (state != null && !state.isActive) return false;
+    final plan = await readPlan(this);
+    return state == null
+        ? planUnderWay(plan)
+        : planTasksFrom(plan).any((t) => t.status != PlanTaskStatus.done);
+  }
 
   /// The stop just made, put to the reviewer against [asked]: met or blocked
   /// ends the goal's run and the turn, short of it the turn carries on with the

@@ -6,6 +6,7 @@ library;
 import "l10n/translation.dart";
 import "models.dart";
 import "system_notification.dart";
+import "work.dart";
 
 /// Where a goal stands; only [active] is reviewed when the agent stops.
 enum GoalStatus {
@@ -23,7 +24,7 @@ enum GoalStatus {
 
 /// A chat's goal as it stands, the fold of the `goal` records on the thread
 /// ([goalOf]), so a restart rebuilds it.
-class ChatGoal {
+class ChatGoal implements WorkState {
   const ChatGoal({
     required this.objective,
     this.status = GoalStatus.active,
@@ -37,6 +38,7 @@ class ChatGoal {
   /// The reviewer's last word on it, or why it was paused.
   final String? reason;
 
+  @override
   bool get isActive => status == GoalStatus.active;
 
   @override
@@ -66,7 +68,7 @@ GoalStatus? goalStatusAfter(GoalChange change) => switch (change) {
 ChatGoal? goalOf(Iterable<GoalMark> marks) {
   ChatGoal? goal;
   for (final mark in marks) {
-    if (!mark.change.changesGoal) continue;
+    if (!mark.change.changesWork) continue;
     final starts = mark.change == GoalChange.set;
     if (!starts && goal?.objective != mark.objective) continue;
     goal = switch (goalStatusAfter(mark.change)) {

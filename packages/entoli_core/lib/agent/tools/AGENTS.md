@@ -399,10 +399,20 @@ one, by number or by enough of its text to identify it (ambiguous is refused
 with the candidates, not guessed), and **takes the next** — marks it in
 progress and answers its details — so working through a plan is one call per
 task. Go on `present_plan` takes the first the same way, so the work starts
-from what the user approved with no call spent asking for it. `plan_next`
-remains for picking a plan back up. The trio rides the floor beside the file
-tools — no shell needed, so a turn without one has them — and is dropped for a
-sub-agent through the `oneShot` flag.
+from what the user approved with no call spent asking for it, and yields a
+`PlanEvent(activated)` so the room records the plan's start after the reply.
+The last `plan_done` yields `PlanEvent(done)`. `plan_next` remains for picking
+a plan back up. The trio rides the floor beside the file tools — no shell
+needed, so a turn without one has them — and is dropped for a sub-agent through
+the `oneShot` flag.
+
+**The plan's lifecycle is the log's** — active, paused, done, cleared — and
+`PlanDoneTool.beforeStop` reads it first: a paused, done or cleared plan is not
+carried on, and an active one carries on while any task is open (pending or in
+progress). A plan with no record — written before records existed, or without
+Go — keeps the old rule of carrying on only while a task is in progress. The
+user's verbs are `/plan pause|resume|clear`, landing mid-turn like `/goal`'s;
+see "Plans" in `packages/entoli_core/lib/model/goals.md`.
 
 `present_plan` is the end of planning, and it is the ask tool with a fixed
 question: it raises `QuestionRequestEvent` with Go, or changes typed into the

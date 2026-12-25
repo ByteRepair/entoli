@@ -472,6 +472,7 @@ void main() {
       "entoli-welcome-party",
       "goal",
       "mcp-customization",
+      "plan",
       "refactor",
       "simplify",
       "skill-creator",

@@ -219,9 +219,12 @@ drawer over the chat, as the chat's settings do, and as a page when narrow.
 Both read `PLAN.md` off the chat's workspace through the host's `plan`, not off
 the call: the card shows where the work stands now, ticks included. In the app
 that is `planProvider`, which reads again when `planRevision` moves — a result
-landing for a plan tool or a `write`/`edit` — rather than watching the file,
-since every write to it lands in the conversation as one; a `bash` that rewrote
-it is picked up at the next. A mirrored chat's plan is asked of its home device
-over the sync channel (see "Attachments" in
-`packages/entoli_app/lib/data/sync/mirroring.md`), so the same card and page draw
-it at either end.
+landing for a plan tool or a `write`/`edit` — or when a `plan` record moves the
+state, rather than watching the file, since every write to it lands in the
+conversation as one; a `bash` that rewrote it is picked up at the next. A
+mirrored chat's plan is asked of its home device over the sync channel (see
+"Attachments" in `packages/entoli_app/lib/data/sync/mirroring.md`), so the same
+card and page draw it at either end. `PlanPage` shows the state where it is not
+active (paused, done) beside the progress, read off the host's `view`. Each
+`plan` record is a row too, `PlanRow` after the message it names, drawn as
+`PlanMarkRow` beside the goal's.

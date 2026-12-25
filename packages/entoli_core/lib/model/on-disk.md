@@ -206,7 +206,9 @@ chats and workspace, or removes it where it had none. Removing an old name
 from a reader is safe against sync only because every build on the current
 `SyncIdentity.protocolVersion` already writes today's name: a peer sends
 `toJson`, never a file, so the day one does not, the protocol is bumped with
-the reader.
+the reader. A `plan` record is such a change: a build before it stops decoding
+at the line, so `SyncIdentity.protocolVersion` moved to 16 with it. The plan's
+content is still the chat's `PLAN.md`, untouched by the record.
 
 ## Projects
 

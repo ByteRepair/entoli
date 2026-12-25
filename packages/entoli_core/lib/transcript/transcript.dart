@@ -5,6 +5,8 @@ import "../model/goal.dart";
 import "../model/end_turn.dart" show drawnAsRow;
 import "../model/l10n/translation.dart";
 import "../model/models.dart";
+import "../model/plan.dart"
+    show PlanStatus, planChangeLabel, planFileName, planStatusAfter;
 import "../model/prompt_library.dart" show nameOf;
 import "../model/integration_request.dart" show integrationAnswers;
 import "../model/reaction.dart";
@@ -32,6 +34,7 @@ class Transcript {
     var on = false;
     final byBoundary = {for (final c in chat.compactions) c.upToMessageId: c};
     final goals = chat.goals.groupListsBy((g) => g.afterMessageId);
+    final plans = chat.planMarks.groupListsBy((p) => p.afterMessageId);
     final reactions = reactionsOn(chat.messages);
     final answers = integrationAnswers(chat.messages);
     // What a running turn appends to: the newest message that is not a
@@ -62,6 +65,9 @@ class Transcript {
       if (marker != null) rows.add(CompactionRow(marker.summary, after: m.id));
       for (final (i, mark) in (goals[m.id] ?? const <GoalMark>[]).indexed) {
         rows.add(GoalRow(mark, key: "goal:${m.id}:$i"));
+      }
+      for (final (i, mark) in (plans[m.id] ?? const <PlanMark>[]).indexed) {
+        rows.add(PlanRow(mark, key: "plan:${m.id}:$i"));
       }
     }
     if (compactFailure != null) rows.add(CompactionFailedRow(compactFailure));
@@ -212,7 +218,7 @@ final class GoalRow extends TranscriptRow {
     GoalChange.resumed => TranscriptGlyph.goalResumed,
     GoalChange.cleared => TranscriptGlyph.goalCleared,
     // Nothing moved; the icon says the command was heard and answered.
-    final change when !change.changesGoal => TranscriptGlyph.info,
+    final change when !change.changesWork => TranscriptGlyph.info,
     final change => goalGlyph(goalStatusAfter(change)!),
   };
 
@@ -222,7 +228,7 @@ final class GoalRow extends TranscriptRow {
     status: DetailStatus(
       // An answer changed nothing, so there is no "now" to name: "no goal"
       // over a goal that still stands would be the one lie this could tell.
-      !mark.change.changesGoal
+      !mark.change.changesWork
           ? tr.transcript.noChange
           : tr.transcript.nowStatus(
               status: _statusWord(goalStatusAfter(mark.change)).said(tr),
@@ -239,7 +245,7 @@ final class GoalRow extends TranscriptRow {
         body: mark.reason,
       ),
       // A command that changed nothing sent the model no kickoff.
-      if (mark.change.changesGoal)
+      if (mark.change.changesWork)
         DetailSection(
           label: tr.transcript.goalPrompt,
           body: goalKickoff(mark.objective),
@@ -254,6 +260,68 @@ TranscriptGlyph goalGlyph(GoalStatus status) => switch (status) {
   GoalStatus.met => TranscriptGlyph.goalMet,
   GoalStatus.blocked => TranscriptGlyph.goalBlocked,
 };
+
+TranscriptGlyph planGlyph(PlanStatus status) => switch (status) {
+  PlanStatus.active => TranscriptGlyph.plan,
+  PlanStatus.paused => TranscriptGlyph.goalPaused,
+  PlanStatus.done => TranscriptGlyph.goalMet,
+  PlanStatus.cleared => TranscriptGlyph.goalCleared,
+};
+
+/// A change to the chat's plan, where the log says it happened: one label
+/// opening where the plan stood after it and why. See "Goals" in
+/// `packages/entoli_core/lib/model/goals.md`.
+final class PlanRow extends TranscriptRow {
+  const PlanRow(this.mark, {required this.key});
+
+  final PlanMark mark;
+
+  @override
+  final String key;
+
+  static Phrase _statusWord(PlanStatus? status) => switch (status) {
+    PlanStatus.active => Phrase((tr) => tr.transcript.active),
+    PlanStatus.paused => Phrase((tr) => tr.transcript.paused),
+    PlanStatus.done => Phrase((tr) => tr.transcript.planDone),
+    PlanStatus.cleared => Phrase((tr) => tr.transcript.planCleared),
+    null => Phrase((tr) => tr.transcript.noPlan),
+  };
+
+  String get _name => mark.title ?? planFileName;
+
+  String label(Translations tr) => tr.transcript.changeObjective(
+    change: planChangeLabel(mark.change).said(tr),
+    objective: _name,
+  );
+
+  bool get isError => false;
+
+  TranscriptGlyph get glyph => switch (mark.change) {
+    PlanChange.activated => planGlyph(PlanStatus.active),
+    PlanChange.resumed => TranscriptGlyph.goalResumed,
+    PlanChange.cleared => TranscriptGlyph.goalCleared,
+    // Nothing moved; the icon says the command was heard and answered.
+    final change when !change.changesWork => TranscriptGlyph.info,
+    final change => planGlyph(planStatusAfter(change)!),
+  };
+
+  ActivityDetail detail(Translations tr) => ActivityDetail(
+    title: planChangeLabel(mark.change).said(tr),
+    glyph: glyph,
+    status: DetailStatus(
+      !mark.change.changesWork
+          ? tr.transcript.noChange
+          : tr.transcript.nowStatus(
+              status: _statusWord(planStatusAfter(mark.change)).said(tr),
+            ),
+      isError: isError,
+    ),
+    sections: [
+      DetailSection(label: tr.transcript.plan, body: _name),
+      DetailSection(label: tr.transcript.why, body: mark.reason),
+    ],
+  );
+}
 
 /// What a delete asks first, worded by whether anything is left: the last
 /// thread at a branch takes the rest of the conversation with it, which is a
