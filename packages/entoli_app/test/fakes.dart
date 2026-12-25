@@ -786,8 +786,43 @@ class FakeShellJobs implements ChatShellJobs {
   @override
   Stream<String> log(ShellJob job) => Stream.value(logs[job.id] ?? "");
 
+  /// Calls a test moved to the background through their action.
+  final List<String> backgrounded = [];
+
   @override
-  CallControls? actionOf(String callId) => null;
+  CallControls? actionOf(String callId) {
+    final at = jobs.value.indexWhere((job) => job.callId == callId);
+    return at < 0 ? null : _JobControls(this, jobs.value[at]);
+  }
+}
+
+/// A running job as its call's controls: Stop stops it, and one a call waits
+/// on can be moved to the background.
+class _JobControls implements CallControls {
+  _JobControls(this._jobs, this._job);
+
+  final FakeShellJobs _jobs;
+  final ShellJob _job;
+
+  @override
+  bool get canStop => true;
+
+  @override
+  bool get canBackground => _job.blocking;
+
+  @override
+  Future<void> stop() => _jobs.stop(_job.id);
+
+  @override
+  Future<bool> background() async {
+    if (!_job.blocking) return false;
+    _jobs.backgrounded.add(_job.callId);
+    _jobs.jobs.value = [
+      for (final job in _jobs.jobs.value)
+        job.id == _job.id ? job.copyWith(blocking: false) : job,
+    ];
+    return true;
+  }
 }
 
 class FakeSubAgents implements ChatSubAgents {

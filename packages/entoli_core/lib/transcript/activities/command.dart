@@ -124,16 +124,7 @@ final class JobActivity extends Activity {
           null => tr.transcript.running,
           final pid => tr.transcript.runningPidPid(pid: pid),
         }),
-        actions: [
-          DetailAction(
-            label: tr.common.stop,
-            run: (handOff) => handOff.attempt(
-              () => reader
-                  .read(transcriptHostProvider)
-                  .stopJob(run.chatId, job.id),
-            ),
-          ),
-        ],
+        actions: liveCallActions(reader, run),
         mono: true,
         live: true,
         sections: [

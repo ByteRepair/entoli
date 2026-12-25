@@ -346,6 +346,9 @@ class ChatRoom {
   /// See [QueuedSays.steer].
   Future<bool> steerQueued(String id) => _queued.steer(id);
 
+  /// See [Steers.now]: the steer [id] read at the step the turn is on now.
+  bool steerNow(String id) => _steers.now(id);
+
   /// Takes back the say [id], steering or queued, as the composer held it; null
   /// where a turn already has it.
   Future<Draft?> withdrawSay(String id) async =>

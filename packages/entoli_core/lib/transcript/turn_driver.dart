@@ -16,6 +16,11 @@ abstract interface class TurnDriver {
   /// where it no longer waits, or no running turn would read it.
   Future<bool> steerQueued(String id);
 
+  /// A say steering the running turn read now rather than at the next step:
+  /// what the turn is blocked on ends, and the say goes in. False where no
+  /// running turn still holds it.
+  bool steerNow(String id);
+
   /// Take back a say, steering or queued, that no turn has yet: what it was
   /// sent with, or null where a turn already has it.
   Future<Draft?> withdrawSay(String id);

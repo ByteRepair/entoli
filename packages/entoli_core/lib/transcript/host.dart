@@ -37,8 +37,6 @@ abstract interface class TranscriptHost {
     String id,
   );
 
-  Future<void> stopSubAgent(String chatId, String id);
-
   /// The face of member [name] in [project]; null where it has none.
   ProviderListenable<AsyncValue<AgentFace?>> face({
     String? project,
@@ -53,8 +51,6 @@ abstract interface class TranscriptHost {
 
   /// The end of running [job]'s log as it grows.
   ProviderListenable<AsyncValue<String>> jobLog(String chatId, ShellJob job);
-
-  Future<void> stopJob(String chatId, int jobId);
 
   /// Where chat [chatId]'s commands ran: a job's whole log is there, and the
   /// viewer's Files open it.

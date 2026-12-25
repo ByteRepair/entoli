@@ -106,6 +106,9 @@ class MirrorChatController extends Notifier<ChatViewState>
   Future<bool> steerQueued(String id) async => false;
 
   @override
+  bool steerNow(String id) => false;
+
+  @override
   Future<Draft?> withdrawSay(String id) async => null;
 
   @override
