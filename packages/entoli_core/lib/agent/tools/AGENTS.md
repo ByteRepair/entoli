@@ -402,9 +402,9 @@ The plan is a `PLAN.md` in the chat's own workspace — the directory the model
 works in, so the model can read it and edit it around the tools, and the
 project workspace stays work another conversation picks up. The file is also
 the model's own writing: the tools are line edits over it, never a
-re-serialization, and the parser (`packages/entoli_core/lib/model/plan.dart`)
-is deliberately liberal — a bare bullet is a pending task — so a plan the model
-wrote by hand still reads.
+re-serialization, and its parser (`PlanDocument` in
+`packages/entoli_core/lib/model/plan.dart`) is deliberately liberal — a bare
+bullet is a pending task — so a plan the model wrote by hand still reads.
 
 **A task is a title and a plan.** The title is a bullet at the start of a
 line; its details are the lines indented under it, a markdown list item's

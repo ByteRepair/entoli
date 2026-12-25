@@ -191,10 +191,7 @@ void main() {
     test("reads the plan out of the shared workspace", () async {
       final plan = await _settled(container, host.plan("c1"));
 
-      expect(plan!.expand((s) => s.tasks).map((t) => t.text), [
-        "read the code",
-        "add parser",
-      ]);
+      expect(plan!.tasks.map((t) => t.text), ["read the code", "add parser"]);
     });
 
     test("reads an attachment out of the chat", () async {

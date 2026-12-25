@@ -2,7 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/goal.dart" show ChatGoals;
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/plan.dart" show ChatPlans, sectionsProgress;
+import "package:entoli_core/model/plan.dart" show ChatPlans;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/todo.dart" show ChatTodos;
 import "package:entoli_core/transcript/turn_driver.dart";
@@ -92,11 +92,11 @@ class _WorkStrip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final sections = ref.watch(planProvider(chat.state.id)).value;
+    final document = ref.watch(planProvider(chat.state.id)).value;
     return WorkStrip(
       goal: chat.goal,
       plan: chat.planState,
-      progress: sections == null ? null : sectionsProgress(sections),
+      progress: document?.progress,
       onCommand: onCommand,
     );
   }

@@ -38,15 +38,15 @@ abstract class _PlanTool extends AgentTool {
 /// Where [turn]'s plan is; the one reader the plan tools and the agent share.
 String planPath(Turn turn) => p.join(turn.workspace, planFileName);
 
-Future<String?> readPlan(Turn turn) async {
+Future<PlanDocument?> readPlan(Turn turn) async {
   final file = turn.fs.file(planPath(turn));
   if (!file.existsSync()) return null;
-  return file.readAsString();
+  return PlanDocument(await file.readAsString());
 }
 
 /// [readPlan], where a file that will not read is logged and no plan: a stop
 /// or a classifier reads it on the turn's way through, not to fail the turn.
-Future<String?> readPlanForStop(Turn turn) =>
+Future<PlanDocument?> readPlanForStop(Turn turn) =>
     readPlan(turn).catchError((Object e) {
       logFailure("agent", "plan unreadable", "$e");
       return null;
@@ -74,7 +74,7 @@ final class PlanStop {
     final plan = await readPlanForStop(turn);
     final after = turn.planState;
     if (after case PlanState(isActive: false)) return PlanStop.none;
-    final tasks = planTasksFrom(plan);
+    final tasks = plan?.tasks ?? const <PlanTask>[];
     final open = [
       for (final t in tasks)
         if (t.status != PlanTaskStatus.done) t.label,
@@ -82,9 +82,7 @@ final class PlanStop {
     // A plan with a record carries on while any task is open; one with no
     // record — written before records existed, or without Go — only while a
     // task is in progress, as it always was.
-    if (open.isEmpty ||
-        (after == null &&
-            !tasks.any((t) => t.status == PlanTaskStatus.inProgress))) {
+    if (open.isEmpty || (after == null && plan?.inProgress == null)) {
       return PlanStop.none;
     }
     return PlanStop._(open);
@@ -106,17 +104,12 @@ final class PlanStop {
         ]);
 }
 
-/// What a plan tool says when there is nothing to work from, or null where
-/// the file is there with tasks in it.
-String? _planMissing(String? plan) {
-  if (plan == null) {
-    return "There is no $planFileName in the workspace yet. Record the "
-        "first task with $planAddToolName.";
-  }
-  return planTasksFrom(plan).isEmpty
-      ? "$planFileName holds no tasks. Add them with $planAddToolName."
-      : null;
-}
+/// What a plan tool says when there is nothing to work from.
+const _noPlanFile =
+    "There is no $planFileName in the workspace yet. Record the first task "
+    "with $planAddToolName.";
+const _noPlanTasks =
+    "$planFileName holds no tasks. Add them with $planAddToolName.";
 
 String? _planFragment(AgentTool tool) => sharedFragment(tool, [
   PlanAddTool(tool.offer),
@@ -193,16 +186,15 @@ class PlanAddTool extends _PlanTool {
     yield toolCalled(call, task);
     final path = planPath(turn);
     yield* gatedFileRun(turn, call, path, planAddToolName, () async {
-      final updated = planAddTask(
-        await readPlan(turn),
+      final added = (await readPlan(turn) ?? PlanDocument.empty).add(
         task,
         section: section,
         details: details,
       );
-      await turn.fs.file(path).writeAsString(updated);
+      await turn.fs.file(path).writeAsString(added.text);
       return ShellResult(
         returnCode: 0,
-        output: planAddResult(task, planProgress(updated)),
+        output: planAddResult(task, added.progress),
       );
     });
   }
@@ -231,13 +223,16 @@ class PlanNextTool extends _PlanTool {
   Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {
     yield toolCalled(call);
     final plan = await readPlan(turn);
-    final missing = _planMissing(plan);
-    final next = planNext(plan);
-    if (next == null) {
-      yield toolOk(call, missing ?? "All tasks done.");
+    if (plan == null) {
+      yield toolOk(call, _noPlanFile);
       return;
     }
-    yield toolOk(call, await _take(turn, plan!, next));
+    final next = plan.next;
+    if (next == null) {
+      yield toolOk(call, plan.tasks.isEmpty ? _noPlanTasks : "All tasks done.");
+      return;
+    }
+    yield toolOk(call, await _take(turn, plan, next));
   }
 }
 
@@ -245,15 +240,15 @@ class PlanNextTool extends _PlanTool {
 /// task's own plan. Every way a task is taken — `plan_next`, Go, and
 /// `plan_done` going on to the next — comes through here. The index came from
 /// the text just read, so the mark cannot miss.
-Future<String> _take(Turn turn, String plan, PlanTask task) async {
-  final marked = planMark(plan, task.index, PlanTaskStatus.inProgress)!;
-  await turn.fs.file(planPath(turn)).writeAsString(marked);
-  return planNextResult(task, planProgress(marked));
+Future<String> _take(Turn turn, PlanDocument plan, PlanTask task) async {
+  final marked = plan.mark(task.index, PlanTaskStatus.inProgress)!;
+  await turn.fs.file(planPath(turn)).writeAsString(marked.text);
+  return planNextResult(task, marked.progress);
 }
 
 /// The next task, where [plan] has none under way to finish first.
-PlanTask? _nextToTake(String plan) =>
-    planInProgress(plan) == null ? planNext(plan) : null;
+PlanTask? _nextToTake(PlanDocument plan) =>
+    plan.inProgress == null ? plan.next : null;
 
 /// Finish a task: by number or by enough of its text to identify it.
 /// Ambiguous is refused with the candidates, not guessed.
@@ -294,17 +289,17 @@ class PlanDoneTool extends _PlanTool {
     }
     yield toolCalled(call, task);
     final plan = await readPlan(turn);
-    final missing = _planMissing(plan);
-    if (missing != null) {
-      yield toolFailed(call, missing);
+    if (plan == null) {
+      yield toolFailed(call, _noPlanFile);
       return;
     }
-    final found = planFind(plan, task);
+    if (plan.tasks.isEmpty) {
+      yield toolFailed(call, _noPlanTasks);
+      return;
+    }
+    final found = plan.find(task);
     if (found == null) {
-      final candidates = planCandidates(
-        plan,
-        task,
-      ).map((t) => t.label).toList();
+      final candidates = plan.candidates(task).map((t) => t.label).toList();
       yield toolFailed(
         call,
         candidates.isEmpty
@@ -316,8 +311,8 @@ class PlanDoneTool extends _PlanTool {
       return;
     }
     // The index came from the text just read, so the mark cannot miss.
-    final marked = planMark(plan, found.index, PlanTaskStatus.done)!;
-    final progress = planProgress(marked);
+    final marked = plan.mark(found.index, PlanTaskStatus.done)!;
+    final progress = marked.progress;
     final done = planDoneResult(found, progress);
     // The next task is taken in the same call and its plan handed back, so
     // working through a plan costs one call per task rather than two.
@@ -329,7 +324,7 @@ class PlanDoneTool extends _PlanTool {
       );
       return;
     }
-    await turn.fs.file(planPath(turn)).writeAsString(marked);
+    await turn.fs.file(planPath(turn)).writeAsString(marked.text);
     final allDone = progress.$1 == progress.$2;
     // The last task ends the plan; the room writes that after the reply.
     if (allDone) {
@@ -400,18 +395,16 @@ class PresentPlanTool extends AgentTool {
     // it stands now: a later edit to `PLAN.md` leaves what was put to the user
     // as it was.
     final plan = await readPlan(turn);
-    final missing = _planMissing(plan);
-    yield missing != null
-        ? toolCalled(call, args.title ?? planFileName)
-        : toolCalledWithCard(
-            call,
-            args.title ?? planFileName,
-            PlanCard(title: args.title, plan: plan!).card,
-          );
-    if (missing != null) {
-      yield toolFailed(call, missing);
+    if (plan == null || plan.tasks.isEmpty) {
+      yield toolCalled(call, args.title ?? planFileName);
+      yield toolFailed(call, plan == null ? _noPlanFile : _noPlanTasks);
       return;
     }
+    yield toolCalledWithCard(
+      call,
+      args.title ?? planFileName,
+      PlanCard(title: args.title, plan: plan.text).card,
+    );
     // Emitted before it is awaited, like an approval: the panel is where the
     // verdict comes from. The verdict is then the tool's result, so the model
     // reads it as the outcome of presenting rather than as the user's prose.
@@ -431,8 +424,8 @@ class PresentPlanTool extends AgentTool {
     // event goes after the first task is taken, so a failed write leaves no
     // plan.
     final go = answers.firstOrNull == "go";
-    final first = go ? _nextToTake(plan!) : null;
-    final taken = first == null ? null : await _take(turn, plan!, first);
+    final first = go ? _nextToTake(plan) : null;
+    final taken = first == null ? null : await _take(turn, plan, first);
     if (go) yield PlanEvent(PlanChange.activated, title: args.title);
     yield toolOk(
       call,

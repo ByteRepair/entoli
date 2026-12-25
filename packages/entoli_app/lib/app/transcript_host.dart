@@ -5,7 +5,7 @@ import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:entoli_core/agent/mcp/auth/mcp_sign_in.dart" show McpClient;
 import "package:entoli_core/model/agent_face.dart";
 import "package:entoli_core/model/cards/mcp_setup.dart";
-import "package:entoli_core/model/plan.dart" show PlanSection;
+import "package:entoli_core/model/plan.dart" show PlanDocument;
 import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
 import "package:entoli_core/model/shell_job.dart" show ShellJob;
 import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
@@ -31,7 +31,7 @@ class AppTranscriptHost implements TranscriptHost {
       chatViewProvider(chatId);
 
   @override
-  ProviderListenable<AsyncValue<List<PlanSection>?>> plan(String chatId) =>
+  ProviderListenable<AsyncValue<PlanDocument?>> plan(String chatId) =>
       planProvider(chatId);
 
   @override

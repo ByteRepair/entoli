@@ -28,8 +28,8 @@ class PlanCardView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final sections = planSectionsFrom(plan.plan);
-    final (done, total) = sectionsProgress(sections);
+    final document = PlanDocument(plan.plan);
+    final (done, total) = document.progress;
     return CardFrame(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -66,7 +66,7 @@ class PlanCardView extends StatelessWidget {
               ),
             ],
           ),
-          PlanTaskList(sections: sections),
+          PlanTaskList(sections: document.sections),
         ],
       ),
     );

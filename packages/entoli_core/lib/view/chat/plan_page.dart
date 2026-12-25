@@ -28,19 +28,18 @@ class PlanPage extends ConsumerWidget {
     final state = ref.watch(
       host.view(chatId).select((view) => view.chat?.planState),
     );
-    final sections = plan.value;
     return Scaffold(
       appBar: PageBar(title: context.tr.transcript.plan),
-      body: switch (sections) {
+      body: switch (plan.value) {
         null when plan.isLoading => const Center(
           child: CircularProgressIndicator(),
         ),
         null => Center(child: Text(context.tr.view.thisChatHasNoPlan)),
-        final sections => ListView(
+        final plan => ListView(
           padding: const EdgeInsets.only(bottom: 24),
           children: [
-            _Progress(sections, state),
-            PlanTaskList(sections: sections),
+            _Progress(plan, state),
+            PlanTaskList(sections: plan.sections),
           ],
         ),
       },
@@ -49,16 +48,16 @@ class PlanPage extends ConsumerWidget {
 }
 
 class _Progress extends StatelessWidget {
-  const _Progress(this.sections, this.state);
+  const _Progress(this.plan, this.state);
 
-  final List<PlanSection> sections;
+  final PlanDocument plan;
 
   /// The plan's lifecycle state, shown where it is not active.
   final PlanState? state;
 
   @override
   Widget build(BuildContext context) {
-    final (done, total) = sectionsProgress(sections);
+    final (done, total) = plan.progress;
     final state = this.state;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -101,11 +100,9 @@ class PlanButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final sections = ref
-        .watch(ref.read(transcriptHostProvider).plan(chatId))
-        .value;
-    if (sections == null) return const SizedBox.shrink();
-    final (done, total) = sectionsProgress(sections);
+    final plan = ref.watch(ref.read(transcriptHostProvider).plan(chatId)).value;
+    if (plan == null) return const SizedBox.shrink();
+    final (done, total) = plan.progress;
     return IconButton(
       tooltip: context.tr.view.planDoneOfTotalDone(done: done, total: total),
       icon: const Icon(Icons.checklist),

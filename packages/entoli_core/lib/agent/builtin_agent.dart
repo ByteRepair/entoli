@@ -19,7 +19,7 @@ import "../model/todo.dart";
 import "../model/models.dart";
 import "../model/permission.dart";
 import "../model/plan.dart"
-    show PlanReader, PlanState, planDoneToolName, planInProgress, writesPlan;
+    show PlanReader, PlanState, planDoneToolName, writesPlan;
 import "../model/profile.dart";
 import "../model/project_folder.dart";
 import "../model/prompt_library.dart";
@@ -734,7 +734,7 @@ class BuiltinAgent implements Turn {
     if (planState case PlanState(isActive: false)) return null;
     return _planTaskHeld ??= readPlanForStop(
       this,
-    ).then((plan) => planInProgress(plan)?.text);
+    ).then((plan) => plan?.inProgress?.text);
   }
 
   Future<String?>? _planTaskHeld;

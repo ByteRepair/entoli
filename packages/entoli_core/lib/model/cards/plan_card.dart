@@ -14,7 +14,7 @@ class PlanCard extends CardData {
   /// The title the model gave it; null where it gave none.
   final String? title;
 
-  /// `PLAN.md` as it was read, in markdown, for `planSectionsFrom`.
+  /// `PLAN.md` as it was read, in markdown, for a `PlanDocument`.
   final String plan;
 
   @override

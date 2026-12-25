@@ -5,10 +5,10 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/plan.dart";
 
 void main() {
-  group("planTasksFrom", () {
+  group("PlanDocument.tasks", () {
     test("reads the markers the tools write", () {
       final text = "# Plan\n\n## Tasks\n\n- [ ] one\n- [~] two\n- [x] three\n";
-      expect(planTasksFrom(text).map((t) => (t.index, t.status, t.text)), [
+      expect(PlanDocument(text).tasks.map((t) => (t.index, t.status, t.text)), [
         (1, PlanTaskStatus.pending, "one"),
         (2, PlanTaskStatus.inProgress, "two"),
         (3, PlanTaskStatus.done, "three"),
@@ -17,7 +17,9 @@ void main() {
 
     test("a bare bullet is a pending task", () {
       expect(
-        planTasksFrom("- one\n* two\n").map((t) => (t.index, t.status, t.text)),
+        PlanDocument(
+          "- one\n* two\n",
+        ).tasks.map((t) => (t.index, t.status, t.text)),
         [
           (1, PlanTaskStatus.pending, "one"),
           (2, PlanTaskStatus.pending, "two"),
@@ -38,52 +40,51 @@ Some prose, with a list that is not the plan:
 
 - [ ] the only task
 """;
-      expect(planTasksFrom(text).map((t) => t.text), ["the only task"]);
+      expect(PlanDocument(text).tasks.map((t) => t.text), ["the only task"]);
     });
 
     test("a marker with no text still counts, named for what it is", () {
-      expect(planTasksFrom("- [ ]\n").single.text, "(untitled task)");
+      expect(PlanDocument("- [ ]\n").tasks.single.text, "(untitled task)");
     });
   });
 
-  group("planAddTask", () {
+  group("PlanDocument.add", () {
     test("creates the file when there is none", () {
-      expect(planAddTask(null, "one"), "# Plan\n\n## Tasks\n\n- [ ] one\n");
       expect(
-        planAddTask(null, "one", details: "how"),
+        PlanDocument.empty.add("one").text,
+        "# Plan\n\n## Tasks\n\n- [ ] one\n",
+      );
+      expect(
+        PlanDocument.empty.add("one", details: "how").text,
         "# Plan\n\n## Tasks\n\n- [ ] one\n  how\n",
       );
     });
 
     test("fills a section that has nothing in it yet", () {
       expect(
-        planAddTask("# Plan\n\n## Tasks\n", "one"),
+        PlanDocument("# Plan\n\n## Tasks\n").add("one").text,
         "# Plan\n\n## Tasks\n\n- [ ] one\n",
       );
       expect(
-        planAddTask("## Tasks\n\n## Later\n\n- [ ] b\n", "a"),
+        PlanDocument("## Tasks\n\n## Later\n\n- [ ] b\n").add("a").text,
         "## Tasks\n\n- [ ] a\n\n## Later\n\n- [ ] b\n",
       );
     });
 
     test("appends to the section it names", () {
-      final added = planAddTask(
+      final added = PlanDocument(
         "# Plan\n\n## Setup\n\n- [x] clone\n\n## Tasks\n\n- [ ] a\n",
-        "b",
-        section: "Tasks",
-      );
+      ).add("b", section: "Tasks");
       expect(
-        added,
+        added.text,
         "# Plan\n\n## Setup\n\n- [x] clone\n\n## Tasks\n\n- [ ] a\n- [ ] b\n",
       );
     });
 
     test("creates the section when it does not exist", () {
-      final added = planAddTask(
+      final added = PlanDocument(
         "# Plan\n\n## Tasks\n\n- [ ] a\n",
-        "b",
-        section: "Later",
-      );
+      ).add("b", section: "Later").text;
       expect(added, endsWith("- [ ] b\n"));
       expect(added, contains("## Later\n\n- [ ] b"));
       // Where nothing matches, the task lands at the end.
@@ -93,77 +94,83 @@ Some prose, with a list that is not the plan:
     test("the rest of the file stands", () {
       const before =
           "# Plan\n\nSome notes the model wrote.\n\n## Tasks\n\n- [x] a\n";
-      expect(planAddTask(before, "b"), contains("Some notes the model wrote."));
+      expect(
+        PlanDocument(before).add("b").text,
+        contains("Some notes the model wrote."),
+      );
     });
   });
 
-  group("planMark", () {
+  group("PlanDocument.mark", () {
     const plan = "- [ ] one\n- [ ] two\n- [ ] three\n";
 
     test("sets the one line the index names", () {
       expect(
-        planMark(plan, 2, PlanTaskStatus.done),
+        PlanDocument(plan).mark(2, PlanTaskStatus.done)?.text,
         "- [ ] one\n- [x] two\n- [ ] three\n",
       );
       expect(
-        planMark(plan, 1, PlanTaskStatus.inProgress),
+        PlanDocument(plan).mark(1, PlanTaskStatus.inProgress)?.text,
         "- [~] one\n- [ ] two\n- [ ] three\n",
       );
-      expect(planMark(plan, 1, PlanTaskStatus.pending), plan);
+      expect(PlanDocument(plan).mark(1, PlanTaskStatus.pending)?.text, plan);
     });
 
     test("null where the plan has no such task", () {
-      expect(planMark(plan, 4, PlanTaskStatus.done), isNull);
-      expect(planMark(null, 1, PlanTaskStatus.done), isNull);
+      expect(PlanDocument(plan).mark(4, PlanTaskStatus.done), isNull);
+      expect(PlanDocument.empty.mark(1, PlanTaskStatus.done), isNull);
     });
 
     test("markers on prose lines are not tasks and are left alone", () {
       // A line the task scan does not count is not addressable by index.
       const text = "## Tasks\n\n- [ ] one\n";
-      expect(planMark(text, 1, PlanTaskStatus.done), "## Tasks\n\n- [x] one\n");
+      expect(
+        PlanDocument(text).mark(1, PlanTaskStatus.done)?.text,
+        "## Tasks\n\n- [x] one\n",
+      );
     });
   });
 
-  group("planFind", () {
+  group("PlanDocument.find", () {
     const plan = "- [x] read the code\n- [~] write tests\n- [ ] add parser\n";
 
     test("finds by number, and by text prefix, case-insensitively", () {
-      expect(planFind(plan, "2")!.text, "write tests");
-      expect(planFind(plan, "0"), isNull);
-      expect(planFind(plan, "4"), isNull);
-      expect(planFind(plan, "add")!.index, 3);
-      expect(planFind(plan, "READ")!.index, 1);
+      expect(PlanDocument(plan).find("2")!.text, "write tests");
+      expect(PlanDocument(plan).find("0"), isNull);
+      expect(PlanDocument(plan).find("4"), isNull);
+      expect(PlanDocument(plan).find("add")!.index, 3);
+      expect(PlanDocument(plan).find("READ")!.index, 1);
     });
 
     test("ambiguous and missing are both null, for the caller to refuse", () {
       const twinned = "- [ ] write tests\n- [ ] write docs\n- [ ] add parser\n";
-      expect(planFind(twinned, "wri"), isNull);
-      expect(planFind(plan, "nothing"), isNull);
-      expect(planFind(plan, "  "), isNull);
+      expect(PlanDocument(twinned).find("wri"), isNull);
+      expect(PlanDocument(plan).find("nothing"), isNull);
+      expect(PlanDocument(plan).find("  "), isNull);
     });
   });
 
-  group("planCandidates", () {
-    test("the substring fallback beside planFind", () {
+  group("PlanDocument.candidates", () {
+    test("the substring fallback beside find", () {
       const plan = "- [ ] re-read the code\n- [ ] add parser\n";
-      expect(planCandidates(plan, "read").map((t) => t.index), [1]);
-      expect(planCandidates(plan, "nothing"), isEmpty);
-      expect(planCandidates(plan, "  "), isEmpty);
+      expect(PlanDocument(plan).candidates("read").map((t) => t.index), [1]);
+      expect(PlanDocument(plan).candidates("nothing"), isEmpty);
+      expect(PlanDocument(plan).candidates("  "), isEmpty);
     });
   });
 
-  group("planNext and planProgress", () {
+  group("PlanDocument.next and progress", () {
     test("the first pending task and the counts, up to nothing left", () {
       const partial = "- [x] one\n- [~] two\n- [ ] three\n- [ ] four\n";
-      expect(planNext(partial)!.index, 3);
-      expect(planProgress(partial), (1, 4));
+      expect(PlanDocument(partial).next!.index, 3);
+      expect(PlanDocument(partial).progress, (1, 4));
 
       const taken = "- [x] one\n- [~] two\n";
-      expect(planNext(taken), isNull);
-      expect(planProgress(taken), (1, 2));
+      expect(PlanDocument(taken).next, isNull);
+      expect(PlanDocument(taken).progress, (1, 2));
 
-      expect(planNext(null), isNull);
-      expect(planProgress(null), (0, 0));
+      expect(PlanDocument.empty.next, isNull);
+      expect(PlanDocument.empty.progress, (0, 0));
     });
   });
 
@@ -208,7 +215,7 @@ Some prose, with a list that is not the plan:
     test(
       "the indented lines under a task are its details, and lists in them are not tasks",
       () {
-        final tasks = planTasksFrom(plan);
+        final tasks = PlanDocument(plan).tasks;
         expect(tasks.map((t) => t.text), [
           "clone",
           "fix the parser",
@@ -224,48 +231,42 @@ Some prose, with a list that is not the plan:
     );
 
     test("tasks are grouped under their headings, numbered across them", () {
-      final sections = planSectionsFrom(plan);
+      final sections = PlanDocument(plan).sections;
       expect(sections.map((s) => s.heading), ["Setup", "Work"]);
       expect(sections[1].tasks.map((t) => t.index), [2, 3]);
     });
 
     test("prose after a task ends its details", () {
-      final tasks = planTasksFrom("- [ ] one\n  how\nSome prose.\n");
+      final tasks = PlanDocument("- [ ] one\n  how\nSome prose.\n").tasks;
       expect(tasks.single.details, "how");
     });
 
-    test("planMark leaves the details alone", () {
+    test("mark leaves the details alone", () {
       expect(
-        planMark(plan, 2, PlanTaskStatus.done),
+        PlanDocument(plan).mark(2, PlanTaskStatus.done)?.text,
         plan.replaceFirst("- [ ] fix the parser", "- [x] fix the parser"),
       );
     });
 
-    test(
-      "planAddTask indents the details under the task, at the section's end",
-      () {
-        final added = planAddTask(
-          plan,
-          "release",
-          section: "Setup",
-          details: "Tag it.\n\nThen push.",
-        );
-        expect(
-          added,
-          contains(
-            "  Clone the repo.\n- [ ] release\n  Tag it.\n\n  Then push.\n\n## Work",
-          ),
-        );
-        final release = planTasksFrom(added)[1];
-        expect(release.text, "release");
-        expect(release.details, "Tag it.\n\nThen push.");
-      },
-    );
+    test("add indents the details under the task, at the section's end", () {
+      final added = PlanDocument(
+        plan,
+      ).add("release", section: "Setup", details: "Tag it.\n\nThen push.").text;
+      expect(
+        added,
+        contains(
+          "  Clone the repo.\n- [ ] release\n  Tag it.\n\n  Then push.\n\n## Work",
+        ),
+      );
+      final release = PlanDocument(added).tasks[1];
+      expect(release.text, "release");
+      expect(release.details, "Tag it.\n\nThen push.");
+    });
 
     test("planNextResult carries the details", () {
-      final next = planNext(plan)!;
+      final next = PlanDocument(plan).next!;
       expect(
-        planNextResult(next, planProgress(plan)),
+        planNextResult(next, PlanDocument(plan).progress),
         startsWith("Task 2 of 3: fix the parser\n\nRead `parse.dart` first."),
       );
     });
@@ -338,7 +339,7 @@ Some prose, with a list that is not the plan:
 
       expect(read?.title, "The fix");
       expect(read?.plan, text);
-      expect(planSectionsFrom(read!.plan).single.tasks.single.text, "one");
+      expect(PlanDocument(read!.plan).sections.single.tasks.single.text, "one");
     });
 
     test("is not another kind's card", () {
