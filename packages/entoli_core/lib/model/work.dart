@@ -71,8 +71,19 @@ final class WorkStarts<C extends WorkChange, D> extends WorkStep<C, D> {
   final String tooEarly;
 }
 
-/// The words meaning clear, once for `/goal` and `/plan`.
-const workClearWords = {"clear", "stop", "off", "reset", "none", "cancel"};
+/// The word meaning clear, once for `/goal` and `/plan`: the command the
+/// takeover's clear reads its record from.
+const workClearWord = "clear";
+
+/// Every word meaning clear.
+const workClearWords = {
+  workClearWord,
+  "stop",
+  "off",
+  "reset",
+  "none",
+  "cancel",
+};
 
 /// How a pause the user asked for is written in the record, once for both.
 const workPausedReason = "Paused by you.";

@@ -57,7 +57,7 @@ the prompt's to prevent ("Finishing a turn" says a reply either acts or ends).
 
 Past those, a goal. Where the chat has an active one (see "Goals" in
 `packages/entoli_core/lib/model/goals.md`) — the one work a stop reads, since a
-goal that stands takes it over from the plan's tasks-left note — the stop is
+goal that is active takes it over from the plan's tasks-left note — the stop is
 put to `GoalReviewer`:
 one call, no tools, a text digest of the conversation's last 40,000 characters —
 text because the reviewer may be another provider, and a transcript of tool

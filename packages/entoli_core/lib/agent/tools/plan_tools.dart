@@ -56,7 +56,7 @@ Future<String?> readPlanForStop(Turn turn) =>
 /// names. Only an active plan carries on — a paused one waits on the user, and
 /// a done or cleared one has nothing left to ask for — and a plan with no
 /// record asks only while a task is in progress. The loop asks this only while
-/// no goal stands: a goal that stands takes the stop over from the plan.
+/// no goal is active: one takes the stop over from the plan.
 final class PlanStop {
   const PlanStop._(this._open);
 
@@ -70,14 +70,10 @@ final class PlanStop {
     // A paused plan waits on the user, and one that is done or cleared has
     // nothing left: neither reads the file. No record reads it, for the rule
     // that a file with a task in progress is carried on without one.
-    PlanStop? settled(PlanState? state) => switch (state) {
-      PlanState(isActive: false) => PlanStop.none,
-      _ => null,
-    };
-    if (settled(turn.planState) case final done?) return done;
+    if (turn.planState case PlanState(isActive: false)) return PlanStop.none;
     final plan = await readPlanForStop(turn);
     final after = turn.planState;
-    if (settled(after) case final done?) return done;
+    if (after case PlanState(isActive: false)) return PlanStop.none;
     final tasks = planTasksFrom(plan);
     final open = [
       for (final t in tasks)

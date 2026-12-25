@@ -38,15 +38,12 @@ class WorkStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final plan = this.plan?.live;
-    final goal = this.goal;
     if (plan == null && goal == null) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
 
     final String tip;
     final Widget line;
     final ({IconData icon, String tooltip, String command})? toggle;
-    final String clearTip;
-    final String clearCommand;
     if (plan != null) {
       tip = [plan.headline(context.tr), ?plan.reason].join(" · ");
       line = _line(
@@ -77,8 +74,6 @@ class WorkStrip extends StatelessWidget {
                   ? const PlanPause().text
                   : const PlanResume().text,
             );
-      clearTip = context.tr.chat.clearThePlan;
-      clearCommand = const PlanClear().text;
     } else {
       final goal = this.goal!;
       tip = [goal.headline(context.tr), ?goal.reason].join(" · ");
@@ -104,8 +99,6 @@ class WorkStrip extends StatelessWidget {
                   ? const GoalPause().text
                   : const GoalResume().text,
             );
-      clearTip = context.tr.chat.clearTheGoal;
-      clearCommand = const GoalClear().text;
     }
 
     return Tooltip(
@@ -123,8 +116,12 @@ class WorkStrip extends StatelessWidget {
               ),
             ActionIcon(
               icon: Icons.close,
-              tooltip: clearTip,
-              onPressed: () => onCommand(clearCommand),
+              tooltip: plan != null
+                  ? context.tr.chat.clearThePlan
+                  : context.tr.chat.clearTheGoal,
+              onPressed: () => onCommand(
+                plan != null ? const PlanClear().text : const GoalClear().text,
+              ),
             ),
           ],
         ),

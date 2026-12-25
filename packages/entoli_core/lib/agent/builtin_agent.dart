@@ -1092,23 +1092,24 @@ class BuiltinAgent implements Turn {
       // reply the provider marked as not its answer. The model is told, a
       // bounded number of times, and stopping to ask is `ask_user`'s. Past
       // those, a goal: a reply the reviewer finds short is sent back with the
-      // reason, each send-back a step. One tracked work speaks at a stop: a
-      // goal that stands takes it over from the plan, which a chat holds
-      // beside no goal — a `PLAN.md` with no record gives way the same way.
+      // reason, each send-back a step. One tracked work speaks at a stop: an
+      // active goal takes it over from the plan, which a chat holds beside no
+      // goal — a `PLAN.md` with no record gives way the same way.
       if (completion.message.toolCalls.isEmpty) {
-        final asked = _activeGoal();
-        final nudge = _nudges < maxStopNudges && !last;
-        final planStop = nudge && _planHanded && _standingGoal() == null
-            ? await PlanStop.read(this)
-            : PlanStop.none;
-        final left = nudge
-            ? planStop.note(offer) ?? await _unfinished(completion.stop)
-            : null;
-        if (left != null) {
-          _nudges++;
-          yield _nudge(left);
-          continue;
+        final standing = _standingGoal();
+        if (_nudges < maxStopNudges && !last) {
+          final left =
+              (_planHanded && standing == null
+                  ? (await PlanStop.read(this)).note(offer)
+                  : null) ??
+              await _unfinished(completion.stop);
+          if (left != null) {
+            _nudges++;
+            yield _nudge(left);
+            continue;
+          }
         }
+        final asked = goalReviewer == null ? null : standing;
         if (last || asked == null) break;
         // The reply that stopped is in the session before the reviewer reads
         // it.
@@ -1154,9 +1155,6 @@ class BuiltinAgent implements Turn {
   /// since the last.
   int _stalls = 0;
 
-  /// The chat's goal, where it is one to review.
-  ChatGoal? _activeGoal() => goalReviewer == null ? null : _standingGoal();
-
   /// The chat's goal while it is active, reviewed or not.
   ChatGoal? _standingGoal() => switch (goal?.call()) {
     final asked? when asked.isActive => asked,
@@ -1179,7 +1177,7 @@ class BuiltinAgent implements Turn {
       goalReviewer!.review(asked.objective, session.messages),
     );
     if (verdict == null || _cancelled) return null;
-    final current = _activeGoal();
+    final current = _standingGoal();
     if (current == null || current.objective != asked.objective) return null;
     final objective = current.objective;
     GoalEvent ends(GoalChange change, String reason) =>

@@ -79,9 +79,18 @@ abstract class TrackedWork<
   @protected
   Future<void> writeAnswered(S? work);
 
-  /// The clear mark this work leaves after [after], with [reason] on it; null
-  /// where no work stands. The other kind's start writes it beside its own.
-  R? clearRecord(String reason, String after);
+  /// The clear mark this work leaves after [after] — what its clear command
+  /// records, with [reason] in place of the command's — or null where no work
+  /// stands. The other kind's start writes it beside its own mark.
+  R? clearRecord(String reason, String after) {
+    if (commandOf(workClearWord).onWork(current) case WorkMoves(
+      :final change,
+      :final entry,
+    )) {
+      return recordOf(change, after, entry.detail, reason: reason);
+    }
+    return null;
+  }
 
   /// What the user's command at [arguments] does: the command itself says.
   @override

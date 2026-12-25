@@ -40,7 +40,7 @@ clears a plan that stands, and a plan's Go clears a goal, each with its own row
 saying it was replaced (`workReplacedByGoal`, `workReplacedByPlan`). What
 stands is anything not cleared, a done plan or a met goal included, so the
 strip shows one work and a stop reads one. A `PLAN.md` with no record is not
-tracked work: it keeps its old tasks-left note, and a goal that stands takes
+tracked work: it keeps its old tasks-left note, and an active goal takes
 the stop over from it.
 
 **One lifecycle, two kinds.** `model/room/tracked_work.dart` (`TrackedWork`) is
@@ -64,7 +64,7 @@ the mark's `WorkEntry` (the detail and the reason it stands where it does).
 Each kind keeps what is its own: its mark, state and record types, its fold
 (`stateOf`), its verbs (`GoalCommand`/`PlanCommand`), and what its stops mean.
 
-**The stop order.** The loop decides a stop in one place: a goal that stands
+**The stop order.** The loop decides a stop in one place: an active goal
 takes it — the stop is put to the reviewer (`_reviewGoal`), and the plan's
 tasks-left note is not asked; otherwise the plan's note (where the turn was
 handed the plan's tools, bounded by `maxStopNudges`) and then the other tools'

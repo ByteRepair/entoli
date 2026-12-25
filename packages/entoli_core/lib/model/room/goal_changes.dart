@@ -46,16 +46,6 @@ final class GoalChanges
     reason: null,
   ));
 
-  /// A goal stands until it is cleared, met or blocked alike; a plan's Go
-  /// ends whatever is standing.
-  @override
-  GoalRecord? clearRecord(String reason, String after) {
-    final goal = current;
-    return goal == null
-        ? null
-        : recordOf(GoalChange.cleared, after, goal.objective, reason: reason);
-  }
-
   /// A turn's review moved the goal: recorded after the reply [after].
   void moved(GoalEvent event, {required String after}) => unawaited(
     write(event.change, (

@@ -49,16 +49,6 @@ final class PlanChanges
     reason: PlanState.answerOf(live),
   ));
 
-  /// A plan stands until it is cleared, done included; a goal's set ends
-  /// whatever is standing.
-  @override
-  PlanRecord? clearRecord(String reason, String after) {
-    final plan = current;
-    return plan == null
-        ? null
-        : recordOf(PlanChange.cleared, after, plan.title, reason: reason);
-  }
-
   /// A turn moved the plan — Go activated it, or its last task was ticked:
   /// recorded after the reply [after]. Activation takes the event's own title
   /// so a new untitled plan does not inherit the old one's; the rest take the
