@@ -1,7 +1,9 @@
+import "dart:ffi" show DynamicLibrary;
 import "dart:io" show Platform;
 
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:path/path.dart" as p;
+import "package:sqlite3/open.dart" as sqlite;
 import "package:entoli_shell/entoli_shell.dart" show LocalShell;
 import "package:entoli_core/model/import/conversation_importer.dart";
 import "package:entoli_core/model/import/import_context.dart";
@@ -26,6 +28,7 @@ final importLedgerStoreProvider = Provider<ImportLedgerStore>(
 /// home, a scratch folder for database copies, the ledger, the write side and
 /// the collaborators the sources compose.
 final importContextProvider = Provider<ImportContext>((ref) {
+  _useSystemSqlite();
   final config = ref.watch(appConfigProvider);
   final ledger = ref.watch(importLedgerStoreProvider);
   final targets = AppImportTargets(ref);
@@ -60,3 +63,17 @@ final importSourcesProvider = Provider<List<ImportSource>>(
 /// Whether this device can import at all: the sources read the machine's home
 /// directory, which a phone does not have.
 final importOfferedProvider = Provider<bool>((ref) => isDesktop);
+
+/// sqlite3 loads the system's library itself. On Linux the runtime package
+/// ships `libsqlite3.so.0` where only a development install adds the
+/// unversioned name the package asks for first, so both are tried.
+void _useSystemSqlite() {
+  if (!Platform.isLinux) return;
+  sqlite.open.overrideFor(sqlite.OperatingSystem.linux, () {
+    try {
+      return DynamicLibrary.open("libsqlite3.so");
+    } on ArgumentError {
+      return DynamicLibrary.open("libsqlite3.so.0");
+    }
+  });
+}

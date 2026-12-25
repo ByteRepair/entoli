@@ -48,7 +48,8 @@ dependencies:
   re_highlight: ^0.0.3
   slang: ^4.19.3
   # Reads the SQLite databases T3Code and Codex keep their threads in; opened
-  # read-only, on a copy, from the desktop import sources only.
+  # read-only, on a copy, against the system's SQLite (Linux's versioned .so
+  # is the app import sources' to open), by the desktop import sources only.
   sqlite3: ^2.9.4
   super_sliver_list: ^0.4.1
   # Splits an accent from its letter, which a search ignores.

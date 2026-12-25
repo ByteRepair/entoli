@@ -1,10 +1,12 @@
 import "dart:convert";
+import "dart:ffi" show DynamicLibrary;
 import "dart:io";
 
 import "package:archive/archive.dart" show ZstdEncoder;
 import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
+import "package:sqlite3/open.dart" as sqlite_open;
 import "package:sqlite3/sqlite3.dart" as sqlite;
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/import/conversation_importer.dart";
@@ -21,6 +23,17 @@ import "package:entoli_core/store/import/codex_import_source.dart";
 import "package:entoli_core/store/import/t3code_import_source.dart";
 
 void main() {
+  // As the app does on Linux: the runtime package has the versioned library.
+  if (Platform.isLinux) {
+    sqlite_open.open.overrideFor(sqlite_open.OperatingSystem.linux, () {
+      try {
+        return DynamicLibrary.open("libsqlite3.so");
+      } on ArgumentError {
+        return DynamicLibrary.open("libsqlite3.so.0");
+      }
+    });
+  }
+
   late Directory tmp;
   late String home;
   late String tempDir;
