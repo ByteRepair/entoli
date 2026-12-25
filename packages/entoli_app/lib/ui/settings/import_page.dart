@@ -289,7 +289,11 @@ class _Review extends StatelessWidget {
   );
 
   static String _scanLine(BuildContext context, ToolScan tool) {
-    if (!tool.found) return context.tr.devices.importNotInstalled;
+    if (!tool.found) {
+      return tool.issues.isEmpty
+          ? context.tr.devices.importNotInstalled
+          : context.tr.devices.importScanFailed;
+    }
     final tr = context.tr;
     final parts = <String>[
       if (tool.conversations > 0)
@@ -341,7 +345,8 @@ class _Report extends StatelessWidget {
                   ].join(" · "),
                   style: theme.textTheme.bodySmall,
                 ),
-                if (tool.failedKinds.isNotEmpty) ...[
+                if (tool.failedKinds.toList() case final failed
+                    when failed.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(
                     tr.devices.importFailedHeading,
@@ -349,15 +354,15 @@ class _Report extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  for (final kind in tool.failedKinds) ...[
+                  for (final kind in failed) ...[
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
                       child: Text(
-                        "• ${_kindLabel(context, kind)}",
+                        "• ${_kindLabel(context, kind.kind)}",
                         style: theme.textTheme.bodySmall,
                       ),
                     ),
-                    for (final issue in tool.issuesOf(kind))
+                    for (final issue in kind.issues)
                       _issueLine(context, issue, indent: 14),
                   ],
                 ],

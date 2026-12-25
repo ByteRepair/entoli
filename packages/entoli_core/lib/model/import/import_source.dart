@@ -23,54 +23,71 @@ abstract class ImportSource {
   /// [ImportData.issuesOf], never a throw.
   Future<ImportData> read();
 
-  ImportData? _data;
-  Object? _readError;
+  /// The one read of this source: the scan's, then the run's. Caching the
+  /// future rather than its value makes two callers share one read, and keeps
+  /// a read that threw failing the same way for the kinds that follow.
+  Future<ImportData>? _reading;
 
-  /// What was read, reading the machine where nothing has been yet. A read
-  /// that threw is remembered too, so the kinds that follow fail alike rather
-  /// than read again.
-  Future<ImportData> _read() async {
-    if (_data case final data?) return data;
-    if (_readError case final error?) throw error;
+  Future<ImportData> _data() => _reading ??= read();
+
+  /// Drops what was read, so the next run reads the machine again. A run
+  /// calls it once it is done with this source.
+  void forget() => _reading = null;
+
+  /// What this source would import, without writing anything. Reads afresh,
+  /// and leaves nothing behind where the read throws so a run tries again.
+  Future<ImportScan> scan() async {
+    forget();
     try {
-      return _data = await read();
-    } catch (e) {
-      _readError = e;
+      final data = await _data();
+      return ImportScan([ImportRun(context).scanOf(data)]);
+    } catch (_) {
+      forget();
       rethrow;
     }
   }
 
-  /// Drops what was read, so the next run reads the machine again. A run
-  /// calls it once it is done with this source.
-  void forget() {
-    _data = null;
-    _readError = null;
+  /// The chats this source found, where the review asked for them.
+  Future<KindReport> importChats(ImportSelection selection) => _import(
+    ImportKind.chats,
+    selection,
+    (run, data) => run.importChats(data, selection),
+  );
+
+  /// The instruction files this source found, where the review asked for them.
+  Future<KindReport> importInstructions(ImportSelection selection) => _import(
+    ImportKind.instructions,
+    selection,
+    (run, data) => run.importInstructions(data, selection),
+  );
+
+  /// The skills this source found, where the review asked for them.
+  Future<KindReport> importSkills(ImportSelection selection) => _import(
+    ImportKind.skills,
+    selection,
+    (run, data) => run.importSkills(data, selection),
+  );
+
+  /// The agents this source found, where the review asked for them.
+  Future<KindReport> importAgents(ImportSelection selection) => _import(
+    ImportKind.agents,
+    selection,
+    (run, data) => run.importAgents(data, selection),
+  );
+
+  /// The MCP servers this source found, where the review asked for them.
+  Future<KindReport> importMcpServers(ImportSelection selection) => _import(
+    ImportKind.mcpServers,
+    selection,
+    (run, data) => run.importMcpServers(data, selection),
+  );
+
+  Future<KindReport> _import(
+    ImportKind kind,
+    ImportSelection selection,
+    Future<KindReport> Function(ImportRun run, ImportData data) write,
+  ) async {
+    if (!selection.includes(kind)) return KindReport(kind: kind);
+    return write(ImportRun(context), await _data());
   }
-
-  /// What this source would import, without writing anything. Reads afresh.
-  Future<ImportScan> scan() async {
-    forget();
-    final data = await _read();
-    return ImportScan([ImportRun(context).scanOf(data)]);
-  }
-
-  /// The chats this source found, and only those.
-  Future<KindReport> importChats(ImportSelection selection) async =>
-      ImportRun(context).importChats(await _read(), selection);
-
-  /// The instruction files this source found.
-  Future<KindReport> importInstructions(ImportSelection selection) async =>
-      ImportRun(context).importInstructions(await _read(), selection);
-
-  /// The skills this source found.
-  Future<KindReport> importSkills(ImportSelection selection) async =>
-      ImportRun(context).importSkills(await _read(), selection);
-
-  /// The agents this source found.
-  Future<KindReport> importAgents(ImportSelection selection) async =>
-      ImportRun(context).importAgents(await _read(), selection);
-
-  /// The MCP servers this source found.
-  Future<KindReport> importMcpServers(ImportSelection selection) async =>
-      ImportRun(context).importMcpServers(await _read(), selection);
 }

@@ -35,16 +35,13 @@ class CodexImportSource extends ImportSource {
       context.home,
       excluded: context.excludedRoots,
     );
-    final chats = <String>[];
-    final root = _root(roots, chats);
+    final rootIssues = <String>[];
+    final root = _root(roots, rootIssues);
     final data = ImportData(tool: tool, root: root);
-    if (root == null) {
-      data.issuesOf(ImportKind.chats).addAll(chats);
-      return data;
-    }
+    final chatIssues = data.issuesOf(ImportKind.chats)..addAll(rootIssues);
+    if (root == null) return data;
     final files = ImportFiles(context.fs);
     final prompts = PromptFiles(files);
-    final chatIssues = data.issuesOf(ImportKind.chats)..addAll(chats);
     final instructions = data.issuesOf(ImportKind.instructions);
     final agents = data.issuesOf(ImportKind.agents);
     final mcp = data.issuesOf(ImportKind.mcpServers);

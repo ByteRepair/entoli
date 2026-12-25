@@ -53,27 +53,15 @@ class ImportData {
   ];
 
   Iterable<String> _foldersOf(ImportKind kind) sync* {
-    switch (kind) {
-      case ImportKind.chats:
-        for (final item in conversations) {
-          if (item.projectFolder case final folder?) yield folder;
-        }
-      case ImportKind.instructions:
-        for (final item in instructions) {
-          if (item.projectFolder case final folder?) yield folder;
-        }
-      case ImportKind.skills:
-        for (final item in skills) {
-          if (item.projectFolder case final folder?) yield folder;
-        }
-      case ImportKind.agents:
-        for (final item in agents) {
-          if (item.projectFolder case final folder?) yield folder;
-        }
-      case ImportKind.mcpServers:
-        for (final item in mcpServers) {
-          if (item.projectFolder case final folder?) yield folder;
-        }
+    final Iterable<ProjectScoped> items = switch (kind) {
+      ImportKind.chats => conversations,
+      ImportKind.instructions => instructions,
+      ImportKind.skills => skills,
+      ImportKind.agents => agents,
+      ImportKind.mcpServers => mcpServers,
+    };
+    for (final item in items) {
+      if (item.projectFolder case final folder?) yield folder;
     }
   }
 }
@@ -111,8 +99,8 @@ DateTime? importInstant(Object? raw) {
 }
 
 /// [record]'s own timestamp field, where it has one.
-DateTime? importTimestampOf(Object? record, {String key = "timestamp"}) =>
-    record is Map ? importInstant(record[key]) : importInstant(record);
+DateTime? importTimestampOf(Object? record) =>
+    record is Map ? importInstant(record["timestamp"]) : importInstant(record);
 
 /// The words in a content value: a string, or a list of text blocks. [blocks]
 /// is which block `type`s count as text; the default is any block that holds

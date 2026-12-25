@@ -45,6 +45,10 @@ class AppImportTargets implements ImportTargets {
   /// The projects [placed] has already been given a `projectFolder`.
   final _foldersSet = <String>{};
 
+  /// Folders whose project could not be made this run: one attempt, not one
+  /// per kind that names the folder.
+  final _failed = <String>{};
+
   @override
   Future<ProjectOutcome> projectFor(
     ImportedProject project, {
@@ -52,6 +56,7 @@ class AppImportTargets implements ImportTargets {
   }) async {
     final config = _config;
     final folder = p.normalize(project.folder);
+    if (_failed.contains(folder)) return const ProjectOutcome.failed();
     if (_placed.containsKey(folder)) {
       final name = _placed[folder];
       if (setFolder && name != null) await _setFolder(name, folder);
@@ -73,6 +78,7 @@ class AppImportTargets implements ImportTargets {
       await _ref.read(chatRepositoryProvider).createProject(name);
     } catch (e) {
       logFailure("import", "could not make the project $name", e);
+      _failed.add(folder);
       return const ProjectOutcome.failed();
     }
     if (setFolder) await _setFolder(name, folder);
@@ -358,6 +364,7 @@ class AppImportTargets implements ImportTargets {
   Future<void> refresh() async {
     _placed.clear();
     _foldersSet.clear();
+    _failed.clear();
     if (!_ref.mounted) return;
     _ref.invalidate(chatListProvider);
     _ref.invalidate(projectListProvider);

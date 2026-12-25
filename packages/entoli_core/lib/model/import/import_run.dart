@@ -12,29 +12,20 @@ class ImportRun {
 
   final ImportContext context;
 
-  ToolScan scanOf(ImportData data) {
-    bool already(ImportedConversation c) {
-      if (context.ledger.has(data.tool, c.sourceId)) return true;
-      final tool = c.originTool;
-      final session = c.originSession;
-      return tool != null &&
-          session != null &&
-          context.ledger.has(tool, session);
-    }
-
-    return ToolScan(
-      tool: data.tool,
-      root: data.root,
-      conversations: data.conversations.length,
-      projects: data.projects,
-      instructions: data.instructions.length,
-      skills: data.skills.length,
-      agents: data.agents.length,
-      mcpServers: data.mcpServers.length,
-      alreadyImported: data.conversations.where(already).length,
-      issues: data.allIssues,
-    );
-  }
+  ToolScan scanOf(ImportData data) => ToolScan(
+    tool: data.tool,
+    root: data.root,
+    conversations: data.conversations.length,
+    projects: data.projects,
+    instructions: data.instructions.length,
+    skills: data.skills.length,
+    agents: data.agents.length,
+    mcpServers: data.mcpServers.length,
+    alreadyImported: data.conversations
+        .where((c) => context.conversations.alreadyImported(data.tool, c))
+        .length,
+    issues: data.allIssues,
+  );
 
   Future<KindReport> importChats(
     ImportData data,
@@ -43,13 +34,14 @@ class ImportRun {
     final tally = _Tally(data.issuesOf(ImportKind.chats));
     await _makeProjects(data, ImportKind.chats, selection, tally);
     for (final conversation in data.conversations) {
-      final outcome = await context.conversations.importOne(
-        data.tool,
-        conversation,
-        selection,
-        issues: tally.issues,
+      await tally.write(
+        () => context.conversations.importOne(
+          data.tool,
+          conversation,
+          selection,
+          issues: tally.issues,
+        ),
       );
-      tally.count(outcome);
     }
     return tally.report(ImportKind.chats);
   }
@@ -57,65 +49,63 @@ class ImportRun {
   Future<KindReport> importInstructions(
     ImportData data,
     ImportSelection selection,
-  ) async {
-    final tally = _Tally(data.issuesOf(ImportKind.instructions));
-    await _makeProjects(data, ImportKind.instructions, selection, tally);
-    for (final item in data.instructions) {
-      if (!selection.includesFolder(item.projectFolder)) {
-        tally.skipped++;
-        continue;
-      }
-      tally.count(await context.prompts.importInstructions(item));
-    }
-    return tally.report(ImportKind.instructions);
-  }
+  ) => _importItems(
+    data,
+    ImportKind.instructions,
+    selection,
+    data.instructions,
+    context.prompts.importInstructions,
+  );
 
-  Future<KindReport> importSkills(
-    ImportData data,
-    ImportSelection selection,
-  ) async {
-    final tally = _Tally(data.issuesOf(ImportKind.skills));
-    await _makeProjects(data, ImportKind.skills, selection, tally);
-    for (final skill in data.skills) {
-      if (!selection.includesFolder(skill.projectFolder)) {
-        tally.skipped++;
-        continue;
-      }
-      tally.count(await context.prompts.importSkill(skill));
-    }
-    return tally.report(ImportKind.skills);
-  }
+  Future<KindReport> importSkills(ImportData data, ImportSelection selection) =>
+      _importItems(
+        data,
+        ImportKind.skills,
+        selection,
+        data.skills,
+        context.prompts.importSkill,
+      );
 
-  Future<KindReport> importAgents(
-    ImportData data,
-    ImportSelection selection,
-  ) async {
-    final tally = _Tally(data.issuesOf(ImportKind.agents));
-    await _makeProjects(data, ImportKind.agents, selection, tally);
-    for (final agent in data.agents) {
-      if (!selection.includesFolder(agent.projectFolder)) {
-        tally.skipped++;
-        continue;
-      }
-      tally.count(await context.prompts.importAgent(agent));
-    }
-    return tally.report(ImportKind.agents);
-  }
+  Future<KindReport> importAgents(ImportData data, ImportSelection selection) =>
+      _importItems(
+        data,
+        ImportKind.agents,
+        selection,
+        data.agents,
+        context.prompts.importAgent,
+      );
 
   Future<KindReport> importMcpServers(
     ImportData data,
     ImportSelection selection,
+  ) => _importItems(
+    data,
+    ImportKind.mcpServers,
+    selection,
+    data.mcpServers,
+    context.targets.addMcpServer,
+  );
+
+  /// Writes the items of one kind one at a time: a folder the review left out
+  /// is skipped, and an item that throws is one failure that does not stop the
+  /// rest.
+  Future<KindReport> _importItems<T extends ProjectScoped>(
+    ImportData data,
+    ImportKind kind,
+    ImportSelection selection,
+    List<T> items,
+    Future<ImportOutcome> Function(T item) write,
   ) async {
-    final tally = _Tally(data.issuesOf(ImportKind.mcpServers));
-    await _makeProjects(data, ImportKind.mcpServers, selection, tally);
-    for (final server in data.mcpServers) {
-      if (!selection.includesFolder(server.projectFolder)) {
+    final tally = _Tally(data.issuesOf(kind));
+    await _makeProjects(data, kind, selection, tally);
+    for (final item in items) {
+      if (!selection.includesFolder(item.projectFolder)) {
         tally.skipped++;
         continue;
       }
-      tally.count(await context.targets.addMcpServer(server));
+      await tally.write(() => write(item));
     }
-    return tally.report(ImportKind.mcpServers);
+    return tally.report(kind);
   }
 
   /// Makes the selected projects [kind]'s items land in, before the items do:
@@ -127,15 +117,18 @@ class ImportRun {
     _Tally tally,
   ) async {
     for (final project in data.projectsFor(kind, selection)) {
-      final outcome = await context.targets.projectFor(
-        project,
-        setFolder: selection.setProjectFolders,
-      );
-      if (outcome.created) {
-        tally.projects++;
-      } else if (outcome.failed) {
-        tally.failed++;
-        tally.issues.add("could not make a project for ${project.folder}");
+      try {
+        final outcome = await context.targets.projectFor(
+          project,
+          setFolder: selection.setProjectFolders,
+        );
+        if (outcome.created) {
+          tally.projects++;
+        } else if (outcome.failed) {
+          tally.fail("could not make a project for ${project.folder}");
+        }
+      } catch (e) {
+        tally.fail("could not make a project for ${project.folder}: $e");
       }
     }
   }
@@ -151,7 +144,16 @@ class _Tally {
   int skipped = 0;
   int failed = 0;
 
-  void count(ImportOutcome outcome) {
+  /// Writes one item; one that throws is a failure and the caller carries on
+  /// with the rest.
+  Future<void> write(Future<ImportOutcome> Function() call) async {
+    final ImportOutcome outcome;
+    try {
+      outcome = await call();
+    } catch (e) {
+      fail("$e");
+      return;
+    }
     if (outcome.imported) {
       imported++;
     } else if (outcome.failed) {
@@ -160,6 +162,11 @@ class _Tally {
     } else {
       skipped++;
     }
+  }
+
+  void fail(String note) {
+    failed++;
+    issues.add(note);
   }
 
   KindReport report(ImportKind kind) => KindReport(

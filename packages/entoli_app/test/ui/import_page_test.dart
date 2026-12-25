@@ -82,6 +82,7 @@ class _FakeSource extends ImportSource {
   }) async {
     lastSelection = selection;
     called.add(kind);
+    if (!selection.includes(kind)) return KindReport(kind: kind);
     if (failKinds.contains(kind)) throw StateError("${kind.name} failed");
     return KindReport(kind: kind, imported: imported, projects: projects);
   }
@@ -189,8 +190,6 @@ void main() {
     expect(claude.lastSelection?.tools, {ImportTool.claude});
     expect(claude.lastSelection?.chats, isFalse);
     expect(claude.lastSelection?.skillsAgents, isTrue);
-    expect(claude.called, isNot(contains(ImportKind.chats)));
-    expect(claude.called, containsAll([ImportKind.skills, ImportKind.agents]));
 
     // Chats were left out, so only the one skill imported.
     expect(find.textContaining("1 imported"), findsWidgets);
@@ -239,6 +238,7 @@ void main() {
       find.textContaining("Bad state: claude scan failed"),
       findsOneWidget,
     );
+    expect(find.text("Could not read"), findsOneWidget);
     expect(find.textContaining("3 chats"), findsOneWidget);
   });
 

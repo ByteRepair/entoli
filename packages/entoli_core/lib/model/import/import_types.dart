@@ -6,6 +6,12 @@ import "import_tool.dart";
 
 export "import_kind.dart";
 
+/// Something an import reads that may belong to a project folder: a chat, a
+/// project's instructions, a project's skill or agent, an MCP server.
+abstract interface class ProjectScoped {
+  String? get projectFolder;
+}
+
 /// One line of a foreign conversation.
 class ImportedMessage {
   const ImportedMessage({required this.fromUser, required this.text, this.at});
@@ -18,7 +24,7 @@ class ImportedMessage {
 /// One conversation read from a tool, before it becomes a chat here. Only the
 /// user's and the assistant's words survive: tool calls, results and reasoning
 /// are the source tool's and have no place in a chat Entoli resends.
-class ImportedConversation {
+class ImportedConversation implements ProjectScoped {
   const ImportedConversation({
     required this.sourceId,
     required this.title,
@@ -32,6 +38,7 @@ class ImportedConversation {
   /// The tool's own id for the session or thread; the ledger is keyed by it.
   final String sourceId;
   final String title;
+  @override
   final String? projectFolder;
   final DateTime? createdAt;
   final List<ImportedMessage> messages;
@@ -59,7 +66,7 @@ class ImportedProject {
 }
 
 /// An instructions file found in a tool.
-class ImportedInstructions {
+class ImportedInstructions implements ProjectScoped {
   const ImportedInstructions({
     required this.sourcePath,
     required this.text,
@@ -70,13 +77,14 @@ class ImportedInstructions {
   final String text;
 
   /// Set for a project's own instructions; null for the user's global file.
+  @override
   final String? projectFolder;
 
   bool get projectScoped => projectFolder != null;
 }
 
 /// A skill found in a tool, its frontmatter already read.
-class ImportedSkill {
+class ImportedSkill implements ProjectScoped {
   const ImportedSkill({
     required this.name,
     required this.body,
@@ -98,11 +106,12 @@ class ImportedSkill {
   final String sourcePath;
 
   /// The project folder the skill was kept in; null for the user's own.
+  @override
   final String? projectFolder;
 }
 
 /// An agent definition found in a tool.
-class ImportedAgent {
+class ImportedAgent implements ProjectScoped {
   const ImportedAgent({
     required this.name,
     required this.instructions,
@@ -117,12 +126,13 @@ class ImportedAgent {
   final String sourcePath;
 
   /// The project folder the agent was kept in; null for the user's own.
+  @override
   final String? projectFolder;
 }
 
 /// An MCP server found in a tool. Only the *names* of any variables it reads
 /// are kept — their values are the user's secrets and are never read.
-class ImportedMcpServer {
+class ImportedMcpServer implements ProjectScoped {
   const ImportedMcpServer({
     required this.name,
     this.url,
@@ -143,6 +153,7 @@ class ImportedMcpServer {
   final List<String> headers;
 
   /// The project folder its `.mcp.json` sat in; null for a user-wide one.
+  @override
   final String? projectFolder;
 
   bool get needsSecret => environment.isNotEmpty || headers.isNotEmpty;
@@ -215,6 +226,14 @@ class ImportSelection {
 
   bool runs(ImportTool tool) => tools.contains(tool);
 
+  /// Whether [kind] is ticked for the run. Skills and agents share a tick.
+  bool includes(ImportKind kind) => switch (kind) {
+    ImportKind.chats => chats,
+    ImportKind.instructions => instructions,
+    ImportKind.skills || ImportKind.agents => skillsAgents,
+    ImportKind.mcpServers => mcp,
+  };
+
   /// Whether [folder] is picked; no folder at all (the user's own file) always
   /// is.
   bool includesFolder(String? folder) =>
@@ -281,40 +300,19 @@ class ToolReport {
 
   final ImportTool tool;
 
-  /// What each kind that ran wrote, in the order they ran.
+  /// What each kind wrote, in the order they ran.
   final List<KindReport> kinds;
 
   /// The kinds that could not run or arrived incomplete.
-  List<ImportKind> get failedKinds => [
-    for (final report in kinds)
-      if (report.incomplete) report.kind,
-  ];
-
-  int _imported(ImportKind kind) => kinds
-      .where((report) => report.kind == kind)
-      .fold(0, (n, report) => n + report.imported);
-
-  int get chats => _imported(ImportKind.chats);
-  int get instructions => _imported(ImportKind.instructions);
-  int get skills => _imported(ImportKind.skills);
-  int get agents => _imported(ImportKind.agents);
-  int get mcpServers => _imported(ImportKind.mcpServers);
+  Iterable<KindReport> get failedKinds =>
+      kinds.where((report) => report.incomplete);
 
   int get projects => kinds.fold(0, (n, report) => n + report.projects);
   int get skipped => kinds.fold(0, (n, report) => n + report.skipped);
   int get failed => kinds.fold(0, (n, report) => n + report.failed);
 
   int get imported =>
-      chats + projects + instructions + skills + agents + mcpServers;
-
-  /// The lines about one kind.
-  List<String> issuesOf(ImportKind kind) => [
-    for (final report in kinds)
-      if (report.kind == kind) ...report.issues,
-  ];
-
-  /// Every line, one kind after another.
-  List<String> get allIssues => [for (final report in kinds) ...report.issues];
+      kinds.fold(0, (n, report) => n + report.imported + report.projects);
 }
 
 /// What a run of one or more sources wrote.
@@ -322,6 +320,4 @@ class ImportReport {
   const ImportReport(this.tools);
 
   final List<ToolReport> tools;
-
-  List<String> get issues => [for (final tool in tools) ...tool.allIssues];
 }

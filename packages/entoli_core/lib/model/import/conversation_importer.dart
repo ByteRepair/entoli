@@ -149,6 +149,17 @@ class ConversationImporter {
     return records;
   }
 
+  /// Whether the ledger already holds [conversation]: by its own id, or by
+  /// the session it was imported from another tool.
+  bool alreadyImported(ImportTool tool, ImportedConversation conversation) {
+    if (ledger.has(tool, conversation.sourceId)) return true;
+    final originTool = conversation.originTool;
+    final originSession = conversation.originSession;
+    return originTool != null &&
+        originSession != null &&
+        ledger.has(originTool, originSession);
+  }
+
   /// [conversation] as a chat, unless it is already in the ledger, its project
   /// was not picked, or it holds nothing to import.
   Future<ImportOutcome> importOne(
@@ -157,15 +168,8 @@ class ConversationImporter {
     ImportSelection selection, {
     List<String>? issues,
   }) async {
-    if (ledger.has(tool, conversation.sourceId)) {
+    if (alreadyImported(tool, conversation)) {
       return const ImportOutcome.skipped("already imported");
-    }
-    final originTool = conversation.originTool;
-    final originSession = conversation.originSession;
-    if (originTool != null &&
-        originSession != null &&
-        ledger.has(originTool, originSession)) {
-      return ImportOutcome.skipped("already imported from ${originTool.label}");
     }
     final folder = conversation.projectFolder;
     if (!selection.includesFolder(folder)) {
@@ -193,6 +197,8 @@ class ConversationImporter {
     );
     if (outcome.imported) {
       await ledger.record(tool, conversation.sourceId, chat: outcome.chat);
+      final originTool = conversation.originTool;
+      final originSession = conversation.originSession;
       if (originTool != null && originSession != null) {
         await ledger.record(originTool, originSession, chat: outcome.chat);
       }

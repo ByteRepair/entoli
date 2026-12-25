@@ -11,11 +11,11 @@ servers — through `ImportRun`, which writes and counts it through
 `ImportFiles` reads the files, `ImportRoots` says which folders may be read,
 `ReadOnlySqlite` opens a database on a copy, `mcp_config.dart` reads an
 `mcpServers` map without its values and `MiniToml` reads Codex's TOML. The
-app's `ImportController` calls each kind per source and catches what fails, so
-a kind that fails is named under the tool in the report ("Failed to import:
-Chats") and the rest still run. The UI holds a `List<ImportSource>` and
-draws/drives each one from `tool`, so nothing outside a source names a tool's
-format.
+base class checks the selection for each kind; the app's `ImportController`
+calls each kind per source and catches what fails, so a kind that fails is
+named under the tool in the report ("Failed to import: Chats") and the rest
+still run. The UI holds a `List<ImportSource>` and draws/drives each one from
+`tool`, so nothing outside a source names a tool's format.
 
 **The rules every source keeps.** Read through `ImportContext.fs` only, and
 only under the tool's own root (`ImportRoots`) and folders a tool recorded;

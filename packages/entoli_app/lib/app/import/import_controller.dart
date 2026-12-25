@@ -110,7 +110,7 @@ class ImportController extends Notifier<ImportState> {
   /// conversation is recorded in the ledger as it lands, so a run stopped
   /// halfway keeps what it finished.
   Future<ImportReport?> run([ImportSelection? selection]) async {
-    if (state.busy) return null;
+    if (state.busy || state.scanning) return null;
     final chosen = selection ?? state.selection;
     if (chosen.tools.isEmpty) return null;
     final tr = ref.read(translationProvider);
@@ -126,8 +126,8 @@ class ImportController extends Notifier<ImportState> {
         final report = await _importTool(source, chosen);
         reports.add(report);
         for (final kind in report.failedKinds) {
-          for (final issue in report.issuesOf(kind)) {
-            log.writeln("  ${_kindName(kind)}: $issue");
+          for (final issue in kind.issues) {
+            log.writeln("  ${kind.kind.name}: $issue");
           }
         }
       }
@@ -139,6 +139,9 @@ class ImportController extends Notifier<ImportState> {
       if (ref.mounted) state = state.copyWith(busy: false);
       return null;
     } finally {
+      for (final source in state.sources) {
+        source.forget();
+      }
       if (ref.mounted) {
         try {
           await ref.read(importContextProvider).targets.refresh();
@@ -163,8 +166,9 @@ Future<ImportScan> _scanTool(ImportSource source) async {
   }
 }
 
-/// Imports one source's selected kinds, each on its own: a kind that fails is
-/// reported under the tool and the rest still run.
+/// Imports one source's kinds, each on its own: a kind that fails is reported
+/// under the tool and the rest still run. The selection decides inside each
+/// kind whether it writes anything.
 Future<ToolReport> _importTool(
   ImportSource source,
   ImportSelection selection,
@@ -180,46 +184,23 @@ Future<ToolReport> _importTool(
     } catch (e) {
       logFailure(
         "import",
-        "could not import ${_kindName(importKind)} from ${source.tool.label}",
+        "could not import ${importKind.name} from ${source.tool.label}",
         e,
       );
       kinds.add(KindReport(kind: importKind, issues: ["$e"]));
     }
   }
 
-  try {
-    if (selection.chats) {
-      await kind(ImportKind.chats, () => source.importChats(selection));
-    }
-    if (selection.instructions) {
-      await kind(
-        ImportKind.instructions,
-        () => source.importInstructions(selection),
-      );
-    }
-    if (selection.skillsAgents) {
-      await kind(ImportKind.skills, () => source.importSkills(selection));
-      await kind(ImportKind.agents, () => source.importAgents(selection));
-    }
-    if (selection.mcp) {
-      await kind(
-        ImportKind.mcpServers,
-        () => source.importMcpServers(selection),
-      );
-    }
-  } finally {
-    source.forget();
-  }
+  await kind(ImportKind.chats, () => source.importChats(selection));
+  await kind(
+    ImportKind.instructions,
+    () => source.importInstructions(selection),
+  );
+  await kind(ImportKind.skills, () => source.importSkills(selection));
+  await kind(ImportKind.agents, () => source.importAgents(selection));
+  await kind(ImportKind.mcpServers, () => source.importMcpServers(selection));
   return ToolReport(tool: source.tool, kinds: kinds);
 }
-
-String _kindName(ImportKind kind) => switch (kind) {
-  ImportKind.chats => "chats",
-  ImportKind.instructions => "instructions",
-  ImportKind.skills => "skills",
-  ImportKind.agents => "agents",
-  ImportKind.mcpServers => "MCP servers",
-};
 
 final importControllerProvider =
     NotifierProvider<ImportController, ImportState>(ImportController.new);

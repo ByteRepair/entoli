@@ -531,6 +531,20 @@ void main() {
       },
     );
 
+    test(
+      "a chat that throws is one failure and the rest still import",
+      () async {
+        targets.throwing.add("Named thread");
+        final chats = await source.importChats(
+          const ImportSelection(tools: {ImportTool.codex}),
+        );
+        expect(chats.imported, 1);
+        expect(chats.failed, 1);
+        expect(chats.issues, contains(contains("Named thread")));
+        expect(targets.chats.single.title, "Second session");
+      },
+    );
+
     test("a database without a threads table is reported", () async {
       final dbPath = p.join(home, ".codex", "state_5.sqlite");
       File(dbPath).deleteSync();
@@ -954,6 +968,7 @@ class _Targets implements ImportTargets {
   final agents = <ImportedAgent>[];
   final mcpServers = <ImportedMcpServer>[];
   final _made = <String>{};
+  final throwing = <String>{};
 
   @override
   Future<ProjectOutcome> projectFor(
@@ -971,6 +986,7 @@ class _Targets implements ImportTargets {
     required String title,
     required List<ChatRecord> records,
   }) async {
+    if (throwing.contains(title)) throw StateError("$title failed");
     chats.add(_Chat(project, title, records));
     return ImportOutcome.imported(chat: "chat-${chats.length}");
   }
