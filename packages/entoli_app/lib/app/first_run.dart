@@ -160,7 +160,7 @@ abstract class SetupStep {
   /// What is installed, as the page names it.
   Phrase get name;
 
-  /// The line under the page's title.
+  /// The line under the page's title, until a failure replaces it.
   Phrase get subtitle;
 
   /// What becomes of it when skipped, after "Skipped, ". Null where the app
