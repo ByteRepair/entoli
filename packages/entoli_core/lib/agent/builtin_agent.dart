@@ -1277,7 +1277,7 @@ class BuiltinAgent implements Turn {
       // A mention hands work to an agent not in the room. In an Omada room
       // every library agent is a member, so its turn is the room's to
       // schedule and `task` stays for private sub-agents alone.
-      delegates: offer.caps.task && !offer.omada
+      delegates: offer.reachesSubAgents
           ? [
               for (final name in mentions)
                 if (name != viewer) name,

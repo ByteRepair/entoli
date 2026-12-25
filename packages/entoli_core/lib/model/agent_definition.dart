@@ -78,10 +78,12 @@ class AgentDefinition {
       logFailure("agents", "could not read ${doc.name}'s preferred-llm", e);
       return null;
     }
-    final provider = decoded is Map ? decoded["providerId"] : null;
-    final model = decoded is Map ? decoded["modelId"] : null;
-    if (provider is String && provider.isNotEmpty && model is String?) {
-      return (providerId: provider, modelId: model == "" ? null : model);
+    if (decoded is Map) {
+      final provider = decoded["providerId"];
+      final model = decoded["modelId"];
+      if (provider is String && provider.isNotEmpty && model is String?) {
+        return (providerId: provider, modelId: model == "" ? null : model);
+      }
     }
     logFailure("agents", "could not read ${doc.name}'s preferred-llm");
     return null;
@@ -136,11 +138,10 @@ class AgentDefinition {
           })
         : null;
     final metadata = {...doc.metadata};
+    if (metadata[preferredLlmKey] == encoded) return this;
     if (encoded == null) {
-      if (!metadata.containsKey(preferredLlmKey)) return this;
       metadata.remove(preferredLlmKey);
     } else {
-      if (metadata[preferredLlmKey] == encoded) return this;
       metadata[preferredLlmKey] = encoded;
     }
     return AgentDefinition._from(doc.copyWith(metadata: metadata), tools);

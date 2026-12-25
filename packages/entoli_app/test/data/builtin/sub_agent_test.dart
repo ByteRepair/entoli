@@ -2381,25 +2381,16 @@ void main() {
   });
 
   group("a call that can be moved to the background", () {
-    Delegation raw() => backend.delegation!(
-      chat,
-      project: null,
-      conversation: const [],
-      compactions: const [],
-      parentChat: null,
-      participant: "athena",
-      omada: false,
-    );
-
-    Delegation room(String participant) => backend.delegation!(
-      chat,
-      project: null,
-      conversation: const [],
-      compactions: const [],
-      parentChat: null,
-      participant: participant,
-      omada: true,
-    );
+    Delegation raw({String participant = "athena", bool omada = false}) =>
+        backend.delegation!(
+          chat,
+          project: null,
+          conversation: const [],
+          compactions: const [],
+          parentChat: null,
+          participant: participant,
+          omada: omada,
+        );
 
     test(
       "an Omada member's call is theirs to stop, and not another's",
@@ -2408,8 +2399,9 @@ void main() {
           [saidOnly("one")],
         ]);
         final hold = client.holds[0] = Completer<void>();
-        final action = await room(
-          "general",
+        final action = await raw(
+          participant: "general",
+          omada: true,
         ).start(id: "s1", agent: "general", prompt: "look");
         await working("s1");
 
@@ -2417,7 +2409,7 @@ void main() {
         expect(action.canBackground, isFalse);
         expect(rooms.of(chatId).actionOf("s1")?.canStop, isTrue);
 
-        final theirs = await room("athena").stop("s1");
+        final theirs = await raw(omada: true).stop("s1");
         expect(theirs.returnCode, -1);
         expect(theirs.exceptionInfo, contains("No sub-agent is called s1"));
 

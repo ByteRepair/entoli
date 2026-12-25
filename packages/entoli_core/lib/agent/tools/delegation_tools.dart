@@ -218,11 +218,11 @@ class SendMessageTool extends DelegationTool {
   String get name => sendMessageToolName;
 
   @override
-  bool get offered => (offer.caps.task && !offer.omada) || offer.parent;
+  bool get offered => offer.reachesSubAgents || offer.parent;
 
   @override
   String get description => [
-    if (offer.caps.task && !offer.omada)
+    if (offer.reachesSubAgents)
       "Send a message to a sub-agent{{#$startSessionToolName}} or "
           "sub-session{{/$startSessionToolName}} this conversation started, "
           "by its id. One that is working reads it at its next step, and its "
@@ -247,14 +247,14 @@ class SendMessageTool extends DelegationTool {
       "to": {
         "type": "string",
         "description": [
-          if (offer.caps.task && !offer.omada)
+          if (offer.reachesSubAgents)
             "The sub-agent's{{#$startSessionToolName}} or sub-session's"
                 "{{/$startSessionToolName}} id.",
           if (offer.parent) '"$parentAddress" for the agent that started you.',
         ].join(" "),
       },
       "message": {"type": "string", "description": "What to tell it."},
-      if (offer.caps.task && !offer.omada && offer.delegatesInBackground)
+      if (offer.reachesSubAgents && offer.delegatesInBackground)
         "background": {
           "type": "boolean",
           "description":
@@ -312,7 +312,7 @@ class StartSessionTool extends AgentTool {
   String get name => startSessionToolName;
 
   @override
-  bool get offered => offer.caps.task && offer.sessions && !offer.omada;
+  bool get offered => offer.caps.task && offer.sessions;
 
   @override
   String get fragment =>

@@ -4,6 +4,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:path/path.dart" as p;
 
 import "package:entoli_core/model/formatting.dart" show tokenCount;
+import "package:entoli_core/model/agent_definition.dart" show AgentDefinition;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/prompt_library.dart" show nameOf;
 import "package:entoli_core/transcript/activity.dart" show TranscriptGlyph;
@@ -47,6 +48,22 @@ class ContextPage extends ConsumerWidget {
     final settings = ref.watch(appSettingsProvider);
     final threshold = settings.autoCompact ? settings.autoCompactPercent : null;
     final authors = contexts.keys.toList()..sort();
+    int windowOf(String author) {
+      final name = nameOf(author);
+      final participant = name != null && AgentDefinition.mayPreferLlm(name)
+          ? name
+          : null;
+      return ref
+              .watch(
+                contextWindowProvider((
+                  chatId: chatId,
+                  participant: participant,
+                )),
+              )
+              .value ??
+          settings.totalContext;
+    }
+
     return Scaffold(
       appBar: PageBar(title: context.tr.models.context),
       body: contexts.isEmpty
@@ -63,16 +80,7 @@ class ContextPage extends ConsumerWidget {
                     author: author,
                     project: project,
                     usage: contexts[author]!,
-                    window:
-                        ref
-                            .watch(
-                              contextWindowProvider((
-                                chatId: chatId,
-                                participant: nameOf(author),
-                              )),
-                            )
-                            .value ??
-                        settings.totalContext,
+                    window: windowOf(author),
                     threshold: threshold,
                   ),
                   const SizedBox(height: 12),

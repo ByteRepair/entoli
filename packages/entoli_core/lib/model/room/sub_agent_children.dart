@@ -37,6 +37,8 @@ class _Children implements ChatSubAgents {
     return asked != null && asked.owner == owner;
   }
 
+  bool isAsked(String id) => _asked.containsKey(id);
+
   void asked(
     _SubAgent sub, {
     required String callId,
@@ -124,7 +126,6 @@ class _Children implements ChatSubAgents {
         for (final part in message.parts.whereType<ToolResultPart>())
           part.result.callId: part.result,
     };
-    final answered = results.keys.toSet();
     // Only a call answered as one in the background left work to carry on: a
     // foreground call was waited on, and an Omada member's is foreground.
     final tasks = [
@@ -136,7 +137,7 @@ class _Children implements ChatSubAgents {
     ];
     for (final task in tasks) {
       final sub = await reopen(task.id, conversation);
-      if (sub?.cutOff case final asked? when answered.contains(asked.id)) {
+      if (sub?.cutOff case final asked? when results.containsKey(asked.id)) {
         this.asked(
           sub!,
           callId: asked.id,
@@ -344,7 +345,7 @@ final class _ListedCall implements CallControls {
   /// The user's stop reaches any sub-agent listed in the room, whichever
   /// member's turn started it.
   @override
-  bool get canStop => _children._asked.containsKey(listed.id);
+  bool get canStop => _children.isAsked(listed.id);
 
   @override
   bool get canBackground => false;
