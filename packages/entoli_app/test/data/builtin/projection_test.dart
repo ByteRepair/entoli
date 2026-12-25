@@ -9,6 +9,7 @@ import "package:entoli_core/model/ask.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/end_turn.dart";
 import "package:entoli_core/model/goal.dart";
+import "package:entoli_core/model/plan.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/system_notification.dart";
 import "package:entoli_core/model/todo.dart";
@@ -69,6 +70,14 @@ void main() {
     expect(
       resumed.single.text,
       userTurnText(goalResumedText, at: at, first: false),
+    );
+  });
+
+  test("a plan resumed is worded for the model, not as the command", () async {
+    final resumed = await project([asked("/plan resume")], first: false);
+    expect(
+      resumed.single.text,
+      userTurnText(planResumedText, at: at, first: false),
     );
   });
 

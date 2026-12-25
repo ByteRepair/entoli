@@ -8,7 +8,7 @@ import "app_settings.dart";
 import "models.dart";
 import "reaction.dart" show Reactions;
 import "goal.dart" show GoalSet, goalCommandOf;
-import "wired_skill.dart" show answeredByModel, wiredSkillFromText;
+import "wired_skill.dart" show WiredSkill, answeredByModel, wiredSkillFromText;
 
 /// The replies suggested under one answer, a `callEvent` keyed by the answer's
 /// id so an older build or peer still reads the log.
@@ -205,9 +205,12 @@ ${shown.join("\n\n")}""";
     if (!answeredByModel(text)) return null;
     return switch (wiredSkillFromText(text)) {
       null => text,
-      final wired => switch (goalCommandOf(wired.arguments)) {
-        GoalSet(:final objective) => objective,
-        _ => null,
+      final wired => switch (wired.skill) {
+        WiredSkill.goal => switch (goalCommandOf(wired.arguments)) {
+          GoalSet(:final objective) => objective,
+          _ => null,
+        },
+        WiredSkill.plan || WiredSkill.compact => null,
       },
     };
   }

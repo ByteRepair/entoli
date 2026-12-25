@@ -282,8 +282,8 @@ final class PlanRow extends TranscriptRow {
   static Phrase _statusWord(PlanStatus? status) => switch (status) {
     PlanStatus.active => Phrase((tr) => tr.transcript.active),
     PlanStatus.paused => Phrase((tr) => tr.transcript.paused),
-    PlanStatus.done => Phrase((tr) => tr.transcript.planDone),
-    PlanStatus.cleared => Phrase((tr) => tr.transcript.planCleared),
+    PlanStatus.done => Phrase((tr) => tr.transcript.done),
+    PlanStatus.cleared => Phrase((tr) => tr.transcript.cleared),
     null => Phrase((tr) => tr.transcript.noPlan),
   };
 
@@ -291,15 +291,15 @@ final class PlanRow extends TranscriptRow {
 
   String label(Translations tr) => tr.transcript.changeObjective(
     change: planChangeLabel(mark.change).said(tr),
-    objective: _name,
+    // A command that changed nothing says what it found, not a plan it never
+    // found.
+    objective: !mark.change.changesWork ? (mark.reason ?? _name) : _name,
   );
 
   bool get isError => false;
 
   TranscriptGlyph get glyph => switch (mark.change) {
-    PlanChange.activated => planGlyph(PlanStatus.active),
     PlanChange.resumed => TranscriptGlyph.goalResumed,
-    PlanChange.cleared => TranscriptGlyph.goalCleared,
     // Nothing moved; the icon says the command was heard and answered.
     final change when !change.changesWork => TranscriptGlyph.info,
     final change => planGlyph(planStatusAfter(change)!),

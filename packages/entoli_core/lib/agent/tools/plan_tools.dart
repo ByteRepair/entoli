@@ -266,9 +266,12 @@ class PlanDoneTool extends _PlanTool {
     }
     await turn.fs.file(planPath(turn)).writeAsString(marked);
     final (finished, total) = planProgress(marked);
+    final allDone = finished == total;
     // The last task ends the plan; the room writes that after the reply.
-    if (finished == total) yield const PlanEvent(PlanChange.done);
-    yield toolOk(call, finished == total ? "$done\n\nAll tasks done." : done);
+    if (allDone) {
+      yield const PlanEvent(PlanChange.done, reason: "All tasks done.");
+    }
+    yield toolOk(call, allDone ? "$done\n\nAll tasks done." : done);
   }
 
   /// A plan under way with tasks left: said where the model replies with no
@@ -277,18 +280,23 @@ class PlanDoneTool extends _PlanTool {
   /// is not carried on.
   @override
   Future<String?> beforeStop(Turn turn) async {
+    final before = turn.planState;
+    if (before != null && !before.isActive) return null;
+    final plan = await readPlan(turn);
+    // Read again after the file, so a pause or clear that landed mid-read
+    // stands.
     final state = turn.planState;
     if (state != null && !state.isActive) return null;
-    final plan = await readPlan(turn);
+    final tasks = planTasksFrom(plan);
     final open = [
-      for (final t in planTasksFrom(plan))
+      for (final t in tasks)
         if (t.status != PlanTaskStatus.done) "${t.index}. ${t.text}",
     ];
     if (open.isEmpty) return null;
     // A plan with a record is carried on while any task is open; one with no
     // record — written before records existed, or without Go — only while a
     // task is in progress, as it always was.
-    if (state == null && !planUnderWay(plan)) return null;
+    if (state == null && !planTasksUnderWay(tasks)) return null;
     return systemNotification([
       "The approved plan still has ${open.length} task(s) not done:",
       ...open,
@@ -378,15 +386,16 @@ class PresentPlanTool extends AgentTool {
     final verdict = planVerdict(answers.firstOrNull);
     // Go takes the first task, so the work starts from what was approved
     // with no call spent asking for it. Go also activates the plan: the room
-    // records it after the reply, and the turn reads it at its next stop.
+    // records it after the reply, and the turn reads it at its next stop. The
+    // event goes after the first task is taken, so a failed write leaves no
+    // plan.
     final go = answers.firstOrNull == "go";
     final first = go ? _nextToTake(plan!) : null;
+    final taken = first == null ? null : await _take(turn, plan!, first);
     if (go) yield PlanEvent(PlanChange.activated, title: args.title);
     yield toolOk(
       call,
-      first == null
-          ? verdict
-          : "$verdict\n\nNow taken — ${await _take(turn, plan!, first)}",
+      taken == null ? verdict : "$verdict\n\nNow taken — $taken",
     );
   }
 }

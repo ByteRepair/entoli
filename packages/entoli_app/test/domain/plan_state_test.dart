@@ -75,6 +75,16 @@ void main() {
         planStateOf([...chat.planMarks, _mark(PlanChange.cleared)]),
         const PlanState(title: "Ship it", status: PlanStatus.cleared),
       );
+      // A cleared plan stays cleared: a stale mark for the same title moves
+      // nothing.
+      expect(
+        planStateOf([
+          ...chat.planMarks,
+          _mark(PlanChange.cleared),
+          _mark(PlanChange.paused, reason: "Later."),
+        ]),
+        const PlanState(title: "Ship it", status: PlanStatus.cleared),
+      );
       expect(
         planStateOf([...chat.planMarks, _mark(PlanChange.resumed)]),
         const PlanState(title: "Ship it"),

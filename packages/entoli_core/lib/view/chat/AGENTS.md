@@ -226,5 +226,5 @@ mirrored chat's plan is asked of its home device over the sync channel (see
 "Attachments" in `packages/entoli_app/lib/data/sync/mirroring.md`), so the same
 card and page draw it at either end. `PlanPage` shows the state where it is not
 active (paused, done) beside the progress, read off the host's `view`. Each
-`plan` record is a row too, `PlanRow` after the message it names, drawn as
-`PlanMarkRow` beside the goal's.
+`plan` record is a row too, `PlanRow` after the message it names, drawn on the
+shared `MarkRow` beside the goal's.

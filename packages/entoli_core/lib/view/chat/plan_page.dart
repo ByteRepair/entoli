@@ -25,7 +25,9 @@ class PlanPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final host = ref.read(transcriptHostProvider);
     final plan = ref.watch(host.plan(chatId));
-    final state = ref.watch(host.view(chatId)).chat?.planState;
+    final state = ref.watch(
+      host.view(chatId).select((view) => view.chat?.planState),
+    );
     final sections = plan.value;
     return Scaffold(
       appBar: PageBar(title: context.tr.transcript.plan),

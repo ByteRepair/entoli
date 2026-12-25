@@ -5,6 +5,7 @@ import "../chat_log.dart";
 import "../goal.dart";
 import "../l10n/translation.dart";
 import "../models.dart";
+import "../work.dart";
 import "tracked_work.dart";
 import "turn.dart";
 
@@ -62,7 +63,7 @@ final class GoalChanges
         await write(
           GoalChange.paused,
           goal.objective,
-          reason: "Paused by you.",
+          reason: workPausedReason,
         );
       case GoalClear():
         if (goal == null) return _answer(command, goal);

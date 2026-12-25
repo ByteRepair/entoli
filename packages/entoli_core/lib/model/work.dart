@@ -23,3 +23,9 @@ abstract interface class WorkMark {
   WorkChange get change;
   String? get reason;
 }
+
+/// The words meaning clear, once for `/goal` and `/plan`.
+const workClearWords = {"clear", "stop", "off", "reset", "none", "cancel"};
+
+/// How a pause the user asked for is written in the record, once for both.
+const workPausedReason = "Paused by you.";

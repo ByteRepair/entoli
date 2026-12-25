@@ -7,6 +7,7 @@ import "../model/ask.dart";
 import "../model/end_turn.dart";
 import "../model/file_tools.dart" show readToolName;
 import "../model/goal.dart";
+import "../model/plan.dart";
 import "../model/models.dart";
 import "../model/prompt_library.dart";
 import "../model/reaction.dart";
@@ -268,7 +269,7 @@ String _userText(
   if (reaction != null) return reactionTurnText(reaction);
   final said =
       message.mcpPrompt?.text ??
-      _goalText(message.plainText) ??
+      _workText(message.plainText) ??
       expandedPrompt(message.plainText, message.references, library).trim();
   final text = [
     if (message.voiceContext case final context?) voiceContextText(context),
@@ -289,17 +290,24 @@ String _userText(
   return text.isEmpty ? note : "$text\n\n$note";
 }
 
-/// What the model reads for a `/goal` that hands it the work — the kickoff,
-/// or the word that it was resumed — or null for any other message. Worded
-/// here, off the text the log holds, so a reload and a resend read the same;
-/// the skill's body is the user's note and never reaches a model.
-String? _goalText(String text) {
+/// What the model reads for a `/goal` or `/plan` that hands it the work — the
+/// kickoff, or the word that it was resumed — or null for any other message.
+/// Worded here, off the text the log holds, so a reload and a resend read the
+/// same; the skill's body is the user's note and never reaches a model.
+String? _workText(String text) {
   final wired = wiredSkillFromText(text);
-  if (wired == null || wired.skill != WiredSkill.goal) return null;
-  return switch (goalCommandOf(wired.arguments)) {
-    GoalSet(:final objective) => goalKickoff(objective),
-    GoalResume() => goalResumedText,
-    _ => null,
+  if (wired == null) return null;
+  return switch (wired.skill) {
+    WiredSkill.goal => switch (goalCommandOf(wired.arguments)) {
+      GoalSet(:final objective) => goalKickoff(objective),
+      GoalResume() => goalResumedText,
+      _ => null,
+    },
+    WiredSkill.plan => switch (planCommandOf(wired.arguments)) {
+      PlanResume() => planResumedText,
+      _ => null,
+    },
+    WiredSkill.compact => null,
   };
 }
 

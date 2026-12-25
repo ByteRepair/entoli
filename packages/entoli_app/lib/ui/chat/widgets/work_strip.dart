@@ -39,10 +39,7 @@ class WorkStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final plan = switch (this.plan) {
-      final plan? when !plan.isCleared => plan,
-      _ => null,
-    };
+    final plan = this.plan?.live;
     final goal = this.goal;
     if (plan == null && goal == null) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
@@ -53,31 +50,31 @@ class WorkStrip extends StatelessWidget {
         [planHeadline(context.tr, plan), ?plan.reason].join(" · "),
     ].join("\n");
     final planSteers = plan != null && (plan.isActive || plan.isPaused);
-    final Widget? pause = planSteers
+    final ({IconData icon, String tooltip, String command})? toggle = planSteers
         ? (plan.isActive
-              ? ActionIcon(
+              ? (
                   icon: Icons.pause,
                   tooltip: context.tr.chat.pauseThePlan,
-                  onPressed: () => onCommand(const PlanPause().text),
+                  command: const PlanPause().text,
                 )
-              : ActionIcon(
+              : (
                   icon: Icons.play_arrow,
                   tooltip: context.tr.chat.resumeThePlan,
-                  onPressed: () => onCommand(const PlanResume().text),
+                  command: const PlanResume().text,
                 ))
         : goal == null
         ? null
         : goal.isActive
-        ? ActionIcon(
+        ? (
             icon: Icons.pause,
             tooltip: context.tr.chat.pauseTheGoal,
-            onPressed: () => onCommand(const GoalPause().text),
+            command: const GoalPause().text,
           )
         : goal.status != GoalStatus.met
-        ? ActionIcon(
+        ? (
             icon: Icons.play_arrow,
             tooltip: context.tr.chat.resumeTheGoal,
-            onPressed: () => onCommand(const GoalResume().text),
+            command: const GoalResume().text,
           )
         : null;
     final clearsPlan = plan != null && (planSteers || goal == null);
@@ -124,7 +121,12 @@ class WorkStrip extends StatelessWidget {
                 ],
               ),
             ),
-            ?pause,
+            if (toggle case final t?)
+              ActionIcon(
+                icon: t.icon,
+                tooltip: t.tooltip,
+                onPressed: () => onCommand(t.command),
+              ),
             ActionIcon(
               icon: Icons.close,
               tooltip: clearsPlan

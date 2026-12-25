@@ -116,7 +116,10 @@ void main() {
       plan: const PlanState(title: "Ship it", status: PlanStatus.done),
       progress: (1, 1),
     );
-    expect(find.textContaining("Plan done", findRichText: true), findsOneWidget);
+    expect(
+      find.textContaining("Plan done", findRichText: true),
+      findsOneWidget,
+    );
     await tester.tap(find.byTooltip("Pause the goal"));
     await tester.tap(find.byTooltip("Clear the goal"));
     expect(sent, ["/goal pause", "/goal clear"]);

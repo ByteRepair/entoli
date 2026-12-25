@@ -22,10 +22,9 @@ import "../model/plan.dart"
     show
         PlanReader,
         PlanState,
-        PlanTaskStatus,
         planInProgress,
         planTasksFrom,
-        planUnderWay,
+        progressOf,
         writesPlan;
 import "../model/profile.dart";
 import "../model/project_folder.dart";
@@ -739,12 +738,8 @@ class BuiltinAgent implements Turn {
   Future<String?> _planTask() async {
     final state = planState;
     if (state != null && !state.isActive) return null;
-    return _planTaskHeld ??= readPlan(this).then(
+    return _planTaskHeld ??= _planForStop().then(
       (plan) => planInProgress(plan)?.text,
-      onError: (Object e) {
-        logFailure("agent", "plan unreadable for the classifier", "$e");
-        return null;
-      },
     );
   }
 
@@ -1108,16 +1103,29 @@ class BuiltinAgent implements Turn {
 
   /// Whether the plan is what decides this stop: one active with tasks open
   /// (its nudge is the answer), or one the user paused (the work waits for
-  /// them). A done or cleared plan leaves the goal to the reviewer.
+  /// them). A done, cleared or record-less plan leaves the goal to the
+  /// reviewer. The state is read again after the file, so a pause or clear
+  /// that landed meanwhile stands.
   Future<bool> _planHasTheFloor() async {
+    if (planState == null) return false;
+    final plan = await _planForStop();
     final state = planState;
-    if (state != null && state.isPaused) return true;
-    if (state != null && !state.isActive) return false;
-    final plan = await readPlan(this);
-    return state == null
-        ? planUnderWay(plan)
-        : planTasksFrom(plan).any((t) => t.status != PlanTaskStatus.done);
+    if (state == null) return false;
+    if (state.isPaused) return true;
+    if (!state.isActive) return false;
+    final (done, total) = progressOf(planTasksFrom(plan));
+    return done != total;
   }
+
+  /// `PLAN.md` as a stop sees it, or null where it will not read: a plan that
+  /// cannot be read does not hold the floor.
+  Future<String?> _planForStop() => readPlan(this).then(
+    (plan) => plan,
+    onError: (Object e) {
+      logFailure("agent", "plan unreadable at a stop", "$e");
+      return null;
+    },
+  );
 
   /// The stop just made, put to the reviewer against [asked]: met or blocked
   /// ends the goal's run and the turn, short of it the turn carries on with the

@@ -148,8 +148,6 @@ class GoalClear extends GoalCommand {
   String get text => "/goal clear";
 }
 
-const _clearWords = {"clear", "stop", "off", "reset", "none", "cancel"};
-
 /// The command [arguments] names; one word that is a verb is the verb, anything
 /// else is an objective.
 GoalCommand goalCommandOf(String arguments) {
@@ -158,7 +156,7 @@ GoalCommand goalCommandOf(String arguments) {
     "" => const GoalShow(),
     "pause" => const GoalPause(),
     "resume" => const GoalResume(),
-    final w when _clearWords.contains(w) => const GoalClear(),
+    final w when workClearWords.contains(w) => const GoalClear(),
     _ => GoalSet(words),
   };
 }

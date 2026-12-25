@@ -184,6 +184,7 @@ final class WaitingTrailing extends Trailing {
     Phrase((tr) => tr.transcript.uploading),
     Phrase((tr) => tr.transcript.waitBeforeCompacting),
     Phrase((tr) => tr.transcript.waitBeforeResumingGoal),
+    Phrase((tr) => tr.transcript.waitBeforeResumingPlan),
     Phrase((tr) => tr.transcript.waitBeforeSettingGoal),
     Phrase((tr) => tr.transcript.waitingForYouToHand),
     Phrase((tr) => tr.transcript.waitingForYouToSign),

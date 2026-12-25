@@ -37,9 +37,11 @@ class PlanState implements WorkState {
 
   bool get isPaused => status == PlanStatus.paused;
 
-  bool get isDone => status == PlanStatus.done;
-
   bool get isCleared => status == PlanStatus.cleared;
+
+  /// This plan while it stands, or null once cleared: a cleared plan's file is
+  /// kept, and its commands answer as for none.
+  PlanState? get live => isCleared ? null : this;
 
   @override
   bool operator ==(Object other) =>
@@ -67,13 +69,16 @@ PlanStatus? planStatusAfter(PlanChange change) => switch (change) {
 };
 
 /// The plan [marks] leave: activation starts one, a clear ends it, and a mark
-/// about another title moves nothing.
+/// about another title, or after a clear, moves nothing.
 PlanState? planStateOf(Iterable<PlanMark> marks) {
   PlanState? state;
   for (final mark in marks) {
     if (!mark.change.changesWork) continue;
     final starts = mark.change == PlanChange.activated;
-    if (!starts && (state == null || state.title != mark.title)) continue;
+    if (!starts &&
+        (state == null || state.isCleared || state.title != mark.title)) {
+      continue;
+    }
     state = switch (planStatusAfter(mark.change)) {
       null => null,
       final status => PlanState(
@@ -114,11 +119,20 @@ String planHeadline(Translations tr, PlanState plan) =>
     );
 
 /// Where a plan stands, as an answered row says it.
-String planAnswer(PlanState? plan) => switch (plan) {
-  null || PlanState(isCleared: true) => "No plan is underway",
-  PlanState(:final status, :final title) =>
-    "Plan ${status.name}${title == null ? "" : ": $title"}",
-};
+String planAnswer(PlanState? plan) {
+  final live = plan?.live;
+  return live == null
+      ? "No plan is underway"
+      : planHeadline(englishWords, live);
+}
+
+/// What the model reads in place of `/plan resume`; worded from the log by the
+/// projection, so a reload and a resend read the same.
+const planResumedText =
+    "The user resumed the plan set earlier in this conversation. Carry on with "
+    "its tasks in $planFileName until every one is done, calling "
+    "$planDoneToolName as each is finished, and finish with a reply that shows "
+    "what you checked.";
 
 sealed class PlanCommand {
   const PlanCommand();
@@ -162,15 +176,13 @@ class PlanClear extends PlanCommand {
   String get text => "/plan clear";
 }
 
-const _planClearWords = {"clear", "cancel", "stop", "off", "reset", "none"};
-
 /// The command [arguments] names; a word that is not a verb shows where the
 /// plan stands, so a mistyped verb leaves a row rather than doing anything.
 PlanCommand planCommandOf(String arguments) =>
     switch (arguments.trim().toLowerCase()) {
       "pause" => const PlanPause(),
       "resume" => const PlanResume(),
-      final word when _planClearWords.contains(word) => const PlanClear(),
+      final word when workClearWords.contains(word) => const PlanClear(),
       _ => const PlanShow(),
     };
 
@@ -367,10 +379,14 @@ PlanTask? planInProgress(String? text) => planTasksFrom(
 /// it is not among them, as [planRevision] says.
 bool writesPlan(String toolName) => _planWriters.contains(toolName);
 
+/// Whether [tasks] has one in progress: what a plan with no record carries on
+/// with.
+bool planTasksUnderWay(Iterable<PlanTask> tasks) =>
+    tasks.any((t) => t.status == PlanTaskStatus.inProgress);
+
 /// Whether a plan is under way: a task in progress, where a reply with no tool
 /// call is a stop in the middle.
-bool planUnderWay(String? text) =>
-    planTasksFrom(text).any((t) => t.status == PlanTaskStatus.inProgress);
+bool planUnderWay(String? text) => planTasksUnderWay(planTasksFrom(text));
 
 /// [task] as the model named it — a number or the start of the task's text —
 /// matched against the plan's tasks; null where nothing matches or several do,

@@ -101,8 +101,8 @@ the composer — `WorkStrip` — one strip for the work: the goal's status and
 objective, the plan's state, title and "n of m tasks done", and one set of
 controls for the layer driving it, the plan while it is underway or paused and
 else the goal, each button sent as the `/goal` or `/plan` command it is. A
-cleared plan draws nothing. **Where it moved** is a `GoalMarkRow` or
-`PlanMarkRow` in the conversation for each `goal` or `plan` record, after the
+cleared plan draws nothing. **Where it moved** is a `MarkRow` in the
+conversation for each `goal` or `plan` record, after the
 message it names: an activity label in the reply's gutter, "Goal set: …",
 "Plan paused: …", and "Plan answered: …" for a command that changed nothing,
 opening the same kind of drawer every activity has. The drawer says the state

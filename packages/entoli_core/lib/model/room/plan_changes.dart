@@ -5,6 +5,7 @@ import "../chat_log.dart";
 import "../l10n/translation.dart";
 import "../models.dart";
 import "../plan.dart";
+import "../work.dart";
 import "tracked_work.dart";
 import "turn.dart";
 
@@ -49,10 +50,7 @@ final class PlanChanges
 
   /// The plan underway or ended, but not one the user cleared: a cleared
   /// plan's file is kept, and its commands answer as for none.
-  PlanState? get _live => switch (current) {
-    final plan? when !plan.isCleared => plan,
-    _ => null,
-  };
+  PlanState? get _live => current?.live;
 
   /// Pausing and clearing land mid-turn too; resuming waits for a running turn
   /// to finish, as `/goal resume` does.
@@ -64,15 +62,15 @@ final class PlanChanges
     final live = _live;
     switch (command) {
       case PlanShow():
-        await _answer(command, current);
+        await _answer(command);
       case PlanPause():
-        if (live == null || !live.isActive) return _answer(command, live);
-        await write(PlanChange.paused, live.title, reason: "Paused by you.");
+        if (live == null || !live.isActive) return _answer(command);
+        await write(PlanChange.paused, live.title, reason: workPausedReason);
       case PlanClear():
-        if (live == null) return _answer(command, live);
+        if (live == null) return _answer(command);
         await write(PlanChange.cleared, live.title);
       case PlanResume():
-        if (live == null) return _answer(command, live);
+        if (live == null) return _answer(command);
         await start(
           command.text,
           tooEarly: englishWords.transcript.waitBeforeResumingPlan,
@@ -95,24 +93,21 @@ final class PlanChanges
   }
 
   /// A turn moved the plan — Go activated it, or its last task was ticked:
-  /// recorded after the reply [after]. A done for a plan that is not there is
-  /// no change, so nothing is written.
+  /// recorded after the reply [after]. Activation takes the event's own title
+  /// so a new untitled plan does not inherit the old one's; the rest take the
+  /// live plan's, since their events name only the change.
   void moved(PlanEvent event, {required String after}) {
     final live = _live;
     if (event.change != PlanChange.activated && live == null) return;
-    unawaited(
-      write(
-        event.change,
-        event.title ?? live?.title,
-        reason: event.reason,
-        after: after,
-      ),
-    );
+    final title = event.change == PlanChange.activated
+        ? event.title
+        : event.title ?? live?.title;
+    unawaited(write(event.change, title, reason: event.reason, after: after));
   }
 
   /// Says what a command that changed nothing found.
-  Future<void> _answer(PlanCommand command, PlanState? plan) => answer(
+  Future<void> _answer(PlanCommand command) => answer(
     command.text,
-    () => write(PlanChange.answered, plan?.title, reason: planAnswer(plan)),
+    () => write(PlanChange.answered, _live?.title, reason: planAnswer(current)),
   );
 }
