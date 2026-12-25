@@ -39,10 +39,10 @@ is done when its setting is picked, so the page has no Next. A failure offers
 Retry, or a Skip that lasts the launch; a step with no `whenSkipped` offers
 Retry alone, and the page is not left until it is done. A step subclass says
 what it is called, what sits under the title, when it is done, how it is
-started, and where it has got; a
-`DownloadSetupStep` reads the last from the download catalog it installs
-through, and its line under the bar is "Downloading" or "Unpacking" and that
-name. The tour is three pages, and a page is added only when what it says cannot
+started, and where it has got; a `DownloadSetupStep` reads the last from the
+download catalog it installs through, and its line under the bar is
+"Downloading" or "Unpacking" and that name. The tour is three pages, and a page
+is added only when what it says cannot
 ride one already there. The intro says what the app is, a short list under the
 name rather than a slide per point. The model page holds Next until some model
 is reachable and a default is picked, and picks nothing itself: its rows are the
