@@ -1,0 +1,68 @@
+import "import_tool.dart";
+
+/// One thing already imported: when, and the chat it became where it became one.
+class ImportedEntry {
+  const ImportedEntry({required this.at, this.chat});
+
+  final DateTime at;
+  final String? chat;
+
+  Map<String, Object?> toJson() => {
+    "at": at.toUtc().toIso8601String(),
+    if (chat != null) "chat": chat,
+  };
+
+  static ImportedEntry? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final at = DateTime.tryParse(json["at"] as String? ?? "");
+    if (at == null) return null;
+    final chat = json["chat"];
+    return ImportedEntry(at: at, chat: chat is String ? chat : null);
+  }
+}
+
+/// What this machine has already imported, so a second run skips it. One
+/// device's, one per `<tool>:<the tool's own session id>` — stored at
+/// `<dataDir>/imports.json`, which a backup leaves behind.
+class ImportLedger {
+  const ImportLedger([this.entries = const {}]);
+
+  final Map<String, ImportedEntry> entries;
+
+  static String keyOf(ImportTool tool, String sourceId) =>
+      "${tool.name}:$sourceId";
+
+  bool has(ImportTool tool, String sourceId) =>
+      entries.containsKey(keyOf(tool, sourceId));
+
+  ImportLedger record(
+    ImportTool tool,
+    String sourceId, {
+    String? chat,
+    DateTime? at,
+  }) => ImportLedger({
+    ...entries,
+    keyOf(tool, sourceId): ImportedEntry(at: at ?? DateTime.now(), chat: chat),
+  });
+
+  factory ImportLedger.fromJson(Object? json) {
+    if (json is! Map) return const ImportLedger();
+    return ImportLedger({
+      for (final MapEntry(:key, :value) in json.entries)
+        if (key is String) key: ?ImportedEntry.fromJson(value),
+    });
+  }
+
+  Map<String, Object?> toJson() => {
+    for (final MapEntry(:key, :value) in entries.entries) key: value.toJson(),
+  };
+}
+
+/// Where the ledger is kept. A source asks [has] before taking a conversation
+/// and [record]s it once it is written, so a run that stops halfway leaves
+/// only what it finished marked.
+abstract class ImportLedgerPort {
+  bool has(ImportTool tool, String sourceId);
+
+  Future<void> record(ImportTool tool, String sourceId, {String? chat});
+}

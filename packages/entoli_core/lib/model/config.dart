@@ -233,12 +233,17 @@ class AppConfig {
   /// [machineLocalFiles].
   String get mcpVersionsFile => p.join(dataDir, "mcp_versions.json");
 
+  /// What this machine has already imported from other agent tools; one of
+  /// [machineLocalFiles], naming sessions that are this machine's alone.
+  String get importsFile => p.join(dataDir, "imports.json");
+
   /// Top-level files that mean something on this machine alone: a backup
   /// leaves them out and a restore leaves them in place.
   List<String> get machineLocalFiles => [
     linkedInstructionsFile,
     integrationsFile,
     mcpVersionsFile,
+    importsFile,
   ];
 
   String get settingsFile => p.join(dataDir, "settings.json");
