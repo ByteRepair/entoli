@@ -35,7 +35,10 @@ class QuoteEmbed extends ComposerEmbed {
 
   static QuoteEmbed? read(String block) {
     final quote = Quote.tryParse(block);
-    return quote == null ? null : QuoteEmbed(quote);
+    // Only the exact markdown a quote sends as: typed text that merely looks
+    // like a blockquote comes back as typed.
+    if (quote == null || quote.markdown != block) return null;
+    return QuoteEmbed(quote);
   }
 
   @override

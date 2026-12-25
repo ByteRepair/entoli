@@ -254,6 +254,45 @@ void main() {
       expect(result.cwd, workspace.path);
     });
 
+    test("a change in what the shell runs under drops the exports a command "
+        "left", () async {
+      final first = LocalShell(environment: () => {"TOKEN": "one"});
+      await first
+          .start(
+            "export LEFT=stale; echo ok",
+            cwd: workspace.path,
+            home: home.path,
+            timeout: const Duration(seconds: 10),
+          )
+          .result;
+
+      final next = LocalShell(environment: () => {"TOKEN": "two"});
+      final result = await next
+          .start(
+            r'echo "$TOKEN:$LEFT"',
+            cwd: workspace.path,
+            home: home.path,
+            timeout: const Duration(seconds: 10),
+          )
+          .result;
+
+      expect(result.output, "two:\n");
+    });
+
+    test("what a command leaves the next is written in the workspace, and "
+        "a restart drops it", () async {
+      final state = p.join(workspace.path, ".entoli-shell");
+      final cwdFile = File(p.join(state, "cwd"));
+      final envFile = File(p.join(state, "env"));
+      await start("cd sub && export MARK=one").result;
+      expect(cwdFile.readAsStringSync().trim(), sub.path);
+      expect(envFile.readAsStringSync(), contains("MARK"));
+
+      await start("pwd", restart: true).result;
+      expect(cwdFile.readAsStringSync().trim(), workspace.path);
+      expect(envFile.readAsStringSync(), isNot(contains("MARK")));
+    });
+
     test(
       "a command that exits takes the shell down, and the shell comes back",
       () async {
@@ -460,7 +499,7 @@ void main() {
       expect(Directory(fresh).existsSync(), isTrue);
     });
 
-    test("a persistent session recreates a deleted cwd on respawn", () async {
+    test("a command recreates a deleted cwd", () async {
       final shell = LocalShell();
       final cwd = p.join(home.path, "session");
       Directory(cwd).createSync();
@@ -476,8 +515,8 @@ void main() {
       Directory(cwd).deleteSync(recursive: true);
       expect(Directory(cwd).existsSync(), isFalse);
 
-      // `restart` forces a respawn, which has to put the directory back
-      // before standing in it again.
+      // `restart` drops the chat's state, and the spawn has to put the
+      // directory back before standing in it again.
       final result = await shell
           .start(
             "echo second",
@@ -1044,6 +1083,24 @@ void main() {
       expect(result.output, "${workspace.path}\n");
       expect(shell.standingIn(workspace.path), workspace.path);
     });
+
+    test(
+      "a run moved to the background leaves the chat where it stood",
+      () async {
+        await run("cd sub");
+        final moving = shell.start(
+          "cd ..",
+          cwd: workspace.path,
+          home: home.path,
+          timeout: const Duration(seconds: 10),
+        );
+        (moving as DisownableRun).disown();
+        await moving.result;
+
+        expect(shell.standingIn(workspace.path), sub.path);
+        expect((await run("pwd")).output, "${sub.path}\n");
+      },
+    );
 
     test("a background job starts where the commands stand", () async {
       await run("cd sub");

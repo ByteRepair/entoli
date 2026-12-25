@@ -4,7 +4,8 @@ import "package:collection/collection.dart" show ListExtensions;
 import "package:entoli_core/model/chat_log.dart" show ChatRecord, PartRecord;
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
-import "package:entoli_core/model/models.dart" show ArtifactPart, ChatState;
+import "package:entoli_core/model/models.dart"
+    show ArtifactPart, ChatState, ChatStateWithoutDraft;
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart" show ChatFiles;
 
@@ -224,7 +225,7 @@ class ChatMirroring implements SyncFeature {
       peer.send(
         SyncMessage.chatSnapshot(
           chatId: chatId,
-          state: state,
+          state: state.withoutDraft,
           meta: meta,
           cardStates: cardStates,
           fromLine: from,
@@ -252,7 +253,7 @@ class ChatMirroring implements SyncFeature {
       case StateChanged(:final state):
         peers.toSubscribers(
           state.id,
-          SyncMessage.stateDiff(chatId: state.id, state: state),
+          SyncMessage.stateDiff(chatId: state.id, state: state.withoutDraft),
         );
       case MetaChanged(:final chatId, :final meta):
         peers.toSubscribers(

@@ -97,11 +97,19 @@ read-only agent could not list the project it was sent to.
 workspaces and the shell, the gate, the user (`approve`, `answer`), the
 collaborators a turn may or may not have been handed — a tool whose
 collaborator is missing is not offered, so it reads its own with `!` — and
-control (`cancelled`, `untilStopped`, `endTurn`). `BuiltinAgent` is the one
-implementation: it keeps the loop, the query and the session, and hands each
-call to its tool. A tool that answers `batched` — `task`, today — gets a
-message's calls to it together (`runAll`), after the message's other calls,
-so a fan-out is the tool's business rather than the loop's.
+control (`cancelled`, `untilStopped`, `endTurn`, `perform`). **What a call is
+blocked on is a `TurnAction`** (`model/turn_action.dart`): its call id, its
+result, and the `CallControls` the user may use while it runs — stop it, or
+move it to the background, which answers the call at once and lets the work
+run on. One interface for a command and a sub-agent, so the card, the room and
+the loop need not know which. `perform` registers the action for the turn,
+reports its output as it prints, and lets a stop or a steer read now
+(`SteerInbox.preempts` — a change asks the turn to read the box at the step it
+is on) end the wait. `BuiltinAgent` is the one implementation: it keeps the
+loop, the query and the session, and hands each call to its tool. A tool that
+answers `batched` — `task`, today — gets a message's calls to it together
+(`runAll`), after the message's other calls, so a fan-out is the tool's
+business rather than the loop's.
 
 **The gate is `ApprovalGate`** (`approval_gate.dart`), one per turn, holding
 what is the turn's: the policy as the current call reads it and the directories
@@ -254,6 +262,18 @@ neither running nor ended. A job the app killed on its way out has no end;
 that absence is what "ended with the app" reads. Each is killed after
 `timeout`; deleting the chat or quitting the app kills them, and ids are never
 reused while the app runs, since the model stops a job by its id.
+
+**A command the chat waits on is a job too.** `ChatJobs.start` is the one path
+a foreground and a background command take; `blocking` is the only difference.
+A blocking job's output is copied to its log from the run's chunks as it
+prints, so moving it to the background leaves the whole of it there. Its end is
+the call's own result (its whole output, exit code, violations and wording), no
+`JobReport` is posted, and the copy in the log goes. `background()` answers the
+call at once with the started answer (`backgrounded: true`, as a sub-agent's
+is) and the job then reports as any background one does. The call's own
+`timeout` is the job's while it waits; in the background the cap is
+`BackgroundJobs.timeout` again. `ShellJob.blocking` says which is which: a
+blocking job is drawn in the reply, not as a pill.
 
 Offered where `Shell.canRunInBackground` (the machine's shell, a guest under
 proot included), never to a sub-agent: nobody would hear how its job ended. The

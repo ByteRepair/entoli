@@ -1,6 +1,6 @@
 import "dart:async";
 
-import "package:flutter/foundation.dart" show ValueNotifier;
+import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 
 import "package:collection/collection.dart";
 
@@ -20,6 +20,7 @@ import "../sub_agent_log.dart" show replyTo;
 import "../sub_agents.dart";
 import "../sub_sessions.dart";
 import "../tool_arg.dart" show decodeArgs;
+import "../turn_action.dart";
 import "chat_room.dart";
 import "room_state.dart";
 

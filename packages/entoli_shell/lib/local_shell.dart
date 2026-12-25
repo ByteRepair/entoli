@@ -11,6 +11,7 @@ import "package:entoli_core/model/file_tools.dart";
 import "package:entoli_core/model/project_folder.dart" show ProjectFolders;
 import "package:entoli_core/model/sandbox_denials.dart";
 import "package:entoli_core/model/shell.dart";
+import "package:entoli_core/model/formatting.dart" show shellDuration;
 
 import "host_project_folders.dart";
 import "sandbox_grants.dart" show MachineSandboxFolders;
@@ -26,8 +27,9 @@ Map<String, String> environmentWithoutAppImage() => {
     if (!_appImageVars.contains(e.key)) e.key: e.value,
 };
 
-/// Runs commands under the [ShellDriver] it is given, in one persistent shell
-/// per chat; see "Running the commands" in `AGENTS.md` beside this file.
+/// Runs commands under the [ShellDriver] it is given, each in a shell of its
+/// own, the chat's state kept in its workspace; see "Running the commands" in
+/// `AGENTS.md` beside this file.
 class LocalShell extends Shell {
   LocalShell({
     Map<String, String> Function()? environment,
@@ -99,24 +101,42 @@ class LocalShell extends Shell {
     return (process: process, ownsGroup: false);
   }
 
-  /// One persistent shell per chat, keyed by the chat's own directory.
-  final Map<String, _Session> _sessions = {};
-
-  /// Where each session is standing, for the composer's bar.
+  /// Where each chat's commands stand, for the composer's bar.
   final Map<String, ValueNotifier<String?>> _cwds = {};
 
-  /// Where each chat's commands stand on the machine, whichever shell ran the
-  /// last one; host drivers only, since a guest's `pwd` is a guest path.
+  /// Where each chat's commands stand, in the shell's own words — a host path
+  /// on the machine, a guest path inside one — and the chats whose directory
+  /// is a guest's, which has no host directory to check.
   final Map<String, String> _dirs = {};
+  final Set<String> _inGuest = {};
+
+  /// What each chat's shell was last composed of; a change drops what commands
+  /// exported, the way a respawn put up a fresh shell for it.
+  final Map<String, String> _fingerprints = {};
+
+  /// The chats whose run files a previous process left have been swept.
+  final _swept = <String>{};
 
   @override
   String? standingIn(String cwd) {
-    final dir = _dirs[cwd];
-    return dir != null && Directory(dir).existsSync() ? dir : null;
+    final known = _dirs[cwd];
+    if (known != null) {
+      if (_inGuest.contains(cwd)) return known;
+      return Directory(known).existsSync() ? known : null;
+    }
+    // The directory may have been left by an earlier session: the state says
+    // where it stood and whether it is a guest's, which has no host directory
+    // to check.
+    final state = _ShellState(cwd: cwd);
+    final dir = state.readCwd();
+    if (dir == null) return null;
+    if (state.readGuest()) return dir;
+    return Directory(dir).existsSync() ? dir : null;
   }
 
-  void _stood(String cwd, String dir) {
+  void _stood(String cwd, String dir, {required bool guest}) {
     _dirs[cwd] = dir;
+    guest ? _inGuest.add(cwd) : _inGuest.remove(cwd);
     _cwds[cwd]?.value = dir;
   }
 
@@ -226,18 +246,28 @@ class LocalShell extends Shell {
   @override
   ValueListenable<String?>? sessionCwd(String cwd, {String? home}) {
     if (!canRunCommands) return null;
-    // Seeding as the host path is deliberate: the session replaces it from its
-    // birth, and a guest driver's first marker corrects it.
-    return _cwds.putIfAbsent(cwd, () => ValueNotifier<String?>(cwd));
+    // Seeding as the host path is deliberate: the first command's trap writes
+    // where it really stood, and a guest driver's answer is a guest path.
+    return _cwds.putIfAbsent(
+      cwd,
+      () => ValueNotifier<String?>(standingIn(cwd) ?? cwd),
+    );
   }
 
   @override
   void closeSession(String cwd) {
     _dirs.remove(cwd);
+    _inGuest.remove(cwd);
+    _fingerprints.remove(cwd);
+    _swept.remove(cwd);
     _cwds.remove(cwd)?.dispose();
-    _sessions.remove(cwd)?.close();
+    _ShellState.clearAt(cwd);
   }
 
+  /// Every command is a shell of its own, so the only state a chat has is what
+  /// the last one's trap wrote down: the directory it stood in and the
+  /// exports it set. A sub-agent's one-shot carries neither; a confined run
+  /// follows the directory and keeps its exports its own.
   @override
   ShellRun start(
     String command, {
@@ -251,52 +281,74 @@ class LocalShell extends Shell {
     CommandSandbox? sandbox,
     List<String> readOnly = const [],
   }) {
-    // A sandboxed command runs in a confined subshell of its own, since the
-    // session shell is shared state, but it still follows and reports the
-    // chat's directory so a `cd` holds across both kinds of run.
-    if (restart) _dirs.remove(cwd);
-    final confined = sandbox != null || oneShot;
-    if (confined) {
-      final driver = _driver(project: project);
-      final follows = !oneShot && driver?.guestRoot == null;
-      final run = _OneShotRun(
-        command: driver?.commandFor(cwd, home, readOnly: readOnly) ?? const [],
-        script: command,
-        cwd: follows ? standingIn(cwd) ?? cwd : cwd,
-        reportsDir: follows,
-        timeout: timeout,
-        environment: _compose(
-          home: home,
-          cwd: cwd,
-          driver: driver,
-          environment: environment,
-        ),
-        includeParentEnvironment: driver?.includeParentEnvironment ?? true,
-        sandbox: sandbox,
-        sandboxHelper: driver?.sandboxHelper,
-        readOnly: readOnly,
-      );
-      // Registered ahead of the await, so the next command starts where this
-      // one left the chat.
-      if (follows) {
-        unawaited(
-          run.result.then((r) {
-            if (r.cwd case final dir?) _stood(cwd, dir);
-          }),
-        );
-      }
-      return run;
+    final driver = _driver(project: project);
+    final host = driver?.guestRoot == null;
+    final follows = !oneShot;
+    final keeps = !oneShot && sandbox == null;
+    final argv = driver?.commandFor(cwd, home, readOnly: readOnly) ?? const [];
+    final env = _compose(
+      home: home,
+      cwd: cwd,
+      driver: driver,
+      environment: environment,
+    );
+    final state = _ShellState(cwd: cwd, home: home, driver: driver);
+    final token = const Uuid().v4();
+    if (restart && follows) {
+      _dirs.remove(cwd);
+      _inGuest.remove(cwd);
+      state.clear();
     }
-    return _sessions
-        .putIfAbsent(cwd, () => _Session(this, cwd, home, project: project))
-        .start(
-          command,
-          timeout,
-          environment: environment,
-          restart: restart,
-          readOnly: readOnly,
-        );
+    if (keeps) {
+      final fingerprint = _fingerprint(argv, env);
+      final stored = _fingerprints[cwd] ?? state.readFingerprint();
+      _fingerprints[cwd] = fingerprint;
+      // What the shell runs under changed since the last command: what that
+      // one exported does not carry over it, as a fresh shell's would not.
+      if (stored != fingerprint) {
+        if (stored != null) state.clearEnv();
+        state.writeFingerprint(fingerprint, guest: !host);
+      }
+    }
+    if (follows && _swept.add(cwd)) state.sweep();
+    final run = _OneShotRun(
+      command: argv,
+      script: follows
+          ? "${state.restore(env: keeps)}"
+                "${state.capture(env: keeps, token: token)}"
+                "$command"
+          : command,
+      cwd: follows && host ? standingIn(cwd) ?? cwd : cwd,
+      timeout: timeout,
+      environment: env,
+      includeParentEnvironment: driver?.includeParentEnvironment ?? true,
+      sandbox: sandbox,
+      sandboxHelper: driver?.sandboxHelper,
+      readOnly: readOnly,
+      state: follows ? state : null,
+      token: token,
+    );
+    // Registered ahead of the await, so the next command starts where this one
+    // left the chat — unless the run was disowned, moved to the background,
+    // whose end no longer speaks for where the chat stands.
+    if (follows) {
+      unawaited(
+        run.result.then((r) {
+          if (run.disowned) {
+            state.discard(token);
+            return;
+          }
+          state.adopt(token, env: keeps, cwd: r.cwd);
+          if (r.cwd case final dir?) _stood(cwd, dir, guest: !host);
+        }),
+      );
+    }
+    return run;
   }
+
+  /// What respawned a shell once: what it was started with.
+  static String _fingerprint(List<String> command, Map<String, String> env) =>
+      "${command.join("\u0000")}\u0000${env.entries.map((e) => "${e.key}=${e.value}").join("\u0000")}";
 
   /// What a command runs under, with the layers in the order they win: the
   /// driver's, then the app's, then a project's, then the workspace variables.
@@ -407,11 +459,11 @@ class LocalShell extends Shell {
   static const _anyExecuteBit = 0x49;
 }
 
-String _word(Duration d) =>
-    d.inMilliseconds < 1000 ? "${d.inMilliseconds}ms" : "${d.inSeconds}s";
-
 /// What the flush of a pipe whose writers have gone is worth waiting for.
 const _drainGrace = Duration(seconds: 2);
+
+/// How long a stop waits on the interrupt before killing the group.
+const _grace = Duration(seconds: 1);
 
 /// Signal a process's group where one was made, falling back to the process
 /// itself; Windows has neither groups nor signals, so a kill there is
@@ -457,468 +509,166 @@ String _liveTail(String prior, String piece) {
   return out;
 }
 
-/// The head of the sentinel that ends a run, before the token; the live view
-/// holds it back while it may still be forming.
-const _markerPrefix = "\n@@E";
-
-int _partialPrefixAt(String text) {
-  for (var n = _markerPrefix.length - 1; n > 0; n--) {
-    if (text.endsWith(_markerPrefix.substring(0, n))) return text.length - n;
-  }
-  return -1;
-}
-
-/// One persistent shell: the process, its queue, and the one run waiting on
-/// it, since commands are written one at a time.
-class _Session {
-  _Session(this._shell, this._cwdPath, this._home, {this._project})
-    : _displayCwd = _computeDisplayCwd(_shell, _cwdPath, _home);
-
-  final LocalShell _shell;
-
-  /// Where the shell starts, and what a respawn puts it back in.
-  final String _cwdPath;
-
-  /// The `HOME` the shell is given.
-  final String _home;
-
-  /// The project this session's chats belong to, so the driver can resolve a
-  /// per-project rootfs instance for an isolated built-in. Constant for a
-  /// session, since a session is keyed by the chat's cwd.
-  final String? _project;
-
-  /// The path the composer's cwd bar should show — the guest path where the
-  /// shell runs inside one, the host path otherwise. Set once at construction,
-  /// used in [_spawn] and [_settleExit] so the bar never flashes the host path.
-  final String _displayCwd;
-
-  static String _computeDisplayCwd(LocalShell shell, String cwd, String home) {
-    final driver = shell._driver();
-    final root = driver?.guestRoot;
-    return root != null ? guestWorkspacePath(root, home, cwd) : cwd;
-  }
-
-  Process? _process;
-  bool _ownsGroup = false;
-
-  /// Where this shell itself is standing, as its last sentinel said — which
-  /// lags the chat's directory when a sandboxed run moved it since.
-  String? _at;
-
-  /// Whether the driver the last command was written under is the machine
-  /// itself, decided where the command was and read by its sentinel: a
-  /// guest's `pwd` is a guest path, kept off the chat's machine directory.
-  bool _onHost = true;
-
-  /// What the shell was spawned with. A command whose answer differs — a
-  /// variable added in settings, a Linux installed or deleted — respawns the
-  /// shell cold, which is how the change reaches the next command rather than
-  /// the next launch.
-  String? _fp;
-
-  /// The marker a run waits for, unique to this shell's life so a command's
-  /// output cannot forge it.
-  String _marker = "";
-
-  StreamSubscription<String>? _sub;
-  Utf8Decoder? _decoder;
-
-  _RunState? _current;
-
-  /// The FIFO. Each command waits its turn, and whatever the wait is — a
-  /// respawn, a wedged predecessor — it happens before the line is written.
-  Future<void> _queue = Future.value();
-
-  /// How long a stop or a timeout waits on the interrupt before killing.
-  static const _grace = Duration(seconds: 1);
-
-  ShellRun start(
-    String command,
-    Duration timeout, {
-    Map<String, String>? environment,
-    bool restart = false,
-    List<String> readOnly = const [],
-  }) {
-    final run = _SessionRun(_RunState(timeout), this);
-    _queue = _queue.then(
-      (_) => _execute(
-        run,
-        command,
-        timeout,
-        environment: environment,
-        restart: restart,
-        readOnly: readOnly,
-      ),
-    );
-    return run;
-  }
-
-  Future<void> _execute(
-    _SessionRun run,
-    String command,
-    Duration timeout, {
-    Map<String, String>? environment,
-    bool restart = false,
-    List<String> readOnly = const [],
-  }) async {
-    final driver = _shell._driver(project: _project);
-    // A change in what is bound changes the fingerprint below, so the shell
-    // respawns with it.
-    final command0 =
-        driver?.commandFor(_cwdPath, _home, readOnly: readOnly) ?? const [];
-    if (command0.isEmpty) {
-      run.state.complete(
-        const ShellResult.failed(
-          "No shell was found on this device to execute commands in.",
-        ),
+/// What a chat's shell keeps for the next command: the directory it stood in
+/// and the exports it set, in a directory of the chat's workspace, so a guest
+/// reaches the same files at the host path bound into it. A run writes what it
+/// leaves under a token of its own; the shell takes it as the chat's state
+/// once the run has ended, so a command moved to the background — disowned —
+/// leaves the chat standing where it was.
+class _ShellState {
+  _ShellState({required String cwd, String? home, ShellDriver? driver})
+    : hostDir = p.join(cwd, ".entoli-shell"),
+      shellDir = p.join(
+        driver?.guestRoot != null
+            ? guestWorkspacePath(driver!.guestRoot!, home ?? cwd, cwd)
+            : cwd,
+        ".entoli-shell",
       );
-      return;
-    }
-    final env = _shell._compose(
-      home: _home,
-      cwd: _cwdPath,
-      driver: driver,
-      environment: environment,
-    );
-    final fp = _fingerprint(command0, env);
-    if (restart || _fp != fp) {
-      try {
-        await _spawn(
-          command0,
-          env,
-          includeParentEnvironment: driver?.includeParentEnvironment ?? true,
-        );
-      } catch (e) {
-        run.state.complete(
-          ShellResult.failed("An error occurred while starting the shell: $e"),
-        );
-        return;
-      }
-    }
-    // A sandboxed run may have moved the chat; the shell follows before the
-    // command, so a `cd` stands whichever kind of run made it.
-    var line = command;
-    _onHost = driver?.guestRoot == null;
-    if (_onHost) {
-      final want = _shell.standingIn(_cwdPath);
-      if (want != null && want != _at) {
-        line = "cd -- ${shellQuoted(want)}\n$command";
-      }
-    }
-    final process = _process;
-    final state = run.state;
-    // Fail a previous run that never completed before overwriting _current, so
-    // its timers and interrupts don't target a stale reference.
-    if (_current != null && !_current!.done.isCompleted) {
-      _failCurrent(
-        ShellResult.failed(
-          "The shell was interrupted by the next command.",
-          output: _current!.output,
-        ),
-      );
-    }
-    _current = state;
-    state.timeoutTimer = Timer(
-      timeout,
-      () => _interrupt(state, byTimeout: true),
-    );
+
+  /// The files on the host, which is where the shell writes them.
+  final String hostDir;
+
+  /// The same directory in the shell's own words, for the script.
+  final String shellDir;
+
+  String get hostCwdFile => p.join(hostDir, "cwd");
+  String get hostEnvFile => p.join(hostDir, "env");
+  String get _hostFpFile => p.join(hostDir, "fingerprint");
+  String get _hostGuestFile => p.join(hostDir, "guest");
+
+  String _shellFile(String name) => p.join(shellDir, name);
+
+  /// A run's file, host side, by suffix: `cwd` or `env`.
+  String _runFile(String token, String suffix) =>
+      p.join(hostDir, "$token.$suffix");
+
+  /// The chat's own files: what a run never writes.
+  static const _kept = {"cwd", "env", "fingerprint", "guest"};
+
+  static String? _read(String path, {bool trim = true}) {
     try {
-      // The whole of the wire protocol: one base64 line, decoded and
-      // evaluated by the shell.
-      process!.stdin.write("${base64.encode(utf8.encode(line))}\n");
-      await process.stdin.flush();
-    } catch (e) {
-      // A write that fails is a pipe whose other end is gone: the shell is
-      // dead, and the next command starts one again.
-      _failCurrent(
-        ShellResult.failed(
-          "An error occurred while executing the command: $e",
-          output: state.output,
-        ),
-      );
+      final file = File(path);
+      if (!file.existsSync()) return null;
+      final text = file.readAsStringSync();
+      final value = trim ? text.trim() : text;
+      return value.isEmpty ? null : value;
+    } on FileSystemException catch (e) {
+      logFailure("shell", "could not read the shell's state", e);
+      return null;
     }
   }
 
-  /// What says the shell this is, so a change to any of it respawns it.
-  static String _fingerprint(List<String> command, Map<String, String> env) =>
-      "${command.join("\u0000")}\u0000${env.entries.map((e) => "${e.key}=${e.value}").join("\u0000")}";
+  /// Where the last command stood, or null where it wrote nothing.
+  String? readCwd() => _read(hostCwdFile);
 
-  Future<void> _spawn(
-    List<String> command,
-    Map<String, String> env, {
-    bool includeParentEnvironment = true,
-  }) async {
-    await _teardown();
-    final token = const Uuid().v4();
-    _marker = dispatcherMarker(token);
-    final argv = [...command.skip(1), "-c", dispatcherScript(token)];
+  /// Where the run [token] finished, or null where it wrote nothing.
+  String? readRunCwd(String token) => _read(_runFile(token, "cwd"));
+
+  /// What the shell was last composed of; null before any command.
+  String? readFingerprint() => _read(_hostFpFile);
+
+  /// Whether the standing directory is a guest's, which has no host directory
+  /// to check.
+  bool readGuest() => _read(_hostGuestFile) == "1";
+
+  void writeFingerprint(String fingerprint, {required bool guest}) {
+    _write(_hostFpFile, fingerprint);
+    _write(_hostGuestFile, guest ? "1" : "0");
+  }
+
+  /// The head of a command's script: the exports the last command set and the
+  /// directory it stood in. Best-effort — a chat with no state yet starts
+  /// where the shell was spawned.
+  String restore({required bool env}) {
+    final cwdFile = shellQuoted(_shellFile("cwd"));
+    final envFile = shellQuoted(_shellFile("env"));
+    return [
+      "mkdir -p ${shellQuoted(shellDir)} >/dev/null 2>&1",
+      if (env) "[ -f $envFile ] && . $envFile >/dev/null 2>&1",
+      "[ -f $cwdFile ] && cd -- \"\$(cat $cwdFile)\" >/dev/null 2>&1",
+      "",
+    ].join("\n");
+  }
+
+  /// The traps a command's script ends under: what it leaves, written under
+  /// [token] on the way out and on an interrupt — which ends as 130, as a
+  /// Ctrl-C to the chat's shell always has.
+  String capture({required bool env, required String token}) {
+    final body = [
+      "pwd > ${shellQuoted(_shellFile("$token.cwd"))} 2>/dev/null",
+      if (env)
+        "export -p > ${shellQuoted(_shellFile("$token.env"))} 2>/dev/null",
+    ].join("; ");
+    return "_entoli_state() { $body; }\n"
+        "trap _entoli_state EXIT\n"
+        "trap '_entoli_state; exit 130' INT\n";
+  }
+
+  /// Takes what the run [token] left as the chat's state; its exports only
+  /// where the run's are the chat's own.
+  void adopt(String token, {required bool env, String? cwd}) {
+    if (cwd != null) _write(hostCwdFile, cwd);
+    if (env) {
+      final exported = _read(_runFile(token, "env"), trim: false);
+      if (exported != null) _write(hostEnvFile, exported);
+    }
+    discard(token);
+  }
+
+  /// Drops what the disowned run [token] left.
+  void discard(String token) {
+    _delete(_runFile(token, "cwd"));
+    _delete(_runFile(token, "env"));
+  }
+
+  /// Drops run files a process that went left behind.
+  void sweep() {
     try {
-      // `setsid` execs in place, so the pid it reports is the new group's,
-      // which is what a stop kills.
-      final started = await LocalShell._spawnInGroup(
-        [command.first, ...argv],
-        _cwdPath,
-        env,
-        includeParentEnvironment: includeParentEnvironment,
-      );
-      _process = started.process;
-      _ownsGroup = started.ownsGroup;
-    } catch (e) {
-      _process = null;
-      throw ProcessException(command.first, argv, "$e");
-    }
-    _fp = _fingerprint(command, env);
-    final process = _process!;
-    _decoder = const Utf8Decoder(allowMalformed: true);
-    _sub = process.stdout
-        .transform(_decoder!)
-        .listen(_onData, onDone: _settleExit);
-    // The pipe outlives the process while an escaped child holds it, so the
-    // exit code is the faster report of the shell being gone.
-    unawaited(
-      process.exitCode.then(
-        (_) => Timer(_drainGrace, () {
-          if (_process == process) _settleExit();
-        }),
-      ),
-    );
-    _at = _cwdPath;
-    _shell._cwds[_cwdPath]?.value = _displayCwd;
-  }
-
-  void _onData(String chunk) {
-    final run = _current;
-    if (run == null) return;
-    run.chunks.add(chunk);
-    run.publish(chunk, marker: _marker);
-    // The marker is short and can only be at the end, so the end is all that is
-    // looked at.
-    if (!run.tail(_marker.length + 8).contains(_marker)) return;
-    final buf = run.output;
-    final start = buf.lastIndexOf("\n$_marker");
-    if (start == -1) return;
-    final end = buf.indexOf("@@\n", start);
-    if (end == -1) return;
-    final line = buf.substring(start + 1, end);
-    final rcAt = line.indexOf(" rc=") + " rc=".length;
-    final cwdAt = line.indexOf(" cwd=", rcAt);
-    if (cwdAt == -1) return;
-    final rc = int.tryParse(line.substring(rcAt, cwdAt));
-    if (rc == null) return;
-    // Only once the whole sentinel parsed, so a partial one loses nothing.
-    run.chunks.clear();
-    final output = buf.substring(0, start);
-    final cwd = line.substring(cwdAt + " cwd=".length);
-    _current = null;
-    run.timeoutTimer?.cancel();
-    _at = cwd;
-    if (_onHost) {
-      _shell._stood(_cwdPath, cwd);
-    } else {
-      _shell._cwds[_cwdPath]?.value = cwd;
-    }
-    run.complete(
-      ShellResult(
-        returnCode: rc,
-        output: output,
-        cwd: cwd,
-        timedOut: run.timedOut,
-        exceptionInfo: run.timedOut
-            ? "The command timed out after ${_word(run.timeout)} and was "
-                  "interrupted. Anything it printed before that is above."
-            : run.interrupted
-            ? "The command was interrupted."
-            : null,
-      ),
-    );
-    // A timeout's escalation lands here rather than at the end of the grace:
-    // the command is done, so the group goes now, shell with it.
-    if (run.byTimeout) {
-      run.escalateTimer?.cancel();
-      _killGroup();
+      final dir = Directory(hostDir);
+      if (!dir.existsSync()) return;
+      for (final entry in dir.listSync()) {
+        final name = p.basename(entry.path);
+        if (!_kept.contains(name)) _delete(entry.path);
+      }
+    } on FileSystemException catch (e) {
+      logFailure("shell", "could not sweep the shell's state", e);
     }
   }
 
-  /// The shell is gone, and whatever run was waiting on it gets its answer
-  /// now; the next command starts a shell again.
-  void _settleExit() {
-    final run = _current;
-    if (run != null) {
-      _failCurrent(
-        ShellResult(
-          returnCode: -1,
-          output: run.output,
-          timedOut: run.timedOut,
-          exceptionInfo: run.timedOut
-              ? "The command timed out after ${_word(run.timeout)} and was "
-                    "killed. Anything it printed before that is above."
-              : run.interrupted
-              ? "The command was interrupted and killed."
-              : "The shell was closed while the command was running. "
-                    "It starts again, in its starting directory, on the next command.",
-        ),
-      );
-    }
-    _shell._dirs.remove(_cwdPath);
-    _shell._cwds[_cwdPath]?.value = _displayCwd;
+  void clearEnv() => _delete(hostEnvFile);
+
+  void clear() {
+    _delete(hostCwdFile);
+    _delete(hostEnvFile);
+    _delete(_hostFpFile);
+    _delete(_hostGuestFile);
   }
 
-  /// A stop or a timeout: a `SIGINT` to the group, and a grace past which the
-  /// group is killed; a timeout escalates whichever way, a stop only when
-  /// unanswered.
-  void _interrupt(_RunState run, {required bool byTimeout}) {
-    if (run.interrupted) return;
-    run.interrupted = true;
-    run.byTimeout = byTimeout || run.byTimeout;
-    // No Ctrl-C to send on Windows, so the stop is the kill.
-    if (Platform.isWindows) {
-      _killGroup();
-      return;
-    }
-    final process = _process;
-    if (process != null) {
-      _signalGroup(process, _ownsGroup, ProcessSignal.sigint);
-    }
-    run.escalateTimer = Timer(_grace, () {
-      if (run.byTimeout || !run.done.isCompleted) _killGroup();
-    });
-  }
+  /// The state of the chat at [cwd], whose shell closed.
+  static void clearAt(String cwd) => _ShellState(cwd: cwd).clear();
 
-  void _killGroup() {
-    final process = _process;
-    if (process == null) return;
-    _signalGroup(process, _ownsGroup, ProcessSignal.sigkill);
-  }
-
-  /// The shell is gone, and [what] is the answer the run standing on its line
-  /// gets; the fingerprint goes with it, so the next command starts a shell
-  /// again.
-  void _failCurrent(ShellResult what) {
-    _fp = null;
-    final run = _current;
-    _current = null;
-    if (run != null && !run.done.isCompleted) {
-      run.timeoutTimer?.cancel();
-      run.escalateTimer?.cancel();
-      run.complete(what);
+  static void _write(String path, String text) {
+    try {
+      final file = File(path);
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync(text);
+    } on FileSystemException catch (e) {
+      logFailure("shell", "could not write the shell's state", e);
     }
   }
 
-  Future<void> _teardown() async {
-    final run = _current;
-    if (run != null) {
-      _failCurrent(
-        ShellResult.failed(
-          "The shell was restarted while the command was running.",
-          output: run.output,
-        ),
-      );
+  static void _delete(String path) {
+    try {
+      final file = File(path);
+      if (file.existsSync()) file.deleteSync();
+    } on FileSystemException catch (e) {
+      logFailure("shell", "could not clear the shell's state", e);
     }
-    final process = _process;
-    final ownsGroup = _ownsGroup;
-    _process = null;
-    _ownsGroup = false;
-    await _sub?.cancel();
-    _sub = null;
-    if (process != null) {
-      _signalGroup(process, ownsGroup, ProcessSignal.sigkill);
-    }
-  }
-
-  Future<void> close() => _teardown();
-}
-
-class _RunState {
-  _RunState(this.timeout);
-
-  final Duration timeout;
-  bool interrupted = false;
-  bool byTimeout = false;
-
-  /// Whether the interrupt that ended it was the timeout's, the one test for
-  /// the result's [ShellResult.timedOut] and its wording alike.
-  bool get timedOut => interrupted && byTimeout;
-  final List<String> chunks = [];
-  final Completer<ShellResult> done = Completer();
-
-  /// The tail the live view has been told so far; the whole output stays in
-  /// [chunks] for the final result.
-  String _emitted = "";
-  String _held = "";
-
-  String tail(int length) {
-    var out = "";
-    for (var i = chunks.length - 1; i >= 0 && out.length < length; i--) {
-      out = chunks[i] + out;
-    }
-    return out;
-  }
-
-  String get output => chunks.join("");
-
-  /// What the live view of this run says now: the tail of the output, with any
-  /// fragment at its end that could be the sentinel's head held back.
-  void publish(String chunk, {required String marker}) {
-    if (!watched) return;
-    final joined = _held + chunk;
-    _held = "";
-    var cut = joined.lastIndexOf(_markerPrefix);
-    // The pipe may split the head itself — the newline in one chunk, `@@E`
-    // in the next — so an end that is the start of it is held too.
-    if (cut == -1) cut = _partialPrefixAt(joined);
-    String remainder;
-    if (cut == -1) {
-      remainder = joined;
-    } else {
-      _held = joined.substring(cut);
-      remainder = joined.substring(0, cut);
-    }
-    if (remainder.isNotEmpty) {
-      _emitted = _liveTail(_emitted, remainder.replaceAll(marker, ""));
-    }
-    liveOutput.value = _emitted.isEmpty ? null : _emitted;
-  }
-
-  /// Whether anyone is reading [liveOutput]; a run nobody watches keeps
-  /// publishing off.
-  bool watched = false;
-
-  final ValueNotifier<String?> liveOutput = ValueNotifier(null);
-
-  /// Guarded: a stop, a close and the sentinel all race for the same run.
-  void complete(ShellResult result) {
-    if (!done.isCompleted) done.complete(result);
-  }
-
-  Timer? timeoutTimer;
-  Timer? escalateTimer;
-}
-
-class _SessionRun extends ShellRun {
-  _SessionRun(this.state, this._session);
-
-  final _RunState state;
-  final _Session _session;
-
-  @override
-  Future<ShellResult> get result => state.done.future;
-
-  @override
-  ValueListenable<String?>? get output {
-    // Asking is the watch: before this the session's chunks pay nothing for a
-    // view nobody reads.
-    state.watched = true;
-    return state.liveOutput;
-  }
-
-  @override
-  Future<void> kill() async {
-    _session._interrupt(state, byTimeout: false);
   }
 }
 
-/// The failure a one-shot run's spawn carries when a sandbox was asked for and
-/// could not be built; thrown so [result] completes as a failed command.
+/// The failure a run's spawn carries when a sandbox was asked for and could
+/// not be built; thrown so [result] completes as a failed command.
 class ShellUnavailable implements Exception {
   const ShellUnavailable(this.message);
   final String message;
@@ -926,9 +676,10 @@ class ShellUnavailable implements Exception {
   String toString() => message;
 }
 
-/// What a `oneShot` command is: a fresh subshell per command, kept for
-/// sub-agents and the platforms a persistent shell would only complicate.
-class _OneShotRun extends ShellRun {
+/// One command in a shell of its own: the chat's command, a confined run, or a
+/// sub-agent's one-shot. Nothing outlives it but what its trap wrote down —
+/// see [_ShellState].
+class _OneShotRun extends ShellRun implements ChunkedRun, DisownableRun {
   _OneShotRun({
     required this.command,
     required this.script,
@@ -939,7 +690,8 @@ class _OneShotRun extends ShellRun {
     this.sandbox,
     this.sandboxHelper,
     this.readOnly = const [],
-    this.reportsDir = false,
+    this.state,
+    this.token = "",
   }) {
     result = _run().then(_withDenials);
   }
@@ -963,11 +715,6 @@ class _OneShotRun extends ShellRun {
     return denied.isEmpty ? result : result.copyWith(violations: denied);
   }
 
-  /// Whether the run reports the directory it finished in, after a marker
-  /// unique to the run that is cut from the output.
-  final bool reportsDir;
-  late final String _dirMarker = "$_dirMarkerPrefix${const Uuid().v4()}@";
-
   /// What to run, ending in a shell; `-c` and the script go on the end, so a
   /// guest's shell and the machine's own look the same below here.
   final List<String> command;
@@ -977,6 +724,22 @@ class _OneShotRun extends ShellRun {
   final Duration timeout;
   final Map<String, String> environment;
   final bool includeParentEnvironment;
+
+  /// Where the command leaves what the next one carries on from, and where it
+  /// reports the directory it finished in; null for a run that carries
+  /// nothing (a sub-agent's one-shot).
+  final _ShellState? state;
+
+  /// What the run's trap writes its state under, so the shell adopts it only
+  /// while the run is the chat's.
+  final String token;
+
+  /// Set when the caller moved the run to the background: it no longer speaks
+  /// for where the chat stands.
+  bool disowned = false;
+
+  @override
+  void disown() => disowned = true;
 
   /// The confinement this one command runs under, with the helper that applies
   /// it; both null where there is nothing to apply.
@@ -988,7 +751,16 @@ class _OneShotRun extends ShellRun {
 
   Process? _process;
   bool _ownsGroup = false;
-  bool _killed = false;
+  bool _interrupted = false;
+  bool _timedOut = false;
+  bool _exited = false;
+  bool _escalated = false;
+  Timer? _escalate;
+
+  final _chunks = StreamController<String>();
+
+  @override
+  Stream<String> get chunks => _chunks.stream;
 
   /// The live tail of the output, created by the first read of [output].
   ValueNotifier<String?>? _notifier;
@@ -1003,10 +775,33 @@ class _OneShotRun extends ShellRun {
   Future<int?> get pid => _pid.future;
   final _pid = Completer<int?>();
 
+  /// A stop is a Ctrl-C first — the shell runs its traps and says where it
+  /// stands — and the group is killed if the command ignores it.
   @override
-  Future<void> kill() async {
-    _killed = true;
-    _killTree();
+  Future<void> kill() async => _interrupt(byTimeout: false);
+
+  void _interrupt({required bool byTimeout}) {
+    if (_interrupted) return;
+    _interrupted = true;
+    _timedOut = byTimeout;
+    final process = _process;
+    // Not spawned yet: the run sends it the moment it is.
+    if (process == null) return;
+    _send(process);
+  }
+
+  void _send(Process process) {
+    // No Ctrl-C to send on Windows, so the interrupt is the kill.
+    if (Platform.isWindows) {
+      _killTree();
+      return;
+    }
+    _signalGroup(process, _ownsGroup, ProcessSignal.sigint);
+    _escalate = Timer(_grace, () {
+      if (_exited) return;
+      _escalated = true;
+      _killTree();
+    });
   }
 
   Future<ShellResult> _run() async {
@@ -1022,44 +817,49 @@ class _OneShotRun extends ShellRun {
       _process = await _spawn();
       final process = _process!;
       _pid.complete(process.pid);
+      // Stopped while it was still starting.
+      if (_interrupted) _send(process);
       // Merged in the shell rather than here: two Dart streams arrive in
       // whatever order the pipes flush.
       final reading = process.stdout
           .transform(const Utf8Decoder(allowMalformed: true))
           .listen((chunk) {
-            output.write(chunk);
-            _publish(chunk);
+            _emit(output, chunk);
           });
       // The confinement's own stderr, before any shell runs to merge its own: a
       // ruleset that failed to come up prints why, the model's only lead.
-      process.stderr.transform(const Utf8Decoder(allowMalformed: true)).listen((
-        chunk,
-      ) {
-        output.write(chunk);
-        _publish(chunk);
-      });
+      process.stderr
+          .transform(const Utf8Decoder(allowMalformed: true))
+          .listen((chunk) => _emit(output, chunk));
       // Asked for here rather than below: `asFuture` replaces the done handler,
       // so one asked for after the pipe has closed never completes at all.
       final drained = reading.asFuture<void>();
 
-      timer = Timer(timeout, _killTree);
+      timer = Timer(timeout, () => _interrupt(byTimeout: true));
       final code = await process.exitCode;
-      // A child in a session of its own goes on holding stdout after the group
-      // is killed, so waiting for the rest of it has to be bounded.
+      _exited = true;
+      _escalate?.cancel();
+      // A stopped or timed-out run takes its group with it now: a child that
+      // ignored the Ctrl-C would otherwise go on running. A child in a session
+      // of its own holds stdout after the group is killed, so the rest is
+      // bounded.
+      if (_interrupted) _killTree();
       await drained.timeout(_drainGrace, onTimeout: () {});
       await reading.cancel();
-      final (text, dir) = _cutDir(output.toString());
-      if (!_killed && timer.isActive) {
-        return ShellResult(returnCode: code, output: text, cwd: dir);
-      }
       return ShellResult(
-        returnCode: -1,
-        output: text,
-        timedOut: !_killed,
-        exceptionInfo: _killed
+        returnCode: code,
+        output: output.toString(),
+        cwd: state?.readRunCwd(token),
+        timedOut: _timedOut,
+        exceptionInfo: !_interrupted
+            ? null
+            : _timedOut
+            ? "The command timed out after ${shellDuration(timeout)} and was "
+                  "${_escalated ? "killed" : "interrupted"}. Anything it "
+                  "printed before that is above."
+            : _escalated
             ? "The command was interrupted and killed."
-            : "The command timed out after ${_word(timeout)} and was killed. "
-                  "Anything it printed before that is above.",
+            : "The command was interrupted.",
       );
     } on ShellUnavailable catch (e) {
       // Fail-closed has its own words: a confinement that did not happen is not
@@ -1073,33 +873,16 @@ class _OneShotRun extends ShellRun {
       );
     } finally {
       timer?.cancel();
+      _escalate?.cancel();
       if (!_pid.isCompleted) _pid.complete(null);
+      if (!_chunks.isClosed) unawaited(_chunks.close());
     }
   }
 
-  /// `exec 2>&1` redirects the shell's own error output and everything it goes
-  /// on to spawn, which is what makes the transcript read in order. Its input
-  /// is nothing, since a pipe nobody writes to never ends and a command that
-  /// reads it waits for the timeout.
-  ///
-  /// Returns [text] without the directory report, and the directory it named.
-  (String, String?) _cutDir(String text) {
-    if (!reportsDir) return (text, null);
-    final at = text.lastIndexOf("\n$_dirMarker cwd=");
-    if (at == -1) return (text, null);
-    final end = text.indexOf("@@\n", at);
-    if (end == -1) return (text, null);
-    final dir = text.substring(at + "\n$_dirMarker cwd=".length, end);
-    return (text.substring(0, at) + text.substring(end + 3), dir);
-  }
-
   Future<Process> _spawn() async {
-    // The report rides an EXIT trap, which keeps the command's own status as
-    // the shell's, so a command that runs `exit` still says where it was.
-    final report = !reportsDir
-        ? ""
-        : "trap 'printf \"\\n$_dirMarker cwd=%s@@\\n\" \"\$(pwd)\"' EXIT\n";
-    final body = "exec 2>&1 </dev/null\n$report$script";
+    // Its input is nothing, since a pipe nobody writes to never ends and a
+    // command that reads it waits for the timeout.
+    final body = "exec 2>&1 </dev/null\n$script";
     var argv = [...command.skip(1), "-c", body];
     var head = command.first;
     // The sandboxed shape: the helper's prefix goes ahead of the shell, so the
@@ -1145,17 +928,20 @@ class _OneShotRun extends ShellRun {
     _signalGroup(process, _ownsGroup, ProcessSignal.sigkill);
   }
 
-  /// The one-shot run has no sentinel, so what reaches the live view is
-  /// [_liveTail]'s answer alone.
+  /// [chunk] as the run keeps it: the whole in [output], the live tail, and a
+  /// copy for a listener that wants one.
+  void _emit(StringBuffer output, String chunk) {
+    output.write(chunk);
+    if (_chunks.hasListener) _chunks.add(chunk);
+    _publish(chunk);
+  }
+
+  /// What reaches the live view is [_liveTail]'s answer alone: there is no
+  /// sentinel in a run of its own.
   void _publish(String chunk) {
     final notifier = _notifier;
     if (notifier == null) return;
     _emitted = _liveTail(_emitted ?? "", chunk);
-    final shown = _emitted!;
-    final cut = reportsDir ? shown.lastIndexOf("\n$_dirMarkerPrefix") : -1;
-    notifier.value = cut == -1 ? shown : shown.substring(0, cut);
+    notifier.value = _emitted;
   }
 }
-
-/// What a run's directory report starts with; the rest is unique to the run.
-const _dirMarkerPrefix = "@@D@";

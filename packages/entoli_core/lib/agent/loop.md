@@ -17,7 +17,9 @@ which is `local.py`'s; see "Running the commands" in
 
 Everything else has diverged, and one divergence is the protocol rather than a
 detail. It exits when the model replies with no tool calls — the reply text is
-the answer — or when it hits the step limit. This is the native API contract
+the answer — or when it hits the step limit, which can be turned off under
+Settings > LLMs > Turns so only the model's stop or the user ends it. This is
+the native API contract
 models are trained on (text-only message = finished answer, tool calls =
 continue), which works reliably across model sizes. The codebase previously
 used mini-swe-agent's `COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT` marker as the
@@ -61,8 +63,9 @@ the turn's own, as OpenCode's is. Short of the goal, the reason and the next
 step go in as a `<system-notification>` steer and the turn carries on; met or
 blocked goes out as a `GoalEvent` — the room logs it, the turn never writes the
 goal — and the turn ends. A send-back is not one of `maxStopNudges`: the step
-limit is what bounds them, each being a step, and the last step is never sent
-back. A review with no usable verdict ends the turn as a stop did before goals,
+limit, when set, is what bounds them, each being a step, and the last step is
+never sent back. Off, they run until the goal settles or the user stops the
+turn. A review with no usable verdict ends the turn as a stop did before goals,
 and leaves the goal active. The goal is read again after the review, so a pause
 the user made while the reviewer read stands.
 
@@ -108,10 +111,11 @@ A message that starts with `!` is a command, and `BuiltinBackend._runBypass`
 runs it and ends the turn. No model call, no tools, no approval — the user typed
 the command, so there is nobody to ask and nothing to classify. The check comes
 before the model is resolved, which is what makes `!ls` work in a chat with no
-provider configured at all. It runs in the chat's own persistent shell — the
-one the agent's commands use — in the same workspace and under the same
-`commandTimeout`, so a `cd` the user ran stands for the next thing either of
-them does, and a cwd note lands in the turn the same way. Stop kills it:
+provider configured at all. It runs as a command of the chat's own — the same
+state and workspace the agent's commands get, under `maxCommandTimeout` (the
+ten minutes a user who typed it is there to stop) — so a `cd` the user ran
+stands for the next thing either of them does, and a cwd note lands in the turn
+the same way. Stop kills it:
 `_RunningTurns` holds a stop callback rather than a `BuiltinAgent`, so a
 command's `kill` and an agent's `cancel` are the same thing to it.
 

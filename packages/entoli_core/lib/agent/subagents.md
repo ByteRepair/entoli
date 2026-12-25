@@ -97,6 +97,18 @@ once it returns, and the prompt says so. One `Delegation` class serves every
 conversation; what differs is the parent, a `_ParentAgent` or a
 `_ParentSession`.
 
+**A call waits on the sub-agent through a handle.** `Delegation.start` and
+`message` answer a `TurnAction` the tool `perform`s: the sub-agent is started
+once, and what the call answers with depends on whether the caller is still
+waiting. `background: true` answers at once with `startedInBackground`
+(`ShellResult.backgrounded`, as a job's is), and `background()` on the handle
+moves a call still waiting the same way — the answer already under way is
+reported to the inbox when it lands, and the turn's stop no longer reaches it.
+The `RunningSubAgent` the chat lists says which it is from that outcome, not
+from what the call asked for, and carrying a call on after a restart
+(`_askAgain`) reads `ToolResult.backgrounded` off the log for the same reason:
+a foreground call promoted midway is carried on as one in the background.
+
 A sub-agent's id is the id of the `task` call that started it, and the
 result says it. `send_message` to that id says something to it, as a user
 message named after the call and addressed to its agent (`ChatRoom.ask`). An

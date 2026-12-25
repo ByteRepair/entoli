@@ -1,6 +1,7 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/transcript/translation.dart";
 
 import "../../core/l10n/translation.dart";
@@ -30,11 +31,13 @@ abstract class Device {
   /// Whether what is on it can be changed now.
   ProviderListenable<bool> get online;
 
-  /// Throws where it was not made.
+  /// Throws where it was not made. [projectFolder] is this machine's, so only
+  /// [ThisDevice] stores it.
   Future<void> createProject(
     String name, {
     bool omada = false,
     String? description,
+    String? projectFolder,
   });
 }
 
@@ -52,11 +55,16 @@ class ThisDevice extends Device {
     String name, {
     bool omada = false,
     String? description,
+    String? projectFolder,
   }) async {
     await _ref.read(chatRepositoryProvider).createProject(name);
-    final settings = _ref.read(projectSettingsProvider(name).notifier);
-    if (omada) await settings.setOmada(true);
-    if (description != null) await settings.setDescription(description);
+    if (omada || description != null || projectFolder != null) {
+      await _ref.read(projectSettingsProvider(name).notifier).putAll({
+        if (omada) SettingKeys.omada: true,
+        SettingKeys.description: ?description,
+        SettingKeys.projectFolder: ?projectFolder,
+      });
+    }
     _ref.invalidate(projectListProvider);
   }
 }
@@ -83,7 +91,12 @@ class PeerDevice extends Device {
     String name, {
     bool omada = false,
     String? description,
+    String? projectFolder,
   }) async {
+    assert(
+      projectFolder == null,
+      "a paired device's project has no folder on this machine",
+    );
     final made = await _ref
         .read(syncHubProvider)
         .createRemoteProject(

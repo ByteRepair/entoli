@@ -74,10 +74,7 @@ class _Step extends ConsumerWidget {
               const SizedBox(height: 12),
               Text(
                 failure == null
-                    ? tr.devices.installingNameSoPurpose(
-                        name: step.name.said(tr),
-                        purpose: step.purpose.said(tr),
-                      )
+                    ? step.subtitle.said(tr)
                     : tr.devices.couldNotInstallName(name: step.name.said(tr)),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyLarge?.copyWith(

@@ -1,11 +1,14 @@
 import "dart:convert";
 
+import "package:flutter_riverpod/flutter_riverpod.dart";
+
 import "../../model/config.dart" show instructionBlockHeader;
 import "../../model/l10n/translation.dart";
 import "../../model/models.dart";
 import "../../model/tool_arg.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
+import "../host.dart";
 import "../translation.dart";
 
 /// How one tool's calls are shown: an [Activity] plus what the approval banner
@@ -72,6 +75,7 @@ abstract class ToolActivity extends Activity {
       command: arg == null ? null : stringArg(call?.argumentsJson, arg),
       status: status(run, tr),
       mono: true,
+      actions: liveCallActions(reader, run),
       sections: [
         ...runSections(tr, call, result, printing: run.printing, besides: arg),
         if (result != null && result.violations.isNotEmpty)
@@ -83,6 +87,37 @@ abstract class ToolActivity extends Activity {
       ],
     );
   }
+}
+
+/// What the user may do to [run]'s call while the chat is waiting on it,
+/// besides stopping the turn: stop it, or let it run on in the background.
+/// Read from the chat's [CallControls], so a call that has ended offers
+/// nothing, and one nothing here can act on offers nothing either.
+List<DetailAction> liveCallActions(SettingReader reader, Run run) {
+  final callId = run.callId;
+  if (callId == null) return const [];
+  final tr = reader.tr;
+  final controls = reader.watch(
+    reader
+        .read(transcriptHostProvider)
+        .view(run.chatId)
+        .select((v) => v.actions[callId]),
+  );
+  if (controls == null) return const [];
+  return [
+    if (controls.canStop)
+      DetailAction(
+        label: tr.common.stop,
+        run: (handOff) => handOff.attempt(controls.stop),
+      ),
+    if (controls.canBackground)
+      DetailAction(
+        label: tr.transcript.runInBackground,
+        run: (handOff) => handOff.attempt(() async {
+          await controls.background();
+        }),
+      ),
+  ];
 }
 
 /// A tool run no tool claims: a result whose call is gone, or a tool this

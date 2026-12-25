@@ -42,19 +42,19 @@ guest's. Without it the first such fault takes the app.
 ## The iSH driver
 
 `IshShell` is the iOS `Shell`, the way `LocalShell` is the desktop-and-Android
-one. It does not extend `LocalShell`: `LocalShell`'s persistent session is a
-single child process whose stdin is fed base64 lines and whose stdout is read
-for a marker, and iOS has no child process to be. `IshShell` carries its own
-session map, each entry an iSH handle driven through `dart:ffi`, on a
-long-lived background isolate so a guest command does not block the UI.
+one. It is a session of its own rather than `LocalShell`'s per-command runs:
+booting the guest per command would cost too much, so iOS keeps one persistent
+shell per chat, a single guest process whose stdin is fed base64 lines and whose
+stdout is read for a marker, driven through `dart:ffi` on a long-lived
+background isolate so a guest command does not block the UI.
 
-The dispatcher script `LocalShell` uses — the trap that turns a Ctrl-C into a
+The dispatcher script that session runs — the trap that turns a Ctrl-C into a
 130 while the shell survives, the `EXIT` trap that reports where `exit` left
 it, the base64 line that keeps a multi-line command from stealing the queue —
-is shared, lifted to `packages/entoli_core/lib/model/shell.dart` so both shells
-read one source of truth. iSH runs it inside the guest's own `/bin/sh`, which is
-what makes a `cd` or an `export` in one command stick for the next, the same
-contract the agent is told on every other platform.
+lives in `packages/entoli_core/lib/model/shell.dart` (`dispatcherScript`). iSH
+runs it inside the guest's own `/bin/sh`, which is what makes a `cd` or an
+`export` in one command stick for the next, the contract the agent is told on
+every other platform too (`LocalShell` keeps it in `.entoli-shell/`).
 
 iSH's `current` is thread-local and the workers call in from whatever Dart
 pool thread they land on, so the bridge does its own guest work (the binds,
@@ -147,8 +147,8 @@ posted: the destroy would otherwise queue behind the run.
 
 A run the guest answers within the second — the SIGINT honoured, rc 130 —
 leaves the session standing, cd and exports with it. On a timeout that is a
-deliberate split from LocalShell, whose escalation kills the group at the
-command's own sentinel to reach what ignored the interrupt; the guest's
+deliberate split from LocalShell, whose escalation kills the group once the
+shell has answered the interrupt, to reach what ignored it; the guest's
 session state is worth the survivors here, and the one-shot (no session
 state to keep) escalates whichever way, LocalShell's side. For a stop the
 contract is the same one LocalShell keeps: the escalation answers a run

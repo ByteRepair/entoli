@@ -15,7 +15,10 @@ class WaitingTray extends StatefulWidget {
     required this.queued,
     required this.onQueue,
     required this.onSteer,
+    required this.onSteerNow,
     required this.canSteer,
+    required this.canSteerNow,
+    required this.canEdit,
     required this.onWithdraw,
     required this.onRemove,
   });
@@ -29,9 +32,20 @@ class WaitingTray extends StatefulWidget {
   /// A queued say, said into the running turn instead.
   final ValueChanged<String> onSteer;
 
+  /// A steering say read now rather than at the next step boundary.
+  final ValueChanged<String> onSteerNow;
+
   /// Whether a queued say would reach a running turn, which is where it can
   /// be sent now.
   final bool Function(Message say) canSteer;
+
+  /// Whether a steering say may be read now: not while the turn waits on the
+  /// user for an answer.
+  final bool Function(Message say) canSteerNow;
+
+  /// Whether a say can be moved, taken back or removed here: a mirror's are
+  /// the home device's.
+  final bool canEdit;
 
   final ValueChanged<String> onWithdraw;
   final ValueChanged<String> onRemove;
@@ -83,29 +97,47 @@ class _WaitingTrayState extends State<WaitingTray> {
   }
 }
 
+/// One thing a row offers beside taking the say back or removing it.
+class _RowAction {
+  const _RowAction({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.offered = _always,
+    this.now = false,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final ValueChanged<String> onPressed;
+
+  /// Whether it is on offer on a mirror too, being the home device's to do.
+  final bool now;
+
+  /// Whether it is on offer for a say, which some are only while the turn can
+  /// take it.
+  final bool Function(Message say) offered;
+
+  static bool _always(Message _) => true;
+}
+
 class _Group {
   const _Group({
     required this.says,
     required this.icon,
     required this.label,
-    required this.moveIcon,
-    required this.moveTooltip,
-    required this.onMove,
-    required this.canMove,
+    required this.actions,
     required this.tray,
   });
 
   final List<Message> says;
   final IconData icon;
   final String label;
-  final IconData moveIcon;
-  final String moveTooltip;
-  final ValueChanged<String> onMove;
-
-  final bool Function(Message say) canMove;
+  final List<_RowAction> actions;
   final WaitingTray tray;
 
-  /// The groups [tray] has something in, steers first.
+  /// The groups [tray] has something in, steers first: what the running turn
+  /// reads at its next step, then what waits for a turn after it.
   static List<_Group> of(WaitingTray tray, BuildContext context) {
     final tr = context.tr.chat;
     return [
@@ -113,20 +145,34 @@ class _Group {
         says: tray.steering,
         icon: Icons.subdirectory_arrow_right,
         label: tr.atTheNextStep,
-        moveIcon: Icons.schedule_send,
-        moveTooltip: tr.sendAfterThisTurnInstead,
-        onMove: tray.onQueue,
-        canMove: (_) => true,
+        actions: [
+          _RowAction(
+            icon: Icons.arrow_upward,
+            tooltip: tr.sendNow,
+            onPressed: tray.onSteerNow,
+            offered: tray.canSteerNow,
+            now: true,
+          ),
+          _RowAction(
+            icon: Icons.schedule_send,
+            tooltip: tr.sendAfterThisTurnInstead,
+            onPressed: tray.onQueue,
+          ),
+        ],
         tray: tray,
       ),
       _Group(
         says: tray.queued,
         icon: Icons.schedule,
         label: tr.afterThisTurn,
-        moveIcon: Icons.send,
-        moveTooltip: tr.sendNowInstead,
-        onMove: tray.onSteer,
-        canMove: tray.canSteer,
+        actions: [
+          _RowAction(
+            icon: Icons.subdirectory_arrow_right,
+            tooltip: tr.sendAtNextStep,
+            onPressed: tray.onSteer,
+            offered: tray.canSteer,
+          ),
+        ],
         tray: tray,
       ),
     ].where((g) => g.says.isNotEmpty).toList();
@@ -180,22 +226,25 @@ class _Row extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        if (group.canMove(say))
+        for (final action in group.actions)
+          if (action.offered(say) && (tray.canEdit || action.now))
+            ActionIcon(
+              icon: action.icon,
+              tooltip: action.tooltip,
+              onPressed: () => action.onPressed(say.id),
+            ),
+        if (tray.canEdit) ...[
           ActionIcon(
-            icon: group.moveIcon,
-            tooltip: group.moveTooltip,
-            onPressed: () => group.onMove(say.id),
+            icon: Icons.undo,
+            tooltip: context.tr.chat.takeBack,
+            onPressed: () => tray.onWithdraw(say.id),
           ),
-        ActionIcon(
-          icon: Icons.undo,
-          tooltip: context.tr.chat.takeBack,
-          onPressed: () => tray.onWithdraw(say.id),
-        ),
-        ActionIcon(
-          icon: Icons.close,
-          tooltip: context.tr.common.remove,
-          onPressed: () => tray.onRemove(say.id),
-        ),
+          ActionIcon(
+            icon: Icons.close,
+            tooltip: context.tr.common.remove,
+            onPressed: () => tray.onRemove(say.id),
+          ),
+        ],
       ],
     );
   }

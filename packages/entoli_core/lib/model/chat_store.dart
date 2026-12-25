@@ -78,6 +78,20 @@ abstract class ChatStore {
   /// Remove what [saveResource] stored; nothing where it is already gone.
   Future<void> deleteResource(String chatId, String resource);
 
+  /// Save a composer draft file under the chat's `draft/` and return its unique
+  /// name; null where the chat is gone.
+  Future<String?> saveDraftResource(
+    String chatId,
+    String filename,
+    Uint8List bytes,
+  );
+
+  /// Read back what [saveDraftResource] stored; null once the file is gone.
+  Future<Uint8List?> readDraftResource(String chatId, String resource);
+
+  /// Remove what [saveDraftResource] stored; nothing where it is already gone.
+  Future<void> deleteDraftResource(String chatId, String resource);
+
   /// Make `resources/` read-only, for a chat whose attachments were saved before
   /// the directory was locked.
   Future<void> lockResources(String chatId);

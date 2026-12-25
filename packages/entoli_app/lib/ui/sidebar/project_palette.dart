@@ -16,10 +16,12 @@ import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "package:entoli_core/view/widgets/nav_drawer.dart";
 import "../widgets/palette_drawer.dart";
+import "../widgets/project_folder_field.dart";
 import "../widgets/search_field.dart";
 import "../widgets/nothing.dart";
 import "../../app/devices/device.dart";
 import "../../app/palette.dart";
+import "../../app/project_edits.dart";
 import "../../app/project_groups.dart";
 import "../../app/remote_projects.dart";
 export "../../app/palette.dart";
@@ -55,8 +57,14 @@ IconData projectGlyph(String? project) =>
 
 const remoteGlyph = Icons.devices_outlined;
 
-/// What the new-project page hands back. A blank description is left unset.
-typedef NewProjectAnswer = ({String name, String description, bool omada});
+/// What the new-project page hands back. A blank description is left unset,
+/// and the folder is only this machine's.
+typedef NewProjectAnswer = ({
+  String name,
+  String description,
+  bool omada,
+  String? projectFolder,
+});
 
 /// Made on the device the sidebar is showing, which may be a paired one.
 PaletteAction createProject(NewProjectAnswer answer, String? device) =>
@@ -68,6 +76,7 @@ PaletteAction createProject(NewProjectAnswer answer, String? device) =>
             answer.name,
             omada: answer.omada,
             description: description.isEmpty ? null : description,
+            projectFolder: answer.projectFolder,
           );
       selectProject(ref, (device: device, project: answer.name));
     };
@@ -469,6 +478,13 @@ class _NewProjectState extends ConsumerState<_NewProject> {
   final TextEditingController _description = TextEditingController();
   late bool _omada = ref.read(appSettingsProvider).omadaByDefault;
 
+  /// This machine's, applied once the project exists.
+  String? _projectFolder;
+
+  /// Whether this shell reaches a folder on the host, read once: it does not
+  /// depend on the name being typed.
+  late final bool _offersProjectFolder;
+
   /// [projectNameFrom]'s answer is the only name that leaves.
   String? get _dir => projectNameFrom(_name.text);
 
@@ -476,6 +492,7 @@ class _NewProjectState extends ConsumerState<_NewProject> {
   void initState() {
     super.initState();
     _name.addListener(() => setState(() {}));
+    _offersProjectFolder = ref.read(shellProvider).projectFolders().offered;
   }
 
   @override
@@ -496,6 +513,7 @@ class _NewProjectState extends ConsumerState<_NewProject> {
         name: dir,
         description: _description.text,
         omada: _omada,
+        projectFolder: _projectFolder,
       ), ref.read(selectedProjectProvider).device)(context, ref);
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
@@ -511,6 +529,10 @@ class _NewProjectState extends ConsumerState<_NewProject> {
     final tr = context.tr;
     final theme = Theme.of(context);
     final dir = _dir;
+    final ownDevice = ref.watch(
+      selectedProjectProvider.select((s) => s.device == null),
+    );
+    final offersFolder = ownDevice && _offersProjectFolder;
     // Said only where it differs from what was typed: it is the directory and
     // what the agent sees.
     final renamed = dir != null && dir != _name.text.trim();
@@ -570,6 +592,20 @@ class _NewProjectState extends ConsumerState<_NewProject> {
                 value: _omada,
                 onChanged: (value) => setState(() => _omada = value),
               ),
+              if (offersFolder) ...[
+                const SizedBox(height: 8),
+                ProjectFolderField(
+                  project: dir,
+                  folder: _projectFolder,
+                  inset: 0,
+                  onPick: () => ref
+                      .read(projectEditsProvider)
+                      .pickProjectFolder(dir, (picked) async {
+                        if (mounted) setState(() => _projectFolder = picked);
+                      }),
+                  onRemove: () async => setState(() => _projectFolder = null),
+                ),
+              ],
             ],
           ),
         ),

@@ -1369,6 +1369,27 @@ void main() {
       },
     );
 
+    test("a say steering the home device's turn reaches the mirror, which "
+        "can ask for it now", () async {
+      final state = await mirrored();
+
+      home.hub.publishTurn(
+        state.id,
+        running: true,
+        steering: const [SyncSteering(id: "s1", text: "use the other file")],
+        calls: const ["c1"],
+      );
+      await waitForSync(() => away.hub.mirror(state.id)!.steering.isNotEmpty);
+      final mirror = away.hub.mirror(state.id)!;
+      final say = mirror.steering.single;
+      expect((say.id, say.text), ("s1", "use the other file"));
+      expect(mirror.calls, ["c1"]);
+
+      await away.hub.steerNowRemote(state.id, say.id);
+      await waitForSync(() => turns.steeredNow.isNotEmpty);
+      expect(turns.steeredNow, [(state.id, "s1")]);
+    });
+
     test("a following device's prompt runs on the home device", () async {
       final state = await mirrored();
 
@@ -1410,13 +1431,17 @@ void main() {
       await away.hub.resumeRemote(state.id);
       await away.hub.respondRemoteApproval(state.id, "a1", true);
       await away.hub.answerRemoteQuestions(state.id, "q1", ["yes"]);
-      await away.hub.stopSubAgentRemote(state.id, "s1");
+      await away.hub.stopCallRemote(state.id, "s1");
+      await away.hub.backgroundCallRemote(state.id, "b1");
+      await away.hub.steerNowRemote(state.id, "m1");
       await away.hub.abortRemote(state.id);
       await waitForSync(() => turns.aborted.isNotEmpty);
 
       expect(turns.resumed, [state.id]);
       expect(turns.approved, [(state.id, "a1", true)]);
-      expect(turns.stoppedSubAgents, [(state.id, "s1")]);
+      expect(turns.stoppedCalls, [(state.id, "s1")]);
+      expect(turns.backgroundedCalls, [(state.id, "b1")]);
+      expect(turns.steeredNow, [(state.id, "m1")]);
       expect(turns.aborted, [state.id]);
       // Compared field by field: freezed's unmodifiable list is not `==` to a
       // literal.
@@ -1942,7 +1967,9 @@ class _Turns implements RemoteTurns {
   final prompts = <(String, String)>[];
   final resumed = <String>[];
   final aborted = <String>[];
-  final stoppedSubAgents = <(String, String)>[];
+  final stoppedCalls = <(String, String)>[];
+  final backgroundedCalls = <(String, String)>[];
+  final steeredNow = <(String, String)>[];
   final approved = <(String, String, bool)>[];
   final answered = <(String, String, List<String?>)>[];
   final mcpSetups = <(String, String, Map<String, String>, String?)>[];
@@ -1968,8 +1995,16 @@ class _Turns implements RemoteTurns {
   void abort(String chatId) => aborted.add(chatId);
 
   @override
-  void stopSubAgent(String chatId, String agentId) =>
-      stoppedSubAgents.add((chatId, agentId));
+  void stopCall(String chatId, String callId) =>
+      stoppedCalls.add((chatId, callId));
+
+  @override
+  void backgroundCall(String chatId, String callId) =>
+      backgroundedCalls.add((chatId, callId));
+
+  @override
+  void steerNow(String chatId, String messageId) =>
+      steeredNow.add((chatId, messageId));
 
   @override
   void approve(String chatId, String approvalId, bool allow) =>

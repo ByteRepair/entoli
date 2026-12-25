@@ -207,7 +207,8 @@ content was somewhere to type, the voice one is the composer's own circle, and
 Open Chat is the drawer the bar already opens.
 
 **And it is only a screen.** Nothing is created to stand behind it: no chat, no
-`ChatController`, nothing on disk. The project is `selectedProjectProvider`'s
+`ChatController`; only the composer's draft is kept, in `<dataDir>/state.json`.
+The project is `selectedProjectProvider`'s
 — or another device's copy of it picked on the screen, `NewChatSession.place` —
 and the settings are `_NewChat`'s own, and `Project.startChat` spends both on a
 `createChat` at the moment the first message is sent — or, for a paired
