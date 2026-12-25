@@ -178,13 +178,14 @@ class TaskTool extends DelegationTool {
         'The $taskToolName tool takes {"agent": "...", "prompt": "..."}.',
       );
     }
-    final result = await turn.delegation!.start(
+    final action = await turn.delegation!.start(
       id: call.id,
       agent: args.agent,
       prompt: args.prompt,
       fork: boolArg(call.argumentsJson, "fork"),
       background: boolArg(call.argumentsJson, "background"),
     );
+    final result = await turn.perform(action);
     return ToolResultEvent(
       toolRan(call, result).copyWith(notes: _idNote(call.id)),
     );
@@ -273,12 +274,13 @@ class SendMessageTool extends DelegationTool {
       );
     }
     final (:to, :message) = args;
-    final result = await turn.delegation!.message(
+    final action = await turn.delegation!.message(
       to,
       message,
       callId: call.id,
       background: boolArg(call.argumentsJson, "background"),
     );
+    final result = await turn.perform(action);
     return ToolResultEvent(toolRan(call, result));
   }
 

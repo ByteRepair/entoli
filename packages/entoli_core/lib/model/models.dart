@@ -758,6 +758,12 @@ abstract class ToolResult with _$ToolResult {
     int? jobId,
     @Default([]) List<String> violations,
 
+    /// Whether the call was answered saying its work goes on in the
+    /// background: a job moved there, or a sub-agent started or moved there.
+    /// A fact like [jobId], so carrying one on reads what the call answered
+    /// rather than what it asked for.
+    @Default(false) bool backgrounded,
+
     /// Where the whole of [output] was saved because it was too large to word
     /// in full, as the path the model was given; null where it was worded in
     /// full or the save failed. See "Tools" in

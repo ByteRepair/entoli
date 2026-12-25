@@ -343,6 +343,7 @@ final class _Job {
     returnCode: 0,
     jobId: id,
     output: startedJobAnswer(jobId: id, log: log),
+    backgrounded: true,
   );
 
   /// [result] as the call reads it: a timeout of the call's own bound says

@@ -43,6 +43,7 @@ class ShellResult {
     this.jobId,
     this.violations = const [],
     this.timedOut = false,
+    this.backgrounded = false,
   });
 
   const ShellResult.failed(this.exceptionInfo, {this.output = ""})
@@ -50,14 +51,15 @@ class ShellResult {
       cwd = null,
       jobId = null,
       violations = const [],
-      timedOut = false;
+      timedOut = false,
+      backgrounded = false;
 
   final int returnCode;
   final String output;
   final String? exceptionInfo;
 
-  /// The working directory the command left the chat in: the session
-  /// shell's, or a sandboxed run's. Null where there is none: a sub-agent's
+  /// The working directory the command left the chat in: a command of the
+  /// chat's own or a sandboxed one. Null where there is none: a sub-agent's
   /// one-shot subshell, or a command killed or never run.
   final String? cwd;
 
@@ -72,6 +74,11 @@ class ShellResult {
   /// tells the model a failure was the sandbox's rather than the command's.
   final List<String> violations;
 
+  /// Whether the call was answered saying the work goes on in the background:
+  /// a job moved there, or a sub-agent started or moved there. A fact rather
+  /// than the wording of [output], so carry-on reads it off the log.
+  final bool backgrounded;
+
   String? get failure =>
       returnCode == 0 ? null : exceptionInfo ?? output.trim();
 
@@ -85,6 +92,7 @@ class ShellResult {
     int? jobId,
     List<String>? violations,
     bool? timedOut,
+    bool? backgrounded,
   }) => ShellResult(
     returnCode: returnCode ?? this.returnCode,
     output: output ?? this.output,
@@ -93,6 +101,7 @@ class ShellResult {
     jobId: jobId ?? this.jobId,
     violations: violations ?? this.violations,
     timedOut: timedOut ?? this.timedOut,
+    backgrounded: backgrounded ?? this.backgrounded,
   );
 }
 

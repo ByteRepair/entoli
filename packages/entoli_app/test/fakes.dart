@@ -800,6 +800,9 @@ class FakeSubAgents implements ChatSubAgents {
   Future<void> stop(String id) async => stopped.add(id);
 
   @override
+  CallControls? actionOf(String callId) => null;
+
+  @override
   Future<void> interrupting(Future<void> Function() stop) => stop();
 
   @override

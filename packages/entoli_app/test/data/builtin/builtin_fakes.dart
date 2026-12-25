@@ -29,6 +29,7 @@ import "package:entoli_core/model/sandbox_exit.dart";
 import "package:entoli_core/model/project_folder.dart" show ProjectFolders;
 import "package:entoli_core/model/prompt_library.dart" show PromptDocument;
 import "package:entoli_core/model/shell.dart";
+import "package:entoli_core/model/turn_action.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/web_search.dart";
 import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
@@ -747,7 +748,7 @@ class UnusedDelegation implements Delegation {
   bool get hasParent => false;
 
   @override
-  Future<ShellResult> start({
+  Future<TurnAction> start({
     required String id,
     required String agent,
     required String prompt,
@@ -756,7 +757,7 @@ class UnusedDelegation implements Delegation {
   }) => throw UnimplementedError();
 
   @override
-  Future<ShellResult> message(
+  Future<TurnAction> message(
     String to,
     String text, {
     required String callId,

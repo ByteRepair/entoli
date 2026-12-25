@@ -74,3 +74,35 @@ final class ShellAction implements TurnAction {
   @override
   Future<bool> background() async => false;
 }
+
+/// An answer already known: a call that never ran, or one answered without
+/// waiting on anything. Nothing is left to stop or move to the background.
+final class SettledAction implements TurnAction {
+  const SettledAction(this.callId, this._result);
+
+  @override
+  final String callId;
+
+  final ShellResult _result;
+
+  @override
+  Future<ShellResult> get result => Future.value(_result);
+
+  @override
+  ShellResult get backgroundAnswer => _result;
+
+  @override
+  bool get canStop => false;
+
+  @override
+  bool get canBackground => false;
+
+  @override
+  ValueListenable<String?>? get output => null;
+
+  @override
+  Future<void> stop() async {}
+
+  @override
+  Future<bool> background() async => false;
+}

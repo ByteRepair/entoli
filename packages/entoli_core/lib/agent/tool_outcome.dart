@@ -25,6 +25,7 @@ ToolResult toolRan(
   cwd: result.cwd,
   jobId: result.jobId,
   violations: result.violations,
+  backgrounded: result.backgrounded,
   decidedBy: decision?.source,
   decidedTier: decision?.tiers ?? const [],
   decided: decision?.decided,
