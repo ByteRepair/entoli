@@ -247,7 +247,8 @@ commands" in `packages/entoli_app/lib/ui/AGENTS.md`. Deleting a project is on
 its settings page alone.
 
 New Project makes the project on the device the sidebar is showing, a paired
-one included, from a page — name, description, the Omada switch — opened as a
+one included, from a page — name, description, the Omada switch, and under it
+the project folder where this device's shell offers one — opened as a
 palette of its own over the list rather than in its place, so back, Esc, the
 system back key and iOS's edge swipe all return to the list with nothing
 vetoing a pop: a page that refuses one loses the swipe outright. A blank

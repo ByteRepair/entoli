@@ -58,13 +58,22 @@ class ProjectEdits {
         .setWritableDirs([..._ref.read(settings).writableDirs]..remove(dir));
   }
 
+  /// A folder from the picker for a project's folder, refused by the test a
+  /// work folder takes, handed to [use] where it was accepted.
+  Future<FolderRefusal?> pickProjectFolder(
+    String? project,
+    Future<void> Function(String picked) use,
+  ) => _pick(project, _ref.read(translationProvider).shell.choose, use);
+
   /// A folder from the picker made [project]'s folder, refused by the test
   /// a work folder takes.
-  Future<FolderRefusal?> chooseProjectFolder(String? project) => _pick(
-    project,
-    _ref.read(translationProvider).shell.choose,
-    _ref.read(projectSettingsProvider(project).notifier).setProjectFolder,
-  );
+  Future<FolderRefusal?> chooseProjectFolder(String? project) =>
+      pickProjectFolder(
+        project,
+        (picked) => _ref
+            .read(projectSettingsProvider(project).notifier)
+            .setProjectFolder(picked),
+      );
 
   Future<void> clearProjectFolder(String? project) => _ref
       .read(projectSettingsProvider(project).notifier)
