@@ -18,8 +18,13 @@ dylib="$(find "$fw/Frameworks" -name 'libavcodec.*.dylib' -type f -print -quit)"
 }
 codesign --verify --deep --strict "$fw"
 for dylib in "$fw"/Frameworks/*.dylib; do
-  if codesign -dv "$dylib" 2>&1 | grep -q "Signature=adhoc"; then
-    echo "::error::The app left ${dylib##*/} ad-hoc signed"
-    exit 1
-  fi
+  # Captured, not piped into `grep -q`: under pipefail the early exit can
+  # leave codesign dead of SIGPIPE and the check passes on a signed failure.
+  sig="$(codesign -dv "$dylib" 2>&1)"
+  case $sig in
+    *Signature=adhoc*)
+      echo "::error::The app left ${dylib##*/} ad-hoc signed"
+      exit 1
+      ;;
+  esac
 done

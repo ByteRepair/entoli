@@ -433,6 +433,7 @@ static const char *pick_audio_codec(const char *muxer, const char *requested) {
   if (em_ci_eq(muxer, "wav") || em_ci_eq(muxer, "w64") || em_ci_eq(muxer, "aiff"))
     return "pcm_s16le";
   if (em_ci_eq(muxer, "avi")) return "mp2";
+  if (em_ci_eq(muxer, "mp3")) return "libmp3lame";
   return "aac";
 }
 
@@ -527,12 +528,14 @@ static int flush_audio(AVFormatContext *oc, OutStream *os, char **err) {
 /* Resample one frame (or the resampler's tail when frame is NULL) and push
  * it through the FIFO. */
 static int resample_audio(AVFormatContext *oc, OutStream *os, SwrContext *swr,
-                          AVFrame *frame, int out_samples, char **err) {
+                          AVFrame *frame, int out_samples, int *produced,
+                          char **err) {
   AVFrame *af = new_audio_frame(os, out_samples);
   if (!af) { em_set_err(err, "Out of memory."); return -1; }
   int conv = swr_convert(swr, af->extended_data, out_samples,
                          frame ? (const uint8_t **)frame->extended_data : NULL,
                          frame ? frame->nb_samples : 0);
+  if (produced) *produced = conv > 0 ? conv : 0;
   int r = 0;
   if (conv < 0) {
     ff_set_err(err, conv, "Cannot resample the audio");
@@ -627,6 +630,8 @@ static int transcode(const TranscodeOptions *o, const char **used_video,
     if (!codec) FAILP("No video encoder named '%s' in this FFmpeg build.", name);
     vc = avcodec_alloc_context3(codec);
     if (!vc) OOM();
+    if (codec->capabilities & AV_CODEC_CAP_EXPERIMENTAL)
+      vc->strict_std_compliance = FF_COMPLIANCE_EXPERIMENTAL;
     int dw = vw > 0 ? vw : 640, dh = vh > 0 ? vh : 360;
     if (o->max_width > 0 || o->max_height > 0)
       em_fit(dw, dh, o->max_width, o->max_height, 0, &dw, &dh);
@@ -668,7 +673,17 @@ static int transcode(const TranscodeOptions *o, const char **used_video,
     if (!codec) FAILP("No audio encoder named '%s' in this FFmpeg build.", name);
     ac = avcodec_alloc_context3(codec);
     if (!ac) OOM();
+    if (codec->capabilities & AV_CODEC_CAP_EXPERIMENTAL)
+      ac->strict_std_compliance = FF_COMPLIANCE_EXPERIMENTAL;
     if (rate <= 0) rate = 48000;
+    /* Opus takes 48 kHz only, AC-3 32 kHz and up: use the nearest the
+     * encoder offers instead of failing to open it. */
+    if (codec->supported_samplerates) {
+      int best = codec->supported_samplerates[0];
+      for (const int *r = codec->supported_samplerates; *r; r++)
+        if (abs(*r - rate) < abs(best - rate)) best = *r;
+      rate = best;
+    }
     const int sprefs[] = {AV_SAMPLE_FMT_FLTP, AV_SAMPLE_FMT_S16,
                           AV_SAMPLE_FMT_S16P, AV_SAMPLE_FMT_FLT};
     ac->sample_rate = rate;
@@ -788,7 +803,7 @@ static int transcode(const TranscodeOptions *o, const char **used_video,
         } else if (pass == 1 && aout.ctx && swr) {
           int max_out = swr_get_out_samples(swr, frame->nb_samples);
           if (max_out > 0 &&
-              resample_audio(oc, &aout, swr, frame, max_out, err) != 0)
+              resample_audio(oc, &aout, swr, frame, max_out, NULL, err) != 0)
             failed = 1;
         }
         av_frame_unref(frame);
@@ -798,11 +813,15 @@ static int transcode(const TranscodeOptions *o, const char **used_video,
   }
   /* Flush the audio resampler, the final audio frame and the encoders. */
   if (!failed && !cancelled && swr && aout.ctx) {
-    for (int n; (n = swr_get_out_samples(swr, 0)) > 0;) {
-      if (resample_audio(oc, &aout, swr, NULL, n, err) != 0) {
+    for (int n, got; (n = swr_get_out_samples(swr, 0)) > 0;) {
+      got = 0;
+      if (resample_audio(oc, &aout, swr, NULL, n, &got, err) != 0) {
         failed = 1;
         break;
       }
+      /* get_out_samples reports the delay bound, so a tail that yields
+       * nothing must end the loop or it spins forever. */
+      if (got == 0) break;
     }
   }
   if (!failed && !cancelled && aout.fifo && aout.ctx &&

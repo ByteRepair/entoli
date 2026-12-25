@@ -2,7 +2,7 @@ import "dart:async";
 import "dart:convert";
 
 import "package:entoli_core/model/media_tools.dart";
-import "package:entoli_media/src/native_tools.dart";
+import "package:entoli_media/entoli_media.dart";
 import "package:flutter_test/flutter_test.dart";
 
 /// A worker that answers nothing until the test hands it a response.

@@ -25,7 +25,7 @@ abstract class MediaToolBase extends AgentTool {
       path,
       turn.workspace,
       turn.projectWorkspace,
-      granted: await _granted(turn),
+      granted: await _reachable(turn),
     )) {
       return null;
     }
@@ -101,7 +101,7 @@ abstract class MediaToolBase extends AgentTool {
         return ShellResult(returnCode: 0, output: await say(result.result));
       },
       outcome,
-      granted: await _granted(turn),
+      granted: await _writable(turn),
       ruleSubject: gatePath,
     );
     for (final image in images) {
@@ -111,12 +111,19 @@ abstract class MediaToolBase extends AgentTool {
   }
 }
 
-/// The directories a media call may reach beside the workspaces: the turn's
+/// The directories a media call may read beside the workspaces: the turn's
 /// writable grants, the chat's attachments and the read-only trees.
-Future<List<String>> _granted(Turn turn) async => [
+Future<List<String>> _reachable(Turn turn) async => [
   ...(await turn.gate.permissions()).writableDirs,
   ?turn.attachmentsDir,
   ...turn.readOnlyDirs,
+];
+
+/// Where a media call may write without asking: [_reachable] minus the
+/// read-only trees, which are readable but never a grant.
+Future<List<String>> _writable(Turn turn) async => [
+  ...(await turn.gate.permissions()).writableDirs,
+  ?turn.attachmentsDir,
 ];
 
 /// The paths a shim result names as files it wrote, in order.

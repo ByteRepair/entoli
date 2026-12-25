@@ -91,11 +91,11 @@ class IsolateWorker implements MediaWorker {
         return;
       }
       _closed = true;
-      _failPending(
-        message is List
-            ? "The media worker failed: ${message.first}"
-            : "The media worker exited.",
-      );
+      final error = message is List
+          ? "The media worker failed: ${message.first}"
+          : "The media worker exited.";
+      logFailure("media", error);
+      _failPending(error);
     });
   }
 
@@ -221,10 +221,7 @@ String invoke(CallDart call, FreeDart free, String op, String request) {
     call(opPtr, requestPtr, out);
     final response = out.value;
     if (response == nullptr) {
-      return jsonEncode({
-        "ok": false,
-        "error": "The media library returned no response.",
-      });
+      return _failedJson("The media library returned no response.");
     }
     try {
       return response.toDartString();

@@ -27,7 +27,7 @@ arbitrary command lines:
   response, `{"ok":true,"result":...}` or `{"ok":false,"error":"..."}`;
   `entoli_media_free` frees it.
 - `entoli_media_cancel` raises the atomic flag the long loops check, so
-  stopping a turn stops a transcode or a long render.
+  stopping a turn stops a transcode, a render, an extraction or a merge.
 - `pdf.{info,extract_text,render,merge}` over PDFium. No encryption, signing
   or JavaScript.
 - `media.{probe,convert,thumbnail}` over FFmpeg.

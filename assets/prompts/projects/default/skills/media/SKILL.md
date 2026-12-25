@@ -18,6 +18,6 @@ The bundled FFmpeg has no GPL components: it decodes H.264, HEVC, VP8/VP9, MP3
 and the rest, but encodes only the codecs it carries — MPEG-4, MPEG-2, GIF and
 MJPEG video, AAC, Opus, FLAC, MP2, AC-3 and PCM audio, plus H.264 and HEVC
 through VideoToolbox on Apple platforms. There is no x264 or x265 and no MP3
-encoder: ask for a codec the build lacks and the error names what it has.
+encoder: asking for a codec the build lacks is refused.
 
 There is no `concat` action: joining files is not offered.

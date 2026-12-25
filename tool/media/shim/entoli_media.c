@@ -74,7 +74,7 @@ void sb_printf(Sb *b, const char *fmt, ...) {
   va_start(ap, fmt);
   char *s = em_vfmt(fmt, ap);
   va_end(ap);
-  if (s) { sb_puts(b, s); free(s); }
+  if (s) { sb_puts(b, s); free(s); } else b->fail = 1;
 }
 void sb_json_strn(Sb *b, const char *s, size_t n) {
   if (!sb_reserve(b, n + 2)) return;
@@ -227,6 +227,9 @@ int json_string_dup(const Json *j, int tok, char **out) {
         cp = 0x10000 + ((cp - 0xd800) << 10) + (lo - 0xdc00);
         i += 6;
       }
+      /* An unpaired surrogate is not a code point: U+FFFD keeps the reply
+       * valid UTF-8 for the Dart side. */
+      if (cp >= 0xd800 && cp <= 0xdfff) cp = 0xfffd;
       sb_put_utf8(&b, cp);
       continue;
     }
@@ -370,7 +373,7 @@ int em_mkdirs(const char *path, char **err) {
     if (copy[i] != '\0' && copy[i] != '/' && copy[i] != '\\') continue;
     char saved = copy[i];
     copy[i] = '\0';
-    if (i > 1 && copy[i - 1] != ':' && em_mkdir_one(copy) != 0 &&
+    if (i > 0 && copy[i - 1] != ':' && em_mkdir_one(copy) != 0 &&
         errno != EEXIST) {
       int e = errno;
       free(copy);

@@ -244,7 +244,12 @@ static int image_rotate(const Json *j, Sb *out) {
   wand = load_wand(path, &err);
   if (!wand) goto done;
   bg = NewPixelWand();
-  PixelSetColor(bg, background && *background ? background : "none");
+  if (!bg) { em_set_err(&err, "Out of memory."); goto done; }
+  const char *colour = background && *background ? background : "none";
+  if (!PixelSetColor(bg, colour)) {
+    em_set_err(&err, "Not a known background colour: %s", colour);
+    goto done;
+  }
   if (!MagickRotateImage(wand, bg, degrees)) {
     wand_err(wand, "Cannot rotate", &err);
     goto done;

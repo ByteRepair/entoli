@@ -248,12 +248,15 @@ class AppSession {
     // after the first turn. Null wherever the model is not this device's to
     // answer with.
     final appleFm = platform.createAppleFm();
+    // Null where this build carries no bundled media libraries, and then the
+    // pdf, media and image_edit tools are simply not offered. Started here and
+    // awaited below with the engine: dlopen and the worker isolate take a
+    // moment, and nothing above needs the answer.
+    final mediaFuture = NativeTools.open();
     final toolset = await tools;
     final engine = await localEngine;
     final browser = platform.createAgentBrowser(config, cache);
-    // Null where this build carries no bundled media libraries, and then the
-    // pdf, media and image_edit tools are simply not offered.
-    final media = await NativeTools.open();
+    final media = await mediaFuture;
     final integrations = DeviceIntegrations(
       config,
       deviceIntegrations(),
@@ -631,7 +634,6 @@ class AppSession {
     // Before the backend is told to stop, which would abort them.
     await interruptLiveTurns(container);
     await container.read(agentBackendProvider).shutdown();
-    // The worker isolate and the bundled libraries it holds.
     _mediaTools?.close();
     await repo.cards.save();
     // Before the container goes: each is a subprocess holding a gigabyte of the

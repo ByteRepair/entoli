@@ -199,12 +199,12 @@ static int pdf_info(const Json *j, Sb *out) {
   int pages = FPDF_GetPageCount(doc.doc);
   sb_printf(&res, "{\"pages\":%d,\"page_sizes\":[", pages);
   int shown = pages > 100 ? 100 : pages;
-  for (int i = 0; i < shown; i++) {
+  for (int i = 0, emitted = 0; i < shown; i++) {
     FPDF_PAGE page = FPDF_LoadPage(doc.doc, i);
     if (!page) continue;
     double w = FPDF_GetPageWidthF(page), h = FPDF_GetPageHeightF(page);
     FPDF_ClosePage(page);
-    if (i) sb_putc(&res, ',');
+    if (emitted++) sb_putc(&res, ',');
     sb_printf(&res, "{\"width\":%.2f,\"height\":%.2f}", w, h);
   }
   sb_puts(&res, "],\"page_sizes_truncated\":");
@@ -253,6 +253,7 @@ static int pdf_extract_text(const Json *j, Sb *out) {
   int pages = FPDF_GetPageCount(doc.doc), count = 0;
   if (parse_pages(spec, pages, &selected, &count, &err) != 0) goto done;
   for (int i = 0; i < count; i++) {
+    if (em_cancelled()) break;
     FPDF_PAGE page = FPDF_LoadPage(doc.doc, selected[i]);
     if (!page) continue;
     FPDF_TEXTPAGE tp = FPDFText_LoadPage(page);
@@ -272,6 +273,7 @@ static int pdf_extract_text(const Json *j, Sb *out) {
     FPDF_ClosePage(page);
     if (i + 1 < count) sb_put_utf8(&text, 0x0c);
   }
+  if (em_cancelled()) { reply_fail(out, "Stopped."); goto done; }
   Sb res;
   sb_init(&res);
   sb_puts(&res, "{\"text\":");
@@ -306,13 +308,15 @@ static int pdf_render(const Json *j, Sb *out) {
   int dpi = json_int(j, json_member(j, j->root, "dpi"), 150);
   if (dpi < 72) dpi = 72;
   if (dpi > 600) dpi = 600;
-  const char *f = format ? format : "png", *encoder = "png", *ext = "png";
+  const char *f = format && *format ? format : "png", *encoder = "png", *ext = "png";
   if (!strcmp(f, "jpeg") || !strcmp(f, "jpg")) { encoder = "jpeg"; ext = "jpg"; }
   else if (strcmp(f, "png") != 0) FAIL("Unsupported render format: %s (png or jpeg).", f);
   if (em_mkdirs(out_dir, &err) != 0) goto done;
   if (pdf_open(path, &doc, &err) != 0) goto done;
   int pages = FPDF_GetPageCount(doc.doc), count = 0;
-  if (parse_pages(spec, pages, &selected, &count, &err) != 0) goto done;
+  /* The schema promises page 1 when render names none. */
+  if (parse_pages(spec && *spec ? spec : "1", pages, &selected, &count, &err) != 0)
+    goto done;
   for (int i = 0; i < count; i++) {
     if (em_cancelled()) break;
     FPDF_PAGE page = FPDF_LoadPage(doc.doc, selected[i]);
@@ -390,6 +394,7 @@ static int pdf_merge(const Json *j, Sb *out) {
   if (!merged) FAIL("Cannot create a PDF document.");
   int index = 0;
   for (int i = 0; i < ninputs; i++) {
+    if (em_cancelled()) { reply_fail(out, "Stopped."); goto done; }
     int tok = json_array_at(j, inputs_tok, i);
     char *input = NULL;
     if (json_string_dup(j, tok, &input) != 0 || !input) continue;
@@ -406,6 +411,7 @@ static int pdf_merge(const Json *j, Sb *out) {
     free(input);
     if (opened != 0 || err) goto done;
   }
+  if (em_cancelled()) { reply_fail(out, "Stopped."); goto done; }
   if (pdf_save(merged, output, &err) != 0) goto done;
   Sb res;
   sb_init(&res);

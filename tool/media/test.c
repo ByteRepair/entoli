@@ -114,6 +114,8 @@ int main(void) {
   have("out/page-1.png");
   ok("pdf.render", "{\"path\":\"one.pdf\",\"out_dir\":\"out\",\"format\":\"jpeg\"}", "page-1.jpg");
   have("out/page-1.jpg");
+  ok("pdf.render", "{\"path\":\"one.pdf\",\"out_dir\":\"d/e\",\"dpi\":72}", "d/e/page-1.png");
+  have("d/e/page-1.png");
   ok("pdf.merge", "{\"inputs\":[\"one.pdf\",\"one.pdf\"],\"output\":\"merged.pdf\"}", "\"pages\":2");
   ok("pdf.info", "{\"path\":\"merged.pdf\"}", "\"pages\":2");
 
@@ -121,6 +123,7 @@ int main(void) {
   ok("media.probe", "{\"path\":\"tone.wav\"}", "\"codec\":\"pcm_s16le\"");
   ok("media.convert", "{\"path\":\"tone.wav\",\"output\":\"tone.m4a\"}", "\"audio_codec\":\"aac\"");
   ok("media.probe", "{\"path\":\"tone.m4a\"}", "\"codec\":\"aac\"");
+  ok("media.convert", "{\"path\":\"tone.wav\",\"output\":\"tone.ogg\"}", "\"audio_codec\":\"opus\"");
   ok("media.convert", "{\"path\":\"out/page-1.png\",\"output\":\"clip.mp4\",\"video_codec\":\"mpeg4\"}", "clip.mp4");
   ok("media.probe", "{\"path\":\"clip.mp4\"}", "\"type\":\"video\"");
   ok("media.thumbnail", "{\"path\":\"clip.mp4\",\"output\":\"thumb.png\",\"time\":0}", "\"width\":");
@@ -139,7 +142,8 @@ int main(void) {
   refuses("pdf.info", "{\"path\":\"out/page-1.png\"}", "is not a PDF");
   refuses("pdf.extract_text", "{\"path\":\"one.pdf\",\"pages\":\"99\"}", "outside the document");
   refuses("media.convert", "{\"path\":\"tone.wav\",\"output\":\"bad.xyz\"}", "Unknown output format");
-  refuses("media.convert", "{\"path\":\"tone.wav\",\"output\":\"tone.mp3\"}", NULL);
+  refuses("media.convert", "{\"path\":\"tone.wav\",\"output\":\"tone.mp3\"}", "No audio encoder");
+  refuses("image.rotate", "{\"path\":\"out/page-1.png\",\"output\":\"r.png\",\"degrees\":90,\"background\":\"notacolour\"}", "background colour");
   refuses("media.probe", "{\"path\":\"missing.wav\"}", "Cannot open the media");
   refuses("image.identify", "{\"path\":\"tone.wav\"}", "holds no image stream");
 
