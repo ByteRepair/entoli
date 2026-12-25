@@ -162,15 +162,16 @@ class PdfTool extends MediaToolBase {
     }
     final label = switch (action) {
       "merge" => stringArg(call.argumentsJson, "output"),
-      _ => stringArg(call.argumentsJson, "path") ?? stringArg(
-        call.argumentsJson,
-        "output",
-      ),
+      _ =>
+        stringArg(call.argumentsJson, "path") ??
+            stringArg(call.argumentsJson, "output"),
     };
     yield toolCalled(call, label ?? action);
 
     Future<String> word(Object? result) async {
-      if (action == "extract_text" && result is Map && result["text"] is String) {
+      if (action == "extract_text" &&
+          result is Map &&
+          result["text"] is String) {
         return result["text"] as String;
       }
       return const JsonEncoder.withIndent("  ").convert(result);
@@ -184,7 +185,7 @@ class PdfTool extends MediaToolBase {
           yield toolFailed(call, "The $pdfToolName tool needs a path.");
           return;
         }
-        final op = action == "info" ? "pdf.info" : "pdf.extract_text";
+        final op = action == "info" ? PdfOp.info.op : PdfOp.extractText.op;
         yield* runMedia(
           call: call,
           turn: turn,
@@ -211,7 +212,7 @@ class PdfTool extends MediaToolBase {
         yield* runMedia(
           call: call,
           turn: turn,
-          op: "pdf.render",
+          op: PdfOp.render.op,
           args: request(call, {"path": path, "out_dir": outDir}),
           gatePath: outDir,
           ruleSubject: outDir,
@@ -242,7 +243,7 @@ class PdfTool extends MediaToolBase {
         yield* runMedia(
           call: call,
           turn: turn,
-          op: "pdf.merge",
+          op: PdfOp.merge.op,
           args: {"inputs": inputs, "output": output},
           gatePath: output,
           ruleSubject: output,
@@ -266,7 +267,7 @@ class PdfTool extends MediaToolBase {
         yield* runMedia(
           call: call,
           turn: turn,
-          op: "pdf.split",
+          op: PdfOp.split.op,
           args: request(call, {"path": path, "out_dir": outDir}),
           gatePath: outDir,
           ruleSubject: outDir,
@@ -294,7 +295,7 @@ class PdfTool extends MediaToolBase {
         yield* runMedia(
           call: call,
           turn: turn,
-          op: "pdf.fill_form",
+          op: PdfOp.fillForm.op,
           args: request(call, {"path": path, "output": output}),
           gatePath: output,
           ruleSubject: output,
@@ -349,7 +350,7 @@ class PdfTool extends MediaToolBase {
         yield* runMedia(
           call: call,
           turn: turn,
-          op: "pdf.create",
+          op: PdfOp.create.op,
           args: {"output": output, "layout": pages},
           gatePath: output,
           ruleSubject: output,

@@ -64,7 +64,8 @@ class MediaTool extends MediaToolBase {
       },
       "path": {
         "type": "string",
-        "description": "The file to read: probe, convert, extract_audio, thumbnail.",
+        "description":
+            "The file to read: probe, convert, extract_audio, thumbnail.",
       },
       "inputs": {
         "type": "array",
@@ -73,7 +74,8 @@ class MediaTool extends MediaToolBase {
       },
       "output": {
         "type": "string",
-        "description": "The file to write: convert, extract_audio, thumbnail, concat.",
+        "description":
+            "The file to write: convert, extract_audio, thumbnail, concat.",
       },
       "format": {
         "type": "string",
@@ -83,7 +85,8 @@ class MediaTool extends MediaToolBase {
       },
       "video_codec": {
         "type": "string",
-        "description": "Video codec, such as mpeg4, libvpx-vp9, gif or h264_videotoolbox.",
+        "description":
+            "Video codec, such as mpeg4, libvpx-vp9, gif or h264_videotoolbox.",
       },
       "audio_codec": {
         "type": "string",
@@ -91,7 +94,8 @@ class MediaTool extends MediaToolBase {
       },
       "crf": {
         "type": "integer",
-        "description": "Quality for codecs that take it: lower is better, 18-30 typical.",
+        "description":
+            "Quality for codecs that take it: lower is better, 18-30 typical.",
       },
       "video_bitrate": {
         "type": "string",
@@ -101,23 +105,49 @@ class MediaTool extends MediaToolBase {
         "type": "string",
         "description": "Audio bitrate such as \"128k\".",
       },
-      "max_width": {"type": "integer", "description": "Downscale to at most this width."},
-      "max_height": {"type": "integer", "description": "Downscale to at most this height."},
+      "max_width": {
+        "type": "integer",
+        "description": "Downscale to at most this width.",
+      },
+      "max_height": {
+        "type": "integer",
+        "description": "Downscale to at most this height.",
+      },
       "fps": {"type": "number", "description": "Output frame rate."},
-      "sample_rate": {"type": "integer", "description": "Output audio sample rate in Hz."},
+      "sample_rate": {
+        "type": "integer",
+        "description": "Output audio sample rate in Hz.",
+      },
       "start": {
         "type": "number",
-        "description": "Start time in seconds, from the beginning of the input.",
+        "description":
+            "Start time in seconds, from the beginning of the input.",
       },
-      "duration": {"type": "number", "description": "Take this many seconds from start."},
+      "duration": {
+        "type": "number",
+        "description": "Take this many seconds from start.",
+      },
       "time": {
         "type": "number",
-        "description": "Time in seconds of the frame to take: thumbnail, default 1.",
+        "description":
+            "Time in seconds of the frame to take: thumbnail, default 1.",
       },
-      "width": {"type": "integer", "description": "Thumbnail width; default keeps the aspect ratio."},
-      "height": {"type": "integer", "description": "Thumbnail height; default keeps the aspect ratio."},
-      "no_audio": {"type": "boolean", "description": "Drop the audio track: convert."},
-      "no_video": {"type": "boolean", "description": "Drop the video track: convert."},
+      "width": {
+        "type": "integer",
+        "description": "Thumbnail width; default keeps the aspect ratio.",
+      },
+      "height": {
+        "type": "integer",
+        "description": "Thumbnail height; default keeps the aspect ratio.",
+      },
+      "no_audio": {
+        "type": "boolean",
+        "description": "Drop the audio track: convert.",
+      },
+      "no_video": {
+        "type": "boolean",
+        "description": "Drop the video track: convert.",
+      },
     },
     "required": ["action"],
   };
@@ -126,7 +156,13 @@ class MediaTool extends MediaToolBase {
   Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {
     final args = decodeArgs(call.argumentsJson);
     final action = stringArg(call.argumentsJson, "action");
-    const actions = {"probe", "convert", "extract_audio", "thumbnail", "concat"};
+    const actions = {
+      "probe",
+      "convert",
+      "extract_audio",
+      "thumbnail",
+      "concat",
+    };
     if (args == null || action == null || !actions.contains(action)) {
       yield* toolRejected(
         call,
@@ -156,13 +192,16 @@ class MediaTool extends MediaToolBase {
     if (action == "probe") {
       final path = pathArg(call, "path", turn);
       if (path == null) {
-        yield toolFailed(call, "The $mediaToolName tool needs a path to probe.");
+        yield toolFailed(
+          call,
+          "The $mediaToolName tool needs a path to probe.",
+        );
         return;
       }
       yield* runMedia(
         call: call,
         turn: turn,
-        op: "media.probe",
+        op: MediaOp.probe.op,
         args: {"path": path},
         gatePath: path,
         word: word,
@@ -192,7 +231,7 @@ class MediaTool extends MediaToolBase {
       yield* runMedia(
         call: call,
         turn: turn,
-        op: "media.concat",
+        op: MediaOp.concat.op,
         args: {..._options(args), "inputs": inputs, "output": output},
         gatePath: output,
         ruleSubject: output,
@@ -216,9 +255,9 @@ class MediaTool extends MediaToolBase {
       return;
     }
     final op = switch (action) {
-      "convert" => "media.convert",
-      "extract_audio" => "media.extract_audio",
-      _ => "media.thumbnail",
+      "convert" => MediaOp.convert.op,
+      "extract_audio" => MediaOp.extractAudio.op,
+      _ => MediaOp.thumbnail.op,
     };
     yield* runMedia(
       call: call,

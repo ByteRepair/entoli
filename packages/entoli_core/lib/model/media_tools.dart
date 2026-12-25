@@ -30,9 +30,56 @@ abstract interface class MediaCall {
   Future<MediaOutcome> get outcome;
 }
 
+/// The shim operations the `pdf` tool runs. [op] is what the shim dispatches
+/// on; [action] is the tool's name for it.
+enum PdfOp {
+  info("info"),
+  extractText("extract_text"),
+  render("render"),
+  merge("merge"),
+  split("split"),
+  fillForm("fill_form"),
+  create("create");
+
+  const PdfOp(this.action);
+  final String action;
+  String get op => "pdf.$action";
+}
+
+/// The shim operations the `media` tool runs.
+enum MediaOp {
+  probe("probe"),
+  convert("convert"),
+  extractAudio("extract_audio"),
+  thumbnail("thumbnail"),
+  concat("concat");
+
+  const MediaOp(this.action);
+  final String action;
+  String get op => "media.$action";
+}
+
+/// The shim operations the `image_edit` tool runs.
+enum ImageOp {
+  identify,
+  convert,
+  resize,
+  crop,
+  rotate,
+  composite,
+  montage,
+  strip;
+
+  String get op => "image.$name";
+}
+
 /// One set of operations over the in-process libraries. The tools call it; the
 /// adapter binds it to the shim. A missing library leaves the port null on the
 /// turn and the tools are not offered.
+///
+/// [op] is one of the [PdfOp], [MediaOp] or [ImageOp] values. [args] is the
+/// shim's own request object, passed through as JSON and validated there: the
+/// tools check what the model may send, the shim checks what the library needs.
 abstract class MediaPorts {
   MediaCall call(String op, Map<String, Object?> args);
 }

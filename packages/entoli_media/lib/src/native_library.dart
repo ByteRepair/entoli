@@ -7,9 +7,17 @@ import "package:ffi/ffi.dart";
 import "package:path/path.dart" as p;
 
 typedef CallNative =
-    Int32 Function(Pointer<Utf8> op, Pointer<Utf8> request, Pointer<Pointer<Utf8>> response);
+    Int32 Function(
+      Pointer<Utf8> op,
+      Pointer<Utf8> request,
+      Pointer<Pointer<Utf8>> response,
+    );
 typedef CallDart =
-    int Function(Pointer<Utf8> op, Pointer<Utf8> request, Pointer<Pointer<Utf8>> response);
+    int Function(
+      Pointer<Utf8> op,
+      Pointer<Utf8> request,
+      Pointer<Pointer<Utf8>> response,
+    );
 
 typedef FreeNative = Void Function(Pointer<Utf8> response);
 typedef FreeDart = void Function(Pointer<Utf8> response);
@@ -62,7 +70,9 @@ class NativeLibrary {
         lib.lookupFunction<CallNative, CallDart>("entoli_media_call"),
         lib.lookupFunction<FreeNative, FreeDart>("entoli_media_free"),
         lib.lookupFunction<SignalNative, SignalDart>("entoli_media_cancel"),
-        lib.lookupFunction<SignalNative, SignalDart>("entoli_media_reset_cancel"),
+        lib.lookupFunction<SignalNative, SignalDart>(
+          "entoli_media_reset_cancel",
+        ),
       );
     } catch (e) {
       logFailure("media", "cannot load the bundled media library: $e");
@@ -94,7 +104,9 @@ class NativeLibrary {
     }
     if (Platform.isAndroid) {
       final dir = await BundledTools.nativeLibraryDir();
-      return dir == null ? null : NativeLocation(p.join(dir, "libentoli_media.so"));
+      return dir == null
+          ? null
+          : NativeLocation(p.join(dir, "libentoli_media.so"));
     }
     final dir = p.dirname(Platform.resolvedExecutable);
     if (Platform.isWindows) {

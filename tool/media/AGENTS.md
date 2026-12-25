@@ -52,6 +52,12 @@ Operations are a fixed documented set, not arbitrary command lines:
   ImageMagick, which works on RGBA pixels that FFmpeg decodes and encodes
   because the static ImageMagick has no codecs of its own.
 
+The operation names are declared once in
+`packages/entoli_core/lib/model/media_tools.dart` (`PdfOp`, `MediaOp`,
+`ImageOp`), which the tools call, so the tool and this dispatcher cannot
+drift. `args` is the shim's request object: the tools check what the model may
+send, the shim validates what the libraries read.
+
 Request parsing is `shim/jsmn_impl.c` + `shim.h`; errors are strings, nothing
 crosses the boundary as an exception, and every allocation is freed.
 

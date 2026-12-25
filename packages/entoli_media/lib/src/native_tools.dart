@@ -62,7 +62,7 @@ class NativeTools implements PdfTools, MediaTools, ImageTools {
       final id = list[0] as int;
       final completer = _pending.remove(id);
       if (completer == null) return;
-      if (_active?.id == id) _active = null;
+      if (_active?._id == id) _active = null;
       if (completer.isCompleted) return;
       completer.complete(list[1] as String);
     });

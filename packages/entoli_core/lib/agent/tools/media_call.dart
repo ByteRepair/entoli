@@ -1,4 +1,3 @@
-import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
 import "../../model/agent_backend.dart";
@@ -94,7 +93,8 @@ abstract class MediaToolBase extends AgentTool {
               await turn.saved(
                 LlmAttachment(
                   filename: p.basename(path),
-                  mimeType: sniffMime(bytes, name: p.basename(path)) ??
+                  mimeType:
+                      sniffMime(bytes, name: p.basename(path)) ??
                       "application/octet-stream",
                   bytes: bytes,
                 ),
