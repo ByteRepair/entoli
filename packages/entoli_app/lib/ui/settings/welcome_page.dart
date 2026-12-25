@@ -1,4 +1,7 @@
+import "dart:async";
+
 import "package:entoli_core/model/l10n/translation.dart";
+import "package:entoli_core/model/import/import_tool.dart";
 import "package:flutter/foundation.dart" show LicenseParagraph;
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -9,15 +12,20 @@ import "package:entoli_core/view/widgets/desk.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "package:entoli_core/view/widgets/paper.dart";
+import "package:entoli_core/view/widgets/provider_logo.dart";
 import "package:entoli_core/view/widgets/scrolling.dart";
 
 import "../../app/first_run.dart";
+import "../../app/import/import_controller.dart";
+import "../../app/import/import_sources.dart";
 import "../../core/l10n/translation.dart";
 import "../../providers.dart";
 import "../app_licence.dart";
 import "../initial_setup_gate.dart";
 import "../widgets/app_mark.dart";
+import "../widgets/checkbox_card.dart";
 import "connect_model.dart";
+import "import_page.dart";
 import "slide.dart";
 
 /// What a launch shows over the app: the setup where a step of its plan is not
@@ -66,6 +74,10 @@ class WelcomeTour extends ConsumerStatefulWidget {
 }
 
 class _WelcomeTourState extends ConsumerState<WelcomeTour> {
+  /// The tour is three pages: the intro (with the import cards on a desktop),
+  /// the model slide, and the responsibility page.
+  static const _pageCount = 3;
+
   final _controller = PageController();
   int _page = 0;
 
@@ -73,12 +85,6 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
   late final _accepted = ValueNotifier(
     ref.read(appSettingsProvider).licenceAccepted,
   );
-
-  late final _pages = <Widget>[
-    const _IntroPage(),
-    const ModelSlide(),
-    _ResponsibilityPage(accepted: _accepted),
-  ];
 
   /// Raised while Done writes the welcome chat, so a second tap is not a
   /// second chat.
@@ -98,6 +104,16 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
     curve: Curves.easeInOutCubic,
   );
 
+  /// Opens the import review for the tools ticked on the first page, and
+  /// walks on once an import ran or the review said Done.
+  Future<void> _openImport(Set<ImportTool> tools) async {
+    final done = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(builder: (_) => ImportPage(tools: tools)),
+    );
+    if (!mounted) return;
+    if (done == true) _go(1);
+  }
+
   Future<void> _done() {
     final navigator = Navigator.of(context);
     final app = ProviderScope.containerOf(context, listen: false);
@@ -109,23 +125,39 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
 
   @override
   Widget build(BuildContext context) {
+    final tr = context.tr;
     // The model page holds the tour until a model answers; the swipe cannot
     // go around the button.
-    final gate = _pages[_page] is ModelSlide && !ref.watch(modelReadyProvider);
+    final gate = _page == 1 && !ref.watch(modelReadyProvider);
+    // The first page's forward button is Skip when nothing is ticked to
+    // import, and Next — which opens the import review — when something is.
+    final importOffered = _page == 0 && ref.watch(importOfferedProvider);
+    final tools = ref.watch(
+      importControllerProvider.select((s) => s.selection.tools),
+    );
+    final nextLabel = importOffered && tools.isEmpty
+        ? tr.devices.importSkip
+        : tr.common.next;
+    final onNext = importOffered && tools.isNotEmpty
+        ? () => _openImport({...tools})
+        : () => _go(_page + 1);
+
     return DeskScaffold(
-      appBar: widget.replay
-          ? PageBar(title: context.tr.settings.welcome)
-          : null,
+      appBar: widget.replay ? PageBar(title: tr.settings.welcome) : null,
       body: PageView.builder(
         controller: _controller,
         physics: gate ? const NeverScrollableScrollPhysics() : null,
         onPageChanged: (page) => setState(() => _page = page),
-        itemCount: _pages.length,
+        itemCount: _pageCount,
         itemBuilder: (context, i) => _Fade(
           controller: _controller,
           index: i,
           current: _page,
-          child: _pages[i],
+          child: switch (i) {
+            0 => _IntroPage(active: _page == 0),
+            1 => const ModelSlide(),
+            _ => _ResponsibilityPage(accepted: _accepted),
+          },
         ),
       ),
       bottomNavigationBar: SafeArea(
@@ -134,9 +166,10 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
           listenable: Listenable.merge([_accepted, _finishing]),
           builder: (context, _) => _TourBar(
             page: _page,
-            pages: _pages.length,
+            pages: _pageCount,
             onPrevious: () => _go(_page - 1),
-            onNext: () => _go(_page + 1),
+            onNext: onNext,
+            nextLabel: nextLabel,
             onDone: _done,
             nextEnabled: !gate,
             doneEnabled: _accepted.value && !_finishing.value,
@@ -186,6 +219,7 @@ class _TourBar extends StatelessWidget {
     required this.pages,
     required this.onPrevious,
     required this.onNext,
+    required this.nextLabel,
     required this.onDone,
     required this.nextEnabled,
     required this.doneEnabled,
@@ -195,6 +229,10 @@ class _TourBar extends StatelessWidget {
   final int pages;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
+
+  /// What the forward button says: Next, or Skip on the first page when
+  /// nothing is ticked to import.
+  final String nextLabel;
   final Future<void> Function() onDone;
   final bool nextEnabled;
   final bool doneEnabled;
@@ -242,7 +280,7 @@ class _TourBar extends StatelessWidget {
                     )
                   : FilledButton(
                       onPressed: nextEnabled ? onNext : null,
-                      child: Text(context.tr.common.next),
+                      child: Text(nextLabel),
                     ),
             ],
           ),
@@ -279,9 +317,21 @@ class _Frame extends StatelessWidget {
   );
 }
 
-/// The mark, the name, one line, and what the app is as a short list.
-class _IntroPage extends StatelessWidget {
-  const _IntroPage();
+/// The mark, the name, one line and one point at a time under it, then on a
+/// desktop the tools whose data Entoli can import.
+class _IntroPage extends ConsumerStatefulWidget {
+  const _IntroPage({required this.active});
+
+  /// Whether the tour is showing this page: a timer runs only while it is.
+  final bool active;
+
+  @override
+  ConsumerState<_IntroPage> createState() => _IntroPageState();
+}
+
+class _IntroPageState extends ConsumerState<_IntroPage> {
+  /// How long one point stands before the next takes its place.
+  static const _interval = Duration(seconds: 4);
 
   /// Each a name and, where it needs one, a line saying what it means.
   static final _features = <(IconData, Phrase, Phrase?)>[
@@ -308,10 +358,53 @@ class _IntroPage extends StatelessWidget {
     ),
   ];
 
+  int _index = 0;
+  Timer? _timer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _schedule();
+  }
+
+  @override
+  void didUpdateWidget(covariant _IntroPage old) {
+    super.didUpdateWidget(old);
+    if (old.active != widget.active) _schedule();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  /// Steps to the next point every [_interval] while the page is on screen;
+  /// none where motion is off, or while another page covers the tour.
+  void _schedule() {
+    _timer?.cancel();
+    _timer = null;
+    if (!widget.active) return;
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    if (ModalRoute.of(context)?.isCurrent == false) return;
+    _timer = Timer.periodic(_interval, (_) {
+      if (!mounted || !widget.active) return;
+      if (ModalRoute.of(context)?.isCurrent == false) return;
+      setState(() => _index = (_index + 1) % _features.length);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final tr = context.tr;
+    final (icon, title, detail) = _features[_index];
+    final offered = ref.watch(importOfferedProvider);
+    final sources = offered ? ref.watch(importSourcesProvider) : const [];
+    final selected = ref.watch(
+      importControllerProvider.select((s) => s.selection.tools),
+    );
     return _Frame(
       children: [
         // The front page's masthead, so centred where the slides after it
@@ -319,30 +412,103 @@ class _IntroPage extends StatelessWidget {
         const Center(child: AppMark(size: 76)),
         const SizedBox(height: 20),
         Text(
-          context.tr.devices.welcomeToEntoli,
+          tr.devices.welcomeToEntoli,
           textAlign: TextAlign.center,
           style: theme.textTheme.displaySmall,
         ),
         const SizedBox(height: 12),
         Text(
-          context.tr.devices.anAssistantThatRunsOn,
+          tr.devices.anAssistantThatRunsOn,
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyLarge?.copyWith(
             color: scheme.onSurfaceVariant,
           ),
         ),
-        const SizedBox(height: 20),
-        const Divider(height: 1),
-        const SizedBox(height: 8),
-        ...ruled([
-          for (final (icon, title, detail) in _features)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(icon, color: scheme.onSurfaceVariant),
-              title: Text(title.said(context.tr)),
-              subtitle: detail == null ? null : Text(detail.said(context.tr)),
+        const SizedBox(height: 16),
+        // One point at a time in a slot of its own height, so the page does
+        // not jump as the points take turns.
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 450),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween(
+                begin: const Offset(0, 0.12),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
             ),
-        ]),
+          ),
+          child: SizedBox(
+            key: ValueKey(_index),
+            height: 136,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: scheme.onSurfaceVariant, size: 28),
+                const SizedBox(height: 8),
+                Text(
+                  title.said(tr),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium,
+                ),
+                if (detail != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    detail.said(tr),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        if (offered && sources.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(
+            tr.devices.entoliCanImportYourData,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final twoUp = constraints.maxWidth >= 360;
+              final width = twoUp
+                  ? (constraints.maxWidth - 8) / 2
+                  : constraints.maxWidth;
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final source in sources)
+                    SizedBox(
+                      width: width,
+                      child: CheckboxCard(
+                        checked: selected.contains(source.tool),
+                        onChanged: (on) => ref
+                            .read(importControllerProvider.notifier)
+                            .toggleTool(source.tool, on),
+                        title: source.tool.label,
+                        leading: ProviderLogoMark(source.tool.logo, size: 28),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
       ],
     );
   }

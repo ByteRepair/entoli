@@ -117,7 +117,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      if (report == null)
+                      if (scan == null && report == null)
                         TextButton(
                           onPressed: busy
                               ? null
