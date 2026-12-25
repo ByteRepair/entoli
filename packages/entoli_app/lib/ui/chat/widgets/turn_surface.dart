@@ -64,7 +64,7 @@ class TurnSurface extends StatelessWidget {
           // blocked on is then the user's to answer, not the step's to cut.
           canSteerNow: (_) =>
               view.roomPhase == RoomPhase.agentSpeaking &&
-              !view.approvals.values.any((asked) => asked.isNotEmpty),
+              surface.approvals.isEmpty,
           canEdit: notifier.waitingEditable,
           onWithdraw: (id) async {
             final said = await notifier.withdrawSay(id);

@@ -149,20 +149,27 @@ class ChatJobs implements ChatShellJobs {
         },
       ),
     );
-    return JobAction._(this, entry);
+    return entry.action ??= JobAction._(this, entry);
   }
 
-  /// Copies [chunk] to [entry]'s log, in order.
+  /// Copies [chunk] to [entry]'s log, in order, the file opened once for the
+  /// job and flushed as it goes so the pill's tail keeps up.
   void _copy(_Job entry, String chunk) {
     entry.writes = entry.writes.then((_) async {
       try {
-        final file = _fs.file(entry.logPath);
-        await file.parent.create(recursive: true);
-        await file.writeAsString(chunk, mode: FileMode.append);
+        final log = entry.handle ??= await _openLog(entry);
+        await log.writeString(chunk);
+        await log.flush();
       } catch (e) {
         logFailure("jobs", "could not write the log of job ${entry.id}", e);
       }
     });
+  }
+
+  Future<RandomAccessFile> _openLog(_Job entry) async {
+    final file = _fs.file(entry.logPath);
+    await file.parent.create(recursive: true);
+    return file.open(mode: FileMode.append);
   }
 
   Future<void> _end(_Job entry, ShellResult result) async {
@@ -170,6 +177,8 @@ class ChatJobs implements ChatShellJobs {
     entry.timer?.cancel();
     await entry.sub?.cancel();
     await entry.writes;
+    await entry.handle?.close();
+    entry.handle = null;
     if (!live) {
       // The chat closed under it: whoever was waiting gets the answer all the
       // same, and nothing is reported anywhere.
@@ -246,9 +255,10 @@ class ChatJobs implements ChatShellJobs {
 
   /// What the user may do to the job [callId] started, while it runs.
   @override
-  TurnAction? actionOf(String callId) {
+  CallControls? actionOf(String callId) {
     final entry = _byCall(callId);
-    return entry == null ? null : JobAction._(this, entry);
+    if (entry == null) return null;
+    return entry.action ??= JobAction._(this, entry);
   }
 
   _Job? _byCall(String callId) =>
@@ -386,6 +396,12 @@ final class _Job {
   /// The log as far as it has been written.
   Future<void> writes = Future.value();
 
+  /// The log while a call waits on the job, opened with the first chunk.
+  RandomAccessFile? handle;
+
+  /// What the chat's card does with the call, made once the list is asked.
+  JobAction? action;
+
   /// What the call is answered with once the job is moved to the background.
   ShellResult get startedAnswer => ShellResult(
     returnCode: 0,
@@ -440,7 +456,7 @@ final class JobAction implements TurnAction {
   @override
   Future<ShellResult> get result => _entry.answer.future;
 
-  @override
+  /// What the call answers with once the job is moved to the background.
   ShellResult get backgroundAnswer => _entry.startedAnswer;
 
   @override

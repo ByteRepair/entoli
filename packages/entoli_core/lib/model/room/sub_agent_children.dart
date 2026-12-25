@@ -69,7 +69,7 @@ class _Children implements ChatSubAgents {
   /// What the user may do to the sub-agent call [callId] while it runs; null
   /// where nothing of that call is still working.
   @override
-  TurnAction? actionOf(String callId) {
+  CallControls? actionOf(String callId) {
     final action = _actions[callId];
     if (action != null) {
       if (action.canStop || action.canBackground) return action;
@@ -324,33 +324,17 @@ class _Children implements ChatSubAgents {
 
 /// A sub-agent listed at work whose call is the chat's to stop: one carried
 /// on after a restart, or one started in the background.
-final class _ListedCall implements TurnAction {
+final class _ListedCall implements CallControls {
   _ListedCall(this._children, this.listed);
 
   final _Children _children;
   final RunningSubAgent listed;
 
   @override
-  String get callId => listed.callId;
-
-  @override
   bool get canStop => _children.at(listed.id) != null;
 
   @override
   bool get canBackground => false;
-
-  @override
-  Future<ShellResult> get result => Future.value(
-    ShellResult.failed("This call was answered before this app ran."),
-  );
-
-  @override
-  ShellResult get backgroundAnswer => const ShellResult.failed(
-    "This sub-agent cannot be moved to the background.",
-  );
-
-  @override
-  ValueListenable<String?>? get output => null;
 
   @override
   Future<void> stop() => _children.stop(listed.id);

@@ -283,10 +283,9 @@ abstract class SandboxHelper {
   /// The argv that runs everything after it confined, or null where the
   /// helper cannot be built — the binary is missing, the kernel is too old.
   ///
-  /// A prefix rather than a whole command, because the two run shapes need
-  /// different tails: a one-shot subshell appends its shell with the script,
-  /// and the chat's persistent shell appends its shell with the dispatcher —
-  /// the session's `cd` and exports live *inside* the confined shell.
+  /// A prefix rather than a whole command: the driver's shell argv goes after
+  /// it, ending in `-c` and the command's script — so what the command does
+  /// runs *inside* the confined shell.
   Future<List<String>?> prefixFor(
     CommandSandbox sandbox, {
     Map<String, String> environment = const {},
@@ -555,13 +554,14 @@ const guestHome = "/root";
 const guestPath =
     "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 
-/// The persistent-shell dispatcher script, templated on a per-session token.
-/// Both the host shell ([LocalShell]) and the in-process emulator ([IshShell])
-/// use it: the contract — a Ctrl-C the shell traps into a 130 while keeping
-/// its state, an `EXIT` trap that reports where the shell died, and a base64
-/// line that keeps a multi-line command from stealing the queue — is the same
-/// whether the shell is a child process or an emulated guest. The marker
-/// carries the token so a command's output cannot forge the end of a run.
+/// The persistent-shell dispatcher script the emulated guest ([IshShell])
+/// runs, templated on a per-session token: the contract — a Ctrl-C the shell
+/// traps into a 130 while keeping its state, an `EXIT` trap that reports
+/// where the shell died, and a base64 line that keeps a multi-line command
+/// from stealing the queue — is the emulator's, its session being one long-
+/// lived guest process. `LocalShell` runs one process per command and keeps
+/// the chat's state in `.entoli-shell/` instead. The marker carries the token
+/// so a command's output cannot forge the end of a run.
 String dispatcherScript(String token) =>
     _dispatcherTemplate.replaceAll("@TOKEN@", token);
 

@@ -114,15 +114,23 @@ class LocalShell extends Shell {
   /// exported, the way a respawn put up a fresh shell for it.
   final Map<String, String> _fingerprints = {};
 
+  /// The chats whose run files a previous process left have been swept.
+  final _swept = <String>{};
+
   @override
   String? standingIn(String cwd) {
-    final state = _ShellState(cwd: cwd);
-    final dir = _dirs[cwd] ?? state.readCwd();
-    if (dir == null) return null;
+    final known = _dirs[cwd];
+    if (known != null) {
+      if (_inGuest.contains(cwd)) return known;
+      return Directory(known).existsSync() ? known : null;
+    }
     // The directory may have been left by an earlier session: the state says
-    // whether it is a guest's, which has no host directory to check.
-    final guest = _inGuest.contains(cwd) || state.readGuest();
-    if (guest) return dir;
+    // where it stood and whether it is a guest's, which has no host directory
+    // to check.
+    final state = _ShellState(cwd: cwd);
+    final dir = state.readCwd();
+    if (dir == null) return null;
+    if (state.readGuest()) return dir;
     return Directory(dir).existsSync() ? dir : null;
   }
 
@@ -251,6 +259,7 @@ class LocalShell extends Shell {
     _dirs.remove(cwd);
     _inGuest.remove(cwd);
     _fingerprints.remove(cwd);
+    _swept.remove(cwd);
     _cwds.remove(cwd)?.dispose();
     _ShellState.clearAt(cwd);
   }
@@ -294,18 +303,21 @@ class LocalShell extends Shell {
       final fingerprint = _fingerprint(argv, env);
       final stored = _fingerprints[cwd] ?? state.readFingerprint();
       _fingerprints[cwd] = fingerprint;
-      state.writeFingerprint(fingerprint, guest: !host);
       // What the shell runs under changed since the last command: what that
       // one exported does not carry over it, as a fresh shell's would not.
-      if (stored != null && stored != fingerprint) state.clearEnv();
+      if (stored != fingerprint) {
+        if (stored != null) state.clearEnv();
+        state.writeFingerprint(fingerprint, guest: !host);
+      }
     }
-    if (follows) state.sweep();
+    if (follows && _swept.add(cwd)) state.sweep();
     final run = _OneShotRun(
       command: argv,
-      script:
-          "${follows ? state.restore(env: keeps) : ""}"
-          "${follows ? state.capture(env: keeps, token: token) : ""}"
-          "$command",
+      script: follows
+          ? "${state.restore(env: keeps)}"
+                "${state.capture(env: keeps, token: token)}"
+                "$command"
+          : command,
       cwd: follows && host ? standingIn(cwd) ?? cwd : cwd,
       timeout: timeout,
       environment: env,
@@ -326,7 +338,7 @@ class LocalShell extends Shell {
             state.discard(token);
             return;
           }
-          state.adopt(token, env: keeps);
+          state.adopt(token, env: keeps, cwd: r.cwd);
           if (r.cwd case final dir?) _stood(cwd, dir, guest: !host);
         }),
       );
@@ -526,7 +538,11 @@ class _ShellState {
 
   String _shellFile(String name) => p.join(shellDir, name);
 
-  /// What is in the chat's own state, by file name — never a run's.
+  /// A run's file, host side, by suffix: `cwd` or `env`.
+  String _runFile(String token, String suffix) =>
+      p.join(hostDir, "$token.$suffix");
+
+  /// The chat's own files: what a run never writes.
   static const _kept = {"cwd", "env", "fingerprint", "guest"};
 
   static String? _read(String path, {bool trim = true}) {
@@ -546,7 +562,7 @@ class _ShellState {
   String? readCwd() => _read(hostCwdFile);
 
   /// Where the run [token] finished, or null where it wrote nothing.
-  String? readRunCwd(String token) => _read(p.join(hostDir, "$token.cwd"));
+  String? readRunCwd(String token) => _read(_runFile(token, "cwd"));
 
   /// What the shell was last composed of; null before any command.
   String? readFingerprint() => _read(_hostFpFile);
@@ -590,11 +606,10 @@ class _ShellState {
 
   /// Takes what the run [token] left as the chat's state; its exports only
   /// where the run's are the chat's own.
-  void adopt(String token, {required bool env}) {
-    final cwd = readRunCwd(token);
+  void adopt(String token, {required bool env, String? cwd}) {
     if (cwd != null) _write(hostCwdFile, cwd);
     if (env) {
-      final exported = _read(p.join(hostDir, "$token.env"), trim: false);
+      final exported = _read(_runFile(token, "env"), trim: false);
       if (exported != null) _write(hostEnvFile, exported);
     }
     discard(token);
@@ -602,8 +617,8 @@ class _ShellState {
 
   /// Drops what the disowned run [token] left.
   void discard(String token) {
-    _delete(p.join(hostDir, "$token.cwd"));
-    _delete(p.join(hostDir, "$token.env"));
+    _delete(_runFile(token, "cwd"));
+    _delete(_runFile(token, "env"));
   }
 
   /// Drops run files a process that went left behind.
@@ -831,20 +846,14 @@ class _OneShotRun extends ShellRun implements ChunkedRun, DisownableRun {
       if (_interrupted) _killTree();
       await drained.timeout(_drainGrace, onTimeout: () {});
       await reading.cancel();
-      final dir = state?.readRunCwd(token);
-      if (!_interrupted) {
-        return ShellResult(
-          returnCode: code,
-          output: output.toString(),
-          cwd: dir,
-        );
-      }
       return ShellResult(
         returnCode: code,
         output: output.toString(),
-        cwd: dir,
+        cwd: state?.readRunCwd(token),
         timedOut: _timedOut,
-        exceptionInfo: _timedOut
+        exceptionInfo: !_interrupted
+            ? null
+            : _timedOut
             ? "The command timed out after ${shellDuration(timeout)} and was "
                   "${_escalated ? "killed" : "interrupted"}. Anything it "
                   "printed before that is above."

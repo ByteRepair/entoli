@@ -289,7 +289,7 @@ final class _SubAgentAction implements TurnAction {
   @override
   Future<ShellResult> get result => _answer.future;
 
-  @override
+  /// What the call answers with once it is moved to the background.
   ShellResult get backgroundAnswer => ShellResult(
     returnCode: 0,
     output: startedInBackground(_sub.id, _sub.agent),

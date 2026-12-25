@@ -130,18 +130,24 @@ class RemoteTurnDriver implements RemoteTurns {
   void _publish(String chatId, ChatViewState view) {
     final approvals = [for (final list in view.approvals.values) ...list];
     final asks = [for (final asked in view.questions.values) ...asked];
+    final subAgents = view.runningSubAgents.values.toList();
+    final steering = [
+      for (final say in view.steering)
+        SyncSteering(id: say.id, text: say.plainText),
+    ];
+    final calls = [
+      for (final job in view.runningJobs.values)
+        if (job.blocking) job.callId,
+    ];
     final signature = [
       view.isRunning,
       view.status,
       view.retry,
       [for (final a in approvals) a.id],
       [for (final a in asks) a.id],
-      [for (final a in view.runningSubAgents.values) "${a.id}:${a.callId}"],
-      [for (final say in view.steering) "${say.id}:${say.plainText}"],
-      [
-        for (final job in view.runningJobs.values)
-          if (job.blocking) job.callId,
-      ],
+      [for (final a in subAgents) "${a.id}:${a.callId}:${a.background}"],
+      [for (final say in steering) "${say.id}:${say.text}"],
+      calls,
     ].join("\u0000");
     if (_published[chatId] == signature) return;
     _published[chatId] = signature;
@@ -155,15 +161,9 @@ class RemoteTurnDriver implements RemoteTurns {
       ],
       status: view.status,
       retry: view.retry,
-      subAgents: view.runningSubAgents.values.toList(),
-      steering: [
-        for (final say in view.steering)
-          SyncSteering(id: say.id, text: say.plainText),
-      ],
-      calls: [
-        for (final job in view.runningJobs.values)
-          if (job.blocking) job.callId,
-      ],
+      subAgents: subAgents,
+      steering: steering,
+      calls: calls,
     );
   }
 

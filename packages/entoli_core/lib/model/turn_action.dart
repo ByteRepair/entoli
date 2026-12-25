@@ -28,20 +28,17 @@ abstract interface class TurnAction implements CallControls {
   /// The call this answers.
   String get callId;
 
-  /// The call's answer; completes when the work ends, or with
-  /// [backgroundAnswer] once it is moved to the background.
+  /// The call's answer; completes when the work ends, or with the
+  /// started-in-the-background answer once it is moved there.
   Future<ShellResult> get result;
-
-  /// What the call answers with once the work is moved to the background.
-  ShellResult get backgroundAnswer;
 
   /// What the work has printed so far, as it prints it; null where it prints
   /// nothing or nothing is watching.
   ValueListenable<String?>? get output;
 }
 
-/// A [ShellRun] as a [TurnAction]: a command the shell cannot leave running
-/// on its own — the chat's persistent shell, a sub-agent's one-shot — so it
+/// A [ShellRun] as a [TurnAction]: a command with no jobs to leave it in —
+/// a sub-agent's one-shot, a shell that cannot keep one running — so it
 /// cannot be moved to the background, and a stop interrupts it.
 final class ShellAction implements TurnAction {
   ShellAction(this.callId, this.run);
@@ -59,11 +56,6 @@ final class ShellAction implements TurnAction {
 
   @override
   Future<ShellResult> get result => run.result;
-
-  @override
-  ShellResult get backgroundAnswer => const ShellResult.failed(
-    "A command run in this shell cannot be moved to the background.",
-  );
 
   @override
   ValueListenable<String?>? get output => run.output;
@@ -87,9 +79,6 @@ final class SettledAction implements TurnAction {
 
   @override
   Future<ShellResult> get result => Future.value(_result);
-
-  @override
-  ShellResult get backgroundAnswer => _result;
 
   @override
   bool get canStop => false;

@@ -342,6 +342,26 @@ class BashTool extends AgentTool {
           ? turn.options.commandTimeout.inMilliseconds.clamp(0, cap)
           : requested.clamp(0, cap),
     );
+    // One shell, whatever the call runs as: only the script's timeout, whether
+    // it is the chat's command, and a restart differ between the shapes.
+    ShellRun start(
+      String script, {
+      required Duration timeout,
+      required bool oneShot,
+      required bool restart,
+    }) => turn.shell.start(
+      script,
+      cwd: turn.workspace,
+      home: turn.projectWorkspace,
+      timeout: timeout,
+      environment: turn.environment,
+      oneShot: oneShot,
+      restart: restart,
+      project: turn.project,
+      sandbox: sandbox,
+      readOnly: turn.readOnlyDirs,
+    );
+    final restart = boolArg(call.argumentsJson, "restart");
     final jobs = turn.backgroundJobs;
     if (jobs == null) {
       // No jobs on this shell — a sub-agent's, or a guest that cannot leave a
@@ -349,17 +369,11 @@ class BashTool extends AgentTool {
       return turn.perform(
         ShellAction(
           call.id,
-          turn.shell.start(
+          start(
             command,
-            cwd: turn.workspace,
-            home: turn.projectWorkspace,
             timeout: timeout,
-            environment: turn.environment,
             oneShot: offer.oneShot,
-            restart: boolArg(call.argumentsJson, "restart"),
-            project: turn.project,
-            sandbox: sandbox,
-            readOnly: turn.readOnlyDirs,
+            restart: restart,
           ),
         ),
       );
@@ -383,17 +397,11 @@ class BashTool extends AgentTool {
       logPath: log,
       blocking: !background,
       timeout: background ? null : timeout,
-      spawn: (script) => turn.shell.start(
+      spawn: (script) => start(
         script,
-        cwd: turn.workspace,
-        home: turn.projectWorkspace,
         timeout: BackgroundJobs.timeout,
-        environment: turn.environment,
         oneShot: background,
-        restart: !background && boolArg(call.argumentsJson, "restart"),
-        project: turn.project,
-        sandbox: sandbox,
-        readOnly: turn.readOnlyDirs,
+        restart: !background && restart,
       ),
     );
     if (background) return action.backgroundAnswer;

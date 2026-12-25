@@ -499,7 +499,7 @@ void main() {
       expect(Directory(fresh).existsSync(), isTrue);
     });
 
-    test("a persistent session recreates a deleted cwd on respawn", () async {
+    test("a command recreates a deleted cwd", () async {
       final shell = LocalShell();
       final cwd = p.join(home.path, "session");
       Directory(cwd).createSync();
@@ -515,8 +515,8 @@ void main() {
       Directory(cwd).deleteSync(recursive: true);
       expect(Directory(cwd).existsSync(), isFalse);
 
-      // `restart` forces a respawn, which has to put the directory back
-      // before standing in it again.
+      // `restart` drops the chat's state, and the spawn has to put the
+      // directory back before standing in it again.
       final result = await shell
           .start(
             "echo second",

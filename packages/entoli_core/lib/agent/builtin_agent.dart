@@ -305,9 +305,9 @@ class BuiltinAgent implements Turn {
   @override
   final Shell shell;
 
-  /// Whether the agent's commands run one-shot, each in a subshell gone when it
-  /// finishes, rather than the chat's persistent shell: a sub-agent's, where a
-  /// fan-out of workers wants concurrency. It reaches the shell at
+  /// Whether the agent's commands run one-shot, with none of the chat's shell
+  /// state carried in or out: a sub-agent's, where a fan-out of workers wants
+  /// concurrency. It reaches the shell at
   /// [shell.start] and the prompt at [agentSystemMessage], the two halves the
   /// model would otherwise be told different things about.
   final bool oneShot;
@@ -905,7 +905,6 @@ class BuiltinAgent implements Turn {
         _planTaskHeld = null;
         _asked = asked;
         _stepCalls = const [];
-        _markPreempted();
         final said = TurnRecorder.parts();
         final from = session.messages.length;
         void sayWhatWasSaid() {
@@ -1001,6 +1000,7 @@ class BuiltinAgent implements Turn {
   /// This turn's half of the conversation, rebuilt from what it has said: the
   /// only thing that writes to [session] during a turn.
   Stream<AgentEvent> _loop() async* {
+    _markPreempted();
     // A scope the session opened in an earlier turn is readied again: what
     // readied it, an MCP server's connection, may have gone since.
     for (final scope in toolScopesOf(offer)) {
@@ -1011,8 +1011,11 @@ class BuiltinAgent implements Turn {
       // Only after a step that ran tools: before the first, the prompt has
       // just gone, and a reply that ran none ends the turn, leaving what was
       // said to be queued as a turn of its own.
-      if (step > 0) yield* _steered();
-      _markPreempted();
+      if (step > 0) {
+        yield* _steered();
+        // The box is read: a preempt older than this step was one it was for.
+        _markPreempted();
+      }
       _sayWhatWasSaid();
 
       // One response per step, named before it starts: what streams out of it

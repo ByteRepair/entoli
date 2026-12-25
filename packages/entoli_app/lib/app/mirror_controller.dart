@@ -98,12 +98,14 @@ class MirrorChatController extends Notifier<ChatViewState>
 
   SyncHub get _hub => ref.read(syncHubProvider);
 
+  static final _epoch = DateTime.fromMillisecondsSinceEpoch(0);
+
   /// A steered say as the tray draws it: what it says and the id a verb
   /// names.
   static Message _steered(SyncSteering say) => Message(
     id: say.id,
     role: MessageRole.user,
-    createdAt: DateTime.fromMillisecondsSinceEpoch(0),
+    createdAt: _epoch,
     parts: [MessagePart.text(text: say.text)],
   );
 
@@ -254,4 +256,14 @@ class _RemoteCall implements CallControls {
     await _hub.backgroundCallRemote(_chatId, _callId);
     return true;
   }
+
+  @override
+  bool operator ==(Object other) =>
+      other is _RemoteCall &&
+      other._chatId == _chatId &&
+      other._callId == _callId &&
+      other.canBackground == canBackground;
+
+  @override
+  int get hashCode => Object.hash(_chatId, _callId, canBackground);
 }

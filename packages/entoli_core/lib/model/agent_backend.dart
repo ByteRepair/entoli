@@ -257,6 +257,9 @@ class SteerInbox {
 
   List<Message> get pending => List.unmodifiable(_pending);
 
+  /// Whether the say [id] is still waiting to be read here.
+  bool holds(String id) => _pending.any((m) => m.id == id);
+
   Message? withdraw(String id) {
     final at = _pending.indexWhere((m) => m.id == id);
     return at < 0 ? null : _pending.removeAt(at);
@@ -743,10 +746,10 @@ abstract class AgentBackend {
   /// Release resources for a chat (keeps on-disk data).
   Future<void> disposeChat(String chatId);
 
-  /// End the chat's persistent shell in [project]'s workspace, where the
-  /// shell runs one: the chat is leaving that project, and its shell is
-  /// standing in the directory that moves out from under it. The chat's
-  /// session and running turn are kept — a move is not a delete.
+  /// Forget what the chat's shell kept in [project]'s workspace, where the
+  /// shell runs: the chat is leaving that project, and the state it stands on
+  /// is in a directory that moves out from under it. The chat's session and
+  /// running turn are kept — a move is not a delete.
   void closeChatShell(String chatId, {required String? project});
 
   Future<List<ModelOption>> models();
