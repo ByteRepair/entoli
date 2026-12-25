@@ -1,13 +1,10 @@
 import "dart:async";
 import "dart:io";
-import "dart:typed_data";
 
 import "package:entoli_core/agent/builtin_agent.dart";
-import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/tools/agent_tool.dart";
 import "package:entoli_core/agent/tools/media_tool.dart";
 import "package:entoli_core/agent/tools/pdf_tool.dart";
-import "package:entoli_core/agent/tools/registry.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/media_tools.dart";
 import "package:entoli_core/model/models.dart";
@@ -20,96 +17,71 @@ import "../../fakes.dart";
 import "../../harness.dart" show waitFor;
 import "builtin_fakes.dart";
 
-class _FakeCall implements MediaCall {
-  _FakeCall(this.outcome, {this.onCancel});
-
-  @override
-  final Future<MediaOutcome> outcome;
-  final void Function()? onCancel;
-  int cancels = 0;
-
-  @override
-  void cancel() {
-    cancels++;
-    onCancel?.call();
-  }
-}
+const _pdf = pdfToolName, _media = mediaToolName, _image = imageToolName;
+const _takes = 'takes {"action": one of';
+const _png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+const _jpeg = [0xFF, 0xD8, 0xFF, 0xE0];
 
 /// The one port all three tools run through, recording what was asked.
 class _FakePort implements MediaPorts {
   final calls = <(String, Map<String, Object?>)>[];
   MediaOutcome outcome = const MediaOutcome.ok(<String, Object?>{});
-  Future<MediaOutcome> Function(String op, Map<String, Object?> args)? onCall;
-  void Function()? onCancel;
+  Future<MediaOutcome> Function(String, Map<String, Object?>)? onCall;
+  int cancels = 0;
 
   @override
-  MediaCall call(String op, Map<String, Object?> args) {
+  Future<MediaOutcome> call(String op, Map<String, Object?> args) {
     calls.add((op, Map.of(args)));
-    return _FakeCall(
-      onCall?.call(op, args) ?? Future.value(outcome),
-      onCancel: onCancel,
-    );
+    return onCall?.call(op, args) ?? Future.value(outcome);
   }
+
+  @override
+  void cancel() => cancels++;
+
+  @override
+  void close() {}
 }
 
-class _Turn {
-  _Turn(this.agent, this.workspace, this.port, this.asked, this.saved);
+typedef _T = ({BuiltinAgent agent, String workspace, _FakePort port});
 
-  final BuiltinAgent agent;
-  final String workspace;
-  final _FakePort port;
-  final List<ToolApproval> asked;
-  final List<(String, Uint8List)> saved;
+String _path(_T t, String name) => p.join(t.workspace, name);
 
-  String path(String name) => p.join(workspace, name);
-
-  String write(String path, [List<int> bytes = const [1, 2, 3]]) {
-    final file = File(path);
-    file.parent.createSync(recursive: true);
-    file.writeAsBytesSync(bytes);
-    return path;
-  }
+String _write(_T t, String name, [List<int> bytes = const [1, 2, 3]]) {
+  final path = _path(t, name);
+  File(path)
+    ..parent.createSync(recursive: true)
+    ..writeAsBytesSync(bytes);
+  return path;
 }
 
-String _outsidePath([String name = "outside"]) {
+String _outside([String name = "outside"]) {
   final dir = Directory.systemTemp.createTempSync("agent-media-outside");
   addTearDown(() => dir.deleteSync(recursive: true));
   return p.join(dir.path, name);
 }
 
-LlmCompletion _rawCall(String tool, String argumentsJson) => LlmCompletion(
-  message: LlmMessage(
-    role: LlmRole.assistant,
-    toolCalls: [
-      LlmToolCall(id: "raw-1", name: tool, argumentsJson: argumentsJson),
-    ],
-  ),
-);
-
-const _png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-const _jpeg = [0xFF, 0xD8, 0xFF, 0xE0];
+Map<String, Object?> _args(String? a, Map<String, Object?> e) => {
+  "action": ?a,
+  ...e,
+};
 
 void main() {
-  _Turn agentTurn(
+  _T build(
     FakeLlmClient client, {
     BuiltinSession? session,
     bool port = true,
     bool media = true,
-    bool seesImages = true,
-    bool savesResources = true,
-    ApproveMode approveMode = ApproveMode.never,
+    bool sees = true,
+    bool saves = true,
     StandingPermissions policy = const StandingPermissions(),
-    ApprovalResponse answer = ApprovalResponse.allow,
   }) {
     final root = Directory.systemTemp.createTempSync("agent-media-test");
     addTearDown(() => root.deleteSync(recursive: true));
     final workspace = p.join(root.path, "chats", "chat-1");
-    Directory(workspace).createSync(recursive: true);
     final project = p.join(root.path, "project");
+    Directory(workspace).createSync(recursive: true);
     Directory(project).createSync(recursive: true);
-    final port_ = _FakePort();
-    final asked = <ToolApproval>[];
-    final saved = <(String, Uint8List)>[];
+    final fake = _FakePort();
     final agent = BuiltinAgent(
       fs: const LocalFileSystem(),
       session: session ?? sessionOpening(const DocumentsScope()),
@@ -118,647 +90,308 @@ void main() {
       workspace: workspace,
       projectWorkspace: project,
       model: "fake-model",
-      approveMode: approveMode,
-      approve: (approval) async {
-        asked.add(approval);
-        return answer;
-      },
+      approveMode: ApproveMode.never,
+      approve: (_) async => ApprovalResponse.allow,
       answer: (request) => Future.value(request.unanswered),
       caps: AgentCapabilities.forTurn(
         commands: true,
         disabled: const {},
         media: media,
       ),
-      mediaTools: port ? port_ : null,
-      seesImages: seesImages,
+      mediaTools: port ? fake : null,
+      seesImages: sees,
       policy: () async => policy,
-      saveResource: savesResources
-          ? (filename, bytes) async {
-              saved.add((filename, bytes));
-              return "res-$filename";
-            }
-          : null,
+      saveResource: saves ? (_, _) async => "res" : null,
     );
-    return _Turn(agent, workspace, port_, asked, saved);
+    return (agent: agent, workspace: workspace, port: fake);
   }
 
-  FakeLlmClient clientCalling(String tool, Map<String, Object?> args) =>
-      FakeLlmClient([
-        [fileCall(tool, args)],
-        [saidOnly("done")],
-      ]);
+  Future<List<AgentEvent>> run(_T t) => t.agent.run(userMessage("go")).toList();
 
-  List<String> offered(FakeLlmClient client) => [
-    for (final tool in client.calls.first.tools) tool.name,
-  ];
+  _T scripted(
+    String tool,
+    String? action,
+    Map<String, Object?> extra, {
+    bool sees = true,
+    bool saves = true,
+    StandingPermissions policy = const StandingPermissions(),
+  }) => build(
+    FakeLlmClient([
+      [fileCall(tool, _args(action, extra))],
+      [saidOnly("done")],
+    ]),
+    session: sessionOpening(
+      tool == _media ? const MediaScope() : const DocumentsScope(),
+    ),
+    sees: sees,
+    saves: saves,
+    policy: policy,
+  );
 
-  Future<List<AgentEvent>> runTurn(_Turn t) =>
-      t.agent.run(userMessage("go")).toList();
-
-  Future<ToolResult> single(_Turn t) async {
-    final events = await runTurn(t);
-    return events.whereType<ToolResultEvent>().single.result;
+  Future<(_T, ToolResult)> call(
+    String tool,
+    String? action,
+    Map<String, Object?> extra, {
+    MediaOutcome? outcome,
+    StandingPermissions policy = const StandingPermissions(),
+  }) async {
+    final t = scripted(tool, action, extra, policy: policy);
+    if (outcome != null) t.port.outcome = outcome;
+    final events = await run(t);
+    return (t, events.whereType<ToolResultEvent>().single.result);
   }
 
-  group("what is offered", () {
-    test("the tools ride the port and their skill", () async {
-      final docs = FakeLlmClient([
-        [saidOnly("done")],
-      ]);
-      await runTurn(agentTurn(docs));
-      expect(offered(docs), containsAll([pdfToolName, imageToolName]));
-      expect(offered(docs), isNot(contains(mediaToolName)));
-
-      final mediaClient = FakeLlmClient([
-        [saidOnly("done")],
-      ]);
-      await runTurn(
-        agentTurn(mediaClient, session: sessionOpening(const MediaScope())),
-      );
-      expect(offered(mediaClient), contains(mediaToolName));
-      expect(offered(mediaClient), isNot(contains(pdfToolName)));
-
-      final closed = FakeLlmClient([
-        [saidOnly("done")],
-      ]);
-      await runTurn(agentTurn(closed, session: BuiltinSession()));
-      expect(offered(closed), isNot(contains(pdfToolName)));
-      expect(offered(closed), isNot(contains(imageToolName)));
-    });
-
-    test("no port, no tools even with the skill open", () async {
+  test("tools ride their skill and the media port", () async {
+    Future<Set<String>> names({
+      BuiltinSession? session,
+      bool port = true,
+      bool media = true,
+    }) async {
       final client = FakeLlmClient([
         [saidOnly("done")],
       ]);
-      await runTurn(agentTurn(client, port: false));
-      expect(offered(client), isNot(contains(pdfToolName)));
-      expect(offered(client), isNot(contains(imageToolName)));
-    });
+      await run(build(client, session: session, port: port, media: media));
+      return {for (final tool in client.calls.first.tools) tool.name};
+    }
 
-    test("the three tools are grouped for the agent editor", () {
-      final tools = {
-        for (final tool in agentTools(const ToolOffer())) tool.name: tool,
-      };
-      expect(tools[pdfToolName]?.group, ToolGroup.documents);
-      expect(tools[mediaToolName]?.group, ToolGroup.media);
-      expect(tools[imageToolName]?.group, ToolGroup.images);
-    });
+    expect(await names(), containsAll([_pdf, _image]));
+    expect(await names(), isNot(contains(_media)));
+    final media = await names(session: sessionOpening(const MediaScope()));
+    expect(media, contains(_media));
+    expect(media, isNot(contains(_pdf)));
+    expect(await names(session: BuiltinSession()), isNot(contains(_pdf)));
+    expect(await names(port: false), isNot(contains(_pdf)));
+    expect(await names(media: false), isNot(contains(_pdf)));
   });
 
-  group("argument validation", () {
-    test("every pdf action refuses what it cannot run", () async {
-      final cases = <(String, Map<String, Object?>)>[
-        (
-          'The pdf tool takes {"action": one of',
-          {"action": "explode", "path": "doc.pdf"},
-        ),
-        ("The pdf tool needs a path.", {"action": "info"}),
-        ("The pdf tool needs a path.", {"action": "extract_text"}),
-        (
-          "The pdf tool needs path and out_dir to render.",
-          {"action": "render", "path": "doc.pdf"},
-        ),
-        (
-          "The pdf tool needs inputs (two or more PDFs) and an output",
-          {
-            "action": "merge",
-            "inputs": ["a.pdf"],
-            "output": "all.pdf",
-          },
-        ),
-        (
-          "The pdf tool needs inputs (two or more PDFs) and an output",
-          {
-            "action": "merge",
-            "inputs": ["a.pdf", "b.pdf"],
-          },
-        ),
-        (
-          "The pdf tool needs path and out_dir to split.",
-          {"action": "split", "path": "doc.pdf"},
-        ),
-        (
-          "The pdf tool needs path, fields and output to fill_form.",
-          {
-            "action": "fill_form",
-            "path": "doc.pdf",
-            "fields": <String, String>{},
-          },
-        ),
-        (
-          "The pdf tool needs output and layout to create a PDF.",
-          {"action": "create", "output": "made.pdf"},
-        ),
-        (
-          "Each layout page must be an object.",
-          {
-            "action": "create",
-            "output": "made.pdf",
-            "layout": ["not a page"],
-          },
-        ),
-        (
-          "Each layout item must be an object.",
-          {
-            "action": "create",
-            "output": "made.pdf",
-            "layout": [
-              {
-                "items": ["not an item"],
-              },
-            ],
-          },
-        ),
-      ];
-      for (final (message, args) in cases) {
-        final client = clientCalling(pdfToolName, args);
-        final t = agentTurn(client);
-        final result = await single(t);
-        expect(result.returnCode, -1, reason: "$args");
-        expect(result.exceptionInfo, contains(message), reason: "$args");
-        expect(t.port.calls, isEmpty, reason: "$args");
-      }
-    });
-
-    test("arguments that are not a JSON object are refused", () async {
-      final client = FakeLlmClient([
-        [_rawCall(pdfToolName, "[1,2]")],
-        [saidOnly("done")],
-      ]);
-      final t = agentTurn(client);
-      final result = await single(t);
+  test("unknown actions and missing arguments are refused", () async {
+    final bad = <(String, String?, Map<String, Object?>, String)>[
+      (_pdf, "explode", {"path": "a"}, ""),
+      (_pdf, null, {"path": "a"}, ""),
+      (_pdf, "info", const {}, "needs a path"),
+      (_pdf, "render", {"path": "a"}, "path and out_dir to render"),
+      (
+        _pdf,
+        "merge",
+        {
+          "inputs": ["a"],
+        },
+        "two or more PDFs",
+      ),
+      (_media, "explode", const {}, ""),
+      (_media, null, const {}, ""),
+      (_media, "probe", const {}, "needs a path to probe"),
+      (_media, "convert", {"path": "v"}, "path and output to convert"),
+      (_image, "explode", const {}, ""),
+      (_image, null, {"path": "i"}, ""),
+      (_image, "identify", const {}, "needs a path to identify"),
+      (_image, "convert", {"path": "i"}, "needs an output to convert"),
+      (_image, "rotate", {"path": "i", "output": "o"}, "degrees"),
+    ];
+    for (final (tool, action, extra, message) in bad) {
+      final (t, result) = await call(tool, action, extra);
+      final why = "$tool $action $extra";
+      expect(result.returnCode, -1, reason: why);
       expect(
         result.exceptionInfo,
-        contains('The pdf tool takes {"action": one of'),
+        contains(
+          action == null || action == "explode"
+              ? "The $tool tool $_takes"
+              : message,
+        ),
+        reason: why,
       );
-      expect(t.port.calls, isEmpty);
-    });
-
-    test("every media action refuses what it cannot run", () async {
-      final cases = <(String, Map<String, Object?>)>[
-        (
-          'The media tool takes {"action": one of',
-          {"action": "explode", "path": "clip.mp4"},
-        ),
-        ("The media tool needs a path to probe.", {"action": "probe"}),
-        (
-          "The media tool needs inputs (two or more files) and an output to concat.",
-          {
-            "action": "concat",
-            "inputs": ["a.mp4"],
-            "output": "all.mp4",
-          },
-        ),
-        (
-          "The media tool needs path and output to convert.",
-          {"action": "convert", "path": "clip.mp4"},
-        ),
-        (
-          "The media tool needs path and output to extract_audio.",
-          {"action": "extract_audio", "output": "out.wav"},
-        ),
-        (
-          "The media tool needs path and output to thumbnail.",
-          {"action": "thumbnail", "path": "clip.mp4"},
-        ),
-      ];
-      for (final (message, args) in cases) {
-        final client = clientCalling(mediaToolName, args);
-        final t = agentTurn(
-          client,
-          session: sessionOpening(const MediaScope()),
-        );
-        final result = await single(t);
-        expect(result.exceptionInfo, contains(message), reason: "$args");
-        expect(t.port.calls, isEmpty, reason: "$args");
-      }
-    });
-
-    test("every image action refuses what it cannot run", () async {
-      final cases = <(String, Map<String, Object?>)>[
-        (
-          'The image_edit tool takes {"action": one of',
-          {"action": "explode", "path": "pic.png"},
-        ),
-        (
-          "The image_edit tool needs a path to identify.",
-          {"action": "identify"},
-        ),
-        (
-          "The image_edit tool needs a path to convert.",
-          {"action": "convert", "output": "pic.jpg"},
-        ),
-        (
-          "The image_edit tool needs an output to resize.",
-          {"action": "resize", "path": "pic.png"},
-        ),
-        (
-          "The image_edit tool needs inputs to montage.",
-          {"action": "montage", "output": "grid.png"},
-        ),
-        (
-          "The image_edit tool needs overlay to composite.",
-          {"action": "composite", "path": "pic.png", "output": "both.png"},
-        ),
-      ];
-      for (final (message, args) in cases) {
-        final client = clientCalling(imageToolName, args);
-        final t = agentTurn(client);
-        final result = await single(t);
-        expect(result.exceptionInfo, contains(message), reason: "$args");
-        expect(t.port.calls, isEmpty, reason: "$args");
-      }
-    });
+      expect(t.port.calls, isEmpty, reason: why);
+    }
   });
 
-  group("the operations the tools call", () {
-    test("every pdf action runs its operation", () async {
-      final cases = <(String, Map<String, Object?>)>[
-        (PdfOp.info.op, {"action": "info", "path": "doc.pdf"}),
-        (PdfOp.extractText.op, {"action": "extract_text", "path": "doc.pdf"}),
-        (
-          PdfOp.render.op,
-          {"action": "render", "path": "doc.pdf", "out_dir": "pages"},
-        ),
-        (
-          PdfOp.merge.op,
-          {
-            "action": "merge",
-            "inputs": ["a.pdf", "b.pdf"],
-            "output": "all.pdf",
-          },
-        ),
-        (
-          PdfOp.split.op,
-          {"action": "split", "path": "doc.pdf", "out_dir": "pages"},
-        ),
-        (
-          PdfOp.fillForm.op,
-          {
-            "action": "fill_form",
-            "path": "doc.pdf",
-            "fields": {"name": "Ada"},
-            "output": "filled.pdf",
-          },
-        ),
-        (
-          PdfOp.create.op,
-          {
-            "action": "create",
-            "output": "made.pdf",
-            "layout": [
-              {
-                "items": [
-                  {"type": "text", "text": "Hi", "x": 72, "y": 72},
-                ],
-              },
-            ],
-          },
-        ),
-      ];
-      for (final (op, args) in cases) {
-        final client = clientCalling(pdfToolName, args);
-        final t = agentTurn(client);
-        final result = await single(t);
-        expect(result.returnCode, 0, reason: "$args");
-        expect(t.port.calls.single.$1, op, reason: "$args");
+  test("actions map to ops and forward arguments", () async {
+    final cases = <(String, String, Map<String, Object?>)>[
+      (_pdf, "info", {"path": "a"}),
+      (_pdf, "extract_text", {"path": "a"}),
+      (_pdf, "render", {"path": "a", "out_dir": "d", "dpi": 200, "pages": "1"}),
+      (
+        _pdf,
+        "merge",
+        {
+          "inputs": ["a", "b"],
+          "output": "o",
+        },
+      ),
+      (_media, "probe", {"path": "v"}),
+      (_media, "convert", {"path": "v", "output": "o", "crf": 28}),
+      (_media, "thumbnail", {"path": "v", "output": "t", "time": 2}),
+      (_image, "identify", {"path": "i"}),
+      (_image, "convert", {"path": "i", "output": "o"}),
+      (_image, "resize", {"path": "i", "output": "o", "fit": "fill"}),
+      (_image, "crop", {"path": "i", "output": "o", "width": 8}),
+      (_image, "rotate", {"path": "i", "output": "o", "degrees": 90}),
+    ];
+    for (final (tool, action, extra) in cases) {
+      final (t, result) = await call(tool, action, extra);
+      final why = "$tool $action";
+      expect(result.returnCode, 0, reason: why);
+      expect(t.port.calls.single.$1, _opFor(tool, action), reason: why);
+      final sent = t.port.calls.single.$2;
+      for (final MapEntry(:key, :value) in extra.entries) {
+        final expected = switch (key) {
+          "path" || "output" || "out_dir" => _path(t, value as String),
+          "inputs" => [for (final f in value as List<String>) _path(t, f)],
+          _ => value,
+        };
+        expect(sent[key], expected, reason: "$why $key");
       }
-    });
-
-    test("every media action runs its operation", () async {
-      final cases = <(String, Map<String, Object?>)>[
-        (MediaOp.probe.op, {"action": "probe", "path": "clip.mp4"}),
-        (
-          MediaOp.convert.op,
-          {
-            "action": "convert",
-            "path": "clip.mp4",
-            "output": "out.webm",
-            "crf": 28,
-          },
-        ),
-        (
-          MediaOp.extractAudio.op,
-          {"action": "extract_audio", "path": "clip.mp4", "output": "out.wav"},
-        ),
-        (
-          MediaOp.thumbnail.op,
-          {
-            "action": "thumbnail",
-            "path": "clip.mp4",
-            "output": "thumb.png",
-            "time": 2,
-          },
-        ),
-        (
-          MediaOp.concat.op,
-          {
-            "action": "concat",
-            "inputs": ["a.mp4", "b.mp4"],
-            "output": "all.mp4",
-          },
-        ),
-      ];
-      for (final (op, args) in cases) {
-        final client = clientCalling(mediaToolName, args);
-        final t = agentTurn(
-          client,
-          session: sessionOpening(const MediaScope()),
-        );
-        final result = await single(t);
-        expect(result.returnCode, 0, reason: "$args");
-        expect(t.port.calls.single.$1, op, reason: "$args");
-      }
-    });
-
-    test("every image action runs its operation", () async {
-      final cases = <(String, Map<String, Object?>)>[
-        (ImageOp.identify.op, {"action": "identify", "path": "pic.png"}),
-        (
-          ImageOp.convert.op,
-          {"action": "convert", "path": "pic.png", "output": "pic.jpg"},
-        ),
-        (
-          ImageOp.resize.op,
-          {
-            "action": "resize",
-            "path": "pic.png",
-            "output": "small.png",
-            "width": 16,
-          },
-        ),
-        (
-          ImageOp.crop.op,
-          {
-            "action": "crop",
-            "path": "pic.png",
-            "output": "cut.png",
-            "width": 8,
-            "height": 8,
-          },
-        ),
-        (
-          ImageOp.rotate.op,
-          {"action": "rotate", "path": "pic.png", "output": "turned.png"},
-        ),
-        (
-          ImageOp.composite.op,
-          {
-            "action": "composite",
-            "path": "pic.png",
-            "overlay": "mark.png",
-            "output": "both.png",
-          },
-        ),
-        (
-          ImageOp.montage.op,
-          {
-            "action": "montage",
-            "inputs": ["a.png", "b.png"],
-            "output": "grid.png",
-          },
-        ),
-        (
-          ImageOp.strip.op,
-          {"action": "strip", "path": "pic.png", "output": "clean.png"},
-        ),
-      ];
-      for (final (op, args) in cases) {
-        final client = clientCalling(imageToolName, args);
-        final t = agentTurn(client);
-        final result = await single(t);
-        expect(result.returnCode, 0, reason: "$args");
-        expect(t.port.calls.single.$1, op, reason: "$args");
-      }
-    });
-
-    test("paths resolve and the model's options reach the shim", () async {
-      final merge = clientCalling(pdfToolName, {
-        "action": "merge",
-        "inputs": ["a.pdf", "b.pdf"],
-        "output": "all.pdf",
-      });
-      final a = agentTurn(merge);
-      await single(a);
-      expect(a.port.calls.single.$2["inputs"], [
-        a.path("a.pdf"),
-        a.path("b.pdf"),
-      ]);
-      expect(a.port.calls.single.$2["output"], a.path("all.pdf"));
-
-      final convert = clientCalling(mediaToolName, {
-        "action": "convert",
-        "path": "clip.mp4",
-        "output": "out.webm",
-        "crf": 28,
-      });
-      final b = agentTurn(convert, session: sessionOpening(const MediaScope()));
-      await single(b);
-      expect(b.port.calls.single.$2["path"], b.path("clip.mp4"));
-      expect(b.port.calls.single.$2["crf"], 28);
-    });
-
-    test(
-      "extract_text answers the text itself, and a shim error fails",
-      () async {
-        final text = clientCalling(pdfToolName, {
-          "action": "extract_text",
-          "path": "doc.pdf",
-        });
-        final a = agentTurn(text);
-        a.port.outcome = const MediaOutcome.ok({"text": "Hello pages"});
-        expect((await single(a)).output, "Hello pages");
-
-        final failed = clientCalling(pdfToolName, {
-          "action": "info",
-          "path": "doc.pdf",
-        });
-        final b = agentTurn(failed);
-        b.port.outcome = const MediaOutcome.failed("cannot open the PDF");
-        final result = await single(b);
-        expect(result.returnCode, -1);
-        expect(result.exceptionInfo, "cannot open the PDF");
-      },
-    );
+    }
   });
 
-  group("paths and the gate", () {
-    test("a read rule sees the input path", () async {
-      final path = _outsidePath("secret.mp4");
-      final client = clientCalling(mediaToolName, {
-        "action": "probe",
-        "path": path,
-      });
-      final t = agentTurn(
-        client,
-        session: sessionOpening(const MediaScope()),
-        policy: StandingPermissions(
-          permissions: [
-            PermissionRule(
-              tool: mediaToolName,
-              pattern: path,
-              decision: PermissionDecision.deny,
-            ),
-          ],
-        ),
-      );
-      t.write(path);
-      final result = await single(t);
-      expect(result.exceptionInfo, contains("Denied by a permission rule"));
-      expect(result.decidedBy, PermissionSource.rule);
-      expect(t.port.calls, isEmpty);
-    });
-
-    test("a deny rule on the output refuses the write", () async {
-      final outDir = _outsidePath("export");
-      final client = clientCalling(pdfToolName, {
-        "action": "render",
-        "path": "doc.pdf",
-        "out_dir": outDir,
-      });
-      final t = agentTurn(
-        client,
-        policy: StandingPermissions(
-          permissions: [
-            PermissionRule(
-              tool: pdfToolName,
-              pattern: outDir,
-              decision: PermissionDecision.deny,
-            ),
-          ],
-        ),
-      );
-      t.write(t.path("doc.pdf"));
-      final result = await single(t);
-      expect(result.exceptionInfo, contains("Denied by a permission rule"));
-      expect(t.port.calls, isEmpty);
-    });
-
-    test(
-      "a path outside the workspaces is refused before any work runs",
-      () async {
-        for (final (tool, scope, args)
-            in <(String, BuiltinSession, Map<String, Object?>)>[
-              (
-                pdfToolName,
-                sessionOpening(const DocumentsScope()),
-                {"action": "render", "out_dir": "pages"},
-              ),
-              (
-                mediaToolName,
-                sessionOpening(const MediaScope()),
-                {"action": "convert", "output": "out.mp4"},
-              ),
-              (
-                imageToolName,
-                sessionOpening(const DocumentsScope()),
-                {"action": "resize", "output": "out.png"},
-              ),
-            ]) {
-          final path = _outsidePath("outside");
-          final client = clientCalling(tool, {...args, "path": path});
-          final t = agentTurn(client, session: scope);
-          t.write(path);
-          final result = await single(t);
-          expect(result.exceptionInfo, contains("outside the workspaces"));
-          expect(t.port.calls, isEmpty, reason: tool);
-          expect(t.asked, isEmpty, reason: tool);
-        }
-      },
-    );
+  test("extract_text wording and shim failure", () async {
+    final (_, text) = await call(_pdf, "extract_text", {
+      "path": "a",
+    }, outcome: const MediaOutcome.ok({"text": "Hello pages"}));
+    expect(text.output, "Hello pages");
+    final (_, failed) = await call(_pdf, "info", {
+      "path": "a",
+    }, outcome: const MediaOutcome.failed("cannot open the PDF"));
+    expect(failed.returnCode, -1);
+    expect(failed.exceptionInfo, "cannot open the PDF");
   });
 
-  group("images shown to the model", () {
-    test("rendered pages attach, first four files, images only", () async {
-      final client = clientCalling(pdfToolName, {
-        "action": "render",
-        "path": "doc.pdf",
-        "out_dir": "pages",
+  test("stopping cancels the port call and says Stopped.", () async {
+    final t = scripted(_pdf, "info", {"path": "a"});
+    _write(t, "a");
+    final pending = Completer<MediaOutcome>();
+    t.port.onCall = (_, _) => pending.future;
+    final events = <AgentEvent>[];
+    final done = t.agent.run(userMessage("go")).forEach(events.add);
+    await waitFor(() => t.port.calls.isNotEmpty, what: "the call to start");
+    await t.agent.cancel();
+    await done;
+    expect(t.port.cancels, 1);
+    final result = events.whereType<ToolResultEvent>().single.result;
+    expect(result.returnCode, -1);
+    expect(result.exceptionInfo, "Stopped.");
+    expect(events.last, isA<DoneEvent>());
+  });
+
+  test("outside paths refused, grants allowed, outputs gated", () async {
+    for (final (tool, action, extra)
+        in <(String, String, Map<String, Object?>)>[
+          (_pdf, "render", {"out_dir": "d"}),
+          (_media, "convert", {"output": "o"}),
+          (_image, "resize", {"output": "o"}),
+        ]) {
+      final (t, result) = await call(tool, action, {
+        ...extra,
+        "path": _outside(),
       });
-      final t = agentTurn(client);
-      t.write(t.path("doc.pdf"));
-      t.port.outcome = MediaOutcome.ok({
-        "files": [
-          t.write(t.path("pages/page-1.png"), _png),
-          t.write(t.path("pages/page-2.jpg"), _jpeg),
-          t.write(t.path("pages/notes.txt"), "notes".codeUnits),
-          t.path("pages/missing.png"),
-          t.write(t.path("pages/page-5.png"), _png),
+      expect(result.exceptionInfo, contains("outside the workspaces"));
+      expect(t.port.calls, isEmpty, reason: tool);
+    }
+
+    final path = _outside("v");
+    final (grantedTurn, granted) = await call(_media, "convert", {
+      "path": path,
+      "output": "o",
+    }, policy: StandingPermissions(writableDirs: [p.dirname(path)]));
+    expect(granted.returnCode, 0);
+    expect(grantedTurn.port.calls.single.$2["path"], path);
+
+    final out = _outside("o");
+    final (deniedTurn, denied) = await call(
+      _media,
+      "convert",
+      {"path": "v", "output": out},
+      policy: StandingPermissions(
+        permissions: [
+          PermissionRule(
+            tool: _media,
+            pattern: out,
+            decision: PermissionDecision.deny,
+          ),
         ],
-      });
-      final events = await runTurn(t);
-      expect(events.whereType<ImageEvent>().map((e) => e.part.filename), [
-        "page-1.png",
-        "page-2.jpg",
-      ]);
-      expect(t.saved.map((e) => e.$1), ["page-1.png", "page-2.jpg"]);
-      expect(events.whereType<ToolResultEvent>().single.result.returnCode, 0);
-    });
-
-    test("no images where the model does not see", () async {
-      final client = clientCalling(pdfToolName, {
-        "action": "render",
-        "path": "doc.pdf",
-        "out_dir": "pages",
-      });
-      final t = agentTurn(client, seesImages: false);
-      t.write(t.path("doc.pdf"));
-      t.port.outcome = MediaOutcome.ok({
-        "files": [t.write(t.path("pages/page-1.png"), _png)],
-      });
-      final events = await runTurn(t);
-      expect(events.whereType<ImageEvent>(), isEmpty);
-    });
-
-    test("an edited image attaches the same way", () async {
-      final client = clientCalling(imageToolName, {
-        "action": "resize",
-        "path": "pic.png",
-        "output": "small.png",
-      });
-      final t = agentTurn(client);
-      t.port.outcome = MediaOutcome.ok({
-        "files": [t.write(t.path("small.png"), _png)],
-      });
-      final events = await runTurn(t);
-      expect(events.whereType<ImageEvent>().map((e) => e.part.filename), [
-        "small.png",
-      ]);
-    });
+      ),
+    );
+    expect(denied.exceptionInfo, contains("Denied by a permission rule"));
+    expect(denied.decidedBy, PermissionSource.rule);
+    expect(deniedTurn.port.calls, isEmpty);
   });
 
-  group("stopping", () {
-    test("a stopped outcome reads as stopped", () async {
-      final client = clientCalling(mediaToolName, {
-        "action": "probe",
-        "path": "clip.mp4",
-      });
-      final t = agentTurn(client, session: sessionOpening(const MediaScope()));
-      t.port.outcome = const MediaOutcome.stopped();
-      final result = await single(t);
-      expect(result.returnCode, -1);
-      expect(result.exceptionInfo, "Stopped.");
+  Future<List<String>> attached(List<(String, List<int>?)> files) async {
+    final t = scripted(_pdf, "render", {"path": "a", "out_dir": "d"});
+    _write(t, "a");
+    t.port.outcome = MediaOutcome.ok({
+      "files": [
+        for (final (name, bytes) in files)
+          if (bytes == null)
+            _path(t, "d/$name")
+          else
+            _write(t, "d/$name", bytes),
+      ],
     });
+    final events = await run(t);
+    return [for (final e in events.whereType<ImageEvent>()) e.part.filename];
+  }
 
-    test("stopping the turn cancels the call that is running", () async {
-      final client = clientCalling(pdfToolName, {
-        "action": "info",
-        "path": "doc.pdf",
+  test("render attaches four images and skips unreadable", () async {
+    expect(await attached([for (var i = 1; i <= 5; i++) ("p$i.png", _png)]), [
+      "p1.png",
+      "p2.png",
+      "p3.png",
+      "p4.png",
+    ]);
+    expect(
+      await attached([
+        ("p1.png", _png),
+        ("notes.txt", "notes".codeUnits),
+        ("missing.png", null),
+        ("p2.jpg", _jpeg),
+        ("p5.png", _png),
+      ]),
+      ["p1.png", "p2.jpg"],
+    );
+  });
+
+  test("attachments honour seesImages and savesResources", () async {
+    for (final options in [
+      (sees: false, saves: true),
+      (sees: true, saves: false),
+    ]) {
+      final t = scripted(
+        _pdf,
+        "render",
+        {"path": "a", "out_dir": "d"},
+        sees: options.sees,
+        saves: options.saves,
+      );
+      _write(t, "a");
+      t.port.outcome = MediaOutcome.ok({
+        "files": [_write(t, "d/p1.png", _png)],
       });
-      final t = agentTurn(client);
-      t.write(t.path("doc.pdf"));
-      final pending = Completer<MediaOutcome>();
-      var cancelled = false;
-      t.port.onCall = (_, _) => pending.future;
-      t.port.onCancel = () => cancelled = true;
-      final events = <AgentEvent>[];
-      final done = t.agent.run(userMessage("go")).forEach(events.add);
-      await waitFor(() => t.port.calls.isNotEmpty, what: "the call to start");
-      await t.agent.cancel();
-      await done;
-      expect(cancelled, isTrue);
-      expect(t.port.calls.single.$1, PdfOp.info.op);
-      expect(events.last, isA<DoneEvent>());
-    });
+      final events = await run(t);
+      expect(events.whereType<ImageEvent>(), isEmpty, reason: "$options");
+    }
+
+    for (final (tool, action, extra)
+        in <(String, String, Map<String, Object?>)>[
+          (_media, "thumbnail", {"path": "v", "output": "t"}),
+          (_image, "rotate", {"path": "i", "output": "o", "degrees": 90}),
+        ]) {
+      final t = scripted(tool, action, extra);
+      t.port.outcome = MediaOutcome.ok({
+        "files": [_write(t, "a.png", _png), _write(t, "b.png", _png)],
+      });
+      final events = await run(t);
+      expect(
+        [for (final e in events.whereType<ImageEvent>()) e.part.filename],
+        ["a.png"],
+        reason: tool,
+      );
+    }
   });
 }
+
+String _opFor(String tool, String action) => switch (tool) {
+  _pdf => PdfOp.values.firstWhere((o) => o.action == action).op,
+  _media => MediaOp.values.firstWhere((o) => o.action == action).op,
+  _ => ImageOp.values.byName(action).op,
+};

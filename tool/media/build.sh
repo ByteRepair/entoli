@@ -1,18 +1,7 @@
 #!/usr/bin/env bash
-# Builds the media shim for one target, against the pinned PDFium, FFmpeg and
-# ImageMagick release archives, and stages it where the app bundles it from.
-#
-#   tool/media/build.sh linux-x64
-#
-# The host must match the target: Linux for android/linux, macOS for ios/macos,
-# Windows (Git Bash) for win. Targets: android-arm64, ios-device-arm64,
-# ios-simulator-arm64, macos-arm64, linux-x64, win-x64.
-#
-# Output:
-#   build/media/<target>/libentoli_media.{so,dylib}, entoli_media.dll
-#   build/media/<target>/*.so, *.dll (FFmpeg's shared libraries, beside it)
-#   macOS/iOS: build/media/<target>/EntoliMedia.framework, and
-#              tool/media/dist/EntoliMedia.xcframework from the slices present.
+# Builds the media shim for one target (android-arm64, ios-device-arm64,
+# ios-simulator-arm64, macos-arm64, linux-x64, win-x64) against the pinned
+# PDFium, FFmpeg and ImageMagick archives, staging it in build/media/<target>.
 set -euo pipefail
 
 target=${1:?usage: build.sh <target>}
@@ -23,15 +12,11 @@ source "$root/tool/fetch.sh"
 
 work=${WORK_DIR:-$here/build}
 stage=${MEDIA_STAGE_DIR:-$root/build/media}/$target
-jobs=${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}
 
 case $target in
-  android-arm64)       os=android cpu=arm64 host=linux ;;
-  ios-device-arm64)    os=ios     cpu=arm64 host=mac ;;
-  ios-simulator-arm64) os=ios     cpu=arm64 host=mac ;;
-  macos-arm64)         os=mac     cpu=arm64 host=mac ;;
-  linux-x64)           os=linux   cpu=x64   host=linux ;;
-  win-x64)             os=win     cpu=x64   host=win ;;
+  android-arm64|linux-x64)                          host=linux ;;
+  ios-device-arm64|ios-simulator-arm64|macos-arm64) host=mac ;;
+  win-x64)                                          host=win ;;
   *) echo "unknown target: $target" >&2; exit 2 ;;
 esac
 
@@ -105,27 +90,30 @@ fi
 rm -rf "$stage"
 mkdir -p "$stage"
 
+# FFmpeg ships as separate shared libraries; every target links these.
+ffmpeg_libs=(-L"$ffmpeg/lib" -lavcodec -lavformat -lavutil -lswscale -lswresample)
+
 # Compiles the shim's C sources with [cc] into [dir], leaving the objects in
-# the array [compiled].
+# the array [compiled]; any further arguments are extra compiler flags.
 compile_objects() {
   local cc=$1 dir=$2 src obj
+  shift 2
   compiled=()
   mkdir -p "$dir"
   for src in "${sources[@]}"; do
     obj="$dir/$(basename "${src%.c}").o"
-    $cc -O2 -fPIC -fvisibility=hidden -std=c11 -w "${defs[@]}" "${inc[@]}" \
+    $cc -O2 -fPIC -fvisibility=hidden -std=c11 -w "$@" "${defs[@]}" "${inc[@]}" \
       -c "$src" -o "$obj"
     compiled+=("$obj")
   done
 }
 
-# Compiles the shim as C and links with [cxx]: PDFium and ImageMagick are C++,
+# Compiles the shim as C and links it with [cxx]: PDFium and ImageMagick are C++,
 # and a C driver links no C++ runtime.
-build_shared_unix() {
+build_shared() {
   local cc=$1 cxx=$2 out=$3 libs=("${@:4}")
   compile_objects "$cc" "$work/objects/$target"
-  $cxx -O2 -shared "${compiled[@]}" \
-    -Wl,--version-script,"$here/shim/exports.map" -o "$out" "${libs[@]}"
+  $cxx -O2 -shared "${compiled[@]}" -o "$out" "${libs[@]}"
 }
 
 # Assembles the XCFramework from whichever Apple slices have been built.
@@ -148,11 +136,11 @@ xcframework() {
 case $target in
   linux-x64)
     echo "==> linking libentoli_media.so (linux-x64)"
-    build_shared_unix cc c++ "$stage/libentoli_media.so" \
+    build_shared cc c++ "$stage/libentoli_media.so" \
+      -Wl,--version-script,"$here/shim/exports.map" \
       -Wl,-soname,libentoli_media.so -Wl,-rpath,'$ORIGIN' \
       -Wl,--no-undefined -static-libstdc++ -static-libgcc \
-      "$pdfium/lib/libpdfium.a" "${magick_libs[@]}" \
-      -L"$ffmpeg/lib" -lavcodec -lavformat -lavutil -lswscale -lswresample \
+      "$pdfium/lib/libpdfium.a" "${magick_libs[@]}" "${ffmpeg_libs[@]}" \
       -lm -lpthread -ldl
     strip --strip-unneeded "$stage/libentoli_media.so"
     cp -a "$ffmpeg/lib"/lib*.so* "$stage/"
@@ -164,11 +152,11 @@ case $target in
     cc=$tc/bin/aarch64-linux-android26-clang
     cxx=$tc/bin/aarch64-linux-android26-clang++
     echo "==> linking libentoli_media.so (android-arm64)"
-    build_shared_unix "$cc" "$cxx" "$stage/libentoli_media.so" \
+    build_shared "$cc" "$cxx" "$stage/libentoli_media.so" \
+      -Wl,--version-script,"$here/shim/exports.map" \
       -Wl,-soname,libentoli_media.so \
       -Wl,--no-undefined -Wl,-z,max-page-size=16384 -static-libstdc++ \
-      "$pdfium/lib/libpdfium.a" "${magick_libs[@]}" \
-      -L"$ffmpeg/lib" -lavcodec -lavformat -lavutil -lswscale -lswresample \
+      "$pdfium/lib/libpdfium.a" "${magick_libs[@]}" "${ffmpeg_libs[@]}" \
       -lm -llog
     "$tc/bin/llvm-strip" --strip-unneeded "$stage/libentoli_media.so"
     cp -a "$ffmpeg/lib"/lib*.so* "$stage/"
@@ -176,14 +164,11 @@ case $target in
 
   win-x64)
     echo "==> linking entoli_media.dll (win-x64)"
-    compile_objects gcc "$work/objects/$target"
-    g++ -O2 "${compiled[@]}" \
-      -shared -Wl,--exclude-all-symbols -Wl,--out-implib,"$work/entoli_media.dll.a" \
+    build_shared gcc g++ "$stage/entoli_media.dll" \
+      -Wl,--exclude-all-symbols -Wl,--out-implib,"$work/entoli_media.dll.a" \
       -static-libstdc++ -static-libgcc \
-      "$pdfium/lib/pdfium.lib" "${magick_libs[@]}" \
-      -L"$ffmpeg/lib" -lavcodec -lavformat -lavutil -lswscale -lswresample \
-      -lm -lpthread \
-      -o "$stage/entoli_media.dll"
+      "$pdfium/lib/pdfium.lib" "${magick_libs[@]}" "${ffmpeg_libs[@]}" \
+      -lm -lpthread
     strip --strip-unneeded "$stage/entoli_media.dll"
     cp -a "$ffmpeg/bin"/*.dll "$stage/"
     ;;
@@ -199,11 +184,9 @@ case $target in
       plist_min='<key>LSMinimumSystemVersion</key><string>15.0</string>'
     else
       sdk=iphoneos
-      min=-miphoneos-version-min=26.0
       sim=""
       if [ "$target" = ios-simulator-arm64 ]; then
         sdk=iphonesimulator
-        min=-mios-simulator-version-min=26.0
         sim="-simulator"
       fi
       cc=$(xcrun --sdk "$sdk" -f clang)
@@ -218,15 +201,14 @@ case $target in
     fw=$stage/EntoliMedia.framework
     mkdir -p "$fw/Frameworks"
     # bash 3.2 (macOS) treats an empty array as unset under set -u.
-    $cc -O2 -std=c11 -w -fPIC -fvisibility=hidden "${arch[@]}" \
-      ${sysroot[@]+"${sysroot[@]}"} \
-      -dynamiclib -install_name @rpath/EntoliMedia.framework/EntoliMedia \
+    compile_objects "$cc" "$work/objects/$target" "${arch[@]}" \
+      ${sysroot[@]+"${sysroot[@]}"}
+    $cc -dynamiclib -install_name @rpath/EntoliMedia.framework/EntoliMedia \
       -Wl,-rpath,@loader_path/Frameworks \
       -Wl,-exported_symbols_list,"$here/shim/exports.txt" \
-      "${defs[@]}" "${inc[@]}" "${sources[@]}" \
-      "$pdfium/lib/libpdfium.a" "${magick_libs[@]}" \
-      -L"$ffmpeg/lib" -lavcodec -lavformat -lavutil -lswscale -lswresample \
-      -lc++ -lm "${frameworks[@]}" \
+      "${arch[@]}" ${sysroot[@]+"${sysroot[@]}"} \
+      "${compiled[@]}" "$pdfium/lib/libpdfium.a" "${magick_libs[@]}" \
+      "${ffmpeg_libs[@]}" -lc++ -lm "${frameworks[@]}" \
       -o "$fw/EntoliMedia"
     strip -x "$fw/EntoliMedia"
     cp -a "$ffmpeg/lib"/*.dylib "$fw/Frameworks/"

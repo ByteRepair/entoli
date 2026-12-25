@@ -3,7 +3,7 @@ Lesser General Public License, version 2.1 or later, built with
 --disable-gpl --disable-nonfree --disable-version3.
 
 Corresponding source for FFmpeg 8.1.4:
-https://github.com/ByteRepair/ffmpeg/releases/download/ffmpeg-8.1.4
+https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz
 (upstream signature: https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz.asc)
 
 The build configuration of each shipped binary is in the manifest.json beside

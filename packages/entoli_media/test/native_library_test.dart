@@ -5,36 +5,38 @@ import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 
 void main() {
-  test("ENTOLI_MEDIA_LIB replaces the platform lookup", () async {
-    final location = await NativeLibrary.locate(
-      environment: const {"ENTOLI_MEDIA_LIB": "/somewhere/libentoli_media.so"},
-    );
-    expect(location?.path, "/somewhere/libentoli_media.so");
-  });
+  String tempRoot() {
+    final root = Directory.systemTemp.createTempSync("entoli-media-locate");
+    addTearDown(() => root.deleteSync(recursive: true));
+    return root.path;
+  }
 
-  test("ENTOLI_MEDIA_LIB=process means the process itself", () async {
-    final location = await NativeLibrary.locate(
-      environment: const {"ENTOLI_MEDIA_LIB": "process"},
-    );
-    expect(location, isNotNull);
-    expect(location?.path, isNull);
+  test("ENTOLI_MEDIA_LIB replaces the platform lookup", () async {
+    for (final (value, path) in [
+      ("/somewhere/libentoli_media.so", "/somewhere/libentoli_media.so"),
+      ("process", null),
+    ]) {
+      final location = await NativeLibrary.locate(
+        environment: {"ENTOLI_MEDIA_LIB": value},
+      );
+      expect(location, isNotNull, reason: value);
+      expect(location?.path, path, reason: value);
+    }
   });
 
   test("a host whose layout has nothing answers null", () async {
-    final root = Directory.systemTemp.createTempSync("entoli-media-locate");
-    addTearDown(() => root.deleteSync(recursive: true));
+    final root = tempRoot();
     final location = await NativeLibrary.locate(
       environment: const {},
-      executable: p.join(root.path, "bin", "entoli"),
+      executable: p.join(root, "bin", "entoli"),
     );
     expect(location, isNull);
   });
 
   test("the host's own layout is found", () async {
-    final root = Directory.systemTemp.createTempSync("entoli-media-locate");
-    addTearDown(() => root.deleteSync(recursive: true));
+    final root = tempRoot();
     String shipped(String relative) {
-      final at = p.join(root.path, relative);
+      final at = p.join(root, relative);
       File(at).parent.createSync(recursive: true);
       File(at).writeAsStringSync("x");
       return at;
@@ -52,7 +54,7 @@ void main() {
 
     final location = await NativeLibrary.locate(
       environment: const {},
-      executable: p.join(root.path, "bin", "entoli"),
+      executable: p.join(root, "bin", "entoli"),
     );
     expect(location?.path, expected);
   });

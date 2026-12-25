@@ -87,9 +87,9 @@ if(PLUGIN_BUNDLED_LIBRARIES)
     COMPONENT Runtime)
 endif()
 
-# The media shim and the FFmpeg DLLs it loads, built by tool/media/build.sh
-# win-x64. entoli_media.dll sits beside the exe, as the Dart adapter expects;
-# when the stage is absent a fresh clone still builds, just without the tools.
+# The media shim and the FFmpeg DLLs it loads, from tool/media/build.sh
+# win-x64; entoli_media.dll sits beside the exe, and without the stage a fresh
+# clone still builds, just without the tools.
 set(MEDIA_STAGE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../build/media/win-x64" CACHE PATH
   "Where tool/media/build.sh staged the Windows media libraries")
 install(DIRECTORY "${MEDIA_STAGE_DIR}/"

@@ -33,10 +33,9 @@ String _pdfPointer(ToolOffer offer) {
         "render its pages.";
   }
   const documents = DocumentsScope();
-  if (SkillTool(offer).reaches(documents)) {
-    return "Load the `${documents.skill}` skill to use its tools on that path.";
-  }
-  return "Read it with a command at that path instead.";
+  return SkillTool(offer).reaches(documents)
+      ? "Load the `${documents.skill}` skill to use its tools on that path."
+      : "Read it with a command at that path instead.";
 }
 
 /// The types `read` hands to the model as the file itself rather than decoding

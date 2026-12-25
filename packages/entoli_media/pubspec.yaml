@@ -11,8 +11,6 @@ environment:
 resolution: workspace
 
 dependencies:
-  flutter:
-    sdk: flutter
   entoli_core:
     path: ../entoli_core
   entoli_shell:

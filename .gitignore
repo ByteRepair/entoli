@@ -195,5 +195,7 @@ tool/apple/mlx/.swiftpm/
 
 # SwiftPM output of building the glass package on its own.
 .build/
+
+# tool/media: the archives build.sh fetches and the xcframework it assembles.
 tool/media/dist/
 tool/media/build/

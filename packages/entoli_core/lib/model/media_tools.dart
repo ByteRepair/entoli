@@ -5,29 +5,17 @@ const mediaToolName = "media";
 const imageToolName = "image_edit";
 
 /// What a native media call answers: the shim's `result` value, or the message
-/// of the failure, or a stop.
+/// of the failure.
 class MediaOutcome {
-  const MediaOutcome.ok(this.result) : error = null, stopped = false;
+  const MediaOutcome.ok(this.result) : error = null;
 
-  const MediaOutcome.failed(String this.error) : result = null, stopped = false;
-
-  const MediaOutcome.stopped() : result = null, error = null, stopped = true;
+  const MediaOutcome.failed(String this.error) : result = null;
 
   /// The decoded JSON result: a map, list, string or number.
   final Object? result;
   final String? error;
-  final bool stopped;
 
-  bool get ok => error == null && !stopped;
-}
-
-/// One call running in the media libraries, and the switch that stops it.
-abstract interface class MediaCall {
-  /// Raises the shim's cancel flag; the work ends at its next checkpoint and
-  /// [outcome] answers a stop.
-  void cancel();
-
-  Future<MediaOutcome> get outcome;
+  bool get ok => error == null;
 }
 
 /// The shim operations the `pdf` tool runs. [op] is what the shim dispatches
@@ -36,10 +24,7 @@ enum PdfOp {
   info("info"),
   extractText("extract_text"),
   render("render"),
-  merge("merge"),
-  split("split"),
-  fillForm("fill_form"),
-  create("create");
+  merge("merge");
 
   const PdfOp(this.action);
   final String action;
@@ -50,9 +35,7 @@ enum PdfOp {
 enum MediaOp {
   probe("probe"),
   convert("convert"),
-  extractAudio("extract_audio"),
-  thumbnail("thumbnail"),
-  concat("concat");
+  thumbnail("thumbnail");
 
   const MediaOp(this.action);
   final String action;
@@ -65,22 +48,23 @@ enum ImageOp {
   convert,
   resize,
   crop,
-  rotate,
-  composite,
-  montage,
-  strip;
+  rotate;
 
   String get action => name;
   String get op => "image.$name";
 }
 
-/// One set of operations over the in-process libraries. The tools call it; the
+/// The shim operations over the in-process libraries. The tools call it; the
 /// adapter binds it to the shim. A missing library leaves the port null on the
 /// turn and the tools are not offered.
-///
-/// [op] is one of the [PdfOp], [MediaOp] or [ImageOp] values. [args] is the
-/// shim's own request object, passed through as JSON and validated there: the
-/// tools check what the model may send, the shim checks what the library needs.
 abstract class MediaPorts {
-  MediaCall call(String op, Map<String, Object?> args);
+  /// Runs [op] — a [PdfOp], [MediaOp] or [ImageOp] op — with the shim's request
+  /// [args].
+  Future<MediaOutcome> call(String op, Map<String, Object?> args);
+
+  /// Stops the call in flight; it ends at its next checkpoint.
+  void cancel();
+
+  /// Releases the libraries.
+  void close();
 }

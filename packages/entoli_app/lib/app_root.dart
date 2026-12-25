@@ -123,7 +123,13 @@ List<Override> overridesOver(List<Override> app, List<Override> own) {
 /// all reached through. One per run of the app — and a second one when a backup
 /// is restored: see [AppRoot].
 class AppSession {
-  AppSession._(this.container, this._sweep, this.overrides, this.terminals);
+  AppSession._(
+    this.container,
+    this._sweep,
+    this.overrides,
+    this.terminals,
+    this._mediaTools,
+  );
 
   final ProviderContainer container;
   final Timer _sweep;
@@ -134,6 +140,9 @@ class AppSession {
 
   /// The environments the app carries, for the session a restore starts.
   final List<TerminalEnvironment> terminals;
+
+  /// The bundled libraries this session opened; closed when it goes.
+  final NativeTools? _mediaTools;
 
   /// [overrides] replace the session's own for the same providers. The first
   /// of [terminals] that runs on this device is where commands run.
@@ -607,6 +616,7 @@ class AppSession {
       Timer.periodic(const Duration(minutes: 30), (_) => unawaited(sweep())),
       overrides,
       terminals,
+      media,
     );
   }
 
@@ -621,6 +631,8 @@ class AppSession {
     // Before the backend is told to stop, which would abort them.
     await interruptLiveTurns(container);
     await container.read(agentBackendProvider).shutdown();
+    // The worker isolate and the bundled libraries it holds.
+    _mediaTools?.close();
     await repo.cards.save();
     // Before the container goes: each is a subprocess holding a gigabyte of the
     // phone's memory, and nothing else would ever kill them.

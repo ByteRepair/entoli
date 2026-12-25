@@ -122,9 +122,8 @@ install(DIRECTORY "${LLAMA_STAGE_DIR}/"
   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   USE_SOURCE_PERMISSIONS OPTIONAL COMPONENT Runtime)
 
-# The media shim and FFmpeg's shared libraries, built by tool/media/build.sh
-# linux-x64. libentoli_media.so finds them through its $ORIGIN rpath, and the
-# app loads it from lib/ beside the executable (see packages/entoli_media).
+# The media shim and FFmpeg's shared libraries, from tool/media/build.sh
+# linux-x64; libentoli_media.so finds them through its $ORIGIN rpath.
 set(MEDIA_STAGE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../build/media/linux-x64" CACHE PATH
   "Where tool/media/build.sh staged the Linux media libraries")
 install(DIRECTORY "${MEDIA_STAGE_DIR}/"

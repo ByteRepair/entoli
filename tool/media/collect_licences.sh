@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
-# Collects the third-party licence texts from the fetched media archives into
-# packages/entoli_media/assets/licenses/, from where tool/gen_licence.dart
-# embeds them for the licence page.
-#
-#   tool/media/collect_licences.sh [target]
-#
-# Needs the archives that tool/media/build.sh fetches: run it on a host target
-# first, or point SRC_DIR at any extracted set.
+# Collects the third-party licence texts from the media archives tool/media/build.sh
+# fetches, into packages/entoli_media/assets/licenses/, from where
+# tool/gen_licence.dart embeds them for the licence page.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -37,13 +32,14 @@ if [ -d "$pdfium/licenses" ]; then
   cp "$pdfium/licenses"/* "$out/pdfium/third-party/"
 fi
 # Only what the static library carries is shipped: rustc's 2.6 MB
-# COPYRIGHT-library.html gets a pointer, and the build tools (depot_tools,
-# ninja), the unused custom libc++ and PDFium's test fonts are dropped.
+# COPYRIGHT-library.html gets a pointer, libjpeg-turbo's .md.chromium already
+# holds its full text, and the build tools and test fonts are dropped.
 rm -f "$out/pdfium/third-party/rust-library.html" \
   "$out/pdfium/third-party"/depot_tools-* \
   "$out/pdfium/third-party/ninja-COPYING" \
   "$out/pdfium/third-party"/libc++*-LICENSE.TXT \
   "$out/pdfium/third-party/llvm-libc-LICENSE.TXT" \
+  "$out/pdfium/third-party/libjpeg_turbo-LICENSE.md" \
   "$out/pdfium/third-party"/NotoSans*-LICENSE
 cat > "$out/pdfium/third-party/rust-library-NOTICE.txt" <<EOF
 PDFium is built with Rust support (enable_rust = true), which links the Rust
@@ -63,7 +59,7 @@ Lesser General Public License, version 2.1 or later, built with
 --disable-gpl --disable-nonfree --disable-version3.
 
 Corresponding source for FFmpeg $FFMPEG_VERSION:
-$FFMPEG_URL
+https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz
 (upstream signature: $FFMPEG_SIG_URL)
 
 The build configuration of each shipped binary is in the manifest.json beside

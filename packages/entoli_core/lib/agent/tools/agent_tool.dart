@@ -39,7 +39,6 @@ class AgentCapabilities {
     trigger: true,
     integrations: true,
     mcp: true,
-    media: true,
   );
 
   /// Whether a command can run at all: the platform's fact, which a project

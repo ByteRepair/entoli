@@ -8,27 +8,22 @@ import "package:path/path.dart" as p;
 typedef SignalNative = Void Function();
 typedef SignalDart = void Function();
 
-/// Where the shim lives: [path] is a file to open, or null for the process
-/// itself, where the Apple builds link it statically.
+/// Where the shim lives: [path] is a file, or null for the process itself,
+/// where the Apple builds link it statically.
 class NativeLocation {
   const NativeLocation(this.path);
   final String? path;
 }
 
-/// The shim's functions the UI isolate calls: the cancel flag, set while a
-/// worker isolate is blocked inside a long call.
+/// The shim's functions the UI isolate calls: the cancel flag.
 class NativeLibrary {
   NativeLibrary._(this.location, this.cancel);
 
   final NativeLocation location;
   final SignalDart cancel;
 
-  static Future<NativeLibrary?>? _opening;
-
-  /// The shim, opened once; null where this platform has none, logged.
-  static Future<NativeLibrary?> open() => _opening ??= _open();
-
-  static Future<NativeLibrary?> _open() async {
+  /// The shim, located per platform; null where this platform has none.
+  static Future<NativeLibrary?> open() async {
     final location = await locate();
     if (location == null) {
       logFailure("media", "no bundled media library on this platform");
@@ -55,8 +50,7 @@ class NativeLibrary {
   }
 
   /// The platform's shim; `ENTOLI_MEDIA_LIB` overrides it for local testing.
-  /// [environment] and [executable] are the process's unless a test hands its
-  /// own, so every platform's lookup runs wherever the tests run.
+  /// [environment] and [executable] are injectable for tests.
   static Future<NativeLocation?> locate({
     Map<String, String>? environment,
     String? executable,
@@ -68,23 +62,10 @@ class NativeLibrary {
     }
     final exeDir = p.dirname(executable ?? Platform.resolvedExecutable);
     if (Platform.isIOS || Platform.isMacOS) {
-      // EntoliMedia.framework is embedded by the Runner; the shim and PDFium
-      // and ImageMagick are inside it, FFmpeg's dylibs in its Frameworks/.
+      // EntoliMedia.framework is embedded by the Runner.
+      final base = Platform.isIOS ? exeDir : p.join(exeDir, "..");
       final path = p.normalize(
-        Platform.isIOS
-            ? p.join(
-                exeDir,
-                "Frameworks",
-                "EntoliMedia.framework",
-                "EntoliMedia",
-              )
-            : p.join(
-                exeDir,
-                "..",
-                "Frameworks",
-                "EntoliMedia.framework",
-                "EntoliMedia",
-              ),
+        p.join(base, "Frameworks", "EntoliMedia.framework", "EntoliMedia"),
       );
       return File(path).existsSync() ? NativeLocation(path) : null;
     }

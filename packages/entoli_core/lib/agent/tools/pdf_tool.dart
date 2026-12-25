@@ -3,7 +3,6 @@ import "dart:convert";
 import "../../model/agent_backend.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/media_tools.dart";
-import "../../model/tool_arg.dart";
 import "../llm/llm_client.dart";
 import "agent_tool.dart";
 import "image_edit_tool.dart";
@@ -24,9 +23,7 @@ class DocumentsScope extends ToolScope {
   ];
 }
 
-/// Work with PDF files in-process, with nothing to install. Actions cover what
-/// an ordinary task asks of a PDF; encryption, signing and JavaScript are not
-/// supported.
+/// Work with PDF files in-process, with nothing to install.
 class PdfTool extends MediaToolBase {
   PdfTool(super.offer);
 
@@ -44,13 +41,8 @@ class PdfTool extends MediaToolBase {
 
   @override
   String get description =>
-      "Work with PDF files. Runs in-process with nothing to install. "
-      "Actions: info (page count, page sizes, metadata, form fields and their "
-      "values), extract_text (pages as text), render (pages to PNG or JPEG "
-      "images), merge (combine PDFs), split (one PDF into pages), fill_form "
-      "(fill form fields and save), create (make a PDF from text and images with "
-      "standard fonts). No encryption, digital signatures or JavaScript: a "
-      "protected PDF is refused.";
+      "Work with PDF files in-process with nothing to install. Read a PDF's "
+      "information or text, render its pages as images, or merge PDFs.";
 
   @override
   Map<String, dynamic> get schema => {
@@ -63,31 +55,24 @@ class PdfTool extends MediaToolBase {
       },
       "path": {
         "type": "string",
-        "description":
-            "The PDF to read or change: info, extract_text, render, split, "
-            "fill_form.",
+        "description": "The PDF to read: info, extract_text, render.",
       },
       "inputs": {
         "type": "array",
         "items": {"type": "string"},
         "description": "The PDFs to combine, in order: merge.",
       },
-      "output": {
-        "type": "string",
-        "description": "The file to write: merge, fill_form, create.",
-      },
+      "output": {"type": "string", "description": "The file to write: merge."},
       "out_dir": {
         "type": "string",
         "description":
-            "The directory to write into: render writes page-<n>.<format>, "
-            "split writes page-<n>.pdf.",
+            "The directory to write into: render writes page-<n>.<format>.",
       },
       "pages": {
         "type": "string",
         "description":
             "Pages to take, 1-based, such as \"1-3,5\"; default is every page "
-            "for extract_text and page 1 for render. split makes one file per "
-            "selected page.",
+            "for extract_text and page 1 for render.",
       },
       "dpi": {
         "type": "integer",
@@ -98,42 +83,20 @@ class PdfTool extends MediaToolBase {
         "enum": ["png", "jpeg"],
         "description": "Render format; default png.",
       },
-      "fields": {
-        "type": "object",
-        "additionalProperties": {"type": "string"},
-        "description": "Form field names and the values to set: fill_form.",
-      },
-      "flatten": {
-        "type": "boolean",
-        "description": "Draw the filled values into the page: fill_form.",
-      },
-      "layout": {
-        "type": "array",
-        "description":
-            "Pages to create: create. Each is {width, height, items}, sizes in "
-            "points (default page 612x792). An item is {\"type\":\"text\", "
-            "\"text\", \"x\", \"y\", \"size\", \"font\"} or {\"type\":\"image\", "
-            "\"path\", \"x\", \"y\", \"width\", \"height\"}. y is the baseline "
-            "for text and the top edge for an image.",
-        "items": {"type": "object"},
-      },
     },
     "required": ["action"],
   };
 
   @override
   Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {
-    final args = decodeArgs(call.argumentsJson);
-    final action = args == null ? null : argString(args, "action");
-    final actions = {for (final op in PdfOp.values) op.action};
-    if (args == null || action == null || !actions.contains(action)) {
-      yield* toolRejected(
-        call,
-        'The $pdfToolName tool takes {"action": one of '
-        '${PdfOp.values.map((o) => '"${o.action}"').join(", ")}, ...}.',
-      );
+    final actions = [for (final op in PdfOp.values) op.action];
+    final parsed = parseAction(call, pdfToolName, actions);
+    if (parsed.refusal case final refusal?) {
+      yield* toolRejected(call, refusal);
       return;
     }
+    final args = parsed.args;
+    final action = parsed.action;
     final label = switch (action) {
       "merge" => argString(args, "output"),
       _ => argString(args, "path") ?? argString(args, "output"),
@@ -157,11 +120,10 @@ class PdfTool extends MediaToolBase {
           yield toolFailed(call, "The $pdfToolName tool needs a path.");
           return;
         }
-        final op = action == "info" ? PdfOp.info.op : PdfOp.extractText.op;
         yield* runMedia(
           call: call,
           turn: turn,
-          op: op,
+          op: action == "info" ? PdfOp.info.op : PdfOp.extractText.op,
           args: shimArgs(args, {"path": path}),
           gatePath: path,
           word: word,
@@ -213,107 +175,6 @@ class PdfTool extends MediaToolBase {
           turn: turn,
           op: PdfOp.merge.op,
           args: shimArgs(args, {"inputs": inputs, "output": output}),
-          gatePath: output,
-        );
-      case "split":
-        final path = pathArg(args, "path", turn);
-        final outDir = pathArg(args, "out_dir", turn);
-        if (path == null || outDir == null) {
-          yield toolFailed(
-            call,
-            "The $pdfToolName tool needs path and out_dir to split.",
-          );
-          return;
-        }
-        final problem = await unreachable(turn, path);
-        if (problem != null) {
-          yield toolFailed(call, problem);
-          return;
-        }
-        yield* runMedia(
-          call: call,
-          turn: turn,
-          op: PdfOp.split.op,
-          args: shimArgs(args, {"path": path, "out_dir": outDir}),
-          gatePath: outDir,
-        );
-      case "fill_form":
-        final path = pathArg(args, "path", turn);
-        final output = pathArg(args, "output", turn);
-        final fields = args["fields"];
-        if (path == null ||
-            output == null ||
-            fields is! Map ||
-            fields.isEmpty) {
-          yield toolFailed(
-            call,
-            "The $pdfToolName tool needs path, fields and output to fill_form.",
-          );
-          return;
-        }
-        final problem = await unreachable(turn, path);
-        if (problem != null) {
-          yield toolFailed(call, problem);
-          return;
-        }
-        yield* runMedia(
-          call: call,
-          turn: turn,
-          op: PdfOp.fillForm.op,
-          args: shimArgs(args, {"path": path, "output": output}),
-          gatePath: output,
-        );
-      case "create":
-        final output = pathArg(args, "output", turn);
-        final layout = args["layout"];
-        if (output == null || layout is! List || layout.isEmpty) {
-          yield toolFailed(
-            call,
-            "The $pdfToolName tool needs output and layout to create a PDF.",
-          );
-          return;
-        }
-        final pages = <Map<String, Object?>>[];
-        for (final page in layout) {
-          if (page is! Map) {
-            yield toolFailed(call, "Each layout page must be an object.");
-            return;
-          }
-          final items = <Map<String, Object?>>[];
-          final rawItems = page["items"];
-          if (rawItems is List) {
-            for (final item in rawItems) {
-              if (item is! Map) {
-                yield toolFailed(call, "Each layout item must be an object.");
-                return;
-              }
-              final copy = <String, Object?>{
-                for (final MapEntry(:key, :value) in item.entries)
-                  key as String: value,
-              };
-              if (copy["type"] == "image" && copy["path"] is String) {
-                final image = turn.resolvePath(copy["path"] as String);
-                final problem = await unreachable(turn, image);
-                if (problem != null) {
-                  yield toolFailed(call, problem);
-                  return;
-                }
-                copy["path"] = image;
-              }
-              items.add(copy);
-            }
-          }
-          pages.add({
-            if (page["width"] != null) "width": page["width"],
-            if (page["height"] != null) "height": page["height"],
-            "items": items,
-          });
-        }
-        yield* runMedia(
-          call: call,
-          turn: turn,
-          op: PdfOp.create.op,
-          args: shimArgs(args, {"output": output, "layout": pages}),
           gatePath: output,
         );
     }

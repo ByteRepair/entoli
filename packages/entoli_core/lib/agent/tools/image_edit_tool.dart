@@ -1,7 +1,6 @@
 import "../../model/agent_backend.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/media_tools.dart";
-import "../../model/tool_arg.dart";
 import "../llm/llm_client.dart";
 import "agent_tool.dart";
 import "media_call.dart";
@@ -26,11 +25,8 @@ class ImageEditTool extends MediaToolBase {
 
   @override
   String get description =>
-      "Identify and edit images. Runs in-process with nothing to install. "
-      "Actions: identify (format, dimensions, colours, alpha), convert (write "
-      "in another format), resize, crop, rotate, composite (lay one image over "
-      "another), montage (arrange images in a grid) and strip (remove "
-      "metadata).";
+      "Identify and edit images in-process with nothing to install. Convert, "
+      "resize, crop or rotate an image.";
 
   @override
   Map<String, dynamic> get schema => {
@@ -41,21 +37,7 @@ class ImageEditTool extends MediaToolBase {
         "enum": [for (final op in ImageOp.values) op.action],
         "description": "What to do with the image.",
       },
-      "path": {
-        "type": "string",
-        "description":
-            "The image to read, or the base of a composite: everything but "
-            "montage.",
-      },
-      "inputs": {
-        "type": "array",
-        "items": {"type": "string"},
-        "description": "The images to arrange, in order: montage.",
-      },
-      "overlay": {
-        "type": "string",
-        "description": "The image to lay over path: composite.",
-      },
+      "path": {"type": "string", "description": "The image to read."},
       "output": {
         "type": "string",
         "description": "The file to write: everything but identify.",
@@ -71,27 +53,26 @@ class ImageEditTool extends MediaToolBase {
       },
       "width": {
         "type": "integer",
-        "description": "Target width: resize, crop, montage cell.",
+        "description": "Target width: resize, crop.",
       },
       "height": {
         "type": "integer",
-        "description": "Target height: resize, crop, montage cell.",
+        "description": "Target height: resize, crop.",
       },
       "fit": {
         "type": "string",
-        "enum": ["inside", "outside", "fill", "contain"],
+        "enum": ["inside", "fill"],
         "description":
             "How resize meets width and height: inside keeps the aspect ratio "
-            "within both, outside covers both, fill stretches, contain fits "
-            "inside. Default inside.",
+            "within both, fill stretches. Default inside.",
       },
       "x": {
         "type": "integer",
-        "description": "Left edge: crop, composite; default 0 or centred.",
+        "description": "Left edge: crop; default 0 or centred.",
       },
       "y": {
         "type": "integer",
-        "description": "Top edge: crop, composite; default 0 or centred.",
+        "description": "Top edge: crop; default 0 or centred.",
       },
       "degrees": {
         "type": "number",
@@ -102,58 +83,34 @@ class ImageEditTool extends MediaToolBase {
         "description":
             "Colour for uncovered corners, such as none, white or #000000.",
       },
-      "gravity": {
-        "type": "string",
-        "enum": [
-          "northwest",
-          "north",
-          "northeast",
-          "west",
-          "center",
-          "east",
-          "southwest",
-          "south",
-          "southeast",
-        ],
-        "description":
-            "Where x and y or the overlay sit: crop, composite; default center for composite.",
-      },
-      "columns": {
-        "type": "integer",
-        "description":
-            "Tiles per row: montage; default the square root of the count.",
-      },
     },
     "required": ["action"],
   };
 
   @override
   Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {
-    final args = decodeArgs(call.argumentsJson);
-    final action = args == null ? null : argString(args, "action");
-    final actions = {for (final op in ImageOp.values) op.action};
-    if (args == null || action == null || !actions.contains(action)) {
-      yield* toolRejected(
-        call,
-        'The $imageToolName tool takes {"action": one of '
-        '${ImageOp.values.map((o) => '"${o.action}"').join(", ")}, ...}.',
-      );
+    final actions = [for (final op in ImageOp.values) op.action];
+    final parsed = parseAction(call, imageToolName, actions);
+    if (parsed.refusal case final refusal?) {
+      yield* toolRejected(call, refusal);
       return;
     }
+    final args = parsed.args;
+    final action = parsed.action;
     yield toolCalled(
       call,
       argString(args, "path") ?? argString(args, "output") ?? action,
     );
 
+    final path = pathArg(args, "path", turn);
+    if (path == null) {
+      yield toolFailed(
+        call,
+        "The $imageToolName tool needs a path to $action.",
+      );
+      return;
+    }
     if (action == "identify") {
-      final path = pathArg(args, "path", turn);
-      if (path == null) {
-        yield toolFailed(
-          call,
-          "The $imageToolName tool needs a path to identify.",
-        );
-        return;
-      }
       yield* runMedia(
         call: call,
         turn: turn,
@@ -163,7 +120,6 @@ class ImageEditTool extends MediaToolBase {
       );
       return;
     }
-
     final output = pathArg(args, "output", turn);
     if (output == null) {
       yield toolFailed(
@@ -172,55 +128,23 @@ class ImageEditTool extends MediaToolBase {
       );
       return;
     }
-    final inputs = <String>[];
-    if (action == "montage") {
-      for (final raw in stringListArg(args["inputs"]) ?? const <String>[]) {
-        inputs.add(turn.resolvePath(raw));
-      }
-      if (inputs.isEmpty) {
-        yield toolFailed(
-          call,
-          "The $imageToolName tool needs inputs to montage.",
-        );
-        return;
-      }
-    } else {
-      final path = pathArg(args, "path", turn);
-      if (path == null) {
-        yield toolFailed(
-          call,
-          "The $imageToolName tool needs a path to $action.",
-        );
-        return;
-      }
-      inputs.add(path);
-      if (action == "composite") {
-        final overlay = pathArg(args, "overlay", turn);
-        if (overlay == null) {
-          yield toolFailed(
-            call,
-            "The $imageToolName tool needs overlay to composite.",
-          );
-          return;
-        }
-        inputs.add(overlay);
-      }
+    if (action == "rotate" && args["degrees"] is! num) {
+      yield toolFailed(
+        call,
+        "The $imageToolName tool needs degrees to rotate.",
+      );
+      return;
     }
-    final problem = await unreachableAll(turn, inputs);
+    final problem = await unreachable(turn, path);
     if (problem != null) {
       yield toolFailed(call, problem);
       return;
     }
-
     yield* runMedia(
       call: call,
       turn: turn,
       op: ImageOp.values.byName(action).op,
-      args: shimArgs(args, {
-        "output": output,
-        if (action == "montage") "inputs": inputs else "path": inputs[0],
-        if (action == "composite") "overlay": inputs[1],
-      }),
+      args: shimArgs(args, {"path": path, "output": output}),
       gatePath: output,
       attach: 1,
     );

@@ -1,7 +1,6 @@
 import "../../model/agent_backend.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/media_tools.dart";
-import "../../model/tool_arg.dart";
 import "../llm/llm_client.dart";
 import "agent_tool.dart";
 import "media_call.dart";
@@ -18,8 +17,8 @@ class MediaScope extends ToolScope {
   List<AgentTool> tools(ToolOffer offer) => [MediaTool(offer)];
 }
 
-/// Probe, convert, extract audio, make thumbnails and concatenate media with
-/// the bundled FFmpeg, in-process and with nothing to install.
+/// Probe, convert and make thumbnails of audio and video with the bundled
+/// FFmpeg, in-process and with nothing to install.
 class MediaTool extends MediaToolBase {
   MediaTool(super.offer);
 
@@ -37,16 +36,8 @@ class MediaTool extends MediaToolBase {
 
   @override
   String get description =>
-      "Work with audio and video files. Runs in-process with nothing to "
-      "install. Actions: probe (duration, streams, codecs, dimensions, fps, "
-      "bitrate), convert (change container, codec, size, frame rate, quality, "
-      "trim start and duration), extract_audio (audio track to a file), "
-      "thumbnail (one frame at a time to an image), concat (join files in "
-      "order). The bundled FFmpeg has no GPL codecs: it decodes H.264, HEVC "
-      "and VP8/VP9, and encodes MPEG-4, MPEG-2, GIF and MJPEG video, AAC, "
-      "Opus, FLAC, MP2, AC-3 and PCM audio, plus H.264/HEVC through "
-      "VideoToolbox on Apple platforms. It has no x264/x265 and no MP3 "
-      "encoder; a codec it lacks is refused with the list it has.";
+      "Work with audio and video files in-process with nothing to install. "
+      "Inspect a clip, convert it, or take a thumbnail frame.";
 
   @override
   Map<String, dynamic> get schema => {
@@ -59,18 +50,11 @@ class MediaTool extends MediaToolBase {
       },
       "path": {
         "type": "string",
-        "description":
-            "The file to read: probe, convert, extract_audio, thumbnail.",
-      },
-      "inputs": {
-        "type": "array",
-        "items": {"type": "string"},
-        "description": "The files to join, in order: concat.",
+        "description": "The file to read: probe, convert, thumbnail.",
       },
       "output": {
         "type": "string",
-        "description":
-            "The file to write: convert, extract_audio, thumbnail, concat.",
+        "description": "The file to write: convert, thumbnail.",
       },
       "format": {
         "type": "string",
@@ -80,25 +64,16 @@ class MediaTool extends MediaToolBase {
       },
       "video_codec": {
         "type": "string",
-        "description":
-            "Video codec, such as mpeg4, libvpx-vp9, gif or h264_videotoolbox.",
+        "description": "Video codec to encode.",
       },
       "audio_codec": {
         "type": "string",
-        "description": "Audio codec, such as aac, opus, flac or pcm_s16le.",
+        "description": "Audio codec to encode.",
       },
       "crf": {
         "type": "integer",
         "description":
             "Quality for codecs that take it: lower is better, 18-30 typical.",
-      },
-      "video_bitrate": {
-        "type": "string",
-        "description": "Video bitrate such as \"2M\"; overrides crf where set.",
-      },
-      "audio_bitrate": {
-        "type": "string",
-        "description": "Audio bitrate such as \"128k\".",
       },
       "max_width": {
         "type": "integer",
@@ -107,11 +82,6 @@ class MediaTool extends MediaToolBase {
       "max_height": {
         "type": "integer",
         "description": "Downscale to at most this height.",
-      },
-      "fps": {"type": "number", "description": "Output frame rate."},
-      "sample_rate": {
-        "type": "integer",
-        "description": "Output audio sample rate in Hz.",
       },
       "start": {
         "type": "number",
@@ -149,17 +119,14 @@ class MediaTool extends MediaToolBase {
 
   @override
   Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {
-    final args = decodeArgs(call.argumentsJson);
-    final action = args == null ? null : argString(args, "action");
-    final actions = {for (final op in MediaOp.values) op.action};
-    if (args == null || action == null || !actions.contains(action)) {
-      yield* toolRejected(
-        call,
-        'The $mediaToolName tool takes {"action": one of '
-        '${MediaOp.values.map((o) => '"${o.action}"').join(", ")}, ...}.',
-      );
+    final actions = [for (final op in MediaOp.values) op.action];
+    final parsed = parseAction(call, mediaToolName, actions);
+    if (parsed.refusal case final refusal?) {
+      yield* toolRejected(call, refusal);
       return;
     }
+    final args = parsed.args;
+    final action = parsed.action;
     yield toolCalled(
       call,
       argString(args, "path") ?? argString(args, "output") ?? action,
@@ -184,35 +151,6 @@ class MediaTool extends MediaToolBase {
       return;
     }
 
-    if (action == "concat") {
-      final inputs = [
-        for (final raw in stringListArg(args["inputs"]) ?? const <String>[])
-          turn.resolvePath(raw),
-      ];
-      final output = pathArg(args, "output", turn);
-      if (inputs.length < 2 || output == null) {
-        yield toolFailed(
-          call,
-          "The $mediaToolName tool needs inputs (two or more files) and an "
-          "output to concat.",
-        );
-        return;
-      }
-      final problem = await unreachableAll(turn, inputs);
-      if (problem != null) {
-        yield toolFailed(call, problem);
-        return;
-      }
-      yield* runMedia(
-        call: call,
-        turn: turn,
-        op: MediaOp.concat.op,
-        args: shimArgs(args, {"inputs": inputs, "output": output}),
-        gatePath: output,
-      );
-      return;
-    }
-
     final path = pathArg(args, "path", turn);
     final output = pathArg(args, "output", turn);
     if (path == null || output == null) {
@@ -222,20 +160,15 @@ class MediaTool extends MediaToolBase {
       );
       return;
     }
-    final problem = await unreachableAll(turn, [path]);
+    final problem = await unreachable(turn, path);
     if (problem != null) {
       yield toolFailed(call, problem);
       return;
     }
-    final op = switch (action) {
-      "convert" => MediaOp.convert.op,
-      "extract_audio" => MediaOp.extractAudio.op,
-      _ => MediaOp.thumbnail.op,
-    };
     yield* runMedia(
       call: call,
       turn: turn,
-      op: op,
+      op: MediaOp.values.byName(action).op,
       args: shimArgs(args, {"path": path, "output": output}),
       gatePath: output,
       attach: action == "thumbnail" ? 1 : null,

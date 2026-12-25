@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Smoke-tests the media shim on this host: builds it for the host target, links
-# tool/media/test.c against it and runs every operation over the fixtures.
-#
-#   tool/media/test.sh           # the host's target
-#   tool/media/test.sh linux-x64
+# Smoke-tests the media shim on this host: builds the host target, links
+# tool/media/test.c against it and runs every operation over the inputs the
+# test writes itself. With no argument it picks the host target.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
+source "$here/versions.sh"
 
 target=${1:-$(host_target)}
 if [ -z "$target" ]; then
@@ -21,31 +20,18 @@ stage=$root/build/media/$target
 work=${TEST_DIR:-$root/build/media/test-$target}
 rm -rf "$work"
 mkdir -p "$work"
-cp "$here"/fixtures/* "$work/"
 cd "$work"
 
 case $target in
   linux-x64)
-    cc -O2 -std=c11 -I "$here/shim" "$here/test.c" \
-      -L"$stage" -lentoli_media -Wl,-rpath,"$stage" -o media-test
-    ;;
+    cc -O2 -std=c11 -I "$here/shim" "$here/test.c" -L"$stage" -lentoli_media -Wl,-rpath,"$stage" -o media-test ;;
   macos-arm64)
-    cc -O2 -std=c11 -I "$here/shim" "$here/test.c" \
-      -F "$stage" -framework EntoliMedia \
-      -Wl,-rpath,"$stage" -o media-test
-    ;;
+    cc -O2 -std=c11 -I "$here/shim" "$here/test.c" -F "$stage" -framework EntoliMedia -Wl,-rpath,"$stage" -o media-test ;;
   win-x64)
-    gcc -O2 -std=c11 -I "$here/shim" "$here/test.c" \
-      -L"$stage" -lentoli_media -Wl,-rpath,"$stage" -o media-test.exe
-    ;;
+    gcc -O2 -std=c11 -I "$here/shim" "$here/test.c" -L"$stage" -lentoli_media -Wl,-rpath,"$stage" -o media-test.exe ;;
   *)
     echo "$target is not a host target; only linux-x64, macos-arm64 and win-x64 can run the test" >&2
-    exit 2
-    ;;
+    exit 2 ;;
 esac
 
-if [ "$target" = win-x64 ]; then
-  ./media-test.exe
-else
-  ./media-test
-fi
+if [ "$target" = win-x64 ]; then ./media-test.exe; else ./media-test; fi

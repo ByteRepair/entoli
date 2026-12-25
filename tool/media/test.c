@@ -1,5 +1,6 @@
-/* Smoke test for the media shim: every operation over the fixtures in the
- * working directory, each result checked for the shape the tools expect. */
+/* Smoke test for the media shim: writes its own inputs (a one-page PDF with
+ * "Hello Media" and a one-second 8000 Hz mono WAV), then runs every operation
+ * and checks the shapes the tools expect. */
 #include "entoli_media.h"
 
 #include <stdio.h>
@@ -8,174 +9,139 @@
 
 static int failures = 0;
 
-static void fail(const char *op, const char *req, const char *got) {
-  printf("FAIL %s %s -> %s\n", op, req, got ? got : "(null)");
-  failures++;
-}
-
 static char *call(const char *op, const char *req) {
   char *response = NULL;
   int rc = entoli_media_call(op, req, &response);
   if (rc != 0 || !response) {
     printf("FAIL %s: rc=%d\n", op, rc);
     failures++;
-    return NULL;
   }
   return response;
 }
 
-static int ok(const char *op, const char *req, const char *expect) {
+static int verdict(const char *op, const char *req, const char *expect, int want_ok) {
   char *response = call(op, req);
   if (!response) return 0;
-  int good = strstr(response, "\"ok\":true") != NULL &&
-             (!expect || strstr(response, expect) != NULL);
-  if (!good) fail(op, req, response);
-  entoli_media_free(response);
-  return good;
-}
-
-static int refuses(const char *op, const char *req) {
-  char *response = call(op, req);
-  if (!response) return 0;
-  int good = strstr(response, "\"ok\":false") != NULL;
-  if (!good) fail(op, req, response);
-  entoli_media_free(response);
-  return good;
-}
-
-static int exists(const char *path) {
-  FILE *f = fopen(path, "rb");
-  if (!f) return 0;
-  fseek(f, 0, SEEK_END);
-  long size = ftell(f);
-  fclose(f);
-  return size > 0;
-}
-
-static int file_has(const char *path, const char *needle) {
-  FILE *f = fopen(path, "rb");
-  if (!f) return 0;
-  fseek(f, 0, SEEK_END);
-  long size = ftell(f);
-  rewind(f);
-  char *buf = (char *)malloc((size_t)size + 1);
-  if (!buf) {
-    fclose(f);
-    return 0;
+  int good = strstr(response, want_ok ? "\"ok\":true" : "\"ok\":false") != NULL;
+  if (good && !want_ok)
+    good = strstr(response, "\"error\":\"") && !strstr(response, "\"error\":\"\"");
+  if (good && expect) good = strstr(response, expect) != NULL;
+  if (!good) {
+    printf("FAIL %s %s -> %s\n", op, req, response);
+    failures++;
   }
-  size_t got = fread(buf, 1, (size_t)size, f);
+  entoli_media_free(response);
+  return good;
+}
+
+static int ok(const char *op, const char *req, const char *expect) {
+  return verdict(op, req, expect, 1);
+}
+
+static int refuses(const char *op, const char *req, const char *expect) {
+  return verdict(op, req, expect, 0);
+}
+
+static void have(const char *path) {
+  FILE *f = fopen(path, "rb");
+  long size = 0;
+  if (f) { fseek(f, 0, SEEK_END); size = ftell(f); fclose(f); }
+  if (size <= 0) {
+    printf("FAIL no %s was written\n", path);
+    failures++;
+  }
+}
+
+/* A one-page PDF with the text "Hello Media". */
+static void write_pdf(const char *path) {
+  FILE *f = fopen(path, "wb");
+  if (!f) return;
+  const char *text = "BT /F1 24 Tf 30 100 Td (Hello Media) Tj ET\n";
+  const char *body[] = {
+      "1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+      "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
+      "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] "
+      "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n",
+      "4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n"};
+  long off[6];
+  fprintf(f, "%%PDF-1.4\n");
+  for (int i = 0; i < 4; i++) {
+    off[i + 1] = ftell(f);
+    fputs(body[i], f);
+  }
+  off[5] = ftell(f);
+  fprintf(f, "5 0 obj\n<< /Length %zu >>\nstream\n%s", strlen(text), text);
+  fputs("endstream\nendobj\n", f);
+  long xref = ftell(f);
+  fprintf(f, "xref\n0 6\n0000000000 65535 f \n");
+  for (int i = 1; i <= 5; i++) fprintf(f, "%010ld 00000 n \n", off[i]);
+  fprintf(f, "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%ld\n%%%%EOF\n", xref);
   fclose(f);
-  buf[got] = '\0';
-  int found = strstr(buf, needle) != NULL;
-  free(buf);
-  return found;
+}
+
+/* A one-second 8000 Hz mono 16-bit PCM WAV. */
+static void write_wav(const char *path) {
+  FILE *f = fopen(path, "wb");
+  if (!f) return;
+  unsigned rate = 8000, samples = rate, data = samples * 2, riff = 36 + data;
+  unsigned char h[44] = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E',
+                         'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 1, 0,
+                         0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 16, 0,
+                         'd', 'a', 't', 'a', 0, 0, 0, 0};
+  unsigned vals[] = {riff, rate, rate * 2, data};
+  const int at[] = {4, 24, 28, 40};
+  for (int i = 0; i < 4; i++) {
+    for (int k = 0; k < 4; k++)
+      h[at[i] + k] = (unsigned char)(vals[i] >> (8 * k));
+  }
+  fwrite(h, 1, sizeof h, f);
+  for (unsigned i = 0; i < samples; i++) {
+    short s = (i % 20 < 10) ? 8000 : -8000;
+    fputc(s & 0xff, f);
+    fputc((s >> 8) & 0xff, f);
+  }
+  fclose(f);
 }
 
 int main(void) {
+  write_pdf("one.pdf");
+  write_wav("tone.wav");
+
   printf("==> pdf\n");
   ok("pdf.info", "{\"path\":\"one.pdf\"}", "\"pages\":1");
   ok("pdf.extract_text", "{\"path\":\"one.pdf\"}", "Hello Media");
-  ok("pdf.render",
-     "{\"path\":\"one.pdf\",\"out_dir\":\"out\",\"pages\":\"1\",\"dpi\":96,\"format\":\"png\"}",
-     "page-1.png");
-  if (!exists("out/page-1.png")) {
-    printf("FAIL pdf.render wrote no out/page-1.png\n");
-    failures++;
-  }
-  ok("pdf.render",
-     "{\"path\":\"one.pdf\",\"out_dir\":\"out\",\"format\":\"jpeg\"}",
-     "page-1.jpg");
-  ok("pdf.split", "{\"path\":\"one.pdf\",\"out_dir\":\"split\"}", "page-1.pdf");
-  if (!exists("split/page-1.pdf")) {
-    printf("FAIL pdf.split wrote no split/page-1.pdf\n");
-    failures++;
-  }
-  ok("pdf.merge",
-     "{\"inputs\":[\"one.pdf\",\"one.pdf\"],\"output\":\"merged.pdf\"}",
-     "\"pages\":2");
+  ok("pdf.render", "{\"path\":\"one.pdf\",\"out_dir\":\"out\",\"pages\":\"1\",\"dpi\":96,\"format\":\"png\"}", "page-1.png");
+  have("out/page-1.png");
+  ok("pdf.render", "{\"path\":\"one.pdf\",\"out_dir\":\"out\",\"format\":\"jpeg\"}", "page-1.jpg");
+  have("out/page-1.jpg");
+  ok("pdf.merge", "{\"inputs\":[\"one.pdf\",\"one.pdf\"],\"output\":\"merged.pdf\"}", "\"pages\":2");
   ok("pdf.info", "{\"path\":\"merged.pdf\"}", "\"pages\":2");
-  ok("pdf.create",
-     "{\"output\":\"created.pdf\",\"layout\":[{\"width\":300,\"height\":200,"
-     "\"items\":[{\"type\":\"text\",\"text\":\"Made here\",\"x\":20,\"y\":40,"
-     "\"size\":16},{\"type\":\"image\",\"path\":\"dots.png\",\"x\":20,"
-     "\"y\":80,\"width\":100,\"height\":75}]}]}",
-     "created.pdf");
-  ok("pdf.info", "{\"path\":\"created.pdf\"}", "\"pages\":1");
-  ok("pdf.extract_text", "{\"path\":\"created.pdf\"}", "Made here");
-  ok("pdf.fill_form",
-     "{\"path\":\"form.pdf\",\"fields\":{\"name\":\"Yiannis\"},"
-     "\"output\":\"filled.pdf\"}",
-     "\"filled\":1");
-  ok("pdf.info", "{\"path\":\"filled.pdf\"}", "\"value\":\"Yiannis\"");
-  ok("pdf.fill_form",
-     "{\"path\":\"filled.pdf\",\"fields\":{\"name\":\"Yiannis\"},"
-     "\"output\":\"flattened.pdf\",\"flatten\":true}",
-     "\"filled\":1");
-  ok("pdf.info", "{\"path\":\"flattened.pdf\"}", "\"form_fields\":[]");
-  refuses("pdf.info", "{\"path\":\"dots.png\"}");
-  refuses("pdf.extract_text", "{\"path\":\"one.pdf\",\"pages\":\"99\"}");
 
   printf("==> media\n");
   ok("media.probe", "{\"path\":\"tone.wav\"}", "\"codec\":\"pcm_s16le\"");
-  ok("media.convert", "{\"path\":\"tone.wav\",\"output\":\"tone.m4a\"}",
-     "\"audio_codec\":\"aac\"");
+  ok("media.convert", "{\"path\":\"tone.wav\",\"output\":\"tone.m4a\"}", "\"audio_codec\":\"aac\"");
   ok("media.probe", "{\"path\":\"tone.m4a\"}", "\"codec\":\"aac\"");
-  ok("media.extract_audio",
-     "{\"path\":\"tone.m4a\",\"output\":\"back.wav\"}", "back.wav");
-  ok("media.probe", "{\"path\":\"back.wav\"}", "\"duration\":1.0");
-  ok("media.convert",
-     "{\"path\":\"dots.png\",\"output\":\"clip.mp4\",\"video_codec\":\"mpeg4\"}",
-     "clip.mp4");
+  ok("media.convert", "{\"path\":\"out/page-1.png\",\"output\":\"clip.mp4\",\"video_codec\":\"mpeg4\"}", "clip.mp4");
   ok("media.probe", "{\"path\":\"clip.mp4\"}", "\"type\":\"video\"");
-  ok("media.thumbnail",
-     "{\"path\":\"clip.mp4\",\"output\":\"thumb.png\",\"time\":0}",
-     "thumb.png");
-  if (!exists("thumb.png")) {
-    printf("FAIL media.thumbnail wrote no thumb.png\n");
-    failures++;
-  }
-  ok("media.concat",
-     "{\"inputs\":[\"tone.wav\",\"tone.wav\"],\"output\":\"joined.wav\"}",
-     "joined.wav");
-  ok("media.probe", "{\"path\":\"joined.wav\"}", "\"duration\":2.0");
-  refuses("media.convert",
-          "{\"path\":\"tone.wav\",\"output\":\"bad.xyz\"}");
-  refuses("media.convert",
-          "{\"path\":\"tone.wav\",\"output\":\"tone.mp3\"}");
-  refuses("media.probe", "{\"path\":\"missing.wav\"}");
+  ok("media.thumbnail", "{\"path\":\"clip.mp4\",\"output\":\"thumb.png\",\"time\":0}", "\"width\":");
+  have("thumb.png");
 
   printf("==> image\n");
-  ok("image.identify", "{\"path\":\"dots.png\"}", "\"width\":32");
-  ok("image.convert", "{\"path\":\"dots.png\",\"output\":\"dots.jpg\"}",
-     "dots.jpg");
-  if (!exists("dots.jpg")) {
-    printf("FAIL image.convert wrote no dots.jpg\n");
-    failures++;
-  }
-  ok("image.resize",
-     "{\"path\":\"dots.png\",\"output\":\"small.png\",\"width\":16}",
-     "\"width\":16,\"height\":12");
-  ok("image.resize",
-     "{\"path\":\"dots.png\",\"output\":\"boxed.png\",\"width\":64,"
-     "\"height\":64,\"fit\":\"contain\",\"background\":\"#ffffff\"}",
-     "\"width\":64,\"height\":64");
-  ok("image.crop",
-     "{\"path\":\"dots.png\",\"output\":\"crop.png\",\"width\":10,"
-     "\"height\":10}",
-     "\"width\":10,\"height\":10");
-  ok("image.rotate",
-     "{\"path\":\"dots.png\",\"output\":\"rot.png\",\"degrees\":90}",
-     "\"width\":24,\"height\":32");
-  ok("image.composite",
-     "{\"path\":\"dots.png\",\"overlay\":\"overlay.png\",\"output\":\"comp.png\"}",
-     "comp.png");
-  ok("image.montage",
-     "{\"inputs\":[\"dots.png\",\"dots.png\",\"dots.png\"],"
-     "\"output\":\"montage.png\",\"width\":32,\"height\":24}",
-     "montage.png");
-  ok("image.strip", "{\"path\":\"dots.png\",\"output\":\"stripped.png\"}",
-     "stripped.png");
-  refuses("image.identify", "{\"path\":\"tone.wav\"}");
+  ok("image.identify", "{\"path\":\"out/page-1.png\"}", "\"width\":");
+  ok("image.convert", "{\"path\":\"out/page-1.png\",\"output\":\"page.jpg\"}", "\"width\":");
+  have("page.jpg");
+  ok("image.resize", "{\"path\":\"out/page-1.png\",\"output\":\"small.png\",\"width\":100}", "\"width\":100,");
+  ok("image.resize", "{\"path\":\"out/page-1.png\",\"output\":\"boxed.png\",\"width\":50,\"height\":50,\"fit\":\"fill\"}", "\"width\":50,\"height\":50");
+  ok("image.crop", "{\"path\":\"out/page-1.png\",\"output\":\"crop.png\",\"width\":40,\"height\":30}", "\"width\":40,\"height\":30");
+  ok("image.rotate", "{\"path\":\"out/page-1.png\",\"output\":\"rot.png\",\"degrees\":90,\"background\":\"#ffffff\"}", "\"width\":");
+
+  printf("==> refusals\n");
+  refuses("pdf.info", "{\"path\":\"out/page-1.png\"}", "is not a PDF");
+  refuses("pdf.extract_text", "{\"path\":\"one.pdf\",\"pages\":\"99\"}", "outside the document");
+  refuses("media.convert", "{\"path\":\"tone.wav\",\"output\":\"bad.xyz\"}", "Unknown output format");
+  refuses("media.convert", "{\"path\":\"tone.wav\",\"output\":\"tone.mp3\"}", NULL);
+  refuses("media.probe", "{\"path\":\"missing.wav\"}", "Cannot open the media");
+  refuses("image.identify", "{\"path\":\"tone.wav\"}", "holds no image stream");
 
   if (failures) {
     printf("%d FAILURES\n", failures);

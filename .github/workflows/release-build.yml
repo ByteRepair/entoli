@@ -534,12 +534,7 @@ jobs:
           tool/macos/make-dmg.sh build/macos/Build/Products/Release/Entoli.app "dist/$DMG" --sign "$IDENTITY" --profile "$PROFILE"
 
       - name: Check the media framework in the app
-        shell: bash
-        run: |
-          # The app's Frameworks/ holds the framework; EntoliMedia.framework
-          # holds the FFmpeg dylibs in its own Frameworks/.
-          tool/apple/check-media.sh \
-            build/macos/Build/Products/Release/Entoli.app/Contents
+        run: tool/apple/check-media.sh build/macos/Build/Products/Release/Entoli.app/Contents
 
       # The status decides, not notarytool's exit, so a rejection still prints
       # Apple's log. Three hours: the team's first submission outlasted one.
@@ -615,12 +610,6 @@ jobs:
           if ($codecs.Count -eq 0) {
             Write-Error "::error::the bundle has no FFmpeg avcodec DLL next to entoli.exe"
             exit 1
-          }
-          Get-Item "$bundle/entoli_media.dll" | ForEach-Object {
-            "{0:N1} MB  {1}" -f ($_.Length / 1MB), $_.Name
-          }
-          $codecs | ForEach-Object {
-            "{0:N1} MB  {1}" -f ($_.Length / 1MB), $_.Name
           }
 
       - shell: pwsh

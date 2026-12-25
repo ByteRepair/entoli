@@ -4,9 +4,9 @@ import "package:path/path.dart" as p;
 
 import "../../model/agent_backend.dart";
 import "../../model/file_tools.dart" show outsideWorkspaces;
-import "../../model/media_tools.dart";
 import "../../model/mime.dart" show attachmentMime;
 import "../../model/shell.dart";
+import "../../model/tool_arg.dart";
 import "../approval_gate.dart";
 import "../llm/llm_client.dart";
 import "agent_tool.dart";
@@ -17,23 +17,15 @@ import "turn.dart";
 abstract class MediaToolBase extends AgentTool {
   MediaToolBase(super.offer);
 
-  /// The port this tool runs through on [turn].
-  MediaPorts? portOf(Turn turn) => turn.mediaTools;
-
   /// The files a call reads, kept inside the workspaces or the folders the
   /// user granted; a path the agent cannot reach is refused before any work
   /// runs.
   Future<String?> unreachable(Turn turn, String path) async {
-    final granted = [
-      ...(await turn.gate.permissions()).writableDirs,
-      ?turn.attachmentsDir,
-      ...turn.readOnlyDirs,
-    ];
     if (!outsideWorkspaces(
       path,
       turn.workspace,
       turn.projectWorkspace,
-      granted: granted,
+      granted: await _granted(turn),
     )) {
       return null;
     }
@@ -67,7 +59,7 @@ abstract class MediaToolBase extends AgentTool {
     final say =
         word ??
         (result) async => const JsonEncoder.withIndent("  ").convert(result);
-    final port = portOf(turn)!;
+    final port = turn.mediaTools!;
     final images = <ImageEvent>[];
     final outcome = GateOutcome();
     yield* turn.gate.path(
@@ -75,10 +67,10 @@ abstract class MediaToolBase extends AgentTool {
       gatePath,
       name,
       () async {
-        final handle = port.call(op, args);
-        final result = await turn.untilStopped(handle.outcome);
+        final future = port.call(op, args);
+        final result = await turn.untilStopped(future);
         if (result == null) {
-          handle.cancel();
+          port.cancel();
           return const ShellResult(
             returnCode: -1,
             output: "",
@@ -87,9 +79,7 @@ abstract class MediaToolBase extends AgentTool {
         }
         if (!result.ok) {
           return ShellResult.failed(
-            result.stopped
-                ? "Stopped."
-                : result.error ?? "The media library failed.",
+            result.error ?? "The media library failed.",
           );
         }
         if (attach != null && turn.seesImages && turn.savesResources) {
@@ -111,10 +101,7 @@ abstract class MediaToolBase extends AgentTool {
         return ShellResult(returnCode: 0, output: await say(result.result));
       },
       outcome,
-      granted: [
-        ...(await turn.gate.permissions()).writableDirs,
-        ?turn.attachmentsDir,
-      ],
+      granted: await _granted(turn),
       ruleSubject: gatePath,
     );
     for (final image in images) {
@@ -123,6 +110,14 @@ abstract class MediaToolBase extends AgentTool {
     yield ToolResultEvent(outcome.resultOf(call));
   }
 }
+
+/// The directories a media call may reach beside the workspaces: the turn's
+/// writable grants, the chat's attachments and the read-only trees.
+Future<List<String>> _granted(Turn turn) async => [
+  ...(await turn.gate.permissions()).writableDirs,
+  ?turn.attachmentsDir,
+  ...turn.readOnlyDirs,
+];
 
 /// The paths a shim result names as files it wrote, in order.
 List<String> filesOf(Object? result) {
@@ -145,17 +140,30 @@ Map<String, Object?> shimArgs(
   Map<String, Object?> extra = const {},
 ]) => {
   for (final MapEntry(:key, :value) in args.entries)
-    if (!const {
-      "action",
-      "path",
-      "inputs",
-      "output",
-      "overlay",
-      "description",
-    }.contains(key))
-      key: value,
+    if (key != "action" && key != "description") key: value,
   ...extra,
 };
+
+/// [call]'s action and decoded arguments, or the refusal to answer with when
+/// the action is not one of [actions].
+({Map<String, dynamic> args, String action, String? refusal}) parseAction(
+  LlmToolCall call,
+  String tool,
+  Iterable<String> actions,
+) {
+  final args = decodeArgs(call.argumentsJson);
+  final action = args == null ? null : argString(args, "action");
+  if (args != null && action != null && actions.contains(action)) {
+    return (args: args, action: action, refusal: null);
+  }
+  return (
+    args: const <String, dynamic>{},
+    action: "",
+    refusal:
+        'The $tool tool takes {"action": one of '
+        '${actions.map((a) => '"$a"').join(", ")}, ...}.',
+  );
+}
 
 /// A non-empty string argument from already-decoded [args].
 String? argString(Map<String, dynamic> args, String key) {

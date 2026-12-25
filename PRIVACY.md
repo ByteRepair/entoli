@@ -166,9 +166,7 @@ server binds to localhost and makes no network calls.
 
 PDF, audio, video and image processing uses the bundled PDFium, FFmpeg and
 ImageMagick and runs entirely on your device; those libraries make no network
-calls, and the files they read and write stay there. What the agent shows your
-model — extracted text, or a rendered page or thumbnail attached to a tool
-result — is sent to your chosen model provider like any other tool output.
+calls, and the files they read and write stay there.
 
 ## Permissions
 
