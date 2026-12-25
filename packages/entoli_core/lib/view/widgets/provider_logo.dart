@@ -21,18 +21,15 @@ void registerProviderMarkNotice() => LicenseRegistry.addLicense(() async* {
   );
 });
 
-/// The bundled file for [logo], or null for the two marks that belong to
-/// nobody and are drawn in code: the cloud a hand-typed endpoint wears and
-/// the chip of a model on this device.
+/// The bundled file for [logo], or null for the two drawn in code: the cloud
+/// a hand-typed endpoint wears and the chip of a model on this device.
 ///
 /// The rest are the providers' own artwork, from their press and brand kits —
 /// anthropic.com/press-kit, openai.com/brand, brand.github.com,
 /// antigravity.google/press, t3.codes, openrouter.ai/brand, groq.com,
 /// gemini.google.com, mistral.ai/brand, z.ai, ollama.com, lmstudio.ai/brand —
-/// cut to the mark where a lockup is wider than a tile, and taking the kit's
-/// own one-colour variant where the full-colour file needs masks or filters
-/// flutter_svg does not draw. A mark a kit publishes in a single ink has two
-/// files, one for each brightness, and the theme picks.
+/// with a light and a dark file where a mark is a single ink, and the theme
+/// picks.
 String? providerLogoAsset(ProviderLogo logo, {required Brightness brightness}) {
   final ink = brightness.name;
   return switch (logo) {
@@ -55,8 +52,7 @@ String? providerLogoAsset(ProviderLogo logo, {required Brightness brightness}) {
 }
 
 /// A provider's mark on a washed tile, so the same provider reads the same
-/// wherever it is named. A brand's mark is the brand's own artwork; the two
-/// that are nobody's are drawn in the theme's ink.
+/// wherever it is named.
 class ProviderLogoMark extends StatelessWidget {
   const ProviderLogoMark(this.logo, {super.key, this.size = 28});
 
