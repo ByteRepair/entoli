@@ -42,6 +42,15 @@ cp "$pdfium/LICENSE" "$out/pdfium/LICENSE.txt"
 if [ -d "$pdfium/licenses" ]; then
   cp "$pdfium/licenses"/* "$out/pdfium/third-party/"
 fi
+# rustc's COPYRIGHT-library.html is 2.6 MB of HTML for the whole toolchain
+# library; the app embeds the pinned release's pointer instead.
+rm -f "$out/pdfium/third-party/rust-library.html"
+cat > "$out/pdfium/third-party/rust-library-NOTICE.txt" <<EOF
+PDFium is built with Rust support (enable_rust = true), which links the Rust
+standard library. Its copyright notices are the rustc COPYRIGHT-library.html
+shipped in the pinned release archive:
+https://github.com/ByteRepair/pdfium/releases/tag/pdfium-$PDFIUM_REVISION
+EOF
 cp "$ffmpeg/LICENSE.md" "$out/ffmpeg/LICENSE.md"
 cp "$ffmpeg/COPYING.LGPLv2.1" "$out/ffmpeg/COPYING.LGPLv2.1"
 cp "$magick/LICENSE.md" "$out/imagemagick/LICENSE.md"
