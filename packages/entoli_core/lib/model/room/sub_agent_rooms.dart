@@ -62,14 +62,18 @@ class SubAgentRooms {
 
   /// What [ref]'s turn hands work to. [conversation] is that turn's, up to
   /// and including what it was asked, for a fork to copy; [parentChat] is
-  /// the chat that started [ref]'s chat as a sub-session. Sub-sessions go
-  /// one level down: only a chat no other started is given [sessions].
+  /// the chat that started [ref]'s chat as a sub-session; [participant] is
+  /// who answers the turn, and owns a chat's sub-agents. Sub-sessions go
+  /// one level down: only a chat no other started, outside an Omada room, is
+  /// given [sessions].
   Delegation delegationFor(
     ConversationRef ref, {
     required String? project,
     required List<Message> conversation,
     List<ConversationCompaction> compactions = const [],
     String? parentChat,
+    required String participant,
+    bool omada = false,
     SubSessions? sessions,
   }) {
     return _TurnDelegation(
@@ -78,12 +82,22 @@ class SubAgentRooms {
       project: project,
       conversation: conversation,
       compactions: compactions,
-      parent: switch (ref.parent) {
-        _? => _ParentAgent(this, ref),
-        null when parentChat != null => _ParentSession(this, ref, parentChat),
-        null => null,
-      },
-      sessions: ref.isChat && parentChat == null ? sessions : null,
+      owner: omada && ref.isChat ? participant : null,
+      omada: omada,
+      // An Omada member's sub-agent is foreground and cannot message the
+      // room back: the room shares one inbox between its members.
+      parent: omada
+          ? null
+          : switch (ref.parent) {
+              _? => _ParentAgent(this, ref),
+              null when parentChat != null => _ParentSession(
+                this,
+                ref,
+                parentChat,
+              ),
+              null => null,
+            },
+      sessions: ref.isChat && parentChat == null && !omada ? sessions : null,
     );
   }
 

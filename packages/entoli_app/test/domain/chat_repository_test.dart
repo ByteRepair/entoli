@@ -458,7 +458,7 @@ void main() {
       expect(team.profile, isNotNull);
       expect(team.memory.autoMemory, isTrue);
       expect(team.sharedWorkspace, isTrue);
-      expect(team.disabled, {AgentCapability.task});
+      expect(team.disabled, isEmpty);
       // It ships the room's note, and reads the user's instruction files on
       // top of it.
       expect(team.bundledInstructions, myTeamNote);
@@ -545,7 +545,7 @@ void main() {
     );
 
     test(
-      "an Omada-on project drops the task tool; an off one keeps it",
+      "an Omada-on project runs the room note and keeps the task tool",
       () async {
         await repoWith(AppSettings()).createProject("team");
         // What the project settings page writes when Omada is flipped on.
@@ -565,7 +565,7 @@ void main() {
             .toList();
         final onSettings = backend.prompts.last.settings;
         expect(onSettings.bundledInstructions, myTeamNote);
-        expect(onSettings.disabled, contains(AgentCapability.task));
+        expect(onSettings.disabled, isEmpty);
         expect(onSettings.omada, isTrue);
 
         final off = await repo.createChat();
@@ -618,7 +618,7 @@ void main() {
     );
 
     test(
-      "a turn in My Team runs the room note and drops the task tool",
+      "a turn in My Team runs the room note and keeps the task tool",
       () async {
         final repo = repoWith(AppSettings());
         final chat = await repo.createChat(project: "my-team");
@@ -634,7 +634,7 @@ void main() {
 
         final settings = backend.prompts.single.settings;
         expect(settings.project, "my-team");
-        expect(settings.disabled, contains(AgentCapability.task));
+        expect(settings.disabled, isEmpty);
         expect(settings.bundledInstructions, myTeamNote);
         expect(settings.includesUserInstructions, isTrue);
       },
@@ -665,7 +665,7 @@ void main() {
             .toList();
 
         final settings = backend.prompts.single.settings;
-        expect(settings.disabled, isNot(contains(AgentCapability.task)));
+        expect(settings.omada, isFalse);
         expect(settings.bundledInstructions, contains("anonymous chat"));
       },
     );

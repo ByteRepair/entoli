@@ -21,8 +21,8 @@ String? waitsOn(ToolCall call) => switch (call.name) {
 /// What one turn may hand to other conversations, and how it reaches them: the
 /// port the `task`, `send_message`, `start_session` and `stop` tools speak to.
 abstract interface class Delegation {
-  /// Whether this conversation may start sub-sessions: a chat's turn, never a
-  /// sub-agent's or a sub-session's.
+  /// Whether this conversation may start sub-sessions: a chat's turn outside
+  /// an Omada room, never a sub-agent's or a sub-session's.
   bool get startsSessions;
 
   /// Whether another conversation started this one, so it has a parent to
@@ -68,7 +68,9 @@ abstract interface class Delegation {
 
 /// What [ref]'s turn hands work to, for a turn in [project] whose conversation is
 /// [conversation], summarized as far as [compactions] go; [parentChat] is the
-/// chat that started [ref]'s chat as a sub-session, if one did.
+/// chat that started [ref]'s chat as a sub-session, if one did. [participant]
+/// is who answers the turn, which scopes a room's sub-agents to its member;
+/// [omada] is whether the project runs as a team room.
 typedef DelegationFactory =
     Delegation Function(
       ConversationRef ref, {
@@ -76,4 +78,6 @@ typedef DelegationFactory =
       required List<Message> conversation,
       required List<ConversationCompaction> compactions,
       required String? parentChat,
+      required String participant,
+      required bool omada,
     });

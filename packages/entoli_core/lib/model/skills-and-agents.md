@@ -149,9 +149,11 @@ participant answering is told so in the per-turn system message; the reply is
 still theirs. The agent's prompt is not put under theirs: that runs its words
 with none of its `tools:` limits and does the work in the conversation, when
 `@` is what a user types to ask for a sub-agent. A turn with no `task` (a
-built-in project that takes it away, a device with no shell, an Omada room) is
-told nothing, and the mention is prose. Who is in the room, and so who a
-mention promotes rather than delegates to, is the room's `Roster`.
+headless chat, a device with no shell, an agent whose file has a `tools:`
+list) is told nothing, and the mention is prose. In an Omada room every
+library agent is a member, so mentions talk to members and `task` is for a
+sub-agent that is not a room turn. Who is in the room, and so who a mention
+promotes rather than delegates to, is the room's `Roster`.
 
 `completions` is therefore **not** on `AgentBackend`: `completionsProvider`
 is a family keyed by project, reading the project's library directly and

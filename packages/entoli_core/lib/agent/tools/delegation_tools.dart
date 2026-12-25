@@ -117,8 +117,9 @@ class TaskTool extends DelegationTool {
   String get description =>
       "Run a sub-agent on a delegated task. The "
       "sub-agent has its own conversation, runs under the named agent's "
-      "prompt, and returns its final output when it finishes, with its id, "
-      "which `$sendMessageToolName` carries it on by; one stopped or cut off "
+      "prompt, and returns its final output when it finishes, with its id"
+      "{{#$sendMessageToolName}}, which `$sendMessageToolName` carries it on by"
+      "{{/$sendMessageToolName}}; one stopped or cut off "
       "fails, with what it had said by then. Use it to fan "
       "out work: each call runs independently, so several `task` calls in one "
       "message run concurrently. {{#$bashToolName}}The sub-agent can call "
@@ -183,7 +184,9 @@ class TaskTool extends DelegationTool {
       agent: args.agent,
       prompt: args.prompt,
       fork: boolArg(call.argumentsJson, "fork"),
-      background: boolArg(call.argumentsJson, "background"),
+      background:
+          offer.delegatesInBackground &&
+          boolArg(call.argumentsJson, "background"),
     );
     return ToolResultEvent(
       toolRan(call, result).copyWith(notes: _idNote(call.id)),
@@ -209,7 +212,8 @@ class SendMessageTool extends DelegationTool {
   String get name => sendMessageToolName;
 
   @override
-  bool get offered => offer.caps.task || offer.parent;
+  bool get offered =>
+      (offer.caps.task && offer.participants == null) || offer.parent;
 
   @override
   String get description => [
@@ -277,7 +281,9 @@ class SendMessageTool extends DelegationTool {
       to,
       message,
       callId: call.id,
-      background: boolArg(call.argumentsJson, "background"),
+      background:
+          offer.delegatesInBackground &&
+          boolArg(call.argumentsJson, "background"),
     );
     return ToolResultEvent(toolRan(call, result));
   }
@@ -300,7 +306,8 @@ class StartSessionTool extends AgentTool {
   String get name => startSessionToolName;
 
   @override
-  bool get offered => offer.caps.task && offer.sessions;
+  bool get offered =>
+      offer.caps.task && offer.sessions && offer.participants == null;
 
   @override
   String get fragment =>
@@ -388,34 +395,41 @@ class StopTool extends AgentTool {
   String get name => stopToolName;
 
   @override
-  bool get offered => offer.caps.task || offer.background;
+  bool get offered =>
+      (offer.caps.task && offer.participants == null) || offer.background;
 
   @override
   String get description => [
-    if (offer.caps.task)
+    if (offer.caps.task && offer.participants == null)
       "Stop a sub-agent{{#$startSessionToolName}} or sub-session"
           "{{/$startSessionToolName}} at work, by its id, when its work is no "
-          "longer needed. What it did so far is kept, `$sendMessageToolName` "
-          "carries it on. Its stop is noted on your next tool result; it does "
-          "not wake you.",
+          "longer needed. What it did so far is kept"
+          "{{#$sendMessageToolName}}, `$sendMessageToolName` carries it on"
+          "{{/$sendMessageToolName}}. Its stop is noted on your next tool "
+          "result; it does not wake you.",
     if (offer.background)
       "Stop a background job, by its number: the command and everything it "
           "started.",
   ].join(" ");
 
   @override
-  Map<String, dynamic> get schema => {
-    "type": "object",
-    "properties": {
-      "id": {
-        "type": "string",
-        "description":
-            "The sub-agent's{{#$startSessionToolName}} or sub-session's"
-            "{{/$startSessionToolName}} id, or the job's number.",
+  Map<String, dynamic> get schema {
+    final subAgents = offer.caps.task && offer.participants == null;
+    return {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": subAgents
+              ? "The sub-agent's{{#$startSessionToolName}} or sub-session's"
+                    "{{/$startSessionToolName}} id"
+                    "${offer.background ? ", or the job's number" : ""}."
+              : "The job's number.",
+        },
       },
-    },
-    "required": ["id"],
-  };
+      "required": ["id"],
+    };
+  }
 
   @override
   Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {

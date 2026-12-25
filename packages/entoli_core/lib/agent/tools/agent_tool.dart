@@ -170,9 +170,10 @@ class ToolOffer {
   /// The turn is a sub-agent's, with whoever started it to message.
   final bool parent;
 
-  /// Its sub-agents may work in the background: only a chat's, since a
-  /// sub-agent's report would reach nobody once that sub-agent had finished.
-  bool get delegatesInBackground => !oneShot;
+  /// Its sub-agents may work in the background: only a chat's outside an
+  /// Omada room, since a sub-agent's report would reach nobody once that
+  /// sub-agent had finished, and a room's members share one inbox.
+  bool get delegatesInBackground => !oneShot && participants == null;
 
   /// The room's members, on an Omada turn; null on any other.
   final List<PromptDocument>? participants;

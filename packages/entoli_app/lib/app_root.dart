@@ -316,12 +316,16 @@ class AppSession {
             required conversation,
             required compactions,
             required parentChat,
+            required participant,
+            required omada,
           }) => delegation(
             ref,
             project: project,
             conversation: conversation,
             compactions: compactions,
             parentChat: parentChat,
+            participant: participant,
+            omada: omada,
           ),
       editSettings: (change) => editSettings(change),
       editMcp: AgentMcpEditor(() => mcpLists, mcp),
@@ -494,6 +498,8 @@ class AppSession {
           required conversation,
           required compactions,
           required parentChat,
+          required participant,
+          required omada,
         }) => container
             .read(subAgentRoomsProvider)
             .delegationFor(
@@ -502,6 +508,8 @@ class AppSession {
               conversation: conversation,
               compactions: compactions,
               parentChat: parentChat,
+              participant: participant,
+              omada: omada,
               sessions: ChildSessions(
                 container.read(chatRepositoryProvider),
                 ChatControllerSessionChats(container),

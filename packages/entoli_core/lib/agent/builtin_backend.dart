@@ -464,6 +464,8 @@ class BuiltinBackend implements AgentBackend {
         conversation: [...history, ?prompt],
         compactions: compactions,
         parentChat: settings.parentChat,
+        participant: participant,
+        omada: settings.omada,
       );
       // Before revival, which runs sub-agents ahead of the agent's own cancel.
       unawaited(stop.future.then((_) => delegation?.cancel()));
@@ -628,10 +630,13 @@ class BuiltinBackend implements AgentBackend {
         oneShot: seat.oneShot,
         library: library,
         // An Omada room's participants: the library's agents, already
-        // tier-walked. Null — a direct room, Athena alone — keeps the
-        // roster tool and `end_turn` off the list.
+        // tier-walked. Non-null is what says the turn is a room's, even with
+        // no library; null — a direct room, Athena alone — keeps the roster
+        // tool and `end_turn` off the list.
         roomParticipants: seat.ifAttended(
-          () => settings.omada ? library?.entries(CompletionKind.agent) : null,
+          () => settings.omada
+              ? (library?.entries(CompletionKind.agent) ?? const [])
+              : null,
         ),
         // A sub-agent asks as the chat's agent does: its banner is shown in
         // the chat, naming it.

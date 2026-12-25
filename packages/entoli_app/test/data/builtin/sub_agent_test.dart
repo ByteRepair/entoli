@@ -164,12 +164,16 @@ void main() {
             required conversation,
             required compactions,
             required parentChat,
+            required participant,
+            required omada,
           }) => rooms.delegationFor(
             ref,
             project: project,
             conversation: conversation,
             compactions: compactions,
             parentChat: parentChat,
+            participant: participant,
+            omada: omada,
             sessions: ChildSessions(
               repo,
               _RoomChats(chatRoom),
@@ -214,12 +218,16 @@ void main() {
   Delegation delegation({
     ConversationRef? ref,
     List<Message> conversation = const [],
+    String participant = "athena",
+    bool omada = false,
   }) => backend.delegation!(
     ref ?? chat,
     project: null,
     conversation: conversation,
     compactions: const [],
     parentChat: null,
+    participant: participant,
+    omada: omada,
   );
 
   Future<List<Message>> transcript(String id) async =>
@@ -365,6 +373,27 @@ void main() {
 
       expect(result.returnCode, -1);
       expect(result.exceptionInfo, contains("No sub-agent is called s1"));
+    });
+
+    test("an Omada member's sub-agent stays theirs, and foreground", () async {
+      await wire([
+        [saidOnly("one")],
+      ]);
+      final mine = delegation(participant: "general", omada: true);
+      final result = await mine.start(
+        id: "s1",
+        agent: "general",
+        prompt: "look",
+        background: true,
+      );
+      expect(result.output, "one");
+
+      final theirs = await delegation(
+        participant: "athena",
+        omada: true,
+      ).message("s1", "hi", callId: "m1");
+      expect(theirs.returnCode, -1);
+      expect(theirs.exceptionInfo, contains("No sub-agent is called s1"));
     });
 
     test("runs under its agent's own tools", () async {

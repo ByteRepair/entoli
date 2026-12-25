@@ -10,6 +10,8 @@ class _TurnDelegation implements Delegation {
     required this.project,
     required this.conversation,
     required this.compactions,
+    this.owner,
+    this.omada = false,
     this.parent,
     this.sessions,
   });
@@ -19,6 +21,15 @@ class _TurnDelegation implements Delegation {
   final String? project;
   final List<Message> conversation;
   final List<ConversationCompaction> compactions;
+
+  /// Who answers a chat's turn, which owns the sub-agents its `task` starts;
+  /// null on a sub-agent's own turn, whose conversation is already its own.
+  final String? owner;
+
+  /// Whether the project runs as an Omada room: its members' sub-agents are
+  /// foreground, member-scoped work, not sub-sessions or background reports.
+  final bool omada;
+
   final _Parent? parent;
   final SubSessions? sessions;
 
@@ -33,8 +44,9 @@ class _TurnDelegation implements Delegation {
   _Children get _children => _registry._childrenOf(_ref);
 
   /// Only a chat's sub-agents run in the background: a sub-agent's report
-  /// would reach nobody once the sub-agent had finished.
-  bool get _runsInBackground => _ref.isChat;
+  /// would reach nobody once the sub-agent had finished. An Omada room has
+  /// none, its members sharing the chat's inbox.
+  bool get _runsInBackground => _ref.isChat && !omada;
 
   @override
   bool get startsSessions => sessions != null;
@@ -67,7 +79,8 @@ class _TurnDelegation implements Delegation {
   }) async {
     if (to == parentAddress && parent != null) return parent!.tell(text);
     if (await _reopenChild(to) case final sub?) {
-      if (_children.at(to) case final working? when sub.room.state.isRunning) {
+      if (_children.at(to, owner: owner) case final working?
+          when sub.room.state.isRunning) {
         return _steer(sub, working, callId: callId, text: text);
       }
       return _ask(sub, callId: callId, text: text, background: background);
@@ -131,7 +144,7 @@ class _TurnDelegation implements Delegation {
   @override
   Future<ShellResult> stop(String id) async {
     if (_started.contains(id)) {
-      if (_children.at(id) == null) {
+      if (_children.at(id, owner: owner) == null) {
         return ShellResult(returnCode: 0, output: "Sub-agent $id is idle.");
       }
       await _children.stop(id);
@@ -154,7 +167,11 @@ class _TurnDelegation implements Delegation {
     final sub = await _reopenChild(id);
     if (sub == null) return null;
     if (sub.cutOff case final asked? when asked.id == callId) {
-      return _waitFor(sub, callId, () => _children.carryOn(sub, asked));
+      return _waitFor(
+        sub,
+        callId,
+        () => _children.carryOn(sub, asked, owner: owner),
+      );
     }
     // Finished as the turn waiting on it was cut off.
     return (await sub.answered(callId))?.resultFor(sub.who);
@@ -176,6 +193,7 @@ class _TurnDelegation implements Delegation {
       callId: callId,
       prompt: text,
       background: inBackground,
+      owner: owner,
     );
     if (!inBackground) {
       return _waitFor(
@@ -214,11 +232,15 @@ class _TurnDelegation implements Delegation {
 
   /// The ids of the sub-agents this conversation started: transcripts are
   /// kept by id alone, whoever started them, so one is this conversation's
-  /// only where it started it — this run, or in a `task` it holds.
-  Set<String> get _started => {..._children.askedIds, ...taskIds(conversation)};
+  /// only where it started it — this run, or in a `task` it holds. In a team
+  /// room a member owns only the `task`s its own replies made.
+  Set<String> get _started => {
+    ..._children.askedIdsOf(owner),
+    ...taskIds(conversation, owner: owner),
+  };
 
   Future<_SubAgent?> _reopenChild(String id) =>
-      _children.reopen(id, conversation);
+      _children.reopen(id, conversation, owner: owner);
 
   Future<String> _unknown(String id) async {
     final known = [..._started, ...?await sessions?.ids()];
@@ -250,10 +272,13 @@ String startedInBackground(String id, String agent) =>
     "more.";
 
 /// The ids of the `task` calls in [conversation]: the sub-agents it started.
-Set<String> taskIds(List<Message> conversation) => {
+/// With [owner], only those in a reply [owner] wrote, an Omada member's own
+/// sub-agents.
+Set<String> taskIds(List<Message> conversation, {String? owner}) => {
   for (final message in conversation)
-    for (final part in message.parts.whereType<ToolCallPart>())
-      if (part.toolCall.name == taskToolName) part.toolCall.id,
+    if (owner == null || nameOf(message.author) == owner)
+      for (final part in message.parts.whereType<ToolCallPart>())
+        if (part.toolCall.name == taskToolName) part.toolCall.id,
 };
 
 /// A call waiting on [sub]'s answer, which the turn that made it stops.

@@ -718,9 +718,8 @@ class ChatRepository {
     final folder = _foldersOf(project).of(projectSettings.projectFolder);
     // Whether Omada runs, resolved once by [omadaFor]: a built-in's answer is
     // its spec, a user project's its toggle, and the default project's is
-    // false; when on, the `task` relay has no job left.
+    // false.
     final omada = omadaFor(project, projectOmada: projectSettings.omada);
-    if (omada) disabled.add(AgentCapability.task);
     // The instructions the turn runs under, resolved by
     // [BuiltinProject.turnInstructions] for a built-in and
     // [BuiltinProject.turnInstructionsForUserProject] for a user project.
