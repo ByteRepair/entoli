@@ -9,6 +9,7 @@ import "config.dart";
 import "confined_workspace.dart";
 import "log.dart";
 import "agent_backend.dart";
+import "agent_definition.dart";
 import "app_settings.dart";
 import "builtin_project.dart";
 import "chat_card_states.dart";
@@ -593,7 +594,11 @@ class ChatRepository {
       compactions: compactions,
       participant: participant,
       mayDecline: mayDecline,
-      settings: await _turnSettings(conversation.chatId, goal: goal),
+      settings: await _turnSettings(
+        conversation.chatId,
+        participant: participant,
+        goal: goal,
+      ),
       steers: steers,
     );
   }
@@ -613,24 +618,43 @@ class ChatRepository {
       history: history,
       compactions: compactions,
       participant: participant,
-      settings: await _turnSettings(conversation.chatId, goal: goal),
+      settings: await _turnSettings(
+        conversation.chatId,
+        participant: participant,
+        goal: goal,
+      ),
       steers: steers,
     );
   }
 
-  /// The context chat [chatId]'s model reads, held to Total Context.
-  Future<int> contextWindowOf(String chatId) async {
+  /// The context chat [chatId]'s model reads, held to Total Context: the
+  /// window of [participant]'s preferred LLM where it names one, else the
+  /// chat's model's.
+  Future<int> contextWindowOf(String chatId, {String? participant}) async {
     final settings = _settings();
+    final meta = await loadMeta(chatId);
+    final project = participant == null ? null : await projectOf(chatId);
     return settings.contextWindow(
       _backend.contextWindowOf(
-        chatModelOf(await loadMeta(chatId), settings, here: _modelHere),
+        _modelFor(
+          meta: meta,
+          settings: settings,
+          project: project,
+          participant: participant,
+        ),
       ),
     );
   }
 
   /// Whether [used] tokens reach the Auto Compact share of chat [chatId]'s window.
-  Future<bool> fillsContext(String chatId, int used) async {
-    final limit = _settings().compactsAt(await contextWindowOf(chatId));
+  Future<bool> fillsContext(
+    String chatId,
+    int used, {
+    String? participant,
+  }) async {
+    final limit = _settings().compactsAt(
+      await contextWindowOf(chatId, participant: participant),
+    );
     return limit != null && used >= limit;
   }
 
@@ -647,7 +671,9 @@ class ChatRepository {
       conversation,
       history: history,
       compactions: compactions,
-      settings: await _turnSettings(conversation.chatId),
+      // The viewer is the room's agent, so the summarizer runs on its
+      // preferred LLM where it has one.
+      settings: await _turnSettings(conversation.chatId, participant: viewer),
       instructions: instructions,
       viewer: viewer,
     );
@@ -660,10 +686,15 @@ class ChatRepository {
     ConversationCompaction marker,
   ) => _rethread(conversation, ChatRecord.compactionOf(marker));
 
-  /// The chat's own choice wins, else the app default, else whatever the backend
-  /// picks; never mix halves. A built-in project's spec answers for its profile,
-  /// memory and workspace, with the chat's takes on top.
-  Future<TurnSettings> _turnSettings(String chatId, {GoalReader? goal}) async {
+  /// The agent's preferred LLM wins where it is available, then the chat's own
+  /// choice, else the app default, else whatever the backend picks; never mix
+  /// halves. A built-in project's spec answers for its profile, memory and
+  /// workspace, with the chat's takes on top.
+  Future<TurnSettings> _turnSettings(
+    String chatId, {
+    String? participant,
+    GoalReader? goal,
+  }) async {
     final settings = _settings();
     // Hiding the composer is not the only way a turn starts: a resume, a
     // paired device or a trigger reaches here too.
@@ -705,7 +736,12 @@ class ChatRepository {
       // device's again.
       disabled.add(AgentCapability.trigger);
     }
-    final model = chatModelOf(meta, settings, here: _modelHere);
+    final model = _modelFor(
+      meta: meta,
+      settings: settings,
+      project: project,
+      participant: participant,
+    );
     return TurnSettings(
       model: model.modelId,
       provider: model.providerId,
@@ -743,6 +779,24 @@ class ChatRepository {
       madeUsingEntoli: settings.madeUsingEntoli,
     );
   }
+
+  /// The model [participant] runs on: its preferred LLM where it is available,
+  /// else the chat's own choice through [chatModelOf].
+  ModelChoice _modelFor({
+    required ChatMeta meta,
+    required AppSettings settings,
+    required String? project,
+    String? participant,
+  }) =>
+      (participant == null
+          ? null
+          : preferredModelOf(
+              participant: participant,
+              library: libraryOf(project),
+              settings: settings,
+              here: _modelHere,
+            )) ??
+      chatModelOf(meta, settings, here: _modelHere);
 
   /// [chatId]'s permissions as the settings say now, the reader a turn's gate calls
   /// per call.
@@ -1119,6 +1173,26 @@ ModelChoice chatModelOf(
     modelId: settings.defaultModelId,
     providerId: settings.defaultProviderId,
   );
+}
+
+/// The model agent [participant] prefers, where [library] holds its file and
+/// its `metadata: preferred-llm` names a model that can run [here]; null
+/// otherwise, so the chat's own model stands.
+ModelChoice? preferredModelOf({
+  required String participant,
+  required PromptLibrary library,
+  required AppSettings settings,
+  bool Function(ModelChoice pick) here = _everywhere,
+}) {
+  final preferred = AgentDefinition.of(
+    library.find(CompletionKind.agent, participant),
+  ).preferredLlm;
+  if (preferred == null) return null;
+  final choice = (
+    providerId: settings.providerNow(preferred.providerId),
+    modelId: preferred.modelId,
+  );
+  return here(choice) ? choice : null;
 }
 
 bool _everywhere(ModelChoice _) => true;

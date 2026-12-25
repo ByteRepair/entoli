@@ -185,3 +185,13 @@ default added later reaches that agent, and keeps ids this build does not know.
 Writing goes through `AgentDefinition.toSource`, which writes back the
 frontmatter keys and `metadata:` it does not edit — a hand-written key survives
 an editor save.
+
+**An agent may name a preferred LLM.** `metadata: preferred-llm` holds a JSON
+`{"providerId", "modelId"}` pair, written by `AgentDefinition.withPreferredLlm`
+and read by `preferredModelOf` in `chat_repository.dart`. A turn running as
+that agent uses it where the repository's `modelHere` says the model can run a
+chat here, else the chat's own model through `chatModelOf`. Its window is the
+one a turn's compaction measures against, and compaction summarises on it.
+Athena, General and Explore run on the chat's model and ignore the key. The
+agent editor draws the picker for custom agents alone, and clears the key when
+reset to the chat's model.

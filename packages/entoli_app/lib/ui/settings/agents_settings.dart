@@ -18,6 +18,7 @@ import "../../app/prompts/agent_files.dart";
 import "../../app/prompts/agent_tools.dart";
 import "../../app/prompts/own_prompts.dart";
 import "../../app/settings/integrations.dart";
+import "../../app/settings/model_roles.dart" show defaultRole;
 import "../../app/settings/scope.dart";
 import "../../core/l10n/translation.dart";
 import "../../data/prompts/agent_pictures.dart" show readOwnAgentFace;
@@ -33,6 +34,8 @@ import "package:entoli_core/view/widgets/dialogs.dart";
 import "package:entoli_core/view/widgets/discard_guard.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
 import "../widgets/prompt_field.dart";
+import "../widgets/model_picker.dart";
+import "../widgets/resettable_field.dart" show LabelledField;
 import "../widgets/section_header.dart";
 import "../widgets/unfolding_switch_tile.dart";
 import "copy_install_link.dart";
@@ -376,6 +379,12 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
   );
   String? _nameError;
 
+  late ModelChoice? _preferredLlm = widget.initial.preferredLlm;
+
+  /// The app's own agents run on the chat's model, so only custom agents get
+  /// a Preferred LLM field.
+  bool get _mayPreferLlm => AgentDefinition.mayPreferLlm(_name.text.trim());
+
   /// Touched with [_face] null is "removed on save"; untouched is "leave it
   /// alone".
   late AgentFace? _face = widget.initialFace;
@@ -393,6 +402,7 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
       _description.text != widget.initial.description ||
       _body != widget.initial.instructions ||
       _tools.changed ||
+      _preferredLlm != widget.initial.preferredLlm ||
       _faceTouched;
 
   void _pick(AgentFace? face) => setState(() {
@@ -456,15 +466,14 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
       say(context, context.tr.settings.writeTheSystemPromptFirst);
       return;
     }
-    Navigator.of(context).pop((
-      agent: widget.initial.edited(
-        name: name,
-        description: _description.text,
-        instructions: _body,
-        tools: _tools.written,
-      ),
-      face: _face,
-    ));
+    var agent = widget.initial.edited(
+      name: name,
+      description: _description.text,
+      instructions: _body,
+      tools: _tools.written,
+    );
+    agent = agent.withPreferredLlm(_preferredLlm);
+    Navigator.of(context).pop((agent: agent, face: _face));
   }
 
   Widget? _group(ToolGroup group) {
@@ -639,6 +648,33 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
               ),
             ),
             const SizedBox(height: 12),
+            if (_mayPreferLlm) ...[
+              LabelledField(
+                label: context.tr.settings.preferredLlm,
+                padding: EdgeInsets.zero,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ModelPicker(
+                      title: context.tr.settings.preferredLlm,
+                      choice: _preferredLlm ?? noModel,
+                      standsFor: noModel,
+                      slot: modelRoles.slotOf(defaultRole),
+                      unsetLabel: context.tr.settings.chatModel,
+                      onChanged: (choice) => setState(
+                        () => _preferredLlm = choice == noModel ? null : choice,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    mutedParagraph(
+                      context,
+                      context.tr.settings.preferredLlmDescription,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             PromptField(
               label: context.tr.chat.systemPrompt,
               value: _body,

@@ -70,7 +70,8 @@ is that difference, sealed: a `ChatSeat` has the user beside it, a
 `SubAgentSeat` does not, so it has no `ask_user` (nobody answers) and no
 `start_session` (a chat is the user's), and runs over one-shot commands, with
 no memory, instruction files, goal, profile, triggers or background jobs. It
-shares the parent's model, shell, workspace and approve mode: a command it
+shares the parent's shell, workspace and approve mode, and its model unless its
+agent names a preferred LLM: a command it
 asks about is a banner in the chat, naming it (`ToolApproval.asker`), which
 the chat's `ChatSubAgents.approvals` carries up from every depth, as Claude
 Code surfaces a sub-agent's permission prompt in the main session.

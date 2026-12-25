@@ -106,15 +106,21 @@ final class Compactions implements RoomCommand {
   /// the model's window; [used] overrides the last reply's record.
   Future<void> ifFull({int? used}) async {
     await _loading.done;
+    final current = _view.chat;
+    if (current == null) return;
     final reading =
         used ??
-        _view.chat?.messages
+        current.messages
             .lastWhereOrNull((m) => m.role == MessageRole.assistant)
             ?.context
             ?.total;
     // Read before the guards: the turn that asks for this is settling still.
     if (reading == null ||
-        !await _repo.fillsContext(_conversation.chatId, reading)) {
+        !await _repo.fillsContext(
+          _conversation.chatId,
+          reading,
+          participant: _lead(current),
+        )) {
       return;
     }
     final chat = _view.chat;

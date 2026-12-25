@@ -254,13 +254,15 @@ class ModelField {
 
   /// [standsFor] is what storing nothing comes to: what Automatic picks where
   /// the setting can be turned off, [offLabel] naming that, else the level
-  /// above's.
+  /// above's. [unsetLabel] names storing nothing where the caller has its own
+  /// name for it rather than Default or Automatic.
   factory ModelField.watch(
     SettingReader reader, {
     required ModelChoice choice,
     required ModelSlot slot,
     required ModelChoice standsFor,
     String? offLabel,
+    String? unsetLabel,
   }) {
     final tr = reader.tr;
     final providers = reader.watch(
@@ -281,13 +283,18 @@ class ModelField {
     final answers = standsFor != noModel;
     final provider = device.provider(standsFor.providerId);
     final model = said(standsFor, tr.models.theAppDefault);
-    final nullEntry = offLabel == null
-        ? tr.models.nameDefault(name: tr.common.defaultLabel, fallback: model)
-        // Who it goes to, which the user did not pick.
-        : tr.models.nameDefault(
-            name: tr.models.automatic,
-            fallback: answers ? provider?.displayName ?? model : offLabel,
-          );
+    final nullEntry =
+        unsetLabel ??
+        (offLabel == null
+            ? tr.models.nameDefault(
+                name: tr.common.defaultLabel,
+                fallback: model,
+              )
+            // Who it goes to, which the user did not pick.
+            : tr.models.nameDefault(
+                name: tr.models.automatic,
+                fallback: answers ? provider?.displayName ?? model : offLabel,
+              ));
     final unset = choice == noModel;
     return ModelField._(
       label: unset ? nullEntry : said(choice, offLabel ?? nullEntry),
