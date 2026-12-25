@@ -596,7 +596,7 @@ void main() {
       final helium = FakeHelium()..installing = Completer();
       app = TestApp.create(browser: (config) => _cdp(config, helium));
       await app.pump(tester, const _Shell(), settle: false);
-      await pumpUntil(tester, find.textContaining("Installing Helium"));
+      await pumpUntil(tester, find.text("Setting up the embedded browser."));
 
       helium.installing!.complete();
       await settleUntil(
