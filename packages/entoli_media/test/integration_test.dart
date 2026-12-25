@@ -43,17 +43,48 @@ void main() {
   final shim = root == null ? null : _hostShim(root);
 
   test(
-    "the host's built shim answers a real call",
+    "the host's built shim answers the three libraries' calls",
     () async {
-      final tools = await NativeTools.openAt(shim!);
-      expect(tools, isNotNull);
-      final fixture = p.join(root!, "tool", "media", "fixtures", "one.pdf");
-      final outcome = await tools!.call(PdfOp.info.op, {
-        "path": fixture,
-      }).outcome;
-      expect(outcome.ok, isTrue, reason: "error: ${outcome.error}");
-      expect(outcome.result, isA<Map>());
-      expect((outcome.result as Map)["pages"], 1);
+      final tools = (await NativeTools.openAt(shim!))!;
+      String fixture(String name) =>
+          p.join(root!, "tool", "media", "fixtures", name);
+      Future<Map<String, Object?>> result(
+        String op,
+        Map<String, Object?> args,
+      ) async {
+        final outcome = await tools.call(op, args).outcome;
+        expect(outcome.ok, isTrue, reason: "$op: ${outcome.error}");
+        expect(outcome.result, isA<Map>(), reason: op);
+        return (outcome.result as Map).cast<String, Object?>();
+      }
+
+      final info = await result(PdfOp.info.op, {"path": fixture("one.pdf")});
+      expect(info["pages"], 1);
+      final text = await result(PdfOp.extractText.op, {
+        "path": fixture("one.pdf"),
+      });
+      expect(text["text"], contains("Hello Media"));
+
+      final probe = await result(MediaOp.probe.op, {
+        "path": fixture("tone.wav"),
+      });
+      expect(probe["duration"], isNotNull);
+
+      final identify = await result(ImageOp.identify.op, {
+        "path": fixture("dots.png"),
+      });
+      expect(identify["width"], 32);
+
+      final dir = Directory.systemTemp.createTempSync("entoli-media-test");
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final resized = p.join(dir.path, "small.png");
+      final outcome = await result(ImageOp.resize.op, {
+        "path": fixture("dots.png"),
+        "output": resized,
+        "width": 16,
+      });
+      expect(outcome["files"], contains(resized));
+      expect(File(resized).lengthSync(), greaterThan(0));
       tools.close();
     },
     skip: shim == null
