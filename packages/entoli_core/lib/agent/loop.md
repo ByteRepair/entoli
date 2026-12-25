@@ -33,10 +33,10 @@ predicted is the one this does backwards.
 
 The exceptions are work known to be unfinished, by the plan, by a tool or by
 the provider. Before a reply with no tool call ends the turn, the loop reads
-the plan once (`readPlanStop`: its state first, then `PLAN.md`, then the state
+the plan once (`PlanStop.read`: its state first, then `PLAN.md`, then the state
 again, so a `/plan pause` or `/plan clear` mid-turn is read here): where
 `PLAN.md` has work left and the plan is active — approved and its work taken,
-or with no record, a task in progress (`planTasksUnderWay`) — the plan's
+or with no record, a task in progress — the plan's
 tasks-left note is the first answer, where the turn was handed the plan's
 tools; `plan_done` says what is left. Failing that, the loop asks the tools it
 offered (`AgentTool.beforeStop`), and failing them reads the reply's

@@ -591,7 +591,7 @@ class ChatRepository {
     var said = text;
     if (wiredSkillFromText(text) case final wired?) {
       if (wired.skill != WiredSkill.goal) return null;
-      if (goalCommandOf(wired.arguments) case GoalSet(:final objective)) {
+      if (GoalCommand.parse(wired.arguments) case GoalSet(:final objective)) {
         said = objective;
       } else {
         return null;

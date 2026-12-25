@@ -5,8 +5,7 @@ import "../model/goal.dart";
 import "../model/end_turn.dart" show drawnAsRow;
 import "../model/l10n/translation.dart";
 import "../model/models.dart";
-import "../model/plan.dart"
-    show PlanStatus, planChangeLabel, planFileName, planStatusAfter;
+import "../model/plan.dart" show PlanChangeLifecycle, PlanStatus, planFileName;
 import "../model/prompt_library.dart" show nameOf;
 import "../model/integration_request.dart" show integrationAnswers;
 import "../model/reaction.dart";
@@ -217,7 +216,7 @@ final class GoalRow implements WorkRow {
 
   @override
   String label(Translations tr) => tr.transcript.changeObjective(
-    change: goalChangeLabel(mark.change).said(tr),
+    change: mark.change.label.said(tr),
     objective: mark.objective,
   );
 
@@ -231,12 +230,12 @@ final class GoalRow implements WorkRow {
     GoalChange.cleared => TranscriptGlyph.goalCleared,
     // Nothing moved; the icon says the command was heard and answered.
     final change when !change.changesWork => TranscriptGlyph.info,
-    final change => goalGlyph(goalStatusAfter(change)!),
+    final change => goalGlyph(change.statusAfter!),
   };
 
   @override
   ActivityDetail detail(Translations tr) => ActivityDetail(
-    title: goalChangeLabel(mark.change).said(tr),
+    title: mark.change.label.said(tr),
     glyph: glyph,
     status: DetailStatus(
       // An answer changed nothing, so there is no "now" to name: "no goal"
@@ -244,7 +243,7 @@ final class GoalRow implements WorkRow {
       !mark.change.changesWork
           ? tr.transcript.noChange
           : tr.transcript.nowStatus(
-              status: _statusWord(goalStatusAfter(mark.change)).said(tr),
+              status: _statusWord(mark.change.statusAfter).said(tr),
             ),
       isError: isError,
     ),
@@ -303,7 +302,7 @@ final class PlanRow implements WorkRow {
 
   @override
   String label(Translations tr) => tr.transcript.changeObjective(
-    change: planChangeLabel(mark.change).said(tr),
+    change: mark.change.label.said(tr),
     // A command that changed nothing says what it found, not a plan it never
     // found.
     objective: !mark.change.changesWork ? (mark.reason ?? _name) : _name,
@@ -317,18 +316,18 @@ final class PlanRow implements WorkRow {
     PlanChange.resumed => TranscriptGlyph.goalResumed,
     // Nothing moved; the icon says the command was heard and answered.
     final change when !change.changesWork => TranscriptGlyph.info,
-    final change => planGlyph(planStatusAfter(change)!),
+    final change => planGlyph(change.statusAfter!),
   };
 
   @override
   ActivityDetail detail(Translations tr) => ActivityDetail(
-    title: planChangeLabel(mark.change).said(tr),
+    title: mark.change.label.said(tr),
     glyph: glyph,
     status: DetailStatus(
       !mark.change.changesWork
           ? tr.transcript.noChange
           : tr.transcript.nowStatus(
-              status: _statusWord(planStatusAfter(mark.change)!).said(tr),
+              status: _statusWord(mark.change.statusAfter!).said(tr),
             ),
       isError: isError,
     ),

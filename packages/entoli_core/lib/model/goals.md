@@ -39,17 +39,23 @@ is what done means, the plan is the steps. At most one of each; both is a plan
 whose acceptance a reviewer checks once its tasks are done.
 
 **One lifecycle, two kinds.** `model/room/tracked_work.dart` (`TrackedWork`) is
-the base both `GoalChanges` and `PlanChanges` extend. It holds what the two
-share: the room as the one writer (`write` — the record after the message, the
-mark added to the chat at once), the `answered` row for a verb that changes
-nothing (`answer`), and `start` for a command that runs a turn only while the
-room is idle. `model/work.dart` holds the terms — `WorkChange` (`changesWork`
-skips an answered mark) and `WorkState` (`isActive`). Each kind keeps what is
-its own: its mark, state and record types, its fold (`stateOf`), its command
-parser, and what its stops mean.
+the base both `GoalChanges` and `PlanChanges` extend, and it runs the verbs:
+`sent` asks the command what it does to the work as it stands (`onWork`) and
+the room carries that out, and `opened` writes the mark of a command that opens
+a turn after the prompt. The base also holds the room as the one writer
+(`write` — the record after the message, the mark added to the chat at once),
+the `answered` row for a command that changes nothing (`answer` over the kind's
+`writeAnswered`), and `start` for a command that runs a turn only while the
+room is idle. `model/work.dart` holds the terms: `WorkChange` (`changesWork`
+skips an answered mark), `WorkState` (`isActive`), and the command vocabulary —
+`WorkCommand` (`onWork`) over the sealed `WorkStep` a command answers with
+(`WorkAnswers`, `WorkMoves`, `WorkStarts`), each carrying the mark's `WorkEntry`
+(the detail and the reason it stands where it does). Each kind keeps what is
+its own: its mark, state and record types, its fold (`stateOf`), its verbs
+(`GoalCommand`/`PlanCommand`), and what its stops mean.
 
 **The stop order.** The loop decides a stop in one place: it reads the plan
-once (`readPlanStop`) and takes both the tasks-left nudge (where the turn was
+once (`PlanStop.read`) and takes both the tasks-left nudge (where the turn was
 handed the plan's tools, bounded by `maxStopNudges`) and the goal reviewer's
 gate from that reading, then the other tools' `beforeStop`, then the reviewer
 (`_reviewGoal`). While the plan is paused, or active with any task open, the
@@ -76,13 +82,13 @@ it comes after, as a `compaction` names its boundary. `answered` is the one
 that changes nothing: a command with nothing to clear or pause and no goal to
 resume, and `/goal` alone, still say what they found, as a row reading
 `Goal answered: …`. `GoalChange.changesWork` is the one place that fact is
-written — `goalOf` skips them, the drawer says "No change" rather than naming
+written — `ChatGoal.of` skips them, the drawer says "No change" rather than naming
 a state the row never left the goal in, and no kickoff is shown for one, since
 none was sent. A chat with nothing said in it yet has no message for a record
 to stand after, so the answer is said as its own message first, which is what
 gives a `/goal clear` on a fresh chat somewhere to land. Replay keeps the ones
 whose message is live, in thread order, as `Chat.goals` (`GoalMark`s), and
-the goal as it stands is their fold (`goalOf`, read as `chat.goal`): a set
+the goal as it stands is their fold (`ChatGoal.of`, read as `chat.goal`): a set
 starts one, a clear ends it, the rest move the one there is, and a mark about
 another objective — a verdict landing after a new `/goal` — moves nothing.
 So a restart reloads the goal by reading the log, and a rewind past the
@@ -141,7 +147,7 @@ stretches with no tool call, in one turn, pause the goal.
 `plan` record carries `activated`, `resumed`, `paused`, `done`, `cleared` or
 `answered`, with an optional title naming the plan a mark is about; replay
 keeps the marks whose message is live as `Chat.planMarks`, folded by
-`planStateOf` (read as `chat.planState`) into `PlanState`. `cleared` is kept as
+`PlanState.of` (read as `chat.planState`) into `PlanState`. `cleared` is kept as
 a tombstone rather than folded to null, so a cleared plan is not mistaken for
 one never started: the file is left as it was, and its stale in-progress task
 must not go on nudging.
@@ -152,14 +158,14 @@ must not go on nudging.
 through `PlanChanges.moved`. A `done` with no live plan writes nothing.
 
 **`/plan` is the user's verb.** `/plan pause`, `/plan resume` and `/plan clear`
-(`workClearWords`, as for `/goal`) come from `planCommandOf`; pause and clear
+(`workClearWords`, as for `/goal`) come from `PlanCommand.parse`; pause and clear
 write their record mid-turn with no message and no turn, and resume starts one
 like `/goal resume`, from a paused plan alone. A verb that changes nothing —
 resuming an active or finished plan among them — leaves a
 `PlanChange.answered` row saying what it found. A cleared plan answers as
 none: its file is still there to read, but it is not resumed.
 
-**The stop nudge reads the state first** — the rule is `readPlanStop` in
+**The stop nudge reads the state first** — the rule is `PlanStop.read` in
 `packages/entoli_core/lib/agent/tools/plan_tools.dart`, and the loop's one
 place for the stop order is "The agent loop" in
 `packages/entoli_core/lib/agent/loop.md`. `TurnSettings.plan` is a reader over

@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:flutter/foundation.dart" show protected;
 
 import "../chat_log.dart";
@@ -6,6 +8,7 @@ import "../work.dart";
 import "room_command.dart";
 import "room_log.dart";
 import "room_view.dart";
+import "turn.dart";
 
 /// The chat's tracked work — a goal or a plan — as the room writes it and the
 /// log keeps it. Every change is a record after a message, and the work as it
@@ -48,6 +51,10 @@ abstract class TrackedWork<
   @protected
   S? stateOf(Chat chat);
 
+  /// The command [arguments] names.
+  @protected
+  WorkCommand<S, C, D> commandOf(String arguments);
+
   /// The record [change] leaves after [afterMessageId], carrying [detail] and
   /// [reason], where there is one.
   @protected
@@ -57,27 +64,58 @@ abstract class TrackedWork<
   @protected
   Chat copyWithRecord(Chat chat, R record);
 
-  /// Writes [change] after [after], or after the last message where none is
-  /// named; the chat on screen has it at once, so a running turn reads it at
-  /// its next stop.
+  /// Writes the row a command that changed nothing leaves, saying what [work]
+  /// as it stands found.
   @protected
-  Future<void> write(C change, D detail, {String? after, String? reason}) {
+  Future<void> writeAnswered(S? work);
+
+  /// What the user's command at [arguments] does: the command itself says.
+  @override
+  Future<void> sent(String arguments) async {
+    final command = commandOf(arguments);
+    switch (command.onWork(current)) {
+      case WorkAnswers():
+        await answer(command.text);
+      case WorkMoves(:final change, :final entry):
+        await write(change, entry);
+      case WorkStarts(:final tooEarly):
+        await start(command.text, tooEarly: tooEarly);
+    }
+  }
+
+  /// A command that opens a turn writes its mark once the prompt is on the
+  /// log, so the row stands after what the user said.
+  @override
+  bool opened(Turn turn, Message prompt, String arguments) {
+    if (commandOf(arguments).onWork(current) case WorkStarts(
+      :final change,
+      :final entry,
+    )) {
+      unawaited(write(change, entry, after: prompt.id));
+    }
+    return false;
+  }
+
+  /// Writes [change] with [entry] after [after], or after the last message
+  /// where none is named; the chat on screen has it at once, so a running turn
+  /// reads it at its next stop.
+  @protected
+  Future<void> write(C change, WorkEntry<D> entry, {String? after}) {
     final chat = view.chat;
     final anchor = after ?? chat?.messages.lastOrNull?.id;
     if (chat == null || anchor == null) return Future.value();
-    final record = recordOf(change, anchor, detail, reason: reason);
+    final record = recordOf(change, anchor, entry.detail, reason: entry.reason);
     final written = log.append([record]);
     view.updateChat((chat) => copyWithRecord(chat, record));
     return written;
   }
 
-  /// A verb that changed nothing: [mark] writes the record saying what it
-  /// found. In an empty chat the record has nothing to stand after, so
-  /// [command] is written down first.
+  /// A verb that changed nothing: [writeAnswered]'s row. In an empty chat the
+  /// record has nothing to stand after, so [command] is written down first.
   @protected
-  Future<void> answer(String command, Future<void> Function() mark) async {
+  Future<void> answer(String command) async {
     if (view.chat?.messages.isEmpty ?? false) await note(command);
-    await mark();
+    await writeAnswered(current);
   }
 
   /// Runs [command] as a turn while the room is idle; [tooEarly] is the status

@@ -427,7 +427,7 @@ needed, so a turn without one has them — and is dropped for a sub-agent throug
 the `oneShot` flag.
 
 **The plan's lifecycle is the log's** — active, paused, done, cleared — and
-`readPlanStop` is how a stop reads it, once, for the tasks-left note and the
+`PlanStop.read` is how a stop reads it, once, for the tasks-left note and the
 goal reviewer's gate alike: only an active plan (or one with no record and a
 task in progress) carries on, and a paused or active-with-tasks-open plan
 holds the floor. A turn not handed the plan's tools gets no note, and the

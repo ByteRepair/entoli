@@ -78,7 +78,7 @@ class _Progress extends StatelessWidget {
               ),
               if (state != null && !state.isActive)
                 Text(
-                  planStatusLabel(state.status).said(context.tr),
+                  state.status.label.said(context.tr),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),

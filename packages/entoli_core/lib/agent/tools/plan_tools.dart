@@ -58,57 +58,59 @@ Future<String?> readPlanForStop(Turn turn) =>
 /// open does both; a plan with no record sends a note only while a task is in
 /// progress and lets the reviewer look; a done or cleared plan does neither.
 final class PlanStop {
-  const PlanStop({this.open = const [], this.holdsTheFloor = false});
+  const PlanStop._(this._open, {this.holdsTheFloor = false});
 
   /// Nothing open: the stop is the goal reviewer's to decide.
-  static const none = PlanStop();
+  static const none = PlanStop._([]);
+
+  /// What [turn]'s plan makes of a stop, from its state and `PLAN.md`, read
+  /// once for both the note and the reviewer's gate. The state is read again
+  /// after the file, so a pause or clear that landed meanwhile stands.
+  static Future<PlanStop> read(Turn turn) async {
+    // A paused plan waits on the user, and one that is neither active nor
+    // paused is done or cleared: neither reads the file.
+    PlanStop? settled(PlanState? state) => switch (state) {
+      PlanState(isPaused: true) => const PlanStop._([], holdsTheFloor: true),
+      final other? when !other.isActive => PlanStop.none,
+      _ => null,
+    };
+    if (settled(turn.planState) case final done?) return done;
+    final plan = await readPlanForStop(turn);
+    final after = turn.planState;
+    if (settled(after) case final done?) return done;
+    final tasks = planTasksFrom(plan);
+    final open = [
+      for (final t in tasks)
+        if (t.status != PlanTaskStatus.done) t.label,
+    ];
+    // A plan with a record carries on while any task is open; one with no
+    // record — written before records existed, or without Go — only while a
+    // task is in progress, as it always was, and leaves the goal to review.
+    if (open.isEmpty ||
+        (after == null &&
+            !tasks.any((t) => t.status == PlanTaskStatus.inProgress))) {
+      return PlanStop.none;
+    }
+    return PlanStop._(open, holdsTheFloor: after != null);
+  }
 
   /// The tasks still open, as the note names them: "2. Check the log".
-  final List<String> open;
+  final List<String> _open;
 
+  /// Whether the plan holds the floor: the goal's reviewer is not asked.
   final bool holdsTheFloor;
 
   /// The note the model is told when it stops with tasks left, or null when
   /// none are open.
-  String? note(ToolOffer offer) => open.isEmpty
+  String? note(ToolOffer offer) => _open.isEmpty
       ? null
       : systemNotification([
-          "The approved plan still has ${open.length} task(s) not done:",
-          ...open,
+          "The approved plan still has ${_open.length} task(s) not done:",
+          ..._open,
           "Carry on with the work. "
               "${AskTool(offer).handed ? "If you are blocked or need a decision, ask the user with $askToolName; if" : "If"} "
               "a task turned out unnecessary, mark it done and say why.",
         ]);
-}
-
-/// What [turn]'s plan makes of a stop — [PlanStop] — from its state and
-/// `PLAN.md`, read once for both the note and the reviewer's gate. The state
-/// is read again after the file, so a pause or clear that landed meanwhile
-/// stands.
-Future<PlanStop> readPlanStop(Turn turn) async {
-  // A paused plan waits on the user, and one that is neither active nor paused
-  // is done or cleared: neither reads the file.
-  PlanStop? settled(PlanState? state) => switch (state) {
-    PlanState(isPaused: true) => const PlanStop(holdsTheFloor: true),
-    final other? when !other.isActive => PlanStop.none,
-    _ => null,
-  };
-  if (settled(turn.planState) case final done?) return done;
-  final plan = await readPlanForStop(turn);
-  final after = turn.planState;
-  if (settled(after) case final done?) return done;
-  final tasks = planTasksFrom(plan);
-  final open = [
-    for (final t in tasks)
-      if (t.status != PlanTaskStatus.done) t.label,
-  ];
-  // A plan with a record carries on while any task is open; one with no
-  // record — written before records existed, or without Go — only while a
-  // task is in progress, as it always was, and leaves the goal to review.
-  if (open.isEmpty || (after == null && !planTasksUnderWay(tasks))) {
-    return PlanStop.none;
-  }
-  return PlanStop(open: open, holdsTheFloor: after != null);
 }
 
 /// What a plan tool says when there is nothing to work from, or null where

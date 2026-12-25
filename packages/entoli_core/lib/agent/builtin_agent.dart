@@ -49,7 +49,7 @@ import "templates.dart";
 import "integrations/integration.dart";
 import "tools/agent_tool.dart";
 import "tools/grant_nudge.dart";
-import "tools/plan_tools.dart" show PlanStop, readPlanForStop, readPlanStop;
+import "tools/plan_tools.dart" show PlanStop, readPlanForStop;
 import "tools/registry.dart";
 import "tools/tool_scopes.dart";
 import "tools/skill_tool.dart" show SkillTool;
@@ -1097,11 +1097,9 @@ class BuiltinAgent implements Turn {
       // note (where the turn was handed the plan's tools) and hold it too, and
       // nothing open lets the reviewer look.
       if (completion.message.toolCalls.isEmpty) {
-        final planStop = last ? PlanStop.none : await readPlanStop(this);
+        final planStop = last ? PlanStop.none : await PlanStop.read(this);
         final left = _nudges < maxStopNudges && !last
-            ? (_planHanded && planStop.open.isNotEmpty
-                      ? planStop.note(offer)
-                      : null) ??
+            ? (_planHanded ? planStop.note(offer) : null) ??
                   await _unfinished(completion.stop)
             : null;
         if (left != null) {

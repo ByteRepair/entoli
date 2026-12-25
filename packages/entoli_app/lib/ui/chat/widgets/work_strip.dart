@@ -44,10 +44,8 @@ class WorkStrip extends StatelessWidget {
     if (plan == null && goal == null) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
     final tip = [
-      if (goal != null)
-        [goalHeadline(context.tr, goal), ?goal.reason].join(" · "),
-      if (plan != null)
-        [planHeadline(context.tr, plan), ?plan.reason].join(" · "),
+      if (goal != null) [goal.headline(context.tr), ?goal.reason].join(" · "),
+      if (plan != null) [plan.headline(context.tr), ?plan.reason].join(" · "),
     ].join("\n");
     final planSteers = plan != null && (plan.isActive || plan.isPaused);
     final ({IconData icon, String tooltip, String command})? toggle = planSteers
@@ -90,7 +88,7 @@ class WorkStrip extends StatelessWidget {
                       colour: plan.isActive || plan.status == PlanStatus.done
                           ? scheme.primary
                           : scheme.onSurfaceVariant,
-                      label: planStatusLabel(plan.status).said(context.tr),
+                      label: plan.status.label.said(context.tr),
                       text: [
                         plan.title ?? context.tr.transcript.plan,
                         if (progress case (final done, final total))
@@ -109,7 +107,7 @@ class WorkStrip extends StatelessWidget {
                         GoalStatus.paused => scheme.onSurfaceVariant,
                         GoalStatus.blocked => scheme.error,
                       },
-                      label: goalStatusLabel(goal.status).said(context.tr),
+                      label: goal.status.label.said(context.tr),
                       text: goal.objective,
                     ),
                 ],

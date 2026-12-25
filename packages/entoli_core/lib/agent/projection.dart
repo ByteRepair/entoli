@@ -298,7 +298,7 @@ String? _workText(String text) {
   final wired = wiredSkillFromText(text);
   if (wired == null) return null;
   return switch (wired) {
-    (skill: WiredSkill.goal, :final arguments) => switch (goalCommandOf(
+    (skill: WiredSkill.goal, :final arguments) => switch (GoalCommand.parse(
       arguments,
     )) {
       GoalSet(:final objective) => goalKickoff(objective),
@@ -306,7 +306,7 @@ String? _workText(String text) {
       _ => null,
     },
     (skill: WiredSkill.plan, :final arguments)
-        when planCommandOf(arguments) is PlanResume =>
+        when PlanCommand.parse(arguments) is PlanResume =>
       planResumedText,
     _ => null,
   };

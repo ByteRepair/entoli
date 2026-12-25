@@ -17,6 +17,56 @@ abstract interface class WorkState {
   bool get isActive;
 }
 
+/// What a mark about the work carries: the content the row names — a goal's
+/// objective, a plan's title — and why it stands where it does.
+typedef WorkEntry<D> = ({D detail, String? reason});
+
+/// A `/goal` or `/plan` command as the room reads it: what it says, and what
+/// it does to the work as it stands.
+abstract interface class WorkCommand<
+  S extends WorkState,
+  C extends WorkChange,
+  D
+> {
+  /// The message that sends this command — the inverse of the parser.
+  String get text;
+
+  /// What this command does to [work] as it stands.
+  WorkStep<C, D> onWork(S? work);
+}
+
+/// What a command asks the room to do, in the terms every kind of tracked
+/// work shares.
+sealed class WorkStep<C extends WorkChange, D> {
+  const WorkStep();
+}
+
+/// The command changed nothing: the room says what it found and writes the
+/// kind's answered row.
+final class WorkAnswers<C extends WorkChange, D> extends WorkStep<C, D> {
+  const WorkAnswers();
+}
+
+/// The command moved the work now: [change] with [entry], after the last
+/// message.
+final class WorkMoves<C extends WorkChange, D> extends WorkStep<C, D> {
+  const WorkMoves(this.change, this.entry);
+
+  final C change;
+  final WorkEntry<D> entry;
+}
+
+/// The command starts a turn: [change] with [entry] is written once the prompt
+/// is on the log; [tooEarly] is the status line where a turn is already
+/// running.
+final class WorkStarts<C extends WorkChange, D> extends WorkStep<C, D> {
+  const WorkStarts(this.change, this.entry, {required this.tooEarly});
+
+  final C change;
+  final WorkEntry<D> entry;
+  final String tooEarly;
+}
+
 /// The words meaning clear, once for `/goal` and `/plan`.
 const workClearWords = {"clear", "stop", "off", "reset", "none", "cancel"};
 

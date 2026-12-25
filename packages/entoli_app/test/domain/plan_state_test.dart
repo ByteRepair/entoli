@@ -16,7 +16,10 @@ void main() {
     ]) {
       final wired = wiredSkillFromText(command.text)!;
       expect(wired.skill, WiredSkill.plan);
-      expect(planCommandOf(wired.arguments).runtimeType, command.runtimeType);
+      expect(
+        PlanCommand.parse(wired.arguments).runtimeType,
+        command.runtimeType,
+      );
     }
   });
 
@@ -102,7 +105,7 @@ void main() {
         ),
       ];
       for (final (extra, expected) in moves) {
-        expect(planStateOf([...chat.planMarks, ...extra]), expected);
+        expect(PlanState.of([...chat.planMarks, ...extra]), expected);
       }
     });
 
@@ -121,7 +124,7 @@ void main() {
 
     test("a mark about another plan moves nothing", () {
       expect(
-        planStateOf([
+        PlanState.of([
           _mark(PlanChange.activated),
           const PlanMark(
             afterMessageId: "m",

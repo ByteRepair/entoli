@@ -7,8 +7,8 @@ import "formatting.dart" show safeCut;
 import "app_settings.dart";
 import "models.dart";
 import "reaction.dart" show Reactions;
-import "goal.dart" show GoalResume, GoalSet, goalCommandOf, goalResumedText;
-import "plan.dart" show PlanResume, planCommandOf, planResumedText;
+import "goal.dart" show GoalCommand, GoalResume, GoalSet, goalResumedText;
+import "plan.dart" show PlanCommand, PlanResume, planResumedText;
 import "shell.dart" show shellBypassCommand;
 import "wired_skill.dart" show WiredSkill, answeredByModel, wiredSkillFromText;
 
@@ -207,14 +207,14 @@ ${shown.join("\n\n")}""";
     final wired = wiredSkillFromText(text);
     if (wired == null) return shellBypassCommand(text) == null ? text : null;
     return switch (wired) {
-      (skill: WiredSkill.goal, :final arguments) => switch (goalCommandOf(
+      (skill: WiredSkill.goal, :final arguments) => switch (GoalCommand.parse(
         arguments,
       )) {
         GoalSet(:final objective) => objective,
         GoalResume() => goalResumedText,
         _ => null,
       },
-      (skill: WiredSkill.plan, :final arguments) => switch (planCommandOf(
+      (skill: WiredSkill.plan, :final arguments) => switch (PlanCommand.parse(
         arguments,
       )) {
         PlanResume() => planResumedText,

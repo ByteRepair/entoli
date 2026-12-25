@@ -39,10 +39,10 @@ WiredCall? wiredSkillFromText(String text) {
 /// being set or resumed, or a plan resumed. Such a turn is resumable like any
 /// other.
 bool wiredRunsModel(String text) => switch (wiredSkillFromText(text)) {
-  (skill: WiredSkill.goal, :final arguments) => goalCommandOf(
+  (skill: WiredSkill.goal, :final arguments) => GoalCommand.parse(
     arguments,
   ).runsModel,
-  (skill: WiredSkill.plan, :final arguments) => planCommandOf(
+  (skill: WiredSkill.plan, :final arguments) => PlanCommand.parse(
     arguments,
   ).runsModel,
   _ => false,

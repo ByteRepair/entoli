@@ -64,8 +64,9 @@ each under `model/room/`:
   command has: sent, and a turn opening on it. Adding one is a class and its
   line in `ChatRoom._command`.
 - **`TrackedWork`** — the base a chat's tracked work extends: the goal and the
-  plan layers share its record-after-a-message write, fold and answered row.
-  See "Tracked work" in `packages/entoli_core/lib/model/goals.md`.
+  plan layers share its verb dispatch (what a command does is the command's,
+  `WorkCommand.onWork`), its record-after-a-message write, fold and answered
+  row. See "Tracked work" in `packages/entoli_core/lib/model/goals.md`.
 - **`ThreadChanges`**, **`Background`** — moving between threads; and what
   was left running, listed and told to the agent when it ends.
 - **`Rewrites`** — the changes that replace the conversation whole (a

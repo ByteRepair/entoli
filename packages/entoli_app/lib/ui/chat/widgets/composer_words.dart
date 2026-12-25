@@ -32,14 +32,14 @@ extension ComposerModeWords on ComposerMode {
 
 Phrase callbackSendLabel(WiredCall wired) => switch (wired.skill) {
   WiredSkill.compact => Phrase((tr) => tr.chat.compact),
-  WiredSkill.goal => switch (goalCommandOf(wired.arguments)) {
+  WiredSkill.goal => switch (GoalCommand.parse(wired.arguments)) {
     GoalSet() => Phrase((tr) => tr.chat.setGoal),
     GoalResume() => Phrase((tr) => tr.chat.resumeGoal),
     GoalPause() => Phrase((tr) => tr.chat.pauseGoal),
     GoalClear() => Phrase((tr) => tr.chat.clearGoal),
     GoalShow() => Phrase((tr) => tr.chat.showGoal),
   },
-  WiredSkill.plan => switch (planCommandOf(wired.arguments)) {
+  WiredSkill.plan => switch (PlanCommand.parse(wired.arguments)) {
     PlanResume() => Phrase((tr) => tr.chat.resumePlan),
     PlanPause() => Phrase((tr) => tr.chat.pausePlan),
     PlanClear() => Phrase((tr) => tr.chat.clearPlan),
