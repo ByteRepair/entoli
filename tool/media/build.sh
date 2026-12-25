@@ -110,11 +110,20 @@ fi
 rm -rf "$stage"
 mkdir -p "$stage"
 
+# Compiles the shim's C sources with [cc] and links with [cxx]: PDFium and
+# ImageMagick are C++, and a C driver links no C++ runtime.
 build_shared_unix() {
-  local cc=$1 out=$2 libs=("${@:3}")
-  $cc -O2 -fPIC -fvisibility=hidden -std=c11 -w "${defs[@]}" "${inc[@]}" \
-    "${sources[@]}" -Wl,--version-script,"$here/shim/exports.map" \
-    -o "$out" "${libs[@]}"
+  local cc=$1 cxx=$2 out=$3 libs=("${@:4}")
+  local objects=() src obj
+  mkdir -p "$work/objects"
+  for src in "${sources[@]}"; do
+    obj="$work/objects/$(basename "${src%.c}").o"
+    $cc -O2 -fPIC -fvisibility=hidden -std=c11 -w "${defs[@]}" "${inc[@]}" \
+      -c "$src" -o "$obj"
+    objects+=("$obj")
+  done
+  $cxx -O2 -shared "${objects[@]}" \
+    -Wl,--version-script,"$here/shim/exports.map" -o "$out" "${libs[@]}"
 }
 
 # Assembles the XCFramework from whichever Apple slices have been built.
@@ -137,10 +146,8 @@ xcframework() {
 case $target in
   linux-x64)
     echo "==> linking libentoli_media.so (linux-x64)"
-    # c++ rather than cc: gcc does not link the C++ runtime for a C driver, and
-    # PDFium and ImageMagick are C++.
-    build_shared_unix c++ "$stage/libentoli_media.so" \
-      -shared -Wl,-soname,libentoli_media.so -Wl,-rpath,'$ORIGIN' \
+    build_shared_unix cc c++ "$stage/libentoli_media.so" \
+      -Wl,-soname,libentoli_media.so -Wl,-rpath,'$ORIGIN' \
       -Wl,--no-undefined -static-libstdc++ -static-libgcc \
       "$pdfium/lib/libpdfium.a" "${magick_libs[@]}" \
       -L"$ffmpeg/lib" -lavcodec -lavformat -lavutil -lswscale -lswresample \
@@ -152,10 +159,11 @@ case $target in
   android-arm64)
     ndk=${ANDROID_NDK_ROOT:-${ANDROID_NDK_LATEST_HOME:?ANDROID_NDK_ROOT must point at an NDK}}
     tc=$ndk/toolchains/llvm/prebuilt/linux-x86_64
-    cc=$tc/bin/aarch64-linux-android26-clang++
+    cc=$tc/bin/aarch64-linux-android26-clang
+    cxx=$tc/bin/aarch64-linux-android26-clang++
     echo "==> linking libentoli_media.so (android-arm64)"
-    build_shared_unix "$cc" "$stage/libentoli_media.so" \
-      -shared -Wl,-soname,libentoli_media.so \
+    build_shared_unix "$cc" "$cxx" "$stage/libentoli_media.so" \
+      -Wl,-soname,libentoli_media.so \
       -Wl,--no-undefined -Wl,-z,max-page-size=16384 -static-libstdc++ \
       "$pdfium/lib/libpdfium.a" "${magick_libs[@]}" \
       -L"$ffmpeg/lib" -lavcodec -lavformat -lavutil -lswscale -lswresample \
@@ -166,7 +174,14 @@ case $target in
 
   win-x64)
     echo "==> linking entoli_media.dll (win-x64)"
-    g++ -O2 -std=c11 -w "${defs[@]}" "${inc[@]}" "${sources[@]}" \
+    mkdir -p "$work/objects"
+    win_objects=()
+    for src in "${sources[@]}"; do
+      obj="$work/objects/$(basename "${src%.c}").o"
+      gcc -O2 -std=c11 -w "${defs[@]}" "${inc[@]}" -c "$src" -o "$obj"
+      win_objects+=("$obj")
+    done
+    g++ -O2 "${win_objects[@]}" \
       -shared -Wl,--exclude-all-symbols -Wl,--out-implib,"$work/entoli_media.dll.a" \
       -static-libstdc++ -static-libgcc \
       "$pdfium/lib/pdfium.lib" "${magick_libs[@]}" \
