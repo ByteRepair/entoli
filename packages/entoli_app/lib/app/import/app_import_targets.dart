@@ -105,9 +105,12 @@ class AppImportTargets implements ImportTargets {
         return ProjectOutcome(name, created: false, note: note);
       }
     }
-    final name = _freeName(project.name, {
-      for (final (name, _) in existing) ?name?.toLowerCase(),
-    });
+    final taken = {for (final (name, _) in existing) ?name?.toLowerCase()};
+    final name = _freeName(
+      projectNameFrom(project.name) ?? "imported",
+      max: 64,
+      isTaken: (name) => taken.contains(name.toLowerCase()),
+    );
     try {
       await _ref.read(chatRepositoryProvider).createProject(name);
     } catch (e) {
@@ -155,19 +158,21 @@ class AppImportTargets implements ImportTargets {
     ];
   }
 
-  /// [base] if it is free and a project name, else the first of
-  /// `base-2`, `base-3`… that is. [taken] is lower-cased, so two names that
-  /// land in one folder on a case-insensitive volume do not collide.
-  static String _freeName(String base, Set<String> taken) {
-    final start = projectNameFrom(base) ?? "imported";
-    if (!taken.contains(start.toLowerCase())) return start;
+  /// [base] if it is free and fits in [max] characters, else the first of
+  /// `base-2`, `base-3`… that does.
+  static String _freeName(
+    String base, {
+    required int max,
+    required bool Function(String) isTaken,
+  }) {
+    if (!isTaken(base)) return base;
     for (var i = 2; ; i++) {
       final suffix = "-$i";
-      final trimmed = start.length + suffix.length > 64
-          ? start.substring(0, 64 - suffix.length)
-          : start;
-      final candidate = "$trimmed$suffix";
-      if (!taken.contains(candidate.toLowerCase())) return candidate;
+      final head = base.length + suffix.length > max
+          ? base.substring(0, max - suffix.length)
+          : base;
+      final candidate = "$head$suffix";
+      if (!isTaken(candidate)) return candidate;
     }
   }
 
@@ -248,17 +253,14 @@ class AppImportTargets implements ImportTargets {
   ) async {
     final folder = instructions.projectFolder;
     if (folder == null) return const ImportOutcome.failed("no project folder");
-    final outcome = await projectFor(
-      ImportedProject.of(folder),
-      setFolder: false,
-    );
-    if (outcome.failed) {
+    final (project, failed) = await _projectForFolder(folder);
+    if (failed) {
       return const ImportOutcome.failed("the project could not be made");
     }
     final marker = "<!-- imported from ${instructions.sourcePath} -->";
     try {
       final repo = _ref.read(chatRepositoryProvider);
-      final existing = await repo.projectInstructions(outcome.name) ?? "";
+      final existing = await repo.projectInstructions(project) ?? "";
       if (existing.contains(marker)) {
         return const ImportOutcome.skipped("already imported");
       }
@@ -266,7 +268,7 @@ class AppImportTargets implements ImportTargets {
       final next = existing.trim().isEmpty
           ? "$marker\n$body\n"
           : "${existing.trimRight()}\n\n$marker\n$body\n";
-      await repo.saveProjectInstructions(outcome.name, next);
+      await repo.saveProjectInstructions(project, next);
       return const ImportOutcome.imported();
     } catch (e) {
       logFailure("import", "could not append the project's instructions", e);
@@ -415,7 +417,11 @@ class AppImportTargets implements ImportTargets {
     if (own.any((s) => s.name == wanted && _sameConfig(s, candidate))) {
       return const ImportOutcome.skipped("already exists");
     }
-    final name = _freeMcpName(wanted, {for (final s in own) s.name});
+    final name = _freeName(
+      wanted,
+      max: 24,
+      isTaken: {for (final s in own) s.name}.contains,
+    );
     final config = name == wanted ? candidate : build(name);
     try {
       await lists.save(at, config);
@@ -441,20 +447,6 @@ class AppImportTargets implements ImportTargets {
       base = "server-$base";
     }
     return slugOf(base, max: 24);
-  }
-
-  /// [_mcpName]'s name where it is free, else `name-2`, `name-3`… within the
-  /// 24 characters a server name may have.
-  static String _freeMcpName(String base, Set<String> taken) {
-    if (!taken.contains(base)) return base;
-    for (var i = 2; ; i++) {
-      final suffix = "-$i";
-      final head = base.length + suffix.length > 24
-          ? base.substring(0, 24 - suffix.length)
-          : base;
-      final candidate = "$head$suffix";
-      if (!taken.contains(candidate)) return candidate;
-    }
   }
 
   @override

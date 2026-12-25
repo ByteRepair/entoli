@@ -2,6 +2,22 @@ import "package:file/file.dart";
 import "package:path/path.dart" as p;
 import "package:sqlite3/sqlite3.dart" as sqlite;
 
+/// The first of [candidates] (a table or column name) that [names] holds,
+/// matched without regard to case — SQLite identifiers do not carry case.
+String? pickSqlName(Set<String> names, List<String> candidates) {
+  final lower = {for (final name in names) name.toLowerCase(): name};
+  for (final candidate in candidates) {
+    final found = lower[candidate.toLowerCase()];
+    if (found != null) return found;
+  }
+  return null;
+}
+
+/// [column] quoted under [alias] for a SELECT, or NULL where the table has
+/// no such column.
+String sqlColumn(String? column, String alias) =>
+    column == null ? "NULL AS $alias" : '"$column" AS $alias';
+
 /// The one place an import source opens a SQLite database, composed into every
 /// source that reads one rather than inherited or copied. The user's file is
 /// never opened in place and their directory never written: [open] copies the

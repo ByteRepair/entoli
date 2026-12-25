@@ -86,7 +86,7 @@ class T3CodeImportSource extends ImportSource {
     try {
       final tables = db.tables();
       final legacy = readLegacy ? _legacyImportsOf(db, issues) : const {};
-      final threadsTable = _pick(tables, const [
+      final threadsTable = pickSqlName(tables, const [
         "orchestration_v2_projection_threads",
         "projection_threads",
       ]);
@@ -94,24 +94,24 @@ class T3CodeImportSource extends ImportSource {
         issues.add("${p.basename(path)} has no threads table");
         return;
       }
-      final messagesTable = _pick(tables, const [
+      final messagesTable = pickSqlName(tables, const [
         "orchestration_v2_projection_thread_messages",
         "orchestration_v2_thread_messages",
         "projection_thread_messages",
       ]);
 
       final tcols = db.columnsOf(threadsTable);
-      final idCol = _pick(tcols, const ["id", "thread_id", "threadid"]);
+      final idCol = pickSqlName(tcols, const ["id", "thread_id", "threadid"]);
       if (idCol == null) {
         issues.add("$threadsTable has no id column");
         return;
       }
       final rows = db.rows(
-        "SELECT ${_as(idCol, "id")}, "
-        "${_as(_pick(tcols, const ["title", "name", "summary"]), "title")}, "
-        "${_as(_pick(tcols, const ["cwd", "workspace", "workspace_path", "project_path", "projectPath", "working_directory", "directory", "project"]), "cwd")}, "
-        "${_as(_pick(tcols, const ["provider_session_id", "external_session_id", "source_session_id", "session_id", "sessionId"]), "session")}, "
-        "${_as(_pick(tcols, const ["provider", "source", "harness", "agent"]), "provider")} "
+        "SELECT ${sqlColumn(idCol, "id")}, "
+        "${sqlColumn(pickSqlName(tcols, const ["title", "name", "summary"]), "title")}, "
+        "${sqlColumn(pickSqlName(tcols, const ["cwd", "workspace", "workspace_path", "project_path", "projectPath", "working_directory", "directory", "project"]), "cwd")}, "
+        "${sqlColumn(pickSqlName(tcols, const ["provider_session_id", "external_session_id", "source_session_id", "session_id", "sessionId"]), "session")}, "
+        "${sqlColumn(pickSqlName(tcols, const ["provider", "source", "harness", "agent"]), "provider")} "
         'FROM "$threadsTable"',
       );
 
@@ -120,13 +120,13 @@ class T3CodeImportSource extends ImportSource {
         issues.add("${p.basename(path)} has no messages table");
       } else {
         final mcols = db.columnsOf(messagesTable);
-        final refCol = _pick(mcols, const [
+        final refCol = pickSqlName(mcols, const [
           "thread_id",
           "threadid",
           "thread",
           "threadId",
         ]);
-        final textCol = _pick(mcols, const [
+        final textCol = pickSqlName(mcols, const [
           "text",
           "content",
           "body",
@@ -137,7 +137,7 @@ class T3CodeImportSource extends ImportSource {
         } else if (textCol == null) {
           issues.add("$messagesTable has no text column");
         } else {
-          final order = _pick(mcols, const [
+          final order = pickSqlName(mcols, const [
             "created_at",
             "createdAt",
             "timestamp",
@@ -145,10 +145,10 @@ class T3CodeImportSource extends ImportSource {
             "id",
           ]);
           final mrows = db.rows(
-            "SELECT ${_as(refCol, "thread")}, "
-            "${_as(_pick(mcols, const ["role", "author", "sender"]), "role")}, "
-            "${_as(textCol, "text")}, "
-            "${_as(_pick(mcols, const ["created_at", "createdAt", "timestamp", "time", "at"]), "time")} "
+            "SELECT ${sqlColumn(refCol, "thread")}, "
+            "${sqlColumn(pickSqlName(mcols, const ["role", "author", "sender"]), "role")}, "
+            "${sqlColumn(textCol, "text")}, "
+            "${sqlColumn(pickSqlName(mcols, const ["created_at", "createdAt", "timestamp", "time", "at"]), "time")} "
             'FROM "$messagesTable"'
             "${order == null ? "" : ' ORDER BY "$order"'}",
           );
@@ -222,18 +222,24 @@ class T3CodeImportSource extends ImportSource {
     ReadOnlySqliteHandle db,
     List<String> issues,
   ) {
-    final table = _pick(db.tables(), const ["orchestration_v2_legacy_imports"]);
+    final table = pickSqlName(db.tables(), const [
+      "orchestration_v2_legacy_imports",
+    ]);
     if (table == null) return const {};
     final cols = db.columnsOf(table);
-    final threadCol = _pick(cols, const ["thread_id", "threadid", "thread"]);
-    final sessionCol = _pick(cols, const [
+    final threadCol = pickSqlName(cols, const [
+      "thread_id",
+      "threadid",
+      "thread",
+    ]);
+    final sessionCol = pickSqlName(cols, const [
       "session_id",
       "sessionid",
       "source_session_id",
       "external_session_id",
       "external_id",
     ]);
-    final sourceCol = _pick(cols, const [
+    final sourceCol = pickSqlName(cols, const [
       "source",
       "provider",
       "tool",
@@ -245,8 +251,8 @@ class T3CodeImportSource extends ImportSource {
       return const {};
     }
     final rows = db.rows(
-      "SELECT ${_as(threadCol, "thread")}, ${_as(sessionCol, "session")}"
-      "${sourceCol == null ? "" : ", ${_as(sourceCol, "source")}"} "
+      "SELECT ${sqlColumn(threadCol, "thread")}, ${sqlColumn(sessionCol, "session")}"
+      "${sourceCol == null ? "" : ", ${sqlColumn(sourceCol, "source")}"} "
       'FROM "$table"',
     );
     final out = <String, _LegacyImport>{};
@@ -275,20 +281,6 @@ class T3CodeImportSource extends ImportSource {
     }
     return null;
   }
-
-  /// The first of [candidates] (a table or column name) that [names] holds,
-  /// matched without regard to case.
-  static String? _pick(Set<String> names, List<String> candidates) {
-    final lower = {for (final name in names) name.toLowerCase(): name};
-    for (final candidate in candidates) {
-      final found = lower[candidate.toLowerCase()];
-      if (found != null) return found;
-    }
-    return null;
-  }
-
-  static String _as(String? column, String alias) =>
-      column == null ? "NULL AS $alias" : '"$column" AS $alias';
 }
 
 class _LegacyImport {

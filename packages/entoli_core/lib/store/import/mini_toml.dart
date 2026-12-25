@@ -179,12 +179,6 @@ abstract final class MiniToml {
           .substring(3, text.length - 3)
           .replaceFirst(RegExp(r"^\r?\n"), "");
     }
-    if (text.startsWith('"') && text.endsWith('"') && text.length >= 2) {
-      return _unescape(text.substring(1, text.length - 1));
-    }
-    if (text.startsWith("'") && text.endsWith("'") && text.length >= 2) {
-      return text.substring(1, text.length - 1);
-    }
     if (text.startsWith("[") && text.endsWith("]")) {
       final inner = text.substring(1, text.length - 1).trim();
       if (inner.isEmpty) return <Object?>[];

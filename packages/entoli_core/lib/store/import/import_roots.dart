@@ -27,9 +27,13 @@ class ImportRoots {
     return allowed(p.join(home, relative));
   }
 
+  /// What [allowed] has already answered this run: the same handful of
+  /// folders come up once per conversation.
+  final _allowed = <String, String?>{};
+
   /// [path] as it is where it is a directory this import may read; null
   /// otherwise.
-  String? allowed(String path) {
+  String? allowed(String path) => _allowed.putIfAbsent(path, () {
     final normalized = _allowedPath(path);
     if (normalized == null) return null;
     try {
@@ -41,7 +45,7 @@ class ImportRoots {
       return null;
     }
     return normalized;
-  }
+  });
 
   /// Whether [path] is a file this import may read: absolute, and not under
   /// any [excluded] folder. For a file a tool keeps beside its root, such as

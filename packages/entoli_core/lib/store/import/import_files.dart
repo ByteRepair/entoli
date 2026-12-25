@@ -32,17 +32,14 @@ class ImportFiles {
     return entity;
   });
 
-  /// Every file under [dir] whose name ends with [suffix] or any of
-  /// [suffixes], sorted.
+  /// Every file under [dir] whose name ends with any of [suffixes], sorted.
   List<File> filesUnder(
     String dir, {
-    String suffix = "",
     Set<String> suffixes = const {},
     required List<String> issues,
   }) => _list<File>(dir, issues, (entity) {
     if (entity is! File) return null;
     final path = entity.path;
-    if (suffix.isNotEmpty && !path.endsWith(suffix)) return null;
     if (suffixes.isNotEmpty && !suffixes.any(path.endsWith)) return null;
     return entity;
   }, recursive: true);

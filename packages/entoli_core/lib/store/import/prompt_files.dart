@@ -18,6 +18,25 @@ class PromptFiles {
   /// model: none of them is kept as Entoli skill metadata.
   static const _notMetadata = {...skillSpecKeys, "model", "tools"};
 
+  /// [path] as an instructions file when it holds text: the user's own where
+  /// [projectFolder] is null, else appended to that project.
+  Future<void> instructionsFile(
+    String path,
+    ImportData data, {
+    String? projectFolder,
+  }) async {
+    final issues = data.issuesOf(ImportKind.instructions);
+    final text = await files.text(path, issues: issues);
+    if (text == null || text.trim().isEmpty) return;
+    data.instructions.add(
+      ImportedInstructions(
+        sourcePath: path,
+        text: text,
+        projectFolder: projectFolder,
+      ),
+    );
+  }
+
   /// Each `<name>/SKILL.md` folder directly under [dir].
   Future<void> skillsIn(
     String dir,

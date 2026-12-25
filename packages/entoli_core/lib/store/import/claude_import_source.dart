@@ -61,13 +61,7 @@ class ClaudeImportSource extends ImportSource {
       }
     }
 
-    final globalInstructions = p.join(root, "CLAUDE.md");
-    if (await files.text(globalInstructions, issues: instructions)
-        case final text? when text.trim().isNotEmpty) {
-      data.instructions.add(
-        ImportedInstructions(sourcePath: globalInstructions, text: text),
-      );
-    }
+    await prompts.instructionsFile(p.join(root, "CLAUDE.md"), data);
 
     await prompts.skillsIn(p.join(root, "skills"), data);
     await prompts.commandsIn(p.join(root, "commands"), data);
@@ -83,33 +77,18 @@ class ClaudeImportSource extends ImportSource {
         ".claude/CLAUDE.md",
         "CLAUDE.local.md",
       ]) {
-        final path = p.join(folder, relative);
-        if (await files.text(path, issues: instructions) case final text?
-            when text.trim().isNotEmpty) {
-          data.instructions.add(
-            ImportedInstructions(
-              sourcePath: path,
-              text: text,
-              projectFolder: folder,
-            ),
-          );
-        }
+        await prompts.instructionsFile(
+          p.join(folder, relative),
+          data,
+          projectFolder: folder,
+        );
       }
       for (final rule in files.filesIn(
         p.join(folder, ".claude", "rules"),
         suffix: ".md",
         issues: instructions,
       )) {
-        if (await files.text(rule.path, issues: instructions) case final text?
-            when text.trim().isNotEmpty) {
-          data.instructions.add(
-            ImportedInstructions(
-              sourcePath: rule.path,
-              text: text,
-              projectFolder: folder,
-            ),
-          );
-        }
+        await prompts.instructionsFile(rule.path, data, projectFolder: folder);
       }
       await prompts.skillsIn(
         p.join(folder, ".claude", "skills"),

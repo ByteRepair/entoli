@@ -24,6 +24,7 @@ import "../app_licence.dart";
 import "../initial_setup_gate.dart";
 import "../widgets/app_mark.dart";
 import "../widgets/checkbox_card.dart";
+import "../widgets/section_header.dart";
 import "connect_model.dart";
 import "import_page.dart";
 import "slide.dart";
@@ -459,12 +460,7 @@ class _IntroPageState extends ConsumerState<_IntroPage> {
                               style: theme.textTheme.titleSmall,
                             ),
                             if (pointDetail != null)
-                              Text(
-                                pointDetail.said(tr),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
+                              mutedParagraph(context, pointDetail.said(tr)),
                           ],
                         ),
                       ),
@@ -504,12 +500,10 @@ class _IntroPageState extends ConsumerState<_IntroPage> {
                   ),
                   if (detail != null) ...[
                     const SizedBox(height: 4),
-                    Text(
+                    mutedParagraph(
+                      context,
                       detail.said(tr),
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
                     ),
                   ],
                 ],

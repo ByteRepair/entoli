@@ -43,7 +43,6 @@ class CodexImportSource extends ImportSource {
     if (root == null) return data;
     final files = ImportFiles(context.fs);
     final prompts = PromptFiles(files);
-    final instructions = data.issuesOf(ImportKind.instructions);
     final agents = data.issuesOf(ImportKind.agents);
     final mcp = data.issuesOf(ImportKind.mcpServers);
 
@@ -80,13 +79,7 @@ class CodexImportSource extends ImportSource {
       chats.add("$orphans thread(s) have no session file on this machine");
     }
 
-    final globalInstructions = p.join(root, "AGENTS.md");
-    if (await files.text(globalInstructions, issues: instructions)
-        case final text? when text.trim().isNotEmpty) {
-      data.instructions.add(
-        ImportedInstructions(sourcePath: globalInstructions, text: text),
-      );
-    }
+    await prompts.instructionsFile(p.join(root, "AGENTS.md"), data);
 
     // The user's skills live under `~/.agents`, beside Codex's own folder.
     final agentsHome = roots.underHome(".agents");
@@ -98,17 +91,11 @@ class CodexImportSource extends ImportSource {
     await _tomlAgentsIn(p.join(root, "agents"), data, agents, files);
 
     for (final folder in {...data.projectFolders}.toList()..sort()) {
-      final path = p.join(folder, "AGENTS.md");
-      if (await files.text(path, issues: instructions) case final text?
-          when text.trim().isNotEmpty) {
-        data.instructions.add(
-          ImportedInstructions(
-            sourcePath: path,
-            text: text,
-            projectFolder: folder,
-          ),
-        );
-      }
+      await prompts.instructionsFile(
+        p.join(folder, "AGENTS.md"),
+        data,
+        projectFolder: folder,
+      );
       await prompts.skillsIn(
         p.join(folder, ".agents", "skills"),
         data,
@@ -161,21 +148,18 @@ class CodexImportSource extends ImportSource {
     final db = await sqlite.open(path, issues: issues);
     if (db == null) return const _Threads();
     try {
-      final table = _pick(db.tables(), const ["threads"]);
+      final table = pickSqlName(db.tables(), const ["threads"]);
       if (table == null) {
         issues.add("${p.basename(path)} has no threads table");
         return const _Threads();
       }
       final columns = db.columnsOf(table);
-      String column(String name) => switch (_pick(columns, [name])) {
-        final found? => '"$found"',
-        null => "NULL",
-      };
       final rows = db.rows(
-        "SELECT ${column("id")} AS id, "
-        "${column("rollout_path")} AS rollout_path, "
-        "${column("cwd")} AS cwd, ${column("title")} AS title, "
-        "${column("first_user_message")} AS first_user_message "
+        "SELECT ${sqlColumn(pickSqlName(columns, ["id"]), "id")}, "
+        "${sqlColumn(pickSqlName(columns, ["rollout_path"]), "rollout_path")}, "
+        "${sqlColumn(pickSqlName(columns, ["cwd"]), "cwd")}, "
+        "${sqlColumn(pickSqlName(columns, ["title"]), "title")}, "
+        "${sqlColumn(pickSqlName(columns, ["first_user_message"]), "first_user_message")} "
         'FROM "$table"',
       );
       final byRollout = <String, _Thread>{};
@@ -262,17 +246,6 @@ class CodexImportSource extends ImportSource {
   static String _rolloutKey(String path) {
     final name = p.basename(path);
     return name.endsWith(".zst") ? name.substring(0, name.length - 4) : name;
-  }
-
-  /// The first of [candidates] (a table or column name) that [names] holds,
-  /// matched without regard to case — SQLite identifiers do not carry case.
-  static String? _pick(Set<String> names, List<String> candidates) {
-    final lower = {for (final name in names) name.toLowerCase(): name};
-    for (final candidate in candidates) {
-      final found = lower[candidate.toLowerCase()];
-      if (found != null) return found;
-    }
-    return null;
   }
 
   Future<Map<String, Object?>> _toml(
