@@ -12,8 +12,10 @@ import "turn.dart";
 
 /// The chat's tracked work — a goal or a plan — as the room writes it and the
 /// log keeps it. Every change is a record after a message, and the work as it
-/// stands is what those records fold to; the room is the one writer. See
-/// "Tracked work" in `packages/entoli_core/lib/model/goals.md`.
+/// stands is what those records fold to; the room is the one writer. A chat
+/// holds one kind at a time: the newest takes it over from what stood before,
+/// which is cleared. See "Tracked work" in
+/// `packages/entoli_core/lib/model/goals.md`.
 ///
 /// [S] is the work as it stands, [C] the change that moves it, [R] the record
 /// the log keeps, and [D] the kind's own content a mark carries — a goal's
@@ -25,7 +27,13 @@ abstract class TrackedWork<
   D
 >
     implements RoomCommand {
-  TrackedWork(this.view, this.log, {required this.say, required this.note});
+  TrackedWork(
+    this.view,
+    this.log, {
+    required this.say,
+    required this.note,
+    required this.clearsOther,
+  });
 
   @protected
   final RoomView view;
@@ -40,6 +48,11 @@ abstract class TrackedWork<
   /// Write [text] down as a message nobody answers.
   @protected
   final Future<void> Function(String text) note;
+
+  /// Clears the other kind of tracked work after [after], when this kind
+  /// starts work and takes the chat over from it.
+  @protected
+  final Future<void> Function(String? after) clearsOther;
 
   /// The work as it stands in the chat on screen.
   S? get current => switch (view.chat) {
@@ -68,6 +81,10 @@ abstract class TrackedWork<
   /// as it stands found.
   @protected
   Future<void> writeAnswered(S? work);
+
+  /// Ends this work where the other kind takes over: the clear mark after
+  /// [after], with [reason] on it; nothing where no work stands.
+  Future<void> clear(String reason, {String? after});
 
   /// What the user's command at [arguments] does: the command itself says.
   @override
@@ -98,16 +115,19 @@ abstract class TrackedWork<
 
   /// Writes [change] with [entry] after [after], or after the last message
   /// where none is named; the chat on screen has it at once, so a running turn
-  /// reads it at its next stop.
+  /// reads it at its next stop. A mark that starts this work clears the other
+  /// kind first, so the row that takes the chat over stands after the one that
+  /// gave way.
   @protected
-  Future<void> write(C change, WorkEntry<D> entry, {String? after}) {
+  Future<void> write(C change, WorkEntry<D> entry, {String? after}) async {
     final chat = view.chat;
     final anchor = after ?? chat?.messages.lastOrNull?.id;
-    if (chat == null || anchor == null) return Future.value();
+    if (chat == null || anchor == null) return;
+    if (change.startsWork) await clearsOther(anchor);
     final record = recordOf(change, anchor, entry.detail, reason: entry.reason);
     final written = log.append([record]);
     view.updateChat((chat) => copyWithRecord(chat, record));
-    return written;
+    await written;
   }
 
   /// A verb that changed nothing: [writeAnswered]'s row. In an empty chat the

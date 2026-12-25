@@ -13,7 +13,13 @@ import "tracked_work.dart";
 /// `packages/entoli_core/lib/model/goals.md`.
 final class PlanChanges
     extends TrackedWork<PlanState, PlanChange, PlanRecord, String?> {
-  PlanChanges(super.view, super.log, {required super.say, required super.note});
+  PlanChanges(
+    super.view,
+    super.log, {
+    required super.say,
+    required super.note,
+    required super.clearsOther,
+  });
 
   /// The plan underway or ended, but not one the user cleared: a cleared
   /// plan's file is kept, and its commands answer as for none.
@@ -46,6 +52,19 @@ final class PlanChanges
     detail: live?.title,
     reason: PlanState.answerOf(live),
   ));
+
+  /// A plan stands until it is cleared, done included; a goal's set ends
+  /// whatever is standing.
+  @override
+  Future<void> clear(String reason, {String? after}) {
+    final plan = current;
+    return plan == null
+        ? Future.value()
+        : write(PlanChange.cleared, (
+            detail: plan.title,
+            reason: reason,
+          ), after: after);
+  }
 
   /// A turn moved the plan — Go activated it, or its last task was ticked:
   /// recorded after the reply [after]. Activation takes the event's own title

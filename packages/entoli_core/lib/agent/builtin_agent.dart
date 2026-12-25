@@ -1092,10 +1092,9 @@ class BuiltinAgent implements Turn {
       // reply the provider marked as not its answer. The model is told, a
       // bounded number of times, and stopping to ask is `ask_user`'s. Past
       // those, a goal: a reply the reviewer finds short is sent back with the
-      // reason, each send-back a step. The plan decides the stop from one
-      // reading — paused holds the floor with no note, tasks open give the
-      // note (where the turn was handed the plan's tools) and hold it too, and
-      // nothing open lets the reviewer look.
+      // reason, each send-back a step. A chat holds one tracked work at a time,
+      // so a plan with tasks left is never beside an active goal: the note and
+      // the reviewer are never both on offer.
       if (completion.message.toolCalls.isEmpty) {
         final planStop = last ? PlanStop.none : await PlanStop.read(this);
         final left = _nudges < maxStopNudges && !last
@@ -1108,7 +1107,7 @@ class BuiltinAgent implements Turn {
           continue;
         }
         final asked = _activeGoal();
-        if (last || asked == null || planStop.holdsTheFloor) break;
+        if (last || asked == null) break;
         // The reply that stopped is in the session before the reviewer reads
         // it.
         _sayWhatWasSaid();

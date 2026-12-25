@@ -320,6 +320,10 @@ enum GoalChange implements WorkChange {
   /// fold skips it.
   @override
   bool get changesWork => this != GoalChange.answered;
+
+  /// A set starts a new goal, replacing any work the chat held before it.
+  @override
+  bool get startsWork => this == GoalChange.set;
 }
 
 /// One change to the chat's goal, said after the message [afterMessageId], with
@@ -355,6 +359,10 @@ enum PlanChange implements WorkChange {
   /// fold skips it.
   @override
   bool get changesWork => this != PlanChange.answered;
+
+  /// Go starts the plan, replacing any work the chat held before it.
+  @override
+  bool get startsWork => this == PlanChange.activated;
 }
 
 /// One change to the chat's plan, said after the message [afterMessageId], with

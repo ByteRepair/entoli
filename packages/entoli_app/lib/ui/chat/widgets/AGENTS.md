@@ -97,18 +97,18 @@ callback, since a button saying "Compact" over `/goal pause` was the dress
 claiming more than was true.
 
 The chat's tracked work shows twice. **Where it stands now** is the row above
-the composer — `WorkStrip` — one strip for the work: the goal's status and
-objective, the plan's state, title and "n of m tasks done", and one set of
-controls for the layer driving it, the plan while it is underway or paused and
-else the goal, each button sent as the `/goal` or `/plan` command it is. A
-cleared plan draws nothing. **Where it moved** is a `MarkRow` in the
-conversation for each `goal` or `plan` record, after the
-message it names: an activity label in the reply's gutter, "Goal set: …",
-"Plan paused: …", and "Plan answered: …" for a command that changed nothing,
-opening the same kind of drawer every activity has. The drawer says the state
-the work was left in, why — the user's pause, the reviewer's verdict — and for
-a goal the prompt as the model was given it. Off the log, so a restart draws
-the same rows and a rewind takes them away with their message.
+the composer — `WorkStrip` — one strip for the work the chat holds, a goal or
+a plan and never both: the goal's status and objective, or the plan's state,
+title and "n of m tasks done", with that work's own pause or resume and clear,
+each button sent as the `/goal` or `/plan` command it is. A cleared plan draws
+nothing. **Where it moved** is a `MarkRow` in the conversation for each `goal`
+or `plan` record, after the message it names: an activity label in the reply's
+gutter, "Goal set: …", "Plan paused: …", "Plan cleared: …" — "Replaced by a
+goal." among the reasons — and "Plan answered: …" for a command that changed
+nothing, opening the same kind of drawer every activity has. The drawer says
+the state the work was left in, why — the user's pause, the reviewer's verdict
+— and for a goal the prompt as the model was given it. Off the log, so a
+restart draws the same rows and a rewind takes them away with their message.
 
 
 ## The task list, on screen

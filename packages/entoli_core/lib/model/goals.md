@@ -34,9 +34,12 @@ never steers (`isCommand`), so it goes to Athena.
 
 ## Tracked work
 
-A chat has one tracked work: the goal layer, the plan layer, or both — the goal
-is what done means, the plan is the steps. At most one of each; both is a plan
-whose acceptance a reviewer checks once its tasks are done.
+A chat has one tracked work, and one kind of it at a time: a goal — what done
+means — or a plan — the steps. The newest takes the chat over: setting a goal
+clears a plan that stands, and a plan's Go clears a goal, each with its own row
+saying it was replaced (`workReplacedByGoal`, `workReplacedByPlan`). What
+stands is anything not cleared, a done plan or a met goal included, so the
+strip shows one work and a stop reads one.
 
 **One lifecycle, two kinds.** `model/room/tracked_work.dart` (`TrackedWork`) is
 the base both `GoalChanges` and `PlanChanges` extend, and it runs the verbs:
@@ -46,22 +49,25 @@ a turn after the prompt. The base also holds the room as the one writer
 (`write` — the record after the message, the mark added to the chat at once),
 the `answered` row for a command that changes nothing (`answer` over the kind's
 `writeAnswered`), and `start` for a command that runs a turn only while the
-room is idle. `model/work.dart` holds the terms: `WorkChange` (`changesWork`
-skips an answered mark), `WorkState` (`isActive`), and the command vocabulary —
-`WorkCommand` (`onWork`) over the sealed `WorkStep` a command answers with
-(`WorkAnswers`, `WorkMoves`, `WorkStarts`), each carrying the mark's `WorkEntry`
-(the detail and the reason it stands where it does). Each kind keeps what is
-its own: its mark, state and record types, its fold (`stateOf`), its verbs
+room is idle. A mark that starts work (`WorkChange.startsWork`: a goal's set, a
+plan's Go) clears the other kind first, through the `clearsOther` the room
+wires in `TrackedWorks` (`model/room/tracked_works.dart`) — the pair the room
+holds both kinds in and talks to for both. `model/work.dart` holds the terms:
+`WorkChange` (`changesWork` skips an answered mark, `startsWork` takes the chat
+over), `WorkState` (`isActive`), and the command vocabulary — `WorkCommand`
+(`onWork`) over the sealed `WorkStep` a command answers with (`WorkAnswers`,
+`WorkMoves`, `WorkStarts`), each carrying the mark's `WorkEntry` (the detail
+and the reason it stands where it does). Each kind keeps what is its own: its
+mark, state and record types, its fold (`stateOf`), its verbs
 (`GoalCommand`/`PlanCommand`), and what its stops mean.
 
 **The stop order.** The loop decides a stop in one place: it reads the plan
-once (`PlanStop.read`) and takes both the tasks-left nudge (where the turn was
-handed the plan's tools, bounded by `maxStopNudges`) and the goal reviewer's
-gate from that reading, then the other tools' `beforeStop`, then the reviewer
-(`_reviewGoal`). While the plan is paused, or active with any task open, the
-reviewer is not asked — pausing the plan therefore pauses the work. A done or
-cleared plan leaves the goal to the reviewer. A turn with no goal layer never
-calls the reviewer.
+once (`PlanStop.read`) for the tasks-left nudge (where the turn was handed the
+plan's tools, bounded by `maxStopNudges`), then asks the other tools'
+`beforeStop`, then the goal's reviewer (`_reviewGoal`) where the chat has an
+active goal. One kind at a time is what keeps the two apart: a plan with tasks
+open is never beside an active goal, so there is no gate between them. A turn
+with no goal never calls the reviewer.
 
 **Records are the state; `PLAN.md` is the content.** The goal's objective lives
 only in its records; a plan's tasks are `PLAN.md` (see "Plans"), and the log
@@ -153,9 +159,10 @@ one never started: the file is left as it was, and its stale in-progress task
 must not go on nudging.
 
 **Activation and ending are the turn's.** `present_plan` on Go yields a
-`PlanEvent(activated, title:)` and the room writes it after the reply; the last
-`plan_done` yields `PlanEvent(done)`. As with goals, the room is the one writer,
-through `PlanChanges.moved`. A `done` with no live plan writes nothing.
+`PlanEvent(activated, title:)` and the room writes it after the reply — Go
+being what starts a plan, it clears a goal that stands (see "Tracked work"); the
+last `plan_done` yields `PlanEvent(done)`. As with goals, the room is the one
+writer, through `PlanChanges.moved`. A `done` with no live plan writes nothing.
 
 **`/plan` is the user's verb.** `/plan pause`, `/plan resume` and `/plan clear`
 (`workClearWords`, as for `/goal`) come from `PlanCommand.parse`; pause and clear
@@ -173,6 +180,6 @@ the room's copy, handed through `Agent` like `goal`, so a pause or clear
 mid-turn lands before the next nudge. The approval classifier's `task` context
 is the in-progress task while the plan is active, or has no record.
 
-Both layers draw as one `WorkStrip` and one `GoalRow` or `PlanRow` per record;
-see "The work, on screen" in
+One `WorkStrip` draws the work the chat holds, whichever kind it is, and each
+record draws a `GoalRow` or a `PlanRow`; see "The work, on screen" in
 `packages/entoli_app/lib/ui/chat/widgets/AGENTS.md`.

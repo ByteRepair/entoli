@@ -9,6 +9,10 @@ library;
 abstract interface class WorkChange {
   /// Whether this moved the work; the fold skips the ones that did not.
   bool get changesWork;
+
+  /// Whether this starts the work afresh: the mark the other kind of tracked
+  /// work gives way to, since a chat has one kind at a time.
+  bool get startsWork;
 }
 
 /// Tracked work as it stands: the fold of its marks.
@@ -72,3 +76,9 @@ const workClearWords = {"clear", "stop", "off", "reset", "none", "cancel"};
 
 /// How a pause the user asked for is written in the record, once for both.
 const workPausedReason = "Paused by you.";
+
+/// Why the plan was cleared: the goal that took the chat over from it.
+const workReplacedByGoal = "Replaced by a goal.";
+
+/// Why the goal was cleared: the plan that took the chat over from it.
+const workReplacedByPlan = "Replaced by a plan.";

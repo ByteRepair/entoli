@@ -33,7 +33,7 @@ void main() {
     return sent;
   }
 
-  testWidgets("the strip draws each layer's state, one set of controls", (
+  testWidgets("the strip draws the work the chat holds, one kind's controls", (
     tester,
   ) async {
     final rows =
@@ -44,14 +44,14 @@ void main() {
             PlanState? plan,
             (int, int)? progress,
             String shows,
-            String pauseTip,
-            String pauseCommand,
+            String? pauseTip,
+            String? pauseCommand,
             String clearTip,
             String clearCommand,
           })
         >[
           (
-            name: "a goal alone",
+            name: "a goal",
             goal: const ChatGoal(objective: "ship it"),
             plan: null,
             progress: null,
@@ -73,19 +73,8 @@ void main() {
             clearCommand: "/plan clear",
           ),
           (
-            name: "a plan and its goal, the plan steering",
-            goal: const ChatGoal(objective: "ship it"),
-            plan: const PlanState(title: "Ship it"),
-            progress: (0, 1),
-            shows: "0 of 1 tasks done",
-            pauseTip: "Pause the plan",
-            pauseCommand: "/plan pause",
-            clearTip: "Clear the plan",
-            clearCommand: "/plan clear",
-          ),
-          (
-            name: "a paused plan resumes and still steers",
-            goal: const ChatGoal(objective: "ship it"),
+            name: "a paused plan resumes",
+            goal: null,
             plan: const PlanState(
               title: "Ship it",
               status: PlanStatus.paused,
@@ -99,13 +88,24 @@ void main() {
             clearCommand: "/plan clear",
           ),
           (
-            name: "a finished plan leaves the goal its controls",
-            goal: const ChatGoal(objective: "ship it"),
+            name: "a finished plan has only clear",
+            goal: null,
             plan: const PlanState(title: "Ship it", status: PlanStatus.done),
             progress: (1, 1),
             shows: "Plan done",
-            pauseTip: "Pause the goal",
-            pauseCommand: "/goal pause",
+            pauseTip: null,
+            pauseCommand: null,
+            clearTip: "Clear the plan",
+            clearCommand: "/plan clear",
+          ),
+          (
+            name: "a met goal has only clear",
+            goal: const ChatGoal(objective: "ship it", status: GoalStatus.met),
+            plan: null,
+            progress: null,
+            shows: "Goal met",
+            pauseTip: null,
+            pauseCommand: null,
             clearTip: "Clear the goal",
             clearCommand: "/goal clear",
           ),
@@ -122,30 +122,36 @@ void main() {
         findsOneWidget,
         reason: row.name,
       );
-      await tester.tap(find.byTooltip(row.pauseTip));
+      if (row.pauseTip case final tip?) {
+        await tester.tap(find.byTooltip(tip));
+      }
       await tester.tap(find.byTooltip(row.clearTip));
-      expect(sent, [row.pauseCommand, row.clearCommand], reason: row.name);
+      expect(sent, [?row.pauseCommand, row.clearCommand], reason: row.name);
     }
   });
 
-  testWidgets("a cleared plan draws nothing, its goal alone remaining", (
-    tester,
-  ) async {
-    await pumpStrip(
-      tester,
-      plan: const PlanState(title: "Ship it", status: PlanStatus.cleared),
-    );
-    expect(
-      find.textContaining("Plan cleared", findRichText: true),
-      findsNothing,
-    );
+  testWidgets(
+    "a plan a goal replaced draws nothing, the goal alone remaining",
+    (tester) async {
+      await pumpStrip(
+        tester,
+        plan: const PlanState(title: "Ship it", status: PlanStatus.cleared),
+      );
+      expect(
+        find.textContaining("Plan cleared", findRichText: true),
+        findsNothing,
+      );
 
-    final sent = await pumpStrip(
-      tester,
-      goal: const ChatGoal(objective: "ship it"),
-      plan: const PlanState(title: "Ship it", status: PlanStatus.cleared),
-    );
-    expect(find.textContaining("ship it", findRichText: true), findsOneWidget);
-    expect(sent, isEmpty);
-  });
+      final sent = await pumpStrip(
+        tester,
+        goal: const ChatGoal(objective: "ship it"),
+        plan: const PlanState(title: "Ship it", status: PlanStatus.cleared),
+      );
+      expect(
+        find.textContaining("ship it", findRichText: true),
+        findsOneWidget,
+      );
+      expect(sent, isEmpty);
+    },
+  );
 }

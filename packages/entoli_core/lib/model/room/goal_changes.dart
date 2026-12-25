@@ -12,7 +12,13 @@ import "tracked_work.dart";
 /// to. See "Goals" in `packages/entoli_core/lib/model/goals.md`.
 final class GoalChanges
     extends TrackedWork<ChatGoal, GoalChange, GoalRecord, String> {
-  GoalChanges(super.view, super.log, {required super.say, required super.note});
+  GoalChanges(
+    super.view,
+    super.log, {
+    required super.say,
+    required super.note,
+    required super.clearsOther,
+  });
 
   @override
   ChatGoal? stateOf(Chat chat) => ChatGoal.of(chat.goals);
@@ -43,6 +49,19 @@ final class GoalChanges
     detail: ChatGoal.answerOf(goal),
     reason: null,
   ));
+
+  /// A goal stands until it is cleared, met or blocked alike; a plan's Go
+  /// ends whatever is standing.
+  @override
+  Future<void> clear(String reason, {String? after}) {
+    final goal = current;
+    return goal == null
+        ? Future.value()
+        : write(GoalChange.cleared, (
+            detail: goal.objective,
+            reason: reason,
+          ), after: after);
+  }
 
   /// A turn's review moved the goal: recorded after the reply [after].
   void moved(GoalEvent event, {required String after}) => unawaited(

@@ -52,26 +52,27 @@ Future<String?> readPlanForStop(Turn turn) =>
       return null;
     });
 
-/// What the plan makes of a reply that stopped: the tasks its tasks-left note
-/// names, and whether the plan holds the floor against the goal's reviewer.
-/// Paused holds the floor with no note to send; an active plan with tasks
-/// open does both; a plan with no record sends a note only while a task is in
-/// progress and lets the reviewer look; a done or cleared plan does neither.
+/// What a plan makes of a reply that stopped: the tasks its tasks-left note
+/// names. Only an active plan carries on — a paused one waits on the user, and
+/// a done or cleared one has nothing left to ask for — and a plan with no
+/// record asks only while a task is in progress. A chat holds one tracked work
+/// at a time, so a plan that stands is never beside a goal the reviewer would
+/// read instead.
 final class PlanStop {
-  const PlanStop._(this._open, {this.holdsTheFloor = false});
+  const PlanStop._(this._open);
 
-  /// Nothing open: the stop is the goal reviewer's to decide.
+  /// Nothing open: the stop is the reply's own.
   static const none = PlanStop._([]);
 
-  /// What [turn]'s plan makes of a stop, from its state and `PLAN.md`, read
-  /// once for both the note and the reviewer's gate. The state is read again
-  /// after the file, so a pause or clear that landed meanwhile stands.
+  /// What [turn]'s plan makes of a stop, from its state and `PLAN.md`. The
+  /// state is read again after the file, so a pause or clear that landed
+  /// meanwhile stands.
   static Future<PlanStop> read(Turn turn) async {
-    // A paused plan waits on the user, and one that is neither active nor
-    // paused is done or cleared: neither reads the file.
+    // A paused plan waits on the user, and one that is done or cleared has
+    // nothing left: neither reads the file. No record reads it, for the rule
+    // that a file with a task in progress is carried on without one.
     PlanStop? settled(PlanState? state) => switch (state) {
-      PlanState(isPaused: true) => const PlanStop._([], holdsTheFloor: true),
-      final other? when !other.isActive => PlanStop.none,
+      PlanState(isActive: false) => PlanStop.none,
       _ => null,
     };
     if (settled(turn.planState) case final done?) return done;
@@ -85,20 +86,17 @@ final class PlanStop {
     ];
     // A plan with a record carries on while any task is open; one with no
     // record — written before records existed, or without Go — only while a
-    // task is in progress, as it always was, and leaves the goal to review.
+    // task is in progress, as it always was.
     if (open.isEmpty ||
         (after == null &&
             !tasks.any((t) => t.status == PlanTaskStatus.inProgress))) {
       return PlanStop.none;
     }
-    return PlanStop._(open, holdsTheFloor: after != null);
+    return PlanStop._(open);
   }
 
   /// The tasks still open, as the note names them: "2. Check the log".
   final List<String> _open;
-
-  /// Whether the plan holds the floor: the goal's reviewer is not asked.
-  final bool holdsTheFloor;
 
   /// The note the model is told when it stops with tasks left, or null when
   /// none are open.

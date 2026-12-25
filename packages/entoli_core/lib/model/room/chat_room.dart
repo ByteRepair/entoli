@@ -23,9 +23,7 @@ import "background.dart";
 import "call_notes.dart";
 import "compactions.dart";
 import "floor.dart";
-import "goal_changes.dart";
 import "held_stops.dart";
-import "plan_changes.dart";
 import "integration_answers.dart";
 import "loading.dart";
 import "opening.dart";
@@ -40,6 +38,7 @@ import "room_view.dart";
 import "sitting.dart";
 import "steers.dart";
 import "thread_changes.dart";
+import "tracked_works.dart";
 import "turn.dart";
 import "turn_waits.dart";
 import "voice_exchanges.dart";
@@ -111,13 +110,7 @@ class ChatRoom {
   late final Background _background;
   late final Rewrites _rewrites = Rewrites(_view, _repo);
   late final ThreadChanges _threads = ThreadChanges(_view, _rewrites, _loading);
-  late final GoalChanges _goalChanges = GoalChanges(
-    _view,
-    _log,
-    say: _prompt,
-    note: _note,
-  );
-  late final PlanChanges _planChanges = PlanChanges(
+  late final TrackedWorks _work = TrackedWorks(
     _view,
     _log,
     say: _prompt,
@@ -549,8 +542,8 @@ class ChatRoom {
 
   RoomCommand _command(WiredSkill skill) => switch (skill) {
     WiredSkill.compact => _compactions,
-    WiredSkill.goal => _goalChanges,
-    WiredSkill.plan => _planChanges,
+    WiredSkill.goal => _work.goal,
+    WiredSkill.plan => _work.plan,
   };
 
   /// A turn for [handle], with its place in the table.
@@ -759,11 +752,11 @@ final class _RoomForTurns implements TurnRoom {
 
   @override
   void goalMoved(Turn turn, GoalEvent event) =>
-      _room._goalChanges.moved(event, after: turn.replyId);
+      _room._work.goalMoved(event, after: turn.replyId);
 
   @override
   void planMoved(Turn turn, PlanEvent event) =>
-      _room._planChanges.moved(event, after: turn.replyId);
+      _room._work.planMoved(event, after: turn.replyId);
 
   @override
   Future<void> ended(Turn turn, TurnEnd? reason) =>

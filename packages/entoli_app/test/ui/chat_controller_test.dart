@@ -3247,6 +3247,34 @@ void main() {
       ]);
       expect(await goalAfterRestart(id), const ChatGoal(objective: "ship it"));
     });
+
+    test("setting one clears the plan that stood before it", () async {
+      final (id, controller) = await openChat();
+      app.backend.scriptedEvents = [
+        const PlanEvent(PlanChange.activated, title: "Ship it"),
+        const DoneEvent(),
+      ];
+      await controller.send("present it");
+      await waitIdle(id);
+      app.backend.scriptedEvents = const [DoneEvent()];
+
+      await controller.send("/goal ship it");
+      await waitIdle(id);
+
+      expect(chatOf(id).planState?.live, isNull);
+      expect(goalOn(id), const ChatGoal(objective: "ship it"));
+      final chat = await restartedChat(id);
+      final cleared = chat.planMarks.last;
+      expect(cleared.change, PlanChange.cleared);
+      expect(cleared.reason, "Replaced by a goal.");
+      // The clear lands where the goal's own record does: after the prompt
+      // that set it.
+      final prompt = app.backend.prompts.last.prompt;
+      expect(cleared.afterMessageId, prompt.id);
+      expect(chat.goals.last.afterMessageId, prompt.id);
+      expect(chat.goal, const ChatGoal(objective: "ship it"));
+      expect(chat.planState?.status, PlanStatus.cleared);
+    });
   });
 
   group("plan", () {
@@ -3403,6 +3431,25 @@ void main() {
           reason: "Paused by you.",
         ),
       );
+    });
+
+    test("Go on a plan clears the goal that stood before it", () async {
+      final (id, controller) = await openChat();
+      await controller.send("/goal ship it");
+      await waitIdle(id);
+
+      await activate(id, controller);
+
+      expect(planOn(id), const PlanState(title: "Ship it"));
+      expect(chatOf(id).goal, isNull);
+      final chat = await restartedChat(id);
+      final cleared = chat.goals.last;
+      expect(cleared.change, GoalChange.cleared);
+      expect(cleared.reason, "Replaced by a plan.");
+      expect(cleared.objective, "ship it");
+      expect(cleared.afterMessageId, messagesOf(id).last.id);
+      expect(chat.planMarks.single.afterMessageId, messagesOf(id).last.id);
+      expect(chat.planState, const PlanState(title: "Ship it"));
     });
   });
 

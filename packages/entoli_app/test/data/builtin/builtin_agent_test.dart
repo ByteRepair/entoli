@@ -3112,85 +3112,24 @@ void main() {
       expect(client.sent, hasLength(3));
     });
 
-    test("the plan decides whether the goal reviewer is asked", () async {
-      final cases =
-          <
-            ({
-              String name,
-              bool hasGoal,
-              PlanStatus status,
-              String plan,
-              bool steers,
-              bool reviews,
-            })
-          >[
-            (
-              name: "an active plan with a task open holds the stop",
-              hasGoal: true,
-              status: PlanStatus.active,
-              plan: "- [~] one\n",
-              steers: true,
-              reviews: false,
-            ),
-            (
-              name: "a paused plan keeps the goal reviewer from driving",
-              hasGoal: true,
-              status: PlanStatus.paused,
-              plan: "- [~] one\n",
-              steers: false,
-              reviews: false,
-            ),
-            (
-              name: "a finished plan leaves the goal to the reviewer",
-              hasGoal: true,
-              status: PlanStatus.done,
-              plan: "- [x] one\n",
-              steers: false,
-              reviews: true,
-            ),
-            (
-              name: "a plan alone never calls the goal reviewer",
-              hasGoal: false,
-              status: PlanStatus.active,
-              plan: "- [x] one\n",
-              steers: false,
-              reviews: false,
-            ),
-          ];
-      for (final c in cases) {
-        final reviewer = FakeGoalReviewer([
-          const GoalVerdict(GoalVerdictKind.met, "It shipped."),
-        ]);
-        final client = FakeLlmClient([
-          [saidOnly("Stopping here.")],
-          [finish],
-        ]);
-        final (agent, workspace) = planAgent(
-          client,
-          goal: c.hasGoal
-              ? FakeGoal(const ChatGoal(objective: "ship")).read
-              : null,
-          goalReviewer: reviewer,
-          plan: () => PlanState(title: "Ship it", status: c.status),
-        );
-        File(p.join(workspace, "PLAN.md")).writeAsStringSync(c.plan);
+    test("a plan alone never calls the goal reviewer", () async {
+      final reviewer = FakeGoalReviewer([
+        const GoalVerdict(GoalVerdictKind.met, "It shipped."),
+      ]);
+      final client = FakeLlmClient([
+        [saidOnly("Stopping here.")],
+        [finish],
+      ]);
+      final (agent, workspace) = planAgent(
+        client,
+        goalReviewer: reviewer,
+        plan: () => const PlanState(title: "Ship it"),
+      );
+      File(p.join(workspace, "PLAN.md")).writeAsStringSync("- [x] one\n");
 
-        final events = await agent.run(userMessage("carry on")).toList();
+      await agent.run(userMessage("carry on")).toList();
 
-        expect(
-          events.whereType<SteerEvent>(),
-          c.steers ? isNotEmpty : isEmpty,
-          reason: c.name,
-        );
-        expect(reviewer.read, hasLength(c.reviews ? 1 : 0), reason: c.name);
-        if (c.reviews) {
-          expect(
-            events.whereType<GoalEvent>().single.change,
-            GoalChange.met,
-            reason: c.name,
-          );
-        }
-      }
+      expect(reviewer.read, isEmpty);
     });
 
     test("a reply the provider marks unfinished is told so, "

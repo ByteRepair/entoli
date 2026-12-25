@@ -56,9 +56,9 @@ nothing guesses it from the words: a model that announces work and stops is
 the prompt's to prevent ("Finishing a turn" says a reply either acts or ends).
 
 Past those, a goal. Where the chat has an active one (see "Goals" in
-`packages/entoli_core/lib/model/goals.md`), and the plan does not hold the floor
-(`PlanStop.holdsTheFloor`: it does while paused, or active with tasks open),
-the stop is put to `GoalReviewer`:
+`packages/entoli_core/lib/model/goals.md`) — a chat holds one tracked work at a
+time, so a plan that stands is never beside it — the stop is put to
+`GoalReviewer`:
 one call, no tools, a text digest of the conversation's last 40,000 characters —
 text because the reviewer may be another provider, and a transcript of tool
 calls it was never offered is a request some refuse. The model is the classifier

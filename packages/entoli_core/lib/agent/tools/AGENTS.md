@@ -427,12 +427,12 @@ needed, so a turn without one has them — and is dropped for a sub-agent throug
 the `oneShot` flag.
 
 **The plan's lifecycle is the log's** — active, paused, done, cleared — and
-`PlanStop.read` is how a stop reads it, once, for the tasks-left note and the
-goal reviewer's gate alike: only an active plan (or one with no record and a
-task in progress) carries on, and a paused or active-with-tasks-open plan
-holds the floor. A turn not handed the plan's tools gets no note, and the
-floor still holds against the reviewer. The user's verbs land mid-turn like
-`/goal`'s. See "Plans" in `packages/entoli_core/lib/model/goals.md`.
+`PlanStop.read` is how a stop reads it for the tasks-left note: only an active
+plan (or one with no record and a task in progress) carries on. A turn not
+handed the plan's tools gets no note. A chat holds one tracked work at a time,
+so a plan that stands is never beside an active goal: there is no gate on the
+reviewer. The user's verbs land mid-turn like `/goal`'s. See "Plans" in
+`packages/entoli_core/lib/model/goals.md`.
 
 `present_plan` is the end of planning, and it is the ask tool with a fixed
 question: it raises `QuestionRequestEvent` with Go, or changes typed into the

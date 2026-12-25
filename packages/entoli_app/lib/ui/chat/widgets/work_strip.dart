@@ -12,11 +12,9 @@ import "../../../core/l10n/translation.dart";
 import "strip_surface.dart";
 
 /// The chat's tracked work, one row above the composer while there is any: the
-/// plan with its progress and, where both exist, the goal the plan serves. One
-/// set of controls, for the layer driving the work — the plan while it is
-/// underway or paused, else the goal — so pausing here also keeps the goal's
-/// reviewer from driving. See "Tracked work" in
-/// `packages/entoli_core/lib/model/goals.md`.
+/// plan, or the goal where there is none — a chat holds one kind at a time.
+/// The controls are that work's own: pause or resume, and clear. See "Tracked
+/// work" in `packages/entoli_core/lib/model/goals.md`.
 class WorkStrip extends StatelessWidget {
   const WorkStrip({
     super.key,
@@ -43,76 +41,80 @@ class WorkStrip extends StatelessWidget {
     final goal = this.goal;
     if (plan == null && goal == null) return const SizedBox.shrink();
     final scheme = Theme.of(context).colorScheme;
-    final tip = [
-      if (goal != null) [goal.headline(context.tr), ?goal.reason].join(" · "),
-      if (plan != null) [plan.headline(context.tr), ?plan.reason].join(" · "),
-    ].join("\n");
-    final planSteers = plan != null && (plan.isActive || plan.isPaused);
-    final ({IconData icon, String tooltip, String command})? toggle = planSteers
-        ? (
-            icon: plan.isActive ? Icons.pause : Icons.play_arrow,
-            tooltip: plan.isActive
-                ? context.tr.chat.pauseThePlan
-                : context.tr.chat.resumeThePlan,
-            command: plan.isActive
-                ? const PlanPause().text
-                : const PlanResume().text,
-          )
-        : goal == null || goal.status == GoalStatus.met
-        ? null
-        : (
-            icon: goal.isActive ? Icons.pause : Icons.play_arrow,
-            tooltip: goal.isActive
-                ? context.tr.chat.pauseTheGoal
-                : context.tr.chat.resumeTheGoal,
-            command: goal.isActive
-                ? const GoalPause().text
-                : const GoalResume().text,
-          );
-    final clearsPlan = plan != null && (planSteers || goal == null);
+
+    final String tip;
+    final Widget line;
+    final ({IconData icon, String tooltip, String command})? toggle;
+    final String clearTip;
+    final String clearCommand;
+    if (plan != null) {
+      tip = [plan.headline(context.tr), ?plan.reason].join(" · ");
+      line = _line(
+        context,
+        glyph: planGlyph(plan.status),
+        colour: plan.isActive || plan.status == PlanStatus.done
+            ? scheme.primary
+            : scheme.onSurfaceVariant,
+        label: plan.status.label.said(context.tr),
+        text: [
+          plan.title ?? context.tr.transcript.plan,
+          if (progress case (final done, final total))
+            context.tr.transcript.doneOfTotalTasksDone(
+              done: done,
+              total: total,
+            ),
+        ].join(" · "),
+      );
+      final steers = plan.isActive || plan.isPaused;
+      toggle = !steers
+          ? null
+          : (
+              icon: plan.isActive ? Icons.pause : Icons.play_arrow,
+              tooltip: plan.isActive
+                  ? context.tr.chat.pauseThePlan
+                  : context.tr.chat.resumeThePlan,
+              command: plan.isActive
+                  ? const PlanPause().text
+                  : const PlanResume().text,
+            );
+      clearTip = context.tr.chat.clearThePlan;
+      clearCommand = const PlanClear().text;
+    } else {
+      final goal = this.goal!;
+      tip = [goal.headline(context.tr), ?goal.reason].join(" · ");
+      line = _line(
+        context,
+        glyph: goalGlyph(goal.status),
+        colour: switch (goal.status) {
+          GoalStatus.active || GoalStatus.met => scheme.primary,
+          GoalStatus.paused => scheme.onSurfaceVariant,
+          GoalStatus.blocked => scheme.error,
+        },
+        label: goal.status.label.said(context.tr),
+        text: goal.objective,
+      );
+      toggle = goal.status == GoalStatus.met
+          ? null
+          : (
+              icon: goal.isActive ? Icons.pause : Icons.play_arrow,
+              tooltip: goal.isActive
+                  ? context.tr.chat.pauseTheGoal
+                  : context.tr.chat.resumeTheGoal,
+              command: goal.isActive
+                  ? const GoalPause().text
+                  : const GoalResume().text,
+            );
+      clearTip = context.tr.chat.clearTheGoal;
+      clearCommand = const GoalClear().text;
+    }
+
     return Tooltip(
       message: tip,
       child: StripSurface(
         padding: const EdgeInsets.only(left: 12, top: 2, bottom: 2),
         child: Row(
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (plan != null)
-                    _line(
-                      context,
-                      glyph: planGlyph(plan.status),
-                      colour: plan.isActive || plan.status == PlanStatus.done
-                          ? scheme.primary
-                          : scheme.onSurfaceVariant,
-                      label: plan.status.label.said(context.tr),
-                      text: [
-                        plan.title ?? context.tr.transcript.plan,
-                        if (progress case (final done, final total))
-                          context.tr.transcript.doneOfTotalTasksDone(
-                            done: done,
-                            total: total,
-                          ),
-                      ].join(" · "),
-                    ),
-                  if (goal != null)
-                    _line(
-                      context,
-                      glyph: goalGlyph(goal.status),
-                      colour: switch (goal.status) {
-                        GoalStatus.active || GoalStatus.met => scheme.primary,
-                        GoalStatus.paused => scheme.onSurfaceVariant,
-                        GoalStatus.blocked => scheme.error,
-                      },
-                      label: goal.status.label.said(context.tr),
-                      text: goal.objective,
-                    ),
-                ],
-              ),
-            ),
+            Expanded(child: line),
             if (toggle case final t?)
               ActionIcon(
                 icon: t.icon,
@@ -121,12 +123,8 @@ class WorkStrip extends StatelessWidget {
               ),
             ActionIcon(
               icon: Icons.close,
-              tooltip: clearsPlan
-                  ? context.tr.chat.clearThePlan
-                  : context.tr.chat.clearTheGoal,
-              onPressed: () => onCommand(
-                clearsPlan ? const PlanClear().text : const GoalClear().text,
-              ),
+              tooltip: clearTip,
+              onPressed: () => onCommand(clearCommand),
             ),
           ],
         ),
@@ -134,7 +132,7 @@ class WorkStrip extends StatelessWidget {
     );
   }
 
-  /// One line of the work strip: a glyph, the state its layer stands in, and
+  /// One line of the work strip: a glyph, the state the work stands in, and
   /// what it is about.
   Widget _line(
     BuildContext context, {
