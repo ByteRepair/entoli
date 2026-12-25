@@ -25,7 +25,10 @@ import "package:http/http.dart" as http;
 import "package:entoli_app/data/local/local_instance.dart";
 import "package:entoli_app/data/local/local_prefill.dart";
 import "package:entoli_core/model/sync/channel.dart";
+import "package:entoli_core/model/sync/identity.dart";
+import "package:entoli_app/data/sync/crypto.dart";
 import "package:entoli_app/data/sync/peers.dart" show PeerState;
+import "package:sodium/sodium.dart";
 import "package:entoli_app/data/sync/sync_hub.dart"
     show CopyProgress, RemoteChatEntry, RemoteProject;
 import "package:entoli_core/model/app_update.dart";
@@ -2220,6 +2223,15 @@ class FakeSecretStore implements SecretStore {
   @override
   bool get encrypted => false;
 }
+
+/// The libsodium instance the suite shares: the library is loaded once here.
+final Future<Sodium> _sodium = Future.sync(SodiumInit.init);
+
+Future<Sodium> testSodium() => _sodium;
+
+/// [identity]'s libsodium state, for a test that drives a hub or a card.
+Future<SyncCrypto> testCrypto(SyncIdentity identity) async =>
+    SyncCrypto.load(await testSodium(), identity);
 
 /// A cloud account's notes in memory. A phone's is made over the account's,
 /// and says the system sleeps it.

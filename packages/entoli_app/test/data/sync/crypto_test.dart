@@ -2,8 +2,6 @@ import "dart:async";
 import "dart:convert";
 import "dart:typed_data";
 
-import "package:cryptography/cryptography.dart"
-    show Ed25519, KeyPairType, Signature, SimplePublicKey;
 import "package:entoli_app/data/sync/crypto.dart";
 import "package:entoli_core/model/sync/identity.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -21,23 +19,23 @@ void main() {
 
   test("the signing key is the identity's key", () async {
     final identity = await SyncIdentity.load(FakeSecretStore());
-    final crypto = SyncCrypto.load(sodium, identity);
-    final loaded = await crypto;
+    final loaded = await SyncCrypto.load(sodium, identity);
     addTearDown(loaded.dispose);
 
     expect(loaded.publicKey, identity.publicKey);
     final message = utf8.encode("hello");
-    final verified = await Ed25519().verify(
-      message,
-      signature: Signature(
-        loaded.sign(message),
-        publicKey: SimplePublicKey(
-          identity.publicKey,
-          type: KeyPairType.ed25519,
-        ),
-      ),
+    expect(
+      loaded.verify(message, loaded.sign(message), identity.publicKey),
+      isTrue,
     );
-    expect(verified, isTrue);
+    expect(
+      loaded.verify(
+        utf8.encode("other"),
+        loaded.sign(message),
+        identity.publicKey,
+      ),
+      isFalse,
+    );
   });
 
   test("two kx keypairs derive the same session keys on both sides", () {

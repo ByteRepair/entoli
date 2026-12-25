@@ -2,12 +2,11 @@ import "dart:async";
 import "dart:convert";
 import "dart:typed_data";
 
-import "package:cryptography/cryptography.dart";
-import "package:entoli_core/model/sync/identity.dart";
-
 import "package:entoli_core/model/sync/channel.dart";
+import "package:entoli_core/model/sync/identity.dart";
+import "package:sodium/sodium.dart";
 
-import "key_derivation.dart";
+import "crypto.dart";
 
 /// The authenticated key exchange two devices run over a fresh [ByteChannel]
 /// before any application message moves.
@@ -18,20 +17,17 @@ import "key_derivation.dart";
 ///   joiner -> initiator  {"v","role":"j", ...same..., "sig"}
 ///   initiator -> joiner  {"v","role":"i","sig"}
 ///
-/// Both sides sign the transcript — both identity keys and both ephemeral
-/// keys, in a fixed role order — with their Ed25519 identity key. A
-/// reconnect is therefore held to the public key pinned in the registry
-/// ([requirePeerId]); a first pairing is held to whoever had the pairing
-/// secret out of band.
-///
-/// The channel keys are HKDF-SHA256 over the X25519 shared secret and the
-/// pairing secret. The pairing secret never crossed the network — it came in
-/// the QR or the typed code — so a machine in the middle that substitutes its
-/// own ephemeral keys derives different keys than either victim, and its
-/// first framed message fails to authenticate. The SAS derived beside the
-/// keys lets two humans confirm it by eye as well.
+/// Every cryptographic step is libsodium's: ephemeral `crypto_kx` keypairs are
+/// exchanged, each side signs the transcript — both ephemeral keys and both
+/// identity keys, in fixed role order — with its Ed25519 identity key
+/// (`crypto_sign`), and both derive the channel keys with `crypto_kx` and a
+/// BLAKE2b hash keyed by the pairing secret. The pairing secret never crossed
+/// the network — it came in the QR or the typed code — so a machine in the
+/// middle that substitutes its own ephemeral keys derives different keys than
+/// either victim, and its first framed message fails to authenticate. The SAS
+/// derived beside the keys lets two humans confirm it by eye as well.
 class Handshake {
-  Handshake(this._local, {required this.pairingSecret, this.name = ""});
+  Handshake(this._crypto, {required this.pairingSecret, this.name = ""});
 
   static const info = "entoli-channel-v1";
   static const _sigContext = "entoli-handshake-v1";
@@ -39,8 +35,11 @@ class Handshake {
 
   static const timeout = Duration(seconds: 15);
 
-  final SyncIdentity _local;
+  final SyncCrypto _crypto;
   final String pairingSecret;
+
+  /// What the channel built from these keys encrypts with.
+  SyncCrypto get crypto => _crypto;
 
   /// This device's name, as the other side's registry will hold it.
   final String name;
@@ -59,111 +58,108 @@ class Handshake {
   /// sends its first framed message the instant the handshake completes, so a
   /// reader cancelled here and replaced afterwards drops whatever landed in
   /// between. Whoever opened it closes it.
-  Future<SessionKeys> run(
+  Future<ChannelKeys> run(
     ByteChannel raw, {
     required bool initiator,
     required ChannelReader reader,
   }) async {
-    final eph = await X25519().newKeyPair();
-    final ephPub = Uint8List.fromList((await eph.extractPublicKey()).bytes);
-    final hello = {
-      "v": SyncIdentity.protocolVersion,
-      "role": initiator ? "i" : "j",
-      "id": _local.id,
-      "pk": _local.publicKeyB64,
-      "eph": base64Encode(ephPub),
-      "name": name,
-    };
-    Future<Map<String, dynamic>> receive({bool hello = true}) async {
-      final line = utf8.decode(
-        await reader.next().timeout(timeout, onTimeout: _timedOut),
-      );
-      try {
-        return parse(line, hello: hello);
-      } on ProtocolMismatchException {
-        // Said back before giving up, so the other side reads a mismatch
-        // too rather than waiting out its timeout. It may be gone already.
+    final sodium = _crypto.sodium;
+    final eph = sodium.crypto.kx.keyPair();
+    try {
+      final hello = {
+        "v": SyncIdentity.protocolVersion,
+        "role": initiator ? "i" : "j",
+        "id": SyncIdentity.idOf(_crypto.publicKey),
+        "pk": base64Encode(_crypto.publicKey),
+        "eph": base64Encode(eph.publicKey),
+        "name": name,
+      };
+      Future<Map<String, dynamic>> receive({bool hello = true}) async {
+        final line = utf8.decode(
+          await reader.next().timeout(timeout, onTimeout: _timedOut),
+        );
         try {
-          await raw.send(
-            utf8.encode(
-              jsonEncode({
-                "v": SyncIdentity.protocolVersion,
-                "role": initiator ? "i" : "j",
-              }),
-            ),
-          );
-        } catch (_) {}
-        rethrow;
+          return parse(line, hello: hello);
+        } on ProtocolMismatchException {
+          // Said back before giving up, so the other side reads a mismatch
+          // too rather than waiting out its timeout. It may be gone already.
+          try {
+            await raw.send(
+              utf8.encode(
+                jsonEncode({
+                  "v": SyncIdentity.protocolVersion,
+                  "role": initiator ? "i" : "j",
+                }),
+              ),
+            );
+          } catch (_) {}
+          rethrow;
+        }
       }
-    }
 
-    if (initiator) await raw.send(utf8.encode(jsonEncode(hello)));
-    final remote = await receive();
-    if (remote["role"] != (initiator ? "j" : "i")) {
-      throw const HandshakeException("unexpected handshake role");
-    }
-    final remotePk = base64Decode(remote["pk"] as String);
-    final remoteEph = base64Decode(remote["eph"] as String);
-    // The id is what the registry pins and a reconnect is held to, so it must
-    // be the one the signing key stands for, not whatever the peer claims.
-    if (remote["id"] != SyncIdentity.idOf(remotePk)) {
-      throw const HandshakeException("peer id does not match its key");
-    }
-    _peer = PeerIdentity(
-      id: remote["id"] as String,
-      publicKey: Uint8List.fromList(remotePk),
-      name: (remote["name"] as String?) ?? "",
-    );
-
-    // Fixed order by role, so both sides hash the same bytes — local
-    // first would have each side signing its own ordering.
-    List<int> transcript() => [
-      ...utf8.encode(_sigContext),
-      ...(initiator ? ephPub : remoteEph),
-      ...(initiator ? remoteEph : ephPub),
-      ...(initiator ? _local.publicKey : remotePk),
-      ...(initiator ? remotePk : _local.publicKey),
-    ];
-
-    Signature signatureOf(List<int> bytes) => Signature(
-      bytes,
-      publicKey: SimplePublicKey(remotePk, type: KeyPairType.ed25519),
-    );
-
-    Future<bool> verify(Object? sig) => Ed25519().verify(
-      transcript(),
-      signature: signatureOf(base64Decode(sig as String)),
-    );
-
-    Future<List<int>> sign() async =>
-        (await Ed25519().sign(transcript(), keyPair: _local.keyPair)).bytes;
-
-    SessionKeys keys;
-    if (initiator) {
-      if (!await verify(remote["sig"])) {
-        throw const HandshakeException("joiner signature invalid");
+      if (initiator) await raw.send(utf8.encode(jsonEncode(hello)));
+      final remote = await receive();
+      if (remote["role"] != (initiator ? "j" : "i")) {
+        throw const HandshakeException("unexpected handshake role");
       }
-      await raw.send(
-        utf8.encode(
-          jsonEncode({
-            "v": SyncIdentity.protocolVersion,
-            "role": "i",
-            "sig": base64Encode(await sign()),
-          }),
-        ),
+      final remotePk = base64Decode(remote["pk"] as String);
+      final remoteEph = base64Decode(remote["eph"] as String);
+      // The id is what the registry pins and a reconnect is held to, so it
+      // must be the one the signing key stands for, not whatever the peer
+      // claims.
+      if (remote["id"] != SyncIdentity.idOf(remotePk)) {
+        throw const HandshakeException("peer id does not match its key");
+      }
+      _peer = PeerIdentity(
+        id: remote["id"] as String,
+        publicKey: Uint8List.fromList(remotePk),
+        name: (remote["name"] as String?) ?? "",
       );
-      keys = await _keys(initiator: true, eph: eph, remoteEph: remoteEph);
-    } else {
-      await raw.send(
-        utf8.encode(jsonEncode({...hello, "sig": base64Encode(await sign())})),
-      );
-      final last = await receive(hello: false);
-      if (last["role"] != "i" || !await verify(last["sig"])) {
-        throw const HandshakeException("initiator signature invalid");
+
+      // Fixed order by role, so both sides hash the same bytes — local
+      // first would have each side signing its own ordering.
+      List<int> transcript() => [
+        ...utf8.encode(_sigContext),
+        ...(initiator ? eph.publicKey : remoteEph),
+        ...(initiator ? remoteEph : eph.publicKey),
+        ...(initiator ? _crypto.publicKey : remotePk),
+        ...(initiator ? remotePk : _crypto.publicKey),
+      ];
+
+      bool verify(Object? sig) =>
+          _crypto.verify(transcript(), base64Decode(sig as String), remotePk);
+
+      List<int> sign() => _crypto.sign(transcript());
+
+      ChannelKeys keys;
+      if (initiator) {
+        if (!verify(remote["sig"])) {
+          throw const HandshakeException("joiner signature invalid");
+        }
+        await raw.send(
+          utf8.encode(
+            jsonEncode({
+              "v": SyncIdentity.protocolVersion,
+              "role": "i",
+              "sig": base64Encode(sign()),
+            }),
+          ),
+        );
+        keys = _keys(initiator: true, eph: eph, remoteEph: remoteEph);
+      } else {
+        await raw.send(
+          utf8.encode(jsonEncode({...hello, "sig": base64Encode(sign())})),
+        );
+        final last = await receive(hello: false);
+        if (last["role"] != "i" || !verify(last["sig"])) {
+          throw const HandshakeException("initiator signature invalid");
+        }
+        keys = _keys(initiator: false, eph: eph, remoteEph: remoteEph);
       }
-      keys = await _keys(initiator: false, eph: eph, remoteEph: remoteEph);
+      return keys;
+    } finally {
+      eph.secretKey.dispose();
     }
-    return keys;
   }
 
   /// Holds the peer to the id recorded when they were paired. Their id
@@ -176,37 +172,70 @@ class Handshake {
     }
   }
 
-  Future<SessionKeys> _keys({
+  ChannelKeys _keys({
     required bool initiator,
-    required SimpleKeyPair eph,
+    required KeyPair eph,
     required List<int> remoteEph,
-  }) async {
-    final shared = await X25519().sharedSecretKey(
-      keyPair: eph,
-      remotePublicKey: SimplePublicKey(remoteEph, type: KeyPairType.x25519),
-    );
-    final dh = await shared.extractBytes();
+  }) {
+    final sodium = _crypto.sodium;
+    final kx = initiator
+        ? sodium.crypto.kx.clientSessionKeys(
+            clientPublicKey: eph.publicKey,
+            clientSecretKey: eph.secretKey,
+            serverPublicKey: Uint8List.fromList(remoteEph),
+          )
+        : sodium.crypto.kx.serverSessionKeys(
+            serverPublicKey: eph.publicKey,
+            serverSecretKey: eph.secretKey,
+            clientPublicKey: Uint8List.fromList(remoteEph),
+          );
     // Normalised before decoding: `generatePsk` strips the padding so the
     // secret fits in a QR without an `=` in it, and a bare `base64Decode`
     // refuses a length that is not a multiple of four — which every real
     // secret is, being 32 bytes. `normalize` also accepts either alphabet, so
     // a secret that came through a QR and one typed by hand agree.
-    final ikm = Uint8List.fromList([
-      ...dh,
-      ...base64Url.decode(base64Url.normalize(pairingSecret)),
-    ]);
-
-    Future<SecretKey> derive(String suffix) => deriveKey(ikm, "$info/$suffix");
-
-    final sasSeed = await deriveKey(ikm, _sasInfo, length: 5);
-    _sasText = formatSas(await sasSeed.extractBytes());
-
-    // Labels are fixed to roles, not sides: a2b is always the initiator's
-    // sending key, whichever end of the wire this is.
-    return SessionKeys(
-      send: await derive(initiator ? "a2b" : "b2a"),
-      recv: await derive(initiator ? "b2a" : "a2b"),
+    final psk = SecureKey.fromList(
+      sodium,
+      base64Url.decode(base64Url.normalize(pairingSecret)),
     );
+    try {
+      // Both sides hold the same pair of kx session keys, one per direction:
+      // the initiator's sending key is the joiner's receiving one.
+      final a2b = (initiator ? kx.tx : kx.rx).extractBytes();
+      final b2a = (initiator ? kx.rx : kx.tx).extractBytes();
+      final material = Uint8List.fromList([...a2b, ...b2a]);
+
+      // BLAKE2b keyed by the pairing secret over the kx session keys: the
+      // pairing secret is mixed in without any other derivation.
+      final derived = sodium.crypto.genericHash.call(
+        message: Uint8List.fromList([...utf8.encode(info), ...material]),
+        outLen: 64,
+        key: psk,
+      );
+      final sasSeed = sodium.crypto.genericHash.call(
+        message: Uint8List.fromList([...utf8.encode(_sasInfo), ...material]),
+        outLen: 16,
+        key: psk,
+      );
+      _sasText = formatSas(sasSeed.sublist(0, 5));
+
+      // Labels are fixed to roles, not sides: a2b is always the initiator's
+      // sending key, whichever end of the wire this is.
+      return ChannelKeys(
+        send: SecureKey.fromList(
+          sodium,
+          initiator ? derived.sublist(0, 32) : derived.sublist(32),
+        ),
+        recv: SecureKey.fromList(
+          sodium,
+          initiator ? derived.sublist(32) : derived.sublist(0, 32),
+        ),
+      );
+    } finally {
+      psk.dispose();
+      kx.rx.dispose();
+      kx.tx.dispose();
+    }
   }
 
   /// [hello] is the two opening messages, which carry an identity; the
@@ -257,11 +286,17 @@ class PeerIdentity {
   String get publicKeyB64 => base64Encode(publicKey);
 }
 
-class SessionKeys {
-  SessionKeys({required this.send, required this.recv});
+/// One key each way, the two directions of one channel.
+class ChannelKeys {
+  ChannelKeys({required this.send, required this.recv});
 
-  final SecretKey send;
-  final SecretKey recv;
+  final SecureKey send;
+  final SecureKey recv;
+
+  void dispose() {
+    send.dispose();
+    recv.dispose();
+  }
 }
 
 class HandshakeException implements Exception {

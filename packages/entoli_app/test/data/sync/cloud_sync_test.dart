@@ -5,6 +5,7 @@ import "package:entoli_app/data/sync/cloud/cloud_signal.dart";
 import "package:entoli_app/data/sync/cloud/cloud_dialer.dart";
 import "package:entoli_app/data/sync/cloud/cloud_sync.dart";
 import "package:entoli_app/data/sync/cloud/device_card.dart";
+import "package:entoli_app/data/sync/crypto.dart";
 import "package:entoli_app/data/sync/file_devices.dart";
 import "package:entoli_core/model/sync/devices.dart";
 import "package:entoli_core/model/sync/identity.dart";
@@ -59,6 +60,7 @@ void main() {
       final card = await DeviceCard.read(
         DeviceCard.noteOf(phone.id),
         board.notes[DeviceCard.noteOf(phone.id)]!,
+        mac.crypto,
       );
       await mac.registry.setPairingSecret(phone.id, "by hand");
       await mac.registry.add(card!.device);
@@ -70,7 +72,7 @@ void main() {
 
     test("a card older than a month is passed over", () async {
       board.notes[DeviceCard.noteOf(phone.id)] = await DeviceCard.write(
-        phone.identity,
+        phone.crypto,
         name: "iPhone",
         sleeps: true,
         day: DateTime.now().subtract(const Duration(days: 40)),
@@ -92,7 +94,7 @@ void main() {
       });
 
       expect(
-        await DeviceCard.read(DeviceCard.noteOf(phone.id), forged),
+        await DeviceCard.read(DeviceCard.noteOf(phone.id), forged, mac.crypto),
         isNull,
       );
     });
@@ -150,7 +152,7 @@ void main() {
     test("a device silent just now rests until the app is reopened", () async {
       final gone = await SyncIdentity.load(FakeSecretStore());
       board.notes[DeviceCard.noteOf(gone.id)] = await DeviceCard.write(
-        gone,
+        await testCrypto(gone),
         name: "Other Mac",
         sleeps: false,
         day: DateTime.now(),
@@ -244,10 +246,11 @@ void main() {
 
 /// A device on the board, which answers every offer.
 class _Device {
-  _Device(FakeCloudBoard board, this.identity, String name) {
+  _Device(FakeCloudBoard board, this.identity, this.crypto, String name) {
     cloud = CloudSync(
       board: board,
       identity: identity,
+      crypto: crypto,
       registry: registry,
       enabled: () => enabled,
       deviceName: () => name,
@@ -259,10 +262,13 @@ class _Device {
     );
   }
 
-  static Future<_Device> create(FakeCloudBoard board, String name) async =>
-      _Device(board, await SyncIdentity.load(FakeSecretStore()), name);
+  static Future<_Device> create(FakeCloudBoard board, String name) async {
+    final identity = await SyncIdentity.load(FakeSecretStore());
+    return _Device(board, identity, await testCrypto(identity), name);
+  }
 
   final SyncIdentity identity;
+  final SyncCrypto crypto;
   final registry = FakeDeviceRegistry();
   late final CloudSync cloud;
   bool enabled = true;

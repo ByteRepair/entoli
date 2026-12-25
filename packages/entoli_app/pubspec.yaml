@@ -110,7 +110,6 @@ dependencies:
   # calendar. The reminder feature reads it; see "Triggers" in
   # packages/entoli_core/lib/model/AGENTS.md.
   clock: ^1.1.2
-  cryptography: ^2.9.0
   # Everything sync's cryptography is: sign, kx, secretstream, box, generichash.
   sodium: ^4.1.5
   web_socket_channel: ^3.0.3

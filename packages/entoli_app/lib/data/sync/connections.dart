@@ -301,7 +301,7 @@ class PeerConnections {
     String? address,
   }) async {
     final psk = meeting.psk;
-    final handshake = Handshake(identity, pairingSecret: psk, name: deviceName);
+    final handshake = Handshake(crypto, pairingSecret: psk, name: deviceName);
     SecureChannel? channel;
     try {
       channel = await SecureChannel.open(

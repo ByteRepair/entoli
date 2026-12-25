@@ -29,7 +29,6 @@ import "package:entoli_app/data/local/llama_engine.dart";
 import "package:entoli_app/data/local/local_engine.dart";
 import "package:entoli_app/data/local/startup_tools.dart";
 import "package:entoli_app/data/sync/peers.dart" show PeerState, PeerStatus;
-import "package:entoli_app/data/sync/crypto.dart";
 import "package:entoli_app/data/sync/sync_hub.dart"
     show FileSettingsLedger, RemoteChatEntry, RemoteProject, SyncHub;
 import "package:entoli_core/model/local_model.dart" show localProviderId;
@@ -41,7 +40,6 @@ import "package:entoli_core/model/sync/identity.dart";
 import "package:entoli_core/model/sync/peer_link.dart";
 import "package:entoli_core/model/sync/relay_signaling.dart";
 import "package:entoli_core/model/workspace.dart" show Workspace;
-import "package:sodium/sodium.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/agent_browser.dart";
 import "package:entoli_core/model/app_secrets.dart";
@@ -603,11 +601,6 @@ class TestApp {
   }
 }
 
-/// The libsodium instance the suite shares: the library is loaded once here.
-final Future<Sodium> _sodium = Future.sync(SodiumInit.init);
-
-Future<Sodium> testSodium() => _sodium;
-
 /// A real [SyncHub] with nothing under it: an in-memory registry and secret
 /// store, and no signaling, so it binds no socket and dials nothing.
 Future<SyncHub> testSyncHub({
@@ -621,7 +614,7 @@ Future<SyncHub> testSyncHub({
   final identity = await SyncIdentity.load(FakeSecretStore());
   return SyncHub(
     identity: identity,
-    crypto: await SyncCrypto.load(await testSodium(), identity),
+    crypto: await testCrypto(identity),
     registry: devices ?? FakeDeviceRegistry(),
     settings: settings ?? AppSettings.new,
     lanSignaling: () => null,

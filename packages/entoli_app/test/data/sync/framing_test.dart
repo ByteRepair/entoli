@@ -10,42 +10,72 @@ import "package:flutter_test/flutter_test.dart";
 
 import "../../fakes.dart";
 
-/// The AEAD layer over wired channels: that the counter, nonce and order still
-/// agree when several sends are in flight.
+/// The secretstream layer over wired channels: that order, authentication and
+/// chunking still hold when several sends are in flight.
 void main() {
+  const psk = "cGFpcmluZy1zZWNyZXQtZm9yLWEtdGVzdA";
+
+  Future<Handshake> handshake({String name = "a"}) async => Handshake(
+    await testCrypto(await SyncIdentity.load(FakeSecretStore())),
+    pairingSecret: psk,
+    name: name,
+  );
+
   /// Two ends of one encrypted channel, handshaken for real.
   Future<(SecureChannel, SecureChannel)> connected() async {
     final links = loopbackPair();
-    const psk = "cGFpcmluZy1zZWNyZXQtZm9yLWEtdGVzdA";
     final a = SecureChannel.open(
       links.$1,
-      handshake: Handshake(
-        await SyncIdentity.load(FakeSecretStore()),
-        pairingSecret: psk,
-        name: "a",
-      ),
+      handshake: await handshake(name: "a"),
       initiator: true,
     );
     final b = SecureChannel.open(
       links.$2,
-      handshake: Handshake(
-        await SyncIdentity.load(FakeSecretStore()),
-        pairingSecret: psk,
-        name: "b",
-      ),
+      handshake: await handshake(name: "b"),
       initiator: false,
     );
     final both = await Future.wait([a, b]);
     return (both[0], both[1]);
   }
 
+  test("both ends show the same codes, and another secret another", () async {
+    Future<String?> codesWith(String secret) async {
+      final links = loopbackPair();
+      final a = Handshake(
+        await testCrypto(await SyncIdentity.load(FakeSecretStore())),
+        pairingSecret: secret,
+        name: "a",
+      );
+      final b = Handshake(
+        await testCrypto(await SyncIdentity.load(FakeSecretStore())),
+        pairingSecret: secret,
+        name: "b",
+      );
+      await Future.wait([
+        a.run(links.$1, initiator: true, reader: ChannelReader(links.$1)),
+        b.run(links.$2, initiator: false, reader: ChannelReader(links.$2)),
+      ]);
+      expect(a.sas, b.sas);
+      return a.sas;
+    }
+
+    final ours = await codesWith(psk);
+    final theirs = await codesWith(
+      base64Url.encode(List.filled(32, 7)).replaceAll("=", ""),
+    );
+    expect(ours, isNotNull);
+    expect(ours, isNot(theirs));
+    expect(ours, matches(RegExp(r"^[0-9A-Z]{4}-[0-9A-Z]{4}$")));
+  });
+
   test("a different protocol version is refused, and told so", () async {
     final links = loopbackPair();
     final told = ChannelReader(links.$1);
-    final joined = Handshake(
-      await SyncIdentity.load(FakeSecretStore()),
-      pairingSecret: "cGFpcmluZy1zZWNyZXQtZm9yLWEtdGVzdA",
-    ).run(links.$2, initiator: false, reader: ChannelReader(links.$2));
+    final joined = (await handshake()).run(
+      links.$2,
+      initiator: false,
+      reader: ChannelReader(links.$2),
+    );
     // A future build: the version, and a shape this one has never seen.
     await links.$1.send(utf8.encode(jsonEncode({"v": 99, "role": "i"})));
 
@@ -69,10 +99,11 @@ void main() {
     final links = loopbackPair();
     final victim = await SyncIdentity.load(FakeSecretStore());
     final attacker = await SyncIdentity.load(FakeSecretStore());
-    final joined = Handshake(
-      await SyncIdentity.load(FakeSecretStore()),
-      pairingSecret: "cGFpcmluZy1zZWNyZXQtZm9yLWEtdGVzdA",
-    ).run(links.$2, initiator: false, reader: ChannelReader(links.$2));
+    final joined = (await handshake()).run(
+      links.$2,
+      initiator: false,
+      reader: ChannelReader(links.$2),
+    );
     await links.$1.send(
       utf8.encode(
         jsonEncode({
@@ -104,8 +135,8 @@ void main() {
     b.listen();
 
     // Not awaited between, as the hub sends: overlapping seals once took the
-    // same counter and nonce — a broken MAC at this end, and in
-    // ChaCha20-Poly1305 the one thing a nonce must not do.
+    // same counter and nonce — a broken MAC at this end, and in ChaCha20-
+    // Poly1305 the one thing a nonce must not do.
     final read = b.jsonIncoming.take(50).toList();
     for (var i = 0; i < 50; i++) {
       unawaited(a.sendJson({"n": i}));
@@ -118,24 +149,15 @@ void main() {
     final links = loopbackPair();
     final sizes = <int>[];
     links.$1.watchSends(sizes.add);
-    const psk = "cGFpcmluZy1zZWNyZXQtZm9yLWEtdGVzdA";
     final both = await Future.wait([
       SecureChannel.open(
         links.$1,
-        handshake: Handshake(
-          await SyncIdentity.load(FakeSecretStore()),
-          pairingSecret: psk,
-          name: "a",
-        ),
+        handshake: await handshake(name: "a"),
         initiator: true,
       ),
       SecureChannel.open(
         links.$2,
-        handshake: Handshake(
-          await SyncIdentity.load(FakeSecretStore()),
-          pairingSecret: psk,
-          name: "b",
-        ),
+        handshake: await handshake(name: "b"),
         initiator: false,
       ),
     ]);
@@ -155,7 +177,7 @@ void main() {
     expect(sizes.every((size) => size <= 64 * 1024), isTrue);
   });
 
-  test("the type byte is what a frame is authenticated against", () async {
+  test("the type byte is authenticated with the frame", () async {
     final (a, b) = await connected();
     addTearDown(a.close);
     b.listen();
@@ -165,4 +187,136 @@ void main() {
 
     expect(utf8.decode(await read), "raw");
   });
+
+  test("a tampered frame fails authentication", () async {
+    final (a, b, script) = await scripted();
+    addTearDown(a.close);
+    b.listen();
+
+    final failed = expectLater(
+      b.incoming,
+      emitsError(isA<FrameAuthenticationException>()),
+    );
+    // The first post-handshake frame is the header, the second a cipher
+    // message: flip a bit in the second.
+    var seen = 0;
+    script.onFrame = (frame) {
+      seen++;
+      if (seen == 2) {
+        final copy = Uint8List.fromList(frame);
+        copy[copy.length - 1] ^= 0xff;
+        return [copy];
+      }
+      return [frame];
+    };
+    unawaited(a.sendJson({"n": 1}).catchError((_) {}));
+
+    await failed;
+  });
+
+  test("a replayed frame fails authentication", () async {
+    final (a, b, script) = await scripted();
+    addTearDown(a.close);
+    b.listen();
+
+    final failed = expectLater(
+      b.incoming,
+      emitsInOrder([
+        isA<Uint8List>(),
+        emitsError(isA<FrameAuthenticationException>()),
+      ]),
+    );
+    var seen = 0;
+    script.onFrame = (frame) {
+      seen++;
+      return seen == 2 ? [frame, frame] : [frame];
+    };
+    unawaited(a.sendJson({"n": 1}).catchError((_) {}));
+
+    await failed;
+  });
+
+  test("two frames delivered out of order fail authentication", () async {
+    final (a, b, script) = await scripted();
+    addTearDown(a.close);
+    b.listen();
+
+    final failed = expectLater(
+      b.incoming,
+      emitsError(isA<FrameAuthenticationException>()),
+    );
+    Uint8List? held;
+    var seen = 0;
+    script.onFrame = (frame) {
+      seen++;
+      if (seen == 2) {
+        held = frame;
+        return const [];
+      }
+      if (seen == 3) {
+        final first = held!;
+        held = null;
+        return [frame, first];
+      }
+      return [frame];
+    };
+    unawaited(a.sendJson({"n": 1}).catchError((_) {}));
+    unawaited(a.sendJson({"n": 2}).catchError((_) {}));
+
+    await failed;
+  });
+}
+
+/// Two ends of one channel where the writer's frames pass through a script
+/// that can drop, alter or reorder them after the handshake.
+Future<(SecureChannel, SecureChannel, _Script)> scripted() async {
+  final links = loopbackPair();
+  final script = _Script();
+  final writer = _Scripted(links.$1, script);
+  final both = await Future.wait([
+    SecureChannel.open(
+      writer,
+      handshake: Handshake(
+        await testCrypto(await SyncIdentity.load(FakeSecretStore())),
+        pairingSecret: "cGFpcmluZy1zZWNyZXQtZm9yLWEtdGVzdA",
+        name: "a",
+      ),
+      initiator: true,
+    ),
+    SecureChannel.open(
+      links.$2,
+      handshake: Handshake(
+        await testCrypto(await SyncIdentity.load(FakeSecretStore())),
+        pairingSecret: "cGFpcmluZy1zZWNyZXQtZm9yLWEtdGVzdA",
+        name: "b",
+      ),
+      initiator: false,
+    ),
+  ]);
+  return (both[0], both[1], script);
+}
+
+class _Script {
+  List<Uint8List> Function(Uint8List frame)? onFrame;
+}
+
+class _Scripted implements ByteChannel {
+  _Scripted(this._inner, this._script);
+
+  final LoopbackChannel _inner;
+  final _Script _script;
+
+  @override
+  Stream<Uint8List> get incoming => _inner.incoming;
+
+  @override
+  Future<void> send(Uint8List bytes) async {
+    final forwarded = _script.onFrame?.call(bytes) ?? [bytes];
+    for (final frame in forwarded) {
+      await _inner.send(frame);
+    }
+  }
+
+  @override
+  Future<void> close() => _inner.close();
 }

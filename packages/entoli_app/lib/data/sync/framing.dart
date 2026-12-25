@@ -1,30 +1,49 @@
 import "dart:async";
+import "dart:collection";
 import "dart:convert";
 import "dart:typed_data";
 
-import "package:cryptography/cryptography.dart";
 import "package:entoli_core/model/log.dart";
-
 import "package:entoli_core/model/sync/channel.dart";
-import "handshake.dart" show Handshake;
+import "package:sodium/sodium.dart";
 
-/// An encrypted [ByteChannel]: every message on the wire is
+import "handshake.dart" show ChannelKeys, Handshake;
+
+/// An encrypted [ByteChannel] over libsodium's `crypto_secretstream`.
 ///
-///     [type: 1 byte][counter: 4 bytes BE][AEAD(cleartext)]
+/// One secretstream runs each way, from the keys the [Handshake] derived. Its
+/// first message on the wire is the 24-byte header of that direction; every
+/// message after it is one secretstream cipher message — the nonce, the
+/// counter and the AEAD tag are the library's own, and the 64-bit counter
+/// inside makes a rekey unnecessary for any lifetime a connection has.
 ///
-/// with ChaCha20-Poly1305, the nonce the counter zero-extended to 96 bits and
-/// the type byte as associated data. Counters are per direction and monotonic
-/// — a replayed, reordered or spliced frame fails its MAC — and the keys came
-/// out of a [Handshake], so nothing readable touches the wire after it.
-///
-/// A message past [pieceBytes] goes as consecutive frames, [continued] set in
-/// the type byte of every one but the last: a data channel refuses a message
-/// past its negotiated maximum, and nothing above this should have to know
-/// what that is. The type byte is the associated data, so the bit cannot be
-/// flipped, and the counter keeps the pieces in order.
+/// A message past [pieceBytes] goes as consecutive messages, [continued] set
+/// in the leading byte of every piece but the last: a data channel refuses a
+/// message past its negotiated maximum, and nothing above this should have to
+/// know what that is. That leading byte ([typeControl], [typeBinary] and the
+/// bit) is inside the encrypted plaintext, so it is authenticated with the
+/// piece and cannot be changed or spliced.
 final class SecureChannel implements ByteChannel {
-  SecureChannel._(this._raw, this._sendKey, this._recvKey, this._reader) {
-    _cipher = Chacha20.poly1305Aead();
+  SecureChannel._(this._raw, this._reader, this._keys, this._sodium) {
+    _sendStream = _sodium.crypto.secretStream.pushEx(
+      messageStream: _sendInput.stream,
+      key: _keys.send,
+    );
+    _sendSub = _sendStream.listen(
+      _onCipher,
+      onError: (Object error, StackTrace stack) => _onSendFailed(error, stack),
+    );
+    _recvStream = _sodium.crypto.secretStream
+        .createPullEx(_keys.recv, requireFinalized: false)
+        .bind(_recvInput.stream);
+    _recvSub = _recvStream.listen(
+      _onPlain,
+      onError: (Object error, StackTrace stack) =>
+          _onReceiveFailed(error, stack),
+      onDone: () {
+        if (!_closed && !_controller.isClosed) unawaited(_controller.close());
+      },
+    );
   }
 
   static const typeControl = 0;
@@ -37,12 +56,20 @@ final class SecureChannel implements ByteChannel {
 
   final ByteChannel _raw;
   final ChannelReader _reader;
-  late final Chacha20 _cipher;
-  late final SecretKey _sendKey;
-  late final SecretKey _recvKey;
+  final ChannelKeys _keys;
+  final Sodium _sodium;
 
-  int _sendCounter = 0;
-  int _recvCounter = 0;
+  late final SecretExStream<SecretStreamCipherMessage> _sendStream;
+  late final SecretExStream<SecretStreamPlainMessage> _recvStream;
+  late final StreamSubscription<SecretStreamCipherMessage> _sendSub;
+  late final StreamSubscription<SecretStreamPlainMessage> _recvSub;
+
+  final _sendInput = StreamController<SecretStreamPlainMessage>();
+  final _recvInput = StreamController<SecretStreamCipherMessage>();
+
+  /// One completer per plaintext handed to the push stream, completed when
+  /// its cipher message has left the raw channel.
+  final _sendQueue = Queue<Completer<void>>();
 
   /// The stream this class exposes. Deliberately *not* a broadcast one: a
   /// broadcast controller drops what it is given while nobody is listening,
@@ -56,6 +83,15 @@ final class SecureChannel implements ByteChannel {
   Stream<Uint8List> get incoming => _controller.stream;
 
   bool _closed = false;
+  bool _rawClosed = false;
+  bool _headerSent = false;
+
+  /// Callers do not wait for each other: a turn publishes what it is doing
+  /// while the records it wrote are still going out. The producers are
+  /// chained here so their plaintexts reach the push stream in order; the
+  /// cipher messages are sent in the order the push stream emits them.
+  Future<void> _producing = Future.value();
+  Future<void> _sending = Future.value();
 
   /// Runs the handshake over [raw] and returns the channel above it. The raw
   /// channel must not be read or written by anyone else from here on.
@@ -74,87 +110,81 @@ final class SecureChannel implements ByteChannel {
         initiator: initiator,
         reader: reader,
       );
-      return SecureChannel._(raw, keys.send, keys.recv, reader);
+      return SecureChannel._(raw, reader, keys, handshake.crypto.sodium);
     } catch (_) {
       await reader.cancel();
       rethrow;
     }
   }
 
-  Uint8List _nonce(int counter) {
-    final nonce = Uint8List(12);
-    ByteData.sublistView(nonce).setUint64(4, counter);
-    return nonce;
-  }
-
-  Future<Uint8List> _seal(int type, Uint8List payload) async {
-    // Taken once, before the await. Read again afterwards for the header, it
-    // could have moved: the nonce and the counter in the frame would then
-    // disagree, and the frame would never authenticate.
-    final counter = _sendCounter++;
-    final box = await _cipher.encrypt(
-      payload,
-      secretKey: _sendKey,
-      nonce: _nonce(counter),
-      aad: [type],
-    );
-    final mac = box.mac.bytes;
-    final frame = Uint8List(5 + box.cipherText.length + mac.length);
-    frame[0] = type;
-    ByteData.sublistView(frame).setUint32(1, counter);
-    frame.setAll(5, box.cipherText);
-    frame.setAll(5 + box.cipherText.length, mac);
-    return frame;
-  }
-
   @override
   Future<void> send(Uint8List bytes) => _dispatch(typeControl, bytes);
 
-  /// Binary payloads (resource chunks in phase 2) ride their own type so a
-  /// control message can never be mistaken for one.
+  /// Binary payloads ride their own type so a control message can never be
+  /// mistaken for one.
   Future<void> sendBinary(Uint8List bytes) => _dispatch(typeBinary, bytes);
 
-  /// Frames leave one at a time, in counter order.
-  ///
-  /// Sealing is asynchronous, and callers do not wait for each other: a turn
-  /// publishes what it is doing while the records it wrote are still going
-  /// out. Two seals in flight at once took the same counter — so two frames
-  /// went out under one nonce, which the far end rejects as a bad MAC and
-  /// which, in ChaCha20-Poly1305, is the one thing a nonce must never do.
-  /// Even sealed correctly they could still reach the wire out of order,
-  /// which the receiving counter check refuses.
+  /// [type] and the piece go inside the encrypted message; the continued bit
+  /// is set on every piece but the last.
   Future<void> _dispatch(int type, Uint8List payload) {
     if (_closed) throw StateError("secure channel closed");
-    // One link of the chain for every piece, so no other message lands
-    // between them.
-    final sent = _sending.then((_) async {
+    final produced = _producing.then((_) async {
       var at = 0;
       do {
         final end = payload.length - at > pieceBytes
             ? at + pieceBytes
             : payload.length;
         final more = end < payload.length;
-        await _raw.send(
-          await _seal(
-            more ? type | continued : type,
-            Uint8List.sublistView(payload, at, end),
-          ),
-        );
+        final piece = Uint8List(end - at + 1);
+        piece[0] = more ? type | continued : type;
+        piece.setRange(1, piece.length, payload, at);
+        await _seal(piece);
         at = end;
       } while (at < payload.length);
     });
     // The chain carries on after a failure; the caller still sees its own.
-    _sending = sent.catchError((_) {});
-    return sent;
+    _producing = produced.catchError((_) {});
+    return produced;
   }
 
-  Future<void> _sending = Future.value();
+  Future<void> _seal(Uint8List plain) {
+    final done = Completer<void>();
+    _sendQueue.add(done);
+    _sendInput.add(SecretStreamPlainMessage(plain));
+    return done.future;
+  }
+
+  /// A cipher message from the push stream: the header first, then one per
+  /// plaintext handed to [_seal], in the same order.
+  void _onCipher(SecretStreamCipherMessage cipher) {
+    final frame = cipher.message;
+    if (!_headerSent) {
+      _headerSent = true;
+      _sendFrame(frame, null);
+      return;
+    }
+    _sendFrame(frame, _sendQueue.isEmpty ? null : _sendQueue.removeFirst());
+  }
+
+  void _sendFrame(Uint8List frame, Completer<void>? done) {
+    if (_rawClosed) {
+      done?.completeError(StateError("secure channel closed"));
+      return;
+    }
+    final sent = _sending.then((_) => _raw.send(frame));
+    _sending = sent.catchError((_) {});
+    if (done == null) {
+      unawaited(sent.then<void>((_) {}, onError: (_, _) {}));
+    } else {
+      unawaited(sent.then((_) => done.complete(), onError: done.completeError));
+    }
+  }
 
   /// Starts decrypting incoming frames into [incoming]. Call once; frames
   /// arriving before this are buffered by the transport's reader and drained
   /// here.
   void listen() {
-    () async {
+    unawaited(() async {
       while (!_closed) {
         Uint8List frame;
         try {
@@ -167,24 +197,25 @@ final class SecureChannel implements ByteChannel {
           _controller.addError(error);
           break;
         }
-        try {
-          final plain = await _open(frame);
-          _pieces.add(plain);
-          if (frame[0] & continued == 0 && !_closed) {
-            _controller.add(_pieces.takeBytes());
-          }
-        } on SecretBoxAuthenticationError {
-          logFailure("sync", "a frame failed authentication");
-          _fail(const FrameAuthenticationException());
-          return;
-        } on FrameFormatException catch (error) {
-          logFailure("sync", "a frame was malformed", error);
-          _fail(error);
-          return;
+        if (_closed) break;
+        if (!_recvInput.isClosed) {
+          _recvInput.add(SecretStreamCipherMessage(frame));
         }
       }
-      if (!_closed) _controller.close();
-    }();
+      if (!_closed && !_recvInput.isClosed) unawaited(_recvInput.close());
+    }());
+  }
+
+  void _onPlain(SecretStreamPlainMessage plain) {
+    final bytes = plain.message;
+    // The empty final message a closing push stream sends, or a peer that
+    // only had a header to give.
+    if (bytes.isEmpty) return;
+    final piece = Uint8List.sublistView(bytes, 1);
+    _pieces.add(piece);
+    if (bytes[0] & continued == 0 && !_closed) {
+      _controller.add(_pieces.takeBytes());
+    }
   }
 
   final _pieces = BytesBuilder(copy: false);
@@ -194,49 +225,58 @@ final class SecureChannel implements ByteChannel {
   /// to arrive whole is a link that is working.
   DateTime lastFrame = DateTime.now();
 
-  Future<Uint8List> _open(Uint8List frame) async {
-    if (frame.length < 5 + 16) {
-      throw const FrameFormatException("frame too short");
-    }
-    final type = frame[0];
-    // `sublistView` rather than `ByteData.view(frame.buffer)`: a frame off a
-    // real data channel is a view into a larger receive buffer, and reading
-    // through the buffer ignores where the view starts — so the header came
-    // out of whatever happened to be in front of it. A loopback channel hands
-    // back freshly allocated lists, which is why this only ever showed up
-    // over WebRTC.
-    final counter = ByteData.sublistView(frame).getUint32(1);
-    if (counter != _recvCounter) {
-      throw FrameFormatException("counter jumped: $counter != $_recvCounter");
-    }
-    final cipherText = frame.sublist(5, frame.length - 16);
-    final mac = Mac(frame.sublist(frame.length - 16));
-    final plain = await _cipher.decrypt(
-      SecretBox(cipherText, nonce: _nonce(counter), mac: mac),
-      secretKey: _recvKey,
-      aad: [type],
-    );
-    _recvCounter++;
-    return Uint8List.fromList(plain);
+  void _onSendFailed(Object error, StackTrace stack) {
+    logFailure("sync", "a frame could not be sealed", error);
+    _fail(error);
+  }
+
+  void _onReceiveFailed(Object error, StackTrace stack) {
+    if (_closed) return;
+    logFailure("sync", "a frame failed authentication", error);
+    _fail(const FrameAuthenticationException());
   }
 
   void _fail(Object error) {
     if (_closed) return;
     _closed = true;
-    _controller.addError(error);
-    _controller.close();
-    _raw.close();
+    _drainSendQueue(error);
+    if (!_controller.isClosed) {
+      _controller.addError(error);
+      unawaited(_controller.close());
+    }
+    _rawClosed = true;
+    unawaited(_raw.close());
+  }
+
+  void _drainSendQueue(Object error) {
+    while (_sendQueue.isNotEmpty) {
+      final done = _sendQueue.removeFirst();
+      if (!done.isCompleted) done.completeError(error);
+    }
   }
 
   @override
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    // Closing the push stream sends its final empty message; let what was
+    // already queued go out, then take the channel down.
+    _drainSendQueue(StateError("secure channel closed"));
+    unawaited(_sendInput.close());
+    try {
+      await _producing.timeout(const Duration(seconds: 2));
+      await _sending.timeout(const Duration(seconds: 2));
+    } catch (_) {}
     // Not awaited: closing a single-subscription controller nobody ever
     // listened to does not complete until something does, and a channel torn
     // down before its reader was attached — a refused pairing — is exactly
     // that. The raw channel below has to be closed either way.
     unawaited(_controller.close());
+    await _recvSub.cancel();
+    await _sendSub.cancel();
+    await _recvInput.close();
+    _keys.dispose();
+    _rawClosed = true;
     await _raw.close();
   }
 }

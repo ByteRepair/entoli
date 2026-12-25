@@ -5,6 +5,7 @@ import "package:entoli_core/model/sync/cloud_board.dart";
 import "package:entoli_core/model/sync/devices.dart";
 import "package:entoli_core/model/sync/identity.dart";
 
+import "../crypto.dart";
 import "cloud_dialer.dart";
 import "cloud_signal.dart";
 import "device_card.dart";
@@ -15,6 +16,7 @@ class CloudSync {
   CloudSync({
     required this._board,
     required this._identity,
+    required this._crypto,
     required this._registry,
     required this._enabled,
     required this._deviceName,
@@ -24,6 +26,7 @@ class CloudSync {
 
   final CloudBoard _board;
   final SyncIdentity _identity;
+  final SyncCrypto _crypto;
   final DeviceRegistry _registry;
   final bool Function() _enabled;
   final String Function() _deviceName;
@@ -105,7 +108,7 @@ class CloudSync {
       _listening = true;
     }
     final notes = await _board.read();
-    _cards = await DeviceCard.allIn(notes);
+    _cards = await DeviceCard.allIn(notes, _crypto);
     await _pairWithNew();
     _dialer.hear(notes);
     // Last, as a device just woken has seconds to answer a dial in.
@@ -123,7 +126,7 @@ class CloudSync {
   Future<void> _putUpCard(Map<String, String> notes) async {
     final note = DeviceCard.noteOf(_identity.id);
     final card = await DeviceCard.write(
-      _identity,
+      _crypto,
       name: _deviceName(),
       sleeps: _board.wakesApp,
       day: DateTime.now(),
@@ -143,7 +146,7 @@ class CloudSync {
       if (passedOver.contains(card.device.id) || card.isStale) continue;
       await _registry.setPairingSecret(
         card.device.id,
-        await card.pairingSecret(_identity),
+        await card.pairingSecret(_crypto),
       );
       await _registry.add(card.device);
       paired = true;
