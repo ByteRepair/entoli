@@ -39,9 +39,7 @@ void main() {
     "const List<({String name, String text})> bundledMediaLicences = [",
   );
   for (final file in files) {
-    final name = file.path
-        .substring(dir.path.length + 1)
-        .replaceAll("\\", "/");
+    final name = file.path.substring(dir.path.length + 1).replaceAll("\\", "/");
     // Third-party notices are not all UTF-8 (freetype's FTL.TXT is not).
     final text = utf8.decode(file.readAsBytesSync(), allowMalformed: true);
     media.writeln(
@@ -50,8 +48,5 @@ void main() {
     );
   }
   media.writeln("];");
-  writeGenerated(
-    "packages/entoli_app/lib/data/media_licence_data.dart",
-    media,
-  );
+  writeGenerated("packages/entoli_app/lib/data/media_licence_data.dart", media);
 }
