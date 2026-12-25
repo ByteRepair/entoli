@@ -158,7 +158,9 @@ job's is the job's (below).
 Jobs are not turn-scoped: a pill per job the chat is running (see
 "Background jobs" in `packages/entoli_core/lib/agent/tools/AGENTS.md`), gone when it
 ends. They come from the room's `ChatViewState.runningJobs`, which a mirror
-never fills, so a mirrored chat draws none.
+never fills, so a mirrored chat draws none. A job a call is waiting on
+(`ShellJob.blocking`) has no pill: its call is drawn in the reply, with what it
+is printing, and its card offers Stop and Run in the background.
 
 
 ## The agent's browser, on screen

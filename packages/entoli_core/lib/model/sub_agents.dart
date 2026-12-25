@@ -4,6 +4,7 @@ import "package:collection/collection.dart";
 
 import "chat_log.dart" show ChatRecord, recordsOf;
 import "models.dart";
+import "turn_action.dart" show CallControls;
 
 /// A sub-agent at work in a chat: a `task`'s, or one a `send_message`
 /// carried on. Its [id] is the `task` call that first started it, which also
@@ -88,6 +89,9 @@ class NoSubAgents implements ChatSubAgents {
     ApprovalResponse response, {
     ToolApproval? approval,
   }) async => false;
+
+  @override
+  CallControls? actionOf(String callId) => null;
 }
 
 /// One conversation's sub-agents at work, as its room reaches them. Held
@@ -120,6 +124,11 @@ abstract interface class ChatSubAgents {
     ApprovalResponse response, {
     ToolApproval? approval,
   });
+
+  /// What the user may do to the call [callId] a sub-agent is answering, while
+  /// it works: stop it, or leave it running in the background. Null where
+  /// nothing of that call is working.
+  CallControls? actionOf(String callId);
 }
 
 /// A turn's conversation as it read it, and where that is summarized: what

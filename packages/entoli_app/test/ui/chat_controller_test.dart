@@ -2743,6 +2743,30 @@ void main() {
       ]);
     });
 
+    test("a steer is asked to be read now; a queued say is not", () async {
+      app.backend.hold = Completer<void>();
+      app.backend.scriptedEvents = const [TextDelta("looking")];
+      addTearDown(() => app.backend.hold?.complete());
+      final (id, controller) = await startTurn("hello, take your time");
+      await waitFor(() => app.backend.prompts.isNotEmpty, what: "the turn");
+
+      await controller.send("read me now");
+      await controller.send("wait for later", queue: true);
+      final view = app.container.read(chatControllerProvider(id));
+      final steered = view.steering.single;
+      final queued = view.queued.single;
+
+      expect(controller.steerNow(steered.id), isTrue);
+      expect(controller.steerNow(queued.id), isFalse);
+      expect(controller.steerNow("no such say"), isFalse);
+      // A request, not a read: the turn is the one that takes the say.
+      expect(app.backend.steers!.preempts.value, 1);
+      expect(
+        app.container.read(chatControllerProvider(id)).steering.map(textOf),
+        ["read me now"],
+      );
+    });
+
     test("a queued say can be taken back, or removed", () async {
       app.backend.hold = Completer<void>();
       app.backend.scriptedEvents = const [TextDelta("thinking")];

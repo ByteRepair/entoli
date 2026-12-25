@@ -67,7 +67,7 @@ class LlmSettings extends SettingsCategoryPage {
       header: _turnsHeader,
       rows: [
         _RetriesRow(),
-        _MaxStepsRow(),
+        MaxStepsRow(),
         _TotalContextRow(),
         _AutoCompactRow(),
         _ResponseLengthRow(),
@@ -283,22 +283,30 @@ class _RetriesRow extends OneSettingRow<int> {
   }
 }
 
-/// Null is the backend's own default; Omada member turns run under it too,
-/// and the round's own bound is the generations cap.
-class _MaxStepsRow extends OneSettingRow<int> {
-  const _MaxStepsRow();
+/// Null is the backend's own default and Off removes the limit; Omada member
+/// turns run under it too, and the round's own bound is the generations cap.
+class MaxStepsRow extends OneSettingRow<int> {
+  const MaxStepsRow({super.key, this.at = const AppAddress()});
+
+  @override
+  final ScopeAddress at;
 
   @override
   Setting<int> get setting => SettingKeys.turnMaxSteps;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ScopedCount(
-    setting: setting,
-    at: at,
-    title: context.tr.shell.maxStepsPerTurn,
-    stops: SettingKeys.turnStepStops,
-    unsetMeans: SettingKeys.defaultTurnMaxSteps,
-  );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tr = context.tr;
+    return ScopedCount(
+      setting: setting,
+      at: at,
+      title: tr.shell.maxStepsPerTurn,
+      stops: SettingKeys.turnStepStops,
+      unsetMeans: SettingKeys.defaultTurnMaxSteps,
+      describe: (steps) =>
+          steps == SettingKeys.turnMaxStepsOff ? tr.common.off : "$steps",
+    );
+  }
 }
 
 class _SubAgentDepthRow extends OneSettingRow<int> {

@@ -278,7 +278,9 @@ class SyncHub implements ArtifactBytes {
     SyncChatStart() ||
     SyncTurnResume() ||
     SyncTurnAbort() ||
-    SyncSubAgentStop() ||
+    SyncCallStop() ||
+    SyncCallBackground() ||
+    SyncSteerNow() ||
     SyncApprovalRespond() ||
     SyncQuestionsRespond() ||
     SyncEditResend() ||
@@ -413,8 +415,12 @@ class SyncHub implements ArtifactBytes {
 
   Future<void> resumeRemote(String chatId) => _turns.resume(chatId);
   Future<void> abortRemote(String chatId) => _turns.abort(chatId);
-  Future<void> stopSubAgentRemote(String chatId, String agentId) =>
-      _turns.stopSubAgent(chatId, agentId);
+  Future<void> stopCallRemote(String chatId, String callId) =>
+      _turns.stopCall(chatId, callId);
+  Future<void> backgroundCallRemote(String chatId, String callId) =>
+      _turns.backgroundCall(chatId, callId);
+  Future<void> steerNowRemote(String chatId, String messageId) =>
+      _turns.steerNow(chatId, messageId);
   Future<void> respondRemoteApproval(
     String chatId,
     String approvalId,
@@ -450,6 +456,8 @@ class SyncHub implements ArtifactBytes {
     String? status,
     String? retry,
     List<RunningSubAgent> subAgents = const [],
+    List<SyncSteering> steering = const [],
+    List<String> calls = const [],
   }) => _turns.publish(
     chatId,
     running: running,
@@ -458,6 +466,8 @@ class SyncHub implements ArtifactBytes {
     status: status,
     retry: retry,
     subAgents: subAgents,
+    steering: steering,
+    calls: calls,
   );
 
   /// Any message straight to the chat's home device, for a test of what that

@@ -326,6 +326,12 @@ class ComposerModel extends ChangeNotifier {
     _changed();
   }
 
+  void unattachAll() {
+    if (_attachments.isEmpty) return;
+    _attachments.clear();
+    _changed();
+  }
+
   /// Put back a message that was sent and taken back, ahead of whatever has
   /// been typed or attached since.
   void restore(Draft said) {
@@ -415,6 +421,17 @@ int triggerPosition(String text, int? caret, CompletionKind kind) =>
       ? " $typed"
       : typed;
   return (text: text.replaceRange(at, at, spaced), caret: at + spaced.length);
+}
+
+/// [a] and [b] hold the same composer content; an empty draft and none are the
+/// same, since clearing is stored as none.
+bool sameDraft(Draft? a, Draft? b) {
+  bool empty(Draft? d) => d == null || draftIsEmpty(d);
+  if (empty(a) && empty(b)) return true;
+  if (a == null || b == null) return false;
+  // The caller holds the attachments it restored or saved, so identity is
+  // enough and a large file is not scanned on every switch.
+  return a.text == b.text && listEquals(a.attachments, b.attachments);
 }
 
 /// [text] as a goal: `/goal ` at its head, so what is already typed becomes

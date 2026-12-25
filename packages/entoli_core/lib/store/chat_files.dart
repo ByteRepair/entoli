@@ -62,6 +62,10 @@ class ChatFiles {
         segments.last != ".git" &&
         !segments.take(segments.length - 1).any(_isVersionControl) &&
         !(segments.first == "chat" && path.endsWith(writingSuffix)) &&
+        // A composer draft stays on the device it was typed on.
+        !(segments.first == "chat" &&
+            segments.length > 2 &&
+            segments[1] == "draft") &&
         !_notAsFiles.contains(path);
   }
 

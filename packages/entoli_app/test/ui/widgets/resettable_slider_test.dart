@@ -10,6 +10,7 @@ void main() {
     int value = 20,
     Reset? reset,
     ValueChanged<int>? onChanged,
+    String Function(int stop)? describe,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -20,6 +21,7 @@ void main() {
             stops: stops,
             onChanged: onChanged ?? (_) {},
             reset: reset,
+            describe: describe,
           ),
         ),
       ),
@@ -49,6 +51,12 @@ void main() {
     expect(positionOf(tester), 0);
   });
 
+  test("a trailing zero is Off, and small values still snap to the first", () {
+    const stops = [20, 40, 0];
+    expect(ResettableSlider.snap(stops, 0), 0);
+    expect(ResettableSlider.snap(stops, 5), 20);
+  });
+
   testWidgets("the reset names what it restores and runs it", (tester) async {
     var restored = false;
     await pump(
@@ -65,6 +73,20 @@ void main() {
   testWidgets("no reset leaves its slot empty", (tester) async {
     await pump(tester);
     expect(find.byTooltip("Reset to the default (20)"), findsNothing);
+  });
+
+  testWidgets("describe names a stop in its label and for assistive tech", (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      value: 40,
+      describe: (stop) => stop == 40 ? "Off" : "$stop",
+    );
+
+    final slider = tester.widget<Slider>(find.byType(Slider));
+    expect(slider.label, "Off");
+    expect(slider.semanticFormatterCallback!(3), "Off");
   });
 
   testWidgets("a drag answers the stop snapped to", (tester) async {

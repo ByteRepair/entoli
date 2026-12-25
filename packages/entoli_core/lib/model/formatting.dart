@@ -121,3 +121,9 @@ String formatUntil(Duration left, Translations tr) {
   }
   return tr.model.inNDays(n: left.inDays);
 }
+
+/// A command's timeout as the model reads it: milliseconds below a second,
+/// seconds above, the unit spelled short since it sits in a sentence about a
+/// shell's `timeout` argument.
+String shellDuration(Duration d) =>
+    d.inMilliseconds < 1000 ? "${d.inMilliseconds}ms" : "${d.inSeconds}s";

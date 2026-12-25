@@ -14,6 +14,7 @@ import "../model/ask.dart";
 import "../model/file_tools.dart";
 import "../model/formatting.dart" show tokenCount;
 import "../model/goal.dart";
+import "../model/log.dart" show logFailure;
 import "../model/todo.dart";
 import "../model/models.dart";
 import "../model/permission.dart";
@@ -25,6 +26,7 @@ import "../model/prompt_library.dart";
 import "../model/shell.dart";
 import "../model/system_notification.dart";
 import "../model/tone.dart";
+import "../model/turn_action.dart";
 import "../model/work_folders.dart" show grantsNow;
 import "../model/trigger_manager.dart" show TriggerRegistry;
 import "../model/turn_recorder.dart";
@@ -312,9 +314,9 @@ class BuiltinAgent implements Turn {
   @override
   final Shell shell;
 
-  /// Whether the agent's commands run one-shot, each in a subshell gone when it
-  /// finishes, rather than the chat's persistent shell: a sub-agent's, where a
-  /// fan-out of workers wants concurrency. It reaches the shell at
+  /// Whether the agent's commands run one-shot, with none of the chat's shell
+  /// state carried in or out: a sub-agent's, where a fan-out of workers wants
+  /// concurrency. It reaches the shell at
   /// [shell.start] and the prompt at [agentSystemMessage], the two halves the
   /// model would otherwise be told different things about.
   final bool oneShot;
@@ -765,14 +767,17 @@ class BuiltinAgent implements Turn {
   Future<T?> untilStopped<T>(Future<T> wait) =>
       Future.any([wait, _stopped.future.then((_) => null)]);
 
-  /// [source] until the turn is stopped: a model thinking in silence sends no
-  /// chunk the loop could notice a stop on, so a stop drops the request.
+  /// [source] until the turn is stopped or the user asks to be heard now: a
+  /// model thinking in silence sends no chunk the loop could notice either on,
+  /// so both drop the request. What a preempt ends, the next step reads.
   Stream<T> _untilStoppedStream<T>(Stream<T> source) {
     late final StreamSubscription<T> sub;
     late final StreamSubscription<void> stop;
     late final StreamController<T> out;
+    final inbox = steers;
     // The source's cancel is not awaited: that would wait on the request.
     void end() {
+      inbox?.preempts.removeListener(end);
       unawaited(stop.cancel());
       unawaited(sub.cancel());
       unawaited(out.close());
@@ -782,6 +787,7 @@ class BuiltinAgent implements Turn {
       onListen: () {
         sub = source.listen(out.add, onError: out.addError, onDone: end);
         stop = _stopped.future.asStream().listen((_) => end());
+        inbox?.preempts.addListener(end);
       },
       onPause: () => sub.pause(),
       onResume: () => sub.resume(),
@@ -796,17 +802,54 @@ class BuiltinAgent implements Turn {
   @override
   void endTurn() => _ended = true;
 
-  ShellRun? _running;
+  /// What the turn is waiting on, by call: what a stop stops, and what a steer
+  /// read now moves to the background.
+  final _actions = <String, TurnAction>{};
+
+  /// The inbox's preempt count when this step began: a later one is the user
+  /// asking to be heard now, which ends what the step is waiting on.
+  int _preemptedAt = 0;
+
+  bool get _preempted => (steers?.preempts.value ?? 0) != _preemptedAt;
 
   @override
-  Future<ShellResult> track(LlmToolCall call, ShellRun run) async {
-    _running = run;
-    final report = onShellOutput;
-    if (report != null) watchShellOutput(run, (text) => report(call.id, text));
+  bool get preempted => _preempted;
+
+  /// The step now running starts here: a preempt older than this is one the
+  /// box was already read for.
+  void _markPreempted() => _preemptedAt = steers?.preempts.value ?? 0;
+
+  @override
+  Future<ShellResult> perform(TurnAction action) async {
+    _actions[action.callId] = action;
+    final inbox = steers;
+    void preempt() {
+      if (!action.canBackground) return;
+      unawaited(
+        action.background().catchError((Object e) {
+          logFailure(
+            "agent",
+            "call ${action.callId} could not be moved to the background",
+            e,
+          );
+          return false;
+        }),
+      );
+    }
+
+    inbox?.preempts.addListener(preempt);
+    // A steer read now that landed before this call began.
+    if (_preempted && action.canBackground) preempt();
+    if (onShellOutput case final report?) {
+      watchShellOutput(action.output, action.result, (text) {
+        report(action.callId, text);
+      });
+    }
     try {
-      return await run.result;
+      return await action.result;
     } finally {
-      _running = null;
+      inbox?.preempts.removeListener(preempt);
+      _actions.remove(action.callId);
     }
   }
 
@@ -820,7 +863,9 @@ class BuiltinAgent implements Turn {
   Future<void> cancel() async {
     _cancelled = true;
     if (!_stopped.isCompleted) _stopped.complete();
-    await _running?.kill();
+    for (final action in [..._actions.values]) {
+      await action.stop();
+    }
     await delegation?.cancel();
   }
 
@@ -964,17 +1009,25 @@ class BuiltinAgent implements Turn {
   /// This turn's half of the conversation, rebuilt from what it has said: the
   /// only thing that writes to [session] during a turn.
   Stream<AgentEvent> _loop() async* {
+    _markPreempted();
     // A scope the session opened in an earlier turn is readied again: what
     // readied it, an MCP server's connection, may have gone since.
     for (final scope in toolScopesOf(offer)) {
       if (scope.isOpen(offer)) await scope.prepare(this, offer);
     }
-    for (var step = 0; step < options.stepLimit; step++) {
+    final limit = options.stepLimit;
+    final lastStep = options.hasStepLimit ? limit - 1 : null;
+    for (var step = 0; lastStep == null || step <= lastStep; step++) {
+      final last = step == lastStep;
       if (_cancelled) break;
       // Only after a step that ran tools: before the first, the prompt has
       // just gone, and a reply that ran none ends the turn, leaving what was
       // said to be queued as a turn of its own.
-      if (step > 0) yield* _steered();
+      if (step > 0) {
+        yield* _steered();
+        // The box is read: a preempt older than this step was one it was for.
+        _markPreempted();
+      }
       _sayWhatWasSaid();
 
       // One response per step, named before it starts: what streams out of it
@@ -1002,6 +1055,9 @@ class BuiltinAgent implements Turn {
           break;
         }
       }
+      // A steer read now that landed while the request was being prepared is
+      // read before anything is asked.
+      if (_preempted) continue;
       yield* _query();
       if (_cancelled) break;
       if (_queryError case (:final error, :final trace)?) {
@@ -1013,7 +1069,15 @@ class BuiltinAgent implements Turn {
         break;
       }
       final completion = _completion;
-      if (completion == null) break;
+      if (completion == null) {
+        if (_preempted) {
+          // Cut for a steer read now: what was said stays in the reply and
+          // the box is read at the top of the next step.
+          _sayWhatWasSaid();
+          continue;
+        }
+        break;
+      }
 
       // A reply cut off or refused is not an answer, and its calls do not run:
       // the last of a cut-off reply's may be half its arguments. Not retryable:
@@ -1033,14 +1097,13 @@ class BuiltinAgent implements Turn {
       // note (where the turn was handed the plan's tools) and hold it too, and
       // nothing open lets the reviewer look.
       if (completion.message.toolCalls.isEmpty) {
-        final last = step >= options.stepLimit - 1;
         final planStop = last ? PlanStop.none : await readPlanStop(this);
-        final left = last || _nudges >= maxStopNudges
-            ? null
-            : (_planHanded && planStop.open.isNotEmpty
+        final left = _nudges < maxStopNudges && !last
+            ? (_planHanded && planStop.open.isNotEmpty
                       ? planStop.note(offer)
                       : null) ??
-                  await _unfinished(completion.stop);
+                  await _unfinished(completion.stop)
+            : null;
         if (left != null) {
           _nudges++;
           yield _nudge(left);
@@ -1062,9 +1125,12 @@ class BuiltinAgent implements Turn {
       yield* _executeAll(completion.message.toolCalls);
       _actedSinceReview = true;
       if (_cancelled || _ended) break;
+      // A steer read now landed during the batch: its next boundary is this
+      // one, before the model is asked again.
+      if (_preempted) continue;
 
-      if (step == options.stepLimit - 1) {
-        yield StepLimitEvent(options.stepLimit);
+      if (last) {
+        yield StepLimitEvent(limit);
       }
     }
 
@@ -1153,17 +1219,21 @@ class BuiltinAgent implements Turn {
   /// What the user said since the last step, recorded so the rebuild below
   /// words it; its images are loaded first, since the rebuild is synchronous.
   Stream<AgentEvent> _steered() async* {
-    final said = steers?.take() ?? const <Message>[];
-    if (said.isEmpty) return;
-    final loaded = await Future.wait(
-      said.map((s) => attachmentsOf(s, loadResource)),
-    );
-    for (final images in loaded) {
-      _images.addAll(images);
-    }
-    for (final s in said) {
-      _asked = _asked.steer(s.plainText);
-      yield SteerEvent(s);
+    // Again after each yield: a say offered while the last one is handed over
+    // is read at this boundary too, not the next.
+    while (true) {
+      final said = steers?.take() ?? const <Message>[];
+      if (said.isEmpty) return;
+      final loaded = await Future.wait(
+        said.map((s) => attachmentsOf(s, loadResource)),
+      );
+      for (final images in loaded) {
+        _images.addAll(images);
+      }
+      for (final s in said) {
+        _asked = _asked.steer(s.plainText);
+        yield SteerEvent(s);
+      }
     }
   }
 
@@ -1274,7 +1344,9 @@ class BuiltinAgent implements Turn {
       gate.nextCall();
       if (_plannedLast) _planTaskHeld = null;
       _plannedLast = writesPlan(call.name);
-      if (_cancelled) {
+      // A steer read now ends the batch where it stands: what ran answers, and
+      // what did not is answered as not executed so the model is not rejected.
+      if (_cancelled || _preempted) {
         // The call as well as the answer: a result whose call is not in the
         // parts is a result the projection has nothing to pair it to.
         yield* toolRejected(call, notExecuted);
@@ -1564,6 +1636,9 @@ class BuiltinAgent implements Turn {
           }
         }
         if (_cancelled) return;
+        // Cut for a steer read now: what was said is kept, and the steer is
+        // read at the next step, so there is no completion to run.
+        if (_preempted) return;
         // The stream ended without a completion: nothing was said and nothing
         // failed, which is a stall rather than a reply.
         throw client.named(

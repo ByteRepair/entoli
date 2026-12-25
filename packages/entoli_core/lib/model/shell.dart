@@ -43,6 +43,7 @@ class ShellResult {
     this.jobId,
     this.violations = const [],
     this.timedOut = false,
+    this.backgrounded = false,
   });
 
   const ShellResult.failed(this.exceptionInfo, {this.output = ""})
@@ -50,14 +51,15 @@ class ShellResult {
       cwd = null,
       jobId = null,
       violations = const [],
-      timedOut = false;
+      timedOut = false,
+      backgrounded = false;
 
   final int returnCode;
   final String output;
   final String? exceptionInfo;
 
-  /// The working directory the command left the chat in: the session
-  /// shell's, or a sandboxed run's. Null where there is none: a sub-agent's
+  /// The working directory the command left the chat in: a command of the
+  /// chat's own or a sandboxed one. Null where there is none: a sub-agent's
   /// one-shot subshell, or a command killed or never run.
   final String? cwd;
 
@@ -72,6 +74,11 @@ class ShellResult {
   /// tells the model a failure was the sandbox's rather than the command's.
   final List<String> violations;
 
+  /// Whether the call was answered saying the work goes on in the background:
+  /// a job moved there, or a sub-agent started or moved there. A fact rather
+  /// than the wording of [output], so carry-on reads it off the log.
+  final bool backgrounded;
+
   String? get failure =>
       returnCode == 0 ? null : exceptionInfo ?? output.trim();
 
@@ -85,6 +92,7 @@ class ShellResult {
     int? jobId,
     List<String>? violations,
     bool? timedOut,
+    bool? backgrounded,
   }) => ShellResult(
     returnCode: returnCode ?? this.returnCode,
     output: output ?? this.output,
@@ -93,6 +101,7 @@ class ShellResult {
     jobId: jobId ?? this.jobId,
     violations: violations ?? this.violations,
     timedOut: timedOut ?? this.timedOut,
+    backgrounded: backgrounded ?? this.backgrounded,
   );
 }
 
@@ -274,10 +283,9 @@ abstract class SandboxHelper {
   /// The argv that runs everything after it confined, or null where the
   /// helper cannot be built — the binary is missing, the kernel is too old.
   ///
-  /// A prefix rather than a whole command, because the two run shapes need
-  /// different tails: a one-shot subshell appends its shell with the script,
-  /// and the chat's persistent shell appends its shell with the dispatcher —
-  /// the session's `cd` and exports live *inside* the confined shell.
+  /// A prefix rather than a whole command: the driver's shell argv goes after
+  /// it, ending in `-c` and the command's script — so what the command does
+  /// runs *inside* the confined shell.
   Future<List<String>?> prefixFor(
     CommandSandbox sandbox, {
     Map<String, String> environment = const {},
@@ -326,6 +334,22 @@ abstract class ShellRun {
   Future<void> kill();
 }
 
+/// A [ShellRun] that also hands out what the command prints as it prints it,
+/// chunk by chunk, for a caller keeping a copy — a job's log, so moving a
+/// command to the background leaves the whole of what it printed there.
+abstract interface class ChunkedRun implements ShellRun {
+  /// Every chunk the command prints, in order. Single-subscription: read it
+  /// before the command ends.
+  Stream<String> get chunks;
+}
+
+/// A [ShellRun] whose leaving behind of the chat's shell state can be given
+/// up: a command moved to the background goes on running, and where it ends
+/// no longer speaks for where the chat stands.
+abstract interface class DisownableRun implements ShellRun {
+  void disown();
+}
+
 abstract class Shell {
   const Shell();
 
@@ -333,11 +357,12 @@ abstract class Shell {
   /// where its driver takes one. [environment] is layered over the app's
   /// settings, with a name set in it winning over the app-level one.
   ///
-  /// [oneShot] runs the command in a subshell that is gone when it finishes,
-  /// which is what sub-agents run under; the default is the chat's own
-  /// persistent shell, one per [cwd], shared with the user's `!` commands.
+  /// [oneShot] runs the command with no state of the chat's carried into it
+  /// or out of it, which is what sub-agents run under; the default is a
+  /// command of the chat's own, its `cd` and exports standing for the next
+  /// one — the user's `!` commands included.
   ///
-  /// [restart] drops that shell's state before running. [sandbox] is the
+  /// [restart] drops that state before running. [sandbox] is the
   /// confinement this one command runs under, or null to run as the shell
   /// itself runs. [readOnly] are host directories the command may read and
   /// must not write.
@@ -420,11 +445,11 @@ abstract class Shell {
   /// paths the model is told into the guest's vocabulary. Empty on the machine.
   Map<String, String> get hostToGuestPaths => const {};
 
-  /// Where [cwd]'s persistent shell is standing, live. Null where this shell
-  /// runs nothing persistent or has no session for [cwd] yet, which the caller
-  /// falls back to the guest's own words for [cwd] where one masks this
-  /// shell. [home] is the project workspace the shell's own starts are handed,
-  /// only for that fallback. The composer's bar is what asks.
+  /// Where [cwd]'s commands are standing, live. Null where this shell keeps
+  /// no such place, which the caller falls back to the guest's own words for
+  /// [cwd] where one masks this shell. [home] is the project workspace the
+  /// shell's own starts are handed, only for that fallback. The composer's
+  /// bar is what asks.
   ValueListenable<String?>? sessionCwd(String cwd, {String? home}) => null;
 
   /// The machine directory [cwd]'s commands are standing in, or null where it
@@ -432,9 +457,10 @@ abstract class Shell {
   /// starts in, so it runs where the commands before it did.
   String? standingIn(String cwd) => null;
 
-  /// End [cwd]'s persistent shell, called when its chat is deleted or leaves
-  /// its project: a shell standing in a directory that is gone, or moving, is
-  /// a process outliving the thing it was for.
+  /// Forget what [cwd]'s shell kept — a session, or the state file a chat's
+  /// exports and directory are carried in — called when its chat is deleted
+  /// or leaves its project: state standing in a directory that is gone, or
+  /// moving, outlives what it was for.
   void closeSession(String cwd) {}
 
   /// The confinement a command can be run under, from the driver that would
@@ -528,13 +554,14 @@ const guestHome = "/root";
 const guestPath =
     "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 
-/// The persistent-shell dispatcher script, templated on a per-session token.
-/// Both the host shell ([LocalShell]) and the in-process emulator ([IshShell])
-/// use it: the contract — a Ctrl-C the shell traps into a 130 while keeping
-/// its state, an `EXIT` trap that reports where the shell died, and a base64
-/// line that keeps a multi-line command from stealing the queue — is the same
-/// whether the shell is a child process or an emulated guest. The marker
-/// carries the token so a command's output cannot forge the end of a run.
+/// The persistent-shell dispatcher script the emulated guest ([IshShell])
+/// runs, templated on a per-session token: the contract — a Ctrl-C the shell
+/// traps into a 130 while keeping its state, an `EXIT` trap that reports
+/// where the shell died, and a base64 line that keeps a multi-line command
+/// from stealing the queue — is the emulator's, its session being one long-
+/// lived guest process. `LocalShell` runs one process per command and keeps
+/// the chat's state in `.entoli-shell/` instead. The marker carries the token
+/// so a command's output cannot forge the end of a run.
 String dispatcherScript(String token) =>
     _dispatcherTemplate.replaceAll("@TOKEN@", token);
 
@@ -552,16 +579,19 @@ done
 /// what wrote it.
 String dispatcherMarker(String token) => "@@E$token rc=";
 
-/// Reports [run]'s output as it prints, each change no more than
+/// Reports [output] as it prints, each change no more than
 /// [shellWatchInterval] apart. The watch holds the latest value rather than
-/// queueing reports behind a timer, and the timer is cancelled with the
-/// result. Unsubscribed on the result, so the watch spans the whole run.
+/// queueing reports behind a timer, and the timer is cancelled when [done]
+/// completes. Unsubscribed on [done], so the watch spans the whole run.
 ///
 /// The one shape of it: the agent's commands, the user's `!` command and a
 /// setup's log all report through it. Reading [ShellRun.output] is what tells
 /// the shell the run is watched.
-void watchShellOutput(ShellRun run, void Function(String text) report) {
-  final output = run.output;
+void watchShellOutput(
+  ValueListenable<String?>? output,
+  Future<Object?> done,
+  void Function(String text) report,
+) {
   if (output == null) return;
   Timer? timer;
   void listener() {
@@ -572,13 +602,15 @@ void watchShellOutput(ShellRun run, void Function(String text) report) {
     });
   }
 
+  void stop() {
+    timer?.cancel();
+    output.removeListener(listener);
+  }
+
   output.addListener(listener);
-  unawaited(
-    run.result.whenComplete(() {
-      timer?.cancel();
-      output.removeListener(listener);
-    }),
-  );
+  // The watch ends with [done] either way, and its error — if any — is the
+  // caller's to read from the same future.
+  unawaited(done.then<void>((_) {}, onError: (Object _) {}).whenComplete(stop));
 }
 
 const shellWatchInterval = Duration(milliseconds: 100);

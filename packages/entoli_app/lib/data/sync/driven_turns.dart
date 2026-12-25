@@ -118,9 +118,17 @@ class DrivenTurns implements SyncFeature {
   Future<void> abort(String chatId) =>
       _drive(chatId, SyncMessage.turnAbort(chatId: chatId));
 
-  Future<void> stopSubAgent(String chatId, String agentId) => _drive(
+  Future<void> stopCall(String chatId, String callId) =>
+      _drive(chatId, SyncMessage.callStop(chatId: chatId, callId: callId));
+
+  Future<void> backgroundCall(String chatId, String callId) => _drive(
     chatId,
-    SyncMessage.subAgentStop(chatId: chatId, agentId: agentId),
+    SyncMessage.callBackground(chatId: chatId, callId: callId),
+  );
+
+  Future<void> steerNow(String chatId, String messageId) => _drive(
+    chatId,
+    SyncMessage.steerNow(chatId: chatId, messageId: messageId),
   );
 
   Future<void> approve(String chatId, String approvalId, bool allow) => _drive(
@@ -188,7 +196,9 @@ class DrivenTurns implements SyncFeature {
       ..asks = turn.asks
       ..status = turn.status
       ..retry = turn.retry
-      ..runningSubAgents = turn.subAgents,
+      ..runningSubAgents = turn.subAgents
+      ..steering = turn.steering
+      ..calls = turn.calls,
   );
 
   // ------------------------------------------------------- the home device
@@ -264,9 +274,17 @@ class DrivenTurns implements SyncFeature {
         chatId,
         (RemoteTurns t) => t.abort(chatId),
       ),
-      SyncSubAgentStop(:final chatId, :final agentId) => (
+      SyncCallStop(:final chatId, :final callId) => (
         chatId,
-        (RemoteTurns t) => t.stopSubAgent(chatId, agentId),
+        (RemoteTurns t) => t.stopCall(chatId, callId),
+      ),
+      SyncCallBackground(:final chatId, :final callId) => (
+        chatId,
+        (RemoteTurns t) => t.backgroundCall(chatId, callId),
+      ),
+      SyncSteerNow(:final chatId, :final messageId) => (
+        chatId,
+        (RemoteTurns t) => t.steerNow(chatId, messageId),
       ),
       SyncApprovalRespond(:final chatId, :final approvalId, :final allow) => (
         chatId,
@@ -316,6 +334,8 @@ class DrivenTurns implements SyncFeature {
     String? status,
     String? retry,
     List<RunningSubAgent> subAgents = const [],
+    List<SyncSteering> steering = const [],
+    List<String> calls = const [],
   }) => _host.peers.toSubscribers(
     chatId,
     SyncMessage.turnState(
@@ -326,6 +346,8 @@ class DrivenTurns implements SyncFeature {
       status: status,
       retry: retry,
       subAgents: subAgents,
+      steering: steering,
+      calls: calls,
     ),
   );
 

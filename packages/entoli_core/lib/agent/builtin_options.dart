@@ -14,9 +14,13 @@ class BuiltinOptions {
     this.rateLimitRetryBudget = const Duration(minutes: 5),
   });
 
-  /// How many model calls one turn may make; upstream leans on a cost limit
-  /// instead, but a chat has someone waiting.
+  /// How many model calls one turn may make; [SettingKeys.turnMaxStepsOff]
+  /// removes the limit. Upstream leans on a cost limit instead, but a chat
+  /// has someone waiting.
   final int stepLimit;
+
+  /// Whether [stepLimit] bounds the turn.
+  bool get hasStepLimit => stepLimit != SettingKeys.turnMaxStepsOff;
 
   /// How long a foreground command may run: [commandTimeout] where the call
   /// names no `timeout`, and never longer than [maxCommandTimeout] whatever it

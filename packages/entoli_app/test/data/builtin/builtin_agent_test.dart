@@ -24,6 +24,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/system_notification.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/plan.dart";
+import "package:entoli_core/model/settings/keys.dart" show SettingKeys;
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/todo.dart";
 import "package:entoli_core/agent/builtin_options.dart";
@@ -380,6 +381,120 @@ void main() {
       expect(events.whereType<SteerEvent>(), isEmpty);
       expect(steers.close().map((m) => m.plainText), ["later"]);
     });
+
+    test(
+      "a steer read now cuts a reply still being written and keeps what it said",
+      () async {
+        final steers = SteerInbox()..offer(userMessage("use the other file"));
+        final client = FakeLlmClient([
+          [const LlmTextChunk("Looking at the file.")],
+          [saidOnly("done")],
+        ])..keepsTalking.add(0);
+        final agent = agentOver(client, steers: steers);
+        final events = <AgentEvent>[];
+        final done = agent.run(userMessage("hi")).forEach(events.add);
+
+        await waitFor(
+          () => events.whereType<TextDelta>().isNotEmpty,
+          what: "the reply to start",
+        );
+        expect(steers.preempt(), isTrue);
+        await done;
+
+        expect(
+          events.whereType<TextDelta>().map((e) => e.text),
+          contains("Looking at the file."),
+        );
+        expect(events.whereType<SteerEvent>().map((e) => e.message.plainText), [
+          "use the other file",
+        ]);
+        expect(events.whereType<ErrorEvent>(), isEmpty);
+        expect(client.dropped, 1);
+        expect(client.sent, hasLength(2));
+        expect(client.sent[1].last.role, LlmRole.user);
+        expect(client.sent[1].last.text, contains("use the other file"));
+      },
+    );
+
+    test(
+      "a steer read now drops a model call that has sent nothing yet",
+      () async {
+        final steers = SteerInbox()..offer(userMessage("do something else"));
+        final client = FakeLlmClient([
+          <LlmChunk>[],
+          [finish],
+        ])..silences.add(0);
+        final agent = agentOver(client, steers: steers);
+        final events = <AgentEvent>[];
+        final done = agent.run(userMessage("hi")).forEach(events.add);
+
+        await waitFor(() => client.sent.isNotEmpty, what: "the model call");
+        expect(steers.preempt(), isTrue);
+        await done;
+
+        expect(events.whereType<SteerEvent>(), hasLength(1));
+        expect(events.whereType<ErrorEvent>(), isEmpty);
+        expect(client.dropped, 1);
+        expect(client.sent, hasLength(2));
+      },
+    );
+
+    test(
+      "the calls left in a message a steer read now cuts are not executed",
+      () async {
+        final steers = SteerInbox();
+        final client = FakeLlmClient([
+          [
+            LlmCompletion(
+              message: const LlmMessage(
+                role: LlmRole.assistant,
+                toolCalls: [
+                  LlmToolCall(
+                    id: "c1",
+                    name: "bash",
+                    argumentsJson: '{"command":"first"}',
+                  ),
+                  LlmToolCall(
+                    id: "c2",
+                    name: "bash",
+                    argumentsJson: '{"command":"second"}',
+                  ),
+                ],
+              ),
+            ),
+          ],
+          [finish],
+        ]);
+        final agent = agentOver(client, steers: steers);
+        shell.hang.add("first");
+        final events = <AgentEvent>[];
+        final done = agent.run(userMessage("hi")).forEach(events.add);
+
+        await waitFor(() => shell.ran.isNotEmpty, what: "the first command");
+        steers.offer(userMessage("do something else"));
+        expect(steers.preempt(), isTrue);
+        shell.finishHung(ok(""));
+        await done;
+
+        expect(shell.ran, ["first"], reason: "the second never started");
+        expect(
+          events.whereType<ToolResultEvent>().map(
+            (e) => "${e.result.callId}:${e.result.exceptionInfo}",
+          ),
+          contains("c2:This command was not executed."),
+        );
+        expect(events.whereType<SteerEvent>(), hasLength(1));
+        expect(client.sent, hasLength(2));
+        expect(client.sent[1].last.text, contains("do something else"));
+      },
+    );
+
+    test("a steer read now is refused once the turn is over", () {
+      final inbox = SteerInbox();
+      expect(inbox.preempt(), isTrue);
+      inbox.close();
+      expect(inbox.preempt(), isFalse);
+    });
   });
 
   group("what the UI is told", () {
@@ -725,6 +840,23 @@ void main() {
 
       expect(client.sent, hasLength(3));
       expect(events.whereType<StepLimitEvent>().single.limit, 3);
+    });
+
+    test("a turn with no step limit runs until the model stops", () async {
+      final client = FakeLlmClient([
+        [bashCall("echo 1")],
+        [bashCall("echo 2")],
+        [bashCall("echo 3")],
+        [finish],
+      ]);
+      final events = await agentOver(
+        client,
+        options: const BuiltinOptions(stepLimit: SettingKeys.turnMaxStepsOff),
+      ).run(userMessage("hi")).toList();
+
+      expect(client.sent, hasLength(4));
+      expect(events.whereType<StepLimitEvent>(), isEmpty);
+      expect(events.last, isA<DoneEvent>());
     });
 
     test("a retryable failure is announced and then tried again", () async {

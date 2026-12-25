@@ -16,6 +16,7 @@ import "zip.dart" show archiveOf;
 import "../model/chat_log.dart";
 import "../model/chat_meta.dart";
 import "../model/documents.dart";
+import "../model/draft_files.dart";
 import "../model/chat_store.dart";
 import "../model/models.dart";
 import "../model/plan.dart" show planFileName;
@@ -414,6 +415,40 @@ class FileChatStore implements ChatStore {
     final dir = config.resourcesDir(chatId, project: await projectOf(chatId));
     return _fs.file(p.join(dir, p.basename(resource)));
   }
+
+  @override
+  Future<String?> saveDraftResource(
+    String chatId,
+    String filename,
+    Uint8List bytes,
+  ) => _changes.run(chatId, () async {
+    final located = await _locate(chatId);
+    if (located == null) return null;
+    return DraftFiles(
+      _fs,
+      config.draftDir(chatId, project: located.project),
+    ).save(filename, bytes);
+  });
+
+  @override
+  Future<Uint8List?> readDraftResource(String chatId, String resource) =>
+      _changes.run(chatId, () async {
+        final project = await projectOf(chatId);
+        return DraftFiles(
+          _fs,
+          config.draftDir(chatId, project: project),
+        ).readResource(resource);
+      });
+
+  @override
+  Future<void> deleteDraftResource(String chatId, String resource) =>
+      _changes.run(chatId, () async {
+        final project = await projectOf(chatId);
+        await DraftFiles(
+          _fs,
+          config.draftDir(chatId, project: project),
+        ).deleteResource(resource);
+      });
 
   @override
   Future<ChatMeta> loadMeta(String chatId) async => ChatMeta.parse(

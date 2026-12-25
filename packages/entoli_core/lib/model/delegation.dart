@@ -3,6 +3,7 @@ import "conversation_ref.dart";
 import "models.dart" show ChatState, ConversationCompaction, Message, ToolCall;
 import "shell.dart" show ShellResult;
 import "tool_arg.dart";
+import "turn_action.dart";
 
 /// The name a sub-agent sends to, to reach whoever started it.
 const parentAddress = "parent";
@@ -30,9 +31,10 @@ abstract interface class Delegation {
   bool get hasParent;
 
   /// Start sub-agent [id] as `@`[agent] on [prompt], over a copy of this
-  /// conversation where it [fork]s; the answer returns, or reaches this
-  /// conversation's inbox in the [background].
-  Future<ShellResult> start({
+  /// conversation where it [fork]s. What answers the call is the action's
+  /// result: its answer, or the started-in-the-background fact where
+  /// [background] or its handle's [TurnAction.background] leaves it running.
+  Future<TurnAction> start({
     required String id,
     required String agent,
     required String prompt,
@@ -42,7 +44,7 @@ abstract interface class Delegation {
 
   /// Say [text] to [to], a sub-agent or sub-session this conversation started,
   /// or [parentAddress]; [callId] names the message in a sub-agent's transcript.
-  Future<ShellResult> message(
+  Future<TurnAction> message(
     String to,
     String text, {
     required String callId,

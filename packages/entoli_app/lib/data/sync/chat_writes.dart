@@ -1,7 +1,8 @@
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
-import "package:entoli_core/model/models.dart" show Chat, ChatState;
+import "package:entoli_core/model/models.dart"
+    show Chat, ChatState, ChatStateWithoutDraft;
 import "package:entoli_core/model/offline_project.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 
@@ -47,7 +48,7 @@ class ChatWrites implements RemoteChats, SyncFeature {
       state.id,
       SyncMessage.stateWrite(
         chatId: state.id,
-        state: state,
+        state: state.withoutDraft,
         reanchor: reanchor,
       ),
       (m) => m is SyncStateDiff && m.chatId == state.id,
@@ -155,6 +156,8 @@ class ChatWrites implements RemoteChats, SyncFeature {
     ).wait;
     if (state == null) return;
     await peer.send(SyncMessage.metaPatch(chatId: chatId, meta: meta));
-    await peer.send(SyncMessage.stateDiff(chatId: chatId, state: state));
+    await peer.send(
+      SyncMessage.stateDiff(chatId: chatId, state: state.withoutDraft),
+    );
   }
 }

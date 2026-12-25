@@ -225,7 +225,8 @@ class ResettableDropdown<T> extends StatelessWidget {
 }
 
 /// A slider over sparse stops with its reset; a [value] no stop carries
-/// reads as the nearest stop, so the slider never asserts.
+/// reads as the nearest stop, so the slider never asserts. A trailing zero is
+/// Off, outside the numeric scale: only zero itself lands on it.
 class ResettableSlider extends StatelessWidget {
   const ResettableSlider({
     super.key,
@@ -234,6 +235,7 @@ class ResettableSlider extends StatelessWidget {
     required this.stops,
     required this.onChanged,
     required this.reset,
+    this.describe,
   });
 
   final String label;
@@ -244,11 +246,20 @@ class ResettableSlider extends StatelessWidget {
   final ValueChanged<int> onChanged;
   final Reset? reset;
 
+  /// Names a stop where its number is not what it reads as, such as Off for 0.
+  final String Function(int stop)? describe;
+
   static int _index(List<int> stops, int value) {
+    final off = stops.last == 0;
+    if (off && value == 0) return stops.length - 1;
+    final end = off ? stops.length - 1 : stops.length;
     var best = 0;
-    for (var i = 1; i < stops.length; i++) {
-      if ((value - stops[i]).abs() < (value - stops[best]).abs()) {
+    var bestDistance = (value - stops.first).abs();
+    for (var i = 1; i < end; i++) {
+      final distance = (value - stops[i]).abs();
+      if (distance < bestDistance) {
         best = i;
+        bestDistance = distance;
       }
     }
     return best;
@@ -256,18 +267,23 @@ class ResettableSlider extends StatelessWidget {
 
   static int snap(List<int> stops, int value) => stops[_index(stops, value)];
 
+  String _name(int stop) => describe?.call(stop) ?? "$stop";
+
   @override
   Widget build(BuildContext context) {
+    final index = _index(stops, value);
     return LabelledField(
       label: label,
       child: ResettableField(
         reset: reset,
         child: Slider(
-          value: _index(stops, value).toDouble(),
+          value: index.toDouble(),
           min: 0,
           max: (stops.length - 1).toDouble(),
           divisions: stops.length - 1,
-          label: "${snap(stops, value)}",
+          label: _name(stops[index]),
+          semanticFormatterCallback: (position) =>
+              _name(stops[position.round()]),
           onChanged: EnabledRows.of(context)
               ? (position) => onChanged(stops[position.round()])
               : null,

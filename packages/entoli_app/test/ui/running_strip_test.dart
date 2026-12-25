@@ -76,6 +76,20 @@ void main() {
     },
   );
 
+  testWidgets("a job a call waits on is drawn in the reply, not as a pill", (
+    tester,
+  ) async {
+    final (_, _, jobs) = await pumpStrip(tester);
+    jobs.jobs.value = [
+      job(1, "npm run dev").copyWith(blocking: true),
+      job(2, "make watch"),
+    ];
+    await tester.pump();
+
+    expect(find.text("1 background task running"), findsOneWidget);
+    expect(find.text("2 background tasks running"), findsNothing);
+  });
+
   testWidgets("a mouse wheel scrolls the row sideways", (tester) async {
     final (_, _, jobs) = await pumpStrip(tester);
     jobs.jobs.value = [

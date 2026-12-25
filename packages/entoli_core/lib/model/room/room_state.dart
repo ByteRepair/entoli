@@ -3,6 +3,7 @@ import "../l10n/translation.dart";
 import "../models.dart";
 import "../shell_job.dart";
 import "../sub_agents.dart";
+import "../turn_action.dart" show CallControls;
 
 class ChatViewState {
   ChatViewState({
@@ -19,6 +20,7 @@ class ChatViewState {
     this.steering = const [],
     this.queued = const [],
     this.runningJobs = const {},
+    this.actions = const {},
     this.mirrored = false,
   });
   final Chat? chat;
@@ -66,6 +68,12 @@ class ChatViewState {
   /// The background jobs running, by the call that started each; not
   /// turn-scoped, and empty on a mirror.
   final Map<String, ShellJob> runningJobs;
+
+  /// What the user may do to each call a turn is waiting on right now that
+  /// is not simply the turn's own: a command it waits on, a sub-agent it
+  /// asked, by call id. What a call's card offers as Stop and Run in
+  /// Background; a call with none is the turn's to stop whole.
+  final Map<String, CallControls> actions;
 
   /// A chat that runs on another device: its jobs and their logs are there.
   final bool mirrored;
@@ -128,6 +136,7 @@ class ChatViewState {
     List<Message>? steering,
     List<Message>? queued,
     Map<String, ShellJob>? runningJobs,
+    Map<String, CallControls>? actions,
   }) => ChatViewState(
     chat: chat ?? this.chat,
     isRunning: isRunning ?? this.isRunning,
@@ -146,6 +155,7 @@ class ChatViewState {
     steering: steering ?? this.steering,
     queued: queued ?? this.queued,
     runningJobs: runningJobs ?? this.runningJobs,
+    actions: actions ?? this.actions,
     mirrored: mirrored,
   );
 }

@@ -17,7 +17,9 @@ import "chat_meta.dart";
 import "chat_store.dart";
 import "chat_title.dart";
 import "documents.dart";
+import "draft_files.dart";
 import "goal.dart";
+import "keyed_queue.dart";
 import "models.dart";
 import "plan.dart";
 import "permission.dart";
@@ -149,6 +151,14 @@ class ChatRepository {
   final ServerPrompts serverPrompts;
 
   late final _write = RenameWriter(_config.fs);
+
+  /// Draft saves for one chat take turns, so one's cleanup cannot remove the
+  /// files another just wrote.
+  final _drafts = KeyedQueue();
+
+  /// A mirrored chat's draft, kept in memory while the app runs since a mirror
+  /// has no state of its own on disk.
+  final _mirrorDrafts = <String, Draft>{};
 
   /// The skills and agents a turn in [project] can name.
   PromptLibrary libraryOf(String? project) => _libraryFor(project);
@@ -365,11 +375,14 @@ class ChatRepository {
     );
     // A stored chat's title is [retitle]'s to change, and its pull requests
     // [setPullRequests]': callers hold a copy from before the last of either.
+    // Its draft is [setDraft]'s for the same reason.
     final written = await _update(
       state.id,
       (saved) => anchored.copyWith(
         title: saved?.title ?? state.title,
         pullRequests: saved?.pullRequests ?? state.pullRequests,
+        draft: saved == null ? state.draft : saved.draft,
+        draftFiles: saved == null ? state.draftFiles : saved.draftFiles,
       ),
     );
     return written!;
@@ -379,6 +392,95 @@ class ChatRepository {
   /// the chat may have been renamed or deleted meanwhile.
   Future<void> setPullRequests(String chatId, List<PullRequest> found) =>
       _update(chatId, (saved) => saved?.copyWith(pullRequests: found));
+
+  /// What the composer held when [chatId] was left; an empty draft clears the
+  /// saved one and the files it held. A mirrored chat has no state of its own,
+  /// so its draft is kept in memory rather than written.
+  Future<void> setDraft(String chatId, Draft draft) => _drafts.run(
+    chatId,
+    () async {
+      if (isMirrored(chatId)) {
+        if (draftIsEmpty(draft)) {
+          _mirrorDrafts.remove(chatId);
+        } else {
+          _mirrorDrafts[chatId] = draft;
+        }
+        return;
+      }
+      final files = <DraftFile>[];
+      final (:text, :attachments) = draft;
+      final empty = draftIsEmpty(draft);
+      try {
+        for (final a in attachments) {
+          final resource = await _store.saveDraftResource(
+            chatId,
+            a.filename,
+            a.bytes,
+          );
+          if (resource == null) {
+            await _dropDraftFiles(chatId, files);
+            return;
+          }
+          files.add(draftFileOf(a, resource));
+        }
+        final old = <DraftFile>[];
+        // A draft is this device's alone: nothing else in the app reads it from
+        // a state change, and broadcasting one would rescan the sidebar and
+        // mark an offline copy as edited.
+        final written = await _store.updateState(chatId, (saved) {
+          if (saved == null) return null;
+          final had =
+              (saved.draft ?? "").isNotEmpty || saved.draftFiles.isNotEmpty;
+          if (empty && !had) return null;
+          old.addAll(saved.draftFiles);
+          return saved.copyWith(draft: empty ? null : text, draftFiles: files);
+        });
+        if (written == null) {
+          await _dropDraftFiles(chatId, files);
+          return;
+        }
+        final keep = {for (final f in files) f.resource};
+        await _dropDraftFiles(chatId, draftFilesReplaced(old, keep));
+      } catch (_) {
+        await _dropDraftFiles(chatId, files);
+        rethrow;
+      }
+    },
+  );
+
+  Future<void> _dropDraftFiles(String chatId, List<DraftFile> files) =>
+      dropDraftFiles(
+        files,
+        (f) => _store.deleteDraftResource(chatId, f.resource),
+        "could not remove a draft file of $chatId",
+      );
+
+  /// What [setDraft] saved with [chatId] left in its composer; null when it
+  /// held nothing or the chat is gone.
+  Future<Draft?> loadDraft(String chatId) => _drafts.run(chatId, () async {
+    if (isMirrored(chatId)) return _mirrorDrafts[chatId];
+    final state = await loadState(chatId);
+    if (state == null) return null;
+    final text = state.draft ?? "";
+    if (text.isEmpty && state.draftFiles.isEmpty) return null;
+    final attachments = <Attachment>[];
+    for (final f in state.draftFiles) {
+      try {
+        final bytes = await _store.readDraftResource(chatId, f.resource);
+        if (bytes == null) continue;
+        attachments.add(
+          Attachment(filename: f.filename, mimeType: f.mimeType, bytes: bytes),
+        );
+      } catch (e) {
+        logFailure("draft", "could not read a draft file of $chatId", e);
+      }
+    }
+    final loaded = (text: text, attachments: attachments);
+    return draftIsEmpty(loaded) ? null : loaded;
+  });
+
+  /// Wait for the draft writes queued so far, so a teardown can let them land.
+  Future<void> flushDrafts() => _drafts.done;
 
   /// [ChatStore.updateState], and the word of it; the whole state, which is what
   /// a mirror is sent.
@@ -518,9 +620,16 @@ class ChatRepository {
   }
 
   /// Make what this device holds of a paired device's chat what it was told,
-  /// without reporting it as a change.
+  /// without reporting it as a change. The copy's draft is this device's, so
+  /// the home's never replaces it.
   Future<void> saveCopy(ChatState state, ChatMeta meta) async {
-    await _store.saveState(state);
+    final saved = await _store.loadState(state.id);
+    await _store.saveState(
+      state.copyWith(
+        draft: saved?.draft,
+        draftFiles: saved?.draftFiles ?? const [],
+      ),
+    );
     final local = await _store.loadMeta(state.id);
     local.takeNewer(meta, yielding: true);
     await _store.saveMeta(state.id, local);
@@ -964,8 +1073,14 @@ class ChatRepository {
   /// Stop everything running in [chatId], its sub-agents included.
   Future<void> abortChat(String chatId) => _backend.abortChat(chatId);
 
-  Future<void> deleteChat(String id) =>
-      isMirrored(id) ? remote!.delete(id) : deleteHere(id);
+  Future<void> deleteChat(String id) async {
+    if (isMirrored(id)) {
+      await remote!.delete(id);
+      _mirrorDrafts.remove(id);
+    } else {
+      await deleteHere(id);
+    }
+  }
 
   /// What this device holds of [id]: the chat, or the copy of a paired device's.
   Future<void> deleteHere(String id) async {

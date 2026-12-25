@@ -7,6 +7,7 @@ import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/reaction.dart";
 import "package:entoli_core/model/room/room_state.dart";
+import "package:entoli_core/model/turn_action.dart" show CallControls;
 import "package:entoli_core/model/project.dart" show localProject;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
@@ -21,7 +22,6 @@ import "devices/project.dart";
 import "selection.dart";
 import "settings/confinement.dart";
 import "settings/mcp_servers.dart" show mcpSetupsProvider;
-import "chat_controller.dart" show chatSubAgentsProvider;
 import "devices/chat.dart";
 import "hosted_chat.dart";
 
@@ -130,13 +130,24 @@ class RemoteTurnDriver implements RemoteTurns {
   void _publish(String chatId, ChatViewState view) {
     final approvals = [for (final list in view.approvals.values) ...list];
     final asks = [for (final asked in view.questions.values) ...asked];
+    final subAgents = view.runningSubAgents.values.toList();
+    final steering = [
+      for (final say in view.steering)
+        SyncSteering(id: say.id, text: say.plainText),
+    ];
+    final calls = [
+      for (final job in view.runningJobs.values)
+        if (job.blocking) job.callId,
+    ];
     final signature = [
       view.isRunning,
       view.status,
       view.retry,
       [for (final a in approvals) a.id],
       [for (final a in asks) a.id],
-      [for (final a in view.runningSubAgents.values) "${a.id}:${a.callId}"],
+      [for (final a in subAgents) "${a.id}:${a.callId}:${a.background}"],
+      [for (final say in steering) "${say.id}:${say.text}"],
+      calls,
     ].join("\u0000");
     if (_published[chatId] == signature) return;
     _published[chatId] = signature;
@@ -150,7 +161,9 @@ class RemoteTurnDriver implements RemoteTurns {
       ],
       status: view.status,
       retry: view.retry,
-      subAgents: view.runningSubAgents.values.toList(),
+      subAgents: subAgents,
+      steering: steering,
+      calls: calls,
     );
   }
 
@@ -169,8 +182,21 @@ class RemoteTurnDriver implements RemoteTurns {
   void abort(String chatId) => _of(chatId).abort();
 
   @override
-  void stopSubAgent(String chatId, String agentId) =>
-      unawaited(_ref.read(chatSubAgentsProvider(chatId)).stop(agentId));
+  void stopCall(String chatId, String callId) =>
+      unawaited(_actionOf(chatId, callId)?.stop());
+
+  @override
+  void backgroundCall(String chatId, String callId) =>
+      unawaited(_actionOf(chatId, callId)?.background());
+
+  @override
+  void steerNow(String chatId, String messageId) =>
+      _of(chatId).steerNow(messageId);
+
+  /// What the chat's call [callId] can be done to, as the chat's room holds
+  /// it: a command running in its turn, or a sub-agent answering it.
+  CallControls? _actionOf(String chatId, String callId) =>
+      _ref.read(_chat(chatId).view).actions[callId];
 
   @override
   void approve(String chatId, String approvalId, bool allow) =>

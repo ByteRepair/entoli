@@ -46,9 +46,9 @@ abstract class DelegationTool extends AgentTool {
   /// to its call by id, so finishing out of order costs nothing.
   @override
   Stream<AgentEvent> runAll(List<LlmToolCall> calls, Turn turn) async* {
-    if (turn.cancelled) {
+    if (turn.cancelled || turn.preempted) {
       // Answered all the same, so the next turn is not rejected for missing
-      // results.
+      // results. A steer read now leaves the calls not yet started as such.
       for (final call in calls) {
         yield* toolRejected(call, notStarted);
       }
@@ -71,6 +71,8 @@ abstract class DelegationTool extends AgentTool {
         answers.add(
           turn.cancelled
               ? toolFailed(call, turnStopped)
+              : turn.preempted
+              ? toolFailed(call, notStarted)
               : await answer(call, turn),
         );
       },
@@ -178,13 +180,14 @@ class TaskTool extends DelegationTool {
         'The $taskToolName tool takes {"agent": "...", "prompt": "..."}.',
       );
     }
-    final result = await turn.delegation!.start(
+    final action = await turn.delegation!.start(
       id: call.id,
       agent: args.agent,
       prompt: args.prompt,
       fork: boolArg(call.argumentsJson, "fork"),
       background: boolArg(call.argumentsJson, "background"),
     );
+    final result = await turn.perform(action);
     return ToolResultEvent(
       toolRan(call, result).copyWith(notes: _idNote(call.id)),
     );
@@ -273,12 +276,13 @@ class SendMessageTool extends DelegationTool {
       );
     }
     final (:to, :message) = args;
-    final result = await turn.delegation!.message(
+    final action = await turn.delegation!.message(
       to,
       message,
       callId: call.id,
       background: boolArg(call.argumentsJson, "background"),
     );
+    final result = await turn.perform(action);
     return ToolResultEvent(toolRan(call, result));
   }
 

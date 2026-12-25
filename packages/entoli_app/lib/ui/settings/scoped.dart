@@ -349,6 +349,7 @@ class ScopedCount extends ConsumerWidget {
     required this.title,
     required this.stops,
     this.unsetMeans = 0,
+    this.describe,
   });
 
   final Setting<int> setting;
@@ -357,10 +358,18 @@ class ScopedCount extends ConsumerWidget {
   final List<int> stops;
   final int unsetMeans;
 
+  /// Names a stop where its number is not what it reads as, such as Off for 0.
+  final String Function(int stop)? describe;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scope = scopeOf(ref, at);
     void set(int? value) => guarded(context, () => scope.write(setting, value));
+    String stopName(int count) {
+      final stop = ResettableSlider.snap(stops, count);
+      return describe?.call(stop) ?? "$stop";
+    }
+
     return _filtered(
       AdvancedSetting(setting),
       scope: scope,
@@ -370,12 +379,13 @@ class ScopedCount extends ConsumerWidget {
         label: title,
         value: scope.resolve(setting) ?? unsetMeans,
         stops: stops,
+        describe: describe,
         onChanged: set,
         reset: scope.resetOf(
           setting,
           title: title,
           write: set,
-          describe: (count) => "${ResettableSlider.snap(stops, count)}",
+          describe: stopName,
         ),
       ),
     );

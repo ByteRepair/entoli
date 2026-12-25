@@ -1,6 +1,6 @@
 import "dart:async";
 
-import "package:flutter/foundation.dart" show ValueListenable;
+import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 
 import "app_settings.dart" show AppSettings, ImageQuality, ReasoningEffort;
 import "ask.dart";
@@ -233,6 +233,21 @@ class SteerEvent extends AgentEvent {
 class SteerInbox {
   final List<Message> _pending = [];
   bool _closed = false;
+  final ValueNotifier<int> _preempts = ValueNotifier(0);
+
+  /// How many times the user has asked for the box to be read now rather than
+  /// at the next step boundary: the turn ends what it is blocked on and reads
+  /// it. A change is a request.
+  ValueListenable<int> get preempts => _preempts;
+
+  /// Ask the turn this box belongs to to read it at the step it is on, ending
+  /// whatever it is blocked on. False once the turn is over: what it never
+  /// read is queued after it.
+  bool preempt() {
+    if (_closed) return false;
+    _preempts.value++;
+    return true;
+  }
 
   /// False once the turn is over, when the say has to be queued instead.
   bool offer(Message message) {
@@ -242,6 +257,9 @@ class SteerInbox {
   }
 
   List<Message> get pending => List.unmodifiable(_pending);
+
+  /// Whether the say [id] is still waiting to be read here.
+  bool holds(String id) => _pending.any((m) => m.id == id);
 
   Message? withdraw(String id) {
     final at = _pending.indexWhere((m) => m.id == id);
@@ -457,8 +475,7 @@ class TurnSettings {
 
   /// How many model calls this turn may make before it stops. The app's own
   /// answer for the level that resolved the turn — a project's own, else the
-  /// app default, else the backend's. The backend's [BuiltinOptions.stepLimit]
-  /// is the floor this can only name a value for, not widen.
+  /// app default, else the backend's. `0` removes the limit.
   final int? turnMaxSteps;
 
   /// The user's Maximum response length, and whether it caps every reply
@@ -745,10 +762,10 @@ abstract class AgentBackend {
   /// Release resources for a chat (keeps on-disk data).
   Future<void> disposeChat(String chatId);
 
-  /// End the chat's persistent shell in [project]'s workspace, where the
-  /// shell runs one: the chat is leaving that project, and its shell is
-  /// standing in the directory that moves out from under it. The chat's
-  /// session and running turn are kept — a move is not a delete.
+  /// Forget what the chat's shell kept in [project]'s workspace, where the
+  /// shell runs: the chat is leaving that project, and the state it stands on
+  /// is in a directory that moves out from under it. The chat's session and
+  /// running turn are kept — a move is not a delete.
   void closeChatShell(String chatId, {required String? project});
 
   Future<List<ModelOption>> models();

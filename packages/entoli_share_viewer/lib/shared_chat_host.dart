@@ -79,9 +79,6 @@ class SharedChatHost implements TranscriptHost {
   ) => _noSubAgent;
 
   @override
-  Future<void> stopSubAgent(String chatId, String id) async {}
-
-  @override
   ProviderListenable<AsyncValue<AgentFace?>> face({
     String? project,
     required String name,
@@ -96,9 +93,6 @@ class SharedChatHost implements TranscriptHost {
   @override
   ProviderListenable<AsyncValue<String>> jobLog(String chatId, ShellJob job) =>
       _noLog;
-
-  @override
-  Future<void> stopJob(String chatId, int jobId) async {}
 
   /// A shared chat's servers are its owner's.
   @override
