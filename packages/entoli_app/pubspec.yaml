@@ -69,6 +69,10 @@ dependencies:
   # anything in it is unpacked and run.
   crypto: ^3.0.7
 
+  # The native SQLite library the import sources open T3Code's and Codex's
+  # databases with, on every desktop.
+  sqlite3_flutter_libs: ^0.5.42
+
   # Serialization
   json_annotation: ^4.12.0
   freezed_annotation: ^3.1.0
@@ -128,6 +132,8 @@ dev_dependencies:
   # Timers a test drives on a clock of its own rather than waiting one out:
   # a room's retry rounds, a provider's rate limit.
   fake_async: ^1.3.1
+  # Builds the import tests' fixture databases.
+  sqlite3: ^2.9.4
 
 flutter:
   uses-material-design: true

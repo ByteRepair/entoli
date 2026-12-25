@@ -185,10 +185,10 @@ class _NoTargets implements ImportTargets {
   ImportedSkill? skill;
 
   @override
-  Future<String?> projectFor(
+  Future<ProjectOutcome> projectFor(
     ImportedProject project, {
     required bool setFolder,
-  }) async => null;
+  }) async => const ProjectOutcome.failed();
 
   @override
   Future<ImportOutcome> addChat({

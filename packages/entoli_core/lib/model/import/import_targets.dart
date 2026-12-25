@@ -27,6 +27,22 @@ class ImportOutcome {
   final String? note;
 }
 
+/// What became of ensuring a project for a source folder.
+class ProjectOutcome {
+  const ProjectOutcome(this.name, {required this.created});
+
+  /// The project could not be made.
+  const ProjectOutcome.failed() : name = null, created = false;
+
+  final String? name;
+
+  /// True where the project was made, false where an existing one was merged
+  /// into.
+  final bool created;
+
+  bool get failed => name == null;
+}
+
 /// Where the sources write: the port the app implements over its chat
 /// repository, settings, skills and agents. A source hands what it read to
 /// these rather than touching Entoli's own stores, so every tool's import
@@ -36,8 +52,7 @@ abstract class ImportTargets {
   /// `projectFolder` is [project]'s folder, else a new one named
   /// [ImportedProject.name]. [setFolder] is the user's say-so to give the
   /// project the source folder as its project folder (a write grant).
-  /// Returns the project's name, or null where it could not be made.
-  Future<String?> projectFor(
+  Future<ProjectOutcome> projectFor(
     ImportedProject project, {
     required bool setFolder,
   });

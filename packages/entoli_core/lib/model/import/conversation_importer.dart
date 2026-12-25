@@ -167,13 +167,14 @@ class ConversationImporter {
     }
     String? project;
     if (folder != null) {
-      project = await targets.projectFor(
+      final outcome = await targets.projectFor(
         ImportedProject(
           folder: folder,
           name: projectNameFrom(p.basename(folder)) ?? "imported",
         ),
         setFolder: selection.setProjectFolders,
       );
+      project = outcome.name;
       if (project == null) {
         return const ImportOutcome.failed("the project could not be made");
       }

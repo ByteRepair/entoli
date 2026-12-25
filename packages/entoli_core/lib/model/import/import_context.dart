@@ -18,6 +18,8 @@ class ImportContext {
     required this.conversations,
     required this.prompts,
     this.projects = const [],
+    this.excludedRoots = const [],
+    this.env = const {},
   });
 
   /// The machine's filesystem: every source reads through it.
@@ -35,6 +37,12 @@ class ImportContext {
 
   /// The projects Entoli already has, to merge an imported folder into.
   final List<ExistingProject> projects;
+
+  /// Folders no source may read: Entoli's own data and cache directories.
+  final List<String> excludedRoots;
+
+  /// The environment, for a tool whose root it relocates (`CODEX_HOME`).
+  final Map<String, String> env;
 
   final ConversationImporter conversations;
   final PromptImporter prompts;
