@@ -6,8 +6,8 @@ import "../../model/provider_logo.dart";
 import "../edition.dart" show Corners;
 
 /// A provider's mark on a washed tile, so the same provider reads the same
-/// wherever it is named. The glyphs are ours, drawn in ink, not the companies'
-/// logos — see `ProviderMark` in the app for why those are left alone.
+/// wherever it is named. Each glyph is drawn here in ink, after the provider's
+/// own mark — see `ProviderMark` in the app for why its artwork is not used.
 class ProviderLogoMark extends StatelessWidget {
   const ProviderLogoMark(this.logo, {super.key, this.size = 28});
 
@@ -215,25 +215,25 @@ class ProviderLogoPainter extends CustomPainter {
             0.72 * size,
             0.93 * size,
           );
+        // Ends on the head's own contour, which closes the ear's outline.
         final ear = Path()
-          ..moveTo(0.275 * size, 0.33 * size)
+          ..moveTo(0.278 * size, 0.358 * size)
           ..cubicTo(
-            0.245 * size,
-            0.22 * size,
-            0.28 * size,
+            0.25 * size,
+            0.24 * size,
+            0.27 * size,
             0.08 * size,
-            0.34 * size,
+            0.335 * size,
             0.075 * size,
           )
           ..cubicTo(
-            0.4 * size,
+            0.395 * size,
             0.08 * size,
-            0.425 * size,
-            0.22 * size,
-            0.42 * size,
-            0.33 * size,
-          )
-          ..close();
+            0.43 * size,
+            0.2 * size,
+            0.423 * size,
+            0.296 * size,
+          );
         canvas.drawPath(neck, stroke);
         canvas.drawPath(ear, stroke);
         canvas.save();

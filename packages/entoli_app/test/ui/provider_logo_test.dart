@@ -5,6 +5,8 @@ import "package:entoli_core/view/theme.dart" show entoliTheme;
 import "package:entoli_core/view/widgets/provider_logo.dart";
 import "package:entoli_app/data/builtin/llm/providers/presets.dart";
 
+import "../fakes.dart" show bareProvider;
+
 void main() {
   test("every offered provider has a mark of its own", () {
     for (final provider in [
@@ -21,8 +23,7 @@ void main() {
   });
 
   test("a provider naming no mark wears the cloud fallback", () {
-    final config = llmProviderPresets.first.config;
-    expect(OpenAiCompatibleProvider(config).logo, ProviderLogo.generic);
+    expect(providerOf(bareProvider("hand-typed")).logo, ProviderLogo.generic);
   });
 
   testWidgets("every mark paints at a row and a card size", (tester) async {

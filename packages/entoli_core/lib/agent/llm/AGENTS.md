@@ -124,8 +124,8 @@ a model.
 (`model/provider_logo.dart`), which the tour's model rows and the import cards
 draw with `ProviderLogoMark` (`view/widgets/provider_logo.dart`). A provider
 naming no mark — an endpoint typed in by hand — gets `ProviderLogo.generic`,
-the cloud the fallback wears. The marks are the app's own glyphs, not the
-companies' logos.
+the cloud the fallback wears. Each mark is drawn in the app, after the
+provider's own, never its artwork.
 
 `providerOf`, the presets and the tour's list are the app's
 (`packages/entoli_app/lib/data/builtin/llm/providers/presets.dart`), beside the
