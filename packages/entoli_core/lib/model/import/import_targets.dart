@@ -29,18 +29,23 @@ class ImportOutcome {
 
 /// What became of ensuring a project for a source folder.
 class ProjectOutcome {
-  const ProjectOutcome(this.name, {required this.created});
+  const ProjectOutcome(this.name, {required this.created}) : failed = false;
 
   /// The project could not be made.
-  const ProjectOutcome.failed() : name = null, created = false;
+  const ProjectOutcome.failed()
+    : name = null,
+      created = false,
+      failed = true;
 
+  /// The project's name; null for the default project, which [failed] false
+  /// tells apart from a failure.
   final String? name;
 
   /// True where the project was made, false where an existing one was merged
   /// into.
   final bool created;
 
-  bool get failed => name == null;
+  final bool failed;
 }
 
 /// Where the sources write: the port the app implements over its chat

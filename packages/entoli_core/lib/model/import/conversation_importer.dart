@@ -174,10 +174,10 @@ class ConversationImporter {
         ),
         setFolder: selection.setProjectFolders,
       );
-      project = outcome.name;
-      if (project == null) {
+      if (outcome.failed) {
         return const ImportOutcome.failed("the project could not be made");
       }
+      project = outcome.name;
     }
     final outcome = await targets.addChat(
       project: project,

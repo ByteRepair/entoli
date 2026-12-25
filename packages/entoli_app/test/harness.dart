@@ -16,6 +16,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:re_editor/re_editor.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:http/http.dart" as http;
+import "package:path/path.dart" as p;
 import "package:entoli_core/model/l10n/translation.dart" show Phrase;
 import "package:entoli_core/agent/integrations/device_integrations.dart";
 import "package:entoli_core/agent/integrations/integration.dart";
@@ -293,6 +294,9 @@ class TestApp {
           ...appTranscriptOverrides,
           shellProvider.overrideWithValue(shell ?? _defaultShell(linuxHost)),
           appConfigProvider.overrideWithValue(config),
+          cacheDirProvider.overrideWithValue(
+            p.join(p.dirname(config.dataDir), "entoli-cache"),
+          ),
           if (appleFm != null) appleFmProvider.overrideWithValue(appleFm),
           launchFailuresProvider.overrideWithValue(launchFailures),
           // Installed and signed in unless a test says otherwise, and running
