@@ -137,9 +137,11 @@ xcframework() {
 case $target in
   linux-x64)
     echo "==> linking libentoli_media.so (linux-x64)"
-    build_shared_unix cc "$stage/libentoli_media.so" \
+    # c++ rather than cc: gcc does not link the C++ runtime for a C driver, and
+    # PDFium and ImageMagick are C++.
+    build_shared_unix c++ "$stage/libentoli_media.so" \
       -shared -Wl,-soname,libentoli_media.so -Wl,-rpath,'$ORIGIN' \
-      -static-libstdc++ -static-libgcc \
+      -Wl,--no-undefined -static-libstdc++ -static-libgcc \
       "$pdfium/lib/libpdfium.a" "${magick_libs[@]}" \
       -L"$ffmpeg/lib" -lavcodec -lavformat -lavutil -lswscale -lswresample \
       -lm -lpthread -ldl
@@ -150,11 +152,11 @@ case $target in
   android-arm64)
     ndk=${ANDROID_NDK_ROOT:-${ANDROID_NDK_LATEST_HOME:?ANDROID_NDK_ROOT must point at an NDK}}
     tc=$ndk/toolchains/llvm/prebuilt/linux-x86_64
-    cc=$tc/bin/aarch64-linux-android26-clang
+    cc=$tc/bin/aarch64-linux-android26-clang++
     echo "==> linking libentoli_media.so (android-arm64)"
     build_shared_unix "$cc" "$stage/libentoli_media.so" \
       -shared -Wl,-soname,libentoli_media.so \
-      -Wl,-z,max-page-size=16384 -static-libstdc++ \
+      -Wl,--no-undefined -Wl,-z,max-page-size=16384 -static-libstdc++ \
       "$pdfium/lib/libpdfium.a" "${magick_libs[@]}" \
       -L"$ffmpeg/lib" -lavcodec -lavformat -lavutil -lswscale -lswresample \
       -lm -llog
@@ -164,7 +166,7 @@ case $target in
 
   win-x64)
     echo "==> linking entoli_media.dll (win-x64)"
-    gcc -O2 -std=c11 -w "${defs[@]}" "${inc[@]}" "${sources[@]}" \
+    g++ -O2 -std=c11 -w "${defs[@]}" "${inc[@]}" "${sources[@]}" \
       -shared -Wl,--exclude-all-symbols -Wl,--out-implib,"$work/entoli_media.dll.a" \
       -static-libstdc++ -static-libgcc \
       "$pdfium/lib/pdfium.lib" "${magick_libs[@]}" \
