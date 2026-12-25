@@ -1,6 +1,6 @@
 import "dart:async";
 
-import "package:flutter/foundation.dart" show ValueListenable;
+import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 
 import "app_settings.dart" show AppSettings, ImageQuality, ReasoningEffort;
 import "ask.dart";
@@ -232,6 +232,21 @@ class SteerEvent extends AgentEvent {
 class SteerInbox {
   final List<Message> _pending = [];
   bool _closed = false;
+  final ValueNotifier<int> _preempts = ValueNotifier(0);
+
+  /// How many times the user has asked for the box to be read now rather than
+  /// at the next step boundary: the turn ends what it is blocked on and reads
+  /// it. A change is a request.
+  ValueListenable<int> get preempts => _preempts;
+
+  /// Ask the turn this box belongs to to read it at the step it is on, ending
+  /// whatever it is blocked on. False once the turn is over: what it never
+  /// read is queued after it.
+  bool preempt() {
+    if (_closed) return false;
+    _preempts.value++;
+    return true;
+  }
 
   /// False once the turn is over, when the say has to be queued instead.
   bool offer(Message message) {

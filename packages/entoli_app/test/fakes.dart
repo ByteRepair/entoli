@@ -37,6 +37,7 @@ import "package:entoli_core/model/clipboard_files.dart";
 import "package:entoli_core/model/backup_handoff.dart";
 import "package:entoli_core/model/background_report.dart";
 import "package:entoli_core/model/shell_job.dart";
+import "package:entoli_core/model/turn_action.dart";
 import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -784,6 +785,9 @@ class FakeShellJobs implements ChatShellJobs {
 
   @override
   Stream<String> log(ShellJob job) => Stream.value(logs[job.id] ?? "");
+
+  @override
+  CallControls? actionOf(String callId) => null;
 }
 
 class FakeSubAgents implements ChatSubAgents {

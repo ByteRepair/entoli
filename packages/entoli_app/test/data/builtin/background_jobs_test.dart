@@ -1,7 +1,9 @@
+import "dart:async";
 import "dart:convert";
 import "dart:io";
 
 import "package:file/local.dart";
+import "package:flutter/foundation.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/agent/background_jobs.dart";
@@ -226,7 +228,7 @@ void main() {
       workspace: "/w",
       spawn: spawn,
     );
-    expect(second.id, 2);
+    expect(second.job.id, 2);
   });
 
   test(
@@ -303,7 +305,7 @@ void main() {
     );
     // The fake run has already ended, so the tail is read once and closes.
     await pumpEventQueue();
-    expect(await chat.log(job).toList(), ["hello\n"]);
+    expect(await chat.log(job.job).toList(), ["hello\n"]);
   });
 
   test("a job that ends says how, with the end of its log", () async {
@@ -365,4 +367,160 @@ void main() {
   test("a call id that is not a file name still names one log", () {
     expect(backgroundLog("toolu_01/ab:c"), ".entoli-jobs/toolu_01_ab_c.log");
   });
+
+  group("a command the chat waits on", () {
+    late Directory tempDir;
+
+    setUp(() {
+      tempDir = Directory.systemTemp.createTempSync("blocking-job");
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+      jobs = jobsOver();
+      shell = FakeShell((_) => ok(""), canRunInBackground: true);
+    });
+
+    /// A run a test prints to and ends by hand, so a blocking job can be
+    /// watched while it runs.
+    _ChunkedRun spawned() => _ChunkedRun();
+
+    Future<void> until(bool Function() holds, String what) async {
+      for (var waited = 0; waited < 3000 && !holds(); waited += 10) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(holds(), isTrue, reason: what);
+    }
+
+    test(
+      "is a job whose end is the call's own result, and is not reported",
+      () async {
+        final run = spawned();
+        final chat = jobs.forChat("c");
+        final action = await chat.start(
+          "make",
+          callId: "c1",
+          workspace: tempDir.path,
+          blocking: true,
+          spawn: (_) => run,
+        );
+        expect(chat.jobs.value.single.blocking, isTrue);
+        expect(action.canBackground, isTrue);
+        expect(action.canStop, isTrue);
+
+        run.print("building...\n");
+        final log = File(p.join(tempDir.path, backgroundLog("c1")));
+        await until(
+          () => log.existsSync() && log.readAsStringSync() == "building...\n",
+          "what the command prints copied to its log as it prints",
+        );
+
+        run.end(ok("built\n"));
+        final result = await action.result;
+        expect(result.output, "built\n");
+        expect(result.jobId, isNull, reason: "it was never moved along");
+        expect(chat.jobs.value, isEmpty);
+        expect(inboxes.forChat("c").unheard, isEmpty);
+        expect(
+          log.existsSync(),
+          isFalse,
+          reason: "the result carries the output now",
+        );
+      },
+    );
+
+    test(
+      "moved to the background answers at once, keeps the log, and reports its end once",
+      () async {
+        final run = spawned();
+        final chat = jobs.forChat("c");
+        final action = await chat.start(
+          "serve",
+          callId: "c1",
+          workspace: tempDir.path,
+          blocking: true,
+          spawn: (_) => run,
+        );
+        run.print("one\n");
+        final ended = endsOf("c").first;
+
+        expect(await action.background(), isTrue);
+        expect(action.canBackground, isFalse);
+        final answer = await action.result;
+        expect(answer.jobId, 1);
+        expect(answer.output, contains("Started in the background as job 1"));
+        expect(chat.jobs.value.single.blocking, isFalse);
+        expect(inboxes.forChat("c").unheard, isEmpty);
+
+        run.print("two\n");
+        run.end(ok(""));
+        final report = await ended;
+        expect(report.end.jobId, 1);
+        expect(report.end.exitCode, 0);
+        expect(report.end.tail, "one\ntwo");
+        await pumpEventQueue();
+        expect(chat.jobs.value, isEmpty);
+        final log = File(p.join(tempDir.path, backgroundLog("c1")));
+        expect(log.readAsStringSync(), "one\ntwo\n");
+      },
+    );
+
+    test("the call's own timeout ends it saying it timed out", () async {
+      final run = spawned();
+      final chat = jobs.forChat("c");
+      final action = await chat.start(
+        "slow",
+        callId: "c1",
+        workspace: tempDir.path,
+        blocking: true,
+        timeout: const Duration(milliseconds: 20),
+        spawn: (_) => run,
+      );
+
+      final result = await action.result;
+      expect(result.timedOut, isTrue);
+      expect(result.exceptionInfo, contains("timed out after 20ms"));
+    });
+
+    test("a foreground bash call is the same job, waited on", () async {
+      final client = FakeLlmClient([
+        [bashCall("ls")],
+        [finish],
+      ]);
+      final events = await agentOver(client).run(userMessage("go")).toList();
+
+      expect(shell.oneShots, [false], reason: "the chat's own shell");
+      expect(shell.timeouts, [BackgroundJobs.timeout]);
+      final result = results(events).single;
+      expect(result.output, "output");
+      expect(result.jobId, isNull);
+      expect(inboxes.forChat("chat-1").unheard, isEmpty);
+    });
+  });
+}
+
+/// A run a test drives: what it prints is pushed chunk by chunk, and it ends
+/// when the test says so or is killed at its timeout.
+class _ChunkedRun implements ChunkedRun {
+  final _done = Completer<ShellResult>();
+  final _chunks = StreamController<String>();
+
+  void print(String chunk) => _chunks.add(chunk);
+
+  void end(ShellResult result) {
+    if (!_done.isCompleted) _done.complete(result);
+  }
+
+  @override
+  Stream<String> get chunks => _chunks.stream;
+
+  @override
+  Future<ShellResult> get result => _done.future;
+
+  @override
+  ValueListenable<String?>? get output => null;
+
+  @override
+  Future<int?> get pid async => 1234;
+
+  @override
+  Future<void> kill() async =>
+      end(const ShellResult.failed("The command was interrupted."));
 }

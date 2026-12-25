@@ -1123,12 +1123,15 @@ class BuiltinBackend implements AgentBackend {
 
   /// The user's own `!` command, watched through the agent's one watch shape —
   /// no call id, there being nothing called a tool.
-  void _reportOutput(StreamController<AgentEvent> controller, ShellRun run) =>
-      watchShellOutput(run, (text) {
-        if (!controller.isClosed) {
-          controller.add(ShellOutputEvent(callId: null, text: text));
-        }
-      });
+  void _reportOutput(StreamController<AgentEvent> controller, ShellRun run) {
+    final output = run.output;
+    if (output == null) return;
+    watchShellOutput(output, run.result, (text) {
+      if (!controller.isClosed) {
+        controller.add(ShellOutputEvent(callId: null, text: text));
+      }
+    });
+  }
 
   /// Where this chat's attachment bytes come from, for the projection.
   ResourceLoader _resourcesOf(String chatId) =>

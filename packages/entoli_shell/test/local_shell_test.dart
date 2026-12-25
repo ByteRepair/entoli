@@ -254,6 +254,20 @@ void main() {
       expect(result.cwd, workspace.path);
     });
 
+    test("what a command leaves the next is written in the workspace, and "
+        "a restart drops it", () async {
+      final state = p.join(workspace.path, ".entoli-shell");
+      final cwdFile = File(p.join(state, "cwd"));
+      final envFile = File(p.join(state, "env"));
+      await start("cd sub && export MARK=one").result;
+      expect(cwdFile.readAsStringSync().trim(), sub.path);
+      expect(envFile.readAsStringSync(), contains("MARK"));
+
+      await start("pwd", restart: true).result;
+      expect(cwdFile.readAsStringSync().trim(), workspace.path);
+      expect(envFile.readAsStringSync(), isNot(contains("MARK")));
+    });
+
     test(
       "a command that exits takes the shell down, and the shell comes back",
       () async {

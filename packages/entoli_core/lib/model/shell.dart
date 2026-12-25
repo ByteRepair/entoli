@@ -326,6 +326,15 @@ abstract class ShellRun {
   Future<void> kill();
 }
 
+/// A [ShellRun] that also hands out what the command prints as it prints it,
+/// chunk by chunk, for a caller keeping a copy — a job's log, so moving a
+/// command to the background leaves the whole of what it printed there.
+abstract interface class ChunkedRun implements ShellRun {
+  /// Every chunk the command prints, in order. Single-subscription: read it
+  /// before the command ends.
+  Stream<String> get chunks;
+}
+
 abstract class Shell {
   const Shell();
 
@@ -552,17 +561,19 @@ done
 /// what wrote it.
 String dispatcherMarker(String token) => "@@E$token rc=";
 
-/// Reports [run]'s output as it prints, each change no more than
+/// Reports [output] as it prints, each change no more than
 /// [shellWatchInterval] apart. The watch holds the latest value rather than
-/// queueing reports behind a timer, and the timer is cancelled with the
-/// result. Unsubscribed on the result, so the watch spans the whole run.
+/// queueing reports behind a timer, and the timer is cancelled when [done]
+/// completes. Unsubscribed on [done], so the watch spans the whole run.
 ///
 /// The one shape of it: the agent's commands, the user's `!` command and a
 /// setup's log all report through it. Reading [ShellRun.output] is what tells
 /// the shell the run is watched.
-void watchShellOutput(ShellRun run, void Function(String text) report) {
-  final output = run.output;
-  if (output == null) return;
+void watchShellOutput(
+  ValueListenable<String?> output,
+  Future<Object?> done,
+  void Function(String text) report,
+) {
   Timer? timer;
   void listener() {
     timer ??= Timer(shellWatchInterval, () {
@@ -574,7 +585,7 @@ void watchShellOutput(ShellRun run, void Function(String text) report) {
 
   output.addListener(listener);
   unawaited(
-    run.result.whenComplete(() {
+    done.whenComplete(() {
       timer?.cancel();
       output.removeListener(listener);
     }),

@@ -5,10 +5,13 @@ import "package:flutter/foundation.dart" show ValueListenable;
 import "formatting.dart" show safeCut;
 import "models.dart" show JobEnd;
 import "system_notification.dart";
+import "turn_action.dart" show CallControls;
 
-/// A command the agent ran with `background: true`: its call answered as soon
-/// as it started, and it runs on, its output going to a log in the chat's
-/// workspace, until it exits or is stopped. Lives as long as the app does.
+/// A command running as a job of its own: its output going to a log in the
+/// chat's workspace, until it exits or is stopped. A call the chat is waiting
+/// on is a job [blocking] until it answers; one started with `background:
+/// true`, or a blocking one moved to the background, runs on with nobody
+/// waiting. Lives as long as the app does.
 class ShellJob {
   const ShellJob({
     required this.id,
@@ -16,6 +19,7 @@ class ShellJob {
     required this.command,
     required this.logPath,
     this.pid,
+    this.blocking = false,
   });
 
   /// Numbered per chat from 1, which is what the agent and the pill call it.
@@ -28,6 +32,19 @@ class ShellJob {
   /// The log on the host, which the pill's sheet tails.
   final String logPath;
   final int? pid;
+
+  /// Whether a call is waiting on it: drawn in the reply rather than as a
+  /// pill, and the one a call may move to the background.
+  final bool blocking;
+
+  ShellJob copyWith({bool? blocking}) => ShellJob(
+    id: id,
+    callId: callId,
+    command: command,
+    logPath: logPath,
+    pid: pid,
+    blocking: blocking ?? this.blocking,
+  );
 }
 
 /// Where one job is, read by the call that started it: running, ended with
@@ -71,8 +88,8 @@ final class JobUnheard extends JobState {
   const JobUnheard();
 }
 
-/// One chat's running background jobs, as the room reaches them. How one
-/// ended goes to the chat's `ChatInbox` as a `JobReport`.
+/// One chat's running jobs, as the room reaches them. How one ended goes to
+/// the chat's `ChatInbox` as a `JobReport`.
 abstract class ChatShellJobs {
   /// The jobs still running; one leaves the list when it ends.
   ValueListenable<List<ShellJob>> get jobs;
@@ -81,6 +98,11 @@ abstract class ChatShellJobs {
 
   /// The end of [job]'s log as it grows, closing once the job has ended.
   Stream<String> log(ShellJob job);
+
+  /// What the user may do to the job [callId] started while it runs: stop it,
+  /// or let the call waiting on it run on in the background. Null where no
+  /// job of that call is running.
+  CallControls? actionOf(String callId);
 }
 
 /// What wakes the agent when its background job [jobId], started as

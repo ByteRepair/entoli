@@ -161,6 +161,10 @@ class FakeLlmClient implements LlmClient {
   final Set<int> silences = {};
   int dropped = 0;
 
+  /// Calls that stream their scripted chunks and then stay open, as a model
+  /// still talking is, until the caller stops listening.
+  final Set<int> keepsTalking = {};
+
   /// Calls that wait on their completer before answering, for a test to
   /// hold a run mid-turn; complete any left in tearDown.
   final Map<int, Completer<void>> holds = {};
@@ -198,6 +202,9 @@ class FakeLlmClient implements LlmClient {
     }
     if (at >= turns.length) throw StateError("no scripted turn $at");
     yield* Stream.fromIterable(turns[at]);
+    if (keepsTalking.contains(at)) {
+      yield* StreamController<LlmChunk>(onCancel: () => dropped++).stream;
+    }
   }
 
   @override

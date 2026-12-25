@@ -3,20 +3,23 @@ import "dart:convert";
 import "dart:math";
 import "dart:typed_data";
 
+import "package:collection/collection.dart";
 import "package:file/file.dart";
 import "package:flutter/foundation.dart";
 import "package:path/path.dart" as p;
 
-import "../model/log.dart";
+import "../model/agent_backend.dart" show stopToolName;
 import "../model/background_report.dart";
+import "../model/log.dart";
 import "../model/models.dart" show JobEnd;
 import "../model/shell.dart";
 import "../model/shell_job.dart";
+import "../model/turn_action.dart";
 
-/// Every chat's background jobs, held by the backend so a job outlives the
-/// turn that started it. The agent starts them through a chat's [ChatJobs],
-/// the chat page reaches the same object as a [ChatShellJobs], and how one
-/// ended goes to the chat's [ChatInbox], which the agent hears it from.
+/// Every chat's jobs, held by the backend so a job outlives the turn that
+/// started it. The agent starts them through a chat's [ChatJobs], the chat
+/// page reaches the same object as a [ChatShellJobs], and how one ended goes
+/// to the chat's [ChatInbox], which the agent hears it from.
 class BackgroundJobs {
   BackgroundJobs(this._fs, this._inboxes);
 
@@ -44,10 +47,25 @@ class BackgroundJobs {
 /// starts, so a child it leaves behind holds no pipe of the app's. A log that
 /// cannot be opened ends the job there rather than letting it print into the
 /// app.
-String backgroundScript(String callId, String command, {String? startIn}) =>
-    "mkdir -p .entoli-jobs; exec >${backgroundLog(callId)} 2>&1 </dev/null || exit 1\n"
+String backgroundScript(
+  String callId,
+  String command, {
+  String? startIn,
+  String? log,
+}) =>
+    "mkdir -p .entoli-jobs; exec >${log ?? backgroundLog(callId)} 2>&1 "
+    "</dev/null || exit 1\n"
     "${startIn == null ? "" : "cd -- ${shellQuoted(startIn)} || exit 1\n"}"
     "$command";
+
+/// What a command's call answers with when it is left running in the
+/// background: the number to stop it by, where its log is, and how its end
+/// reaches the agent.
+String startedJobAnswer({required int jobId, required String log}) =>
+    "Started in the background as job $jobId: `$stopToolName` with that "
+    "number stops it and everything it started. Its output goes to $log: read "
+    "it with `tail` or the read tool. You are told how it ended when it "
+    "exits, even after this turn is over.";
 
 class ChatJobs implements ChatShellJobs {
   ChatJobs._(this._fs, this._inbox);
@@ -57,63 +75,169 @@ class ChatJobs implements ChatShellJobs {
 
   @override
   final ValueNotifier<List<ShellJob>> jobs = ValueNotifier(const []);
-  final _runs = <int, ShellRun>{};
+
+  /// What each running job still is: its run and whether a call is waiting on
+  /// it. Removed when it ends or the chat closes.
+  final _live = <int, _Job>{};
 
   /// What the agent and the pill call a job, not what names its log.
   int _count = 0;
 
-  Future<ShellJob> start(
+  /// Starts [command] as a job. A [blocking] job is one the call waits on, and
+  /// what it prints is copied to its log as it prints, so moving it to the
+  /// background leaves the whole of it there; one started in the background
+  /// redirects its streams at the log itself.
+  ///
+  /// [logPath] is the log in the shell's own words, for what the call is told;
+  /// [timeout] is the call's own bound while it waits, past which the run is
+  /// interrupted. The run's own cap is the spawner's.
+  Future<JobAction> start(
     String command, {
     required String callId,
     required String workspace,
     String? startIn,
+    String? logPath,
     required ShellRun Function(String script) spawn,
+    bool blocking = false,
+    Duration? timeout,
   }) async {
     final id = ++_count;
-    final run = spawn(backgroundScript(callId, command, startIn: startIn));
-    _runs[id] = run;
-    final job = ShellJob(
+    final host = p.join(workspace, backgroundLog(callId));
+    final run = spawn(
+      blocking ? command : backgroundScript(callId, command, startIn: startIn),
+    );
+    final entry = _Job(
       id: id,
       callId: callId,
       command: command,
-      logPath: p.join(workspace, backgroundLog(callId)),
-      pid: await run.pid,
+      logPath: host,
+      log: logPath ?? backgroundLog(callId),
+      run: run,
+      blocking: blocking,
     );
-    jobs.value = [...jobs.value, job];
-    unawaited(run.result.then((r) => _end(job, r.returnCode)));
-    return job;
+    _live[id] = entry;
+    // A command the chat waits on keeps its own copy of what it prints, so
+    // moving it to the background leaves the whole of it in the log.
+    if (blocking && run is ChunkedRun) {
+      entry.sub = run.chunks.listen((chunk) => _copy(entry, chunk));
+    }
+    if (blocking && timeout != null) {
+      entry.timer = Timer(timeout, () {
+        entry.timedOut = true;
+        entry.bound = timeout;
+        unawaited(run.kill());
+      });
+    }
+    entry.job = ShellJob(
+      id: id,
+      callId: callId,
+      command: command,
+      logPath: host,
+      pid: await run.pid,
+      blocking: blocking,
+    );
+    jobs.value = [...jobs.value, entry.job];
+    unawaited(run.result.then((r) => _end(entry, r)));
+    return JobAction._(this, entry);
   }
 
-  Future<void> _end(ShellJob job, int code) async {
-    if (_runs.remove(job.id) == null) return;
+  /// Copies [chunk] to [entry]'s log, in order.
+  void _copy(_Job entry, String chunk) {
+    entry.writes = entry.writes.then((_) async {
+      try {
+        final file = _fs.file(entry.logPath);
+        await file.parent.create(recursive: true);
+        await file.writeAsString(chunk, mode: FileMode.append);
+      } catch (e) {
+        logFailure("jobs", "could not write the log of job ${entry.id}", e);
+      }
+    });
+  }
+
+  Future<void> _end(_Job entry, ShellResult result) async {
+    final live = _live.remove(entry.id) != null;
+    entry.timer?.cancel();
+    await entry.sub?.cancel();
+    await entry.writes;
+    if (!live) {
+      // The chat closed under it: whoever was waiting gets the answer all the
+      // same, and nothing is reported anywhere.
+      if (!entry.answer.isCompleted) entry.answer.complete(result);
+      return;
+    }
+    if (entry.blocking) {
+      // The call waited on it: its answer is the command's own result, and
+      // the copy in the log is the result's now.
+      entry.answer.complete(entry.worded(result));
+      _delete(entry.logPath);
+    } else {
+      await _report(entry, result.returnCode);
+    }
+    jobs.value = [
+      for (final j in jobs.value)
+        if (j.id != entry.id) j,
+    ];
+  }
+
+  /// A background job's end, with the last lines of its log, posted to the
+  /// inbox. Posted before the job leaves the list, and the inbox is
+  /// synchronous: the chat never reads a job as neither running nor ended.
+  Future<void> _report(_Job entry, int code) async {
     var log = "";
     try {
-      final file = _fs.file(job.logPath);
+      final file = _fs.file(entry.logPath);
       log = await _tail(file, file.statSync().size);
     } catch (e) {
-      logFailure("jobs", "could not read the log of job ${job.id}", e);
+      logFailure("jobs", "could not read the log of job ${entry.id}", e);
     }
-    // Posted before the job leaves the list, and the inbox is synchronous:
-    // the chat never reads a job as neither running nor ended.
     _inbox.post(
       JobReport(
-        callId: job.callId,
-        command: job.command,
+        callId: entry.callId,
+        command: entry.command,
         end: JobEnd(
-          jobId: job.id,
-          exitCode: code == -1 ? null : code,
+          jobId: entry.id,
+          // A process killed by a signal has no exit code of its own: it was
+          // stopped.
+          exitCode: code < 0 ? null : code,
           tail: jobTail(log),
         ),
       ),
     );
-    jobs.value = [
-      for (final j in jobs.value)
-        if (j.id != job.id) j,
-    ];
+  }
+
+  /// Leaves the call waiting on [entry] to [entry.answer] instead: the job
+  /// runs on and reports when it ends, as one started in the background does.
+  Future<bool> _background(_Job entry) async {
+    if (!_live.containsKey(entry.id) || !entry.blocking) return false;
+    entry.blocking = false;
+    entry.timer?.cancel();
+    final job = entry.job = entry.job.copyWith(blocking: false);
+    jobs.value = [for (final j in jobs.value) j.id == job.id ? job : j];
+    entry.answer.complete(entry.startedAnswer);
+    return true;
   }
 
   @override
-  Future<void> stop(int id) async => _runs[id]?.kill();
+  Future<void> stop(int id) async => _live[id]?.run.kill();
+
+  /// What the user may do to the job [callId] started, while it runs.
+  @override
+  TurnAction? actionOf(String callId) => switch (_byCall(callId)) {
+    final entry? => JobAction._(this, entry),
+    null => null,
+  };
+
+  _Job? _byCall(String callId) =>
+      _live.values.firstWhereOrNull((entry) => entry.callId == callId);
+
+  void _delete(String path) {
+    try {
+      final file = _fs.file(path);
+      if (file.existsSync()) file.deleteSync();
+    } catch (e) {
+      logFailure("jobs", "could not drop a command's log", e);
+    }
+  }
 
   static const _tailBytes = 32 * 1024;
 
@@ -133,7 +257,7 @@ class ChatJobs implements ChatShellJobs {
     Future<void> tick() async {
       if (busy || out.isClosed) return;
       busy = true;
-      final ended = !_runs.containsKey(job.id);
+      final ended = !_live.containsKey(job.id);
       final stat = file.statSync();
       final now = (stat.size, stat.modified);
       if (stat.type != FileSystemEntityType.notFound && now != seen) {
@@ -165,9 +289,116 @@ class ChatJobs implements ChatShellJobs {
   }
 
   Future<void> _close() async {
-    final runs = [..._runs.values];
-    _runs.clear();
+    final runs = [for (final entry in _live.values) entry.run];
+    _live.clear();
     jobs.dispose();
     await Future.wait(runs.map((r) => r.kill()));
   }
+}
+
+/// One job while it runs: what it was started to do, where its log is, and
+/// the answer the call waiting on it gets.
+final class _Job {
+  _Job({
+    required this.id,
+    required this.callId,
+    required this.command,
+    required this.logPath,
+    required this.log,
+    required this.run,
+    required this.blocking,
+  });
+
+  final int id;
+  final String callId;
+  final String command;
+
+  /// The log on the host, which the pill's sheet tails.
+  final String logPath;
+
+  /// The same log in the shell's own words, which the call is told.
+  final String log;
+
+  final ShellRun run;
+
+  /// Whether a call is still waiting on it.
+  bool blocking;
+
+  late ShellJob job;
+
+  /// The call's answer: the command's result, or [JobAnswer.started] once it
+  /// is moved to the background.
+  final answer = Completer<ShellResult>();
+
+  Timer? timer;
+  bool timedOut = false;
+  Duration? bound;
+  StreamSubscription<String>? sub;
+
+  /// The log as far as it has been written.
+  Future<void> writes = Future.value();
+
+  /// What the call is answered with once the job is moved to the background.
+  ShellResult get startedAnswer => ShellResult(
+    returnCode: 0,
+    jobId: id,
+    output: startedJobAnswer(jobId: id, log: log),
+  );
+
+  /// [result] as the call reads it: a timeout of the call's own bound says
+  /// the bound it passed, where the run's own says the run's.
+  ShellResult worded(ShellResult result) {
+    final bound = this.bound;
+    if (!timedOut || bound == null) return result;
+    return ShellResult(
+      returnCode: result.returnCode,
+      output: result.output,
+      cwd: result.cwd,
+      jobId: result.jobId,
+      timedOut: true,
+      violations: result.violations,
+      exceptionInfo:
+          "The command timed out after ${_span(bound)} and was interrupted. "
+          "Anything it printed before that is above.",
+    );
+  }
+
+  static String _span(Duration d) =>
+      d.inMilliseconds < 1000 ? "${d.inMilliseconds}ms" : "${d.inSeconds}s";
+}
+
+/// A job's call as an action: the chat waits on it, and the user may stop it
+/// or let it run on in the background.
+final class JobAction implements TurnAction {
+  JobAction._(this._jobs, this._entry);
+
+  final ChatJobs _jobs;
+  final _Job _entry;
+
+  /// The job as the chat lists it.
+  ShellJob get job => _entry.job;
+
+  @override
+  String get callId => _entry.callId;
+
+  @override
+  bool get canStop => _jobs._live.containsKey(_entry.id);
+
+  @override
+  bool get canBackground => _entry.blocking && canStop;
+
+  @override
+  Future<ShellResult> get result => _entry.answer.future;
+
+  @override
+  ShellResult get backgroundAnswer => _entry.startedAnswer;
+
+  @override
+  ValueListenable<String?>? get output => _entry.run.output;
+
+  @override
+  Future<void> stop() => _jobs.stop(_entry.id);
+
+  @override
+  Future<bool> background() => _jobs._background(_entry);
 }
