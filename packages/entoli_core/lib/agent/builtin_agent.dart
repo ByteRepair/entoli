@@ -1097,13 +1097,14 @@ class BuiltinAgent implements Turn {
   /// reviewer. The state is read again after the file, so a pause or clear
   /// that landed meanwhile stands.
   Future<bool> _planHasTheFloor() async {
-    if (planState == null) return false;
+    final before = planState;
+    if (before == null) return false;
+    if (before.isPaused) return true;
+    if (!before.isActive) return false;
     final (done, total) = planProgress(await readPlanForStop(this));
-    // Read again after the file, so a pause or clear that landed meanwhile
-    // stands.
-    final state = planState;
-    return state != null &&
-        (state.isPaused || (state.isActive && done != total));
+    final after = planState;
+    return after != null &&
+        (after.isPaused || (after.isActive && done != total));
   }
 
   /// The stop just made, put to the reviewer against [asked]: met or blocked

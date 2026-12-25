@@ -7,7 +7,9 @@ import "formatting.dart" show safeCut;
 import "app_settings.dart";
 import "models.dart";
 import "reaction.dart" show Reactions;
-import "goal.dart" show GoalSet, goalCommandOf;
+import "goal.dart" show GoalResume, GoalSet, goalCommandOf, goalResumedText;
+import "plan.dart" show PlanResume, planCommandOf, planResumedText;
+import "shell.dart" show shellBypassCommand;
 import "wired_skill.dart" show WiredSkill, answeredByModel, wiredSkillFromText;
 
 /// The replies suggested under one answer, a `callEvent` keyed by the answer's
@@ -199,16 +201,23 @@ ${shown.join("\n\n")}""";
     return "$who:\n$cut";
   }
 
-  /// [text] as the model is shown it: a goal's objective rather than the
-  /// command, and nothing of a command no model answered.
+  /// [text] as the model is shown it: a goal's objective for a set, what a
+  /// resume is worded as, and nothing of a command no model answered.
   static String? _userSaid(String text) {
     final wired = wiredSkillFromText(text);
-    if (wired == null) return answeredByModel(text) ? text : null;
+    if (wired == null) return shellBypassCommand(text) == null ? text : null;
     return switch (wired) {
       (skill: WiredSkill.goal, :final arguments) => switch (goalCommandOf(
         arguments,
       )) {
         GoalSet(:final objective) => objective,
+        GoalResume() => goalResumedText,
+        _ => null,
+      },
+      (skill: WiredSkill.plan, :final arguments) => switch (planCommandOf(
+        arguments,
+      )) {
+        PlanResume() => planResumedText,
         _ => null,
       },
       _ => null,

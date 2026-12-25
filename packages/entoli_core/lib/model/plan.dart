@@ -79,14 +79,12 @@ PlanState? planStateOf(Iterable<PlanMark> marks) {
         (state == null || state.isCleared || state.title != mark.title)) {
       continue;
     }
-    state = switch (planStatusAfter(mark.change)) {
-      null => null,
-      final status => PlanState(
-        title: mark.title,
-        status: status,
-        reason: status == PlanStatus.active ? null : mark.reason,
-      ),
-    };
+    final status = planStatusAfter(mark.change)!;
+    state = PlanState(
+      title: mark.title,
+      status: status,
+      reason: status == PlanStatus.active ? null : mark.reason,
+    );
   }
   return state;
 }
@@ -383,10 +381,6 @@ bool writesPlan(String toolName) => _planWriters.contains(toolName);
 /// with.
 bool planTasksUnderWay(Iterable<PlanTask> tasks) =>
     tasks.any((t) => t.status == PlanTaskStatus.inProgress);
-
-/// Whether a plan is under way: a task in progress, where a reply with no tool
-/// call is a stop in the middle.
-bool planUnderWay(String? text) => planTasksUnderWay(planTasksFrom(text));
 
 /// [task] as the model named it — a number or the start of the task's text —
 /// matched against the plan's tasks; null where nothing matches or several do,

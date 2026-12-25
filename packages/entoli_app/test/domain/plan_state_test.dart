@@ -92,6 +92,14 @@ void main() {
             reason: "All tasks done.",
           ),
         ),
+        (
+          [_mark(PlanChange.answered, reason: "Plan paused: Ship it")],
+          const PlanState(
+            title: "Ship it",
+            status: PlanStatus.paused,
+            reason: "Later.",
+          ),
+        ),
       ];
       for (final (extra, expected) in moves) {
         expect(planStateOf([...chat.planMarks, ...extra]), expected);

@@ -124,9 +124,16 @@ void main() {
       ];
       await controller.send("present it");
     });
+    // A file change no tool result names, then a record alone: the provider
+    // follows the record, so both the state and the file refresh.
+    await io(tester, () async {
+      await File(
+        p.join(app.config.workspaceDir(id), planFileName),
+      ).writeAsString("# Plan\n\n## Tasks\n\n- [x] one\n");
+    });
     await io(tester, () => controller.send("/plan pause"));
     await settleIo(tester);
     await pumpUntil(tester, find.text("Plan paused"));
-    expect(find.text("0 of 1 tasks done"), findsOneWidget);
+    expect(find.text("1 of 1 tasks done"), findsOneWidget);
   });
 }

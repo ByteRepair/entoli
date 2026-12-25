@@ -198,7 +198,7 @@ Future<String> _take(Turn turn, String plan, PlanTask task) async {
 
 /// The next task, where [plan] has none under way to finish first.
 PlanTask? _nextToTake(String plan) =>
-    planUnderWay(plan) ? null : planNext(plan);
+    planInProgress(plan) == null ? planNext(plan) : null;
 
 /// Finish a task: by number or by enough of its text to identify it.
 /// Ambiguous is refused with the candidates, not guessed.

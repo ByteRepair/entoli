@@ -47,15 +47,15 @@ final class PlanChanges
     final live = current;
     switch (command) {
       case PlanShow():
-        await _answer(command);
+        await _answer(command, live);
       case PlanPause():
-        if (live == null || !live.isActive) return _answer(command);
+        if (live == null || !live.isActive) return _answer(command, live);
         await write(PlanChange.paused, live.title, reason: workPausedReason);
       case PlanClear():
-        if (live == null) return _answer(command);
+        if (live == null) return _answer(command, live);
         await write(PlanChange.cleared, live.title);
       case PlanResume():
-        if (live == null) return _answer(command);
+        if (live == null) return _answer(command, live);
         await start(
           command.text,
           tooEarly: englishWords.transcript.waitBeforeResumingPlan,
@@ -91,9 +91,8 @@ final class PlanChanges
   }
 
   /// Says what a command that changed nothing found.
-  Future<void> _answer(PlanCommand command) => answer(
+  Future<void> _answer(PlanCommand command, PlanState? live) => answer(
     command.text,
-    () =>
-        write(PlanChange.answered, current?.title, reason: planAnswer(current)),
+    () => write(PlanChange.answered, live?.title, reason: planAnswer(live)),
   );
 }

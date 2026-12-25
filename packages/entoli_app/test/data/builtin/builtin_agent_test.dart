@@ -2945,6 +2945,29 @@ void main() {
       expect(nudges.first.message.plainText, contains("1. one"));
     });
 
+    test("a pause that lands mid-turn stops the next nudge", () async {
+      var state = const PlanState(title: "Ship it");
+      final client = FakeLlmClient([
+        [saidOnly("Stopping here.")],
+        [bashCall("echo pausing")],
+        [saidOnly("Paused.")],
+      ]);
+      final agent = agentOver(
+        client,
+        plan: () => state,
+        respond: (_) {
+          state = const PlanState(title: "Ship it", status: PlanStatus.paused);
+          return ok("");
+        },
+      );
+      File(p.join(agent.workspace, "PLAN.md")).writeAsStringSync("- [ ] one\n");
+
+      final events = await agent.run(userMessage("carry on")).toList();
+
+      expect(events.whereType<SteerEvent>(), hasLength(1));
+      expect(client.sent, hasLength(3));
+    });
+
     test("the plan decides whether the goal reviewer is asked", () async {
       final cases =
           <

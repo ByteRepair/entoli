@@ -75,7 +75,7 @@ class TurnSurface extends StatelessWidget {
 }
 
 /// [WorkStrip] with the plan's progress read off `PLAN.md` through the app's
-/// [planProvider], which reads again whenever a plan write lands.
+/// [planProvider], which reads again whenever a plan write or record lands.
 class _WorkStrip extends ConsumerWidget {
   const _WorkStrip({required this.chat, required this.onCommand});
 
