@@ -1,3 +1,4 @@
+import "package:file/local.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_app/data/sync/peers.dart" show PeerState, PeerStatus;
@@ -10,6 +11,8 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart" show ProjectRef, localProject;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/prompt_library.dart";
+import "package:entoli_core/model/shell.dart" show UnavailableShell;
+import "package:entoli_shell/host_project_folders.dart";
 import "package:entoli_app/app/chat_groups.dart" show pinnedHeading;
 import "package:entoli_app/app/project_groups.dart";
 import "package:entoli_app/app/remote_projects.dart";
@@ -21,6 +24,7 @@ import "package:entoli_app/providers.dart"
     show remoteChatsProvider, syncPeersProvider;
 import "package:entoli_app/ui/selection.dart";
 
+import "../data/builtin/builtin_fakes.dart" show FakeShell, ok;
 import "../fakes.dart";
 import "../harness.dart";
 
@@ -227,6 +231,31 @@ void main() {
     await tester.tap(find.byTooltip("Project settings"));
     await settleIo(tester);
     expect(find.byType(ProjectSettingsPage), findsOneWidget);
+  });
+
+  testWidgets("the new-project page offers no folder for a paired device", (
+    tester,
+  ) async {
+    app = TestApp.create(
+      shell: FakeShell(
+        (_) => ok(""),
+        folders: const HostProjectFolders(
+          UnavailableShell(),
+          LocalFileSystem(),
+        ),
+      ),
+      remotes: [entry(online: true, kept: false)],
+      remoteProjects: {work: RemoteProject(ProjectSettings(), AppSettings())},
+    );
+    app.container.read(selectedProjectProvider.notifier).select(work);
+    await app.pump(tester, const Sidebar());
+    await settleIo(tester);
+
+    await tester.tap(find.byTooltip("Switch project"));
+    await settleIo(tester);
+    await tester.tap(find.text("New Project"));
+    await settleIo(tester);
+    expect(find.text("Project folder"), findsNothing);
   });
 
   testWidgets("the sidebar heads its chats as it does this device's", (
