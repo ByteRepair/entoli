@@ -21,8 +21,8 @@ String sqlColumn(String? column, String alias) =>
 /// The one place an import source opens a SQLite database, composed into every
 /// source that reads one rather than inherited or copied. The user's file is
 /// never opened in place and their directory never written: [open] copies the
-/// database (with a `-wal` and `-shm` beside it, where present) into [tempDir]
-/// and opens that copy read-only.
+/// database (and a `-wal` beside it, where present) into [tempDir] and opens
+/// that copy, with `query_only` on so nothing is written through it.
 class ReadOnlySqlite {
   ReadOnlySqlite(this.fs, this.tempDir);
 
@@ -46,11 +46,15 @@ class ReadOnlySqlite {
         "${DateTime.now().microsecondsSinceEpoch}-${p.basename(path)}",
       );
       await source.copy(copy);
-      for (final suffix in const ["-wal", "-shm"]) {
-        final side = fs.file("$path$suffix");
-        if (side.existsSync()) await side.copy("$copy$suffix");
-      }
-      final db = sqlite.sqlite3.open(copy, mode: sqlite.OpenMode.readOnly);
+      // The -wal holds rows not yet checkpointed. The -shm is SQLite's own
+      // index of it and is rebuilt from the -wal, so it is not copied — a
+      // stale one is worse than none.
+      final wal = fs.file("$path-wal");
+      if (wal.existsSync()) await wal.copy("$copy-wal");
+      // Read-write on our own copy, then query_only: SQLite refuses to read a
+      // WAL database read-only without a -shm beside it, which is the state
+      // every modern Codex and T3Code database is in once closed.
+      final db = sqlite.sqlite3.open(copy);
       try {
         db.execute("PRAGMA query_only = ON");
       } catch (_) {
@@ -59,13 +63,13 @@ class ReadOnlySqlite {
       return ReadOnlySqliteHandle._(db, fs, copy, p.basename(path), issues);
     } catch (e) {
       if (copy != null) _delete(fs, copy);
-      issues?.add("could not open ${p.basename(path)}: $e");
+      issues?.add("could not open ${p.basename(path)}: ${_said(e)}");
       return null;
     }
   }
 
   static void _delete(FileSystem fs, String copy) {
-    for (final suffix in const ["", "-wal", "-shm"]) {
+    for (final suffix in const ["", "-wal", "-shm", "-journal"]) {
       try {
         final file = fs.file("$copy$suffix");
         if (file.existsSync()) file.deleteSync();
@@ -76,6 +80,12 @@ class ReadOnlySqlite {
     }
   }
 }
+
+/// A SQLite exception as one line: its message, without the statement or the
+/// stack that follows it.
+String sqliteSaid(Object error) => _said(error);
+
+String _said(Object error) => "$error".split("\n").first.trim();
 
 /// One database opened from its copy; closed, the copy goes.
 class ReadOnlySqliteHandle {
@@ -94,9 +104,12 @@ class ReadOnlySqliteHandle {
   /// The user's own file name, for an issue line — never the scratch copy's.
   final String _name;
   final List<String>? _issues;
+  bool _reported = false;
 
-  /// The names of the tables the database holds.
-  Set<String> tables() {
+  /// The names of the tables the database holds, or null where it cannot be
+  /// read — already one issue line, so the caller stops rather than reporting
+  /// a missing table on top.
+  Set<String>? tables() {
     try {
       return {
         for (final row in _db.select(
@@ -106,12 +119,12 @@ class ReadOnlySqliteHandle {
       };
     } catch (e) {
       _failed(e);
-      return const {};
+      return null;
     }
   }
 
-  /// The columns of [table], empty where it is not there or cannot be read.
-  Set<String> columnsOf(String table) {
+  /// The columns of [table], or null where it cannot be read.
+  Set<String>? columnsOf(String table) {
     try {
       return {
         for (final row in _db.select("PRAGMA table_info($table)"))
@@ -119,7 +132,7 @@ class ReadOnlySqliteHandle {
       };
     } catch (e) {
       _failed(e);
-      return const {};
+      return null;
     }
   }
 
@@ -141,7 +154,13 @@ class ReadOnlySqliteHandle {
     }
   }
 
-  void _failed(Object error) => _issues?.add("could not read $_name: $error");
+  /// One failure per database, however many queries follow it: the first line
+  /// says the file cannot be read and the rest would only repeat it.
+  void _failed(Object error) {
+    if (_reported) return;
+    _reported = true;
+    _issues?.add("could not read $_name: ${sqliteSaid(error)}");
+  }
 
   void close() {
     try {

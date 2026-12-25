@@ -284,7 +284,7 @@ class KindReport {
   final List<String> issues;
 
   /// Whether the kind arrived incomplete: an item failed, or a line says
-  /// something of it could not be read.
+  /// something of it could not be read or written.
   bool get incomplete => failed > 0 || issues.isNotEmpty;
 }
 

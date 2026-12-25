@@ -341,6 +341,58 @@ void main() {
         expect(scan.alreadyImported, 1);
       },
     );
+
+    test("a custom title names the chat and the reminder is dropped", () async {
+      final other = p.join(home, "other");
+      Directory(other).createSync(recursive: true);
+      final encoded = "-${other.substring(1).replaceAll("/", "-")}";
+      write(
+        p.join(home, ".claude", "projects", encoded, "s2.jsonl"),
+        [
+          {
+            "type": "user",
+            "uuid": "u1",
+            "parentUuid": null,
+            "cwd": other,
+            "timestamp": "2026-01-02T10:00:00Z",
+            "message": {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text":
+                      "<system-reminder>\nThe app's own note.\n"
+                      "</system-reminder>\n\nReal question",
+                },
+              ],
+            },
+          },
+          {
+            "type": "assistant",
+            "uuid": "a1",
+            "parentUuid": "u1",
+            "cwd": other,
+            "timestamp": "2026-01-02T10:00:05Z",
+            "message": {
+              "role": "assistant",
+              "content": [
+                {"type": "text", "text": "An answer"},
+              ],
+            },
+          },
+          {"type": "custom-title", "customTitle": "Cool title"},
+        ].map(jsonEncode).join("\n"),
+      );
+
+      final scan = (await source.scan()).single;
+      expect(scan.conversations, 2);
+
+      await source.importChats(
+        const ImportSelection(tools: {ImportTool.claude}),
+      );
+      final chat = targets.chats.firstWhere((c) => c.title == "Cool title");
+      expect(textsOf(chat.records), ["Real question", "An answer"]);
+    });
   });
 
   group("Codex", () {
@@ -377,6 +429,22 @@ void main() {
               "role": "developer",
               "content": [
                 {"type": "input_text", "text": "developer only"},
+              ],
+            },
+          }),
+          jsonEncode({
+            "timestamp": "2026-01-01T10:00:01Z",
+            "type": "response_item",
+            "payload": {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {
+                  "type": "input_text",
+                  "text":
+                      "<environment_context>\n  <cwd>/tmp</cwd>\n"
+                      "</environment_context>",
+                },
               ],
             },
           }),
@@ -596,6 +664,38 @@ void main() {
       expect(chats.issues, contains(contains("has no threads table")));
       expect(chats.incomplete, isTrue);
     });
+
+    test("a WAL-mode database with no -wal beside it reads", () async {
+      // What Codex leaves after closing: the header says WAL, and the -wal and
+      // -shm are gone. Opened read-only that is CANTOPEN.
+      final dbPath = p.join(home, ".codex", "state_5.sqlite");
+      final db = sqlite.sqlite3.open(dbPath);
+      try {
+        db
+          ..execute("PRAGMA journal_mode = WAL")
+          ..execute("UPDATE threads SET title = 'Wal thread'")
+          ..execute("PRAGMA wal_checkpoint(TRUNCATE)");
+      } finally {
+        db.dispose();
+      }
+      for (final suffix in const ["-wal", "-shm"]) {
+        final side = File("$dbPath$suffix");
+        if (side.existsSync()) side.deleteSync();
+      }
+      expect(File("$dbPath-wal").existsSync(), isFalse);
+      expect(File("$dbPath-shm").existsSync(), isFalse);
+
+      final scan = (await source.scan()).single;
+      expect(scan.issues, isEmpty);
+      expect(scan.conversations, 2);
+
+      final chats = await source.importChats(
+        const ImportSelection(tools: {ImportTool.codex}),
+      );
+      expect(chats.issues, isEmpty);
+      expect(chats.imported, 2);
+      expect(targets.chats.map((c) => c.title), contains("Wal thread"));
+    });
   });
 
   group("T3Code", () {
@@ -621,91 +721,178 @@ void main() {
       createDb(p.join(root, "state.sqlite"), (db) {
         db
           ..execute(
-            "CREATE TABLE projection_threads (id TEXT, title TEXT, cwd TEXT, "
-            "provider_session_id TEXT, provider TEXT)",
+            "CREATE TABLE projection_threads "
+            "(thread_id TEXT, project_id TEXT, title TEXT)",
           )
           ..execute(
-            "CREATE TABLE projection_thread_messages (thread_id TEXT, "
-            "role TEXT, text TEXT, created_at INTEGER)",
+            "CREATE TABLE projection_thread_messages (message_id TEXT, "
+            "thread_id TEXT, role TEXT, text TEXT, created_at INTEGER)",
           )
-          ..execute("INSERT INTO projection_threads VALUES (?, ?, ?, ?, ?)", [
-            "t1",
-            "T3 chat",
+          ..execute(
+            "CREATE TABLE projection_projects "
+            "(project_id TEXT, title TEXT, workspace_root TEXT)",
+          )
+          ..execute("INSERT INTO projection_projects VALUES (?, ?, ?)", [
+            "p1",
+            "Project",
             project,
-            null,
-            null,
+          ])
+          ..execute("INSERT INTO projection_threads VALUES (?, ?, ?)", [
+            "t1",
+            "p1",
+            "T3 chat",
           ])
           ..execute(
-            "INSERT INTO projection_thread_messages VALUES (?, ?, ?, ?)",
-            ["t1", "user", "Hello t3", 1767261600000],
+            "INSERT INTO projection_thread_messages VALUES (?, ?, ?, ?, ?)",
+            ["m1", "t1", "user", "Hello t3", 1767261600000],
           )
           ..execute(
-            "INSERT INTO projection_thread_messages VALUES (?, ?, ?, ?)",
-            ["t1", "assistant", "Hi from t3", 1767261601000],
+            "INSERT INTO projection_thread_messages VALUES (?, ?, ?, ?, ?)",
+            ["m2", "t1", "assistant", "Hi from t3", 1767261601000],
           );
       });
       createDb(p.join(root, "statev2.sqlite"), (db) {
         db
           ..execute(
             "CREATE TABLE orchestration_v2_projection_threads "
-            "(id TEXT, title TEXT, cwd TEXT, provider_session_id TEXT, "
-            "provider TEXT)",
+            "(thread_id TEXT, project_id TEXT, title TEXT, "
+            "default_provider TEXT)",
           )
           ..execute(
-            "CREATE TABLE orchestration_v2_projection_thread_messages "
-            "(thread_id TEXT, role TEXT, text TEXT, created_at INTEGER)",
+            "CREATE TABLE orchestration_v2_projection_messages "
+            "(message_id TEXT, thread_id TEXT, role TEXT, payload_json TEXT, "
+            "created_at INTEGER)",
           )
           ..execute(
-            "CREATE TABLE orchestration_v2_legacy_imports "
-            "(thread_id TEXT, source_session_id TEXT, source TEXT)",
+            "CREATE TABLE orchestration_v2_legacy_imports (thread_id TEXT)",
           )
+          ..execute(
+            "CREATE TABLE orchestration_v2_projection_provider_threads "
+            "(provider_thread_id TEXT, thread_id TEXT, provider TEXT, "
+            "provider_session_id TEXT, payload_json TEXT)",
+          )
+          ..execute(
+            "CREATE TABLE projection_projects "
+            "(project_id TEXT, title TEXT, workspace_root TEXT)",
+          )
+          ..execute("INSERT INTO projection_projects VALUES (?, ?, ?)", [
+            "p1",
+            "Project",
+            project,
+          ])
           // The thread V1 already had: imported once.
           ..execute(
             "INSERT INTO orchestration_v2_projection_threads VALUES "
-            "(?, ?, ?, ?, ?)",
-            ["t1", "T3 chat", project, null, null],
+            "(?, ?, ?, ?)",
+            ["t1", "p1", "T3 chat", "codex"],
           )
-          // A thread whose Claude session the ledger already holds.
+          // A thread V2 marks as imported from a Claude session the ledger
+          // holds; its provider thread names that session as its native ref.
           ..execute(
             "INSERT INTO orchestration_v2_projection_threads VALUES "
-            "(?, ?, ?, ?, ?)",
-            ["t2", "Claude copy", project, "claude-session-1", "claude"],
+            "(?, ?, ?, ?)",
+            ["t2", "p1", "Claude copy", "claude"],
           )
           ..execute(
-            "INSERT INTO orchestration_v2_projection_thread_messages VALUES "
-            "(?, ?, ?, ?)",
-            ["t2", "user", "From Claude", 1767261602000],
+            "INSERT INTO orchestration_v2_projection_messages VALUES "
+            "(?, ?, ?, ?, ?)",
+            [
+              "m3",
+              "t2",
+              "user",
+              jsonEncode({"text": "From Claude"}),
+              1767261602000,
+            ],
+          )
+          ..execute("INSERT INTO orchestration_v2_legacy_imports VALUES (?)", [
+            "t2",
+          ])
+          ..execute(
+            "INSERT INTO orchestration_v2_projection_provider_threads VALUES "
+            "(?, ?, ?, ?, ?)",
+            [
+              "pt2",
+              "t2",
+              "claude",
+              "provider-session:claude",
+              jsonEncode({
+                "nativeThreadRef": {"nativeId": "claude-session-1"},
+              }),
+            ],
           )
           // A thread V2 marks as a Codex import the ledger already holds.
           ..execute(
             "INSERT INTO orchestration_v2_projection_threads VALUES "
-            "(?, ?, ?, ?, ?)",
-            ["t3", "Codex copy", project, null, null],
-          )
-          ..execute(
-            "INSERT INTO orchestration_v2_projection_thread_messages VALUES "
             "(?, ?, ?, ?)",
-            ["t3", "user", "From Codex", 1767261603000],
+            ["t3", "p1", "Codex copy", "codex"],
           )
           ..execute(
-            "INSERT INTO orchestration_v2_legacy_imports VALUES (?, ?, ?)",
-            ["t3", "codex-session-1", "codex"],
+            "INSERT INTO orchestration_v2_projection_messages VALUES "
+            "(?, ?, ?, ?, ?)",
+            [
+              "m4",
+              "t3",
+              "user",
+              jsonEncode({"text": "From Codex"}),
+              1767261603000,
+            ],
           )
-          // A plain V2 thread.
+          ..execute("INSERT INTO orchestration_v2_legacy_imports VALUES (?)", [
+            "t3",
+          ])
+          ..execute(
+            "INSERT INTO orchestration_v2_projection_provider_threads VALUES "
+            "(?, ?, ?, ?, ?)",
+            [
+              "pt3",
+              "t3",
+              "codex",
+              "provider-session:codex",
+              jsonEncode({
+                "nativeThreadRef": {"nativeId": "codex-session-1"},
+              }),
+            ],
+          )
+          // A plain V2 thread, whose Codex session the ledger does not hold.
           ..execute(
             "INSERT INTO orchestration_v2_projection_threads VALUES "
+            "(?, ?, ?, ?)",
+            ["t4", "p1", "Second T3 chat", "codex"],
+          )
+          ..execute(
+            "INSERT INTO orchestration_v2_projection_messages VALUES "
             "(?, ?, ?, ?, ?)",
-            ["t4", "Second T3 chat", project, null, null],
+            [
+              "m5",
+              "t4",
+              "user",
+              jsonEncode({"text": "Hello again"}),
+              1767261604000,
+            ],
           )
           ..execute(
-            "INSERT INTO orchestration_v2_projection_thread_messages VALUES "
-            "(?, ?, ?, ?)",
-            ["t4", "user", "Hello again", 1767261604000],
+            "INSERT INTO orchestration_v2_projection_messages VALUES "
+            "(?, ?, ?, ?, ?)",
+            [
+              "m6",
+              "t4",
+              "assistant",
+              jsonEncode({"text": "Reply again"}),
+              1767261605000,
+            ],
           )
           ..execute(
-            "INSERT INTO orchestration_v2_projection_thread_messages VALUES "
-            "(?, ?, ?, ?)",
-            ["t4", "assistant", "Reply again", 1767261605000],
+            "INSERT INTO orchestration_v2_projection_provider_threads VALUES "
+            "(?, ?, ?, ?, ?)",
+            [
+              "pt4",
+              "t4",
+              "codex",
+              "provider-session:codex",
+              jsonEncode({
+                "nativeThreadRef": {"nativeId": "codex-native-4"},
+              }),
+            ],
           );
       });
       targets = _Targets();
@@ -772,16 +959,14 @@ void main() {
       final db = sqlite.sqlite3.open(v1);
       db
         ..execute("PRAGMA journal_mode = WAL")
-        ..execute("INSERT INTO projection_threads VALUES (?, ?, ?, ?, ?)", [
+        ..execute("INSERT INTO projection_threads VALUES (?, ?, ?)", [
           "t9",
+          "p1",
           "WAL chat",
-          project,
-          null,
-          null,
         ])
         ..execute(
-          "INSERT INTO projection_thread_messages VALUES (?, ?, ?, ?)",
-          ["t9", "user", "Held in the wal", 1767261609000],
+          "INSERT INTO projection_thread_messages VALUES (?, ?, ?, ?, ?)",
+          ["m9", "t9", "user", "Held in the wal", 1767261609000],
         );
       db.dispose();
       final wal = File("$v1-wal");
@@ -956,6 +1141,77 @@ void main() {
         expect("${server.environment}", isNot(contains("super-secret")));
       },
     );
+
+    test("the app's store is read, with its summaries and wrappers", () async {
+      final app = p.join(home, ".gemini", "antigravity");
+      final other = p.join(home, "app-proj");
+      Directory(other).createSync(recursive: true);
+      write(
+        p.join(
+          app,
+          "brain",
+          "conv-2",
+          ".system_generated",
+          "logs",
+          "transcript_full.jsonl",
+        ),
+        [
+          {
+            "step_index": 0,
+            "source": "USER_EXPLICIT",
+            "type": "USER_INPUT",
+            "created_at": "2026-01-03T10:00:00Z",
+            "content":
+                "<USER_REQUEST>\nWhat is up?\n</USER_REQUEST>\n"
+                "<ADDITIONAL_METADATA>\nThe time is now.\n"
+                "</ADDITIONAL_METADATA>\n"
+                "<USER_SETTINGS_CHANGE>\nChanged a setting.\n"
+                "</USER_SETTINGS_CHANGE>",
+          },
+          {
+            "step_index": 1,
+            "source": "MODEL",
+            "type": "PLANNER_RESPONSE",
+            "created_at": "2026-01-03T10:00:01Z",
+            "content": "Not much",
+          },
+        ].map(jsonEncode).join("\n"),
+      );
+      createDb(p.join(app, "conversation_summaries.db"), (db) {
+        db
+          ..execute(
+            "CREATE TABLE conversation_summaries "
+            "(conversation_id TEXT, title TEXT, workspace_uris TEXT)",
+          )
+          ..execute("INSERT INTO conversation_summaries VALUES (?, ?, ?)", [
+            "conv-2",
+            "Desktop chat",
+            jsonEncode(["file://$other"]),
+          ]);
+      });
+
+      final scan = (await source.scan()).single;
+      expect(scan.found, isTrue);
+      expect(scan.conversations, 2);
+      expect(scan.issues, isEmpty);
+      expect(scan.projects.map((p) => p.folder), contains(other));
+
+      await source.importChats(
+        const ImportSelection(tools: {ImportTool.antigravity}),
+      );
+      final chat = targets.chats.firstWhere((c) => c.title == "Desktop chat");
+      expect(chat.project, "app-proj");
+      expect(textsOf(chat.records), ["What is up?", "Not much"]);
+      final first = chat.records.whereType<MessageRecord>().first;
+      expect(first.createdAt.toUtc(), DateTime.utc(2026, 1, 3, 10));
+    });
+
+    test("an empty MCP config is not an error", () async {
+      write(p.join(home, ".gemini", "config", "mcp_config.json"), "");
+      final scan = (await source.scan()).single;
+      expect(scan.issues, isEmpty);
+      expect(scan.mcpServers, 0);
+    });
   });
 }
 

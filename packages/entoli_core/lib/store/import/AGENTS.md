@@ -21,25 +21,31 @@ still run. The UI holds a `List<ImportSource>` and draws/drives each one from
 only under the tool's own root (`ImportRoots`) and folders a tool recorded;
 never the home directory, temp, Downloads, Entoli's data or cache directory,
 or a path outside those. Never write in the tool's directory: SQLite is
-copied to `tempDir` and opened read-only there (`ReadOnlySqlite`). Every parse
-is tolerant — a bad line is skipped and counted, an unknown type ignored, a
-missing field not an error — and a failure is an issue line against the kind
-it belongs to, not a throw. Only words, instruction files, skills, agents and
-MCP server definitions are taken; settings, permissions, env **values**,
-models, reasoning, tool calls and results are left alone. The ledger
-(`imports.json`) is keyed by the tool's own session/thread id, so a second run
-skips what it took.
+copied to `tempDir` and opened there (`ReadOnlySqlite`) — on our own copy,
+read-write with `query_only` on, since SQLite refuses a WAL database read-only
+with no `-shm` beside it, which is what every closed Codex and T3Code
+database is. A failure is reported once per database, not per query. Every
+parse is tolerant — a bad line is skipped and counted, an unknown type
+ignored, a missing field not an error — and a failure is an issue line against
+the kind it belongs to, not a throw. Only words, instruction files, skills,
+agents and MCP server definitions are taken; settings, permissions, env
+**values**, models, reasoning, tool calls and results are left alone. The
+ledger (`imports.json`) is keyed by the tool's own session/thread id, so a
+second run skips what it took.
 
 ## Claude Code (`~/.claude`)
 
 - Sessions: `projects/<encoded-cwd>/<session-id>.jsonl`; one record per line
-  with `type` `user`/`assistant`/`summary`/`system`/`file-history-snapshot`,
-  `uuid`/`parentUuid` forming a tree, `isSidechain` for sub-agent sessions and
-  `isMeta` for injected records. `message.content` is a string or blocks of
-  `text`/`thinking`/`tool_use`/`tool_result`. The main thread is the chain from
-  the newest record back through `parentUuid`; sidechains and other branches
-  are dropped, as are thinking and tool blocks. `cwd` names the project
-  folder; a `summary` record gives the title. Claude's own cleanup deletes
+  with `type` `user`/`assistant`/`summary`/`custom-title`/`system`/
+  `file-history-snapshot`, `uuid`/`parentUuid` forming a tree, `isSidechain`
+  for sub-agent sessions and `isMeta` for injected records.
+  `message.content` is a string or blocks of `text`/`thinking`/`tool_use`/
+  `tool_result`. The main thread is the chain from the newest record back
+  through `parentUuid`; sidechains and other branches are dropped, as are
+  thinking and tool blocks. The harness's `<system-reminder>…</system-reminder>`
+  blocks inside a user message are dropped with them. `cwd` names the project
+  folder; a `custom-title` record gives the title (its `customTitle`), then a
+  `summary` record, then the first user line. Claude's own cleanup deletes
   sessions after 30 days by default, so old ones may simply be gone.
 - Instructions: `~/.claude/CLAUDE.md` (global); per project `CLAUDE.md`,
   `.claude/CLAUDE.md`, `CLAUDE.local.md`, `.claude/rules/*.md`.
@@ -58,8 +64,9 @@ skips what it took.
   decompressed by `archive`'s `ZstdDecoder`), and `archived_sessions/`.
   `session_meta` carries `payload.id` and `payload.cwd`; `response_item`
   messages with role `user`/`assistant` carry `input_text`/`output_text`
-  blocks. Developer messages, `reasoning` (opaque encrypted content), tool
-  records, `event_msg` and `turn_context` are skipped.
+  blocks, and the `<environment_context>` block Codex puts at the top of a
+  session is dropped. Developer messages, `reasoning` (opaque encrypted
+  content), tool records, `event_msg` and `turn_context` are skipped.
 - `state_5.sqlite`'s `threads` (id, rollout_path, cwd, title,
   first_user_message) is read through `ReadOnlySqlite` for a title and cwd a
   rollout lacks; a database without a `threads` table, and a thread with no
@@ -81,24 +88,37 @@ skips what it took.
 
 - `settings.json`: `mcpServers` (names and variable names only).
 - `state.sqlite` (V1: `projection_threads`, `projection_thread_messages`) and
-  `statev2.sqlite` (V2: `orchestration_v2_projection_threads`, its message
-  table, and `orchestration_v2_legacy_imports`), read through
-  `ReadOnlySqlite`. A database without its threads or messages table, or
-  whose messages table has no thread or text column, is an issue line. A
-  thread imported from a Claude or Codex session is skipped when the ledger
-  already has that session, and so is one V2 marks as a legacy import of one;
-  T3Code is listed last for the same reason.
+  `statev2.sqlite` (V2: `orchestration_v2_projection_threads`,
+  `orchestration_v2_projection_messages`, `orchestration_v2_legacy_imports`
+  and `orchestration_v2_projection_provider_threads`), read through
+  `ReadOnlySqlite`. V1's message table has a `text` column; V2's holds the
+  text in `payload_json` (`$.text`). A thread's workspace is its project's
+  `workspace_root` in `projection_projects`. A database without its threads or
+  messages table, or whose messages table has no thread or text column, is an
+  issue line.
+- A thread is skipped when the ledger already holds the Claude or Codex
+  session it came from: the provider thread's `payload_json.nativeThreadRef.
+  nativeId` is that session's own id, so a Codex rollout T3Code ran is
+  imported once by whichever source runs first (Codex is listed before
+  T3Code). `orchestration_v2_legacy_imports` names only the thread, and the
+  provider session beside it is the fallback for those.
 - Not read: attachments, branches, tool activity, and settings beyond MCP.
 
-## Antigravity (`~/.gemini/antigravity-cli`)
+## Antigravity (`~/.gemini/antigravity`, and the CLI's `~/.gemini/antigravity-cli`)
 
+- Both roots are read where they exist: the app keeps its store in
+  `~/.gemini/antigravity`, the CLI in `~/.gemini/antigravity-cli`.
 - Conversations: `brain/<uuid>/.system_generated/logs/transcript_full.jsonl`
-  (fallback `transcript.jsonl`), steps with `source` `USER_EXPLICIT` (the
-  `<USER_REQUEST>…</USER_REQUEST>` wrapper stripped) and `MODEL`; thinking,
-  `tool_calls` and tool-result steps are dropped. `history.jsonl` gives a
-  title/workspace by `conversationId`.
+  (fallback `transcript.jsonl`), steps with `source` `USER_EXPLICIT` and
+  `MODEL`; thinking, `tool_calls` and tool-result steps are dropped. A user
+  step keeps only what is inside its `<USER_REQUEST>…</USER_REQUEST>` wrapper —
+  the `<ADDITIONAL_METADATA>` and `<USER_SETTINGS_CHANGE>` blocks beside it
+  are the CLI's. `created_at` is the step's time. `conversation_summaries.db`'s
+  `conversation_summaries` gives the title and the `workspace_uris` (`file://`
+  URIs) by `conversation_id`; `history.jsonl` and `annotations/<uuid>.pbtxt`
+  are the fallbacks.
 - MCP: `~/.gemini/config/mcp_config.json` and workspace
-  `.agents/mcp_config.json`.
+  `.agents/mcp_config.json`; an empty config file is not an error.
 - Not read: Entoli's own isolated CLI account under
-  `~/Library/Caches/entoli/antigravity-cli/`; the IDE/app's `.pb` or `.db`
-  conversations and `state.vscdb` in this version.
+  `~/Library/Caches/entoli/antigravity-cli/`; the `.pb`/`.db` conversation
+  files beside the transcripts and `state.vscdb` in this version.

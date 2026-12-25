@@ -148,12 +148,15 @@ class CodexImportSource extends ImportSource {
     final db = await sqlite.open(path, issues: issues);
     if (db == null) return const _Threads();
     try {
-      final table = pickSqlName(db.tables(), const ["threads"]);
+      final tables = db.tables();
+      if (tables == null) return const _Threads();
+      final table = pickSqlName(tables, const ["threads"]);
       if (table == null) {
         issues.add("${p.basename(path)} has no threads table");
         return const _Threads();
       }
       final columns = db.columnsOf(table);
+      if (columns == null) return const _Threads();
       final rows = db.rows(
         "SELECT ${sqlColumn(pickSqlName(columns, ["id"]), "id")}, "
         "${sqlColumn(pickSqlName(columns, ["rollout_path"]), "rollout_path")}, "
@@ -220,11 +223,13 @@ class CodexImportSource extends ImportSource {
           payload["type"] == "message") {
         final role = payload["role"];
         if (role != "user" && role != "assistant") continue;
-        final text = importTextOf(
-          payload["content"],
-          blocks: const {"input_text", "output_text", "text"},
+        final text = _withoutContext(
+          importTextOf(
+            payload["content"],
+            blocks: const {"input_text", "output_text", "text"},
+          ),
         );
-        if (text.trim().isEmpty) continue;
+        if (text.isEmpty) continue;
         messages.add(
           ImportedMessage(fromUser: role == "user", text: text, at: at),
         );
@@ -247,6 +252,15 @@ class CodexImportSource extends ImportSource {
     final name = p.basename(path);
     return name.endsWith(".zst") ? name.substring(0, name.length - 4) : name;
   }
+
+  /// Codex puts the folder, shell and instructions it runs under into user
+  /// messages as tagged blocks; they are the harness's words, not the user's.
+  static String _withoutContext(String text) => text
+      .replaceAll(
+        RegExp(r"<(environment_context|user_instructions)>[\s\S]*?</\1>"),
+        "",
+      )
+      .trim();
 
   Future<Map<String, Object?>> _toml(
     String path,

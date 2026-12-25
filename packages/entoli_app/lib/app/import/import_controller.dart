@@ -8,7 +8,6 @@ import "package:entoli_core/model/log.dart" show logFailure;
 import "package:entoli_core/transcript/translation.dart";
 
 import "../../core/l10n/translation.dart";
-import "../live_log.dart";
 import "import_sources.dart";
 
 /// What an import is doing: what is ticked, what a scan found, whether it is
@@ -21,6 +20,7 @@ class ImportState {
     this.scan,
     this.busy = false,
     this.report,
+    this.error,
   });
 
   final List<ImportSource> sources;
@@ -29,6 +29,10 @@ class ImportState {
   final ImportScan? scan;
   final bool busy;
   final ImportReport? report;
+
+  /// Why the scan or the run itself stopped, where it did: a source's own
+  /// failure is a line in its scan or its report instead.
+  final String? error;
 
   /// Whether a scan or a run is under way: both lock the page the same way.
   bool get active => scanning || busy;
@@ -41,6 +45,8 @@ class ImportState {
     bool? busy,
     ImportReport? report,
     bool clearReport = false,
+    String? error,
+    bool clearError = false,
   }) => ImportState(
     sources: sources,
     selection: selection ?? this.selection,
@@ -48,6 +54,7 @@ class ImportState {
     scan: clearScan ? null : scan ?? this.scan,
     busy: busy ?? this.busy,
     report: clearReport ? null : report ?? this.report,
+    error: clearError ? null : error ?? this.error,
   );
 }
 
@@ -56,11 +63,6 @@ class ImportState {
 class ImportController extends Notifier<ImportState> {
   @override
   ImportState build() => ImportState(sources: ref.watch(importSourcesProvider));
-
-  /// What the last run printed, kept until the next one starts. The notifier's
-  /// own, not a build's: a rebuild keeps it, and a ChangeNotifier holds
-  /// nothing a process has to release.
-  final log = LiveLog();
 
   void toggleTool(ImportTool tool, bool on) {
     final selection = state.selection;
@@ -72,6 +74,7 @@ class ImportController extends Notifier<ImportState> {
       selection: selection.copyWith(tools: tools, allFolders: true),
       clearScan: true,
       clearReport: true,
+      clearError: true,
     );
     for (final source in state.sources) {
       source.forget();
@@ -93,8 +96,8 @@ class ImportController extends Notifier<ImportState> {
       selection: state.selection.copyWith(allFolders: true),
       clearScan: true,
       clearReport: true,
+      clearError: true,
     );
-    log.clear();
     try {
       final ledger = ref.read(importLedgerStoreProvider);
       await ledger.load();
@@ -106,8 +109,12 @@ class ImportController extends Notifier<ImportState> {
       if (ref.mounted) state = state.copyWith(scanning: false, scan: joined);
       return joined;
     } catch (e) {
-      log.writeln(tr.devices.failedError(error: e));
-      if (ref.mounted) state = state.copyWith(scanning: false);
+      if (ref.mounted) {
+        state = state.copyWith(
+          scanning: false,
+          error: tr.devices.failedError(error: e),
+        );
+      }
       return null;
     }
   }
@@ -121,28 +128,29 @@ class ImportController extends Notifier<ImportState> {
     if (chosen.tools.isEmpty) return null;
     final tr = ref.read(translationProvider);
     final sources = state.sources;
-    state = state.copyWith(busy: true, selection: chosen, clearReport: true);
-    log.clear();
+    state = state.copyWith(
+      busy: true,
+      selection: chosen,
+      clearReport: true,
+      clearError: true,
+    );
     try {
       final ledger = ref.read(importLedgerStoreProvider);
       await ledger.load();
       final reports = <ToolReport>[];
       for (final source in sources) {
         if (!chosen.runs(source.tool)) continue;
-        log.writeln(source.tool.label);
-        final report = await _importTool(source, chosen);
-        reports.add(report);
-        for (final kind in report.failedKinds) {
-          for (final issue in kind.issues) {
-            log.writeln("  ${kind.kind.name}: $issue");
-          }
-        }
+        reports.add(await _importTool(source, chosen));
       }
       if (ref.mounted) state = state.copyWith(busy: false, report: reports);
       return reports;
     } catch (e) {
-      log.writeln(tr.devices.failedError(error: e));
-      if (ref.mounted) state = state.copyWith(busy: false);
+      if (ref.mounted) {
+        state = state.copyWith(
+          busy: false,
+          error: tr.devices.failedError(error: e),
+        );
+      }
       return null;
     } finally {
       for (final source in sources) {
@@ -193,7 +201,7 @@ Future<ToolReport> _importTool(
         "could not import ${importKind.name} from ${source.tool.label}",
         e,
       );
-      kinds.add(KindReport(kind: importKind, issues: ["$e"]));
+      kinds.add(KindReport(kind: importKind, failed: 1, issues: ["$e"]));
     }
   }
 

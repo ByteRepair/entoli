@@ -60,14 +60,14 @@ class T3CodeImportSource extends ImportSource {
       roots,
       conversations,
       chats,
-      readLegacy: false,
+      legacy: false,
     );
     await _readDatabase(
       p.join(root, "statev2.sqlite"),
       roots,
       conversations,
       chats,
-      readLegacy: true,
+      legacy: true,
     );
     data.conversations.addAll(conversations.values);
 
@@ -79,13 +79,13 @@ class T3CodeImportSource extends ImportSource {
     ImportRoots roots,
     Map<String, ImportedConversation> conversations,
     List<String> issues, {
-    required bool readLegacy,
+    required bool legacy,
   }) async {
     final db = await sqlite.open(path, issues: issues);
     if (db == null) return;
     try {
       final tables = db.tables();
-      final legacy = readLegacy ? _legacyImportsOf(db, issues) : const {};
+      if (tables == null) return;
       final threadsTable = pickSqlName(tables, const [
         "orchestration_v2_projection_threads",
         "projection_threads",
@@ -94,71 +94,30 @@ class T3CodeImportSource extends ImportSource {
         issues.add("${p.basename(path)} has no threads table");
         return;
       }
-      final messagesTable = pickSqlName(tables, const [
-        "orchestration_v2_projection_thread_messages",
-        "orchestration_v2_thread_messages",
-        "projection_thread_messages",
-      ]);
-
       final tcols = db.columnsOf(threadsTable);
+      if (tcols == null) return;
       final idCol = pickSqlName(tcols, const ["id", "thread_id", "threadid"]);
       if (idCol == null) {
         issues.add("$threadsTable has no id column");
         return;
       }
+
+      // V2 keeps a thread's workspace on its project and its imported origin on
+      // its provider thread; a thread row of its own has neither.
+      final workspaces = _workspaceRootsOf(db, tables);
+      final origins = _originsOf(db, tables, legacy: legacy);
+
       final rows = db.rows(
         "SELECT ${sqlColumn(idCol, "id")}, "
         "${sqlColumn(pickSqlName(tcols, const ["title", "name", "summary"]), "title")}, "
         "${sqlColumn(pickSqlName(tcols, const ["cwd", "workspace", "workspace_path", "project_path", "projectPath", "working_directory", "directory", "project"]), "cwd")}, "
+        "${sqlColumn(pickSqlName(tcols, const ["project_id", "projectid"]), "project")}, "
         "${sqlColumn(pickSqlName(tcols, const ["provider_session_id", "external_session_id", "source_session_id", "session_id", "sessionId"]), "session")}, "
-        "${sqlColumn(pickSqlName(tcols, const ["provider", "source", "harness", "agent"]), "provider")} "
+        "${sqlColumn(pickSqlName(tcols, const ["provider", "default_provider", "source", "harness", "agent"]), "provider")} "
         'FROM "$threadsTable"',
       );
 
-      final messagesByThread = <String, List<Map<String, Object?>>>{};
-      if (messagesTable == null) {
-        issues.add("${p.basename(path)} has no messages table");
-      } else {
-        final mcols = db.columnsOf(messagesTable);
-        final refCol = pickSqlName(mcols, const [
-          "thread_id",
-          "threadid",
-          "thread",
-          "threadId",
-        ]);
-        final textCol = pickSqlName(mcols, const [
-          "text",
-          "content",
-          "body",
-          "message",
-        ]);
-        if (refCol == null) {
-          issues.add("$messagesTable has no thread column");
-        } else if (textCol == null) {
-          issues.add("$messagesTable has no text column");
-        } else {
-          final order = pickSqlName(mcols, const [
-            "created_at",
-            "createdAt",
-            "timestamp",
-            "message_id",
-            "id",
-          ]);
-          final mrows = db.rows(
-            "SELECT ${sqlColumn(refCol, "thread")}, "
-            "${sqlColumn(pickSqlName(mcols, const ["role", "author", "sender"]), "role")}, "
-            "${sqlColumn(textCol, "text")}, "
-            "${sqlColumn(pickSqlName(mcols, const ["created_at", "createdAt", "timestamp", "time", "at"]), "time")} "
-            'FROM "$messagesTable"'
-            "${order == null ? "" : ' ORDER BY "$order"'}",
-          );
-          for (final row in mrows) {
-            final ref = row["thread"]?.toString();
-            if (ref == null) continue;
-            messagesByThread.putIfAbsent(ref, () => []).add(row);
-          }
-        }
-      }
+      final messagesByThread = _messagesOf(db, tables, issues, path);
 
       for (final row in rows) {
         final id = row["id"]?.toString();
@@ -167,16 +126,13 @@ class T3CodeImportSource extends ImportSource {
         // Where the thread came from, where T3Code says it was imported from
         // Claude or Codex: the shared import path skips it while the ledger
         // holds that session, whichever tool ran first.
-        var originTool = legacy[id]?.tool;
-        var originSession = legacy[id]?.session;
-        final provider = _toolOf(row["provider"]?.toString());
-        final session = row["session"]?.toString();
-        if (originTool == null &&
-            provider != null &&
-            session != null &&
-            session.isNotEmpty) {
-          originTool = provider;
-          originSession = session;
+        var origin = origins[id];
+        if (origin == null) {
+          final provider = _toolOf(row["provider"]?.toString());
+          final session = row["session"]?.toString();
+          if (provider != null && session != null && session.isNotEmpty) {
+            origin = _Origin(provider, session);
+          }
         }
 
         final messages = <ImportedMessage>[];
@@ -200,15 +156,15 @@ class T3CodeImportSource extends ImportSource {
         }
         if (messages.isEmpty) continue;
         final title = row["title"]?.toString().trim() ?? "";
-        final cwd = row["cwd"]?.toString();
+        final cwd = row["cwd"]?.toString() ?? workspaces[row["project"]];
         conversations[id] = ImportedConversation(
           sourceId: id,
           title: title.isNotEmpty ? title : importTitleOf(messages),
           messages: messages,
           projectFolder: cwd == null ? null : roots.allowed(cwd),
           createdAt: messages.first.at,
-          originTool: originTool,
-          originSession: originSession,
+          originTool: origin?.tool,
+          originSession: origin?.session,
         );
       }
     } finally {
@@ -216,21 +172,208 @@ class T3CodeImportSource extends ImportSource {
     }
   }
 
-  /// V2's table of threads it imported from another tool: thread id to the
-  /// session it came from, where that session is one Entoli imports.
-  Map<String, _LegacyImport> _legacyImportsOf(
+  /// The messages of every thread, by thread id: V1 keeps the text in a column
+  /// of its own, V2 in `payload_json`'s `text`.
+  Map<String, List<Map<String, Object?>>> _messagesOf(
     ReadOnlySqliteHandle db,
+    Set<String> tables,
     List<String> issues,
+    String path,
   ) {
-    final table = pickSqlName(db.tables(), const [
+    final messagesTable = pickSqlName(tables, const [
+      "orchestration_v2_projection_messages",
+      "orchestration_v2_projection_thread_messages",
+      "orchestration_v2_thread_messages",
+      "projection_thread_messages",
+    ]);
+    if (messagesTable == null) {
+      issues.add("${p.basename(path)} has no messages table");
+      return const {};
+    }
+    final mcols = db.columnsOf(messagesTable);
+    if (mcols == null) return const {};
+    final refCol = pickSqlName(mcols, const [
+      "thread_id",
+      "threadid",
+      "thread",
+      "threadId",
+    ]);
+    final textCol = pickSqlName(mcols, const [
+      "text",
+      "content",
+      "body",
+      "message",
+    ]);
+    final payload = textCol == null
+        ? pickSqlName(mcols, const ["payload_json", "payload"])
+        : null;
+    if (refCol == null) {
+      issues.add("$messagesTable has no thread column");
+      return const {};
+    }
+    if (textCol == null && payload == null) {
+      issues.add("$messagesTable has no text column");
+      return const {};
+    }
+    final text = textCol != null
+        ? sqlColumn(textCol, "text")
+        : "CASE WHEN json_valid(\"$payload\") THEN json_extract(\"$payload\", '\$.text') END AS text";
+    final order = pickSqlName(mcols, const [
+      "created_at",
+      "createdAt",
+      "timestamp",
+      "message_id",
+      "id",
+    ]);
+    final rows = db.rows(
+      "SELECT ${sqlColumn(refCol, "thread")}, "
+      "${sqlColumn(pickSqlName(mcols, const ["role", "author", "sender"]), "role")}, "
+      "$text, "
+      "${sqlColumn(pickSqlName(mcols, const ["created_at", "createdAt", "timestamp", "time", "at"]), "time")} "
+      'FROM "$messagesTable"'
+      "${order == null ? "" : ' ORDER BY "$order"'}",
+    );
+    final byThread = <String, List<Map<String, Object?>>>{};
+    for (final row in rows) {
+      final ref = row["thread"]?.toString();
+      if (ref == null) continue;
+      byThread.putIfAbsent(ref, () => []).add(row);
+    }
+    return byThread;
+  }
+
+  /// Each project's workspace folder, by project id.
+  Map<String, String> _workspaceRootsOf(
+    ReadOnlySqliteHandle db,
+    Set<String> tables,
+  ) {
+    final table = pickSqlName(tables, const [
+      "projection_projects",
+      "orchestration_v2_projection_projects",
+    ]);
+    if (table == null) return const {};
+    final cols = db.columnsOf(table);
+    if (cols == null) return const {};
+    final idCol = pickSqlName(cols, const ["project_id", "id", "projectid"]);
+    final rootCol = pickSqlName(cols, const [
+      "workspace_root",
+      "workspaceRoot",
+      "root",
+      "path",
+      "cwd",
+    ]);
+    if (idCol == null || rootCol == null) return const {};
+    final out = <String, String>{};
+    for (final row in db.rows(
+      'SELECT ${sqlColumn(idCol, "id")}, ${sqlColumn(rootCol, "root")} '
+      'FROM "$table"',
+    )) {
+      final id = row["id"]?.toString();
+      final root = row["root"]?.toString();
+      if (id != null && root != null && root.isNotEmpty) out[id] = root;
+    }
+    return out;
+  }
+
+  /// Where T3Code says a thread came from a Claude or Codex session, by thread
+  /// id. A provider thread names the provider's own session id as its native
+  /// ref — a Codex rollout T3Code ran is in `~/.codex` too — so whichever
+  /// source runs first imports it and the other skips its copy. V2's legacy
+  /// import table names no session, so a thread it lists falls back to the
+  /// provider session beside it.
+  Map<String, _Origin> _originsOf(
+    ReadOnlySqliteHandle db,
+    Set<String> tables, {
+    required bool legacy,
+  }) {
+    final out = <String, _Origin>{};
+    if (legacy) out.addAll(_legacyOriginsOf(db, tables));
+    final legacyThreads = legacy
+        ? _legacyThreadsOf(db, tables)
+        : const <String>{};
+    final provider = pickSqlName(tables, const [
+      "orchestration_v2_projection_provider_threads",
+      "orchestration_v2_projection_provider_sessions",
+      "projection_thread_sessions",
+    ]);
+    if (provider == null) return out;
+    final cols = db.columnsOf(provider);
+    if (cols == null) return out;
+    final threadCol = pickSqlName(cols, const ["thread_id", "threadid"]);
+    final providerCol = pickSqlName(cols, const [
+      "provider",
+      "provider_name",
+      "driver",
+    ]);
+    final sessionCol = pickSqlName(cols, const [
+      "provider_session_id",
+      "session_id",
+    ]);
+    if (threadCol == null || providerCol == null) return out;
+    final native = cols.contains("payload_json")
+        ? "CASE WHEN json_valid(\"payload_json\") "
+              "THEN json_extract(\"payload_json\", '\$.nativeThreadRef.nativeId') END"
+        : "NULL";
+    for (final row in db.rows(
+      'SELECT ${sqlColumn(threadCol, "thread")}, ${sqlColumn(providerCol, "provider")}, '
+      '${sqlColumn(sessionCol, "session")}, $native AS native FROM "$provider"',
+    )) {
+      final thread = row["thread"]?.toString();
+      final tool = _toolOf(row["provider"]?.toString());
+      if (thread == null || tool == null) continue;
+      final handle = row["session"]?.toString() ?? "";
+      final session = switch (row["native"]) {
+        final String native when native.isNotEmpty => native,
+        _ when legacyThreads.contains(thread) => handle,
+        _ => "",
+      };
+      if (session.isEmpty) continue;
+      out.putIfAbsent(thread, () => _Origin(tool, session));
+    }
+    return out;
+  }
+
+  /// The threads V2 records as imported from another tool, where the table
+  /// carries only their ids.
+  Set<String> _legacyThreadsOf(ReadOnlySqliteHandle db, Set<String> tables) {
+    final table = pickSqlName(tables, const [
       "orchestration_v2_legacy_imports",
     ]);
     if (table == null) return const {};
     final cols = db.columnsOf(table);
+    if (cols == null) return const {};
     final threadCol = pickSqlName(cols, const [
       "thread_id",
       "threadid",
       "thread",
+      "id",
+    ]);
+    if (threadCol == null) return const {};
+    return {
+      for (final row in db.rows(
+        'SELECT ${sqlColumn(threadCol, "thread")} FROM "$table"',
+      ))
+        if (row["thread"] case final String thread) thread,
+    };
+  }
+
+  /// Origins a legacy-import table states outright: a thread id, the session
+  /// and the tool it came from, where the schema carries them.
+  Map<String, _Origin> _legacyOriginsOf(
+    ReadOnlySqliteHandle db,
+    Set<String> tables,
+  ) {
+    final table = pickSqlName(tables, const [
+      "orchestration_v2_legacy_imports",
+    ]);
+    if (table == null) return const {};
+    final cols = db.columnsOf(table);
+    if (cols == null) return const {};
+    final threadCol = pickSqlName(cols, const [
+      "thread_id",
+      "threadid",
+      "thread",
+      "id",
     ]);
     final sessionCol = pickSqlName(cols, const [
       "session_id",
@@ -246,23 +389,20 @@ class T3CodeImportSource extends ImportSource {
       "harness",
       "kind",
     ]);
-    if (threadCol == null || sessionCol == null) {
-      issues.add("$table has no thread or session column");
+    if (threadCol == null || sessionCol == null || sourceCol == null) {
       return const {};
     }
-    final rows = db.rows(
-      "SELECT ${sqlColumn(threadCol, "thread")}, ${sqlColumn(sessionCol, "session")}"
-      "${sourceCol == null ? "" : ", ${sqlColumn(sourceCol, "source")}"} "
-      'FROM "$table"',
-    );
-    final out = <String, _LegacyImport>{};
-    for (final row in rows) {
+    final out = <String, _Origin>{};
+    for (final row in db.rows(
+      'SELECT ${sqlColumn(threadCol, "thread")}, ${sqlColumn(sessionCol, "session")}, '
+      '${sqlColumn(sourceCol, "source")} FROM "$table"',
+    )) {
       final thread = row["thread"]?.toString();
       final session = row["session"]?.toString();
-      if (thread == null || session == null || session.isEmpty) continue;
       final tool = _toolOf(row["source"]?.toString());
+      if (thread == null || session == null || session.isEmpty) continue;
       if (tool == null) continue;
-      out[thread] = _LegacyImport(tool, session);
+      out[thread] = _Origin(tool, session);
     }
     return out;
   }
@@ -283,8 +423,8 @@ class T3CodeImportSource extends ImportSource {
   }
 }
 
-class _LegacyImport {
-  const _LegacyImport(this.tool, this.session);
+class _Origin {
+  const _Origin(this.tool, this.session);
 
   final ImportTool tool;
   final String session;

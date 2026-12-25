@@ -7,10 +7,12 @@ import "package:entoli_core/model/import/import_data.dart";
 import "package:entoli_core/model/import/import_source.dart";
 import "package:entoli_core/model/import/import_tool.dart";
 import "package:entoli_core/model/import/import_types.dart";
+import "package:entoli_core/view/chat/widgets/message_text.dart";
 import "package:entoli_core/view/widgets/provider_logo.dart";
 import "package:entoli_app/app/import/import_sources.dart";
 import "package:entoli_app/ui/settings/import_page.dart";
 import "package:entoli_app/ui/settings/settings_category.dart";
+import "package:entoli_app/ui/widgets/live_log.dart";
 
 import "../harness.dart";
 
@@ -215,7 +217,19 @@ void main() {
 
     expect(find.text("Failed to import:"), findsOneWidget);
     expect(find.text("• Chats"), findsOneWidget);
-    expect(find.textContaining("Bad state: chats failed"), findsOneWidget);
+    final failure = find.textContaining("Bad state: chats failed");
+    expect(failure, findsOneWidget);
+    // The chat's error red, and selectable so the text can be copied out.
+    expect(
+      find.ancestor(of: failure, matching: find.byType(ErrorMessageText)),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(of: failure, matching: find.byType(SelectionArea)),
+      findsOneWidget,
+    );
+    // The report says it; a log repeating the same lines is not drawn.
+    expect(find.byType(LogPanel), findsNothing);
     // The skill still imported.
     expect(find.textContaining("1 imported"), findsWidgets);
     expect(claude.called, contains(ImportKind.skills));
@@ -236,6 +250,15 @@ void main() {
 
     expect(
       find.textContaining("Bad state: claude scan failed"),
+      findsOneWidget,
+    );
+    final issue = find.textContaining("Bad state: claude scan failed");
+    expect(
+      find.ancestor(of: issue, matching: find.byType(ErrorMessageText)),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(of: issue, matching: find.byType(SelectionArea)),
       findsOneWidget,
     );
     expect(find.text("Could not read"), findsOneWidget);

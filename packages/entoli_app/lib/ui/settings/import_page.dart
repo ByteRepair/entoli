@@ -5,6 +5,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/import/import_tool.dart";
 import "package:entoli_core/model/import/import_types.dart";
 import "package:entoli_core/model/provider_logo.dart";
+import "package:entoli_core/view/chat/widgets/message_text.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
@@ -13,7 +14,6 @@ import "package:entoli_core/view/widgets/provider_logo.dart";
 import "../../app/import/import_controller.dart";
 import "../../core/l10n/translation.dart";
 import "../widgets/checkbox_card.dart";
-import "../widgets/live_log.dart";
 import "../widgets/section_header.dart";
 
 /// The import from other tools: pick the tools, scan what they hold, review
@@ -123,7 +123,11 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                     ],
                   ),
                   BusyBar.showing(state.active),
-                  LogPanel(controller.log),
+                  if (state.error case final error?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: _errorLine(error),
+                    ),
                   if (report != null)
                     _Report(
                       report: report,
@@ -386,12 +390,15 @@ Widget _failures(BuildContext context, ToolReport tool) {
   );
 }
 
-/// A line about what an import could not read or write.
+/// A line about what an import could not read or write: the chat's error red,
+/// in a selection area so the text can be copied out.
 Widget _issueLine(BuildContext context, String issue, {double indent = 34}) =>
     Padding(
       padding: EdgeInsets.only(left: indent, top: 2),
-      child: mutedParagraph(context, issue),
+      child: _errorLine(issue),
     );
+
+Widget _errorLine(String text) => SelectionArea(child: ErrorMessageText(text));
 
 String _kindLabel(BuildContext context, ImportKind kind) {
   final tr = context.tr;

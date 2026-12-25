@@ -83,9 +83,11 @@ class ImportFiles {
   }
 
   /// [path] read as JSON, or null where it is not there, not JSON or an error.
+  /// An empty file is none of those: a tool that writes no settings yet leaves
+  /// one.
   Future<Object?> json(String path, {required List<String> issues}) async {
     final raw = await text(path, issues: issues);
-    if (raw == null) return null;
+    if (raw == null || raw.trim().isEmpty) return null;
     try {
       return jsonDecode(raw);
     } catch (_) {
