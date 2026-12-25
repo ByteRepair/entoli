@@ -193,10 +193,16 @@ class _Review extends StatelessWidget {
         for (final tool in scan.tools)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
-            child: _ToolHeading(
-              logo: tool.tool.logo,
-              label: tool.tool.label,
-              subtitle: _scanLine(context, tool),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _ToolHeading(
+                  logo: tool.tool.logo,
+                  label: tool.tool.label,
+                  subtitle: _scanLine(context, tool),
+                ),
+                for (final issue in tool.issues) _issueLine(context, issue),
+              ],
             ),
           ),
         if (folders.isNotEmpty) ...[
@@ -335,16 +341,26 @@ class _Report extends StatelessWidget {
                   ].join(" · "),
                   style: theme.textTheme.bodySmall,
                 ),
-                for (final issue in tool.issues)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      issue,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
+                if (tool.failedKinds.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    tr.devices.importFailedHeading,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
+                  for (final kind in tool.failedKinds) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        "• ${_kindLabel(context, kind)}",
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                    for (final issue in tool.issuesOf(kind))
+                      _issueLine(context, issue, indent: 14),
+                  ],
+                ],
               ],
             ),
           ),
@@ -356,6 +372,31 @@ class _Report extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A line about what an import could not read or write.
+Widget _issueLine(BuildContext context, String issue, {double indent = 34}) {
+  final theme = Theme.of(context);
+  return Padding(
+    padding: EdgeInsets.only(left: indent, top: 2),
+    child: Text(
+      issue,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
+}
+
+String _kindLabel(BuildContext context, ImportKind kind) {
+  final tr = context.tr;
+  return switch (kind) {
+    ImportKind.chats => tr.devices.importChats,
+    ImportKind.instructions => tr.devices.importInstructions,
+    ImportKind.skills => tr.devices.importSkills,
+    ImportKind.agents => tr.devices.importAgents,
+    ImportKind.mcpServers => tr.devices.importMcpServers,
+  };
 }
 
 /// One source's mark and name, with a line under them where there is one.

@@ -3,6 +3,7 @@ import "dart:async";
 import "package:flutter/foundation.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
+import "package:entoli_core/model/import/import_data.dart";
 import "package:entoli_core/model/import/import_source.dart";
 import "package:entoli_core/model/import/import_tool.dart";
 import "package:entoli_core/model/import/import_types.dart";
@@ -19,19 +20,28 @@ class _FakeSource extends ImportSource {
     this.tool, {
     this.scanGate,
     this.projects = const [],
+    this.failScan = false,
+    this.failKinds = const {},
   });
 
   @override
   final ImportTool tool;
   final Completer<void>? scanGate;
   final List<ImportedProject> projects;
+  final bool failScan;
+  final Set<ImportKind> failKinds;
   int scans = 0;
   ImportSelection? lastSelection;
+  final called = <ImportKind>[];
+
+  @override
+  Future<ImportData> read() async => ImportData(tool: tool, root: "/root");
 
   @override
   Future<ImportScan> scan() async {
     scans++;
     if (scanGate != null) await scanGate!.future;
+    if (failScan) throw StateError("${tool.name} scan failed");
     return ImportScan([
       ToolScan(
         tool: tool,
@@ -45,11 +55,35 @@ class _FakeSource extends ImportSource {
   }
 
   @override
-  Future<ImportReport> import(ImportSelection selection) async {
+  Future<KindReport> importChats(ImportSelection selection) =>
+      _report(ImportKind.chats, selection, imported: 2, projects: 1);
+
+  @override
+  Future<KindReport> importInstructions(ImportSelection selection) =>
+      _report(ImportKind.instructions, selection);
+
+  @override
+  Future<KindReport> importSkills(ImportSelection selection) =>
+      _report(ImportKind.skills, selection, imported: 1);
+
+  @override
+  Future<KindReport> importAgents(ImportSelection selection) =>
+      _report(ImportKind.agents, selection);
+
+  @override
+  Future<KindReport> importMcpServers(ImportSelection selection) =>
+      _report(ImportKind.mcpServers, selection);
+
+  Future<KindReport> _report(
+    ImportKind kind,
+    ImportSelection selection, {
+    int imported = 0,
+    int projects = 0,
+  }) async {
     lastSelection = selection;
-    return ImportReport([
-      ToolReport(tool: tool, chats: 2, projects: 1, skills: 1),
-    ]);
+    called.add(kind);
+    if (failKinds.contains(kind)) throw StateError("${kind.name} failed");
+    return KindReport(kind: kind, imported: imported, projects: projects);
   }
 }
 
@@ -58,7 +92,11 @@ void main() {
   late _FakeSource claude;
   late _FakeSource codex;
 
-  void makeApp({Completer<void>? scanGate}) {
+  void makeApp({
+    Completer<void>? scanGate,
+    bool claudeScanFails = false,
+    Set<ImportKind> failKinds = const {},
+  }) {
     app = TestApp.create(
       overrides: [
         importSourcesProvider.overrideWith((ref) {
@@ -68,6 +106,8 @@ void main() {
             ImportTool.claude,
             scanGate: scanGate,
             projects: const [ImportedProject(folder: "/work/app", name: "app")],
+            failScan: claudeScanFails,
+            failKinds: failKinds,
           );
           codex = _FakeSource(context, ImportTool.codex);
           return [claude, codex];
@@ -149,10 +189,57 @@ void main() {
     expect(claude.lastSelection?.tools, {ImportTool.claude});
     expect(claude.lastSelection?.chats, isFalse);
     expect(claude.lastSelection?.skillsAgents, isTrue);
+    expect(claude.called, isNot(contains(ImportKind.chats)));
+    expect(claude.called, containsAll([ImportKind.skills, ImportKind.agents]));
 
-    // Two chats, one project and one skill: four things imported.
-    expect(find.textContaining("4 imported"), findsWidgets);
+    // Chats were left out, so only the one skill imported.
+    expect(find.textContaining("1 imported"), findsWidgets);
     expect(find.widgetWithText(FilledButton, "Done"), findsOneWidget);
+  });
+
+  testWidgets("a kind that fails is named under the tool and the rest run", (
+    tester,
+  ) async {
+    makeApp(failKinds: {ImportKind.chats});
+    await app.pump(tester, const ImportPage());
+
+    await tester.tap(find.text("Claude"));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, "Scan"));
+    await settleIo(tester);
+
+    final importButton = find.widgetWithText(FilledButton, "Import");
+    await tester.ensureVisible(importButton);
+    await tester.pumpAndSettle();
+    await tester.tap(importButton);
+    await settleIo(tester);
+
+    expect(find.text("Failed to import:"), findsOneWidget);
+    expect(find.text("• Chats"), findsOneWidget);
+    expect(find.textContaining("Bad state: chats failed"), findsOneWidget);
+    // The skill still imported.
+    expect(find.textContaining("1 imported"), findsWidgets);
+    expect(claude.called, contains(ImportKind.skills));
+  });
+
+  testWidgets("a source that cannot scan is reported, the others still scan", (
+    tester,
+  ) async {
+    makeApp(claudeScanFails: true);
+    await app.pump(tester, const ImportPage());
+
+    await tester.tap(find.text("Claude"));
+    await tester.pump();
+    await tester.tap(find.text("Codex"));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, "Scan"));
+    await settleIo(tester);
+
+    expect(
+      find.textContaining("Bad state: claude scan failed"),
+      findsOneWidget,
+    );
+    expect(find.textContaining("3 chats"), findsOneWidget);
   });
 
   testWidgets("scanning holds the buttons until it answers", (tester) async {

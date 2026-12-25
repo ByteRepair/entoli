@@ -2,14 +2,20 @@
 
 One `ImportSource` child per tool (`claude_import_source.dart`,
 `codex_import_source.dart`, `t3code_import_source.dart`,
-`antigravity_import_source.dart`). They are composed, not related: `ImportRun`
-writes and counts what a source read (`ImportData`), `ImportFiles` reads the
-files, `ImportRoots` says which folders may be read, `ReadOnlySqlite` opens a
-database on a copy, `mcp_config.dart` reads an `mcpServers` map without its
-values, `MiniToml` reads Codex's TOML, and `ImportContext`'s
-`ConversationImporter`/`PromptImporter`/`ImportTargets` do the writing. The
-UI holds a `List<ImportSource>` and draws/drives each one from `tool`, so
-nothing outside a source names a tool's format.
+`antigravity_import_source.dart`). A child only reads: its `read()` fills an
+`ImportData` with what it found and, per kind, the lines about what it could
+not read. The base class (`model/import/import_source.dart`) scans that data
+and imports one kind at a time — chats, instructions, skills, agents, MCP
+servers — through `ImportRun`, which writes and counts it through
+`ImportContext`'s `ConversationImporter`/`PromptImporter`/`ImportTargets`.
+`ImportFiles` reads the files, `ImportRoots` says which folders may be read,
+`ReadOnlySqlite` opens a database on a copy, `mcp_config.dart` reads an
+`mcpServers` map without its values and `MiniToml` reads Codex's TOML. The
+app's `ImportController` calls each kind per source and catches what fails, so
+a kind that fails is named under the tool in the report ("Failed to import:
+Chats") and the rest still run. The UI holds a `List<ImportSource>` and
+draws/drives each one from `tool`, so nothing outside a source names a tool's
+format.
 
 **The rules every source keeps.** Read through `ImportContext.fs` only, and
 only under the tool's own root (`ImportRoots`) and folders a tool recorded;
@@ -17,11 +23,12 @@ never the home directory, temp, Downloads, Entoli's data or cache directory,
 or a path outside those. Never write in the tool's directory: SQLite is
 copied to `tempDir` and opened read-only there (`ReadOnlySqlite`). Every parse
 is tolerant — a bad line is skipped and counted, an unknown type ignored, a
-missing field not an error — and a failure is an issue line, not a throw.
-Only words, instruction files, skills, agents and MCP server definitions are
-taken; settings, permissions, env **values**, models, reasoning, tool calls and
-results are left alone. The ledger (`imports.json`) is keyed by the tool's own
-session/thread id, so a second run skips what it took.
+missing field not an error — and a failure is an issue line against the kind
+it belongs to, not a throw. Only words, instruction files, skills, agents and
+MCP server definitions are taken; settings, permissions, env **values**,
+models, reasoning, tool calls and results are left alone. The ledger
+(`imports.json`) is keyed by the tool's own session/thread id, so a second run
+skips what it took.
 
 ## Claude Code (`~/.claude`)
 
@@ -55,8 +62,8 @@ session/thread id, so a second run skips what it took.
   records, `event_msg` and `turn_context` are skipped.
 - `state_5.sqlite`'s `threads` (id, rollout_path, cwd, title,
   first_user_message) is read through `ReadOnlySqlite` for a title and cwd a
-  rollout lacks; a thread with no session file is counted as an issue, not a
-  conversation.
+  rollout lacks; a database without a `threads` table, and a thread with no
+  session file, are issue lines, not conversations.
 - Instructions: `~/.codex/AGENTS.md` and project `AGENTS.md`.
 - Skills: `~/.agents/skills/<name>/SKILL.md` and project `.agents/skills/`
   (legacy `~/.codex/skills/`, and `~/.codex/prompts/*.md` as single-file
@@ -76,9 +83,11 @@ session/thread id, so a second run skips what it took.
 - `state.sqlite` (V1: `projection_threads`, `projection_thread_messages`) and
   `statev2.sqlite` (V2: `orchestration_v2_projection_threads`, its message
   table, and `orchestration_v2_legacy_imports`), read through
-  `ReadOnlySqlite`. A thread imported from a Claude or Codex session is skipped
-  when the ledger already has that session, and so is one V2 marks as a legacy
-  import of one; T3Code is listed last for the same reason.
+  `ReadOnlySqlite`. A database without its threads or messages table, or
+  whose messages table has no thread or text column, is an issue line. A
+  thread imported from a Claude or Codex session is skipped when the ledger
+  already has that session, and so is one V2 marks as a legacy import of one;
+  T3Code is listed last for the same reason.
 - Not read: attachments, branches, tool activity, and settings beyond MCP.
 
 ## Antigravity (`~/.gemini/antigravity-cli`)

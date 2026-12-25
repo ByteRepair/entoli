@@ -1,19 +1,18 @@
 import "package:path/path.dart" as p;
 
 import "../../model/frontmatter.dart";
+import "../../model/import/import_data.dart";
 import "../../model/import/import_types.dart";
 import "../prompts/skill_validate.dart" show skillSpecKeys;
 import "import_files.dart";
-import "import_run.dart";
 
 /// Reads the markdown prompt files a tool keeps — a skill folder's `SKILL.md`,
 /// a legacy command file, an agent's `.md` — into [ImportData]. Composed into
 /// every source that has them, so the frontmatter mapping is one rule.
 class PromptFiles {
-  PromptFiles(this.files, this.issues);
+  PromptFiles(this.files);
 
   final ImportFiles files;
-  final List<String> issues;
 
   /// The frontmatter keys that are the spec's, the tool's, or a permission or
   /// model: none of them is kept as Entoli skill metadata.
@@ -25,7 +24,8 @@ class PromptFiles {
     ImportData data, {
     String? projectFolder,
   }) async {
-    for (final folder in files.dirsIn(dir)) {
+    final issues = data.issuesOf(ImportKind.skills);
+    for (final folder in files.dirsIn(dir, issues: issues)) {
       final path = p.join(folder.path, "SKILL.md");
       final text = await files.text(path, issues: issues);
       if (text == null) continue;
@@ -39,7 +39,8 @@ class PromptFiles {
     ImportData data, {
     String? projectFolder,
   }) async {
-    for (final file in files.filesIn(dir, suffix: ".md")) {
+    final issues = data.issuesOf(ImportKind.skills);
+    for (final file in files.filesIn(dir, suffix: ".md", issues: issues)) {
       final text = await files.text(file.path, issues: issues);
       if (text == null) continue;
       _addSkill(
@@ -58,7 +59,8 @@ class PromptFiles {
     ImportData data, {
     String? projectFolder,
   }) async {
-    for (final file in files.filesIn(dir, suffix: ".md")) {
+    final issues = data.issuesOf(ImportKind.agents);
+    for (final file in files.filesIn(dir, suffix: ".md", issues: issues)) {
       if (data.agents.any((a) => a.sourcePath == file.path)) continue;
       final text = await files.text(file.path, issues: issues);
       if (text == null) continue;

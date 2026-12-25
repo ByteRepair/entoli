@@ -1,13 +1,13 @@
 import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
+import "../../model/import/import_data.dart";
 import "../../model/import/import_source.dart";
 import "../../model/import/import_tool.dart";
 import "../../model/import/import_types.dart";
 import "../../model/import/import_words.dart";
 import "import_files.dart";
 import "import_roots.dart";
-import "import_run.dart";
 import "mcp_config.dart";
 import "mini_toml.dart";
 import "prompt_files.dart";
@@ -25,48 +25,42 @@ class CodexImportSource extends ImportSource {
 
   final ReadOnlySqlite sqlite;
 
-  /// What the last [scan] read, so an [import] of it does not read the tree
-  /// again.
-  ImportData? _scanned;
-
   @override
   ImportTool get tool => ImportTool.codex;
 
   @override
-  Future<ImportScan> scan() async {
-    final data = await _read();
-    _scanned = data;
-    return ImportScan([ImportRun(context).scanOf(data)]);
-  }
-
-  @override
-  Future<ImportReport> import(ImportSelection selection) async {
-    final data = _scanned ?? await _read();
-    _scanned = null;
-    return ImportRun(context).import(data, selection);
-  }
-
-  Future<ImportData> _read() async {
-    final issues = <String>[];
-    final files = ImportFiles(context.fs, issues);
-    final prompts = PromptFiles(files, issues);
+  Future<ImportData> read() async {
     final roots = ImportRoots(
       context.fs,
       context.home,
       excluded: context.excludedRoots,
     );
-    final root = _root(roots, issues);
-    final data = ImportData(tool: tool, root: root, issues: issues);
-    if (root == null) return data;
+    final chats = <String>[];
+    final root = _root(roots, chats);
+    final data = ImportData(tool: tool, root: root);
+    if (root == null) {
+      data.issuesOf(ImportKind.chats).addAll(chats);
+      return data;
+    }
+    final files = ImportFiles(context.fs);
+    final prompts = PromptFiles(files);
+    final chatIssues = data.issuesOf(ImportKind.chats)..addAll(chats);
+    final instructions = data.issuesOf(ImportKind.instructions);
+    final agents = data.issuesOf(ImportKind.agents);
+    final mcp = data.issuesOf(ImportKind.mcpServers);
 
-    final threads = await _threadsOf(root, issues);
+    final threads = await _threadsOf(root, chatIssues);
 
     final rollouts = [
       for (final dir in [
         p.join(root, "sessions"),
         p.join(root, "archived_sessions"),
       ])
-        ...files.filesUnder(dir, suffixes: const {".jsonl", ".jsonl.zst"}),
+        ...files.filesUnder(
+          dir,
+          suffixes: const {".jsonl", ".jsonl.zst"},
+          issues: chatIssues,
+        ),
     ]..sort((a, b) => a.path.compareTo(b.path));
     final seenRollouts = <String>{};
     for (final file in rollouts) {
@@ -77,7 +71,7 @@ class CodexImportSource extends ImportSource {
         file,
         roots,
         threads,
-        issues,
+        chatIssues,
       );
       if (conversation != null) data.conversations.add(conversation);
     }
@@ -85,12 +79,12 @@ class CodexImportSource extends ImportSource {
         .where((key) => !seenRollouts.contains(key))
         .length;
     if (orphans > 0) {
-      issues.add("$orphans thread(s) have no session file on this machine");
+      chatIssues.add("$orphans thread(s) have no session file on this machine");
     }
 
     final globalInstructions = p.join(root, "AGENTS.md");
-    if (await files.text(globalInstructions, issues: issues) case final text?
-        when text.trim().isNotEmpty) {
+    if (await files.text(globalInstructions, issues: instructions)
+        case final text? when text.trim().isNotEmpty) {
       data.instructions.add(
         ImportedInstructions(sourcePath: globalInstructions, text: text),
       );
@@ -103,11 +97,11 @@ class CodexImportSource extends ImportSource {
     }
     await prompts.skillsIn(p.join(root, "skills"), data);
     await prompts.commandsIn(p.join(root, "prompts"), data);
-    await _tomlAgentsIn(p.join(root, "agents"), data, issues, files);
+    await _tomlAgentsIn(p.join(root, "agents"), data, agents, files);
 
     for (final folder in {...data.projectFolders}.toList()..sort()) {
       final path = p.join(folder, "AGENTS.md");
-      if (await files.text(path, issues: issues) case final text?
+      if (await files.text(path, issues: instructions) case final text?
           when text.trim().isNotEmpty) {
         data.instructions.add(
           ImportedInstructions(
@@ -125,13 +119,13 @@ class CodexImportSource extends ImportSource {
       await _tomlAgentsIn(
         p.join(folder, ".codex", "agents"),
         data,
-        issues,
+        agents,
         files,
         projectFolder: folder,
       );
       final projectConfig = await _toml(
         p.join(folder, ".codex", "config.toml"),
-        issues,
+        mcp,
         files,
       );
       addJsonMcpServers(
@@ -142,7 +136,7 @@ class CodexImportSource extends ImportSource {
     }
 
     addJsonMcpServers(
-      (await _toml(p.join(root, "config.toml"), issues, files))["mcp_servers"],
+      (await _toml(p.join(root, "config.toml"), mcp, files))["mcp_servers"],
       data,
     );
 
@@ -165,13 +159,14 @@ class CodexImportSource extends ImportSource {
   }
 
   Future<_Threads> _threadsOf(String root, List<String> issues) async {
-    final db = await sqlite.open(
-      p.join(root, "state_5.sqlite"),
-      issues: issues,
-    );
+    final path = p.join(root, "state_5.sqlite");
+    final db = await sqlite.open(path, issues: issues);
     if (db == null) return const _Threads();
     try {
-      if (!db.tables().contains("threads")) return const _Threads();
+      if (!db.tables().contains("threads")) {
+        issues.add("${p.basename(path)} has no threads table");
+        return const _Threads();
+      }
       final columns = db.columnsOf("threads");
       String column(String name) => columns.contains(name) ? name : "NULL";
       final rows = db.rows(
@@ -216,7 +211,7 @@ class CodexImportSource extends ImportSource {
     _Threads threads,
     List<String> issues,
   ) async {
-    final records = await files.jsonl(file.path, issues);
+    final records = await files.jsonl(file.path, issues: issues);
     if (records.isEmpty) return null;
     String? id;
     String? cwd;
@@ -292,7 +287,7 @@ class CodexImportSource extends ImportSource {
     ImportFiles files, {
     String? projectFolder,
   }) async {
-    for (final file in files.filesIn(dir, suffix: ".toml")) {
+    for (final file in files.filesIn(dir, suffix: ".toml", issues: issues)) {
       if (data.agents.any((a) => a.sourcePath == file.path)) continue;
       final parsed = await _toml(file.path, issues, files);
       final instructions = parsed["developer_instructions"];

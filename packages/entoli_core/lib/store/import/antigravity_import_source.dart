@@ -1,11 +1,11 @@
 import "package:path/path.dart" as p;
 
+import "../../model/import/import_data.dart";
 import "../../model/import/import_source.dart";
 import "../../model/import/import_tool.dart";
 import "../../model/import/import_types.dart";
 import "import_files.dart";
 import "import_roots.dart";
-import "import_run.dart";
 import "mcp_config.dart";
 
 /// Antigravity CLI's own data, in `~/.gemini/antigravity-cli`: conversation
@@ -17,43 +17,27 @@ import "mcp_config.dart";
 class AntigravityImportSource extends ImportSource {
   AntigravityImportSource(super.context);
 
-  /// What the last [scan] read, so an [import] of it does not read the tree
-  /// again.
-  ImportData? _scanned;
-
   @override
   ImportTool get tool => ImportTool.antigravity;
 
   @override
-  Future<ImportScan> scan() async {
-    final data = await _read();
-    _scanned = data;
-    return ImportScan([ImportRun(context).scanOf(data)]);
-  }
-
-  @override
-  Future<ImportReport> import(ImportSelection selection) async {
-    final data = _scanned ?? await _read();
-    _scanned = null;
-    return ImportRun(context).import(data, selection);
-  }
-
-  Future<ImportData> _read() async {
-    final issues = <String>[];
-    final files = ImportFiles(context.fs, issues);
+  Future<ImportData> read() async {
     final roots = ImportRoots(
       context.fs,
       context.home,
       excluded: context.excludedRoots,
     );
     final root = roots.underHome(".gemini/antigravity-cli");
-    final data = ImportData(tool: tool, root: root, issues: issues);
+    final data = ImportData(tool: tool, root: root);
     if (root == null) return data;
+    final files = ImportFiles(context.fs);
+    final chats = data.issuesOf(ImportKind.chats);
+    final mcp = data.issuesOf(ImportKind.mcpServers);
 
     final history = <String, Map<String, Object?>>{};
     for (final line in await files.jsonl(
       p.join(root, "history.jsonl"),
-      issues,
+      issues: chats,
     )) {
       final id =
           line["conversationId"]?.toString() ??
@@ -61,7 +45,10 @@ class AntigravityImportSource extends ImportSource {
       if (id != null && id.isNotEmpty) history[id] = line;
     }
 
-    for (final conversation in files.dirsIn(p.join(root, "brain"))) {
+    for (final conversation in files.dirsIn(
+      p.join(root, "brain"),
+      issues: chats,
+    )) {
       final id = p.basename(conversation.path);
       final logs = p.join(conversation.path, ".system_generated", "logs");
       String? transcript;
@@ -75,7 +62,7 @@ class AntigravityImportSource extends ImportSource {
       if (transcript == null) continue;
 
       final messages = <ImportedMessage>[];
-      for (final record in await files.jsonl(transcript, issues)) {
+      for (final record in await files.jsonl(transcript, issues: chats)) {
         final step = record["step"] is Map
             ? Map<String, Object?>.from(record["step"] as Map)
             : record;
@@ -115,14 +102,14 @@ class AntigravityImportSource extends ImportSource {
     if (configHome != null) {
       final global = await files.json(
         p.join(configHome, "mcp_config.json"),
-        issues,
+        issues: mcp,
       );
       if (global is Map) addJsonMcpServers(global["mcpServers"], data);
     }
     for (final folder in {...data.projectFolders}.toList()..sort()) {
       final config = await files.json(
         p.join(folder, ".agents", "mcp_config.json"),
-        issues,
+        issues: mcp,
       );
       if (config is Map) {
         addJsonMcpServers(config["mcpServers"], data, projectFolder: folder);

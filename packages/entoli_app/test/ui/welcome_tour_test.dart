@@ -21,6 +21,7 @@ import "package:entoli_core/model/settings/keys.dart";
 import "package:entoli_core/model/config.dart" show AppConfig;
 import "package:entoli_core/model/download.dart";
 import "package:entoli_core/model/l10n/translation.dart";
+import "package:entoli_core/model/import/import_data.dart";
 import "package:entoli_core/model/import/import_source.dart";
 import "package:entoli_core/model/import/import_tool.dart";
 import "package:entoli_core/model/import/import_types.dart";
@@ -897,7 +898,7 @@ void main() {
   });
 }
 
-/// One import source that finds nothing to import.
+/// One import source that finds one conversation to import.
 class _FakeSource extends ImportSource {
   _FakeSource(super.context, this.tool);
 
@@ -905,12 +906,15 @@ class _FakeSource extends ImportSource {
   final ImportTool tool;
 
   @override
-  Future<ImportScan> scan() async =>
-      ImportScan([ToolScan(tool: tool, root: "/root", conversations: 1)]);
-
-  @override
-  Future<ImportReport> import(ImportSelection selection) async =>
-      ImportReport([ToolReport(tool: tool)]);
+  Future<ImportData> read() async =>
+      ImportData(tool: tool, root: "/root")
+        ..conversations.add(
+          const ImportedConversation(
+            sourceId: "s1",
+            title: "Chat",
+            messages: [ImportedMessage(fromUser: true, text: "Hi")],
+          ),
+        );
 }
 
 /// Helium's download, finishing when [installing] does.

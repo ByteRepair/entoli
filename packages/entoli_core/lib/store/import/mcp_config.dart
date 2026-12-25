@@ -1,5 +1,5 @@
+import "../../model/import/import_data.dart";
 import "../../model/import/import_types.dart";
-import "import_run.dart";
 
 /// Reads a tool's MCP server map — `{name: {command, args, env, url, headers}}`
 /// as Claude, T3Code and Antigravity write it, and Codex's

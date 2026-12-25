@@ -1,12 +1,12 @@
 import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
+import "../../model/import/import_data.dart";
 import "../../model/import/import_source.dart";
 import "../../model/import/import_tool.dart";
 import "../../model/import/import_types.dart";
 import "import_files.dart";
 import "import_roots.dart";
-import "import_run.dart";
 import "mcp_config.dart";
 import "prompt_files.dart";
 
@@ -19,57 +19,49 @@ import "prompt_files.dart";
 class ClaudeImportSource extends ImportSource {
   ClaudeImportSource(super.context);
 
-  /// What the last [scan] read, so an [import] of it does not read the tree
-  /// again.
-  ImportData? _scanned;
-
   @override
   ImportTool get tool => ImportTool.claude;
 
   @override
-  Future<ImportScan> scan() async {
-    final data = await _read();
-    _scanned = data;
-    return ImportScan([ImportRun(context).scanOf(data)]);
-  }
-
-  @override
-  Future<ImportReport> import(ImportSelection selection) async {
-    final data = _scanned ?? await _read();
-    _scanned = null;
-    return ImportRun(context).import(data, selection);
-  }
-
-  Future<ImportData> _read() async {
-    final issues = <String>[];
-    final files = ImportFiles(context.fs, issues);
-    final prompts = PromptFiles(files, issues);
+  Future<ImportData> read() async {
     final roots = ImportRoots(
       context.fs,
       context.home,
       excluded: context.excludedRoots,
     );
     final root = roots.underHome(".claude");
-    final data = ImportData(tool: tool, root: root, issues: issues);
+    final data = ImportData(tool: tool, root: root);
     if (root == null) return data;
+    final files = ImportFiles(context.fs);
+    final prompts = PromptFiles(files);
+    final chats = data.issuesOf(ImportKind.chats);
+    final instructions = data.issuesOf(ImportKind.instructions);
+    final mcp = data.issuesOf(ImportKind.mcpServers);
 
     // Sessions: one log per session, one folder per working directory.
-    for (final projectDir in files.dirsIn(p.join(root, "projects"))) {
-      for (final log in files.filesIn(projectDir.path, suffix: ".jsonl")) {
+    for (final projectDir in files.dirsIn(
+      p.join(root, "projects"),
+      issues: chats,
+    )) {
+      for (final log in files.filesIn(
+        projectDir.path,
+        suffix: ".jsonl",
+        issues: chats,
+      )) {
         final conversation = await _conversationOf(
           files,
           log,
           projectDir,
           roots,
-          issues,
+          chats,
         );
         if (conversation != null) data.conversations.add(conversation);
       }
     }
 
     final globalInstructions = p.join(root, "CLAUDE.md");
-    if (await files.text(globalInstructions, issues: issues) case final text?
-        when text.trim().isNotEmpty) {
+    if (await files.text(globalInstructions, issues: instructions)
+        case final text? when text.trim().isNotEmpty) {
       data.instructions.add(
         ImportedInstructions(sourcePath: globalInstructions, text: text),
       );
@@ -90,7 +82,7 @@ class ClaudeImportSource extends ImportSource {
         "CLAUDE.local.md",
       ]) {
         final path = p.join(folder, relative);
-        if (await files.text(path, issues: issues) case final text?
+        if (await files.text(path, issues: instructions) case final text?
             when text.trim().isNotEmpty) {
           data.instructions.add(
             ImportedInstructions(
@@ -104,8 +96,9 @@ class ClaudeImportSource extends ImportSource {
       for (final rule in files.filesIn(
         p.join(folder, ".claude", "rules"),
         suffix: ".md",
+        issues: instructions,
       )) {
-        if (await files.text(rule.path, issues: issues) case final text?
+        if (await files.text(rule.path, issues: instructions) case final text?
             when text.trim().isNotEmpty) {
           data.instructions.add(
             ImportedInstructions(
@@ -133,7 +126,7 @@ class ClaudeImportSource extends ImportSource {
       );
       final projectConfig = await files.json(
         p.join(folder, ".mcp.json"),
-        issues,
+        issues: mcp,
       );
       if (projectConfig is Map) {
         addJsonMcpServers(
@@ -146,7 +139,7 @@ class ClaudeImportSource extends ImportSource {
 
     final sharedPath = p.join(context.home, ".claude.json");
     final shared = roots.mayRead(sharedPath)
-        ? await files.json(sharedPath, issues)
+        ? await files.json(sharedPath, issues: mcp)
         : null;
     if (shared is Map) {
       addJsonMcpServers(shared["mcpServers"], data);
@@ -168,7 +161,7 @@ class ClaudeImportSource extends ImportSource {
     ImportRoots roots,
     List<String> issues,
   ) async {
-    final records = await files.jsonl(log.path, issues);
+    final records = await files.jsonl(log.path, issues: issues);
     if (records.isEmpty) return null;
     final ordered = _mainThread(records);
     final messages = <ImportedMessage>[];

@@ -1,11 +1,11 @@
 import "package:path/path.dart" as p;
 
+import "../../model/import/import_data.dart";
 import "../../model/import/import_source.dart";
 import "../../model/import/import_tool.dart";
 import "../../model/import/import_types.dart";
 import "import_files.dart";
 import "import_roots.dart";
-import "import_run.dart";
 import "mcp_config.dart";
 import "read_only_sqlite.dart";
 
@@ -20,30 +20,11 @@ class T3CodeImportSource extends ImportSource {
 
   final ReadOnlySqlite sqlite;
 
-  /// What the last [scan] read, so an [import] of it does not read the
-  /// databases again.
-  ImportData? _scanned;
-
   @override
   ImportTool get tool => ImportTool.t3code;
 
   @override
-  Future<ImportScan> scan() async {
-    final data = await _read();
-    _scanned = data;
-    return ImportScan([ImportRun(context).scanOf(data)]);
-  }
-
-  @override
-  Future<ImportReport> import(ImportSelection selection) async {
-    final data = _scanned ?? await _read();
-    _scanned = null;
-    return ImportRun(context).import(data, selection);
-  }
-
-  Future<ImportData> _read() async {
-    final issues = <String>[];
-    final files = ImportFiles(context.fs, issues);
+  Future<ImportData> read() async {
     final roots = ImportRoots(
       context.fs,
       context.home,
@@ -57,14 +38,19 @@ class T3CodeImportSource extends ImportSource {
         root = t3;
       }
     }
-    final data = ImportData(tool: tool, root: root, issues: issues);
+    final data = ImportData(tool: tool, root: root);
     if (root == null) return data;
+    final files = ImportFiles(context.fs);
 
-    final settings = await files.json(p.join(root, "settings.json"), issues);
+    final settings = await files.json(
+      p.join(root, "settings.json"),
+      issues: data.issuesOf(ImportKind.mcpServers),
+    );
     if (settings is Map) addJsonMcpServers(settings["mcpServers"], data);
 
     // V1 first, V2 second: V2 copied V1 on first launch and its copy is the
     // one kept where both hold the same thread.
+    final issues = data.issuesOf(ImportKind.chats);
     final conversations = <String, ImportedConversation>{};
     await _readDatabase(
       p.join(root, "state.sqlite"),
@@ -127,7 +113,9 @@ class T3CodeImportSource extends ImportSource {
       );
 
       final messagesByThread = <String, List<Map<String, Object?>>>{};
-      if (messagesTable != null) {
+      if (messagesTable == null) {
+        issues.add("${p.basename(path)} has no messages table");
+      } else {
         final mcols = db.columnsOf(messagesTable);
         final refCol = _pick(mcols, const [
           "thread_id",
@@ -141,7 +129,11 @@ class T3CodeImportSource extends ImportSource {
           "body",
           "message",
         ]);
-        if (refCol != null && textCol != null) {
+        if (refCol == null) {
+          issues.add("$messagesTable has no thread column");
+        } else if (textCol == null) {
+          issues.add("$messagesTable has no text column");
+        } else {
           final order = _pick(mcols, const [
             "created_at",
             "createdAt",

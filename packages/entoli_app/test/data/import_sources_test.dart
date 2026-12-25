@@ -228,16 +228,27 @@ void main() {
     test(
       "import writes the words, prompts and servers, never secrets",
       () async {
-        final report = await source.import(
-          const ImportSelection(tools: {ImportTool.claude}),
-        );
-        final tool = report.tools.single;
-        expect(tool.chats, 1);
-        expect(tool.projects, 1);
-        expect(tool.instructions, 2);
-        expect(tool.skills, 2);
-        expect(tool.agents, 1);
-        expect(tool.mcpServers, 2);
+        const selection = ImportSelection(tools: {ImportTool.claude});
+        final chats = await source.importChats(selection);
+        final instructions = await source.importInstructions(selection);
+        final skills = await source.importSkills(selection);
+        final agents = await source.importAgents(selection);
+        final mcpServers = await source.importMcpServers(selection);
+        expect(chats.imported, 1);
+        expect(chats.projects, 1);
+        expect(instructions.imported, 2);
+        expect(skills.imported, 2);
+        expect(agents.imported, 1);
+        expect(mcpServers.imported, 2);
+        for (final report in [
+          chats,
+          instructions,
+          skills,
+          agents,
+          mcpServers,
+        ]) {
+          expect(report.incomplete, isFalse, reason: "${report.kind}");
+        }
 
         expect(targets.chats, hasLength(1));
         final chat = targets.chats.single;
@@ -289,11 +300,9 @@ void main() {
         ]);
 
         // A second run is a no-op: the ledger has it.
-        final again = await source.import(
-          const ImportSelection(tools: {ImportTool.claude}),
-        );
-        expect(again.tools.single.chats, 0);
-        expect(again.tools.single.skipped, greaterThan(0));
+        final again = await source.importChats(selection);
+        expect(again.imported, 0);
+        expect(again.skipped, 1);
         expect(targets.chats, hasLength(1));
         final scan = (await source.scan()).tools.single;
         expect(scan.alreadyImported, 1);
@@ -468,16 +477,27 @@ void main() {
         final dbPath = p.join(home, ".codex", "state_5.sqlite");
         final before = File(dbPath).readAsBytesSync();
 
-        final report = await source.import(
-          const ImportSelection(tools: {ImportTool.codex}),
-        );
-        final tool = report.tools.single;
-        expect(tool.chats, 2);
-        expect(tool.instructions, 2);
-        expect(tool.skills, 1);
-        expect(tool.agents, 1);
-        expect(tool.mcpServers, 1);
-        expect(tool.projects, 1);
+        const selection = ImportSelection(tools: {ImportTool.codex});
+        final chats = await source.importChats(selection);
+        final instructions = await source.importInstructions(selection);
+        final skills = await source.importSkills(selection);
+        final agents = await source.importAgents(selection);
+        final mcpServers = await source.importMcpServers(selection);
+        expect(chats.imported, 2);
+        expect(chats.projects, 1);
+        expect(instructions.imported, 2);
+        expect(skills.imported, 1);
+        expect(agents.imported, 1);
+        expect(mcpServers.imported, 1);
+        for (final report in [
+          chats,
+          instructions,
+          skills,
+          agents,
+          mcpServers,
+        ]) {
+          expect(report.incomplete, isFalse, reason: "${report.kind}");
+        }
 
         final named = targets.chats.firstWhere(
           (c) => c.title == "Named thread",
@@ -505,13 +525,33 @@ void main() {
         expect(File("$dbPath-wal").existsSync(), isFalse);
         expect(File("$dbPath-shm").existsSync(), isFalse);
 
-        final again = await source.import(
-          const ImportSelection(tools: {ImportTool.codex}),
-        );
-        expect(again.tools.single.chats, 0);
-        expect(again.tools.single.skipped, greaterThanOrEqualTo(2));
+        final again = await source.importChats(selection);
+        expect(again.imported, 0);
+        expect(again.skipped, 2);
       },
     );
+
+    test("a database without a threads table is reported", () async {
+      final dbPath = p.join(home, ".codex", "state_5.sqlite");
+      File(dbPath).deleteSync();
+      final db = sqlite.sqlite3.open(dbPath);
+      try {
+        db.execute("CREATE TABLE something_else (id TEXT)");
+      } finally {
+        db.dispose();
+      }
+
+      final scan = (await source.scan()).tools.single;
+      expect(scan.issues, contains(contains("has no threads table")));
+      expect(scan.conversations, 2);
+
+      final chats = await source.importChats(
+        const ImportSelection(tools: {ImportTool.codex}),
+      );
+      expect(chats.imported, 2);
+      expect(chats.issues, contains(contains("has no threads table")));
+      expect(chats.incomplete, isTrue);
+    });
   });
 
   group("T3Code", () {
@@ -662,12 +702,12 @@ void main() {
         final beforeV1 = File(v1).readAsBytesSync();
         final beforeV2 = File(v2).readAsBytesSync();
 
-        final report = await source.import(
-          const ImportSelection(tools: {ImportTool.t3code}),
-        );
-        final tool = report.tools.single;
-        expect(tool.chats, 2);
-        expect(tool.mcpServers, 1);
+        const selection = ImportSelection(tools: {ImportTool.t3code});
+        final chats = await source.importChats(selection);
+        final mcpServers = await source.importMcpServers(selection);
+        expect(chats.imported, 2);
+        expect(chats.issues, isEmpty);
+        expect(mcpServers.imported, 1);
 
         final titles = targets.chats.map((c) => c.title).toList();
         expect(titles, containsAll(["T3 chat", "Second T3 chat"]));
@@ -717,6 +757,52 @@ void main() {
       expect(scan.conversations, 5);
       expect(wal.readAsBytesSync(), walBefore);
       expect(File("$v1-wal-shm").existsSync(), isFalse);
+    });
+
+    test("a database without a messages table is reported", () async {
+      File(p.join(root, "state.sqlite")).deleteSync();
+      createDb("state.sqlite", (db) {
+        db.execute(
+          "CREATE TABLE projection_threads (id TEXT, title TEXT, cwd TEXT)",
+        );
+        db.execute(
+          "INSERT INTO projection_threads VALUES ('t1', 'T3 chat', ?)",
+          [project],
+        );
+      });
+      File(p.join(root, "statev2.sqlite")).deleteSync();
+
+      final chats = await source.importChats(
+        const ImportSelection(tools: {ImportTool.t3code}),
+      );
+      expect(chats.imported, 0);
+      expect(chats.issues, contains(contains("has no messages table")));
+      expect(chats.incomplete, isTrue);
+    });
+
+    test("a messages table without its text column is reported", () async {
+      File(p.join(root, "state.sqlite")).deleteSync();
+      createDb("state.sqlite", (db) {
+        db.execute(
+          "CREATE TABLE projection_threads (id TEXT, title TEXT, cwd TEXT)",
+        );
+        db.execute(
+          "CREATE TABLE projection_thread_messages "
+          "(thread_id TEXT, role TEXT)",
+        );
+        db.execute(
+          "INSERT INTO projection_threads VALUES ('t1', 'T3 chat', ?)",
+          [project],
+        );
+      });
+      File(p.join(root, "statev2.sqlite")).deleteSync();
+
+      final chats = await source.importChats(
+        const ImportSelection(tools: {ImportTool.t3code}),
+      );
+      expect(chats.imported, 0);
+      expect(chats.issues, contains(contains("has no text column")));
+      expect(chats.incomplete, isTrue);
     });
   });
 
@@ -811,13 +897,14 @@ void main() {
     test(
       "import strips the request wrapper and drops thinking/tools",
       () async {
-        final report = await source.import(
-          const ImportSelection(tools: {ImportTool.antigravity}),
-        );
-        final tool = report.tools.single;
-        expect(tool.chats, 1);
-        expect(tool.projects, 1);
-        expect(tool.mcpServers, 1);
+        const selection = ImportSelection(tools: {ImportTool.antigravity});
+        final chats = await source.importChats(selection);
+        final mcpServers = await source.importMcpServers(selection);
+        expect(chats.imported, 1);
+        expect(chats.projects, 1);
+        expect(mcpServers.imported, 1);
+        expect(chats.incomplete, isFalse);
+        expect(mcpServers.incomplete, isFalse);
 
         final chat = targets.chats.single;
         expect(chat.title, "Antigravity chat");

@@ -1,7 +1,10 @@
 import "package:path/path.dart" as p;
 
 import "../project.dart" show projectNameFrom;
+import "import_kind.dart";
 import "import_tool.dart";
+
+export "import_kind.dart";
 
 /// One line of a foreign conversation.
 class ImportedMessage {
@@ -239,34 +242,79 @@ class ImportSelection {
   );
 }
 
-/// What one source wrote.
-class ToolReport {
-  const ToolReport({
-    required this.tool,
-    this.chats = 0,
+/// What one kind's import wrote, and the lines about what it could not read
+/// or write.
+class KindReport {
+  const KindReport({
+    required this.kind,
+    this.imported = 0,
     this.projects = 0,
-    this.instructions = 0,
-    this.skills = 0,
-    this.agents = 0,
-    this.mcpServers = 0,
     this.skipped = 0,
     this.failed = 0,
     this.issues = const [],
   });
 
-  final ImportTool tool;
-  final int chats;
+  final ImportKind kind;
+
+  /// The items of this kind that landed.
+  final int imported;
+
+  /// Projects this kind's import made. A project is one among the kinds that
+  /// share its folder, so it is counted where it was first made.
   final int projects;
-  final int instructions;
-  final int skills;
-  final int agents;
-  final int mcpServers;
   final int skipped;
+
+  /// The items of this kind that could not be written.
   final int failed;
+
+  /// What could not be read or written for this kind.
   final List<String> issues;
+
+  /// Whether the kind arrived incomplete: an item failed, or a line says
+  /// something of it could not be read.
+  bool get incomplete => failed > 0 || issues.isNotEmpty;
+}
+
+/// What one source wrote: a report for each kind it ran.
+class ToolReport {
+  const ToolReport({required this.tool, this.kinds = const []});
+
+  final ImportTool tool;
+
+  /// What each kind that ran wrote, in the order they ran.
+  final List<KindReport> kinds;
+
+  /// The kinds that could not run or arrived incomplete.
+  List<ImportKind> get failedKinds => [
+    for (final report in kinds)
+      if (report.incomplete) report.kind,
+  ];
+
+  int _imported(ImportKind kind) => kinds
+      .where((report) => report.kind == kind)
+      .fold(0, (n, report) => n + report.imported);
+
+  int get chats => _imported(ImportKind.chats);
+  int get instructions => _imported(ImportKind.instructions);
+  int get skills => _imported(ImportKind.skills);
+  int get agents => _imported(ImportKind.agents);
+  int get mcpServers => _imported(ImportKind.mcpServers);
+
+  int get projects => kinds.fold(0, (n, report) => n + report.projects);
+  int get skipped => kinds.fold(0, (n, report) => n + report.skipped);
+  int get failed => kinds.fold(0, (n, report) => n + report.failed);
 
   int get imported =>
       chats + projects + instructions + skills + agents + mcpServers;
+
+  /// The lines about one kind.
+  List<String> issuesOf(ImportKind kind) => [
+    for (final report in kinds)
+      if (report.kind == kind) ...report.issues,
+  ];
+
+  /// Every line, one kind after another.
+  List<String> get allIssues => [for (final report in kinds) ...report.issues];
 }
 
 /// What a run of one or more sources wrote.
@@ -275,5 +323,5 @@ class ImportReport {
 
   final List<ToolReport> tools;
 
-  List<String> get issues => [for (final tool in tools) ...tool.issues];
+  List<String> get issues => [for (final tool in tools) ...tool.allIssues];
 }

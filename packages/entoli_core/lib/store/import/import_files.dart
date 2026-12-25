@@ -6,27 +6,31 @@ import "package:path/path.dart" as p;
 
 /// Reading the files an import source finds: the tolerant readers every source
 /// shares, composed in rather than copied. A file that will not read, or a
-/// line that is not JSON, is one line in [issues] and never a throw.
+/// line that is not JSON, is one line in the `issues` the call is given —
+/// the list of the kind it belongs to — and never a throw.
 class ImportFiles {
-  ImportFiles(this.fs, [this.issues]);
+  ImportFiles(this.fs);
 
   final FileSystem fs;
 
-  /// Where a file or folder that will not read is reported, where the source
-  /// has a place for it.
-  final List<String>? issues;
-
   /// The directories directly under [dir], sorted.
-  List<Directory> dirsIn(String dir) =>
-      _list<Directory>(dir, (entity) => entity is Directory ? entity : null);
+  List<Directory> dirsIn(String dir, {required List<String> issues}) =>
+      _list<Directory>(
+        dir,
+        issues,
+        (entity) => entity is Directory ? entity : null,
+      );
 
   /// The files directly under [dir] whose name ends with [suffix], sorted.
-  List<File> filesIn(String dir, {String suffix = ""}) =>
-      _list<File>(dir, (entity) {
-        if (entity is! File) return null;
-        if (suffix.isNotEmpty && !entity.path.endsWith(suffix)) return null;
-        return entity;
-      });
+  List<File> filesIn(
+    String dir, {
+    String suffix = "",
+    required List<String> issues,
+  }) => _list<File>(dir, issues, (entity) {
+    if (entity is! File) return null;
+    if (suffix.isNotEmpty && !entity.path.endsWith(suffix)) return null;
+    return entity;
+  });
 
   /// Every file under [dir] whose name ends with [suffix] or any of
   /// [suffixes], sorted.
@@ -34,7 +38,8 @@ class ImportFiles {
     String dir, {
     String suffix = "",
     Set<String> suffixes = const {},
-  }) => _list<File>(dir, (entity) {
+    required List<String> issues,
+  }) => _list<File>(dir, issues, (entity) {
     if (entity is! File) return null;
     final path = entity.path;
     if (suffix.isNotEmpty && !path.endsWith(suffix)) return null;
@@ -46,6 +51,7 @@ class ImportFiles {
   /// one line in [issues] and reads as empty.
   List<T> _list<T extends FileSystemEntity>(
     String dir,
+    List<String> issues,
     T? Function(FileSystemEntity entity) keep, {
     bool recursive = false,
   }) {
@@ -61,26 +67,26 @@ class ImportFiles {
         if (kept != null) out.add(kept);
       }
     } catch (e) {
-      issues?.add("could not list ${p.basename(dir)}: $e");
+      issues.add("could not list ${p.basename(dir)}: $e");
     }
     out.sort((a, b) => a.path.compareTo(b.path));
     return out;
   }
 
   /// The text at [path], or null where it is not there or will not read.
-  Future<String?> text(String path, {List<String>? issues}) async {
+  Future<String?> text(String path, {required List<String> issues}) async {
     try {
       final file = fs.file(path);
       if (!file.existsSync()) return null;
       return await file.readAsString();
     } catch (e) {
-      (issues ?? this.issues)?.add("could not read ${p.basename(path)}: $e");
+      issues.add("could not read ${p.basename(path)}: $e");
       return null;
     }
   }
 
   /// [path] read as JSON, or null where it is not there, not JSON or an error.
-  Future<Object?> json(String path, List<String> issues) async {
+  Future<Object?> json(String path, {required List<String> issues}) async {
     final raw = await text(path, issues: issues);
     if (raw == null) return null;
     try {
@@ -95,9 +101,9 @@ class ImportFiles {
   /// kept, one that does not is one line in [issues]. A `.jsonl.zst` is
   /// decompressed here.
   Future<List<Map<String, dynamic>>> jsonl(
-    String path,
-    List<String> issues,
-  ) async {
+    String path, {
+    required List<String> issues,
+  }) async {
     final String raw;
     if (path.endsWith(".zst")) {
       try {
