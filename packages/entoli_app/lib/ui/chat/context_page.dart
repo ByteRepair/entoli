@@ -45,8 +45,6 @@ class ContextPage extends ConsumerWidget {
         ref.watch(chatViewProvider(chatId).select((s) => s.chat))?.contexts ??
         const <String, ContextUsage>{};
     final settings = ref.watch(appSettingsProvider);
-    final window =
-        ref.watch(contextWindowProvider(chatId)).value ?? settings.totalContext;
     final threshold = settings.autoCompact ? settings.autoCompactPercent : null;
     final authors = contexts.keys.toList()..sort();
     return Scaffold(
@@ -65,7 +63,16 @@ class ContextPage extends ConsumerWidget {
                     author: author,
                     project: project,
                     usage: contexts[author]!,
-                    window: window,
+                    window:
+                        ref
+                            .watch(
+                              contextWindowProvider((
+                                chatId: chatId,
+                                participant: nameOf(author),
+                              )),
+                            )
+                            .value ??
+                        settings.totalContext,
                     threshold: threshold,
                   ),
                   const SizedBox(height: 12),

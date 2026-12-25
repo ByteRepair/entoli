@@ -466,14 +466,17 @@ class _AgentEditorPageState extends ConsumerState<AgentEditorPage> {
       say(context, context.tr.settings.writeTheSystemPromptFirst);
       return;
     }
-    var agent = widget.initial.edited(
-      name: name,
-      description: _description.text,
-      instructions: _body,
-      tools: _tools.written,
-    );
-    agent = agent.withPreferredLlm(_preferredLlm);
-    Navigator.of(context).pop((agent: agent, face: _face));
+    Navigator.of(context).pop((
+      agent: widget.initial
+          .edited(
+            name: name,
+            description: _description.text,
+            instructions: _body,
+            tools: _tools.written,
+          )
+          .withPreferredLlm(_preferredLlm),
+      face: _face,
+    ));
   }
 
   Widget? _group(ToolGroup group) {

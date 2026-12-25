@@ -87,8 +87,9 @@ abstract class DelegationTool extends AgentTool {
   }
 }
 
-List<String> _idNote(String id) => [
-  "Sub-agent id: $id. `$sendMessageToolName` to it to carry it on.",
+List<String> _idNote(String id, {required bool message}) => [
+  "Sub-agent id: $id."
+      "${message ? " `$sendMessageToolName` to it to carry it on." : ""}",
 ];
 
 /// Spawns a sub-agent that runs a task to its end and answers with its final
@@ -192,7 +193,9 @@ class TaskTool extends DelegationTool {
     );
     final result = await turn.perform(action);
     return ToolResultEvent(
-      toolRan(call, result).copyWith(notes: _idNote(call.id)),
+      toolRan(call, result).copyWith(
+        notes: _idNote(call.id, message: SendMessageTool(offer).handed),
+      ),
     );
   }
 
@@ -215,12 +218,11 @@ class SendMessageTool extends DelegationTool {
   String get name => sendMessageToolName;
 
   @override
-  bool get offered =>
-      (offer.caps.task && offer.participants == null) || offer.parent;
+  bool get offered => (offer.caps.task && !offer.omada) || offer.parent;
 
   @override
   String get description => [
-    if (offer.caps.task)
+    if (offer.caps.task && !offer.omada)
       "Send a message to a sub-agent{{#$startSessionToolName}} or "
           "sub-session{{/$startSessionToolName}} this conversation started, "
           "by its id. One that is working reads it at its next step, and its "
@@ -245,14 +247,14 @@ class SendMessageTool extends DelegationTool {
       "to": {
         "type": "string",
         "description": [
-          if (offer.caps.task)
+          if (offer.caps.task && !offer.omada)
             "The sub-agent's{{#$startSessionToolName}} or sub-session's"
                 "{{/$startSessionToolName}} id.",
           if (offer.parent) '"$parentAddress" for the agent that started you.',
         ].join(" "),
       },
       "message": {"type": "string", "description": "What to tell it."},
-      if (offer.caps.task && offer.delegatesInBackground)
+      if (offer.caps.task && !offer.omada && offer.delegatesInBackground)
         "background": {
           "type": "boolean",
           "description":
@@ -310,8 +312,7 @@ class StartSessionTool extends AgentTool {
   String get name => startSessionToolName;
 
   @override
-  bool get offered =>
-      offer.caps.task && offer.sessions && offer.participants == null;
+  bool get offered => offer.caps.task && offer.sessions && !offer.omada;
 
   @override
   String get fragment =>
@@ -399,12 +400,11 @@ class StopTool extends AgentTool {
   String get name => stopToolName;
 
   @override
-  bool get offered =>
-      (offer.caps.task && offer.participants == null) || offer.background;
+  bool get offered => offer.caps.task || offer.background;
 
   @override
   String get description => [
-    if (offer.caps.task && offer.participants == null)
+    if (offer.caps.task)
       "Stop a sub-agent{{#$startSessionToolName}} or sub-session"
           "{{/$startSessionToolName}} at work, by its id, when its work is no "
           "longer needed. What it did so far is kept"
@@ -417,23 +417,20 @@ class StopTool extends AgentTool {
   ].join(" ");
 
   @override
-  Map<String, dynamic> get schema {
-    final subAgents = offer.caps.task && offer.participants == null;
-    return {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": subAgents
-              ? "The sub-agent's{{#$startSessionToolName}} or sub-session's"
-                    "{{/$startSessionToolName}} id"
-                    "${offer.background ? ", or the job's number" : ""}."
-              : "The job's number.",
-        },
+  Map<String, dynamic> get schema => {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": offer.caps.task
+            ? "The sub-agent's{{#$startSessionToolName}} or sub-session's"
+                  "{{/$startSessionToolName}} id"
+                  "${offer.background ? ", or the job's number" : ""}."
+            : "The job's number.",
       },
-      "required": ["id"],
-    };
-  }
+    },
+    "required": ["id"],
+  };
 
   @override
   Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {

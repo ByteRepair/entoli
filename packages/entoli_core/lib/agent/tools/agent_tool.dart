@@ -173,10 +173,14 @@ class ToolOffer {
   /// Its sub-agents may work in the background: only a chat's outside an
   /// Omada room, since a sub-agent's report would reach nobody once that
   /// sub-agent had finished, and a room's members share one inbox.
-  bool get delegatesInBackground => !oneShot && participants == null;
+  bool get delegatesInBackground => !oneShot && !omada;
 
   /// The room's members, on an Omada turn; null on any other.
   final List<PromptDocument>? participants;
+
+  /// An Omada room's turn: its members share one inbox, so a member's
+  /// sub-agents are its own and foreground.
+  bool get omada => participants != null;
 
   /// The turn may decline its say with `end_turn` — see
   /// `BuiltinAgent.mayDecline`.

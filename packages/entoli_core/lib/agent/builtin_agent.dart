@@ -52,7 +52,6 @@ import "tools/plan_tools.dart" show readPlan;
 import "tools/registry.dart";
 import "tools/tool_scopes.dart";
 import "tools/skill_tool.dart" show SkillTool;
-import "tools/delegation_tools.dart" show TaskTool;
 import "tools/turn.dart";
 import "builtin_options.dart";
 import "system_prompt.dart";
@@ -1278,7 +1277,7 @@ class BuiltinAgent implements Turn {
       // A mention hands work to an agent not in the room. In an Omada room
       // every library agent is a member, so its turn is the room's to
       // schedule and `task` stays for private sub-agents alone.
-      delegates: TaskTool(offer).handed && offer.participants == null
+      delegates: offer.caps.task && !offer.omada
           ? [
               for (final name in mentions)
                 if (name != viewer) name,

@@ -71,7 +71,10 @@ class ChatController extends Notifier<ChatViewState>
     // A switch to a model with a smaller window: the session sized against
     // the old one may be past the new one's threshold, and the next turn would
     // send all of it — to a CLI program as one line on its stdin.
-    ref.listen(contextWindowProvider(chatId), (previous, next) {
+    ref.listen(contextWindowProvider((chatId: chatId, participant: null)), (
+      previous,
+      next,
+    ) {
       final (before, now) = (previous?.value, next.value);
       if (before != null && now != null && now < before) {
         unawaited(_gate.compact(_maybeAutoCompact));

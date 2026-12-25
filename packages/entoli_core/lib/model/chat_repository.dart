@@ -1298,6 +1298,7 @@ ModelChoice? preferredModelOf({
   required AppSettings settings,
   bool Function(ModelChoice pick) here = _everywhere,
 }) {
+  if (!AgentDefinition.mayPreferLlm(participant)) return null;
   final preferred = AgentDefinition.of(
     library.find(CompletionKind.agent, participant),
   ).preferredLlm;

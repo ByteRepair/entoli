@@ -2391,6 +2391,42 @@ void main() {
       omada: false,
     );
 
+    Delegation room(String participant) => backend.delegation!(
+      chat,
+      project: null,
+      conversation: const [],
+      compactions: const [],
+      parentChat: null,
+      participant: participant,
+      omada: true,
+    );
+
+    test(
+      "an Omada member's call is theirs to stop, and not another's",
+      () async {
+        await wire([
+          [saidOnly("one")],
+        ]);
+        final hold = client.holds[0] = Completer<void>();
+        final action = await room(
+          "general",
+        ).start(id: "s1", agent: "general", prompt: "look");
+        await working("s1");
+
+        expect(action.canStop, isTrue);
+        expect(action.canBackground, isFalse);
+        expect(rooms.of(chatId).actionOf("s1")?.canStop, isTrue);
+
+        final theirs = await room("athena").stop("s1");
+        expect(theirs.returnCode, -1);
+        expect(theirs.exceptionInfo, contains("No sub-agent is called s1"));
+
+        await action.stop();
+        hold.complete();
+        await action.result;
+      },
+    );
+
     test(
       "a foreground call moved midway answers at once, and reports once",
       () async {

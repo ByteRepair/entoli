@@ -7,6 +7,7 @@ import "../chat_repository.dart";
 import "../l10n/translation.dart";
 import "../log.dart";
 import "../models.dart";
+import "../prompt_library.dart" show nameOf;
 import "loading.dart";
 import "rewrites.dart";
 import "room_command.dart";
@@ -81,10 +82,11 @@ final class Compactions implements RoomCommand {
     required String? instructions,
     bool recheck = false,
     bool Function()? stopped,
+    String? viewer,
   }) async {
     final chat = _view.chat;
     if (chat == null) return null;
-    final outcome = await _summarize(chat, instructions);
+    final outcome = await _summarize(chat, instructions, viewer: viewer);
     if (_view.isClosed || (recheck && _view.isRunning)) return null;
     // A stop does not reach the summarizer: a command stopped meanwhile
     // lands nothing.
@@ -108,18 +110,17 @@ final class Compactions implements RoomCommand {
     await _loading.done;
     final current = _view.chat;
     if (current == null) return;
-    final reading =
-        used ??
-        current.messages
-            .lastWhereOrNull((m) => m.role == MessageRole.assistant)
-            ?.context
-            ?.total;
+    final last = current.messages.lastWhereOrNull(
+      (m) => m.role == MessageRole.assistant,
+    );
+    final author = nameOf(last?.author);
+    final reading = used ?? last?.context?.total;
     // Read before the guards: the turn that asks for this is settling still.
     if (reading == null ||
         !await _repo.fillsContext(
           _conversation.chatId,
           reading,
-          participant: _lead(current),
+          participant: author,
         )) {
       return;
     }
@@ -131,17 +132,21 @@ final class Compactions implements RoomCommand {
         chat.messages.lastOrNull?.id) {
       return;
     }
-    await _compact(instructions: null, recheck: true);
+    await _compact(instructions: null, recheck: true, viewer: author);
   }
 
-  Future<CompactOutcome> _summarize(Chat chat, String? instructions) async {
+  Future<CompactOutcome> _summarize(
+    Chat chat,
+    String? instructions, {
+    String? viewer,
+  }) async {
     try {
       return await _repo.compact(
         _conversation,
         history: chat.messages,
         compactions: chat.compactions,
         instructions: instructions,
-        viewer: _lead(chat),
+        viewer: viewer ?? _lead(chat),
       );
     } catch (e) {
       logFailure("compact", "compact failed for ${_conversation.chatId}", e);

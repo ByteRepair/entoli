@@ -283,6 +283,7 @@ void main() {
 
         final tools = client.calls.single.tools.map((t) => t.name).toSet();
         expect(tools, contains("task"));
+        expect(tools, contains("stop"));
         expect(tools, isNot(contains("send_message")));
         expect(tools, isNot(contains("start_session")));
         final task = client.calls.single.tools.firstWhere(
@@ -292,6 +293,12 @@ void main() {
           (task.schema["properties"] as Map).containsKey("background"),
           isFalse,
         );
+        expect(task.description, isNot(contains("send_message")));
+        final stop = client.calls.single.tools.firstWhere(
+          (t) => t.name == "stop",
+        );
+        expect(stop.description, contains("sub-agent"));
+        expect(stop.description, isNot(contains("send_message")));
         final turnMessage = client.sent.first[1].text;
         expect(turnMessage, contains(myTeamNote!));
       },

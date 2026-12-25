@@ -84,20 +84,18 @@ class SubAgentRooms {
       conversation: conversation,
       compactions: compactions,
       owner: omada && ref.isChat ? participant : null,
-      omada: omada,
-      // An Omada member's sub-agent is foreground and cannot message the
-      // room back: the room shares one inbox between its members.
-      parent: omada
-          ? null
-          : switch (ref.parent) {
-              _? => _ParentAgent(this, ref),
-              null when parentChat != null => _ParentSession(
-                this,
-                ref,
-                parentChat,
-              ),
-              null => null,
-            },
+      // A member's sub-agent cannot message the room back: the room shares
+      // one inbox between its members. A nested sub-agent's parent is the
+      // sub-agent it belongs to, which is the member's alone.
+      parent: switch (ref.parent) {
+        final parent? when !omada || !parent.isChat => _ParentAgent(this, ref),
+        null when parentChat != null && !omada => _ParentSession(
+          this,
+          ref,
+          parentChat,
+        ),
+        _ => null,
+      },
       sessions: ref.isChat && parentChat == null && !omada ? sessions : null,
     );
   }

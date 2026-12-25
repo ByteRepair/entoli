@@ -32,6 +32,11 @@ class _Children implements ChatSubAgents {
       .where((entry) => entry.value.owner == owner)
       .map((entry) => entry.key);
 
+  bool _askedBy(String id, String? owner) {
+    final asked = _asked[id];
+    return asked != null && asked.owner == owner;
+  }
+
   void asked(
     _SubAgent sub, {
     required String callId,
@@ -93,8 +98,7 @@ class _Children implements ChatSubAgents {
     List<Message> conversation, {
     String? owner,
   }) async =>
-      (_asked.containsKey(id) && _asked[id]!.owner == owner) ||
-          taskIds(conversation, owner: owner).contains(id)
+      _askedBy(id, owner) || taskIds(conversation, owner: owner).contains(id)
       ? _registry._reopen(_parent.child(id))
       : null;
 
@@ -121,12 +125,13 @@ class _Children implements ChatSubAgents {
           part.result.callId: part.result,
     };
     final answered = results.keys.toSet();
-    // Background work is a chat's alone: an Omada room has none.
+    // Only a call answered as one in the background left work to carry on: a
+    // foreground call was waited on, and an Omada member's is foreground.
     final tasks = [
       for (final message in conversation)
         for (final part in message.parts.whereType<ToolCallPart>())
           if (part.toolCall.name == taskToolName &&
-              answered.contains(part.toolCall.id))
+              results[part.toolCall.id]?.backgrounded == true)
             part.toolCall,
     ];
     for (final task in tasks) {
@@ -145,7 +150,7 @@ class _Children implements ChatSubAgents {
           () => sub.room.resumeAnswering(asked.id),
         );
       } else if (sub == null || !sub.wasAsked(task.id)) {
-        await _askAgain(task, results[task.id]!, sub);
+        await _askAgain(task, sub);
       }
     }
   }
@@ -154,14 +159,7 @@ class _Children implements ChatSubAgents {
   /// began it, still waiting for a place when the app went, asked again. A
   /// wait stopped is written down as it ends, so only one the app's going
   /// cut off is here.
-  Future<void> _askAgain(
-    ToolCall task,
-    ToolResult answer,
-    _SubAgent? opened,
-  ) async {
-    // Answered as started in the background, whatever the call asked for:
-    // anything else was answered, or refused, where it was made.
-    if (!answer.backgrounded) return;
+  Future<void> _askAgain(ToolCall task, _SubAgent? opened) async {
     final args = decodeArgs(task.argumentsJson);
     if (args case {
       "agent": final String agent,
@@ -252,8 +250,7 @@ class _Children implements ChatSubAgents {
 
   /// What sub-agent [id] is answering now, where it is at work, and owned by
   /// [owner] where the parent is a room.
-  RunningSubAgent? at(String id, {String? owner}) =>
-      _asked.containsKey(id) && _asked[id]!.owner == owner
+  RunningSubAgent? at(String id, {String? owner}) => _askedBy(id, owner)
       ? running.value.firstWhereOrNull((r) => r.id == id)
       : null;
 
@@ -344,8 +341,10 @@ final class _ListedCall implements CallControls {
   final _Children _children;
   final RunningSubAgent listed;
 
+  /// The user's stop reaches any sub-agent listed in the room, whichever
+  /// member's turn started it.
   @override
-  bool get canStop => _children.at(listed.id) != null;
+  bool get canStop => _children._asked.containsKey(listed.id);
 
   @override
   bool get canBackground => false;

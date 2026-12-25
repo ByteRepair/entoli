@@ -11,7 +11,6 @@ class _TurnDelegation implements Delegation {
     required this.conversation,
     required this.compactions,
     this.owner,
-    this.omada = false,
     this.parent,
     this.sessions,
   });
@@ -25,10 +24,6 @@ class _TurnDelegation implements Delegation {
   /// Who answers a chat's turn, which owns the sub-agents its `task` starts;
   /// null on a sub-agent's own turn, whose conversation is already its own.
   final String? owner;
-
-  /// Whether the project runs as an Omada room: its members' sub-agents are
-  /// foreground, member-scoped work, not sub-sessions or background reports.
-  final bool omada;
 
   final _Parent? parent;
   final SubSessions? sessions;
@@ -45,8 +40,8 @@ class _TurnDelegation implements Delegation {
 
   /// Only a chat's sub-agents run in the background: a sub-agent's report
   /// would reach nobody once the sub-agent had finished. An Omada room has
-  /// none, its members sharing the chat's inbox.
-  bool get _runsInBackground => _ref.isChat && !omada;
+  /// none: its owner is the member whose turn it is.
+  bool get _runsInBackground => _ref.isChat && owner == null;
 
   /// How a stop under way ends a sub-agent: the app going away leaves it to
   /// be carried on, the user's stop does not.
@@ -302,7 +297,8 @@ final class _SubAgentAction implements TurnAction {
   _Wait? _held;
 
   @override
-  bool get canStop => _delegation._children.at(_sub.id) != null;
+  bool get canStop =>
+      _delegation._children.at(_sub.id, owner: _delegation.owner) != null;
 
   @override
   bool get canBackground =>

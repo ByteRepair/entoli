@@ -55,12 +55,14 @@ at all) — and the agent reports it through `onUsage`, which `usageFor`
 answers from. A provider that reports nothing reports nothing, and the
 estimate (`length/4`, in `compact_prompt.dart`) is the summarizer's own
 budget, not the threshold's — compacting on a guess is not the trigger's
-business. The window is the room's model's: a sub-agent's preferred LLM where
-its agent names one that can run, else the chat's model's. `contextWindowProvider`
-resolves the chat's choice from its meta the way a turn does (`chatModelOf`)
-and asks `contextWindowOf` for the catalog's number among the endpoints a turn
-would reach, so it is there before any turn after a restart and follows a
-model change.
+business. The window is the last reply's model's: the preferred LLM of the agent
+that wrote it where one can run — a sub-agent's, or an Omada member's — else
+the chat's model's, and both auto-compaction and the summarizer use that agent
+(an explicit `/compact` uses the room's lead). `contextWindowProvider` resolves
+the chat's choice from its meta the way a turn does (`chatModelOf`), or the
+agent's preferred LLM where one can run, and asks `contextWindowOf` for the
+catalog's number among the endpoints a turn would reach, so it is there before
+any turn after a restart and follows a model change.
 
 **Total Context is a ceiling, not only a guess.** `AppSettings.totalContext`
 ("Total Context" under Settings > LLMs, 256k default) is the most any chat is

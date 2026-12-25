@@ -1506,26 +1506,27 @@ final availableModelsProvider = FutureProvider<List<ModelOption>>((ref) {
   return ref.watch(agentBackendProvider).models();
 });
 
-/// The window [chatId]'s model runs in: its choice or the app default, held to
-/// the settings' Total Context and read from the chat's meta.
-final contextWindowProvider = FutureProvider.autoDispose.family<int, String>((
-  ref,
-  chatId,
-) async {
-  final repo = ref.watch(chatRepositoryProvider);
-  // Rebuilt for Total Context, which the window is held to.
-  ref.watch(resolvedSettingsProvider);
-  final sub = repo.changes.listen((event) {
-    if (event is MetaChanged && event.chatId == chatId) ref.invalidateSelf();
-  });
-  void catalogChanged() => ref.invalidateSelf();
-  ModelCatalog.notifier.addListener(catalogChanged);
-  ref.onDispose(() {
-    sub.cancel();
-    ModelCatalog.notifier.removeListener(catalogChanged);
-  });
-  return repo.contextWindowOf(chatId);
-});
+/// The window [chatId]'s model runs in, or [participant]'s preferred LLM's
+/// where one can run: held to the settings' Total Context and read from the
+/// chat's meta.
+final contextWindowProvider = FutureProvider.autoDispose
+    .family<int, ({String chatId, String? participant})>((ref, key) async {
+      final repo = ref.watch(chatRepositoryProvider);
+      // Rebuilt for Total Context, which the window is held to.
+      ref.watch(resolvedSettingsProvider);
+      final sub = repo.changes.listen((event) {
+        if (event is MetaChanged && event.chatId == key.chatId) {
+          ref.invalidateSelf();
+        }
+      });
+      void catalogChanged() => ref.invalidateSelf();
+      ModelCatalog.notifier.addListener(catalogChanged);
+      ref.onDispose(() {
+        sub.cancel();
+        ModelCatalog.notifier.removeListener(catalogChanged);
+      });
+      return repo.contextWindowOf(key.chatId, participant: key.participant);
+    });
 
 /// The same models in one shared order, sorted here rather than rebuilt on
 /// every settings keystroke.
