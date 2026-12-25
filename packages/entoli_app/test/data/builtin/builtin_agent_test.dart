@@ -1785,7 +1785,7 @@ void main() {
         expect(pdfAnswer.returnCode, 0);
         expect(
           pdfAnswer.output,
-          allOf(contains("spec.pdf"), contains("pdftotext")),
+          allOf(contains("spec.pdf"), contains("command at that path")),
         );
         expect(
           (await answered("shot.png", png, seesImages: false)).output,
