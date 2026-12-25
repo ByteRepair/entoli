@@ -1,6 +1,7 @@
 import "package:http/http.dart" as http;
 
 import "../../../model/llm_provider.dart";
+import "../../../model/provider_logo.dart";
 import "../anthropic_client.dart";
 import "../http_stream.dart";
 import "../llm_client.dart";
@@ -51,4 +52,7 @@ class AnthropicProvider extends AnthropicCompatibleProvider {
     policy: "https://www.anthropic.com/legal/commercial-terms",
     keyUrl: "https://platform.claude.com/settings/keys",
   );
+
+  @override
+  ProviderLogo get logo => ProviderLogo.anthropic;
 }

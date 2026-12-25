@@ -5,6 +5,7 @@ import "package:entoli_core/model/server_model.dart";
 import "package:entoli_core/model/local_model.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_info.dart";
+import "package:entoli_core/model/provider_logo.dart";
 import "package:entoli_core/model/model_registry.dart" show ModelCatalog;
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart";
@@ -91,6 +92,9 @@ class AppleFmProvider extends LlmProvider with KeyFree {
   const AppleFmProvider(super.config, this.probe);
 
   final AppleFmProbe probe;
+
+  @override
+  ProviderLogo get logo => ProviderLogo.onDevice;
 
   @override
   LlmClient client(String? apiKey) => AppleFmClient(probe);

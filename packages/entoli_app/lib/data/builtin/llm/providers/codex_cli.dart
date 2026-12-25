@@ -9,6 +9,7 @@ import "package:path/path.dart" as p;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_info.dart";
+import "package:entoli_core/model/provider_logo.dart";
 import "package:entoli_core/model/provider_usage.dart";
 import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/agent/llm/openai_client.dart" show inlineText;
@@ -40,6 +41,9 @@ class CodexCliProvider extends CliProvider with OfferedByName {
     defaultModelId: "gpt-6-luna",
     defaultLightModelId: "gpt-5.6-luna",
   );
+
+  @override
+  ProviderLogo get logo => ProviderLogo.codex;
 
   @override
   String get defaultCommand => "codex";

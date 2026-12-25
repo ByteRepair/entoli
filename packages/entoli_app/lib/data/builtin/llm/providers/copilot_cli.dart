@@ -4,6 +4,7 @@ import "package:entoli_core/model/l10n/translation.dart";
 import "package:http/http.dart" as http;
 import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_info.dart";
+import "package:entoli_core/model/provider_logo.dart";
 import "package:entoli_core/agent/llm/providers/provider.dart";
 
 import "../../../../core/l10n/translation.dart";
@@ -33,6 +34,9 @@ class CopilotCliProvider extends AcpProvider with OfferedByName {
     defaultModelId: "claude-sonnet-4.5",
     defaultLightModelId: "claude-haiku-4.5",
   );
+
+  @override
+  ProviderLogo get logo => ProviderLogo.copilot;
 
   @override
   String get defaultCommand => "copilot";

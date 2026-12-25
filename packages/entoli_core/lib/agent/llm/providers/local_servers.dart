@@ -3,6 +3,7 @@ import "dart:convert";
 import "package:http/http.dart" as http;
 
 import "../../../model/llm_provider.dart";
+import "../../../model/provider_logo.dart";
 import "../../../model/server_model.dart";
 import "../http_stream.dart";
 import "provider.dart";
@@ -59,6 +60,9 @@ class OllamaProvider extends LocalServerProvider with OllamaCompat {
   );
 
   static const _terms = PresetTerms(maker: "Ollama", prompts: PromptUse.local);
+
+  @override
+  ProviderLogo get logo => ProviderLogo.ollama;
 
   /// `/api/tags` names the models and `/api/show` says what each can do,
   /// asked of every model at once.
@@ -144,6 +148,9 @@ class LmStudioProvider extends LocalServerProvider {
     maker: "LM Studio",
     prompts: PromptUse.local,
   );
+
+  @override
+  ProviderLogo get logo => ProviderLogo.lmStudio;
 
   /// `/api/v1/models`, LM Studio 0.4's REST API: an older server has none.
   @override
