@@ -11,7 +11,6 @@ import "../../model/chat_store.dart" show attachmentFilename;
 import "../../model/file_tools.dart";
 import "../../model/shell.dart";
 import "../../model/tool_arg.dart";
-import "../../model/workspace.dart" show isUnder;
 import "../../model/mime.dart";
 import "../../model/media_tools.dart" show pdfToolName;
 import "../approval_gate.dart";
@@ -28,11 +27,14 @@ import "turn.dart";
 /// Where to send the model for a PDF it cannot read as itself: the `pdf` tool
 /// when it is handed, its skill when it can be loaded, else a command.
 String _pdfPointer(ToolOffer offer) {
-  if (PdfTool(offer).handed) {
-    return "Use the `$pdfToolName` tool on that path to extract its text or "
-        "render its pages.";
-  }
   const documents = DocumentsScope();
+  // A tool in a scope is handed only while its skill is loaded.
+  if (documents.isOpen(offer)) {
+    return PdfTool(offer).handed
+        ? "Use the `$pdfToolName` tool on that path to extract its text or "
+              "render its pages."
+        : "Read it with a command at that path instead.";
+  }
   return SkillTool(offer).reaches(documents)
       ? "Load the `${documents.skill}` skill to use its tools on that path."
       : "Read it with a command at that path instead.";
@@ -67,11 +69,9 @@ const _pathArg = {
 };
 
 bool _inAttachments(Turn turn, String path) =>
-    turn.attachmentsDir != null && isUnder(path, turn.attachmentsDir!);
+    inAttachments(path, turn.attachmentsDir);
 
-String _readOnlyAttachment(String path) =>
-    "$path is an attachment, and attachments are read-only. Copy it with "
-    "$attachmentSaveToolName and change the copy.";
+String _readOnlyAttachment(String path) => readOnlyAttachment(path);
 
 Future<String?> _unread(
   Turn turn,

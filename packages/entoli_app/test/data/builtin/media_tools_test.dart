@@ -9,6 +9,7 @@ import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/media_tools.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/permission.dart";
+import "package:entoli_core/model/prompt_library.dart";
 import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
@@ -73,6 +74,9 @@ void main() {
     bool media = true,
     bool sees = true,
     bool saves = true,
+    bool attachments = false,
+    bool seesPdfs = true,
+    PromptLibrary? library,
     StandingPermissions policy = const StandingPermissions(),
   }) {
     final root = Directory.systemTemp.createTempSync("agent-media-test");
@@ -81,6 +85,8 @@ void main() {
     final project = p.join(root.path, "project");
     Directory(workspace).createSync(recursive: true);
     Directory(project).createSync(recursive: true);
+    final resources = p.join(workspace, "resources");
+    if (attachments) Directory(resources).createSync(recursive: true);
     final fake = _FakePort();
     final agent = BuiltinAgent(
       fs: const LocalFileSystem(),
@@ -100,6 +106,9 @@ void main() {
       ),
       mediaTools: port ? fake : null,
       seesImages: sees,
+      seesPdfs: seesPdfs,
+      attachmentsDir: attachments ? resources : null,
+      library: library,
       policy: () async => policy,
       saveResource: saves ? (_, _) async => "res" : null,
     );
@@ -114,6 +123,7 @@ void main() {
     Map<String, Object?> extra, {
     bool sees = true,
     bool saves = true,
+    bool attachments = false,
     StandingPermissions policy = const StandingPermissions(),
   }) => build(
     FakeLlmClient([
@@ -125,6 +135,7 @@ void main() {
     ),
     sees: sees,
     saves: saves,
+    attachments: attachments,
     policy: policy,
   );
 
@@ -387,6 +398,63 @@ void main() {
         reason: tool,
       );
     }
+  });
+
+  test("a PDF read points at its skill before the tool", () async {
+    final library = PromptLibrary([skillDoc("documents")]);
+    const pdfBytes = [0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x34];
+
+    final closed = build(
+      FakeLlmClient([
+        [readCall("spec.pdf")],
+        [saidOnly("done")],
+      ]),
+      session: BuiltinSession(),
+      seesPdfs: false,
+      library: library,
+    );
+    _write(closed, "spec.pdf", pdfBytes);
+    final closedEvents = await run(closed);
+    expect(
+      closedEvents.whereType<ToolResultEvent>().single.result.output,
+      contains("Load the `documents` skill"),
+    );
+
+    final open = build(
+      FakeLlmClient([
+        [readCall("spec.pdf")],
+        [saidOnly("done")],
+      ]),
+      seesPdfs: false,
+      library: library,
+    );
+    _write(open, "spec.pdf", pdfBytes);
+    final openEvents = await run(open);
+    expect(
+      openEvents.whereType<ToolResultEvent>().single.result.output,
+      contains("`pdf` tool"),
+    );
+  });
+
+  test("media writes refuse the chat's attachments", () async {
+    final t = scripted(_image, "convert", {
+      "path": "a",
+      "output": "resources/out.png",
+    }, attachments: true);
+    _write(t, "a");
+    final events = await run(t);
+    final result = events.whereType<ToolResultEvent>().single.result;
+    expect(result.returnCode, -1);
+    expect(result.exceptionInfo, contains("attachments are read-only"));
+    expect(t.port.calls, isEmpty);
+
+    final read = scripted(_image, "identify", {
+      "path": "resources/shot.png",
+    }, attachments: true);
+    _write(read, "resources/shot.png", _png);
+    final readEvents = await run(read);
+    expect(readEvents.whereType<ToolResultEvent>().single.result.returnCode, 0);
+    expect(read.port.calls, hasLength(1));
   });
 }
 

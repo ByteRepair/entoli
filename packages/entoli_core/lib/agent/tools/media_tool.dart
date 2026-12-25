@@ -147,6 +147,7 @@ class MediaTool extends MediaToolBase {
         op: MediaOp.probe.op,
         args: shimArgs(args, {"path": path}),
         gatePath: path,
+        writes: false,
       );
       return;
     }

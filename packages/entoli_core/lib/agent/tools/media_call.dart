@@ -3,7 +3,8 @@ import "dart:convert";
 import "package:path/path.dart" as p;
 
 import "../../model/agent_backend.dart";
-import "../../model/file_tools.dart" show outsideWorkspaces;
+import "../../model/file_tools.dart"
+    show inAttachments, outsideWorkspaces, readOnlyAttachment;
 import "../../model/mime.dart" show attachmentMime;
 import "../../model/shell.dart";
 import "../../model/tool_arg.dart";
@@ -47,6 +48,8 @@ abstract class MediaToolBase extends AgentTool {
   /// [word] turns the shim's result into the model's answer; the shim's own
   /// JSON, indented, is the default. [attach] is how many of the image files
   /// the call wrote to show the model, saved the way a screenshot is.
+  /// [writes] is whether the call writes [gatePath]; a write reaches only the
+  /// folders the user granted and never the chat's read-only attachments.
   Stream<AgentEvent> runMedia({
     required LlmToolCall call,
     required Turn turn,
@@ -55,7 +58,12 @@ abstract class MediaToolBase extends AgentTool {
     required String gatePath,
     Future<String> Function(Object? result)? word,
     int? attach,
+    bool writes = true,
   }) async* {
+    if (writes && inAttachments(gatePath, turn.attachmentsDir)) {
+      yield toolFailed(call, readOnlyAttachment(gatePath));
+      return;
+    }
     final say =
         word ??
         (result) async => const JsonEncoder.withIndent("  ").convert(result);
@@ -71,11 +79,7 @@ abstract class MediaToolBase extends AgentTool {
         final result = await turn.untilStopped(future);
         if (result == null) {
           port.cancel();
-          return const ShellResult(
-            returnCode: -1,
-            output: "",
-            exceptionInfo: "Stopped.",
-          );
+          return ShellResult.failed("Stopped.");
         }
         if (!result.ok) {
           return ShellResult.failed(
@@ -101,7 +105,7 @@ abstract class MediaToolBase extends AgentTool {
         return ShellResult(returnCode: 0, output: await say(result.result));
       },
       outcome,
-      granted: await _writable(turn),
+      granted: writes ? await _writeGranted(turn) : await _writable(turn),
       ruleSubject: gatePath,
     );
     for (final image in images) {
@@ -119,12 +123,17 @@ Future<List<String>> _reachable(Turn turn) async => [
   ...turn.readOnlyDirs,
 ];
 
-/// Where a media call may write without asking: [_reachable] minus the
+/// Where a media call may read without asking: [_reachable] minus the
 /// read-only trees, which are readable but never a grant.
 Future<List<String>> _writable(Turn turn) async => [
   ...(await turn.gate.permissions()).writableDirs,
   ?turn.attachmentsDir,
 ];
+
+/// Where a media call may write without asking: the folders the user granted
+/// and nothing else — not the chat's attachments, which are read-only.
+Future<List<String>> _writeGranted(Turn turn) async =>
+    (await turn.gate.permissions()).writableDirs;
 
 /// The paths a shim result names as files it wrote, in order.
 List<String> filesOf(Object? result) {

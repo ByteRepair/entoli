@@ -110,7 +110,7 @@ int main(void) {
   printf("==> pdf\n");
   ok("pdf.info", "{\"path\":\"one.pdf\"}", "\"pages\":1");
   ok("pdf.extract_text", "{\"path\":\"one.pdf\"}", "Hello Media");
-  ok("pdf.render", "{\"path\":\"one.pdf\",\"out_dir\":\"out\",\"pages\":\"1\",\"dpi\":96,\"format\":\"png\"}", "page-1.png");
+  ok("pdf.render", "{\"path\":\"one.pdf\",\"out_dir\":\"out\",\"pages\":\"1\",\"dpi\":96,\"format\":\"PNG\"}", "page-1.png");
   have("out/page-1.png");
   ok("pdf.render", "{\"path\":\"one.pdf\",\"out_dir\":\"out\",\"format\":\"jpeg\"}", "page-1.jpg");
   have("out/page-1.jpg");
@@ -124,6 +124,8 @@ int main(void) {
   ok("media.convert", "{\"path\":\"tone.wav\",\"output\":\"tone.m4a\"}", "\"audio_codec\":\"aac\"");
   ok("media.probe", "{\"path\":\"tone.m4a\"}", "\"codec\":\"aac\"");
   ok("media.convert", "{\"path\":\"tone.wav\",\"output\":\"tone.ogg\"}", "\"audio_codec\":\"opus\"");
+  ok("media.convert", "{\"path\":\"tone.wav\",\"output\":\"nested/tone.m4a\"}", "\"audio_codec\":\"aac\"");
+  have("nested/tone.m4a");
   ok("media.convert", "{\"path\":\"out/page-1.png\",\"output\":\"clip.mp4\",\"video_codec\":\"mpeg4\"}", "clip.mp4");
   ok("media.probe", "{\"path\":\"clip.mp4\"}", "\"type\":\"video\"");
   ok("media.thumbnail", "{\"path\":\"clip.mp4\",\"output\":\"thumb.png\",\"time\":0}", "\"width\":");
@@ -133,6 +135,8 @@ int main(void) {
   ok("image.identify", "{\"path\":\"out/page-1.png\"}", "\"width\":");
   ok("image.convert", "{\"path\":\"out/page-1.png\",\"output\":\"page.jpg\"}", "\"width\":");
   have("page.jpg");
+  ok("image.convert", "{\"path\":\"out/page-1.png\",\"output\":\"nested/page.jpg\"}", "\"width\":");
+  have("nested/page.jpg");
   ok("image.resize", "{\"path\":\"out/page-1.png\",\"output\":\"small.png\",\"width\":100}", "\"width\":100,");
   ok("image.resize", "{\"path\":\"out/page-1.png\",\"output\":\"boxed.png\",\"width\":50,\"height\":50,\"fit\":\"fill\"}", "\"width\":50,\"height\":50");
   ok("image.crop", "{\"path\":\"out/page-1.png\",\"output\":\"crop.png\",\"width\":40,\"height\":30}", "\"width\":40,\"height\":30");
@@ -141,6 +145,8 @@ int main(void) {
   printf("==> refusals\n");
   refuses("pdf.info", "{\"path\":\"out/page-1.png\"}", "is not a PDF");
   refuses("pdf.extract_text", "{\"path\":\"one.pdf\",\"pages\":\"99\"}", "outside the document");
+  refuses("pdf.extract_text", "{\"path\":\"one.pdf\",\"pages\":3}", "pages must be a string");
+  refuses("media.thumbnail", "{\"path\":\"clip.mp4\",\"output\":\"late.png\",\"time\":99}", "No frame at that time");
   refuses("media.convert", "{\"path\":\"tone.wav\",\"output\":\"bad.xyz\"}", "Unknown output format");
   refuses("media.convert", "{\"path\":\"tone.wav\",\"output\":\"tone.mp3\"}", "No audio encoder");
   refuses("image.rotate", "{\"path\":\"out/page-1.png\",\"output\":\"r.png\",\"degrees\":90,\"background\":\"notacolour\"}", "background colour");

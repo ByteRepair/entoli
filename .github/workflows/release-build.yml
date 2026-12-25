@@ -270,9 +270,8 @@ jobs:
             need "^lib/$abi/libggml-htp-" "DSP libraries for the NPU backend"
           done
 
-          for lib in libentoli_media.so libavcodec.so; do
-            need "^lib/arm64-v8a/$lib\$" "$lib for arm64-v8a"
-          done
+          need "^lib/arm64-v8a/libentoli_media.so$" "libentoli_media.so for arm64-v8a"
+          need "^lib/arm64-v8a/libavcodec.so" "libavcodec.so for arm64-v8a"
 
       - uses: ./.github/actions/upload-built
         with:

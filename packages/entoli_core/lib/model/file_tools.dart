@@ -97,6 +97,16 @@ FileStamp? fileStampOf(FileSystem fs, String path) {
   return (modified: stat.modified, size: stat.size);
 }
 
+/// Whether [path] is in the chat's `resources/`, which no tool writes.
+bool inAttachments(String path, String? attachmentsDir) =>
+    attachmentsDir != null && isUnder(path, attachmentsDir);
+
+/// The refusal for a write into an attachment, whose copy the agent changes
+/// instead.
+String readOnlyAttachment(String path) =>
+    "$path is an attachment, and attachments are read-only. Copy it with "
+    "$attachmentSaveToolName and change the copy.";
+
 /// Why `write` or `edit` may not touch [path] yet, or null where it may: an
 /// existing file must have been read, and not changed since.
 Future<String?> unreadFileProblem(

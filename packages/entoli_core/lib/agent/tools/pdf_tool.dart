@@ -127,6 +127,7 @@ class PdfTool extends MediaToolBase {
           args: shimArgs(args, {"path": path}),
           gatePath: path,
           word: word,
+          writes: false,
         );
       case "render":
         final path = pathArg(args, "path", turn);

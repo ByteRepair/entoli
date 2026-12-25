@@ -52,7 +52,7 @@ Store rejects a framework with a nested `Frameworks` directory.
 
 `tool/media/test.sh [target]` builds the host target, links `test.c` against
 it and runs every operation over inputs it writes itself; run it before
-pushing a shim change (CI runs it in `check`).
+pushing a shim change (CI runs it in the `media` job).
 
 ## Licences
 

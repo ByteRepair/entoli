@@ -15,7 +15,7 @@ class ImageEditTool extends MediaToolBase {
   String get name => imageToolName;
 
   @override
-  ToolGroup get group => ToolGroup.images;
+  ToolGroup get group => ToolGroup.documents;
 
   @override
   bool get offered => offer.caps.media;
@@ -44,8 +44,7 @@ class ImageEditTool extends MediaToolBase {
       },
       "format": {
         "type": "string",
-        "description":
-            "Output format such as png, jpeg, webp or gif; default follows output's extension.",
+        "description": "Output format such as png, jpeg, webp or gif; default follows output's extension.",
       },
       "quality": {
         "type": "integer",
@@ -117,6 +116,7 @@ class ImageEditTool extends MediaToolBase {
         op: ImageOp.identify.op,
         args: shimArgs(args, {"path": path}),
         gatePath: path,
+        writes: false,
       );
       return;
     }

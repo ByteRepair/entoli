@@ -159,20 +159,8 @@ static int file_write_block(FPDF_FILEWRITE *self, const void *data,
   return 1;
 }
 
-static int ensure_parent(const char *path, char **err) {
-  const char *slash = NULL;
-  for (const char *p = path; *p; p++)
-    if (*p == '/' || *p == '\\') slash = p;
-  if (!slash || slash == path) return 0;
-  char *dir = em_strfmt("%.*s", (int)(slash - path), path);
-  if (!dir) { em_set_err(err, "Out of memory."); return -1; }
-  int r = em_mkdirs(dir, err);
-  free(dir);
-  return r;
-}
-
 static int pdf_save(FPDF_DOCUMENT doc, const char *path, char **err) {
-  if (ensure_parent(path, err) != 0) return -1;
+  if (em_ensure_parent(path, err) != 0) return -1;
   FileWrite w;
   memset(&w, 0, sizeof(w));
   w.base.version = 1;
@@ -248,7 +236,9 @@ static int pdf_extract_text(const Json *j, Sb *out) {
   sb_init(&text);
   if (json_get_str(j, j->root, "path", &path) != 0 || !path)
     FAIL("pdf.extract_text needs a path.");
-  json_get_str(j, j->root, "pages", &spec);
+  if (json_member(j, j->root, "pages") >= 0 &&
+      json_get_str(j, j->root, "pages", &spec) != 0)
+    FAIL("pages must be a string, such as \"1-3,5\".");
   if (pdf_open(path, &doc, &err) != 0) goto done;
   int pages = FPDF_GetPageCount(doc.doc), count = 0;
   if (parse_pages(spec, pages, &selected, &count, &err) != 0) goto done;
@@ -303,14 +293,16 @@ static int pdf_render(const Json *j, Sb *out) {
     FAIL("pdf.render needs a path.");
   if (json_get_str(j, j->root, "out_dir", &out_dir) != 0 || !out_dir)
     FAIL("pdf.render needs out_dir.");
-  json_get_str(j, j->root, "pages", &spec);
+  if (json_member(j, j->root, "pages") >= 0 &&
+      json_get_str(j, j->root, "pages", &spec) != 0)
+    FAIL("pages must be a string, such as \"1-3,5\".");
   json_get_str(j, j->root, "format", &format);
   int dpi = json_int(j, json_member(j, j->root, "dpi"), 150);
   if (dpi < 72) dpi = 72;
   if (dpi > 600) dpi = 600;
   const char *f = format && *format ? format : "png", *encoder = "png", *ext = "png";
-  if (!strcmp(f, "jpeg") || !strcmp(f, "jpg")) { encoder = "jpeg"; ext = "jpg"; }
-  else if (strcmp(f, "png") != 0) FAIL("Unsupported render format: %s (png or jpeg).", f);
+  if (em_ci_eq(f, "jpeg") || em_ci_eq(f, "jpg")) { encoder = "jpeg"; ext = "jpg"; }
+  else if (!em_ci_eq(f, "png")) FAIL("Unsupported render format: %s (png or jpeg).", f);
   if (em_mkdirs(out_dir, &err) != 0) goto done;
   if (pdf_open(path, &doc, &err) != 0) goto done;
   int pages = FPDF_GetPageCount(doc.doc), count = 0;

@@ -88,6 +88,7 @@ const char *em_extension(const char *path);
 int em_ci_eq(const char *a, const char *b);
 int em_read_file(const char *path, uint8_t **data, size_t *size, char **err);
 int em_mkdirs(const char *path, char **err);
+int em_ensure_parent(const char *path, char **err);
 char *em_join_path(const char *dir, const char *name);
 
 /* ---- image pixels over FFmpeg (media.c) ---- */

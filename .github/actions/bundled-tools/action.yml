@@ -60,7 +60,7 @@ runs:
         set -euo pipefail
         tool/media/build.sh android-arm64
         mkdir -p tool/android/dist/arm64-v8a
-        cp build/media/android-arm64/*.so tool/android/dist/arm64-v8a/
+        cp -a build/media/android-arm64/*.so* tool/android/dist/arm64-v8a/
 
     - name: Save the built tools
       if: github.ref_type != 'tag' && steps.cache.outputs.cache-hit != 'true'

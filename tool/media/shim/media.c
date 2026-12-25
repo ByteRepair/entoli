@@ -265,6 +265,7 @@ int em_encode_image(const char *path, const char *format, int quality,
   if (!st) OOM();
   FF(avcodec_parameters_from_context(st->codecpar, ctx), "Cannot describe the image stream");
   st->time_base = ctx->time_base;
+  if (em_ensure_parent(path, err) != 0) goto done;
   FF(avio_open(&oc->pb, path, AVIO_FLAG_WRITE), "Cannot write the image");
   out_open = 1;
   FF(avformat_write_header(oc, NULL), "Cannot write the image header");
@@ -703,6 +704,7 @@ static int transcode(const TranscodeOptions *o, const char **used_video,
     if (used_audio) *used_audio = codec->name;
   }
   if (!(oc->oformat->flags & AVFMT_NOFILE)) {
+    if (em_ensure_parent(o->output, err) != 0) goto done;
     FF(avio_open(&oc->pb, o->output, AVIO_FLAG_WRITE), "Cannot write the output");
     out_open = 1;
   }
@@ -978,7 +980,7 @@ static int media_thumbnail(const Json *j, Sb *out) {
       double t = d.frame->best_effort_timestamp != AV_NOPTS_VALUE
                      ? d.frame->best_effort_timestamp * av_q2d(st->time_base)
                      : 0;
-      if (t + 0.0005 >= at || eof || at == 0) {
+      if (t + 0.0005 >= at || at == 0) {
         got = 1;
         int dw = d.frame->width, dh = d.frame->height;
         if (tw > 0 || th > 0) {

@@ -254,10 +254,11 @@ static int tok_text(const Json *j, int tok, char *buf, size_t cap) {
 }
 static int64_t tok_number(const Json *j, int tok, int64_t fallback) {
   char tmp[64], *end = NULL;
+  if (tok < 0 || tok >= j->n || j->toks[tok].type != JSMN_PRIMITIVE) return fallback;
   if (tok_text(j, tok, tmp, sizeof(tmp)) != 0) return fallback;
   errno = 0;
   long long v = strtoll(tmp, &end, 10);
-  return errno != 0 || end == tmp ? fallback : (int64_t)v;
+  return errno != 0 || end == tmp || *end != '\0' ? fallback : (int64_t)v;
 }
 int json_int(const Json *j, int tok, int fallback) {
   int64_t v = tok_number(j, tok, (int64_t)fallback);
@@ -265,12 +266,13 @@ int json_int(const Json *j, int tok, int fallback) {
 }
 double json_double(const Json *j, int tok, double fallback) {
   char tmp[64], *end = NULL;
+  if (tok < 0 || tok >= j->n || j->toks[tok].type != JSMN_PRIMITIVE) return fallback;
   if (tok_text(j, tok, tmp, sizeof(tmp)) != 0) return fallback;
   double v = strtod(tmp, &end);
-  return end == tmp ? fallback : v;
+  return end == tmp || *end != '\0' || !isfinite(v) ? fallback : v;
 }
 int json_bool(const Json *j, int tok, int fallback) {
-  if (tok < 0 || tok >= j->n) return fallback;
+  if (tok < 0 || tok >= j->n || j->toks[tok].type != JSMN_PRIMITIVE) return fallback;
   size_t len = (size_t)(j->toks[tok].end - j->toks[tok].start);
   const char *s = j->text + j->toks[tok].start;
   if (len == 4 && strncmp(s, "true", 4) == 0) return 1;
@@ -384,6 +386,17 @@ int em_mkdirs(const char *path, char **err) {
   }
   free(copy);
   return 0;
+}
+int em_ensure_parent(const char *path, char **err) {
+  const char *slash = NULL;
+  for (const char *p = path; *p; p++)
+    if (*p == '/' || *p == '\\') slash = p;
+  if (!slash || slash == path) return 0;
+  char *dir = em_strfmt("%.*s", (int)(slash - path), path);
+  if (!dir) { em_set_err(err, "Out of memory."); return -1; }
+  int r = em_mkdirs(dir, err);
+  free(dir);
+  return r;
 }
 
 /* ---- dispatch ---- */

@@ -28,7 +28,8 @@ case $target in
   macos-arm64)
     cc -O2 -std=c11 -I "$here/shim" "$here/test.c" -F "$stage" -framework EntoliMedia -Wl,-rpath,"$stage" -o media-test ;;
   win-x64)
-    gcc -O2 -std=c11 -I "$here/shim" "$here/test.c" -L"$stage" -lentoli_media -Wl,-rpath,"$stage" -o media-test.exe ;;
+    gcc -O2 -std=c11 -I "$here/shim" "$here/test.c" -L"${WORK_DIR:-$here/build}" -lentoli_media -o media-test.exe
+    cp -a "$stage"/*.dll "$work/" ;;
   *)
     echo "$target is not a host target; only linux-x64, macos-arm64 and win-x64 can run the test" >&2
     exit 2 ;;
