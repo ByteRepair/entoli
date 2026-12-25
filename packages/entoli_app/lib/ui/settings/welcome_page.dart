@@ -90,6 +90,10 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
   /// second chat.
   final _finishing = ValueNotifier(false);
 
+  /// Set while the import review is being pushed, so a second tap on Next
+  /// does not stack a second one.
+  bool _opening = false;
+
   @override
   void dispose() {
     _controller.dispose();
@@ -108,9 +112,15 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
   /// walks on to the model page when that page closes, however it was left,
   /// so the forward button never dead-ends on the review.
   Future<void> _openImport(Set<ImportTool> tools) async {
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute<bool>(builder: (_) => ImportPage(tools: tools)),
-    );
+    if (_opening) return;
+    _opening = true;
+    try {
+      await Navigator.of(context).push<bool>(
+        MaterialPageRoute<bool>(builder: (_) => ImportPage(tools: tools)),
+      );
+    } finally {
+      _opening = false;
+    }
     if (mounted) _go(1);
   }
 
@@ -132,9 +142,9 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
     // The first page's forward button is Skip when nothing is ticked to
     // import, and Next — which opens the import review — when something is.
     final importOffered = _page == 0 && ref.watch(importOfferedProvider);
-    final tools = ref.watch(
-      importControllerProvider.select((s) => s.selection.tools),
-    );
+    final tools = importOffered
+        ? ref.watch(importControllerProvider.select((s) => s.selection.tools))
+        : const <ImportTool>{};
     final nextLabel = importOffered && tools.isEmpty
         ? tr.devices.importSkip
         : tr.common.next;
@@ -403,9 +413,9 @@ class _IntroPageState extends ConsumerState<_IntroPage> {
     final still = MediaQuery.disableAnimationsOf(context);
     final offered = ref.watch(importOfferedProvider);
     final sources = offered ? ref.watch(importSourcesProvider) : const [];
-    final selected = ref.watch(
-      importControllerProvider.select((s) => s.selection.tools),
-    );
+    final selected = offered
+        ? ref.watch(importControllerProvider.select((s) => s.selection.tools))
+        : const <ImportTool>{};
     return _Frame(
       children: [
         // The front page's masthead, so centred where the slides after it
@@ -478,10 +488,11 @@ class _IntroPageState extends ConsumerState<_IntroPage> {
                 child: child,
               ),
             ),
-            child: SizedBox(
+            child: ConstrainedBox(
               key: ValueKey(_index),
-              height: 136,
+              constraints: const BoxConstraints(minHeight: 136),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(icon, color: scheme.onSurfaceVariant, size: 28),
@@ -489,8 +500,6 @@ class _IntroPageState extends ConsumerState<_IntroPage> {
                   Text(
                     title.said(tr),
                     textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium,
                   ),
                   if (detail != null) ...[
@@ -498,8 +507,6 @@ class _IntroPageState extends ConsumerState<_IntroPage> {
                     Text(
                       detail.said(tr),
                       textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -509,7 +516,7 @@ class _IntroPageState extends ConsumerState<_IntroPage> {
               ),
             ),
           ),
-        if (offered && sources.isNotEmpty) ...[
+        if (sources.isNotEmpty) ...[
           const SizedBox(height: 16),
           Text(
             tr.devices.entoliCanImportYourData,

@@ -1,5 +1,3 @@
-import "dart:math" as math;
-
 import "package:flutter/foundation.dart"
     show LicenseEntryWithLineBreaks, LicenseRegistry;
 import "package:flutter/material.dart";
@@ -70,7 +68,7 @@ class ProviderLogoMark extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(math.min(Corners.row, size * 0.34)),
+        borderRadius: BorderRadius.circular(Corners.row),
       ),
       child: asset == null
           ? CustomPaint(

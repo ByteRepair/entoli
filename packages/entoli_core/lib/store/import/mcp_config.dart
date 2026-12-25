@@ -14,7 +14,11 @@ void addJsonMcpServers(Object? raw, ImportData data, {String? projectFolder}) {
     final name = entry.key as String;
     final config = entry.value;
     if (config is! Map) continue;
-    if (data.mcpServers.any((s) => s.name == name)) continue;
+    if (data.mcpServers.any(
+      (s) => s.name == name && s.projectFolder == projectFolder,
+    )) {
+      continue;
+    }
     final url = config["url"];
     final command = config["command"];
     final headers = {

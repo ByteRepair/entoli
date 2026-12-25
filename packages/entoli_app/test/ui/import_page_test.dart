@@ -42,7 +42,7 @@ class _FakeSource extends ImportSource {
     scans++;
     if (scanGate != null) await scanGate!.future;
     if (failScan) throw StateError("${tool.name} scan failed");
-    return ImportScan([
+    return [
       ToolScan(
         tool: tool,
         root: "/root",
@@ -51,7 +51,7 @@ class _FakeSource extends ImportSource {
         skills: 1,
         alreadyImported: 1,
       ),
-    ]);
+    ];
   }
 
   @override

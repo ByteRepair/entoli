@@ -138,7 +138,6 @@ class ImportedMcpServer implements ProjectScoped {
     this.url,
     this.command,
     this.arguments = const [],
-    this.directory,
     this.environment = const [],
     this.headers = const [],
     this.projectFolder,
@@ -148,7 +147,6 @@ class ImportedMcpServer implements ProjectScoped {
   final String? url;
   final String? command;
   final List<String> arguments;
-  final String? directory;
   final List<String> environment;
   final List<String> headers;
 
@@ -192,11 +190,7 @@ class ToolScan {
 }
 
 /// What a run of one or more sources found.
-class ImportScan {
-  const ImportScan(this.tools);
-
-  final List<ToolScan> tools;
-}
+typedef ImportScan = List<ToolScan>;
 
 /// What the user chose to import.
 class ImportSelection {
@@ -315,8 +309,4 @@ class ToolReport {
 }
 
 /// What a run of one or more sources wrote.
-class ImportReport {
-  const ImportReport(this.tools);
-
-  final List<ToolReport> tools;
-}
+typedef ImportReport = List<ToolReport>;

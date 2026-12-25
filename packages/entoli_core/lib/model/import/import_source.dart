@@ -40,7 +40,7 @@ abstract class ImportSource {
     forget();
     try {
       final data = await _data();
-      return ImportScan([ImportRun(context).scanOf(data)]);
+      return [ImportRun(context).scanOf(data)];
     } catch (_) {
       forget();
       rethrow;

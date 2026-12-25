@@ -50,8 +50,9 @@ desktop the space under it offers the import cards: one `CheckboxCard` per
 Antigravity), each with its `ProviderLogoMark`. The first page's forward button
 is `Skip` while nothing is ticked and `Next` once something is, which opens
 `ImportPage` (`import_page.dart`, the same page Settings > Data has) for the
-ticked tools and walks on to the model page only when that page returns true;
-the phones show no cards and keep `Next`. The model page holds Next until some
+ticked tools and walks on to the model page when that page closes, however it
+was left, so the forward button never dead-ends on the review; the phones show
+no cards and keep `Next`. The model page holds Next until some
 model is reachable and a default is picked, and picks nothing itself: its rows
 are the services a plan someone pays for answers through (`welcomeProviders`),
 grouped by how they are reached — sign-in, API key, or a model on this device

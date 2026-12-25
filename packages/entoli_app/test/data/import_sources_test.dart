@@ -27,6 +27,12 @@ void main() {
   // As the app does on Linux: the runtime package has the versioned library.
   useSystemSqlite();
 
+  test("MiniToml unescapes backslash pairs before a newline-escape", () {
+    final parsed = MiniToml.parse('x = "C:\\\\new\\\\test"\ny = "\\u00e9"\n');
+    expect(parsed["x"], r"C:\new\test");
+    expect(parsed["y"], "\u00e9");
+  });
+
   test("MiniToml keeps a # inside a multi-line string", () {
     final parsed = MiniToml.parse(
       'developer_instructions = """\n'
@@ -68,7 +74,6 @@ void main() {
     fs: fs,
     home: home,
     tempDir: tempDir,
-    ledger: ledger,
     targets: targets,
     conversations: ConversationImporter(ledger: ledger, targets: targets),
     prompts: PromptImporter(targets),
@@ -235,7 +240,7 @@ void main() {
     });
 
     test("scan counts what is there", () async {
-      final scan = (await source.scan()).tools.single;
+      final scan = (await source.scan()).single;
       expect(scan.found, isTrue);
       expect(scan.conversations, 1);
       expect(scan.projects.single.folder, project);
@@ -244,6 +249,16 @@ void main() {
       expect(scan.agents, 1);
       expect(scan.mcpServers, 2);
       expect(scan.alreadyImported, 0);
+    });
+
+    test("the set-folder tick reaches every project it makes", () async {
+      const selection = ImportSelection(
+        tools: {ImportTool.claude},
+        setProjectFolders: true,
+      );
+      await importAll(source, selection);
+      expect(targets.projects, isNotEmpty);
+      expect(targets.projects.every((p) => p.$2), isTrue);
     });
 
     test(
@@ -322,7 +337,7 @@ void main() {
         expect(again.imported, 0);
         expect(again.skipped, 1);
         expect(targets.chats, hasLength(1));
-        final scan = (await source.scan()).tools.single;
+        final scan = (await source.scan()).single;
         expect(scan.alreadyImported, 1);
       },
     );
@@ -479,7 +494,7 @@ void main() {
     });
 
     test("scan reads plain and zstd rollouts and counts", () async {
-      final scan = (await source.scan()).tools.single;
+      final scan = (await source.scan()).single;
       expect(scan.found, isTrue);
       expect(scan.conversations, 2);
       expect(scan.projects.single.folder, project);
@@ -570,7 +585,7 @@ void main() {
         db.dispose();
       }
 
-      final scan = (await source.scan()).tools.single;
+      final scan = (await source.scan()).single;
       expect(scan.issues, contains(contains("has no threads table")));
       expect(scan.conversations, 2);
 
@@ -703,7 +718,7 @@ void main() {
     test(
       "scan reads V1 and V2 once, counting the sessions already imported",
       () async {
-        final scan = (await source.scan()).tools.single;
+        final scan = (await source.scan()).single;
         expect(scan.found, isTrue);
         expect(scan.conversations, 4);
         // The two threads whose origin session the ledger holds.
@@ -772,11 +787,13 @@ void main() {
       final wal = File("$v1-wal");
       expect(wal.existsSync(), isTrue);
       final walBefore = wal.readAsBytesSync();
+      final beside = Directory(root).listSync().map((e) => e.path).toSet();
 
-      final scan = (await source.scan()).tools.single;
+      final scan = (await source.scan()).single;
       expect(scan.conversations, 5);
       expect(wal.readAsBytesSync(), walBefore);
-      expect(File("$v1-wal-shm").existsSync(), isFalse);
+      // Nothing new beside the user's database: no -wal, -shm or journal.
+      expect(Directory(root).listSync().map((e) => e.path).toSet(), beside);
     });
 
     test("a database without a messages table is reported", () async {
@@ -907,7 +924,7 @@ void main() {
     });
 
     test("scan finds the conversation and the MCP server", () async {
-      final scan = (await source.scan()).tools.single;
+      final scan = (await source.scan()).single;
       expect(scan.found, isTrue);
       expect(scan.conversations, 1);
       expect(scan.projects.single.folder, project);
@@ -944,17 +961,26 @@ void main() {
 
 class _Ledger implements ImportLedgerPort {
   final _entries = <String>{};
+  final _projects = <String, String>{};
 
   void seed(ImportTool tool, String sourceId) =>
-      _entries.add("${tool.name}:$sourceId");
+      _entries.add(ImportLedger.keyOf(tool, sourceId));
 
   @override
   bool has(ImportTool tool, String sourceId) =>
-      _entries.contains("${tool.name}:$sourceId");
+      _entries.contains(ImportLedger.keyOf(tool, sourceId));
 
   @override
   Future<void> record(ImportTool tool, String sourceId, {String? chat}) async {
-    _entries.add("${tool.name}:$sourceId");
+    _entries.add(ImportLedger.keyOf(tool, sourceId));
+  }
+
+  @override
+  String? projectAt(String folder) => _projects[folder];
+
+  @override
+  Future<void> recordProject(String folder, String name) async {
+    _projects[folder] = name;
   }
 }
 

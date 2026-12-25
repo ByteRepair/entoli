@@ -74,156 +74,97 @@ abstract final class MiniToml {
 
   static List<String> _split(String text, String separator) {
     final parts = <String>[];
-    var depth = 0;
-    var quote = "";
     var start = 0;
-    for (var i = 0; i < text.length; i++) {
-      final c = text[i];
-      if (quote.isNotEmpty) {
-        if (c == "\\" && quote == '"') {
-          i++;
-        } else if (c == quote) {
-          quote = "";
-        }
-        continue;
-      }
-      if (c == '"' || c == "'") {
-        quote = c;
-      } else if (c == "[" || c == "{") {
-        depth++;
-      } else if (c == "]" || c == "}") {
-        depth--;
-      } else if (c == separator && depth == 0) {
+    _walk(text, (i, depth) {
+      if (depth == 0 && text[i] == separator) {
         parts.add(text.substring(start, i));
         start = i + 1;
       }
-    }
+      return false;
+    });
     parts.add(text.substring(start));
     return parts;
   }
 
   static int _indexOutOfQuotes(String text, String char) {
-    var quote = "";
-    var depth = 0;
-    for (var i = 0; i < text.length; i++) {
-      final c = text[i];
-      if (quote.isNotEmpty) {
-        if (c == "\\" && quote == '"') {
-          i++;
-        } else if (c == quote) {
-          quote = "";
-        }
-        continue;
+    var found = -1;
+    _walk(text, (i, depth) {
+      if (depth == 0 && text[i] == char) {
+        found = i;
+        return true;
       }
-      if (c == '"' || c == "'") {
-        quote = c;
-      } else if (c == "[" || c == "{") {
-        depth++;
-      } else if (c == "]" || c == "}") {
-        depth--;
-      } else if (c == char && depth == 0) {
-        return i;
-      }
-    }
-    return -1;
+      return false;
+    });
+    return found;
   }
 
   static String _stripComment(String line) {
-    var quote = "";
-    var triple = false;
-    for (var i = 0; i < line.length; i++) {
-      final c = line[i];
-      if (quote.isNotEmpty) {
-        if (triple && line.startsWith(quote * 3, i)) {
-          i += 2;
-          quote = "";
-          triple = false;
-          continue;
-        }
-        if (!triple && c == "\\" && quote == '"') {
-          i++;
-        } else if (!triple && c == quote) {
-          quote = "";
-        }
-        continue;
+    var cut = -1;
+    _walk(line, (i, _) {
+      if (line[i] == "#") {
+        cut = i;
+        return true;
       }
-      if (line.startsWith('"""', i) || line.startsWith("'''", i)) {
-        quote = c;
-        triple = true;
-        i += 2;
-      } else if (c == '"' || c == "'") {
-        quote = c;
-      } else if (c == "#") {
-        return line.substring(0, i);
-      }
-    }
-    return line;
+      return false;
+    });
+    return cut < 0 ? line : line.substring(0, cut);
   }
 
   /// Whether [line] ends inside a multi-line (`"""` or `'''`) string.
   static bool _inTriple(String line) {
-    var quote = "";
-    var triple = false;
-    for (var i = 0; i < line.length; i++) {
-      final c = line[i];
-      if (quote.isNotEmpty) {
-        if (triple && line.startsWith(quote * 3, i)) {
-          i += 2;
-          quote = "";
-          triple = false;
-          continue;
-        }
-        if (!triple && c == "\\" && quote == '"') {
-          i++;
-        } else if (!triple && c == quote) {
-          quote = "";
-        }
-        continue;
-      }
-      if (line.startsWith('"""', i) || line.startsWith("'''", i)) {
-        quote = c;
-        triple = true;
-        i += 2;
-      } else if (c == '"' || c == "'") {
-        quote = c;
-      }
-    }
-    return quote.isNotEmpty && triple;
+    final state = _walk(line, (_, _) => false);
+    return state.quote.isNotEmpty && state.triple;
   }
 
   static bool _unclosed(String line) {
+    final state = _walk(line, (_, _) => false);
+    return state.quote.isNotEmpty || state.depth > 0;
+  }
+
+  /// Walks [text] once, tracking strings, triple quotes and bracket depth, and
+  /// hands [onTop] each character outside a string with the depth it sits at;
+  /// the walk stops early when [onTop] returns true.
+  static ({String quote, bool triple, int depth}) _walk(
+    String text,
+    bool Function(int i, int depth) onTop,
+  ) {
     var quote = "";
     var triple = false;
     var depth = 0;
-    for (var i = 0; i < line.length; i++) {
-      final c = line[i];
+    for (var i = 0; i < text.length; i++) {
+      final c = text[i];
       if (quote.isNotEmpty) {
-        if (triple && line.startsWith(quote * 3, i)) {
+        if (triple && text.startsWith(quote * 3, i)) {
           i += 2;
           quote = "";
           triple = false;
-          continue;
-        }
-        if (!triple && c == "\\" && quote == '"') {
+        } else if (!triple && c == "\\" && quote == '"') {
           i++;
         } else if (!triple && c == quote) {
           quote = "";
         }
         continue;
       }
-      if (line.startsWith('"""', i) || line.startsWith("'''", i)) {
+      if (text.startsWith('"""', i) || text.startsWith("'''", i)) {
         quote = c;
         triple = true;
         i += 2;
-      } else if (c == '"' || c == "'") {
+        continue;
+      }
+      if (c == '"' || c == "'") {
         quote = c;
-      } else if (c == "[" || c == "{") {
+        continue;
+      }
+      if (c == "[" || c == "{") {
         depth++;
       } else if (c == "]" || c == "}") {
         depth--;
       }
+      if (onTop(i, depth)) {
+        return (quote: quote, triple: triple, depth: depth);
+      }
     }
-    return quote.isNotEmpty || depth > 0;
+    return (quote: quote, triple: triple, depth: depth);
   }
 
   static Object? _value(String raw) {
@@ -288,10 +229,42 @@ abstract final class MiniToml {
     return text;
   }
 
-  static String _unescape(String text) => text
-      .replaceAll(r"\n", "\n")
-      .replaceAll(r"\r", "\r")
-      .replaceAll(r"\t", "\t")
-      .replaceAll(r'\"', '"')
-      .replaceAll(r"\\", "\\");
+  static String _unescape(String text) {
+    final out = StringBuffer();
+    for (var i = 0; i < text.length; i++) {
+      final c = text[i];
+      if (c != "\\" || i + 1 >= text.length) {
+        out.write(c);
+        continue;
+      }
+      i++;
+      switch (text[i]) {
+        case "n":
+          out.write("\n");
+        case "r":
+          out.write("\r");
+        case "t":
+          out.write("\t");
+        case '"':
+          out.write('"');
+        case "\\":
+          out.write("\\");
+        case "/":
+          out.write("/");
+        case "u":
+          final hex = i + 4 < text.length
+              ? int.tryParse(text.substring(i + 1, i + 5), radix: 16)
+              : null;
+          if (hex != null) {
+            out.writeCharCode(hex);
+            i += 4;
+          } else {
+            out.write(r"\u");
+          }
+        default:
+          out.write("\\${text[i]}");
+      }
+    }
+    return out.toString();
+  }
 }

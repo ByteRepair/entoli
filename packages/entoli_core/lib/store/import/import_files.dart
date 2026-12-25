@@ -78,7 +78,7 @@ class ImportFiles {
     try {
       final file = fs.file(path);
       if (!file.existsSync()) return null;
-      return await file.readAsString();
+      return utf8.decode(await file.readAsBytes(), allowMalformed: true);
     } catch (e) {
       issues.add("could not read ${p.basename(path)}: $e");
       return null;
@@ -109,7 +109,11 @@ class ImportFiles {
       try {
         final file = fs.file(path);
         if (!file.existsSync()) return const [];
-        final bytes = ZstdDecoder().decodeBytes(await file.readAsBytes());
+        final bytes = ZstdDecoder().decodeBytes(
+          await file.readAsBytes(),
+          verify: true,
+          throwOnError: true,
+        );
         raw = utf8.decode(bytes, allowMalformed: true);
       } catch (e) {
         issues.add("could not decompress ${p.basename(path)}: $e");

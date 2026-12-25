@@ -22,16 +22,18 @@ class AntigravityImportSource extends ImportSource {
 
   @override
   Future<ImportData> read() async {
+    final rootIssues = <String>[];
     final roots = ImportRoots(
       context.fs,
       context.home,
       excluded: context.excludedRoots,
+      issues: rootIssues,
     );
     final root = roots.underHome(".gemini/antigravity-cli");
     final data = ImportData(tool: tool, root: root);
+    final chats = data.issuesOf(ImportKind.chats)..addAll(rootIssues);
     if (root == null) return data;
     final files = ImportFiles(context.fs);
-    final chats = data.issuesOf(ImportKind.chats);
     final mcp = data.issuesOf(ImportKind.mcpServers);
 
     final history = <String, Map<String, Object?>>{};

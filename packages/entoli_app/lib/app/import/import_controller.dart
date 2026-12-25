@@ -30,6 +30,9 @@ class ImportState {
   final bool busy;
   final ImportReport? report;
 
+  /// Whether a scan or a run is under way: both lock the page the same way.
+  bool get active => scanning || busy;
+
   ImportState copyWith({
     ImportSelection? selection,
     bool? scanning,
@@ -78,11 +81,11 @@ class ImportController extends Notifier<ImportState> {
   void select(ImportSelection selection) =>
       state = state.copyWith(selection: selection);
 
-  /// Scans [tools] — the ticked ones by default — and keeps the result, so
-  /// the review page can show what each source found.
-  Future<ImportScan?> scan([Set<ImportTool>? tools]) async {
-    if (state.busy || state.scanning) return null;
-    final chosen = tools ?? state.selection.tools;
+  /// Scans the ticked sources and keeps the result, so the review page can
+  /// show what each source found.
+  Future<ImportScan?> scan() async {
+    if (state.active) return null;
+    final chosen = state.selection.tools;
     if (chosen.isEmpty) return null;
     final tr = ref.read(translationProvider);
     state = state.copyWith(
@@ -99,7 +102,7 @@ class ImportController extends Notifier<ImportState> {
         for (final source in state.sources)
           if (chosen.contains(source.tool)) _scanTool(source),
       ]);
-      final joined = ImportScan([for (final scan in scans) ...scan.tools]);
+      final joined = [for (final scan in scans) ...scan];
       if (ref.mounted) state = state.copyWith(scanning: false, scan: joined);
       return joined;
     } catch (e) {
@@ -113,17 +116,18 @@ class ImportController extends Notifier<ImportState> {
   /// conversation is recorded in the ledger as it lands, so a run stopped
   /// halfway keeps what it finished.
   Future<ImportReport?> run([ImportSelection? selection]) async {
-    if (state.busy || state.scanning) return null;
+    if (state.active) return null;
     final chosen = selection ?? state.selection;
     if (chosen.tools.isEmpty) return null;
     final tr = ref.read(translationProvider);
+    final sources = state.sources;
     state = state.copyWith(busy: true, selection: chosen, clearReport: true);
     log.clear();
     try {
       final ledger = ref.read(importLedgerStoreProvider);
       await ledger.load();
       final reports = <ToolReport>[];
-      for (final source in state.sources) {
+      for (final source in sources) {
         if (!chosen.runs(source.tool)) continue;
         log.writeln(source.tool.label);
         final report = await _importTool(source, chosen);
@@ -134,15 +138,14 @@ class ImportController extends Notifier<ImportState> {
           }
         }
       }
-      final report = ImportReport(reports);
-      if (ref.mounted) state = state.copyWith(busy: false, report: report);
-      return report;
+      if (ref.mounted) state = state.copyWith(busy: false, report: reports);
+      return reports;
     } catch (e) {
       log.writeln(tr.devices.failedError(error: e));
       if (ref.mounted) state = state.copyWith(busy: false);
       return null;
     } finally {
-      for (final source in state.sources) {
+      for (final source in sources) {
         source.forget();
       }
       if (ref.mounted) {
@@ -163,9 +166,9 @@ Future<ImportScan> _scanTool(ImportSource source) async {
     return await source.scan();
   } catch (e) {
     logFailure("import", "could not scan ${source.tool.label}", e);
-    return ImportScan([
+    return [
       ToolScan(tool: source.tool, issues: ["could not scan: $e"]),
-    ]);
+    ];
   }
 }
 

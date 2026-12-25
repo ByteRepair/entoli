@@ -1,3 +1,4 @@
+import "../formatting.dart" show safeCut;
 import "import_targets.dart";
 import "import_types.dart";
 import "import_words.dart" as words;
@@ -57,19 +58,13 @@ class PromptImporter {
     );
   }
 
-  /// [raw] as a skill or agent name: the spec's `^[a-z0-9]+(-[a-z0-9]+)*$`,
-  /// at most [skillNameMax] characters.
-  static String slugOf(String raw) => words.slugOf(raw);
-
   /// The description a skill must have: the tool's own, else the first line of
   /// the body, else the name.
   static String _descriptionOf(String? given, String body, String name) {
     final trimmed = given?.trim();
-    if (trimmed != null && trimmed.isNotEmpty) {
-      return trimmed.length > 1024 ? trimmed.substring(0, 1024) : trimmed;
-    }
+    if (trimmed != null && trimmed.isNotEmpty) return safeCut(trimmed, 1024);
     final first = words.firstLineOf(body);
     if (first.isEmpty) return name;
-    return first.length > 1024 ? first.substring(0, 1024) : first;
+    return safeCut(first, 1024);
   }
 }

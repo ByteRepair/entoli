@@ -31,13 +31,12 @@ final importContextProvider = Provider<ImportContext>((ref) {
   useSystemSqlite();
   final config = ref.watch(appConfigProvider);
   final ledger = ref.watch(importLedgerStoreProvider);
-  final targets = AppImportTargets(ref);
+  final targets = AppImportTargets(ref, ledger);
   final cache = ref.watch(cacheDirProvider);
   return ImportContext(
     fs: config.fs,
     home: LocalShell.machineHomeDir() ?? "",
     tempDir: p.join(cache, "import"),
-    ledger: ledger,
     targets: targets,
     conversations: ConversationImporter(ledger: ledger, targets: targets),
     prompts: PromptImporter(targets),

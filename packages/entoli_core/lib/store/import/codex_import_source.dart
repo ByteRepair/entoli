@@ -30,12 +30,13 @@ class CodexImportSource extends ImportSource {
 
   @override
   Future<ImportData> read() async {
+    final rootIssues = <String>[];
     final roots = ImportRoots(
       context.fs,
       context.home,
       excluded: context.excludedRoots,
+      issues: rootIssues,
     );
-    final rootIssues = <String>[];
     final root = _root(roots, rootIssues);
     final data = ImportData(tool: tool, root: root);
     final chats = data.issuesOf(ImportKind.chats)..addAll(rootIssues);
@@ -160,18 +161,22 @@ class CodexImportSource extends ImportSource {
     final db = await sqlite.open(path, issues: issues);
     if (db == null) return const _Threads();
     try {
-      if (!db.tables().contains("threads")) {
+      final table = _pick(db.tables(), const ["threads"]);
+      if (table == null) {
         issues.add("${p.basename(path)} has no threads table");
         return const _Threads();
       }
-      final columns = db.columnsOf("threads");
-      String column(String name) => columns.contains(name) ? name : "NULL";
+      final columns = db.columnsOf(table);
+      String column(String name) => switch (_pick(columns, [name])) {
+        final found? => '"$found"',
+        null => "NULL",
+      };
       final rows = db.rows(
         "SELECT ${column("id")} AS id, "
         "${column("rollout_path")} AS rollout_path, "
         "${column("cwd")} AS cwd, ${column("title")} AS title, "
         "${column("first_user_message")} AS first_user_message "
-        "FROM threads",
+        'FROM "$table"',
       );
       final byRollout = <String, _Thread>{};
       final byId = <String, _Thread>{};
@@ -181,9 +186,8 @@ class CodexImportSource extends ImportSource {
           title: switch (row["title"]) {
             final String title when title.trim().isNotEmpty => title.trim(),
             _ => switch (row["first_user_message"]) {
-              final String message when message.trim().isNotEmpty => _titleOf(
-                message,
-              ),
+              final String message when message.trim().isNotEmpty =>
+                titleOfText(message),
               _ => null,
             },
           },
@@ -260,7 +264,16 @@ class CodexImportSource extends ImportSource {
     return name.endsWith(".zst") ? name.substring(0, name.length - 4) : name;
   }
 
-  static String _titleOf(String text) => titleOfText(text);
+  /// The first of [candidates] (a table or column name) that [names] holds,
+  /// matched without regard to case — SQLite identifiers do not carry case.
+  static String? _pick(Set<String> names, List<String> candidates) {
+    final lower = {for (final name in names) name.toLowerCase(): name};
+    for (final candidate in candidates) {
+      final found = lower[candidate.toLowerCase()];
+      if (found != null) return found;
+    }
+    return null;
+  }
 
   Future<Map<String, Object?>> _toml(
     String path,

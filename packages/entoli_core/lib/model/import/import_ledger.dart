@@ -25,11 +25,18 @@ class ImportedEntry {
 
 /// What this machine has already imported, so a second run skips it. One
 /// device's, one per `<tool>:<the tool's own session id>` — stored at
-/// `<dataDir>/imports.json`, which a backup leaves behind.
+/// `<dataDir>/imports.json`, which a backup leaves behind. Beside the entries
+/// it keeps the project each imported source folder landed in, so a project
+/// made without a `projectFolder` is found again on the next run.
 class ImportLedger {
-  const ImportLedger([this.entries = const {}]);
+  const ImportLedger([this.entries = const {}, this.projects = const {}]);
 
   final Map<String, ImportedEntry> entries;
+
+  /// Source folder (normalised) to the project it was imported into.
+  final Map<String, String> projects;
+
+  static const _projectsKey = "projects";
 
   static String keyOf(ImportTool tool, String sourceId) =>
       "${tool.name}:$sourceId";
@@ -41,18 +48,35 @@ class ImportLedger {
       ImportLedger({
         ...entries,
         keyOf(tool, sourceId): ImportedEntry(at: DateTime.now(), chat: chat),
-      });
+      }, projects);
+
+  String? projectAt(String folder) => projects[folder];
+
+  ImportLedger recordProject(String folder, String name) =>
+      ImportLedger(entries, {...projects, folder: name});
 
   factory ImportLedger.fromJson(Object? json) {
     if (json is! Map) return const ImportLedger();
-    return ImportLedger({
-      for (final MapEntry(:key, :value) in json.entries)
-        if (key is String) key: ?ImportedEntry.fromJson(value),
-    });
+    final entries = <String, ImportedEntry>{};
+    final projects = <String, String>{};
+    for (final MapEntry(:key, :value) in json.entries) {
+      if (key is! String) continue;
+      if (key == _projectsKey) {
+        if (value is Map) {
+          for (final MapEntry(:key, :value) in value.entries) {
+            if (key is String && value is String) projects[key] = value;
+          }
+        }
+        continue;
+      }
+      if (ImportedEntry.fromJson(value) case final entry?) entries[key] = entry;
+    }
+    return ImportLedger(entries, projects);
   }
 
   Map<String, Object?> toJson() => {
     for (final MapEntry(:key, :value) in entries.entries) key: value.toJson(),
+    if (projects.isNotEmpty) _projectsKey: projects,
   };
 }
 
@@ -63,4 +87,9 @@ abstract class ImportLedgerPort {
   bool has(ImportTool tool, String sourceId);
 
   Future<void> record(ImportTool tool, String sourceId, {String? chat});
+
+  /// The project an earlier run put [folder] in, if any.
+  String? projectAt(String folder);
+
+  Future<void> recordProject(String folder, String name);
 }

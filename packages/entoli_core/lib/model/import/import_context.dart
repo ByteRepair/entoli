@@ -1,7 +1,6 @@
 import "package:file/file.dart";
 
 import "conversation_importer.dart";
-import "import_ledger.dart";
 import "import_targets.dart";
 import "prompt_importer.dart";
 
@@ -12,7 +11,6 @@ class ImportContext {
     required this.fs,
     required this.home,
     required this.tempDir,
-    required this.ledger,
     required this.targets,
     required this.conversations,
     required this.prompts,
@@ -30,7 +28,6 @@ class ImportContext {
   /// without touching the user's own files.
   final String tempDir;
 
-  final ImportLedgerPort ledger;
   final ImportTargets targets;
 
   /// Folders no source may read: Entoli's own data and cache directories.

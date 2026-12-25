@@ -7,7 +7,8 @@ import "package:entoli_app/app/import/import_sources.dart";
 import "package:entoli_app/app/prompts/agent_files.dart";
 import "package:entoli_app/app/prompts/skill_files.dart";
 import "package:entoli_app/app/settings/mcp_servers.dart";
-import "package:entoli_app/app/settings/scope.dart" show AppAddress;
+import "package:entoli_app/app/settings/scope.dart"
+    show AppAddress, ProjectAddress;
 import "package:entoli_app/providers.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/import/import_context.dart";
@@ -110,9 +111,86 @@ void main() {
         setFolder: true,
       );
       expect(outcome.created, isTrue);
+      expect(outcome.note, isNotNull);
       expect(
         ProjectSettings.load(app.config, project: outcome.name!).projectFolder,
         isNull,
+      );
+    },
+  );
+
+  test("a project without a folder is found again after a refresh", () async {
+    final dir = folder("kept");
+    final first = await targets.projectFor(
+      ImportedProject(folder: dir, name: "Kept"),
+      setFolder: false,
+    );
+    expect(first.created, isTrue);
+    await targets.refresh();
+    final again = await targets.projectFor(
+      ImportedProject(folder: dir, name: "Kept"),
+      setFolder: false,
+    );
+    expect(again.created, isFalse);
+    expect(again.name, first.name);
+  });
+
+  test(
+    "a project's skill, agent and MCP server land in that project",
+    () async {
+      final dir = folder("scoped");
+      final outcome = await targets.projectFor(
+        ImportedProject(folder: dir, name: "Scoped"),
+        setFolder: false,
+      );
+      final project = outcome.name!;
+
+      final skill = await targets.addSkill(
+        ImportedSkill(
+          name: "scoped-skill",
+          body: "Do the thing.",
+          sourcePath: "/x/SKILL.md",
+          description: "Does a thing",
+          projectFolder: dir,
+        ),
+      );
+      expect(skill.imported, isTrue);
+      expect(
+        SkillFiles(
+          app.config,
+          project: project,
+        ).has("scoped-skill", target: project),
+        isTrue,
+      );
+      expect(SkillFiles(app.config).has("scoped-skill"), isFalse);
+
+      final agent = await targets.addAgent(
+        ImportedAgent(
+          name: "scoped-agent",
+          instructions: "Do it.",
+          sourcePath: "/x/agent.md",
+          projectFolder: dir,
+        ),
+      );
+      expect(agent.imported, isTrue);
+      expect(
+        AgentFiles(app.config, project: project).has("scoped-agent"),
+        isTrue,
+      );
+      expect(AgentFiles(app.config).has("scoped-agent"), isFalse);
+
+      final server = await targets.addMcpServer(
+        ImportedMcpServer(name: "scoped", command: "node", projectFolder: dir),
+      );
+      expect(server.imported, isTrue);
+      final lists = app.container.read(mcpServerListsProvider);
+      expect(
+        lists.own(ProjectAddress(project)).any((s) => s.name == "scoped"),
+        isTrue,
+      );
+      expect(
+        lists.own(const AppAddress()).any((s) => s.name == "scoped"),
+        isFalse,
       );
     },
   );
@@ -308,8 +386,20 @@ void main() {
     expect(localServer.enabled, isTrue);
     expect(localServer.arguments, ["server.js"]);
 
-    final duplicate = await targets.addMcpServer(
+    // A different server of the same name gets a free one.
+    final other = await targets.addMcpServer(
       const ImportedMcpServer(name: "local-tool", command: "node"),
+    );
+    expect(other.imported, isTrue);
+    expect(lists.own(at).map((s) => s.name), contains("local-tool-2"));
+
+    // The same one again is already there.
+    final duplicate = await targets.addMcpServer(
+      const ImportedMcpServer(
+        name: "local-tool",
+        command: "node",
+        arguments: ["server.js"],
+      ),
     );
     expect(duplicate.imported, isFalse);
 

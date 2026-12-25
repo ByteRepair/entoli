@@ -40,7 +40,7 @@ class ReadOnlySqlite {
       } catch (_) {
         // A read-only connection refuses no read; the pragma is belt to that.
       }
-      return ReadOnlySqliteHandle._(db, fs, copy, issues);
+      return ReadOnlySqliteHandle._(db, fs, copy, p.basename(path), issues);
     } catch (e) {
       if (copy != null) _delete(fs, copy);
       issues?.add("could not open ${p.basename(path)}: $e");
@@ -63,11 +63,20 @@ class ReadOnlySqlite {
 
 /// One database opened from its copy; closed, the copy goes.
 class ReadOnlySqliteHandle {
-  ReadOnlySqliteHandle._(this._db, this._fs, this._copy, this._issues);
+  ReadOnlySqliteHandle._(
+    this._db,
+    this._fs,
+    this._copy,
+    this._name,
+    this._issues,
+  );
 
   final sqlite.Database _db;
   final FileSystem _fs;
   final String _copy;
+
+  /// The user's own file name, for an issue line — never the scratch copy's.
+  final String _name;
   final List<String>? _issues;
 
   /// The names of the tables the database holds.
@@ -116,8 +125,7 @@ class ReadOnlySqliteHandle {
     }
   }
 
-  void _failed(Object error) =>
-      _issues?.add("could not read ${p.basename(_copy)}: $error");
+  void _failed(Object error) => _issues?.add("could not read $_name: $error");
 
   void close() {
     try {

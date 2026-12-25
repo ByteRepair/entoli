@@ -24,17 +24,19 @@ class ClaudeImportSource extends ImportSource {
 
   @override
   Future<ImportData> read() async {
+    final rootIssues = <String>[];
     final roots = ImportRoots(
       context.fs,
       context.home,
       excluded: context.excludedRoots,
+      issues: rootIssues,
     );
     final root = roots.underHome(".claude");
     final data = ImportData(tool: tool, root: root);
+    final chats = data.issuesOf(ImportKind.chats)..addAll(rootIssues);
     if (root == null) return data;
     final files = ImportFiles(context.fs);
     final prompts = PromptFiles(files);
-    final chats = data.issuesOf(ImportKind.chats);
     final instructions = data.issuesOf(ImportKind.instructions);
     final mcp = data.issuesOf(ImportKind.mcpServers);
 
@@ -145,8 +147,17 @@ class ClaudeImportSource extends ImportSource {
       addJsonMcpServers(shared["mcpServers"], data);
       final projects = shared["projects"];
       if (projects is Map) {
-        for (final entry in projects.values) {
-          if (entry is Map) addJsonMcpServers(entry["mcpServers"], data);
+        for (final entry in projects.entries) {
+          if (entry.value case final Map config) {
+            final folder = entry.key is String
+                ? roots.allowed(entry.key as String)
+                : null;
+            addJsonMcpServers(
+              config["mcpServers"],
+              data,
+              projectFolder: folder,
+            );
+          }
         }
       }
     }

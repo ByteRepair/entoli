@@ -7,6 +7,7 @@ import "package:entoli_core/model/import/import_ledger.dart";
 import "package:entoli_core/model/import/import_targets.dart";
 import "package:entoli_core/model/import/import_tool.dart";
 import "package:entoli_core/model/import/import_types.dart";
+import "package:entoli_core/model/import/import_words.dart" show slugOf;
 import "package:entoli_core/model/import/prompt_importer.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/store/import/import_ledger_store.dart";
@@ -27,6 +28,14 @@ void main() {
         again.entries[ImportLedger.keyOf(ImportTool.claude, "s1")]!.chat,
         "c1",
       );
+    });
+
+    test("records the project a folder was imported into", () {
+      final ledger = const ImportLedger().recordProject("/work/a", "A");
+      expect(ledger.projectAt("/work/a"), "A");
+      final again = ImportLedger.fromJson(ledger.toJson());
+      expect(again.projectAt("/work/a"), "A");
+      expect(again.has(ImportTool.claude, "s1"), isFalse);
     });
 
     test("a value that is not an entry is dropped, not a crash", () {
@@ -152,8 +161,8 @@ void main() {
 
   group("a prompt", () {
     test("becomes a spec-shaped name and has a description", () async {
-      expect(PromptImporter.slugOf("My Skill!"), "my-skill");
-      expect(PromptImporter.slugOf("  "), "");
+      expect(slugOf("My Skill!"), "my-skill");
+      expect(slugOf("  "), "");
       final targets = _NoTargets();
       final importer = PromptImporter(targets);
       await importer.importSkill(
@@ -177,6 +186,12 @@ class _NoLedger implements ImportLedgerPort {
 
   @override
   Future<void> record(ImportTool tool, String sourceId, {String? chat}) async {}
+
+  @override
+  String? projectAt(String folder) => null;
+
+  @override
+  Future<void> recordProject(String folder, String name) async {}
 }
 
 class _NoTargets implements ImportTargets {

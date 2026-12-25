@@ -43,7 +43,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       controller.select(
         selection.copyWith(tools: {...tools}, allFolders: true),
       );
-      unawaited(controller.scan(tools));
+      unawaited(controller.scan());
     });
   }
 
@@ -69,7 +69,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     final selection = state.selection;
     final scan = state.scan;
     final report = state.report;
-    final busy = state.busy || state.scanning;
+    final busy = state.active;
 
     return Scaffold(
       appBar: PageBar(title: tr.devices.importFromOtherTools),
@@ -122,7 +122,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                         ),
                     ],
                   ),
-                  BusyBar.showing(state.scanning || state.busy),
+                  BusyBar.showing(state.active),
                   LogPanel(controller.log),
                   if (report != null)
                     _Report(
@@ -179,7 +179,7 @@ class _Review extends StatelessWidget {
   Widget build(BuildContext context) {
     final tr = context.tr;
     final projects = <String, ImportedProject>{};
-    for (final tool in scan.tools) {
+    for (final tool in scan) {
       for (final project in tool.projects) {
         projects.putIfAbsent(project.folder, () => project);
       }
@@ -190,7 +190,7 @@ class _Review extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final tool in scan.tools)
+        for (final tool in scan)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Column(
@@ -327,7 +327,7 @@ class _Report extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const SizedBox(height: 12),
-        for (final tool in report.tools)
+        for (final tool in report)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Column(

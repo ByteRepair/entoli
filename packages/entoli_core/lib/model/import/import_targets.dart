@@ -29,10 +29,15 @@ class ImportOutcome {
 
 /// What became of ensuring a project for a source folder.
 class ProjectOutcome {
-  const ProjectOutcome(this.name, {required this.created}) : failed = false;
+  const ProjectOutcome(this.name, {required this.created, this.note})
+    : failed = false;
 
   /// The project could not be made.
-  const ProjectOutcome.failed() : name = null, created = false, failed = true;
+  const ProjectOutcome.failed()
+    : name = null,
+      created = false,
+      note = null,
+      failed = true;
 
   /// The project's name; null for the default project, which [failed] false
   /// tells apart from a failure.
@@ -43,6 +48,10 @@ class ProjectOutcome {
   final bool created;
 
   final bool failed;
+
+  /// Something the user should hear about the project, such as a project
+  /// folder that was refused.
+  final String? note;
 }
 
 /// Where the sources write: the port the app implements over its chat

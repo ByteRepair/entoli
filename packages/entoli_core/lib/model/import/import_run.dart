@@ -117,10 +117,11 @@ class ImportRun {
           project,
           setFolder: selection.setProjectFolders,
         );
-        if (outcome.created) {
-          tally.projects++;
-        } else if (outcome.failed) {
+        if (outcome.failed) {
           tally.fail("could not make a project for ${project.folder}");
+        } else {
+          if (outcome.created) tally.projects++;
+          if (outcome.note case final note?) tally.issues.add(note);
         }
       } catch (e) {
         tally.fail("could not make a project for ${project.folder}: $e");

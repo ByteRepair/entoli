@@ -17,19 +17,26 @@ class ImportLedgerStore implements ImportLedgerPort {
   final RenameWriter _write;
   ImportLedger _ledger = const ImportLedger();
 
-  /// Reads the file, once before a scan or run. A file that will not read is
+  /// Reads the file, once before a scan or run. A file that will not parse is
   /// kept aside as `imports.json.corrupt` and the run starts from an empty
   /// ledger, so what it held is never silently overwritten by the next write.
-  Future<ImportLedger> load() async {
+  /// A file that could not be read is left where it is: a transient failure
+  /// must not throw away what the ledger holds.
+  Future<void> load() async {
     _ledger = const ImportLedger();
     final file = _config.fs.file(_config.importsFile);
-    if (!file.existsSync()) return _ledger;
+    if (!file.existsSync()) return;
+    final String raw;
     try {
-      final raw = await file.readAsString();
-      _ledger = ImportLedger.fromJson(jsonDecode(raw));
-      return _ledger;
+      raw = await file.readAsString();
     } catch (e) {
       logFailure("import", "the import ledger could not be read", e);
+      return;
+    }
+    try {
+      _ledger = ImportLedger.fromJson(jsonDecode(raw));
+    } catch (e) {
+      logFailure("import", "the import ledger could not be parsed", e);
       try {
         await file.rename("${_config.importsFile}.corrupt");
       } catch (renameError) {
@@ -39,7 +46,6 @@ class ImportLedgerStore implements ImportLedgerPort {
           renameError,
         );
       }
-      return _ledger;
     }
   }
 
@@ -47,10 +53,22 @@ class ImportLedgerStore implements ImportLedgerPort {
   bool has(ImportTool tool, String sourceId) => _ledger.has(tool, sourceId);
 
   @override
-  Future<void> record(ImportTool tool, String sourceId, {String? chat}) async {
-    _ledger = _ledger.record(tool, sourceId, chat: chat);
+  String? projectAt(String folder) => _ledger.projectAt(folder);
+
+  @override
+  Future<void> record(ImportTool tool, String sourceId, {String? chat}) =>
+      _save(_ledger.record(tool, sourceId, chat: chat));
+
+  @override
+  Future<void> recordProject(String folder, String name) =>
+      _save(_ledger.recordProject(folder, name));
+
+  /// Writes [next] before it is held in memory, so a failed write leaves the
+  /// two in step.
+  Future<void> _save(ImportLedger next) async {
     final dir = _config.fs.directory(p.dirname(_config.importsFile));
     if (!dir.existsSync()) dir.createSync(recursive: true);
-    await _write.write(_config.importsFile, jsonEncode(_ledger.toJson()));
+    await _write.write(_config.importsFile, jsonEncode(next.toJson()));
+    _ledger = next;
   }
 }

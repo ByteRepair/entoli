@@ -25,10 +25,12 @@ class T3CodeImportSource extends ImportSource {
 
   @override
   Future<ImportData> read() async {
+    final rootIssues = <String>[];
     final roots = ImportRoots(
       context.fs,
       context.home,
       excluded: context.excludedRoots,
+      issues: rootIssues,
     );
     var root = roots.underHome(".t3/userdata");
     if (root == null) {
@@ -39,6 +41,7 @@ class T3CodeImportSource extends ImportSource {
       }
     }
     final data = ImportData(tool: tool, root: root);
+    final chats = data.issuesOf(ImportKind.chats)..addAll(rootIssues);
     if (root == null) return data;
     final files = ImportFiles(context.fs);
 
@@ -51,7 +54,6 @@ class T3CodeImportSource extends ImportSource {
 
     // V1 first, V2 second: V2 copied V1 on first launch and its copy is the
     // one kept where both hold the same thread.
-    final chats = data.issuesOf(ImportKind.chats);
     final conversations = <String, ImportedConversation>{};
     await _readDatabase(
       p.join(root, "state.sqlite"),
@@ -238,7 +240,10 @@ class T3CodeImportSource extends ImportSource {
       "harness",
       "kind",
     ]);
-    if (threadCol == null || sessionCol == null) return const {};
+    if (threadCol == null || sessionCol == null) {
+      issues.add("$table has no thread or session column");
+      return const {};
+    }
     final rows = db.rows(
       "SELECT ${_as(threadCol, "thread")}, ${_as(sessionCol, "session")}"
       "${sourceCol == null ? "" : ", ${_as(sourceCol, "source")}"} "
