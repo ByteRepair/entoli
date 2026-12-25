@@ -160,8 +160,8 @@ abstract class SetupStep {
   /// What is installed, as the page names it.
   Phrase get name;
 
-  /// What it is for, after "Installing [name], so".
-  Phrase get purpose;
+  /// The line under the page's title, until a failure replaces it.
+  Phrase get subtitle;
 
   /// What becomes of it when skipped, after "Skipped, ". Null where the app
   /// does not go on without it: a failure then offers Retry alone, and the
@@ -307,7 +307,7 @@ class ModelCatalogSetup extends SetupStep {
   Phrase get name => Phrase((tr) => tr.devices.theModelCatalog);
 
   @override
-  Phrase get purpose => Phrase((tr) => tr.devices.thePickersCanSayWhat);
+  Phrase get subtitle => Phrase((tr) => tr.devices.downloadingModelCatalog);
 
   @override
   Phrase? get whenSkipped => Phrase((tr) => tr.devices.itIsFetchedAgainOn);
@@ -373,7 +373,8 @@ class AlpineSetup extends DownloadSetupStep {
   Phrase get name => Verbatim(_default.name);
 
   @override
-  Phrase get purpose => Phrase((tr) => tr.devices.theAgentHasATerminal);
+  Phrase get subtitle =>
+      Phrase((tr) => tr.devices.settingUpTheTerminalEnvironment);
 
   @override
   Phrase? get whenSkipped => Phrase((tr) => tr.devices.installLaterInTerminal);
@@ -415,7 +416,7 @@ class HeliumSetup extends DownloadSetupStep {
   Phrase get name => const Verbatim("Helium");
 
   @override
-  Phrase get purpose => Phrase((tr) => tr.devices.theAgentHasABrowser);
+  Phrase get subtitle => Phrase((tr) => tr.devices.settingUpTheEmbeddedBrowser);
 
   @override
   Phrase? get whenSkipped =>
