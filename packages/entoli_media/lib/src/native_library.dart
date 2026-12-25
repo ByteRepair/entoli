@@ -61,6 +61,12 @@ class NativeLibrary {
       logFailure("media", "no bundled media library on this platform");
       return null;
     }
+    return openAt(location);
+  }
+
+  /// The shim at [location], loaded whether or not [locate] would have found
+  /// it; null and logged where its file or a symbol cannot be loaded.
+  static NativeLibrary? openAt(NativeLocation location) {
     try {
       final lib = location.path == null
           ? DynamicLibrary.process()
@@ -81,42 +87,54 @@ class NativeLibrary {
   }
 
   /// The platform's shim; `ENTOLI_MEDIA_LIB` overrides it for local testing.
-  static Future<NativeLocation?> locate() async {
-    final override = Platform.environment["ENTOLI_MEDIA_LIB"];
+  /// [environment] and [executable] are the process's unless a test hands its
+  /// own, so every platform's lookup runs wherever the tests run.
+  static Future<NativeLocation?> locate({
+    Map<String, String>? environment,
+    String? executable,
+  }) async {
+    final env = environment ?? Platform.environment;
+    final override = env["ENTOLI_MEDIA_LIB"];
     if (override != null && override.isNotEmpty) {
       return NativeLocation(override == "process" ? null : override);
     }
-    final exeDir = p.dirname(Platform.resolvedExecutable);
+    final exeDir = p.dirname(executable ?? Platform.resolvedExecutable);
     if (Platform.isIOS || Platform.isMacOS) {
       // EntoliMedia.framework is embedded by the Runner; the shim and PDFium
       // and ImageMagick are inside it, FFmpeg's dylibs in its Frameworks/.
-      final path = Platform.isIOS
-          ? p.join(exeDir, "Frameworks", "EntoliMedia.framework", "EntoliMedia")
-          : p.join(
-              exeDir,
-              "..",
-              "Frameworks",
-              "EntoliMedia.framework",
-              "EntoliMedia",
-            );
-      if (File(path).existsSync()) return NativeLocation(path);
-      return null;
+      final path = p.normalize(
+        Platform.isIOS
+            ? p.join(
+                exeDir,
+                "Frameworks",
+                "EntoliMedia.framework",
+                "EntoliMedia",
+              )
+            : p.join(
+                exeDir,
+                "..",
+                "Frameworks",
+                "EntoliMedia.framework",
+                "EntoliMedia",
+              ),
+      );
+      return File(path).existsSync() ? NativeLocation(path) : null;
     }
     if (Platform.isAndroid) {
       final dir = await BundledTools.nativeLibraryDir();
-      return dir == null
-          ? null
-          : NativeLocation(p.join(dir, "libentoli_media.so"));
+      if (dir == null) return null;
+      final path = p.join(dir, "libentoli_media.so");
+      return File(path).existsSync() ? NativeLocation(path) : null;
     }
-    final dir = p.dirname(Platform.resolvedExecutable);
     if (Platform.isWindows) {
-      return NativeLocation(p.join(dir, "entoli_media.dll"));
+      final path = p.join(exeDir, "entoli_media.dll");
+      return File(path).existsSync() ? NativeLocation(path) : null;
     }
     if (Platform.isLinux) {
       for (final candidate in [
-        p.join(dir, "lib", "libentoli_media.so"),
-        p.join(dir, "..", "lib", "libentoli_media.so"),
-        p.join(dir, "libentoli_media.so"),
+        p.normalize(p.join(exeDir, "lib", "libentoli_media.so")),
+        p.normalize(p.join(exeDir, "..", "lib", "libentoli_media.so")),
+        p.normalize(p.join(exeDir, "libentoli_media.so")),
       ]) {
         if (File(candidate).existsSync()) return NativeLocation(candidate);
       }
