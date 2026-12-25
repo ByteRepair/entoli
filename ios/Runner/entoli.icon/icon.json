@@ -1,15 +1,39 @@
 {
-  "fill" : { "automatic-gradient" : "extended-srgb:0.30980,0.27451,0.89804,1.00000" },
+  "fill" : { "automatic-gradient" : "extended-srgb:0.04314,0.23922,0.36078,1.00000" },
   "groups" : [
     {
       "layers" : [
         {
           "fill" : "automatic",
-          "image-name" : "cookie-foreground.svg",
-          "name" : "cookie-foreground",
+          "image-name" : "prompt-chevron.svg",
+          "name" : "prompt-chevron",
+          "position" : { "scale" : 1.0, "translation-in-points" : [ 0, 0 ] }
+        },
+        {
+          "fill" : "automatic",
+          "image-name" : "prompt-bar.svg",
+          "name" : "prompt-bar",
+          "position" : { "scale" : 1.0, "translation-in-points" : [ 0, 0 ] }
+        },
+        {
+          "fill" : "automatic",
+          "image-name" : "cookie.svg",
+          "name" : "cookie",
           "position" : { "scale" : 1.0, "translation-in-points" : [ 0, 0 ] }
         }
-      ]
+      ],
+      "name" : "Foreground"
+    },
+    {
+      "layers" : [
+        {
+          "fill" : "automatic",
+          "image-name" : "background.svg",
+          "name" : "background",
+          "position" : { "scale" : 1.0, "translation-in-points" : [ 0, 0 ] }
+        }
+      ],
+      "name" : "Background"
     }
   ],
   "supported-platforms" : { "squares" : "shared" }

@@ -29,21 +29,37 @@ func render(_ scale: CGFloat) -> CGImage {
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     ctx.scaleBy(x: scale, y: scale)
 
-    // cookie.svg's bgGrad stops exactly — the app icon's square is the named
-    // source for the palette, and typing it twice is how icon and installer
-    // window drift apart.
+    // Deep sunset, from cookie.svg's palette: its dark blue and mid blue hold
+    // the white copy legible, darkening again at the bottom where the footer
+    // sits, with the icon's cyan lighting the right side and its sunset pink
+    // climbing the bottom corners.
     ctx.drawLinearGradient(
         CGGradient(
             colorsSpace: ctx.colorSpace!,
-            colors: [rgb(0x6366F1), rgb(0x4F46E5), rgb(0x3B35C9)] as CFArray,
+            colors: [rgb(0x0B3D5C), rgb(0x115E88), rgb(0x0A3A58)] as CFArray,
             locations: [0, 0.55, 1])!,
         start: CGPoint(x: 0, y: h), end: CGPoint(x: w, y: 0), options: [])
     ctx.drawRadialGradient(
         CGGradient(
             colorsSpace: ctx.colorSpace!,
-            colors: [rgb(0xFFFFFF, 0.10), rgb(0xFFFFFF, 0)] as CFArray, locations: [0, 1])!,
-        startCenter: CGPoint(x: w / 2, y: h), startRadius: 0,
-        endCenter: CGPoint(x: w / 2, y: h), endRadius: 360, options: [])
+            colors: [rgb(0x38BDF8, 0.38), rgb(0x38BDF8, 0)] as CFArray, locations: [0, 1])!,
+        startCenter: CGPoint(x: w * 0.82, y: h * 0.5), startRadius: 0,
+        endCenter: CGPoint(x: w * 0.82, y: h * 0.5), endRadius: 280, options: [])
+    // Taller than wide, as on the icon, so the pink climbs the sides while the
+    // bottom centre between the corners keeps its blue.
+    let pink = CGGradient(
+        colorsSpace: ctx.colorSpace!,
+        colors: [rgb(0xF6B3C6, 0.72), rgb(0xF6B3C6, 0)] as CFArray,
+        locations: [0, 1])!
+    for cornerX in [CGFloat(0), w] {
+        ctx.saveGState()
+        ctx.translateBy(x: cornerX, y: 0)
+        ctx.scaleBy(x: 1, y: 1.35)
+        ctx.drawRadialGradient(
+            pink, startCenter: .zero, startRadius: 0,
+            endCenter: .zero, endRadius: 260, options: [])
+        ctx.restoreGState()
+    }
 
     func drawLine(_ text: String, fontName: String, size: CGFloat, color: CGColor, y: CGFloat) {
         let font = CTFontCreateWithName(fontName as CFString, size, nil)
