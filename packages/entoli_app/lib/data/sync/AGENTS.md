@@ -92,7 +92,7 @@ so it is authenticated with the piece.
 
 **Frames leave in the order they were handed over.** Sealing is asynchronous
 and callers do not wait for each other — a turn publishes what it is doing
-while the records it wrote are still going out — so `_dispatch` chains the
+while the records it wrote are still going out — so `send` chains the
 producers and the cipher messages chain onto `_sending`. Without that, two
 sends in flight at once interleave, and the far end closes with
 `FrameAuthenticationException` — which is also what a replayed, reordered or

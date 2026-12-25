@@ -1640,8 +1640,10 @@ void main() {
     test("a change to the chat does not answer a pending write", () async {
       final state = await mirrored();
       final held = Completer<void>();
+      addTearDown(() {
+        if (!held.isCompleted) held.complete();
+      });
       turns.beforeRetitle = () async {
-        turns.beforeRetitle = null;
         final current = (await home.store.loadState(state.id))!;
         await home.repo.saveState(current.copyWith(pinned: true));
         await held.future;
@@ -1652,7 +1654,6 @@ void main() {
           .retitle(state.id, "Renamed")
           .whenComplete(() => answered = true);
       await waitForSync(() => away.hub.mirror(state.id)!.state.pinned);
-      await Future<void>.delayed(Duration.zero);
       expect(answered, isFalse);
 
       held.complete();

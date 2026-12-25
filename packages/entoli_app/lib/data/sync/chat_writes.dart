@@ -14,7 +14,7 @@ import "sync_host.dart";
 
 /// A mirrored chat read and written as the repository reads and writes one
 /// of its own, both ends: the mirror sending each write home and waiting for
-/// its echo, and the home device running it through its own repository.
+/// its reply, and the home device running it through its own repository.
 class ChatWrites implements RemoteChats, SyncFeature {
   ChatWrites(this._host, this._chats);
 
@@ -26,7 +26,12 @@ class ChatWrites implements RemoteChats, SyncFeature {
     final SyncStateWrite write => _serveStateWrite(peer, write),
     final SyncMetaWrite write => _serveMetaWrite(peer, write),
     final SyncRetitle retitle => _serveRetitle(peer, retitle),
-    final SyncChatDelete delete => _serveDelete(peer, delete),
+    final SyncChatDelete delete => _serve(
+      peer,
+      delete.chatId,
+      delete.requestId,
+      (turns, _) => turns.delete(delete.chatId),
+    ),
     _ => throw ArgumentError.value(message, "message", "not a chat write"),
   };
 
@@ -83,9 +88,7 @@ class ChatWrites implements RemoteChats, SyncFeature {
   Future<void> _write(
     String chatId,
     SyncMessage Function(String requestId) message,
-  ) async {
-    await _host.requests.reply(_chats.hostOf(chatId), chatId, message);
-  }
+  ) => _host.requests.reply(_chats.hostOf(chatId), chatId, message);
 
   // ------------------------------------------------------- the home device
   // A paired device is the user's own, so no lock for these.
@@ -117,17 +120,6 @@ class ChatWrites implements RemoteChats, SyncFeature {
     (turns, _) => turns.retitle(retitle.chatId, retitle.title),
   );
 
-  /// The deletion reaches every peer as `chatDeleted`; one that is gone here
-  /// already is said to the writer alone.
-  Future<void> _serveDelete(LivePeer peer, SyncChatDelete delete) async {
-    if (await _ours(delete.chatId) == null) {
-      await peer.send(SyncMessage.chatDeleted(chatId: delete.chatId));
-    } else {
-      await _host.turns?.delete(delete.chatId);
-    }
-    await _reply(peer, delete.requestId);
-  }
-
   Future<void> _serve(
     LivePeer peer,
     String chatId,
@@ -135,12 +127,12 @@ class ChatWrites implements RemoteChats, SyncFeature {
     Future<void> Function(RemoteTurns turns, ChatState current) write,
   ) async {
     final current = await _ours(chatId);
-    if (current == null) {
+    final turns = _host.turns;
+    if (current == null || turns == null) {
       await _reply(peer, requestId, ok: false);
       return;
     }
-    final turns = _host.turns;
-    if (turns != null) await write(turns, current);
+    await write(turns, current);
     await _answerWriter(peer, chatId);
     await _reply(peer, requestId);
   }

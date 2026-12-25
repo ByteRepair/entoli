@@ -106,11 +106,7 @@ final class SecureChannel implements ByteChannel {
   }
 
   @override
-  Future<void> send(Uint8List bytes) => _dispatch(bytes);
-
-  /// The piece goes inside the encrypted message; the continued bit is set on
-  /// every piece but the last.
-  Future<void> _dispatch(Uint8List payload) {
+  Future<void> send(Uint8List payload) {
     if (_closed) return Future.error(StateError("secure channel closed"));
     final produced = _producing.then((_) async {
       var at = 0;
@@ -277,8 +273,8 @@ class FrameAuthenticationException implements Exception {
   String toString() => "a frame failed authentication";
 }
 
-/// JSON helpers over a [SecureChannel]'s control type. Everything the two
-/// hubs say to each other goes through here.
+/// JSON helpers over a [SecureChannel]. Everything the two hubs say to each
+/// other goes through here.
 extension SecureJson on SecureChannel {
   Future<void> sendJson(Map<String, Object?> json) =>
       send(utf8.encode(jsonEncode(json)));

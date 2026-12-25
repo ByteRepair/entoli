@@ -46,8 +46,8 @@ sealed class RepoEvent {
   const RepoEvent();
 }
 
-/// The chats this device mirrors from a paired one: reads answer from the mirror
-/// and writes complete once the home device echoes them back.
+/// The chats this device mirrors from a paired one: reads answer from the
+/// mirror and writes complete once the home device answers them.
 abstract interface class RemoteChats {
   /// The mirror's head, or null where [chatId] is not a mirror.
   ChatState? stateOf(String chatId);
