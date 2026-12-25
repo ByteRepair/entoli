@@ -211,6 +211,7 @@ case $target in
     fi
     echo "==> building EntoliMedia.framework ($target)"
     fw=$stage/EntoliMedia.framework
+    mkdir -p "$fw"
     if [ -n "$ffmpeg_shared" ]; then mkdir -p "$fw/Frameworks"; fi
     # bash 3.2 (macOS) treats an empty array as unset under set -u.
     compile_objects "$cc" "$work/objects/$target" "${arch[@]}" \
