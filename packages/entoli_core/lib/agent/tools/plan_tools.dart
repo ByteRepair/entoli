@@ -3,6 +3,7 @@ import "package:path/path.dart" as p;
 import "../../model/agent_backend.dart";
 import "../../model/ask.dart";
 import "../../model/l10n/translation.dart";
+import "../../model/log.dart";
 import "../../model/models.dart";
 import "../../model/plan.dart";
 import "../../model/shell.dart";
@@ -41,6 +42,14 @@ Future<String?> readPlan(Turn turn) async {
   if (!file.existsSync()) return null;
   return file.readAsString();
 }
+
+/// [readPlan], where a file that will not read is logged and no plan: a stop
+/// or a classifier reads it on the turn's way through, not to fail the turn.
+Future<String?> readPlanForStop(Turn turn) =>
+    readPlan(turn).catchError((Object e) {
+      logFailure("agent", "plan unreadable", "$e");
+      return null;
+    });
 
 /// What a plan tool says when there is nothing to work from, or null where
 /// the file is there with tasks in it.
@@ -253,7 +262,8 @@ class PlanDoneTool extends _PlanTool {
     }
     // The index came from the text just read, so the mark cannot miss.
     final marked = planMark(plan, found.index, PlanTaskStatus.done)!;
-    final done = planDoneResult(found, planProgress(marked));
+    final progress = planProgress(marked);
+    final done = planDoneResult(found, progress);
     // The next task is taken in the same call and its plan handed back, so
     // working through a plan costs one call per task rather than two.
     final next = _nextToTake(marked);
@@ -265,8 +275,7 @@ class PlanDoneTool extends _PlanTool {
       return;
     }
     await turn.fs.file(planPath(turn)).writeAsString(marked);
-    final (finished, total) = planProgress(marked);
-    final allDone = finished == total;
+    final allDone = progress.$1 == progress.$2;
     // The last task ends the plan; the room writes that after the reply.
     if (allDone) {
       yield const PlanEvent(PlanChange.done, reason: "All tasks done.");
@@ -275,18 +284,15 @@ class PlanDoneTool extends _PlanTool {
   }
 
   /// A plan under way with tasks left: said where the model replies with no
-  /// tool call, so a progress report does not end the work. Asked of this one
-  /// plan tool, so it is said once. A plan the user paused, ended or cleared
-  /// is not carried on.
+  /// tool call, so a progress report does not end the work.
   @override
   Future<String?> beforeStop(Turn turn) async {
-    final before = turn.planState;
-    if (before != null && !before.isActive) return null;
-    final plan = await readPlan(turn);
+    if (turn.planState case PlanState(isActive: false)) return null;
+    final plan = await readPlanForStop(turn);
     // Read again after the file, so a pause or clear that landed mid-read
     // stands.
     final state = turn.planState;
-    if (state != null && !state.isActive) return null;
+    if (state case PlanState(isActive: false)) return null;
     final tasks = planTasksFrom(plan);
     final open = [
       for (final t in tasks)

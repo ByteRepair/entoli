@@ -273,7 +273,7 @@ class GoalEvent extends AgentEvent {
 
 /// The turn moved the chat's plan: activated by Go, or done when its last task
 /// was ticked. The room writes it to the log as a `plan` record after the
-/// reply, its [title] naming the plan the mark is about. See "Goals" in
+/// reply, its [title] naming the plan the mark is about. See "Plans" in
 /// `packages/entoli_core/lib/model/goals.md`.
 class PlanEvent extends AgentEvent {
   const PlanEvent(this.change, {this.title, this.reason});

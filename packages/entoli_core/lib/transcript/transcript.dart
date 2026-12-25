@@ -25,8 +25,8 @@ class Transcript {
 
   /// [chat] walked off its thread in order. A turn opener carrying a mode that
   /// differs from the running one leads with a [ModeRow]. A compaction boundary
-  /// is said after the message it covers, and a goal's change after the message
-  /// its record names. A reply that ended with `end_turn` is not a row: it is
+  /// is said after the message it covers, and a change to the chat's tracked
+  /// work after the message its record names. A reply that ended with `end_turn` is not a row: it is
   /// on the log, not the page. Nor is a reaction: it shows on the message it
   /// answers.
   factory Transcript.of(String chatId, Chat chat, {String? compactFailure}) {
@@ -84,6 +84,15 @@ sealed class TranscriptRow {
   const TranscriptRow();
 
   String get key;
+}
+
+/// A row saying a change to the chat's tracked work, drawn in the reply's
+/// gutter: its label, the glyph beside it, and the detail it opens.
+abstract interface class WorkRow implements TranscriptRow {
+  TranscriptGlyph get glyph;
+  bool get isError;
+  String label(Translations tr);
+  ActivityDetail detail(Translations tr);
 }
 
 final class MessageRow extends TranscriptRow {
@@ -190,7 +199,7 @@ final class CompactionFailedRow extends TranscriptRow {
 /// A change to the chat's goal, where the log says it happened: one label
 /// opening the goal's prompt and where the goal stood after it. See "Goals" in
 /// `packages/entoli_core/lib/model/goals.md`.
-final class GoalRow extends TranscriptRow {
+final class GoalRow implements WorkRow {
   const GoalRow(this.mark, {required this.key});
 
   final GoalMark mark;
@@ -206,14 +215,17 @@ final class GoalRow extends TranscriptRow {
     null => Phrase((tr) => tr.transcript.noGoal),
   };
 
+  @override
   String label(Translations tr) => tr.transcript.changeObjective(
     change: goalChangeLabel(mark.change).said(tr),
     objective: mark.objective,
   );
 
+  @override
   bool get isError => mark.change == GoalChange.blocked;
 
   /// The status it leaves, but for the two that say how it got there.
+  @override
   TranscriptGlyph get glyph => switch (mark.change) {
     GoalChange.resumed => TranscriptGlyph.goalResumed,
     GoalChange.cleared => TranscriptGlyph.goalCleared,
@@ -222,6 +234,7 @@ final class GoalRow extends TranscriptRow {
     final change => goalGlyph(goalStatusAfter(change)!),
   };
 
+  @override
   ActivityDetail detail(Translations tr) => ActivityDetail(
     title: goalChangeLabel(mark.change).said(tr),
     glyph: glyph,
@@ -269,9 +282,9 @@ TranscriptGlyph planGlyph(PlanStatus status) => switch (status) {
 };
 
 /// A change to the chat's plan, where the log says it happened: one label
-/// opening where the plan stood after it and why. See "Goals" in
+/// opening where the plan stood after it and why. See "Plans" in
 /// `packages/entoli_core/lib/model/goals.md`.
-final class PlanRow extends TranscriptRow {
+final class PlanRow implements WorkRow {
   const PlanRow(this.mark, {required this.key});
 
   final PlanMark mark;
@@ -279,16 +292,16 @@ final class PlanRow extends TranscriptRow {
   @override
   final String key;
 
-  static Phrase _statusWord(PlanStatus? status) => switch (status) {
+  static Phrase _statusWord(PlanStatus status) => switch (status) {
     PlanStatus.active => Phrase((tr) => tr.transcript.active),
     PlanStatus.paused => Phrase((tr) => tr.transcript.paused),
     PlanStatus.done => Phrase((tr) => tr.transcript.done),
     PlanStatus.cleared => Phrase((tr) => tr.transcript.cleared),
-    null => Phrase((tr) => tr.transcript.noPlan),
   };
 
   String get _name => mark.title ?? planFileName;
 
+  @override
   String label(Translations tr) => tr.transcript.changeObjective(
     change: planChangeLabel(mark.change).said(tr),
     // A command that changed nothing says what it found, not a plan it never
@@ -296,8 +309,10 @@ final class PlanRow extends TranscriptRow {
     objective: !mark.change.changesWork ? (mark.reason ?? _name) : _name,
   );
 
+  @override
   bool get isError => false;
 
+  @override
   TranscriptGlyph get glyph => switch (mark.change) {
     PlanChange.resumed => TranscriptGlyph.goalResumed,
     // Nothing moved; the icon says the command was heard and answered.
@@ -305,6 +320,7 @@ final class PlanRow extends TranscriptRow {
     final change => planGlyph(planStatusAfter(change)!),
   };
 
+  @override
   ActivityDetail detail(Translations tr) => ActivityDetail(
     title: planChangeLabel(mark.change).said(tr),
     glyph: glyph,
@@ -312,7 +328,7 @@ final class PlanRow extends TranscriptRow {
       !mark.change.changesWork
           ? tr.transcript.noChange
           : tr.transcript.nowStatus(
-              status: _statusWord(planStatusAfter(mark.change)).said(tr),
+              status: _statusWord(planStatusAfter(mark.change)!).said(tr),
             ),
       isError: isError,
     ),

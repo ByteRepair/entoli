@@ -11,25 +11,24 @@ import "turn.dart";
 
 /// The conversation's plan, of which the room is the one writer, and `/plan`.
 /// The tasks are `PLAN.md`'s; this is the lifecycle — active, paused, done or
-/// cleared — every change a record after a message. See "Goals" in
+/// cleared — every change a record after a message. See "Plans" in
 /// `packages/entoli_core/lib/model/goals.md`.
 final class PlanChanges
-    extends TrackedWork<PlanState, PlanChange, PlanMark, String?> {
+    extends TrackedWork<PlanState, PlanChange, PlanRecord, String?> {
   PlanChanges(super.view, super.log, {required super.say, required super.note});
 
+  /// The plan underway or ended, but not one the user cleared: a cleared
+  /// plan's file is kept, and its commands answer as for none.
   @override
-  Iterable<PlanMark> marksOf(Chat chat) => chat.planMarks;
+  PlanState? stateOf(Chat chat) => planStateOf(chat.planMarks)?.live;
 
   @override
-  PlanState? fold(Iterable<PlanMark> marks) => planStateOf(marks);
-
-  @override
-  PlanMark markOf(
+  PlanRecord recordOf(
     PlanChange change,
     String afterMessageId,
     String? title, {
     String? reason,
-  }) => PlanMark(
+  }) => PlanRecord(
     afterMessageId: afterMessageId,
     change: change,
     title: title,
@@ -37,29 +36,15 @@ final class PlanChanges
   );
 
   @override
-  ChatRecord recordOf(PlanMark mark) => ChatRecord.plan(
-    afterMessageId: mark.afterMessageId,
-    change: mark.change,
-    title: mark.title,
-    reason: mark.reason,
-  );
-
-  @override
-  Chat copyWithMark(Chat chat, PlanMark mark) =>
-      chat.copyWith(planMarks: [...chat.planMarks, mark]);
-
-  /// The plan underway or ended, but not one the user cleared: a cleared
-  /// plan's file is kept, and its commands answer as for none.
-  PlanState? get _live => current?.live;
+  Chat copyWithRecord(Chat chat, PlanRecord record) =>
+      chat.copyWith(planMarks: [...chat.planMarks, record.mark]);
 
   /// Pausing and clearing land mid-turn too; resuming waits for a running turn
   /// to finish, as `/goal resume` does.
   @override
   Future<void> sent(String arguments) async {
-    final chat = view.chat;
-    if (chat == null) return;
     final command = planCommandOf(arguments);
-    final live = _live;
+    final live = current;
     switch (command) {
       case PlanShow():
         await _answer(command);
@@ -84,7 +69,7 @@ final class PlanChanges
   bool opened(Turn turn, Message prompt, String arguments) {
     switch (planCommandOf(arguments)) {
       case PlanResume():
-        if (_live case final plan?) {
+        if (current case final plan?) {
           unawaited(write(PlanChange.resumed, plan.title, after: prompt.id));
         }
       case PlanShow() || PlanPause() || PlanClear():
@@ -97,17 +82,18 @@ final class PlanChanges
   /// so a new untitled plan does not inherit the old one's; the rest take the
   /// live plan's, since their events name only the change.
   void moved(PlanEvent event, {required String after}) {
-    final live = _live;
+    final live = current;
     if (event.change != PlanChange.activated && live == null) return;
     final title = event.change == PlanChange.activated
         ? event.title
-        : event.title ?? live?.title;
+        : live?.title;
     unawaited(write(event.change, title, reason: event.reason, after: after));
   }
 
   /// Says what a command that changed nothing found.
   Future<void> _answer(PlanCommand command) => answer(
     command.text,
-    () => write(PlanChange.answered, _live?.title, reason: planAnswer(current)),
+    () =>
+        write(PlanChange.answered, current?.title, reason: planAnswer(current)),
   );
 }

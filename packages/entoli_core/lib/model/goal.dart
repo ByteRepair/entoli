@@ -222,9 +222,9 @@ Phrase goalStatusLabel(GoalStatus status) => switch (status) {
 Phrase goalChangeLabel(GoalChange change) => switch (change) {
   GoalChange.set => Phrase((tr) => tr.transcript.goalSet),
   GoalChange.resumed => Phrase((tr) => tr.transcript.goalResumed),
-  GoalChange.paused => Phrase((tr) => tr.transcript.goalPaused),
+  GoalChange.paused => goalStatusLabel(GoalStatus.paused),
   GoalChange.cleared => Phrase((tr) => tr.transcript.goalCleared),
-  GoalChange.met => Phrase((tr) => tr.transcript.goalMet),
-  GoalChange.blocked => Phrase((tr) => tr.transcript.goalBlocked),
+  GoalChange.met => goalStatusLabel(GoalStatus.met),
+  GoalChange.blocked => goalStatusLabel(GoalStatus.blocked),
   GoalChange.answered => Phrase((tr) => tr.transcript.goalAnswered),
 };

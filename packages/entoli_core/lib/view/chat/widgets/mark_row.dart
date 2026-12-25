@@ -1,41 +1,31 @@
 import "package:flutter/material.dart";
 
-import "../../../transcript/activity.dart" show ActivityDetail, TranscriptGlyph;
+import "../../../transcript/transcript.dart" show WorkRow;
+import "../../translation.dart";
 import "../activity/card.dart";
 import "../activity/glyphs.dart";
 import "../activity/label.dart";
 
 /// One activity label in the conversation for a change to the chat's tracked
 /// work — a goal's mark or a plan's — in the reply's gutter, opening the row's
-/// [ActivityDetail]. See "Goals" in
-/// `packages/entoli_core/lib/model/goals.md`.
+/// detail. See "Tracked work" in `packages/entoli_core/lib/model/goals.md`.
 class MarkRow extends StatelessWidget {
-  const MarkRow({
-    super.key,
-    required this.glyph,
-    required this.label,
-    required this.isError,
-    required this.onTap,
-  });
+  const MarkRow(this.row, {super.key});
 
-  final TranscriptGlyph glyph;
-  final String label;
-  final bool isError;
-  final VoidCallback onTap;
+  final WorkRow row;
 
   @override
   Widget build(BuildContext context) => Padding(
     // The reply's gutter, so the label sits where a reply's labels do.
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
     child: ActivityLabel(
-      icon: iconOf(glyph),
-      text: label,
-      isError: isError,
-      onTap: onTap,
+      icon: iconOf(row.glyph),
+      text: row.label(context.tr),
+      isError: row.isError,
+      onTap: () => showActivityCard<void>(
+        context,
+        (_) => ActivityCard(detail: row.detail(context.tr)),
+      ),
     ),
   );
 }
-
-/// Opens [detail] in the drawer a mark's label hands it to.
-Future<void> openMarkDetail(BuildContext context, ActivityDetail detail) =>
-    showActivityCard<void>(context, (_) => ActivityCard(detail: detail));

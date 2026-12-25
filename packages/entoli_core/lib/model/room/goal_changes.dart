@@ -13,22 +13,19 @@ import "turn.dart";
 /// Every change is a record after a message; the goal is what the records fold
 /// to. See "Goals" in `packages/entoli_core/lib/model/goals.md`.
 final class GoalChanges
-    extends TrackedWork<ChatGoal, GoalChange, GoalMark, String> {
+    extends TrackedWork<ChatGoal, GoalChange, GoalRecord, String> {
   GoalChanges(super.view, super.log, {required super.say, required super.note});
 
   @override
-  Iterable<GoalMark> marksOf(Chat chat) => chat.goals;
+  ChatGoal? stateOf(Chat chat) => goalOf(chat.goals);
 
   @override
-  ChatGoal? fold(Iterable<GoalMark> marks) => goalOf(marks);
-
-  @override
-  GoalMark markOf(
+  GoalRecord recordOf(
     GoalChange change,
     String afterMessageId,
     String objective, {
     String? reason,
-  }) => GoalMark(
+  }) => GoalRecord(
     afterMessageId: afterMessageId,
     change: change,
     objective: objective,
@@ -36,23 +33,13 @@ final class GoalChanges
   );
 
   @override
-  ChatRecord recordOf(GoalMark mark) => ChatRecord.goal(
-    afterMessageId: mark.afterMessageId,
-    change: mark.change,
-    objective: mark.objective,
-    reason: mark.reason,
-  );
-
-  @override
-  Chat copyWithMark(Chat chat, GoalMark mark) =>
-      chat.copyWith(goals: [...chat.goals, mark]);
+  Chat copyWithRecord(Chat chat, GoalRecord record) =>
+      chat.copyWith(goals: [...chat.goals, record.mark]);
 
   /// Setting or resuming waits for a running turn to finish; pausing and
   /// clearing are records that land mid-turn too.
   @override
   Future<void> sent(String arguments) async {
-    final chat = view.chat;
-    if (chat == null) return;
     final command = goalCommandOf(arguments);
     final goal = current;
     switch (command) {

@@ -202,16 +202,16 @@ ${shown.join("\n\n")}""";
   /// [text] as the model is shown it: a goal's objective rather than the
   /// command, and nothing of a command no model answered.
   static String? _userSaid(String text) {
-    if (!answeredByModel(text)) return null;
-    return switch (wiredSkillFromText(text)) {
-      null => text,
-      final wired => switch (wired.skill) {
-        WiredSkill.goal => switch (goalCommandOf(wired.arguments)) {
-          GoalSet(:final objective) => objective,
-          _ => null,
-        },
-        WiredSkill.plan || WiredSkill.compact => null,
+    final wired = wiredSkillFromText(text);
+    if (wired == null) return answeredByModel(text) ? text : null;
+    return switch (wired) {
+      (skill: WiredSkill.goal, :final arguments) => switch (goalCommandOf(
+        arguments,
+      )) {
+        GoalSet(:final objective) => objective,
+        _ => null,
       },
+      _ => null,
     };
   }
 }

@@ -15,7 +15,7 @@ import "strip_surface.dart";
 /// plan with its progress and, where both exist, the goal the plan serves. One
 /// set of controls, for the layer driving the work — the plan while it is
 /// underway or paused, else the goal — so pausing here also keeps the goal's
-/// reviewer from driving. See "Goals" in
+/// reviewer from driving. See "Tracked work" in
 /// `packages/entoli_core/lib/model/goals.md`.
 class WorkStrip extends StatelessWidget {
   const WorkStrip({
@@ -51,32 +51,26 @@ class WorkStrip extends StatelessWidget {
     ].join("\n");
     final planSteers = plan != null && (plan.isActive || plan.isPaused);
     final ({IconData icon, String tooltip, String command})? toggle = planSteers
-        ? (plan.isActive
-              ? (
-                  icon: Icons.pause,
-                  tooltip: context.tr.chat.pauseThePlan,
-                  command: const PlanPause().text,
-                )
-              : (
-                  icon: Icons.play_arrow,
-                  tooltip: context.tr.chat.resumeThePlan,
-                  command: const PlanResume().text,
-                ))
-        : goal == null
+        ? (
+            icon: plan.isActive ? Icons.pause : Icons.play_arrow,
+            tooltip: plan.isActive
+                ? context.tr.chat.pauseThePlan
+                : context.tr.chat.resumeThePlan,
+            command: plan.isActive
+                ? const PlanPause().text
+                : const PlanResume().text,
+          )
+        : goal == null || goal.status == GoalStatus.met
         ? null
-        : goal.isActive
-        ? (
-            icon: Icons.pause,
-            tooltip: context.tr.chat.pauseTheGoal,
-            command: const GoalPause().text,
-          )
-        : goal.status != GoalStatus.met
-        ? (
-            icon: Icons.play_arrow,
-            tooltip: context.tr.chat.resumeTheGoal,
-            command: const GoalResume().text,
-          )
-        : null;
+        : (
+            icon: goal.isActive ? Icons.pause : Icons.play_arrow,
+            tooltip: goal.isActive
+                ? context.tr.chat.pauseTheGoal
+                : context.tr.chat.resumeTheGoal,
+            command: goal.isActive
+                ? const GoalPause().text
+                : const GoalResume().text,
+          );
     final clearsPlan = plan != null && (planSteers || goal == null);
     return Tooltip(
       message: tip,
@@ -90,13 +84,12 @@ class WorkStrip extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (plan != null)
-                    _WorkLine(
+                    _line(
+                      context,
                       glyph: planGlyph(plan.status),
-                      colour: switch (plan.status) {
-                        PlanStatus.active || PlanStatus.done => scheme.primary,
-                        PlanStatus.paused ||
-                        PlanStatus.cleared => scheme.onSurfaceVariant,
-                      },
+                      colour: plan.isActive || plan.status == PlanStatus.done
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
                       label: planStatusLabel(plan.status).said(context.tr),
                       text: [
                         plan.title ?? context.tr.transcript.plan,
@@ -108,7 +101,8 @@ class WorkStrip extends StatelessWidget {
                       ].join(" · "),
                     ),
                   if (goal != null)
-                    _WorkLine(
+                    _line(
+                      context,
                       glyph: goalGlyph(goal.status),
                       colour: switch (goal.status) {
                         GoalStatus.active || GoalStatus.met => scheme.primary,
@@ -141,25 +135,16 @@ class WorkStrip extends StatelessWidget {
       ),
     );
   }
-}
 
-/// One line of the work strip: a glyph, the state its layer stands in, and
-/// what it is about.
-class _WorkLine extends StatelessWidget {
-  const _WorkLine({
-    required this.glyph,
-    required this.colour,
-    required this.label,
-    required this.text,
-  });
-
-  final TranscriptGlyph glyph;
-  final Color colour;
-  final String label;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
+  /// One line of the work strip: a glyph, the state its layer stands in, and
+  /// what it is about.
+  Widget _line(
+    BuildContext context, {
+    required TranscriptGlyph glyph,
+    required Color colour,
+    required String label,
+    required String text,
+  }) {
     final theme = Theme.of(context);
     final quiet = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,

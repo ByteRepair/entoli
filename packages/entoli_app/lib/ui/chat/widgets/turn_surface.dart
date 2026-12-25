@@ -1,9 +1,8 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/goal.dart" show ChatGoal, ChatGoals;
+import "package:entoli_core/model/goal.dart" show ChatGoals;
 import "package:entoli_core/model/models.dart";
-import "package:entoli_core/model/plan.dart"
-    show ChatPlans, PlanState, sectionsProgress;
+import "package:entoli_core/model/plan.dart" show ChatPlans, sectionsProgress;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/todo.dart" show ChatTodos;
 import "package:entoli_core/transcript/turn_driver.dart";
@@ -69,40 +68,26 @@ class TurnSurface extends StatelessWidget {
           onRemove: notifier.removeSay,
         ),
         TodoStrip(list: chat?.todos),
-        if (chat != null)
-          _WorkStrip(
-            chatId: chat.state.id,
-            goal: chat.goal,
-            plan: chat.planState,
-            onCommand: notifier.send,
-          ),
+        if (chat != null) _WorkStrip(chat: chat, onCommand: notifier.send),
       ],
     );
   }
 }
 
 /// [WorkStrip] with the plan's progress read off `PLAN.md` through the app's
-/// [planProvider], which reads again whenever a plan record or a plan write
-/// lands.
+/// [planProvider], which reads again whenever a plan write lands.
 class _WorkStrip extends ConsumerWidget {
-  const _WorkStrip({
-    required this.chatId,
-    required this.goal,
-    required this.plan,
-    required this.onCommand,
-  });
+  const _WorkStrip({required this.chat, required this.onCommand});
 
-  final String chatId;
-  final ChatGoal? goal;
-  final PlanState? plan;
+  final Chat chat;
   final ValueChanged<String> onCommand;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final sections = ref.watch(planProvider(chatId)).value;
+    final sections = ref.watch(planProvider(chat.state.id)).value;
     return WorkStrip(
-      goal: goal,
-      plan: plan,
+      goal: chat.goal,
+      plan: chat.planState,
       progress: sections == null ? null : sectionsProgress(sections),
       onCommand: onCommand,
     );

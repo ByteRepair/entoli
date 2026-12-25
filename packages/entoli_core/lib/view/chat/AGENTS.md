@@ -208,23 +208,22 @@ opening clears it, and so does a marker landing.
 
 ## The plan, on screen
 
-A `present_plan` call is drawn as the plan it put to the user (`PresentPlanUI`):
-every task with whether it is done, each opening to its details as markdown.
-It is not a slim activity label, since the plan is what the turn stopped to
-show. The bar carries a checklist button beside the running-turn spinner for
-as long as the chat has a plan, and it opens `PlanPage` (`plan_page.dart`),
-the same list (`PlanTaskList`) with a progress bar over it. It opens in a
-drawer over the chat, as the chat's settings do, and as a page when narrow.
+A `present_plan` call is drawn as the plan it put to the user
+(`PresentPlanActivity`): every task with whether it is done, each opening to
+its details as markdown. It is not a slim activity label, since the plan is
+what the turn stopped to show. The bar carries a checklist button beside the
+running-turn spinner for as long as the chat has a plan, and it opens
+`PlanPage` (`plan_page.dart`), the same list (`PlanTaskList`) with a progress
+bar over it. It opens in a drawer over the chat, as the chat's settings do,
+and as a page when narrow.
 
 Both read `PLAN.md` off the chat's workspace through the host's `plan`, not off
 the call: the card shows where the work stands now, ticks included. In the app
 that is `planProvider`, which reads again when `planRevision` moves — a result
-landing for a plan tool or a `write`/`edit` — or when a `plan` record moves the
-state, rather than watching the file, since every write to it lands in the
-conversation as one; a `bash` that rewrote it is picked up at the next. A
+landing for a plan tool or a `write`/`edit` — rather than watching the file,
+since every write to it lands in the conversation as one; a `bash` that
+rewrote it is picked up at the next. A
 mirrored chat's plan is asked of its home device over the sync channel (see
 "Attachments" in `packages/entoli_app/lib/data/sync/mirroring.md`), so the same
 card and page draw it at either end. `PlanPage` shows the state where it is not
-active (paused, done) beside the progress, read off the host's `view`. Each
-`plan` record is a row too, `PlanRow` after the message it names, drawn on the
-shared `MarkRow` beside the goal's.
+active (paused, done, cleared) beside the progress, read off the host's `view`.

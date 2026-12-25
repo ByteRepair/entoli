@@ -105,9 +105,9 @@ Phrase planStatusLabel(PlanStatus status) => switch (status) {
 Phrase planChangeLabel(PlanChange change) => switch (change) {
   PlanChange.activated => Phrase((tr) => tr.transcript.planStarted),
   PlanChange.resumed => Phrase((tr) => tr.transcript.planResumed),
-  PlanChange.paused => Phrase((tr) => tr.transcript.planPaused),
-  PlanChange.done => Phrase((tr) => tr.transcript.planDone),
-  PlanChange.cleared => Phrase((tr) => tr.transcript.planCleared),
+  PlanChange.paused => planStatusLabel(PlanStatus.paused),
+  PlanChange.done => planStatusLabel(PlanStatus.done),
+  PlanChange.cleared => planStatusLabel(PlanStatus.cleared),
   PlanChange.answered => Phrase((tr) => tr.transcript.planAnswered),
 };
 

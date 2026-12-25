@@ -297,17 +297,18 @@ String _userText(
 String? _workText(String text) {
   final wired = wiredSkillFromText(text);
   if (wired == null) return null;
-  return switch (wired.skill) {
-    WiredSkill.goal => switch (goalCommandOf(wired.arguments)) {
+  return switch (wired) {
+    (skill: WiredSkill.goal, :final arguments) => switch (goalCommandOf(
+      arguments,
+    )) {
       GoalSet(:final objective) => goalKickoff(objective),
       GoalResume() => goalResumedText,
       _ => null,
     },
-    WiredSkill.plan => switch (planCommandOf(wired.arguments)) {
-      PlanResume() => planResumedText,
-      _ => null,
-    },
-    WiredSkill.compact => null,
+    (skill: WiredSkill.plan, :final arguments)
+        when planCommandOf(arguments) is PlanResume =>
+      planResumedText,
+    _ => null,
   };
 }
 

@@ -157,7 +157,7 @@ sealed class ChatRecord with _$ChatRecord {
 
   /// The chat's plan changed, said after [afterMessageId] so a rewind past that
   /// message un-applies it. [title] names the plan the mark is about. See
-  /// "Goals" in `packages/entoli_core/lib/model/goals.md`.
+  /// "Plans" in `packages/entoli_core/lib/model/goals.md`.
   const factory ChatRecord.plan({
     required String afterMessageId,
     required PlanChange change,

@@ -7,7 +7,6 @@ import "package:file/file.dart";
 import "package:uuid/uuid.dart";
 
 import "../model/l10n/translation.dart";
-import "../model/log.dart" show logFailure;
 import "../model/agent_backend.dart";
 import "../model/agent_definition.dart";
 import "../model/agent_browser.dart";
@@ -19,13 +18,7 @@ import "../model/todo.dart";
 import "../model/models.dart";
 import "../model/permission.dart";
 import "../model/plan.dart"
-    show
-        PlanReader,
-        PlanState,
-        planInProgress,
-        planTasksFrom,
-        progressOf,
-        writesPlan;
+    show PlanReader, PlanState, planInProgress, planProgress, writesPlan;
 import "../model/profile.dart";
 import "../model/project_folder.dart";
 import "../model/prompt_library.dart";
@@ -54,7 +47,7 @@ import "templates.dart";
 import "integrations/integration.dart";
 import "tools/agent_tool.dart";
 import "tools/grant_nudge.dart";
-import "tools/plan_tools.dart" show readPlan;
+import "tools/plan_tools.dart" show readPlanForStop;
 import "tools/registry.dart";
 import "tools/tool_scopes.dart";
 import "tools/skill_tool.dart" show SkillTool;
@@ -736,11 +729,10 @@ class BuiltinAgent implements Turn {
   /// write the plan has run; a `bash` rewriting it is missed until the next
   /// writer. A plan the user paused or ended has no current task.
   Future<String?> _planTask() async {
-    final state = planState;
-    if (state != null && !state.isActive) return null;
-    return _planTaskHeld ??= _planForStop().then(
-      (plan) => planInProgress(plan)?.text,
-    );
+    if (planState case PlanState(isActive: false)) return null;
+    return _planTaskHeld ??= readPlanForStop(
+      this,
+    ).then((plan) => planInProgress(plan)?.text);
   }
 
   Future<String?>? _planTaskHeld;
@@ -1047,18 +1039,16 @@ class BuiltinAgent implements Turn {
           yield _nudge(left);
           continue;
         }
-        if (last) break;
         final asked = _activeGoal();
-        if (asked != null && !await _planHasTheFloor()) {
-          // The reply that stopped is in the session before the reviewer
-          // reads it.
-          _sayWhatWasSaid();
-          yield StatusEvent(englishWords.transcript.checkingTheGoal);
-          final review = await _reviewGoal(asked);
-          yield const StatusEvent(null);
-          if (review != null) yield review.event;
-          if (review != null && review.carriesOn && !_cancelled) continue;
-        }
+        if (last || asked == null || await _planHasTheFloor()) break;
+        // The reply that stopped is in the session before the reviewer reads
+        // it.
+        _sayWhatWasSaid();
+        yield StatusEvent(englishWords.transcript.checkingTheGoal);
+        final review = await _reviewGoal(asked);
+        yield const StatusEvent(null);
+        if (review != null) yield review.event;
+        if (review != null && review.carriesOn && !_cancelled) continue;
         break;
       }
 
@@ -1108,24 +1098,13 @@ class BuiltinAgent implements Turn {
   /// that landed meanwhile stands.
   Future<bool> _planHasTheFloor() async {
     if (planState == null) return false;
-    final plan = await _planForStop();
+    final (done, total) = planProgress(await readPlanForStop(this));
+    // Read again after the file, so a pause or clear that landed meanwhile
+    // stands.
     final state = planState;
-    if (state == null) return false;
-    if (state.isPaused) return true;
-    if (!state.isActive) return false;
-    final (done, total) = progressOf(planTasksFrom(plan));
-    return done != total;
+    return state != null &&
+        (state.isPaused || (state.isActive && done != total));
   }
-
-  /// `PLAN.md` as a stop sees it, or null where it will not read: a plan that
-  /// cannot be read does not hold the floor.
-  Future<String?> _planForStop() => readPlan(this).then(
-    (plan) => plan,
-    onError: (Object e) {
-      logFailure("agent", "plan unreadable at a stop", "$e");
-      return null;
-    },
-  );
 
   /// The stop just made, put to the reviewer against [asked]: met or blocked
   /// ends the goal's run and the turn, short of it the turn carries on with the

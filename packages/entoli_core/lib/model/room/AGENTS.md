@@ -87,10 +87,9 @@ each under `model/room/`:
 
 A piece is named in the plural for the things it keeps or makes (`Turns`,
 `Steers`, `Answers`, `HeldStops`, `Withdrawals`, `GoalChanges`, `PlanChanges`,
-`Compactions`,
-`Rewrites`, `CallNotes`, `TurnWaits`, `RoomReactions`, `IntegrationAnswers`,
-`ThreadChanges`), or in the singular for the one thing it is (`Floor`,
-`Sitting`, `Opening`, `Loading`, `Background`).
+`Compactions`, `Rewrites`, `CallNotes`, `TurnWaits`, `RoomReactions`,
+`IntegrationAnswers`, `ThreadChanges`), or in the singular for the one thing it
+is (`Floor`, `Sitting`, `Opening`, `Loading`, `Background`).
 
 The user is not a class: nothing in the room calls them. Their verbs are the
 room's public methods, reached through `TurnDriver`.

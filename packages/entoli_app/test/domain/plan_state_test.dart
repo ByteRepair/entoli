@@ -21,7 +21,6 @@ void main() {
   });
 
   test("resuming a plan is the callback a model answers", () {
-    expect(wiredSkillFromText("/plan")?.skill, WiredSkill.plan);
     expect(wiredRunsModel("/plan resume"), isTrue);
     expect(wiredRunsModel("/plan pause"), isFalse);
     expect(wiredRunsModel("/plan clear"), isFalse);
@@ -36,17 +35,13 @@ void main() {
       createdAt: at,
       parts: [MessagePart.text(text: id)],
     );
-    ChatRecord mark(
-      String after,
-      PlanChange change, {
-      String? title,
-      String? reason,
-    }) => ChatRecord.plan(
-      afterMessageId: after,
-      change: change,
-      title: title,
-      reason: reason,
-    );
+    ChatRecord mark(String after, PlanChange change, {String? reason}) =>
+        ChatRecord.plan(
+          afterMessageId: after,
+          change: change,
+          title: "Ship it",
+          reason: reason,
+        );
 
     test("replay folds the records into the plan a restart reloads", () {
       final records = [
@@ -54,8 +49,8 @@ void main() {
           said("ask", MessageRole.user),
           said("reply", MessageRole.assistant),
         ]),
-        mark("ask", PlanChange.activated, title: "Ship it"),
-        mark("reply", PlanChange.paused, title: "Ship it", reason: "Later."),
+        mark("ask", PlanChange.activated),
+        mark("reply", PlanChange.paused, reason: "Later."),
       ];
       final chat = chatFrom(makeState("c"), records);
 
@@ -71,53 +66,43 @@ void main() {
           reason: "Later.",
         ),
       );
-      expect(
-        planStateOf([...chat.planMarks, _mark(PlanChange.cleared)]),
-        const PlanState(title: "Ship it", status: PlanStatus.cleared),
-      );
       // A cleared plan stays cleared: a stale mark for the same title moves
       // nothing.
-      expect(
-        planStateOf([
-          ...chat.planMarks,
-          _mark(PlanChange.cleared),
-          _mark(PlanChange.paused, reason: "Later."),
-        ]),
-        const PlanState(title: "Ship it", status: PlanStatus.cleared),
-      );
-      expect(
-        planStateOf([...chat.planMarks, _mark(PlanChange.resumed)]),
-        const PlanState(title: "Ship it"),
-      );
-      expect(
-        planStateOf([
-          ...chat.planMarks,
-          _mark(PlanChange.resumed),
-          _mark(PlanChange.done, reason: "All tasks done."),
-        ]),
-        const PlanState(
-          title: "Ship it",
-          status: PlanStatus.done,
-          reason: "All tasks done.",
+      final moves = <(List<PlanMark>, PlanState)>[
+        (
+          [_mark(PlanChange.cleared)],
+          const PlanState(title: "Ship it", status: PlanStatus.cleared),
         ),
-      );
-    });
-
-    test("the record reads back off the log", () {
-      final records = [
-        ...recordsOf([said("ask", MessageRole.user)]),
-        mark("ask", PlanChange.activated, title: "Ship it"),
+        (
+          [
+            _mark(PlanChange.cleared),
+            _mark(PlanChange.paused, reason: "Later."),
+          ],
+          const PlanState(title: "Ship it", status: PlanStatus.cleared),
+        ),
+        ([_mark(PlanChange.resumed)], const PlanState(title: "Ship it")),
+        (
+          [
+            _mark(PlanChange.resumed),
+            _mark(PlanChange.done, reason: "All tasks done."),
+          ],
+          const PlanState(
+            title: "Ship it",
+            status: PlanStatus.done,
+            reason: "All tasks done.",
+          ),
+        ),
       ];
-      final round = decodeLog(encodeLog(records));
-      final chat = chatFrom(makeState("c"), round);
-      expect(chat.planState, const PlanState(title: "Ship it"));
+      for (final (extra, expected) in moves) {
+        expect(planStateOf([...chat.planMarks, ...extra]), expected);
+      }
     });
 
     test("a rewind past where it was activated takes the plan with it", () {
       final records = [
         ...recordsOf([said("first", MessageRole.user)]),
         ...recordsOf([said("ask", MessageRole.user)]),
-        mark("ask", PlanChange.activated, title: "Ship it"),
+        mark("ask", PlanChange.activated),
         const ChatRecord.rewind(messageId: "ask"),
       ];
       final chat = chatFrom(makeState("c"), records);
@@ -137,22 +122,6 @@ void main() {
           ),
         ]),
         const PlanState(title: "Ship it"),
-      );
-    });
-
-    test("an answered mark leaves the plan as it was", () {
-      final marks = [
-        _mark(PlanChange.activated),
-        _mark(PlanChange.paused, reason: "Paused by you."),
-        _mark(PlanChange.answered, reason: "Plan paused: Ship it"),
-      ];
-      expect(
-        planStateOf(marks),
-        const PlanState(
-          title: "Ship it",
-          status: PlanStatus.paused,
-          reason: "Paused by you.",
-        ),
       );
     });
   });

@@ -116,21 +116,15 @@ void main() {
     await pumpUntil(tester, find.text("0 of 1 tasks done"));
 
     // No tool result: a record alone moves the plan, and the page follows.
+    final controller = app.container.read(chatControllerProvider(id).notifier);
     await io(tester, () async {
       app.backend.scriptedEvents = [
         const PlanEvent(PlanChange.activated, title: "Ship it"),
         const DoneEvent(),
       ];
-      await app.container
-          .read(chatControllerProvider(id).notifier)
-          .send("present it");
+      await controller.send("present it");
     });
-    await settleIo(tester);
-    await io(tester, () async {
-      await app.container
-          .read(chatControllerProvider(id).notifier)
-          .send("/plan pause");
-    });
+    await io(tester, () => controller.send("/plan pause"));
     await settleIo(tester);
     await pumpUntil(tester, find.text("Plan paused"));
     expect(find.text("0 of 1 tasks done"), findsOneWidget);

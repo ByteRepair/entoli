@@ -407,18 +407,15 @@ needed, so a turn without one has them — and is dropped for a sub-agent throug
 the `oneShot` flag.
 
 **The plan's lifecycle is the log's** — active, paused, done, cleared — and
-`PlanDoneTool.beforeStop` reads it first: a paused, done or cleared plan is not
-carried on, and an active one carries on while any task is open (pending or in
-progress). A plan with no record — written before records existed, or without
-Go — keeps the old rule of carrying on only while a task is in progress. The
-user's verbs are `/plan pause|resume|clear`, landing mid-turn like `/goal`'s;
-see "Plans" in `packages/entoli_core/lib/model/goals.md`.
+`PlanDoneTool.beforeStop` reads it first: only an active plan carries on, while
+any task is open; the user's verbs land mid-turn like `/goal`'s. See "Plans" in
+`packages/entoli_core/lib/model/goals.md`.
 
 `present_plan` is the end of planning, and it is the ask tool with a fixed
 question: it raises `QuestionRequestEvent` with Go, or changes typed into the
 panel's own answer field (see "Questions"), on the
 `answer` completer. It publishes nothing. The chat draws the call itself as
-the plan (`PresentPlanUI`, read off the file — see "The plan, on screen" in
+the plan (`PresentPlanActivity`, read off the file — see "The plan, on screen" in
 `packages/entoli_core/lib/view/chat/AGENTS.md`), so the plan is on screen
 above the panel without a
 page to open. It used to render the plan into an artifact, which made a card

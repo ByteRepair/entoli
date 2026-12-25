@@ -1,6 +1,6 @@
-/// The terms a chat's tracked work shares — a goal or a plan: a change to it,
-/// the state it stands in, and the mark a record leaves on the log. See
-/// "Goals" in `packages/entoli_core/lib/model/goals.md`.
+/// The terms a chat's tracked work shares — a goal or a plan: a change to it
+/// and the state it stands in. See "Tracked work" in
+/// `packages/entoli_core/lib/model/goals.md`.
 library;
 
 /// One change to a chat's tracked work. A change that only reports what it
@@ -15,13 +15,6 @@ abstract interface class WorkChange {
 abstract interface class WorkState {
   /// Whether the agent carries on with the work at a stop.
   bool get isActive;
-}
-
-/// A change to the work, said after the message [afterMessageId].
-abstract interface class WorkMark {
-  String get afterMessageId;
-  WorkChange get change;
-  String? get reason;
 }
 
 /// The words meaning clear, once for `/goal` and `/plan`.

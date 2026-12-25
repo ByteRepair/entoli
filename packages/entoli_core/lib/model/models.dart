@@ -317,7 +317,7 @@ enum GoalChange implements WorkChange {
 /// [reason] saying why it stands where it does now; see "Goals" in
 /// `packages/entoli_core/lib/model/goals.md`.
 @freezed
-abstract class GoalMark with _$GoalMark implements WorkMark {
+abstract class GoalMark with _$GoalMark {
   const factory GoalMark({
     required String afterMessageId,
     required GoalChange change,
@@ -350,10 +350,10 @@ enum PlanChange implements WorkChange {
 
 /// One change to the chat's plan, said after the message [afterMessageId], with
 /// [title] naming the plan the mark is about (a mark about another plan moves
-/// nothing) and [reason] saying why it stands where it does now. See "Goals"
+/// nothing) and [reason] saying why it stands where it does now. See "Plans"
 /// in `packages/entoli_core/lib/model/goals.md`.
 @freezed
-abstract class PlanMark with _$PlanMark implements WorkMark {
+abstract class PlanMark with _$PlanMark {
   const factory PlanMark({
     required String afterMessageId,
     required PlanChange change,

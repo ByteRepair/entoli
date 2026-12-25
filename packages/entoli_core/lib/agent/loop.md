@@ -39,10 +39,9 @@ provider's.
 
 The tools' is the plan's today:
 where `PLAN.md` has work left and the plan is active — approved and its work
-taken, or with no record, a task in progress (`planUnderWay`) — a stop is in
-the middle rather than an answer, and `plan_done` says what is left. A plan
-whose state is paused, done or cleared is not carried on: the user's `/plan
-pause` or `/plan clear` lands mid-turn, read at the next stop. A model that
+taken, or with no record, a task in progress (`planTasksUnderWay`) — a stop is
+in the middle rather than an answer, and `plan_done` says what is left; a
+`/plan pause` or `/plan clear` mid-turn is read at the next stop. A model that
 stopped to report progress was the "why did you stop?" every long task ended
 in; one that means to stop still can, and one that needs the user asks with
 `ask_user`. See "The plan" in `packages/entoli_core/lib/agent/tools/AGENTS.md`.
@@ -55,10 +54,9 @@ nothing guesses it from the words: a model that announces work and stops is
 the prompt's to prevent ("Finishing a turn" says a reply either acts or ends).
 
 Past those, a goal. Where the chat has an active one (see "Goals" in
-`packages/entoli_core/lib/model/goals.md`), and the plan is not holding the
-floor — paused, or active with tasks open (`_planHasTheFloor`), so pausing the
-plan pauses the work and a paired goal is reviewed once the plan's tasks are
-done — the stop is put to `GoalReviewer`:
+`packages/entoli_core/lib/model/goals.md`), and the plan does not hold the floor
+(`_planHasTheFloor`: it does while paused, or active with tasks open), the stop
+is put to `GoalReviewer`:
 one call, no tools, a text digest of the conversation's last 40,000 characters —
 text because the reviewer may be another provider, and a transcript of tool
 calls it was never offered is a request some refuse. The model is the classifier

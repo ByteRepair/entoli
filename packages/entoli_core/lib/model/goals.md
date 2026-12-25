@@ -34,35 +34,30 @@ never steers (`isCommand`), so it goes to Athena.
 
 ## Tracked work
 
-A chat has one tracked work: the goal layer, the plan layer, or both, paired as
-the same work — the goal is what done means, the plan is the steps. At most one
-of each. A work of either layer alone behaves as each always did; both is a
-plan whose acceptance a reviewer checks once its tasks are done.
+A chat has one tracked work: the goal layer, the plan layer, or both — the goal
+is what done means, the plan is the steps. At most one of each; both is a plan
+whose acceptance a reviewer checks once its tasks are done.
 
 **One lifecycle, two kinds.** `model/room/tracked_work.dart` (`TrackedWork`) is
 the base both `GoalChanges` and `PlanChanges` extend. It holds what the two
-share: a record after a message, the fold from marks to state, the room as the
-one writer (`write`), the `answered` row for a verb that changes nothing
-(`answer`), and `start` for a command that runs a turn only while the room is
-idle. `model/work.dart` holds the terms — `WorkChange` (`changesWork` skips an
-answered mark), `WorkState` (`isActive`), `WorkMark` (what a record leaves on
-the chat). Each kind keeps what is its own: its mark and state types, its fold,
-its command parser, and what its stops mean.
+share: the room as the one writer (`write` — the record after the message, the
+mark added to the chat at once), the `answered` row for a verb that changes
+nothing (`answer`), and `start` for a command that runs a turn only while the
+room is idle. `model/work.dart` holds the terms — `WorkChange` (`changesWork`
+skips an answered mark) and `WorkState` (`isActive`). Each kind keeps what is
+its own: its mark, state and record types, its fold (`stateOf`), its command
+parser, and what its stops mean.
 
-**The stop order.** The loop asks, in order: the tools' `beforeStop` (the
-plan's tasks-left nudge, bounded by `maxStopNudges`), and past those the goal's
-reviewer (`_reviewGoal`). `BuiltinAgent._planHasTheFloor` is the gate between
-them: while the plan is paused, or active with any task open, the goal reviewer
-is not asked — pausing the plan therefore pauses the work. A done or cleared
-plan leaves the goal to the reviewer, which is how a paired plan gets its
-acceptance checked once the steps are ticked. A turn with no goal layer never
-calls the reviewer.
+**The stop order.** Past the tools' `beforeStop` (the plan's tasks-left nudge,
+bounded by `maxStopNudges`), the loop asks the goal's reviewer (`_reviewGoal`).
+`BuiltinAgent._planHasTheFloor` is the gate between them: while the plan is
+paused, or active with any task open, the reviewer is not asked — pausing the
+plan therefore pauses the work. A done or cleared plan leaves the goal to the
+reviewer. A turn with no goal layer never calls the reviewer.
 
-**Records are the state; `PLAN.md` is the content.** The goal's objective is a
-string and lives only in its records. A plan's tasks are `PLAN.md`, a file the
-model edits with the plan tools and the user can edit in the workspace
-explorer; the log keeps only the plan's lifecycle. A `plan` record is a new
-record type, so `SyncIdentity.protocolVersion` moved to 16 with it.
+**Records are the state; `PLAN.md` is the content.** The goal's objective lives
+only in its records; a plan's tasks are `PLAN.md` (see "Plans"), and the log
+keeps only its lifecycle.
 
 ## Goals
 
@@ -144,34 +139,27 @@ stretches with no tool call, in one turn, pause the goal.
 keeps the marks whose message is live as `Chat.planMarks`, folded by
 `planStateOf` (read as `chat.planState`) into `PlanState`. `cleared` is kept as
 a tombstone rather than folded to null, so a cleared plan is not mistaken for
-one never started: a plan's file is left as it was, and its stale in-progress
-task must not go on nudging. `PLAN.md` is never touched by a record.
+one never started: the file is left as it was, and its stale in-progress task
+must not go on nudging.
 
 **Activation and ending are the turn's.** `present_plan` on Go yields a
 `PlanEvent(activated, title:)` and the room writes it after the reply; the last
-`plan_done` yields `PlanEvent(done)`. As with goals, an event goes out from the
-turn and the room is the one writer, through `PlanChanges.moved` and its one
-append queue, applied to the room's chat at once. A `done` with no live plan
-writes nothing.
+`plan_done` yields `PlanEvent(done)`. As with goals, the room is the one writer,
+through `PlanChanges.moved`. A `done` with no live plan writes nothing.
 
 **`/plan` is the user's verb.** `/plan pause`, `/plan resume` and `/plan clear`
-(`cancel`, `stop`, `off`, `reset`, `none` too) come from `planCommandOf`;
-pause and clear write their record mid-turn with no message and no turn, and
-resume starts one like `/goal resume`. A verb that changes nothing leaves a
-`PlanChange.answered` row saying what it found. A cleared plan answers as none:
-its file is still there to read, but it is not resumed.
+(`workClearWords`, as for `/goal`) come from `planCommandOf`; pause and clear
+write their record mid-turn with no message and no turn, and resume starts one
+like `/goal resume`. A verb that changes nothing leaves a `PlanChange.answered`
+row saying what it found. A cleared plan answers as none: its file is still
+there to read, but it is not resumed.
 
-**The stop nudge reads the state first.** `PlanDoneTool.beforeStop` returns
-nothing for a plan that is paused, done or cleared; while a plan is active it
-carries on while any task is open (pending or in progress), and a plan with no
-record — one written before records existed, or without Go — keeps the
-in-progress rule it always had. `TurnSettings.plan` is a reader over the room's
-copy, handed through `Agent` like `goal`, so a pause or clear mid-turn lands
-before the next nudge. With a goal layer paired, the reviewer waits until the
-plan has nothing open (`_planHasTheFloor`). The approval classifier's `task`
-context is the in-progress task only while the plan is active.
+**The stop nudge reads the state first** — the rule is in "The plan" in
+`packages/entoli_core/lib/agent/tools/AGENTS.md`. `TurnSettings.plan` is a
+reader over the room's copy, handed through `Agent` like `goal`, so a pause or
+clear mid-turn lands before the next nudge. The approval classifier's `task`
+context is the in-progress task while the plan is active, or has no record.
 
-Both layers draw above the composer as one `WorkStrip`, the plan layer steering
-the controls while it is active or paused, and each record leaves a row in the
-conversation — `GoalRow`, `PlanRow` — drawn as the activity label the kind's
-`planChangeLabel` names.
+Both layers draw as one `WorkStrip` and one `GoalRow` or `PlanRow` per record;
+see "The work, on screen" in
+`packages/entoli_app/lib/ui/chat/widgets/AGENTS.md`.

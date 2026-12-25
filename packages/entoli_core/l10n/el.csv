@@ -241,7 +241,6 @@ transcript.mcpSetUpGone,"Αυτός ο διακομιστής αφαιρέθηκ
 transcript.mcpSetUpNotKept,"Η συσκευή της συνομιλίας δεν το κράτησε. Δοκιμάστε ξανά όταν είναι διαθέσιμη."
 transcript.goalActive,"Ενεργός στόχος"
 transcript.planActive,"Ενεργό πλάνο"
-transcript.noPlan,"κανένα πλάνο"
 transcript.stepLimitReached,"Συμπληρώθηκε το όριο βημάτων"
 view.thisChatHasNoPlan,"Αυτή η συνομιλία δεν έχει πλάνο."
 view.planDoneOfTotalDone,"Πλάνο, {done} από {total} ολοκληρώθηκαν"

@@ -98,6 +98,16 @@ void main() {
 
   Chat chatOf(String id) => viewOf(id).chat!;
 
+  Future<(String, ChatController)> openChat() async {
+    final chat = await app.repo.createChat();
+    return (
+      chat.state.id,
+      app.container.read(chatControllerProvider(chat.state.id).notifier),
+    );
+  }
+
+  Future<Chat> restartedChat(String id) => app.repo.openChat(id);
+
   List<Message> messagesOf(String id) => chatOf(id).messages;
 
   String titleOf(String id) => chatOf(id).state.title;
@@ -3034,17 +3044,8 @@ void main() {
   });
 
   group("goal", () {
-    Future<(String, ChatController)> openChat() async {
-      final chat = await app.repo.createChat();
-      return (
-        chat.state.id,
-        app.container.read(chatControllerProvider(chat.state.id).notifier),
-      );
-    }
-
     ChatGoal? goalOn(String id) =>
         app.container.read(chatControllerProvider(id)).chat?.goal;
-    Future<Chat> restartedChat(String id) => app.repo.openChat(id);
     Future<ChatGoal?> goalAfterRestart(String id) async =>
         (await restartedChat(id)).goal;
 
@@ -3225,17 +3226,7 @@ void main() {
   });
 
   group("plan", () {
-    Future<(String, ChatController)> openChat() async {
-      final chat = await app.repo.createChat();
-      return (
-        chat.state.id,
-        app.container.read(chatControllerProvider(chat.state.id).notifier),
-      );
-    }
-
-    PlanState? planOn(String id) =>
-        app.container.read(chatControllerProvider(id)).chat?.planState;
-    Future<Chat> restartedChat(String id) => app.repo.openChat(id);
+    PlanState? planOn(String id) => chatOf(id).planState;
 
     /// A turn that reports what `present_plan` does on Go.
     Future<void> activate(String id, ChatController controller) async {
