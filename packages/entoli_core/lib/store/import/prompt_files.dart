@@ -2,6 +2,7 @@ import "package:path/path.dart" as p;
 
 import "../../model/frontmatter.dart";
 import "../../model/import/import_types.dart";
+import "../prompts/skill_validate.dart" show skillSpecKeys;
 import "import_files.dart";
 import "import_run.dart";
 
@@ -16,16 +17,7 @@ class PromptFiles {
 
   /// The frontmatter keys that are the spec's, the tool's, or a permission or
   /// model: none of them is kept as Entoli skill metadata.
-  static const _notMetadata = {
-    "name",
-    "description",
-    "metadata",
-    "license",
-    "compatibility",
-    "allowed-tools",
-    "model",
-    "tools",
-  };
+  static const _notMetadata = {...skillSpecKeys, "model", "tools"};
 
   /// Each `<name>/SKILL.md` folder directly under [dir].
   Future<void> skillsIn(

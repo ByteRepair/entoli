@@ -169,21 +169,19 @@ class T3CodeImportSource extends ImportSource {
         final id = row["id"]?.toString();
         if (id == null || id.isEmpty) continue;
 
-        // A thread imported into T3Code from Claude or Codex.
-        final source = legacy[id];
-        if (source != null && context.ledger.has(source.tool, source.session)) {
-          conversations.remove(id);
-          continue;
-        }
-        // A thread that names the provider session it came from.
+        // Where the thread came from, where T3Code says it was imported from
+        // Claude or Codex: the shared import path skips it while the ledger
+        // holds that session, whichever tool ran first.
+        var originTool = legacy[id]?.tool;
+        var originSession = legacy[id]?.session;
         final provider = _toolOf(row["provider"]?.toString());
         final session = row["session"]?.toString();
-        if (provider != null &&
+        if (originTool == null &&
+            provider != null &&
             session != null &&
-            session.isNotEmpty &&
-            context.ledger.has(provider, session)) {
-          conversations.remove(id);
-          continue;
+            session.isNotEmpty) {
+          originTool = provider;
+          originSession = session;
         }
 
         final messages = <ImportedMessage>[];
@@ -214,6 +212,8 @@ class T3CodeImportSource extends ImportSource {
           messages: messages,
           projectFolder: cwd == null ? null : roots.allowed(cwd),
           createdAt: messages.first.at,
+          originTool: originTool,
+          originSession: originSession,
         );
       }
     } finally {

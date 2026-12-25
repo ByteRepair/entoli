@@ -641,11 +641,13 @@ void main() {
     });
 
     test(
-      "scan reads V1 and V2 once, skipping sessions already imported",
+      "scan reads V1 and V2 once, counting the sessions already imported",
       () async {
         final scan = (await source.scan()).tools.single;
         expect(scan.found, isTrue);
-        expect(scan.conversations, 2);
+        expect(scan.conversations, 4);
+        // The two threads whose origin session the ledger holds.
+        expect(scan.alreadyImported, 2);
         expect(scan.projects.single.folder, project);
         expect(scan.mcpServers, 1);
         expect(scan.issues, isEmpty);
@@ -712,7 +714,7 @@ void main() {
       final walBefore = wal.readAsBytesSync();
 
       final scan = (await source.scan()).tools.single;
-      expect(scan.conversations, 3);
+      expect(scan.conversations, 5);
       expect(wal.readAsBytesSync(), walBefore);
       expect(File("$v1-wal-shm").existsSync(), isFalse);
     });

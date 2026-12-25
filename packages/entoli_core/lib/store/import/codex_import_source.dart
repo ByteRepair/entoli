@@ -268,10 +268,7 @@ class CodexImportSource extends ImportSource {
     return name.endsWith(".zst") ? name.substring(0, name.length - 4) : name;
   }
 
-  static String _titleOf(String text) {
-    final title = firstLineOf(text);
-    return title.length > 80 ? title.substring(0, 80) : title;
-  }
+  static String _titleOf(String text) => titleOfText(text);
 
   Future<Map<String, Object?>> _toml(
     String path,

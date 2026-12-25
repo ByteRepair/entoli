@@ -241,10 +241,10 @@ class ClaudeImportSource extends ImportSource {
       ..clear()
       ..addAll(chain);
     // Records without a uuid are outside the tree: read them in file order.
+    // Other branches have uuids and are not read.
     for (final record in records) {
       if (!_isMessage(record)) continue;
-      final uuid = record["uuid"];
-      if (uuid is String && seen.contains(uuid)) continue;
+      if (record["uuid"] is String) continue;
       ordered.add(record);
     }
     return ordered;

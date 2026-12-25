@@ -76,7 +76,9 @@ class ModelSlide extends ConsumerWidget {
     final unanswered = ref.watch(
       resolvedSettingsProvider.select((s) => s.defaultProviderId == null),
     );
-    final providers = ref.watch(appSettingsProvider).llmProviders;
+    final providers = ref.watch(
+      appSettingsProvider.select((s) => s.llmProviders),
+    );
     final connected = {
       for (final config in providers) providerOf(config).runtimeType,
     };

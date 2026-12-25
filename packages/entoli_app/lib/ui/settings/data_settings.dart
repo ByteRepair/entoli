@@ -8,9 +8,9 @@ import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/dialogs.dart";
 
 import "../../app/backup_actions.dart";
+import "../../app/import/import_sources.dart" show importOfferedProvider;
 import "../../app/settings/scope.dart" show AppAddress;
 import "../../core/l10n/translation.dart";
-import "../../core/platform/form_factor.dart" show isDesktop;
 import "../../data/backup.dart" show Backup, BackupFormatException;
 import "../widgets/add_button_row.dart";
 import "../widgets/live_log.dart";
@@ -40,7 +40,7 @@ class _DesktopSection extends SettingsSection {
   const _DesktopSection(super.id, super.child);
 
   @override
-  bool supported(SettingReader reader) => isDesktop;
+  bool supported(SettingReader reader) => reader.watch(importOfferedProvider);
 }
 
 class _ImportSection extends ConsumerWidget {

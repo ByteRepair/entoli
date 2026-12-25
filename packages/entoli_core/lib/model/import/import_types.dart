@@ -22,6 +22,8 @@ class ImportedConversation {
     required this.messages,
     this.projectFolder,
     this.createdAt,
+    this.originTool,
+    this.originSession,
   });
 
   /// The tool's own id for the session or thread; the ledger is keyed by it.
@@ -30,6 +32,12 @@ class ImportedConversation {
   final String? projectFolder;
   final DateTime? createdAt;
   final List<ImportedMessage> messages;
+
+  /// Where the thread came from where the tool says it imported it from
+  /// another: the ledger's record of that tool's session is what keeps it
+  /// from being imported twice.
+  final ImportTool? originTool;
+  final String? originSession;
 }
 
 /// A source folder that becomes a project here.
@@ -204,23 +212,17 @@ class ImportSelection {
 
   bool runs(ImportTool tool) => tools.contains(tool);
 
-  bool includesFolder(String folder) =>
-      projectFolders?.contains(folder) ?? true;
+  /// Whether [folder] is picked; no folder at all (the user's own file) always
+  /// is.
+  bool includesFolder(String? folder) =>
+      folder == null || (projectFolders?.contains(folder) ?? true);
 
-  /// The same selection with every source folder included again, for a fresh
-  /// scan whose folders may differ from the last one's.
-  ImportSelection withAllFolders() => ImportSelection(
-    tools: tools,
-    chats: chats,
-    instructions: instructions,
-    skillsAgents: skillsAgents,
-    mcp: mcp,
-    setProjectFolders: setProjectFolders,
-  );
-
+  /// [allFolders] drops the folder subset, for a fresh scan whose folders may
+  /// differ from the last one's.
   ImportSelection copyWith({
     Set<ImportTool>? tools,
     Set<String>? projectFolders,
+    bool allFolders = false,
     bool? chats,
     bool? instructions,
     bool? skillsAgents,
@@ -228,7 +230,7 @@ class ImportSelection {
     bool? setProjectFolders,
   }) => ImportSelection(
     tools: tools ?? this.tools,
-    projectFolders: projectFolders ?? this.projectFolders,
+    projectFolders: allFolders ? null : projectFolders ?? this.projectFolders,
     chats: chats ?? this.chats,
     instructions: instructions ?? this.instructions,
     skillsAgents: skillsAgents ?? this.skillsAgents,

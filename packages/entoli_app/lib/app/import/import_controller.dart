@@ -66,7 +66,7 @@ class ImportController extends Notifier<ImportState> {
     state = state.copyWith(
       // The review was of other tools: it goes with them, and with any folder
       // subset picked for them.
-      selection: selection.copyWith(tools: tools).withAllFolders(),
+      selection: selection.copyWith(tools: tools, allFolders: true),
       clearScan: true,
       clearReport: true,
     );
@@ -84,7 +84,7 @@ class ImportController extends Notifier<ImportState> {
     final tr = ref.read(translationProvider);
     state = state.copyWith(
       scanning: true,
-      selection: state.selection.withAllFolders(),
+      selection: state.selection.copyWith(allFolders: true),
       clearScan: true,
       clearReport: true,
     );

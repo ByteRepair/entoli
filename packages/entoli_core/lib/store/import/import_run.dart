@@ -43,10 +43,8 @@ class ImportData {
 
   /// The distinct project folders the conversations and project-scoped items
   /// name, as projects to merge into or make.
-  List<ImportedProject> get projects => [
-    for (final folder in {...projectFolders}.toList()..sort())
-      ImportedProject.of(folder),
-  ];
+  List<ImportedProject> get projects =>
+      projectsFor(const ImportSelection(tools: {}));
 
   /// The projects [selection] actually needs: only the folders whose selected
   /// kind of item is being taken, and only those picked in the review.
@@ -78,20 +76,29 @@ class ImportRun {
 
   final ImportContext context;
 
-  ToolScan scanOf(ImportData data) => ToolScan(
-    tool: data.tool,
-    root: data.root,
-    conversations: data.conversations.length,
-    projects: data.projects,
-    instructions: data.instructions.length,
-    skills: data.skills.length,
-    agents: data.agents.length,
-    mcpServers: data.mcpServers.length,
-    alreadyImported: data.conversations
-        .where((c) => context.ledger.has(data.tool, c.sourceId))
-        .length,
-    issues: data.issues,
-  );
+  ToolScan scanOf(ImportData data) {
+    bool already(ImportedConversation c) {
+      if (context.ledger.has(data.tool, c.sourceId)) return true;
+      final tool = c.originTool;
+      final session = c.originSession;
+      return tool != null &&
+          session != null &&
+          context.ledger.has(tool, session);
+    }
+
+    return ToolScan(
+      tool: data.tool,
+      root: data.root,
+      conversations: data.conversations.length,
+      projects: data.projects,
+      instructions: data.instructions.length,
+      skills: data.skills.length,
+      agents: data.agents.length,
+      mcpServers: data.mcpServers.length,
+      alreadyImported: data.conversations.where(already).length,
+      issues: data.issues,
+    );
+  }
 
   Future<ImportReport> import(
     ImportData data,
@@ -119,7 +126,7 @@ class ImportRun {
     }
 
     bool picked(String? projectFolder) =>
-        projectFolder == null || selection.includesFolder(projectFolder);
+        selection.includesFolder(projectFolder);
 
     // Projects first, so one that holds only instructions is still made.
     for (final project in data.projectsFor(selection)) {
@@ -210,9 +217,8 @@ class ImportRun {
 String importTitleOf(List<ImportedMessage> messages) {
   for (final message in messages) {
     if (!message.fromUser) continue;
-    final line = firstLineOf(message.text);
-    if (line.isEmpty) continue;
-    return line.length > 80 ? line.substring(0, 80) : line;
+    final line = titleOfText(message.text);
+    if (line.isNotEmpty) return line;
   }
   return "Imported chat";
 }

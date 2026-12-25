@@ -4,6 +4,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/import/import_tool.dart";
 import "package:entoli_core/model/import/import_types.dart";
+import "package:entoli_core/model/provider_logo.dart";
 import "package:entoli_core/view/translation.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "package:entoli_core/view/widgets/page_bar.dart";
@@ -39,7 +40,9 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       if (!mounted) return;
       final controller = ref.read(importControllerProvider.notifier);
       final selection = ref.read(importControllerProvider).selection;
-      controller.select(selection.copyWith(tools: {...tools}).withAllFolders());
+      controller.select(
+        selection.copyWith(tools: {...tools}, allFolders: true),
+      );
       unawaited(controller.scan(tools));
     });
   }
@@ -137,7 +140,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                         on ? next.add(folder) : next.remove(folder);
                         return s.copyWith(projectFolders: next);
                       }),
-                      onInclude: (change) => _update(change),
+                      onInclude: _update,
                       onRun: _run,
                       onSkip: () => Navigator.of(context).pop(false),
                     ),
@@ -175,7 +178,6 @@ class _Review extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tr = context.tr;
-    final theme = Theme.of(context);
     final projects = <String, ImportedProject>{};
     for (final tool in scan.tools) {
       for (final project in tool.projects) {
@@ -191,24 +193,10 @@ class _Review extends StatelessWidget {
         for (final tool in scan.tools)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ProviderLogoMark(tool.tool.logo, size: 24),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(tool.tool.label, style: theme.textTheme.titleSmall),
-                      Text(
-                        _scanLine(context, tool),
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            child: _ToolHeading(
+              logo: tool.tool.logo,
+              label: tool.tool.label,
+              subtitle: _scanLine(context, tool),
             ),
           ),
         if (folders.isNotEmpty) ...[
@@ -217,16 +205,12 @@ class _Review extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(0, 16, 0, 0),
           ),
           for (final folder in folders)
-            CheckboxListTile(
+            _toggle(
+              context,
+              title: projects[folder]!.name,
+              subtitle: folder,
               value: selection.includesFolder(folder),
-              onChanged: busy
-                  ? null
-                  : (v) => onProject(folder, v ?? false, allFolders),
-              title: Text(projects[folder]!.name),
-              subtitle: Text(folder),
-              controlAffinity: ListTileControlAffinity.leading,
-              dense: true,
-              contentPadding: EdgeInsets.zero,
+              onChanged: (v) => onProject(folder, v, allFolders),
             ),
         ],
         SectionHeader(
@@ -339,18 +323,7 @@ class _Report extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    ProviderLogoMark(tool.tool.logo, size: 24),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        tool.tool.label,
-                        style: theme.textTheme.titleSmall,
-                      ),
-                    ),
-                  ],
-                ),
+                _ToolHeading(logo: tool.tool.logo, label: tool.tool.label),
                 const SizedBox(height: 4),
                 Text(
                   [
@@ -379,6 +352,38 @@ class _Report extends StatelessWidget {
         Align(
           alignment: Alignment.centerLeft,
           child: FilledButton(onPressed: onDone, child: Text(tr.common.done)),
+        ),
+      ],
+    );
+  }
+}
+
+/// One source's mark and name, with a line under them where there is one.
+class _ToolHeading extends StatelessWidget {
+  const _ToolHeading({required this.logo, required this.label, this.subtitle});
+
+  final ProviderLogo logo;
+  final String label;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final subtitle = this.subtitle;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ProviderLogoMark(logo, size: 24),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: theme.textTheme.titleSmall),
+              if (subtitle != null)
+                Text(subtitle, style: theme.textTheme.bodySmall),
+            ],
+          ),
         ),
       ],
     );

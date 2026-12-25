@@ -160,8 +160,15 @@ class ConversationImporter {
     if (ledger.has(tool, conversation.sourceId)) {
       return const ImportOutcome.skipped("already imported");
     }
+    final originTool = conversation.originTool;
+    final originSession = conversation.originSession;
+    if (originTool != null &&
+        originSession != null &&
+        ledger.has(originTool, originSession)) {
+      return ImportOutcome.skipped("already imported from ${originTool.label}");
+    }
     final folder = conversation.projectFolder;
-    if (folder != null && !selection.includesFolder(folder)) {
+    if (!selection.includesFolder(folder)) {
       return const ImportOutcome.skipped("project not selected");
     }
     final records = recordsOf(conversation, issues: issues);
@@ -186,6 +193,9 @@ class ConversationImporter {
     );
     if (outcome.imported) {
       await ledger.record(tool, conversation.sourceId, chat: outcome.chat);
+      if (originTool != null && originSession != null) {
+        await ledger.record(originTool, originSession, chat: outcome.chat);
+      }
     }
     return outcome;
   }

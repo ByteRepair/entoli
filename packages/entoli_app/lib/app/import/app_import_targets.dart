@@ -7,6 +7,7 @@ import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/import/import_targets.dart";
 import "package:entoli_core/model/import/import_types.dart";
+import "package:entoli_core/model/import/import_words.dart" show slugOf;
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/mcp_server_config.dart";
 import "package:entoli_core/model/models.dart" show CompletionKind;
@@ -163,17 +164,18 @@ class AppImportTargets implements ImportTargets {
     final path = instructions.sourcePath;
     try {
       final store = _ref.read(linkedInstructionsStoreProvider);
-      final linked = await store.load();
-      if (linked.files.contains(path)) {
-        return const ImportOutcome.skipped("already linked");
-      }
-      await store.update(
-        (current) => current.withFiles([
+      var linked = false;
+      await store.update((current) {
+        if (current.files.contains(path)) return current;
+        linked = true;
+        return current.withFiles([
           ...current.files,
           path,
-        ], keep: _config.globalInstructionsFile),
-      );
-      return const ImportOutcome.imported();
+        ], keep: _config.globalInstructionsFile);
+      });
+      return linked
+          ? const ImportOutcome.imported()
+          : const ImportOutcome.skipped("already linked");
     } catch (e) {
       logFailure("import", "could not link an instructions file", e);
       return ImportOutcome.failed("could not link instructions: $e");
@@ -345,18 +347,11 @@ class AppImportTargets implements ImportTargets {
   /// [raw] as an MCP server name — lowercase letters, digits and dashes,
   /// starting with a letter, at most 24 characters.
   static String _mcpName(String raw) {
-    var base = raw
-        .trim()
-        .toLowerCase()
-        .replaceAll(RegExp(r"[^a-z0-9]+"), "-")
-        .replaceAll(RegExp(r"^-+|-+$"), "");
+    var base = slugOf(raw);
     if (base.isEmpty || !RegExp(r"^[a-z]").hasMatch(base)) {
       base = "server-$base";
     }
-    if (base.length > 24) {
-      base = base.substring(0, 24).replaceAll(RegExp(r"-+$"), "");
-    }
-    return base;
+    return slugOf(base, max: 24);
   }
 
   @override
