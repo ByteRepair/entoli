@@ -10,8 +10,8 @@ abstract interface class WorkChange {
   /// Whether this moved the work; the fold skips the ones that did not.
   bool get changesWork;
 
-  /// Whether this starts the work afresh: the mark the other kind of tracked
-  /// work gives way to, since a chat has one kind at a time.
+  /// Whether this starts the work afresh: what a fold reads as a new work, and
+  /// the mark the other kind gives way to, since a chat holds one at a time.
   bool get startsWork;
 }
 

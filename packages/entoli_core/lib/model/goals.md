@@ -39,7 +39,9 @@ means — or a plan — the steps. The newest takes the chat over: setting a goa
 clears a plan that stands, and a plan's Go clears a goal, each with its own row
 saying it was replaced (`workReplacedByGoal`, `workReplacedByPlan`). What
 stands is anything not cleared, a done plan or a met goal included, so the
-strip shows one work and a stop reads one.
+strip shows one work and a stop reads one. A `PLAN.md` with no record is not
+tracked work: it keeps its old tasks-left note, and a goal that stands takes
+the stop over from it.
 
 **One lifecycle, two kinds.** `model/room/tracked_work.dart` (`TrackedWork`) is
 the base both `GoalChanges` and `PlanChanges` extend, and it runs the verbs:
@@ -50,24 +52,25 @@ a turn after the prompt. The base also holds the room as the one writer
 the `answered` row for a command that changes nothing (`answer` over the kind's
 `writeAnswered`), and `start` for a command that runs a turn only while the
 room is idle. A mark that starts work (`WorkChange.startsWork`: a goal's set, a
-plan's Go) clears the other kind first, through the `clearsOther` the room
-wires in `TrackedWorks` (`model/room/tracked_works.dart`) — the pair the room
-holds both kinds in and talks to for both. `model/work.dart` holds the terms:
-`WorkChange` (`changesWork` skips an answered mark, `startsWork` takes the chat
-over), `WorkState` (`isActive`), and the command vocabulary — `WorkCommand`
-(`onWork`) over the sealed `WorkStep` a command answers with (`WorkAnswers`,
-`WorkMoves`, `WorkStarts`), each carrying the mark's `WorkEntry` (the detail
-and the reason it stands where it does). Each kind keeps what is its own: its
-mark, state and record types, its fold (`stateOf`), its verbs
-(`GoalCommand`/`PlanCommand`), and what its stops mean.
+plan's Go) carries the other kind's clear (`clearRecord`) in the same append,
+through the `clearsOther` the room wires in `TrackedWorks`
+(`model/room/tracked_works.dart`) — the pair the room holds both kinds in and
+talks to for both — so the hand-over is one line of the log and never half of
+one. `model/work.dart` holds the terms: `WorkChange` (`changesWork` skips an
+answered mark, `startsWork` takes the chat over), `WorkState` (`isActive`), and
+the command vocabulary — `WorkCommand` (`onWork`) over the sealed `WorkStep` a
+command answers with (`WorkAnswers`, `WorkMoves`, `WorkStarts`), each carrying
+the mark's `WorkEntry` (the detail and the reason it stands where it does).
+Each kind keeps what is its own: its mark, state and record types, its fold
+(`stateOf`), its verbs (`GoalCommand`/`PlanCommand`), and what its stops mean.
 
-**The stop order.** The loop decides a stop in one place: it reads the plan
-once (`PlanStop.read`) for the tasks-left nudge (where the turn was handed the
-plan's tools, bounded by `maxStopNudges`), then asks the other tools'
-`beforeStop`, then the goal's reviewer (`_reviewGoal`) where the chat has an
-active goal. One kind at a time is what keeps the two apart: a plan with tasks
-open is never beside an active goal, so there is no gate between them. A turn
-with no goal never calls the reviewer.
+**The stop order.** The loop decides a stop in one place: a goal that stands
+takes it — the stop is put to the reviewer (`_reviewGoal`), and the plan's
+tasks-left note is not asked; otherwise the plan's note (where the turn was
+handed the plan's tools, bounded by `maxStopNudges`) and then the other tools'
+`beforeStop`. A chat holds one tracked work at a time, so a plan with a record
+is never beside a goal; a `PLAN.md` with no record gives way to one the same
+way. A turn with no goal never calls the reviewer.
 
 **Records are the state; `PLAN.md` is the content.** The goal's objective lives
 only in its records; a plan's tasks are `PLAN.md` (see "Plans"), and the log

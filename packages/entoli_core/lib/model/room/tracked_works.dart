@@ -21,14 +21,14 @@ final class TrackedWorks {
       log,
       say: say,
       note: note,
-      clearsOther: (after) => plan.clear(workReplacedByGoal, after: after),
+      clearsOther: (after) => plan.clearRecord(workReplacedByGoal, after),
     );
     plan = PlanChanges(
       view,
       log,
       say: say,
       note: note,
-      clearsOther: (after) => goal.clear(workReplacedByPlan, after: after),
+      clearsOther: (after) => goal.clearRecord(workReplacedByPlan, after),
     );
   }
 

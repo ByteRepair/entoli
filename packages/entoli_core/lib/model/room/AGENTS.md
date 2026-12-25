@@ -66,9 +66,10 @@ each under `model/room/`:
 - **`TrackedWork`** — the base a chat's tracked work extends: the goal and the
   plan kinds share its verb dispatch (what a command does is the command's,
   `WorkCommand.onWork`), its record-after-a-message write, fold and answered
-  row. **`TrackedWorks`** holds the two and wires each to clear the other, so
-  the newest work takes the chat over; the room talks to it for both. See
-  "Tracked work" in `packages/entoli_core/lib/model/goals.md`.
+  row. **`TrackedWorks`** holds the two and wires each to the other, so the
+  newest takes the chat over: a mark that starts work writes the other kind's
+  clear in the same append. The room talks to it for both. See "Tracked
+  work" in `packages/entoli_core/lib/model/goals.md`.
 - **`ThreadChanges`**, **`Background`** — moving between threads; and what
   was left running, listed and told to the agent when it ends.
 - **`Rewrites`** — the changes that replace the conversation whole (a

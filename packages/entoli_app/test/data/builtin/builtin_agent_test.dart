@@ -3132,6 +3132,29 @@ void main() {
       expect(reviewer.read, isEmpty);
     });
 
+    test("a goal that stands takes the stop over from a PLAN.md with no "
+        "record", () async {
+      final reviewer = FakeGoalReviewer([
+        const GoalVerdict(GoalVerdictKind.met, "It shipped."),
+      ]);
+      final client = FakeLlmClient([
+        [saidOnly("Stopping here.")],
+        [finish],
+      ]);
+      final (agent, workspace) = planAgent(
+        client,
+        goal: FakeGoal(const ChatGoal(objective: "ship")).read,
+        goalReviewer: reviewer,
+      );
+      File(p.join(workspace, "PLAN.md")).writeAsStringSync("- [~] one\n");
+
+      final events = await agent.run(userMessage("carry on")).toList();
+
+      expect(events.whereType<SteerEvent>(), isEmpty);
+      expect(events.whereType<GoalEvent>().single.change, GoalChange.met);
+      expect(reviewer.read, hasLength(1));
+    });
+
     test("a reply the provider marks unfinished is told so, "
         "a bounded number of times", () async {
       final client = FakeLlmClient([

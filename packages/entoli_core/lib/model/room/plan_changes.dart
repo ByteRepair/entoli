@@ -44,10 +44,6 @@ final class PlanChanges
   );
 
   @override
-  Chat copyWithRecord(Chat chat, PlanRecord record) =>
-      chat.copyWith(planMarks: [...chat.planMarks, record.mark]);
-
-  @override
   Future<void> writeAnswered(PlanState? live) => write(PlanChange.answered, (
     detail: live?.title,
     reason: PlanState.answerOf(live),
@@ -56,14 +52,11 @@ final class PlanChanges
   /// A plan stands until it is cleared, done included; a goal's set ends
   /// whatever is standing.
   @override
-  Future<void> clear(String reason, {String? after}) {
+  PlanRecord? clearRecord(String reason, String after) {
     final plan = current;
     return plan == null
-        ? Future.value()
-        : write(PlanChange.cleared, (
-            detail: plan.title,
-            reason: reason,
-          ), after: after);
+        ? null
+        : recordOf(PlanChange.cleared, after, plan.title, reason: reason);
   }
 
   /// A turn moved the plan — Go activated it, or its last task was ticked:
@@ -72,10 +65,8 @@ final class PlanChanges
   /// live plan's, since their events name only the change.
   void moved(PlanEvent event, {required String after}) {
     final live = current;
-    if (event.change != PlanChange.activated && live == null) return;
-    final title = event.change == PlanChange.activated
-        ? event.title
-        : live?.title;
+    if (!event.change.startsWork && live == null) return;
+    final title = event.change.startsWork ? event.title : live?.title;
     unawaited(
       write(event.change, (detail: title, reason: event.reason), after: after),
     );

@@ -72,7 +72,7 @@ class ChatGoal implements WorkState {
     ChatGoal? goal;
     for (final mark in marks) {
       if (!mark.change.changesWork) continue;
-      final starts = mark.change == GoalChange.set;
+      final starts = mark.change.startsWork;
       if (!starts && goal?.objective != mark.objective) continue;
       goal = switch (mark.change.statusAfter) {
         null => null,

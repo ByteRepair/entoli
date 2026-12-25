@@ -55,13 +55,12 @@ Future<String?> readPlanForStop(Turn turn) =>
 /// What a plan makes of a reply that stopped: the tasks its tasks-left note
 /// names. Only an active plan carries on — a paused one waits on the user, and
 /// a done or cleared one has nothing left to ask for — and a plan with no
-/// record asks only while a task is in progress. A chat holds one tracked work
-/// at a time, so a plan that stands is never beside a goal the reviewer would
-/// read instead.
+/// record asks only while a task is in progress. The loop asks this only while
+/// no goal stands: a goal that stands takes the stop over from the plan.
 final class PlanStop {
   const PlanStop._(this._open);
 
-  /// Nothing open: the stop is the reply's own.
+  /// Nothing open: nothing of the plan's to say at this stop.
   static const none = PlanStop._([]);
 
   /// What [turn]'s plan makes of a stop, from its state and `PLAN.md`. The

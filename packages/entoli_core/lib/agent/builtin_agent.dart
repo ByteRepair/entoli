@@ -1092,21 +1092,23 @@ class BuiltinAgent implements Turn {
       // reply the provider marked as not its answer. The model is told, a
       // bounded number of times, and stopping to ask is `ask_user`'s. Past
       // those, a goal: a reply the reviewer finds short is sent back with the
-      // reason, each send-back a step. A chat holds one tracked work at a time,
-      // so a plan with tasks left is never beside an active goal: the note and
-      // the reviewer are never both on offer.
+      // reason, each send-back a step. One tracked work speaks at a stop: a
+      // goal that stands takes it over from the plan, which a chat holds
+      // beside no goal — a `PLAN.md` with no record gives way the same way.
       if (completion.message.toolCalls.isEmpty) {
-        final planStop = last ? PlanStop.none : await PlanStop.read(this);
-        final left = _nudges < maxStopNudges && !last
-            ? (_planHanded ? planStop.note(offer) : null) ??
-                  await _unfinished(completion.stop)
+        final asked = _activeGoal();
+        final nudge = _nudges < maxStopNudges && !last;
+        final planStop = nudge && _planHanded && _standingGoal() == null
+            ? await PlanStop.read(this)
+            : PlanStop.none;
+        final left = nudge
+            ? planStop.note(offer) ?? await _unfinished(completion.stop)
             : null;
         if (left != null) {
           _nudges++;
           yield _nudge(left);
           continue;
         }
-        final asked = _activeGoal();
         if (last || asked == null) break;
         // The reply that stopped is in the session before the reviewer reads
         // it.
@@ -1163,8 +1165,7 @@ class BuiltinAgent implements Turn {
 
   /// Whether this turn was handed the plan's tools, asked of `plan_done` (the
   /// task list shares their group): a sub-agent, or an agent without them, is
-  /// not given the plan's tasks-left note. The plan's state still holds the
-  /// floor against the reviewer, as it does for any turn.
+  /// not given the plan's tasks-left note.
   bool get _planHanded => _tools.any((tool) => tool.name == planDoneToolName);
 
   /// The stop just made, put to the reviewer against [asked]: met or blocked

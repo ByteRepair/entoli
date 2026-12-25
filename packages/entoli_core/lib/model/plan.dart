@@ -75,7 +75,7 @@ class PlanState implements WorkState {
     PlanState? state;
     for (final mark in marks) {
       if (!mark.change.changesWork) continue;
-      final starts = mark.change == PlanChange.activated;
+      final starts = mark.change.startsWork;
       if (!starts &&
           (state == null || state.isCleared || state.title != mark.title)) {
         continue;

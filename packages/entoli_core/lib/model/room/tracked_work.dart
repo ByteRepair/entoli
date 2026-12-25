@@ -49,10 +49,11 @@ abstract class TrackedWork<
   @protected
   final Future<void> Function(String text) note;
 
-  /// Clears the other kind of tracked work after [after], when this kind
-  /// starts work and takes the chat over from it.
+  /// The clear mark the other kind leaves after [after], where its work
+  /// stands: written with the mark that starts this work, so the hand-over is
+  /// one line of the log.
   @protected
-  final Future<void> Function(String? after) clearsOther;
+  final ChatRecord? Function(String after) clearsOther;
 
   /// The work as it stands in the chat on screen.
   S? get current => switch (view.chat) {
@@ -73,18 +74,14 @@ abstract class TrackedWork<
   @protected
   R recordOf(C change, String afterMessageId, D detail, {String? reason});
 
-  /// [chat] with [record]'s mark added to the marks the fold reads.
-  @protected
-  Chat copyWithRecord(Chat chat, R record);
-
   /// Writes the row a command that changed nothing leaves, saying what [work]
   /// as it stands found.
   @protected
   Future<void> writeAnswered(S? work);
 
-  /// Ends this work where the other kind takes over: the clear mark after
-  /// [after], with [reason] on it; nothing where no work stands.
-  Future<void> clear(String reason, {String? after});
+  /// The clear mark this work leaves after [after], with [reason] on it; null
+  /// where no work stands. The other kind's start writes it beside its own.
+  R? clearRecord(String reason, String after);
 
   /// What the user's command at [arguments] does: the command itself says.
   @override
@@ -115,19 +112,22 @@ abstract class TrackedWork<
 
   /// Writes [change] with [entry] after [after], or after the last message
   /// where none is named; the chat on screen has it at once, so a running turn
-  /// reads it at its next stop. A mark that starts this work clears the other
-  /// kind first, so the row that takes the chat over stands after the one that
-  /// gave way.
+  /// reads it at its next stop. A mark that starts this work replaces the
+  /// other kind: its clear goes in the same append, so the log holds the
+  /// hand-over whole.
   @protected
-  Future<void> write(C change, WorkEntry<D> entry, {String? after}) async {
+  Future<void> write(C change, WorkEntry<D> entry, {String? after}) {
     final chat = view.chat;
     final anchor = after ?? chat?.messages.lastOrNull?.id;
-    if (chat == null || anchor == null) return;
-    if (change.startsWork) await clearsOther(anchor);
+    if (chat == null || anchor == null) return Future.value();
+    final clear = change.startsWork ? clearsOther(anchor) : null;
     final record = recordOf(change, anchor, entry.detail, reason: entry.reason);
-    final written = log.append([record]);
-    view.updateChat((chat) => copyWithRecord(chat, record));
-    await written;
+    final records = [?clear, record];
+    final written = log.append(records);
+    view.updateChat(
+      (chat) => records.fold(chat, (chat, record) => chat.withMark(record)),
+    );
+    return written;
   }
 
   /// A verb that changed nothing: [writeAnswered]'s row. In an empty chat the
@@ -146,4 +146,13 @@ abstract class TrackedWork<
     if (view.isRunning) return view.status(tooEarly);
     await say(command);
   }
+}
+
+/// [this] with [record]'s mark added among the marks the folds read.
+extension on Chat {
+  Chat withMark(ChatRecord record) => switch (record) {
+    GoalRecord(:final mark) => copyWith(goals: [...goals, mark]),
+    PlanRecord(:final mark) => copyWith(planMarks: [...planMarks, mark]),
+    _ => throw ArgumentError.value(record, "record", "not a work mark"),
+  };
 }
