@@ -12,8 +12,9 @@ library; three public ByteRepair repositories build and publish them.
 
 - **ByteRepair/pdfium** — PDFium at the commit `REVISION` names, BSD-3-Clause
   with permissive dependencies; no MuPDF (AGPL) or Poppler (GPL).
-- **ByteRepair/ffmpeg** — FFmpeg 8.1.4, shared, no GPL, nonfree or version-3
-  code; its LGPL-2.1+ libraries and source offer ship beside the app.
+- **ByteRepair/ffmpeg** — FFmpeg 8.1.4, shared (static archives on iOS, where
+  a framework may not nest dylibs), no GPL, nonfree or version-3 code; its
+  LGPL-2.1+ libraries and source offer ship beside the app.
 - **ByteRepair/imagemagick** — ImageMagick 7.1.2-38, static, no modules or
   delegates; its licence is an Apache-2.0 derivative.
 - **jsmn v1.1.0** — MIT, fetched at build time for the request parser.
@@ -44,7 +45,10 @@ shim what the libraries read.
 every SHA-256, and stages `build/media/<target>/`: `libentoli_media.so` and
 FFmpeg's `lib*.so*` on Linux and Android, `entoli_media.dll` and FFmpeg's
 `*.dll` on Windows, `EntoliMedia.framework` on macOS and iOS (assembled into
-`tool/media/dist/EntoliMedia.xcframework` for the Runners).
+`tool/media/dist/EntoliMedia.xcframework` for the Runners). The macOS
+framework carries FFmpeg's dylibs in its `Frameworks/` directory; the iOS
+slices link FFmpeg's static archives into the framework binary, since the App
+Store rejects a framework with a nested `Frameworks` directory.
 
 `tool/media/test.sh [target]` builds the host target, links `test.c` against
 it and runs every operation over inputs it writes itself; run it before

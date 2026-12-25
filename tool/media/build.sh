@@ -182,6 +182,11 @@ case $target in
         -framework CoreGraphics -framework CoreText -framework ImageIO
         -framework AppKit -framework CoreServices -framework Security)
       plist_min='<key>LSMinimumSystemVersion</key><string>15.0</string>'
+      # macOS lets a framework nest FFmpeg's dylibs; the App Store rejects
+      # that on iOS, so the iOS slices link the static archives instead.
+      ffmpeg_shared=1
+      rpath=(-Wl,-rpath,@loader_path/Frameworks)
+      extra_libs=()
     else
       sdk=iphoneos
       sim=""
@@ -194,24 +199,32 @@ case $target in
       arch=(-arch arm64 -target "arm64-apple-ios26.0$sim")
       frameworks=(-framework Foundation -framework CoreFoundation
         -framework CoreGraphics -framework CoreText -framework ImageIO
-        -framework UIKit -framework MobileCoreServices -framework Security)
+        -framework UIKit -framework MobileCoreServices -framework Security
+        -framework VideoToolbox -framework CoreMedia -framework CoreVideo)
       plist_min='<key>MinimumOSVersion</key><string>26.0</string>'
+      ffmpeg_shared=
+      rpath=()
+      ffmpeg_libs=("$ffmpeg/lib/libavformat.a" "$ffmpeg/lib/libavcodec.a" \
+        "$ffmpeg/lib/libswscale.a" "$ffmpeg/lib/libswresample.a" \
+        "$ffmpeg/lib/libavutil.a")
+      extra_libs=(-lz)
     fi
     echo "==> building EntoliMedia.framework ($target)"
     fw=$stage/EntoliMedia.framework
-    mkdir -p "$fw/Frameworks"
+    if [ -n "$ffmpeg_shared" ]; then mkdir -p "$fw/Frameworks"; fi
     # bash 3.2 (macOS) treats an empty array as unset under set -u.
     compile_objects "$cc" "$work/objects/$target" "${arch[@]}" \
       ${sysroot[@]+"${sysroot[@]}"}
     $cc -dynamiclib -install_name @rpath/EntoliMedia.framework/EntoliMedia \
-      -Wl,-rpath,@loader_path/Frameworks \
+      ${rpath[@]+"${rpath[@]}"} \
       -Wl,-exported_symbols_list,"$here/shim/exports.txt" \
       "${arch[@]}" ${sysroot[@]+"${sysroot[@]}"} \
       "${compiled[@]}" "$pdfium/lib/libpdfium.a" "${magick_libs[@]}" \
-      "${ffmpeg_libs[@]}" -lc++ -lm "${frameworks[@]}" \
+      "${ffmpeg_libs[@]}" -lc++ -lm ${extra_libs[@]+"${extra_libs[@]}"} \
+      "${frameworks[@]}" \
       -o "$fw/EntoliMedia"
     strip -x "$fw/EntoliMedia"
-    cp -a "$ffmpeg/lib"/*.dylib "$fw/Frameworks/"
+    if [ -n "$ffmpeg_shared" ]; then cp -a "$ffmpeg/lib"/*.dylib "$fw/Frameworks/"; fi
     cat > "$fw/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
