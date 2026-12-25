@@ -21,19 +21,17 @@ void main() {
     await scrollTo(tester, find.text("Turns"));
   }
 
+  /// The slider under the field captioned [label].
+  Finder sliderIn(String label) => find.descendant(
+    of: find
+        .ancestor(of: find.text(label), matching: find.byType(Column))
+        .first,
+    matching: find.byType(Slider),
+  );
+
   /// Whether the slider under the field captioned [label] takes a drag.
   bool sliderLive(WidgetTester tester, String label) =>
-      tester
-          .widget<Slider>(
-            find.descendant(
-              of: find
-                  .ancestor(of: find.text(label), matching: find.byType(Column))
-                  .first,
-              matching: find.byType(Slider),
-            ),
-          )
-          .onChanged !=
-      null;
+      tester.widget<Slider>(sliderIn(label)).onChanged != null;
 
   Future<void> typeTotalContext(WidgetTester tester, String text) async {
     await scrollTo(tester, find.text("256k tokens"));
@@ -68,6 +66,32 @@ void main() {
     expect(find.textContaining("Carried on automatically"), findsNothing);
     // The count stays drawn, dead until retrying is back on.
     expect(sliderLive(tester, "Automatic retry"), isFalse);
+  });
+
+  testWidgets("max steps' last stop is Off and writes no limit", (
+    tester,
+  ) async {
+    await pumpTurns(tester);
+    await scrollTo(tester, find.text("Max steps per turn"));
+
+    final slider = sliderIn("Max steps per turn");
+    expect(
+      tester.widget<Slider>(slider).max,
+      SettingKeys.turnStepStops.length - 1,
+    );
+    final left = tester.getTopLeft(slider);
+    final right = tester.getTopRight(slider);
+    await tester.dragFrom(
+      Offset(
+        left.dx + (right.dx - left.dx) * 0.95,
+        tester.getCenter(slider).dy,
+      ),
+      Offset.zero,
+    );
+    await settleIo(tester);
+
+    expect(settings().turnMaxSteps, SettingKeys.turnMaxStepsOff);
+    expect(tester.widget<Slider>(slider).label, "Off");
   });
 
   testWidgets("compact at is dead while auto-compact is off", (tester) async {

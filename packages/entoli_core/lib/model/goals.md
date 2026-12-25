@@ -98,8 +98,10 @@ the objective.
 **No cap on rounds of its own.** A send-back is a step of the turn it happens
 in, so the turn's step limit — the one the settings already give the user —
 is what bounds a run of them; OpenCode's fixed 50 would be a second limit on
-the same thing, and one the user cannot set. A turn that hits it ends as any
-does at its limit, offered to Continue, with the goal still active. What the
-step limit cannot catch is a model that stops without doing anything, which
+the same thing, and one the user cannot set. Off, the goal has no round cap
+and runs until it settles or the user stops the turn. A turn that hits the
+limit ends as any does at its limit, offered to Continue, with the goal still
+active. What the step limit cannot catch is a model that stops without doing
+anything, which
 spends a step each time to no end: `maxGoalStalls` (3) reviews in a row after
 stretches with no tool call, in one turn, pause the goal.

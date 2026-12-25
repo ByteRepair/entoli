@@ -23,6 +23,7 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/system_notification.dart";
 import "package:entoli_core/model/permission.dart";
 import "package:entoli_core/model/plan.dart";
+import "package:entoli_core/model/settings/keys.dart" show SettingKeys;
 import "package:entoli_core/model/shell.dart";
 import "package:entoli_core/model/todo.dart";
 import "package:entoli_core/agent/builtin_options.dart";
@@ -722,6 +723,23 @@ void main() {
 
       expect(client.sent, hasLength(3));
       expect(events.whereType<StepLimitEvent>().single.limit, 3);
+    });
+
+    test("a turn with no step limit runs until the model stops", () async {
+      final client = FakeLlmClient([
+        [bashCall("echo 1")],
+        [bashCall("echo 2")],
+        [bashCall("echo 3")],
+        [finish],
+      ]);
+      final events = await agentOver(
+        client,
+        options: const BuiltinOptions(stepLimit: SettingKeys.turnMaxStepsOff),
+      ).run(userMessage("hi")).toList();
+
+      expect(client.sent, hasLength(4));
+      expect(events.whereType<StepLimitEvent>(), isEmpty);
+      expect(events.last, isA<DoneEvent>());
     });
 
     test("a retryable failure is announced and then tried again", () async {

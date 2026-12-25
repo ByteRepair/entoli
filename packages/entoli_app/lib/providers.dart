@@ -588,7 +588,8 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setOmadaOrdering(OmadaOrdering? value) =>
       _update((s) => s.omadaOrdering = value);
 
-  /// The step limit a direct turn runs under; null is the backend's default.
+  /// The step limit a direct turn runs under; null is the backend's default,
+  /// and `0` removes the limit.
   Future<void> setTurnMaxSteps(int? value) =>
       _update((s) => s.turnMaxSteps = value);
 
@@ -1652,7 +1653,7 @@ class ProjectSettingsNotifier extends Notifier<ProjectSettings> {
       _update((s) => s.omadaMaxGenerations = value);
 
   /// How many model calls a direct turn may make here, null for the app
-  /// default.
+  /// default, and `0` removes the limit.
   Future<void> setTurnMaxSteps(int? value) =>
       _update((s) => s.turnMaxSteps = value);
 

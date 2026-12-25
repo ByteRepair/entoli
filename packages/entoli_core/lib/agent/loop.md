@@ -17,7 +17,9 @@ which is `local.py`'s; see "Running the commands" in
 
 Everything else has diverged, and one divergence is the protocol rather than a
 detail. It exits when the model replies with no tool calls — the reply text is
-the answer — or when it hits the step limit. This is the native API contract
+the answer — or when it hits the step limit, which can be turned off under
+Settings > LLMs > Turns so only the model's stop or the user ends it. This is
+the native API contract
 models are trained on (text-only message = finished answer, tool calls =
 continue), which works reliably across model sizes. The codebase previously
 used mini-swe-agent's `COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT` marker as the
@@ -61,8 +63,9 @@ the turn's own, as OpenCode's is. Short of the goal, the reason and the next
 step go in as a `<system-notification>` steer and the turn carries on; met or
 blocked goes out as a `GoalEvent` — the room logs it, the turn never writes the
 goal — and the turn ends. A send-back is not one of `maxStopNudges`: the step
-limit is what bounds them, each being a step, and the last step is never sent
-back. A review with no usable verdict ends the turn as a stop did before goals,
+limit, when set, is what bounds them, each being a step, and the last step is
+never sent back. Off, they run until the goal settles or the user stops the
+turn. A review with no usable verdict ends the turn as a stop did before goals,
 and leaves the goal active. The goal is read again after the review, so a pause
 the user made while the reviewer read stands.
 
