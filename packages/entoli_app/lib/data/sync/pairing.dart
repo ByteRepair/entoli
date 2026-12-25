@@ -67,7 +67,6 @@ class SyncPairing {
         ? null
         : CloudSync(
             board: cloudBoard,
-            identity: identity,
             crypto: crypto,
             registry: registry,
             enabled: () => settings().icloudSync,

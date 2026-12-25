@@ -39,13 +39,12 @@ crossed the network. The SAS (eight base32 characters, forty bits) is derived
 beside the keys, keyed by the same secret, for human confirmation — one 40-bit
 integer read out five bits at a time.
 
-Every cryptographic step is libsodium's (`sodium`, via `SyncCrypto` in
-`crypto.dart`, which holds the `Sodium` instance, the signing key and the
-exchange key seeded from the identity, and the one place `crypto_kx` roles are
-chosen): `handshake.dart` says which role and what goes into the signature and
-the hashes. No primitive, nonce or AEAD frame is written here;
-`package:crypto`'s SHA-256/HMAC remain for the relay room id, the reconnect
-token and the LAN probe proof, which are plain hashes.
+The handshake and the channel are all libsodium's, through `SyncCrypto`
+(`crypto.dart`): the `Sodium` instance, the signing and exchange keys seeded
+from the identity, and the one place `crypto_kx` roles are chosen. The identity
+seed itself is still `package:cryptography`'s (`entoli_core`), and
+`package:crypto` stays for plain hashes — device id, relay room, reconnect
+token, LAN probe proof.
 
 **`v` is the protocol version, and a mismatch is refused before anything
 else.** `SyncIdentity.protocolVersion` is bumped by any change an older build
@@ -81,11 +80,10 @@ next connection.
 ## The framing layer
 
 `framing.dart` wraps a `ByteChannel` in libsodium's
-`crypto_secretstream_xchacha20poly1305`: one stream each way, from the two
-keys the handshake derived. The first message of a direction is its 24-byte
-header; every message after it is one secretstream cipher message, with the
-nonce, counter and tag the library's own. The secretstream counter is 64-bit,
-so no rekey is needed in a connection's life.
+`crypto_secretstream_xchacha20poly1305`: one stream each way, from the two keys
+the handshake derived. The first message of a direction is its 24-byte header;
+every message after it is one cipher message — the nonce, counter and tag the
+library's own, on a 64-bit counter that never needs a rekey.
 
 A message past 48KB is several cipher messages, the `continued` bit set in the
 leading byte of all but the last — see "A conversation does not fit in one
@@ -97,11 +95,10 @@ and a control message can never be mistaken for a resource chunk.
 and callers do not wait for each other — a turn publishes what it is doing
 while the records it wrote are still going out — so `_dispatch` chains the
 producers and the cipher messages chain onto `_sending`. Without that, two
-sends in flight at once interleaved; the old hand-rolled counter even reused a
-nonce when they did. Secretstream's counter fails a replayed, reordered or
-spliced frame, and the channel closes with `FrameAuthenticationException`.
-`SecureChannel` exposes `sendJson` / `jsonIncoming` for the NDJSON control
-protocol and `sendBinary` for resource chunks.
+sends in flight at once interleave, and the far end closes with
+`FrameAuthenticationException` — which is also what a replayed, reordered or
+spliced frame gets. `SecureChannel` exposes `sendJson` / `jsonIncoming` for the
+NDJSON control protocol and `sendBinary` for resource chunks.
 
 ## Two rendezvous transports
 
@@ -213,7 +210,7 @@ See `mirroring.md` — how a followed chat is mirrored, kept offline and written
 
 ## Driving a turn from the other end
 
-See `turns.md` — how a mirror drives a turn on the home device, the state it carries, and the two things a loopback channel will not tell you. The pairing secret's base64 handling is in `signaling/AGENTS.md`. Read it when changing driven turns or the turn protocol.
+See `turns.md` — how a mirror drives a turn on the home device, the state it carries, and the one thing a loopback channel will not tell you. The pairing secret's base64 handling is in `signaling/AGENTS.md`. Read it when changing driven turns or the turn protocol.
 
 ## Keeping a connection through the screen going dark
 

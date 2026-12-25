@@ -21,9 +21,8 @@ class DeviceCard {
 
   static const _prefix = "device/";
 
-  /// Carries the version of what the card means: the signature context was
-  /// bumped with protocol 16 so a card from before the libsodium exchange key
-  /// is refused rather than paired into a secret neither side can derive.
+  /// Card version: v2 with protocol 16, so a pre-libsodium card is refused
+  /// rather than paired into a secret neither side can derive.
   static const _signed = "entoli-cloud-card-v2";
   static final _signedBytes = utf8.encode(_signed);
 
@@ -67,14 +66,11 @@ class DeviceCard {
   static Map<String, DeviceCard> allIn(
     Map<String, String> notes,
     SyncCrypto crypto,
-  ) {
-    final cards = <String, DeviceCard>{};
-    for (final MapEntry(key: note, value: text) in notes.entries) {
-      final card = read(note, text, crypto);
-      if (card != null) cards[card.device.id] = card;
-    }
-    return cards;
-  }
+  ) => Map.fromEntries([
+    for (final MapEntry(key: note, value: text) in notes.entries)
+      if (read(note, text, crypto) case final card?)
+        MapEntry(card.device.id, card),
+  ]);
 
   /// The card in a note, or null where the note is not one or does not prove
   /// itself the device's it names.

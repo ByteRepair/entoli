@@ -76,20 +76,16 @@ was first run against were 74KB, 256KB and 485KB, and every one of them
 mirrored as an empty chat. `SecureChannel` answers that once, for every
 message: one past `pieceBytes` (48KB) goes as consecutive frames with the
 `continued` bit (0x80) in the type byte of all but the last, and the far end
-joins them before handing the message up. The type byte is inside the
-encrypted plaintext, so the bit cannot be flipped, and secretstream's counter
-keeps the pieces in order; one message's pieces are one link of the send
-chain, so nothing lands between them. Above the framing only a snapshot's
-records are
-paged, 64 to a `recordAppend`, so that the mirror can say how far it has got:
-`MirrorChat` counts what it holds against `totalLines`, `PairedChats.loads`
-publishes the percentage, and the strip says "Downloading" while the page
-shows a spinner rather than an empty chat. The conversation itself is not
-redrawn until the last page is here: each page would replay a log longer
-than the last. The snapshot and every piece are
-queued in one go, so no append a turn makes meanwhile lands between them. A
-project's library is one `projectPrompts`, and a prompt's attachments ride
-inside it.
+joins them before handing the message up — see "The framing layer" in
+`AGENTS.md`. Above the framing only a snapshot's records are paged, 64 to a
+`recordAppend`, so that the mirror can say how far it has got: `MirrorChat`
+counts what it holds against `totalLines`, `PairedChats.loads` publishes the
+percentage, and the strip says "Downloading" while the page shows a spinner
+rather than an empty chat. The conversation itself is not redrawn until the
+last page is here: each page would replay a log longer than the last. The
+snapshot and every piece are queued in one go, so no append a turn makes
+meanwhile lands between them. A project's library is one `projectPrompts`, and
+a prompt's attachments ride inside it.
 
 ### Attachments
 
@@ -97,12 +93,11 @@ An attachment's bytes are requested by `resourceRequest{id}` and answered by a
 run of `resourceChunk{id, bytesB64, done}` — base64 inside ordinary control
 frames, 32KB of source bytes each — not for the frame limit, which the
 framing takes care of, but so a file is never one base64 string at either end.
-Correlation stays trivial and every frame
-rides the same secretstream as the rest of the traffic; binary framing can
-come later with no protocol change, since the type byte already separates the
-streams. A
-resource that is not there answers with an empty final chunk, so the asking
-side gets a null rather than a hang.
+Correlation stays trivial and every frame rides the same secretstream as the
+rest of the traffic; the type byte already separates the streams, so binary
+framing can come later with no protocol change. A resource that is not there
+answers with an empty final chunk, so the asking side gets a null rather than a
+hang.
 
 **The other way, an attachment rides inside its prompt.** A mirror's `send`
 puts each attachment's bytes in `promptSend`'s (or `chatStart`'s) `files`,

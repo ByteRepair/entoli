@@ -3,7 +3,6 @@ import "dart:async";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/sync/cloud_board.dart";
 import "package:entoli_core/model/sync/devices.dart";
-import "package:entoli_core/model/sync/identity.dart";
 
 import "../crypto.dart";
 import "cloud_dialer.dart";
@@ -15,7 +14,6 @@ import "device_card.dart";
 class CloudSync {
   CloudSync({
     required this._board,
-    required this._identity,
     required this._crypto,
     required this._registry,
     required this._enabled,
@@ -25,7 +23,6 @@ class CloudSync {
   });
 
   final CloudBoard _board;
-  final SyncIdentity _identity;
   final SyncCrypto _crypto;
   final DeviceRegistry _registry;
   final bool Function() _enabled;
@@ -38,7 +35,7 @@ class CloudSync {
 
   late final _dialer = CloudDialer(
     board: _board,
-    selfId: _identity.id,
+    selfId: _crypto.id,
     onOffer: _onOffer,
   );
 
@@ -119,12 +116,12 @@ class CloudSync {
   /// who switched it off is left alone.
   Future<void> _leave() async {
     if (!_joined) return;
-    await _board.takeDown([DeviceCard.noteOf(_identity.id)]);
+    await _board.takeDown([DeviceCard.noteOf(_crypto.id)]);
     _joined = false;
   }
 
   Future<void> _putUpCard(Map<String, String> notes) async {
-    final note = DeviceCard.noteOf(_identity.id);
+    final note = DeviceCard.noteOf(_crypto.id);
     final card = DeviceCard.write(
       _crypto,
       name: _deviceName(),
@@ -137,7 +134,7 @@ class CloudSync {
 
   Future<void> _pairWithNew() async {
     final passedOver = {
-      _identity.id,
+      _crypto.id,
       ...await _registry.unpaired(),
       for (final device in await _registry.list()) device.id,
     };

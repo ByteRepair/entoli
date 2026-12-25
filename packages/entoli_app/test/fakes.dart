@@ -6,6 +6,7 @@ import "dart:io";
 import "package:archive/archive.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/widgets.dart";
+import "package:flutter_test/flutter_test.dart" show addTearDown;
 import "package:path/path.dart" as p;
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/integrations/location/location_integration.dart";
@@ -2225,13 +2226,15 @@ class FakeSecretStore implements SecretStore {
 }
 
 /// The libsodium instance the suite shares: the library is loaded once here.
-final Future<Sodium> _sodium = Future.sync(SodiumInit.init);
+final Future<Sodium> testSodium = Future.sync(SodiumInit.init);
 
-Future<Sodium> testSodium() => _sodium;
-
-/// [identity]'s libsodium state, for a test that drives a hub or a card.
-Future<SyncCrypto> testCrypto(SyncIdentity identity) async =>
-    SyncCrypto.load(await testSodium(), identity);
+/// [identity]'s libsodium state, for a test that drives a hub or a card. It is
+/// disposed when the test ends.
+Future<SyncCrypto> testCrypto(SyncIdentity identity) async {
+  final crypto = await SyncCrypto.load(await testSodium, identity);
+  addTearDown(crypto.dispose);
+  return crypto;
+}
 
 /// A cloud account's notes in memory. A phone's is made over the account's,
 /// and says the system sleeps it.

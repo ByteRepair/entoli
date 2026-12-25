@@ -73,9 +73,8 @@ The pairing secret's base64 handling is in `signaling/AGENTS.md`.
 
 ### One thing a loopback channel will not tell you
 
-It shipped, and it passed every test over a loopback `ByteChannel`. It is here
-because the next change to this layer can make the same mistake again and
-nothing automated will notice.
+It shipped, and every loopback test passed it. Nothing automated will notice
+the next time.
 
 **Nothing the peer sends may be dropped before this side listens.** The other
 side sends the moment *its* human has confirmed the codes, which can be long

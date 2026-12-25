@@ -30,7 +30,7 @@ import "crypto.dart";
 class Handshake {
   Handshake(this.crypto, {required this.pairingSecret, this.name = ""});
 
-  static const info = "entoli-channel-v1";
+  static const _info = "entoli-channel-v1";
   static const _sigContext = "entoli-handshake-v1";
   static const _sasInfo = "entoli-sas";
 
@@ -132,9 +132,6 @@ class Handshake {
       bool verify(Object? sig) =>
           crypto.verify(transcript, base64Decode(sig as String), remotePk);
 
-      Uint8List sign() => crypto.sign(transcript);
-
-      ChannelKeys keys;
       if (initiator) {
         if (!verify(remote["sig"])) {
           throw const HandshakeException("joiner signature invalid");
@@ -144,22 +141,22 @@ class Handshake {
             jsonEncode({
               "v": SyncIdentity.protocolVersion,
               "role": "i",
-              "sig": base64Encode(sign()),
+              "sig": base64Encode(crypto.sign(transcript)),
             }),
           ),
         );
-        keys = _keys(initiator: true, eph: eph, remoteEph: remoteEph);
-      } else {
-        await raw.send(
-          utf8.encode(jsonEncode({...hello, "sig": base64Encode(sign())})),
-        );
-        final last = await receive(hello: false);
-        if (last["role"] != "i" || !verify(last["sig"])) {
-          throw const HandshakeException("initiator signature invalid");
-        }
-        keys = _keys(initiator: false, eph: eph, remoteEph: remoteEph);
+        return _keys(initiator: true, eph: eph, remoteEph: remoteEph);
       }
-      return keys;
+      await raw.send(
+        utf8.encode(
+          jsonEncode({...hello, "sig": base64Encode(crypto.sign(transcript))}),
+        ),
+      );
+      final last = await receive(hello: false);
+      if (last["role"] != "i" || !verify(last["sig"])) {
+        throw const HandshakeException("initiator signature invalid");
+      }
+      return _keys(initiator: false, eph: eph, remoteEph: remoteEph);
     } finally {
       eph.secretKey.dispose();
     }
@@ -169,8 +166,7 @@ class Handshake {
   /// travels inside signed material, so failing here means their key changed
   /// since pairing — refuse rather than re-pair silently.
   void requirePeerId(String expected) {
-    final peer = _peer;
-    if (peer == null || peer.id != expected) {
+    if (_peer?.id != expected) {
       throw const HandshakeException("peer is not who we paired with");
     }
   }
@@ -188,7 +184,7 @@ class Handshake {
         secret.length > sodium.crypto.genericHash.keyBytesMax) {
       throw const HandshakeException("pairing secret is malformed");
     }
-    final SessionKeys kx;
+    final ({SecureKey clientSend, SecureKey serverSend}) kx;
     try {
       kx = SyncCrypto.sessionKeys(
         sodium,
@@ -201,11 +197,10 @@ class Handshake {
     }
     final psk = SecureKey.fromList(sodium, secret);
     try {
-      // Both sides hold the same pair of kx session keys, one per direction:
-      // the initiator's sending key is the joiner's receiving one.
-      final a2b = (initiator ? kx.tx : kx.rx).extractBytes();
-      final b2a = (initiator ? kx.rx : kx.tx).extractBytes();
-      final material = Uint8List.fromList([...a2b, ...b2a]);
+      final material = Uint8List.fromList([
+        ...kx.clientSend.extractBytes(),
+        ...kx.serverSend.extractBytes(),
+      ]);
 
       // BLAKE2b keyed by the pairing secret over the kx session keys: the
       // pairing secret is mixed in without any other derivation.
@@ -215,28 +210,26 @@ class Handshake {
             outLen: outLen,
             key: psk,
           );
-      final derived = derive(info, 64);
+      final derived = derive(_info, 64);
       _sasText = formatSas(derive(_sasInfo, 16));
 
-      // Labels are fixed to roles, not sides: a2b is always the initiator's
-      // sending key, whichever end of the wire this is.
-      return ChannelKeys(
-        send: SecureKey.fromList(
-          sodium,
-          initiator
-              ? Uint8List.sublistView(derived, 0, 32)
-              : Uint8List.sublistView(derived, 32),
-        ),
-        recv: SecureKey.fromList(
-          sodium,
-          initiator
-              ? Uint8List.sublistView(derived, 32)
-              : Uint8List.sublistView(derived, 0, 32),
-        ),
+      final first = SecureKey.fromList(
+        sodium,
+        Uint8List.sublistView(derived, 0, 32),
       );
+      final second = SecureKey.fromList(
+        sodium,
+        Uint8List.sublistView(derived, 32),
+      );
+      // Labels are fixed to roles, not sides: the first half is always the
+      // initiator's sending key, whichever end of the wire this is.
+      return initiator
+          ? ChannelKeys(send: first, recv: second)
+          : ChannelKeys(send: second, recv: first);
     } finally {
       psk.dispose();
-      kx.dispose();
+      kx.clientSend.dispose();
+      kx.serverSend.dispose();
     }
   }
 

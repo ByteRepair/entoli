@@ -1,5 +1,6 @@
 import "dart:convert";
 import "dart:io";
+import "dart:typed_data";
 
 import "package:entoli_app/data/sync/cloud/cloud_signal.dart";
 import "package:entoli_app/data/sync/cloud/cloud_dialer.dart";
@@ -104,18 +105,23 @@ void main() {
       final theirCard =
           jsonDecode(board.notes[DeviceCard.noteOf(phone.id)]!)
               as Map<String, dynamic>;
-      final exchangeKey = base64Decode(theirCard["exchangeKey"] as String);
-      final oldSignature = phone.crypto.sign([
-        ...utf8.encode("entoli-cloud-card-v1"),
-        ...exchangeKey,
-      ]);
-      final old = jsonEncode({
-        ...theirCard,
-        "signature": base64Encode(oldSignature),
-      });
 
       expect(
-        DeviceCard.read(DeviceCard.noteOf(phone.id), old, mac.crypto),
+        DeviceCard.read(
+          DeviceCard.noteOf(phone.id),
+          jsonEncode({
+            ...theirCard,
+            "signature": base64Encode(
+              phone.crypto.sign(
+                Uint8List.fromList([
+                  ...utf8.encode("entoli-cloud-card-v1"),
+                  ...base64Decode(theirCard["exchangeKey"] as String),
+                ]),
+              ),
+            ),
+          }),
+          mac.crypto,
+        ),
         isNull,
       );
     });
@@ -270,7 +276,6 @@ class _Device {
   _Device(FakeCloudBoard board, this.identity, this.crypto, String name) {
     cloud = CloudSync(
       board: board,
-      identity: identity,
       crypto: crypto,
       registry: registry,
       enabled: () => enabled,

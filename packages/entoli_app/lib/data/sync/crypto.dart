@@ -52,24 +52,41 @@ final class SyncCrypto {
     }
   }
 
-  /// The `crypto_kx` session keys between [mine] and [theirs]: the client's
-  /// sending key is the server's receiving one.
-  static SessionKeys sessionKeys(
+  /// The two sending keys a `crypto_kx` exchange between [mine] and [theirs]
+  /// produces, named for the role that sends under each and the same pair
+  /// from either end: the server's sending key is the client's receiving one.
+  static ({SecureKey clientSend, SecureKey serverSend}) sessionKeys(
     Sodium sodium, {
     required KeyPair mine,
     required Uint8List theirs,
     required bool weAreClient,
-  }) => weAreClient
-      ? sodium.crypto.kx.clientSessionKeys(
-          clientPublicKey: mine.publicKey,
-          clientSecretKey: mine.secretKey,
-          serverPublicKey: theirs,
-        )
-      : sodium.crypto.kx.serverSessionKeys(
-          serverPublicKey: mine.publicKey,
-          serverSecretKey: mine.secretKey,
-          clientPublicKey: theirs,
-        );
+  }) {
+    final kx = weAreClient
+        ? sodium.crypto.kx.clientSessionKeys(
+            clientPublicKey: mine.publicKey,
+            clientSecretKey: mine.secretKey,
+            serverPublicKey: theirs,
+          )
+        : sodium.crypto.kx.serverSessionKeys(
+            serverPublicKey: mine.publicKey,
+            serverSecretKey: mine.secretKey,
+            clientPublicKey: theirs,
+          );
+    try {
+      return (
+        clientSend: SecureKey.fromList(
+          sodium,
+          (weAreClient ? kx.tx : kx.rx).extractBytes(),
+        ),
+        serverSend: SecureKey.fromList(
+          sodium,
+          (weAreClient ? kx.rx : kx.tx).extractBytes(),
+        ),
+      );
+    } finally {
+      kx.dispose();
+    }
+  }
 
   final Sodium sodium;
   final KeyPair _signing;
@@ -88,42 +105,35 @@ final class SyncCrypto {
   Uint8List get exchangePublicKey => _exchange.publicKey;
 
   /// libsodium's deterministic Ed25519 signature over [message].
-  Uint8List sign(List<int> message) {
+  Uint8List sign(Uint8List message) {
     _check();
     return sodium.crypto.sign.detached(
-      message: _bytes(message),
+      message: message,
       secretKey: _signing.secretKey,
     );
   }
 
   /// Whether [publicKey] made [signature] over [message]. A wrong-length
   /// signature or key is simply not a valid one, never an exception.
-  bool verify(List<int> message, List<int> signature, List<int> publicKey) {
+  bool verify(Uint8List message, Uint8List signature, Uint8List publicKey) {
     _check();
     if (signature.length != sodium.crypto.sign.bytes) return false;
     if (publicKey.length != sodium.crypto.sign.publicKeyBytes) return false;
     return sodium.crypto.sign.verifyDetached(
-      message: _bytes(message),
-      signature: _bytes(signature),
-      publicKey: _bytes(publicKey),
+      message: message,
+      signature: signature,
+      publicKey: publicKey,
     );
   }
 
-  /// The shared key this device and [remoteExchangeKey] hold: the key both
-  /// devices take is the client's sending one, the server's receiving one,
-  /// with the lower device id as the client.
+  /// The key this device and [remoteExchangeKey] hold: the key both devices
+  /// take is the client's sending one, the server's receiving one, with the
+  /// lower device id as the client.
   Uint8List sharedKeyWith(
     Uint8List remoteExchangeKey, {
     required bool weAreLowerId,
   }) {
     _check();
-    if (remoteExchangeKey.length != sodium.crypto.kx.publicKeyBytes) {
-      throw ArgumentError.value(
-        remoteExchangeKey.length,
-        "remoteExchangeKey",
-        "not an X25519 public key",
-      );
-    }
     final kx = sessionKeys(
       sodium,
       mine: _exchange,
@@ -131,9 +141,10 @@ final class SyncCrypto {
       weAreClient: weAreLowerId,
     );
     try {
-      return (weAreLowerId ? kx.tx : kx.rx).extractBytes();
+      return kx.clientSend.extractBytes();
     } finally {
-      kx.dispose();
+      kx.clientSend.dispose();
+      kx.serverSend.dispose();
     }
   }
 
@@ -142,12 +153,8 @@ final class SyncCrypto {
   }
 
   void dispose() {
-    if (_disposed) return;
     _disposed = true;
     _signing.secretKey.dispose();
     _exchange.secretKey.dispose();
   }
 }
-
-Uint8List _bytes(List<int> data) =>
-    data is Uint8List ? data : Uint8List.fromList(data);

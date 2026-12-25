@@ -28,14 +28,14 @@ final class SecureChannel implements ByteChannel {
       messageStream: _sendInput.stream,
       key: _keys.send,
     );
-    _sendSub = sendStream.listen(
+    sendStream.listen(
       _onCipher,
       onError: (Object error, StackTrace stack) => _onSendFailed(error, stack),
     );
     final recvStream = sodium.crypto.secretStream
         .createPullEx(_keys.recv, requireFinalized: false)
         .bind(_recvInput.stream);
-    _recvSub = recvStream.listen(
+    recvStream.listen(
       _onPlain,
       onError: (Object error, StackTrace stack) =>
           _onReceiveFailed(error, stack),
@@ -54,9 +54,6 @@ final class SecureChannel implements ByteChannel {
   final ByteChannel _raw;
   final ChannelReader _reader;
   final ChannelKeys _keys;
-
-  late final StreamSubscription<SecretStreamCipherMessage> _sendSub;
-  late final StreamSubscription<SecretStreamPlainMessage> _recvSub;
 
   final _sendInput = StreamController<SecretStreamPlainMessage>();
   final _recvInput = StreamController<SecretStreamCipherMessage>();
@@ -78,10 +75,6 @@ final class SecureChannel implements ByteChannel {
 
   /// No more messages are accepted or sent in either direction.
   bool _closed = false;
-
-  /// The peer sent its final message; nothing more may be fed to the pull
-  /// stream, which is finalized as soon as it decrypts it.
-  bool _peerDone = false;
   bool _headerSent = false;
 
   /// Callers do not wait for each other: a turn publishes what it is doing
@@ -158,42 +151,29 @@ final class SecureChannel implements ByteChannel {
     final frame = cipher.message;
     if (!_headerSent) {
       _headerSent = true;
-      _sendFrame(frame, null);
+      if (_closed) return;
+      // Nothing is waiting on the header, but a direction that cannot send it
+      // is broken all the same.
+      final sent = _sending.then((_) => _raw.send(frame));
+      _sending = sent.then<void>(
+        (_) {},
+        onError: (Object error, StackTrace stack) {
+          if (_closed) return;
+          logFailure("sync", "a frame could not be sent", error);
+          _fail(error);
+        },
+      );
       return;
     }
     final done = _sealing;
     _sealing = null;
-    _sendFrame(frame, done);
-  }
-
-  void _sendFrame(Uint8List frame, Completer<void>? done) {
-    if (_closed) {
-      _complete(done, StateError("secure channel closed"));
-      return;
-    }
+    // Null for the empty message a closing push stream emits, and after close.
+    if (done == null || _closed) return;
     final sent = _sending.then((_) => _raw.send(frame));
     _sending = sent.then<void>(
-      (_) => _complete(done),
-      onError: (Object error, StackTrace stack) {
-        if (done != null) {
-          _complete(done, error);
-        } else if (!_closed) {
-          // The header or a closing message: no caller is waiting, but the
-          // direction is broken all the same.
-          logFailure("sync", "a frame could not be sent", error);
-          _fail(error);
-        }
-      },
+      (_) => done.complete(),
+      onError: (Object error, StackTrace stack) => done.completeError(error),
     );
-  }
-
-  void _complete(Completer<void>? done, [Object? error]) {
-    if (done == null || done.isCompleted) return;
-    if (error == null) {
-      done.complete();
-    } else {
-      done.completeError(error);
-    }
   }
 
   /// Starts decrypting incoming frames into [incoming]. Call once; frames
@@ -201,7 +181,7 @@ final class SecureChannel implements ByteChannel {
   /// here.
   void listen() {
     unawaited(() async {
-      while (!_closed && !_peerDone) {
+      while (!_closed) {
         Uint8List frame;
         try {
           frame = await _reader.next();
@@ -213,26 +193,16 @@ final class SecureChannel implements ByteChannel {
           _controller.addError(error);
           break;
         }
-        if (_closed || _peerDone) break;
-        try {
-          _recvInput.add(SecretStreamCipherMessage(frame));
-        } catch (error, stack) {
-          _onReceiveFailed(error, stack);
-          break;
-        }
+        if (_closed) break;
+        _recvInput.add(SecretStreamCipherMessage(frame));
       }
       if (!_recvInput.isClosed) unawaited(_recvInput.close());
     }());
   }
 
   void _onPlain(SecretStreamPlainMessage plain) {
-    if (plain.tag == SecretStreamMessageTag.finalPush) {
-      _peerDone = true;
-      _closeIncoming();
-      return;
-    }
     final bytes = plain.message;
-    // The empty message a closing push stream sends.
+    // Empty once the peer's push stream is closed.
     if (bytes.isEmpty || _closed) return;
     final piece = Uint8List.sublistView(bytes, 1);
     _pieces.add(piece);
@@ -278,7 +248,7 @@ final class SecureChannel implements ByteChannel {
   void _drainSeal(Object error) {
     final pending = _sealing;
     _sealing = null;
-    _complete(pending, error);
+    pending?.completeError(error);
   }
 
   Future<void>? _tearing;
@@ -291,8 +261,6 @@ final class SecureChannel implements ByteChannel {
     _drainSeal(StateError("secure channel closed"));
     await _sendInput.close();
     await _recvInput.close();
-    await _sendSub.cancel();
-    await _recvSub.cancel();
     _keys.dispose();
   }();
 
