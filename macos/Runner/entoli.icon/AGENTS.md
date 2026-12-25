@@ -14,20 +14,25 @@ verified from, for whoever regenerates or hand-edits this file next.
 
 ## What the layers are
 
-- `icon.json`'s top-level `fill` (`automatic-gradient`, seeded with the app's
-  indigo `#4F46E5` as extended-srgb floats) is the background: the system
-  generates its graded glass surface and adapts it per appearance, which is why
-  the baked squircle of `cookie.svg` (the `mask` clip group) is not carried
-  over — guidelines say to provide square layers and never bake the mask,
-  because pre-masked edges break the specular highlight and go jagged
+- `icon.json`'s top-level `fill` (`automatic-gradient`, seeded with Deep
+  sunset's dark blue `#0B3D5C` as extended-srgb floats) is the field the system
+  builds its graded glass surface on and derives the dark and tinted from.
+- The layers are flat, square and unmasked — guidelines say to provide square
+  layers and never bake the mask, shadows or highlights, because pre-masked
+  edges break the specular highlight and go jagged
   (developer.apple.com/design/human-interface-guidelines/app-icons,
-  developer.apple.com/videos/play/wwdc2025/361/).
-- `Assets/cookie-foreground.svg` is the white blob with the chevron and input
-  bar, at `cookie.svg`'s same inner geometry (its group's
-  `translate(7.2,10.67) scale(0.8667)` composed onto the 1024 canvas:
-  `translate(68.266668,101.167408) scale(8.2176)`), no drop-shadow filters and
-  no background fill: shadows, blur and glass effects are the system's to
-  apply, per the same HIG page.
+  developer.apple.com/videos/play/wwdc2025/361/) — and each element is its own
+  layer in the two depth planes `icon.json` lists front to back:
+  - `Foreground`: `Assets/prompt-chevron.svg`, `Assets/prompt-bar.svg` and
+    `Assets/cookie.svg` — the deep blue chevron and input bar and the white
+    blob, at `cookie.svg`'s same inner geometry (its group's
+    `translate(7.2,10.67) scale(0.8667)` composed onto the 1024 canvas:
+    `translate(68.266668,101.167408) scale(8.2176)`), no drop-shadow filters
+    and no background fill: shadows, blur and glass effects are the system's to
+    apply, per the same HIG page.
+  - `Background`: `Assets/background.svg` — Deep sunset's surface (dark blue to
+    cyan with the two bottom-corner pink glows) at full square, no sheen: the
+    highlight is the system's.
 
 ## What the build does with it
 
@@ -46,7 +51,7 @@ verified from, for whoever regenerates or hand-edits this file next.
 - Verified on actool Xcode 27: the package compiles for `iphoneos` and
   `macosx` at deployment targets 13.0 / 12.0 (and 26.0) with zero warnings, the
   iOS car carrying all six renditions (phone and pad, default and dark and
-  tintable, each 1024x1024) auto-derived from the one layer, and the macOS one
+  tintable, each 1024x1024) auto-derived from the layers, and the macOS one
   carrying the ladder 32→1024 with `entoli.icns` beside it.
 
 ## Format notes nobody should relearn the hard way
