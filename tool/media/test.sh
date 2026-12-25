@@ -9,13 +9,7 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
 
-case $(uname -s) in
-  Linux)        host=linux-x64 ;;
-  Darwin)       host=macos-arm64 ;;
-  MINGW*|MSYS*) host=win-x64 ;;
-  *)            host= ;;
-esac
-target=${1:-$host}
+target=${1:-$(host_target)}
 if [ -z "$target" ]; then
   echo "no host target for $(uname -s)" >&2
   exit 2

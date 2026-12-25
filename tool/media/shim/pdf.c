@@ -194,24 +194,6 @@ static int parse_pages(const char *spec, int count, int **out, int *n,
 
 /* ---- text conversion ---- */
 
-static void utf8_put(Sb *b, uint32_t cp) {
-  if (cp < 0x80) {
-    sb_putc(b, (char)cp);
-  } else if (cp < 0x800) {
-    sb_putc(b, (char)(0xc0 | (cp >> 6)));
-    sb_putc(b, (char)(0x80 | (cp & 0x3f)));
-  } else if (cp < 0x10000) {
-    sb_putc(b, (char)(0xe0 | (cp >> 12)));
-    sb_putc(b, (char)(0x80 | ((cp >> 6) & 0x3f)));
-    sb_putc(b, (char)(0x80 | (cp & 0x3f)));
-  } else {
-    sb_putc(b, (char)(0xf0 | (cp >> 18)));
-    sb_putc(b, (char)(0x80 | ((cp >> 12) & 0x3f)));
-    sb_putc(b, (char)(0x80 | ((cp >> 6) & 0x3f)));
-    sb_putc(b, (char)(0x80 | (cp & 0x3f)));
-  }
-}
-
 static char *u16_to_utf8(const FPDF_WCHAR *ws, size_t units) {
   Sb b;
   sb_init(&b);
@@ -229,7 +211,7 @@ static char *u16_to_utf8(const FPDF_WCHAR *ws, size_t units) {
     } else if (cp >= 0xd800 && cp <= 0xdfff) {
       cp = 0xfffd;
     }
-    utf8_put(&b, cp);
+    sb_put_utf8(&b, cp);
   }
   if (b.fail || !b.p) {
     sb_free(&b);
@@ -612,7 +594,7 @@ static int pdf_extract_text(const Json *j, Sb *out) {
             } else if (cp >= 0xd800 && cp <= 0xdfff) {
               cp = 0xfffd;
             }
-            utf8_put(&text, cp);
+            sb_put_utf8(&text, cp);
           }
           free(ws);
         }
@@ -620,7 +602,7 @@ static int pdf_extract_text(const Json *j, Sb *out) {
       FPDFText_ClosePage(tp);
     }
     FPDF_ClosePage(page);
-    if (i + 1 < count) utf8_put(&text, 0x0c);
+    if (i + 1 < count) sb_put_utf8(&text, 0x0c);
   }
   free(selected);
   pdf_close(&doc);
@@ -977,14 +959,10 @@ static int pdf_split(const Json *j, Sb *out) {
 
 /* ---- pdf.fill_form ---- */
 
-static int case_is(const char *s, const char *word) {
-  return em_ends_with_ci(s, word) && strlen(s) == strlen(word);
-}
-
 static int truthy(const char *s) {
   if (!s) return 0;
-  return case_is(s, "true") || case_is(s, "1") || case_is(s, "yes") ||
-         case_is(s, "on") || case_is(s, "checked") || case_is(s, "x");
+  return em_ci_eq(s, "true") || em_ci_eq(s, "1") || em_ci_eq(s, "yes") ||
+         em_ci_eq(s, "on") || em_ci_eq(s, "checked") || em_ci_eq(s, "x");
 }
 
 static int field_index_of(const Json *j, int fields, const char *name) {

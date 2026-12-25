@@ -71,9 +71,7 @@ class BuiltinBackend implements AgentBackend {
     required this.registry,
     required this.shell,
     required this.webSearch,
-    this.pdfTools,
     this.mediaTools,
-    this.imageTools,
     this.browser = const UnavailableAgentBrowser(),
     this.integrations,
     this.mcp,
@@ -138,9 +136,7 @@ class BuiltinBackend implements AgentBackend {
 
   /// The bundled PDF, media and image libraries; null where this build has
   /// none, which withholds their tools.
-  final PdfTools? pdfTools;
-  final MediaTools? mediaTools;
-  final ImageTools? imageTools;
+  final MediaPorts? mediaTools;
 
   /// The browser the `browser_*` tools drive, one tab per chat. Its tools are
   /// offered on a turn where Settings > Agent Browser has picked one.
@@ -436,9 +432,7 @@ class BuiltinBackend implements AgentBackend {
           commands: shell.canRunCommands,
           disabled: settings.disabled,
           browser: browser.configured,
-          documents: pdfTools != null,
           media: mediaTools != null,
-          imageEditing: imageTools != null,
         ),
         agent: AgentDefinition.of(file),
       );
@@ -669,9 +663,7 @@ class BuiltinBackend implements AgentBackend {
         delegation: delegation,
         inbox: _inboxes.of(conversation),
         webSearch: webSearch,
-        pdfTools: pdfTools,
         mediaTools: mediaTools,
-        imageTools: imageTools,
         browser: turnBrowser,
         connectors: [...reachable, ...servers],
         switchable: switchable,

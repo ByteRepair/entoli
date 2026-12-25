@@ -19,7 +19,6 @@ static volatile int g_cancel = 0;
 
 void entoli_media_cancel(void) { EM_STORE(&g_cancel, 1); }
 
-void entoli_media_reset_cancel(void) { EM_STORE(&g_cancel, 0); }
 
 int em_cancelled(void) { return EM_LOAD(&g_cancel); }
 
@@ -90,12 +89,6 @@ void sb_printf(Sb *b, const char *fmt, ...) {
   b->len += (size_t)n;
 }
 
-void sb_take(Sb *b, char *p) {
-  if (!p) return;
-  sb_puts(b, p);
-  free(p);
-}
-
 void sb_json_strn(Sb *b, const char *s, size_t n) {
   if (!sb_reserve(b, n + 2)) return;
   sb_putc(b, '"');
@@ -124,7 +117,7 @@ void sb_json_str(Sb *b, const char *s) {
   sb_json_strn(b, s ? s : "", s ? strlen(s) : 0);
 }
 
-static void utf8_put(Sb *b, unsigned cp) {
+void sb_put_utf8(Sb *b, uint32_t cp) {
   if (cp < 0x80) {
     sb_putc(b, (char)cp);
   } else if (cp < 0x800) {
@@ -159,7 +152,7 @@ void sb_json_u16(Sb *b, const uint16_t *ws, size_t count) {
     } else if (cp >= 0xd800 && cp <= 0xdfff) {
       cp = 0xfffd;
     }
-    utf8_put(&tmp, cp);
+    sb_put_utf8(&tmp, cp);
   }
   sb_json_strn(b, tmp.p ? tmp.p : "", tmp.len);
   sb_free(&tmp);
@@ -211,10 +204,6 @@ static int tok_is(const Json *j, int i, const char *word) {
   size_t len = (size_t)(t->end - t->start);
   return len == strlen(word) &&
          strncmp(j->text + t->start, word, len) == 0;
-}
-
-int json_is_null(const Json *j, int tok) {
-  return tok >= 0 && tok < j->n && tok_is(j, tok, "null");
 }
 
 int json_member(const Json *j, int obj, const char *key) {
@@ -326,7 +315,7 @@ int json_string_dup(const Json *j, int tok, char **out) {
         }
         Sb tmp;
         sb_init(&tmp);
-        utf8_put(&tmp, cp);
+        sb_put_utf8(&tmp, cp);
         if (tmp.p) {
           memcpy(buf + o, tmp.p, tmp.len);
           o += tmp.len;
@@ -404,28 +393,6 @@ int json_object_len(const Json *j, int obj) {
     next = tok_skip(j, v);
   }
   return count;
-}
-
-int json_object_at(const Json *j, int obj, int index, const char **key,
-                   int *key_len, int *value) {
-  if (obj < 0 || obj >= j->n || j->toks[obj].type != JSMN_OBJECT) return -1;
-  int end = j->toks[obj].end;
-  int next = obj + 1;
-  int i = 0;
-  while (next < j->n && j->toks[next].start < end) {
-    int k = next;
-    int v = next + 1;
-    if (v >= j->n || j->toks[v].start >= end) break;
-    if (i == index) {
-      if (key) *key = j->text + j->toks[k].start;
-      if (key_len) *key_len = j->toks[k].end - j->toks[k].start;
-      if (value) *value = v;
-      return 0;
-    }
-    next = tok_skip(j, v);
-    i++;
-  }
-  return -1;
 }
 
 int json_scalar_dup(const Json *j, int tok, char **out) {
@@ -627,20 +594,6 @@ int em_read_file(const char *path, uint8_t **data, size_t *size, char **err) {
   return 0;
 }
 
-int em_write_file(const char *path, const void *data, size_t size, char **err) {
-  FILE *f = fopen(path, "wb");
-  if (!f) {
-    em_set_err(err, "Cannot write %s: %s", path, strerror(errno));
-    return -1;
-  }
-  size_t put = size ? fwrite(data, 1, size, f) : 0;
-  if (fclose(f) != 0 || put != size) {
-    em_set_err(err, "Cannot write %s.", path);
-    return -1;
-  }
-  return 0;
-}
-
 char *em_join_path(const char *dir, const char *name) {
   if (!dir || !dir[0]) return em_strdup(name);
   size_t dl = strlen(dir);
@@ -688,7 +641,7 @@ ENTOLI_MEDIA_API void entoli_media_free(char *response) { free(response); }
 ENTOLI_MEDIA_API int entoli_media_call(const char *op,
                                        const char *request_json,
                                        char **response_json) {
-  entoli_media_reset_cancel();
+  EM_STORE(&g_cancel, 0);
   if (response_json) *response_json = NULL;
   Sb out;
   sb_init(&out);

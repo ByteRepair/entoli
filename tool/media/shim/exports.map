@@ -6,7 +6,6 @@
     entoli_media_call;
     entoli_media_free;
     entoli_media_cancel;
-    entoli_media_reset_cancel;
   local:
     *;
 };

@@ -39,9 +39,9 @@ A bump is editing `versions.sh`; the CI caches are keyed on it.
   response, `{"ok":true,"result":...}` or `{"ok":false,"error":"..."}` (or
   `"cancelled":true`), allocated by the library.
 - `void entoli_media_free(char *)` frees it.
-- `entoli_media_cancel` / `entoli_media_reset_cancel` set and clear the atomic
-  flag the long decode and page loops check, so stopping a turn stops a
-  transcode or a long render.
+- `entoli_media_cancel` sets the atomic flag the long decode and page loops
+  check, so stopping a turn stops a transcode or a long render. Each call
+  starts with the flag cleared.
 
 Operations are a fixed documented set, not arbitrary command lines:
 

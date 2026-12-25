@@ -38,3 +38,21 @@ IMAGEMAGICK_SHA256_WIN_X64=397123c196f3ec9bf27e58958e58d50fbef0bf611468802ed1ea9
 JSMN_VERSION=1.1.0
 JSMN_URL="https://github.com/zserge/jsmn/archive/refs/tags/v$JSMN_VERSION.tar.gz"
 JSMN_SHA256=5f0913a10657fe7ec8d5794ccf00a01000e3e1f2f1e1f143c34a0f7b47edcb38
+
+# The OS the scripts run on, as build.sh names it: linux, mac or win.
+host_os() {
+  case $(uname -s) in
+    Linux)        echo linux ;;
+    Darwin)       echo mac ;;
+    MINGW*|MSYS*) echo win ;;
+  esac
+}
+
+# The target this host builds for; empty where it has none.
+host_target() {
+  case $(host_os) in
+    linux) echo linux-x64 ;;
+    mac)   echo macos-arm64 ;;
+    win)   echo win-x64 ;;
+  esac
+}

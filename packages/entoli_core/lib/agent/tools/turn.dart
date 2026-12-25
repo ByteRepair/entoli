@@ -100,14 +100,9 @@ abstract interface class Turn {
 
   WebSearch? get webSearch;
 
-  /// The bundled PDF library; null where this build has none.
-  PdfTools? get pdfTools;
-
-  /// The bundled media library; null where this build has none.
-  MediaTools? get mediaTools;
-
-  /// The bundled image editor; null where this build has none.
-  ImageTools? get imageTools;
+  /// The bundled PDF, media and image libraries; null where this build has
+  /// none, which withholds their tools.
+  MediaPorts? get mediaTools;
 
   BrowserTab? get browser;
 

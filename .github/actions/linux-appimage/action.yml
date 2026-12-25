@@ -81,6 +81,5 @@ runs:
         test -f "$bundle/lib/libentoli_media.so"
         compgen -G "$bundle/lib/libavcodec.so*" >/dev/null ||
           { echo "::error::the bundle has no media libraries" >&2; exit 1; }
-        du -sh "$bundle/lib/libentoli_media.so" "$bundle/lib/libavcodec.so"
         tool/linux/make-appimage.sh "$bundle" "dist/$NAME"
         echo "appimage=dist/$NAME" >> "$GITHUB_OUTPUT"

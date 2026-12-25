@@ -13,7 +13,6 @@ import "native_worker.dart";
 abstract interface class MediaWorker {
   Future<String> call(String op, String requestJson);
   void cancel();
-  void reset();
   void close();
 }
 
@@ -27,8 +26,7 @@ class IsolateWorker implements MediaWorker {
   final Isolate _isolate;
   final SendPort _worker;
   final ReceivePort _replies;
-  final Map<int, Completer<String>> _pending = {};
-  int _nextId = 0;
+  Completer<String>? _pending;
   bool _closed = false;
 
   /// The bundled shim, located per platform; null where this build has none.
@@ -73,11 +71,10 @@ class IsolateWorker implements MediaWorker {
 
   void _listen() {
     _replies.listen((message) {
-      final list = message as List<Object?>;
-      final id = list[0] as int;
-      final completer = _pending.remove(id);
+      final completer = _pending;
+      _pending = null;
       if (completer != null && !completer.isCompleted) {
-        completer.complete(list[1] as String);
+        completer.complete(message as String);
       }
     });
   }
@@ -89,10 +86,9 @@ class IsolateWorker implements MediaWorker {
         jsonEncode({"ok": false, "error": "The media library is closed."}),
       );
     }
-    final id = _nextId++;
     final completer = Completer<String>();
-    _pending[id] = completer;
-    _worker.send([id, op, requestJson, _replies.sendPort]);
+    _pending = completer;
+    _worker.send([op, requestJson, _replies.sendPort]);
     return completer.future;
   }
 
@@ -100,27 +96,23 @@ class IsolateWorker implements MediaWorker {
   void cancel() => _library.cancel();
 
   @override
-  void reset() => _library.reset();
-
-  @override
   void close() {
     _closed = true;
     _replies.close();
     _isolate.kill(priority: Isolate.immediate);
-    for (final completer in _pending.values) {
-      if (!completer.isCompleted) {
-        completer.complete(
-          jsonEncode({"ok": false, "error": "The media library is closed."}),
-        );
-      }
+    final pending = _pending;
+    _pending = null;
+    if (pending != null && !pending.isCompleted) {
+      pending.complete(
+        jsonEncode({"ok": false, "error": "The media library is closed."}),
+      );
     }
-    _pending.clear();
   }
 }
 
 /// The bundled libraries behind all three core ports: one worker, one call at
 /// a time, and the cancel flag shared with the UI isolate.
-class NativeTools implements PdfTools, MediaTools, ImageTools {
+class NativeTools implements MediaPorts {
   /// Over a worker of its own: the isolate over the bundled shim in a build,
   /// a fake in a test.
   NativeTools.over(this._worker);
@@ -157,8 +149,6 @@ class NativeTools implements PdfTools, MediaTools, ImageTools {
       if (_closed) {
         return const MediaOutcome.failed("The media library is closed.");
       }
-      if (call._cancelled) return const MediaOutcome.stopped();
-      _worker.reset();
       if (call._cancelled) return const MediaOutcome.stopped();
       _active = call;
       try {

@@ -25,9 +25,8 @@ ENTOLI_MEDIA_API int entoli_media_call(const char *op,
 ENTOLI_MEDIA_API void entoli_media_free(char *response);
 
 /* The cancel flag long loops check. Raised from the UI isolate while the
- * worker isolate is inside a call, cleared before each call starts. */
+ * worker isolate is inside a call; each call starts with it cleared. */
 ENTOLI_MEDIA_API void entoli_media_cancel(void);
-ENTOLI_MEDIA_API void entoli_media_reset_cancel(void);
 
 #ifdef __cplusplus
 }

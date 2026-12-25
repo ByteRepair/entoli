@@ -13,13 +13,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../.." && pwd)
 source "$here/versions.sh"
 
-case $(uname -s) in
-  Linux)        host=linux-x64 ;;
-  Darwin)       host=macos-arm64 ;;
-  MINGW*|MSYS*) host=win-x64 ;;
-  *)            host= ;;
-esac
-target=${1:-$host}
+target=${1:-$(host_target)}
 src=${SRC_DIR:-$here/build/src}
 out=$root/packages/entoli_media/assets/licenses
 
@@ -42,9 +36,15 @@ cp "$pdfium/LICENSE" "$out/pdfium/LICENSE.txt"
 if [ -d "$pdfium/licenses" ]; then
   cp "$pdfium/licenses"/* "$out/pdfium/third-party/"
 fi
-# rustc's COPYRIGHT-library.html is 2.6 MB of HTML for the whole toolchain
-# library; the app embeds the pinned release's pointer instead.
-rm -f "$out/pdfium/third-party/rust-library.html"
+# Only what the static library carries is shipped: rustc's 2.6 MB
+# COPYRIGHT-library.html gets a pointer, and the build tools (depot_tools,
+# ninja), the unused custom libc++ and PDFium's test fonts are dropped.
+rm -f "$out/pdfium/third-party/rust-library.html" \
+  "$out/pdfium/third-party"/depot_tools-* \
+  "$out/pdfium/third-party/ninja-COPYING" \
+  "$out/pdfium/third-party"/libc++*-LICENSE.TXT \
+  "$out/pdfium/third-party/llvm-libc-LICENSE.TXT" \
+  "$out/pdfium/third-party"/NotoSans*-LICENSE
 cat > "$out/pdfium/third-party/rust-library-NOTICE.txt" <<EOF
 PDFium is built with Rust support (enable_rust = true), which links the Rust
 standard library. Its copyright notices are the rustc COPYRIGHT-library.html

@@ -24,13 +24,6 @@ class DocumentsScope extends ToolScope {
   ];
 }
 
-/// The pages of [result] to show the model as images: rendered pages, first
-/// four, since a long document's whole render is no request's to carry.
-List<String> _rendered(Object? result) => [
-  for (final path in filesOf(result).take(4))
-    if (path.endsWith(".png") || path.endsWith(".jpg")) path,
-];
-
 /// Work with PDF files in-process, with nothing to install. Actions cover what
 /// an ordinary task asks of a PDF; encryption, signing and JavaScript are not
 /// supported.
@@ -44,13 +37,10 @@ class PdfTool extends MediaToolBase {
   ToolGroup get group => ToolGroup.documents;
 
   @override
-  bool get offered => offer.caps.documents;
+  bool get offered => offer.caps.media;
 
   @override
   Phrase get runningLabel => Phrase((tr) => tr.transcript.workingWithAPdf);
-
-  @override
-  MediaPorts? portOf(Turn turn) => turn.pdfTools;
 
   @override
   String get description =>
@@ -63,20 +53,12 @@ class PdfTool extends MediaToolBase {
       "protected PDF is refused.";
 
   @override
-  Map<String, dynamic> get schema => const {
+  Map<String, dynamic> get schema => {
     "type": "object",
     "properties": {
       "action": {
         "type": "string",
-        "enum": [
-          "info",
-          "extract_text",
-          "render",
-          "merge",
-          "split",
-          "fill_form",
-          "create",
-        ],
+        "enum": [for (final op in PdfOp.values) op.action],
         "description": "What to do with the PDF.",
       },
       "path": {
@@ -142,29 +124,19 @@ class PdfTool extends MediaToolBase {
   @override
   Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {
     final args = decodeArgs(call.argumentsJson);
-    final action = stringArg(call.argumentsJson, "action");
-    const actions = {
-      "info",
-      "extract_text",
-      "render",
-      "merge",
-      "split",
-      "fill_form",
-      "create",
-    };
+    final action = args == null ? null : argString(args, "action");
+    final actions = {for (final op in PdfOp.values) op.action};
     if (args == null || action == null || !actions.contains(action)) {
       yield* toolRejected(
         call,
         'The $pdfToolName tool takes {"action": one of '
-        '${actions.map((a) => '"$a"').join(", ")}, ...}.',
+        '${PdfOp.values.map((o) => '"${o.action}"').join(", ")}, ...}.',
       );
       return;
     }
     final label = switch (action) {
-      "merge" => stringArg(call.argumentsJson, "output"),
-      _ =>
-        stringArg(call.argumentsJson, "path") ??
-            stringArg(call.argumentsJson, "output"),
+      "merge" => argString(args, "output"),
+      _ => argString(args, "path") ?? argString(args, "output"),
     };
     yield toolCalled(call, label ?? action);
 
@@ -180,7 +152,7 @@ class PdfTool extends MediaToolBase {
     switch (action) {
       case "info":
       case "extract_text":
-        final path = pathArg(call, "path", turn);
+        final path = pathArg(args, "path", turn);
         if (path == null) {
           yield toolFailed(call, "The $pdfToolName tool needs a path.");
           return;
@@ -190,13 +162,13 @@ class PdfTool extends MediaToolBase {
           call: call,
           turn: turn,
           op: op,
-          args: request(call, {"path": path}),
+          args: shimArgs(args, {"path": path}),
           gatePath: path,
           word: word,
         );
       case "render":
-        final path = pathArg(call, "path", turn);
-        final outDir = pathArg(call, "out_dir", turn);
+        final path = pathArg(args, "path", turn);
+        final outDir = pathArg(args, "out_dir", turn);
         if (path == null || outDir == null) {
           yield toolFailed(
             call,
@@ -213,18 +185,16 @@ class PdfTool extends MediaToolBase {
           call: call,
           turn: turn,
           op: PdfOp.render.op,
-          args: request(call, {"path": path, "out_dir": outDir}),
+          args: shimArgs(args, {"path": path, "out_dir": outDir}),
           gatePath: outDir,
-          ruleSubject: outDir,
-          word: word,
-          attach: _rendered,
+          attach: 4,
         );
       case "merge":
         final inputs = [
-          for (final raw in _stringList(args["inputs"]) ?? const <String>[])
+          for (final raw in stringListArg(args["inputs"]) ?? const <String>[])
             turn.resolvePath(raw),
         ];
-        final output = pathArg(call, "output", turn);
+        final output = pathArg(args, "output", turn);
         if (inputs.length < 2 || output == null) {
           yield toolFailed(
             call,
@@ -233,25 +203,21 @@ class PdfTool extends MediaToolBase {
           );
           return;
         }
-        for (final input in inputs) {
-          final problem = await unreachable(turn, input);
-          if (problem != null) {
-            yield toolFailed(call, problem);
-            return;
-          }
+        final problem = await unreachableAll(turn, inputs);
+        if (problem != null) {
+          yield toolFailed(call, problem);
+          return;
         }
         yield* runMedia(
           call: call,
           turn: turn,
           op: PdfOp.merge.op,
-          args: {"inputs": inputs, "output": output},
+          args: shimArgs(args, {"inputs": inputs, "output": output}),
           gatePath: output,
-          ruleSubject: output,
-          word: word,
         );
       case "split":
-        final path = pathArg(call, "path", turn);
-        final outDir = pathArg(call, "out_dir", turn);
+        final path = pathArg(args, "path", turn);
+        final outDir = pathArg(args, "out_dir", turn);
         if (path == null || outDir == null) {
           yield toolFailed(
             call,
@@ -268,14 +234,12 @@ class PdfTool extends MediaToolBase {
           call: call,
           turn: turn,
           op: PdfOp.split.op,
-          args: request(call, {"path": path, "out_dir": outDir}),
+          args: shimArgs(args, {"path": path, "out_dir": outDir}),
           gatePath: outDir,
-          ruleSubject: outDir,
-          word: word,
         );
       case "fill_form":
-        final path = pathArg(call, "path", turn);
-        final output = pathArg(call, "output", turn);
+        final path = pathArg(args, "path", turn);
+        final output = pathArg(args, "output", turn);
         final fields = args["fields"];
         if (path == null ||
             output == null ||
@@ -296,13 +260,11 @@ class PdfTool extends MediaToolBase {
           call: call,
           turn: turn,
           op: PdfOp.fillForm.op,
-          args: request(call, {"path": path, "output": output}),
+          args: shimArgs(args, {"path": path, "output": output}),
           gatePath: output,
-          ruleSubject: output,
-          word: word,
         );
       case "create":
-        final output = pathArg(call, "output", turn);
+        final output = pathArg(args, "output", turn);
         final layout = args["layout"];
         if (output == null || layout is! List || layout.isEmpty) {
           yield toolFailed(
@@ -351,18 +313,9 @@ class PdfTool extends MediaToolBase {
           call: call,
           turn: turn,
           op: PdfOp.create.op,
-          args: {"output": output, "layout": pages},
+          args: shimArgs(args, {"output": output, "layout": pages}),
           gatePath: output,
-          ruleSubject: output,
-          word: word,
         );
     }
   }
 }
-
-List<String>? _stringList(Object? value) => value is List
-    ? [
-        for (final item in value)
-          if (item is String && item.isNotEmpty) item,
-      ]
-    : null;

@@ -25,9 +25,7 @@ class AgentCapabilities {
     this.browser = false,
     this.integrations = false,
     this.mcp = false,
-    this.documents = true,
     this.media = true,
-    this.imageEditing = true,
   });
 
   /// The full set, before a project's takes or a headless turn's narrow it.
@@ -41,9 +39,7 @@ class AgentCapabilities {
     trigger: true,
     integrations: true,
     mcp: true,
-    documents: true,
     media: true,
-    imageEditing: true,
   );
 
   /// Whether a command can run at all: the platform's fact, which a project
@@ -70,17 +66,9 @@ class AgentCapabilities {
   /// where the project does not take them away.
   final bool mcp;
 
-  /// Whether the PDF and image-editing tools are offered: the device carries
-  /// the bundled libraries. A platform fact like [commands].
-  final bool documents;
-
-  /// Whether the media tool is offered: the device carries the bundled
-  /// libraries. A platform fact like [commands].
+  /// Whether the bundled PDF, media and image tools are offered: the device
+  /// carries the libraries. A platform fact like [commands].
   final bool media;
-
-  /// Whether the image-editing tool is offered: the device carries the bundled
-  /// libraries. A platform fact like [commands].
-  final bool imageEditing;
 
   /// What this device can offer, minus what [disabled] takes away — the
   /// project's takes, and a headless turn's.
@@ -88,9 +76,7 @@ class AgentCapabilities {
     required bool commands,
     required Set<AgentCapability> disabled,
     bool browser = false,
-    bool documents = false,
     bool media = false,
-    bool imageEditing = false,
   }) : this(
          commands: commands,
          webSearch: !disabled.contains(AgentCapability.webSearch),
@@ -102,9 +88,7 @@ class AgentCapabilities {
          browser: browser,
          integrations: !disabled.contains(AgentCapability.integrations),
          mcp: !disabled.contains(AgentCapability.mcp),
-         documents: documents,
          media: media,
-         imageEditing: imageEditing,
        );
 
   /// What a sub-agent runs under: unattended, so it asks nothing, publishes
@@ -119,9 +103,7 @@ class AgentCapabilities {
     trigger: false,
     integrations: integrations,
     mcp: mcp,
-    documents: documents,
     media: media,
-    imageEditing: imageEditing,
   );
 }
 

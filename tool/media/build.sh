@@ -35,12 +35,7 @@ case $target in
   *) echo "unknown target: $target" >&2; exit 2 ;;
 esac
 
-case $(uname -s) in
-  Linux)        here_host=linux ;;
-  Darwin)       here_host=mac ;;
-  MINGW*|MSYS*) here_host=win ;;
-  *)            here_host=$(uname -s) ;;
-esac
+here_host=$(host_os)
 if [ "$here_host" != "$host" ]; then
   echo "$target builds on $host, not $here_host" >&2
   exit 2
@@ -110,19 +105,26 @@ fi
 rm -rf "$stage"
 mkdir -p "$stage"
 
-# Compiles the shim's C sources with [cc] and links with [cxx]: PDFium and
-# ImageMagick are C++, and a C driver links no C++ runtime.
-build_shared_unix() {
-  local cc=$1 cxx=$2 out=$3 libs=("${@:4}")
-  local objects=() src obj
-  mkdir -p "$work/objects"
+# Compiles the shim's C sources with [cc] into [dir], leaving the objects in
+# the array [compiled].
+compile_objects() {
+  local cc=$1 dir=$2 src obj
+  compiled=()
+  mkdir -p "$dir"
   for src in "${sources[@]}"; do
-    obj="$work/objects/$(basename "${src%.c}").o"
+    obj="$dir/$(basename "${src%.c}").o"
     $cc -O2 -fPIC -fvisibility=hidden -std=c11 -w "${defs[@]}" "${inc[@]}" \
       -c "$src" -o "$obj"
-    objects+=("$obj")
+    compiled+=("$obj")
   done
-  $cxx -O2 -shared "${objects[@]}" \
+}
+
+# Compiles the shim as C and links with [cxx]: PDFium and ImageMagick are C++,
+# and a C driver links no C++ runtime.
+build_shared_unix() {
+  local cc=$1 cxx=$2 out=$3 libs=("${@:4}")
+  compile_objects "$cc" "$work/objects/$target"
+  $cxx -O2 -shared "${compiled[@]}" \
     -Wl,--version-script,"$here/shim/exports.map" -o "$out" "${libs[@]}"
 }
 
@@ -174,14 +176,8 @@ case $target in
 
   win-x64)
     echo "==> linking entoli_media.dll (win-x64)"
-    mkdir -p "$work/objects"
-    win_objects=()
-    for src in "${sources[@]}"; do
-      obj="$work/objects/$(basename "${src%.c}").o"
-      gcc -O2 -std=c11 -w "${defs[@]}" "${inc[@]}" -c "$src" -o "$obj"
-      win_objects+=("$obj")
-    done
-    g++ -O2 "${win_objects[@]}" \
+    compile_objects gcc "$work/objects/$target"
+    g++ -O2 "${compiled[@]}" \
       -shared -Wl,--exclude-all-symbols -Wl,--out-implib,"$work/entoli_media.dll.a" \
       -static-libstdc++ -static-libgcc \
       "$pdfium/lib/pdfium.lib" "${magick_libs[@]}" \
@@ -249,12 +245,7 @@ case $target in
 </dict>
 </plist>
 EOF
-    xcframework "$target"
-    ;;
-
-  *)
-    echo "unknown target: $target" >&2
-    exit 2
+    xcframework
     ;;
 esac
 

@@ -3,24 +3,7 @@ import "dart:io";
 
 import "package:entoli_core/model/log.dart";
 import "package:entoli_shell/entoli_shell.dart" show BundledTools;
-import "package:ffi/ffi.dart";
 import "package:path/path.dart" as p;
-
-typedef CallNative =
-    Int32 Function(
-      Pointer<Utf8> op,
-      Pointer<Utf8> request,
-      Pointer<Pointer<Utf8>> response,
-    );
-typedef CallDart =
-    int Function(
-      Pointer<Utf8> op,
-      Pointer<Utf8> request,
-      Pointer<Pointer<Utf8>> response,
-    );
-
-typedef FreeNative = Void Function(Pointer<Utf8> response);
-typedef FreeDart = void Function(Pointer<Utf8> response);
 
 typedef SignalNative = Void Function();
 typedef SignalDart = void Function();
@@ -35,25 +18,15 @@ class NativeLocation {
 /// The shim's functions the UI isolate calls: the cancel flag, set while a
 /// worker isolate is blocked inside a long call.
 class NativeLibrary {
-  NativeLibrary._(this.location, this.call, this.free, this.cancel, this.reset);
+  NativeLibrary._(this.location, this.cancel);
 
   final NativeLocation location;
-  final CallDart call;
-  final FreeDart free;
   final SignalDart cancel;
-  final SignalDart reset;
 
-  static NativeLibrary? _cached;
   static Future<NativeLibrary?>? _opening;
 
   /// The shim, opened once; null where this platform has none, logged.
-  static Future<NativeLibrary?> open() {
-    if (_cached != null) return Future.value(_cached);
-    return _opening ??= _open().then((library) {
-      _cached = library;
-      return library;
-    });
-  }
+  static Future<NativeLibrary?> open() => _opening ??= _open();
 
   static Future<NativeLibrary?> _open() async {
     final location = await locate();
@@ -73,12 +46,7 @@ class NativeLibrary {
           : DynamicLibrary.open(location.path!);
       return NativeLibrary._(
         location,
-        lib.lookupFunction<CallNative, CallDart>("entoli_media_call"),
-        lib.lookupFunction<FreeNative, FreeDart>("entoli_media_free"),
         lib.lookupFunction<SignalNative, SignalDart>("entoli_media_cancel"),
-        lib.lookupFunction<SignalNative, SignalDart>(
-          "entoli_media_reset_cancel",
-        ),
       );
     } catch (e) {
       logFailure("media", "cannot load the bundled media library: $e");

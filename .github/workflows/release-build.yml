@@ -446,16 +446,7 @@ jobs:
             echo "::error::The exported ipa lost WorkspaceProvider.entitlements"
             exit 1
           fi
-          fw="$check/Payload/Runner.app/Frameworks/EntoliMedia.framework"
-          test -f "$fw/EntoliMedia"
-          dylib="$(find "$fw/Frameworks" -name 'libavcodec.*.dylib' -type f | head -1)"
-          [ -n "$dylib" ] || { echo "::error::The exported ipa has no EntoliMedia FFmpeg dylibs"; exit 1; }
-          if codesign -dv "$dylib" 2>&1 | grep -q "Signature=adhoc"; then
-            echo "::error::The exported ipa left EntoliMedia's FFmpeg dylib ad-hoc signed"
-            exit 1
-          fi
-          du -sh "$fw"
-          echo "media framework: $(basename "$dylib")"
+          tool/apple/check-media.sh "$check/Payload/Runner.app"
           mkdir -p dist
           cp "$built" "dist/$IPA"
 
@@ -545,17 +536,10 @@ jobs:
       - name: Check the media framework in the app
         shell: bash
         run: |
-          set -euo pipefail
-          fw=build/macos/Build/Products/Release/Entoli.app/Contents/Frameworks/EntoliMedia.framework
-          test -f "$fw/EntoliMedia"
-          dylib="$(find "$fw/Frameworks" -name 'libavcodec.*.dylib' -type f | head -1)"
-          [ -n "$dylib" ] || { echo "::error::The app has no EntoliMedia FFmpeg dylibs"; exit 1; }
-          codesign --verify --deep --strict "$fw"
-          if codesign -dv "$dylib" 2>&1 | grep -q "Signature=adhoc"; then
-            echo "::error::the signed app left EntoliMedia's FFmpeg dylib ad-hoc signed"
-            exit 1
-          fi
-          du -sh "$fw"
+          # The app's Frameworks/ holds the framework; EntoliMedia.framework
+          # holds the FFmpeg dylibs in its own Frameworks/.
+          tool/apple/check-media.sh \
+            build/macos/Build/Products/Release/Entoli.app/Contents
 
       # The status decides, not notarytool's exit, so a rejection still prints
       # Apple's log. Three hours: the team's first submission outlasted one.

@@ -1,5 +1,3 @@
-import "dart:convert";
-
 import "../../model/agent_backend.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/media_tools.dart";
@@ -21,13 +19,10 @@ class ImageEditTool extends MediaToolBase {
   ToolGroup get group => ToolGroup.images;
 
   @override
-  bool get offered => offer.caps.imageEditing;
+  bool get offered => offer.caps.media;
 
   @override
   Phrase get runningLabel => Phrase((tr) => tr.transcript.editingAnImage);
-
-  @override
-  MediaPorts? portOf(Turn turn) => turn.imageTools;
 
   @override
   String get description =>
@@ -38,21 +33,12 @@ class ImageEditTool extends MediaToolBase {
       "metadata).";
 
   @override
-  Map<String, dynamic> get schema => const {
+  Map<String, dynamic> get schema => {
     "type": "object",
     "properties": {
       "action": {
         "type": "string",
-        "enum": [
-          "identify",
-          "convert",
-          "resize",
-          "crop",
-          "rotate",
-          "composite",
-          "montage",
-          "strip",
-        ],
+        "enum": [for (final op in ImageOp.values) op.action],
         "description": "What to do with the image.",
       },
       "path": {
@@ -144,58 +130,23 @@ class ImageEditTool extends MediaToolBase {
   @override
   Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {
     final args = decodeArgs(call.argumentsJson);
-    final action = stringArg(call.argumentsJson, "action");
-    const actions = {
-      "identify",
-      "convert",
-      "resize",
-      "crop",
-      "rotate",
-      "composite",
-      "montage",
-      "strip",
-    };
+    final action = args == null ? null : argString(args, "action");
+    final actions = {for (final op in ImageOp.values) op.action};
     if (args == null || action == null || !actions.contains(action)) {
       yield* toolRejected(
         call,
         'The $imageToolName tool takes {"action": one of '
-        '${actions.map((a) => '"$a"').join(", ")}, ...}.',
+        '${ImageOp.values.map((o) => '"${o.action}"').join(", ")}, ...}.',
       );
       return;
     }
     yield toolCalled(
       call,
-      stringArg(call.argumentsJson, "path") ??
-          stringArg(call.argumentsJson, "output") ??
-          action,
+      argString(args, "path") ?? argString(args, "output") ?? action,
     );
 
-    Future<String> word(Object? result) async =>
-        const JsonEncoder.withIndent("  ").convert(result);
-
-    Future<String?> unreachableAll(
-      List<String> paths, {
-      bool write = false,
-    }) async {
-      for (final path in paths) {
-        final problem = await unreachable(turn, path, write: write);
-        if (problem != null) return problem;
-      }
-      return null;
-    }
-
-    List<String> outputOf(Object? result) => [
-      for (final file in filesOf(result))
-        if (file.endsWith(".png") ||
-            file.endsWith(".jpg") ||
-            file.endsWith(".jpeg") ||
-            file.endsWith(".webp") ||
-            file.endsWith(".gif"))
-          file,
-    ];
-
     if (action == "identify") {
-      final path = pathArg(call, "path", turn);
+      final path = pathArg(args, "path", turn);
       if (path == null) {
         yield toolFailed(
           call,
@@ -207,14 +158,13 @@ class ImageEditTool extends MediaToolBase {
         call: call,
         turn: turn,
         op: ImageOp.identify.op,
-        args: {"path": path},
+        args: shimArgs(args, {"path": path}),
         gatePath: path,
-        word: word,
       );
       return;
     }
 
-    final output = pathArg(call, "output", turn);
+    final output = pathArg(args, "output", turn);
     if (output == null) {
       yield toolFailed(
         call,
@@ -224,7 +174,7 @@ class ImageEditTool extends MediaToolBase {
     }
     final inputs = <String>[];
     if (action == "montage") {
-      for (final raw in _stringList(args["inputs"]) ?? const <String>[]) {
+      for (final raw in stringListArg(args["inputs"]) ?? const <String>[]) {
         inputs.add(turn.resolvePath(raw));
       }
       if (inputs.isEmpty) {
@@ -235,7 +185,7 @@ class ImageEditTool extends MediaToolBase {
         return;
       }
     } else {
-      final path = pathArg(call, "path", turn);
+      final path = pathArg(args, "path", turn);
       if (path == null) {
         yield toolFailed(
           call,
@@ -245,7 +195,7 @@ class ImageEditTool extends MediaToolBase {
       }
       inputs.add(path);
       if (action == "composite") {
-        final overlay = pathArg(call, "overlay", turn);
+        final overlay = pathArg(args, "overlay", turn);
         if (overlay == null) {
           yield toolFailed(
             call,
@@ -256,43 +206,23 @@ class ImageEditTool extends MediaToolBase {
         inputs.add(overlay);
       }
     }
-    final problem = await unreachableAll(inputs);
+    final problem = await unreachableAll(turn, inputs);
     if (problem != null) {
       yield toolFailed(call, problem);
       return;
     }
 
-    final args_ = <String, Object?>{
-      for (final MapEntry(:key, :value) in args.entries)
-        if (!const {
-          "action",
-          "path",
-          "inputs",
-          "overlay",
-          "output",
-          "description",
-        }.contains(key))
-          key: value,
-      "output": output,
-      if (action == "montage") "inputs": inputs else "path": inputs[0],
-      if (action == "composite") "overlay": inputs[1],
-    };
     yield* runMedia(
       call: call,
       turn: turn,
       op: ImageOp.values.byName(action).op,
-      args: args_,
+      args: shimArgs(args, {
+        "output": output,
+        if (action == "montage") "inputs": inputs else "path": inputs[0],
+        if (action == "composite") "overlay": inputs[1],
+      }),
       gatePath: output,
-      ruleSubject: output,
-      word: word,
-      attach: outputOf,
+      attach: 1,
     );
   }
 }
-
-List<String>? _stringList(Object? value) => value is List
-    ? [
-        for (final item in value)
-          if (item is String && item.isNotEmpty) item,
-      ]
-    : null;

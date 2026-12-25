@@ -333,9 +333,7 @@ class AppSession {
       endpoints: () => endpoints(),
       cutsUtterances: voice.hasModelCatalog,
       browser: browser,
-      pdfTools: media,
       mediaTools: media,
-      imageTools: media,
       integrations: integrations,
       mcp: mcp,
     );

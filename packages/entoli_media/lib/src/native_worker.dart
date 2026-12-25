@@ -4,7 +4,21 @@ import "dart:isolate";
 
 import "package:ffi/ffi.dart";
 
-import "native_library.dart";
+typedef CallNative =
+    Int32 Function(
+      Pointer<Utf8> op,
+      Pointer<Utf8> request,
+      Pointer<Pointer<Utf8>> response,
+    );
+typedef CallDart =
+    int Function(
+      Pointer<Utf8> op,
+      Pointer<Utf8> request,
+      Pointer<Pointer<Utf8>> response,
+    );
+
+typedef FreeNative = Void Function(Pointer<Utf8> response);
+typedef FreeDart = void Function(Pointer<Utf8> response);
 
 /// The worker isolate's whole life: open the shim, answer requests one at a
 /// time. A call blocks this isolate, never the UI's.
@@ -21,11 +35,10 @@ void workerMain(List<Object?> args) {
     ready.send(receive.sendPort);
     receive.listen((message) {
       final request = message as List<Object?>;
-      final id = request[0] as int;
-      final op = request[1] as String;
-      final args = request[2] as String;
-      final reply = request[3] as SendPort;
-      reply.send([id, invoke(call, free, op, args)]);
+      final op = request[0] as String;
+      final args = request[1] as String;
+      final reply = request[2] as SendPort;
+      reply.send(invoke(call, free, op, args));
     });
   } catch (_) {
     ready.send(null);

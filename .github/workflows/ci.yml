@@ -104,9 +104,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - name: Restore the fetched sources
-        id: cache
-        uses: actions/cache/restore@v6.1.0
+      - name: Cache the fetched sources
+        uses: actions/cache@v6.1.0
         with:
           path: tool/media/build/
           key: media-sources-${{ hashFiles('tool/media/versions.sh', 'tool/media/build.sh', 'tool/media/shim/*') }}

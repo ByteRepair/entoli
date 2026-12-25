@@ -25,8 +25,8 @@ with the tools simply not offered.
 `{"ok":true,"result":...}` or `{"ok":false,"error":"..."}`. Every call runs on
 a long-lived worker isolate, one at a time, so a transcode or page render never
 blocks the UI isolate. `entoli_media_cancel` raises the shim's atomic flag from
-the UI isolate (`entoli_media_reset_cancel` clears it before the next call):
-the worker's packet and page loops check it and return a stopped result.
+the UI isolate, and every call clears it at entry: the worker's packet and page
+loops check it and return a stopped result.
 
 `NativeTools` is the facade the app opens; it serializes calls over a
 `MediaWorker`, whose bundle implementation is `IsolateWorker` (the isolate and

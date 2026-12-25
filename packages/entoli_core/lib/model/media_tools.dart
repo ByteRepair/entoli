@@ -70,6 +70,7 @@ enum ImageOp {
   montage,
   strip;
 
+  String get action => name;
   String get op => "image.$name";
 }
 
@@ -83,12 +84,3 @@ enum ImageOp {
 abstract class MediaPorts {
   MediaCall call(String op, Map<String, Object?> args);
 }
-
-/// PDFium: read, render, merge, split, fill and create PDFs.
-abstract class PdfTools implements MediaPorts {}
-
-/// FFmpeg: probe, convert, extract audio, thumbnails and concatenation.
-abstract class MediaTools implements MediaPorts {}
-
-/// ImageMagick: identify and edit images.
-abstract class ImageTools implements MediaPorts {}

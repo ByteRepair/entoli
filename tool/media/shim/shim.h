@@ -47,9 +47,9 @@ void sb_puts(Sb *b, const char *s);
 void sb_printf(Sb *b, const char *fmt, ...);
 void sb_json_strn(Sb *b, const char *s, size_t n);
 void sb_json_str(Sb *b, const char *s);
+/* One code point as UTF-8. */
+void sb_put_utf8(Sb *b, uint32_t cp);
 void sb_json_u16(Sb *b, const uint16_t *ws, size_t count);
-/* Takes ownership of `p`, which must come from malloc. */
-void sb_take(Sb *b, char *p);
 
 /* ---- JSON request ---- */
 
@@ -66,9 +66,6 @@ int json_member(const Json *j, int obj, const char *key);
 int json_array_len(const Json *j, int arr);
 int json_array_at(const Json *j, int arr, int index);
 int json_object_len(const Json *j, int obj);
-/* The `index`th member's key text and value token; -1 past the end. */
-int json_object_at(const Json *j, int obj, int index, const char **key,
-                   int *key_len, int *value);
 /* The `index`th member's unescaped key and its value token; 0 on success. */
 int json_key_dup(const Json *j, int obj, int index, char **key, int *value);
 /* Any scalar as a malloc'd UTF-8 string (numbers, booleans included). */
@@ -78,7 +75,6 @@ int json_int(const Json *j, int tok, int fallback);
 int64_t json_int64(const Json *j, int tok, int64_t fallback);
 double json_double(const Json *j, int tok, double fallback);
 int json_bool(const Json *j, int tok, int fallback);
-int json_is_null(const Json *j, int tok);
 /* Token of a member of the object at `obj`, or -1. */
 int json_get(const Json *j, int obj, const char *key);
 /* Member as a malloc'd string; 0 when present and a string. */
@@ -103,7 +99,6 @@ const char *em_extension(const char *path);
 int em_ends_with_ci(const char *s, const char *suffix);
 int em_ci_eq(const char *a, const char *b);
 int em_read_file(const char *path, uint8_t **data, size_t *size, char **err);
-int em_write_file(const char *path, const void *data, size_t size, char **err);
 int em_mkdirs(const char *path, char **err);
 char *em_join_path(const char *dir, const char *name);
 

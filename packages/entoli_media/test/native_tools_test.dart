@@ -10,7 +10,6 @@ class _FakeWorker implements MediaWorker {
   final calls = <(String, String)>[];
   final _waiting = <Completer<String>>[];
   int cancels = 0;
-  int resets = 0;
   bool closed = false;
 
   @override
@@ -25,9 +24,6 @@ class _FakeWorker implements MediaWorker {
 
   @override
   void cancel() => cancels++;
-
-  @override
-  void reset() => resets++;
 
   @override
   void close() => closed = true;
@@ -89,7 +85,6 @@ void main() {
       expect(worker.calls, hasLength(1));
       expect(worker.calls.single.$1, PdfOp.info.op);
       expect(jsonDecode(worker.calls.single.$2), {"path": "a.pdf"});
-      expect(worker.resets, 1);
 
       worker.answer(0, '{"ok":true,"result":{"pages":1}}');
       expect((await firstOutcome).result, {"pages": 1});
@@ -97,7 +92,6 @@ void main() {
       await pumpEventQueue();
       expect(worker.calls, hasLength(2));
       expect(worker.calls[1].$1, PdfOp.render.op);
-      expect(worker.resets, 2);
 
       worker.answer(1, '{"ok":true,"result":null}');
       expect((await secondOutcome).ok, isTrue);

@@ -1,5 +1,3 @@
-import "dart:convert";
-
 import "../../model/agent_backend.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/media_tools.dart";
@@ -38,9 +36,6 @@ class MediaTool extends MediaToolBase {
   Phrase get runningLabel => Phrase((tr) => tr.transcript.workingWithMedia);
 
   @override
-  MediaPorts? portOf(Turn turn) => turn.mediaTools;
-
-  @override
   String get description =>
       "Work with audio and video files. Runs in-process with nothing to "
       "install. Actions: probe (duration, streams, codecs, dimensions, fps, "
@@ -54,12 +49,12 @@ class MediaTool extends MediaToolBase {
       "encoder; a codec it lacks is refused with the list it has.";
 
   @override
-  Map<String, dynamic> get schema => const {
+  Map<String, dynamic> get schema => {
     "type": "object",
     "properties": {
       "action": {
         "type": "string",
-        "enum": ["probe", "convert", "extract_audio", "thumbnail", "concat"],
+        "enum": [for (final op in MediaOp.values) op.action],
         "description": "What to do with the media.",
       },
       "path": {
@@ -155,42 +150,23 @@ class MediaTool extends MediaToolBase {
   @override
   Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {
     final args = decodeArgs(call.argumentsJson);
-    final action = stringArg(call.argumentsJson, "action");
-    const actions = {
-      "probe",
-      "convert",
-      "extract_audio",
-      "thumbnail",
-      "concat",
-    };
+    final action = args == null ? null : argString(args, "action");
+    final actions = {for (final op in MediaOp.values) op.action};
     if (args == null || action == null || !actions.contains(action)) {
       yield* toolRejected(
         call,
         'The $mediaToolName tool takes {"action": one of '
-        '${actions.map((a) => '"$a"').join(", ")}, ...}.',
+        '${MediaOp.values.map((o) => '"${o.action}"').join(", ")}, ...}.',
       );
       return;
     }
     yield toolCalled(
       call,
-      stringArg(call.argumentsJson, "path") ??
-          stringArg(call.argumentsJson, "output") ??
-          action,
+      argString(args, "path") ?? argString(args, "output") ?? action,
     );
 
-    Future<String> word(Object? result) async =>
-        const JsonEncoder.withIndent("  ").convert(result);
-
-    Future<String?> unreachableAll(List<String> paths) async {
-      for (final path in paths) {
-        final problem = await unreachable(turn, path);
-        if (problem != null) return problem;
-      }
-      return null;
-    }
-
     if (action == "probe") {
-      final path = pathArg(call, "path", turn);
+      final path = pathArg(args, "path", turn);
       if (path == null) {
         yield toolFailed(
           call,
@@ -202,19 +178,18 @@ class MediaTool extends MediaToolBase {
         call: call,
         turn: turn,
         op: MediaOp.probe.op,
-        args: {"path": path},
+        args: shimArgs(args, {"path": path}),
         gatePath: path,
-        word: word,
       );
       return;
     }
 
     if (action == "concat") {
       final inputs = [
-        for (final raw in _stringList(args["inputs"]) ?? const <String>[])
+        for (final raw in stringListArg(args["inputs"]) ?? const <String>[])
           turn.resolvePath(raw),
       ];
-      final output = pathArg(call, "output", turn);
+      final output = pathArg(args, "output", turn);
       if (inputs.length < 2 || output == null) {
         yield toolFailed(
           call,
@@ -223,7 +198,7 @@ class MediaTool extends MediaToolBase {
         );
         return;
       }
-      final problem = await unreachableAll(inputs);
+      final problem = await unreachableAll(turn, inputs);
       if (problem != null) {
         yield toolFailed(call, problem);
         return;
@@ -232,16 +207,14 @@ class MediaTool extends MediaToolBase {
         call: call,
         turn: turn,
         op: MediaOp.concat.op,
-        args: {..._options(args), "inputs": inputs, "output": output},
+        args: shimArgs(args, {"inputs": inputs, "output": output}),
         gatePath: output,
-        ruleSubject: output,
-        word: word,
       );
       return;
     }
 
-    final path = pathArg(call, "path", turn);
-    final output = pathArg(call, "output", turn);
+    final path = pathArg(args, "path", turn);
+    final output = pathArg(args, "output", turn);
     if (path == null || output == null) {
       yield toolFailed(
         call,
@@ -249,7 +222,7 @@ class MediaTool extends MediaToolBase {
       );
       return;
     }
-    final problem = await unreachableAll([path]);
+    final problem = await unreachableAll(turn, [path]);
     if (problem != null) {
       yield toolFailed(call, problem);
       return;
@@ -263,40 +236,9 @@ class MediaTool extends MediaToolBase {
       call: call,
       turn: turn,
       op: op,
-      args: {..._options(args), "path": path, "output": output},
+      args: shimArgs(args, {"path": path, "output": output}),
       gatePath: output,
-      ruleSubject: output,
-      word: word,
-      attach: action == "thumbnail"
-          ? (result) => [
-              for (final file in filesOf(result))
-                if (file.endsWith(".png") ||
-                    file.endsWith(".jpg") ||
-                    file.endsWith(".jpeg"))
-                  file,
-            ]
-          : null,
+      attach: action == "thumbnail" ? 1 : null,
     );
   }
 }
-
-/// The arguments the shim understands, leaving out the tool's own control
-/// fields and anything the model did not set.
-Map<String, Object?> _options(Map<String, dynamic> args) => {
-  for (final MapEntry(:key, :value) in args.entries)
-    if (!const {
-      "action",
-      "path",
-      "inputs",
-      "output",
-      "description",
-    }.contains(key))
-      key: value,
-};
-
-List<String>? _stringList(Object? value) => value is List
-    ? [
-        for (final item in value)
-          if (item is String && item.isNotEmpty) item,
-      ]
-    : null;
