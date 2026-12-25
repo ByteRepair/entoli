@@ -154,6 +154,10 @@ class ChatRepository {
   /// files another just wrote.
   final _drafts = KeyedQueue();
 
+  /// A mirrored chat's draft, kept in memory while the app runs since a mirror
+  /// has no state of its own on disk.
+  final _mirrorDrafts = <String, Draft>{};
+
   /// The skills and agents a turn in [project] can name.
   PromptLibrary libraryOf(String? project) => _libraryFor(project);
 
@@ -388,56 +392,73 @@ class ChatRepository {
       _update(chatId, (saved) => saved?.copyWith(pullRequests: found));
 
   /// What the composer held when [chatId] was left; an empty draft clears the
-  /// saved one and the resources it held. A mirrored chat's draft is its home's,
-  /// so nothing is written here.
+  /// saved one and the files it held. A mirrored chat has no state of its own,
+  /// so its draft is kept in memory rather than written.
   Future<void> setDraft(String chatId, Draft draft) => _drafts.run(
     chatId,
     () async {
-      if (isMirrored(chatId)) return;
-      final state = await loadState(chatId);
-      if (state == null) return;
-      final (:text, :attachments) = draft;
-      final empty = text.isEmpty && attachments.isEmpty;
-      if (empty && (state.draft ?? "").isEmpty && state.draftFiles.isEmpty) {
+      if (isMirrored(chatId)) {
+        if (draftIsEmpty(draft)) {
+          _mirrorDrafts.remove(chatId);
+        } else {
+          _mirrorDrafts[chatId] = draft;
+        }
         return;
       }
       final files = <DraftFile>[];
+      final (:text, :attachments) = draft;
+      final empty = draftIsEmpty(draft);
       try {
         for (final a in attachments) {
+          final resource = await _store.saveDraftResource(
+            chatId,
+            a.filename,
+            a.bytes,
+          );
+          if (resource == null) {
+            await _dropDraftFiles(chatId, files);
+            return;
+          }
           files.add(
             DraftFile(
-              resource: await _store.saveResource(chatId, a.filename, a.bytes),
+              resource: resource,
               filename: a.filename,
               mimeType: a.mimeType,
             ),
           );
         }
         final old = <DraftFile>[];
-        final written = await _update(chatId, (saved) {
+        // A draft is this device's alone: nothing else in the app reads it from
+        // a state change, and broadcasting one would rescan the sidebar and
+        // mark an offline copy as edited.
+        final written = await _store.updateState(chatId, (saved) {
           if (saved == null) return null;
+          final had =
+              (saved.draft ?? "").isNotEmpty || saved.draftFiles.isNotEmpty;
+          if (empty && !had) return null;
           old.addAll(saved.draftFiles);
           return saved.copyWith(draft: empty ? null : text, draftFiles: files);
         });
         if (written == null) {
-          await _dropResources(chatId, files);
+          await _dropDraftFiles(chatId, files);
           return;
         }
         final keep = {for (final f in files) f.resource};
-        await _dropResources(chatId, [
+        await _dropDraftFiles(chatId, [
           for (final f in old)
             if (!keep.contains(f.resource)) f,
         ]);
       } catch (_) {
-        await _dropResources(chatId, files);
+        await _dropDraftFiles(chatId, files);
         rethrow;
       }
     },
   );
 
-  Future<void> _dropResources(String chatId, List<DraftFile> files) async {
+  Future<void> _dropDraftFiles(String chatId, List<DraftFile> files) async {
     for (final f in files) {
       try {
-        await _store.deleteResource(chatId, f.resource);
+        await _store.deleteDraftResource(chatId, f.resource);
       } catch (e) {
         logFailure("draft", "could not remove a draft file of $chatId", e);
       }
@@ -446,27 +467,30 @@ class ChatRepository {
 
   /// What [setDraft] saved with [chatId] left in its composer; null when it
   /// held nothing or the chat is gone.
-  Future<Draft?> loadDraft(String chatId) async {
-    if (isMirrored(chatId)) return null;
-    await _drafts.done;
+  Future<Draft?> loadDraft(String chatId) => _drafts.run(chatId, () async {
+    if (isMirrored(chatId)) return _mirrorDrafts[chatId];
     final state = await loadState(chatId);
     if (state == null) return null;
     final text = state.draft ?? "";
     if (text.isEmpty && state.draftFiles.isEmpty) return null;
-    final attachments = await Future.wait([
-      for (final f in state.draftFiles)
-        () async {
-          final bytes = await _store.readResource(chatId, f.resource);
-          if (bytes == null) return null;
-          return Attachment(
-            filename: f.filename,
-            mimeType: f.mimeType,
-            bytes: bytes,
-          );
-        }(),
-    ]);
-    return (text: text, attachments: attachments.nonNulls.toList());
-  }
+    final attachments = <Attachment>[];
+    for (final f in state.draftFiles) {
+      try {
+        final bytes = await _store.readDraftResource(chatId, f.resource);
+        if (bytes == null) continue;
+        attachments.add(
+          Attachment(filename: f.filename, mimeType: f.mimeType, bytes: bytes),
+        );
+      } catch (e) {
+        logFailure("draft", "could not read a draft file of $chatId", e);
+      }
+    }
+    final loaded = (text: text, attachments: attachments);
+    return draftIsEmpty(loaded) ? null : loaded;
+  });
+
+  /// Wait for the draft writes queued so far, so a teardown can let them land.
+  Future<void> flushDrafts() => _drafts.done;
 
   /// [ChatStore.updateState], and the word of it; the whole state, which is what
   /// a mirror is sent.
@@ -606,9 +630,16 @@ class ChatRepository {
   }
 
   /// Make what this device holds of a paired device's chat what it was told,
-  /// without reporting it as a change.
+  /// without reporting it as a change. The copy's draft is this device's, so
+  /// the home's never replaces it.
   Future<void> saveCopy(ChatState state, ChatMeta meta) async {
-    await _store.saveState(state);
+    final saved = await _store.loadState(state.id);
+    await _store.saveState(
+      state.copyWith(
+        draft: saved?.draft,
+        draftFiles: saved?.draftFiles ?? const [],
+      ),
+    );
     final local = await _store.loadMeta(state.id);
     local.takeNewer(meta, yielding: true);
     await _store.saveMeta(state.id, local);

@@ -1,13 +1,12 @@
 import "dart:convert";
 
-import "package:entoli_core/model/chat_store.dart" show resourceName;
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/documents.dart" show RenameWriter;
+import "package:entoli_core/model/draft_files.dart";
 import "package:entoli_core/model/keyed_queue.dart";
 import "package:entoli_core/model/log.dart";
 import "package:entoli_core/model/models.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:path/path.dart" as p;
 
 import "../providers.dart" show appConfigProvider;
 
@@ -15,112 +14,113 @@ import "../providers.dart" show appConfigProvider;
 /// keys a chat's own state holds, and any files it carries beside it. There is
 /// no chat yet for it to live in.
 class NewChatDraftStore {
-  NewChatDraftStore(this._config) : _write = RenameWriter(_config.fs);
+  NewChatDraftStore(this._config)
+    : _write = RenameWriter(_config.fs),
+      _files = DraftFiles(_config.fs, _config.appStateResourcesDir);
 
   final AppConfig _config;
   final RenameWriter _write;
+  final DraftFiles _files;
   final _saves = KeyedQueue();
 
-  Future<Draft?> load() async {
-    await _saves.done;
+  static const _draftKey = "draft";
+  static const _filesKey = "draftFiles";
+  static const _key = "new-chat";
+
+  Future<Draft?> load() => _saves.run(_key, () async {
+    final json = await _read();
+    if (json == null) return null;
+    final text = json[_draftKey] as String? ?? "";
+    final attachments = <Attachment>[];
+    for (final f in _filesIn(json)) {
+      try {
+        final attachment = await _files.read(f);
+        if (attachment != null) attachments.add(attachment);
+      } catch (e) {
+        logFailure("draft", "a new-chat draft file could not be read", e);
+      }
+    }
+    final draft = (text: text, attachments: attachments);
+    return draftIsEmpty(draft) ? null : draft;
+  });
+
+  Future<void> save(Draft draft) => _saves.run(_key, () async {
+    final json = await _read() ?? <String, dynamic>{};
+    final old = _filesIn(json);
+    final (:text, :attachments) = draft;
+    final written = <DraftFile>[];
+    try {
+      for (final a in attachments) {
+        final resource = await _files.save(a.filename, a.bytes);
+        written.add(
+          DraftFile(
+            resource: resource,
+            filename: a.filename,
+            mimeType: a.mimeType,
+          ),
+        );
+      }
+      final next = {...json};
+      if (draftIsEmpty(draft)) {
+        next.remove(_draftKey);
+        next.remove(_filesKey);
+      } else {
+        next[_draftKey] = text;
+        next[_filesKey] = [for (final f in written) f.toJson()];
+      }
+      final file = _config.fs.file(_config.appStateFile);
+      if (next.isEmpty) {
+        if (file.existsSync()) await file.delete();
+      } else {
+        await _write.write(_config.appStateFile, jsonEncode(next));
+      }
+    } catch (_) {
+      await _drop(written);
+      rethrow;
+    }
+    final keep = {for (final f in written) f.resource};
+    await _drop([
+      for (final f in old)
+        if (!keep.contains(f.resource)) f,
+    ]);
+  });
+
+  /// Wait for the draft writes queued so far, so a teardown can let them land.
+  Future<void> flush() => _saves.done;
+
+  /// The state file, or null where it is missing or not a JSON object.
+  Future<Map<String, dynamic>?> _read() async {
     final file = _config.fs.file(_config.appStateFile);
     if (!file.existsSync()) return null;
     try {
       final json = jsonDecode(await file.readAsString());
-      if (json is! Map<String, dynamic>) return null;
-      final text = json["draft"] as String? ?? "";
-      final files = [
-        for (final entry in (json["draftFiles"] as List<dynamic>? ?? const []))
-          DraftFile.fromJson(entry as Map<String, dynamic>),
-      ];
-      final attachments = await Future.wait([
-        for (final f in files)
-          () async {
-            final stored = _config.fs.file(
-              p.join(_config.appStateResourcesDir, p.basename(f.resource)),
-            );
-            if (!stored.existsSync()) return null;
-            return Attachment(
-              filename: f.filename,
-              mimeType: f.mimeType,
-              bytes: await stored.readAsBytes(),
-            );
-          }(),
-      ]);
-      final loaded = (text: text, attachments: attachments.nonNulls.toList());
-      if (loaded.text.isEmpty && loaded.attachments.isEmpty) return null;
-      return loaded;
+      if (json is Map<String, dynamic>) return json;
+      logFailure("draft", "the new-chat state file is not a JSON object");
     } catch (e) {
-      logFailure("draft", "the new-chat draft could not be read", e);
-      return null;
+      logFailure("draft", "the new-chat state file could not be read", e);
     }
+    return null;
   }
 
-  Future<void> save(Draft draft) => _saves.run("new-chat", () async {
-    final old = await _storedFiles();
-    final (:text, :attachments) = draft;
-    if (text.isEmpty && attachments.isEmpty) {
-      final file = _config.fs.file(_config.appStateFile);
-      if (file.existsSync()) await file.delete();
-      await _deleteResources(old, const {});
-      return;
-    }
+  /// The draft files [json] names, skipping any entry that does not parse.
+  List<DraftFile> _filesIn(Map<String, dynamic> json) {
+    final entries = json[_filesKey];
+    if (entries is! List) return const [];
     final files = <DraftFile>[];
-    try {
-      if (attachments.isNotEmpty) {
-        final dir = _config.fs.directory(_config.appStateResourcesDir);
-        await dir.create(recursive: true);
-        for (final a in attachments) {
-          final resource = resourceName(a.filename);
-          await _config.fs
-              .file(p.join(dir.path, resource))
-              .writeAsBytes(a.bytes);
-          files.add(
-            DraftFile(
-              resource: resource,
-              filename: a.filename,
-              mimeType: a.mimeType,
-            ),
-          );
-        }
+    for (final entry in entries) {
+      try {
+        files.add(DraftFile.fromJson(entry as Map<String, dynamic>));
+      } catch (e) {
+        logFailure("draft", "a new-chat draft file entry could not be read", e);
       }
-      await _write.write(
-        _config.appStateFile,
-        jsonEncode({
-          "draft": text,
-          "draftFiles": [for (final f in files) f.toJson()],
-        }),
-      );
-    } catch (e) {
-      await _deleteResources(files, const {});
-      logFailure("draft", "the new-chat draft could not be saved", e);
-      return;
     }
-    await _deleteResources(old, {for (final f in files) f.resource});
-  });
-
-  Future<List<DraftFile>> _storedFiles() async {
-    final file = _config.fs.file(_config.appStateFile);
-    if (!file.existsSync()) return const [];
-    try {
-      final json = jsonDecode(await file.readAsString());
-      if (json is! Map<String, dynamic>) return const [];
-      return [
-        for (final entry in (json["draftFiles"] as List<dynamic>? ?? const []))
-          DraftFile.fromJson(entry as Map<String, dynamic>),
-      ];
-    } catch (_) {
-      return const [];
-    }
+    return files;
   }
 
-  Future<void> _deleteResources(List<DraftFile> files, Set<String> keep) async {
-    final dir = p.join(_config.appStateResourcesDir);
+  Future<void> _drop(List<DraftFile> files) async {
     for (final f in files) {
-      if (keep.contains(f.resource)) continue;
-      final file = _config.fs.file(p.join(dir, p.basename(f.resource)));
       try {
-        if (file.existsSync()) await file.delete();
+        await _files.delete(f);
       } catch (e) {
         logFailure("draft", "could not remove a new-chat draft file", e);
       }

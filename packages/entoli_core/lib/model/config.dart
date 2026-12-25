@@ -137,6 +137,11 @@ class AppConfig {
   String resourcesDir(String chatId, {String? project}) =>
       p.join(chatDir(chatId, project: project), "resources");
 
+  /// The composer's unsent draft files, kept apart from `resources/`: sharing
+  /// and file sync treat everything there as a sent attachment.
+  String draftDir(String chatId, {String? project}) =>
+      p.join(chatDir(chatId, project: project), "draft");
+
   /// Where artifacts live: one subdir per `artifactId`, each holding an
   /// `index.html` and whatever supporting files the model sent. A sibling of
   /// `resources/` and `workspace/` rather than under either, like `subagents/`:

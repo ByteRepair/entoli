@@ -326,6 +326,12 @@ class ComposerModel extends ChangeNotifier {
     _changed();
   }
 
+  void unattachAll() {
+    if (_attachments.isEmpty) return;
+    _attachments.clear();
+    _changed();
+  }
+
   /// Put back a message that was sent and taken back, ahead of whatever has
   /// been typed or attached since.
   void restore(Draft said) {
@@ -420,23 +426,12 @@ int triggerPosition(String text, int? caret, CompletionKind kind) =>
 /// [a] and [b] hold the same composer content; an empty draft and none are the
 /// same, since clearing is stored as none.
 bool sameDraft(Draft? a, Draft? b) {
-  bool empty(Draft? d) =>
-      d == null || (d.text.isEmpty && d.attachments.isEmpty);
+  bool empty(Draft? d) => d == null || draftIsEmpty(d);
   if (empty(a) && empty(b)) return true;
   if (a == null || b == null) return false;
-  if (a.text != b.text || a.attachments.length != b.attachments.length) {
-    return false;
-  }
-  for (var i = 0; i < a.attachments.length; i++) {
-    final x = a.attachments[i];
-    final y = b.attachments[i];
-    if (x.filename != y.filename ||
-        x.mimeType != y.mimeType ||
-        !listEquals(x.bytes, y.bytes)) {
-      return false;
-    }
-  }
-  return true;
+  // The caller holds the attachments it restored or saved, so identity is
+  // enough and a large file is not scanned on every switch.
+  return a.text == b.text && listEquals(a.attachments, b.attachments);
 }
 
 /// [text] as a goal: `/goal ` at its head, so what is already typed becomes

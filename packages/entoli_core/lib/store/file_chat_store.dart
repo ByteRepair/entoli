@@ -16,6 +16,7 @@ import "zip.dart" show archiveOf;
 import "../model/chat_log.dart";
 import "../model/chat_meta.dart";
 import "../model/documents.dart";
+import "../model/draft_files.dart";
 import "../model/chat_store.dart";
 import "../model/models.dart";
 import "../model/plan.dart" show planFileName;
@@ -412,6 +413,40 @@ class FileChatStore implements ChatStore {
 
   Future<File> _resourceFile(String chatId, String resource) async {
     final dir = config.resourcesDir(chatId, project: await projectOf(chatId));
+    return _fs.file(p.join(dir, p.basename(resource)));
+  }
+
+  @override
+  Future<String?> saveDraftResource(
+    String chatId,
+    String filename,
+    Uint8List bytes,
+  ) => _changes.run(chatId, () async {
+    if (await loadState(chatId) == null) return null;
+    final project = await projectOf(chatId);
+    await config.ensureChatDirs(chatId, project: project);
+    return DraftFiles(
+      _fs,
+      config.draftDir(chatId, project: project),
+    ).save(filename, bytes);
+  });
+
+  @override
+  Future<Uint8List?> readDraftResource(String chatId, String resource) =>
+      _changes.run(chatId, () async {
+        final file = await _draftFile(chatId, resource);
+        return file.existsSync() ? file.readAsBytes() : null;
+      });
+
+  @override
+  Future<void> deleteDraftResource(String chatId, String resource) =>
+      _changes.run(chatId, () async {
+        final file = await _draftFile(chatId, resource);
+        if (file.existsSync()) await file.delete();
+      });
+
+  Future<File> _draftFile(String chatId, String resource) async {
+    final dir = config.draftDir(chatId, project: await projectOf(chatId));
     return _fs.file(p.join(dir, p.basename(resource)));
   }
 

@@ -1,7 +1,6 @@
 import "dart:async";
 
 import "package:flutter/foundation.dart" show ChangeNotifier;
-import "package:entoli_core/model/log.dart" show logFailure;
 import "package:entoli_core/model/server_prompts.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/models.dart";
@@ -11,6 +10,7 @@ import "package:entoli_core/transcript/turn_driver.dart";
 
 import "../providers.dart";
 import "composer.dart";
+import "composer_draft.dart";
 import "devices/chat.dart";
 import "mirror_controller.dart" show Undelivered;
 import "session_composer.dart";
@@ -21,7 +21,11 @@ class ChatSession {
   ChatSession(this._ref, this.chatId) {
     text = _ref.read(composerTextProvider)();
     composer = sessionComposer(_ref, text);
-    unawaited(_restoreDraft());
+    unawaited(_draft.restore());
+    _ref.listen(appHiddenProvider, (_, hidden) {
+      // A phone kills a hidden app without asking.
+      if (hidden) unawaited(_draft.keep());
+    });
   }
 
   final Ref _ref;
@@ -32,56 +36,12 @@ class ChatSession {
 
   late final _repo = _ref.read(chatRepositoryProvider);
 
-  /// What `state.json` held when this session opened, so leaving without
-  /// changing the composer does not write it again.
-  Draft? _savedDraft;
-  bool _draftLoaded = false;
-  bool _sent = false;
-  bool _disposed = false;
-
-  Draft _currentDraft() =>
-      (text: text.message, attachments: composer.attachments);
-
-  Future<void> _restoreDraft() async {
-    try {
-      final saved = await _repo.loadDraft(chatId);
-      _draftLoaded = true;
-      if (_disposed || _sent || saved == null || composer.worthSending) return;
-      _savedDraft = saved;
-      composer.restore(saved);
-    } catch (e) {
-      _draftLoaded = true;
-      logFailure("draft", "could not read $chatId's draft", e);
-    }
-  }
-
-  /// Put what the composer holds into `state.json`, before the session's field
-  /// is disposed with it.
-  Future<void> _saveDraft() async {
-    final draft = _currentDraft();
-    final empty = draft.text.isEmpty && draft.attachments.isEmpty;
-    // A session left before its draft was read must not clear what it has not
-    // read yet.
-    if (!_draftLoaded && empty) return;
-    if (_draftLoaded && sameDraft(draft, _savedDraft)) return;
-    try {
-      await _repo.setDraft(chatId, draft);
-      _savedDraft = draft;
-    } catch (e) {
-      logFailure("draft", "could not save $chatId's draft", e);
-    }
-  }
-
-  /// A message sent empties the composer, and so the draft with it.
-  Future<void> _clearDraft() async {
-    const empty = (text: "", attachments: <Attachment>[]);
-    try {
-      await _repo.setDraft(chatId, empty);
-      _savedDraft = empty;
-    } catch (e) {
-      logFailure("draft", "could not clear $chatId's draft", e);
-    }
-  }
+  late final _draft = ComposerDraft(
+    composer: composer,
+    load: () => _repo.loadDraft(chatId),
+    save: (draft) => _repo.setDraft(chatId, draft),
+    what: "$chatId's draft",
+  );
 
   /// [text] sent into [driver]'s turn, or queued after it. Something said
   /// over a browser upload waiting on the user is their answer to it: the
@@ -94,8 +54,7 @@ class ChatSession {
     bool queue = false,
     required void Function(String message) say,
   }) async {
-    _sent = true;
-    unawaited(_clearDraft());
+    _draft.sending();
     final browser = _ref.read(agentBrowserProvider);
     if (browser.available && browser.configured) {
       browser
@@ -106,9 +65,12 @@ class ChatSession {
     }
     try {
       await driver.send(text, attachments: attachments, queue: queue);
+      unawaited(_draft.sent());
     } on Undelivered catch (e) {
+      unawaited(_draft.restoreFailed((text: text, attachments: attachments)));
       say(e.message);
     } on UnsentPrompt catch (e) {
+      unawaited(_draft.restoreFailed((text: text, attachments: attachments)));
       say(e.message);
     }
   }
@@ -160,8 +122,7 @@ class ChatSession {
   }
 
   void dispose() {
-    _disposed = true;
-    unawaited(_saveDraft());
+    unawaited(_draft.close());
     composer.dispose();
     if (text case final ChangeNotifier field) field.dispose();
   }

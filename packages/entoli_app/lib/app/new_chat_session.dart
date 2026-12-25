@@ -5,15 +5,15 @@ import "package:flutter/foundation.dart"
     show ChangeNotifier, Listenable, ValueNotifier;
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/chat_meta.dart";
-import "package:entoli_core/model/log.dart" show logFailure;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/transcript/reader.dart" show SettingReader;
 import "package:entoli_core/transcript/translation.dart";
 
 import "../core/l10n/translation.dart";
-import "../providers.dart" show syncPeersProvider;
+import "../providers.dart" show appHiddenProvider, syncPeersProvider;
 import "composer.dart";
+import "composer_draft.dart";
 import "devices/device.dart";
 import "devices/project.dart";
 import "new_chat_draft.dart";
@@ -42,12 +42,17 @@ class NewChatSession {
     _publishDraft();
     _ref.listen(newChatPromptProvider, (_, prompt) {
       if (prompt == null) return;
+      composer.unattachAll();
       text.edit(prompt, prompt.length);
       // Cleared after the listener: a provider is not written while one
       // notifies.
       Future(() => _ref.read(newChatPromptProvider.notifier).set(null));
     }, fireImmediately: true);
-    unawaited(_restoreDraft());
+    unawaited(_draft.restore());
+    _ref.listen(appHiddenProvider, (_, hidden) {
+      // A phone kills a hidden app without asking.
+      if (hidden) unawaited(_draft.keep());
+    });
   }
 
   final Ref _ref;
@@ -56,51 +61,14 @@ class NewChatSession {
   late final ComposerModel composer;
 
   late final _draftStore = _ref.read(newChatDraftStoreProvider);
-  Draft? _savedDraft;
-  bool _draftLoaded = false;
-  bool _sent = false;
+  late final _draft = ComposerDraft(
+    composer: composer,
+    load: _draftStore.load,
+    save: _draftStore.save,
+    what: "the new-chat draft",
+  );
+
   bool _disposed = false;
-
-  Draft _currentDraft() =>
-      (text: text.message, attachments: composer.attachments);
-
-  Future<void> _restoreDraft() async {
-    try {
-      final saved = await _draftStore.load();
-      _draftLoaded = true;
-      if (_disposed || _sent || saved == null || composer.worthSending) return;
-      _savedDraft = saved;
-      composer.restore(saved);
-    } catch (e) {
-      _draftLoaded = true;
-      logFailure("draft", "could not read the new-chat draft", e);
-    }
-  }
-
-  Future<void> _saveDraft() async {
-    final draft = _currentDraft();
-    final empty = draft.text.isEmpty && draft.attachments.isEmpty;
-    // A session left before its draft was read must not clear what it has not
-    // read yet.
-    if (!_draftLoaded && empty) return;
-    if (_draftLoaded && sameDraft(draft, _savedDraft)) return;
-    try {
-      await _draftStore.save(draft);
-      _savedDraft = draft;
-    } catch (e) {
-      logFailure("draft", "could not save the new-chat draft", e);
-    }
-  }
-
-  Future<void> _clearDraft() async {
-    const empty = (text: "", attachments: <Attachment>[]);
-    try {
-      await _draftStore.save(empty);
-      _savedDraft = empty;
-    } catch (e) {
-      logFailure("draft", "could not clear the new-chat draft", e);
-    }
-  }
 
   /// Where this screen's chat is made: the sidebar's project, or another
   /// device's copy of it picked here. Session state because combined view
@@ -159,19 +127,20 @@ class NewChatSession {
     List<Attachment> attachments, {
     required void Function(String message) say,
   }) async {
-    _sent = true;
+    _draft.sending();
     starting.value = true;
     final made = await _ref
         .read(projectProvider(place.value))
         .startChat(said, attachments: attachments, meta: meta.value);
-    starting.value = false;
-    if (!made) {
-      text.edit(said, said.length);
-      say(_ref.read(translationProvider).shell.couldNotStartAChat);
-      unawaited(_saveDraft());
+    if (made) {
+      unawaited(_draft.sent());
+      if (!_disposed) starting.value = false;
       return;
     }
-    unawaited(_clearDraft());
+    if (_disposed) return;
+    starting.value = false;
+    unawaited(_draft.restoreFailed((text: said, attachments: attachments)));
+    say(_ref.read(translationProvider).shell.couldNotStartAChat);
   }
 
   /// A paired device's project has its voice on that device.
@@ -213,7 +182,7 @@ class NewChatSession {
 
   void dispose() {
     _disposed = true;
-    unawaited(_saveDraft());
+    unawaited(_draft.close());
     place.removeListener(_publishDraft);
     meta.removeListener(_publishDraft);
     // After the life-cycle callback: a provider may not be written inside one.

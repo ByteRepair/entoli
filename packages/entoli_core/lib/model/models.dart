@@ -155,7 +155,7 @@ abstract class ChatState with _$ChatState {
     String? draft,
 
     /// The files the composer was holding for [draft], under the chat's
-    /// `resources/`; empty when it held none.
+    /// `draft/`; empty when it held none.
     @Default(<DraftFile>[]) List<DraftFile> draftFiles,
   }) = _ChatState;
 
@@ -847,8 +847,18 @@ class Attachment {
 /// A message back in the composer's hands: a steer taken back unread.
 typedef Draft = ({String text, List<Attachment> attachments});
 
+/// Whether [draft] holds nothing worth keeping.
+bool draftIsEmpty(Draft draft) =>
+    draft.text.isEmpty && draft.attachments.isEmpty;
+
+/// [ChatState] without its composer draft, which stays on the device it was
+/// typed on.
+extension ChatStateWithoutDraft on ChatState {
+  ChatState get withoutDraft => copyWith(draft: null, draftFiles: const []);
+}
+
 /// A file a saved draft is holding, under the directory its owner keeps: a
-/// chat's `resources/`, or the new-chat screen's own.
+/// chat's `draft/`, or the new-chat screen's own.
 @freezed
 abstract class DraftFile with _$DraftFile {
   const factory DraftFile({
