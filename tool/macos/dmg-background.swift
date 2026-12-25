@@ -29,13 +29,14 @@ func render(_ scale: CGFloat) -> CGImage {
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
     ctx.scaleBy(x: scale, y: scale)
 
-    // Deep sunset, from cookie.svg's palette: the dark end of its bgGrad keeps
-    // the white copy legible while the icon's cyan lights the right side and
-    // its sunset pink climbs the bottom corners.
+    // Deep sunset, from cookie.svg's palette: its dark blue and mid blue hold
+    // the white copy legible, darkening again at the bottom where the footer
+    // sits, with the icon's cyan lighting the right side and its sunset pink
+    // climbing the bottom corners.
     ctx.drawLinearGradient(
         CGGradient(
             colorsSpace: ctx.colorSpace!,
-            colors: [rgb(0x0B3D5C), rgb(0x105A80), rgb(0x0A3A58)] as CFArray,
+            colors: [rgb(0x0B3D5C), rgb(0x115E88), rgb(0x0A3A58)] as CFArray,
             locations: [0, 0.55, 1])!,
         start: CGPoint(x: 0, y: h), end: CGPoint(x: w, y: 0), options: [])
     ctx.drawRadialGradient(
@@ -46,16 +47,16 @@ func render(_ scale: CGFloat) -> CGImage {
         endCenter: CGPoint(x: w * 0.82, y: h * 0.5), endRadius: 280, options: [])
     // Taller than wide, as on the icon, so the pink climbs the sides while the
     // bottom centre between the corners keeps its blue.
+    let pink = CGGradient(
+        colorsSpace: ctx.colorSpace!,
+        colors: [rgb(0xF6B3C6, 0.72), rgb(0xF6B3C6, 0)] as CFArray,
+        locations: [0, 1])!
     for cornerX in [CGFloat(0), w] {
         ctx.saveGState()
         ctx.translateBy(x: cornerX, y: 0)
         ctx.scaleBy(x: 1, y: 1.35)
         ctx.drawRadialGradient(
-            CGGradient(
-                colorsSpace: ctx.colorSpace!,
-                colors: [rgb(0xF6B3C6, 0.72), rgb(0xF6B3C6, 0)] as CFArray,
-                locations: [0, 1])!,
-            startCenter: .zero, startRadius: 0,
+            pink, startCenter: .zero, startRadius: 0,
             endCenter: .zero, endRadius: 260, options: [])
         ctx.restoreGState()
     }
