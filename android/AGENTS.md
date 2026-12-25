@@ -338,12 +338,10 @@ debug source set overrode would have worked; checked-in copies are what the
 rest of this section already does, and the cost is the same one — the paths are
 duplicated, and editing the artwork means editing both.
 
-Both foregrounds, not only the cookie's, because the icon switcher still works
-in a debug build and `ic_icon_background` is shared: draining it and leaving
-`ic_prompt_foreground` alone would put coloured details on a black field. The
-monochrome layers are shared as they are, being a single colour already — so on
-a launcher with themed icons on, the two installs are the same silhouette again
-and only the name tells them apart. That is the one case this does not fix.
+The monochrome layers are shared as they are, being a single colour already —
+so on a launcher with themed icons on, the two installs are the same silhouette
+again and only the name tells them apart. That is the one case this does not
+fix.
 
 `appTitle` in `view/theme.dart` is the Dart half: the app's identity written where the platform's copy cannot
 be read. It is not a second signal — `MaterialApp.title` *replaces* the launcher

@@ -15,8 +15,9 @@ verified from, for whoever regenerates or hand-edits this file next.
 ## What the layers are
 
 - `icon.json`'s top-level `fill` (`automatic-gradient`, seeded with Deep
-  sunset's dark blue `#0B3D5C` as extended-srgb floats) is the field the system
-  builds its graded glass surface on and derives the dark and tinted from.
+  sunset's dark blue `#0B3D5C` as extended-srgb floats) sits behind the
+  background layer: the system derives the dark and tinted renditions from it,
+  so a palette change edits it beside `Assets/background.svg`.
 - The layers are flat, square and unmasked — guidelines say to provide square
   layers and never bake the mask, shadows or highlights, because pre-masked
   edges break the specular highlight and go jagged
