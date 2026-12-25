@@ -55,7 +55,8 @@ final class PlanChanges
         if (live == null) return _answer(command, live);
         await write(PlanChange.cleared, live.title);
       case PlanResume():
-        if (live == null) return _answer(command, live);
+        // Only a paused plan resumes: an active or finished one is answered.
+        if (live == null || !live.isPaused) return _answer(command, live);
         await start(
           command.text,
           tooEarly: englishWords.transcript.waitBeforeResumingPlan,
@@ -69,7 +70,7 @@ final class PlanChanges
   bool opened(Turn turn, Message prompt, String arguments) {
     switch (planCommandOf(arguments)) {
       case PlanResume():
-        if (current case final plan?) {
+        if (current case final plan? when plan.isPaused) {
           unawaited(write(PlanChange.resumed, plan.title, after: prompt.id));
         }
       case PlanShow() || PlanPause() || PlanClear():

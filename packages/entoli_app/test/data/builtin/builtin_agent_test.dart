@@ -2554,10 +2554,15 @@ void main() {
         asked: Asked(said: "find why the build fails"),
       );
       planUnderWay(agent);
-      await agent.run(userMessage("find why the build fails")).toList();
+      final events = await agent
+          .run(userMessage("find why the build fails"))
+          .toList();
       final request = classifier.requests.single!;
       expect(request.asked.said, "find why the build fails");
       expect(request.task, isNull);
+      // It was not handed the plan's tools, so the chat's tasks-left note is
+      // not its to receive either.
+      expect(events.whereType<SteerEvent>(), isEmpty);
     });
   });
 

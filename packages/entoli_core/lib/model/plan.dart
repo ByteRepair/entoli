@@ -246,6 +246,9 @@ class PlanTask {
   /// How the task will be done, as markdown, dedented; empty where the task
   /// has none.
   final String details;
+
+  /// The task as the model and the chat read it: "2. Check the log".
+  String get label => "$index. $text";
 }
 
 enum PlanTaskStatus { pending, inProgress, done }

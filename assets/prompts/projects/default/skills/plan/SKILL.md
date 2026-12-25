@@ -13,6 +13,7 @@ file's; the state — active, paused, done or cleared — is in the log.
 - `/plan` alone says where the plan stands.
 - `/plan pause` stops that reminder; the plan and its file are kept. It works
   while a turn is running, and takes effect at the agent's next stop.
-- `/plan resume` turns the reminder back on and carries on with the work.
+- `/plan resume` resumes a paused plan: the reminder is back, and the agent
+  carries on with the work.
 - `/plan clear` ends the plan's state; `cancel`, `stop`, `off`, `reset`, `none`
   too. `PLAN.md` is left as it was.

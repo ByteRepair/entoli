@@ -48,12 +48,14 @@ skips an answered mark) and `WorkState` (`isActive`). Each kind keeps what is
 its own: its mark, state and record types, its fold (`stateOf`), its command
 parser, and what its stops mean.
 
-**The stop order.** Past the tools' `beforeStop` (the plan's tasks-left nudge,
-bounded by `maxStopNudges`), the loop asks the goal's reviewer (`_reviewGoal`).
-`BuiltinAgent._planHasTheFloor` is the gate between them: while the plan is
-paused, or active with any task open, the reviewer is not asked — pausing the
-plan therefore pauses the work. A done or cleared plan leaves the goal to the
-reviewer. A turn with no goal layer never calls the reviewer.
+**The stop order.** The loop decides a stop in one place: it reads the plan
+once (`readPlanStop`) and takes both the tasks-left nudge (where the turn was
+handed the plan's tools, bounded by `maxStopNudges`) and the goal reviewer's
+gate from that reading, then the other tools' `beforeStop`, then the reviewer
+(`_reviewGoal`). While the plan is paused, or active with any task open, the
+reviewer is not asked — pausing the plan therefore pauses the work. A done or
+cleared plan leaves the goal to the reviewer. A turn with no goal layer never
+calls the reviewer.
 
 **Records are the state; `PLAN.md` is the content.** The goal's objective lives
 only in its records; a plan's tasks are `PLAN.md` (see "Plans"), and the log
@@ -150,15 +152,18 @@ through `PlanChanges.moved`. A `done` with no live plan writes nothing.
 **`/plan` is the user's verb.** `/plan pause`, `/plan resume` and `/plan clear`
 (`workClearWords`, as for `/goal`) come from `planCommandOf`; pause and clear
 write their record mid-turn with no message and no turn, and resume starts one
-like `/goal resume`. A verb that changes nothing leaves a `PlanChange.answered`
-row saying what it found. A cleared plan answers as none: its file is still
-there to read, but it is not resumed.
+like `/goal resume`, from a paused plan alone. A verb that changes nothing —
+resuming an active or finished plan among them — leaves a
+`PlanChange.answered` row saying what it found. A cleared plan answers as
+none: its file is still there to read, but it is not resumed.
 
-**The stop nudge reads the state first** — the rule is in "The plan" in
-`packages/entoli_core/lib/agent/tools/AGENTS.md`. `TurnSettings.plan` is a
-reader over the room's copy, handed through `Agent` like `goal`, so a pause or
-clear mid-turn lands before the next nudge. The approval classifier's `task`
-context is the in-progress task while the plan is active, or has no record.
+**The stop nudge reads the state first** — the rule is `readPlanStop` in
+`packages/entoli_core/lib/agent/tools/plan_tools.dart`, and the loop's one
+place for the stop order is "The agent loop" in
+`packages/entoli_core/lib/agent/loop.md`. `TurnSettings.plan` is a reader over
+the room's copy, handed through `Agent` like `goal`, so a pause or clear
+mid-turn lands before the next nudge. The approval classifier's `task` context
+is the in-progress task while the plan is active, or has no record.
 
 Both layers draw as one `WorkStrip` and one `GoalRow` or `PlanRow` per record;
 see "The work, on screen" in

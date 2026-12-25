@@ -18,7 +18,7 @@ import "../model/todo.dart";
 import "../model/models.dart";
 import "../model/permission.dart";
 import "../model/plan.dart"
-    show PlanReader, PlanState, planInProgress, planProgress, writesPlan;
+    show PlanReader, PlanState, planDoneToolName, planInProgress, writesPlan;
 import "../model/profile.dart";
 import "../model/project_folder.dart";
 import "../model/prompt_library.dart";
@@ -47,7 +47,7 @@ import "templates.dart";
 import "integrations/integration.dart";
 import "tools/agent_tool.dart";
 import "tools/grant_nudge.dart";
-import "tools/plan_tools.dart" show readPlanForStop;
+import "tools/plan_tools.dart" show PlanStop, readPlanForStop, readPlanStop;
 import "tools/registry.dart";
 import "tools/tool_scopes.dart";
 import "tools/skill_tool.dart" show SkillTool;
@@ -912,9 +912,9 @@ class BuiltinAgent implements Turn {
   /// report, and not a loop against a model that means to stop.
   static const maxStopNudges = 2;
 
-  /// What to tell a reply that ended with no tool call, where its work is not
-  /// done: the first offered tool's word on what is left, or else the
-  /// provider's.
+  /// What to tell a reply that ended with no tool call, where the plan has no
+  /// note of its own: the first offered tool's word on what is left, or else
+  /// the provider's.
   Future<String?> _unfinished(LlmStop stop) async {
     for (final tool in _tools) {
       // By name: the tools are built afresh each step.
@@ -1024,23 +1024,30 @@ class BuiltinAgent implements Turn {
       }
 
       // A reply with no tool calls is the finished answer, except work known to
-      // be unfinished — a plan under way with tasks left, or a reply the
-      // provider marked as not its answer: the model is told, a bounded number
-      // of times, and stopping to ask is `ask_user`'s. Past those, a goal: a
-      // reply the reviewer finds short is sent back with the reason, each
-      // send-back a step.
+      // be unfinished: the plan's tasks-left note, another tool's nudge, or a
+      // reply the provider marked as not its answer. The model is told, a
+      // bounded number of times, and stopping to ask is `ask_user`'s. Past
+      // those, a goal: a reply the reviewer finds short is sent back with the
+      // reason, each send-back a step. The plan decides the stop from one
+      // reading — paused holds the floor with no note, tasks open give the
+      // note (where the turn was handed the plan's tools) and hold it too, and
+      // nothing open lets the reviewer look.
       if (completion.message.toolCalls.isEmpty) {
         final last = step >= options.stepLimit - 1;
-        final left = _nudges < maxStopNudges && !last
-            ? await _unfinished(completion.stop)
-            : null;
+        final planStop = last ? PlanStop.none : await readPlanStop(this);
+        final left = last || _nudges >= maxStopNudges
+            ? null
+            : (_planHanded && planStop.open.isNotEmpty
+                      ? planStop.note(offer)
+                      : null) ??
+                  await _unfinished(completion.stop);
         if (left != null) {
           _nudges++;
           yield _nudge(left);
           continue;
         }
         final asked = _activeGoal();
-        if (last || asked == null || await _planHasTheFloor()) break;
+        if (last || asked == null || planStop.holdsTheFloor) break;
         // The reply that stopped is in the session before the reviewer reads
         // it.
         _sayWhatWasSaid();
@@ -1091,21 +1098,11 @@ class BuiltinAgent implements Turn {
     _ => null,
   };
 
-  /// Whether the plan is what decides this stop: one active with tasks open
-  /// (its nudge is the answer), or one the user paused (the work waits for
-  /// them). A done, cleared or record-less plan leaves the goal to the
-  /// reviewer. The state is read again after the file, so a pause or clear
-  /// that landed meanwhile stands.
-  Future<bool> _planHasTheFloor() async {
-    final before = planState;
-    if (before == null) return false;
-    if (before.isPaused) return true;
-    if (!before.isActive) return false;
-    final (done, total) = planProgress(await readPlanForStop(this));
-    final after = planState;
-    return after != null &&
-        (after.isPaused || (after.isActive && done != total));
-  }
+  /// Whether this turn was handed the plan's tools, asked of `plan_done` (the
+  /// task list shares their group): a sub-agent, or an agent without them, is
+  /// not given the plan's tasks-left note. The plan's state still holds the
+  /// floor against the reviewer, as it does for any turn.
+  bool get _planHanded => _tools.any((tool) => tool.name == planDoneToolName);
 
   /// The stop just made, put to the reviewer against [asked]: met or blocked
   /// ends the goal's run and the turn, short of it the turn carries on with the

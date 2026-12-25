@@ -3299,6 +3299,38 @@ void main() {
       );
     });
 
+    test(
+      "resuming one that is not paused answers, and starts no turn",
+      () async {
+        final (id, controller) = await openChat();
+        await activate(id, controller);
+        final prompts = app.backend.prompts.length;
+
+        await controller.send("/plan resume");
+
+        final active = chatOf(id).planMarks.last;
+        expect(active.change, PlanChange.answered);
+        expect(active.reason, "Plan active: Ship it");
+        expect(planOn(id), const PlanState(title: "Ship it"));
+        expect(app.backend.prompts, hasLength(prompts));
+
+        // A finished plan is not brought back to life either.
+        app.backend.scriptedEvents = [
+          const PlanEvent(PlanChange.done, reason: "All tasks done."),
+          const DoneEvent(),
+        ];
+        await controller.send("finish it");
+        await waitIdle(id);
+        await controller.send("/plan resume");
+
+        final done = (await restartedChat(id)).planMarks.last;
+        expect(done.change, PlanChange.answered);
+        expect(done.reason, "Plan done: Ship it");
+        expect(planOn(id)?.status, PlanStatus.done);
+        expect(app.backend.prompts, hasLength(prompts + 1));
+      },
+    );
+
     test("alone, it says where the plan stands, as a row", () async {
       final (id, controller) = await openChat();
       await activate(id, controller);

@@ -407,9 +407,12 @@ needed, so a turn without one has them — and is dropped for a sub-agent throug
 the `oneShot` flag.
 
 **The plan's lifecycle is the log's** — active, paused, done, cleared — and
-`PlanDoneTool.beforeStop` reads it first: only an active plan carries on, while
-any task is open; the user's verbs land mid-turn like `/goal`'s. See "Plans" in
-`packages/entoli_core/lib/model/goals.md`.
+`readPlanStop` is how a stop reads it, once, for the tasks-left note and the
+goal reviewer's gate alike: only an active plan (or one with no record and a
+task in progress) carries on, and a paused or active-with-tasks-open plan
+holds the floor. A turn not handed the plan's tools gets no note, and the
+floor still holds against the reviewer. The user's verbs land mid-turn like
+`/goal`'s. See "Plans" in `packages/entoli_core/lib/model/goals.md`.
 
 `present_plan` is the end of planning, and it is the ask tool with a fixed
 question: it raises `QuestionRequestEvent` with Go, or changes typed into the
@@ -468,14 +471,14 @@ is the one rule enforced, the call refused otherwise, since it is what keeps
 a step from being passed over unmarked.
 
 **A turn that stops with its own list unfinished is told so once**, through
-`beforeStop` beside the plan's. Its own: `Turn.todos` is what this turn's calls
-wrote, so a one-line question is not sent back to a job an earlier reply left.
-Once, because the loop keeps a budget per tool
-(`stopNudges`, the plan's two, the list's one) inside its own, so a stop after
-the reminder is taken as meant. The reminder names the ways out — drop a task,
-clear the list, or say which are left and why — and the description asks for
-the same. It is the model's own report and nothing checks it; the reminder and
-the open tasks still on screen are what keep it honest.
+`beforeStop`, after the plan's tasks-left note. Its own: `Turn.todos` is what
+this turn's calls wrote, so a one-line question is not sent back to a job an
+earlier reply left. Once, because the loop keeps a budget per tool
+(`stopNudges`: the list's one) inside its own, so a stop after the reminder is
+taken as meant. The reminder names the ways out — drop a task, clear the list,
+or say which are left and why — and the description asks for the same. It is
+the model's own report and nothing checks it; the reminder and the open tasks
+still on screen are what keep it honest.
 
 **Compaction carries an open list.** Where the newest list is behind the
 marker, has nothing written after it and still has tasks open, the summary
