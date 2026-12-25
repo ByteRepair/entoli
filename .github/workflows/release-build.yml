@@ -446,6 +446,16 @@ jobs:
             echo "::error::The exported ipa lost WorkspaceProvider.entitlements"
             exit 1
           fi
+          fw="$check/Payload/Runner.app/Frameworks/EntoliMedia.framework"
+          test -f "$fw/EntoliMedia"
+          dylib="$(find "$fw/Frameworks" -name 'libavcodec.*.dylib' -type f | head -1)"
+          [ -n "$dylib" ] || { echo "::error::The exported ipa has no EntoliMedia FFmpeg dylibs"; exit 1; }
+          if codesign -dv "$dylib" 2>&1 | grep -q "Signature=adhoc"; then
+            echo "::error::The exported ipa left EntoliMedia's FFmpeg dylib ad-hoc signed"
+            exit 1
+          fi
+          du -sh "$fw"
+          echo "media framework: $(basename "$dylib")"
           mkdir -p dist
           cp "$built" "dist/$IPA"
 
@@ -532,6 +542,21 @@ jobs:
           flutter build macos --release --build-number="${{ needs.version.outputs.code }}"
           tool/macos/make-dmg.sh build/macos/Build/Products/Release/Entoli.app "dist/$DMG" --sign "$IDENTITY" --profile "$PROFILE"
 
+      - name: Check the media framework in the app
+        shell: bash
+        run: |
+          set -euo pipefail
+          fw=build/macos/Build/Products/Release/Entoli.app/Contents/Frameworks/EntoliMedia.framework
+          test -f "$fw/EntoliMedia"
+          dylib="$(find "$fw/Frameworks" -name 'libavcodec.*.dylib' -type f | head -1)"
+          [ -n "$dylib" ] || { echo "::error::The app has no EntoliMedia FFmpeg dylibs"; exit 1; }
+          codesign --verify --deep --strict "$fw"
+          if codesign -dv "$dylib" 2>&1 | grep -q "Signature=adhoc"; then
+            echo "::error::the signed app left EntoliMedia's FFmpeg dylib ad-hoc signed"
+            exit 1
+          fi
+          du -sh "$fw"
+
       # The status decides, not notarytool's exit, so a rejection still prints
       # Apple's log. Three hours: the team's first submission outlasted one.
       - name: Notarize the DMG
@@ -593,6 +618,26 @@ jobs:
 
       # Not the version code: FILEVERSION's 16-bit field overflows on it.
       - run: flutter build windows --release --build-number=0
+
+      - name: Check the media libraries are in the bundle
+        shell: pwsh
+        run: |
+          $bundle = "build/windows/x64/runner/Release"
+          if (-not (Test-Path "$bundle/entoli_media.dll")) {
+            Write-Error "::error::the bundle has no entoli_media.dll next to entoli.exe"
+            exit 1
+          }
+          $codecs = @(Get-ChildItem "$bundle/avcodec-*.dll" -ErrorAction SilentlyContinue)
+          if ($codecs.Count -eq 0) {
+            Write-Error "::error::the bundle has no FFmpeg avcodec DLL next to entoli.exe"
+            exit 1
+          }
+          Get-Item "$bundle/entoli_media.dll" | ForEach-Object {
+            "{0:N1} MB  {1}" -f ($_.Length / 1MB), $_.Name
+          }
+          $codecs | ForEach-Object {
+            "{0:N1} MB  {1}" -f ($_.Length / 1MB), $_.Name
+          }
 
       - shell: pwsh
         run: ./tool/windows/make-msi.ps1 "build/windows/x64/runner/Release" "dist/$env:MSI" -Version "${{ needs.version.outputs.version }}"
