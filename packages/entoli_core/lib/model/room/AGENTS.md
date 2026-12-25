@@ -126,8 +126,9 @@ file in a session of its own, and every reply names its author.
   participant answering is told the user wants that agent to do the work,
   and hands it over with `task` — a sub-agent, headless and off the record,
   its output readable by its delegator alone. In a direct chat that is every
-  mention but Athena's own; in an Omada chat there is none, every agent
-  being a participant, and `task` is dropped.
+  mention but Athena's own. In an Omada chat every library agent is a
+  participant, so mentions talk to members and none delegates; members may
+  still call `task` for foreground sub-agents that stay their own.
 - **What a participant may use is its own.** A participant's turn and a
   sub-agent's both run as the agent's `AgentDefinition`, so its `tools:` list
   holds in either role; see "Tools per agent" in

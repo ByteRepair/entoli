@@ -196,8 +196,9 @@ class AnonymousProject extends BuiltinProject {
 }
 
 /// A team room: Omada is on, and the project's agents answer the room as
-/// members addressed by `@handle` rather than through the `task` tool. Its note
-/// is the room contract, and the base every Omada project inherits.
+/// members addressed by `@handle`; `task` stays available to them for private
+/// sub-agents. Its note is the room contract, and the base every Omada project
+/// inherits.
 class MyTeamProject extends BuiltinProject {
   MyTeamProject()
     : super(

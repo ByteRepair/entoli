@@ -79,4 +79,74 @@ void main() {
       expect(agentFrom(none.toSource()).tools, isEmpty);
     });
   });
+
+  group("an agent's preferred LLM", () {
+    test("is metadata, survives an edit, and is removed where cleared", () {
+      final agent = AgentDefinition.of(
+        PromptDocument.parse(
+          CompletionKind.agent,
+          "researcher",
+          "---\ndescription: d\nmetadata:\n  colour: red\n---\n\nBody.",
+        ),
+      ).withPreferredLlm((providerId: "anthropic", modelId: "claude-sonnet-4"));
+
+      final source = agent.toSource();
+      final back = agentFrom(source);
+      expect(back.preferredLlm, (
+        providerId: "anthropic",
+        modelId: "claude-sonnet-4",
+      ));
+      expect(back.document!.metadata["colour"], "red");
+
+      final cleared = back.withPreferredLlm(null);
+      expect(cleared.toSource(), isNot(contains("preferred-llm")));
+      expect(agentFrom(cleared.toSource()).preferredLlm, isNull);
+      expect(agentFrom(cleared.toSource()).document!.metadata["colour"], "red");
+    });
+
+    test("is read from metadata the file already carries", () {
+      final agent = agentFrom(
+        "---\ndescription: d\nmetadata:\n"
+        '  preferred-llm: \'{"providerId":"ollama","modelId":"qwen-2.5"}\'\n'
+        "---\n\nBody.",
+      );
+      expect(agent.preferredLlm, (providerId: "ollama", modelId: "qwen-2.5"));
+    });
+
+    test("survives the legacy frontmatter parse", () {
+      final agent = agentFrom(
+        "---\ndescription: a: b\nmetadata:\n"
+        '  preferred-llm: "{\\"providerId\\":\\"ollama\\",\\"modelId\\":\\"qwen-2.5\\"}"\n'
+        "---\n\nBody.",
+      );
+      expect(agent.preferredLlm, (providerId: "ollama", modelId: "qwen-2.5"));
+    });
+
+    test("is ignored for the app's own agents", () {
+      for (final name in ["athena", "general", "explore"]) {
+        final plain = AgentDefinition.of(
+          PromptDocument.parse(
+            CompletionKind.agent,
+            name,
+            "---\ndescription: d\n---\n\nBody.",
+          ),
+        );
+        final written = plain.withPreferredLlm((providerId: "p", modelId: "m"));
+        expect(written.preferredLlm, isNull, reason: name);
+        expect(written.toSource(), isNot(contains("preferred-llm")));
+
+        final source =
+            "---\ndescription: d\nmetadata:\n"
+            '  preferred-llm: \'{"providerId":"ollama","modelId":"qwen-2.5"}\'\n'
+            "---\n\nBody.";
+        expect(
+          AgentDefinition.of(
+            PromptDocument.parse(CompletionKind.agent, name, source),
+          ).preferredLlm,
+          isNull,
+          reason: name,
+        );
+      }
+    });
+  });
 }

@@ -52,7 +52,6 @@ import "tools/plan_tools.dart" show readPlan;
 import "tools/registry.dart";
 import "tools/tool_scopes.dart";
 import "tools/skill_tool.dart" show SkillTool;
-import "tools/delegation_tools.dart" show TaskTool;
 import "tools/turn.dart";
 import "builtin_options.dart";
 import "system_prompt.dart";
@@ -576,8 +575,13 @@ class BuiltinAgent implements Turn {
     commands: caps.commands && shell.canRunCommands,
     webSearch: caps.webSearch && webSearch != null,
     ask: caps.ask,
-    // A sub-agent's work is commands; with no shell it has none to do.
-    task: caps.task && delegation != null && shell.canRunCommands,
+    // A sub-agent's work is commands; with no shell it has none to do. An
+    // agent with a tools list starts none: one it started would run past it.
+    task:
+        caps.task &&
+        delegation != null &&
+        shell.canRunCommands &&
+        agent.tools == null,
     artifact: caps.artifact && saveArtifact != null,
     createSkill: caps.createSkill && packageSkill != null,
     trigger: caps.trigger && registerTrigger != null,
@@ -1261,9 +1265,8 @@ class BuiltinAgent implements Turn {
           ]
         : const <String>[];
     final offer = this.offer;
-    // A participant is told its handle whatever its file says; a mention of an
-    // agent not in the room is one to delegate to, so only where there is
-    // `task`.
+    // A participant is told its handle whatever its file says. A mention
+    // delegates only to an agent outside the room, where the turn has `task`.
     final viewer = this.viewer;
     final turn = turnPrompt(
       workspace: workspace,
@@ -1271,7 +1274,10 @@ class BuiltinAgent implements Turn {
       agentPrompt: viewer == null
           ? (agent.instructions.isEmpty ? null : agent.instructions)
           : participantInstructions(viewer, agent.instructions),
-      delegates: TaskTool(offer).handed
+      // A mention hands work to an agent not in the room. In an Omada room
+      // every library agent is a member, so its turn is the room's to
+      // schedule and `task` stays for private sub-agents alone.
+      delegates: offer.reachesSubAgents
           ? [
               for (final name in mentions)
                 if (name != viewer) name,

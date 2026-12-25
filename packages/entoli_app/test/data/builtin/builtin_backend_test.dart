@@ -86,6 +86,8 @@ void main() {
             required conversation,
             required compactions,
             required parentChat,
+            required participant,
+            required omada,
           }) => UnusedDelegation(),
       registry: LlmRegistry(
         endpoints: () => [
@@ -265,7 +267,7 @@ void main() {
     });
 
     test(
-      "an Omada-on turn withholds the task tool and runs the room note",
+      "an Omada-on turn offers the task tool and runs the room note",
       () async {
         final backend = backendOver([
           [finish],
@@ -274,15 +276,29 @@ void main() {
         await send(
           backend,
           "hi",
-          disabled: {AgentCapability.task},
+          omada: true,
           bundledInstructions: myTeamNote,
           includesUserInstructions: true,
         );
 
-        // The capability mechanism drops `task` from the tool list; the room
-        // contract is the turn's instructions, resolved in the repository.
         final tools = client.calls.single.tools.map((t) => t.name).toSet();
-        expect(tools, isNot(contains("task")));
+        expect(tools, contains("task"));
+        expect(tools, contains("stop"));
+        expect(tools, isNot(contains("send_message")));
+        expect(tools, isNot(contains("start_session")));
+        final task = client.calls.single.tools.firstWhere(
+          (t) => t.name == "task",
+        );
+        expect(
+          (task.schema["properties"] as Map).containsKey("background"),
+          isFalse,
+        );
+        expect(task.description, isNot(contains("send_message")));
+        final stop = client.calls.single.tools.firstWhere(
+          (t) => t.name == "stop",
+        );
+        expect(stop.description, contains("sub-agent"));
+        expect(stop.description, isNot(contains("send_message")));
         final turnMessage = client.sent.first[1].text;
         expect(turnMessage, contains(myTeamNote!));
       },
@@ -394,6 +410,8 @@ void main() {
       };
       expect(offered(0), containsAll(["read", "bash"]));
       expect(offered(0), isNot(contains("write")));
+      // An agent with a tools list starts no sub-agent that would run past it.
+      expect(offered(0), isNot(contains("task")));
       expect(offered(1), containsAll(["read", "write", "bash"]));
       expect(
         client.calls[1].tools.firstWhere((t) => t.name == "bash").description,
@@ -413,6 +431,42 @@ void main() {
       // No note was handed, so nothing of the room reaches the prompt.
       expect(client.sent.first[1].text, isNot(contains(myTeamNote!)));
     });
+
+    test("an Omada mention talks to the room, not to a sub-agent", () async {
+      final backend = backendOver([
+        [finish],
+      ]);
+
+      await send(
+        backend,
+        "hello @explore and @general",
+        references: const ["@explore", "@general"],
+        omada: true,
+        project: "Team",
+        participant: "explore",
+      );
+
+      final tools = client.calls.single.tools.map((t) => t.name).toSet();
+      expect(tools, contains("task"));
+      final turn = client.sent.first[1].text;
+      expect(turn, isNot(contains("Agents the user named")));
+      expect(turn, isNot(contains("hand it over with `task`")));
+    });
+
+    test(
+      "a direct chat mention of an agent outside the room asks for a sub-agent",
+      () async {
+        final backend = backendOver([
+          [finish],
+        ]);
+
+        await send(backend, "hello @explore", references: const ["@explore"]);
+
+        final turn = client.sent.first[1].text;
+        expect(turn, contains("Agents the user named"));
+        expect(turn, contains("hand it over with `task`"));
+      },
+    );
 
     test("a provider that is not configured is named by its id", () async {
       final backend = backendOver([]);
