@@ -248,19 +248,6 @@ void main() {
     expect(sizes.every((size) => size <= 64 * 1024), isTrue);
   });
 
-  test("a binary message arrives whole, as one message", () async {
-    final (a, b) = await listening();
-
-    final read = b.incoming.take(2).toList();
-    final raw = Uint8List.fromList([0, 1, 2, 0x80]);
-    await a.sendBinary(raw);
-    unawaited(a.sendJson({"n": 1}));
-
-    final got = await read;
-    expect(got.first, raw);
-    expect(jsonDecode(utf8.decode(got.last)), {"n": 1});
-  });
-
   test(
     "a tampered, replayed or reordered frame fails authentication",
     () async {

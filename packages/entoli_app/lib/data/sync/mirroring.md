@@ -75,7 +75,7 @@ smallest peers — and a `conv.jsonl` of any age is far past it: the chats this
 was first run against were 74KB, 256KB and 485KB, and every one of them
 mirrored as an empty chat. `SecureChannel` answers that once, for every
 message: one past `pieceBytes` (48KB) goes as consecutive frames with the
-`continued` bit (0x80) in the type byte of all but the last, and the far end
+`continued` bit (0x80) in the leading byte of all but the last, and the far end
 joins them before handing the message up — see "The framing layer" in
 `AGENTS.md`. Above the framing only a snapshot's records are paged, 64 to a
 `recordAppend`, so that the mirror can say how far it has got: `MirrorChat`
@@ -94,8 +94,7 @@ run of `resourceChunk{id, bytesB64, done}` — base64 inside ordinary control
 frames, 32KB of source bytes each — not for the frame limit, which the
 framing takes care of, but so a file is never one base64 string at either end.
 Correlation stays trivial and every frame rides the same secretstream as the
-rest of the traffic; the type byte already separates the streams, so binary
-framing can come later with no protocol change. A resource that is not there
+rest of the traffic. A resource that is not there
 answers with an empty final chunk, so the asking side gets a null rather than a
 hang.
 
@@ -246,14 +245,16 @@ sidebar's menu are the local ones, unchanged, and a mirror is never a branch in
 them. The home device runs each write through its own repository, which is the
 one place TTLs are anchored and files written.
 
-**A write waits for its echo.** `ChatWrites` sends it and returns when the
-`stateDiff`, `metaPatch` or `chatDeleted` it causes comes back, so a caller
-awaiting a save draws what the home device wrote rather than what was asked
-for — and the save button's spinner is the loading state. The home device
-answers a writer that does not follow the chat directly (`_answerWriter`),
-since those messages go to subscribers only. A home device gone ends the wait
-with nothing written, and a page reading a mirror whose device is away offers
-no writes at all.
+**A write waits for its reply.** `ChatWrites` sends it with a request id and
+returns when the `SyncReply` carrying that id comes back, after the `stateDiff`,
+`metaPatch` or `chatDeleted` it caused, so a caller awaiting a save draws what
+the home device wrote rather than what was asked for — and the save button's
+spinner is the loading state. The id is what tells the answer from the state
+changes a running turn broadcasts, which carry no id. The home device answers
+a writer that does not follow the chat directly (`_answerWriter`), since those
+messages go to subscribers only. A home device gone ends the wait with nothing
+written, and a page reading a mirror whose device is away offers no writes at
+all.
 
 **Nothing to hold for these.** A paired device is the user's own. What the home
 end does check is that the id is one of its chats (`_ours`) — a write naming any
@@ -433,12 +434,14 @@ its id now that one answers more than one call.
 `promptSend`, `chatStart`, `memoryCall`, `projectWrite`, `projectCreate`,
 `projectDelete` and `mcpSetup` carry a `requestId` and are answered by one
 `reply`: `ok`, the chat a start made, the entries a memory call read, and
-whether a server set up from a mirror's card then wants a sign-in.
+whether a server set up from a mirror's card then wants a sign-in. Chat writes
+(`stateWrite`, `metaWrite`, `retitle`, `chatDelete`) carry one too and are
+answered by a bare `ok` reply (see "Writing to a mirrored chat").
 `mcpSetup`, protocol 14, carries what that card took, secrets or a sign-in,
 to the chat's device, from a peer following the chat only, and only for a
 server that chat's project has (see "The agent adding one" in
-`packages/entoli_core/lib/agent/mcp/AGENTS.md`). The asker waits through the same echo list the chat writes use
-(`PeerRequests.reply` over `send`), so a device away or silent is a null after 30s and a
+`packages/entoli_core/lib/agent/mcp/AGENTS.md`). The asker waits through
+`PeerRequests.reply`, so a device away or silent is a null after 30s and a
 refusal is an answer at once rather than that wait. A home device's create
 and delete list the projects again before replying, so the asker can select
 what it made. A prompt that did not land says so in a snack bar

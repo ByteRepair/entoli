@@ -87,9 +87,8 @@ library's own, on a 64-bit counter that never needs a rekey.
 
 A message past 48KB is several cipher messages, the `continued` bit set in the
 leading byte of all but the last — see "A conversation does not fit in one
-frame" in `mirroring.md`. That leading byte (control, binary, or continued) is
-inside the encrypted plaintext, so the type is authenticated with the piece
-and a control message can never be mistaken for a resource chunk.
+frame" in `mirroring.md`. That leading byte is inside the encrypted plaintext,
+so it is authenticated with the piece.
 
 **Frames leave in the order they were handed over.** Sealing is asynchronous
 and callers do not wait for each other — a turn publishes what it is doing
@@ -98,7 +97,7 @@ producers and the cipher messages chain onto `_sending`. Without that, two
 sends in flight at once interleave, and the far end closes with
 `FrameAuthenticationException` — which is also what a replayed, reordered or
 spliced frame gets. `SecureChannel` exposes `sendJson` / `jsonIncoming` for the
-NDJSON control protocol and `sendBinary` for resource chunks.
+NDJSON protocol; resource bytes ride `resourceChunk` messages as base64.
 
 ## Two rendezvous transports
 

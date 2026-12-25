@@ -17,11 +17,10 @@ import "handshake.dart" show ChannelKeys, Handshake;
 /// inside makes a rekey unnecessary for any lifetime a connection has.
 ///
 /// A message past [pieceBytes] goes as consecutive messages, [continued] set
-/// in the leading byte of every piece but the last: a data channel refuses a
-/// message past its negotiated maximum, and nothing above this should have to
-/// know what that is. That leading byte ([typeControl], [typeBinary] and the
-/// bit) is inside the encrypted plaintext, so it is authenticated with the
-/// piece and cannot be changed or spliced.
+/// in a leading flags byte of every piece but the last: a data channel refuses
+/// a message past its negotiated maximum, and nothing above this should have
+/// to know what that is. The byte is inside the encrypted plaintext, so it is
+/// authenticated with the piece and cannot be changed or spliced.
 final class SecureChannel implements ByteChannel {
   SecureChannel._(this._raw, this._reader, this._keys, Sodium sodium) {
     final sendStream = sodium.crypto.secretStream.pushEx(
@@ -43,11 +42,9 @@ final class SecureChannel implements ByteChannel {
     );
   }
 
-  static const typeControl = 0;
-  static const typeBinary = 1;
   static const continued = 0x80;
 
-  /// A piece's plaintext is a type byte and at most this many payload bytes,
+  /// A piece's plaintext is a flags byte and at most this many payload bytes,
   /// under the smallest data-channel maximum a peer negotiates (64KB).
   static const pieceBytes = 48 * 1024;
 
@@ -109,15 +106,11 @@ final class SecureChannel implements ByteChannel {
   }
 
   @override
-  Future<void> send(Uint8List bytes) => _dispatch(typeControl, bytes);
+  Future<void> send(Uint8List bytes) => _dispatch(bytes);
 
-  /// Binary payloads ride their own type so a control message can never be
-  /// mistaken for one.
-  Future<void> sendBinary(Uint8List bytes) => _dispatch(typeBinary, bytes);
-
-  /// [type] and the piece go inside the encrypted message; the continued bit
-  /// is set on every piece but the last.
-  Future<void> _dispatch(int type, Uint8List payload) {
+  /// The piece goes inside the encrypted message; the continued bit is set on
+  /// every piece but the last.
+  Future<void> _dispatch(Uint8List payload) {
     if (_closed) return Future.error(StateError("secure channel closed"));
     final produced = _producing.then((_) async {
       var at = 0;
@@ -128,7 +121,7 @@ final class SecureChannel implements ByteChannel {
             : payload.length;
         final more = end < payload.length;
         final piece = Uint8List(end - at + 1);
-        piece[0] = more ? type | continued : type;
+        piece[0] = more ? continued : 0;
         piece.setRange(1, piece.length, payload, at);
         await _seal(piece);
         at = end;
