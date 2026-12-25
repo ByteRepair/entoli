@@ -76,10 +76,11 @@ was first run against were 74KB, 256KB and 485KB, and every one of them
 mirrored as an empty chat. `SecureChannel` answers that once, for every
 message: one past `pieceBytes` (48KB) goes as consecutive frames with the
 `continued` bit (0x80) in the type byte of all but the last, and the far end
-joins them before handing the message up. The type byte is the AEAD's
-associated data, so the bit cannot be flipped, and the counter keeps the
-pieces in order; one message's pieces are one link of the send chain, so
-nothing lands between them. Above the framing only a snapshot's records are
+joins them before handing the message up. The type byte is inside the
+encrypted plaintext, so the bit cannot be flipped, and secretstream's counter
+keeps the pieces in order; one message's pieces are one link of the send
+chain, so nothing lands between them. Above the framing only a snapshot's
+records are
 paged, 64 to a `recordAppend`, so that the mirror can say how far it has got:
 `MirrorChat` counts what it holds against `totalLines`, `PairedChats.loads`
 publishes the percentage, and the strip says "Downloading" while the page
@@ -97,8 +98,9 @@ run of `resourceChunk{id, bytesB64, done}` — base64 inside ordinary control
 frames, 32KB of source bytes each — not for the frame limit, which the
 framing takes care of, but so a file is never one base64 string at either end.
 Correlation stays trivial and every frame
-rides the same AEAD as the rest of the traffic; binary framing can come later
-with no protocol change, since the type byte already separates the streams. A
+rides the same secretstream as the rest of the traffic; binary framing can
+come later with no protocol change, since the type byte already separates the
+streams. A
 resource that is not there answers with an empty final chunk, so the asking
 side gets a null rather than a hang.
 
