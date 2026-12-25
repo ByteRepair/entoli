@@ -125,9 +125,10 @@ a model.
 draw with `ProviderLogoMark` (`view/widgets/provider_logo.dart`). A provider
 naming no mark — an endpoint typed in by hand — gets `ProviderLogo.generic`,
 the cloud the fallback wears. A brand's mark is the provider's own artwork from
-its press or brand kit, unmodified: the bundle carries it in
-`packages/entoli_core/assets/logos/`, a `light` and a `dark` file where the kit
-publishes the mark in one ink, and the theme picks. The two that belong to
+its press or brand kit, in `packages/entoli_core/assets/logos/` — a `light`
+and a `dark` file where the mark is a single ink, and the kit's own one-colour
+variant where the full-colour file needs masks or filters flutter_svg does not
+draw. The two that belong to
 nobody — the cloud and the chip of a model on this device — are drawn in the
 theme's ink.
 

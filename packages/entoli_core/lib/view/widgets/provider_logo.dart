@@ -5,11 +5,12 @@ import "package:flutter/foundation.dart"
 import "package:flutter/material.dart";
 import "package:flutter_svg/flutter_svg.dart";
 
+import "../../model/log.dart" show logFailure;
 import "../../model/provider_logo.dart";
 import "../edition.dart" show Corners;
 
-/// Where the marks live in this package's bundle.
-const _logos = "assets/logos";
+/// Where the marks live in this package's bundle, as the bundle keys them.
+const _logos = "packages/entoli_core/assets/logos";
 
 /// The marks in `assets/logos/` are the providers' trademarks, used only to
 /// name them, and are not under the app's licence; the licence page says so.
@@ -28,14 +29,12 @@ void registerProviderMarkNotice() => LicenseRegistry.addLicense(() async* {
 /// anthropic.com/press-kit, openai.com/brand, brand.github.com,
 /// antigravity.google/press, t3.codes, openrouter.ai/brand, groq.com,
 /// gemini.google.com, mistral.ai/brand, z.ai, ollama.com, lmstudio.ai/brand —
-/// unmodified; only where the lockup is wider than a tile, or the artwork needs
-/// masks or filters flutter_svg does not draw (Antigravity's full-colour
-/// symbol, LM Studio's `display-p3` gradients), does the file take the kit's
-/// own one-colour variant or drop the duplicated style. A mark a kit publishes
-/// in a single ink has two files, one for each brightness, and the theme
-/// picks.
+/// cut to the mark where a lockup is wider than a tile, and taking the kit's
+/// own one-colour variant where the full-colour file needs masks or filters
+/// flutter_svg does not draw. A mark a kit publishes in a single ink has two
+/// files, one for each brightness, and the theme picks.
 String? providerLogoAsset(ProviderLogo logo, {required Brightness brightness}) {
-  final ink = brightness == Brightness.dark ? "dark" : "light";
+  final ink = brightness.name;
   return switch (logo) {
     ProviderLogo.claude => "$_logos/claude.svg",
     ProviderLogo.codex => "$_logos/codex_$ink.svg",
@@ -63,7 +62,7 @@ class ProviderLogoMark extends StatelessWidget {
 
   final ProviderLogo logo;
 
-  /// The tile's edge; the mark is drawn to the same box.
+  /// The tile's edge; the mark sits inside it.
   final double size;
 
   @override
@@ -90,10 +89,15 @@ class ProviderLogoMark extends StatelessWidget {
               padding: EdgeInsets.all(size * 0.18),
               child: SvgPicture.asset(
                 asset,
-                package: "entoli_core",
-                width: size,
-                height: size,
-                fit: BoxFit.contain,
+                excludeFromSemantics: true,
+                errorBuilder: (context, error, stackTrace) {
+                  logFailure(
+                    "ui",
+                    "could not draw the ${logo.name} mark",
+                    error,
+                  );
+                  return const SizedBox.shrink();
+                },
               ),
             ),
     );

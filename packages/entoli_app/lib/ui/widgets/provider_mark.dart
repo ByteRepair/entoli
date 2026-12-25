@@ -5,10 +5,10 @@ import "package:flutter/material.dart";
 int providerHue(String name) =>
     name.codeUnits.fold(0, (a, c) => a * 31 + c) % 360;
 
-/// A provider's initial on a colour of its own, where only its name is known —
-/// the picker cards, the editor's rows and the model catalog. A provider's own
-/// mark is `ProviderLogoMark`'s (`entoli_core`), for the places a provider
-/// carries one.
+/// A provider's initial on a colour of its own, for the screens that key one
+/// by its company's name — the add-provider cards and filters, the editor's
+/// rows and the model catalog. Where a provider's own mark is drawn, it is
+/// `ProviderLogoMark`'s (`entoli_core`).
 class ProviderMark extends StatelessWidget {
   const ProviderMark(this.name, {super.key, this.radius = 18});
 
