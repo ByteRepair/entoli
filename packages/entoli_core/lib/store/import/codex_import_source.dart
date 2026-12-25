@@ -8,6 +8,7 @@ import "../../model/import/import_types.dart";
 import "import_files.dart";
 import "import_roots.dart";
 import "import_run.dart";
+import "mcp_config.dart";
 import "mini_toml.dart";
 import "read_only_sqlite.dart";
 
@@ -109,13 +110,19 @@ class CodexImportSource extends ImportSource {
       }
       await _skillsIn(p.join(folder, ".agents", "skills"), data, issues);
       await _agentsIn(p.join(folder, ".codex", "agents"), data, issues);
-      _mcpFrom(
-        await _toml(p.join(folder, ".codex", "config.toml"), issues),
+      addJsonMcpServers(
+        (await _toml(
+          p.join(folder, ".codex", "config.toml"),
+          issues,
+        ))["mcp_servers"],
         data,
       );
     }
 
-    _mcpFrom(await _toml(p.join(root, "config.toml"), issues), data);
+    addJsonMcpServers(
+      (await _toml(p.join(root, "config.toml"), issues))["mcp_servers"],
+      data,
+    );
 
     return data;
   }
@@ -154,9 +161,8 @@ class CodexImportSource extends ImportSource {
           title: switch (row["title"]) {
             final String title when title.trim().isNotEmpty => title.trim(),
             _ => switch (row["first_user_message"]) {
-              final String message when message.trim().isNotEmpty => _firstLine(
-                message,
-              ),
+              final String message when message.trim().isNotEmpty =>
+                importTitleOf([ImportedMessage(fromUser: true, text: message)]),
               _ => null,
             },
           },
@@ -190,13 +196,13 @@ class CodexImportSource extends ImportSource {
       final payload = record["payload"];
       final type = record["type"];
       final payloadType = payload is Map ? payload["type"] : null;
-      final at = _timeOf(record);
+      final at = importTimestampOf(record);
       createdAt ??= at;
       if (type == "session_meta" || payloadType == "session_meta") {
         final meta = payload is Map ? payload : record;
         if (meta["id"] is String) id = meta["id"] as String;
         if (meta["cwd"] is String) cwd = meta["cwd"] as String;
-        createdAt ??= _timeOf(meta);
+        createdAt ??= importTimestampOf(meta);
         continue;
       }
       if (type == "response_item" &&
@@ -217,7 +223,7 @@ class CodexImportSource extends ImportSource {
     final folder = roots.allowed(cwd ?? thread?.cwd ?? "");
     return ImportedConversation(
       sourceId: id ?? _rolloutKey(file.path),
-      title: thread?.title ?? _titleFrom(messages),
+      title: thread?.title ?? importTitleOf(messages),
       messages: messages,
       projectFolder: folder,
       createdAt: createdAt,
@@ -227,11 +233,6 @@ class CodexImportSource extends ImportSource {
   static String _rolloutKey(String path) {
     final name = p.basename(path);
     return name.endsWith(".zst") ? name.substring(0, name.length - 4) : name;
-  }
-
-  static DateTime? _timeOf(Map<Object?, Object?> record) {
-    final raw = record["timestamp"];
-    return raw is String ? DateTime.tryParse(raw)?.toLocal() : null;
   }
 
   /// The words in a Codex message's content list: its `input_text`,
@@ -246,23 +247,6 @@ class CodexImportSource extends ImportSource {
             const {"input_text", "output_text", "text"}.contains(block["type"]))
           block["text"] as String,
     ].join("\n");
-  }
-
-  static String _firstLine(String text) {
-    final line = text
-        .split("\n")
-        .map((l) => l.replaceAll(RegExp(r"^[#>*\-\s]+"), "").trim())
-        .firstWhere((l) => l.isNotEmpty, orElse: () => "");
-    return line.length > 80 ? line.substring(0, 80) : line;
-  }
-
-  static String _titleFrom(List<ImportedMessage> messages) {
-    for (final message in messages) {
-      if (!message.fromUser) continue;
-      final title = _firstLine(message.text);
-      if (title.isNotEmpty) return title;
-    }
-    return "Imported chat";
   }
 
   Future<Map<String, Object?>> _toml(String path, List<String> issues) async {
@@ -345,51 +329,6 @@ class CodexImportSource extends ImportSource {
       );
     }
   }
-
-  void _mcpFrom(Map<String, Object?> config, ImportData data) {
-    final servers = config["mcp_servers"];
-    if (servers is! Map) return;
-    for (final entry in servers.entries) {
-      if (entry.key is! String) continue;
-      final name = entry.key as String;
-      final server = entry.value;
-      if (server is! Map) continue;
-      if (data.mcpServers.any((s) => s.name == name)) continue;
-      final url = server["url"];
-      final command = server["command"];
-      final headers = _keysOf(server["http_headers"]);
-      final environment = {
-        ..._keysOf(server["env"]),
-        if (server["bearer_token_env_var"] is String)
-          server["bearer_token_env_var"] as String,
-      }.toList();
-      if (url is String && url.trim().isNotEmpty) {
-        data.mcpServers.add(
-          ImportedMcpServer(name: name, url: url.trim(), headers: headers),
-        );
-      } else if (command is String && command.trim().isNotEmpty) {
-        final args = server["args"];
-        data.mcpServers.add(
-          ImportedMcpServer(
-            name: name,
-            command: command.trim(),
-            arguments: [
-              if (args is List)
-                for (final arg in args)
-                  if (arg is String) arg,
-            ],
-            environment: environment,
-          ),
-        );
-      }
-    }
-  }
-
-  static List<String> _keysOf(Object? map) => [
-    if (map is Map)
-      for (final key in map.keys)
-        if (key is String) key,
-  ];
 }
 
 class _Thread {

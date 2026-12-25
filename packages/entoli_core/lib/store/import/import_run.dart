@@ -164,3 +164,59 @@ class ImportRun {
     ]);
   }
 }
+
+/// A conversation's title where the tool gave none: its first user line,
+/// trimmed of markdown and cut to 80 characters.
+String importTitleOf(List<ImportedMessage> messages) {
+  for (final message in messages) {
+    if (!message.fromUser) continue;
+    final line = message.text
+        .split("\n")
+        .map((l) => l.replaceAll(RegExp(r"^[#>*\-\s]+"), "").trim())
+        .firstWhere((l) => l.isNotEmpty, orElse: () => "");
+    if (line.isEmpty) continue;
+    return line.length > 80 ? line.substring(0, 80) : line;
+  }
+  return "Imported chat";
+}
+
+/// A timestamp from a tool's log: an ISO string, or seconds or milliseconds
+/// since the epoch.
+DateTime? importInstant(Object? raw) {
+  if (raw == null) return null;
+  if (raw is num) {
+    final n = raw.toInt();
+    if (n <= 0) return null;
+    return DateTime.fromMillisecondsSinceEpoch(
+      n > 100000000000 ? n : n * 1000,
+    ).toLocal();
+  }
+  if (raw is String) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final n = int.tryParse(trimmed);
+    if (n != null) return importInstant(n);
+    return DateTime.tryParse(trimmed)?.toLocal();
+  }
+  return null;
+}
+
+/// [record]'s own timestamp field, where it has one.
+DateTime? importTimestampOf(Object? record, {String key = "timestamp"}) =>
+    record is Map ? importInstant(record[key]) : importInstant(record);
+
+/// The words in a content value: a string, or a list of text blocks.
+String importTextOf(Object? raw) {
+  if (raw is String) return raw;
+  if (raw is List) {
+    return [
+      for (final block in raw)
+        if (block is String)
+          block
+        else if (block is Map && block["text"] is String)
+          block["text"] as String,
+    ].join("\n");
+  }
+  if (raw is Map && raw["text"] is String) return raw["text"] as String;
+  return "";
+}

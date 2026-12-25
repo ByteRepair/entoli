@@ -8,6 +8,7 @@ import "../../model/import/import_types.dart";
 import "import_files.dart";
 import "import_roots.dart";
 import "import_run.dart";
+import "mcp_config.dart";
 
 /// Claude Code's own data, in `~/.claude`: sessions as JSON-lines logs under
 /// `projects/<encoded-cwd>/<session>.jsonl`, instructions in `CLAUDE.md` and
@@ -114,7 +115,9 @@ class ClaudeImportSource extends ImportSource {
       await _agentsIn(p.join(folder, ".claude", "agents"), data, issues);
       final projectMcp = p.join(folder, ".mcp.json");
       final projectConfig = await files.json(projectMcp, issues);
-      if (projectConfig is Map) _mcpFrom(projectConfig["mcpServers"], data);
+      if (projectConfig is Map) {
+        addJsonMcpServers(projectConfig["mcpServers"], data);
+      }
     }
 
     final shared = await files.json(
@@ -122,11 +125,11 @@ class ClaudeImportSource extends ImportSource {
       issues,
     );
     if (shared is Map) {
-      _mcpFrom(shared["mcpServers"], data);
+      addJsonMcpServers(shared["mcpServers"], data);
       final projects = shared["projects"];
       if (projects is Map) {
         for (final entry in projects.values) {
-          if (entry is Map) _mcpFrom(entry["mcpServers"], data);
+          if (entry is Map) addJsonMcpServers(entry["mcpServers"], data);
         }
       }
     }
@@ -161,7 +164,7 @@ class ClaudeImportSource extends ImportSource {
     }
     for (final record in ordered) {
       final type = record["type"];
-      final at = _timeOf(record);
+      final at = importTimestampOf(record);
       createdAt ??= at;
       if (type == "assistant" && record["message"] is Map) {
         final name = (record["message"] as Map)["model"];
@@ -179,7 +182,7 @@ class ClaudeImportSource extends ImportSource {
     folder ??= roots.allowed(_decodeFolder(p.basename(projectDir.path)));
     return ImportedConversation(
       sourceId: p.basenameWithoutExtension(log.path),
-      title: summary ?? _titleFrom(messages),
+      title: summary ?? importTitleOf(messages),
       messages: messages,
       projectFolder: folder,
       createdAt: createdAt,
@@ -238,11 +241,6 @@ class ClaudeImportSource extends ImportSource {
   static bool _skipped(Map<String, dynamic> record) =>
       record["isSidechain"] == true || record["isMeta"] == true;
 
-  static DateTime? _timeOf(Map<String, dynamic> record) {
-    final raw = record["timestamp"];
-    return raw is String ? DateTime.tryParse(raw)?.toLocal() : null;
-  }
-
   /// The words in one record: a string content, or its `text` blocks. Thinking,
   /// tool calls and tool results are the tool's, not words to carry over.
   static String _textOf(Map<String, dynamic> record) {
@@ -256,19 +254,6 @@ class ClaudeImportSource extends ImportSource {
         if (block is Map && block["type"] == "text" && block["text"] is String)
           block["text"] as String,
     ].join("\n");
-  }
-
-  static String _titleFrom(List<ImportedMessage> messages) {
-    for (final message in messages) {
-      if (!message.fromUser) continue;
-      final line = message.text
-          .split("\n")
-          .map((l) => l.replaceAll(RegExp(r"^[#>*\-\s]+"), "").trim())
-          .firstWhere((l) => l.isNotEmpty, orElse: () => "");
-      if (line.isEmpty) continue;
-      return line.length > 80 ? line.substring(0, 80) : line;
-    }
-    return "Imported chat";
   }
 
   /// Claude names a project folder by its path with `/` written as `-`; only
@@ -345,44 +330,4 @@ class ClaudeImportSource extends ImportSource {
       );
     }
   }
-
-  void _mcpFrom(Object? raw, ImportData data) {
-    if (raw is! Map) return;
-    for (final entry in raw.entries) {
-      if (entry.key is! String) continue;
-      final name = entry.key as String;
-      final config = entry.value;
-      if (config is! Map) continue;
-      if (data.mcpServers.any((s) => s.name == name)) continue;
-      final url = config["url"];
-      final command = config["command"];
-      final headers = _keysOf(config["headers"]);
-      final environment = _keysOf(config["env"]);
-      if (url is String && url.trim().isNotEmpty) {
-        data.mcpServers.add(
-          ImportedMcpServer(name: name, url: url.trim(), headers: headers),
-        );
-      } else if (command is String && command.trim().isNotEmpty) {
-        final args = config["args"];
-        data.mcpServers.add(
-          ImportedMcpServer(
-            name: name,
-            command: command.trim(),
-            arguments: [
-              if (args is List)
-                for (final arg in args)
-                  if (arg is String) arg,
-            ],
-            environment: environment,
-          ),
-        );
-      }
-    }
-  }
-
-  static List<String> _keysOf(Object? map) => [
-    if (map is Map)
-      for (final key in map.keys)
-        if (key is String) key,
-  ];
 }

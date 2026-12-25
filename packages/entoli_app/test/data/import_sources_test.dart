@@ -15,8 +15,10 @@ import "package:entoli_core/model/import/import_tool.dart";
 import "package:entoli_core/model/import/import_types.dart";
 import "package:entoli_core/model/import/prompt_importer.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/store/import/antigravity_import_source.dart";
 import "package:entoli_core/store/import/claude_import_source.dart";
 import "package:entoli_core/store/import/codex_import_source.dart";
+import "package:entoli_core/store/import/t3code_import_source.dart";
 
 void main() {
   late Directory tmp;
@@ -484,10 +486,331 @@ void main() {
       },
     );
   });
+
+  group("T3Code", () {
+    late String project;
+    late String root;
+    late _Targets targets;
+    late _Ledger ledger;
+    late T3CodeImportSource source;
+
+    void createDb(String name, void Function(sqlite.Database) body) {
+      final db = sqlite.sqlite3.open(p.join(root, name));
+      try {
+        body(db);
+      } finally {
+        db.dispose();
+      }
+    }
+
+    setUp(() {
+      project = p.join(home, "proj");
+      Directory(project).createSync(recursive: true);
+      root = p.join(home, ".t3", "userdata");
+      Directory(root).createSync(recursive: true);
+      write(
+        p.join(root, "settings.json"),
+        jsonEncode({
+          "mcpServers": {
+            "t3mcp": {"url": "https://t3.example/mcp"},
+          },
+        }),
+      );
+      createDb("state.sqlite", (db) {
+        db
+          ..execute(
+            "CREATE TABLE projection_threads (id TEXT, title TEXT, cwd TEXT, "
+            "provider_session_id TEXT, provider TEXT)",
+          )
+          ..execute(
+            "CREATE TABLE projection_thread_messages (thread_id TEXT, "
+            "role TEXT, text TEXT, created_at INTEGER)",
+          )
+          ..execute("INSERT INTO projection_threads VALUES (?, ?, ?, ?, ?)", [
+            "t1",
+            "T3 chat",
+            project,
+            null,
+            null,
+          ])
+          ..execute(
+            "INSERT INTO projection_thread_messages VALUES (?, ?, ?, ?)",
+            ["t1", "user", "Hello t3", 1767261600000],
+          )
+          ..execute(
+            "INSERT INTO projection_thread_messages VALUES (?, ?, ?, ?)",
+            ["t1", "assistant", "Hi from t3", 1767261601000],
+          );
+      });
+      createDb("statev2.sqlite", (db) {
+        db
+          ..execute(
+            "CREATE TABLE orchestration_v2_projection_threads "
+            "(id TEXT, title TEXT, cwd TEXT, provider_session_id TEXT, "
+            "provider TEXT)",
+          )
+          ..execute(
+            "CREATE TABLE orchestration_v2_projection_thread_messages "
+            "(thread_id TEXT, role TEXT, text TEXT, created_at INTEGER)",
+          )
+          ..execute(
+            "CREATE TABLE orchestration_v2_legacy_imports "
+            "(thread_id TEXT, source_session_id TEXT, source TEXT)",
+          )
+          // The thread V1 already had: imported once.
+          ..execute(
+            "INSERT INTO orchestration_v2_projection_threads VALUES "
+            "(?, ?, ?, ?, ?)",
+            ["t1", "T3 chat", project, null, null],
+          )
+          // A thread whose Claude session the ledger already holds.
+          ..execute(
+            "INSERT INTO orchestration_v2_projection_threads VALUES "
+            "(?, ?, ?, ?, ?)",
+            ["t2", "Claude copy", project, "claude-session-1", "claude"],
+          )
+          ..execute(
+            "INSERT INTO orchestration_v2_projection_thread_messages VALUES "
+            "(?, ?, ?, ?)",
+            ["t2", "user", "From Claude", 1767261602000],
+          )
+          // A thread V2 marks as a Codex import the ledger already holds.
+          ..execute(
+            "INSERT INTO orchestration_v2_projection_threads VALUES "
+            "(?, ?, ?, ?, ?)",
+            ["t3", "Codex copy", project, null, null],
+          )
+          ..execute(
+            "INSERT INTO orchestration_v2_projection_thread_messages VALUES "
+            "(?, ?, ?, ?)",
+            ["t3", "user", "From Codex", 1767261603000],
+          )
+          ..execute(
+            "INSERT INTO orchestration_v2_legacy_imports VALUES (?, ?, ?)",
+            ["t3", "codex-session-1", "codex"],
+          )
+          // A plain V2 thread.
+          ..execute(
+            "INSERT INTO orchestration_v2_projection_threads VALUES "
+            "(?, ?, ?, ?, ?)",
+            ["t4", "Second T3 chat", project, null, null],
+          )
+          ..execute(
+            "INSERT INTO orchestration_v2_projection_thread_messages VALUES "
+            "(?, ?, ?, ?)",
+            ["t4", "user", "Hello again", 1767261604000],
+          )
+          ..execute(
+            "INSERT INTO orchestration_v2_projection_thread_messages VALUES "
+            "(?, ?, ?, ?)",
+            ["t4", "assistant", "Reply again", 1767261605000],
+          );
+      });
+      targets = _Targets();
+      ledger = _Ledger()
+        ..seed(ImportTool.claude, "claude-session-1")
+        ..seed(ImportTool.codex, "codex-session-1");
+      source = T3CodeImportSource(contextFor(targets, ledger));
+    });
+
+    test(
+      "scan reads V1 and V2 once, skipping sessions already imported",
+      () async {
+        final scan = (await source.scan()).tools.single;
+        expect(scan.found, isTrue);
+        expect(scan.conversations, 2);
+        expect(scan.projects.single.folder, project);
+        expect(scan.mcpServers, 1);
+        expect(scan.issues, isEmpty);
+      },
+    );
+
+    test(
+      "import maps both schemas and never writes in the tool's folder",
+      () async {
+        final v1 = p.join(root, "state.sqlite");
+        final v2 = p.join(root, "statev2.sqlite");
+        final beforeV1 = File(v1).readAsBytesSync();
+        final beforeV2 = File(v2).readAsBytesSync();
+
+        final report = await source.import(
+          const ImportSelection(tools: {ImportTool.t3code}),
+        );
+        final tool = report.tools.single;
+        expect(tool.chats, 2);
+        expect(tool.mcpServers, 1);
+
+        final titles = targets.chats.map((c) => c.title).toList();
+        expect(titles, containsAll(["T3 chat", "Second T3 chat"]));
+        expect(titles, isNot(contains("Claude copy")));
+        expect(titles, isNot(contains("Codex copy")));
+        final first = targets.chats.firstWhere((c) => c.title == "T3 chat");
+        expect(first.project, "proj");
+        expect(textsOf(first.records), ["Hello t3", "Hi from t3"]);
+        final second = targets.chats.firstWhere(
+          (c) => c.title == "Second T3 chat",
+        );
+        expect(textsOf(second.records), ["Hello again", "Reply again"]);
+
+        expect(targets.mcpServers.single.name, "t3mcp");
+        expect(File(v1).readAsBytesSync(), beforeV1);
+        expect(File(v2).readAsBytesSync(), beforeV2);
+        expect(File("$v1-wal").existsSync(), isFalse);
+        expect(File("$v1-shm").existsSync(), isFalse);
+        expect(File("$v2-wal").existsSync(), isFalse);
+        expect(File("$v2-shm").existsSync(), isFalse);
+      },
+    );
+
+    test("a database with a WAL beside it opens from a copy", () async {
+      final v1 = p.join(root, "state.sqlite");
+      // Left un-checkpointed: the -wal file holds the rows.
+      final db = sqlite.sqlite3.open(v1);
+      db
+        ..execute("PRAGMA journal_mode = WAL")
+        ..execute("INSERT INTO projection_threads VALUES (?, ?, ?, ?, ?)", [
+          "t9",
+          "WAL chat",
+          project,
+          null,
+          null,
+        ])
+        ..execute(
+          "INSERT INTO projection_thread_messages VALUES (?, ?, ?, ?)",
+          ["t9", "user", "Held in the wal", 1767261609000],
+        );
+      db.dispose();
+      final wal = File("$v1-wal");
+      expect(wal.existsSync(), isTrue);
+      final walBefore = wal.readAsBytesSync();
+
+      final scan = (await source.scan()).tools.single;
+      expect(scan.conversations, 3);
+      expect(wal.readAsBytesSync(), walBefore);
+      expect(File("$v1-wal-shm").existsSync(), isFalse);
+    });
+  });
+
+  group("Antigravity", () {
+    late String project;
+    late String root;
+    late _Targets targets;
+    late _Ledger ledger;
+    late AntigravityImportSource source;
+
+    setUp(() {
+      project = p.join(home, "proj");
+      Directory(project).createSync(recursive: true);
+      root = p.join(home, ".gemini", "antigravity-cli");
+      write(
+        p.join(root, "history.jsonl"),
+        [
+          jsonEncode({
+            "display": "Antigravity chat",
+            "timestamp": "2026-01-03T10:00:00Z",
+            "workspace": project,
+            "conversationId": "conv-1",
+          }),
+        ].join("\n"),
+      );
+      write(
+        p.join(
+          root,
+          "brain",
+          "conv-1",
+          ".system_generated",
+          "logs",
+          "transcript_full.jsonl",
+        ),
+        [
+          jsonEncode({
+            "step_index": 0,
+            "source": "USER_EXPLICIT",
+            "type": "content",
+            "content": "<USER_REQUEST>Fix the app</USER_REQUEST>",
+          }),
+          jsonEncode({
+            "step_index": 1,
+            "source": "MODEL",
+            "type": "content",
+            "content": "",
+            "thinking": "thinking hard",
+            "tool_calls": [
+              {"name": "run"},
+            ],
+          }),
+          jsonEncode({
+            "step_index": 2,
+            "source": "MODEL",
+            "type": "content",
+            "content": "Working on it",
+            "thinking": "more thinking",
+          }),
+          jsonEncode({
+            "step_index": 3,
+            "source": "MODEL",
+            "type": "tool_result",
+            "content": "Created At: x\nCompleted At: y",
+          }),
+        ].join("\n"),
+      );
+      write(
+        p.join(home, ".gemini", "config", "mcp_config.json"),
+        jsonEncode({
+          "mcpServers": {
+            "ag": {
+              "command": "node",
+              "args": ["server.js"],
+              "env": {"AG_KEY": "super-secret"},
+            },
+          },
+        }),
+      );
+      targets = _Targets();
+      ledger = _Ledger();
+      source = AntigravityImportSource(contextFor(targets, ledger));
+    });
+
+    test("scan finds the conversation and the MCP server", () async {
+      final scan = (await source.scan()).tools.single;
+      expect(scan.found, isTrue);
+      expect(scan.conversations, 1);
+      expect(scan.projects.single.folder, project);
+      expect(scan.mcpServers, 1);
+    });
+
+    test(
+      "import strips the request wrapper and drops thinking/tools",
+      () async {
+        final report = await source.import(
+          const ImportSelection(tools: {ImportTool.antigravity}),
+        );
+        final tool = report.tools.single;
+        expect(tool.chats, 1);
+        expect(tool.projects, 1);
+        expect(tool.mcpServers, 1);
+
+        final chat = targets.chats.single;
+        expect(chat.title, "Antigravity chat");
+        expect(chat.project, "proj");
+        expect(textsOf(chat.records), ["Fix the app", "Working on it"]);
+
+        final server = targets.mcpServers.single;
+        expect(server.name, "ag");
+        expect(server.command, "node");
+        expect(server.arguments, ["server.js"]);
+        expect(server.environment, ["AG_KEY"]);
+        expect("${server.environment}", isNot(contains("super-secret")));
+      },
+    );
+  });
 }
 
 class _Ledger implements ImportLedgerPort {
   final _entries = <String>{};
+
+  void seed(ImportTool tool, String sourceId) =>
+      _entries.add("${tool.name}:$sourceId");
 
   @override
   bool has(ImportTool tool, String sourceId) =>

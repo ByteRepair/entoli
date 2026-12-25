@@ -1,0 +1,55 @@
+import "../../model/import/import_types.dart";
+import "import_run.dart";
+
+/// Reads a tool's MCP server map — `{name: {command, args, env, url, headers}}`
+/// as Claude, T3Code and Antigravity write it, and Codex's
+/// `[mcp_servers.*]` tables once parsed — into [data]. Only the *names* of the
+/// variables and headers a server reads are kept; their values are secrets and
+/// are never read. A server with neither a URL nor a command is skipped.
+void addJsonMcpServers(Object? raw, ImportData data) {
+  if (raw is! Map) return;
+  for (final entry in raw.entries) {
+    if (entry.key is! String) continue;
+    final name = entry.key as String;
+    final config = entry.value;
+    if (config is! Map) continue;
+    if (data.mcpServers.any((s) => s.name == name)) continue;
+    final url = config["url"];
+    final command = config["command"];
+    final headers = {
+      ...keysOf(config["headers"]),
+      ...keysOf(config["http_headers"]),
+    }.toList();
+    final environment = {
+      ...keysOf(config["env"]),
+      if (config["bearer_token_env_var"] is String)
+        config["bearer_token_env_var"] as String,
+    }.toList();
+    if (url is String && url.trim().isNotEmpty) {
+      data.mcpServers.add(
+        ImportedMcpServer(name: name, url: url.trim(), headers: headers),
+      );
+    } else if (command is String && command.trim().isNotEmpty) {
+      final args = config["args"];
+      data.mcpServers.add(
+        ImportedMcpServer(
+          name: name,
+          command: command.trim(),
+          arguments: [
+            if (args is List)
+              for (final arg in args)
+                if (arg is String) arg,
+          ],
+          environment: environment,
+        ),
+      );
+    }
+  }
+}
+
+/// The keys of a map value, as the variable names they stand for.
+List<String> keysOf(Object? map) => [
+  if (map is Map)
+    for (final key in map.keys)
+      if (key is String) key,
+];
