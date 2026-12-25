@@ -102,6 +102,9 @@ class DeviceCard {
         postedOn: DateTime.parse(json["day"] as String),
         exchangeKey: exchangeKey,
       );
+    } on StateError {
+      // A disposed crypto is not a card that is not there.
+      rethrow;
     } catch (_) {
       return null;
     }
