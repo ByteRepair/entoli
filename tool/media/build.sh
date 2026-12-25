@@ -113,7 +113,8 @@ mkdir -p "$stage"
 build_shared_unix() {
   local cc=$1 out=$2 libs=("${@:3}")
   $cc -O2 -fPIC -fvisibility=hidden -std=c11 -w "${defs[@]}" "${inc[@]}" \
-    "${sources[@]}" -o "$out" "${libs[@]}"
+    "${sources[@]}" -Wl,--version-script,"$here/shim/exports.map" \
+    -o "$out" "${libs[@]}"
 }
 
 # Assembles the XCFramework from whichever Apple slices have been built.
@@ -142,6 +143,7 @@ case $target in
       "$pdfium/lib/libpdfium.a" "${magick_libs[@]}" \
       -L"$ffmpeg/lib" -lavcodec -lavformat -lavutil -lswscale -lswresample \
       -lm -lpthread -ldl
+    strip --strip-unneeded "$stage/libentoli_media.so"
     cp -a "$ffmpeg/lib"/lib*.so* "$stage/"
     ;;
 
@@ -156,18 +158,20 @@ case $target in
       "$pdfium/lib/libpdfium.a" "${magick_libs[@]}" \
       -L"$ffmpeg/lib" -lavcodec -lavformat -lavutil -lswscale -lswresample \
       -lm -llog
+    "$tc/bin/llvm-strip" --strip-unneeded "$stage/libentoli_media.so"
     cp -a "$ffmpeg/lib"/lib*.so* "$stage/"
     ;;
 
   win-x64)
     echo "==> linking entoli_media.dll (win-x64)"
     gcc -O2 -std=c11 -w "${defs[@]}" "${inc[@]}" "${sources[@]}" \
-      -shared -Wl,--out-implib,"$work/entoli_media.dll.a" \
+      -shared -Wl,--exclude-all-symbols -Wl,--out-implib,"$work/entoli_media.dll.a" \
       -static-libstdc++ -static-libgcc \
       "$pdfium/lib/pdfium.lib" "${magick_libs[@]}" \
       -L"$ffmpeg/lib" -lavcodec -lavformat -lavutil -lswscale -lswresample \
       -lm -lpthread \
       -o "$stage/entoli_media.dll"
+    strip --strip-unneeded "$stage/entoli_media.dll"
     cp -a "$ffmpeg/bin"/*.dll "$stage/"
     ;;
 
@@ -200,14 +204,18 @@ case $target in
     echo "==> building EntoliMedia.framework ($target)"
     fw=$stage/EntoliMedia.framework
     mkdir -p "$fw/Frameworks"
-    $cc -O2 -std=c11 -w -fPIC -fvisibility=hidden "${arch[@]}" "${sysroot[@]}" \
+    # bash 3.2 (macOS) treats an empty array as unset under set -u.
+    $cc -O2 -std=c11 -w -fPIC -fvisibility=hidden "${arch[@]}" \
+      ${sysroot[@]+"${sysroot[@]}"} \
       -dynamiclib -install_name @rpath/EntoliMedia.framework/EntoliMedia \
       -Wl,-rpath,@loader_path/Frameworks \
+      -Wl,-exported_symbols_list,"$here/shim/exports.txt" \
       "${defs[@]}" "${inc[@]}" "${sources[@]}" \
       "$pdfium/lib/libpdfium.a" "${magick_libs[@]}" \
       -L"$ffmpeg/lib" -lavcodec -lavformat -lavutil -lswscale -lswresample \
       -lc++ -lm "${frameworks[@]}" \
       -o "$fw/EntoliMedia"
+    strip -x "$fw/EntoliMedia"
     cp -a "$ffmpeg/lib"/*.dylib "$fw/Frameworks/"
     cat > "$fw/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

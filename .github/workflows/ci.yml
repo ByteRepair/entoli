@@ -109,6 +109,6 @@ jobs:
         uses: actions/cache/restore@v6.1.0
         with:
           path: tool/media/build/
-          key: media-sources-${{ hashFiles('tool/media/versions.sh', 'tool/media/build.sh') }}
+          key: media-sources-${{ hashFiles('tool/media/versions.sh', 'tool/media/build.sh', 'tool/media/shim/*') }}
 
       - run: tool/media/test.sh linux-x64
