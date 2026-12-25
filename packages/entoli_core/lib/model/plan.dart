@@ -398,6 +398,14 @@ class PlanDocument {
   /// No file yet: what the tools edit before the model has written one.
   static final empty = PlanDocument("");
 
+  /// [text] as a chat's plan, or null where there is none to show: no file,
+  /// or one that holds no tasks.
+  static PlanDocument? of(String? text) {
+    if (text == null) return null;
+    final plan = PlanDocument(text);
+    return plan.tasks.isEmpty ? null : plan;
+  }
+
   /// The file's markdown, as `PLAN.md` holds it or as an edit just left it.
   final String text;
 
@@ -413,18 +421,19 @@ class PlanDocument {
   ];
 
   /// How many tasks are done, of how many.
-  (int done, int total) get progress => (
+  late final (int done, int total) progress = (
     tasks.where((t) => t.status == PlanTaskStatus.done).length,
     tasks.length,
   );
 
   /// The first task not yet done, or null where every one is.
-  PlanTask? get next =>
-      tasks.where((t) => t.status == PlanTaskStatus.pending).firstOrNull;
+  PlanTask? get next => _first(PlanTaskStatus.pending);
 
   /// The first task being worked on, or null where none is.
-  PlanTask? get inProgress =>
-      tasks.where((t) => t.status == PlanTaskStatus.inProgress).firstOrNull;
+  PlanTask? get inProgress => _first(PlanTaskStatus.inProgress);
+
+  PlanTask? _first(PlanTaskStatus status) =>
+      tasks.where((t) => t.status == status).firstOrNull;
 
   /// [task] as the model named it — a number or the start of the task's text —
   /// matched against the plan's tasks; null where nothing matches or several

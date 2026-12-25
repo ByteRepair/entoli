@@ -104,12 +104,12 @@ final class PlanStop {
         ]);
 }
 
-/// What a plan tool says when there is nothing to work from.
-const _noPlanFile =
-    "There is no $planFileName in the workspace yet. Record the first task "
-    "with $planAddToolName.";
-const _noPlanTasks =
-    "$planFileName holds no tasks. Add them with $planAddToolName.";
+/// What a plan tool says where there is nothing to work from: no `PLAN.md` in
+/// the workspace yet, or one that holds no tasks.
+String _planMissing(PlanDocument? plan) => plan == null
+    ? "There is no $planFileName in the workspace yet. Record the first task "
+          "with $planAddToolName."
+    : "$planFileName holds no tasks. Add them with $planAddToolName.";
 
 String? _planFragment(AgentTool tool) => sharedFragment(tool, [
   PlanAddTool(tool.offer),
@@ -223,13 +223,13 @@ class PlanNextTool extends _PlanTool {
   Stream<AgentEvent> run(LlmToolCall call, Turn turn) async* {
     yield toolCalled(call);
     final plan = await readPlan(turn);
-    if (plan == null) {
-      yield toolOk(call, _noPlanFile);
+    if (plan == null || plan.tasks.isEmpty) {
+      yield toolOk(call, _planMissing(plan));
       return;
     }
     final next = plan.next;
     if (next == null) {
-      yield toolOk(call, plan.tasks.isEmpty ? _noPlanTasks : "All tasks done.");
+      yield toolOk(call, "All tasks done.");
       return;
     }
     yield toolOk(call, await _take(turn, plan, next));
@@ -289,12 +289,8 @@ class PlanDoneTool extends _PlanTool {
     }
     yield toolCalled(call, task);
     final plan = await readPlan(turn);
-    if (plan == null) {
-      yield toolFailed(call, _noPlanFile);
-      return;
-    }
-    if (plan.tasks.isEmpty) {
-      yield toolFailed(call, _noPlanTasks);
+    if (plan == null || plan.tasks.isEmpty) {
+      yield toolFailed(call, _planMissing(plan));
       return;
     }
     final found = plan.find(task);
@@ -397,7 +393,7 @@ class PresentPlanTool extends AgentTool {
     final plan = await readPlan(turn);
     if (plan == null || plan.tasks.isEmpty) {
       yield toolCalled(call, args.title ?? planFileName);
-      yield toolFailed(call, plan == null ? _noPlanFile : _noPlanTasks);
+      yield toolFailed(call, _planMissing(plan));
       return;
     }
     yield toolCalledWithCard(

@@ -16,8 +16,7 @@ final planProvider = FutureProvider.autoDispose.family<PlanDocument?, String>((
           (planRevision(view.chat?.messages ?? const []), view.chat?.planState),
     ),
   );
-  final plan = PlanDocument(
-    await ref.watch(deviceChatProvider(chatId)).readPlan() ?? "",
+  return PlanDocument.of(
+    await ref.watch(deviceChatProvider(chatId)).readPlan(),
   );
-  return plan.sections.isEmpty ? null : plan;
 });

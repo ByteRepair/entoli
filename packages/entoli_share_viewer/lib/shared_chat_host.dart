@@ -27,10 +27,9 @@ class SharedChatHost implements TranscriptHost {
 
   final Provider<ChatViewState> _view;
 
-  late final _plan = FutureProvider<PlanDocument?>((ref) async {
-    final plan = PlanDocument(await store.readPlan(chat.state.id) ?? "");
-    return plan.sections.isEmpty ? null : plan;
-  });
+  late final _plan = FutureProvider<PlanDocument?>(
+    (ref) async => PlanDocument.of(await store.readPlan(chat.state.id)),
+  );
 
   late final _subAgent = FutureProvider.family<Message?, SubAgentCall>(
     (ref, call) async => exchangeIn(

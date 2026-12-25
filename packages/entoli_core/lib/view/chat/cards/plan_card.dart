@@ -8,6 +8,9 @@ import "../widgets/plan_view.dart";
 import "card_frame.dart";
 import "card_renderer.dart";
 
+/// The card's plan parsed once, so a rebuild does not read the markdown again.
+final _documents = Expando<PlanDocument>("plan card");
+
 class PlanRenderer extends CardRenderer<PlanCard> {
   const PlanRenderer() : super(PlanCard.kindName, PlanCard.from);
 
@@ -28,7 +31,7 @@ class PlanCardView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final document = PlanDocument(plan.plan);
+    final document = _documents[plan] ??= PlanDocument(plan.plan);
     final (done, total) = document.progress;
     return CardFrame(
       child: Column(

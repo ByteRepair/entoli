@@ -38,36 +38,38 @@ class WorkStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final plan = this.plan?.live;
-    final row = plan != null
-        ? _WorkRow.plan(context, plan, progress)
-        : switch (goal) {
-            final goal? => _WorkRow.goal(context, goal),
-            null => null,
-          };
-    if (row == null) return const SizedBox.shrink();
-    return Tooltip(
-      message: row.tip,
-      child: StripSurface(
-        padding: const EdgeInsets.only(left: 12, top: 2, bottom: 2),
-        child: Row(
-          children: [
-            Expanded(child: row.line(context)),
-            if (row.toggle case final toggle?)
-              ActionIcon(
-                icon: toggle.icon,
-                tooltip: toggle.tooltip,
-                onPressed: () => onCommand(toggle.command),
-              ),
-            ActionIcon(
-              icon: Icons.close,
-              tooltip: row.clear.tooltip,
-              onPressed: () => onCommand(row.clear.command),
-            ),
-          ],
-        ),
-      ),
-    );
+    if (plan != null) {
+      return _strip(context, _WorkRow.plan(context, plan, progress));
+    }
+    if (goal case final goal?) {
+      return _strip(context, _WorkRow.goal(context, goal));
+    }
+    return const SizedBox.shrink();
   }
+
+  /// The strip around one kind's [row]: the surface, its line, its controls.
+  Widget _strip(BuildContext context, _WorkRow row) => Tooltip(
+    message: row.tip,
+    child: StripSurface(
+      padding: const EdgeInsets.only(left: 12, top: 2, bottom: 2),
+      child: Row(
+        children: [
+          Expanded(child: row.line(context)),
+          if (row.toggle case final toggle?)
+            ActionIcon(
+              icon: toggle.icon,
+              tooltip: toggle.tooltip,
+              onPressed: () => onCommand(toggle.command),
+            ),
+          ActionIcon(
+            icon: Icons.close,
+            tooltip: row.clear.tooltip,
+            onPressed: () => onCommand(row.clear.command),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// One kind of tracked work as the strip draws it: the glyph, colour and words

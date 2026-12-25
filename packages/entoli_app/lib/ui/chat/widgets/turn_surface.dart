@@ -5,9 +5,9 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/plan.dart" show ChatPlans;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/todo.dart" show ChatTodos;
+import "package:entoli_core/transcript/host.dart" show transcriptHostProvider;
 import "package:entoli_core/transcript/turn_driver.dart";
 
-import "../../../app/plan.dart" show planProvider;
 import "../../../app/turn_surface.dart";
 import "approval_prompts.dart";
 import "browser_strip.dart";
@@ -92,7 +92,9 @@ class _WorkStrip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final document = ref.watch(planProvider(chat.state.id)).value;
+    final document = ref
+        .watch(ref.read(transcriptHostProvider).plan(chat.state.id))
+        .value;
     return WorkStrip(
       goal: chat.goal,
       plan: chat.planState,
