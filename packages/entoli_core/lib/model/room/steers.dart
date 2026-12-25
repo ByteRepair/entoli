@@ -58,6 +58,14 @@ final class Steers {
     if (say != null) await _floor.sayLater(say);
   }
 
+  /// Ask the turn [id] is steering to read the box now rather than at the
+  /// next step boundary: what it is blocked on ends, and the box is read.
+  /// False where no turn's inbox still holds the say.
+  bool now(String id) {
+    final turn = _turns.holdingSteer(id);
+    return turn != null && turn.steers.preempt();
+  }
+
   /// Take back the say [id] its turn has not read yet, as the composer held
   /// it. Null where the turn already has it.
   Future<Draft?> withdraw(String id) async {

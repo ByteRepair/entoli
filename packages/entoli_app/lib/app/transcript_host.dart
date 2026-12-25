@@ -13,7 +13,6 @@ import "package:entoli_core/transcript/activity.dart" show LiveMessage;
 import "package:entoli_core/transcript/host.dart";
 
 import "../providers.dart";
-import "chat_controller.dart" show chatSubAgentsProvider;
 import "devices/chat.dart";
 import "devices/device.dart" show Access;
 import "settings/mcp_servers.dart" show mcpSetupsProvider;
@@ -46,12 +45,6 @@ class AppTranscriptHost implements TranscriptHost {
   ) => chatViewProvider(chatId).select((v) => v.runningSubAgents[id]);
 
   @override
-  Future<void> stopSubAgent(String chatId, String id) =>
-      _ref.read(chatRepositoryProvider).isMirrored(chatId)
-      ? _ref.read(syncHubProvider).stopSubAgentRemote(chatId, id)
-      : _ref.read(chatSubAgentsProvider(chatId)).stop(id);
-
-  @override
   ProviderListenable<AsyncValue<AgentFace?>> face({
     String? project,
     required String name,
@@ -66,10 +59,6 @@ class AppTranscriptHost implements TranscriptHost {
   @override
   ProviderListenable<AsyncValue<String>> jobLog(String chatId, ShellJob job) =>
       _jobLogProvider((chatId: chatId, job: job));
-
-  @override
-  Future<void> stopJob(String chatId, int jobId) =>
-      _ref.read(agentBackendProvider).jobsOf(chatId).stop(jobId);
 
   @override
   String workspaceDir(String chatId, {String? project}) =>

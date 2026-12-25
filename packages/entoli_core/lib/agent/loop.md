@@ -111,10 +111,11 @@ A message that starts with `!` is a command, and `BuiltinBackend._runBypass`
 runs it and ends the turn. No model call, no tools, no approval — the user typed
 the command, so there is nobody to ask and nothing to classify. The check comes
 before the model is resolved, which is what makes `!ls` work in a chat with no
-provider configured at all. It runs in the chat's own persistent shell — the
-one the agent's commands use — in the same workspace and under the same
-`commandTimeout`, so a `cd` the user ran stands for the next thing either of
-them does, and a cwd note lands in the turn the same way. Stop kills it:
+provider configured at all. It runs as a command of the chat's own — the same
+state and workspace the agent's commands get, under `maxCommandTimeout` (the
+ten minutes a user who typed it is there to stop) — so a `cd` the user ran
+stands for the next thing either of them does, and a cwd note lands in the turn
+the same way. Stop kills it:
 `_RunningTurns` holds a stop callback rather than a `BuiltinAgent`, so a
 command's `kill` and an agent's `cancel` are the same thing to it.
 

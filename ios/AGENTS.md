@@ -28,7 +28,7 @@ fault handler. Read it when changing the emulator or how the app links it.
 
 ## The iSH driver
 
-See `ish.md` — `IshShell`, the shared dispatcher script, thread rules and
+See `ish.md` — `IshShell`, the dispatcher script it keeps, thread rules and
 pipes. Read it when changing the iOS shell or its FFI bridge.
 
 ## Bring-up status

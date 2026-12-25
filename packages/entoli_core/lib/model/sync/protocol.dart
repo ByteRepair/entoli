@@ -151,9 +151,10 @@ sealed class SyncMessage with _$SyncMessage {
 
   /// The turn-scoped view state a mirror cannot get from the log: whether one
   /// is running, what it is waiting to be allowed or told, the line the
-  /// spinner is on, and the sub-agents at work, a background one's outliving
-  /// the turn. Sent whole on every change — it is small, and a diff
-  /// would be a second account of what is pending.
+  /// spinner is on, the sub-agents at work (a background one's outliving the
+  /// turn), and the says steering it, which are not on the log until read.
+  /// Sent whole on every change — it is small, and a diff would be a second
+  /// account of what is pending.
   const factory SyncMessage.turnState({
     required String chatId,
     @Default(false) bool running,
@@ -162,6 +163,12 @@ sealed class SyncMessage with _$SyncMessage {
     String? status,
     String? retry,
     @Default(<RunningSubAgent>[]) List<RunningSubAgent> subAgents,
+    @Default(<SyncSteering>[]) List<SyncSteering> steering,
+
+    /// Calls the turn is waiting on that are commands of the chat's own —
+    /// blocking jobs, which no log carries: the mirror's card offers Stop and
+    /// Run in the background for each.
+    @Default(<String>[]) List<String> calls,
   }) = SyncTurnState;
 
   /// Answered by a [SyncReply].
@@ -190,11 +197,25 @@ sealed class SyncMessage with _$SyncMessage {
 
   const factory SyncMessage.turnAbort({required String chatId}) = SyncTurnAbort;
 
-  /// Stop sub-agent [agentId], at work in the home device's chat.
-  const factory SyncMessage.subAgentStop({
+  /// Stop the call [callId] the home device's turn is waiting on: a command
+  /// running in it, or a sub-agent answering it.
+  const factory SyncMessage.callStop({
     required String chatId,
-    required String agentId,
-  }) = SyncSubAgentStop;
+    required String callId,
+  }) = SyncCallStop;
+
+  /// Let the call [callId] run on in the background, answered at once.
+  const factory SyncMessage.callBackground({
+    required String chatId,
+    required String callId,
+  }) = SyncCallBackground;
+
+  /// Read the say [messageId] steering the home device's turn now rather than
+  /// at its next step boundary.
+  const factory SyncMessage.steerNow({
+    required String chatId,
+    required String messageId,
+  }) = SyncSteerNow;
 
   /// Carry on a turn the home device was cut off in.
   const factory SyncMessage.turnResume({required String chatId}) =
@@ -466,6 +487,18 @@ abstract class SyncAsk with _$SyncAsk {
 
   factory SyncAsk.fromJson(Map<String, dynamic> json) =>
       _$SyncAskFromJson(json);
+}
+
+/// A say steering the home device's turn, as the tray draws it: the id a verb
+/// names and what it says. It is not on the log until the turn reads it, so
+/// nothing else would carry it to a mirror.
+@freezed
+abstract class SyncSteering with _$SyncSteering {
+  const factory SyncSteering({required String id, required String text}) =
+      _SyncSteering;
+
+  factory SyncSteering.fromJson(Map<String, dynamic> json) =>
+      _$SyncSteeringFromJson(json);
 }
 
 /// A file of a kept copy changed while its devices were apart: its hash when

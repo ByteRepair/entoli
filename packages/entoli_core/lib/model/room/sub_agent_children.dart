@@ -47,6 +47,40 @@ class _Children implements ChatSubAgents {
     );
   }
 
+  /// The call [callId] went on waiting on [sub] after the turn that made it
+  /// answered it as one in the background: its answer is the inbox's when it
+  /// lands, and the list says so.
+  void backgrounded(
+    _SubAgent sub, {
+    required String callId,
+    required String prompt,
+  }) {
+    asked(sub, callId: callId, prompt: prompt, background: true);
+    list(sub.id);
+  }
+
+  /// What each running call of this conversation can be stopped or moved to
+  /// the background through, by the call it answers.
+  final _actions = <String, TurnAction>{};
+
+  /// [action] is the call [TurnAction.callId]'s, while it runs.
+  void attached(TurnAction action) => _actions[action.callId] = action;
+
+  /// What the user may do to the sub-agent call [callId] while it runs; null
+  /// where nothing of that call is still working.
+  @override
+  CallControls? actionOf(String callId) {
+    final action = _actions[callId];
+    if (action != null) {
+      if (action.canStop || action.canBackground) return action;
+      _actions.remove(callId);
+    }
+    // One carried on after a restart, or listed without a call of this turn's
+    // behind it: what there is is the chat's to stop.
+    final listed = running.value.firstWhereOrNull((a) => a.callId == callId);
+    return listed == null ? null : _ListedCall(this, listed);
+  }
+
   /// Sub-agent [id], where [_parent] started it: in [conversation], or
   /// asked since.
   Future<_SubAgent?> reopen(String id, List<Message> conversation) async =>
@@ -105,23 +139,22 @@ class _Children implements ChatSubAgents {
     }
   }
 
-  /// [task], a call started in the background — answered so — whose
-  /// sub-agent never began it, still waiting for a place when the app went,
-  /// asked again. A wait stopped is written down as it ends, so only one the
-  /// app's going cut off is here.
+  /// [task], a call answered as one in the background whose sub-agent never
+  /// began it, still waiting for a place when the app went, asked again. A
+  /// wait stopped is written down as it ends, so only one the app's going
+  /// cut off is here.
   Future<void> _askAgain(
     ToolCall task,
     ToolResult answer,
     _SubAgent? opened,
   ) async {
-    // Started in the background, as the call asked: anything else was
-    // answered, or refused, where it was made.
-    if (answer.returnCode != 0) return;
+    // Answered as started in the background, whatever the call asked for:
+    // anything else was answered, or refused, where it was made.
+    if (!answer.backgrounded) return;
     final args = decodeArgs(task.argumentsJson);
     if (args case {
       "agent": final String agent,
       "prompt": final String prompt,
-      "background": true,
     }) {
       await _startAgain(task.id, agent, prompt, opened);
     }
@@ -221,6 +254,8 @@ class _Children implements ChatSubAgents {
     final asked = _asked[id];
     final listed = asked != null && (asked.room.state.isRunning || _waits(id));
     running.value = listed ? [...rest, asked.info] : rest;
+    // A call nothing can be done to any more leaves no handle behind.
+    if (!listed) _actions.remove(asked?.info.callId);
   }
 
   /// Only a chat's holds any: every sub-agent in the chat, at any depth,
@@ -260,6 +295,7 @@ class _Children implements ChatSubAgents {
   /// Its chat is gone: no wait is given a place, and nothing is listed.
   void close() {
     slots.close();
+    _actions.clear();
     running.value = const [];
   }
 
@@ -284,4 +320,25 @@ class _Children implements ChatSubAgents {
     if (room == null || !room.state.isRunning) return;
     await room.abort();
   }
+}
+
+/// A sub-agent listed at work whose call is the chat's to stop: one carried
+/// on after a restart, or one started in the background.
+final class _ListedCall implements CallControls {
+  _ListedCall(this._children, this.listed);
+
+  final _Children _children;
+  final RunningSubAgent listed;
+
+  @override
+  bool get canStop => _children.at(listed.id) != null;
+
+  @override
+  bool get canBackground => false;
+
+  @override
+  Future<void> stop() => _children.stop(listed.id);
+
+  @override
+  Future<bool> background() async => false;
 }

@@ -299,24 +299,39 @@ is not speaking is queued from the start.
 each kind and opens or closes the whole of it; open, the steers and then the
 queued says follow, each kind under its label.
 
-**The tray offers the same three things on every row.** A steer can be sent
-after the turn instead (`queueSteer`), a queued say said into the running turn
-now (`steerQueued`); either can be taken back into the composer (`withdrawSay`,
-its files read back from the chat's `resources/` where sending saved them and
-deleted there, ahead of anything typed since; a resend saves its own) or removed
-(`removeSay`, its files deleted). A steer is not on the log, so nothing is
-written. A queued say is, so it is written down as taken back before its turn
-(`RetractRecord`, `Retraction.beforeItsTurn`): the projection skips it and the
-page draws no row for it. Sent now, the steer is a copy under an id of its own,
-since the queued one stays on the log. Unsent says left by a stop or a failure
-are no longer waiting, and are drawn in the conversation, which the next turn
-reads.
+**A steered say can be read at the step the turn is on now.** `steerNow` asks
+the turn whose inbox holds the say to read the box (`SteerInbox.preempt()`):
+what it is blocked on ends — the running command or sub-agent is moved to the
+background, the model stream it is streaming is cut, the calls left in the
+message are answered `notExecuted` — and the box is taken at the step that
+follows. Not offered while the room is `waitingOnYou`, and on a turn whose
+shell cannot leave a job running a command is waited on as before.
 
-A mirror sends the queue flag with the prompt (`SyncPromptSend.queue`); an
-older home device ignores it and queues everything. The tray is the home
-device's view state and is not sent, so on a mirror a steer shows nothing
-until it lands in the reply, and a queued say is drawn in the conversation as
-it lands.
+**A steer's row offers four things.** Read now (`steerNow`), sent after the
+turn instead (`queueSteer`), taken back into the composer (`withdrawSay`, its
+files read back from the chat's `resources/` where sending saved them and
+deleted there, ahead of anything typed since; a resend saves its own) or
+removed (`removeSay`, its files deleted). A steered say is not on the log, so
+none of that is written. A queued say's row offers three — sent at the next
+step (`steerQueued`, a copy under an id of its own since the queued one stays
+on the log), taken back, removed — and being on the log it is written down as
+taken back before its turn (`RetractRecord`, `Retraction.beforeItsTurn`): the
+projection skips it and the page draws no row for it. Unsent says left by a
+stop or a failure are no longer waiting, and are drawn in the conversation,
+which the next turn reads.
+
+**What a call offers is in the view, not the host.** `ChatViewState.actions`
+maps a call id to its `CallControls` — a command the chat waits on or a
+sub-agent answering it — filled by `Background.list()` from the running jobs
+and sub-agents. A card reads the one map for Stop and Run in the background,
+on this device and on a mirror alike; there is no host method to stop one.
+
+A mirror sends the queue flag with the prompt (`SyncPromptSend.queue`), is
+sent the steered says with the turn's state (`SyncTurnState.steering`) and the
+commands the turn waits on (`SyncTurnState.calls` — blocking jobs, which no log
+carries), and so builds `CallControls` for them over `callStop` and
+`callBackground`; a steered say is read with `steerNow`. A queued say is drawn
+in the conversation as it lands.
 
 **Abort stops the room whole.** Every running turn is ended `aborted`, the
 queue of unsaid says is dropped, and the schedule is cleared — whatever

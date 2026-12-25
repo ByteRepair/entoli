@@ -7,7 +7,7 @@ import "package:entoli_core/model/models.dart"
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
 import "package:entoli_core/model/sync/protocol.dart"
-    show SyncAsk, SyncChatSnapshot;
+    show SyncAsk, SyncChatSnapshot, SyncSteering;
 import "package:entoli_core/store/chat_files.dart" show ChatFiles;
 import "package:flutter/foundation.dart";
 
@@ -111,6 +111,8 @@ class MirrorChat {
   String? status;
   String? retry;
   List<RunningSubAgent> runningSubAgents = const [];
+  List<SyncSteering> steering = const [];
+  List<String> calls = const [];
 
   final Map<String, List<ChatRecord>> subAgents = {};
 

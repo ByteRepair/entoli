@@ -167,6 +167,9 @@ class ChatController extends Notifier<ChatViewState>
   Future<bool> steerQueued(String id) => _room.steerQueued(id);
 
   @override
+  bool steerNow(String id) => _room.steerNow(id);
+
+  @override
   Future<Draft?> withdrawSay(String id) => _room.withdrawSay(id);
 
   @override
@@ -174,6 +177,9 @@ class ChatController extends Notifier<ChatViewState>
 
   @override
   bool steers(String text) => _room.steers(text);
+
+  @override
+  bool get waitingEditable => true;
 
   @override
   Future<void> resume() => _gate.enter(_room.resume);

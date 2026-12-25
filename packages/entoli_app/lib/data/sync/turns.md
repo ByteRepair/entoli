@@ -34,8 +34,19 @@ that and nothing else reads it.
 The chat's sub-agents at work ride on `turnState` too (`subAgents`, a list of
 `RunningSubAgent`), since a background one outlives the turn and is no more in
 `conv.jsonl` than the spinner is; a mirror draws them in its strip as the home
-device does. Stopping one there is `subAgentStop{chatId, agentId}`, taken like
-`turnAbort`. Both made the protocol 13.
+device does. Both made the protocol 13.
+
+**The steered says and the calls' controls made the protocol 16.** A say
+steering the turn is not on the log until read, so the tray's rows travel with
+the turn state (`steering`: `SyncSteering{id, text}`), and a mirror's tray
+offers the same verbs the home device's does: `steerNow{chatId, messageId}`
+reads one now, `callStop{chatId, callId}` stops the call the turn is waiting
+on — a command or a sub-agent, which is `subAgentStop` folded in — and
+`callBackground{chatId, callId}` lets it run on. The commands a turn waits on
+are in the turn state too (`calls`: the blocking jobs' call ids), since a
+mirror has no jobs of its own to read them from. The home device serves them
+through the call's `CallControls` in its room's view (`ChatViewState.actions`),
+the object its own card acts through.
 
 `RemoteTurnDriver` is the home end, read once in `main` for its effect the way
 `TurnKeepAlive` is. It holds one `ChatController` open per **watched** chat,

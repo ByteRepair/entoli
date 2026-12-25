@@ -5,6 +5,7 @@ import "../../model/agent_browser.dart";
 import "../../model/ask.dart";
 import "../../model/file_tools.dart";
 import "../../model/permission.dart" show ApproveMode;
+import "../../model/turn_action.dart";
 import "../../model/shell.dart";
 import "../../model/delegation.dart";
 import "../../model/todo.dart";
@@ -120,6 +121,10 @@ abstract interface class Turn {
 
   bool get cancelled;
 
+  /// Whether the user asked to be read now since this step began: what the
+  /// step is blocked on ends, and what was steered is read at the step after.
+  bool get preempted;
+
   /// [wait], or null where the turn is stopped first.
   Future<T?> untilStopped<T>(Future<T> wait);
 
@@ -135,7 +140,8 @@ abstract interface class Turn {
   /// on the reply — and on the call's result, for the model.
   Future<ImageEvent> saved(LlmAttachment image);
 
-  /// [run]'s result, with its output reported as it prints and the run
-  /// killed by a stop.
-  Future<ShellResult> track(LlmToolCall call, ShellRun run);
+  /// [action]'s result: the call waits on it while the work runs, output
+  /// reported as it prints, and a stop or a steer read now ends the wait. See
+  /// [TurnAction] for the two things a user may do to a call while it runs.
+  Future<ShellResult> perform(TurnAction action);
 }

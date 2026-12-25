@@ -23,12 +23,14 @@ import "ish_ffi.dart";
 /// is the `Shell` that drives it through the FFI bridge
 /// (`tool/ios/ish/ish_bridge.c`). See ios/AGENTS.md.
 ///
-/// It does not extend `LocalShell`: `LocalShell`'s persistent session is a
-/// single child process whose stdin is fed base64 lines and whose stdout is
-/// read for a marker, and iOS has no child process to be. This carries its own
-/// session map, each entry an iSH handle driven through `ish_ffi.dart` on that
-/// session's own long-lived background isolate, so a guest command does not
-/// block the UI and one chat's command does not wait on another chat's. A
+/// It does not extend `LocalShell`: `LocalShell` runs one process per command
+/// with the chat's state in `.entoli-shell/`, and iOS has no child process to
+/// be. This keeps one persistent guest shell per chat instead — booting the
+/// guest per command would cost too much — a single guest process whose stdin
+/// is fed base64 lines and whose stdout is read for a marker. This carries its
+/// own session map, each entry an iSH handle driven through `ish_ffi.dart` on
+/// that session's own long-lived background isolate, so a guest command does
+/// not block the UI and one chat's command does not wait on another chat's. A
 /// stop does not ride that isolate — it is parked in its run's poll/read
 /// loop for the run's whole life, so a message would queue behind the run it
 /// is meant to end — so interrupt and its escalation go straight to the
@@ -39,8 +41,7 @@ import "ish_ffi.dart";
 /// to the C bridge and runs inside the guest's own `/bin/sh`, so a `cd` or an
 /// `export` in one emulated command sticks for the next, the same contract the
 /// host shell keeps. The marker the guest writes back is parsed for the exit
-/// code and the directory the shell is now in, the same way `LocalShell._Session`
-/// parses its child process's output.
+/// code and the directory the shell is now in.
 class IshShell extends Shell {
   IshShell({
     required this.rootfsDir,

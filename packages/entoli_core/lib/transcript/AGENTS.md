@@ -70,8 +70,8 @@ knowing only the one below:
   (`nestedTranscriptViewProvider`).
 - **The host** (`transcript/host.dart`). Everything the drawing reads of its
   chat goes through `TranscriptHost`: the view state, the plan, a sub-agent's
-  live message, an agent's face, an attachment's bytes, a job's log, stopping a
-  job, and where the workspace is. None of it reaches
+  live message, an agent's face, an attachment's bytes, a job's log, and where
+  the workspace is. None of it reaches
   `packages/entoli_app/lib/providers.dart`, so the drawing runs with no app
   behind it. The app's `AppTranscriptHost` maps it onto the chat providers;
   `packages/entoli_app/lib/core/app_transcript_bindings.dart` binds it, the
@@ -100,7 +100,10 @@ The `bash` call that started a job is drawn as the job (`JobActivity`, from
 or lost. Running, the label says "Running in the background" and the drawer
 has the command, "Running · pid" under the title, Stop beside the close
 button, and the end of the log as it grows (re-read every half second while
-the file changes). Ended, it says how, from the log's `jobEnded` call event
+the file changes). Stop and Run in the background are `liveCallActions`
+(`activities/tool_run.dart`), read from the chat's `CallControls` for the
+call — the one place they come from, for a command and a sub-agent, a
+foreground call and a job. Ended, it says how, from the log's `jobEnded` call event
 (see "The conversation log" in `packages/entoli_core/lib/model/AGENTS.md`),
 with the last lines the chat kept and an Open log button to the whole log in
 `TextFilePage`, disabled once the workspace no longer has the file and absent on

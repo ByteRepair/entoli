@@ -147,18 +147,21 @@ List<RunningThing> jobsRunning(
   ChatViewState view,
   String chatId,
 ) => [
+  // A job a call waits on is drawn in the reply, with what it is printing;
+  // the pill is for what runs with nobody waiting.
   for (final job in view.runningJobs.values)
-    RunningThing(
-      kind: RunningKind.job,
-      group: "background task",
-      label: firstLine(job.command),
-      mono: true,
-      tooltip: ref.tr.transcript.backgroundJobId(id: job.id),
-      opens: OpensDetail(
-        JobActivity(command: job.command, jobId: job.id),
-        Run(chatId: chatId, callId: job.callId),
+    if (!job.blocking)
+      RunningThing(
+        kind: RunningKind.job,
+        group: "background task",
+        label: firstLine(job.command),
+        mono: true,
+        tooltip: ref.tr.transcript.backgroundJobId(id: job.id),
+        opens: OpensDetail(
+          JobActivity(command: job.command, jobId: job.id),
+          Run(chatId: chatId, callId: job.callId),
+        ),
       ),
-    ),
 ];
 
 /// The sub-agents at work, a background one's included after its turn has

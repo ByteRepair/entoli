@@ -17,7 +17,16 @@ abstract interface class RemoteTurns {
   });
   void resume(String chatId);
   void abort(String chatId);
-  void stopSubAgent(String chatId, String agentId);
+
+  /// Stop the call [callId]'s work in [chatId]: a command a turn waits on,
+  /// or a sub-agent answering it.
+  void stopCall(String chatId, String callId);
+
+  /// Let the call [callId] run on in the background, answered at once.
+  void backgroundCall(String chatId, String callId);
+
+  /// Read the say [messageId] steering [chatId]'s turn now.
+  void steerNow(String chatId, String messageId);
   void approve(String chatId, String approvalId, bool allow);
   void answer(String chatId, String requestId, List<String?> answers);
   void editResend(String chatId, String messageId, String text);
