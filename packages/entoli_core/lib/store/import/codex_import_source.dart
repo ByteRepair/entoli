@@ -38,7 +38,7 @@ class CodexImportSource extends ImportSource {
     final rootIssues = <String>[];
     final root = _root(roots, rootIssues);
     final data = ImportData(tool: tool, root: root);
-    final chatIssues = data.issuesOf(ImportKind.chats)..addAll(rootIssues);
+    final chats = data.issuesOf(ImportKind.chats)..addAll(rootIssues);
     if (root == null) return data;
     final files = ImportFiles(context.fs);
     final prompts = PromptFiles(files);
@@ -46,7 +46,7 @@ class CodexImportSource extends ImportSource {
     final agents = data.issuesOf(ImportKind.agents);
     final mcp = data.issuesOf(ImportKind.mcpServers);
 
-    final threads = await _threadsOf(root, chatIssues);
+    final threads = await _threadsOf(root, chats);
 
     final rollouts = [
       for (final dir in [
@@ -56,7 +56,7 @@ class CodexImportSource extends ImportSource {
         ...files.filesUnder(
           dir,
           suffixes: const {".jsonl", ".jsonl.zst"},
-          issues: chatIssues,
+          issues: chats,
         ),
     ]..sort((a, b) => a.path.compareTo(b.path));
     final seenRollouts = <String>{};
@@ -68,7 +68,7 @@ class CodexImportSource extends ImportSource {
         file,
         roots,
         threads,
-        chatIssues,
+        chats,
       );
       if (conversation != null) data.conversations.add(conversation);
     }
@@ -76,7 +76,7 @@ class CodexImportSource extends ImportSource {
         .where((key) => !seenRollouts.contains(key))
         .length;
     if (orphans > 0) {
-      chatIssues.add("$orphans thread(s) have no session file on this machine");
+      chats.add("$orphans thread(s) have no session file on this machine");
     }
 
     final globalInstructions = p.join(root, "AGENTS.md");

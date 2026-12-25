@@ -10,6 +10,7 @@ import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/import/conversation_importer.dart";
 import "package:entoli_core/model/import/import_context.dart";
 import "package:entoli_core/model/import/import_ledger.dart";
+import "package:entoli_core/model/import/import_source.dart";
 import "package:entoli_core/model/import/import_targets.dart";
 import "package:entoli_core/model/import/import_tool.dart";
 import "package:entoli_core/model/import/import_types.dart";
@@ -74,6 +75,26 @@ void main() {
     excludedRoots: [p.join(tmp.path, "entoli-data")],
     env: const {"CODEX_HOME": ""},
   );
+
+  Future<List<KindReport>> importAll(
+    ImportSource source,
+    ImportSelection selection,
+  ) async => [
+    await source.importChats(selection),
+    await source.importInstructions(selection),
+    await source.importSkills(selection),
+    await source.importAgents(selection),
+    await source.importMcpServers(selection),
+  ];
+
+  void createDb(String path, void Function(sqlite.Database) body) {
+    final db = sqlite.sqlite3.open(path);
+    try {
+      body(db);
+    } finally {
+      db.dispose();
+    }
+  }
 
   List<String> textsOf(List<ChatRecord> records) => [
     for (final record in records)
@@ -229,11 +250,8 @@ void main() {
       "import writes the words, prompts and servers, never secrets",
       () async {
         const selection = ImportSelection(tools: {ImportTool.claude});
-        final chats = await source.importChats(selection);
-        final instructions = await source.importInstructions(selection);
-        final skills = await source.importSkills(selection);
-        final agents = await source.importAgents(selection);
-        final mcpServers = await source.importMcpServers(selection);
+        final [chats, instructions, skills, agents, mcpServers] =
+            await importAll(source, selection);
         expect(chats.imported, 1);
         expect(chats.projects, 1);
         expect(instructions.imported, 2);
@@ -478,11 +496,8 @@ void main() {
         final before = File(dbPath).readAsBytesSync();
 
         const selection = ImportSelection(tools: {ImportTool.codex});
-        final chats = await source.importChats(selection);
-        final instructions = await source.importInstructions(selection);
-        final skills = await source.importSkills(selection);
-        final agents = await source.importAgents(selection);
-        final mcpServers = await source.importMcpServers(selection);
+        final [chats, instructions, skills, agents, mcpServers] =
+            await importAll(source, selection);
         expect(chats.imported, 2);
         expect(chats.projects, 1);
         expect(instructions.imported, 2);
@@ -575,15 +590,6 @@ void main() {
     late _Ledger ledger;
     late T3CodeImportSource source;
 
-    void createDb(String name, void Function(sqlite.Database) body) {
-      final db = sqlite.sqlite3.open(p.join(root, name));
-      try {
-        body(db);
-      } finally {
-        db.dispose();
-      }
-    }
-
     setUp(() {
       project = p.join(home, "proj");
       Directory(project).createSync(recursive: true);
@@ -597,7 +603,7 @@ void main() {
           },
         }),
       );
-      createDb("state.sqlite", (db) {
+      createDb(p.join(root, "state.sqlite"), (db) {
         db
           ..execute(
             "CREATE TABLE projection_threads (id TEXT, title TEXT, cwd TEXT, "
@@ -623,7 +629,7 @@ void main() {
             ["t1", "assistant", "Hi from t3", 1767261601000],
           );
       });
-      createDb("statev2.sqlite", (db) {
+      createDb(p.join(root, "statev2.sqlite"), (db) {
         db
           ..execute(
             "CREATE TABLE orchestration_v2_projection_threads "
@@ -775,7 +781,7 @@ void main() {
 
     test("a database without a messages table is reported", () async {
       File(p.join(root, "state.sqlite")).deleteSync();
-      createDb("state.sqlite", (db) {
+      createDb(p.join(root, "state.sqlite"), (db) {
         db.execute(
           "CREATE TABLE projection_threads (id TEXT, title TEXT, cwd TEXT)",
         );
@@ -796,7 +802,7 @@ void main() {
 
     test("a messages table without its text column is reported", () async {
       File(p.join(root, "state.sqlite")).deleteSync();
-      createDb("state.sqlite", (db) {
+      createDb(p.join(root, "state.sqlite"), (db) {
         db.execute(
           "CREATE TABLE projection_threads (id TEXT, title TEXT, cwd TEXT)",
         );

@@ -307,7 +307,6 @@ class ToolReport {
   Iterable<KindReport> get failedKinds =>
       kinds.where((report) => report.incomplete);
 
-  int get projects => kinds.fold(0, (n, report) => n + report.projects);
   int get skipped => kinds.fold(0, (n, report) => n + report.skipped);
   int get failed => kinds.fold(0, (n, report) => n + report.failed);
 

@@ -345,27 +345,7 @@ class _Report extends StatelessWidget {
                   ].join(" · "),
                   style: theme.textTheme.bodySmall,
                 ),
-                if (tool.failedKinds.toList() case final failed
-                    when failed.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    tr.devices.importFailedHeading,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  for (final kind in failed) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        "• ${_kindLabel(context, kind.kind)}",
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ),
-                    for (final issue in kind.issues)
-                      _issueLine(context, issue, indent: 14),
-                  ],
-                ],
+                if (tool.failedKinds.isNotEmpty) _failures(context, tool),
               ],
             ),
           ),
@@ -379,19 +359,39 @@ class _Report extends StatelessWidget {
   }
 }
 
-/// A line about what an import could not read or write.
-Widget _issueLine(BuildContext context, String issue, {double indent = 34}) {
+/// The kinds that could not run or arrived incomplete, and what each could not
+/// read or write.
+Widget _failures(BuildContext context, ToolReport tool) {
+  final tr = context.tr;
   final theme = Theme.of(context);
-  return Padding(
-    padding: EdgeInsets.only(left: indent, top: 2),
-    child: Text(
-      issue,
-      style: theme.textTheme.bodySmall?.copyWith(
-        color: theme.colorScheme.onSurfaceVariant,
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: 4),
+      Text(
+        tr.devices.importFailedHeading,
+        style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
       ),
-    ),
+      for (final kind in tool.failedKinds) ...[
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Text(
+            "• ${_kindLabel(context, kind.kind)}",
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+        for (final issue in kind.issues) _issueLine(context, issue, indent: 14),
+      ],
+    ],
   );
 }
+
+/// A line about what an import could not read or write.
+Widget _issueLine(BuildContext context, String issue, {double indent = 34}) =>
+    Padding(
+      padding: EdgeInsets.only(left: indent, top: 2),
+      child: mutedParagraph(context, issue),
+    );
 
 String _kindLabel(BuildContext context, ImportKind kind) {
   final tr = context.tr;

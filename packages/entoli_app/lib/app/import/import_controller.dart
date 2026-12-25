@@ -70,6 +70,9 @@ class ImportController extends Notifier<ImportState> {
       clearScan: true,
       clearReport: true,
     );
+    for (final source in state.sources) {
+      source.forget();
+    }
   }
 
   void select(ImportSelection selection) =>

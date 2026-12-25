@@ -42,28 +42,29 @@ class T3CodeImportSource extends ImportSource {
     if (root == null) return data;
     final files = ImportFiles(context.fs);
 
+    final mcp = data.issuesOf(ImportKind.mcpServers);
     final settings = await files.json(
       p.join(root, "settings.json"),
-      issues: data.issuesOf(ImportKind.mcpServers),
+      issues: mcp,
     );
     if (settings is Map) addJsonMcpServers(settings["mcpServers"], data);
 
     // V1 first, V2 second: V2 copied V1 on first launch and its copy is the
     // one kept where both hold the same thread.
-    final issues = data.issuesOf(ImportKind.chats);
+    final chats = data.issuesOf(ImportKind.chats);
     final conversations = <String, ImportedConversation>{};
     await _readDatabase(
       p.join(root, "state.sqlite"),
       roots,
       conversations,
-      issues,
+      chats,
       readLegacy: false,
     );
     await _readDatabase(
       p.join(root, "statev2.sqlite"),
       roots,
       conversations,
-      issues,
+      chats,
       readLegacy: true,
     );
     data.conversations.addAll(conversations.values);

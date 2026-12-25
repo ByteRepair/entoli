@@ -37,19 +37,21 @@ class ImportData {
 
   /// The distinct project folders the conversations and project-scoped items
   /// name, as projects to merge into or make.
-  List<ImportedProject> get projects => [
-    for (final folder in {...projectFolders}.toList()..sort())
-      ImportedProject.of(folder),
-  ];
+  List<ImportedProject> get projects => _projectsOf(projectFolders);
 
   /// The projects [kind] needs: only its own items' folders, and only those
   /// picked in the review.
   List<ImportedProject> projectsFor(
     ImportKind kind,
     ImportSelection selection,
-  ) => [
-    for (final folder in {..._foldersOf(kind)}.toList()..sort())
-      if (selection.includesFolder(folder)) ImportedProject.of(folder),
+  ) => _projectsOf(_foldersOf(kind), keep: selection.includesFolder);
+
+  static List<ImportedProject> _projectsOf(
+    Iterable<String> folders, {
+    bool Function(String folder)? keep,
+  }) => [
+    for (final folder in {...folders}.toList()..sort())
+      if (keep?.call(folder) ?? true) ImportedProject.of(folder),
   ];
 
   Iterable<String> _foldersOf(ImportKind kind) sync* {

@@ -27,24 +27,19 @@ class ImportRun {
     issues: data.allIssues,
   );
 
-  Future<KindReport> importChats(
-    ImportData data,
-    ImportSelection selection,
-  ) async {
-    final tally = _Tally(data.issuesOf(ImportKind.chats));
-    await _makeProjects(data, ImportKind.chats, selection, tally);
-    for (final conversation in data.conversations) {
-      await tally.write(
-        () => context.conversations.importOne(
+  Future<KindReport> importChats(ImportData data, ImportSelection selection) =>
+      _importItems(
+        data,
+        ImportKind.chats,
+        selection,
+        data.conversations,
+        (conversation, issues) => context.conversations.importOne(
           data.tool,
           conversation,
           selection,
-          issues: tally.issues,
+          issues: issues,
         ),
       );
-    }
-    return tally.report(ImportKind.chats);
-  }
 
   Future<KindReport> importInstructions(
     ImportData data,
@@ -54,7 +49,7 @@ class ImportRun {
     ImportKind.instructions,
     selection,
     data.instructions,
-    context.prompts.importInstructions,
+    (item, _) => context.prompts.importInstructions(item),
   );
 
   Future<KindReport> importSkills(ImportData data, ImportSelection selection) =>
@@ -63,7 +58,7 @@ class ImportRun {
         ImportKind.skills,
         selection,
         data.skills,
-        context.prompts.importSkill,
+        (item, _) => context.prompts.importSkill(item),
       );
 
   Future<KindReport> importAgents(ImportData data, ImportSelection selection) =>
@@ -72,7 +67,7 @@ class ImportRun {
         ImportKind.agents,
         selection,
         data.agents,
-        context.prompts.importAgent,
+        (item, _) => context.prompts.importAgent(item),
       );
 
   Future<KindReport> importMcpServers(
@@ -83,18 +78,18 @@ class ImportRun {
     ImportKind.mcpServers,
     selection,
     data.mcpServers,
-    context.targets.addMcpServer,
+    (item, _) => context.targets.addMcpServer(item),
   );
 
   /// Writes the items of one kind one at a time: a folder the review left out
   /// is skipped, and an item that throws is one failure that does not stop the
-  /// rest.
+  /// rest. [write] is handed the kind's issue list for notes it adds itself.
   Future<KindReport> _importItems<T extends ProjectScoped>(
     ImportData data,
     ImportKind kind,
     ImportSelection selection,
     List<T> items,
-    Future<ImportOutcome> Function(T item) write,
+    Future<ImportOutcome> Function(T item, List<String> issues) write,
   ) async {
     final tally = _Tally(data.issuesOf(kind));
     await _makeProjects(data, kind, selection, tally);
@@ -103,7 +98,7 @@ class ImportRun {
         tally.skipped++;
         continue;
       }
-      await tally.write(() => write(item));
+      await tally.write(() => write(item, tally.issues));
     }
     return tally.report(kind);
   }
