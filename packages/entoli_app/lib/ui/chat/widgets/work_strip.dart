@@ -38,32 +38,72 @@ class WorkStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final plan = this.plan?.live;
-    if (plan == null && goal == null) return const SizedBox.shrink();
-    final scheme = Theme.of(context).colorScheme;
-
-    final String tip;
-    final Widget line;
-    final ({IconData icon, String tooltip, String command})? toggle;
-    if (plan != null) {
-      tip = [plan.headline(context.tr), ?plan.reason].join(" · ");
-      line = _line(
-        context,
-        glyph: planGlyph(plan.status),
-        colour: plan.isActive || plan.status == PlanStatus.done
-            ? scheme.primary
-            : scheme.onSurfaceVariant,
-        label: plan.status.label.said(context.tr),
-        text: [
-          plan.title ?? context.tr.transcript.plan,
-          if (progress case (final done, final total))
-            context.tr.transcript.doneOfTotalTasksDone(
-              done: done,
-              total: total,
+    final row = plan != null
+        ? _WorkRow.plan(context, plan, progress)
+        : switch (goal) {
+            final goal? => _WorkRow.goal(context, goal),
+            null => null,
+          };
+    if (row == null) return const SizedBox.shrink();
+    return Tooltip(
+      message: row.tip,
+      child: StripSurface(
+        padding: const EdgeInsets.only(left: 12, top: 2, bottom: 2),
+        child: Row(
+          children: [
+            Expanded(child: row.line(context)),
+            if (row.toggle case final toggle?)
+              ActionIcon(
+                icon: toggle.icon,
+                tooltip: toggle.tooltip,
+                onPressed: () => onCommand(toggle.command),
+              ),
+            ActionIcon(
+              icon: Icons.close,
+              tooltip: row.clear.tooltip,
+              onPressed: () => onCommand(row.clear.command),
             ),
-        ].join(" · "),
-      );
-      final steers = plan.isActive || plan.isPaused;
-      toggle = !steers
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One kind of tracked work as the strip draws it: the glyph, colour and words
+/// of the state it stands in, and the controls it offers.
+class _WorkRow {
+  const _WorkRow({
+    required this.glyph,
+    required this.colour,
+    required this.label,
+    required this.text,
+    required this.tip,
+    required this.toggle,
+    required this.clear,
+  });
+
+  /// The plan's row: its state, its title and how far its tasks have got.
+  factory _WorkRow.plan(
+    BuildContext context,
+    PlanState plan,
+    (int done, int total)? progress,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final steers = plan.isActive || plan.isPaused;
+    return _WorkRow(
+      glyph: planGlyph(plan.status),
+      colour: plan.isActive || plan.status == PlanStatus.done
+          ? scheme.primary
+          : scheme.onSurfaceVariant,
+      label: plan.status.label.said(context.tr),
+      text: [
+        plan.title ?? context.tr.transcript.plan,
+        if (progress case (final done, final total))
+          context.tr.transcript.doneOfTotalTasksDone(done: done, total: total),
+      ].join(" · "),
+      tip: [plan.headline(context.tr), ?plan.reason].join(" · "),
+      toggle: !steers
           ? null
           : (
               icon: plan.isActive ? Icons.pause : Icons.play_arrow,
@@ -73,22 +113,28 @@ class WorkStrip extends StatelessWidget {
               command: plan.isActive
                   ? const PlanPause().text
                   : const PlanResume().text,
-            );
-    } else {
-      final goal = this.goal!;
-      tip = [goal.headline(context.tr), ?goal.reason].join(" · ");
-      line = _line(
-        context,
-        glyph: goalGlyph(goal.status),
-        colour: switch (goal.status) {
-          GoalStatus.active || GoalStatus.met => scheme.primary,
-          GoalStatus.paused => scheme.onSurfaceVariant,
-          GoalStatus.blocked => scheme.error,
-        },
-        label: goal.status.label.said(context.tr),
-        text: goal.objective,
-      );
-      toggle = goal.status == GoalStatus.met
+            ),
+      clear: (
+        tooltip: context.tr.chat.clearThePlan,
+        command: const PlanClear().text,
+      ),
+    );
+  }
+
+  /// The goal's row: its status and objective.
+  factory _WorkRow.goal(BuildContext context, ChatGoal goal) {
+    final scheme = Theme.of(context).colorScheme;
+    return _WorkRow(
+      glyph: goalGlyph(goal.status),
+      colour: switch (goal.status) {
+        GoalStatus.active || GoalStatus.met => scheme.primary,
+        GoalStatus.paused => scheme.onSurfaceVariant,
+        GoalStatus.blocked => scheme.error,
+      },
+      label: goal.status.label.said(context.tr),
+      text: goal.objective,
+      tip: [goal.headline(context.tr), ?goal.reason].join(" · "),
+      toggle: goal.status == GoalStatus.met
           ? null
           : (
               icon: goal.isActive ? Icons.pause : Icons.play_arrow,
@@ -98,46 +144,34 @@ class WorkStrip extends StatelessWidget {
               command: goal.isActive
                   ? const GoalPause().text
                   : const GoalResume().text,
-            );
-    }
-
-    return Tooltip(
-      message: tip,
-      child: StripSurface(
-        padding: const EdgeInsets.only(left: 12, top: 2, bottom: 2),
-        child: Row(
-          children: [
-            Expanded(child: line),
-            if (toggle case final t?)
-              ActionIcon(
-                icon: t.icon,
-                tooltip: t.tooltip,
-                onPressed: () => onCommand(t.command),
-              ),
-            ActionIcon(
-              icon: Icons.close,
-              tooltip: plan != null
-                  ? context.tr.chat.clearThePlan
-                  : context.tr.chat.clearTheGoal,
-              onPressed: () => onCommand(
-                plan != null ? const PlanClear().text : const GoalClear().text,
-              ),
             ),
-          ],
-        ),
+      clear: (
+        tooltip: context.tr.chat.clearTheGoal,
+        command: const GoalClear().text,
       ),
     );
   }
 
-  /// One line of the work strip: a glyph, the state the work stands in, and
-  /// what it is about.
-  Widget _line(
-    BuildContext context, {
-    required TranscriptGlyph glyph,
-    required Color colour,
-    required String label,
-    required String text,
-  }) {
+  final TranscriptGlyph glyph;
+  final Color colour;
+
+  /// The state it stands in, "Plan paused".
+  final String label;
+
+  /// What it is about: the plan's title and progress, the goal's objective.
+  final String text;
+
+  /// What the whole strip says on hover: its state and why it stands there.
+  final String tip;
+
+  /// Pause or resume, where the work has one.
+  final ({IconData icon, String tooltip, String command})? toggle;
+
+  final ({String tooltip, String command}) clear;
+
+  /// The row's line: a glyph, the state the work stands in, and what it is
+  /// about.
+  Widget line(BuildContext context) {
     final theme = Theme.of(context);
     final quiet = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
