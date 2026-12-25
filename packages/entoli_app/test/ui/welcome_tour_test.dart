@@ -25,6 +25,7 @@ import "package:entoli_core/model/llm_provider.dart";
 import "package:entoli_core/model/model_registry.dart" show ModelCatalog;
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/rootfs.dart";
+import "package:entoli_core/transcript/translation.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/initial_setup_gate.dart";
 import "package:entoli_app/ui/selection.dart";
@@ -634,6 +635,11 @@ void main() {
       app = TestApp.create(linuxHost: const ProotLinux("arm64-v8a"));
       final plan = app.container.read(setupPlanProvider);
       expect(plan.steps, [isA<ModelCatalogSetup>(), isA<AlpineSetup>()]);
+      final tr = app.container.read(translationProvider);
+      expect(
+        [for (final step in plan.steps) step.subtitle.said(tr)],
+        ["Downloading model catalog.", "Setting up the terminal environment."],
+      );
     });
 
     test("a phone whose agent browses in its own WebView installs no "
@@ -656,6 +662,10 @@ void main() {
       final plan = app.container.read(setupPlanProvider);
       expect(plan.steps, [isA<ModelCatalogSetup>(), isA<HeliumSetup>()]);
       expect(plan.progress, isA<PlanProgress>());
+      expect(
+        plan.steps.last.subtitle.said(app.container.read(translationProvider)),
+        "Setting up the embedded browser.",
+      );
     });
 
     test("an app's own sources run in the order it lists them", () {
