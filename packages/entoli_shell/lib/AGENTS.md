@@ -85,44 +85,33 @@ before its first chat — the startup tools' install runs in one — or one a us
 deleted from the Files app. So `_spawnInGroup` makes it before `Process.start`,
 in the one place both the one-shot and the persistent paths spawn through.
 
-**The commands run in one shell per chat, and its state is machine state the
-conversation builds on.** A fresh subshell per command made a `cd` or an
+**Each command is a shell of its own, and the chat's state is what its trap
+wrote down.** A fresh subshell per command with nothing kept made a `cd` or an
 `export` a private joke: the model moved the shell in one command, and the next
-command was back in the workspace having heard nothing. So a chat has one
-non-interactive shell — the agent's `bash` and the user's `!` share it, and it
-is keyed by the chat's own workspace, which is unique to the chat — and what one
-command did to the directory or the environment stands for the next.
+was back in the workspace having heard nothing. The chat still keeps that
+state, but in a directory of its workspace now — `.entoli-shell/cwd` and
+`.entoli-shell/env` (`export -p` text) — because a command is a process that
+ends: one run's output goes to a job's log and its call may be left running,
+so the shell cannot be a process every later command queues behind. The script
+sources what is there and `cd`s to it; an `EXIT` trap writes both back, and an
+`INT` trap writes them and exits 130. A guest's standing directory is a guest
+path, kept and restored the same way. `restart` drops both; a change in what
+the shell runs under (its driver's command or the composed environment) drops
+what was exported, as a respawn used to. A sandboxed run follows and reports
+the directory but keeps its exports its own, and a sub-agent's one-shot keeps
+neither. `Shell.standingIn` and the composer's bar read the same directory.
 
-Each command crosses as one base64 line on the shell's stdin: the raw script
-never touches the wire, so a multi-line command, a quote or a `read` in it
-cannot steal the next line of the queue. The dispatcher decodes the line and
-evaluates it **in the shell itself** — a subshell would undo the point — and
-then prints a sentinel naming the command's exit code and the directory the
-shell is now in. The sentinel carries a token unique to the shell's life, so a
-command's output cannot forge the end of a run, and the run completes on the
-sentinel rather than on the pipe closing. That is the answer to the old hazard:
-a child in a session of its own — a daemon started with `setsid`, anything a
-`nohup` left behind — holds the pipe open after the shell is gone, and held it
-open forever, so a run waited on the pipe was a turn nothing could finish. The
-sentinel makes the run end when the command does; what the escaped child can
-still delay is the settling of a run whose shell _died_, and that is bounded by
-a grace on the process's exit rather than waited on.
-
-Stopping a command is a `SIGINT` to the process group — a Ctrl-C, not a murder —
-and a non-interactive shell dies on that signal unless it is told otherwise,
-which is load-bearing: the dispatcher traps the interrupt so the shell waits for
-the interrupted command to go, reports its 130, and keeps whatever state it had.
-A trap on `EXIT` is the other end: a command that runs `exit` takes the shell
-down with it, and the trap is what says how it went — the code and the directory
-— before the pipe closes. A stop the command ignores is wedging the shell, and a
-grace past it kills the group for real, the shell coming back cold on the next
-command. A timeout escalates whichever way: what a non-interactive shell starts
-in the background ignores the interrupt, and a timed-out `npm install` that only
-lost its shell keeps downloading — so the kill lands the moment the command's
-own sentinel comes, the interrupt spent and the grace unable to reach any
-sooner, or at the end of the grace where the command never answered at all. The
-group is the reason the shell is spawned under `setsid` where that exists —
-learned by trying it, not by probing first.
+**A stop is a Ctrl-C first.** `kill()` sends `SIGINT` to the process group and
+`SIGKILL` after a grace, so the `INT` trap runs: the interrupted shell exits
+130 with its output so far, the directory it had moved to stands, and a stop the
+command ignores is killed. A timeout is the same interrupt, worded as one, and
+it takes the group with it once the shell has answered — a background child
+that ignored the interrupt would otherwise keep running. This is what the
+dispatcher's traps do on iOS (`IshShell`), which still runs the chat's commands
+in one persistent emulated shell per chat: booting the guest per command is not
+an option there. The dispatcher script, its sentinel and the base64 line
+(`dispatcherScript`, `dispatcherMarker` in `model/shell.dart`) are the iSH
+shell's; `LocalShell` has no session any more.
 
 **The command's label is the model's own word for it.** `bash` takes an optional
 `description`, five to ten words on what the command does, and the reply draws
@@ -142,9 +131,9 @@ minutes, and `maxCommandTimeout` is the most one may name, ten — Claude Code's
 the chat that prompted the change had 25 commands hit it, mostly builds and CI
 waits. The user's `!` gets the ten: they typed it and are there to stop it.
 
-A command killed at its timeout keeps what it printed — the session shell's
-interrupt and the one-shot kill both hand back the output so far — and
-`ShellResult.timedOut` says that is why it stopped. Here Claude Code and this
+A command killed at its timeout keeps what it printed — the interrupt hands
+back the output so far — and `ShellResult.timedOut` says that is why it
+stopped. Here Claude Code and this
 part ways on purpose: Claude Code moves a timed-out command to the background
 and lets it run, reporting
 `Command did not complete within its 120s timeout and was moved to the background (ID: …)`.

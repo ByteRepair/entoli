@@ -423,7 +423,7 @@ attach to belongs to `MainActivity.onDestroy`'s rules instead. Both end in
 `AppEngine.release`, which resets `everAttached` — the process outlives the
 engine — and first SIGKILLs this process's direct children (found by ppid in
 `/proc`): what Dart started with `Process.start`, a llama-server or a
-persistent shell, survives the isolate, and nothing else on Android stops it.
+command that is running, survives the isolate, and nothing else on Android stops it.
 
 **The boot receiver re-arms from `reminders.json`**, reading `nextFireAt` (the
 epoch millis Dart precomputed) rather than doing recurrence math of its own —
