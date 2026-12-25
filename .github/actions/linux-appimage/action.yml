@@ -20,12 +20,12 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/download-artifact@v8.0.1
+    - uses: actions/download-artifact@v8.0.2
       with:
         name: llama-linux
         path: ${{ runner.temp }}/llama-linux
 
-    - uses: actions/download-artifact@v8.0.1
+    - uses: actions/download-artifact@v8.0.2
       with:
         name: media-linux
         path: ${{ runner.temp }}/media-linux
