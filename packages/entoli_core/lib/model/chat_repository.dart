@@ -18,6 +18,7 @@ import "chat_store.dart";
 import "chat_title.dart";
 import "documents.dart";
 import "goal.dart";
+import "keyed_queue.dart";
 import "models.dart";
 import "permission.dart";
 import "project.dart";
@@ -148,6 +149,10 @@ class ChatRepository {
   final ServerPrompts serverPrompts;
 
   late final _write = RenameWriter(_config.fs);
+
+  /// Draft saves for one chat take turns, so one's cleanup cannot remove the
+  /// files another just wrote.
+  final _drafts = KeyedQueue();
 
   /// The skills and agents a turn in [project] can name.
   PromptLibrary libraryOf(String? project) => _libraryFor(project);
@@ -364,11 +369,14 @@ class ChatRepository {
     );
     // A stored chat's title is [retitle]'s to change, and its pull requests
     // [setPullRequests]': callers hold a copy from before the last of either.
+    // Its draft is [setDraft]'s for the same reason.
     final written = await _update(
       state.id,
       (saved) => anchored.copyWith(
         title: saved?.title ?? state.title,
         pullRequests: saved?.pullRequests ?? state.pullRequests,
+        draft: saved == null ? state.draft : saved.draft,
+        draftFiles: saved == null ? state.draftFiles : saved.draftFiles,
       ),
     );
     return written!;
@@ -378,6 +386,87 @@ class ChatRepository {
   /// the chat may have been renamed or deleted meanwhile.
   Future<void> setPullRequests(String chatId, List<PullRequest> found) =>
       _update(chatId, (saved) => saved?.copyWith(pullRequests: found));
+
+  /// What the composer held when [chatId] was left; an empty draft clears the
+  /// saved one and the resources it held. A mirrored chat's draft is its home's,
+  /// so nothing is written here.
+  Future<void> setDraft(String chatId, Draft draft) => _drafts.run(
+    chatId,
+    () async {
+      if (isMirrored(chatId)) return;
+      final state = await loadState(chatId);
+      if (state == null) return;
+      final (:text, :attachments) = draft;
+      final empty = text.isEmpty && attachments.isEmpty;
+      if (empty && (state.draft ?? "").isEmpty && state.draftFiles.isEmpty) {
+        return;
+      }
+      final files = <DraftFile>[];
+      try {
+        for (final a in attachments) {
+          files.add(
+            DraftFile(
+              resource: await _store.saveResource(chatId, a.filename, a.bytes),
+              filename: a.filename,
+              mimeType: a.mimeType,
+            ),
+          );
+        }
+        final old = <DraftFile>[];
+        final written = await _update(chatId, (saved) {
+          if (saved == null) return null;
+          old.addAll(saved.draftFiles);
+          return saved.copyWith(draft: empty ? null : text, draftFiles: files);
+        });
+        if (written == null) {
+          await _dropResources(chatId, files);
+          return;
+        }
+        final keep = {for (final f in files) f.resource};
+        await _dropResources(chatId, [
+          for (final f in old)
+            if (!keep.contains(f.resource)) f,
+        ]);
+      } catch (_) {
+        await _dropResources(chatId, files);
+        rethrow;
+      }
+    },
+  );
+
+  Future<void> _dropResources(String chatId, List<DraftFile> files) async {
+    for (final f in files) {
+      try {
+        await _store.deleteResource(chatId, f.resource);
+      } catch (e) {
+        logFailure("draft", "could not remove a draft file of $chatId", e);
+      }
+    }
+  }
+
+  /// What [setDraft] saved with [chatId] left in its composer; null when it
+  /// held nothing or the chat is gone.
+  Future<Draft?> loadDraft(String chatId) async {
+    if (isMirrored(chatId)) return null;
+    await _drafts.done;
+    final state = await loadState(chatId);
+    if (state == null) return null;
+    final text = state.draft ?? "";
+    if (text.isEmpty && state.draftFiles.isEmpty) return null;
+    final attachments = await Future.wait([
+      for (final f in state.draftFiles)
+        () async {
+          final bytes = await _store.readResource(chatId, f.resource);
+          if (bytes == null) return null;
+          return Attachment(
+            filename: f.filename,
+            mimeType: f.mimeType,
+            bytes: bytes,
+          );
+        }(),
+    ]);
+    return (text: text, attachments: attachments.nonNulls.toList());
+  }
 
   /// [ChatStore.updateState], and the word of it; the whole state, which is what
   /// a mirror is sent.

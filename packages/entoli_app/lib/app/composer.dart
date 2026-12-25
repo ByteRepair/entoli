@@ -417,6 +417,28 @@ int triggerPosition(String text, int? caret, CompletionKind kind) =>
   return (text: text.replaceRange(at, at, spaced), caret: at + spaced.length);
 }
 
+/// [a] and [b] hold the same composer content; an empty draft and none are the
+/// same, since clearing is stored as none.
+bool sameDraft(Draft? a, Draft? b) {
+  bool empty(Draft? d) =>
+      d == null || (d.text.isEmpty && d.attachments.isEmpty);
+  if (empty(a) && empty(b)) return true;
+  if (a == null || b == null) return false;
+  if (a.text != b.text || a.attachments.length != b.attachments.length) {
+    return false;
+  }
+  for (var i = 0; i < a.attachments.length; i++) {
+    final x = a.attachments[i];
+    final y = b.attachments[i];
+    if (x.filename != y.filename ||
+        x.mimeType != y.mimeType ||
+        !listEquals(x.bytes, y.bytes)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /// [text] as a goal: `/goal ` at its head, so what is already typed becomes
 /// the objective. A message already a goal is left as it is.
 String goalStarted(String text) {

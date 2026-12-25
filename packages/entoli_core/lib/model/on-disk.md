@@ -14,6 +14,8 @@ A chat is `chats/<chat-id>/` with `state.json`, `conv.jsonl`, `meta.json`,
 `sm.json` (its dynamic cards), `inbox.json` (unheard background reports,
 created on first use), `resources/` and `subagents/`. Its commands run in
 `workspace/chats/<chat-id>/`, inside the workspace the project shares.
+`state.json` also keeps the composer's unsent draft whenever the page switches
+away, its files under the chat's `resources/`.
 
 `<project>/skills/<name>/` is a skill and `<project>/agents/*.md` a project's
 agents; per-project precedence and conformance are in `skills-and-agents.md`.
@@ -69,8 +71,11 @@ is imported Bot Avatar definitions, one JSON list, offered beside the presets
 in the avatar editor (see
 `packages/entoli_core/lib/model/bot_avatar/AGENTS.md`). `<dataDir>/models.json`
 is models.dev trimmed to what the app reads, refetched daily (see "The model
-catalog" in `packages/entoli_app/lib/ui/widgets/AGENTS.md`). Data dir and
-cache locations: `packages/entoli_paths/lib/AGENTS.md`. `WorkspaceProvider`
+catalog" in `packages/entoli_app/lib/ui/widgets/AGENTS.md`).
+`<dataDir>/state.json` holds what has no chat to live under yet: the new-chat
+screen's draft in the same `draft` keys a chat's `state.json` uses, its files
+under `<dataDir>/new_chat_draft/`. Data dir and cache locations:
+`packages/entoli_paths/lib/AGENTS.md`. `WorkspaceProvider`
 also reads the workspace half in Kotlin, for Android's Files app with no
 engine running (see "The workspaces in the Files app").
 

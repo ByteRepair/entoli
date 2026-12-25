@@ -243,6 +243,13 @@ class AppConfig {
 
   String get settingsFile => p.join(dataDir, "settings.json");
 
+  /// What has no chat to live under yet, such as the new-chat screen's draft;
+  /// the same keys a chat's own `state.json` holds.
+  String get appStateFile => p.join(dataDir, "state.json");
+
+  /// Files the app's [appStateFile] draft holds, beside it.
+  String get appStateResourcesDir => p.join(dataDir, "new_chat_draft");
+
   /// The Bot Avatars the user imported, one JSON list of definitions; app-wide,
   /// since an agent of any project may wear one.
   String get botAvatarsFile => p.join(dataDir, "bot_avatars.json");

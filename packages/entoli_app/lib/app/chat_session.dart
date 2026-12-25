@@ -1,4 +1,7 @@
+import "dart:async";
+
 import "package:flutter/foundation.dart" show ChangeNotifier;
+import "package:entoli_core/model/log.dart" show logFailure;
 import "package:entoli_core/model/server_prompts.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/models.dart";
@@ -18,6 +21,7 @@ class ChatSession {
   ChatSession(this._ref, this.chatId) {
     text = _ref.read(composerTextProvider)();
     composer = sessionComposer(_ref, text);
+    unawaited(_restoreDraft());
   }
 
   final Ref _ref;
@@ -25,6 +29,59 @@ class ChatSession {
 
   late final ComposerText text;
   late final ComposerModel composer;
+
+  late final _repo = _ref.read(chatRepositoryProvider);
+
+  /// What `state.json` held when this session opened, so leaving without
+  /// changing the composer does not write it again.
+  Draft? _savedDraft;
+  bool _draftLoaded = false;
+  bool _sent = false;
+  bool _disposed = false;
+
+  Draft _currentDraft() =>
+      (text: text.message, attachments: composer.attachments);
+
+  Future<void> _restoreDraft() async {
+    try {
+      final saved = await _repo.loadDraft(chatId);
+      _draftLoaded = true;
+      if (_disposed || _sent || saved == null || composer.worthSending) return;
+      _savedDraft = saved;
+      composer.restore(saved);
+    } catch (e) {
+      _draftLoaded = true;
+      logFailure("draft", "could not read $chatId's draft", e);
+    }
+  }
+
+  /// Put what the composer holds into `state.json`, before the session's field
+  /// is disposed with it.
+  Future<void> _saveDraft() async {
+    final draft = _currentDraft();
+    final empty = draft.text.isEmpty && draft.attachments.isEmpty;
+    // A session left before its draft was read must not clear what it has not
+    // read yet.
+    if (!_draftLoaded && empty) return;
+    if (_draftLoaded && sameDraft(draft, _savedDraft)) return;
+    try {
+      await _repo.setDraft(chatId, draft);
+      _savedDraft = draft;
+    } catch (e) {
+      logFailure("draft", "could not save $chatId's draft", e);
+    }
+  }
+
+  /// A message sent empties the composer, and so the draft with it.
+  Future<void> _clearDraft() async {
+    const empty = (text: "", attachments: <Attachment>[]);
+    try {
+      await _repo.setDraft(chatId, empty);
+      _savedDraft = empty;
+    } catch (e) {
+      logFailure("draft", "could not clear $chatId's draft", e);
+    }
+  }
 
   /// [text] sent into [driver]'s turn, or queued after it. Something said
   /// over a browser upload waiting on the user is their answer to it: the
@@ -37,6 +94,8 @@ class ChatSession {
     bool queue = false,
     required void Function(String message) say,
   }) async {
+    _sent = true;
+    unawaited(_clearDraft());
     final browser = _ref.read(agentBrowserProvider);
     if (browser.available && browser.configured) {
       browser
@@ -101,6 +160,8 @@ class ChatSession {
   }
 
   void dispose() {
+    _disposed = true;
+    unawaited(_saveDraft());
     composer.dispose();
     if (text case final ChangeNotifier field) field.dispose();
   }
