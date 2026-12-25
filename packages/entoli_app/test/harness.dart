@@ -15,6 +15,7 @@ import "package:flutter/services.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:re_editor/re_editor.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "package:flutter_riverpod/misc.dart" show Override;
 import "package:http/http.dart" as http;
 import "package:path/path.dart" as p;
 import "package:entoli_core/model/l10n/translation.dart" show Phrase;
@@ -148,6 +149,7 @@ class TestApp {
   /// [store] defaults to the real one over a temp directory; pass a
   /// [FakeChatStore] where the subject is which records a turn wrote.
   factory TestApp.create({
+    List<Override> overrides = const [],
     PromptLibrary? library,
     AppUpdateHost updateHost = const UnavailableAppUpdateHost(),
     AppMenus menus = const NoAppMenus(),
@@ -410,6 +412,7 @@ class TestApp {
             remoteProjectProvider.overrideWith2(
               (project) => FakeRemoteProject(project, remoteProjects),
             ),
+          ...overrides,
         ],
       ),
     );

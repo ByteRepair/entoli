@@ -62,11 +62,20 @@ class ImportController extends Notifier<ImportState> {
   void toggleTool(ImportTool tool, bool on) {
     final tools = {...state.selection.tools};
     on ? tools.add(tool) : tools.remove(tool);
-    state = state.copyWith(selection: state.selection.copyWith(tools: tools));
+    state = state.copyWith(
+      selection: state.selection.copyWith(tools: tools),
+      // The review was of other tools: it goes with them.
+      clearScan: true,
+      clearReport: true,
+    );
   }
 
   void select(ImportSelection selection) =>
       state = state.copyWith(selection: selection);
+
+  /// Drops the review of a scan that no longer matches what is ticked.
+  void clearScan() =>
+      state = state.copyWith(clearScan: true, clearReport: true);
 
   /// Scans [tools] — the ticked ones by default — and keeps the result, so
   /// the review page can show what each source found.
