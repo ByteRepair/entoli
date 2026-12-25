@@ -327,9 +327,11 @@ and sub-agents. A card reads the one map for Stop and Run in the background,
 on this device and on a mirror alike; there is no host method to stop one.
 
 A mirror sends the queue flag with the prompt (`SyncPromptSend.queue`), is
-sent the steered says with the turn's state (`SyncTurnState.steering`), and
-drives the tray and the cards with `steerNow`, `callStop` and
-`callBackground`. A queued say is drawn in the conversation as it lands.
+sent the steered says with the turn's state (`SyncTurnState.steering`) and the
+commands the turn waits on (`SyncTurnState.calls` — blocking jobs, which no log
+carries), and so builds `CallControls` for them over `callStop` and
+`callBackground`; a steered say is read with `steerNow`. A queued say is drawn
+in the conversation as it lands.
 
 **Abort stops the room whole.** Every running turn is ended `aborted`, the
 queue of unsaid says is dropped, and the schedule is cleared — whatever

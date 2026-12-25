@@ -344,6 +344,13 @@ abstract interface class ChunkedRun implements ShellRun {
   Stream<String> get chunks;
 }
 
+/// A [ShellRun] whose leaving behind of the chat's shell state can be given
+/// up: a command moved to the background goes on running, and where it ends
+/// no longer speaks for where the chat stands.
+abstract interface class DisownableRun implements ShellRun {
+  void disown();
+}
+
 abstract class Shell {
   const Shell();
 
@@ -351,11 +358,12 @@ abstract class Shell {
   /// where its driver takes one. [environment] is layered over the app's
   /// settings, with a name set in it winning over the app-level one.
   ///
-  /// [oneShot] runs the command in a subshell that is gone when it finishes,
-  /// which is what sub-agents run under; the default is the chat's own
-  /// persistent shell, one per [cwd], shared with the user's `!` commands.
+  /// [oneShot] runs the command with no state of the chat's carried into it
+  /// or out of it, which is what sub-agents run under; the default is a
+  /// command of the chat's own, its `cd` and exports standing for the next
+  /// one — the user's `!` commands included.
   ///
-  /// [restart] drops that shell's state before running. [sandbox] is the
+  /// [restart] drops that state before running. [sandbox] is the
   /// confinement this one command runs under, or null to run as the shell
   /// itself runs. [readOnly] are host directories the command may read and
   /// must not write.
@@ -438,11 +446,11 @@ abstract class Shell {
   /// paths the model is told into the guest's vocabulary. Empty on the machine.
   Map<String, String> get hostToGuestPaths => const {};
 
-  /// Where [cwd]'s persistent shell is standing, live. Null where this shell
-  /// runs nothing persistent or has no session for [cwd] yet, which the caller
-  /// falls back to the guest's own words for [cwd] where one masks this
-  /// shell. [home] is the project workspace the shell's own starts are handed,
-  /// only for that fallback. The composer's bar is what asks.
+  /// Where [cwd]'s commands are standing, live. Null where this shell keeps
+  /// no such place, which the caller falls back to the guest's own words for
+  /// [cwd] where one masks this shell. [home] is the project workspace the
+  /// shell's own starts are handed, only for that fallback. The composer's
+  /// bar is what asks.
   ValueListenable<String?>? sessionCwd(String cwd, {String? home}) => null;
 
   /// The machine directory [cwd]'s commands are standing in, or null where it
@@ -450,9 +458,10 @@ abstract class Shell {
   /// starts in, so it runs where the commands before it did.
   String? standingIn(String cwd) => null;
 
-  /// End [cwd]'s persistent shell, called when its chat is deleted or leaves
-  /// its project: a shell standing in a directory that is gone, or moving, is
-  /// a process outliving the thing it was for.
+  /// Forget what [cwd]'s shell kept — a session, or the state file a chat's
+  /// exports and directory are carried in — called when its chat is deleted
+  /// or leaves its project: state standing in a directory that is gone, or
+  /// moving, outlives what it was for.
   void closeSession(String cwd) {}
 
   /// The confinement a command can be run under, from the driver that would
@@ -579,10 +588,11 @@ String dispatcherMarker(String token) => "@@E$token rc=";
 /// setup's log all report through it. Reading [ShellRun.output] is what tells
 /// the shell the run is watched.
 void watchShellOutput(
-  ValueListenable<String?> output,
+  ValueListenable<String?>? output,
   Future<Object?> done,
   void Function(String text) report,
 ) {
+  if (output == null) return;
   Timer? timer;
   void listener() {
     timer ??= Timer(shellWatchInterval, () {
@@ -592,13 +602,15 @@ void watchShellOutput(
     });
   }
 
+  void stop() {
+    timer?.cancel();
+    output.removeListener(listener);
+  }
+
   output.addListener(listener);
-  unawaited(
-    done.whenComplete(() {
-      timer?.cancel();
-      output.removeListener(listener);
-    }),
-  );
+  // The watch ends with [done] either way, and its error — if any — is the
+  // caller's to read from the same future.
+  unawaited(done.then<void>((_) {}, onError: (Object _) {}).whenComplete(stop));
 }
 
 const shellWatchInterval = Duration(milliseconds: 100);

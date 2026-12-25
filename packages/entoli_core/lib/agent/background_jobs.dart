@@ -15,6 +15,7 @@ import "../model/models.dart" show JobEnd;
 import "../model/shell.dart";
 import "../model/shell_job.dart";
 import "../model/turn_action.dart";
+import "../model/formatting.dart" show shellDuration;
 
 /// Every chat's jobs, held by the backend so a job outlives the turn that
 /// started it. The agent starts them through a chat's [ChatJobs], the chat
@@ -47,13 +48,8 @@ class BackgroundJobs {
 /// starts, so a child it leaves behind holds no pipe of the app's. A log that
 /// cannot be opened ends the job there rather than letting it print into the
 /// app.
-String backgroundScript(
-  String callId,
-  String command, {
-  String? startIn,
-  String? log,
-}) =>
-    "mkdir -p .entoli-jobs; exec >${log ?? backgroundLog(callId)} 2>&1 "
+String backgroundScript(String callId, String command, {String? startIn}) =>
+    "mkdir -p .entoli-jobs; exec >${backgroundLog(callId)} 2>&1 "
     "</dev/null || exit 1\n"
     "${startIn == null ? "" : "cd -- ${shellQuoted(startIn)} || exit 1\n"}"
     "$command";
@@ -83,6 +79,9 @@ class ChatJobs implements ChatShellJobs {
   /// What the agent and the pill call a job, not what names its log.
   int _count = 0;
 
+  /// The chat's going: nothing new starts, and nothing is listed after.
+  bool _closed = false;
+
   /// Starts [command] as a job. A [blocking] job is one the call waits on, and
   /// what it prints is copied to its log as it prints, so moving it to the
   /// background leaves the whole of it there; one started in the background
@@ -103,6 +102,11 @@ class ChatJobs implements ChatShellJobs {
   }) async {
     final id = ++_count;
     final host = p.join(workspace, backgroundLog(callId));
+    if (_closed) {
+      // The chat closed as this was asked for: the run is not started, and
+      // the call is answered as one that never ran.
+      return JobAction._(this, _Job.closed(id, callId, command, host));
+    }
     final run = spawn(
       blocking ? command : backgroundScript(callId, command, startIn: startIn),
     );
@@ -123,8 +127,7 @@ class ChatJobs implements ChatShellJobs {
     }
     if (blocking && timeout != null) {
       entry.timer = Timer(timeout, () {
-        entry.timedOut = true;
-        entry.bound = timeout;
+        entry.timedOutAfter = timeout;
         unawaited(run.kill());
       });
     }
@@ -136,8 +139,16 @@ class ChatJobs implements ChatShellJobs {
       pid: await run.pid,
       blocking: blocking,
     );
-    jobs.value = [...jobs.value, entry.job];
-    unawaited(run.result.then((r) => _end(entry, r)));
+    if (!_closed) jobs.value = [...jobs.value, entry.job];
+    unawaited(
+      run.result.then(
+        (r) => _end(entry, r),
+        onError: (Object e, StackTrace trace) {
+          logFailure("jobs", "job ${entry.id} failed to run", e);
+          _end(entry, ShellResult.failed("$e"));
+        },
+      ),
+    );
     return JobAction._(this, entry);
   }
 
@@ -162,7 +173,9 @@ class ChatJobs implements ChatShellJobs {
     if (!live) {
       // The chat closed under it: whoever was waiting gets the answer all the
       // same, and nothing is reported anywhere.
-      if (!entry.answer.isCompleted) entry.answer.complete(result);
+      if (!entry.answer.isCompleted) {
+        entry.answer.complete(entry.worded(result));
+      }
       return;
     }
     if (entry.blocking) {
@@ -173,10 +186,12 @@ class ChatJobs implements ChatShellJobs {
     } else {
       await _report(entry, result.returnCode);
     }
-    jobs.value = [
-      for (final j in jobs.value)
-        if (j.id != entry.id) j,
-    ];
+    if (!_closed) {
+      jobs.value = [
+        for (final j in jobs.value)
+          if (j.id != entry.id) j,
+      ];
+    }
   }
 
   /// A background job's end, with the last lines of its log, posted to the
@@ -196,9 +211,10 @@ class ChatJobs implements ChatShellJobs {
         command: entry.command,
         end: JobEnd(
           jobId: entry.id,
-          // A process killed by a signal has no exit code of its own: it was
-          // stopped.
-          exitCode: code < 0 ? null : code,
+          // Stopped by someone, or killed by a signal: no exit code of its
+          // own. A run that answered its shell's INT trap ends 130, which is
+          // this stop too.
+          exitCode: entry.stopped || code < 0 ? null : code,
           tail: jobTail(log),
         ),
       ),
@@ -211,6 +227,9 @@ class ChatJobs implements ChatShellJobs {
     if (!_live.containsKey(entry.id) || !entry.blocking) return false;
     entry.blocking = false;
     entry.timer?.cancel();
+    // The chat's shell state is the commands' own: where this one ends does
+    // not move the chat, since it is no longer the command the chat waits on.
+    if (entry.run case final DisownableRun run) run.disown();
     final job = entry.job = entry.job.copyWith(blocking: false);
     jobs.value = [for (final j in jobs.value) j.id == job.id ? job : j];
     entry.answer.complete(entry.startedAnswer);
@@ -218,14 +237,19 @@ class ChatJobs implements ChatShellJobs {
   }
 
   @override
-  Future<void> stop(int id) async => _live[id]?.run.kill();
+  Future<void> stop(int id) async {
+    final entry = _live[id];
+    if (entry == null) return;
+    entry.stopped = true;
+    await entry.run.kill();
+  }
 
   /// What the user may do to the job [callId] started, while it runs.
   @override
-  TurnAction? actionOf(String callId) => switch (_byCall(callId)) {
-    final entry? => JobAction._(this, entry),
-    null => null,
-  };
+  TurnAction? actionOf(String callId) {
+    final entry = _byCall(callId);
+    return entry == null ? null : JobAction._(this, entry);
+  }
 
   _Job? _byCall(String callId) =>
       _live.values.firstWhereOrNull((entry) => entry.callId == callId);
@@ -289,6 +313,7 @@ class ChatJobs implements ChatShellJobs {
   }
 
   Future<void> _close() async {
+    _closed = true;
     final runs = [for (final entry in _live.values) entry.run];
     _live.clear();
     jobs.dispose();
@@ -309,6 +334,23 @@ final class _Job {
     required this.blocking,
   });
 
+  /// A job asked for as the chat closed: never run, answered at once.
+  factory _Job.closed(int id, String callId, String command, String logPath) {
+    final job = _Job(
+      id: id,
+      callId: callId,
+      command: command,
+      logPath: logPath,
+      log: backgroundLog(callId),
+      run: _NoRun(),
+      blocking: true,
+    );
+    job.answer.complete(
+      ShellResult.failed("The chat closed before the command started."),
+    );
+    return job;
+  }
+
   final int id;
   final String callId;
   final String command;
@@ -324,15 +366,21 @@ final class _Job {
   /// Whether a call is still waiting on it.
   bool blocking;
 
+  /// Stopped by someone: a stop ends with no exit code of its own, whatever
+  /// the shell's INT trap returned.
+  bool stopped = false;
+
   late ShellJob job;
 
-  /// The call's answer: the command's result, or [JobAnswer.started] once it
-  /// is moved to the background.
+  /// The call's answer: the command's own result, or the started-in-the-
+  /// background one once the job is moved to the background.
   final answer = Completer<ShellResult>();
 
   Timer? timer;
-  bool timedOut = false;
-  Duration? bound;
+
+  /// The call's bound that ran out, where it did.
+  Duration? timedOutAfter;
+
   StreamSubscription<String>? sub;
 
   /// The log as far as it has been written.
@@ -349,23 +397,24 @@ final class _Job {
   /// [result] as the call reads it: a timeout of the call's own bound says
   /// the bound it passed, where the run's own says the run's.
   ShellResult worded(ShellResult result) {
-    final bound = this.bound;
-    if (!timedOut || bound == null) return result;
-    return ShellResult(
-      returnCode: result.returnCode,
-      output: result.output,
-      cwd: result.cwd,
-      jobId: result.jobId,
+    final bound = timedOutAfter;
+    if (bound == null) return result;
+    return result.copyWith(
       timedOut: true,
-      violations: result.violations,
       exceptionInfo:
-          "The command timed out after ${_span(bound)} and was interrupted. "
-          "Anything it printed before that is above.",
+          "The command timed out after ${shellDuration(bound)} and was "
+          "interrupted. Anything it printed before that is above.",
     );
   }
+}
 
-  static String _span(Duration d) =>
-      d.inMilliseconds < 1000 ? "${d.inMilliseconds}ms" : "${d.inSeconds}s";
+/// A run that never was, for a job the chat closed before it could start.
+final class _NoRun extends ShellRun {
+  @override
+  Future<ShellResult> get result async =>
+      const ShellResult.failed("The chat closed before the command started.");
+  @override
+  Future<void> kill() async {}
 }
 
 /// A job's call as an action: the chat waits on it, and the user may stop it

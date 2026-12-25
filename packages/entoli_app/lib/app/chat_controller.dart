@@ -179,6 +179,9 @@ class ChatController extends Notifier<ChatViewState>
   bool steers(String text) => _room.steers(text);
 
   @override
+  bool get waitingEditable => true;
+
+  @override
   Future<void> resume() => _gate.enter(_room.resume);
 
   @override

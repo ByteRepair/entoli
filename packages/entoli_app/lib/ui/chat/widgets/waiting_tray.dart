@@ -18,6 +18,7 @@ class WaitingTray extends StatefulWidget {
     required this.onSteerNow,
     required this.canSteer,
     required this.canSteerNow,
+    required this.canEdit,
     required this.onWithdraw,
     required this.onRemove,
   });
@@ -41,6 +42,10 @@ class WaitingTray extends StatefulWidget {
   /// Whether a steering say may be read now: not while the turn waits on the
   /// user for an answer.
   final bool Function(Message say) canSteerNow;
+
+  /// Whether a say can be moved, taken back or removed here: a mirror's are
+  /// the home device's.
+  final bool canEdit;
 
   final ValueChanged<String> onWithdraw;
   final ValueChanged<String> onRemove;
@@ -99,11 +104,15 @@ class _RowAction {
     required this.tooltip,
     required this.onPressed,
     this.offered = _always,
+    this.now = false,
   });
 
   final IconData icon;
   final String tooltip;
   final ValueChanged<String> onPressed;
+
+  /// Whether it is on offer on a mirror too, being the home device's to do.
+  final bool now;
 
   /// Whether it is on offer for a say, which some are only while the turn can
   /// take it.
@@ -142,6 +151,7 @@ class _Group {
             tooltip: tr.sendNow,
             onPressed: tray.onSteerNow,
             offered: tray.canSteerNow,
+            now: true,
           ),
           _RowAction(
             icon: Icons.schedule_send,
@@ -217,22 +227,24 @@ class _Row extends StatelessWidget {
           ),
         ),
         for (final action in group.actions)
-          if (action.offered(say))
+          if (action.offered(say) && (tray.canEdit || action.now))
             ActionIcon(
               icon: action.icon,
               tooltip: action.tooltip,
               onPressed: () => action.onPressed(say.id),
             ),
-        ActionIcon(
-          icon: Icons.undo,
-          tooltip: context.tr.chat.takeBack,
-          onPressed: () => tray.onWithdraw(say.id),
-        ),
-        ActionIcon(
-          icon: Icons.close,
-          tooltip: context.tr.common.remove,
-          onPressed: () => tray.onRemove(say.id),
-        ),
+        if (tray.canEdit) ...[
+          ActionIcon(
+            icon: Icons.undo,
+            tooltip: context.tr.chat.takeBack,
+            onPressed: () => tray.onWithdraw(say.id),
+          ),
+          ActionIcon(
+            icon: Icons.close,
+            tooltip: context.tr.common.remove,
+            onPressed: () => tray.onRemove(say.id),
+          ),
+        ],
       ],
     );
   }

@@ -197,7 +197,8 @@ class DrivenTurns implements SyncFeature {
       ..status = turn.status
       ..retry = turn.retry
       ..runningSubAgents = turn.subAgents
-      ..steering = turn.steering,
+      ..steering = turn.steering
+      ..calls = turn.calls,
   );
 
   // ------------------------------------------------------- the home device
@@ -334,6 +335,7 @@ class DrivenTurns implements SyncFeature {
     String? retry,
     List<RunningSubAgent> subAgents = const [],
     List<SyncSteering> steering = const [],
+    List<String> calls = const [],
   }) => _host.peers.toSubscribers(
     chatId,
     SyncMessage.turnState(
@@ -345,6 +347,7 @@ class DrivenTurns implements SyncFeature {
       retry: retry,
       subAgents: subAgents,
       steering: steering,
+      calls: calls,
     ),
   );
 

@@ -457,6 +457,7 @@ class SyncHub implements ArtifactBytes {
     String? retry,
     List<RunningSubAgent> subAgents = const [],
     List<SyncSteering> steering = const [],
+    List<String> calls = const [],
   }) => _turns.publish(
     chatId,
     running: running,
@@ -466,6 +467,7 @@ class SyncHub implements ArtifactBytes {
     retry: retry,
     subAgents: subAgents,
     steering: steering,
+    calls: calls,
   );
 
   /// Any message straight to the chat's home device, for a test of what that

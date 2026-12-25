@@ -1377,10 +1377,13 @@ void main() {
         state.id,
         running: true,
         steering: const [SyncSteering(id: "s1", text: "use the other file")],
+        calls: const ["c1"],
       );
       await waitForSync(() => away.hub.mirror(state.id)!.steering.isNotEmpty);
-      final say = away.hub.mirror(state.id)!.steering.single;
+      final mirror = away.hub.mirror(state.id)!;
+      final say = mirror.steering.single;
       expect((say.id, say.text), ("s1", "use the other file"));
+      expect(mirror.calls, ["c1"]);
 
       await away.hub.steerNowRemote(state.id, say.id);
       await waitForSync(() => turns.steeredNow.isNotEmpty);

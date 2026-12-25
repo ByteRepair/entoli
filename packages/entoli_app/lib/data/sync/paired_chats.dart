@@ -112,6 +112,7 @@ class MirrorChat {
   String? retry;
   List<RunningSubAgent> runningSubAgents = const [];
   List<SyncSteering> steering = const [];
+  List<String> calls = const [];
 
   final Map<String, List<ChatRecord>> subAgents = {};
 

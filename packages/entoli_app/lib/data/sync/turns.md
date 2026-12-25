@@ -42,7 +42,9 @@ the turn state (`steering`: `SyncSteering{id, text}`), and a mirror's tray
 offers the same verbs the home device's does: `steerNow{chatId, messageId}`
 reads one now, `callStop{chatId, callId}` stops the call the turn is waiting
 on — a command or a sub-agent, which is `subAgentStop` folded in — and
-`callBackground{chatId, callId}` lets it run on. The home device serves them
+`callBackground{chatId, callId}` lets it run on. The commands a turn waits on
+are in the turn state too (`calls`: the blocking jobs' call ids), since a
+mirror has no jobs of its own to read them from. The home device serves them
 through the call's `CallControls` in its room's view (`ChatViewState.actions`),
 the object its own card acts through.
 

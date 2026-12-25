@@ -71,10 +71,14 @@ class _Children implements ChatSubAgents {
   @override
   TurnAction? actionOf(String callId) {
     final action = _actions[callId];
-    if (action == null) return null;
-    if (action.canStop || action.canBackground) return action;
-    _actions.remove(callId);
-    return null;
+    if (action != null) {
+      if (action.canStop || action.canBackground) return action;
+      _actions.remove(callId);
+    }
+    // One carried on after a restart, or listed without a call of this turn's
+    // behind it: what there is is the chat's to stop.
+    final listed = running.value.firstWhereOrNull((a) => a.callId == callId);
+    return listed == null ? null : _ListedCall(this, listed);
   }
 
   /// Sub-agent [id], where [_parent] started it: in [conversation], or
@@ -250,6 +254,8 @@ class _Children implements ChatSubAgents {
     final asked = _asked[id];
     final listed = asked != null && (asked.room.state.isRunning || _waits(id));
     running.value = listed ? [...rest, asked.info] : rest;
+    // A call nothing can be done to any more leaves no handle behind.
+    if (!listed) _actions.remove(asked?.info.callId);
   }
 
   /// Only a chat's holds any: every sub-agent in the chat, at any depth,
@@ -289,6 +295,7 @@ class _Children implements ChatSubAgents {
   /// Its chat is gone: no wait is given a place, and nothing is listed.
   void close() {
     slots.close();
+    _actions.clear();
     running.value = const [];
   }
 
@@ -313,4 +320,41 @@ class _Children implements ChatSubAgents {
     if (room == null || !room.state.isRunning) return;
     await room.abort();
   }
+}
+
+/// A sub-agent listed at work whose call is the chat's to stop: one carried
+/// on after a restart, or one started in the background.
+final class _ListedCall implements TurnAction {
+  _ListedCall(this._children, this.listed);
+
+  final _Children _children;
+  final RunningSubAgent listed;
+
+  @override
+  String get callId => listed.callId;
+
+  @override
+  bool get canStop => _children.at(listed.id) != null;
+
+  @override
+  bool get canBackground => false;
+
+  @override
+  Future<ShellResult> get result => Future.value(
+    ShellResult.failed("This call was answered before this app ran."),
+  );
+
+  @override
+  ShellResult get backgroundAnswer => const ShellResult.failed(
+    "This sub-agent cannot be moved to the background.",
+  );
+
+  @override
+  ValueListenable<String?>? get output => null;
+
+  @override
+  Future<void> stop() => _children.stop(listed.id);
+
+  @override
+  Future<bool> background() async => false;
 }

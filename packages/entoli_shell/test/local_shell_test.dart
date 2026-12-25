@@ -254,6 +254,31 @@ void main() {
       expect(result.cwd, workspace.path);
     });
 
+    test("a change in what the shell runs under drops the exports a command "
+        "left", () async {
+      final first = LocalShell(environment: () => {"TOKEN": "one"});
+      await first
+          .start(
+            "export LEFT=stale; echo ok",
+            cwd: workspace.path,
+            home: home.path,
+            timeout: const Duration(seconds: 10),
+          )
+          .result;
+
+      final next = LocalShell(environment: () => {"TOKEN": "two"});
+      final result = await next
+          .start(
+            r'echo "$TOKEN:$LEFT"',
+            cwd: workspace.path,
+            home: home.path,
+            timeout: const Duration(seconds: 10),
+          )
+          .result;
+
+      expect(result.output, "two:\n");
+    });
+
     test("what a command leaves the next is written in the workspace, and "
         "a restart drops it", () async {
       final state = p.join(workspace.path, ".entoli-shell");
@@ -1058,6 +1083,24 @@ void main() {
       expect(result.output, "${workspace.path}\n");
       expect(shell.standingIn(workspace.path), workspace.path);
     });
+
+    test(
+      "a run moved to the background leaves the chat where it stood",
+      () async {
+        await run("cd sub");
+        final moving = shell.start(
+          "cd ..",
+          cwd: workspace.path,
+          home: home.path,
+          timeout: const Duration(seconds: 10),
+        );
+        (moving as DisownableRun).disown();
+        await moving.result;
+
+        expect(shell.standingIn(workspace.path), sub.path);
+        expect((await run("pwd")).output, "${sub.path}\n");
+      },
+    );
 
     test("a background job starts where the commands stand", () async {
       await run("cd sub");

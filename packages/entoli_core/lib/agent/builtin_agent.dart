@@ -804,6 +804,13 @@ class BuiltinAgent implements Turn {
   bool get _preempted => (steers?.preempts.value ?? 0) != _preemptedAt;
 
   @override
+  bool get preempted => _preempted;
+
+  /// The step now running starts here: a preempt older than this is one the
+  /// box was already read for.
+  void _markPreempted() => _preemptedAt = steers?.preempts.value ?? 0;
+
+  @override
   Future<ShellResult> perform(TurnAction action) async {
     _actions[action.callId] = action;
     final inbox = steers;
@@ -822,10 +829,10 @@ class BuiltinAgent implements Turn {
     }
 
     inbox?.preempts.addListener(preempt);
-    final report = onShellOutput;
-    final output = action.output;
-    if (report != null && output != null) {
-      watchShellOutput(output, action.result, (text) {
+    // A steer read now that landed before this call began.
+    if (_preempted && action.canBackground) preempt();
+    if (onShellOutput case final report?) {
+      watchShellOutput(action.output, action.result, (text) {
         report(action.callId, text);
       });
     }
@@ -898,7 +905,7 @@ class BuiltinAgent implements Turn {
         _planTaskHeld = null;
         _asked = asked;
         _stepCalls = const [];
-        _preemptedAt = steers?.preempts.value ?? 0;
+        _markPreempted();
         final said = TurnRecorder.parts();
         final from = session.messages.length;
         void sayWhatWasSaid() {
@@ -1005,7 +1012,7 @@ class BuiltinAgent implements Turn {
       // just gone, and a reply that ran none ends the turn, leaving what was
       // said to be queued as a turn of its own.
       if (step > 0) yield* _steered();
-      _preemptedAt = steers?.preempts.value ?? 0;
+      _markPreempted();
       _sayWhatWasSaid();
 
       // One response per step, named before it starts: what streams out of it
@@ -1033,6 +1040,9 @@ class BuiltinAgent implements Turn {
           break;
         }
       }
+      // A steer read now that landed while the request was being prepared is
+      // read before anything is asked.
+      if (_preempted) continue;
       yield* _query();
       if (_cancelled) break;
       if (_queryError case (:final error, :final trace)?) {

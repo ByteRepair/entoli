@@ -111,9 +111,8 @@ out of `/usr/bin/env`, which really runs, and its `proot_test.dart` pins the gue
 invocation itself as a pure function — between them they are what can be checked
 about proot on a machine with no Android on it. The shell's own contract is
 checked the same way: its tests run real commands through the host's real
-shell, so a `cd` or an `export` that does not stick, a stop that does not leave
-the chat where it stood, or a log the script cannot open is a test failure
-rather than a discovery.
+shell, so a `cd` or an `export` that does not stick, or a stop that does not
+leave the chat where it stood, is a test failure rather than a discovery.
 
 **A process belongs in a test where the process interaction is this repo's own
 contract** — `LocalShell`'s kill and sessions, `tree_ops`'s `chmod` and `rm`,

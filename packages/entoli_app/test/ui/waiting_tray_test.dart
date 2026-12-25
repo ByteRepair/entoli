@@ -15,6 +15,7 @@ void main() {
     List<Message> waiting = const [],
     bool steerable = true,
     bool canSendNow = true,
+    bool canEdit = true,
   }) async {
     final asked = <String>[];
     await tester.pumpWidget(
@@ -28,6 +29,7 @@ void main() {
             onSteerNow: (id) => asked.add("sendNow $id"),
             canSteer: (say) => steerable,
             canSteerNow: (say) => canSendNow,
+            canEdit: canEdit,
             onWithdraw: (id) => asked.add("withdraw $id"),
             onRemove: (id) => asked.add("remove $id"),
           ),
@@ -104,5 +106,22 @@ void main() {
     await pump(tester, steering: [steer], canSendNow: false);
     expect(find.byTooltip("Send now"), findsNothing);
     expect(find.byTooltip("Send after this turn instead"), findsOneWidget);
+  });
+
+  testWidgets("a mirror's tray offers only Send now on a steered say", (
+    tester,
+  ) async {
+    final asked = await pump(
+      tester,
+      steering: [steer],
+      waiting: [queued],
+      canEdit: false,
+    );
+    expect(find.byTooltip("Send now"), findsOneWidget);
+    expect(find.byTooltip("Send after this turn instead"), findsNothing);
+    expect(find.byTooltip("Take back"), findsNothing);
+    expect(find.byTooltip("Remove"), findsNothing);
+    await tester.tap(find.byTooltip("Send now"));
+    expect(asked, ["sendNow ${steer.id}"]);
   });
 }

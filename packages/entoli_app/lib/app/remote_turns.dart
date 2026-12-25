@@ -138,6 +138,10 @@ class RemoteTurnDriver implements RemoteTurns {
       [for (final a in asks) a.id],
       [for (final a in view.runningSubAgents.values) "${a.id}:${a.callId}"],
       [for (final say in view.steering) "${say.id}:${say.plainText}"],
+      [
+        for (final job in view.runningJobs.values)
+          if (job.blocking) job.callId,
+      ],
     ].join("\u0000");
     if (_published[chatId] == signature) return;
     _published[chatId] = signature;
@@ -155,6 +159,10 @@ class RemoteTurnDriver implements RemoteTurns {
       steering: [
         for (final say in view.steering)
           SyncSteering(id: say.id, text: say.plainText),
+      ],
+      calls: [
+        for (final job in view.runningJobs.values)
+          if (job.blocking) job.callId,
       ],
     );
   }

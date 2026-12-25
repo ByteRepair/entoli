@@ -443,6 +443,7 @@ void main() {
 
         expect(await action.background(), isTrue);
         expect(action.canBackground, isFalse);
+        expect(run.disowned, isTrue, reason: "the chat's state is its own");
         final answer = await action.result;
         expect(answer.jobId, 1);
         expect(answer.output, contains("Started in the background as job 1"));
@@ -498,9 +499,14 @@ void main() {
 
 /// A run a test drives: what it prints is pushed chunk by chunk, and it ends
 /// when the test says so or is killed at its timeout.
-class _ChunkedRun implements ChunkedRun {
+class _ChunkedRun implements ChunkedRun, DisownableRun {
   final _done = Completer<ShellResult>();
   final _chunks = StreamController<String>();
+
+  bool disowned = false;
+
+  @override
+  void disown() => disowned = true;
 
   void print(String chunk) => _chunks.add(chunk);
 

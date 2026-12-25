@@ -32,6 +32,11 @@ abstract interface class TurnDriver {
   /// queued after it.
   bool steers(String text);
 
+  /// Whether the says waiting above the composer can be moved, taken back or
+  /// removed here: a mirror's are the home device's, and it can only ask for
+  /// a steered one to be read now.
+  bool get waitingEditable => true;
+
   Future<void> resume();
   Future<void> abort();
   Future<void> respondApproval(

@@ -310,12 +310,19 @@ final class _SubAgentAction implements TurnAction {
         .then(
           (answer) {
             _settled(wait);
-            if (_answer.isCompleted) {
-              // Moved to the background while it ran: the inbox hears how it
-              // ended.
-              _delegation._children.report(_sub, callId, answer);
-            } else {
-              _answer.complete(answer.resultFor(_sub.who));
+            try {
+              if (_answer.isCompleted) {
+                // Moved to the background while it ran: the inbox hears how
+                // it ended.
+                _delegation._children.report(_sub, callId, answer);
+              } else {
+                _answer.complete(answer.resultFor(_sub.who));
+              }
+            } catch (e) {
+              logFailure("subagents", "no answer for ${_sub.id}", e);
+              if (!_answer.isCompleted) {
+                _answer.complete(ShellResult.failed("$e"));
+              }
             }
           },
           onError: (Object e) {

@@ -121,6 +121,10 @@ abstract interface class Turn {
 
   bool get cancelled;
 
+  /// Whether the user asked to be read now since this step began: what the
+  /// step is blocked on ends, and what was steered is read at the step after.
+  bool get preempted;
+
   /// [wait], or null where the turn is stopped first.
   Future<T?> untilStopped<T>(Future<T> wait);
 

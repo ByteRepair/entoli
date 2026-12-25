@@ -164,6 +164,11 @@ sealed class SyncMessage with _$SyncMessage {
     String? retry,
     @Default(<RunningSubAgent>[]) List<RunningSubAgent> subAgents,
     @Default(<SyncSteering>[]) List<SyncSteering> steering,
+
+    /// Calls the turn is waiting on that are commands of the chat's own —
+    /// blocking jobs, which no log carries: the mirror's card offers Stop and
+    /// Run in the background for each.
+    @Default(<String>[]) List<String> calls,
   }) = SyncTurnState;
 
   /// Answered by a [SyncReply].

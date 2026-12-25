@@ -327,6 +327,11 @@ class BashTool extends AgentTool {
         "The turn was stopped before this command ran.",
       );
     }
+    if (turn.preempted) {
+      return const ShellResult.failed(
+        "This command was not executed: a new message was read first.",
+      );
+    }
     // The model's own bound for this command, capped at what the chat allows:
     // a small model's estimate of a build is as likely to be too short as too
     // long, and a cap is the only one that is never wrong.

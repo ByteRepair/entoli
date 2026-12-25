@@ -59,9 +59,13 @@ class TurnSurface extends StatelessWidget {
           onSteer: notifier.steerQueued,
           onSteerNow: notifier.steerNow,
           canSteer: (say) => notifier.steers(say.plainText),
-          // Read now is not offered while the turn is waiting on the user for
-          // an answer: what it is blocked on is not the answer's to cut.
-          canSteerNow: (_) => view.roomPhase == RoomPhase.agentSpeaking,
+          // Read now is not offered while the turn is waiting on the user —
+          // for an answer, or on an approval banner — since what it is
+          // blocked on is then the user's to answer, not the step's to cut.
+          canSteerNow: (_) =>
+              view.roomPhase == RoomPhase.agentSpeaking &&
+              !view.approvals.values.any((asked) => asked.isNotEmpty),
+          canEdit: notifier.waitingEditable,
           onWithdraw: (id) async {
             final said = await notifier.withdrawSay(id);
             if (said != null) onWithdrawn(said);

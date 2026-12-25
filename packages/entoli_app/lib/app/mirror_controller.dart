@@ -83,6 +83,8 @@ class MirrorChatController extends Notifier<ChatViewState>
                   agent.callId,
                   canBackground: !agent.background,
                 ),
+              for (final call in mirror.calls)
+                call: _RemoteCall(hub, chatId, call, canBackground: true),
             }
           : const {},
       // Offline outranks whatever the turn was last saying: a status line from
@@ -136,6 +138,7 @@ class MirrorChatController extends Notifier<ChatViewState>
 
   @override
   bool steerNow(String id) {
+    if (!_hub.isChatOnline(chatId)) return false;
     unawaited(_hub.steerNowRemote(chatId, id));
     return true;
   }
@@ -150,6 +153,11 @@ class MirrorChatController extends Notifier<ChatViewState>
   /// is offered both ways and it decides.
   @override
   bool steers(String text) => !isCommand(text);
+
+  /// The waiting says are the home device's own: this end can ask for one to
+  /// be read now, and nothing else.
+  @override
+  bool get waitingEditable => false;
 
   @override
   Future<void> resume() => _hub.resumeRemote(chatId);
