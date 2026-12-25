@@ -179,8 +179,81 @@ class ProviderLogoPainter extends CustomPainter {
         line(0.34, 0.35, 0.66, 0.35);
         line(0.66, 0.35, 0.34, 0.65);
         line(0.34, 0.65, 0.66, 0.65);
-      // A cloud: Ollama's, and the fallback for a provider naming no mark.
+      // A llama: Ollama's ears, muzzle and neck.
       case ProviderLogo.ollama:
+        final neck = Path()
+          ..moveTo(0.28 * size, 0.93 * size)
+          ..cubicTo(
+            0.26 * size,
+            0.8 * size,
+            0.19 * size,
+            0.68 * size,
+            0.19 * size,
+            0.56 * size,
+          )
+          ..cubicTo(
+            0.19 * size,
+            0.38 * size,
+            0.32 * size,
+            0.29 * size,
+            0.5 * size,
+            0.29 * size,
+          )
+          ..cubicTo(
+            0.68 * size,
+            0.29 * size,
+            0.81 * size,
+            0.38 * size,
+            0.81 * size,
+            0.56 * size,
+          )
+          ..cubicTo(
+            0.81 * size,
+            0.68 * size,
+            0.74 * size,
+            0.8 * size,
+            0.72 * size,
+            0.93 * size,
+          );
+        final ear = Path()
+          ..moveTo(0.275 * size, 0.33 * size)
+          ..cubicTo(
+            0.245 * size,
+            0.22 * size,
+            0.28 * size,
+            0.08 * size,
+            0.34 * size,
+            0.075 * size,
+          )
+          ..cubicTo(
+            0.4 * size,
+            0.08 * size,
+            0.425 * size,
+            0.22 * size,
+            0.42 * size,
+            0.33 * size,
+          )
+          ..close();
+        canvas.drawPath(neck, stroke);
+        canvas.drawPath(ear, stroke);
+        canvas.save();
+        canvas.translate(size, 0);
+        canvas.scale(-1, 1);
+        canvas.drawPath(ear, stroke);
+        canvas.restore();
+        dot(0.325, 0.47, 0.036);
+        dot(0.675, 0.47, 0.036);
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: at(0.5, 0.58),
+            width: 0.23 * size,
+            height: 0.16 * size,
+          ),
+          stroke,
+        );
+        dot(0.475, 0.565, 0.022);
+        dot(0.525, 0.565, 0.022);
+      // A cloud: the fallback for a provider naming no mark.
       case ProviderLogo.generic:
         final cloud = Path()
           ..moveTo(0.33 * size, 0.64 * size)
