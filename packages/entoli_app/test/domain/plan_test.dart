@@ -1,5 +1,6 @@
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/ask.dart";
+import "package:entoli_core/model/cards/plan_card.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/plan.dart";
 
@@ -326,5 +327,25 @@ Some prose, with a list that is not the plan:
         );
       },
     );
+  });
+
+  group("PlanCard", () {
+    test("reads back the plan it snapshotted", () {
+      const text = "# Plan\n\n## Tasks\n\n- [ ] one\n  How one goes.\n";
+      final read = PlanCard.from(
+        const PlanCard(title: "The fix", plan: text).card,
+      );
+
+      expect(read?.title, "The fix");
+      expect(read?.plan, text);
+      expect(planSectionsFrom(read!.plan).single.tasks.single.text, "one");
+    });
+
+    test("is not another kind's card", () {
+      expect(
+        PlanCard.from(const ToolCard(kind: "entoli.weather", data: {})),
+        isNull,
+      );
+    });
   });
 }

@@ -4,7 +4,6 @@ import "../../edition.dart" show Corners;
 import "../../../transcript/activity.dart";
 import "../../fonts.dart";
 import "../../translation.dart";
-import "../widgets/plan_view.dart" show PlanTaskList;
 import "glyphs.dart";
 import "label.dart";
 
@@ -131,43 +130,6 @@ class DiffNodeView extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class PlanNodeView extends StatelessWidget {
-  const PlanNodeView(this.node, {super.key, required this.onTap});
-
-  final PlanNode node;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final sections = node.sections;
-    // The whole width of the reply's column, like the reply itself: task
-    // details are prose, and a narrow card wrapped them into a ribbon.
-    return Card.outlined(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ListTile(
-            leading: const Icon(Icons.checklist),
-            title: Text(node.title, style: theme.textTheme.titleMedium),
-            subtitle: Text(node.progress),
-            trailing: sections == null
-                ? null
-                : IconButton(
-                    tooltip: context.tr.view.openThePlan,
-                    icon: const Icon(Icons.open_in_full),
-                    onPressed: onTap,
-                  ),
-          ),
-          if (sections != null) PlanTaskList(sections: sections),
-        ],
       ),
     );
   }

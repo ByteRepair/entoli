@@ -779,6 +779,11 @@ abstract class ToolCall with _$ToolCall {
     String? argumentsJson,
     String? argumentsText,
     String? signature,
+
+    /// What the call shows from the moment it starts, before a result can
+    /// carry a card of its own; the result's [ToolResult.card] stands in for
+    /// it once there is one.
+    ToolCard? card,
   }) = _ToolCall;
 
   factory ToolCall.fromJson(Map<String, dynamic> json) =>

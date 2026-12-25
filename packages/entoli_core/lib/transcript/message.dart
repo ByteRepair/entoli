@@ -350,7 +350,7 @@ class _Assembler {
             IntegrationRequestPart():
           final activity = layout.catalog.of(part)!;
           final run = _runOf(part, i, results, live: i == liveAt);
-          final card = run.result?.shownCard;
+          final card = run.shownCard;
           // What breaks a run of activities: one important of itself, the
           // call the live turn is on, a run that came back failed, and a
           // card, which is what the turn stopped to show.

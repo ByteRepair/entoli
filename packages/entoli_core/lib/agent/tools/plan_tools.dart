@@ -2,6 +2,7 @@ import "package:path/path.dart" as p;
 
 import "../../model/agent_backend.dart";
 import "../../model/ask.dart";
+import "../../model/cards/plan_card.dart";
 import "../../model/l10n/translation.dart";
 import "../../model/log.dart";
 import "../../model/models.dart";
@@ -400,9 +401,18 @@ class PresentPlanTool extends AgentTool {
       );
       return;
     }
-    yield toolCalled(call, args.title ?? planFileName);
+    // Read before the call is reported, so the card it carries is the plan as
+    // it stands now: a later edit to `PLAN.md` leaves what was put to the user
+    // as it was.
     final plan = await readPlan(turn);
     final missing = _planMissing(plan);
+    yield missing != null
+        ? toolCalled(call, args.title ?? planFileName)
+        : toolCalledWithCard(
+            call,
+            args.title ?? planFileName,
+            PlanCard(title: args.title, plan: plan!).card,
+          );
     if (missing != null) {
       yield toolFailed(call, missing);
       return;

@@ -208,22 +208,27 @@ opening clears it, and so does a marker landing.
 
 ## The plan, on screen
 
-A `present_plan` call is drawn as the plan it put to the user
-(`PresentPlanActivity`): every task with whether it is done, each opening to
-its details as markdown. It is not a slim activity label, since the plan is
-what the turn stopped to show. The bar carries a checklist button beside the
-running-turn spinner for as long as the chat has a plan, and it opens
-`PlanPage` (`plan_page.dart`), the same list (`PlanTaskList`) with a progress
-bar over it. It opens in a drawer over the chat, as the chat's settings do,
-and as a page when narrow.
+A `present_plan` call draws the plan it put to the user as a card
+(`PlanCardView`, kind `entoli.plan`), labelled by `PresentPlanActivity`: every
+task with whether it was done then, each opening to its details as markdown.
+The call carries the card (`ToolCall.card`), snapshotted from `PLAN.md` when
+the call started, so the plan is on screen above the Go panel and a later edit
+to the file leaves what was presented as it was; the card's button opens
+`PlanPage` for the plan as it stands now. The bar carries a checklist button
+beside the running-turn spinner for as long as the chat has a plan, opening
+the same `PlanPage` (`plan_page.dart`), the same list (`PlanTaskList`) with a
+progress bar over it. It opens in a drawer over the chat, as the chat's
+settings do, and as a page when narrow.
 
-Both read `PLAN.md` off the chat's workspace through the host's `plan`, not off
-the call: the card shows where the work stands now, ticks included. In the app
-that is `planProvider`, which reads again when `planRevision` moves — a result
-landing for a plan tool or a `write`/`edit` — or when a plan record moves the
-plan's state, so a pause or clear shows the file it left, rather than watching
-the file; a `bash` that rewrote it is picked up at the next. A
-mirrored chat's plan is asked of its home device over the sync channel (see
-"Attachments" in `packages/entoli_app/lib/data/sync/mirroring.md`), so the same
-card and page draw it at either end. `PlanPage` shows the state where it is not
-active (paused, done, cleared) beside the progress, read off the host's `view`.
+The page and the bar button read `PLAN.md` off the chat's workspace through the
+host's `plan`, not off a call: they show where the work stands now, ticks
+included. In the app that is `planProvider`, which reads again when
+`planRevision` moves — a result landing for a plan tool or a `write`/`edit` —
+or when a plan record moves the plan's state, so a pause or clear shows the
+file it left, rather than watching the file; a `bash` that rewrote it is picked
+up at the next. A mirrored chat's plan is asked of its home device over the
+sync channel (see "Attachments" in
+`packages/entoli_app/lib/data/sync/mirroring.md`), so the page draws it at
+either end, while the card's snapshot travels in the log with the call.
+`PlanPage` shows the state where it is not active (paused, done, cleared)
+beside the progress, read off the host's `view`.

@@ -417,13 +417,13 @@ floor still holds against the reviewer. The user's verbs land mid-turn like
 `present_plan` is the end of planning, and it is the ask tool with a fixed
 question: it raises `QuestionRequestEvent` with Go, or changes typed into the
 panel's own answer field (see "Questions"), on the
-`answer` completer. It publishes nothing. The chat draws the call itself as
-the plan (`PresentPlanActivity`, read off the file — see "The plan, on screen" in
-`packages/entoli_core/lib/view/chat/AGENTS.md`), so the plan is on screen
-above the panel without a
-page to open. It used to render the plan into an artifact, which made a card
-of every plan whether a page helped or not; a diagram is now the model's call,
-made with `artifact`. The panel takes the composer's place exactly as for
+`answer` completer. It publishes nothing. The call carries the plan as a
+`PlanCard` snapshot of `PLAN.md` taken before the question is raised (see "The
+plan, on screen" in `packages/entoli_core/lib/view/chat/AGENTS.md`), so the
+plan is on screen above the panel without a page to open. It used to render the
+plan into an artifact, which made a card of every plan whether a page helped or
+not; a diagram is now the model's call, made with `artifact`. The panel takes
+the composer's place exactly as for
 `ask_user`, and a sync mirror renders it the same way — the questions travel
 as the request's document (`planApprovalQuestionsJson`), since the call's own
 arguments name a title, not a question. The verdict is the tool's result, so

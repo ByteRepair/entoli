@@ -1,16 +1,11 @@
-import "package:flutter_riverpod/flutter_riverpod.dart";
-
-import "../../model/l10n/translation.dart";
 import "../../model/plan.dart";
-import "../../model/tool_arg.dart";
 import "../reader.dart" show SettingReader;
 import "../activity.dart";
-import "../host.dart";
 import "../translation.dart";
 import "tool_run.dart";
 
-/// The plan put to the user is what the turn stopped to show: shown as the plan
-/// itself, read off the file, until the call fails.
+/// A `present_plan` call reads as the plan being put to the user; the plan
+/// itself is the card under it, snapshotted when the call started.
 final class PresentPlanActivity extends ToolActivity {
   const PresentPlanActivity();
 
@@ -18,43 +13,17 @@ final class PresentPlanActivity extends ToolActivity {
   String get tool => presentPlanToolName;
 
   @override
-  bool important(Run run) => !run.failed;
-
-  @override
   ActivityNode node(SettingReader reader, Run run) {
-    final call = run.call;
-    if (run.failed || call == null) return super.node(reader, run);
-    // Read off the file rather than the call, so it shows where the work stands
-    // now and is built again as the plan moves.
-    final plan = reader.watch(
-      reader.read(transcriptHostProvider).plan(run.chatId),
-    );
-    return PlanNode(
+    final tr = reader.tr;
+    return LabelNode(
       this,
       run,
-      title:
-          stringArg(call.argumentsJson, "title") ?? reader.tr.transcript.plan,
-      sections: plan.value,
-      progress: planProgressLine(
-        reader.tr,
-        plan.value,
-        loading: plan.isLoading,
-      ),
+      glyph: TranscriptGlyph.plan,
+      text: run.result == null
+          ? tr.transcript.presentingThePlan
+          : tr.transcript.plan,
+      isError: run.failed,
+      busy: run.going && run.result == null,
     );
   }
-}
-
-String planProgressLine(
-  Translations tr,
-  List<PlanSection>? sections, {
-  required bool loading,
-}) {
-  if (sections != null) {
-    final (done, total) = sectionsProgress(sections);
-    return tr.transcript.doneOfTotalTasksDone(done: done, total: total);
-  }
-  // A mirror's first read is a round trip to the home device.
-  return loading
-      ? tr.transcript.readingThePlan
-      : tr.transcript.thePlanCouldNotBe;
 }

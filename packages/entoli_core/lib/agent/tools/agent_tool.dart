@@ -388,6 +388,14 @@ ToolCallEvent toolCalled(LlmToolCall call, [String? text]) => ToolCallEvent(
   ),
 );
 
+/// [call] as reported, with [card] drawn from the moment the call starts,
+/// before their result can carry a card of its own.
+ToolCallEvent toolCalledWithCard(
+  LlmToolCall call,
+  String? text,
+  ToolCard card,
+) => ToolCallEvent(toolCalled(call, text).call.copyWith(card: card));
+
 ToolResultEvent toolOk(LlmToolCall call, String output) =>
     ToolResultEvent(ToolResult(callId: call.id, returnCode: 0, output: output));
 

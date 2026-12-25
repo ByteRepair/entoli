@@ -17,6 +17,7 @@ import "package:entoli_core/agent/llm/llm_client.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/artifact.dart";
 import "package:entoli_core/model/ask.dart";
+import "package:entoli_core/model/cards/plan_card.dart";
 import "package:entoli_core/model/file_tools.dart" show attachmentSaveToolName;
 import "package:entoli_core/model/goal.dart";
 import "package:entoli_core/model/models.dart";
@@ -2770,6 +2771,12 @@ void main() {
       final events = await agent.run(userMessage("present it")).toList();
 
       expect(events.whereType<ArtifactEvent>(), isEmpty);
+
+      // The call carries the plan as it was shown: before Go took task one.
+      final call = events.whereType<ToolCallEvent>().single.call;
+      final card = PlanCard.from(call.card!);
+      expect(card?.title, "The work");
+      expect(card?.plan, "- [ ] one\n- [ ] two\n");
 
       final request = events.whereType<QuestionRequestEvent>().single.request;
       expect(request.questions.single.question, contains("The work"));
