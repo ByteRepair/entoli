@@ -18,6 +18,7 @@ enum ProviderLogo {
   lmStudio,
   onDevice,
 
-  /// An endpoint typed in by hand, which is nobody's mark in particular.
+  /// An endpoint typed in by hand, which is nobody's mark in particular: what
+  /// a provider naming no mark gets, drawn as a cloud.
   generic,
 }

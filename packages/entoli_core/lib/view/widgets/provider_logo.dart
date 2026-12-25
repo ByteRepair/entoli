@@ -179,8 +179,9 @@ class ProviderLogoPainter extends CustomPainter {
         line(0.34, 0.35, 0.66, 0.35);
         line(0.66, 0.35, 0.34, 0.65);
         line(0.34, 0.65, 0.66, 0.65);
-      // A cloud.
+      // A cloud: Ollama's, and the fallback for a provider naming no mark.
       case ProviderLogo.ollama:
+      case ProviderLogo.generic:
         final cloud = Path()
           ..moveTo(0.33 * size, 0.64 * size)
           ..cubicTo(
@@ -239,10 +240,6 @@ class ProviderLogoPainter extends CustomPainter {
           line(p, 0.26, p, 0.34);
           line(p, 0.66, p, 0.74);
         }
-      // A ring with a point: whatever endpoint was typed in by hand.
-      case ProviderLogo.generic:
-        ring(0.5, 0.5, 0.25);
-        dot(0.5, 0.5, 0.07);
     }
   }
 

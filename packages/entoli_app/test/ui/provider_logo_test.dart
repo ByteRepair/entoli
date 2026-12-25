@@ -20,6 +20,11 @@ void main() {
     }
   });
 
+  test("a provider naming no mark wears the cloud fallback", () {
+    final config = llmProviderPresets.first.config;
+    expect(OpenAiCompatibleProvider(config).logo, ProviderLogo.generic);
+  });
+
   testWidgets("every mark paints at a row and a card size", (tester) async {
     for (final brightness in Brightness.values) {
       await tester.pumpWidget(
