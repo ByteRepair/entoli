@@ -10,6 +10,16 @@ and its `PageAction`s — every pushed page's bar, said as data and drawn as an
 of the app's shared widgets are `packages/entoli_app/lib/ui/widgets/` (see its
 `AGENTS.md`).
 
+`ProviderLogoMark` (`provider_logo.dart`) draws a provider's mark on a washed
+tile: a brand's own artwork, from `packages/entoli_core/assets/logos/` as its
+press or brand kit publishes it, unmodified — a `light` and a `dark` file where
+the kit publishes the mark in a single ink, picked by the theme.
+`providerLogoAsset` maps a mark to its file; the cloud of `ProviderLogo.generic`
+and the chip of `ProviderLogo.onDevice` belong to nobody and are drawn in the
+theme's ink, so it answers null for those two. Where only a name is known — the
+add-provider cards, the model catalog — the app draws an initial (`ProviderMark`)
+instead.
+
 `Paper` is Morning Edition's paper: a `Material` in the scheme's `surface`, with
 `Corners` and, while `lifted`, the edition's shadow; its contents are clipped by
 a rounded rect rather than the `Material`'s path. It is the one way anything is

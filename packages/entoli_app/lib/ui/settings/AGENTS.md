@@ -423,7 +423,9 @@ exist yet. The bundled skills join them one entry per skill that carries its
 own `LICENSE.txt`, named after the skill and read from the embedded data —
 `registerBundledSkillLicences` — so the notice travels with the skill wherever
 the skill is redistributed, which is what a licence like skill-creator's
-Apache asks.
+Apache asks. The provider marks join them as one notice
+(`registerProviderMarkNotice`): their owners' trademarks, not the app's to
+license.
 
 ## Backing it all up
 

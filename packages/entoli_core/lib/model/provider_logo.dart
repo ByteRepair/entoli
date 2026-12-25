@@ -1,6 +1,6 @@
 /// The mark a provider wears in the UI. A name rather than a picture: the
 /// provider classes are in the core's `agent/` layer, which reaches no Flutter,
-/// and the drawing is `ProviderLogoMark`'s.
+/// and the artwork is `ProviderLogoMark`'s.
 enum ProviderLogo {
   claude,
   codex,

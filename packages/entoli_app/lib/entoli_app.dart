@@ -3,6 +3,8 @@
 library;
 
 import "package:entoli_core/view/fonts.dart";
+import "package:entoli_core/view/widgets/provider_logo.dart"
+    show registerProviderMarkNotice;
 import "package:entoli_shell/entoli_shell.dart"
     show TerminalEnvironment, builtInTerminals;
 import "package:entoli_voice/entoli_voice.dart"
@@ -56,6 +58,7 @@ class EntoliApp {
   Future<void> _start() async {
     EntoliBinding();
     registerBundledFontLicences();
+    registerProviderMarkNotice();
     registerBotAvatarLicence();
     registerBundledSkillLicences();
     registerAppLicence();

@@ -12,8 +12,8 @@ program's sign-in go with it. A row opens the providers editor on it (see "The
 providers editor" below). Adding one opens `showProviderPicker`
 (`provider_picker.dart`), a page of its own: every preset and every program this
 platform runs, as a card under its company's `ProviderMark` (an initial, the
-model catalog's too, not a logo: Anthropic's trademark terms allow its marks
-only in material it approves and forbid recolouring them), with no grouping,
+model catalog's too, since its entry knows only a provider's name and not
+which mark it wears), with no grouping,
 every card one size in a centred grid (`_CardGrid`), its tags scrolling inside
 it rather than growing it. Above the cards are three rows of `ToggleChip`s: the
 `ProviderTag`s (Private, Opt-in data collection, Opt-out data collection, Paid,

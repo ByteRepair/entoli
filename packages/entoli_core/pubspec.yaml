@@ -74,6 +74,8 @@ flutter:
     - assets/fonts/PlayfairDisplay-OFL.txt
     - assets/fonts/SourceSerif4-OFL.txt
     - assets/fonts/Inter-OFL.txt
+    # Each provider's own mark, for `ProviderLogoMark`.
+    - assets/logos/
 
   # The faces the artifact stylesheet names, bundled so the whole app wears
   # them and not only its artifacts, and Inter for the controls between them. A dependency's font is registered under
