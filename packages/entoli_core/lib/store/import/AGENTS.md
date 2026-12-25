@@ -4,7 +4,9 @@ One `ImportSource` child per tool (`claude_import_source.dart`,
 `codex_import_source.dart`, `t3code_import_source.dart`,
 `antigravity_import_source.dart`). They are composed, not related: `ImportRun`
 writes and counts what a source read (`ImportData`), `ImportFiles` reads the
-files, `ReadOnlySqlite` opens a database on a copy, and `ImportContext`'s
+files, `ImportRoots` says which folders may be read, `ReadOnlySqlite` opens a
+database on a copy, `mcp_config.dart` reads an `mcpServers` map without its
+values, `MiniToml` reads Codex's TOML, and `ImportContext`'s
 `ConversationImporter`/`PromptImporter`/`ImportTargets` do the writing. The
 UI holds a `List<ImportSource>` and draws/drives each one from `tool`, so
 nothing outside a source names a tool's format.

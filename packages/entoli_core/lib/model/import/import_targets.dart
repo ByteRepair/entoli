@@ -32,10 +32,7 @@ class ProjectOutcome {
   const ProjectOutcome(this.name, {required this.created}) : failed = false;
 
   /// The project could not be made.
-  const ProjectOutcome.failed()
-    : name = null,
-      created = false,
-      failed = true;
+  const ProjectOutcome.failed() : name = null, created = false, failed = true;
 
   /// The project's name; null for the default project, which [failed] false
   /// tells apart from a failure.

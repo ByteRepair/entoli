@@ -157,8 +157,12 @@ the global page the user's own, the project page the project's, and no built-in
 project's — and the memories themselves are looked at on a page the settings
 draw. The two halves are "Memory" in `packages/entoli_core/lib/agent/memory/AGENTS.md`.
 **Data** is all of it at once, out as one file and back — see "Backing it all
-up" in `AGENTS.md`. **About** is the app rather than anything it does, which is
-why it is last — see "What the app is" in `AGENTS.md`.
+up" in `AGENTS.md` — and, on a desktop only, **Import from other tools**
+(`import_page.dart`), which opens the shared `ImportPage` over the tool cards
+the `ImportController`'s sources give it: scan, review and run, then the
+report (see `packages/entoli_core/lib/model/import/`). **About** is the app
+rather than anything it does, which is why it is last — see "What the app is"
+in `AGENTS.md`.
 
 ## Welcome
 

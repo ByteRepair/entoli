@@ -25,7 +25,9 @@ instead of every session. A section named in a cross-reference is listed below.
 - `packages/entoli_core/lib/model/AGENTS.md` — The conversation log, Starting a
   chat, and naming it, Skills and agents, Resending a message, Reactions,
   Attachments, Triggers, On-disk layout, Read-only directories, Migrations,
-  Projects, The automatic update
+  Projects, The automatic update, Importing from other tools
+- `packages/entoli_core/lib/store/import/AGENTS.md` — Importing from other
+  agent tools: each tool's on-disk layout and what is not imported
 - `packages/entoli_core/lib/model/conversation-log.md` — The conversation log,
   Threads, Merging two logs, Resending a message
 - `packages/entoli_core/lib/model/projection.md` — The projection, One
