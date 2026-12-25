@@ -1,15 +1,16 @@
 import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
-import "../../model/frontmatter.dart";
 import "../../model/import/import_source.dart";
 import "../../model/import/import_tool.dart";
 import "../../model/import/import_types.dart";
+import "../../model/import/import_words.dart";
 import "import_files.dart";
 import "import_roots.dart";
 import "import_run.dart";
 import "mcp_config.dart";
 import "mini_toml.dart";
+import "prompt_files.dart";
 import "read_only_sqlite.dart";
 
 /// Codex's own data, in `~/.codex` (or `CODEX_HOME`): sessions as rollouts
@@ -19,12 +20,14 @@ import "read_only_sqlite.dart";
 /// `config.toml`. Reasoning, tool records and Codex's own settings are left
 /// alone.
 class CodexImportSource extends ImportSource {
-  CodexImportSource(super.context, {ImportFiles? files})
-    : files = files ?? ImportFiles(context.fs),
-      sqlite = ReadOnlySqlite(context.fs, context.tempDir);
+  CodexImportSource(super.context)
+    : sqlite = ReadOnlySqlite(context.fs, context.tempDir);
 
-  final ImportFiles files;
   final ReadOnlySqlite sqlite;
+
+  /// What the last [scan] read, so an [import] of it does not read the tree
+  /// again.
+  ImportData? _scanned;
 
   @override
   ImportTool get tool => ImportTool.codex;
@@ -32,44 +35,50 @@ class CodexImportSource extends ImportSource {
   @override
   Future<ImportScan> scan() async {
     final data = await _read();
+    _scanned = data;
     return ImportScan([ImportRun(context).scanOf(data)]);
   }
 
   @override
   Future<ImportReport> import(ImportSelection selection) async {
-    final data = await _read();
+    final data = _scanned ?? await _read();
+    _scanned = null;
     return ImportRun(context).import(data, selection);
   }
 
   Future<ImportData> _read() async {
     final issues = <String>[];
+    final files = ImportFiles(context.fs, issues);
+    final prompts = PromptFiles(files, issues);
     final roots = ImportRoots(
       context.fs,
       context.home,
       excluded: context.excludedRoots,
     );
-    final root = _root(roots);
+    final root = _root(roots, issues);
     final data = ImportData(tool: tool, root: root, issues: issues);
     if (root == null) return data;
 
     final threads = await _threadsOf(root, issues);
 
     final rollouts = [
-      ...files.filesUnder(p.join(root, "sessions"), suffix: ".jsonl"),
-      ...files.filesUnder(p.join(root, "sessions"), suffix: ".jsonl.zst"),
-      ...files.filesUnder(p.join(root, "archived_sessions"), suffix: ".jsonl"),
-      ...files.filesUnder(
+      for (final dir in [
+        p.join(root, "sessions"),
         p.join(root, "archived_sessions"),
-        suffix: ".jsonl.zst",
-      ),
-    ];
-    final seenFiles = <String>{};
+      ])
+        ...files.filesUnder(dir, suffixes: const {".jsonl", ".jsonl.zst"}),
+    ]..sort((a, b) => a.path.compareTo(b.path));
     final seenRollouts = <String>{};
     for (final file in rollouts) {
       final key = _rolloutKey(file.path);
-      if (!seenFiles.add(key)) continue;
-      seenRollouts.add(key);
-      final conversation = await _conversationOf(file, roots, threads, issues);
+      if (!seenRollouts.add(key)) continue;
+      final conversation = await _conversationOf(
+        files,
+        file,
+        roots,
+        threads,
+        issues,
+      );
       if (conversation != null) data.conversations.add(conversation);
     }
     final orphans = threads.byRollout.keys
@@ -87,16 +96,16 @@ class CodexImportSource extends ImportSource {
       );
     }
 
-    await _skillsIn(p.join(context.home, ".agents", "skills"), data, issues);
-    await _skillsIn(p.join(root, "skills"), data, issues);
-    await _commandsIn(p.join(root, "prompts"), data, issues);
-    await _agentsIn(p.join(root, "agents"), data, issues);
+    // The user's skills live under `~/.agents`, beside Codex's own folder.
+    final agentsHome = roots.underHome(".agents");
+    if (agentsHome != null) {
+      await prompts.skillsIn(p.join(agentsHome, "skills"), data);
+    }
+    await prompts.skillsIn(p.join(root, "skills"), data);
+    await prompts.commandsIn(p.join(root, "prompts"), data);
+    await _tomlAgentsIn(p.join(root, "agents"), data, issues, files);
 
-    final folders = <String>{
-      for (final conversation in data.conversations)
-        ?conversation.projectFolder,
-    };
-    for (final folder in folders.toList()..sort()) {
+    for (final folder in {...data.projectFolders}.toList()..sort()) {
       final path = p.join(folder, "AGENTS.md");
       if (await files.text(path, issues: issues) case final text?
           when text.trim().isNotEmpty) {
@@ -108,30 +117,49 @@ class CodexImportSource extends ImportSource {
           ),
         );
       }
-      await _skillsIn(p.join(folder, ".agents", "skills"), data, issues);
-      await _agentsIn(p.join(folder, ".codex", "agents"), data, issues);
-      addJsonMcpServers(
-        (await _toml(
-          p.join(folder, ".codex", "config.toml"),
-          issues,
-        ))["mcp_servers"],
+      await prompts.skillsIn(
+        p.join(folder, ".agents", "skills"),
         data,
+        projectFolder: folder,
+      );
+      await _tomlAgentsIn(
+        p.join(folder, ".codex", "agents"),
+        data,
+        issues,
+        files,
+        projectFolder: folder,
+      );
+      final projectConfig = await _toml(
+        p.join(folder, ".codex", "config.toml"),
+        issues,
+        files,
+      );
+      addJsonMcpServers(
+        projectConfig["mcp_servers"],
+        data,
+        projectFolder: folder,
       );
     }
 
     addJsonMcpServers(
-      (await _toml(p.join(root, "config.toml"), issues))["mcp_servers"],
+      (await _toml(p.join(root, "config.toml"), issues, files))["mcp_servers"],
       data,
     );
 
     return data;
   }
 
-  String? _root(ImportRoots roots) {
+  /// `CODEX_HOME` where it is set, else `~/.codex`. A `CODEX_HOME` that names
+  /// a folder this run may not read is an issue, not a reason to read the
+  /// user's default store instead.
+  String? _root(ImportRoots roots, List<String> issues) {
     final relocates = context.env["CODEX_HOME"];
     if (relocates != null && relocates.trim().isNotEmpty) {
       final allowed = roots.allowed(relocates);
-      if (allowed != null) return allowed;
+      if (allowed == null) {
+        issues.add("CODEX_HOME is not a folder this run can read");
+      }
+      return allowed;
     }
     return roots.underHome(".codex");
   }
@@ -161,8 +189,9 @@ class CodexImportSource extends ImportSource {
           title: switch (row["title"]) {
             final String title when title.trim().isNotEmpty => title.trim(),
             _ => switch (row["first_user_message"]) {
-              final String message when message.trim().isNotEmpty =>
-                importTitleOf([ImportedMessage(fromUser: true, text: message)]),
+              final String message when message.trim().isNotEmpty => _titleOf(
+                message,
+              ),
               _ => null,
             },
           },
@@ -181,6 +210,7 @@ class CodexImportSource extends ImportSource {
   }
 
   Future<ImportedConversation?> _conversationOf(
+    ImportFiles files,
     File file,
     ImportRoots roots,
     _Threads threads,
@@ -210,7 +240,10 @@ class CodexImportSource extends ImportSource {
           payload["type"] == "message") {
         final role = payload["role"];
         if (role != "user" && role != "assistant") continue;
-        final text = _messageText(payload["content"]);
+        final text = importTextOf(
+          payload["content"],
+          blocks: const {"input_text", "output_text", "text"},
+        );
         if (text.trim().isEmpty) continue;
         messages.add(
           ImportedMessage(fromUser: role == "user", text: text, at: at),
@@ -235,21 +268,16 @@ class CodexImportSource extends ImportSource {
     return name.endsWith(".zst") ? name.substring(0, name.length - 4) : name;
   }
 
-  /// The words in a Codex message's content list: its `input_text`,
-  /// `output_text` and `text` entries.
-  static String _messageText(Object? content) {
-    if (content is String) return content;
-    if (content is! List) return "";
-    return [
-      for (final block in content)
-        if (block is Map &&
-            block["text"] is String &&
-            const {"input_text", "output_text", "text"}.contains(block["type"]))
-          block["text"] as String,
-    ].join("\n");
+  static String _titleOf(String text) {
+    final title = firstLineOf(text);
+    return title.length > 80 ? title.substring(0, 80) : title;
   }
 
-  Future<Map<String, Object?>> _toml(String path, List<String> issues) async {
+  Future<Map<String, Object?>> _toml(
+    String path,
+    List<String> issues,
+    ImportFiles files,
+  ) async {
     final text = await files.text(path, issues: issues);
     if (text == null) return const {};
     try {
@@ -260,59 +288,16 @@ class CodexImportSource extends ImportSource {
     }
   }
 
-  Future<void> _skillsIn(
+  Future<void> _tomlAgentsIn(
     String dir,
     ImportData data,
     List<String> issues,
-  ) async {
-    for (final folder in files.dirsIn(dir)) {
-      final path = p.join(folder.path, "SKILL.md");
-      final text = await files.text(path, issues: issues);
-      if (text == null) continue;
-      _addSkill(text, path, p.basename(folder.path), data);
-    }
-  }
-
-  Future<void> _commandsIn(
-    String dir,
-    ImportData data,
-    List<String> issues,
-  ) async {
-    for (final file in files.filesIn(dir, suffix: ".md")) {
-      final text = await files.text(file.path, issues: issues);
-      if (text == null) continue;
-      _addSkill(text, file.path, p.basenameWithoutExtension(file.path), data);
-    }
-  }
-
-  void _addSkill(String text, String path, String folderName, ImportData data) {
-    if (data.skills.any((s) => s.sourcePath == path)) return;
-    final front = Frontmatter.parse(text);
-    final metadata = <String, Object?>{
-      ...front.metadata,
-      for (final entry in front.scalars.entries)
-        if (entry.key != "name" && entry.key != "description")
-          entry.key: entry.value,
-    };
-    data.skills.add(
-      ImportedSkill(
-        name: front.name ?? folderName,
-        description: front.description,
-        body: front.body.isEmpty ? text.trim() : front.body,
-        metadata: metadata,
-        sourcePath: path,
-      ),
-    );
-  }
-
-  Future<void> _agentsIn(
-    String dir,
-    ImportData data,
-    List<String> issues,
-  ) async {
+    ImportFiles files, {
+    String? projectFolder,
+  }) async {
     for (final file in files.filesIn(dir, suffix: ".toml")) {
       if (data.agents.any((a) => a.sourcePath == file.path)) continue;
-      final parsed = await _toml(file.path, issues);
+      final parsed = await _toml(file.path, issues, files);
       final instructions = parsed["developer_instructions"];
       if (instructions is! String || instructions.trim().isEmpty) continue;
       final name = parsed["name"];
@@ -325,6 +310,7 @@ class CodexImportSource extends ImportSource {
           description: description is String ? description.trim() : null,
           instructions: instructions.trim(),
           sourcePath: file.path,
+          projectFolder: projectFolder,
         ),
       );
     }

@@ -5,7 +5,6 @@ import "package:path/path.dart" as p;
 import "package:entoli_core/model/agent_definition.dart" show AgentDefinition;
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/config.dart";
-import "package:entoli_core/model/documents.dart" show writeThroughRename;
 import "package:entoli_core/model/import/import_targets.dart";
 import "package:entoli_core/model/import/import_types.dart";
 import "package:entoli_core/model/log.dart";
@@ -42,6 +41,9 @@ class AppImportTargets implements ImportTargets {
   /// folder would otherwise make a project of its own.
   final _placed = <String, String?>{};
 
+  /// The projects [placed] has already been given a `projectFolder`.
+  final _foldersSet = <String>{};
+
   @override
   Future<ProjectOutcome> projectFor(
     ImportedProject project, {
@@ -59,6 +61,7 @@ class AppImportTargets implements ImportTargets {
       if (existingFolder == null) continue;
       if (p.equals(p.normalize(existingFolder), folder)) {
         _placed[folder] = name;
+        _foldersSet.add(folder);
         return ProjectOutcome(name, created: false);
       }
     }
@@ -79,14 +82,17 @@ class AppImportTargets implements ImportTargets {
   /// Gives [name] the source folder as its project folder, where the user
   /// asked for it and the same refusal test a picked folder takes lets it.
   Future<void> _setFolder(String name, String folder) async {
+    if (_foldersSet.contains(folder)) return;
     final refusal = _ref.read(projectEditsProvider).refusal(name, folder);
     if (refusal != null) return;
     if (ProjectSettings.load(_config, project: name).projectFolder == folder) {
+      _foldersSet.add(folder);
       return;
     }
     await _ref
         .read(projectSettingsProvider(name).notifier)
         .setProjectFolder(folder);
+    _foldersSet.add(folder);
   }
 
   /// Every project that exists — the default project under a null name —
@@ -122,16 +128,30 @@ class AppImportTargets implements ImportTargets {
     required List<ChatRecord> records,
   }) async {
     final repo = _ref.read(chatRepositoryProvider);
+    String? id;
     try {
       final chat = await repo.createChat(
         title: title.trim().isEmpty ? "Imported chat" : title.trim(),
         project: project,
       );
-      await repo.append(chat.state.id, records);
-      _ref.invalidate(chatListProvider);
-      return ImportOutcome.imported(chat: chat.state.id);
+      id = chat.state.id;
+      await repo.append(id, records);
+      return ImportOutcome.imported(chat: id);
     } catch (e) {
       logFailure("import", "could not write an imported chat", e);
+      // A chat made but not filled is taken back, so a retry does not leave
+      // an empty one beside the real conversation.
+      if (id != null) {
+        try {
+          await repo.deleteChat(id);
+        } catch (deleteError) {
+          logFailure(
+            "import",
+            "could not remove an empty imported chat",
+            deleteError,
+          );
+        }
+      }
       return ImportOutcome.failed("could not write chat: $e");
     }
   }
@@ -141,18 +161,23 @@ class AppImportTargets implements ImportTargets {
     ImportedInstructions instructions,
   ) async {
     final path = instructions.sourcePath;
-    final store = _ref.read(linkedInstructionsStoreProvider);
-    final linked = await store.load();
-    if (linked.files.contains(path)) {
-      return const ImportOutcome.skipped("already linked");
+    try {
+      final store = _ref.read(linkedInstructionsStoreProvider);
+      final linked = await store.load();
+      if (linked.files.contains(path)) {
+        return const ImportOutcome.skipped("already linked");
+      }
+      await store.update(
+        (current) => current.withFiles([
+          ...current.files,
+          path,
+        ], keep: _config.globalInstructionsFile),
+      );
+      return const ImportOutcome.imported();
+    } catch (e) {
+      logFailure("import", "could not link an instructions file", e);
+      return ImportOutcome.failed("could not link instructions: $e");
     }
-    await store.update(
-      (current) => current.withFiles([
-        ...current.files,
-        path,
-      ], keep: _config.globalInstructionsFile),
-    );
-    return const ImportOutcome.imported();
   }
 
   @override
@@ -162,21 +187,16 @@ class AppImportTargets implements ImportTargets {
     final folder = instructions.projectFolder;
     if (folder == null) return const ImportOutcome.failed("no project folder");
     final outcome = await projectFor(
-      ImportedProject(
-        folder: folder,
-        name: projectNameFrom(p.basename(folder)) ?? "imported",
-      ),
+      ImportedProject.of(folder),
       setFolder: false,
     );
     if (outcome.failed) {
       return const ImportOutcome.failed("the project could not be made");
     }
-    final config = _config;
-    final path = config.projectInstructionsFile(project: outcome.name);
     final marker = "<!-- imported from ${instructions.sourcePath} -->";
     try {
-      final file = config.fs.file(path);
-      final existing = file.existsSync() ? await file.readAsString() : "";
+      final repo = _ref.read(chatRepositoryProvider);
+      final existing = await repo.projectInstructions(outcome.name) ?? "";
       if (existing.contains(marker)) {
         return const ImportOutcome.skipped("already imported");
       }
@@ -184,9 +204,7 @@ class AppImportTargets implements ImportTargets {
       final next = existing.trim().isEmpty
           ? "$marker\n$body\n"
           : "${existing.trimRight()}\n\n$marker\n$body\n";
-      final dir = config.fs.directory(p.dirname(path));
-      if (!dir.existsSync()) dir.createSync(recursive: true);
-      await writeThroughRename(config.fs, path, utf8.encode(next));
+      await repo.saveProjectInstructions(outcome.name, next);
       return const ImportOutcome.imported();
     } catch (e) {
       logFailure("import", "could not append the project's instructions", e);
@@ -298,7 +316,7 @@ class AppImportTargets implements ImportTargets {
         name: name,
         url: Uri.parse(url.trim()),
         headers: server.headers,
-        enabled: missing.isEmpty,
+        enabled: !server.needsSecret,
         note: note,
       );
     } else if (server.command case final command?) {
@@ -309,7 +327,7 @@ class AppImportTargets implements ImportTargets {
         arguments: server.arguments,
         variables: server.environment,
         directory: server.directory,
-        enabled: missing.isEmpty,
+        enabled: !server.needsSecret,
         note: note,
       );
     } else {
@@ -343,6 +361,9 @@ class AppImportTargets implements ImportTargets {
 
   @override
   Future<void> refresh() async {
+    _placed.clear();
+    _foldersSet.clear();
+    if (!_ref.mounted) return;
     _ref.invalidate(chatListProvider);
     _ref.invalidate(projectListProvider);
     await reloadAllPromptLibraries(_ref.read);

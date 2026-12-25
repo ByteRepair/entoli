@@ -1,10 +1,8 @@
-import "package:path/path.dart" as p;
-
 import "../../model/import/import_context.dart";
 import "../../model/import/import_targets.dart";
 import "../../model/import/import_tool.dart";
 import "../../model/import/import_types.dart";
-import "../../model/project.dart" show projectNameFrom;
+import "../../model/import/import_words.dart";
 
 /// What one source read: the items it found and the lines about what it could
 /// not read. The source fills it; [ImportRun] turns it into a [ToolScan] and
@@ -24,19 +22,50 @@ class ImportData {
   final List<ImportedAgent> agents = [];
   final List<ImportedMcpServer> mcpServers = [];
 
-  /// The distinct project folders the conversations and project-scoped
-  /// instructions name, as projects to merge into or make.
-  List<ImportedProject> get projects {
+  /// Every project folder the items name.
+  Iterable<String> get projectFolders sync* {
+    for (final conversation in conversations) {
+      if (conversation.projectFolder case final folder?) yield folder;
+    }
+    for (final item in instructions) {
+      if (item.projectFolder case final folder?) yield folder;
+    }
+    for (final item in skills) {
+      if (item.projectFolder case final folder?) yield folder;
+    }
+    for (final item in agents) {
+      if (item.projectFolder case final folder?) yield folder;
+    }
+    for (final item in mcpServers) {
+      if (item.projectFolder case final folder?) yield folder;
+    }
+  }
+
+  /// The distinct project folders the conversations and project-scoped items
+  /// name, as projects to merge into or make.
+  List<ImportedProject> get projects => [
+    for (final folder in {...projectFolders}.toList()..sort())
+      ImportedProject.of(folder),
+  ];
+
+  /// The projects [selection] actually needs: only the folders whose selected
+  /// kind of item is being taken, and only those picked in the review.
+  List<ImportedProject> projectsFor(ImportSelection selection) {
     final folders = <String>{
-      for (final conversation in conversations) ?conversation.projectFolder,
-      for (final instructions in instructions) ?instructions.projectFolder,
+      if (selection.chats)
+        for (final conversation in conversations) ?conversation.projectFolder,
+      if (selection.instructions)
+        for (final item in instructions) ?item.projectFolder,
+      if (selection.skillsAgents) ...[
+        for (final item in skills) ?item.projectFolder,
+        for (final item in agents) ?item.projectFolder,
+      ],
+      if (selection.mcp)
+        for (final item in mcpServers) ?item.projectFolder,
     };
     return [
       for (final folder in folders.toList()..sort())
-        ImportedProject(
-          folder: folder,
-          name: projectNameFrom(p.basename(folder)) ?? "imported",
-        ),
+        if (selection.includesFolder(folder)) ImportedProject.of(folder),
     ];
   }
 }
@@ -89,20 +118,20 @@ class ImportRun {
       }
     }
 
+    bool picked(String? projectFolder) =>
+        projectFolder == null || selection.includesFolder(projectFolder);
+
     // Projects first, so one that holds only instructions is still made.
-    if (selection.chats || selection.instructions) {
-      for (final project in data.projects) {
-        if (!selection.includesFolder(project.folder)) continue;
-        final outcome = await context.targets.projectFor(
-          project,
-          setFolder: selection.setProjectFolders,
-        );
-        if (outcome.created) {
-          projects++;
-        } else if (outcome.failed) {
-          failed++;
-          issues.add("could not make a project for ${project.folder}");
-        }
+    for (final project in data.projectsFor(selection)) {
+      final outcome = await context.targets.projectFor(
+        project,
+        setFolder: selection.setProjectFolders,
+      );
+      if (outcome.created) {
+        projects++;
+      } else if (outcome.failed) {
+        failed++;
+        issues.add("could not make a project for ${project.folder}");
       }
     }
 
@@ -120,8 +149,7 @@ class ImportRun {
 
     if (selection.instructions) {
       for (final item in data.instructions) {
-        if (item.projectFolder case final folder?
-            when !selection.includesFolder(folder)) {
+        if (!picked(item.projectFolder)) {
           skipped++;
           continue;
         }
@@ -132,10 +160,18 @@ class ImportRun {
 
     if (selection.skillsAgents) {
       for (final skill in data.skills) {
+        if (!picked(skill.projectFolder)) {
+          skipped++;
+          continue;
+        }
         final outcome = await context.prompts.importSkill(skill);
         count(outcome, () => skills++);
       }
       for (final agent in data.agents) {
+        if (!picked(agent.projectFolder)) {
+          skipped++;
+          continue;
+        }
         final outcome = await context.prompts.importAgent(agent);
         count(outcome, () => agents++);
       }
@@ -143,6 +179,10 @@ class ImportRun {
 
     if (selection.mcp) {
       for (final server in data.mcpServers) {
+        if (!picked(server.projectFolder)) {
+          skipped++;
+          continue;
+        }
         final outcome = await context.targets.addMcpServer(server);
         count(outcome, () => mcpServers++);
       }
@@ -170,10 +210,7 @@ class ImportRun {
 String importTitleOf(List<ImportedMessage> messages) {
   for (final message in messages) {
     if (!message.fromUser) continue;
-    final line = message.text
-        .split("\n")
-        .map((l) => l.replaceAll(RegExp(r"^[#>*\-\s]+"), "").trim())
-        .firstWhere((l) => l.isNotEmpty, orElse: () => "");
+    final line = firstLineOf(message.text);
     if (line.isEmpty) continue;
     return line.length > 80 ? line.substring(0, 80) : line;
   }
@@ -205,15 +242,19 @@ DateTime? importInstant(Object? raw) {
 DateTime? importTimestampOf(Object? record, {String key = "timestamp"}) =>
     record is Map ? importInstant(record[key]) : importInstant(record);
 
-/// The words in a content value: a string, or a list of text blocks.
-String importTextOf(Object? raw) {
+/// The words in a content value: a string, or a list of text blocks. [blocks]
+/// is which block `type`s count as text; the default is any block that holds
+/// one.
+String importTextOf(Object? raw, {Set<String>? blocks}) {
   if (raw is String) return raw;
   if (raw is List) {
     return [
       for (final block in raw)
         if (block is String)
           block
-        else if (block is Map && block["text"] is String)
+        else if (block is Map &&
+            block["text"] is String &&
+            (blocks == null || blocks.contains(block["type"])))
           block["text"] as String,
     ].join("\n");
   }

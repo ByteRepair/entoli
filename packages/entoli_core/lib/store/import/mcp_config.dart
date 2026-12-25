@@ -5,8 +5,9 @@ import "import_run.dart";
 /// as Claude, T3Code and Antigravity write it, and Codex's
 /// `[mcp_servers.*]` tables once parsed — into [data]. Only the *names* of the
 /// variables and headers a server reads are kept; their values are secrets and
-/// are never read. A server with neither a URL nor a command is skipped.
-void addJsonMcpServers(Object? raw, ImportData data) {
+/// are never read. [projectFolder] is set for a project's own file. A server
+/// with neither a URL nor a command is skipped.
+void addJsonMcpServers(Object? raw, ImportData data, {String? projectFolder}) {
   if (raw is! Map) return;
   for (final entry in raw.entries) {
     if (entry.key is! String) continue;
@@ -27,7 +28,13 @@ void addJsonMcpServers(Object? raw, ImportData data) {
     }.toList();
     if (url is String && url.trim().isNotEmpty) {
       data.mcpServers.add(
-        ImportedMcpServer(name: name, url: url.trim(), headers: headers),
+        ImportedMcpServer(
+          name: name,
+          url: url.trim(),
+          headers: headers,
+          environment: environment,
+          projectFolder: projectFolder,
+        ),
       );
     } else if (command is String && command.trim().isNotEmpty) {
       final args = config["args"];
@@ -41,6 +48,7 @@ void addJsonMcpServers(Object? raw, ImportData data) {
                 if (arg is String) arg,
           ],
           environment: environment,
+          projectFolder: projectFolder,
         ),
       );
     }

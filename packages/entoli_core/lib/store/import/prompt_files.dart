@@ -1,0 +1,113 @@
+import "package:path/path.dart" as p;
+
+import "../../model/frontmatter.dart";
+import "../../model/import/import_types.dart";
+import "import_files.dart";
+import "import_run.dart";
+
+/// Reads the markdown prompt files a tool keeps — a skill folder's `SKILL.md`,
+/// a legacy command file, an agent's `.md` — into [ImportData]. Composed into
+/// every source that has them, so the frontmatter mapping is one rule.
+class PromptFiles {
+  PromptFiles(this.files, this.issues);
+
+  final ImportFiles files;
+  final List<String> issues;
+
+  /// The frontmatter keys that are the spec's, the tool's, or a permission or
+  /// model: none of them is kept as Entoli skill metadata.
+  static const _notMetadata = {
+    "name",
+    "description",
+    "metadata",
+    "license",
+    "compatibility",
+    "allowed-tools",
+    "model",
+    "tools",
+  };
+
+  /// Each `<name>/SKILL.md` folder directly under [dir].
+  Future<void> skillsIn(
+    String dir,
+    ImportData data, {
+    String? projectFolder,
+  }) async {
+    for (final folder in files.dirsIn(dir)) {
+      final path = p.join(folder.path, "SKILL.md");
+      final text = await files.text(path, issues: issues);
+      if (text == null) continue;
+      _addSkill(text, path, p.basename(folder.path), data, projectFolder);
+    }
+  }
+
+  /// Each `*.md` directly under [dir], as a single-file skill.
+  Future<void> commandsIn(
+    String dir,
+    ImportData data, {
+    String? projectFolder,
+  }) async {
+    for (final file in files.filesIn(dir, suffix: ".md")) {
+      final text = await files.text(file.path, issues: issues);
+      if (text == null) continue;
+      _addSkill(
+        text,
+        file.path,
+        p.basenameWithoutExtension(file.path),
+        data,
+        projectFolder,
+      );
+    }
+  }
+
+  /// Each `*.md` under [dir] with instructions in its body, as an agent.
+  Future<void> agentsIn(
+    String dir,
+    ImportData data, {
+    String? projectFolder,
+  }) async {
+    for (final file in files.filesIn(dir, suffix: ".md")) {
+      if (data.agents.any((a) => a.sourcePath == file.path)) continue;
+      final text = await files.text(file.path, issues: issues);
+      if (text == null) continue;
+      final front = Frontmatter.parse(text);
+      final body = front.body.isEmpty ? text.trim() : front.body;
+      if (body.isEmpty) continue;
+      data.agents.add(
+        ImportedAgent(
+          name: front.name ?? p.basenameWithoutExtension(file.path),
+          description: front.description,
+          instructions: body,
+          sourcePath: file.path,
+          projectFolder: projectFolder,
+        ),
+      );
+    }
+  }
+
+  void _addSkill(
+    String text,
+    String path,
+    String folderName,
+    ImportData data,
+    String? projectFolder,
+  ) {
+    if (data.skills.any((s) => s.sourcePath == path)) return;
+    final front = Frontmatter.parse(text);
+    final metadata = <String, Object?>{
+      ...front.metadata,
+      for (final entry in front.scalars.entries)
+        if (!_notMetadata.contains(entry.key)) entry.key: entry.value,
+    };
+    data.skills.add(
+      ImportedSkill(
+        name: front.name ?? folderName,
+        description: front.description,
+        body: front.body.isEmpty ? text.trim() : front.body,
+        metadata: metadata,
+        sourcePath: path,
+        projectFolder: projectFolder,
+      ),
+    );
+  }
+}

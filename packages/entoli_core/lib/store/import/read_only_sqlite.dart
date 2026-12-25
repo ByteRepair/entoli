@@ -40,7 +40,7 @@ class ReadOnlySqlite {
       } catch (_) {
         // A read-only connection refuses no read; the pragma is belt to that.
       }
-      return ReadOnlySqliteHandle._(db, fs, copy);
+      return ReadOnlySqliteHandle._(db, fs, copy, issues);
     } catch (e) {
       if (copy != null) _delete(fs, copy);
       issues?.add("could not open ${p.basename(path)}: $e");
@@ -63,11 +63,12 @@ class ReadOnlySqlite {
 
 /// One database opened from its copy; closed, the copy goes.
 class ReadOnlySqliteHandle {
-  ReadOnlySqliteHandle._(this._db, this._fs, this._copy);
+  ReadOnlySqliteHandle._(this._db, this._fs, this._copy, this._issues);
 
   final sqlite.Database _db;
   final FileSystem _fs;
   final String _copy;
+  final List<String>? _issues;
 
   /// The names of the tables the database holds.
   Set<String> tables() {
@@ -78,7 +79,8 @@ class ReadOnlySqliteHandle {
         ))
           if (row["name"] is String) row["name"] as String,
       };
-    } catch (_) {
+    } catch (e) {
+      _failed(e);
       return const {};
     }
   }
@@ -90,7 +92,8 @@ class ReadOnlySqliteHandle {
         for (final row in _db.select("PRAGMA table_info($table)"))
           if (row["name"] is String) row["name"] as String,
       };
-    } catch (_) {
+    } catch (e) {
+      _failed(e);
       return const {};
     }
   }
@@ -107,10 +110,14 @@ class ReadOnlySqliteHandle {
         for (final row in _db.select(sql, parameters))
           Map<String, Object?>.from(row),
       ];
-    } catch (_) {
+    } catch (e) {
+      _failed(e);
       return const [];
     }
   }
+
+  void _failed(Object error) =>
+      _issues?.add("could not read ${p.basename(_copy)}: $error");
 
   void close() {
     try {

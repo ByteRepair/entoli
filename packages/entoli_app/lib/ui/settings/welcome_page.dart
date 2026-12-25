@@ -104,14 +104,14 @@ class _WelcomeTourState extends ConsumerState<WelcomeTour> {
     curve: Curves.easeInOutCubic,
   );
 
-  /// Opens the import review for the tools ticked on the first page, and
-  /// walks on once an import ran or the review said Done.
+  /// Opens the import review for the tools ticked on the first page; the tour
+  /// walks on to the model page when that page closes, however it was left,
+  /// so the forward button never dead-ends on the review.
   Future<void> _openImport(Set<ImportTool> tools) async {
-    final done = await Navigator.of(context).push<bool>(
+    await Navigator.of(context).push<bool>(
       MaterialPageRoute<bool>(builder: (_) => ImportPage(tools: tools)),
     );
-    if (!mounted) return;
-    if (done == true) _go(1);
+    if (mounted) _go(1);
   }
 
   Future<void> _done() {
@@ -400,6 +400,7 @@ class _IntroPageState extends ConsumerState<_IntroPage> {
     final scheme = theme.colorScheme;
     final tr = context.tr;
     final (icon, title, detail) = _features[_index];
+    final still = MediaQuery.disableAnimationsOf(context);
     final offered = ref.watch(importOfferedProvider);
     final sources = offered ? ref.watch(importSourcesProvider) : const [];
     final selected = ref.watch(
@@ -426,52 +427,88 @@ class _IntroPageState extends ConsumerState<_IntroPage> {
         ),
         const SizedBox(height: 16),
         // One point at a time in a slot of its own height, so the page does
-        // not jump as the points take turns.
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 450),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position: Tween(
-                begin: const Offset(0, 0.12),
-                end: Offset.zero,
-              ).animate(animation),
-              child: child,
-            ),
-          ),
-          child: SizedBox(
-            key: ValueKey(_index),
-            height: 136,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, color: scheme.onSurfaceVariant, size: 28),
-                const SizedBox(height: 8),
-                Text(
-                  title.said(tr),
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium,
+        // not jump as the points take turns. Where motion is off the points
+        // do not step, so all of them are shown at once instead — nothing
+        // would reach the later ones otherwise.
+        if (still)
+          Column(
+            children: [
+              for (final (pointIcon, pointTitle, pointDetail) in _features)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Icon(pointIcon, color: scheme.onSurfaceVariant, size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              pointTitle.said(tr),
+                              style: theme.textTheme.titleSmall,
+                            ),
+                            if (pointDetail != null)
+                              Text(
+                                pointDetail.said(tr),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                if (detail != null) ...[
-                  const SizedBox(height: 4),
+            ],
+          )
+        else
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 450),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween(
+                  begin: const Offset(0, 0.12),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+            child: SizedBox(
+              key: ValueKey(_index),
+              height: 136,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, color: scheme.onSurfaceVariant, size: 28),
+                  const SizedBox(height: 8),
                   Text(
-                    detail.said(tr),
+                    title.said(tr),
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
+                    style: theme.textTheme.titleMedium,
                   ),
+                  if (detail != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      detail.said(tr),
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
-        ),
         if (offered && sources.isNotEmpty) ...[
           const SizedBox(height: 16),
           Text(

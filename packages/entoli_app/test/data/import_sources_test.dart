@@ -1,12 +1,10 @@
 import "dart:convert";
-import "dart:ffi" show DynamicLibrary;
 import "dart:io";
 
 import "package:archive/archive.dart" show ZstdEncoder;
 import "package:file/local.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
-import "package:sqlite3/open.dart" as sqlite_open;
 import "package:sqlite3/sqlite3.dart" as sqlite;
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/import/conversation_importer.dart";
@@ -20,19 +18,27 @@ import "package:entoli_core/model/models.dart";
 import "package:entoli_core/store/import/antigravity_import_source.dart";
 import "package:entoli_core/store/import/claude_import_source.dart";
 import "package:entoli_core/store/import/codex_import_source.dart";
+import "package:entoli_core/store/import/mini_toml.dart";
 import "package:entoli_core/store/import/t3code_import_source.dart";
+import "package:entoli_app/app/import/import_sources.dart" show useSystemSqlite;
 
 void main() {
   // As the app does on Linux: the runtime package has the versioned library.
-  if (Platform.isLinux) {
-    sqlite_open.open.overrideFor(sqlite_open.OperatingSystem.linux, () {
-      try {
-        return DynamicLibrary.open("libsqlite3.so");
-      } on ArgumentError {
-        return DynamicLibrary.open("libsqlite3.so.0");
-      }
-    });
-  }
+  useSystemSqlite();
+
+  test("MiniToml keeps a # inside a multi-line string", () {
+    final parsed = MiniToml.parse(
+      'developer_instructions = """\n'
+      "# Heading\n"
+      "\n"
+      "Use # for notes. # still text\n"
+      '"""\n',
+    );
+    expect(
+      parsed["developer_instructions"],
+      "# Heading\n\nUse # for notes. # still text\n",
+    );
+  });
 
   late Directory tmp;
   late String home;
@@ -117,9 +123,17 @@ void main() {
           },
         },
         {
+          // An injected record sits in the chain: the thread walks through it.
+          "type": "user",
+          "uuid": "m1",
+          "parentUuid": "a1",
+          "isMeta": true,
+          "message": {"role": "user", "content": "injected metadata"},
+        },
+        {
           "type": "user",
           "uuid": "r1",
-          "parentUuid": "a1",
+          "parentUuid": "m1",
           "cwd": project,
           "timestamp": "2026-01-01T10:00:06Z",
           "message": {

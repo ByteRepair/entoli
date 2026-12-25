@@ -15,10 +15,11 @@ import "mcp_config.dart";
 /// CLI (`~/Library/Caches/entoli/antigravity-cli/`) is excluded, and the
 /// IDE's `.pb`/`.db` conversations are not read in this version.
 class AntigravityImportSource extends ImportSource {
-  AntigravityImportSource(super.context, {ImportFiles? files})
-    : files = files ?? ImportFiles(context.fs);
+  AntigravityImportSource(super.context);
 
-  final ImportFiles files;
+  /// What the last [scan] read, so an [import] of it does not read the tree
+  /// again.
+  ImportData? _scanned;
 
   @override
   ImportTool get tool => ImportTool.antigravity;
@@ -26,17 +27,20 @@ class AntigravityImportSource extends ImportSource {
   @override
   Future<ImportScan> scan() async {
     final data = await _read();
+    _scanned = data;
     return ImportScan([ImportRun(context).scanOf(data)]);
   }
 
   @override
   Future<ImportReport> import(ImportSelection selection) async {
-    final data = await _read();
+    final data = _scanned ?? await _read();
+    _scanned = null;
     return ImportRun(context).import(data, selection);
   }
 
   Future<ImportData> _read() async {
     final issues = <String>[];
+    final files = ImportFiles(context.fs, issues);
     final roots = ImportRoots(
       context.fs,
       context.home,
@@ -107,21 +111,22 @@ class AntigravityImportSource extends ImportSource {
       );
     }
 
-    final global = await files.json(
-      p.join(context.home, ".gemini", "config", "mcp_config.json"),
-      issues,
-    );
-    if (global is Map) addJsonMcpServers(global["mcpServers"], data);
-    final folders = <String>{
-      for (final conversation in data.conversations)
-        ?conversation.projectFolder,
-    };
-    for (final folder in folders.toList()..sort()) {
+    final configHome = roots.underHome(".gemini/config");
+    if (configHome != null) {
+      final global = await files.json(
+        p.join(configHome, "mcp_config.json"),
+        issues,
+      );
+      if (global is Map) addJsonMcpServers(global["mcpServers"], data);
+    }
+    for (final folder in {...data.projectFolders}.toList()..sort()) {
       final config = await files.json(
         p.join(folder, ".agents", "mcp_config.json"),
         issues,
       );
-      if (config is Map) addJsonMcpServers(config["mcpServers"], data);
+      if (config is Map) {
+        addJsonMcpServers(config["mcpServers"], data, projectFolder: folder);
+      }
     }
 
     return data;

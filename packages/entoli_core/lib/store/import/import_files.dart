@@ -8,58 +8,60 @@ import "package:path/path.dart" as p;
 /// shares, composed in rather than copied. A file that will not read, or a
 /// line that is not JSON, is one line in [issues] and never a throw.
 class ImportFiles {
-  ImportFiles(this.fs);
+  ImportFiles(this.fs, [this.issues]);
 
   final FileSystem fs;
 
-  /// The directories directly under [dir], sorted; empty where it is not
-  /// there or cannot be listed.
-  List<Directory> dirsIn(String dir) {
-    final directory = fs.directory(dir);
-    if (!directory.existsSync()) return const [];
-    final out = <Directory>[];
-    try {
-      for (final entity in directory.listSync(followLinks: false)) {
-        if (entity is Directory) out.add(entity);
-      }
-    } catch (_) {
-      // An unreadable folder reads as empty.
-    }
-    out.sort((a, b) => a.path.compareTo(b.path));
-    return out;
-  }
+  /// Where a file or folder that will not read is reported, where the source
+  /// has a place for it.
+  final List<String>? issues;
+
+  /// The directories directly under [dir], sorted.
+  List<Directory> dirsIn(String dir) =>
+      _list<Directory>(dir, (entity) => entity is Directory ? entity : null);
 
   /// The files directly under [dir] whose name ends with [suffix], sorted.
-  List<File> filesIn(String dir, {String suffix = ""}) {
-    final directory = fs.directory(dir);
-    if (!directory.existsSync()) return const [];
-    final out = <File>[];
-    try {
-      for (final entity in directory.listSync(followLinks: false)) {
-        if (entity is File && entity.path.endsWith(suffix)) out.add(entity);
-      }
-    } catch (_) {
-      // An unreadable folder reads as empty.
-    }
-    out.sort((a, b) => a.path.compareTo(b.path));
-    return out;
-  }
+  List<File> filesIn(String dir, {String suffix = ""}) =>
+      _list<File>(dir, (entity) {
+        if (entity is! File) return null;
+        if (suffix.isNotEmpty && !entity.path.endsWith(suffix)) return null;
+        return entity;
+      });
 
-  /// Every file under [dir] whose name ends with [suffix], sorted; nothing
-  /// where [dir] is not there.
-  List<File> filesUnder(String dir, {required String suffix}) {
+  /// Every file under [dir] whose name ends with [suffix] or any of
+  /// [suffixes], sorted.
+  List<File> filesUnder(
+    String dir, {
+    String suffix = "",
+    Set<String> suffixes = const {},
+  }) => _list<File>(dir, (entity) {
+    if (entity is! File) return null;
+    final path = entity.path;
+    if (suffix.isNotEmpty && !path.endsWith(suffix)) return null;
+    if (suffixes.isNotEmpty && !suffixes.any(path.endsWith)) return null;
+    return entity;
+  }, recursive: true);
+
+  /// [dir]'s entities [keep] accepts, sorted by path; an unreadable folder is
+  /// one line in [issues] and reads as empty.
+  List<T> _list<T extends FileSystemEntity>(
+    String dir,
+    T? Function(FileSystemEntity entity) keep, {
+    bool recursive = false,
+  }) {
     final directory = fs.directory(dir);
     if (!directory.existsSync()) return const [];
-    final out = <File>[];
+    final out = <T>[];
     try {
       for (final entity in directory.listSync(
-        recursive: true,
+        recursive: recursive,
         followLinks: false,
       )) {
-        if (entity is File && entity.path.endsWith(suffix)) out.add(entity);
+        final kept = keep(entity);
+        if (kept != null) out.add(kept);
       }
-    } catch (_) {
-      // An unreadable folder reads as empty.
+    } catch (e) {
+      issues?.add("could not list ${p.basename(dir)}: $e");
     }
     out.sort((a, b) => a.path.compareTo(b.path));
     return out;
@@ -72,7 +74,7 @@ class ImportFiles {
       if (!file.existsSync()) return null;
       return await file.readAsString();
     } catch (e) {
-      issues?.add("could not read ${p.basename(path)}: $e");
+      (issues ?? this.issues)?.add("could not read ${p.basename(path)}: $e");
       return null;
     }
   }
@@ -130,16 +132,5 @@ class ImportFiles {
     }
     if (bad > 0) issues.add("${p.basename(path)}: $bad line(s) skipped");
     return out;
-  }
-
-  /// [path] as a UTF-8 string where it is there.
-  String? syncText(String path) {
-    try {
-      final file = fs.file(path);
-      if (!file.existsSync()) return null;
-      return file.readAsStringSync();
-    } catch (_) {
-      return null;
-    }
   }
 }

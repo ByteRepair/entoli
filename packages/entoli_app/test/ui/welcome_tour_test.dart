@@ -225,14 +225,18 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.byType(ImportPage), findsOneWidget);
 
-        // Leaving the review without importing keeps the tour on its first
-        // page, the tick kept.
+        // Leaving the review without importing still walks the tour on to the
+        // model page, so the forward button cannot dead-end; coming back
+        // keeps the tick.
         final skipReview = find.widgetWithText(TextButton, "Skip");
         await tester.ensureVisible(skipReview);
         await tester.pumpAndSettle();
         await tester.tap(skipReview);
         await tester.pumpAndSettle();
         expect(find.byType(ImportPage), findsNothing);
+        expect(find.text("Connect a Model"), findsOneWidget);
+        await tester.tap(back());
+        await tester.pumpAndSettle();
         expect(find.text("Welcome to Entoli"), findsOneWidget);
         expect(button("Next"), findsOneWidget);
       },

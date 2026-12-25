@@ -15,12 +15,14 @@ import "read_only_sqlite.dart";
 /// marks as imported from a Claude or Codex session, or whose provider session
 /// id the ledger already holds, is skipped so a session is not imported twice.
 class T3CodeImportSource extends ImportSource {
-  T3CodeImportSource(super.context, {ImportFiles? files})
-    : files = files ?? ImportFiles(context.fs),
-      sqlite = ReadOnlySqlite(context.fs, context.tempDir);
+  T3CodeImportSource(super.context)
+    : sqlite = ReadOnlySqlite(context.fs, context.tempDir);
 
-  final ImportFiles files;
   final ReadOnlySqlite sqlite;
+
+  /// What the last [scan] read, so an [import] of it does not read the
+  /// databases again.
+  ImportData? _scanned;
 
   @override
   ImportTool get tool => ImportTool.t3code;
@@ -28,17 +30,20 @@ class T3CodeImportSource extends ImportSource {
   @override
   Future<ImportScan> scan() async {
     final data = await _read();
+    _scanned = data;
     return ImportScan([ImportRun(context).scanOf(data)]);
   }
 
   @override
   Future<ImportReport> import(ImportSelection selection) async {
-    final data = await _read();
+    final data = _scanned ?? await _read();
+    _scanned = null;
     return ImportRun(context).import(data, selection);
   }
 
   Future<ImportData> _read() async {
     final issues = <String>[];
+    final files = ImportFiles(context.fs, issues);
     final roots = ImportRoots(
       context.fs,
       context.home,
@@ -58,26 +63,24 @@ class T3CodeImportSource extends ImportSource {
     final settings = await files.json(p.join(root, "settings.json"), issues);
     if (settings is Map) addJsonMcpServers(settings["mcpServers"], data);
 
-    final seen = <String>{};
-    // V1 first, V2 second: V2 copied V1 on first launch, and reading both
-    // would otherwise import every thread twice.
+    // V1 first, V2 second: V2 copied V1 on first launch and its copy is the
+    // one kept where both hold the same thread.
+    final conversations = <String, ImportedConversation>{};
     await _readDatabase(
       p.join(root, "state.sqlite"),
       roots,
-      data,
+      conversations,
       issues,
-      seen,
-      legacy: const {},
+      readLegacy: false,
     );
-    final legacy = await _legacyImports(p.join(root, "statev2.sqlite"), issues);
     await _readDatabase(
       p.join(root, "statev2.sqlite"),
       roots,
-      data,
+      conversations,
       issues,
-      seen,
-      legacy: legacy,
+      readLegacy: true,
     );
+    data.conversations.addAll(conversations.values);
 
     return data;
   }
@@ -85,16 +88,16 @@ class T3CodeImportSource extends ImportSource {
   Future<void> _readDatabase(
     String path,
     ImportRoots roots,
-    ImportData data,
-    List<String> issues,
-    Set<String> seen, {
-    required Map<String, _LegacyImport> legacy,
+    Map<String, ImportedConversation> conversations,
+    List<String> issues, {
+    required bool readLegacy,
   }) async {
     final db = await sqlite.open(path, issues: issues);
     if (db == null) return;
     try {
       final tables = db.tables();
-      final threadsTable = _firstTable(tables, const [
+      final legacy = readLegacy ? _legacyImportsOf(db, issues) : const {};
+      final threadsTable = _pick(tables, const [
         "orchestration_v2_projection_threads",
         "projection_threads",
       ]);
@@ -102,7 +105,7 @@ class T3CodeImportSource extends ImportSource {
         issues.add("${p.basename(path)} has no threads table");
         return;
       }
-      final messagesTable = _firstTable(tables, const [
+      final messagesTable = _pick(tables, const [
         "orchestration_v2_projection_thread_messages",
         "orchestration_v2_thread_messages",
         "projection_thread_messages",
@@ -164,11 +167,12 @@ class T3CodeImportSource extends ImportSource {
 
       for (final row in rows) {
         final id = row["id"]?.toString();
-        if (id == null || id.isEmpty || !seen.add(id)) continue;
+        if (id == null || id.isEmpty) continue;
 
         // A thread imported into T3Code from Claude or Codex.
         final source = legacy[id];
         if (source != null && context.ledger.has(source.tool, source.session)) {
+          conversations.remove(id);
           continue;
         }
         // A thread that names the provider session it came from.
@@ -178,6 +182,7 @@ class T3CodeImportSource extends ImportSource {
             session != null &&
             session.isNotEmpty &&
             context.ledger.has(provider, session)) {
+          conversations.remove(id);
           continue;
         }
 
@@ -203,14 +208,12 @@ class T3CodeImportSource extends ImportSource {
         if (messages.isEmpty) continue;
         final title = row["title"]?.toString().trim() ?? "";
         final cwd = row["cwd"]?.toString();
-        data.conversations.add(
-          ImportedConversation(
-            sourceId: id,
-            title: title.isNotEmpty ? title : importTitleOf(messages),
-            messages: messages,
-            projectFolder: cwd == null ? null : roots.allowed(cwd),
-            createdAt: messages.first.at,
-          ),
+        conversations[id] = ImportedConversation(
+          sourceId: id,
+          title: title.isNotEmpty ? title : importTitleOf(messages),
+          messages: messages,
+          projectFolder: cwd == null ? null : roots.allowed(cwd),
+          createdAt: messages.first.at,
         );
       }
     } finally {
@@ -218,52 +221,46 @@ class T3CodeImportSource extends ImportSource {
     }
   }
 
-  Future<Map<String, _LegacyImport>> _legacyImports(
-    String path,
+  /// V2's table of threads it imported from another tool: thread id to the
+  /// session it came from, where that session is one Entoli imports.
+  Map<String, _LegacyImport> _legacyImportsOf(
+    ReadOnlySqliteHandle db,
     List<String> issues,
-  ) async {
-    final db = await sqlite.open(path, issues: issues);
-    if (db == null) return const {};
-    try {
-      final table = _firstTable(db.tables(), const [
-        "orchestration_v2_legacy_imports",
-      ]);
-      if (table == null) return const {};
-      final cols = db.columnsOf(table);
-      final threadCol = _pick(cols, const ["thread_id", "threadid", "thread"]);
-      final sessionCol = _pick(cols, const [
-        "session_id",
-        "sessionid",
-        "source_session_id",
-        "external_session_id",
-        "external_id",
-      ]);
-      final sourceCol = _pick(cols, const [
-        "source",
-        "provider",
-        "tool",
-        "harness",
-        "kind",
-      ]);
-      if (threadCol == null || sessionCol == null) return const {};
-      final rows = db.rows(
-        "SELECT ${_as(threadCol, "thread")}, ${_as(sessionCol, "session")}"
-        "${sourceCol == null ? "" : ", ${_as(sourceCol, "source")}"} "
-        'FROM "$table"',
-      );
-      final out = <String, _LegacyImport>{};
-      for (final row in rows) {
-        final thread = row["thread"]?.toString();
-        final session = row["session"]?.toString();
-        if (thread == null || session == null || session.isEmpty) continue;
-        final tool = _toolOf(row["source"]?.toString());
-        if (tool == null) continue;
-        out[thread] = _LegacyImport(tool, session);
-      }
-      return out;
-    } finally {
-      db.close();
+  ) {
+    final table = _pick(db.tables(), const ["orchestration_v2_legacy_imports"]);
+    if (table == null) return const {};
+    final cols = db.columnsOf(table);
+    final threadCol = _pick(cols, const ["thread_id", "threadid", "thread"]);
+    final sessionCol = _pick(cols, const [
+      "session_id",
+      "sessionid",
+      "source_session_id",
+      "external_session_id",
+      "external_id",
+    ]);
+    final sourceCol = _pick(cols, const [
+      "source",
+      "provider",
+      "tool",
+      "harness",
+      "kind",
+    ]);
+    if (threadCol == null || sessionCol == null) return const {};
+    final rows = db.rows(
+      "SELECT ${_as(threadCol, "thread")}, ${_as(sessionCol, "session")}"
+      "${sourceCol == null ? "" : ", ${_as(sourceCol, "source")}"} "
+      'FROM "$table"',
+    );
+    final out = <String, _LegacyImport>{};
+    for (final row in rows) {
+      final thread = row["thread"]?.toString();
+      final session = row["session"]?.toString();
+      if (thread == null || session == null || session.isEmpty) continue;
+      final tool = _toolOf(row["source"]?.toString());
+      if (tool == null) continue;
+      out[thread] = _LegacyImport(tool, session);
     }
+    return out;
   }
 
   /// The tool a provider or source name stands for; null where it is T3Code's
@@ -281,19 +278,12 @@ class T3CodeImportSource extends ImportSource {
     return null;
   }
 
-  static String? _firstTable(Set<String> tables, List<String> candidates) {
-    final lower = {for (final t in tables) t.toLowerCase(): t};
+  /// The first of [candidates] (a table or column name) that [names] holds,
+  /// matched without regard to case.
+  static String? _pick(Set<String> names, List<String> candidates) {
+    final lower = {for (final name in names) name.toLowerCase(): name};
     for (final candidate in candidates) {
       final found = lower[candidate.toLowerCase()];
-      if (found != null) return found;
-    }
-    return null;
-  }
-
-  static String? _pick(Set<String> columns, List<String> names) {
-    final lower = {for (final c in columns) c.toLowerCase(): c};
-    for (final name in names) {
-      final found = lower[name.toLowerCase()];
       if (found != null) return found;
     }
     return null;

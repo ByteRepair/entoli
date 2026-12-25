@@ -1,12 +1,10 @@
 import "dart:convert";
 
-import "package:path/path.dart" as p;
 import "package:uuid/uuid.dart";
 
 import "../agent_definition.dart" show athena;
 import "../chat_log.dart";
 import "../models.dart";
-import "../project.dart" show projectNameFrom;
 import "import_ledger.dart";
 import "import_targets.dart";
 import "import_tool.dart";
@@ -30,8 +28,8 @@ class ConversationImporter {
 
   static final _athenaHandle = "${CompletionKind.agent.trigger}$athena";
 
-  /// The records [conversation] becomes, and how many messages had to be cut.
-  /// Returns an empty list where nothing in it is text.
+  /// The records [conversation] becomes; an empty list where nothing in it is
+  /// text. A cut by either cap is noted in [issues].
   List<ChatRecord> recordsOf(
     ImportedConversation conversation, {
     List<String>? issues,
@@ -41,15 +39,27 @@ class ConversationImporter {
     // Adjacent messages of one side are one message: a turn that called tools
     // in between arrives as several assistant texts with nothing of the user's
     // between them.
-    final merged = <_Line>[];
+    final merged = <ImportedMessage>[];
     for (final message in conversation.messages) {
       final text = message.text.trim();
       if (text.isEmpty) continue;
       if (merged.isNotEmpty && merged.last.fromUser == message.fromUser) {
         final last = merged.removeLast();
-        merged.add(_Line(last.fromUser, "${last.text}\n\n$text", last.at));
+        merged.add(
+          ImportedMessage(
+            fromUser: last.fromUser,
+            text: "${last.text}\n\n$text",
+            at: last.at,
+          ),
+        );
       } else {
-        merged.add(_Line(message.fromUser, text, message.at ?? fallback));
+        merged.add(
+          ImportedMessage(
+            fromUser: message.fromUser,
+            text: text,
+            at: message.at ?? fallback,
+          ),
+        );
       }
     }
 
@@ -58,7 +68,7 @@ class ConversationImporter {
       merged.removeAt(0);
       cut++;
     }
-    var bytes = merged.fold<int>(0, (n, l) => n + utf8.encode(l.text).length);
+    var bytes = merged.fold<int>(0, (n, m) => n + utf8.encode(m.text).length);
     while (bytes > maxTextBytes && merged.length > 1) {
       bytes -= utf8.encode(merged.removeAt(0).text).length;
       cut++;
@@ -67,80 +77,73 @@ class ConversationImporter {
 
     final records = <ChatRecord>[];
     const uuid = Uuid();
+
+    /// One message and its text; [closes] writes the turn's `turnEnd` on it,
+    /// which is the assistant reply's (or a lone user message's, so the chat
+    /// does not read as a turn that died).
+    void message(
+      MessageRole role,
+      String text,
+      DateTime at, {
+      bool closes = false,
+    }) {
+      final id = uuid.v4();
+      records.add(
+        ChatRecord.message(
+          id: id,
+          role: role,
+          createdAt: at,
+          author: role == MessageRole.assistant ? _athenaHandle : null,
+          addressees: role == MessageRole.user
+              ? [_athenaHandle]
+              : const <String>[],
+        ),
+      );
+      records.add(
+        ChatRecord.part(
+          messageId: id,
+          index: 0,
+          part: MessagePart.text(text: text),
+        ),
+      );
+      if (closes) {
+        records.add(ChatRecord.turnEnd(messageId: id, reason: TurnEnd.done));
+      }
+    }
+
     var i = 0;
     while (i < merged.length) {
       final line = merged[i];
-      if (line.fromUser) {
-        final userId = uuid.v4();
-        records.add(
-          ChatRecord.message(
-            id: userId,
-            role: MessageRole.user,
-            createdAt: line.at,
-            addressees: [_athenaHandle],
-          ),
-        );
-        records.add(
-          ChatRecord.part(
-            messageId: userId,
-            index: 0,
-            part: MessagePart.text(text: line.text),
-          ),
-        );
-        final reply = i + 1 < merged.length && !merged[i + 1].fromUser
-            ? merged[i + 1]
-            : null;
-        if (reply == null) {
-          // Closed without a reply, so the reader does not take the imported
-          // chat for one whose turn died.
-          records.add(
-            ChatRecord.turnEnd(messageId: userId, reason: TurnEnd.done),
-          );
-          i++;
-        } else {
-          final replyId = uuid.v4();
-          records.add(
-            ChatRecord.message(
-              id: replyId,
-              role: MessageRole.assistant,
-              createdAt: reply.at,
-              author: _athenaHandle,
-            ),
-          );
-          records.add(
-            ChatRecord.part(
-              messageId: replyId,
-              index: 0,
-              part: MessagePart.text(text: reply.text),
-            ),
-          );
-          records.add(
-            ChatRecord.turnEnd(messageId: replyId, reason: TurnEnd.done),
-          );
-          i += 2;
-        }
-      } else {
-        final replyId = uuid.v4();
-        records.add(
-          ChatRecord.message(
-            id: replyId,
-            role: MessageRole.assistant,
-            createdAt: line.at,
-            author: _athenaHandle,
-          ),
-        );
-        records.add(
-          ChatRecord.part(
-            messageId: replyId,
-            index: 0,
-            part: MessagePart.text(text: line.text),
-          ),
-        );
-        records.add(
-          ChatRecord.turnEnd(messageId: replyId, reason: TurnEnd.done),
+      if (!line.fromUser) {
+        message(
+          MessageRole.assistant,
+          line.text,
+          line.at ?? fallback,
+          closes: true,
         );
         i++;
+        continue;
       }
+      final reply = i + 1 < merged.length && !merged[i + 1].fromUser
+          ? merged[i + 1]
+          : null;
+      message(
+        MessageRole.user,
+        line.text,
+        line.at ?? fallback,
+        closes: reply == null,
+      );
+      if (reply == null) {
+        i++;
+        continue;
+      }
+      message(
+        MessageRole.assistant,
+        reply.text,
+        reply.at ?? fallback,
+        closes: true,
+      );
+      i += 2;
     }
 
     return records;
@@ -168,10 +171,7 @@ class ConversationImporter {
     String? project;
     if (folder != null) {
       final outcome = await targets.projectFor(
-        ImportedProject(
-          folder: folder,
-          name: projectNameFrom(p.basename(folder)) ?? "imported",
-        ),
+        ImportedProject.of(folder),
         setFolder: selection.setProjectFolders,
       );
       if (outcome.failed) {
@@ -189,12 +189,4 @@ class ConversationImporter {
     }
     return outcome;
   }
-}
-
-class _Line {
-  const _Line(this.fromUser, this.text, this.at);
-
-  final bool fromUser;
-  final String text;
-  final DateTime at;
 }

@@ -1,6 +1,6 @@
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
-import "package:entoli_core/model/llm_provider.dart" show LlmProviderConfig;
+import "package:entoli_core/model/llm_provider.dart" show LlmApi;
 import "package:entoli_core/model/provider_logo.dart";
 import "package:entoli_core/view/edition.dart" show Edition;
 import "package:entoli_core/view/translation.dart";
@@ -77,6 +77,10 @@ class ModelSlide extends ConsumerWidget {
       resolvedSettingsProvider.select((s) => s.defaultProviderId == null),
     );
     final providers = ref.watch(appSettingsProvider).llmProviders;
+    final connected = {
+      for (final config in providers) providerOf(config).runtimeType,
+    };
+    final cliApis = {for (final config in providers) config.api};
     final signIn = <_SetupRow>[];
     final withKey = <_SetupRow>[];
     for (final service in welcomeProviders) {
@@ -85,7 +89,7 @@ class ModelSlide extends ConsumerWidget {
         logo: service.logo,
         title: service.serviceName,
         detail: service.connectHint.said(tr),
-        connected: _answers(service, providers),
+        connected: _answers(service, cliApis, connected),
         open: (context) => _connect(context, ref, service),
       );
       (service is CliProvider ? signIn : withKey).add(row);
@@ -125,21 +129,16 @@ class ModelSlide extends ConsumerWidget {
     );
   }
 
-  /// Whether one of the [providers] the user has is [service]: a CLI by its
-  /// program, an API service by the class its preset or host resolves to.
+  /// Whether a configured provider answers [service]: a CLI by its program
+  /// (in [apis]), an API service by the class its preset or host resolves to
+  /// (in [kinds]).
   static bool _answers(
     OfferedByName service,
-    List<LlmProviderConfig> providers,
-  ) {
-    for (final config in providers) {
-      if (service is CliProvider) {
-        if (config.api == service.config.api) return true;
-      } else if (providerOf(config).runtimeType == service.runtimeType) {
-        return true;
-      }
-    }
-    return false;
-  }
+    Set<LlmApi> apis,
+    Set<Type> kinds,
+  ) => service is CliProvider
+      ? apis.contains(service.config.api)
+      : kinds.contains(service.runtimeType);
 
   /// [service], connected as its kind is: a program installed and signed
   /// in, an API through its preset's dialog.
@@ -248,8 +247,12 @@ class _SetupRows extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final group in groups)
-          if (_shown(group, ref)) ...[
+        for (final group in groups) ...[
+          if ([
+                for (final row in group.rows)
+                  if (row.category?.offered(ref) ?? true) row,
+              ]
+              case final rows when rows.isNotEmpty) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(_rowInset, 12, _rowInset, 4),
               child: Text(
@@ -257,15 +260,10 @@ class _SetupRows extends ConsumerWidget {
                 style: theme.textTheme.labelMedium?.copyWith(color: muted),
               ),
             ),
-            ...ruled([
-              for (final row in group.rows)
-                if (row.category?.offered(ref) ?? true) row,
-            ], indent: _rowInset + 40),
+            ...ruled(rows, indent: _rowInset + 40),
           ],
+        ],
       ],
     );
   }
-
-  static bool _shown(_SetupGroup group, WidgetRef ref) =>
-      group.rows.any((row) => row.category?.offered(ref) ?? true);
 }

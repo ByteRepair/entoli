@@ -1,3 +1,6 @@
+import "package:path/path.dart" as p;
+
+import "../project.dart" show projectNameFrom;
 import "import_tool.dart";
 
 /// One line of a foreign conversation.
@@ -19,7 +22,6 @@ class ImportedConversation {
     required this.messages,
     this.projectFolder,
     this.createdAt,
-    this.model,
   });
 
   /// The tool's own id for the session or thread; the ledger is keyed by it.
@@ -28,37 +30,21 @@ class ImportedConversation {
   final String? projectFolder;
   final DateTime? createdAt;
   final List<ImportedMessage> messages;
-  final String? model;
-
-  ImportedConversation copyWith({
-    String? title,
-    List<ImportedMessage>? messages,
-  }) => ImportedConversation(
-    sourceId: sourceId,
-    title: title ?? this.title,
-    messages: messages ?? this.messages,
-    projectFolder: projectFolder,
-    createdAt: createdAt,
-    model: model,
-  );
 }
 
 /// A source folder that becomes a project here.
 class ImportedProject {
   const ImportedProject({required this.folder, required this.name});
 
+  /// [folder] as a project, named by its basename where that is a name a
+  /// project may have.
+  factory ImportedProject.of(String folder) => ImportedProject(
+    folder: folder,
+    name: projectNameFrom(p.basename(folder)) ?? "imported",
+  );
+
   final String folder;
   final String name;
-}
-
-/// A project Entoli already has, to merge an imported folder into.
-class ExistingProject {
-  const ExistingProject({required this.name, this.folder});
-
-  final String name;
-
-  /// Its `projectFolder`, where it has one.
-  final String? folder;
 }
 
 /// An instructions file found in a tool.
@@ -86,6 +72,7 @@ class ImportedSkill {
     required this.sourcePath,
     this.description,
     this.metadata = const {},
+    this.projectFolder,
   });
 
   final String name;
@@ -98,6 +85,9 @@ class ImportedSkill {
   /// Entoli's skill under `metadata:`.
   final Map<String, Object?> metadata;
   final String sourcePath;
+
+  /// The project folder the skill was kept in; null for the user's own.
+  final String? projectFolder;
 }
 
 /// An agent definition found in a tool.
@@ -107,12 +97,16 @@ class ImportedAgent {
     required this.instructions,
     required this.sourcePath,
     this.description,
+    this.projectFolder,
   });
 
   final String name;
   final String? description;
   final String instructions;
   final String sourcePath;
+
+  /// The project folder the agent was kept in; null for the user's own.
+  final String? projectFolder;
 }
 
 /// An MCP server found in a tool. Only the *names* of any variables it reads
@@ -126,6 +120,7 @@ class ImportedMcpServer {
     this.directory,
     this.environment = const [],
     this.headers = const [],
+    this.projectFolder,
   });
 
   final String name;
@@ -136,7 +131,9 @@ class ImportedMcpServer {
   final List<String> environment;
   final List<String> headers;
 
-  bool get isRemote => url != null;
+  /// The project folder its `.mcp.json` sat in; null for a user-wide one.
+  final String? projectFolder;
+
   bool get needsSecret => environment.isNotEmpty || headers.isNotEmpty;
 }
 
@@ -170,21 +167,11 @@ class ToolScan {
   final List<String> issues;
 
   bool get found => root != null;
-
-  bool get isEmpty =>
-      conversations == 0 &&
-      projects.isEmpty &&
-      instructions == 0 &&
-      skills == 0 &&
-      agents == 0 &&
-      mcpServers == 0;
 }
 
 /// What a run of one or more sources found.
 class ImportScan {
   const ImportScan(this.tools);
-
-  const ImportScan.empty() : tools = const [];
 
   final List<ToolScan> tools;
 }
@@ -219,6 +206,17 @@ class ImportSelection {
 
   bool includesFolder(String folder) =>
       projectFolders?.contains(folder) ?? true;
+
+  /// The same selection with every source folder included again, for a fresh
+  /// scan whose folders may differ from the last one's.
+  ImportSelection withAllFolders() => ImportSelection(
+    tools: tools,
+    chats: chats,
+    instructions: instructions,
+    skillsAgents: skillsAgents,
+    mcp: mcp,
+    setProjectFolders: setProjectFolders,
+  );
 
   ImportSelection copyWith({
     Set<ImportTool>? tools,
@@ -272,8 +270,6 @@ class ToolReport {
 /// What a run of one or more sources wrote.
 class ImportReport {
   const ImportReport(this.tools);
-
-  const ImportReport.empty() : tools = const [];
 
   final List<ToolReport> tools;
 

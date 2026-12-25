@@ -18,20 +18,29 @@ class ImportLedgerStore implements ImportLedgerPort {
   ImportLedger _ledger = const ImportLedger();
 
   /// Reads the file, once before a scan or run. A file that will not read is
-  /// an empty ledger, so nothing is silently overwritten.
+  /// kept aside as `imports.json.corrupt` and the run starts from an empty
+  /// ledger, so what it held is never silently overwritten by the next write.
   Future<ImportLedger> load() async {
+    _ledger = const ImportLedger();
+    final file = _config.fs.file(_config.importsFile);
+    if (!file.existsSync()) return _ledger;
     try {
-      final file = _config.fs.file(_config.importsFile);
-      if (!file.existsSync()) {
-        _ledger = const ImportLedger();
-      } else {
-        _ledger = ImportLedger.fromJson(jsonDecode(await file.readAsString()));
-      }
+      final raw = await file.readAsString();
+      _ledger = ImportLedger.fromJson(jsonDecode(raw));
+      return _ledger;
     } catch (e) {
       logFailure("import", "the import ledger could not be read", e);
-      _ledger = const ImportLedger();
+      try {
+        await file.rename("${_config.importsFile}.corrupt");
+      } catch (renameError) {
+        logFailure(
+          "import",
+          "the corrupt ledger could not be kept",
+          renameError,
+        );
+      }
+      return _ledger;
     }
-    return _ledger;
   }
 
   @override

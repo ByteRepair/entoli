@@ -4,6 +4,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/import/import_source.dart";
 import "package:entoli_core/model/import/import_tool.dart";
 import "package:entoli_core/model/import/import_types.dart";
+import "package:entoli_core/model/log.dart" show logFailure;
 import "package:entoli_core/transcript/translation.dart";
 
 import "../../core/l10n/translation.dart";
@@ -51,20 +52,21 @@ class ImportState {
 /// write the same selection here, scan the ticked sources and run them.
 class ImportController extends Notifier<ImportState> {
   @override
-  ImportState build() {
-    ref.onDispose(log.dispose);
-    return ImportState(sources: ref.watch(importSourcesProvider));
-  }
+  ImportState build() => ImportState(sources: ref.watch(importSourcesProvider));
 
-  /// What the last run printed, kept until the next one starts.
+  /// What the last run printed, kept until the next one starts. The notifier's
+  /// own, not a build's: a rebuild keeps it, and a ChangeNotifier holds
+  /// nothing a process has to release.
   final log = LiveLog();
 
   void toggleTool(ImportTool tool, bool on) {
-    final tools = {...state.selection.tools};
+    final selection = state.selection;
+    final tools = {...selection.tools};
     on ? tools.add(tool) : tools.remove(tool);
     state = state.copyWith(
-      selection: state.selection.copyWith(tools: tools),
-      // The review was of other tools: it goes with them.
+      // The review was of other tools: it goes with them, and with any folder
+      // subset picked for them.
+      selection: selection.copyWith(tools: tools).withAllFolders(),
       clearScan: true,
       clearReport: true,
     );
@@ -73,31 +75,32 @@ class ImportController extends Notifier<ImportState> {
   void select(ImportSelection selection) =>
       state = state.copyWith(selection: selection);
 
-  /// Drops the review of a scan that no longer matches what is ticked.
-  void clearScan() =>
-      state = state.copyWith(clearScan: true, clearReport: true);
-
   /// Scans [tools] — the ticked ones by default — and keeps the result, so
   /// the review page can show what each source found.
   Future<ImportScan?> scan([Set<ImportTool>? tools]) async {
     if (state.busy || state.scanning) return null;
     final chosen = tools ?? state.selection.tools;
     if (chosen.isEmpty) return null;
-    state = state.copyWith(scanning: true, clearScan: true, clearReport: true);
+    final tr = ref.read(translationProvider);
+    state = state.copyWith(
+      scanning: true,
+      selection: state.selection.withAllFolders(),
+      clearScan: true,
+      clearReport: true,
+    );
     log.clear();
     try {
       final ledger = ref.read(importLedgerStoreProvider);
       await ledger.load();
-      final results = <ToolScan>[];
-      for (final source in state.sources) {
-        if (!chosen.contains(source.tool)) continue;
-        results.addAll((await source.scan()).tools);
-      }
-      final scan = ImportScan(results);
-      if (ref.mounted) state = state.copyWith(scanning: false, scan: scan);
-      return scan;
+      final scans = await Future.wait([
+        for (final source in state.sources)
+          if (chosen.contains(source.tool)) source.scan(),
+      ]);
+      final joined = ImportScan([for (final scan in scans) ...scan.tools]);
+      if (ref.mounted) state = state.copyWith(scanning: false, scan: joined);
+      return joined;
     } catch (e) {
-      log.writeln(ref.read(translationProvider).devices.failedError(error: e));
+      log.writeln(tr.devices.failedError(error: e));
       if (ref.mounted) state = state.copyWith(scanning: false);
       return null;
     }
@@ -110,6 +113,7 @@ class ImportController extends Notifier<ImportState> {
     if (state.busy) return null;
     final chosen = selection ?? state.selection;
     if (chosen.tools.isEmpty) return null;
+    final tr = ref.read(translationProvider);
     state = state.copyWith(busy: true, selection: chosen, clearReport: true);
     log.clear();
     try {
@@ -129,11 +133,17 @@ class ImportController extends Notifier<ImportState> {
       if (ref.mounted) state = state.copyWith(busy: false, report: report);
       return report;
     } catch (e) {
-      log.writeln(ref.read(translationProvider).devices.failedError(error: e));
+      log.writeln(tr.devices.failedError(error: e));
       if (ref.mounted) state = state.copyWith(busy: false);
       return null;
     } finally {
-      await ref.read(importContextProvider).targets.refresh();
+      if (ref.mounted) {
+        try {
+          await ref.read(importContextProvider).targets.refresh();
+        } catch (e) {
+          logFailure("import", "could not refresh after an import", e);
+        }
+      }
     }
   }
 }

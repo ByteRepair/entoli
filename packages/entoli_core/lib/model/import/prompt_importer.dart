@@ -1,5 +1,6 @@
 import "import_targets.dart";
 import "import_types.dart";
+import "import_words.dart";
 
 /// Takes skills, agents and instructions from any source into Entoli through
 /// [targets], after turning each into the shape Entoli keeps: a skill's name
@@ -28,6 +29,7 @@ class PromptImporter {
         body: skill.body,
         metadata: skill.metadata,
         sourcePath: skill.sourcePath,
+        projectFolder: skill.projectFolder,
       ),
     );
   }
@@ -50,6 +52,7 @@ class PromptImporter {
         ),
         instructions: agent.instructions.trim(),
         sourcePath: agent.sourcePath,
+        projectFolder: agent.projectFolder,
       ),
     );
   }
@@ -75,10 +78,8 @@ class PromptImporter {
     if (trimmed != null && trimmed.isNotEmpty) {
       return trimmed.length > 1024 ? trimmed.substring(0, 1024) : trimmed;
     }
-    final first = body
-        .split("\n")
-        .map((line) => line.replaceAll(RegExp(r"^[#>*\-\s]+"), "").trim())
-        .firstWhere((line) => line.isNotEmpty, orElse: () => name);
+    final first = firstLineOf(body);
+    if (first.isEmpty) return name;
     return first.length > 1024 ? first.substring(0, 1024) : first;
   }
 }

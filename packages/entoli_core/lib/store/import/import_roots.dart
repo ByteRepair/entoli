@@ -24,6 +24,24 @@ class ImportRoots {
   /// [path] as it is where it is a directory this import may read; null
   /// otherwise.
   String? allowed(String path) {
+    final normalized = _allowedPath(path);
+    if (normalized == null) return null;
+    try {
+      if (fs.typeSync(normalized) != FileSystemEntityType.directory) {
+        return null;
+      }
+    } catch (_) {
+      return null;
+    }
+    return normalized;
+  }
+
+  /// Whether [path] is a file this import may read: absolute, and not under
+  /// any [excluded] folder. For a file a tool keeps beside its root, such as
+  /// `~/.claude.json`.
+  bool mayRead(String path) => _allowedPath(path) != null;
+
+  String? _allowedPath(String path) {
     if (path.trim().isEmpty) return null;
     final normalized = p.normalize(path);
     if (!p.isAbsolute(normalized)) return null;
@@ -34,13 +52,6 @@ class ImportRoots {
     for (final other in excluded) {
       if (other.trim().isEmpty) continue;
       if (_overlaps(normalized, p.normalize(other))) return null;
-    }
-    try {
-      if (fs.typeSync(normalized) != FileSystemEntityType.directory) {
-        return null;
-      }
-    } catch (_) {
-      return null;
     }
     return normalized;
   }

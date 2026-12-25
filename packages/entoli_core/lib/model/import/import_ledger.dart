@@ -14,7 +14,9 @@ class ImportedEntry {
 
   static ImportedEntry? fromJson(Object? json) {
     if (json is! Map) return null;
-    final at = DateTime.tryParse(json["at"] as String? ?? "");
+    final raw = json["at"];
+    if (raw is! String) return null;
+    final at = DateTime.tryParse(raw);
     if (at == null) return null;
     final chat = json["chat"];
     return ImportedEntry(at: at, chat: chat is String ? chat : null);
@@ -35,15 +37,11 @@ class ImportLedger {
   bool has(ImportTool tool, String sourceId) =>
       entries.containsKey(keyOf(tool, sourceId));
 
-  ImportLedger record(
-    ImportTool tool,
-    String sourceId, {
-    String? chat,
-    DateTime? at,
-  }) => ImportLedger({
-    ...entries,
-    keyOf(tool, sourceId): ImportedEntry(at: at ?? DateTime.now(), chat: chat),
-  });
+  ImportLedger record(ImportTool tool, String sourceId, {String? chat}) =>
+      ImportLedger({
+        ...entries,
+        keyOf(tool, sourceId): ImportedEntry(at: DateTime.now(), chat: chat),
+      });
 
   factory ImportLedger.fromJson(Object? json) {
     if (json is! Map) return const ImportLedger();

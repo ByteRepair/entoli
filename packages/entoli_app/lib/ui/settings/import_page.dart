@@ -39,7 +39,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       if (!mounted) return;
       final controller = ref.read(importControllerProvider.notifier);
       final selection = ref.read(importControllerProvider).selection;
-      controller.select(selection.copyWith(tools: {...tools}));
+      controller.select(selection.copyWith(tools: {...tools}).withAllFolders());
       unawaited(controller.scan(tools));
     });
   }
@@ -89,15 +89,8 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                       padding: const EdgeInsets.only(bottom: 8),
                       child: CheckboxCard(
                         checked: selection.tools.contains(source.tool),
-                        onChanged: busy
-                            ? (_) {}
-                            : (on) => _update(
-                                (s) => s.copyWith(
-                                  tools: on
-                                      ? {...s.tools, source.tool}
-                                      : ({...s.tools}..remove(source.tool)),
-                                ),
-                              ),
+                        onChanged: (on) =>
+                            controller.toggleTool(source.tool, on),
                         title: source.tool.label,
                         leading: ProviderLogoMark(source.tool.logo, size: 32),
                         enabled: !busy,
@@ -139,8 +132,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                       scan: scan,
                       selection: selection,
                       busy: busy,
-                      onProject: (folder, on) => _update((s) {
-                        final all = _foldersOf(scan);
+                      onProject: (folder, on, all) => _update((s) {
                         final next = {...(s.projectFolders ?? all)};
                         on ? next.add(folder) : next.remove(folder);
                         return s.copyWith(projectFolders: next);
@@ -158,11 +150,6 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       ),
     );
   }
-
-  static Set<String> _foldersOf(ImportScan scan) => {
-    for (final tool in scan.tools)
-      for (final project in tool.projects) project.folder,
-  };
 }
 
 /// What the scan found, what of it to take, and the button that takes it.
@@ -180,7 +167,7 @@ class _Review extends StatelessWidget {
   final ImportScan scan;
   final ImportSelection selection;
   final bool busy;
-  final void Function(String folder, bool on) onProject;
+  final void Function(String folder, bool on, Set<String> all) onProject;
   final void Function(ImportSelection Function(ImportSelection)) onInclude;
   final Future<void> Function() onRun;
   final VoidCallback onSkip;
@@ -196,6 +183,7 @@ class _Review extends StatelessWidget {
       }
     }
     final folders = projects.keys.toList()..sort();
+    final allFolders = projects.keys.toSet();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -231,7 +219,9 @@ class _Review extends StatelessWidget {
           for (final folder in folders)
             CheckboxListTile(
               value: selection.includesFolder(folder),
-              onChanged: busy ? null : (v) => onProject(folder, v ?? false),
+              onChanged: busy
+                  ? null
+                  : (v) => onProject(folder, v ?? false, allFolders),
               title: Text(projects[folder]!.name),
               subtitle: Text(folder),
               controlAffinity: ListTileControlAffinity.leading,
@@ -324,7 +314,7 @@ class _Review extends StatelessWidget {
       if (tool.alreadyImported > 0)
         tr.devices.importAlreadyCount(n: tool.alreadyImported),
     ];
-    return parts.isEmpty ? tr.devices.importNotInstalled : parts.join(" · ");
+    return parts.isEmpty ? tr.devices.importNothingToImport : parts.join(" · ");
   }
 }
 

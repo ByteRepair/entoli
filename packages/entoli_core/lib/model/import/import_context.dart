@@ -3,7 +3,6 @@ import "package:file/file.dart";
 import "conversation_importer.dart";
 import "import_ledger.dart";
 import "import_targets.dart";
-import "import_types.dart";
 import "prompt_importer.dart";
 
 /// Everything a source is handed: where the machine is, where the ledger and
@@ -17,7 +16,6 @@ class ImportContext {
     required this.targets,
     required this.conversations,
     required this.prompts,
-    this.projects = const [],
     this.excludedRoots = const [],
     this.env = const {},
   });
@@ -34,9 +32,6 @@ class ImportContext {
 
   final ImportLedgerPort ledger;
   final ImportTargets targets;
-
-  /// The projects Entoli already has, to merge an imported folder into.
-  final List<ExistingProject> projects;
 
   /// Folders no source may read: Entoli's own data and cache directories.
   final List<String> excludedRoots;

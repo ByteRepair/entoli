@@ -28,7 +28,7 @@ final importLedgerStoreProvider = Provider<ImportLedgerStore>(
 /// home, a scratch folder for database copies, the ledger, the write side and
 /// the collaborators the sources compose.
 final importContextProvider = Provider<ImportContext>((ref) {
-  _useSystemSqlite();
+  useSystemSqlite();
   final config = ref.watch(appConfigProvider);
   final ledger = ref.watch(importLedgerStoreProvider);
   final targets = AppImportTargets(ref);
@@ -66,8 +66,9 @@ final importOfferedProvider = Provider<bool>((ref) => isDesktop);
 
 /// sqlite3 loads the system's library itself. On Linux the runtime package
 /// ships `libsqlite3.so.0` where only a development install adds the
-/// unversioned name the package asks for first, so both are tried.
-void _useSystemSqlite() {
+/// unversioned name the package asks for first, so both are tried. Called
+/// before any import reads a database, and by the tests that read one.
+void useSystemSqlite() {
   if (!Platform.isLinux) return;
   sqlite.open.overrideFor(sqlite.OperatingSystem.linux, () {
     try {

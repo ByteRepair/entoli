@@ -22,7 +22,10 @@ abstract final class MiniToml {
       var line = first;
       while (_unclosed(line) && i + 1 < lines.length) {
         i++;
-        line = "$line\n${_stripComment(lines[i])}";
+        // A continuation inside a multi-line string is all text: a `#` in it
+        // is not a comment. Inside an array or inline table it still is.
+        final next = lines[i];
+        line = "$line\n${_inTriple(line) ? next : _stripComment(next)}";
       }
       final eq = _indexOutOfQuotes(line, "=");
       if (eq < 0) continue;
@@ -127,23 +130,65 @@ abstract final class MiniToml {
 
   static String _stripComment(String line) {
     var quote = "";
+    var triple = false;
     for (var i = 0; i < line.length; i++) {
       final c = line[i];
       if (quote.isNotEmpty) {
-        if (c == "\\" && quote == '"') {
+        if (triple && line.startsWith(quote * 3, i)) {
+          i += 2;
+          quote = "";
+          triple = false;
+          continue;
+        }
+        if (!triple && c == "\\" && quote == '"') {
           i++;
-        } else if (c == quote) {
+        } else if (!triple && c == quote) {
           quote = "";
         }
         continue;
       }
-      if (c == '"' || c == "'") {
+      if (line.startsWith('"""', i) || line.startsWith("'''", i)) {
+        quote = c;
+        triple = true;
+        i += 2;
+      } else if (c == '"' || c == "'") {
         quote = c;
       } else if (c == "#") {
         return line.substring(0, i);
       }
     }
     return line;
+  }
+
+  /// Whether [line] ends inside a multi-line (`"""` or `'''`) string.
+  static bool _inTriple(String line) {
+    var quote = "";
+    var triple = false;
+    for (var i = 0; i < line.length; i++) {
+      final c = line[i];
+      if (quote.isNotEmpty) {
+        if (triple && line.startsWith(quote * 3, i)) {
+          i += 2;
+          quote = "";
+          triple = false;
+          continue;
+        }
+        if (!triple && c == "\\" && quote == '"') {
+          i++;
+        } else if (!triple && c == quote) {
+          quote = "";
+        }
+        continue;
+      }
+      if (line.startsWith('"""', i) || line.startsWith("'''", i)) {
+        quote = c;
+        triple = true;
+        i += 2;
+      } else if (c == '"' || c == "'") {
+        quote = c;
+      }
+    }
+    return quote.isNotEmpty && triple;
   }
 
   static bool _unclosed(String line) {
