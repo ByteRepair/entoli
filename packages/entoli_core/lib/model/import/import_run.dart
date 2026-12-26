@@ -27,59 +27,55 @@ class ImportRun {
     issues: data.allIssues,
   );
 
-  Future<KindReport> importChats(ImportData data, ImportSelection selection) =>
+  Future<KindReport> importChats(ImportData data, ImportChoice choice) =>
       _importItems(
         data,
         ImportKind.chats,
-        selection,
+        choice,
         data.conversations,
         (conversation, issues) => context.conversations.importOne(
           data.tool,
           conversation,
-          selection,
+          choice,
           issues: issues,
         ),
       );
 
-  Future<KindReport> importInstructions(
-    ImportData data,
-    ImportSelection selection,
-  ) => _importItems(
-    data,
-    ImportKind.instructions,
-    selection,
-    data.instructions,
-    (item, _) => context.prompts.importInstructions(item),
-  );
+  Future<KindReport> importInstructions(ImportData data, ImportChoice choice) =>
+      _importItems(
+        data,
+        ImportKind.instructions,
+        choice,
+        data.instructions,
+        (item, _) => context.prompts.importInstructions(item),
+      );
 
-  Future<KindReport> importSkills(ImportData data, ImportSelection selection) =>
+  Future<KindReport> importSkills(ImportData data, ImportChoice choice) =>
       _importItems(
         data,
         ImportKind.skills,
-        selection,
+        choice,
         data.skills,
         (item, _) => context.prompts.importSkill(item),
       );
 
-  Future<KindReport> importAgents(ImportData data, ImportSelection selection) =>
+  Future<KindReport> importAgents(ImportData data, ImportChoice choice) =>
       _importItems(
         data,
         ImportKind.agents,
-        selection,
+        choice,
         data.agents,
         (item, _) => context.prompts.importAgent(item),
       );
 
-  Future<KindReport> importMcpServers(
-    ImportData data,
-    ImportSelection selection,
-  ) => _importItems(
-    data,
-    ImportKind.mcpServers,
-    selection,
-    data.mcpServers,
-    (item, _) => context.targets.addMcpServer(item),
-  );
+  Future<KindReport> importMcpServers(ImportData data, ImportChoice choice) =>
+      _importItems(
+        data,
+        ImportKind.mcpServers,
+        choice,
+        data.mcpServers,
+        (item, _) => context.targets.addMcpServer(item),
+      );
 
   /// Writes the items of one kind one at a time: a folder the review left out
   /// is skipped, and an item that throws is one failure that does not stop the
@@ -87,14 +83,14 @@ class ImportRun {
   Future<KindReport> _importItems<T extends ProjectScoped>(
     ImportData data,
     ImportKind kind,
-    ImportSelection selection,
+    ImportChoice choice,
     List<T> items,
     Future<ImportOutcome> Function(T item, List<String> issues) write,
   ) async {
     final tally = _Tally(data.issuesOf(kind));
-    await _makeProjects(data, kind, selection, tally);
+    await _makeProjects(data, kind, choice, tally);
     for (final item in items) {
-      if (!selection.includesFolder(item.projectFolder)) {
+      if (!choice.includesFolder(item.projectFolder)) {
         tally.skipped++;
         continue;
       }
@@ -108,14 +104,14 @@ class ImportRun {
   Future<void> _makeProjects(
     ImportData data,
     ImportKind kind,
-    ImportSelection selection,
+    ImportChoice choice,
     _Tally tally,
   ) async {
-    for (final project in data.projectsFor(kind, selection)) {
+    for (final project in data.projectsFor(kind, choice)) {
       try {
         final outcome = await context.targets.projectFor(
           project,
-          setFolder: selection.setProjectFolders,
+          setFolder: choice.setProjectFolders,
         );
         if (outcome.failed) {
           tally.fail("could not make a project for ${project.folder}");

@@ -165,14 +165,14 @@ class ConversationImporter {
   Future<ImportOutcome> importOne(
     ImportTool tool,
     ImportedConversation conversation,
-    ImportSelection selection, {
+    ImportChoice choice, {
     List<String>? issues,
   }) async {
     if (alreadyImported(tool, conversation)) {
       return const ImportOutcome.skipped("already imported");
     }
     final folder = conversation.projectFolder;
-    if (!selection.includesFolder(folder)) {
+    if (!choice.includesFolder(folder)) {
       return const ImportOutcome.skipped("project not selected");
     }
     final records = recordsOf(conversation, issues: issues);
@@ -183,7 +183,7 @@ class ConversationImporter {
     if (folder != null) {
       final outcome = await targets.projectFor(
         ImportedProject.of(folder),
-        setFolder: selection.setProjectFolders,
+        setFolder: choice.setProjectFolders,
       );
       if (outcome.failed) {
         return const ImportOutcome.failed("the project could not be made");

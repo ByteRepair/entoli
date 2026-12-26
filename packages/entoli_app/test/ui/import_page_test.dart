@@ -33,7 +33,7 @@ class _FakeSource extends ImportSource {
   final bool failScan;
   final Set<ImportKind> failKinds;
   int scans = 0;
-  ImportSelection? lastSelection;
+  ImportChoice? lastChoice;
   final called = <ImportKind>[];
 
   @override
@@ -57,34 +57,34 @@ class _FakeSource extends ImportSource {
   }
 
   @override
-  Future<KindReport> importChats(ImportSelection selection) =>
-      _report(ImportKind.chats, selection, imported: 2, projects: 1);
+  Future<KindReport> importChats(ImportChoice choice) =>
+      _report(ImportKind.chats, choice, imported: 2, projects: 1);
 
   @override
-  Future<KindReport> importInstructions(ImportSelection selection) =>
-      _report(ImportKind.instructions, selection);
+  Future<KindReport> importInstructions(ImportChoice choice) =>
+      _report(ImportKind.instructions, choice);
 
   @override
-  Future<KindReport> importSkills(ImportSelection selection) =>
-      _report(ImportKind.skills, selection, imported: 1);
+  Future<KindReport> importSkills(ImportChoice choice) =>
+      _report(ImportKind.skills, choice, imported: 1);
 
   @override
-  Future<KindReport> importAgents(ImportSelection selection) =>
-      _report(ImportKind.agents, selection);
+  Future<KindReport> importAgents(ImportChoice choice) =>
+      _report(ImportKind.agents, choice);
 
   @override
-  Future<KindReport> importMcpServers(ImportSelection selection) =>
-      _report(ImportKind.mcpServers, selection);
+  Future<KindReport> importMcpServers(ImportChoice choice) =>
+      _report(ImportKind.mcpServers, choice);
 
   Future<KindReport> _report(
     ImportKind kind,
-    ImportSelection selection, {
+    ImportChoice choice, {
     int imported = 0,
     int projects = 0,
   }) async {
-    lastSelection = selection;
+    lastChoice = choice;
     called.add(kind);
-    if (!selection.includes(kind)) return KindReport(kind: kind);
+    if (!choice.includes(kind)) return KindReport(kind: kind);
     if (failKinds.contains(kind)) throw StateError("${kind.name} failed");
     return KindReport(kind: kind, imported: imported, projects: projects);
   }
@@ -112,7 +112,13 @@ void main() {
             failScan: claudeScanFails,
             failKinds: failKinds,
           );
-          codex = _FakeSource(context, ImportTool.codex);
+          codex = _FakeSource(
+            context,
+            ImportTool.codex,
+            projects: const [
+              ImportedProject(folder: "/work/site", name: "site"),
+            ],
+          );
           return [claude, codex];
         }),
       ],
@@ -189,9 +195,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(importButton);
     await settleIo(tester);
-    expect(claude.lastSelection?.tools, {ImportTool.claude});
-    expect(claude.lastSelection?.chats, isFalse);
-    expect(claude.lastSelection?.skillsAgents, isTrue);
+    expect(claude.lastChoice?.chats, isFalse);
+    expect(claude.lastChoice?.skillsAgents, isTrue);
 
     // Chats were left out, so only the one skill imported.
     expect(find.textContaining("1 imported"), findsWidgets);
@@ -260,6 +265,37 @@ void main() {
     );
     expect(find.text("Could not read"), findsOneWidget);
     expect(find.textContaining("3 chats"), findsOneWidget);
+  });
+
+  testWidgets("what to import is split by source, not shared", (tester) async {
+    makeApp();
+    await app.pump(tester, const ImportPage());
+
+    await tester.tap(find.text("Claude"));
+    await tester.pump();
+    await tester.tap(find.text("Codex"));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, "Scan"));
+    await settleIo(tester);
+
+    // Each card carries its own counts; the review no longer repeats them.
+    expect(find.textContaining("3 chats"), findsNWidgets(2));
+    // Each source lists its own project.
+    expect(find.text("app"), findsOneWidget);
+    expect(find.text("site"), findsOneWidget);
+
+    // Unticking Chats under Claude leaves Codex's tick alone.
+    await tester.tap(find.text("Chats").first);
+    await tester.pump();
+    final importButton = find.widgetWithText(FilledButton, "Import");
+    await tester.ensureVisible(importButton);
+    await tester.pumpAndSettle();
+    await tester.tap(importButton);
+    await settleIo(tester);
+
+    expect(claude.lastChoice?.chats, isFalse);
+    expect(codex.lastChoice?.chats, isTrue);
+    expect(codex.lastChoice?.skillsAgents, isTrue);
   });
 
   testWidgets("scanning holds the buttons until it answers", (tester) async {

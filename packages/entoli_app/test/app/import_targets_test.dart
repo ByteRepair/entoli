@@ -213,7 +213,7 @@ void main() {
           ImportedMessage(fromUser: false, text: "Hi"),
         ],
       );
-      const selection = ImportSelection(tools: {ImportTool.claude});
+      const selection = ImportChoice();
 
       final first = await context.conversations.importOne(
         ImportTool.claude,

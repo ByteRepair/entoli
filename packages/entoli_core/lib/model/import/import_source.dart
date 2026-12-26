@@ -48,46 +48,46 @@ abstract class ImportSource {
   }
 
   /// The chats this source found, where the review asked for them.
-  Future<KindReport> importChats(ImportSelection selection) => _import(
+  Future<KindReport> importChats(ImportChoice choice) => _import(
     ImportKind.chats,
-    selection,
-    (run, data) => run.importChats(data, selection),
+    choice,
+    (run, data) => run.importChats(data, choice),
   );
 
   /// The instruction files this source found, where the review asked for them.
-  Future<KindReport> importInstructions(ImportSelection selection) => _import(
+  Future<KindReport> importInstructions(ImportChoice choice) => _import(
     ImportKind.instructions,
-    selection,
-    (run, data) => run.importInstructions(data, selection),
+    choice,
+    (run, data) => run.importInstructions(data, choice),
   );
 
   /// The skills this source found, where the review asked for them.
-  Future<KindReport> importSkills(ImportSelection selection) => _import(
+  Future<KindReport> importSkills(ImportChoice choice) => _import(
     ImportKind.skills,
-    selection,
-    (run, data) => run.importSkills(data, selection),
+    choice,
+    (run, data) => run.importSkills(data, choice),
   );
 
   /// The agents this source found, where the review asked for them.
-  Future<KindReport> importAgents(ImportSelection selection) => _import(
+  Future<KindReport> importAgents(ImportChoice choice) => _import(
     ImportKind.agents,
-    selection,
-    (run, data) => run.importAgents(data, selection),
+    choice,
+    (run, data) => run.importAgents(data, choice),
   );
 
   /// The MCP servers this source found, where the review asked for them.
-  Future<KindReport> importMcpServers(ImportSelection selection) => _import(
+  Future<KindReport> importMcpServers(ImportChoice choice) => _import(
     ImportKind.mcpServers,
-    selection,
-    (run, data) => run.importMcpServers(data, selection),
+    choice,
+    (run, data) => run.importMcpServers(data, choice),
   );
 
   Future<KindReport> _import(
     ImportKind kind,
-    ImportSelection selection,
+    ImportChoice choice,
     Future<KindReport> Function(ImportRun run, ImportData data) write,
   ) async {
-    if (!selection.includes(kind)) return KindReport(kind: kind);
+    if (!choice.includes(kind)) return KindReport(kind: kind);
     return write(ImportRun(context), await _data());
   }
 }

@@ -41,10 +41,8 @@ class ImportData {
 
   /// The projects [kind] needs: only its own items' folders, and only those
   /// picked in the review.
-  List<ImportedProject> projectsFor(
-    ImportKind kind,
-    ImportSelection selection,
-  ) => _projectsOf(_foldersOf(kind), keep: selection.includesFolder);
+  List<ImportedProject> projectsFor(ImportKind kind, ImportChoice choice) =>
+      _projectsOf(_foldersOf(kind), keep: choice.includesFolder);
 
   static List<ImportedProject> _projectsOf(
     Iterable<String> folders, {

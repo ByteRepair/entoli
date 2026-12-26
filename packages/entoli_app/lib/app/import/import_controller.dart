@@ -71,7 +71,7 @@ class ImportController extends Notifier<ImportState> {
     state = state.copyWith(
       // The review was of other tools: it goes with them, and with any folder
       // subset picked for them.
-      selection: selection.copyWith(tools: tools, allFolders: true),
+      selection: selection.withTools(tools, allFolders: true),
       clearScan: true,
       clearReport: true,
       clearError: true,
@@ -90,7 +90,7 @@ class ImportController extends Notifier<ImportState> {
     final tr = ref.read(translationProvider);
     state = state.copyWith(
       scanning: true,
-      selection: state.selection.copyWith(allFolders: true),
+      selection: state.selection.withTools(chosen, allFolders: true),
       clearScan: true,
       clearReport: true,
       clearError: true,
@@ -137,7 +137,7 @@ class ImportController extends Notifier<ImportState> {
       final reports = <ToolReport>[];
       for (final source in sources) {
         if (!chosen.runs(source.tool)) continue;
-        reports.add(await _importTool(source, chosen));
+        reports.add(await _importTool(source, chosen.of(source.tool)));
       }
       if (ref.mounted) state = state.copyWith(busy: false, report: reports);
       return reports;
@@ -178,12 +178,9 @@ Future<ImportScan> _scanTool(ImportSource source) async {
 }
 
 /// Imports one source's kinds, each on its own: a kind that fails is reported
-/// under the tool and the rest still run. The selection decides inside each
-/// kind whether it writes anything.
-Future<ToolReport> _importTool(
-  ImportSource source,
-  ImportSelection selection,
-) async {
+/// under the tool and the rest still run. [choice] decides inside each kind
+/// whether it writes anything.
+Future<ToolReport> _importTool(ImportSource source, ImportChoice choice) async {
   final kinds = <KindReport>[];
 
   Future<void> kind(
@@ -202,14 +199,11 @@ Future<ToolReport> _importTool(
     }
   }
 
-  await kind(ImportKind.chats, () => source.importChats(selection));
-  await kind(
-    ImportKind.instructions,
-    () => source.importInstructions(selection),
-  );
-  await kind(ImportKind.skills, () => source.importSkills(selection));
-  await kind(ImportKind.agents, () => source.importAgents(selection));
-  await kind(ImportKind.mcpServers, () => source.importMcpServers(selection));
+  await kind(ImportKind.chats, () => source.importChats(choice));
+  await kind(ImportKind.instructions, () => source.importInstructions(choice));
+  await kind(ImportKind.skills, () => source.importSkills(choice));
+  await kind(ImportKind.agents, () => source.importAgents(choice));
+  await kind(ImportKind.mcpServers, () => source.importMcpServers(choice));
   return ToolReport(tool: source.tool, kinds: kinds);
 }
 

@@ -40,9 +40,7 @@ class _ImportPageState extends ConsumerState<ImportPage> {
       if (!mounted) return;
       final controller = ref.read(importControllerProvider.notifier);
       final selection = ref.read(importControllerProvider).selection;
-      controller.select(
-        selection.copyWith(tools: {...tools}, allFolders: true),
-      );
+      controller.select(selection.withTools({...tools}, allFolders: true));
       unawaited(controller.scan());
     });
   }
@@ -70,6 +68,9 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     final scan = state.scan;
     final report = state.report;
     final busy = state.active;
+    final scans = {
+      for (final tool in scan ?? const <ToolScan>[]) tool.tool: tool,
+    };
 
     return Scaffold(
       appBar: PageBar(title: tr.devices.importFromOtherTools),
@@ -95,6 +96,10 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                         onChanged: (on) =>
                             controller.toggleTool(source.tool, on),
                         title: source.tool.label,
+                        subtitle: switch (scans[source.tool]) {
+                          final found? => _scanLine(context, found),
+                          _ => null,
+                        },
                         leading: ProviderLogoMark(source.tool.logo, size: 32),
                         enabled: !busy,
                       ),
@@ -139,11 +144,6 @@ class _ImportPageState extends ConsumerState<ImportPage> {
                       scan: scan,
                       selection: selection,
                       busy: busy,
-                      onProject: (folder, on, all) => _update((s) {
-                        final next = {...(s.projectFolders ?? all)};
-                        on ? next.add(folder) : next.remove(folder);
-                        return s.copyWith(projectFolders: next);
-                      }),
                       onInclude: _update,
                       onRun: _run,
                       onSkip: () => Navigator.of(context).pop(false),
@@ -159,13 +159,13 @@ class _ImportPageState extends ConsumerState<ImportPage> {
   }
 }
 
-/// What the scan found, what of it to take, and the button that takes it.
+/// What the scan found, what of each source to take, and the button that takes
+/// it.
 class _Review extends StatelessWidget {
   const _Review({
     required this.scan,
     required this.selection,
     required this.busy,
-    required this.onProject,
     required this.onInclude,
     required this.onRun,
     required this.onSkip,
@@ -174,7 +174,6 @@ class _Review extends StatelessWidget {
   final ImportScan scan;
   final ImportSelection selection;
   final bool busy;
-  final void Function(String folder, bool on, Set<String> all) onProject;
   final void Function(ImportSelection Function(ImportSelection)) onInclude;
   final Future<void> Function() onRun;
   final VoidCallback onSkip;
@@ -182,90 +181,29 @@ class _Review extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tr = context.tr;
-    final projects = <String, ImportedProject>{};
-    for (final tool in scan) {
-      for (final project in tool.projects) {
-        projects.putIfAbsent(project.folder, () => project);
-      }
-    }
-    final folders = projects.keys.toList()..sort();
-    final allFolders = projects.keys.toSet();
-
+    // A source that is not installed and left no lines to say why has nothing
+    // to pick: its card says so.
+    final sources = [
+      for (final tool in scan)
+        if (tool.found || tool.issues.isNotEmpty) tool,
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final tool in scan)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _ToolHeading(
-                  logo: tool.tool.logo,
-                  label: tool.tool.label,
-                  subtitle: _scanLine(context, tool),
-                ),
-                if (tool.issues.isNotEmpty)
-                  SelectionArea(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (final issue in tool.issues) _issueLine(issue),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        if (folders.isNotEmpty) ...[
+        if (sources.isNotEmpty)
           SectionHeader(
-            tr.devices.importProjectsHeading,
-            padding: const EdgeInsets.fromLTRB(0, 16, 0, 0),
+            tr.devices.importIncludeHeading,
+            padding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
           ),
-          for (final folder in folders)
-            _toggle(
-              context,
-              title: projects[folder]!.name,
-              subtitle: folder,
-              value: selection.includesFolder(folder),
-              onChanged: (v) => onProject(folder, v, allFolders),
+        for (final tool in sources)
+          _SourceOptions(
+            tool: tool,
+            choice: selection.of(tool.tool),
+            busy: busy,
+            onChoice: (change) => onInclude(
+              (s) => s.withChoice(tool.tool, change(s.of(tool.tool))),
             ),
-        ],
-        SectionHeader(
-          tr.devices.importIncludeHeading,
-          padding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
-        ),
-        _toggle(
-          context,
-          title: tr.devices.importChats,
-          value: selection.chats,
-          onChanged: (v) => onInclude((s) => s.copyWith(chats: v)),
-        ),
-        _toggle(
-          context,
-          title: tr.devices.importInstructions,
-          value: selection.instructions,
-          onChanged: (v) => onInclude((s) => s.copyWith(instructions: v)),
-        ),
-        _toggle(
-          context,
-          title: tr.devices.importSkillsAgents,
-          value: selection.skillsAgents,
-          onChanged: (v) => onInclude((s) => s.copyWith(skillsAgents: v)),
-        ),
-        _toggle(
-          context,
-          title: tr.devices.importMcpServers,
-          value: selection.mcp,
-          onChanged: (v) => onInclude((s) => s.copyWith(mcp: v)),
-        ),
-        _toggle(
-          context,
-          title: tr.devices.importSetProjectFolders,
-          subtitle: tr.devices.importSetProjectFoldersNote,
-          value: selection.setProjectFolders,
-          onChanged: (v) => onInclude((s) => s.copyWith(setProjectFolders: v)),
-        ),
+          ),
         const SizedBox(height: 16),
         Row(
           children: [
@@ -283,46 +221,154 @@ class _Review extends StatelessWidget {
       ],
     );
   }
+}
 
-  Widget _toggle(
-    BuildContext context, {
-    required String title,
-    String? subtitle,
-    required bool value,
-    required void Function(bool) onChanged,
-  }) => CheckboxListTile(
+/// One source's share of "What to import": the kinds it found, its projects
+/// and whether those take the source folder as their project folder.
+class _SourceOptions extends StatelessWidget {
+  const _SourceOptions({
+    required this.tool,
+    required this.choice,
+    required this.busy,
+    required this.onChoice,
+  });
+
+  final ToolScan tool;
+  final ImportChoice choice;
+  final bool busy;
+  final void Function(ImportChoice Function(ImportChoice)) onChoice;
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = context.tr;
+    final theme = Theme.of(context);
+    final projects = tool.projects;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _ToolHeading(logo: tool.tool.logo, label: tool.tool.label),
+          if (tool.issues.isNotEmpty)
+            SelectionArea(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [for (final issue in tool.issues) _issueLine(issue)],
+              ),
+            ),
+          const SizedBox(height: 4),
+          if (tool.conversations > 0)
+            _toggle(
+              title: tr.devices.importChats,
+              enabled: !busy,
+              value: choice.chats,
+              onChanged: (v) => onChoice((c) => c.copyWith(chats: v)),
+            ),
+          if (tool.instructions > 0)
+            _toggle(
+              title: tr.devices.importInstructions,
+              enabled: !busy,
+              value: choice.instructions,
+              onChanged: (v) => onChoice((c) => c.copyWith(instructions: v)),
+            ),
+          if (tool.skills > 0 || tool.agents > 0)
+            _toggle(
+              title: tr.devices.importSkillsAgents,
+              enabled: !busy,
+              value: choice.skillsAgents,
+              onChanged: (v) => onChoice((c) => c.copyWith(skillsAgents: v)),
+            ),
+          if (tool.mcpServers > 0)
+            _toggle(
+              title: tr.devices.importMcpServers,
+              enabled: !busy,
+              value: choice.mcp,
+              onChanged: (v) => onChoice((c) => c.copyWith(mcp: v)),
+            ),
+          if (projects.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.only(left: 34, top: 8),
+              child: Text(
+                tr.devices.importProjectsHeading,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            for (final project in projects)
+              _toggle(
+                title: project.name,
+                enabled: !busy,
+                subtitle: project.folder,
+                value: choice.includesFolder(project.folder),
+                onChanged: (v) => onChoice((c) {
+                  final picked = {
+                    ...(c.projectFolders ?? projects.map((p) => p.folder)),
+                  };
+                  v
+                      ? picked.add(project.folder)
+                      : picked.remove(project.folder);
+                  return c.copyWith(projectFolders: picked);
+                }),
+              ),
+            _toggle(
+              title: tr.devices.importSetProjectFolders,
+              enabled: !busy,
+              subtitle: tr.devices.importSetProjectFoldersNote,
+              value: choice.setProjectFolders,
+              onChanged: (v) =>
+                  onChoice((c) => c.copyWith(setProjectFolders: v)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// One line about what the scan found for a source, under its card.
+String _scanLine(BuildContext context, ToolScan tool) {
+  final tr = context.tr;
+  if (!tool.found) {
+    return tool.issues.isEmpty
+        ? tr.devices.importNotInstalled
+        : tr.devices.importScanFailed;
+  }
+  final parts = <String>[
+    if (tool.conversations > 0)
+      tr.devices.importChatsCount(n: tool.conversations),
+    if (tool.projects.isNotEmpty)
+      tr.devices.importProjectsCount(n: tool.projects.length),
+    if (tool.instructions > 0)
+      tr.devices.importInstructionsCount(n: tool.instructions),
+    if (tool.skills > 0) tr.devices.importSkillsCount(n: tool.skills),
+    if (tool.agents > 0) tr.devices.importAgentsCount(n: tool.agents),
+    if (tool.mcpServers > 0) tr.devices.importMcpCount(n: tool.mcpServers),
+    if (tool.alreadyImported > 0)
+      tr.devices.importAlreadyCount(n: tool.alreadyImported),
+  ];
+  return parts.isEmpty ? tr.devices.importNothingToImport : parts.join(" · ");
+}
+
+/// A checkbox under a source's heading, indented to line up with its title.
+Widget _toggle({
+  required String title,
+  String? subtitle,
+  required bool value,
+  required bool enabled,
+  required void Function(bool) onChanged,
+}) => Padding(
+  padding: const EdgeInsets.only(left: 34),
+  child: CheckboxListTile(
     value: value,
-    onChanged: busy ? null : (v) => onChanged(v ?? false),
+    onChanged: enabled ? (v) => onChanged(v ?? false) : null,
     title: Text(title),
     subtitle: subtitle == null ? null : Text(subtitle),
     controlAffinity: ListTileControlAffinity.leading,
     dense: true,
     contentPadding: EdgeInsets.zero,
-  );
-
-  static String _scanLine(BuildContext context, ToolScan tool) {
-    if (!tool.found) {
-      return tool.issues.isEmpty
-          ? context.tr.devices.importNotInstalled
-          : context.tr.devices.importScanFailed;
-    }
-    final tr = context.tr;
-    final parts = <String>[
-      if (tool.conversations > 0)
-        tr.devices.importChatsCount(n: tool.conversations),
-      if (tool.projects.isNotEmpty)
-        tr.devices.importProjectsCount(n: tool.projects.length),
-      if (tool.instructions > 0)
-        tr.devices.importInstructionsCount(n: tool.instructions),
-      if (tool.skills > 0) tr.devices.importSkillsCount(n: tool.skills),
-      if (tool.agents > 0) tr.devices.importAgentsCount(n: tool.agents),
-      if (tool.mcpServers > 0) tr.devices.importMcpCount(n: tool.mcpServers),
-      if (tool.alreadyImported > 0)
-        tr.devices.importAlreadyCount(n: tool.alreadyImported),
-    ];
-    return parts.isEmpty ? tr.devices.importNothingToImport : parts.join(" · ");
-  }
-}
+  ),
+);
 
 /// What was written, and what each source could not do.
 class _Report extends StatelessWidget {
@@ -426,34 +472,23 @@ String _kindLabel(BuildContext context, ImportKind kind) {
   };
 }
 
-/// One source's mark and name, with a line under them where there is one.
+/// One source's mark and name, heading its options or its place in the
+/// report.
 class _ToolHeading extends StatelessWidget {
-  const _ToolHeading({required this.logo, required this.label, this.subtitle});
+  const _ToolHeading({required this.logo, required this.label});
 
   final ProviderLogo logo;
   final String label;
-  final String? subtitle;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final subtitle = this.subtitle;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ProviderLogoMark(logo, size: 24),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: theme.textTheme.titleSmall),
-              if (subtitle != null)
-                Text(subtitle, style: theme.textTheme.bodySmall),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      ProviderLogoMark(logo, size: 24),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Text(label, style: Theme.of(context).textTheme.titleSmall),
+      ),
+    ],
+  );
 }

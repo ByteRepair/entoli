@@ -83,7 +83,7 @@ void main() {
 
   Future<List<KindReport>> importAll(
     ImportSource source,
-    ImportSelection selection,
+    ImportChoice selection,
   ) async => [
     await source.importChats(selection),
     await source.importInstructions(selection),
@@ -252,10 +252,7 @@ void main() {
     });
 
     test("the set-folder tick reaches every project it makes", () async {
-      const selection = ImportSelection(
-        tools: {ImportTool.claude},
-        setProjectFolders: true,
-      );
+      const selection = ImportChoice(setProjectFolders: true);
       await importAll(source, selection);
       expect(targets.projects, isNotEmpty);
       expect(targets.projects.every((p) => p.$2), isTrue);
@@ -264,7 +261,7 @@ void main() {
     test(
       "import writes the words, prompts and servers, never secrets",
       () async {
-        const selection = ImportSelection(tools: {ImportTool.claude});
+        const selection = ImportChoice();
         final [chats, instructions, skills, agents, mcpServers] =
             await importAll(source, selection);
         expect(chats.imported, 1);
@@ -387,9 +384,7 @@ void main() {
       final scan = (await source.scan()).single;
       expect(scan.conversations, 2);
 
-      await source.importChats(
-        const ImportSelection(tools: {ImportTool.claude}),
-      );
+      await source.importChats(const ImportChoice());
       final chat = targets.chats.firstWhere((c) => c.title == "Cool title");
       expect(textsOf(chat.records), ["Real question", "An answer"]);
     });
@@ -578,7 +573,7 @@ void main() {
         final dbPath = p.join(home, ".codex", "state_5.sqlite");
         final before = File(dbPath).readAsBytesSync();
 
-        const selection = ImportSelection(tools: {ImportTool.codex});
+        const selection = ImportChoice();
         final [chats, instructions, skills, agents, mcpServers] =
             await importAll(source, selection);
         expect(chats.imported, 2);
@@ -633,9 +628,7 @@ void main() {
       "a chat that throws is one failure and the rest still import",
       () async {
         targets.throwing.add("Named thread");
-        final chats = await source.importChats(
-          const ImportSelection(tools: {ImportTool.codex}),
-        );
+        final chats = await source.importChats(const ImportChoice());
         expect(chats.imported, 1);
         expect(chats.failed, 1);
         expect(chats.issues, contains(contains("Named thread")));
@@ -657,9 +650,7 @@ void main() {
       expect(scan.issues, contains(contains("has no threads table")));
       expect(scan.conversations, 2);
 
-      final chats = await source.importChats(
-        const ImportSelection(tools: {ImportTool.codex}),
-      );
+      final chats = await source.importChats(const ImportChoice());
       expect(chats.imported, 2);
       expect(chats.issues, contains(contains("has no threads table")));
       expect(chats.incomplete, isTrue);
@@ -686,9 +677,7 @@ void main() {
       expect(scan.issues, isEmpty);
       expect(scan.conversations, 2);
 
-      final chats = await source.importChats(
-        const ImportSelection(tools: {ImportTool.codex}),
-      );
+      final chats = await source.importChats(const ImportChoice());
       expect(chats.issues, isEmpty);
       expect(chats.imported, 2);
       expect(targets.chats.map((c) => c.title), contains("Wal thread"));
@@ -921,7 +910,7 @@ void main() {
         final beforeV1 = File(v1).readAsBytesSync();
         final beforeV2 = File(v2).readAsBytesSync();
 
-        const selection = ImportSelection(tools: {ImportTool.t3code});
+        const selection = ImportChoice();
         final chats = await source.importChats(selection);
         final mcpServers = await source.importMcpServers(selection);
         expect(chats.imported, 2);
@@ -991,9 +980,7 @@ void main() {
       });
       File(p.join(root, "statev2.sqlite")).deleteSync();
 
-      final chats = await source.importChats(
-        const ImportSelection(tools: {ImportTool.t3code}),
-      );
+      final chats = await source.importChats(const ImportChoice());
       expect(chats.imported, 0);
       expect(chats.issues, contains(contains("has no messages table")));
       expect(chats.incomplete, isTrue);
@@ -1016,9 +1003,7 @@ void main() {
       });
       File(p.join(root, "statev2.sqlite")).deleteSync();
 
-      final chats = await source.importChats(
-        const ImportSelection(tools: {ImportTool.t3code}),
-      );
+      final chats = await source.importChats(const ImportChoice());
       expect(chats.imported, 0);
       expect(chats.issues, contains(contains("has no text column")));
       expect(chats.incomplete, isTrue);
@@ -1116,7 +1101,7 @@ void main() {
     test(
       "import strips the request wrapper and drops thinking/tools",
       () async {
-        const selection = ImportSelection(tools: {ImportTool.antigravity});
+        const selection = ImportChoice();
         final chats = await source.importChats(selection);
         final mcpServers = await source.importMcpServers(selection);
         expect(chats.imported, 1);
@@ -1200,9 +1185,7 @@ void main() {
       expect(scan.issues, isEmpty);
       expect(scan.projects.map((p) => p.folder), contains(other));
 
-      await source.importChats(
-        const ImportSelection(tools: {ImportTool.antigravity}),
-      );
+      await source.importChats(const ImportChoice());
       final chat = targets.chats.firstWhere((c) => c.title == "Desktop chat");
       expect(chat.project, "app-proj");
       expect(textsOf(chat.records), ["What is up?", "Not much"]);

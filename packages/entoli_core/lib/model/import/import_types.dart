@@ -192,10 +192,11 @@ class ToolScan {
 /// What a run of one or more sources found.
 typedef ImportScan = List<ToolScan>;
 
-/// What the user chose to import.
-class ImportSelection {
-  const ImportSelection({
-    required this.tools,
+/// What the user chose to import from one source: its kinds, the project
+/// folders to make or merge into, and whether those take the source folder as
+/// their project folder.
+class ImportChoice {
+  const ImportChoice({
     this.projectFolders,
     this.chats = true,
     this.instructions = true,
@@ -203,9 +204,6 @@ class ImportSelection {
     this.mcp = true,
     this.setProjectFolders = false,
   });
-
-  /// The sources to run.
-  final Set<ImportTool> tools;
 
   /// Which source folders to make projects for; null means all of them.
   final Set<String>? projectFolders;
@@ -217,8 +215,6 @@ class ImportSelection {
   /// Whether an imported project takes the source folder as its project
   /// folder — a write grant, so off unless asked for.
   final bool setProjectFolders;
-
-  bool runs(ImportTool tool) => tools.contains(tool);
 
   /// Whether [kind] is ticked for the run. Skills and agents share a tick.
   bool includes(ImportKind kind) => switch (kind) {
@@ -235,8 +231,7 @@ class ImportSelection {
 
   /// [allFolders] drops the folder subset, for a fresh scan whose folders may
   /// differ from the last one's.
-  ImportSelection copyWith({
-    Set<ImportTool>? tools,
+  ImportChoice copyWith({
     Set<String>? projectFolders,
     bool allFolders = false,
     bool? chats,
@@ -244,8 +239,7 @@ class ImportSelection {
     bool? skillsAgents,
     bool? mcp,
     bool? setProjectFolders,
-  }) => ImportSelection(
-    tools: tools ?? this.tools,
+  }) => ImportChoice(
     projectFolders: allFolders ? null : projectFolders ?? this.projectFolders,
     chats: chats ?? this.chats,
     instructions: instructions ?? this.instructions,
@@ -253,6 +247,39 @@ class ImportSelection {
     mcp: mcp ?? this.mcp,
     setProjectFolders: setProjectFolders ?? this.setProjectFolders,
   );
+}
+
+/// What the user chose to import: the sources to run, and what of each.
+class ImportSelection {
+  const ImportSelection({required this.tools, this.choices = const {}});
+
+  /// The sources to run.
+  final Set<ImportTool> tools;
+
+  /// What of each source to import; one absent is all of it.
+  final Map<ImportTool, ImportChoice> choices;
+
+  bool runs(ImportTool tool) => tools.contains(tool);
+
+  /// What of [tool] to import; all of it where nothing was changed.
+  ImportChoice of(ImportTool tool) => choices[tool] ?? const ImportChoice();
+
+  /// The same with [tool]'s choice replaced by [choice].
+  ImportSelection withChoice(ImportTool tool, ImportChoice choice) =>
+      ImportSelection(tools: tools, choices: {...choices, tool: choice});
+
+  /// The same with [tools] ticked. [allFolders] drops every source's folder
+  /// subset, for a fresh scan whose folders may differ from the last one's.
+  ImportSelection withTools(Set<ImportTool> tools, {bool allFolders = false}) =>
+      ImportSelection(
+        tools: tools,
+        choices: allFolders
+            ? {
+                for (final MapEntry(:key, :value) in choices.entries)
+                  key: value.copyWith(allFolders: true),
+              }
+            : choices,
+      );
 }
 
 /// What one kind's import wrote, and the lines about what it could not read
