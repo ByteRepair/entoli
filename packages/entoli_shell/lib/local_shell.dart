@@ -53,16 +53,22 @@ class LocalShell extends Shell {
   /// reaches the next one.
   final Map<String, String> Function() _environment;
 
-  /// Without `setsid` a timeout can only kill the shell, leaving whatever it
-  /// spawned running.
+  /// Whether `setsid` is there to put a command in a session of its own; a
+  /// host without it (macOS) gets the group from bash's job control instead.
   static bool? _hasSetsid;
 
-  /// Start a process in its own session where `setsid` is there to make one,
-  /// learning by trying it rather than probing first.
-  static Future<({Process process, bool ownsGroup})> _spawnInGroup(
-    List<String> command,
-    String cwd,
-    Map<String, String> env, {
+  /// Starts the shell that runs [script] in a process group of its own, where
+  /// the host can make one: `setsid` gives the shell a session (Linux), and a
+  /// host without it (macOS) is handed the script wrapped in bash's job
+  /// control, the wrapper writing the group's id to [groupFile] for the run to
+  /// signal. Answers the process and a future of the id to signal: its own pid
+  /// under `setsid`, the group the wrapper made, null where there is none.
+  static Future<({Process process, Future<int?> group})> _spawnInGroup(
+    List<String> shell, {
+    required String script,
+    required ({String shell, String host}) groupFile,
+    required String cwd,
+    required Map<String, String> env,
     bool includeParentEnvironment = true,
   }) async {
     // The cwd is a directory the app lays out and may not be there yet (a
@@ -70,35 +76,75 @@ class LocalShell extends Shell {
     // app), and a missing workingDirectory fails with ENOENT that names
     // neither.
     Directory(cwd).createSync(recursive: true);
-    final argv = command.skip(1).toList();
+    final argv = [...shell, "-c"];
     if (includeParentEnvironment &&
         _appImageVars.any(Platform.environment.containsKey)) {
       env = {...environmentWithoutAppImage(), ...env};
       includeParentEnvironment = false;
     }
-    if (_hasSetsid != false && !Platform.isWindows) {
+    if (!Platform.isWindows && _hasSetsid != false) {
       try {
         final process = await Process.start(
           "setsid",
-          [command.first, ...argv],
+          [...argv, script],
           workingDirectory: cwd,
           environment: env,
           includeParentEnvironment: includeParentEnvironment,
         );
         _hasSetsid = true;
-        return (process: process, ownsGroup: true);
+        return (process: process, group: Future<int?>.value(process.pid));
       } on ProcessException {
         _hasSetsid = false;
       }
     }
+    // Only bash's job control is made to do this: on another shell without
+    // `setsid` the wrapper would hide the command from the kill rather than
+    // bring it in reach of it.
+    final wrap =
+        !Platform.isWindows && p.basename(shell.last).startsWith("bash");
     final process = await Process.start(
-      command.first,
-      argv,
+      shell.first,
+      [
+        ...argv.skip(1),
+        wrap ? _jobControlScript(script, shell.last, groupFile.shell) : script,
+      ],
       workingDirectory: cwd,
       environment: env,
       includeParentEnvironment: includeParentEnvironment,
     );
-    return (process: process, ownsGroup: false);
+    return (
+      process: process,
+      group: wrap
+          ? _readGroup(groupFile.host, process)
+          : Future<int?>.value(null),
+    );
+  }
+
+  /// The group id the job-control wrapper writes to [file], as soon as it is
+  /// there; null where [process] ends before writing one, or none arrives. A
+  /// run that is over wants no group; one that never got one would have a
+  /// stop miss what the command spawned, and is logged.
+  static Future<int?> _readGroup(String file, Process process) async {
+    final written = File(file);
+    var exited = false;
+    unawaited(process.exitCode.then((_) => exited = true));
+    for (var waited = 0; waited <= 1000; waited += 5) {
+      int? id;
+      try {
+        id = int.tryParse(written.readAsStringSync().trim());
+      } on PathNotFoundException {
+        // The wrapper has not written it yet.
+      } on FileSystemException catch (e) {
+        logFailure("shell", "could not read a run's process group", e);
+        return null;
+      }
+      // 1 is every process this user may signal.
+      if (id != null && id > 1) return id;
+      if (exited) return null;
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    logFailure("shell", "a run wrote no process group to stop it by");
+    return null;
   }
 
   /// Where each chat's commands stand, for the composer's bar.
@@ -327,6 +373,7 @@ class LocalShell extends Shell {
       readOnly: readOnly,
       state: follows ? state : null,
       token: token,
+      groupFile: state.groupFile(token),
     );
     // Registered ahead of the await, so the next command starts where this one
     // left the chat — unless the run was disowned, moved to the background,
@@ -465,10 +512,41 @@ const _drainGrace = Duration(seconds: 2);
 /// How long a stop waits on the interrupt before killing the group.
 const _grace = Duration(seconds: 1);
 
+/// The script for a host with no `setsid` (macOS): bash's job control makes
+/// the command a process group of its own, and the wrapper writes the group's
+/// id to [groupFile] for the run to signal. The command runs in a [shell] of
+/// its own — not a subshell of the wrapper — so `$$` in it is the group's
+/// leader and not the wrapper. The wrapper waits with stderr quiet, so a job a
+/// signal killed does not print bash's notice into the command's output, and
+/// re-raises a signal death as that signal, as `setsid` hands the run one;
+/// status 130 is left as it is, the shell's own INT trap exiting so.
+String _jobControlScript(String script, String shell, String groupFile) {
+  final dir = shellQuoted(p.dirname(groupFile));
+  return [
+    "set -m",
+    // Made by the shell, where a guest's path means what it says, and
+    // best-effort: a state directory that cannot be made leaves the run with
+    // no group rather than failing it.
+    "[ -d $dir ] || mkdir -p $dir 2>/dev/null",
+    "${shellQuoted(shell)} -c ${shellQuoted(script)} &",
+    r"_entoli_group=$!",
+    'printf \'%s\\n\' "\$_entoli_group" 2>/dev/null > ${shellQuoted(groupFile)}',
+    // Off again before the job ends, or bash reports it finishing on stderr.
+    "set +m",
+    r'wait "$_entoli_group" 2>/dev/null',
+    r"_entoli_code=$?",
+    r'if [ "$_entoli_code" -gt 128 ] && [ "$_entoli_code" -ne 130 ]; then',
+    r"  trap - EXIT INT TERM",
+    r'  kill -s "$(kill -l "$_entoli_code" 2>/dev/null)" $$ 2>/dev/null',
+    "fi",
+    r'exit "$_entoli_code"',
+  ].join("\n");
+}
+
 /// Signal a process's group where one was made, falling back to the process
 /// itself; Windows has neither groups nor signals, so a kill there is
 /// `taskkill /T`.
-void _signalGroup(Process process, bool ownsGroup, ProcessSignal signal) {
+void _signalGroup(Process process, ProcessSignal signal, {int? group}) {
   if (Platform.isWindows) {
     if (signal == ProcessSignal.sigint) return;
     unawaited(
@@ -489,9 +567,9 @@ void _signalGroup(Process process, bool ownsGroup, ProcessSignal signal) {
     );
     return;
   }
-  if (ownsGroup) {
+  if (group != null) {
     try {
-      if (Process.killPid(-process.pid, signal)) return;
+      if (Process.killPid(-group, signal)) return;
     } catch (_) {}
   }
   process.kill(signal);
@@ -538,9 +616,14 @@ class _ShellState {
 
   String _shellFile(String name) => p.join(shellDir, name);
 
-  /// A run's file, host side, by suffix: `cwd` or `env`.
+  /// A run's file, host side, by suffix: `cwd`, `env` or `group`.
   String _runFile(String token, String suffix) =>
       p.join(hostDir, "$token.$suffix");
+
+  /// Where a run's wrapper writes the id of the process group it made: the
+  /// shell's path for the script, the host's for the run to read back.
+  ({String shell, String host}) groupFile(String token) =>
+      (shell: _shellFile("$token.group"), host: _runFile(token, "group"));
 
   /// The chat's own files: what a run never writes.
   static const _kept = {"cwd", "env", "fingerprint", "guest"};
@@ -692,6 +775,7 @@ class _OneShotRun extends ShellRun implements ChunkedRun, DisownableRun {
     this.readOnly = const [],
     this.state,
     this.token = "",
+    required this.groupFile,
   }) {
     result = _run().then(_withDenials);
   }
@@ -734,6 +818,10 @@ class _OneShotRun extends ShellRun implements ChunkedRun, DisownableRun {
   /// while the run is the chat's.
   final String token;
 
+  /// Where a wrapper writes the id of the process group it made, in the
+  /// shell's words and on the host; used where the host has no `setsid`.
+  final ({String shell, String host}) groupFile;
+
   /// Set when the caller moved the run to the background: it no longer speaks
   /// for where the chat stands.
   bool disowned = false;
@@ -750,7 +838,11 @@ class _OneShotRun extends ShellRun implements ChunkedRun, DisownableRun {
   late final Future<ShellResult> result;
 
   Process? _process;
-  bool _ownsGroup = false;
+
+  /// The id to signal the command's whole group by: the shell's own pid under
+  /// `setsid`, or the group bash's job control made.
+  late final Future<int?> _group;
+
   bool _interrupted = false;
   bool _timedOut = false;
   bool _exited = false;
@@ -787,20 +879,20 @@ class _OneShotRun extends ShellRun implements ChunkedRun, DisownableRun {
     final process = _process;
     // Not spawned yet: the run sends it the moment it is.
     if (process == null) return;
-    _send(process);
+    unawaited(_send(process));
   }
 
-  void _send(Process process) {
+  Future<void> _send(Process process) async {
     // No Ctrl-C to send on Windows, so the interrupt is the kill.
     if (Platform.isWindows) {
-      _killTree();
+      await _killTree();
       return;
     }
-    _signalGroup(process, _ownsGroup, ProcessSignal.sigint);
+    _signalGroup(process, ProcessSignal.sigint, group: await _group);
     _escalate = Timer(_grace, () {
       if (_exited) return;
       _escalated = true;
-      _killTree();
+      unawaited(_killTree());
     });
   }
 
@@ -816,9 +908,15 @@ class _OneShotRun extends ShellRun implements ChunkedRun, DisownableRun {
     try {
       _process = await _spawn();
       final process = _process!;
-      _pid.complete(process.pid);
+      // The group's leader where the host makes one: a wrapper is not it, and
+      // signalling the wrapper alone stops nothing the command spawned.
+      unawaited(
+        _group.then((id) {
+          if (!_pid.isCompleted) _pid.complete(id ?? process.pid);
+        }),
+      );
       // Stopped while it was still starting.
-      if (_interrupted) _send(process);
+      if (_interrupted) unawaited(_send(process));
       // Merged in the shell rather than here: two Dart streams arrive in
       // whatever order the pipes flush.
       final reading = process.stdout
@@ -843,7 +941,7 @@ class _OneShotRun extends ShellRun implements ChunkedRun, DisownableRun {
       // ignored the Ctrl-C would otherwise go on running. A child in a session
       // of its own holds stdout after the group is killed, so the rest is
       // bounded.
-      if (_interrupted) _killTree();
+      if (_interrupted) await _killTree();
       await drained.timeout(_drainGrace, onTimeout: () {});
       await reading.cancel();
       return ShellResult(
@@ -874,6 +972,7 @@ class _OneShotRun extends ShellRun implements ChunkedRun, DisownableRun {
     } finally {
       timer?.cancel();
       _escalate?.cancel();
+      _ShellState._delete(groupFile.host);
       if (!_pid.isCompleted) _pid.complete(null);
       if (!_chunks.isClosed) unawaited(_chunks.close());
     }
@@ -883,8 +982,7 @@ class _OneShotRun extends ShellRun implements ChunkedRun, DisownableRun {
     // Its input is nothing, since a pipe nobody writes to never ends and a
     // command that reads it waits for the timeout.
     final body = "exec 2>&1 </dev/null\n$script";
-    var argv = [...command.skip(1), "-c", body];
-    var head = command.first;
+    var shell = command;
     // The sandboxed shape: the helper's prefix goes ahead of the shell, so the
     // subshell and everything it execs is confined from its first instruction.
     var confined = environment;
@@ -905,27 +1003,27 @@ class _OneShotRun extends ShellRun implements ChunkedRun, DisownableRun {
         Directory(tmp).createSync(recursive: true);
         confined = {...environment, "TMPDIR": tmp};
       }
-      // The helper's prefix, then the driver's whole shell argv, with `-c` and
-      // the script on the end of it.
-      head = prefix.first;
-      argv = [...prefix.skip(1), ...command, "-c", body];
+      // The helper's prefix, then the driver's whole shell argv.
+      shell = [...prefix, ...command];
     }
     final started = await LocalShell._spawnInGroup(
-      [head, ...argv],
-      cwd,
-      confined,
+      shell,
+      script: body,
+      groupFile: groupFile,
+      cwd: cwd,
+      env: confined,
       includeParentEnvironment: includeParentEnvironment,
     );
-    _ownsGroup = started.ownsGroup;
+    _group = started.group;
     return started.process;
   }
 
   /// Kill the whole process group where we made one: a timed-out `npm install`
   /// that only loses its shell keeps downloading.
-  void _killTree() {
+  Future<void> _killTree() async {
     final process = _process;
     if (process == null) return;
-    _signalGroup(process, _ownsGroup, ProcessSignal.sigkill);
+    _signalGroup(process, ProcessSignal.sigkill, group: await _group);
   }
 
   /// [chunk] as the run keeps it: the whole in [output], the live tail, and a

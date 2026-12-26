@@ -3,6 +3,7 @@ import "dart:io";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:entoli_core/agent/background_jobs.dart" show backgroundScript;
+import "package:entoli_core/model/shell_job.dart" show backgroundLog;
 import "package:entoli_shell/local_shell.dart";
 import "package:entoli_shell/sandbox_grants.dart" show systemTemps;
 import "package:entoli_shell/landlock.dart";
@@ -18,32 +19,40 @@ List<String> _hostCommand(
   List<String> readOnly = const [],
 }) => const ["/bin/sh"];
 
-/// Whether the shell here can own a process group; macOS ships no `setsid`, so
-/// the interrupt degrades to the grace's kill.
-final _skipWithoutGroup = () {
+/// Whether `setsid` is on PATH here.
+bool _hasSetsid() {
   try {
-    return Process.runSync("setsid", ["true"]).exitCode == 0
-        ? null
-        : "no `setsid` on PATH: the shell owns no process group here, and the "
-              "interrupt-and-kill contract cannot be exercised";
+    return Process.runSync("setsid", ["true"]).exitCode == 0;
   } catch (_) {
-    return "no `setsid` on PATH: the shell owns no process group here, and the "
-        "interrupt-and-kill contract cannot be exercised";
+    return false;
   }
-}();
+}
 
-/// Wait for [piece] to appear in what [run] has printed so far, with a bound
-/// past which the test fails rather than hangs; a fixed sleep is a bet on how
-/// fast a runner settles the shell up.
-Future<void> printed(ShellRun run, String piece) async {
-  final output = run.output!;
-  for (
-    var waited = 0;
-    waited < 5000 && !(output.value ?? "").contains(piece);
-    waited += 10
-  ) {
+/// Why the tests whose command runs `setsid` itself to leave the run's group
+/// cannot run here, or null where it is there.
+final _skipWithoutSetsid = _hasSetsid()
+    ? null
+    : "no `setsid` on PATH to leave the group with";
+
+/// Windows has no signals: a stop there is `taskkill /T`, so the
+/// interrupt-and-kill contract has nothing to exercise.
+final _skipOnWindows = Platform.isWindows
+    ? "Windows has no signals: a stop is `taskkill /T`"
+    : null;
+
+/// Waits until [holds] says so, with a bound past which the test fails rather
+/// than hangs; a fixed sleep is a bet on how fast a runner settles the shell
+/// up.
+Future<void> waitFor(bool Function() holds) async {
+  for (var waited = 0; waited < 5000 && !holds(); waited += 10) {
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
+}
+
+/// Wait for [piece] to appear in what [run] has printed so far.
+Future<void> printed(ShellRun run, String piece) async {
+  final output = run.output!;
+  await waitFor(() => (output.value ?? "").contains(piece));
   expect((output.value ?? ""), contains(piece));
 }
 
@@ -120,7 +129,7 @@ void main() {
     expect(result.output, "starting\n");
     expect(result.exceptionInfo, contains("timed out"));
     expect(result.timedOut, isTrue);
-  }, skip: _skipWithoutGroup);
+  }, skip: _skipOnWindows);
 
   test("what the command spawned is killed with it", () async {
     final marker = p.join(workspace.path, "survivor");
@@ -134,7 +143,35 @@ void main() {
     // timeout escalates to can reach it.
     await Future<void>.delayed(const Duration(seconds: 5));
     expect(File(marker).existsSync(), isFalse);
-  }, skip: _skipWithoutGroup);
+  }, skip: _skipOnWindows);
+
+  test("stopping a background job takes what it started with it", () async {
+    // The shape a background `bash` job runs in: the command streams to its
+    // log, and the process it spawns — a server in the job's place — has to
+    // go with the stop that ends the job.
+    final marker = p.join(workspace.path, "survivor");
+    final run = LocalShell().start(
+      backgroundScript("c1", "echo started; sh -c 'sleep 2; touch $marker'"),
+      cwd: workspace.path,
+      home: home.path,
+      timeout: const Duration(seconds: 30),
+      oneShot: true,
+    );
+    final log = File(p.join(workspace.path, backgroundLog("c1")));
+    String logged() => log.existsSync() ? log.readAsStringSync() : "";
+    await waitFor(() => logged().contains("started"));
+    expect(logged(), contains("started"));
+
+    await run.kill();
+    await run.result;
+
+    await Future<void>.delayed(const Duration(seconds: 3));
+    expect(
+      File(marker).existsSync(),
+      isFalse,
+      reason: "the command the job spawned kept running after the stop",
+    );
+  }, skip: _skipOnWindows);
 
   test(
     "a child that escaped the group does not hold the result open",
@@ -147,7 +184,7 @@ void main() {
       expect(result.exceptionInfo, contains("timed out"));
       expect(result.output, "started\n");
     },
-    skip: _skipWithoutGroup,
+    skip: _skipWithoutSetsid,
   );
 
   test("nor does a daemon a command that exited left behind", () async {
@@ -157,7 +194,7 @@ void main() {
 
     expect(result.returnCode, 0);
     expect(result.output, "started\n");
-  }, skip: _skipWithoutGroup);
+  }, skip: _skipWithoutSetsid);
 
   test(
     "killing it early reports the interruption rather than an exit code",
@@ -179,7 +216,7 @@ void main() {
       // Stopped by someone, which no background job would have helped.
       expect(result.timedOut, isFalse);
     },
-    skip: _skipWithoutGroup,
+    skip: _skipOnWindows,
   );
 
   test(
@@ -244,7 +281,7 @@ void main() {
       final after = await start("pwd").result;
       expect(after.returnCode, 0);
       expect(after.cwd, sub.path);
-    }, skip: _skipWithoutGroup);
+    }, skip: _skipOnWindows);
 
     test("a restart puts the shell back where it started", () async {
       await start("cd sub").result;

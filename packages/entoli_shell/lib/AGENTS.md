@@ -106,12 +106,17 @@ neither. `Shell.standingIn` and the composer's bar read the same directory.
 130 with its output so far, the directory it had moved to stands, and a stop the
 command ignores is killed. A timeout is the same interrupt, worded as one, and
 it takes the group with it once the shell has answered — a background child
-that ignored the interrupt would otherwise keep running. This is what the
-dispatcher's traps do on iOS (`IshShell`), which still runs the chat's commands
-in one persistent emulated shell per chat: booting the guest per command is not
-an option there. The dispatcher script, its sentinel and the base64 line
-(`dispatcherScript`, `dispatcherMarker` in `model/shell.dart`) are the iSH
-shell's; `LocalShell` has no session any more.
+that ignored the interrupt would otherwise keep running. The group is the
+shell's own where `setsid` is there to make one; a host without it (macOS)
+gets one from bash's job control instead — `_jobControlScript` runs the
+command as a bash of its own in a fresh group and writes the group's id to
+`.entoli-shell/<token>.group` for the kill to signal, so what the command
+spawned goes with a stop there too. This is what the dispatcher's traps do on
+iOS (`IshShell`), which still runs the chat's commands in one persistent
+emulated shell per chat: booting the guest per command is not an option there.
+The dispatcher script, its sentinel and the base64 line (`dispatcherScript`,
+`dispatcherMarker` in `model/shell.dart`) are the iSH shell's; `LocalShell` has
+no session any more.
 
 **The command's label is the model's own word for it.** `bash` takes an optional
 `description`, five to ten words on what the command does, and the reply draws
