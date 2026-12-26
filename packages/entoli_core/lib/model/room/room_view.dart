@@ -93,6 +93,8 @@ final class RoomView {
             ),
             clearRetry: quiet,
             clearStatus: quiet,
+            // A refusal said while the turn ran is true no longer.
+            clearCompactFailure: quiet,
             unfinishedNotice: reason == TurnEnd.stepLimit
                 ? Phrase((tr) => tr.transcript.stepLimitReached)
                 : null,
@@ -106,5 +108,12 @@ final class RoomView {
     label == null
         ? _state.copyWith(clearStatus: true)
         : _state.copyWith(status: label),
+  );
+
+  /// A compaction did not land, with why; null clears what was said.
+  void compactionFailed(Phrase? reason) => show(
+    reason == null
+        ? _state.copyWith(clearCompactFailure: true)
+        : _state.copyWith(compactFailure: reason),
   );
 }

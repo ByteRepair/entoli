@@ -3535,13 +3535,18 @@ void main() {
       expect(app.backend.compactionCalls, isEmpty);
       // The refusal is what the chat shows as a compaction that did not land.
       expect(
-        app.container.read(chatControllerProvider(id)).compactFailure,
+        app.container.read(chatControllerProvider(id)).compactFailure?.english,
         englishWords.transcript.waitBeforeCompacting,
       );
       // Not queued either: nothing arrives once the room settles.
       app.backend.hold!.complete();
       await waitIdle(id);
       expect(app.backend.compactionCalls, isEmpty);
+      // The wait is over, so the refusal is not left standing.
+      expect(
+        app.container.read(chatControllerProvider(id)).compactFailure,
+        isNull,
+      );
     });
 
     test("an unknown wired name degrades to an ordinary message", () async {
@@ -3702,7 +3707,10 @@ void main() {
           what: "the failure",
         );
         expect(
-          app.container.read(chatControllerProvider(id)).compactFailure,
+          app.container
+              .read(chatControllerProvider(id))
+              .compactFailure
+              ?.english,
           FakeBackend.compactFailure,
         );
         expect((await app.repo.openChat(id)).compactions, isEmpty);

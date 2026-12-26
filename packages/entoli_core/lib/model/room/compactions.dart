@@ -47,10 +47,8 @@ final class Compactions implements RoomCommand {
     final chat = _view.chat;
     if (chat == null) return;
     if (_view.isRunning) {
-      return _view.show(
-        _view.state.copyWith(
-          compactFailure: englishWords.transcript.waitBeforeCompacting,
-        ),
+      return _view.compactionFailed(
+        Phrase((tr) => tr.transcript.waitBeforeCompacting),
       );
     }
     await _open(
@@ -98,13 +96,13 @@ final class Compactions implements RoomCommand {
     if (stopped?.call() ?? false) return null;
     switch (outcome) {
       case NotCompacted(:final reason):
-        if (recheck) _view.show(_view.state.copyWith(compactFailure: reason));
+        if (recheck) _view.compactionFailed(Verbatim(reason));
         return reason;
       case Compacted(:final marker):
         await _rewrites.make(
           (repo) => repo.appendCompaction(_conversation, marker),
         );
-        _view.show(_view.state.copyWith(clearCompactFailure: true));
+        _view.compactionFailed(null);
         return null;
     }
   }

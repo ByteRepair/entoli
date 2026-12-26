@@ -87,19 +87,14 @@ void main() {
   testWidgets("a refused /compact is said though the reply already has text", (
     tester,
   ) async {
-    app.backend.scriptedEvents = const [TextDelta("Part of the reply.")];
-    app.backend.hold = Completer<void>();
-    addTearDown(() => app.backend.hold?.complete());
-
-    final chat = await io(tester, () => app.repo.createChat());
-    final id = chat.state.id;
-    app.container.read(selectedChatIdProvider.notifier).select(id);
-    await app.pump(tester, const ChatPage(), settle: false);
-    await pumpUntil(tester, find.byType(Composer));
+    final id = await heldTurn(
+      tester,
+      app,
+      event: const TextDelta("Part of the reply."),
+      until: find.textContaining("Part of the reply."),
+    );
     final controller = app.container.read(chatControllerProvider(id).notifier);
-    await io(tester, () => controller.send("go"));
-    await pumpUntil(tester, find.textContaining("Part of the reply."));
-    await tester.runAsync(() => controller.send("/compact"));
+    unawaited(controller.send("/compact"));
 
     final reason = find.text(englishWords.transcript.waitBeforeCompacting);
     await pumpUntil(tester, reason);
