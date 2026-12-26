@@ -28,9 +28,15 @@ class ClaudeImportSource extends ImportSource {
     final rootIssues = <String>[];
     final roots = ImportRoots.of(context, issues: rootIssues);
     final root = roots.underHome(".claude");
-    final data = ImportData(tool: tool, root: root);
+    final sharedPath = p.join(context.home, ".claude.json");
+    final sharedReadable =
+        roots.mayRead(sharedPath) && context.fs.file(sharedPath).existsSync();
+    final data = ImportData(
+      tool: tool,
+      root: root ?? (sharedReadable ? sharedPath : null),
+    );
     final chats = data.issuesOf(ImportKind.chats);
-    if (root == null) {
+    if (root == null && !sharedReadable) {
       chats.addAll(rootIssues);
       return data;
     }
@@ -39,38 +45,39 @@ class ClaudeImportSource extends ImportSource {
     final instructions = data.issuesOf(ImportKind.instructions);
     final mcp = data.issuesOf(ImportKind.mcpServers);
 
-    // Sessions: one log per session, one folder per working directory.
-    for (final projectDir in files.dirsIn(
-      p.join(root, "projects"),
-      issues: chats,
-    )) {
-      for (final log in files.filesIn(
-        projectDir.path,
-        suffix: ".jsonl",
+    if (root != null) {
+      // Sessions: one log per session, one folder per working directory.
+      for (final projectDir in files.dirsIn(
+        p.join(root, "projects"),
         issues: chats,
       )) {
-        final conversation = await _conversationOf(
-          files,
-          log,
-          projectDir,
-          roots,
-          chats,
-        );
-        if (conversation != null) data.conversations.add(conversation);
+        for (final log in files.filesIn(
+          projectDir.path,
+          suffix: ".jsonl",
+          issues: chats,
+        )) {
+          final conversation = await _conversationOf(
+            files,
+            log,
+            projectDir,
+            roots,
+            chats,
+          );
+          if (conversation != null) data.conversations.add(conversation);
+        }
       }
+
+      await prompts.instructionsFile(p.join(root, "CLAUDE.md"), data);
+
+      await prompts.skillsIn(p.join(root, "skills"), data);
+      await prompts.commandsIn(p.join(root, "commands"), data);
+      await prompts.agentsIn(p.join(root, "agents"), data);
     }
-
-    await prompts.instructionsFile(p.join(root, "CLAUDE.md"), data);
-
-    await prompts.skillsIn(p.join(root, "skills"), data);
-    await prompts.commandsIn(p.join(root, "commands"), data);
-    await prompts.agentsIn(p.join(root, "agents"), data);
 
     // `~/.claude.json` names projects whose sessions Claude may have cleaned
     // up; their folders are still projects, and a folder this run refuses must
     // not pass its MCP servers off as user-wide.
-    final sharedPath = p.join(context.home, ".claude.json");
-    final shared = roots.mayRead(sharedPath)
+    final shared = sharedReadable
         ? await files.json(sharedPath, issues: mcp)
         : null;
     final sharedProjects = <String, Map>{};

@@ -93,6 +93,7 @@ class PromptFiles {
               nonBlank(front.name ?? "") ??
               p.basenameWithoutExtension(file.path),
           description: front.description,
+          tools: _toolsOf(front.scalars["tools"]),
           instructions: body,
           sourcePath: file.path,
           projectFolder: projectFolder,
@@ -119,11 +120,23 @@ class PromptFiles {
       ImportedSkill(
         name: nonBlank(front.name ?? "") ?? folderName,
         description: front.description,
+        license: nonBlank(front.scalars["license"] ?? ""),
+        compatibility: nonBlank(front.scalars["compatibility"] ?? ""),
+        allowedTools: nonBlank(front.scalars["allowed-tools"] ?? ""),
         body: front.body,
         metadata: metadata,
         sourcePath: path,
         projectFolder: projectFolder,
       ),
     );
+  }
+
+  static Set<String>? _toolsOf(String? raw) {
+    if (raw == null) return null;
+    final ids = {
+      for (final part in raw.split(","))
+        if (part.trim().isNotEmpty) part.trim(),
+    };
+    return ids.isEmpty ? null : ids;
   }
 }

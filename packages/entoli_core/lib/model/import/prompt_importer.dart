@@ -27,6 +27,9 @@ class PromptImporter {
       ImportedSkill(
         name: name,
         description: description,
+        license: skill.license,
+        compatibility: skill.compatibility,
+        allowedTools: skill.allowedTools,
         body: skill.body,
         metadata: skill.metadata,
         sourcePath: skill.sourcePath,
@@ -52,6 +55,7 @@ class PromptImporter {
           name,
         ),
         instructions: agent.instructions.trim(),
+        tools: agent.tools,
         sourcePath: agent.sourcePath,
         projectFolder: agent.projectFolder,
       ),

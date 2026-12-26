@@ -295,8 +295,11 @@ void main() {
       const ImportedSkill(
         name: "my-skill",
         description: "Does things",
+        license: "MIT",
+        compatibility: "needs x",
+        allowedTools: "Read",
         body: "# my-skill\n\nDo it.",
-        metadata: {"argument-hint": "x"},
+        metadata: {"argument-hint": "x", "a: b": "v"},
         sourcePath: "/claude/skills/my-skill/SKILL.md",
       ),
     );
@@ -304,6 +307,17 @@ void main() {
     final skillFiles = SkillFiles(app.config);
     expect(skillFiles.has("my-skill"), isTrue);
     expect((await skillFiles.own())["my-skill"], isEmpty);
+    final md = File(
+      p.join(
+        app.config.promptsDir(CompletionKind.skill),
+        "my-skill",
+        "SKILL.md",
+      ),
+    ).readAsStringSync();
+    expect(md, contains('license: "MIT"'));
+    expect(md, contains('compatibility: "needs x"'));
+    expect(md, contains('allowed-tools: "Read"'));
+    expect(md, contains('"a: b": "v"'));
 
     final twice = await targets.addSkill(
       const ImportedSkill(
@@ -329,6 +343,7 @@ void main() {
       const ImportedAgent(
         name: "reviewer",
         description: "Reviews things",
+        tools: {"Read", "Bash"},
         instructions: "Be strict.",
         sourcePath: "/claude/agents/reviewer.md",
       ),
@@ -341,6 +356,7 @@ void main() {
     ).readAsStringSync();
     expect(source, contains("Be strict."));
     expect(source, contains("Reviews things"));
+    expect(source, contains("tools: read, bash"));
 
     final agentTwice = await targets.addAgent(
       const ImportedAgent(
@@ -379,12 +395,14 @@ void main() {
         name: "local-tool",
         command: "node",
         arguments: ["server.js"],
+        directory: "/work/app",
       ),
     );
     expect(local.imported, isTrue);
     final localServer = lists.own(at).last as LocalMcpServer;
     expect(localServer.enabled, isTrue);
     expect(localServer.arguments, ["server.js"]);
+    expect(localServer.directory, "/work/app");
 
     // A different server of the same name gets a free one.
     final other = await targets.addMcpServer(
@@ -399,6 +417,7 @@ void main() {
         name: "local-tool",
         command: "node",
         arguments: ["server.js"],
+        directory: "/work/app",
       ),
     );
     expect(duplicate.imported, isFalse);
@@ -420,9 +439,76 @@ void main() {
     expect(enabledAgain.imported, isFalse);
     expect(lists.own(at).whereType<RemoteMcpServer>(), hasLength(1));
 
+    final multi = await targets.addMcpServer(
+      const ImportedMcpServer(
+        name: "multi",
+        url: "https://multi.example/mcp",
+        headers: ["Authorization", "X-Api-Key"],
+      ),
+    );
+    expect(multi.imported, isTrue);
+    final reordered = await targets.addMcpServer(
+      const ImportedMcpServer(
+        name: "multi",
+        url: "https://multi.example/mcp",
+        headers: ["X-Api-Key", "Authorization"],
+      ),
+    );
+    expect(reordered.imported, isFalse);
+
     final bad = await targets.addMcpServer(
       const ImportedMcpServer(name: "bad", url: "not a url"),
     );
     expect(bad.imported, isFalse);
+  });
+
+  test("a server inherited from the app's level is not added again", () async {
+    final dir = folder("proj");
+    final global = await targets.addMcpServer(
+      const ImportedMcpServer(
+        name: "shared",
+        url: "https://shared.example/mcp",
+      ),
+    );
+    expect(global.imported, isTrue);
+    final project = await targets.projectFor(
+      ImportedProject(folder: dir, name: "proj"),
+      setFolder: false,
+    );
+    final scoped = await targets.addMcpServer(
+      ImportedMcpServer(
+        name: "shared",
+        url: "https://shared.example/mcp",
+        projectFolder: dir,
+      ),
+    );
+    expect(scoped.imported, isFalse);
+    final lists = app.container.read(mcpServerListsProvider);
+    expect(
+      lists.own(ProjectAddress(project.name)).any((s) => s.name == "shared"),
+      isFalse,
+    );
+  });
+
+  test("a project bound to the folder wins over a remembered one", () async {
+    final dir = folder("proj");
+    final repo = app.container.read(chatRepositoryProvider);
+    await repo.createProject("Remembered");
+    await repo.createProject("Bound");
+    await app.container
+        .read(projectSettingsProvider("Bound").notifier)
+        .setProjectFolder(dir);
+    final normalized = p.normalize(dir);
+    final key = Platform.isMacOS || Platform.isWindows
+        ? normalized.toLowerCase()
+        : normalized;
+    final store = app.container.read(importLedgerStoreProvider);
+    await store.load();
+    await store.recordProject(key, "Remembered");
+    final outcome = await targets.projectFor(
+      ImportedProject(folder: dir, name: "proj"),
+      setFolder: false,
+    );
+    expect(outcome.name, "Bound");
   });
 }

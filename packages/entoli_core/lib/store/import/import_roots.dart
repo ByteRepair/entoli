@@ -111,6 +111,17 @@ class ImportRoots {
     final normalized = allowed(path);
     if (normalized == null) return null;
     final resolved = realPath(fs, normalized);
+    if (home.isNotEmpty) {
+      final homeFolder = p.normalize(home);
+      final resolvedHome = realPath(fs, homeFolder);
+      // A link back to the home directory or one of its ancestors is refused
+      // as the home directory itself is.
+      bool ancestorOfHome(String root) =>
+          p.isWithin(resolved, root) || p.equals(resolved, root);
+      if (ancestorOfHome(homeFolder) || ancestorOfHome(resolvedHome)) {
+        return null;
+      }
+    }
     for (final dir in _resolvedToolDirs) {
       if (p.isWithin(dir, resolved) || p.equals(dir, resolved)) return null;
     }

@@ -154,15 +154,25 @@ abstract final class MiniToml {
     for (var i = 0; i < text.length; i++) {
       final c = text[i];
       if (quote.isNotEmpty) {
-        if (triple && text.startsWith(quote * 3, i)) {
-          i += 2;
-          quote = "";
-          triple = false;
-        } else if (!triple && c == "\\" && quote == '"') {
+        if (quote == '"' && c == "\\") {
           i++;
-        } else if (!triple && c == quote) {
-          quote = "";
+          continue;
         }
+        if (triple) {
+          if (text.startsWith(quote * 3, i)) {
+            // TOML lets a multi-line string end in a quote: up to two extra
+            // quotes before the closing three belong to the string.
+            var run = 3;
+            while (run < 5 && i + run < text.length && text[i + run] == quote) {
+              run++;
+            }
+            i += run - 1;
+            quote = "";
+            triple = false;
+          }
+          continue;
+        }
+        if (c == quote) quote = "";
         continue;
       }
       if (text.startsWith('"""', i) || text.startsWith("'''", i)) {
@@ -248,7 +258,20 @@ abstract final class MiniToml {
         continue;
       }
       i++;
-      switch (text[i]) {
+      final escaped = text[i];
+      if (escaped == "\n" ||
+          (escaped == "\r" && i + 1 < text.length && text[i + 1] == "\n")) {
+        // A line continuation drops the newline and the whitespace after it.
+        while (i + 1 < text.length && _isSpace(text[i + 1])) {
+          i++;
+        }
+        continue;
+      }
+      switch (escaped) {
+        case "b":
+          out.write("\b");
+        case "f":
+          out.write("\f");
         case "n":
           out.write("\n");
         case "r":
@@ -271,10 +294,23 @@ abstract final class MiniToml {
           } else {
             out.write(r"\u");
           }
+        case "U":
+          final hex = i + 8 < text.length
+              ? int.tryParse(text.substring(i + 1, i + 9), radix: 16)
+              : null;
+          if (hex != null && hex <= 0x10FFFF) {
+            out.writeCharCode(hex);
+            i += 8;
+          } else {
+            out.write(r"\U");
+          }
         default:
-          out.write("\\${text[i]}");
+          out.write("\\$escaped");
       }
     }
     return out.toString();
   }
+
+  static bool _isSpace(String c) =>
+      c == " " || c == "\t" || c == "\n" || c == "\r";
 }

@@ -33,11 +33,11 @@ class ImportRun {
         ImportKind.chats,
         choice,
         data.conversations,
-        (conversation, issues) => context.conversations.importOne(
+        (conversation, notes) => context.conversations.importOne(
           data.tool,
           conversation,
           choice,
-          issues: issues,
+          notes: notes,
         ),
       );
 
@@ -79,34 +79,41 @@ class ImportRun {
 
   /// Writes the items of one kind one at a time: a folder the review left out
   /// is skipped, and an item that throws is one failure that does not stop the
-  /// rest. [write] is handed the kind's issue list for notes it adds itself.
+  /// rest. [write] is handed the kind's note list for lines it adds itself.
   Future<KindReport> _importItems<T extends ProjectScoped>(
     ImportData data,
     ImportKind kind,
     ImportChoice choice,
     List<T> items,
-    Future<ImportOutcome> Function(T item, List<String> issues) write,
+    Future<ImportOutcome> Function(T item, List<String> notes) write,
   ) async {
     final tally = _Tally(data.issuesOf(kind));
-    await _makeProjects(data, kind, choice, tally);
+    final failedFolders = await _makeProjects(data, kind, choice, tally);
     for (final item in items) {
       if (!choice.includesFolder(item.projectFolder)) {
         tally.skipped++;
         continue;
       }
-      await tally.write(() => write(item, tally.issues));
+      // The project's failure is already reported once, not again per item.
+      if (item.projectFolder case final folder?
+          when failedFolders.contains(folder)) {
+        continue;
+      }
+      await tally.write(() => write(item, tally.notes));
     }
     return tally.report(kind);
   }
 
   /// Makes the selected projects [kind]'s items land in, before the items do:
-  /// a project that holds only instructions is still made.
-  Future<void> _makeProjects(
+  /// a project that holds only instructions is still made. Returns the folders
+  /// whose project could not be made.
+  Future<Set<String>> _makeProjects(
     ImportData data,
     ImportKind kind,
     ImportChoice choice,
     _Tally tally,
   ) async {
+    final failed = <String>{};
     for (final project in data.projectsFor(kind, choice)) {
       try {
         final outcome = await context.targets.projectFor(
@@ -115,14 +122,17 @@ class ImportRun {
         );
         if (outcome.failed) {
           tally.fail("could not make a project for ${project.folder}");
+          failed.add(project.folder);
         } else {
           if (outcome.created) tally.projects++;
           if (outcome.note case final note?) tally.issues.add(note);
         }
       } catch (e) {
         tally.fail("could not make a project for ${project.folder}: $e");
+        failed.add(project.folder);
       }
     }
+    return failed;
   }
 }
 
@@ -131,6 +141,7 @@ class _Tally {
   _Tally(Iterable<String> readIssues) : issues = [...readIssues];
 
   final List<String> issues;
+  final List<String> notes = [];
   int imported = 0;
   int projects = 0;
   int skipped = 0;
@@ -168,5 +179,6 @@ class _Tally {
     skipped: skipped,
     failed: failed,
     issues: issues,
+    notes: notes,
   );
 }

@@ -30,10 +30,11 @@ class ConversationImporter {
   static final _athenaHandle = "${CompletionKind.agent.trigger}$athena";
 
   /// The records [conversation] becomes; an empty list where nothing in it is
-  /// text. A cut by either cap is noted in [issues].
+  /// text. A cut by either cap is noted in [notes]: the chat still imported
+  /// whole.
   List<ChatRecord> recordsOf(
     ImportedConversation conversation, {
-    List<String>? issues,
+    List<String>? notes,
   }) {
     final fallback = conversation.createdAt ?? DateTime.now();
 
@@ -41,37 +42,47 @@ class ConversationImporter {
     // in between arrives as several assistant texts with nothing of the user's
     // between them.
     final merged = <ImportedMessage>[];
+    StringBuffer? buffer;
+    bool? bufferUser;
+    DateTime? bufferAt;
+    void flush() {
+      if (buffer == null) return;
+      merged.add(
+        ImportedMessage(
+          fromUser: bufferUser!,
+          text: buffer.toString(),
+          at: bufferAt,
+        ),
+      );
+      buffer = null;
+    }
+
     for (final message in conversation.messages) {
       final text = message.text.trim();
       if (text.isEmpty) continue;
-      if (merged.isNotEmpty && merged.last.fromUser == message.fromUser) {
-        final last = merged.removeLast();
-        merged.add(
-          ImportedMessage(
-            fromUser: last.fromUser,
-            text: "${last.text}\n\n$text",
-            at: last.at,
-          ),
-        );
+      if (buffer != null && bufferUser == message.fromUser) {
+        buffer!
+          ..write("\n\n")
+          ..write(text);
       } else {
-        merged.add(
-          ImportedMessage(
-            fromUser: message.fromUser,
-            text: text,
-            at: message.at ?? fallback,
-          ),
-        );
+        flush();
+        buffer = StringBuffer(text);
+        bufferUser = message.fromUser;
+        bufferAt = message.at ?? fallback;
       }
     }
+    flush();
 
-    final lengths = [for (final m in merged) utf8.encode(m.text).length];
     var drop = merged.length > maxMessages ? merged.length - maxMessages : 0;
-    var cut = drop;
-    var bytes = lengths.skip(drop).fold<int>(0, (n, l) => n + l);
-    while (bytes > maxTextBytes && merged.length - drop > 1) {
-      bytes -= lengths[drop];
+    final lengths = [
+      for (final message in merged.skip(drop)) utf8.encode(message.text).length,
+    ];
+    var bytes = lengths.fold<int>(0, (n, l) => n + l);
+    var first = 0;
+    while (bytes > maxTextBytes && lengths.length - first > 1) {
+      bytes -= lengths[first];
+      first++;
       drop++;
-      cut++;
     }
     if (drop > 0) merged.removeRange(0, drop);
     var trimmed = false;
@@ -87,8 +98,8 @@ class ConversationImporter {
         trimmed = true;
       }
     }
-    if (cut > 0) issues?.add("$cut earlier message(s) cut");
-    if (trimmed) issues?.add("a message was cut to fit");
+    if (drop > 0) notes?.add("$drop earlier message(s) cut");
+    if (trimmed) notes?.add("a message was cut to fit");
 
     final records = <ChatRecord>[];
     const uuid = Uuid();
@@ -181,7 +192,7 @@ class ConversationImporter {
     ImportTool tool,
     ImportedConversation conversation,
     ImportChoice choice, {
-    List<String>? issues,
+    List<String>? notes,
   }) async {
     if (alreadyImported(tool, conversation)) {
       return const ImportOutcome.skipped("already imported");
@@ -190,7 +201,7 @@ class ConversationImporter {
     if (!choice.includesFolder(folder)) {
       return const ImportOutcome.skipped("project not selected");
     }
-    final records = recordsOf(conversation, issues: issues);
+    final records = recordsOf(conversation, notes: notes);
     if (records.isEmpty) {
       return const ImportOutcome.skipped("nothing to import");
     }

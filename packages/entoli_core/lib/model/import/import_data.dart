@@ -77,20 +77,25 @@ String importTitleOf(List<ImportedMessage> messages) {
   return "Imported chat";
 }
 
-/// A timestamp from a tool's log: an ISO string, or seconds or milliseconds
-/// since the epoch.
+/// A timestamp from a tool's log: an ISO string, or seconds, milliseconds,
+/// microseconds or nanoseconds since the epoch.
 DateTime? importInstant(Object? raw) {
   if (raw == null) return null;
   if (raw is num) {
+    if (!raw.isFinite) return null;
     final n = raw.toInt();
     if (n <= 0) return null;
     try {
-      return DateTime.fromMillisecondsSinceEpoch(
-        n > 100000000000 ? n : n * 1000,
-      ).toLocal();
+      final ms = switch (n) {
+        >= 100000000000000000 => n ~/ 1000000,
+        >= 100000000000000 => n ~/ 1000,
+        > 100000000000 => n,
+        _ => n * 1000,
+      };
+      return DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
     } catch (_) {
-      // Out of DateTime's range: a malformed or nanosecond timestamp is not
-      // one this chat can be dated by.
+      // Out of DateTime's range: a malformed timestamp is not one this chat
+      // can be dated by.
       return null;
     }
   }

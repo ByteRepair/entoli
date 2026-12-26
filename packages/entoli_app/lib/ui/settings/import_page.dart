@@ -39,12 +39,15 @@ class _ImportPageState extends ConsumerState<ImportPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final controller = ref.read(importControllerProvider.notifier);
+      final state = ref.read(importControllerProvider);
       final tools = widget.tools;
       if (tools != null && tools.isNotEmpty) {
-        final selection = ref.read(importControllerProvider).selection;
-        controller.select(selection.withTools({...tools}));
+        controller.select(state.selection.withTools({...tools}));
+        // The tour's tick already scanned; keep that read.
+        if (state.scan == null) unawaited(controller.scan());
+      } else {
+        unawaited(controller.scan());
       }
-      unawaited(controller.scan());
     });
   }
 
@@ -352,7 +355,12 @@ String _scanLine(BuildContext context, ToolScan tool) {
     if (tool.alreadyImported > 0)
       tr.devices.importAlreadyCount(n: tool.alreadyImported),
   ];
-  return parts.isEmpty ? tr.devices.importNothingToImport : parts.join(" · ");
+  if (parts.isEmpty) {
+    return tool.issues.isEmpty
+        ? tr.devices.importNothingToImport
+        : tr.devices.importScanFailed;
+  }
+  return parts.join(" · ");
 }
 
 /// What was written, and what each source could not do.
@@ -388,6 +396,7 @@ class _Report extends StatelessWidget {
                   ].join(" · "),
                   style: theme.textTheme.bodySmall,
                 ),
+                if (tool.notes.isNotEmpty) _noteBlock(context, tool.notes),
                 if (tool.failedKinds.isNotEmpty) _failures(context, tool),
               ],
             ),
@@ -424,26 +433,40 @@ Widget _failures(BuildContext context, ToolReport tool) {
   );
 }
 
-/// One line about what an import could not read or write: the chat's error red.
-Widget _issueLine(String issue, {double indent = _inset}) => Padding(
-  padding: EdgeInsets.only(left: indent, top: 2),
-  child: ErrorMessageText(issue),
+/// [lines] laid one under another, selectable so they can be copied out.
+Widget _lineBlock(
+  Iterable<String> lines,
+  Widget Function(String) line, {
+  double indent = _inset,
+}) => SelectionArea(
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final text in lines)
+        Padding(
+          padding: EdgeInsets.only(left: indent, top: 2),
+          child: line(text),
+        ),
+    ],
+  ),
 );
 
-/// A source's lines about what it could not read or write, selectable so they
-/// can be copied out.
+/// A source's lines about what it could not read or write, in the error red.
 Widget _issueBlock(Iterable<String> issues, {double indent = _inset}) =>
-    SelectionArea(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final issue in issues) _issueLine(issue, indent: indent),
-        ],
-      ),
-    );
+    _lineBlock(issues, ErrorMessageText.new, indent: indent);
 
-/// One error on its own, selectable so the text can be copied out.
+/// One error on its own.
 Widget _errorLine(String text) => _issueBlock([text], indent: 0);
+
+/// Lines about what was done to make an item fit: not a failure, so in the
+/// body ink rather than the error red.
+Widget _noteBlock(BuildContext context, Iterable<String> notes) {
+  final theme = Theme.of(context);
+  final style = theme.textTheme.bodySmall?.copyWith(
+    color: theme.colorScheme.onSurfaceVariant,
+  );
+  return _lineBlock(notes, (note) => Text(note, style: style));
+}
 
 /// A caption over a source's projects, or over the report's failures.
 Widget _caption(BuildContext context, String text, {double top = 8}) => Padding(

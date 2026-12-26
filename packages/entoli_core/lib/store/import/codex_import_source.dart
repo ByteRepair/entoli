@@ -59,9 +59,11 @@ class CodexImportSource extends ImportSource {
         ),
     ]..sort((a, b) => a.path.compareTo(b.path));
     final seenRollouts = <String>{};
+    final seenFiles = <String>{};
     for (final file in rollouts) {
       final key = _rolloutKey(file.path);
-      if (!seenRollouts.add(key)) continue;
+      seenFiles.add(key);
+      if (seenRollouts.contains(key)) continue;
       final conversation = await _conversationOf(
         files,
         file,
@@ -69,10 +71,13 @@ class CodexImportSource extends ImportSource {
         threads,
         chats,
       );
-      if (conversation != null) data.conversations.add(conversation);
+      if (conversation != null) {
+        seenRollouts.add(key);
+        data.conversations.add(conversation);
+      }
     }
     final orphans = threads.byRollout.keys
-        .where((key) => !seenRollouts.contains(key))
+        .where((key) => !seenFiles.contains(key))
         .length;
     if (orphans > 0) {
       chats.add("$orphans thread(s) have no session file on this machine");
@@ -134,7 +139,7 @@ class CodexImportSource extends ImportSource {
   String? _root(ImportRoots roots, List<String> issues) {
     final relocates = context.env["CODEX_HOME"];
     if (relocates != null && relocates.trim().isNotEmpty) {
-      final allowed = roots.allowed(relocates);
+      final allowed = roots.allowed(relocates.trim());
       if (allowed == null) {
         issues.add("CODEX_HOME is not a folder this run can read");
       }

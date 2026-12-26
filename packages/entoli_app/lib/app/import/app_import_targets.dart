@@ -88,19 +88,6 @@ class AppImportTargets implements ImportTargets {
       return ProjectOutcome(name, created: false, note: note);
     }
     final existing = await _existingProjects(config);
-    final remembered = _ledger.projectAt(key);
-    if (remembered != null) {
-      final matches = existing.where((p) => p.$1 == remembered);
-      final rememberedFolder = matches.isEmpty ? null : matches.first.$2;
-      // A remembered name still bound to another folder is not this folder's
-      // project; the folder match below decides.
-      if (matches.isNotEmpty &&
-          (rememberedFolder == null || _key(rememberedFolder) == key)) {
-        _placed[key] = remembered;
-        final note = setFolder ? await _setFolder(remembered, folder) : null;
-        return ProjectOutcome(remembered, created: false, note: note);
-      }
-    }
     for (final (name, existingFolder) in existing) {
       if (existingFolder == null) continue;
       if (_key(existingFolder) == key) {
@@ -108,6 +95,17 @@ class AppImportTargets implements ImportTargets {
         _foldersSet.add(key);
         // The folder is already this project's; setting it again is a no-op.
         return ProjectOutcome(name, created: false);
+      }
+    }
+    final remembered = _ledger.projectAt(key);
+    if (remembered != null) {
+      final matches = existing.where((p) => p.$1 == remembered);
+      // Only a remembered project with no folder reaches here: one bound to
+      // this folder was found above.
+      if (matches.isNotEmpty && matches.first.$2 == null) {
+        _placed[key] = remembered;
+        final note = setFolder ? await _setFolder(remembered, folder) : null;
+        return ProjectOutcome(remembered, created: false, note: note);
       }
     }
     final taken = {for (final (name, _) in existing) ?name?.toLowerCase()};
@@ -327,11 +325,16 @@ class AppImportTargets implements ImportTargets {
     final head = <String>[
       "name: ${jsonEncode(skill.name)}",
       "description: ${jsonEncode(skill.description ?? skill.name)}",
+      if (skill.license case final license?) "license: ${jsonEncode(license)}",
+      if (skill.compatibility case final compatibility?)
+        "compatibility: ${jsonEncode(compatibility)}",
+      if (skill.allowedTools case final allowed?)
+        "allowed-tools: ${jsonEncode(allowed)}",
       if (skill.metadata.isNotEmpty) ...[
         "metadata:",
         for (final entry in skill.metadata.entries)
           if (_scalar(entry.value) case final value?)
-            "  ${entry.key}: ${jsonEncode(value)}",
+            "  ${jsonEncode(entry.key)}: ${jsonEncode(value)}",
       ],
     ];
     return "---\n${head.join("\n")}\n---\n\n${skill.body.trim()}\n";
@@ -342,6 +345,31 @@ class AppImportTargets implements ImportTargets {
     num() || bool() => "$value",
     _ => null,
   };
+
+  /// The source tools a Claude-style agent list names, as the ids Entoli
+  /// offers; null where none maps, so the agent keeps the defaults.
+  static const _agentTools = {
+    "Read": "read",
+    "Grep": "read",
+    "Glob": "read",
+    "LS": "read",
+    "Write": "write",
+    "Edit": "edit",
+    "MultiEdit": "edit",
+    "NotebookEdit": "edit",
+    "Bash": "bash",
+    "WebFetch": "webfetch",
+    "WebSearch": "websearch",
+    "Task": "task",
+    "TodoWrite": "todo",
+    "TodoRead": "todo",
+  };
+
+  static Set<String>? _toolsFor(Set<String>? tools) {
+    if (tools == null) return null;
+    final mapped = {for (final tool in tools) ?_agentTools[tool]};
+    return mapped.isEmpty ? null : mapped;
+  }
 
   @override
   Future<ImportOutcome> addAgent(ImportedAgent agent) async {
@@ -362,7 +390,7 @@ class AppImportTargets implements ImportTargets {
           name: agent.name,
           description: agent.description ?? "",
           instructions: agent.instructions,
-          tools: null,
+          tools: _toolsFor(agent.tools),
         )
         .toSource();
     if (source.trim().isEmpty) {
@@ -417,10 +445,16 @@ class AppImportTargets implements ImportTargets {
             command: command!,
             arguments: server.arguments,
             variables: server.environment,
+            directory: server.directory,
             enabled: !server.needsSecret,
             note: note,
           );
-    final own = lists.own(at);
+    // A server inherited from the app's level reaches this project too, so it
+    // counts as already there.
+    final existingServers = [
+      ...lists.own(at),
+      for (final row in lists.inherited(at)) row.server,
+    ];
     final wanted = _mcpName(server.name);
     final name = _freeName(
       wanted,
@@ -431,7 +465,7 @@ class AppImportTargets implements ImportTargets {
     // The same server from a previous run is already there, under the wanted
     // name or a suffixed one; a different one that slugs to the same name takes
     // the next free one.
-    if (own.any((s) => s.sameEndpoint(config))) {
+    if (existingServers.any((s) => s.sameEndpoint(config))) {
       return const ImportOutcome.skipped("already exists");
     }
     try {

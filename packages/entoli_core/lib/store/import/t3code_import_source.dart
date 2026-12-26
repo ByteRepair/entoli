@@ -260,8 +260,8 @@ class T3CodeImportSource extends ImportSource {
     Set<String> tables,
   ) {
     final table = pickSqlName(tables, const [
-      "projection_projects",
       "orchestration_v2_projection_projects",
+      "projection_projects",
     ]);
     if (table == null) return const {};
     final cols = db.columnsOf(table);

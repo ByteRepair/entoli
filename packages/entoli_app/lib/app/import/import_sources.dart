@@ -1,5 +1,5 @@
 import "dart:ffi" show DynamicLibrary;
-import "dart:io" show Platform;
+import "dart:io" show Directory, Platform;
 
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:path/path.dart" as p;
@@ -33,16 +33,29 @@ final importContextProvider = Provider<ImportContext>((ref) {
   final ledger = ref.watch(importLedgerStoreProvider);
   final targets = AppImportTargets(ref, ledger);
   final cache = ref.watch(cacheDirProvider);
+  final home = LocalShell.machineHomeDir() ?? "";
+  final systemTemp = p.normalize(Directory.systemTemp.path);
+  // A test home lives under systemTemp; excluding it there would refuse every
+  // folder the test reads. On a real machine the home is not in temp.
+  final excludeTemp =
+      home.isNotEmpty &&
+      !p.equals(systemTemp, p.normalize(home)) &&
+      !p.isWithin(systemTemp, p.normalize(home));
   return ImportContext(
     fs: config.fs,
-    home: LocalShell.machineHomeDir() ?? "",
+    home: home,
     tempDir: p.join(cache, "import"),
     targets: targets,
     conversations: ConversationImporter(ledger: ledger, targets: targets),
     prompts: PromptImporter(targets),
-    // Entoli's own directories are never read, whichever tool root points
-    // there.
-    excludedRoots: [config.dataDir, cache],
+    // Entoli's own directories, the temp directory and Downloads are never
+    // read, whichever tool root points there.
+    excludedRoots: [
+      config.dataDir,
+      cache,
+      if (excludeTemp) systemTemp,
+      if (home.isNotEmpty) p.join(home, "Downloads"),
+    ],
     env: Platform.environment,
   );
 });

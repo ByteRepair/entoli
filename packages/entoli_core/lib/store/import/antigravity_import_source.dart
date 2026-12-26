@@ -40,9 +40,20 @@ class AntigravityImportSource extends ImportSource {
       ])
         ?roots.underHome(relative),
     ];
-    final data = ImportData(tool: tool, root: found.firstOrNull);
+    final configHome = roots.underHome(".gemini/config");
+    final configPath = configHome == null
+        ? null
+        : p.join(configHome, "mcp_config.json");
+    final hasConfig =
+        configPath != null &&
+        roots.mayRead(configPath) &&
+        context.fs.file(configPath).existsSync();
+    final data = ImportData(
+      tool: tool,
+      root: found.firstOrNull ?? (hasConfig ? configHome : null),
+    );
     final chats = data.issuesOf(ImportKind.chats);
-    if (found.isEmpty) {
+    if (found.isEmpty && !hasConfig) {
       chats.addAll(rootIssues);
       return data;
     }
@@ -54,12 +65,8 @@ class AntigravityImportSource extends ImportSource {
       await _readRoot(root, files, roots, data, seen);
     }
 
-    final configHome = roots.underHome(".gemini/config");
-    if (configHome != null) {
-      final global = await files.json(
-        p.join(configHome, "mcp_config.json"),
-        issues: mcp,
-      );
+    if (hasConfig) {
+      final global = await files.json(configPath, issues: mcp);
       if (global is Map) addJsonMcpServers(global["mcpServers"], data);
     }
     for (final folder in {...data.projectFolders}.toList()..sort()) {
@@ -103,36 +110,12 @@ class AntigravityImportSource extends ImportSource {
       final id = p.basename(conversation.path);
       if (seen.contains(id)) continue;
       final logs = p.join(conversation.path, ".system_generated", "logs");
-      String? transcript;
+      var messages = <ImportedMessage>[];
       for (final name in const ["transcript_full.jsonl", "transcript.jsonl"]) {
         final path = p.join(logs, name);
-        if (context.fs.file(path).existsSync()) {
-          transcript = path;
-          break;
-        }
-      }
-      if (transcript == null) continue;
-
-      final messages = <ImportedMessage>[];
-      for (final record in await files.jsonl(transcript, issues: chats)) {
-        final step = record["step"] is Map
-            ? Map<String, Object?>.from(record["step"] as Map)
-            : record;
-        final source = step["source"]?.toString().toUpperCase() ?? "";
-        final type = step["type"]?.toString().toLowerCase() ?? "";
-        // A tool result, or an answer that was only a tool call, is the
-        // tool's and not words to carry over.
-        if (type.contains("tool")) continue;
-        final raw = importTextOf(step["content"]);
-        if (raw.trim().isEmpty) continue;
-        final at = importInstant(step["created_at"]) ?? importTimestampOf(step);
-        if (source == "USER_EXPLICIT") {
-          final text = _userText(raw);
-          if (text.isEmpty) continue;
-          messages.add(ImportedMessage(fromUser: true, text: text, at: at));
-        } else if (source == "MODEL") {
-          messages.add(ImportedMessage(fromUser: false, text: raw, at: at));
-        }
+        if (!context.fs.file(path).existsSync()) continue;
+        messages = await _messagesOf(path, files, chats);
+        if (messages.isNotEmpty) break;
       }
       if (messages.isEmpty) continue;
       // Only a conversation this root could read claims the id, so a bare
@@ -146,6 +129,15 @@ class AntigravityImportSource extends ImportSource {
           nonBlank(entry?["display"]?.toString() ?? "") ??
           await _annotationTitle(root, id, files, chats);
       final workspace = entry?["workspace"]?.toString();
+      DateTime? createdAt = importTimestampOf(entry);
+      if (createdAt == null) {
+        for (final message in messages) {
+          if (message.at case final at?) {
+            createdAt = at;
+            break;
+          }
+        }
+      }
       data.conversations.add(
         ImportedConversation(
           sourceId: id,
@@ -154,10 +146,40 @@ class AntigravityImportSource extends ImportSource {
           projectFolder:
               _workspaceOf(summary?.workspace, roots) ??
               _workspaceOf(workspace, roots),
-          createdAt: importTimestampOf(entry) ?? messages.first.at,
+          createdAt: createdAt,
         ),
       );
     }
+  }
+
+  /// The user's and the model's words from one transcript file.
+  Future<List<ImportedMessage>> _messagesOf(
+    String transcript,
+    ImportFiles files,
+    List<String> chats,
+  ) async {
+    final messages = <ImportedMessage>[];
+    for (final record in await files.jsonl(transcript, issues: chats)) {
+      final step = record["step"] is Map
+          ? Map<String, Object?>.from(record["step"] as Map)
+          : record;
+      final source = step["source"]?.toString().toUpperCase() ?? "";
+      final type = step["type"]?.toString().toLowerCase() ?? "";
+      // A tool result, or an answer that was only a tool call, is the
+      // tool's and not words to carry over.
+      if (type.contains("tool")) continue;
+      final raw = importTextOf(step["content"]);
+      if (raw.trim().isEmpty) continue;
+      final at = importInstant(step["created_at"]) ?? importTimestampOf(step);
+      if (source == "USER_EXPLICIT") {
+        final text = _userText(raw);
+        if (text.isEmpty) continue;
+        messages.add(ImportedMessage(fromUser: true, text: text, at: at));
+      } else if (source == "MODEL") {
+        messages.add(ImportedMessage(fromUser: false, text: raw, at: at));
+      }
+    }
+    return messages;
   }
 
   /// `conversation_summaries.db`'s `conversation_summaries`: the name the app
@@ -231,24 +253,94 @@ class AntigravityImportSource extends ImportSource {
         continue;
       }
       i++;
-      switch (text[i]) {
+      final e = text[i];
+      switch (e) {
+        case "a":
+          out.write("\x07");
+        case "b":
+          out.write("\b");
+        case "f":
+          out.write("\f");
         case "n":
           out.write("\n");
         case "r":
           out.write("\r");
         case "t":
           out.write("\t");
+        case "v":
+          out.write("\v");
+        case "?":
+          out.write("?");
         case '"':
           out.write('"');
         case "'":
           out.write("'");
         case "\\":
           out.write("\\");
+        case "x":
+        case "X":
+          final (code, next) = _digits(text, i + 1, 2, radix: 16);
+          if (code != null) {
+            out.writeCharCode(code);
+            i = next;
+          } else {
+            out.write("\\$e");
+          }
+        case "u":
+          final (code, next) = _digits(text, i + 1, 4, min: 4, radix: 16);
+          if (code != null) {
+            out.writeCharCode(code);
+            i = next;
+          } else {
+            out.write("\\$e");
+          }
+        case "U":
+          final (code, next) = _digits(text, i + 1, 8, min: 8, radix: 16);
+          if (code != null && code <= 0x10FFFF) {
+            out.writeCharCode(code);
+            i = next;
+          } else {
+            out.write("\\$e");
+          }
         default:
-          out.write(text[i]);
+          if (_isDigit(e, radix: 8)) {
+            final (code, next) = _digits(text, i, 3, radix: 8);
+            if (code != null) {
+              out.writeCharCode(code);
+              i = next;
+              break;
+            }
+          }
+          out.write("\\$e");
       }
     }
     return out.toString();
+  }
+
+  static (int?, int) _digits(
+    String text,
+    int start,
+    int max, {
+    int min = 1,
+    required int radix,
+  }) {
+    var end = start;
+    while (end < text.length &&
+        end - start < max &&
+        _isDigit(text[end], radix: radix)) {
+      end++;
+    }
+    if (end - start < min) return (null, start);
+    return (int.tryParse(text.substring(start, end), radix: radix), end - 1);
+  }
+
+  static bool _isDigit(String c, {required int radix}) {
+    final code = c.codeUnitAt(0);
+    final digit = code >= 48 && code <= 57;
+    final lower = code >= 97 && code <= 102;
+    final upper = code >= 65 && code <= 70;
+    if (radix == 16) return digit || lower || upper;
+    return code >= 48 && code <= 55;
   }
 
   /// The first workspace folder of a conversation that this run may read,
@@ -285,7 +377,7 @@ class AntigravityImportSource extends ImportSource {
         return null;
       }
     }
-    return value.startsWith("/") ? value : null;
+    return p.isAbsolute(value) ? value : null;
   }
 
   static final _annotation = RegExp(r'title:\s*"((?:[^"\\]|\\.)*)"');

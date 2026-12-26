@@ -70,15 +70,27 @@ class ImportFiles {
     return out;
   }
 
-  /// The text at [path], or null where it is not there or will not read.
+  /// The text at [path], or null where it is not there or will not read. Only
+  /// a regular file is read: a link inside a tool's folder could point
+  /// anywhere.
   Future<String?> text(String path, {required List<String> issues}) async {
     try {
-      final file = fs.file(path);
-      if (!file.existsSync()) return null;
-      return utf8.decode(await file.readAsBytes(), allowMalformed: true);
+      if (!_isFile(path)) return null;
+      return utf8.decode(
+        await fs.file(path).readAsBytes(),
+        allowMalformed: true,
+      );
     } catch (e) {
       issues.add("could not read ${p.basename(path)}: $e");
       return null;
+    }
+  }
+
+  bool _isFile(String path) {
+    try {
+      return fs.typeSync(path, followLinks: false) == FileSystemEntityType.file;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -106,10 +118,9 @@ class ImportFiles {
     final String raw;
     if (path.endsWith(".zst")) {
       try {
-        final file = fs.file(path);
-        if (!file.existsSync()) return const [];
+        if (!_isFile(path)) return const [];
         final bytes = ZstdDecoder().decodeBytes(
-          await file.readAsBytes(),
+          await fs.file(path).readAsBytes(),
           verify: true,
           throwOnError: true,
         );
@@ -130,10 +141,10 @@ class ImportFiles {
       if (trimmed.isEmpty) continue;
       try {
         final decoded = jsonDecode(trimmed);
-        if (decoded is Map<String, dynamic>) {
-          out.add(decoded);
-        } else if (decoded is Map) {
+        if (decoded is Map) {
           out.add(Map<String, dynamic>.from(decoded));
+        } else {
+          bad++;
         }
       } catch (_) {
         bad++;

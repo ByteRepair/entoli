@@ -58,6 +58,29 @@ void main() {
     );
   });
 
+  test("MiniToml closes a multi-line string that ends in a quote", () {
+    final parsed = MiniToml.parse('x = """hi""""\ny = 1\n');
+    expect(parsed["x"], 'hi"');
+    expect(parsed["y"], 1);
+  });
+
+  test("MiniToml keeps an escaped triple quote inside a multi-line string", () {
+    final parsed = MiniToml.parse('x = """a\\"\\"\\"b"""\ny = 1\n');
+    expect(parsed["x"], 'a"""b');
+    expect(parsed["y"], 1);
+  });
+
+  test("MiniToml unescapes \\U, \\b, \\f and line continuations", () {
+    final parsed = MiniToml.parse(
+      'a = "\\U0001F600"\n'
+      'b = "x\\by\\fz"\n'
+      'c = "one\\\n  two"\n',
+    );
+    expect(parsed["a"], "😀");
+    expect(parsed["b"], "x\by\fz");
+    expect(parsed["c"], "onetwo");
+  });
+
   late Directory tmp;
   late String home;
   late String tempDir;
@@ -214,13 +237,15 @@ void main() {
       write(p.join(project, "CLAUDE.md"), "Project rules");
       write(
         p.join(project, ".claude", "skills", "my-skill", "SKILL.md"),
-        "---\nname: my-skill\ndescription: Does things\nargument-hint: x\n---\n"
+        "---\nname: my-skill\ndescription: Does things\nlicense: MIT\n"
+        "allowed-tools: Read\nargument-hint: x\n---\n"
         "Body of the skill.\n",
       );
       write(p.join(home, ".claude", "commands", "legacy.md"), "Legacy words");
       write(
         p.join(home, ".claude", "agents", "helper.md"),
-        "---\nname: helper\ndescription: Helps\n---\nHelpful prompt\n",
+        "---\nname: helper\ndescription: Helps\ntools: Read, Bash\n---\n"
+        "Helpful prompt\n",
       );
       write(
         p.join(home, ".claude.json"),
@@ -320,9 +345,12 @@ void main() {
 
         final skill = targets.skills.firstWhere((s) => s.name == "my-skill");
         expect(skill.description, "Does things");
+        expect(skill.license, "MIT");
+        expect(skill.allowedTools, "Read");
         expect(skill.metadata["argument-hint"], "x");
         expect(targets.skills.map((s) => s.name), contains("legacy"));
         expect(targets.agents.single.name, "helper");
+        expect(targets.agents.single.tools, {"Read", "Bash"});
 
         for (final server in targets.mcpServers) {
           expect(server.environment, isNot(contains("super-secret")));

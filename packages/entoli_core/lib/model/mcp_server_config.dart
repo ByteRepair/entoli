@@ -89,12 +89,12 @@ sealed class McpServerConfig {
   bool sameEndpoint(McpServerConfig other) => switch ((this, other)) {
     (RemoteMcpServer a, RemoteMcpServer b) =>
       a.url == b.url &&
-          const DeepCollectionEquality().equals(a.headers, b.headers) &&
+          const UnorderedIterableEquality().equals(a.headers, b.headers) &&
           a.clientId == b.clientId,
     (LocalMcpServer a, LocalMcpServer b) =>
       a.command == b.command &&
           const DeepCollectionEquality().equals(a.arguments, b.arguments) &&
-          const DeepCollectionEquality().equals(a.variables, b.variables) &&
+          const UnorderedIterableEquality().equals(a.variables, b.variables) &&
           a.directory == b.directory,
     _ => false,
   };

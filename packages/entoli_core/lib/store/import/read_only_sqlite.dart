@@ -2,6 +2,8 @@ import "package:file/file.dart";
 import "package:path/path.dart" as p;
 import "package:sqlite3/sqlite3.dart" as sqlite;
 
+import "../../model/log.dart" show logFailure;
+
 /// The first of [candidates] (a table or column name) that [names] holds,
 /// matched without regard to case — SQLite identifiers do not carry case.
 String? pickSqlName(Set<String> names, List<String> candidates) {
@@ -70,9 +72,10 @@ class ReadOnlySqlite {
       final db = sqlite.sqlite3.open(copy);
       try {
         db.execute("PRAGMA query_only = ON");
-      } catch (_) {
+      } catch (e) {
         // The copy is ours in tempDir; the pragma is belt to the read-only
         // queries the import makes.
+        logFailure("import", "could not make a database copy read-only", e);
       }
       return ReadOnlySqliteHandle._(db, fs, copy, label, issues);
     } catch (e) {
@@ -87,9 +90,10 @@ class ReadOnlySqlite {
       try {
         final file = fs.file("$copy$suffix");
         if (file.existsSync()) file.deleteSync();
-      } catch (_) {
+      } catch (e) {
         // The temp copy is best-effort; the user's own directory was never
         // touched.
+        logFailure("import", "could not remove a database copy", e);
       }
     }
   }

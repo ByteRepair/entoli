@@ -90,12 +90,21 @@ class ImportedSkill implements ProjectScoped {
     required this.body,
     required this.sourcePath,
     this.description,
+    this.license,
+    this.compatibility,
+    this.allowedTools,
     this.metadata = const {},
     this.projectFolder,
   });
 
   final String name;
   final String? description;
+
+  /// The Agent Skills spec's own optional keys, kept when the source wrote
+  /// them.
+  final String? license;
+  final String? compatibility;
+  final String? allowedTools;
 
   /// The body of its `SKILL.md`; the frontmatter is already off it.
   final String body;
@@ -117,12 +126,16 @@ class ImportedAgent implements ProjectScoped {
     required this.instructions,
     required this.sourcePath,
     this.description,
+    this.tools,
     this.projectFolder,
   });
 
   final String name;
   final String? description;
   final String instructions;
+
+  /// The tool ids the source restricted it to; null where it had no list.
+  final Set<String>? tools;
   final String sourcePath;
 
   /// The project folder the agent was kept in; null for the user's own.
@@ -140,6 +153,7 @@ class ImportedMcpServer implements ProjectScoped {
     this.arguments = const [],
     this.environment = const [],
     this.headers = const [],
+    this.directory,
     this.projectFolder,
   });
 
@@ -149,6 +163,10 @@ class ImportedMcpServer implements ProjectScoped {
   final List<String> arguments;
   final List<String> environment;
   final List<String> headers;
+
+  /// The working directory a local server was configured with; null for the
+  /// default.
+  final String? directory;
 
   /// The project folder its `.mcp.json` sat in; null for a user-wide one.
   @override
@@ -313,6 +331,7 @@ class KindReport {
     this.skipped = 0,
     this.failed = 0,
     this.issues = const [],
+    this.notes = const [],
   });
 
   final ImportKind kind;
@@ -331,6 +350,10 @@ class KindReport {
   /// What could not be read or written for this kind.
   final List<String> issues;
 
+  /// What was done to make an item fit, where nothing failed: a long chat's
+  /// oldest messages cut off, for one.
+  final List<String> notes;
+
   /// Whether the kind arrived incomplete: an item failed, or a line says
   /// something of it could not be read or written.
   bool get incomplete => failed > 0 || issues.isNotEmpty;
@@ -348,6 +371,9 @@ class ToolReport {
   /// The kinds that could not run or arrived incomplete.
   Iterable<KindReport> get failedKinds =>
       kinds.where((report) => report.incomplete);
+
+  /// What was done to make imported items fit, across the kinds.
+  Iterable<String> get notes => kinds.expand((report) => report.notes);
 
   int get skipped => kinds.fold(0, (n, report) => n + report.skipped);
   int get failed => kinds.fold(0, (n, report) => n + report.failed);

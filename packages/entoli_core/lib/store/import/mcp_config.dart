@@ -65,6 +65,10 @@ void addJsonMcpServers(Object? raw, ImportData data, {String? projectFolder}) {
                 if (arg is String) arg,
           ],
           environment: environment,
+          directory: switch (config["cwd"]) {
+            final String cwd when cwd.trim().isNotEmpty => cwd.trim(),
+            _ => null,
+          },
           projectFolder: projectFolder,
         ),
       );

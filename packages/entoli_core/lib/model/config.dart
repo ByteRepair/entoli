@@ -244,6 +244,7 @@ class AppConfig {
     integrationsFile,
     mcpVersionsFile,
     importsFile,
+    "$importsFile.corrupt",
   ];
 
   String get settingsFile => p.join(dataDir, "settings.json");

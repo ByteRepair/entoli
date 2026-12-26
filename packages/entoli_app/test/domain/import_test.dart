@@ -5,6 +5,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/model/import/conversation_importer.dart";
+import "package:entoli_core/model/import/import_data.dart";
 import "package:entoli_core/model/import/import_ledger.dart";
 import "package:entoli_core/model/import/import_targets.dart";
 import "package:entoli_core/model/import/import_tool.dart";
@@ -67,6 +68,41 @@ void main() {
     test("imports.json is machine-local, so backups leave it out", () {
       final config = AppConfig.forDirectory(MemoryFileSystem(), "/data");
       expect(config.machineLocalFiles, contains(config.importsFile));
+      expect(
+        config.machineLocalFiles,
+        contains("${config.importsFile}.corrupt"),
+      );
+    });
+
+    test("a corrupt ledger is kept aside and a fresh one is written", () async {
+      final fs = MemoryFileSystem();
+      final config = AppConfig.forDirectory(fs, "/data");
+      fs.file(config.importsFile)
+        ..createSync(recursive: true)
+        ..writeAsStringSync("null");
+      final store = ImportLedgerStore(config);
+      await store.load();
+      expect(fs.file("${config.importsFile}.corrupt").existsSync(), isTrue);
+      await store.record(ImportTool.claude, "s1");
+      expect(store.has(ImportTool.claude, "s1"), isTrue);
+      expect(
+        fs.file(config.importsFile).readAsStringSync(),
+        contains("claude:s1"),
+      );
+    });
+  });
+
+  group("an imported timestamp", () {
+    test("reads seconds, milliseconds and microseconds", () {
+      final moment = DateTime.utc(2023, 11, 14, 22, 13, 20);
+      final ms = moment.millisecondsSinceEpoch;
+      expect(importInstant(ms ~/ 1000)?.toUtc(), moment);
+      expect(importInstant(ms)?.toUtc(), moment);
+      expect(importInstant(ms * 1000)?.toUtc(), moment);
+    });
+
+    test("a non-finite number is null, not a throw", () {
+      expect(importInstant(double.infinity), isNull);
     });
   });
 
@@ -129,14 +165,14 @@ void main() {
       expect(parts, ["one", "a\n\nb"]);
     });
 
-    test("keeps the most recent 200 messages and reports the cut", () {
-      final issues = <String>[];
+    test("keeps the most recent 200 messages and notes the cut", () {
+      final notes = <String>[];
       final records = importer.recordsOf(
         conversation([
           for (var i = 0; i < 250; i++)
             ImportedMessage(fromUser: i.isEven, text: "m$i"),
         ]),
-        issues: issues,
+        notes: notes,
       );
       final parts = records
           .whereType<PartRecord>()
@@ -145,22 +181,22 @@ void main() {
       expect(parts, hasLength(ConversationImporter.maxMessages));
       expect(parts.first, "m50");
       expect(parts.last, "m249");
-      expect(issues, isNotEmpty);
+      expect(notes, contains("50 earlier message(s) cut"));
     });
 
     test("a single message larger than the byte cap is trimmed to fit", () {
-      final issues = <String>[];
+      final notes = <String>[];
       final big = "x" * (ConversationImporter.maxTextBytes + 1000);
       final records = importer.recordsOf(
         conversation([ImportedMessage(fromUser: true, text: big)]),
-        issues: issues,
+        notes: notes,
       );
       final text = records
           .whereType<PartRecord>()
           .map((p) => (p.part as TextPart).text)
           .single;
       expect(utf8.encode(text).length, ConversationImporter.maxTextBytes);
-      expect(issues, contains("a message was cut to fit"));
+      expect(notes, contains("a message was cut to fit"));
     });
 
     test("nothing textual yields no records", () {
