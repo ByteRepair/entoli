@@ -156,7 +156,7 @@ int em_decode_image(const char *path, EmImage *out, char **err) {
   Decoder d;
   int vidx = -1, got = 0;
   if (decoder_open(path, "image", &d, &vidx, err) != 0) return -1;
-  while (!got) {
+  while (!got && !em_cancelled()) {
     int ret = av_read_frame(d.fmt, d.pkt);
     if (ret == AVERROR_EOF) {
       avcodec_send_packet(d.dec, NULL);
@@ -197,6 +197,7 @@ int em_decode_image(const char *path, EmImage *out, char **err) {
     }
     if (ret == AVERROR_EOF && got) break;
   }
+  if (em_cancelled()) { em_set_err(err, "Stopped."); goto fail; }
   decoder_free(&d);
   return 0;
 fail:
@@ -239,7 +240,7 @@ int em_encode_image(const char *path, const char *format, int quality,
   AVFrame *frame = NULL;
   AVPacket *pkt = NULL;
   SwsContext *sws = NULL;
-  int out_open = 0;
+  int out_open = 0, rc = -1;
   if (!ctx) { em_set_err(err, "Out of memory."); return -1; }
   ctx->width = width;
   ctx->height = height;
@@ -291,6 +292,10 @@ int em_encode_image(const char *path, const char *format, int quality,
     goto done;
   }
   for (;;) {
+    if (em_cancelled()) {
+      em_set_err(err, "Stopped.");
+      goto done;
+    }
     ret = avcodec_receive_packet(ctx, pkt);
     if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) break;
     if (ret < 0) {
@@ -307,16 +312,24 @@ int em_encode_image(const char *path, const char *format, int quality,
       goto done;
     }
   }
-  av_write_trailer(oc);
-  if (pkt) av_packet_free(&pkt);
-  if (frame) av_frame_free(&frame);
-  if (sws) sws_freeContext(sws);
-  if (oc) {
-    if (out_open) avio_closep(&oc->pb);
-    avformat_free_context(oc);
+  if (em_cancelled()) {
+    em_set_err(err, "Stopped.");
+    goto done;
   }
-  avcodec_free_context(&ctx);
-  return 0;
+  ret = av_write_trailer(oc);
+  if (ret < 0) {
+    ff_set_err(err, ret, "Cannot finish the image");
+    goto done;
+  }
+  if (out_open) {
+    ret = avio_closep(&oc->pb);
+    out_open = 0;
+    if (ret < 0) {
+      ff_set_err(err, ret, "Cannot close the image");
+      goto done;
+    }
+  }
+  rc = 0;
 done:
   if (pkt) av_packet_free(&pkt);
   if (frame) av_frame_free(&frame);
@@ -326,7 +339,7 @@ done:
     avformat_free_context(oc);
   }
   avcodec_free_context(&ctx);
-  return -1;
+  return rc;
 }
 
 /* ---- probe ---- */
@@ -334,7 +347,7 @@ done:
 static int media_probe(const Json *j, Sb *out) {
   char *path = NULL, *err = NULL;
   AVFormatContext *fmt = NULL;
-  if (json_get_str(j, j->root, "path", &path) != 0 || !path) {
+  if (json_get_str(j->root, "path", &path) != 0 || !path) {
     err = em_strdup("media.probe needs a path.");
     goto done;
   }
@@ -855,7 +868,13 @@ done:
   if (adec) avcodec_free_context(&adec);
   if (pkt) av_packet_free(&pkt);
   if (oc) {
-    if (out_open) avio_closep(&oc->pb);
+    if (out_open) {
+      int r = avio_closep(&oc->pb);
+      if (r < 0 && !failed && !cancelled) {
+        ff_set_err(err, r, "Cannot close the output");
+        failed = 1;
+      }
+    }
     avformat_free_context(oc);
   }
   if (aout.fifo) av_audio_fifo_free(aout.fifo);
@@ -875,14 +894,14 @@ done:
 static int media_convert(const Json *j, Sb *out) {
   char *path = NULL, *output = NULL, *format = NULL, *vcodec = NULL,
        *acodec = NULL, *err = NULL;
-  if (json_get_str(j, j->root, "path", &path) != 0 || !path ||
-      json_get_str(j, j->root, "output", &output) != 0 || !output) {
+  if (json_get_str(j->root, "path", &path) != 0 || !path ||
+      json_get_str(j->root, "output", &output) != 0 || !output) {
     err = em_strdup("media.convert needs path and output.");
     goto done;
   }
-  json_get_str(j, j->root, "format", &format);
-  json_get_str(j, j->root, "video_codec", &vcodec);
-  json_get_str(j, j->root, "audio_codec", &acodec);
+  json_get_str(j->root, "format", &format);
+  json_get_str(j->root, "video_codec", &vcodec);
+  json_get_str(j->root, "audio_codec", &acodec);
   TranscodeOptions o;
   memset(&o, 0, sizeof(o));
   o.input = path;
@@ -890,13 +909,13 @@ static int media_convert(const Json *j, Sb *out) {
   o.format = format && *format ? format : NULL;
   o.video_codec = vcodec && *vcodec ? vcodec : NULL;
   o.audio_codec = acodec && *acodec ? acodec : NULL;
-  o.crf = json_int(j, json_member(j, j->root, "crf"), 0);
-  o.max_width = json_int(j, json_member(j, j->root, "max_width"), 0);
-  o.max_height = json_int(j, json_member(j, j->root, "max_height"), 0);
-  o.start = json_double(j, json_member(j, j->root, "start"), 0);
-  o.duration = json_double(j, json_member(j, j->root, "duration"), 0);
-  o.no_audio = json_bool(j, json_member(j, j->root, "no_audio"), 0);
-  o.no_video = json_bool(j, json_member(j, j->root, "no_video"), 0);
+  o.crf = json_int(json_member(j->root, "crf"), 0);
+  o.max_width = json_int(json_member(j->root, "max_width"), 0);
+  o.max_height = json_int(json_member(j->root, "max_height"), 0);
+  o.start = json_double(json_member(j->root, "start"), 0);
+  o.duration = json_double(json_member(j->root, "duration"), 0);
+  o.no_audio = json_bool(json_member(j->root, "no_audio"), 0);
+  o.no_video = json_bool(json_member(j->root, "no_video"), 0);
   const char *vname = NULL, *aname = NULL;
   int rc = transcode(&o, &vname, &aname, &err);
   if (rc == 1) {
@@ -931,16 +950,16 @@ static int media_thumbnail(const Json *j, Sb *out) {
   memset(&d, 0, sizeof(d));
   EmImage img;
   memset(&img, 0, sizeof(img));
-  if (json_get_str(j, j->root, "path", &path) != 0 || !path ||
-      json_get_str(j, j->root, "output", &output) != 0 || !output) {
+  if (json_get_str(j->root, "path", &path) != 0 || !path ||
+      json_get_str(j->root, "output", &output) != 0 || !output) {
     err = em_strdup("media.thumbnail needs path and output.");
     goto done;
   }
-  json_get_str(j, j->root, "format", &format);
-  double at = json_double(j, json_member(j, j->root, "time"), 1.0);
+  json_get_str(j->root, "format", &format);
+  double at = json_double(json_member(j->root, "time"), 1.0);
   if (at < 0) at = 0;
-  int tw = json_int(j, json_member(j, j->root, "width"), 0);
-  int th = json_int(j, json_member(j, j->root, "height"), 0);
+  int tw = json_int(json_member(j->root, "width"), 0);
+  int th = json_int(json_member(j->root, "height"), 0);
   int vidx = -1;
   if (decoder_open(path, "video", &d, &vidx, &err) != 0) goto done;
   AVStream *st = d.fmt->streams[vidx];
@@ -1006,6 +1025,7 @@ static int media_thumbnail(const Json *j, Sb *out) {
   const char *f = format && *format ? format : em_extension(output);
   if (em_encode_image(output, f, 90, img.rgba, img.width, img.height, &err) != 0)
     goto done;
+  if (em_cancelled()) FAIL("Stopped.");
   Sb res;
   sb_init(&res);
   sb_puts(&res, "{\"output\":");

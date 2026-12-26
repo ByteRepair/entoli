@@ -49,7 +49,9 @@ abstract class MediaToolBase extends AgentTool {
   /// JSON, indented, is the default. [attach] is how many of the image files
   /// the call wrote to show the model, saved the way a screenshot is.
   /// [writes] is whether the call writes [gatePath]; a write reaches only the
-  /// folders the user granted and never the chat's read-only attachments.
+  /// folders the user granted and never the chat's read-only attachments. A
+  /// write is staged by the port under the chat's `.entoli-tmp` and lands at
+  /// its destination only if it succeeds.
   Stream<AgentEvent> runMedia({
     required LlmToolCall call,
     required Turn turn,
@@ -70,15 +72,22 @@ abstract class MediaToolBase extends AgentTool {
     final port = turn.mediaTools!;
     final images = <ImageEvent>[];
     final outcome = GateOutcome();
+    final stagingRoot =
+        turn.shell.tmpDirFor(turn.workspace) ??
+        p.join(turn.workspace, ".entoli-tmp");
     yield* turn.gate.path(
       call,
       gatePath,
       name,
       () async {
-        final future = port.call(op, args);
-        final result = await turn.untilStopped(future);
+        final mediaCall = port.call(
+          op,
+          args,
+          stagingRoot: writes ? stagingRoot : null,
+        );
+        final result = await turn.untilStopped(mediaCall.outcome);
         if (result == null) {
-          port.cancel();
+          mediaCall.cancel();
           return ShellResult.failed("Stopped.");
         }
         if (!result.ok) {
@@ -86,8 +95,9 @@ abstract class MediaToolBase extends AgentTool {
             result.error ?? "The media library failed.",
           );
         }
+        final committed = result.result;
         if (attach != null && turn.seesImages && turn.savesResources) {
-          for (final path in filesOf(result.result).take(attach)) {
+          for (final path in filesOf(committed).take(attach)) {
             final file = turn.fs.file(path);
             if (!file.existsSync()) continue;
             final bytes = await file.readAsBytes();
@@ -102,7 +112,7 @@ abstract class MediaToolBase extends AgentTool {
             );
           }
         }
-        return ShellResult(returnCode: 0, output: await say(result.result));
+        return ShellResult(returnCode: 0, output: await say(committed));
       },
       outcome,
       granted: writes ? await _writeGranted(turn) : await _writable(turn),

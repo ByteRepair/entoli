@@ -9,14 +9,31 @@
 
 static int failures = 0;
 
-static char *call(const char *op, const char *req) {
+static uint64_t next_call_id = 1;
+
+static char *call_id(uint64_t id, const char *op, const char *req) {
   char *response = NULL;
-  int rc = entoli_media_call(op, req, &response);
+  int rc = entoli_media_call(id, op, req, &response);
   if (rc != 0 || !response) {
     printf("FAIL %s: rc=%d\n", op, rc);
     failures++;
   }
   return response;
+}
+
+static char *call(const char *op, const char *req) {
+  return call_id(next_call_id++, op, req);
+}
+
+static void check_stopped(uint64_t id, const char *op, const char *req) {
+  char *response = call_id(id, op, req);
+  if (!response) return;
+  if (!strstr(response, "\"ok\":false") ||
+      !strstr(response, "\"error\":\"Stopped.\"")) {
+    printf("FAIL %s was not stopped -> %s\n", op, response);
+    failures++;
+  }
+  entoli_media_free(response);
 }
 
 static int verdict(const char *op, const char *req, const char *expect, int want_ok) {
@@ -152,6 +169,19 @@ int main(void) {
   refuses("image.rotate", "{\"path\":\"out/page-1.png\",\"output\":\"r.png\",\"degrees\":90,\"background\":\"notacolour\"}", "background colour");
   refuses("media.probe", "{\"path\":\"missing.wav\"}", "Cannot open the media");
   refuses("image.identify", "{\"path\":\"tone.wav\"}", "holds no image stream");
+  refuses("pdf.info", "{", "not valid JSON");
+  refuses("pdf.info", "{\"path\":\"one.pdf\",}", "not valid JSON");
+  refuses("pdf.info", "{\"path\":123}", "needs a path");
+  refuses("pdf.info", "{\"path\":\"one.pdf\",\"dpi\":NaN}", "not valid JSON");
+  refuses("media.convert", "{\"path\":\"tone.wav\",\"output\":42}",
+          "needs path and output");
+
+  printf("==> cancellation\n");
+  uint64_t cancelled = next_call_id++;
+  entoli_media_cancel(cancelled);
+  check_stopped(cancelled, "image.identify", "{\"path\":\"out/page-1.png\"}");
+  check_stopped(cancelled, "pdf.info", "{\"path\":\"one.pdf\"}");
+  ok("image.identify", "{\"path\":\"out/page-1.png\"}", "\"width\":");
 
   if (failures) {
     printf("%d FAILURES\n", failures);

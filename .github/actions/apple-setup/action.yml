@@ -63,7 +63,7 @@ runs:
       uses: actions/cache/restore@v6.1.0
       with:
         path: tool/media/dist/
-        key: apple-media-${{ inputs.slice }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('tool/media/versions.sh', 'tool/media/build.sh', 'tool/media/shim/*', '.github/actions/apple-setup/action.yml') }}
+        key: apple-media-${{ inputs.slice }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('tool/media/versions.sh', 'tool/media/build.sh', 'tool/media/shim/*') }}
 
     # The iOS slice carries both device and simulator, so one xcframework
     # serves either destination.
@@ -73,8 +73,7 @@ runs:
       run: |
         set -euo pipefail
         if [ "${{ inputs.slice }}" = ios ]; then
-          tool/media/build.sh ios-device-arm64
-          tool/media/build.sh ios-simulator-arm64
+          tool/media/build.sh ios-device-arm64 ios-simulator-arm64
         else
           tool/media/build.sh macos-arm64
         fi

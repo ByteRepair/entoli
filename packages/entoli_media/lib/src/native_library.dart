@@ -5,8 +5,8 @@ import "package:entoli_core/model/log.dart";
 import "package:entoli_shell/entoli_shell.dart" show BundledTools;
 import "package:path/path.dart" as p;
 
-typedef SignalNative = Void Function();
-typedef SignalDart = void Function();
+typedef SignalNative = Void Function(Uint64);
+typedef SignalDart = void Function(int);
 
 /// Where the shim lives: [path] is a file, or null for the process itself,
 /// where the Apple builds link it statically.
@@ -15,7 +15,7 @@ class NativeLocation {
   final String? path;
 }
 
-/// The shim's functions the UI isolate calls: the cancel flag.
+/// The shim's function the UI isolate calls: cancelling one call id.
 class NativeLibrary {
   NativeLibrary._(this.location, this.cancel);
 

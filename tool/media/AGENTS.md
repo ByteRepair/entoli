@@ -17,18 +17,19 @@ library; three public ByteRepair repositories build and publish them.
   LGPL-2.1+ libraries and source offer ship beside the app.
 - **ByteRepair/imagemagick** — ImageMagick 7.1.2-38, static, no modules or
   delegates; its licence is an Apache-2.0 derivative.
-- **jsmn v1.1.0** — MIT, fetched at build time for the request parser.
+- **yyjson 0.13.0** — MIT, fetched at build time for the request parser.
 
 ## The shim
 
 `tool/media/shim/entoli_media.h` is the whole ABI: fixed operations, not
 arbitrary command lines:
 
-- `entoli_media_call(op, request_json, &response_json)` returns one JSON
-  response, `{"ok":true,"result":...}` or `{"ok":false,"error":"..."}`;
+- `entoli_media_call(call_id, op, request_json, &response_json)` returns one
+  JSON response, `{"ok":true,"result":...}` or `{"ok":false,"error":"..."}`;
   `entoli_media_free` frees it.
-- `entoli_media_cancel` raises the atomic flag the long loops check, so
-  stopping a turn stops a transcode, a render, an extraction or a merge.
+- `entoli_media_cancel(call_id)` names the call the long loops check, so
+  stopping a turn stops that transcode, render, extraction or merge and no
+  other call's.
 - `pdf.{info,extract_text,render,merge}` over PDFium. No encryption, signing
   or JavaScript.
 - `media.{probe,convert,thumbnail}` over FFmpeg.
@@ -37,15 +38,20 @@ arbitrary command lines:
 
 The names live once in `packages/entoli_core/lib/model/media_tools.dart`
 (`PdfOp`, `MediaOp`, `ImageOp`): the tools check what the model may send, the
-shim what the libraries read.
+shim what the libraries read. The shim writes the path its request names as
+given; staging a write in `.entoli-tmp` and moving it into place only on
+success belongs to `packages/entoli_media` (MIT, with the shim), so direct
+callers of `NativeTools` get it and the core's tools stay thin.
 
 ## Building and testing
 
-`tool/media/build.sh <target>` fetches the pinned archives and jsmn, checks
-every SHA-256, and stages `build/media/<target>/`: `libentoli_media.so` and
-FFmpeg's `lib*.so*` on Linux and Android, `entoli_media.dll` and FFmpeg's
-`*.dll` on Windows, `EntoliMedia.framework` on macOS and iOS (assembled into
-`tool/media/dist/EntoliMedia.xcframework` for the Runners). The macOS
+`tool/media/build.sh <target>...` fetches the pinned archives and yyjson,
+checks every SHA-256, and stages each target in `build/media/<target>/`:
+`libentoli_media.so` and FFmpeg's `lib*.so*` on Linux and Android,
+`entoli_media.dll` and FFmpeg's `*.dll` on Windows, `EntoliMedia.framework` on
+macOS and iOS. The Apple slices are assembled into
+`tool/media/dist/EntoliMedia.xcframework` once, after all requested targets
+are built. The macOS
 framework carries FFmpeg's dylibs in its `Frameworks/` directory; the iOS
 slices link FFmpeg's static archives into the framework binary, since the App
 Store rejects a framework with a nested `Frameworks` directory.

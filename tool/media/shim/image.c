@@ -15,6 +15,26 @@ static void im_init(void) {
   g_im_ready = 1;
 }
 
+static MagickBooleanType im_progress(const char *text,
+                                     const MagickOffsetType offset,
+                                     const MagickSizeType span, void *data) {
+  (void)text;
+  (void)offset;
+  (void)span;
+  (void)data;
+  return em_cancelled() ? MagickFalse : MagickTrue;
+}
+
+static int im_cancelled(char **err) {
+  if (!em_cancelled()) return 0;
+  em_set_err(err, "Stopped.");
+  return 1;
+}
+
+static void im_watch(MagickWand *w) {
+  (void)MagickSetImageProgressMonitor(w, im_progress, NULL);
+}
+
 static void wand_err(MagickWand *wand, const char *what, char **err) {
   if (!err || *err) return;
   ExceptionType severity;
@@ -30,6 +50,10 @@ static void wand_err(MagickWand *wand, const char *what, char **err) {
 static MagickWand *load_wand(const char *path, char **err) {
   EmImage pixels;
   if (em_decode_image(path, &pixels, err) != 0) return NULL;
+  if (im_cancelled(err)) {
+    em_image_free(&pixels);
+    return NULL;
+  }
   MagickWand *w = NewMagickWand();
   if (!w) {
     em_image_free(&pixels);
@@ -38,17 +62,22 @@ static MagickWand *load_wand(const char *path, char **err) {
   }
   if (!MagickConstituteImage(w, (size_t)pixels.width, (size_t)pixels.height,
                              "RGBA", CharPixel, pixels.rgba)) {
-    wand_err(w, "Cannot read the image pixels", err);
+    if (!im_cancelled(err)) wand_err(w, "Cannot read the image pixels", err);
     w = DestroyMagickWand(w);
     em_image_free(&pixels);
     return NULL;
   }
   em_image_free(&pixels);
+  if (im_cancelled(err)) {
+    w = DestroyMagickWand(w);
+    return NULL;
+  }
   return w;
 }
 
 static int export_wand(MagickWand *w, EmImage *out, char **err) {
   memset(out, 0, sizeof(*out));
+  if (im_cancelled(err)) return -1;
   size_t cw = MagickGetImageWidth(w), ch = MagickGetImageHeight(w);
   if (cw == 0 || ch == 0 || cw > 50000 || ch > 50000) {
     em_set_err(err, "The image is empty or too large.");
@@ -56,8 +85,13 @@ static int export_wand(MagickWand *w, EmImage *out, char **err) {
   }
   uint8_t *rgba = (uint8_t *)malloc(cw * ch * 4);
   if (!rgba) { em_set_err(err, "Out of memory."); return -1; }
+  im_watch(w);
   if (!MagickExportImagePixels(w, 0, 0, cw, ch, "RGBA", CharPixel, rgba)) {
-    wand_err(w, "Cannot export the image pixels", err);
+    if (!im_cancelled(err)) wand_err(w, "Cannot export the image pixels", err);
+    free(rgba);
+    return -1;
+  }
+  if (im_cancelled(err)) {
     free(rgba);
     return -1;
   }
@@ -79,12 +113,16 @@ static void image_reply(Sb *out, const char *output, int width, int height) {
 /* Encodes img to output, replies with its size and frees the pixels. */
 static int encode_reply(Sb *out, const char *output, const char *format,
                         int quality, EmImage *img, char **err) {
+  if (im_cancelled(err)) {
+    em_image_free(img);
+    return -1;
+  }
   const char *f = format && *format ? format : em_extension(output);
   if (quality <= 0) quality = 90;
   int w = img->width, h = img->height;
   int r = em_encode_image(output, f, quality, img->rgba, w, h, err);
   em_image_free(img);
-  if (r == 0) image_reply(out, output, w, h);
+  if (r == 0 && !im_cancelled(err)) image_reply(out, output, w, h);
   return r;
 }
 
@@ -105,13 +143,16 @@ static int image_identify(const Json *j, Sb *out) {
   char *path = NULL, *err = NULL;
   EmImage img;
   memset(&img, 0, sizeof(img));
-  if (json_get_str(j, j->root, "path", &path) != 0 || !path)
+  if (json_get_str(j->root, "path", &path) != 0 || !path)
     FAIL("image.identify needs a path.");
   if (em_decode_image(path, &img, &err) != 0) goto done;
   int alpha = 0;
   size_t n = (size_t)img.width * (size_t)img.height;
-  for (size_t i = 0; i < n && !alpha; i++)
+  for (size_t i = 0; i < n && !alpha; i++) {
+    if ((i & 0xffff) == 0 && im_cancelled(&err)) goto done;
     if (img.rgba[i * 4 + 3] != 255) alpha = 1;
+  }
+  if (im_cancelled(&err)) goto done;
   char fmt[64];
   const char *ext = em_extension(path);
   size_t k = 0;
@@ -139,12 +180,13 @@ static int image_convert(const Json *j, Sb *out) {
   char *path = NULL, *output = NULL, *format = NULL, *err = NULL;
   EmImage img;
   memset(&img, 0, sizeof(img));
-  if (json_get_str(j, j->root, "path", &path) != 0 || !path ||
-      json_get_str(j, j->root, "output", &output) != 0 || !output)
+  if (json_get_str(j->root, "path", &path) != 0 || !path ||
+      json_get_str(j->root, "output", &output) != 0 || !output)
     FAIL("image.convert needs path and output.");
-  json_get_str(j, j->root, "format", &format);
-  int quality = json_int(j, json_member(j, j->root, "quality"), 90);
+  json_get_str(j->root, "format", &format);
+  int quality = json_int(json_member(j->root, "quality"), 90);
   if (em_decode_image(path, &img, &err) != 0) goto done;
+  if (im_cancelled(&err)) goto done;
   encode_reply(out, output, format, quality, &img, &err);
 done:
   em_image_free(&img);
@@ -158,15 +200,15 @@ done:
 static int image_resize(const Json *j, Sb *out) {
   char *path = NULL, *output = NULL, *format = NULL, *fit = NULL, *err = NULL;
   MagickWand *wand = NULL;
-  int mw = json_int(j, json_member(j, j->root, "width"), 0);
-  int mh = json_int(j, json_member(j, j->root, "height"), 0);
-  if (json_get_str(j, j->root, "path", &path) != 0 || !path ||
-      json_get_str(j, j->root, "output", &output) != 0 || !output ||
+  int mw = json_int(json_member(j->root, "width"), 0);
+  int mh = json_int(json_member(j->root, "height"), 0);
+  if (json_get_str(j->root, "path", &path) != 0 || !path ||
+      json_get_str(j->root, "output", &output) != 0 || !output ||
       (mw <= 0 && mh <= 0))
     FAIL("image.resize needs path, output and width or height.");
-  json_get_str(j, j->root, "format", &format);
-  json_get_str(j, j->root, "fit", &fit);
-  int quality = json_int(j, json_member(j, j->root, "quality"), 90);
+  json_get_str(j->root, "format", &format);
+  json_get_str(j->root, "fit", &fit);
+  int quality = json_int(json_member(j->root, "quality"), 90);
   wand = load_wand(path, &err);
   if (!wand) goto done;
   int sw = (int)MagickGetImageWidth(wand), sh = (int)MagickGetImageHeight(wand);
@@ -179,10 +221,13 @@ static int image_resize(const Json *j, Sb *out) {
   }
   if (dw < 1) dw = 1;
   if (dh < 1) dh = 1;
+  if (im_cancelled(&err)) goto done;
+  im_watch(wand);
   if (!MagickResizeImage(wand, (size_t)dw, (size_t)dh, LanczosFilter)) {
-    wand_err(wand, "Cannot resize", &err);
+    if (!im_cancelled(&err)) wand_err(wand, "Cannot resize", &err);
     goto done;
   }
+  if (im_cancelled(&err)) goto done;
   finish_wand(out, &wand, output, format, quality, &err);
 done:
   if (wand) wand = DestroyMagickWand(wand);
@@ -196,29 +241,32 @@ done:
 static int image_crop(const Json *j, Sb *out) {
   char *path = NULL, *output = NULL, *format = NULL, *err = NULL;
   MagickWand *wand = NULL;
-  int w = json_int(j, json_member(j, j->root, "width"), 0);
-  int h = json_int(j, json_member(j, j->root, "height"), 0);
-  if (json_get_str(j, j->root, "path", &path) != 0 || !path ||
-      json_get_str(j, j->root, "output", &output) != 0 || !output || w <= 0 ||
+  int w = json_int(json_member(j->root, "width"), 0);
+  int h = json_int(json_member(j->root, "height"), 0);
+  if (json_get_str(j->root, "path", &path) != 0 || !path ||
+      json_get_str(j->root, "output", &output) != 0 || !output || w <= 0 ||
       h <= 0)
     FAIL("image.crop needs path, output, width and height.");
-  json_get_str(j, j->root, "format", &format);
-  int quality = json_int(j, json_member(j, j->root, "quality"), 90);
+  json_get_str(j->root, "format", &format);
+  int quality = json_int(json_member(j->root, "quality"), 90);
   wand = load_wand(path, &err);
   if (!wand) goto done;
   int sw = (int)MagickGetImageWidth(wand), sh = (int)MagickGetImageHeight(wand);
   if (w > sw) w = sw;
   if (h > sh) h = sh;
-  int x = json_int(j, json_member(j, j->root, "x"), (sw - w) / 2);
-  int y = json_int(j, json_member(j, j->root, "y"), (sh - h) / 2);
+  int x = json_int(json_member(j->root, "x"), (sw - w) / 2);
+  int y = json_int(json_member(j->root, "y"), (sh - h) / 2);
   if (x < 0) x = 0;
   if (y < 0) y = 0;
   if (x > sw - w) x = sw - w;
   if (y > sh - h) y = sh - h;
+  if (im_cancelled(&err)) goto done;
+  im_watch(wand);
   if (!MagickCropImage(wand, (size_t)w, (size_t)h, (ssize_t)x, (ssize_t)y)) {
-    wand_err(wand, "Cannot crop", &err);
+    if (!im_cancelled(&err)) wand_err(wand, "Cannot crop", &err);
     goto done;
   }
+  if (im_cancelled(&err)) goto done;
   finish_wand(out, &wand, output, format, quality, &err);
 done:
   if (wand) wand = DestroyMagickWand(wand);
@@ -234,13 +282,13 @@ static int image_rotate(const Json *j, Sb *out) {
        *err = NULL;
   MagickWand *wand = NULL;
   PixelWand *bg = NULL;
-  if (json_get_str(j, j->root, "path", &path) != 0 || !path ||
-      json_get_str(j, j->root, "output", &output) != 0 || !output)
+  if (json_get_str(j->root, "path", &path) != 0 || !path ||
+      json_get_str(j->root, "output", &output) != 0 || !output)
     FAIL("image.rotate needs path and output.");
-  double degrees = json_double(j, json_member(j, j->root, "degrees"), 0);
-  json_get_str(j, j->root, "format", &format);
-  json_get_str(j, j->root, "background", &background);
-  int quality = json_int(j, json_member(j, j->root, "quality"), 90);
+  double degrees = json_double(json_member(j->root, "degrees"), 0);
+  json_get_str(j->root, "format", &format);
+  json_get_str(j->root, "background", &background);
+  int quality = json_int(json_member(j->root, "quality"), 90);
   wand = load_wand(path, &err);
   if (!wand) goto done;
   bg = NewPixelWand();
@@ -250,10 +298,13 @@ static int image_rotate(const Json *j, Sb *out) {
     em_set_err(&err, "Not a known background colour: %s", colour);
     goto done;
   }
+  if (im_cancelled(&err)) goto done;
+  im_watch(wand);
   if (!MagickRotateImage(wand, bg, degrees)) {
-    wand_err(wand, "Cannot rotate", &err);
+    if (!im_cancelled(&err)) wand_err(wand, "Cannot rotate", &err);
     goto done;
   }
+  if (im_cancelled(&err)) goto done;
   finish_wand(out, &wand, output, format, quality, &err);
 done:
   if (bg) bg = DestroyPixelWand(bg);

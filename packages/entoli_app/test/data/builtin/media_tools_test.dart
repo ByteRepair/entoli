@@ -23,21 +23,37 @@ const _takes = 'takes {"action": one of';
 const _png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 const _jpeg = [0xFF, 0xD8, 0xFF, 0xE0];
 
+/// One call recorded by [_FakePort].
+class _FakeCall implements MediaCall {
+  _FakeCall(this._outcome, this._onCancel);
+
+  final Future<MediaOutcome> _outcome;
+  final void Function() _onCancel;
+
+  @override
+  Future<MediaOutcome> get outcome => _outcome;
+
+  @override
+  void cancel() => _onCancel();
+}
+
 /// The one port all three tools run through, recording what was asked.
 class _FakePort implements MediaPorts {
   final calls = <(String, Map<String, Object?>)>[];
+  final stagingRoots = <String?>[];
   MediaOutcome outcome = const MediaOutcome.ok(<String, Object?>{});
   Future<MediaOutcome> Function(String, Map<String, Object?>)? onCall;
   int cancels = 0;
 
   @override
-  Future<MediaOutcome> call(String op, Map<String, Object?> args) {
+  MediaCall call(String op, Map<String, Object?> args, {String? stagingRoot}) {
     calls.add((op, Map.of(args)));
-    return onCall?.call(op, args) ?? Future.value(outcome);
+    stagingRoots.add(stagingRoot);
+    return _FakeCall(
+      onCall?.call(op, args) ?? Future.value(outcome),
+      () => cancels++,
+    );
   }
-
-  @override
-  void cancel() => cancels++;
 
   @override
   void close() {}
@@ -245,13 +261,32 @@ void main() {
       expect(t.port.calls.single.$1, _opFor(tool, action), reason: why);
       final sent = t.port.calls.single.$2;
       for (final MapEntry(:key, :value) in extra.entries) {
-        final expected = switch (key) {
-          "path" || "output" || "out_dir" => _path(t, value as String),
-          "inputs" => [for (final f in value as List<String>) _path(t, f)],
-          _ => value,
-        };
-        expect(sent[key], expected, reason: "$why $key");
+        final actual = sent[key];
+        switch (key) {
+          case "path":
+            expect(actual, _path(t, value as String), reason: "$why $key");
+          case "inputs":
+            expect(actual, [
+              for (final f in value as List<String>) _path(t, f),
+            ], reason: "$why $key");
+          case "output":
+            expect(actual, _path(t, value as String), reason: "$why $key");
+          case "out_dir":
+            expect(actual, _path(t, value as String), reason: "$why $key");
+          default:
+            expect(actual, value, reason: "$why $key");
+        }
       }
+      final read =
+          action == "info" ||
+          action == "extract_text" ||
+          action == "probe" ||
+          action == "identify";
+      expect(
+        t.port.stagingRoots.single,
+        read ? isNull : p.join(t.workspace, ".entoli-tmp"),
+        reason: "$why staging root",
+      );
     }
   });
 
@@ -283,6 +318,30 @@ void main() {
     expect(result.exceptionInfo, "Stopped.");
     expect(events.last, isA<DoneEvent>());
   });
+
+  test(
+    "stopping a write cancels the port call and names a staging root",
+    () async {
+      final t = scripted(_media, "convert", {"path": "v", "output": "out.mp4"});
+      _write(t, "v");
+      final pending = Completer<MediaOutcome>();
+      t.port.onCall = (_, args) async {
+        expect(args["output"], _path(t, "out.mp4"));
+        return pending.future;
+      };
+      final events = <AgentEvent>[];
+      final done = t.agent.run(userMessage("go")).forEach(events.add);
+      await waitFor(() => t.port.calls.isNotEmpty, what: "the call to start");
+      await t.agent.cancel();
+      await done;
+      expect(t.port.cancels, 1);
+      expect(t.port.stagingRoots, [p.join(t.workspace, ".entoli-tmp")]);
+      final result = events.whereType<ToolResultEvent>().single.result;
+      expect(result.returnCode, -1);
+      expect(result.exceptionInfo, "Stopped.");
+      pending.complete(const MediaOutcome.failed("Stopped."));
+    },
+  );
 
   test("outside paths refused, grants allowed, outputs gated", () async {
     for (final (tool, action, extra)

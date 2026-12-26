@@ -1,17 +1,44 @@
 #include "entoli_media.h"
 #include "shim.h"
 
-/* ---- cancel flag ---- */
-#if defined(__GNUC__) || defined(__clang__)
-#define EM_STORE(p, v) __atomic_store_n((p), (v), __ATOMIC_SEQ_CST)
-#define EM_LOAD(p) __atomic_load_n((p), __ATOMIC_SEQ_CST)
+/* ---- cancellation ---- */
+#if defined(_MSC_VER)
+#include <intrin.h>
+#define EM_STORE(p, v) \
+  ((void)_InterlockedExchange64((volatile long long *)(p), (long long)(v)))
+#define EM_LOAD(p) \
+  ((uint64_t)_InterlockedCompareExchange64((volatile long long *)(p), 0, 0))
+#define EM_FETCH_ADD(p) \
+  ((uint64_t)_InterlockedExchangeAdd64((volatile long long *)(p), 1))
+#elif defined(__GNUC__) || defined(__clang__)
+#define EM_STORE(p, v) __atomic_store_n((p), (v), __ATOMIC_RELAXED)
+#define EM_LOAD(p) __atomic_load_n((p), __ATOMIC_RELAXED)
+#define EM_FETCH_ADD(p) __atomic_fetch_add((p), 1, __ATOMIC_RELAXED)
 #else
 #define EM_STORE(p, v) (*(p) = (v))
 #define EM_LOAD(p) (*(p))
+#define EM_FETCH_ADD(p) ((*(p))++)
 #endif
-static volatile int g_cancel = 0;
-void entoli_media_cancel(void) { EM_STORE(&g_cancel, 1); }
-int em_cancelled(void) { return EM_LOAD(&g_cancel); }
+#if defined(_MSC_VER)
+#define EM_THREAD_LOCAL __declspec(thread)
+#else
+#define EM_THREAD_LOCAL _Thread_local
+#endif
+#define EM_CANCEL_SLOTS 16
+static uint64_t g_cancel_ids[EM_CANCEL_SLOTS];
+static uint64_t g_cancel_next = 0;
+static EM_THREAD_LOCAL uint64_t t_call_id = 0;
+void entoli_media_cancel(uint64_t call_id) {
+  if (!call_id) return;
+  uint64_t slot = EM_FETCH_ADD(&g_cancel_next) % EM_CANCEL_SLOTS;
+  EM_STORE(&g_cancel_ids[slot], call_id);
+}
+int em_cancelled(void) {
+  if (!t_call_id) return 0;
+  for (int i = 0; i < EM_CANCEL_SLOTS; i++)
+    if (EM_LOAD(&g_cancel_ids[i]) == t_call_id) return 1;
+  return 0;
+}
 
 /* ---- formatting ---- */
 static char *em_vfmt(const char *fmt, va_list ap) {
@@ -131,157 +158,67 @@ void sb_json_u16(Sb *b, const uint16_t *ws, size_t count) {
 /* ---- JSON request ---- */
 int json_parse(Json *j, const char *text) {
   memset(j, 0, sizeof(*j));
-  j->text = text;
-  size_t len = strlen(text);
-  jsmn_parser p;
-  jsmn_init(&p);
-  int n = jsmn_parse(&p, text, len, NULL, 0);
-  if (n <= 0) return -1;
-  j->toks = (jsmntok_t *)calloc((size_t)n, sizeof(jsmntok_t));
-  if (!j->toks) return -2;
-  jsmn_init(&p);
-  int r = jsmn_parse(&p, text, len, j->toks, (unsigned)n);
-  if (r < 0) { free(j->toks); j->toks = NULL; return -1; }
-  j->n = r;
-  j->root = 0;
+  j->doc = yyjson_read(text, strlen(text), YYJSON_READ_NOFLAG);
+  if (!j->doc) return -1;
+  yyjson_val *root = yyjson_doc_get_root(j->doc);
+  if (!yyjson_is_obj(root)) {
+    yyjson_doc_free(j->doc);
+    j->doc = NULL;
+    return -1;
+  }
+  j->root = root;
   return 0;
 }
-void json_free(Json *j) { free(j->toks); j->toks = NULL; j->n = 0; }
-
-/* The next token after the subtree rooted at `i`: every descendant lies
- * between the token's own start and end offsets, since the parse is preorder. */
-static int tok_skip(const Json *j, int i) {
-  if (i < 0 || i >= j->n) return j->n;
-  int end = j->toks[i].end, next = i + 1;
-  while (next < j->n && j->toks[next].start < end) next++;
-  return next;
+void json_free(Json *j) {
+  if (j->doc) yyjson_doc_free(j->doc);
+  j->doc = NULL;
+  j->root = NULL;
 }
-int json_member(const Json *j, int obj, const char *key) {
-  if (obj < 0 || obj >= j->n || j->toks[obj].type != JSMN_OBJECT) return -1;
-  size_t klen = strlen(key);
-  int end = j->toks[obj].end;
-  for (int next = obj + 1; next < j->n && j->toks[next].start < end;) {
-    int v = next + 1;
-    if (v >= j->n || j->toks[v].start >= end) break;
-    const jsmntok_t *kt = &j->toks[next];
-    if (kt->type == JSMN_STRING && (size_t)(kt->end - kt->start) == klen &&
-        strncmp(j->text + kt->start, key, klen) == 0)
-      return v;
-    next = tok_skip(j, v);
-  }
-  return -1;
+const yyjson_val *json_member(const yyjson_val *obj, const char *key) {
+  if (!obj || !key || !yyjson_is_obj(obj)) return NULL;
+  return yyjson_obj_get(obj, key);
 }
-int json_array_len(const Json *j, int arr) {
-  if (arr < 0 || arr >= j->n || j->toks[arr].type != JSMN_ARRAY) return 0;
-  int end = j->toks[arr].end, count = 0;
-  for (int next = arr + 1; next < j->n && j->toks[next].start < end;) {
-    count++;
-    next = tok_skip(j, next);
-  }
-  return count;
+int json_array_len(const yyjson_val *arr) {
+  return arr && yyjson_is_arr(arr) ? (int)yyjson_arr_size(arr) : 0;
 }
-int json_array_at(const Json *j, int arr, int index) {
-  if (arr < 0 || arr >= j->n || j->toks[arr].type != JSMN_ARRAY) return -1;
-  int end = j->toks[arr].end;
-  for (int next = arr + 1, i = 0; next < j->n && j->toks[next].start < end;
-       i++, next = tok_skip(j, next)) {
-    if (i == index) return next;
-  }
-  return -1;
+const yyjson_val *json_array_at(const yyjson_val *arr, int index) {
+  if (index < 0 || !arr || !yyjson_is_arr(arr)) return NULL;
+  return yyjson_arr_get(arr, (size_t)index);
 }
-/* A four-digit hex escape at `at` in s[0..len). */
-static int hex4(const char *s, size_t len, size_t at, unsigned *out) {
-  if (at + 3 >= len) return -1;
-  unsigned cp = 0;
-  for (size_t k = 0; k < 4; k++) {
-    unsigned char h = (unsigned char)s[at + k];
-    unsigned d;
-    if (h >= '0' && h <= '9') d = (unsigned)(h - '0');
-    else if (h >= 'a' && h <= 'f') d = (unsigned)(h - 'a' + 10);
-    else if (h >= 'A' && h <= 'F') d = (unsigned)(h - 'A' + 10);
-    else return -1;
-    cp = (cp << 4) | d;
-  }
-  *out = cp;
-  return 0;
-}
-/* Decode a JSON string token into UTF-8. */
-int json_string_dup(const Json *j, int tok, char **out) {
+int json_string_dup(const yyjson_val *val, char **out) {
   if (out) *out = NULL;
-  if (tok < 0 || tok >= j->n || j->toks[tok].type != JSMN_STRING) return -1;
-  const char *s = j->text + j->toks[tok].start;
-  size_t len = (size_t)(j->toks[tok].end - j->toks[tok].start);
-  Sb b;
-  sb_init(&b);
-  for (size_t i = 0; i < len; i++) {
-    unsigned char c = (unsigned char)s[i];
-    if (c != '\\' || i + 1 >= len) { sb_putc(&b, (char)c); continue; }
-    unsigned char e = (unsigned char)s[++i];
-    if (e == 'u') {
-      unsigned cp = 0, lo = 0;
-      if (hex4(s, len, i + 1, &cp) != 0) { sb_free(&b); return -1; }
-      i += 4;
-      if (cp >= 0xd800 && cp <= 0xdbff && i + 6 < len && s[i + 1] == '\\' &&
-          s[i + 2] == 'u' && hex4(s, len, i + 3, &lo) == 0 && lo >= 0xdc00 &&
-          lo <= 0xdfff) {
-        cp = 0x10000 + ((cp - 0xd800) << 10) + (lo - 0xdc00);
-        i += 6;
-      }
-      /* An unpaired surrogate is not a code point: U+FFFD keeps the reply
-       * valid UTF-8 for the Dart side. */
-      if (cp >= 0xd800 && cp <= 0xdfff) cp = 0xfffd;
-      sb_put_utf8(&b, cp);
-      continue;
-    }
-    const char *esc = e == '"' ? "\"" : e == '\\' ? "\\" : e == '/' ? "/"
-                      : e == 'b' ? "\b" : e == 'f' ? "\f" : e == 'n' ? "\n"
-                      : e == 'r' ? "\r" : e == 't' ? "\t" : NULL;
-    sb_putc(&b, esc ? esc[0] : (char)e);
+  if (!val || !yyjson_is_str(val)) return -1;
+  const char *s = yyjson_get_str(val);
+  size_t len = yyjson_get_len(val);
+  if (!s || memchr(s, '\0', len)) return -1;
+  char *copy = (char *)malloc(len + 1);
+  if (!copy) return -2;
+  if (len) memcpy(copy, s, len);
+  copy[len] = '\0';
+  if (out) *out = copy;
+  else free(copy);
+  return 0;
+}
+int json_int(const yyjson_val *val, int fallback) {
+  if (!val || !yyjson_is_int(val)) return fallback;
+  if (yyjson_is_sint(val)) {
+    int64_t v = yyjson_get_sint(val);
+    return v < INT32_MIN || v > INT32_MAX ? fallback : (int)v;
   }
-  if (b.fail) { sb_free(&b); return -2; }
-  if (out) *out = b.p ? b.p : em_strdup("");
-  else sb_free(&b);
-  return 0;
+  uint64_t v = yyjson_get_uint(val);
+  return v > (uint64_t)INT32_MAX ? fallback : (int)v;
 }
-/* The token's text in a NUL-terminated buffer. */
-static int tok_text(const Json *j, int tok, char *buf, size_t cap) {
-  if (tok < 0 || tok >= j->n) return -1;
-  size_t len = (size_t)(j->toks[tok].end - j->toks[tok].start);
-  if (len == 0 || len >= cap) return -1;
-  memcpy(buf, j->text + j->toks[tok].start, len);
-  buf[len] = '\0';
-  return 0;
+double json_double(const yyjson_val *val, double fallback) {
+  if (!val || !yyjson_is_num(val)) return fallback;
+  double v = yyjson_get_num(val);
+  return isfinite(v) ? v : fallback;
 }
-static int64_t tok_number(const Json *j, int tok, int64_t fallback) {
-  char tmp[64], *end = NULL;
-  if (tok < 0 || tok >= j->n || j->toks[tok].type != JSMN_PRIMITIVE) return fallback;
-  if (tok_text(j, tok, tmp, sizeof(tmp)) != 0) return fallback;
-  errno = 0;
-  long long v = strtoll(tmp, &end, 10);
-  return errno != 0 || end == tmp || *end != '\0' ? fallback : (int64_t)v;
+int json_bool(const yyjson_val *val, int fallback) {
+  if (!val || !yyjson_is_bool(val)) return fallback;
+  return yyjson_get_bool(val) ? 1 : 0;
 }
-int json_int(const Json *j, int tok, int fallback) {
-  int64_t v = tok_number(j, tok, (int64_t)fallback);
-  return v < INT32_MIN || v > INT32_MAX ? fallback : (int)v;
-}
-double json_double(const Json *j, int tok, double fallback) {
-  char tmp[64], *end = NULL;
-  if (tok < 0 || tok >= j->n || j->toks[tok].type != JSMN_PRIMITIVE) return fallback;
-  if (tok_text(j, tok, tmp, sizeof(tmp)) != 0) return fallback;
-  double v = strtod(tmp, &end);
-  return end == tmp || *end != '\0' || !isfinite(v) ? fallback : v;
-}
-int json_bool(const Json *j, int tok, int fallback) {
-  if (tok < 0 || tok >= j->n || j->toks[tok].type != JSMN_PRIMITIVE) return fallback;
-  size_t len = (size_t)(j->toks[tok].end - j->toks[tok].start);
-  const char *s = j->text + j->toks[tok].start;
-  if (len == 4 && strncmp(s, "true", 4) == 0) return 1;
-  if (len == 5 && strncmp(s, "false", 5) == 0) return 0;
-  return fallback;
-}
-int json_get_str(const Json *j, int obj, const char *key, char **out) {
-  int t = json_member(j, obj, key);
-  return t < 0 ? -1 : json_string_dup(j, t, out);
+int json_get_str(const yyjson_val *obj, const char *key, char **out) {
+  return json_string_dup(json_member(obj, key), out);
 }
 
 /* ---- replies ---- */
@@ -401,12 +338,17 @@ int em_ensure_parent(const char *path, char **err) {
 
 /* ---- dispatch ---- */
 ENTOLI_MEDIA_API void entoli_media_free(char *response) { free(response); }
-ENTOLI_MEDIA_API int entoli_media_call(const char *op, const char *request_json,
+ENTOLI_MEDIA_API int entoli_media_call(uint64_t call_id, const char *op,
+                                       const char *request_json,
                                        char **response_json) {
-  EM_STORE(&g_cancel, 0);
+  t_call_id = call_id;
   if (response_json) *response_json = NULL;
   Sb out;
   sb_init(&out);
+  if (em_cancelled()) {
+    reply_fail(&out, "Stopped.");
+    goto done;
+  }
   if (!op || !request_json || !response_json) {
     reply_fail(&out, "Missing operation or request.");
     goto done;
@@ -426,6 +368,7 @@ ENTOLI_MEDIA_API int entoli_media_call(const char *op, const char *request_json,
   else reply_fail(&out, "Unknown operation: %s", op);
   json_free(&j);
 done:
+  t_call_id = 0;
   if (out.fail || !out.p) {
     free(out.p);
     out.p = (char *)malloc(48);

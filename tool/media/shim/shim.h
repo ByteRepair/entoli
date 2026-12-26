@@ -1,4 +1,4 @@
-/* Shared plumbing for the media shim: a JSON string builder, a jsmn-backed
+/* Shared plumbing for the media shim: a JSON string builder, a yyjson-backed
  * request reader, the reply shapes and small file helpers. */
 #ifndef ENTOLI_SHIM_H
 #define ENTOLI_SHIM_H
@@ -13,10 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Types and declarations only; jsmn_impl.c holds the one definition. */
-#define JSMN_HEADER
-#include "jsmn.h"
-#undef JSMN_HEADER
+#include "yyjson.h"
 
 #if defined(_WIN32)
 #include <direct.h>
@@ -53,22 +50,21 @@ void sb_json_u16(Sb *b, const uint16_t *ws, size_t count);
 
 /* ---- JSON request ---- */
 typedef struct {
-  const char *text;
-  jsmntok_t *toks;
-  int n, root;
+  yyjson_doc *doc;
+  const yyjson_val *root;
 } Json;
 
 int json_parse(Json *j, const char *text);
 void json_free(Json *j);
-int json_member(const Json *j, int obj, const char *key);
-int json_array_len(const Json *j, int arr);
-int json_array_at(const Json *j, int arr, int index);
-int json_string_dup(const Json *j, int tok, char **out);
-int json_int(const Json *j, int tok, int fallback);
-double json_double(const Json *j, int tok, double fallback);
-int json_bool(const Json *j, int tok, int fallback);
+const yyjson_val *json_member(const yyjson_val *obj, const char *key);
+int json_array_len(const yyjson_val *arr);
+const yyjson_val *json_array_at(const yyjson_val *arr, int index);
+int json_string_dup(const yyjson_val *val, char **out);
+int json_int(const yyjson_val *val, int fallback);
+double json_double(const yyjson_val *val, double fallback);
+int json_bool(const yyjson_val *val, int fallback);
 /* Member as a malloc'd string; 0 when present and a string. */
-int json_get_str(const Json *j, int obj, const char *key, char **out);
+int json_get_str(const yyjson_val *obj, const char *key, char **out);
 
 /* ---- replies ---- */
 void reply_ok_begin(Sb *out);

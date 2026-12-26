@@ -25,7 +25,7 @@ class AgentCapabilities {
     this.browser = false,
     this.integrations = false,
     this.mcp = false,
-    this.media = true,
+    required this.media,
   });
 
   /// The full set, before a project's takes or a headless turn's narrow it.
@@ -39,6 +39,7 @@ class AgentCapabilities {
     trigger: true,
     integrations: true,
     mcp: true,
+    media: true,
   );
 
   /// Whether a command can run at all: the platform's fact, which a project
@@ -74,8 +75,8 @@ class AgentCapabilities {
   AgentCapabilities.forTurn({
     required bool commands,
     required Set<AgentCapability> disabled,
+    required bool media,
     bool browser = false,
-    bool media = false,
   }) : this(
          commands: commands,
          webSearch: !disabled.contains(AgentCapability.webSearch),

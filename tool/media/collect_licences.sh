@@ -15,9 +15,9 @@ out=$root/packages/entoli_media/assets/licenses
 pdfium=$src/pdfium-$target
 ffmpeg=$src/ffmpeg-$target
 magick=$src/imagemagick-$target
-jsmn=$src/jsmn/jsmn-$JSMN_VERSION
+yyjson=$src/yyjson/yyjson-$YYJSON_VERSION
 
-for d in "$pdfium" "$ffmpeg" "$magick" "$jsmn"; do
+for d in "$pdfium" "$ffmpeg" "$magick" "$yyjson"; do
   [ -d "$d" ] || {
     echo "missing $d: run tool/media/build.sh $target first" >&2
     exit 1
@@ -25,7 +25,7 @@ for d in "$pdfium" "$ffmpeg" "$magick" "$jsmn"; do
 done
 
 rm -rf "$out"
-mkdir -p "$out/pdfium/third-party" "$out/ffmpeg" "$out/imagemagick" "$out/jsmn"
+mkdir -p "$out/pdfium/third-party" "$out/ffmpeg" "$out/imagemagick" "$out/yyjson"
 
 cp "$pdfium/LICENSE" "$out/pdfium/LICENSE.txt"
 if [ -d "$pdfium/licenses" ]; then
@@ -50,13 +50,14 @@ EOF
 cp "$ffmpeg/LICENSE.md" "$out/ffmpeg/LICENSE.md"
 cp "$ffmpeg/COPYING.LGPLv2.1" "$out/ffmpeg/COPYING.LGPLv2.1"
 cp "$magick/LICENSE.md" "$out/imagemagick/LICENSE.md"
-cp "$jsmn/LICENSE" "$out/jsmn/LICENSE.txt"
+cp "$yyjson/LICENSE" "$out/yyjson/LICENSE.txt"
 
 # The LGPL's written offer: the exact source this build was made from.
 cat > "$out/ffmpeg/SOURCE.md" <<EOF
-FFmpeg $FFMPEG_VERSION is shipped as separate shared libraries under the GNU
-Lesser General Public License, version 2.1 or later, built with
---disable-gpl --disable-nonfree --disable-version3.
+FFmpeg $FFMPEG_VERSION is shipped under the GNU Lesser General Public License, version
+2.1 or later, built with --disable-gpl --disable-nonfree --disable-version3:
+as separate shared libraries (EntoliMedia.framework on iOS links the static
+archives, still a shared library the app embed and can replace).
 
 Corresponding source for FFmpeg $FFMPEG_VERSION:
 https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz
