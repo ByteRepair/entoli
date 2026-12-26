@@ -9,16 +9,24 @@ abstract final class MiniToml {
   static Map<String, Object?> parse(String source) {
     final root = <String, Object?>{};
     var current = root;
+    var inArrayOfTables = false;
     final lines = const LineSplitter().convert(source);
     for (var i = 0; i < lines.length; i++) {
       final first = _stripComment(lines[i]).trim();
       if (first.isEmpty) continue;
-      if (first.startsWith("[[")) continue; // arrays of tables: not read
+      if (first.startsWith("[[")) {
+        // Arrays of tables are not read; their keys must not land in the
+        // table that came before.
+        inArrayOfTables = true;
+        continue;
+      }
       if (first.startsWith("[") && first.endsWith("]")) {
+        inArrayOfTables = false;
         final path = _path(first.substring(1, first.length - 1).trim());
         if (path.isNotEmpty) current = _table(root, path);
         continue;
       }
+      if (inArrayOfTables) continue;
       var line = first;
       while (_unclosed(line) && i + 1 < lines.length) {
         i++;
@@ -27,17 +35,29 @@ abstract final class MiniToml {
         final next = lines[i];
         line = "$line\n${_inTriple(line) ? next : _stripComment(next)}";
       }
+      // A comment after the closing delimiter of a continuation is still a
+      // comment; walking the whole value tells strings from the rest.
+      line = _stripComment(line);
       final eq = _indexOutOfQuotes(line, "=");
       if (eq < 0) continue;
       final keys = _path(line.substring(0, eq).trim());
       if (keys.isEmpty) continue;
-      var target = current;
-      for (final key in keys.take(keys.length - 1)) {
-        target = _table(target, [key]);
-      }
-      target[keys.last] = _value(line.substring(eq + 1).trim());
+      _assign(current, keys, _value(line.substring(eq + 1).trim()));
     }
     return root;
+  }
+
+  /// Writes [value] at [keys] under [at], making the tables on the way.
+  static void _assign(
+    Map<String, Object?> at,
+    List<String> keys,
+    Object? value,
+  ) {
+    var target = at;
+    for (final key in keys.take(keys.length - 1)) {
+      target = _table(target, [key]);
+    }
+    target[keys.last] = value;
   }
 
   static Map<String, Object?> _table(
@@ -196,11 +216,7 @@ abstract final class MiniToml {
         if (eq < 0) continue;
         final path = _path(part.substring(0, eq).trim());
         if (path.isEmpty) continue;
-        var target = map;
-        for (final key in path.take(path.length - 1)) {
-          target = _table(target, [key]);
-        }
-        target[path.last] = _value(part.substring(eq + 1).trim());
+        _assign(map, path, _value(part.substring(eq + 1).trim()));
       }
       return map;
     }

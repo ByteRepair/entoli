@@ -29,8 +29,11 @@ class ClaudeImportSource extends ImportSource {
     final roots = ImportRoots.of(context, issues: rootIssues);
     final root = roots.underHome(".claude");
     final data = ImportData(tool: tool, root: root);
-    final chats = data.issuesOf(ImportKind.chats)..addAll(rootIssues);
-    if (root == null) return data;
+    final chats = data.issuesOf(ImportKind.chats);
+    if (root == null) {
+      chats.addAll(rootIssues);
+      return data;
+    }
     final files = ImportFiles(context.fs);
     final prompts = PromptFiles(files);
     final instructions = data.issuesOf(ImportKind.instructions);
@@ -63,9 +66,32 @@ class ClaudeImportSource extends ImportSource {
     await prompts.commandsIn(p.join(root, "commands"), data);
     await prompts.agentsIn(p.join(root, "agents"), data);
 
+    // `~/.claude.json` names projects whose sessions Claude may have cleaned
+    // up; their folders are still projects, and a folder this run refuses must
+    // not pass its MCP servers off as user-wide.
+    final sharedPath = p.join(context.home, ".claude.json");
+    final shared = roots.mayRead(sharedPath)
+        ? await files.json(sharedPath, issues: mcp)
+        : null;
+    final sharedProjects = <String, Map>{};
+    if (shared is Map) {
+      addJsonMcpServers(shared["mcpServers"], data);
+      final projects = shared["projects"];
+      if (projects is Map) {
+        for (final entry in projects.entries) {
+          if (entry.key is! String || entry.value is! Map) continue;
+          final folder = roots.projectFolder(entry.key as String);
+          if (folder != null) {
+            sharedProjects[folder] = entry.value as Map;
+          }
+        }
+      }
+    }
+
     final folders = <String>{
       for (final conversation in data.conversations)
         ?conversation.projectFolder,
+      ...sharedProjects.keys,
     };
     for (final folder in folders.toList()..sort()) {
       for (final relative in const [
@@ -114,29 +140,11 @@ class ClaudeImportSource extends ImportSource {
       }
     }
 
-    final sharedPath = p.join(context.home, ".claude.json");
-    final shared = roots.mayRead(sharedPath)
-        ? await files.json(sharedPath, issues: mcp)
-        : null;
-    if (shared is Map) {
-      addJsonMcpServers(shared["mcpServers"], data);
-      final projects = shared["projects"];
-      if (projects is Map) {
-        for (final entry in projects.entries) {
-          if (entry.value case final Map config) {
-            final folder = entry.key is String
-                ? roots.allowed(entry.key as String)
-                : null;
-            addJsonMcpServers(
-              config["mcpServers"],
-              data,
-              projectFolder: folder,
-            );
-          }
-        }
-      }
+    for (final MapEntry(key: folder, value: config) in sharedProjects.entries) {
+      addJsonMcpServers(config["mcpServers"], data, projectFolder: folder);
     }
 
+    chats.addAll(rootIssues);
     return data;
   }
 
@@ -179,8 +187,8 @@ class ClaudeImportSource extends ImportSource {
     }
     if (messages.isEmpty) return null;
     String? folder;
-    if (cwd != null) folder = roots.allowed(cwd);
-    folder ??= roots.allowed(_decodeFolder(p.basename(projectDir.path)));
+    if (cwd != null) folder = roots.projectFolder(cwd);
+    folder ??= roots.projectFolder(_decodeFolder(p.basename(projectDir.path)));
     return ImportedConversation(
       sourceId: p.basenameWithoutExtension(log.path),
       title: custom ?? summary ?? importTitleOf(messages),
@@ -201,7 +209,7 @@ class ClaudeImportSource extends ImportSource {
       final uuid = record["uuid"];
       if (uuid is String) all[uuid] = record;
     }
-    final ordered = <Map<String, dynamic>>[];
+    final chain = <Map<String, dynamic>>[];
     final seen = <String>{};
     Map<String, dynamic>? at;
     for (final record in records.reversed) {
@@ -213,14 +221,11 @@ class ClaudeImportSource extends ImportSource {
     while (at != null) {
       final uuid = at["uuid"];
       if (uuid is! String || !seen.add(uuid)) break;
-      if (_isMessage(at)) ordered.add(at);
+      if (_isMessage(at)) chain.add(at);
       final parent = at["parentUuid"];
       at = parent is String ? all[parent] : null;
     }
-    final chain = ordered.reversed.toList();
-    ordered
-      ..clear()
-      ..addAll(chain);
+    final ordered = chain.reversed.toList();
     // Records without a uuid are outside the tree: read them in file order.
     // Other branches have uuids and are not read.
     for (final record in records) {

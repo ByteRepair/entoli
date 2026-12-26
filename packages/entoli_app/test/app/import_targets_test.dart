@@ -393,7 +393,7 @@ void main() {
     expect(other.imported, isTrue);
     expect(lists.own(at).map((s) => s.name), contains("local-tool-2"));
 
-    // The same one again is already there.
+    // The same one again is already there, under its suffixed name too.
     final duplicate = await targets.addMcpServer(
       const ImportedMcpServer(
         name: "local-tool",
@@ -402,6 +402,23 @@ void main() {
       ),
     );
     expect(duplicate.imported, isFalse);
+    final suffixed = await targets.addMcpServer(
+      const ImportedMcpServer(name: "local-tool", command: "node"),
+    );
+    expect(suffixed.imported, isFalse);
+    expect(lists.own(at).map((s) => s.name), isNot(contains("local-tool-3")));
+
+    // Enabling a server the user owns locally does not make it a new one.
+    await lists.save(at, asRemote.withEnabled(true));
+    final enabledAgain = await targets.addMcpServer(
+      const ImportedMcpServer(
+        name: "Docs Server",
+        url: "https://docs.example/mcp",
+        headers: ["Authorization"],
+      ),
+    );
+    expect(enabledAgain.imported, isFalse);
+    expect(lists.own(at).whereType<RemoteMcpServer>(), hasLength(1));
 
     final bad = await targets.addMcpServer(
       const ImportedMcpServer(name: "bad", url: "not a url"),

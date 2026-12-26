@@ -37,8 +37,11 @@ class T3CodeImportSource extends ImportSource {
       }
     }
     final data = ImportData(tool: tool, root: root);
-    final chats = data.issuesOf(ImportKind.chats)..addAll(rootIssues);
-    if (root == null) return data;
+    final chats = data.issuesOf(ImportKind.chats);
+    if (root == null) {
+      chats.addAll(rootIssues);
+      return data;
+    }
     final files = ImportFiles(context.fs);
 
     final mcp = data.issuesOf(ImportKind.mcpServers);
@@ -65,6 +68,7 @@ class T3CodeImportSource extends ImportSource {
     );
     data.conversations.addAll(conversations.values);
 
+    chats.addAll(rootIssues);
     return data;
   }
 
@@ -105,14 +109,16 @@ class T3CodeImportSource extends ImportSource {
         "${sqlColumn(pickSqlName(tcols, const ["title", "name", "summary"]), "title")}, "
         "${sqlColumn(pickSqlName(tcols, const ["cwd", "workspace", "workspace_path", "project_path", "projectPath", "working_directory", "directory", "project"]), "cwd")}, "
         "${sqlColumn(pickSqlName(tcols, const ["project_id", "projectid"]), "project")}, "
-        "${sqlColumn(pickSqlName(tcols, const ["provider_session_id", "external_session_id", "source_session_id", "session_id", "sessionId"]), "session")}, "
+        // T3Code's own provider_session_id is its handle, not the native
+        // session id; only an older schema's session column is that.
+        "${sqlColumn(pickSqlName(tcols, const ["external_session_id", "source_session_id", "session_id", "sessionId"]), "session")}, "
         "${sqlColumn(pickSqlName(tcols, const ["provider", "source", "harness", "agent"]), "provider")} "
         'FROM "$threadsTable"',
       );
 
       final messagesByThread = _messagesOf(db, tables, issues, path);
       String? allow(Object? folder) =>
-          folder == null ? null : roots.allowed(folder.toString());
+          folder == null ? null : roots.projectFolder(folder.toString());
 
       for (final row in rows) {
         final id = row["id"]?.toString();
@@ -153,12 +159,16 @@ class T3CodeImportSource extends ImportSource {
         final title = nonBlank(row["title"]?.toString() ?? "");
         final folder =
             allow(row["cwd"]) ?? allow(workspaces[row["project"]?.toString()]);
+        final times = messages
+            .map((message) => message.at)
+            .whereType<DateTime>();
+        final createdAt = times.isEmpty ? null : times.first;
         conversations[id] = ImportedConversation(
           sourceId: id,
           title: title ?? importTitleOf(messages),
           messages: messages,
           projectFolder: folder,
-          createdAt: messages.first.at,
+          createdAt: createdAt,
           originTool: origin?.tool,
           originSession: origin?.session,
         );
@@ -200,9 +210,7 @@ class T3CodeImportSource extends ImportSource {
       "body",
       "message",
     ]);
-    final payload = textCol == null
-        ? pickSqlName(mcols, const ["payload_json", "payload"])
-        : null;
+    final payload = pickSqlName(mcols, const ["payload_json", "payload"]);
     if (refCol == null) {
       issues.add("$messagesTable has no thread column");
       return const {};
@@ -211,27 +219,31 @@ class T3CodeImportSource extends ImportSource {
       issues.add("$messagesTable has no text column");
       return const {};
     }
-    final text = textCol != null
-        ? sqlColumn(textCol, "text")
-        : sqlJson(payload, r"$.text", "text");
+    final text = switch ((textCol, payload)) {
+      (final t?, final p?) =>
+        'COALESCE(CASE WHEN json_valid("$p") THEN '
+            'json_extract("$p", '
+            r"'$.text')"
+            ' END, "$t") AS "text"',
+      (final t?, null) => sqlColumn(t, "text"),
+      (null, final p?) => sqlJson(p, r"$.text", "text"),
+      _ => 'NULL AS "text"',
+    };
     // A message's own time, then the id it was written with as the tiebreak.
     const timeColumns = ["created_at", "createdAt", "timestamp", "time", "at"];
-    final order = pickSqlName(mcols, const [
-      "created_at",
-      "createdAt",
-      "timestamp",
-      "time",
-      "at",
-      "message_id",
-      "id",
-    ]);
+    final timeCol = pickSqlName(mcols, timeColumns);
+    final idOrderCol = pickSqlName(mcols, const ["message_id", "id"]);
+    final order = [
+      if (timeCol != null) '"$timeCol"',
+      if (idOrderCol != null) '"$idOrderCol"',
+    ].join(", ");
     final rows = db.rows(
       "SELECT ${sqlColumn(refCol, "thread")}, "
       "${sqlColumn(pickSqlName(mcols, const ["role", "author", "sender"]), "role")}, "
       "$text, "
-      "${sqlColumn(pickSqlName(mcols, timeColumns), "time")} "
+      "${sqlColumn(timeCol, "time")} "
       'FROM "$messagesTable"'
-      "${order == null ? "" : ' ORDER BY "$order"'}",
+      "${order.isEmpty ? "" : " ORDER BY $order"}",
     );
     final byThread = <String, List<Map<String, Object?>>>{};
     for (final row in rows) {

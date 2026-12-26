@@ -23,13 +23,17 @@ class ImportLedgerStore implements ImportLedgerPort {
   /// A file that could not be read is left where it is: a transient failure
   /// must not throw away what the ledger holds.
   Future<void> load() async {
-    _ledger = const ImportLedger();
     final file = _config.fs.file(_config.importsFile);
-    if (!file.existsSync()) return;
+    if (!file.existsSync()) {
+      _ledger = const ImportLedger();
+      return;
+    }
     final String raw;
     try {
       raw = await file.readAsString();
     } catch (e) {
+      // Keep the copy already held: a transient read failure must not make
+      // every imported session look new and overwrite what the file held.
       logFailure("import", "the import ledger could not be read", e);
       return;
     }
@@ -37,6 +41,7 @@ class ImportLedgerStore implements ImportLedgerPort {
       _ledger = ImportLedger.fromJson(jsonDecode(raw));
     } catch (e) {
       logFailure("import", "the import ledger could not be parsed", e);
+      _ledger = const ImportLedger();
       try {
         await file.rename("${_config.importsFile}.corrupt");
       } catch (renameError) {

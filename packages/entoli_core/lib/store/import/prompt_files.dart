@@ -1,5 +1,6 @@
 import "package:path/path.dart" as p;
 
+import "../../model/formatting.dart" show nonBlank;
 import "../../model/frontmatter.dart";
 import "../../model/import/import_data.dart";
 import "../../model/import/import_types.dart";
@@ -84,11 +85,13 @@ class PromptFiles {
       final text = await files.text(file.path, issues: issues);
       if (text == null) continue;
       final front = Frontmatter.parse(text);
-      final body = front.body.isEmpty ? text.trim() : front.body;
+      final body = front.body;
       if (body.isEmpty) continue;
       data.agents.add(
         ImportedAgent(
-          name: front.name ?? p.basenameWithoutExtension(file.path),
+          name:
+              nonBlank(front.name ?? "") ??
+              p.basenameWithoutExtension(file.path),
           description: front.description,
           instructions: body,
           sourcePath: file.path,
@@ -114,9 +117,9 @@ class PromptFiles {
     };
     data.skills.add(
       ImportedSkill(
-        name: front.name ?? folderName,
+        name: nonBlank(front.name ?? "") ?? folderName,
         description: front.description,
-        body: front.body.isEmpty ? text.trim() : front.body,
+        body: front.body,
         metadata: metadata,
         sourcePath: path,
         projectFolder: projectFolder,

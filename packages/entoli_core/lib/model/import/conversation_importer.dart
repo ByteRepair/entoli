@@ -4,6 +4,7 @@ import "package:uuid/uuid.dart";
 
 import "../agent_definition.dart" show athena;
 import "../chat_log.dart";
+import "../log.dart" show logFailure;
 import "../models.dart";
 import "import_ledger.dart";
 import "import_targets.dart";
@@ -63,17 +64,31 @@ class ConversationImporter {
       }
     }
 
-    var cut = 0;
-    while (merged.length > maxMessages) {
-      merged.removeAt(0);
+    final lengths = [for (final m in merged) utf8.encode(m.text).length];
+    var drop = merged.length > maxMessages ? merged.length - maxMessages : 0;
+    var cut = drop;
+    var bytes = lengths.skip(drop).fold<int>(0, (n, l) => n + l);
+    while (bytes > maxTextBytes && merged.length - drop > 1) {
+      bytes -= lengths[drop];
+      drop++;
       cut++;
     }
-    var bytes = merged.fold<int>(0, (n, m) => n + utf8.encode(m.text).length);
-    while (bytes > maxTextBytes && merged.length > 1) {
-      bytes -= utf8.encode(merged.removeAt(0).text).length;
-      cut++;
+    if (drop > 0) merged.removeRange(0, drop);
+    var trimmed = false;
+    if (bytes > maxTextBytes) {
+      final only = merged.single;
+      final text = _tailOfBytes(only.text, maxTextBytes);
+      if (text.length != only.text.length) {
+        merged[0] = ImportedMessage(
+          fromUser: only.fromUser,
+          text: text,
+          at: only.at,
+        );
+        trimmed = true;
+      }
     }
     if (cut > 0) issues?.add("$cut earlier message(s) cut");
+    if (trimmed) issues?.add("a message was cut to fit");
 
     final records = <ChatRecord>[];
     const uuid = Uuid();
@@ -196,13 +211,44 @@ class ConversationImporter {
       records: records,
     );
     if (outcome.imported) {
-      await ledger.record(tool, conversation.sourceId, chat: outcome.chat);
-      final originTool = conversation.originTool;
-      final originSession = conversation.originSession;
-      if (originTool != null && originSession != null) {
-        await ledger.record(originTool, originSession, chat: outcome.chat);
+      try {
+        await ledger.record(tool, conversation.sourceId, chat: outcome.chat);
+        final originTool = conversation.originTool;
+        final originSession = conversation.originSession;
+        if (originTool != null && originSession != null) {
+          await ledger.record(originTool, originSession, chat: outcome.chat);
+        }
+      } catch (e) {
+        // The chat is written; a ledger that would not take its key is the
+        // ledger's failure, not the chat's.
+        logFailure(
+          "import",
+          "could not record an imported chat in the ledger",
+          e,
+        );
       }
     }
     return outcome;
+  }
+
+  /// The end of [text] that fits in [maxBytes] UTF-8 bytes.
+  static String _tailOfBytes(String text, int maxBytes) {
+    int length(int rune) => rune < 0x80
+        ? 1
+        : rune < 0x800
+        ? 2
+        : rune < 0x10000
+        ? 3
+        : 4;
+    final runes = text.runes.toList();
+    var bytes = 0;
+    var start = runes.length;
+    while (start > 0) {
+      final size = length(runes[start - 1]);
+      if (bytes + size > maxBytes) break;
+      bytes += size;
+      start--;
+    }
+    return String.fromCharCodes(runes.skip(start));
   }
 }

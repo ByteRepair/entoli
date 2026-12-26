@@ -33,6 +33,17 @@ void main() {
     expect(parsed["y"], "\u00e9");
   });
 
+  test("MiniToml drops a comment after a multi-line string closes", () {
+    final parsed = MiniToml.parse('x = """\ntext\n""" # comment\ny = 1\n');
+    expect(parsed["x"], "text\n");
+    expect(parsed["y"], 1);
+  });
+
+  test("MiniToml keeps array-of-tables keys out of the previous table", () {
+    final parsed = MiniToml.parse('[a]\nk = 1\n[[items]]\nk = 2\n');
+    expect((parsed["a"] as Map)["k"], 1);
+  });
+
   test("MiniToml keeps a # inside a multi-line string", () {
     final parsed = MiniToml.parse(
       'developer_instructions = """\n'
@@ -388,6 +399,108 @@ void main() {
       final chat = targets.chats.firstWhere((c) => c.title == "Cool title");
       expect(textsOf(chat.records), ["Real question", "An answer"]);
     });
+
+    test("a Claude Desktop scratch workspace is not a project", () async {
+      final scratch = p.join(
+        home,
+        "Library",
+        "Application Support",
+        "Claude",
+        "scratch-workspaces",
+        "s",
+      );
+      Directory(scratch).createSync(recursive: true);
+      final encoded = "-${scratch.substring(1).replaceAll("/", "-")}";
+      write(
+        p.join(home, ".claude", "projects", encoded, "s3.jsonl"),
+        [
+          {
+            "type": "user",
+            "uuid": "u1",
+            "parentUuid": null,
+            "cwd": scratch,
+            "timestamp": "2026-01-03T10:00:00Z",
+            "message": {"role": "user", "content": "No folder question"},
+          },
+          {
+            "type": "assistant",
+            "uuid": "a1",
+            "parentUuid": "u1",
+            "cwd": scratch,
+            "timestamp": "2026-01-03T10:00:05Z",
+            "message": {"role": "assistant", "content": "An answer"},
+          },
+        ].map(jsonEncode).join("\n"),
+      );
+
+      final scan = (await source.scan()).single;
+      expect(scan.projects.single.folder, project);
+      await source.importChats(const ImportChoice());
+      final chat = targets.chats.firstWhere(
+        (c) => c.title == "No folder question",
+      );
+      expect(chat.project, isNull);
+    });
+
+    test(
+      "a refused ~/.claude.json project does not leak MCP globally",
+      () async {
+        final scratch = p.join(home, ".claude", "scratch");
+        Directory(scratch).createSync(recursive: true);
+        write(
+          p.join(home, ".claude.json"),
+          jsonEncode({
+            "projects": {
+              scratch: {
+                "mcpServers": {
+                  "leaky": {"command": "node"},
+                },
+              },
+              p.join(home, "gone"): {
+                "mcpServers": {
+                  "stale": {"command": "node"},
+                },
+              },
+            },
+          }),
+        );
+        final data = await source.read();
+        expect(data.mcpServers.where((s) => s.projectFolder == null), isEmpty);
+        expect(data.mcpServers.map((s) => s.name), isNot(contains("leaky")));
+        expect(data.mcpServers.map((s) => s.name), isNot(contains("stale")));
+      },
+    );
+
+    test("a ~/.claude.json project is scanned without a session log", () async {
+      final other = p.join(home, "other-project");
+      Directory(other).createSync(recursive: true);
+      write(p.join(other, "CLAUDE.md"), "Other project rules");
+      write(
+        p.join(home, ".claude.json"),
+        jsonEncode({
+          "projects": {
+            other: {
+              "mcpServers": {
+                "scoped": {"command": "node"},
+              },
+            },
+          },
+        }),
+      );
+      final data = await source.read();
+      expect(
+        data.instructions
+            .where((i) => i.projectFolder == other)
+            .map((i) => i.text),
+        ["Other project rules"],
+      );
+      expect(
+        data.mcpServers
+            .where((s) => s.projectFolder == other)
+            .map((s) => s.name),
+        ["scoped"],
+      );
+    });
   });
 
   group("Codex", () {
@@ -547,8 +660,12 @@ void main() {
         p.join(home, ".codex", "config.toml"),
         '[mcp_servers.docs]\n'
         'url = "https://docs.example/mcp"\n'
+        'bearer_token_env_var = "DOCS_TOKEN"\n'
         '[mcp_servers.docs.http_headers]\n'
-        'Authorization = "Bearer super-secret"\n',
+        'Authorization = "Bearer super-secret"\n'
+        '[mcp_servers.local]\n'
+        'command = "node"\n'
+        'env_vars = ["LOCAL_TOKEN"]\n',
       );
 
       targets = _Targets();
@@ -564,7 +681,56 @@ void main() {
       expect(scan.instructions, 2);
       expect(scan.skills, 1);
       expect(scan.agents, 1);
-      expect(scan.mcpServers, 1);
+      expect(scan.mcpServers, 2);
+    });
+
+    test("a cwd inside another tool's directory is not a project", () async {
+      // What T3Code does: its worktrees live under `~/.t3/scratch`.
+      final worktree = p.join(home, ".t3", "scratch", "worktree");
+      Directory(worktree).createSync(recursive: true);
+      write(
+        p.join(
+          home,
+          ".codex",
+          "sessions",
+          "2026",
+          "01",
+          "03",
+          "rollout-2026-01-03T00-00-00-ghi.jsonl",
+        ),
+        [
+          jsonEncode({
+            "type": "session_meta",
+            "payload": {"id": "ghi", "cwd": worktree},
+          }),
+          jsonEncode({
+            "type": "response_item",
+            "payload": {
+              "type": "message",
+              "role": "user",
+              "content": [
+                {"type": "input_text", "text": "T3 worktree"},
+              ],
+            },
+          }),
+          jsonEncode({
+            "type": "response_item",
+            "payload": {
+              "type": "message",
+              "role": "assistant",
+              "content": [
+                {"type": "output_text", "text": "T3 reply"},
+              ],
+            },
+          }),
+        ].join("\n"),
+      );
+
+      final scan = (await source.scan()).single;
+      expect(scan.projects.single.folder, project);
+      await source.importChats(const ImportChoice());
+      final chat = targets.chats.firstWhere((c) => c.title == "T3 worktree");
+      expect(chat.project, isNull);
     });
 
     test(
@@ -581,7 +747,7 @@ void main() {
         expect(instructions.imported, 2);
         expect(skills.imported, 1);
         expect(agents.imported, 1);
-        expect(mcpServers.imported, 1);
+        expect(mcpServers.imported, 2);
         for (final report in [
           chats,
           instructions,
@@ -603,10 +769,13 @@ void main() {
         );
         expect(textsOf(other.records), ["Second session", "Second reply"]);
 
-        final server = targets.mcpServers.single;
-        expect(server.name, "docs");
-        expect(server.headers, ["Authorization"]);
-        expect("${server.headers}", isNot(contains("super-secret")));
+        final docs = targets.mcpServers.firstWhere((s) => s.name == "docs");
+        expect(docs.headers, ["Authorization"]);
+        expect(docs.environment, isEmpty);
+        expect("${docs.headers}", isNot(contains("super-secret")));
+        final local = targets.mcpServers.firstWhere((s) => s.name == "local");
+        expect(local.command, "node");
+        expect(local.environment, ["LOCAL_TOKEN"]);
 
         final agent = targets.agents.single;
         expect(agent.name, "reviewer");
@@ -899,6 +1068,46 @@ void main() {
         expect(scan.projects.single.folder, project);
         expect(scan.mcpServers, 1);
         expect(scan.issues, isEmpty);
+      },
+    );
+
+    test(
+      "a project inside the tool's own directory is not a project",
+      () async {
+        // T3Code's "No project" bucket has its workspace in `~/.t3/scratch`.
+        final scratch = p.join(home, ".t3", "scratch");
+        Directory(scratch).createSync(recursive: true);
+        createDb(p.join(root, "statev2.sqlite"), (db) {
+          db
+            ..execute("INSERT INTO projection_projects VALUES (?, ?, ?)", [
+              "p2",
+              "No project",
+              scratch,
+            ])
+            ..execute(
+              "INSERT INTO orchestration_v2_projection_threads VALUES "
+              "(?, ?, ?, ?)",
+              ["t5", "p2", "Scratch chat", "codex"],
+            )
+            ..execute(
+              "INSERT INTO orchestration_v2_projection_messages VALUES "
+              "(?, ?, ?, ?, ?)",
+              [
+                "m7",
+                "t5",
+                "user",
+                jsonEncode({"text": "In scratch"}),
+                1767261606000,
+              ],
+            );
+        });
+
+        final scan = (await source.scan()).single;
+        expect(scan.conversations, 5);
+        expect(scan.projects.single.folder, project);
+        await source.importChats(const ImportChoice());
+        final chat = targets.chats.firstWhere((c) => c.title == "Scratch chat");
+        expect(chat.project, isNull);
       },
     );
 

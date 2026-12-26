@@ -32,7 +32,13 @@ the kind it belongs to, not a throw. Only words, instruction files, skills,
 agents and MCP server definitions are taken; settings, permissions, env
 **values**, models, reasoning, tool calls and results are left alone. The
 ledger (`imports.json`) is keyed by the tool's own session/thread id, so a
-second run skips what it took.
+second run skips what it took. A project folder (`ImportRoots.projectFolder`)
+must lie outside every tool's own directory (`~/.claude`, `~/.codex`, `~/.t3`,
+`~/.gemini`, `CODEX_HOME`, Claude Desktop's application-support stores): a
+session recorded there ran in a tool's store or its scratch — T3Code keeps its
+worktrees under `~/.t3/scratch`, a Claude Desktop session with "No folder" runs
+in a scratch workspace — so its conversation imports with no project rather
+than claiming one.
 
 ## Claude Code (`~/.claude`)
 
@@ -79,9 +85,10 @@ second run skips what it took.
 - Agents: `~/.codex/agents/*.toml` and project `.codex/agents/*.toml`, read by
   `MiniToml` (`name`, `description`, `developer_instructions`).
 - MCP: `~/.codex/config.toml` `[mcp_servers.*]` and project
-  `.codex/config.toml`; `http_headers` and `env` give names only, and
-  `bearer_token_env_var` the name of a variable. Other config (model, approval,
-  sandbox, features) is not read.
+  `.codex/config.toml`; `http_headers`, `env` and `env_vars` give names only.
+  A remote server's `bearer_token_env_var` becomes the `Authorization` header
+  name (the user enters the value); a local server's are its variable names.
+  Other config (model, approval, sandbox, features) is not read.
 - Not read: memories (`memories_*.sqlite`, `goals_*.sqlite`), the Desktop app's
   Electron data, `history.jsonl` and `session_index.jsonl`.
 

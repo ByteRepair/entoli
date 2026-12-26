@@ -1,3 +1,5 @@
+import "dart:convert";
+
 import "package:file/memory.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -144,6 +146,21 @@ void main() {
       expect(parts.first, "m50");
       expect(parts.last, "m249");
       expect(issues, isNotEmpty);
+    });
+
+    test("a single message larger than the byte cap is trimmed to fit", () {
+      final issues = <String>[];
+      final big = "x" * (ConversationImporter.maxTextBytes + 1000);
+      final records = importer.recordsOf(
+        conversation([ImportedMessage(fromUser: true, text: big)]),
+        issues: issues,
+      );
+      final text = records
+          .whereType<PartRecord>()
+          .map((p) => (p.part as TextPart).text)
+          .single;
+      expect(utf8.encode(text).length, ConversationImporter.maxTextBytes);
+      expect(issues, contains("a message was cut to fit"));
     });
 
     test("nothing textual yields no records", () {

@@ -35,8 +35,11 @@ class CodexImportSource extends ImportSource {
     final roots = ImportRoots.of(context, issues: rootIssues);
     final root = _root(roots, rootIssues);
     final data = ImportData(tool: tool, root: root);
-    final chats = data.issuesOf(ImportKind.chats)..addAll(rootIssues);
-    if (root == null) return data;
+    final chats = data.issuesOf(ImportKind.chats);
+    if (root == null) {
+      chats.addAll(rootIssues);
+      return data;
+    }
     final files = ImportFiles(context.fs);
     final prompts = PromptFiles(files);
     final agents = data.issuesOf(ImportKind.agents);
@@ -121,6 +124,7 @@ class CodexImportSource extends ImportSource {
       data,
     );
 
+    chats.addAll(rootIssues);
     return data;
   }
 
@@ -163,9 +167,10 @@ class CodexImportSource extends ImportSource {
       );
       final byRollout = <String, _Thread>{};
       final byId = <String, _Thread>{};
+      String? text(Object? value) => value is String ? nonBlank(value) : null;
       for (final row in rows) {
         final thread = _Thread(
-          id: row["id"] is String ? row["id"] as String : null,
+          id: text(row["id"]),
           title: switch (row["title"]) {
             final String title when title.trim().isNotEmpty => title.trim(),
             _ => switch (row["first_user_message"]) {
@@ -173,7 +178,7 @@ class CodexImportSource extends ImportSource {
               _ => null,
             },
           },
-          cwd: row["cwd"] is String ? row["cwd"] as String : null,
+          cwd: text(row["cwd"]),
         );
         final rollout = row["rollout_path"];
         if (rollout is String && rollout.trim().isNotEmpty) {
@@ -208,8 +213,8 @@ class CodexImportSource extends ImportSource {
       createdAt ??= at;
       if (type == "session_meta" || payloadType == "session_meta") {
         final meta = payload is Map ? payload : record;
-        if (meta["id"] is String) id = meta["id"] as String;
-        if (meta["cwd"] is String) cwd = meta["cwd"] as String;
+        if (meta["id"] case final String value) id = nonBlank(value) ?? id;
+        if (meta["cwd"] case final String value) cwd = nonBlank(value) ?? cwd;
         createdAt ??= importTimestampOf(meta);
         continue;
       }
@@ -231,9 +236,9 @@ class CodexImportSource extends ImportSource {
     if (messages.isEmpty) return null;
     final thread =
         threads.byId[id] ?? threads.byRollout[_rolloutKey(file.path)];
-    final folder = roots.allowed(cwd ?? thread?.cwd ?? "");
+    final folder = roots.projectFolder(cwd ?? thread?.cwd ?? "");
     return ImportedConversation(
-      sourceId: id ?? _rolloutKey(file.path),
+      sourceId: id ?? thread?.id ?? _rolloutKey(file.path),
       title: thread?.title ?? importTitleOf(messages),
       messages: messages,
       projectFolder: folder,

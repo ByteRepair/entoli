@@ -89,20 +89,25 @@ class AppImportTargets implements ImportTargets {
     }
     final existing = await _existingProjects(config);
     final remembered = _ledger.projectAt(key);
-    if (remembered != null && existing.any((p) => p.$1 == remembered)) {
-      _placed[key] = remembered;
-      final note = setFolder ? await _setFolder(remembered, folder) : null;
-      return ProjectOutcome(remembered, created: false, note: note);
+    if (remembered != null) {
+      final matches = existing.where((p) => p.$1 == remembered);
+      final rememberedFolder = matches.isEmpty ? null : matches.first.$2;
+      // A remembered name still bound to another folder is not this folder's
+      // project; the folder match below decides.
+      if (matches.isNotEmpty &&
+          (rememberedFolder == null || _key(rememberedFolder) == key)) {
+        _placed[key] = remembered;
+        final note = setFolder ? await _setFolder(remembered, folder) : null;
+        return ProjectOutcome(remembered, created: false, note: note);
+      }
     }
     for (final (name, existingFolder) in existing) {
       if (existingFolder == null) continue;
       if (_key(existingFolder) == key) {
         _placed[key] = name;
         _foldersSet.add(key);
-        final note = setFolder && name != null
-            ? await _setFolder(name, folder)
-            : null;
-        return ProjectOutcome(name, created: false, note: note);
+        // The folder is already this project's; setting it again is a no-op.
+        return ProjectOutcome(name, created: false);
       }
     }
     final taken = {for (final (name, _) in existing) ?name?.toLowerCase()};
@@ -119,9 +124,14 @@ class AppImportTargets implements ImportTargets {
       return const ProjectOutcome.failed();
     }
     _projects = [...existing, (name, null)];
-    await _ledger.recordProject(key, name);
-    final note = setFolder ? await _setFolder(name, folder) : null;
     _placed[key] = name;
+    try {
+      await _ledger.recordProject(key, name);
+    } catch (e) {
+      // The project exists; only its memory for the next run was missed.
+      logFailure("import", "could not remember the project $name", e);
+    }
+    final note = setFolder ? await _setFolder(name, folder) : null;
     return ProjectOutcome(name, created: true, note: note);
   }
 
@@ -135,13 +145,11 @@ class AppImportTargets implements ImportTargets {
     if (refusal != null) {
       return refusal.message.said(_ref.read(translationProvider));
     }
-    if (ProjectSettings.load(_config, project: name).projectFolder == folder) {
-      _foldersSet.add(key);
-      return null;
+    if (ProjectSettings.load(_config, project: name).projectFolder != folder) {
+      await _ref
+          .read(projectSettingsProvider(name).notifier)
+          .setProjectFolder(folder);
     }
-    await _ref
-        .read(projectSettingsProvider(name).notifier)
-        .setProjectFolder(folder);
     _foldersSet.add(key);
     return null;
   }
@@ -229,14 +237,12 @@ class AppImportTargets implements ImportTargets {
     final path = instructions.sourcePath;
     try {
       final store = _ref.read(linkedInstructionsStoreProvider);
+      final keep = _config.globalInstructionsFile;
       var linked = false;
       await store.update((current) {
         if (current.files.contains(path)) return current;
         linked = true;
-        return current.withFiles([
-          ...current.files,
-          path,
-        ], keep: _config.globalInstructionsFile);
+        return current.withFiles([...current.files, path], keep: keep);
       });
       return linked
           ? const ImportOutcome.imported()
@@ -260,7 +266,12 @@ class AppImportTargets implements ImportTargets {
     final marker = "<!-- imported from ${instructions.sourcePath} -->";
     try {
       final repo = _ref.read(chatRepositoryProvider);
-      final existing = await repo.projectInstructions(project) ?? "";
+      final existing = await repo.projectInstructions(project);
+      if (existing == null) {
+        return const ImportOutcome.failed(
+          "the project's instructions could not be read",
+        );
+      }
       if (existing.contains(marker)) {
         return const ImportOutcome.skipped("already imported");
       }
@@ -411,18 +422,18 @@ class AppImportTargets implements ImportTargets {
           );
     final own = lists.own(at);
     final wanted = _mcpName(server.name);
-    final candidate = build(wanted);
-    // The same server from a previous run is already there; a different one
-    // that slugs to the same name takes the next free one.
-    if (own.any((s) => s.name == wanted && _sameConfig(s, candidate))) {
-      return const ImportOutcome.skipped("already exists");
-    }
     final name = _freeName(
       wanted,
       max: 24,
-      isTaken: {for (final s in own) s.name}.contains,
+      isTaken: (name) => !lists.nameFree(at, name),
     );
-    final config = name == wanted ? candidate : build(name);
+    final config = build(name);
+    // The same server from a previous run is already there, under the wanted
+    // name or a suffixed one; a different one that slugs to the same name takes
+    // the next free one.
+    if (own.any((s) => s.sameEndpoint(config))) {
+      return const ImportOutcome.skipped("already exists");
+    }
     try {
       await lists.save(at, config);
       return const ImportOutcome.imported();
@@ -430,13 +441,6 @@ class AppImportTargets implements ImportTargets {
       logFailure("import", "could not add the MCP server ${server.name}", e);
       return ImportOutcome.failed("could not add MCP server: $e");
     }
-  }
-
-  /// Whether [a] and [b] are the same server apart from the id each is given.
-  static bool _sameConfig(McpServerConfig a, McpServerConfig b) {
-    Map<String, Object?> plain(McpServerConfig c) =>
-        {...c.toJson()}..remove("id");
-    return jsonEncode(plain(a)) == jsonEncode(plain(b));
   }
 
   /// [raw] as an MCP server name — lowercase letters, digits and dashes,

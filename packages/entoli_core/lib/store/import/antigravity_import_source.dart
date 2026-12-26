@@ -41,8 +41,11 @@ class AntigravityImportSource extends ImportSource {
         ?roots.underHome(relative),
     ];
     final data = ImportData(tool: tool, root: found.firstOrNull);
-    data.issuesOf(ImportKind.chats).addAll(rootIssues);
-    if (found.isEmpty) return data;
+    final chats = data.issuesOf(ImportKind.chats);
+    if (found.isEmpty) {
+      chats.addAll(rootIssues);
+      return data;
+    }
     final files = ImportFiles(context.fs);
     final mcp = data.issuesOf(ImportKind.mcpServers);
     final seen = <String>{};
@@ -69,6 +72,7 @@ class AntigravityImportSource extends ImportSource {
       }
     }
 
+    chats.addAll(rootIssues);
     return data;
   }
 
@@ -149,7 +153,7 @@ class AntigravityImportSource extends ImportSource {
           messages: messages,
           projectFolder:
               _workspaceOf(summary?.workspace, roots) ??
-              (workspace == null ? null : roots.allowed(workspace)),
+              _workspaceOf(workspace, roots),
           createdAt: importTimestampOf(entry) ?? messages.first.at,
         ),
       );
@@ -214,7 +218,37 @@ class AntigravityImportSource extends ImportSource {
       issues: issues,
     );
     if (raw == null) return null;
-    return nonBlank(_annotation.firstMatch(raw)?.group(1) ?? "");
+    return nonBlank(_unescape(_annotation.firstMatch(raw)?.group(1) ?? ""));
+  }
+
+  /// A pbtxt string's escapes as their characters.
+  static String _unescape(String text) {
+    final out = StringBuffer();
+    for (var i = 0; i < text.length; i++) {
+      final c = text[i];
+      if (c != "\\" || i + 1 >= text.length) {
+        out.write(c);
+        continue;
+      }
+      i++;
+      switch (text[i]) {
+        case "n":
+          out.write("\n");
+        case "r":
+          out.write("\r");
+        case "t":
+          out.write("\t");
+        case '"':
+          out.write('"');
+        case "'":
+          out.write("'");
+        case "\\":
+          out.write("\\");
+        default:
+          out.write(text[i]);
+      }
+    }
+    return out.toString();
   }
 
   /// The first workspace folder of a conversation that this run may read,
@@ -231,7 +265,7 @@ class AntigravityImportSource extends ImportSource {
       if (value is! String) continue;
       final path = _pathOf(value);
       if (path == null) continue;
-      final allowed = roots.allowed(path);
+      final allowed = roots.projectFolder(path);
       if (allowed != null) return allowed;
     }
     return null;

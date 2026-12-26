@@ -84,9 +84,15 @@ DateTime? importInstant(Object? raw) {
   if (raw is num) {
     final n = raw.toInt();
     if (n <= 0) return null;
-    return DateTime.fromMillisecondsSinceEpoch(
-      n > 100000000000 ? n : n * 1000,
-    ).toLocal();
+    try {
+      return DateTime.fromMillisecondsSinceEpoch(
+        n > 100000000000 ? n : n * 1000,
+      ).toLocal();
+    } catch (_) {
+      // Out of DateTime's range: a malformed or nanosecond timestamp is not
+      // one this chat can be dated by.
+      return null;
+    }
   }
   if (raw is String) {
     final trimmed = raw.trim();
