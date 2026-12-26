@@ -1689,6 +1689,26 @@ void main() {
     });
 
     test(
+      "a write home refuses ends rather than acting as if it landed",
+      () async {
+        final state = await mirrored();
+        // Gone from the home device without the mirror being told.
+        await home.store.delete(state.id);
+
+        await expectLater(
+          away.repo.retitle(state.id, "Renamed"),
+          throwsA(
+            isA<RemoteWriteFailed>().having(
+              (e) => e.reason,
+              "reason",
+              "The chat's device refused the change.",
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
       "a write with the home device away gives up rather than hangs",
       () async {
         final state = _seedChat(home);
@@ -1700,7 +1720,16 @@ void main() {
         await links.$2.close();
         await waitForSync(() => !away.hub.isChatOnline(state.id));
 
-        await away.repo.saveMeta(state.id, ChatMeta(model: "m"));
+        await expectLater(
+          away.repo.saveMeta(state.id, ChatMeta(model: "m")),
+          throwsA(
+            isA<RemoteWriteFailed>().having(
+              (e) => e.reason,
+              "reason",
+              "The chat's device did not answer.",
+            ),
+          ),
+        );
 
         expect((await home.store.loadMeta(state.id)).model, isNull);
       },

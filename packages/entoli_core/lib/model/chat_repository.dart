@@ -59,6 +59,18 @@ abstract interface class RemoteChats {
   Future<void> delete(String chatId);
 }
 
+/// A write to a mirrored chat the home device did not take: it no longer has
+/// that chat, refused the change, or never answered. The reason is what a
+/// notice shows; the call ends without the write.
+class RemoteWriteFailed implements Exception {
+  const RemoteWriteFailed(this.reason);
+
+  final String reason;
+
+  @override
+  String toString() => reason;
+}
+
 class Appended extends RepoEvent {
   const Appended(this.chatId, this.records);
 

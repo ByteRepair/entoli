@@ -84,11 +84,24 @@ class ChatWrites implements RemoteChats, SyncFeature {
   /// Returns once the reply carrying the write's id is back, which the home
   /// device sends after the state, meta or deletion the write caused, so
   /// whoever awaits it draws the result rather than what was asked for. A
-  /// home device gone or silent ends the wait unwritten.
+  /// home device gone, silent, or refusing the write throws, so the page says
+  /// so instead of acting as if it landed.
   Future<void> _write(
     String chatId,
     SyncMessage Function(String requestId) message,
-  ) => _host.requests.reply(_chats.hostOf(chatId), chatId, message);
+  ) async {
+    final reply = await _host.requests.reply(
+      _chats.hostOf(chatId),
+      chatId,
+      message,
+    );
+    if (reply == null) {
+      throw const RemoteWriteFailed("The chat's device did not answer.");
+    }
+    if (!reply.ok) {
+      throw const RemoteWriteFailed("The chat's device refused the change.");
+    }
+  }
 
   // ------------------------------------------------------- the home device
   // A paired device is the user's own, so no lock for these.
