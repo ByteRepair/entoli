@@ -2,8 +2,9 @@ import "package:flutter/widgets.dart";
 
 /// Opens a link from rendered markdown, and an artifact the model rendered;
 /// Android shows `http`/`https` in an in-app webview, every other platform hands
-/// the URL to the external browser. Artifacts open in an in-app webview on the
-/// phones and in the external browser on desktop.
+/// the URL to the external browser. Artifacts are loopback HTTP on every
+/// platform: in an in-app webview on the phones and the external browser on
+/// desktop.
 abstract interface class LinkOpener {
   Future<void> open(BuildContext context, Uri url);
 

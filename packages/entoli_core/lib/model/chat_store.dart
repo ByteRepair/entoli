@@ -124,8 +124,7 @@ abstract class ChatStore {
     String? project,
   });
 
-  /// The artifact's directory, whether or not it exists, for building a `file://`
-  /// URL or serving over HTTP.
+  /// The artifact's directory, whether or not it exists, for serving over HTTP.
   Future<String> artifactPath(
     String chatId,
     String artifactId, {

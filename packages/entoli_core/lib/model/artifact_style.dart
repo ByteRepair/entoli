@@ -1,3 +1,5 @@
+import "dart:convert";
+
 /// The base stylesheet the artifact viewer injects before the model's own HTML,
 /// adapted from the Byte Repair landing page: warm cream, near-black ink, a red
 /// accent, Playfair Display headings over a Source Serif 4 body.
@@ -229,3 +231,38 @@ String injectBaseStyles(String html) {
 final _headStart = RegExp(r"<head[^>]*>", caseSensitive: false);
 final _htmlStart = RegExp(r"<html[^>]*>", caseSensitive: false);
 final _bodyStart = RegExp(r"<body[^>]*>", caseSensitive: false);
+
+const _reloadMarker = "<!-- entoli-live-reload -->";
+
+/// Insert a script that polls [versionUrl] every second and reloads the page
+/// when the artifact's revision is no longer [version]. [html] is returned
+/// unchanged if it already carries the script.
+String injectLiveReload(
+  String html, {
+  required String versionUrl,
+  required int version,
+}) {
+  if (html.contains(_reloadMarker)) return html;
+  final script =
+      """
+$_reloadMarker
+<script>
+(() => {
+  const version = $version;
+  async function poll() {
+    if (document.visibilityState === "visible") {
+      try {
+        const response = await fetch(${jsonEncode(versionUrl)}, {cache: "no-store"});
+        if (response.ok && Number(await response.text()) !== version) {
+          location.reload();
+          return;
+        }
+      } catch (_) {}
+    }
+    setTimeout(poll, 1000);
+  }
+  setTimeout(poll, 1000);
+})();
+</script>""";
+  return "$html\n$script";
+}

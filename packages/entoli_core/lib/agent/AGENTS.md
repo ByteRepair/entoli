@@ -74,21 +74,31 @@ whose files were saved before the lock existed or arrived by restore or sync.
 ## Artifacts
 
 `chats/<id>/artifacts/<artifact-id>/` holds the files the model published,
-copied from its workspace when it called the `artifact` tool, with the base
-stylesheet (`packages/entoli_core/lib/model/artifact_style.dart`) injected into
-the entry file **at publish time**. That timing is load-bearing: the desktop
-opener serves the directory over `file://`, so the entry file on disk must
-already be the whole page — `read` and every later reader see the same styled
-file, and a temp copy at open time would break every relative reference beside
-it. Phones layer their runtime path (the loopback HTTP server under the in-app
-web view, `entoli_webview`) over the same copy, where the marker makes a
-second injection a no-op. Artifacts published before the injection moved open
-unstyled on desktop until re-published.
+copied from its workspace when it called the `artifact` tool. The stored copy
+stays as authored. The app-wide loopback server (`ArtifactServer` under
+`packages/entoli_app/lib/core/platform/`) injects the base stylesheet
+(`packages/entoli_core/lib/model/artifact_style.dart`) and a live-reload
+script into the entry HTML when it serves it. Desktop and the phones both open
+that same HTTP URL — desktop in the system browser, the phones in the in-app
+web view — at `http://127.0.0.1:<port>/<project>/<chat-id>/<artifact-id>/<entry-file>`,
+where the default project is the `default` segment. The loopback URL is
+shareable on the same machine only while Entoli is running, not across
+devices.
+
+`FileChatStore` bumps the artifact's entry in the in-memory `ArtifactRevisions`
+after `createArtifact` and `updateArtifact` finish. The injected script polls
+the server's reserved `?__entoli_version=1` endpoint and calls
+`location.reload()` when the revision changes, so republishing the same
+`artifact_id` refreshes an open page.
 
 A mirrored chat's artifact has no local directory: the sync hub carries it as
 one zip over the ordinary resource channel (see "Attachments" in
 `packages/entoli_app/lib/data/sync/mirroring.md`), `unzipRemoteArtifact` writes it
-to a temp directory, and the local paths take it from there. That staging is a
-port (`RemoteArtifacts` under `core/platform/`, the hub a one-method
-interface), not a page: it owns the temp directories, replacing the previous
-one for the same chat and artifact only when the next checks out.
+to a temp directory, and `ArtifactServer.mount` serves that directory under the
+same route, bumping its revision. That staging is a port (`RemoteArtifacts`
+under `core/platform/`, the hub a one-method interface), not a page: it owns
+the temp directories, replacing the previous one for the same chat and
+artifact only when the next checks out. A republish at the home device
+announces itself on `SyncHub.artifactRepublished`; `MirroredArtifacts`
+refetches a mounted copy and remounts it, bumping the revision, so an open
+viewer of a mirrored artifact reloads too.

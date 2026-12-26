@@ -3,6 +3,7 @@ import "dart:convert";
 import "dart:js_interop";
 import "dart:typed_data";
 
+import "package:entoli_core/model/artifact_style.dart" show injectBaseStyles;
 import "package:entoli_core/model/chat_share.dart" show chatFileExtension;
 import "package:entoli_core/model/chat_store.dart";
 import "package:entoli_core/model/file_handoff.dart";
@@ -104,7 +105,9 @@ class WebLinkOpener implements LinkOpener {
     final dir = await store.artifactPath(chatId, artifactId);
     final file = fs.file(p.join(dir, entryFile));
     if (!file.existsSync()) return;
-    final html = utf8.decode(await file.readAsBytes(), allowMalformed: true);
+    final html = injectBaseStyles(
+      utf8.decode(await file.readAsBytes(), allowMalformed: true),
+    );
     final tab = web.window.open("", "_blank");
     if (tab == null) return;
     // A stranger's page, so in a sandboxed frame with an origin of its own: a

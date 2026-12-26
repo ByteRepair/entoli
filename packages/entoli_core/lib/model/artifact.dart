@@ -1,3 +1,4 @@
+import "project.dart" show defaultProjectDir;
 import "tool_arg.dart";
 
 /// The tool the agent renders with. Named here rather than beside the schema
@@ -49,4 +50,23 @@ ArtifactArgs? artifactArgsFrom(String? argumentsJson) {
     title: title,
     artifactId: artifactId,
   );
+}
+
+/// The in-memory revision of each published artifact. The viewer polls it so
+/// an open page reloads when the same artifact is published again.
+class ArtifactRevisions {
+  final Map<String, int> _versions = {};
+
+  /// The key of the artifact in [project], where null is the default project.
+  static String key({
+    String? project,
+    required String chatId,
+    required String artifactId,
+  }) => "${project ?? defaultProjectDir}/$chatId/$artifactId";
+
+  /// The current revision, zero before the first publish bump.
+  int versionOf(String key) => _versions[key] ?? 0;
+
+  /// Mark [key] as republished.
+  void bump(String key) => _versions[key] = versionOf(key) + 1;
 }
