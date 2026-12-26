@@ -223,6 +223,9 @@ void main() {
     // Chats were left out, so only the one skill imported.
     expect(find.textContaining("1 imported"), findsWidgets);
     expect(find.widgetWithText(FilledButton, "Done"), findsOneWidget);
+    // The report stands alone: the section heading and cards are gone.
+    expect(find.byType(CheckboxCard), findsNothing);
+    expect(find.text("Import from other tools"), findsOneWidget);
   });
 
   testWidgets("a kind that fails is named under the tool and the rest run", (

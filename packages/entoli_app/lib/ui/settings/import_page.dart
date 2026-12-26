@@ -81,28 +81,32 @@ class _ImportPageState extends ConsumerState<ImportPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SectionHeader(
-                    tr.devices.importFromOtherTools,
-                    description: tr.devices.importFromOtherToolsDescription,
-                    padding: const EdgeInsets.fromLTRB(0, 16, 0, 8),
-                  ),
-                  for (final source in state.sources)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: CheckboxCard(
-                        checked: selection.tools.contains(source.tool),
-                        onChanged: (on) =>
-                            controller.toggleTool(source.tool, on),
-                        title: source.tool.label,
-                        subtitle: switch (scans[source.tool]) {
-                          final found? => _scanLine(context, found),
-                          _ => null,
-                        },
-                        leading: ProviderLogoMark(source.tool.logo, size: 32),
-                        enabled: !busy,
-                      ),
+                  // The report stands alone: what was scanned and ticked is
+                  // no longer what the page is about.
+                  if (report == null) ...[
+                    SectionHeader(
+                      tr.devices.importFromOtherTools,
+                      description: tr.devices.importFromOtherToolsDescription,
+                      padding: const EdgeInsets.fromLTRB(0, 16, 0, 8),
                     ),
-                  const SizedBox(height: 8),
+                    for (final source in state.sources)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: CheckboxCard(
+                          checked: selection.tools.contains(source.tool),
+                          onChanged: (on) =>
+                              controller.toggleTool(source.tool, on),
+                          title: source.tool.label,
+                          subtitle: switch (scans[source.tool]) {
+                            final found? => _scanLine(context, found),
+                            _ => null,
+                          },
+                          leading: ProviderLogoMark(source.tool.logo, size: 32),
+                          enabled: !busy,
+                        ),
+                      ),
+                    const SizedBox(height: 8),
+                  ],
                   BusyBar.showing(state.active),
                   if (state.error case final error?)
                     Padding(

@@ -165,7 +165,8 @@ the review follows the ticked cards, and then the report (see
 for its source — `3 chats · 1 project` — and the review below is one group per
 source, its kinds numbered — `3 chats` —, its projects and whether they take
 the source folder as their project folder, so what to import is picked per
-source and nothing is said twice. What a source could not read is a line under its
+source and nothing is said twice. Once it has run the report stands alone: the
+heading and the cards go. What a source could not read is a line under its
 heading there, and what failed to import a line in the report: both are
 `ErrorMessageText` — the chat's error red — in a `SelectionArea`, so the text
 can be copied out, and there is no log beside them. **About** is the
