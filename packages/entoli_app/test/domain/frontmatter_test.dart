@@ -99,6 +99,23 @@ void main() {
     expect(parsed.body, "Body.");
   });
 
+  test(
+    "a double-quoted scalar's escapes read back unescaped, by both parses",
+    () {
+      for (final description in ["d", "a: b"]) {
+        final parsed = Frontmatter.parse(
+          "---\nname: s\ndescription: $description\nmetadata:\n"
+          '  preferred-llm: "{\\"providerId\\":\\"ollama\\",\\"modelId\\":\\"qwen-2.5\\"}"\n'
+          "---\n\nBody.",
+        );
+        expect(
+          parsed.metadata["preferred-llm"],
+          '{"providerId":"ollama","modelId":"qwen-2.5"}',
+        );
+      }
+    },
+  );
+
   test("an empty metadata map is kept empty, not dropped", () {
     final parsed = Frontmatter.parse(
       "---\nname: s\ndescription: d\nmetadata:\n---\n",

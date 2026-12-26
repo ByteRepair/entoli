@@ -3,6 +3,7 @@ import "card_renderer.dart";
 import "countdown_card.dart";
 import "forecast_card.dart";
 import "mcp_setup_card.dart";
+import "plan_card.dart";
 import "search_card.dart";
 
 /// The cards the app ships, one renderer per kind its own tools write.
@@ -15,6 +16,7 @@ class FirstPartyCards implements CardSource {
     CountdownRenderer(),
     ForecastRenderer(),
     McpSetupRenderer(),
+    PlanRenderer(),
     SearchRenderer(),
   ];
 }

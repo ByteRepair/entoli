@@ -155,6 +155,16 @@ sealed class ChatRecord with _$ChatRecord {
     String? reason,
   }) = GoalRecord;
 
+  /// The chat's plan changed, said after [afterMessageId] so a rewind past that
+  /// message un-applies it. [title] names the plan the mark is about. See
+  /// "Plans" in `packages/entoli_core/lib/model/goals.md`.
+  const factory ChatRecord.plan({
+    required String afterMessageId,
+    required PlanChange change,
+    String? title,
+    String? reason,
+  }) = PlanRecord;
+
   factory ChatRecord.fromJson(Map<String, dynamic> json) =>
       _$ChatRecordFromJson(json);
 }
@@ -168,6 +178,7 @@ class Replayed {
     this.compactions = const [],
     this.callEvents = const {},
     this.goals = const [],
+    this.planMarks = const [],
     this.calls = const {},
   });
 
@@ -190,6 +201,9 @@ class Replayed {
 
   /// See [Chat.goals]: thread order, and log order after any one message.
   final List<GoalMark> goals;
+
+  /// See [Chat.planMarks]: thread order, and log order after any one message.
+  final List<PlanMark> planMarks;
 }
 
 /// The tree a log describes, folded one record at a time; the reader salvages
@@ -210,6 +224,7 @@ class ChatTree {
   final _shown = <String?, String>{};
   final _compactions = <String, ConversationCompaction>{};
   final _goals = <String, List<GoalMark>>{};
+  final _planMarks = <String, List<PlanMark>>{};
   var _callEvents = <String, Map<String, Map<String, dynamic>>>{};
 
   /// The child of [of] the thread runs through: the one last selected, or
@@ -386,6 +401,11 @@ class ChatTree {
         if (nodes.containsKey(goal.afterMessageId)) {
           (_goals[goal.afterMessageId] ??= []).add(goal.mark);
         }
+
+      case final PlanRecord plan:
+        if (nodes.containsKey(plan.afterMessageId)) {
+          (_planMarks[plan.afterMessageId] ??= []).add(plan.mark);
+        }
     }
   }
 
@@ -396,8 +416,10 @@ class ChatTree {
     // boundary is.
     final liveCompactions = <ConversationCompaction>[];
     final liveGoals = <GoalMark>[];
+    final livePlanMarks = <PlanMark>[];
     for (final id in thread) {
       liveGoals.addAll(_goals[id] ?? const []);
+      livePlanMarks.addAll(_planMarks[id] ?? const []);
       messages.add(nodes[id]!);
       final kids = children[parent[id]]!;
       if (kids.length > 1) branches[id] = List.unmodifiable(kids);
@@ -411,6 +433,7 @@ class ChatTree {
       compactions: liveCompactions,
       callEvents: _callEvents,
       goals: liveGoals,
+      planMarks: livePlanMarks,
       calls: {for (final node in nodes.values) ...node.toolResults.keys},
     );
   }
@@ -436,6 +459,7 @@ Chat chatFrom(ChatState state, List<ChatRecord> records) {
     compactions: replayed.compactions,
     callEvents: replayed.callEvents,
     goals: replayed.goals,
+    planMarks: replayed.planMarks,
   );
 }
 
@@ -562,6 +586,17 @@ extension GoalRecordMark on GoalRecord {
     afterMessageId: afterMessageId,
     change: change,
     objective: objective,
+    reason: reason,
+  );
+}
+
+/// The plan change a `plan` record holds, as the chat carries it — one
+/// construction for the replay and the room's live copy.
+extension PlanRecordMark on PlanRecord {
+  PlanMark get mark => PlanMark(
+    afterMessageId: afterMessageId,
+    change: change,
+    title: title,
     reason: reason,
   );
 }

@@ -61,6 +61,8 @@ abstract interface class TurnRoom {
 
   void goalMoved(Turn turn, GoalEvent event);
 
+  void planMoved(Turn turn, PlanEvent event);
+
   /// [turn] is over, written down, with [reason] — null where it was
   /// interrupted and its log left open.
   Future<void> ended(Turn turn, TurnEnd? reason);
@@ -270,6 +272,8 @@ final class Turn {
         _noteFailure(event);
       case GoalEvent():
         _room.goalMoved(this, event);
+      case PlanEvent():
+        _room.planMoved(this, event);
       case ContextEvent(
         :final usage,
         :final provider,

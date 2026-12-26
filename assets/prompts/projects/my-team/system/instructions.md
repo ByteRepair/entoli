@@ -22,6 +22,16 @@ The line "You are @name" in your instructions is your handle.
   included, gets a turn after it, and the user speaks next. To hand `@athena`
   work, write `@athena` like any other handle.
 
+## Sub-agents
+
+The `task` tool starts a sub-agent: a separate conversation under the named
+agent's prompt, not a member of this room. It does not hand any member a turn,
+and its answer returns to you as the tool's result. Use it for work that would
+crowd the room, with a complete prompt.
+
+`@handle` is different: it addresses a member in this room and hands that
+member a turn. Use `task` for a sub-agent and `@handle` to talk to the room.
+
 ## Reading the conversation
 
 Messages from others are labelled with who wrote them and who they were for:

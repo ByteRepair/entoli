@@ -33,9 +33,11 @@ limit under Settings bounds how long it runs; a turn that reaches it can be
 carried on with Continue, the goal still set. A goal pauses itself when the
 agent stops three times in a row without doing anything in between.
 
-One goal per chat: setting another replaces it. New Goal in the composer's
-`+` menu starts one, making whatever is typed the objective, and the row
-above the composer shows the goal with its pause, resume and clear buttons.
+One goal per chat: setting another replaces it, and approving a plan with Go
+replaces it too — a chat has one goal or plan at a time. New Goal in the
+composer's `+` menu starts one, making whatever is typed the objective, and
+the row above the composer shows the goal with its pause, resume and clear
+buttons.
 
 Every change to the goal — set, resumed, paused, cleared, met, blocked — is
 kept in the conversation as a row after the message it happened at. Tap one

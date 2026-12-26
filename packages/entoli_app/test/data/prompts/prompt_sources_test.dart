@@ -474,6 +474,7 @@ void main() {
       "goal",
       "mcp-customization",
       "media",
+      "plan",
       "refactor",
       "simplify",
       "skill-creator",

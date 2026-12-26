@@ -178,12 +178,22 @@ class ToolOffer {
   /// The turn is a sub-agent's, with whoever started it to message.
   final bool parent;
 
-  /// Its sub-agents may work in the background: only a chat's, since a
-  /// sub-agent's report would reach nobody once that sub-agent had finished.
-  bool get delegatesInBackground => !oneShot;
+  /// Its sub-agents may work in the background: only a chat's outside an
+  /// Omada room, since a sub-agent's report would reach nobody once that
+  /// sub-agent had finished, and a room's members share one inbox.
+  bool get delegatesInBackground => !oneShot && reachesSubAgents;
 
   /// The room's members, on an Omada turn; null on any other.
   final List<PromptDocument>? participants;
+
+  /// An Omada room's turn: its members share one inbox, so a member's
+  /// sub-agents are its own and foreground.
+  bool get omada => participants != null;
+
+  /// The turn addresses the sub-agents it starts — `send_message`,
+  /// `background`, `start_session`: not a room's member, whose sub-agents are
+  /// foreground and whose room shares one inbox.
+  bool get reachesSubAgents => caps.task && !omada;
 
   /// The turn may decline its say with `end_turn` — see
   /// `BuiltinAgent.mayDecline`.
@@ -389,16 +399,20 @@ String? sharedFragment(AgentTool tool, List<AgentTool> group, String what) {
   return "${names.map((n) => "`$n`").join("/")} $what";
 }
 
-/// [call] as reported, with [text] as what the label shows.
-ToolCallEvent toolCalled(LlmToolCall call, [String? text]) => ToolCallEvent(
-  ToolCall(
-    id: call.id,
-    name: call.name,
-    argumentsJson: call.argumentsJson,
-    argumentsText: text,
-    signature: call.signature,
-  ),
-);
+/// [call] as reported, with [text] as what the label shows and [card] drawn
+/// from the moment the call starts, before its result can carry a card of its
+/// own.
+ToolCallEvent toolCalled(LlmToolCall call, [String? text, ToolCard? card]) =>
+    ToolCallEvent(
+      ToolCall(
+        id: call.id,
+        name: call.name,
+        argumentsJson: call.argumentsJson,
+        argumentsText: text,
+        signature: call.signature,
+        card: card,
+      ),
+    );
 
 ToolResultEvent toolOk(LlmToolCall call, String output) =>
     ToolResultEvent(ToolResult(callId: call.id, returnCode: 0, output: output));

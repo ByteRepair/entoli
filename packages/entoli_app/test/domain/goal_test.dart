@@ -8,14 +8,14 @@ import "../harness.dart" show makeState;
 
 void main() {
   test("one word that is a verb is the verb; anything else an objective", () {
-    expect(goalCommandOf(""), isA<GoalShow>());
-    expect(goalCommandOf(" Pause "), isA<GoalPause>());
-    expect(goalCommandOf("resume"), isA<GoalResume>());
+    expect(GoalCommand.parse(""), isA<GoalShow>());
+    expect(GoalCommand.parse(" Pause "), isA<GoalPause>());
+    expect(GoalCommand.parse("resume"), isA<GoalResume>());
     for (final word in ["clear", "stop", "off", "reset", "none", "cancel"]) {
-      expect(goalCommandOf(word), isA<GoalClear>(), reason: word);
+      expect(GoalCommand.parse(word), isA<GoalClear>(), reason: word);
     }
     expect(
-      goalCommandOf("pause the build on red"),
+      GoalCommand.parse("pause the build on red"),
       isA<GoalSet>().having(
         (g) => g.objective,
         "objective",
@@ -34,7 +34,10 @@ void main() {
     ]) {
       final wired = wiredSkillFromText(command.text)!;
       expect(wired.skill, WiredSkill.goal);
-      expect(goalCommandOf(wired.arguments).runtimeType, command.runtimeType);
+      expect(
+        GoalCommand.parse(wired.arguments).runtimeType,
+        command.runtimeType,
+      );
     }
   });
 
@@ -87,9 +90,9 @@ void main() {
         ),
       );
       // Cleared, there is none; resumed after a pause, it runs again.
-      expect(goalOf([...chat.goals, _mark(GoalChange.cleared)]), isNull);
+      expect(ChatGoal.of([...chat.goals, _mark(GoalChange.cleared)]), isNull);
       expect(
-        goalOf([
+        ChatGoal.of([
           ...chat.goals,
           _mark(GoalChange.paused),
           _mark(GoalChange.resumed),
@@ -113,7 +116,7 @@ void main() {
 
     test("a mark about another goal moves nothing", () {
       expect(
-        goalOf([
+        ChatGoal.of([
           _mark(GoalChange.set),
           const GoalMark(
             afterMessageId: "m",

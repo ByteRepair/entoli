@@ -1,5 +1,6 @@
 import "dart:convert";
 
+import "log.dart";
 import "models.dart";
 import "prompt_library.dart";
 
@@ -42,6 +43,17 @@ class AgentDefinition {
 
   static const _toolsKey = "tools";
 
+  /// The key under `metadata:` a preferred model is stored with.
+  static const preferredLlmKey = "preferred-llm";
+
+  /// Athena, General and Explore: the agents every project answers with by
+  /// default. They run on the chat's model and may not pick one.
+  static const _chatModelAgents = {athena, "general", "explore"};
+
+  /// Whether an agent called [name] may name a preferred LLM. Athena, General
+  /// and Explore run on the chat's model; custom agents may pick one.
+  static bool mayPreferLlm(String name) => !_chatModelAgents.contains(name);
+
   final PromptDocument? document;
 
   final Set<String>? tools;
@@ -51,6 +63,31 @@ class AgentDefinition {
   String get description => document?.description ?? "";
 
   String get instructions => document?.body ?? "";
+
+  /// The model the agent prefers, from `metadata: preferred-llm`; null where
+  /// it names none or the agent is Athena, General or Explore.
+  ({String providerId, String? modelId})? get preferredLlm {
+    final doc = document;
+    if (doc == null || !mayPreferLlm(doc.name)) return null;
+    final raw = doc.metadata[preferredLlmKey];
+    if (raw == null || raw.isEmpty) return null;
+    Object? decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } on FormatException catch (e) {
+      logFailure("agents", "could not read ${doc.name}'s preferred-llm", e);
+      return null;
+    }
+    if (decoded is Map) {
+      final provider = decoded["providerId"];
+      final model = decoded["modelId"];
+      if (provider is String && provider.isNotEmpty && model is String?) {
+        return (providerId: provider, modelId: model == "" ? null : model);
+      }
+    }
+    logFailure("agents", "could not read ${doc.name}'s preferred-llm");
+    return null;
+  }
 
   /// Whether a tool the agent may be granted is offered to it: the list
   /// decides where there is one, the tool's own default where there is not.
@@ -86,6 +123,28 @@ class AgentDefinition {
       ),
       tools,
     );
+  }
+
+  /// This agent with [choice] as its `metadata: preferred-llm`, or the key
+  /// removed where [choice] is null or the agent is Athena, General or
+  /// Explore. Other metadata keys stay.
+  AgentDefinition withPreferredLlm(ModelChoice? choice) {
+    final doc = document;
+    if (doc == null) return this;
+    final encoded = mayPreferLlm(doc.name) && choice != null
+        ? jsonEncode({
+            "providerId": choice.providerId,
+            "modelId": choice.modelId,
+          })
+        : null;
+    final metadata = {...doc.metadata};
+    if (metadata[preferredLlmKey] == encoded) return this;
+    if (encoded == null) {
+      metadata.remove(preferredLlmKey);
+    } else {
+      metadata[preferredLlmKey] = encoded;
+    }
+    return AgentDefinition._from(doc.copyWith(metadata: metadata), tools);
   }
 
   /// The `.md` source: the frontmatter [PromptDocument.parse] reads back,

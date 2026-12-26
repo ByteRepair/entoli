@@ -12,8 +12,10 @@ import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/project.dart";
 import "package:entoli_core/model/project_settings.dart";
+import "package:entoli_core/model/shell.dart" show UnavailableShell;
 import "package:entoli_core/model/temp_chat_ttl.dart";
 import "package:entoli_core/model/tristate.dart";
+import "package:entoli_core/model/work_folders.dart";
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/ui/chat/chat_page.dart";
 import "package:entoli_app/app/chat_groups.dart" show pinnedHeading;
@@ -27,7 +29,9 @@ import "package:entoli_app/ui/widgets/search_field.dart";
 import "package:entoli_core/view/edition.dart";
 import "package:entoli_core/view/workspace/workspace_page.dart";
 import "package:entoli_core/view/widgets/paper_slip.dart";
+import "package:entoli_shell/host_project_folders.dart";
 
+import "../data/builtin/builtin_fakes.dart" show FakeShell, ok;
 import "../harness.dart";
 
 void main() {
@@ -862,6 +866,83 @@ void main() {
 
       await io(tester, () async {});
       expect(ProjectSettings.load(app.config, project: "Team").omada, isTrue);
+    });
+
+    testWidgets("creating one with a project folder sets it", (tester) async {
+      final outside = Directory.systemTemp.createTempSync("project-folder");
+      addTearDown(() => outside.deleteSync(recursive: true));
+      useWindow(tester, const Size(1000, 1400));
+      app.dispose();
+      app = TestApp.create(
+        shell: FakeShell(
+          (_) => ok(""),
+          folders: const HostProjectFolders(
+            UnavailableShell(),
+            LocalFileSystem(),
+          ),
+        ),
+      );
+      await pumpBeside(tester);
+      await openProjectMenu(tester);
+      await tester.tap(find.text("New Project"));
+      await settleIo(tester);
+
+      expect(find.text("Project folder"), findsOneWidget);
+      expect(find.text("No folder yet."), findsOneWidget);
+      app.chooser.scripted = outside.path;
+      await tester.enterText(find.widgetWithText(TextField, "Name"), "work");
+      await tester.pump();
+      await tester.ensureVisible(find.text("Choose Folder…"));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Choose Folder…"));
+      await settleIo(tester);
+      expect(find.text(outside.path), findsOneWidget);
+
+      await tester.tap(find.text("Create"));
+      await settleIo(tester, least: 20);
+
+      await io(tester, () async {});
+      expect(
+        ProjectSettings.load(app.config, project: "work").projectFolder,
+        outside.path,
+      );
+    });
+
+    testWidgets("a project folder the app cannot grant is refused", (
+      tester,
+    ) async {
+      useWindow(tester, const Size(1000, 1400));
+      app.dispose();
+      app = TestApp.create(
+        shell: FakeShell(
+          (_) => ok(""),
+          folders: const HostProjectFolders(
+            UnavailableShell(),
+            LocalFileSystem(),
+          ),
+        ),
+      );
+      await pumpBeside(tester);
+      await openProjectMenu(tester);
+      await tester.tap(find.text("New Project"));
+      await settleIo(tester);
+
+      app.chooser.scripted = app.config.dataDir;
+      await tester.ensureVisible(find.text("Choose Folder…"));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("Choose Folder…"));
+      await settleIo(tester);
+      expect(find.text(FolderRefusal.appData.message.english), findsOneWidget);
+      expect(find.text("No folder yet."), findsOneWidget);
+    });
+
+    testWidgets("a shell with no host folder offers none", (tester) async {
+      await pumpBeside(tester);
+      await openProjectMenu(tester);
+      await tester.tap(find.text("New Project"));
+      await settleIo(tester);
+
+      expect(find.text("Project folder"), findsNothing);
     });
 
     testWidgets(

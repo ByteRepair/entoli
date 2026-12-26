@@ -23,20 +23,23 @@ class PlanPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final plan = ref.watch(ref.read(transcriptHostProvider).plan(chatId));
-    final sections = plan.value;
+    final host = ref.read(transcriptHostProvider);
+    final plan = ref.watch(host.plan(chatId));
+    final state = ref.watch(
+      host.view(chatId).select((view) => view.chat?.planState),
+    );
     return Scaffold(
       appBar: PageBar(title: context.tr.transcript.plan),
-      body: switch (sections) {
+      body: switch (plan.value) {
         null when plan.isLoading => const Center(
           child: CircularProgressIndicator(),
         ),
         null => Center(child: Text(context.tr.view.thisChatHasNoPlan)),
-        final sections => ListView(
+        final plan => ListView(
           padding: const EdgeInsets.only(bottom: 24),
           children: [
-            _Progress(sections),
-            PlanTaskList(sections: sections),
+            _Progress(plan, state),
+            PlanTaskList(sections: plan.sections),
           ],
         ),
       },
@@ -45,24 +48,41 @@ class PlanPage extends ConsumerWidget {
 }
 
 class _Progress extends StatelessWidget {
-  const _Progress(this.sections);
+  const _Progress(this.plan, this.state);
 
-  final List<PlanSection> sections;
+  final PlanDocument plan;
+
+  /// The plan's lifecycle state, shown where it is not active.
+  final PlanState? state;
 
   @override
   Widget build(BuildContext context) {
-    final (done, total) = sectionsProgress(sections);
+    final (done, total) = plan.progress;
+    final state = this.state;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            context.tr.transcript.doneOfTotalTasksDone(
-              done: done,
-              total: total,
-            ),
-            style: Theme.of(context).textTheme.titleSmall,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  context.tr.transcript.doneOfTotalTasksDone(
+                    done: done,
+                    total: total,
+                  ),
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              if (state != null && !state.isActive)
+                Text(
+                  state.status.label.said(context.tr),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 8),
           LinearProgressIndicator(value: total == 0 ? 0 : done / total),
@@ -80,11 +100,9 @@ class PlanButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final sections = ref
-        .watch(ref.read(transcriptHostProvider).plan(chatId))
-        .value;
-    if (sections == null) return const SizedBox.shrink();
-    final (done, total) = sectionsProgress(sections);
+    final plan = ref.watch(ref.read(transcriptHostProvider).plan(chatId)).value;
+    if (plan == null) return const SizedBox.shrink();
+    final (done, total) = plan.progress;
     return IconButton(
       tooltip: context.tr.view.planDoneOfTotalDone(done: done, total: total),
       icon: const Icon(Icons.checklist),

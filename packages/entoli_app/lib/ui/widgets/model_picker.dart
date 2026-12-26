@@ -24,6 +24,7 @@ class ModelPicker extends ConsumerWidget {
     this.offLabel,
     this.helperOffText,
     this.title,
+    this.unsetLabel,
   });
 
   final ModelChoice choice;
@@ -41,6 +42,10 @@ class ModelPicker extends ConsumerWidget {
 
   final String? title;
 
+  /// What storing nothing reads as, where the caller has its own name for it
+  /// rather than a level above or Automatic.
+  final String? unsetLabel;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final field = ModelField.watch(
@@ -49,6 +54,7 @@ class ModelPicker extends ConsumerWidget {
       slot: slot,
       standsFor: standsFor,
       offLabel: offLabel,
+      unsetLabel: unsetLabel,
     );
     final unset = choice == noModel;
     final enabled = EnabledRows.of(context);

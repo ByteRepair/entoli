@@ -6,6 +6,7 @@ import "package:entoli_core/agent/tools/registry.dart";
 import "package:entoli_core/model/l10n/translation.dart";
 import "package:entoli_core/transcript/activities/catalog.dart";
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/plan.dart";
 import "package:entoli_core/transcript/activity.dart";
 import "package:entoli_core/transcript/message.dart";
 import "package:entoli_core/transcript/reader.dart" show SettingReader;
@@ -42,28 +43,19 @@ void main() {
       int returnCode, {
       ToolCard card = card,
       MessageMoment moment = MessageMoment.still,
-    }) => MessageLayout(
-      Message(
-        id: "m",
-        role: MessageRole.assistant,
-        createdAt: DateTime(2026),
-        parts: [
-          const ToolCallPart(
-            toolCall: ToolCall(id: "w1", name: "weather", argumentsJson: "{}"),
-          ),
-          ToolResultPart(
-            result: ToolResult(
-              callId: "w1",
-              returnCode: returnCode,
-              output: "",
-              card: card,
-            ),
-          ),
-        ],
+    }) => _blocksOf([
+      const ToolCallPart(
+        toolCall: ToolCall(id: "w1", name: "weather", argumentsJson: "{}"),
       ),
-      chatId: "c",
-      catalog: const TranscriptActivities(),
-    ).blocks(_NoSettings(), moment);
+      ToolResultPart(
+        result: ToolResult(
+          callId: "w1",
+          returnCode: returnCode,
+          output: "",
+          card: card,
+        ),
+      ),
+    ], moment: moment);
 
     test("is drawn as the card, on a row of its own", () {
       final [block] = blocksOf(0);
@@ -112,7 +104,82 @@ void main() {
       expect(((block as ActivityBlock).node as CardNode).write, isNull);
     });
   });
+
+  group("a call with a card", () {
+    const callCard = ToolCard(
+      kind: "entoli.plan",
+      data: {"plan": "- [ ] one\n"},
+    );
+    const resultCard = ToolCard(kind: "entoli.weather", data: {});
+
+    List<MessageBlock> blocksOf({ToolResult? result}) => _blocksOf([
+      const ToolCallPart(
+        toolCall: ToolCall(
+          id: "pp",
+          name: presentPlanToolName,
+          argumentsJson: "{}",
+          card: callCard,
+        ),
+      ),
+      if (result != null) ToolResultPart(result: result),
+    ]);
+
+    test("is drawn while the call is still running", () {
+      final [block] = blocksOf();
+
+      final node = (block as ActivityBlock).node;
+      expect(node, isA<CardNode>());
+      expect((node as CardNode).card, callCard);
+      expect((node.label as LabelNode).text, "Presenting the plan");
+    });
+
+    test("stands after a result that carries none", () {
+      final [block] = blocksOf(
+        result: const ToolResult(callId: "pp", returnCode: 0, output: "Go"),
+      );
+
+      final node = (block as ActivityBlock).node as CardNode;
+      expect(node.card, callCard);
+      expect((node.label as LabelNode).text, "Plan");
+    });
+
+    test("gives way to the result's own card", () {
+      final [block] = blocksOf(
+        result: const ToolResult(
+          callId: "pp",
+          returnCode: 0,
+          output: "",
+          card: resultCard,
+        ),
+      );
+
+      expect(((block as ActivityBlock).node as CardNode).card, resultCard);
+    });
+
+    test("is dropped where the call failed", () {
+      final [block] = blocksOf(
+        result: const ToolResult(callId: "pp", returnCode: -1, output: ""),
+      );
+
+      expect((block as ActivityBlock).node, isA<LabelNode>());
+    });
+  });
 }
+
+/// One assistant message of [parts], laid out for the tests below.
+List<MessageBlock> _blocksOf(
+  List<MessagePart> parts, {
+  MessageMoment moment = MessageMoment.still,
+}) => MessageLayout(
+  Message(
+    id: "m",
+    role: MessageRole.assistant,
+    createdAt: DateTime(2026),
+    parts: parts,
+  ),
+  chatId: "c",
+  catalog: const TranscriptActivities(),
+).blocks(_NoSettings(), moment);
 
 class _NoSettings implements SettingReader {
   @override

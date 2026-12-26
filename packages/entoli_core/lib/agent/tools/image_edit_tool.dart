@@ -44,7 +44,8 @@ class ImageEditTool extends MediaToolBase {
       },
       "format": {
         "type": "string",
-        "description": "Output format such as png, jpeg, webp or gif; default follows output's extension.",
+        "description":
+            "Output format such as png, jpeg, webp or gif; default follows output's extension.",
       },
       "quality": {
         "type": "integer",

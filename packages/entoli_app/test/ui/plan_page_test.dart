@@ -1,8 +1,11 @@
 import "dart:io";
 
+import "package:entoli_app/app/chat_controller.dart";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
+import "package:entoli_core/model/agent_backend.dart";
+import "package:entoli_core/model/models.dart";
 import "package:entoli_core/model/plan.dart";
 import "package:entoli_core/view/chat/plan_page.dart";
 import "package:entoli_core/view/widgets/drawer_route.dart";
@@ -103,5 +106,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(InDrawer.of(tester.element(find.byType(PlanPage))), isFalse);
     expect(find.byType(PlanPage), findsOneWidget);
+  });
+
+  testWidgets("a plan record redraws the page where the plan stands", (
+    tester,
+  ) async {
+    final id = await chatWithPlan(tester, "# Plan\n\n## Tasks\n\n- [ ] one\n");
+    await app.pump(tester, PlanPage(chatId: id));
+    await pumpUntil(tester, find.text("0 of 1 tasks done"));
+
+    // No tool result: a record alone moves the plan, and the page follows.
+    final controller = app.container.read(chatControllerProvider(id).notifier);
+    await io(tester, () async {
+      app.backend.scriptedEvents = [
+        const PlanEvent(PlanChange.activated, title: "Ship it"),
+        const DoneEvent(),
+      ];
+      await controller.send("present it");
+    });
+    // A file change no tool result names, then a record alone: the provider
+    // follows the record, so both the state and the file refresh.
+    await io(tester, () async {
+      await File(
+        p.join(app.config.workspaceDir(id), planFileName),
+      ).writeAsString("# Plan\n\n## Tasks\n\n- [x] one\n");
+    });
+    await io(tester, () => controller.send("/plan pause"));
+    await settleIo(tester);
+    await pumpUntil(tester, find.text("Plan paused"));
+    expect(find.text("1 of 1 tasks done"), findsOneWidget);
   });
 }

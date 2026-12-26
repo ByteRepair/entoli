@@ -5,6 +5,7 @@ import "../../model/agent_browser.dart";
 import "../../model/ask.dart";
 import "../../model/file_tools.dart";
 import "../../model/permission.dart" show ApproveMode;
+import "../../model/plan.dart" show PlanState;
 import "../../model/turn_action.dart";
 import "../../model/shell.dart";
 import "../../model/delegation.dart";
@@ -71,6 +72,9 @@ abstract interface class Turn {
   /// so a list an earlier turn left is not this one's to finish.
   TodoList? get todos;
   set todos(TodoList? list);
+
+  /// The chat's plan as it stands, for the tools that keep its work going.
+  PlanState? get planState;
 
   /// Puts questions to the user; one answer per question, null where they
   /// answered nothing.
