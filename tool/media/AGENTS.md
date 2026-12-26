@@ -51,14 +51,25 @@ checks every SHA-256, and stages each target in `build/media/<target>/`:
 `entoli_media.dll` and FFmpeg's `*.dll` on Windows, `EntoliMedia.framework` on
 macOS and iOS. The Apple slices are assembled into
 `tool/media/dist/EntoliMedia.xcframework` once, after all requested targets
-are built. The macOS
-framework carries FFmpeg's dylibs in its `Frameworks/` directory; the iOS
-slices link FFmpeg's static archives into the framework binary, since the App
-Store rejects a framework with a nested `Frameworks` directory.
+are built. The macOS slice is a versioned framework bundle — binary and
+`Info.plist` under `Versions/A`, the root names as symlinks, as macOS requires;
+the iOS slices are shallow, as its frameworks are. The macOS framework carries
+FFmpeg's dylibs in its `Frameworks/` directory; the iOS slices link FFmpeg's
+static archives into the framework binary, since the App Store rejects a
+framework with a nested `Frameworks` directory.
+
+Windows is the one target that mixes C++ ABIs, and the only one whose pieces
+are not all static archives. There is no GNU toolchain for Chromium, so the
+PDFium archive is MSVC-ABI and ships as `pdfium.dll` with its import library,
+and the shim — built with mingw, as ImageMagick and FFmpeg's Windows archives
+are — meets it at the C API, as it meets FFmpeg's DLLs. ImageMagick's headers
+mark its API `dllimport` on Windows unless `_LIB` is defined, which is why the
+shim is compiled with it there.
 
 `tool/media/test.sh [target]` builds the host target, links `test.c` against
 it and runs every operation over inputs it writes itself; run it before
-pushing a shim change (CI runs it in the `media` job).
+pushing a shim change (CI runs it in the `media` job on Linux and, for a pull
+that touches `tool/media/`, in `media-windows`).
 
 ## Licences
 

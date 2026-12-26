@@ -300,7 +300,11 @@ int em_read_file(const char *path, uint8_t **data, size_t *size, char **err) {
 char *em_join_path(const char *dir, const char *name) {
   if (!dir || !dir[0]) return em_strdup(name);
   char last = dir[strlen(dir) - 1];
+  /* The separator the caller wrote the directory with, so a path comes back
+   * in one style rather than as d/e\name on Windows. */
   const char *sep = EM_PATH_SEP == '\\' ? "\\" : "/";
+  if (strchr(dir, '/')) sep = "/";
+  else if (strchr(dir, '\\')) sep = "\\";
   return em_strfmt("%s%s%s", dir, last == '/' || last == '\\' ? "" : sep, name);
 }
 int em_mkdirs(const char *path, char **err) {
