@@ -21,7 +21,6 @@ class ActivityNodeView extends StatelessWidget {
     return switch (node) {
       final LabelNode label => LabelNodeView(label, onTap: open),
       final DiffNode diff => DiffNodeView(diff, onTap: open),
-      final PlanNode plan => PlanNodeView(plan, onTap: open),
       final OutputNode output => OutputNodeView(output, onTap: open),
       final CardNode card => CardNodeView(
         card,

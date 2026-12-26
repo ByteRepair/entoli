@@ -11,6 +11,7 @@ import "../chat_repository.dart";
 import "../goal.dart";
 import "../log.dart";
 import "../models.dart";
+import "../plan.dart";
 import "../prompt_library.dart" show nameOf;
 import "../reaction.dart";
 import "../reply_suggestions.dart";
@@ -22,7 +23,6 @@ import "background.dart";
 import "call_notes.dart";
 import "compactions.dart";
 import "floor.dart";
-import "goal_changes.dart";
 import "held_stops.dart";
 import "integration_answers.dart";
 import "loading.dart";
@@ -38,6 +38,7 @@ import "room_view.dart";
 import "sitting.dart";
 import "steers.dart";
 import "thread_changes.dart";
+import "tracked_works.dart";
 import "turn.dart";
 import "turn_waits.dart";
 import "voice_exchanges.dart";
@@ -109,7 +110,7 @@ class ChatRoom {
   late final Background _background;
   late final Rewrites _rewrites = Rewrites(_view, _repo);
   late final ThreadChanges _threads = ThreadChanges(_view, _rewrites, _loading);
-  late final GoalChanges _goalChanges = GoalChanges(
+  late final TrackedWorks _work = TrackedWorks(
     _view,
     _log,
     say: _prompt,
@@ -346,6 +347,9 @@ class ChatRoom {
   /// See [QueuedSays.steer].
   Future<bool> steerQueued(String id) => _queued.steer(id);
 
+  /// See [Steers.now]: the steer [id] read at the step the turn is on now.
+  bool steerNow(String id) => _steers.now(id);
+
   /// Takes back the say [id], steering or queued, as the composer held it; null
   /// where a turn already has it.
   Future<Draft?> withdrawSay(String id) async =>
@@ -538,7 +542,8 @@ class ChatRoom {
 
   RoomCommand _command(WiredSkill skill) => switch (skill) {
     WiredSkill.compact => _compactions,
-    WiredSkill.goal => _goalChanges,
+    WiredSkill.goal => _work.goal,
+    WiredSkill.plan => _work.plan,
   };
 
   /// A turn for [handle], with its place in the table.
@@ -552,7 +557,13 @@ class ChatRoom {
     final turn = Turn(
       _forTurns,
       replyId: replyId,
-      agent: Agent(_repo, conversation, handle, goal: () => state.chat?.goal),
+      agent: Agent(
+        _repo,
+        conversation,
+        handle,
+        goal: () => state.chat?.goal,
+        plan: () => state.chat?.planState,
+      ),
       answers: answers,
       sitting: _floor.sitting,
       generation: generation,
@@ -741,7 +752,11 @@ final class _RoomForTurns implements TurnRoom {
 
   @override
   void goalMoved(Turn turn, GoalEvent event) =>
-      _room._goalChanges.moved(event, after: turn.replyId);
+      _room._work.goalMoved(event, after: turn.replyId);
+
+  @override
+  void planMoved(Turn turn, PlanEvent event) =>
+      _room._work.planMoved(event, after: turn.replyId);
 
   @override
   Future<void> ended(Turn turn, TurnEnd? reason) =>

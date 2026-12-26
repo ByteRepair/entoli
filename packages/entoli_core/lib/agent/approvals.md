@@ -74,18 +74,19 @@ own file-tool resolver, so a rule is in the words of the path it meets,
 guest or host. A sub-agent is handed the same reader.
 
 A rule answers two questions, separately: its `decision` is whether a match
-is asked about, `unconfined` and `writes` what a matching `bash` run may
-touch — no Landlock at all, or extra directories beside the turn's grant.
-Either may stand alone: `decision` is optional, so "ask, but run podman
-unconfined" is one rule. They are separate because an allow stops the
-asking, and the sandbox matters most for exactly the runs nobody watches. The
-sandbox half applies to the commands the rule matches and no others
-(`rulesSandbox`): a run is unconfined where every segment that could write
-matches an unconfined rule — a segment the parse proves reads only
-(`podman ps | head`) has nothing to use the freedom for and does not hold it
-back, and at least one segment must match — and `writes` are the union of
-the matched rules'. The turn's grant is the chat's workspace, its tmp, the
-project's workspace beside it, and the tiers' `writableDirs`.
+is asked about, `unconfined`, `network` and `writes` what a matching `bash`
+run may touch — no Landlock at all, the network beyond localhost, or extra
+directories beside the turn's grant. Either may stand alone: `decision` is
+optional, so "ask, but run podman unconfined" is one rule. They are separate
+because an allow stops the asking, and the sandbox matters most for exactly
+the runs nobody watches. The sandbox half applies to the commands the rule
+matches and no others (`rulesSandbox`): a run is unconfined or networked
+where every segment that could use the freedom matches a rule granting it —
+a segment the parse proves reads only (`podman ps | head`) has nothing to use
+that freedom for and does not hold it back, and at least one segment must
+match — and `writes` are the union of the matched rules'. The turn's grant is
+the chat's workspace, its tmp, the project's workspace beside it, and the
+tiers' `writableDirs`.
 
 Beside those, the grants ordinary work needs and a user should never have
 had to make, each a `SandboxGrant`
@@ -180,9 +181,10 @@ Windows.
 **Leaving the sandbox is something the model asks for.** Where the
 environment enforces one, `bash` carries an argument per exit
 (`BashTool.exits`; a sub-agent's is `network` alone). `network` is judged as
-the command it is: an allow rule covers it, a `webfetch` rule covers a plain
-fetch, `never` runs it, its banner is "Run with network access?"
-(`ToolApproval.network`), and its "always" writes the ordinary allow rule. On
+the command it is: an allow rule covers it, a rule's network grant already
+gives it, a `webfetch` rule covers a plain fetch, `never` runs it, its banner
+is "Run with network access?" (`ToolApproval.network`), and its "always"
+writes the ordinary allow rule with the network grant. On
 Linux a command's localhost is its own, so reaching a server another command
 started takes `network` on both. `unsandboxed`'s description says what a sandboxed write outside the grant looks like
 when it fails, and what each way out is for: work that keeps writing in one
@@ -338,7 +340,8 @@ messages before it and what they steered into earlier turns, the reply that
 message answers, what they steered in while the turn ran, and what they
 answered when a call was put to them (`UserAnswer`, off the result's
 `decidedBy`) — with the chat's active `/goal`
-objective, the plan's task in progress (`planInProgress` over `readPlan`), and
+objective, the plan's task in progress (`PlanDocument.inProgress` over
+`readPlanForStop`), and
 the calls the agent made before this one since the last compaction, their
 arguments and what the sandbox refused them, never their output. That is Claude
 Code's choice and for its reasons: the agent's prose is left out so it cannot

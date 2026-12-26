@@ -63,14 +63,16 @@ final class Background {
 
   void list() {
     if (_view.isClosed) return;
+    final jobs = _jobs?.jobs.value ?? const <ShellJob>[];
+    final agents = _subAgents.running.value;
     _view.show(
       _view.state.copyWith(
-        runningJobs: {
-          for (final job in _jobs?.jobs.value ?? const <ShellJob>[])
-            job.callId: job,
-        },
-        runningSubAgents: {
-          for (final agent in _subAgents.running.value) agent.id: agent,
+        runningJobs: {for (final job in jobs) job.callId: job},
+        runningSubAgents: {for (final agent in agents) agent.id: agent},
+        actions: {
+          for (final job in jobs) job.callId: ?_jobs?.actionOf(job.callId),
+          for (final agent in agents)
+            agent.callId: ?_subAgents.actionOf(agent.callId),
         },
       ),
     );

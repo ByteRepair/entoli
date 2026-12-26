@@ -141,14 +141,7 @@ final class SubAgentActivity extends Activity {
     return ActivityDetail(
       title: tr.transcript.subAgentAgent(agent: agent),
       glyph: TranscriptGlyph.subAgent,
-      actions: [
-        if (_working(reader, run))
-          DetailAction(
-            label: tr.common.stop,
-            run: (handOff) =>
-                handOff.attempt(() => host.stopSubAgent(run.chatId, id)),
-          ),
-      ],
+      actions: liveCallActions(reader, run),
       sections: [
         DetailSection(
           label: tr.transcript.prompt,

@@ -703,7 +703,7 @@ void main() {
       final helium = FakeHelium()..installing = Completer();
       app = TestApp.create(browser: (config) => _cdp(config, helium));
       await app.pump(tester, const _Shell(), settle: false);
-      await pumpUntil(tester, find.textContaining("Installing Helium"));
+      await pumpUntil(tester, find.text("Setting up the embedded browser."));
 
       helium.installing!.complete();
       await settleUntil(
@@ -741,6 +741,10 @@ void main() {
       app = TestApp.create(linuxHost: const ProotLinux("arm64-v8a"));
       final plan = app.container.read(setupPlanProvider);
       expect(plan.steps, [isA<ModelCatalogSetup>(), isA<AlpineSetup>()]);
+      expect(
+        [for (final step in plan.steps) step.subtitle.english],
+        ["Downloading model catalog.", "Setting up the terminal environment."],
+      );
     });
 
     test("a phone whose agent browses in its own WebView installs no "

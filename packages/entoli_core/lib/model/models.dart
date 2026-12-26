@@ -5,6 +5,7 @@ import "package:freezed_annotation/freezed_annotation.dart";
 import "l10n/translation.dart";
 import "cards/card_states.dart";
 import "pull_request.dart";
+import "work.dart";
 
 export "cards/card_states.dart" show CardStates;
 export "pull_request.dart";
@@ -148,6 +149,15 @@ abstract class ChatState with _$ChatState {
     /// `ChatRepository.setPullRequests` alone: any other save keeps what is on
     /// disk.
     @Default(<PullRequest>[]) List<PullRequest> pullRequests,
+
+    /// What was left in the composer when the chat was switched away from;
+    /// written by `ChatRepository.setDraft` alone, and kept by any other save.
+    /// Null when the composer held nothing.
+    String? draft,
+
+    /// The files the composer was holding for [draft], under the chat's
+    /// `draft/`; empty when it held none.
+    @Default(<DraftFile>[]) List<DraftFile> draftFiles,
   }) = _ChatState;
 
   factory ChatState.fromJson(Map<String, dynamic> json) =>
@@ -281,6 +291,12 @@ abstract class Chat with _$Chat {
     /// `ChatGoals.goal`.
     @Default([]) List<GoalMark> goals,
 
+    /// What happened to the chat's plan on the thread being read, in order,
+    /// derived by `replayTree` from `plan` records so a rewind past the one
+    /// that started it takes it away with the message; the plan as it stands
+    /// is `ChatPlans.planState`.
+    @Default([]) List<PlanMark> planMarks,
+
     /// Its dynamic cards' states, from `sm.json` rather than the log, which
     /// the repository fills in where it opens a chat.
     @Default(CardStates.none) CardStates cardStates,
@@ -291,7 +307,7 @@ abstract class Chat with _$Chat {
 
 /// What happened to a chat's goal; [answered] changes nothing and is kept so
 /// that "nothing changed" is still a row the user can read.
-enum GoalChange {
+enum GoalChange implements WorkChange {
   set,
   resumed,
   paused,
@@ -302,7 +318,12 @@ enum GoalChange {
 
   /// Whether this moved the goal; [answered] only says what it found, so the
   /// fold skips it.
-  bool get changesGoal => this != GoalChange.answered;
+  @override
+  bool get changesWork => this != GoalChange.answered;
+
+  /// A set starts a new goal, replacing any work the chat held before it.
+  @override
+  bool get startsWork => this == GoalChange.set;
 }
 
 /// One change to the chat's goal, said after the message [afterMessageId], with
@@ -319,6 +340,46 @@ abstract class GoalMark with _$GoalMark {
 
   factory GoalMark.fromJson(Map<String, dynamic> json) =>
       _$GoalMarkFromJson(json);
+}
+
+/// What happened to a chat's plan; [answered] changes nothing and is kept so
+/// that "nothing changed" is still a row the user can read.
+enum PlanChange implements WorkChange {
+  /// The user approved the plan (Go).
+  activated,
+  resumed,
+  paused,
+
+  /// Every task was marked done in `PLAN.md`.
+  done,
+  cleared,
+  answered;
+
+  /// Whether this moved the plan; [answered] only says what it found, so the
+  /// fold skips it.
+  @override
+  bool get changesWork => this != PlanChange.answered;
+
+  /// Go starts the plan, replacing any work the chat held before it.
+  @override
+  bool get startsWork => this == PlanChange.activated;
+}
+
+/// One change to the chat's plan, said after the message [afterMessageId], with
+/// [title] naming the plan the mark is about (a mark about another plan moves
+/// nothing) and [reason] saying why it stands where it does now. See "Plans"
+/// in `packages/entoli_core/lib/model/goals.md`.
+@freezed
+abstract class PlanMark with _$PlanMark {
+  const factory PlanMark({
+    required String afterMessageId,
+    required PlanChange change,
+    String? title,
+    String? reason,
+  }) = _PlanMark;
+
+  factory PlanMark.fromJson(Map<String, dynamic> json) =>
+      _$PlanMarkFromJson(json);
 }
 
 /// The `callEvent` kind saying a background job ended, its data a [JobEnd].
@@ -735,6 +796,11 @@ abstract class ToolCall with _$ToolCall {
     String? argumentsJson,
     String? argumentsText,
     String? signature,
+
+    /// What the call shows from the moment it starts, before a result can
+    /// carry a card of its own; the result's [ToolResult.card] stands in for
+    /// it once there is one.
+    ToolCard? card,
   }) = _ToolCall;
 
   factory ToolCall.fromJson(Map<String, dynamic> json) =>
@@ -757,6 +823,12 @@ abstract class ToolResult with _$ToolResult {
     /// of [output], which is the model's to read.
     int? jobId,
     @Default([]) List<String> violations,
+
+    /// Whether the call was answered saying its work goes on in the
+    /// background: a job moved there, or a sub-agent started or moved there.
+    /// A fact like [jobId], so carrying one on reads what the call answered
+    /// rather than what it asked for.
+    @Default(false) bool backgrounded,
 
     /// Where the whole of [output] was saved because it was too large to word
     /// in full, as the path the model was given; null where it was worded in
@@ -837,6 +909,32 @@ class Attachment {
 
 /// A message back in the composer's hands: a steer taken back unread.
 typedef Draft = ({String text, List<Attachment> attachments});
+
+/// Whether [draft] holds nothing worth keeping.
+bool draftIsEmpty(Draft draft) =>
+    draft.text.isEmpty && draft.attachments.isEmpty;
+
+/// [ChatState] without its composer draft, which stays on the device it was
+/// typed on.
+extension ChatStateWithoutDraft on ChatState {
+  ChatState get withoutDraft => draft == null && draftFiles.isEmpty
+      ? this
+      : copyWith(draft: null, draftFiles: const []);
+}
+
+/// A file a saved draft is holding, under the directory its owner keeps: a
+/// chat's `draft/`, or the new-chat screen's own.
+@freezed
+abstract class DraftFile with _$DraftFile {
+  const factory DraftFile({
+    required String resource,
+    required String filename,
+    required String mimeType,
+  }) = _DraftFile;
+
+  factory DraftFile.fromJson(Map<String, dynamic> json) =>
+      _$DraftFileFromJson(json);
+}
 
 /// What the composer's `+` button can attach: an image is a file narrowed
 /// down to, a photo one the camera takes.

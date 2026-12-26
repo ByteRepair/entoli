@@ -46,9 +46,9 @@ abstract class DelegationTool extends AgentTool {
   /// to its call by id, so finishing out of order costs nothing.
   @override
   Stream<AgentEvent> runAll(List<LlmToolCall> calls, Turn turn) async* {
-    if (turn.cancelled) {
+    if (turn.cancelled || turn.preempted) {
       // Answered all the same, so the next turn is not rejected for missing
-      // results.
+      // results. A steer read now leaves the calls not yet started as such.
       for (final call in calls) {
         yield* toolRejected(call, notStarted);
       }
@@ -71,6 +71,8 @@ abstract class DelegationTool extends AgentTool {
         answers.add(
           turn.cancelled
               ? toolFailed(call, turnStopped)
+              : turn.preempted
+              ? toolFailed(call, notStarted)
               : await answer(call, turn),
         );
       },
@@ -85,8 +87,9 @@ abstract class DelegationTool extends AgentTool {
   }
 }
 
-List<String> _idNote(String id) => [
-  "Sub-agent id: $id. `$sendMessageToolName` to it to carry it on.",
+List<String> _idNote(String id, {required bool message}) => [
+  "Sub-agent id: $id."
+      "${message ? " `$sendMessageToolName` to it to carry it on." : ""}",
 ];
 
 /// Spawns a sub-agent that runs a task to its end and answers with its final
@@ -117,8 +120,9 @@ class TaskTool extends DelegationTool {
   String get description =>
       "Run a sub-agent on a delegated task. The "
       "sub-agent has its own conversation, runs under the named agent's "
-      "prompt, and returns its final output when it finishes, with its id, "
-      "which `$sendMessageToolName` carries it on by; one stopped or cut off "
+      "prompt, and returns its final output when it finishes, with its id"
+      "{{#$sendMessageToolName}}, which `$sendMessageToolName` carries it on by"
+      "{{/$sendMessageToolName}}; one stopped or cut off "
       "fails, with what it had said by then. Use it to fan "
       "out work: each call runs independently, so several `task` calls in one "
       "message run concurrently. {{#$bashToolName}}The sub-agent can call "
@@ -178,15 +182,20 @@ class TaskTool extends DelegationTool {
         'The $taskToolName tool takes {"agent": "...", "prompt": "..."}.',
       );
     }
-    final result = await turn.delegation!.start(
+    final action = await turn.delegation!.start(
       id: call.id,
       agent: args.agent,
       prompt: args.prompt,
       fork: boolArg(call.argumentsJson, "fork"),
-      background: boolArg(call.argumentsJson, "background"),
+      background:
+          offer.delegatesInBackground &&
+          boolArg(call.argumentsJson, "background"),
     );
+    final result = await turn.perform(action);
     return ToolResultEvent(
-      toolRan(call, result).copyWith(notes: _idNote(call.id)),
+      toolRan(call, result).copyWith(
+        notes: _idNote(call.id, message: SendMessageTool(offer).handed),
+      ),
     );
   }
 
@@ -209,11 +218,11 @@ class SendMessageTool extends DelegationTool {
   String get name => sendMessageToolName;
 
   @override
-  bool get offered => offer.caps.task || offer.parent;
+  bool get offered => offer.reachesSubAgents || offer.parent;
 
   @override
   String get description => [
-    if (offer.caps.task)
+    if (offer.reachesSubAgents)
       "Send a message to a sub-agent{{#$startSessionToolName}} or "
           "sub-session{{/$startSessionToolName}} this conversation started, "
           "by its id. One that is working reads it at its next step, and its "
@@ -238,14 +247,14 @@ class SendMessageTool extends DelegationTool {
       "to": {
         "type": "string",
         "description": [
-          if (offer.caps.task)
+          if (offer.reachesSubAgents)
             "The sub-agent's{{#$startSessionToolName}} or sub-session's"
                 "{{/$startSessionToolName}} id.",
           if (offer.parent) '"$parentAddress" for the agent that started you.',
         ].join(" "),
       },
       "message": {"type": "string", "description": "What to tell it."},
-      if (offer.caps.task && offer.delegatesInBackground)
+      if (offer.reachesSubAgents && offer.delegatesInBackground)
         "background": {
           "type": "boolean",
           "description":
@@ -273,12 +282,15 @@ class SendMessageTool extends DelegationTool {
       );
     }
     final (:to, :message) = args;
-    final result = await turn.delegation!.message(
+    final action = await turn.delegation!.message(
       to,
       message,
       callId: call.id,
-      background: boolArg(call.argumentsJson, "background"),
+      background:
+          offer.delegatesInBackground &&
+          boolArg(call.argumentsJson, "background"),
     );
+    final result = await turn.perform(action);
     return ToolResultEvent(toolRan(call, result));
   }
 
@@ -395,9 +407,10 @@ class StopTool extends AgentTool {
     if (offer.caps.task)
       "Stop a sub-agent{{#$startSessionToolName}} or sub-session"
           "{{/$startSessionToolName}} at work, by its id, when its work is no "
-          "longer needed. What it did so far is kept, `$sendMessageToolName` "
-          "carries it on. Its stop is noted on your next tool result; it does "
-          "not wake you.",
+          "longer needed. What it did so far is kept"
+          "{{#$sendMessageToolName}}, `$sendMessageToolName` carries it on"
+          "{{/$sendMessageToolName}}. Its stop is noted on your next tool "
+          "result; it does not wake you.",
     if (offer.background)
       "Stop a background job, by its number: the command and everything it "
           "started.",
@@ -409,9 +422,11 @@ class StopTool extends AgentTool {
     "properties": {
       "id": {
         "type": "string",
-        "description":
-            "The sub-agent's{{#$startSessionToolName}} or sub-session's"
-            "{{/$startSessionToolName}} id, or the job's number.",
+        "description": offer.caps.task
+            ? "The sub-agent's{{#$startSessionToolName}} or sub-session's"
+                  "{{/$startSessionToolName}} id"
+                  "${offer.background ? ", or the job's number" : ""}."
+            : "The job's number.",
       },
     },
     "required": ["id"],

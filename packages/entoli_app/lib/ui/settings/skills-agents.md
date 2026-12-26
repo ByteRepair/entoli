@@ -58,6 +58,10 @@ away, a rename onto a name another agent holds is refused in the editor, an add
 onto one asks to replace it, an agent with no system prompt is not saved, and
 the only thing a rename loses is a new mention of the old name, since a mention
 already written into a conversation keeps the meaning it was recorded with.
+The editor's **Preferred LLM** field picks a chat model for that agent and
+writes it to `metadata: preferred-llm`; the app's own agents (Athena, General
+and Explore) are not offered it, and a preferred model that is unavailable
+falls back to the chat's model.
 **Import agent** is the one way an outside `.md` comes in: it lands under its
 file's own name, with a replace-confirm where the name is taken and a refusal
 for an empty body, rather than through the editor — an editor pass before the

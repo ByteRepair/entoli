@@ -109,11 +109,10 @@ so a test can see the row mid-flight. What a command actually runs under is not
 faked either: `entoli_shell`'s `local_shell_test.dart` builds a `ShellDriver`
 out of `/usr/bin/env`, which really runs, and its `proot_test.dart` pins the guest driver's
 invocation itself as a pure function — between them they are what can be checked
-about proot on a machine with no Android on it. The persistent shell's own
-contract is checked the same
-way: its session tests run real commands through the host's real shell, so a
-`cd` that does not stick, a stop that kills the shell, or a sentinel the
-dispatcher cannot print is a test failure rather than a discovery.
+about proot on a machine with no Android on it. The shell's own contract is
+checked the same way: its tests run real commands through the host's real
+shell, so a `cd` or an `export` that does not stick, or a stop that does not
+leave the chat where it stood, is a test failure rather than a discovery.
 
 **A process belongs in a test where the process interaction is this repo's own
 contract** — `LocalShell`'s kill and sessions, `tree_ops`'s `chmod` and `rm`,
@@ -364,12 +363,10 @@ native plugin, so a peer connection needs an engine with the plugin registered
 and the Dart VM has neither. `testSyncHub` binds a `PeerLinkFactory` that
 throws. It is confirmed by hand, between two running instances.
 
-That gap has already cost two bugs that every loopback test passed — the frame
-header read through `frame.buffer`, and the hello exchange subscribing after it
-sent. Both are written up in `packages/entoli_app/lib/data/sync/AGENTS.md`; both
-would have been silent again. Anything changed in `framing.dart` or in
-`SyncHub._establish` is worth confirming between two instances before it is
-believed.
+That gap has already cost a bug every loopback test passed; it is written up in
+`packages/entoli_app/lib/data/sync/turns.md`. Anything changed in `framing.dart`
+or in `SyncHub._establish` is worth confirming between two instances before it
+is believed.
 
 ## The live test
 

@@ -71,7 +71,10 @@ class ChatController extends Notifier<ChatViewState>
     // A switch to a model with a smaller window: the session sized against
     // the old one may be past the new one's threshold, and the next turn would
     // send all of it — to a CLI program as one line on its stdin.
-    ref.listen(contextWindowProvider(chatId), (previous, next) {
+    ref.listen(contextWindowProvider((chatId: chatId, participant: null)), (
+      previous,
+      next,
+    ) {
       final (before, now) = (previous?.value, next.value);
       if (before != null && now != null && now < before) {
         unawaited(_gate.compact(_maybeAutoCompact));
@@ -167,6 +170,9 @@ class ChatController extends Notifier<ChatViewState>
   Future<bool> steerQueued(String id) => _room.steerQueued(id);
 
   @override
+  bool steerNow(String id) => _room.steerNow(id);
+
+  @override
   Future<Draft?> withdrawSay(String id) => _room.withdrawSay(id);
 
   @override
@@ -174,6 +180,9 @@ class ChatController extends Notifier<ChatViewState>
 
   @override
   bool steers(String text) => _room.steers(text);
+
+  @override
+  bool get waitingEditable => true;
 
   @override
   Future<void> resume() => _gate.enter(_room.resume);
@@ -251,8 +260,6 @@ class ChatController extends Notifier<ChatViewState>
     if (title == null || chat == null) return;
     applyTitle(title);
     await repo.retitle(chatId, title);
-    if (!ref.mounted) return;
-    ref.invalidate(chatListProvider);
   }
 
   Future<void> _maybeSuggestReplies() async {

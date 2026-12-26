@@ -53,6 +53,9 @@ The settings rows, each the one of its look:
   `confirmOf` words the dialog when pressed, for a count read then.
 - `SectionHeader` and `Footnote` — the caption over a section and the muted
   paragraph under a control, `mutedParagraph` being the text of both.
+- `FolderSection` and `ProjectFolderField` — the editable folder list under a
+  header, and a project's one folder over it, shared by the project settings
+  page and the new-project page.
 
 `LogPanel` is a task's output folded under a Log row, hidden while empty:
 Data's export. The task writes to the `LiveLog`

@@ -6,6 +6,7 @@ import "dart:io";
 import "package:archive/archive.dart";
 import "package:flutter/foundation.dart";
 import "package:flutter/widgets.dart";
+import "package:flutter_test/flutter_test.dart" show addTearDown;
 import "package:path/path.dart" as p;
 import "package:entoli_core/agent/integrations/integration.dart";
 import "package:entoli_core/agent/integrations/location/location_integration.dart";
@@ -25,7 +26,10 @@ import "package:http/http.dart" as http;
 import "package:entoli_app/data/local/local_instance.dart";
 import "package:entoli_app/data/local/local_prefill.dart";
 import "package:entoli_core/model/sync/channel.dart";
+import "package:entoli_core/model/sync/identity.dart";
+import "package:entoli_app/data/sync/crypto.dart";
 import "package:entoli_app/data/sync/peers.dart" show PeerState;
+import "package:sodium/sodium.dart";
 import "package:entoli_app/data/sync/sync_hub.dart"
     show CopyProgress, RemoteChatEntry, RemoteProject;
 import "package:entoli_core/model/app_update.dart";
@@ -37,6 +41,7 @@ import "package:entoli_core/model/clipboard_files.dart";
 import "package:entoli_core/model/backup_handoff.dart";
 import "package:entoli_core/model/background_report.dart";
 import "package:entoli_core/model/shell_job.dart";
+import "package:entoli_core/model/turn_action.dart";
 import "package:entoli_core/model/sub_agents.dart";
 import "package:entoli_core/model/background_work.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -784,6 +789,44 @@ class FakeShellJobs implements ChatShellJobs {
 
   @override
   Stream<String> log(ShellJob job) => Stream.value(logs[job.id] ?? "");
+
+  /// Calls a test moved to the background through their action.
+  final List<String> backgrounded = [];
+
+  @override
+  CallControls? actionOf(String callId) {
+    final at = jobs.value.indexWhere((job) => job.callId == callId);
+    return at < 0 ? null : _JobControls(this, jobs.value[at]);
+  }
+}
+
+/// A running job as its call's controls: Stop stops it, and one a call waits
+/// on can be moved to the background.
+class _JobControls implements CallControls {
+  _JobControls(this._jobs, this._job);
+
+  final FakeShellJobs _jobs;
+  final ShellJob _job;
+
+  @override
+  bool get canStop => true;
+
+  @override
+  bool get canBackground => _job.blocking;
+
+  @override
+  Future<void> stop() => _jobs.stop(_job.id);
+
+  @override
+  Future<bool> background() async {
+    if (!_job.blocking) return false;
+    _jobs.backgrounded.add(_job.callId);
+    _jobs.jobs.value = [
+      for (final job in _jobs.jobs.value)
+        job.id == _job.id ? job.copyWith(blocking: false) : job,
+    ];
+    return true;
+  }
 }
 
 class FakeSubAgents implements ChatSubAgents {
@@ -794,6 +837,9 @@ class FakeSubAgents implements ChatSubAgents {
 
   @override
   Future<void> stop(String id) async => stopped.add(id);
+
+  @override
+  CallControls? actionOf(String callId) => null;
 
   @override
   Future<void> interrupting(Future<void> Function() stop) => stop();
@@ -1009,7 +1055,8 @@ class FakeBackend implements AgentBackend {
   /// Why a compaction with no [scriptedSummary] came back empty.
   static const compactFailure = "The summarizer gave back an empty summary.";
 
-  final List<({String? instructions, int historyLength})> compactionCalls = [];
+  final List<({String? instructions, int historyLength, TurnSettings settings})>
+  compactionCalls = [];
 
   /// When set, `compact` answers only once it completes: a summarizer still
   /// reading.
@@ -1027,6 +1074,7 @@ class FakeBackend implements AgentBackend {
     compactionCalls.add((
       instructions: instructions,
       historyLength: history.length,
+      settings: settings,
     ));
     await compactHold?.future;
     if (scriptedSummary == null) return const NotCompacted(compactFailure);
@@ -1169,6 +1217,7 @@ class FakeChatStore implements ChatStore {
   final Map<String, List<ChatRecord>> _logs = {};
   final Map<String, ChatMeta> _metas = {};
   final Map<String, Map<String, Uint8List>> _resources = {};
+  final Map<String, Map<String, Uint8List>> _draftResources = {};
 
   /// artifactId → relativePath → bytes, per chat.
   final Map<String, Map<String, Map<String, Uint8List>>> _artifacts = {};
@@ -1275,6 +1324,7 @@ class FakeChatStore implements ChatStore {
     _logs.remove(id);
     _metas.remove(id);
     _resources.remove(id);
+    _draftResources.remove(id);
     _artifacts.remove(id);
   }
 
@@ -1296,6 +1346,26 @@ class FakeChatStore implements ChatStore {
   @override
   Future<void> deleteResource(String chatId, String resource) async =>
       _resources[chatId]?.remove(resource);
+
+  @override
+  Future<String?> saveDraftResource(
+    String chatId,
+    String filename,
+    Uint8List bytes,
+  ) async {
+    if (!_states.containsKey(chatId)) return null;
+    final resource = resourceName(filename);
+    _draftResources.putIfAbsent(chatId, () => {})[resource] = bytes;
+    return resource;
+  }
+
+  @override
+  Future<Uint8List?> readDraftResource(String chatId, String resource) async =>
+      _draftResources[chatId]?[resource];
+
+  @override
+  Future<void> deleteDraftResource(String chatId, String resource) async =>
+      _draftResources[chatId]?.remove(resource);
 
   @override
   Future<void> lockResources(String chatId) async {}
@@ -2153,6 +2223,26 @@ class FakeSecretStore implements SecretStore {
 
   @override
   bool get encrypted => false;
+}
+
+/// The libsodium instance the suite shares: the library is loaded once here.
+///
+/// A value rather than a Future: the first widget test's fake clock would be
+/// the Future's zone, and awaiting it from the next test's clock never resumes.
+final Sodium testSodium = _initTestSodium();
+
+Sodium _initTestSodium() {
+  final sodium = SodiumInit.init();
+  if (sodium is Sodium) return sodium;
+  throw UnsupportedError("libsodium initialises asynchronously here");
+}
+
+/// [identity]'s libsodium state, for a test that drives a hub or a card. It is
+/// disposed when the test ends.
+Future<SyncCrypto> testCrypto(SyncIdentity identity) async {
+  final crypto = await SyncCrypto.load(testSodium, identity);
+  addTearDown(crypto.dispose);
+  return crypto;
 }
 
 /// A cloud account's notes in memory. A phone's is made over the account's,

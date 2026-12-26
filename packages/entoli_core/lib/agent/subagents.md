@@ -49,10 +49,12 @@ In the room's terms (see "The room and its participants" in
 participant with the full per-participant shape — its own `BuiltinSession`,
 its own transcript, revived through `projectionOf` — and what makes it sub is
 the reply route: its events never reach the controller that writes
-`conv.jsonl`, so it cannot address the room. That route is the one thing Omada
-will change: in an Omada-on project the named member is promoted to address
-the room directly, and `task` goes away. The room contract that replaces the
-tool's prompting is My Team's note
+`conv.jsonl`, so it cannot address the room. In an Omada-on project a
+mentioned member is promoted to address the room directly, while `task` stays
+available to members for sub-agents that do not join the room; those are
+foreground and scoped to the member that started them, with `background`,
+`send_message` and `start_session` withheld because the room shares one inbox.
+The room contract is My Team's note
 (`assets/prompts/projects/my-team/system/instructions.md`); see "The room
 contract is My Team's note" in `packages/entoli_core/lib/model/room/AGENTS.md`.
 
@@ -70,7 +72,8 @@ is that difference, sealed: a `ChatSeat` has the user beside it, a
 `SubAgentSeat` does not, so it has no `ask_user` (nobody answers) and no
 `start_session` (a chat is the user's), and runs over one-shot commands, with
 no memory, instruction files, goal, profile, triggers or background jobs. It
-shares the parent's model, shell, workspace and approve mode: a command it
+shares the parent's shell, workspace and approve mode, and its model unless its
+agent names a preferred LLM: a command it
 asks about is a banner in the chat, naming it (`ToolApproval.asker`), which
 the chat's `ChatSubAgents.approvals` carries up from every depth, as Claude
 Code surfaces a sub-agent's permission prompt in the main session.
@@ -78,19 +81,33 @@ Code surfaces a sub-agent's permission prompt in the main session.
 **Sub-agents nest**, as in Claude Code, as deep as Settings > LLMs >
 Sub-Agent Spawn Max Depth (`subAgentMaxDepth`, 3 by default, Claude Code's
 `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`): a chat's own are depth 1, and one at
-the limit, or one whose agent has a `tools:` list, has no `task`. A
+the limit has no `task`; an agent whose file has a `tools:` list has none at
+any depth, since one it started would run past that list. A
 `ConversationRef` is the path of ids down to a sub-agent, and each
 conversation's `ChatSubAgents` holds its own children; a transcript stays
 `subagents/<id>.jsonl` whatever the depth, so a conversation reaches only the
 ids it started (a `task` in its history, or one this run) and never a
-sibling's. **Only a chat's sub-agents run in the background**: a nested
-one's report would reach a sub-agent that may have finished and has nobody to
-wake, so below the chat `background` is not offered. `send_message` to
+sibling's. **Only a chat's sub-agents run in the background**, outside an
+Omada room: a nested one's report would reach a sub-agent that may have
+finished and has nobody to wake, so below the chat `background` is not
+offered, and a room's members share one inbox. `send_message` to
 `parent` posts a `ParentMessage` to the parent's inbox and goes on working;
 the parent hears it at its next step, which for one waiting on the call is
 once it returns, and the prompt says so. One `Delegation` class serves every
 conversation; what differs is the parent, a `_ParentAgent` or a
 `_ParentSession`.
+
+**A call waits on the sub-agent through a handle.** `Delegation.start` and
+`message` answer a `TurnAction` the tool `perform`s: the sub-agent is started
+once, and what the call answers with depends on whether the caller is still
+waiting. `background: true` answers at once with `startedInBackground`
+(`ShellResult.backgrounded`, as a job's is), and `background()` on the handle
+moves a call still waiting the same way — the answer already under way is
+reported to the inbox when it lands, and the turn's stop no longer reaches it.
+The `RunningSubAgent` the chat lists says which it is from that outcome, not
+from what the call asked for, and carrying a call on after a restart
+(`_askAgain`) reads `ToolResult.backgrounded` off the log for the same reason:
+a foreground call promoted midway is carried on as one in the background.
 
 A sub-agent's id is the id of the `task` call that started it, and the
 result says it. `send_message` to that id says something to it, as a user

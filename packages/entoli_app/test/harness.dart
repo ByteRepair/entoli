@@ -80,6 +80,8 @@ import "package:entoli_app/data/local/apple_fm.dart" show AppleFm;
 import "package:entoli_app/providers.dart";
 import "package:entoli_app/app/chat_controller.dart";
 import "package:entoli_app/app/l10n/language.dart";
+import "package:entoli_app/app/sidebar/sidebar_data.dart";
+import "package:entoli_app/app/sidebar/sidebar_provider.dart";
 import "package:entoli_app/ui/chat/chat_page.dart";
 import "package:entoli_app/app/mirror_controller.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
@@ -466,6 +468,9 @@ class TestApp {
 
   ChatRepository get repo => container.read(chatRepositoryProvider);
 
+  /// The sidebar's data, as the shell hands it to the view.
+  SidebarData get sidebarData => container.read(sidebarDataProvider);
+
   /// Loads [modelId] the way a turn would, under the default settings.
   Future<LocalInstance> serveLocal(
     String modelId, {
@@ -612,24 +617,28 @@ Future<SyncHub> testSyncHub({
   RelayDial? relayDial,
   CloudBoard? cloudBoard,
   PeerLinkFactory? createLink,
-}) async => SyncHub(
-  identity: await SyncIdentity.load(FakeSecretStore()),
-  registry: devices ?? FakeDeviceRegistry(),
-  settings: settings ?? AppSettings.new,
-  lanSignaling: () => null,
-  // The VM has no WebRTC engine, so a route that gets as far as a peer
-  // connection fails here the way it would without the plugin.
-  createLink:
-      createLink ??
-      ({required iceServers}) =>
-          throw UnsupportedError("no peer connection under test"),
-  hostname: hostname,
-  // Nothing to dial by default, so a test that forgets one fails rather
-  // than reaching the network from whatever URL it configured.
-  relayDial: relayDial ?? FakeRelaySignaling().dial,
-  cloudBoard: cloudBoard,
-  settingsLedger: FileSettingsLedger(MemoryFileSystem(), "/sync/settings"),
-);
+}) async {
+  final identity = await SyncIdentity.load(FakeSecretStore());
+  return SyncHub(
+    identity: identity,
+    crypto: await testCrypto(identity),
+    registry: devices ?? FakeDeviceRegistry(),
+    settings: settings ?? AppSettings.new,
+    lanSignaling: () => null,
+    // The VM has no WebRTC engine, so a route that gets as far as a peer
+    // connection fails here the way it would without the plugin.
+    createLink:
+        createLink ??
+        ({required iceServers}) =>
+            throw UnsupportedError("no peer connection under test"),
+    hostname: hostname,
+    // Nothing to dial by default, so a test that forgets one fails rather
+    // than reaching the network from whatever URL it configured.
+    relayDial: relayDial ?? FakeRelaySignaling().dial,
+    cloudBoard: cloudBoard,
+    settingsLedger: FileSettingsLedger(MemoryFileSystem(), "/sync/settings"),
+  );
+}
 
 /// Put a whole chat on disk as its state, then the records a turn would have
 /// appended; there is no whole-log write instead — see `ChatStore.append`.

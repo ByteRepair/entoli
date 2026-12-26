@@ -5,6 +5,8 @@ import "../model/goal.dart";
 import "../model/end_turn.dart" show drawnAsRow;
 import "../model/l10n/translation.dart";
 import "../model/models.dart";
+import "../model/plan.dart" show PlanChangeLifecycle, PlanStatus, planFileName;
+import "../model/work.dart";
 import "../model/prompt_library.dart" show nameOf;
 import "../model/integration_request.dart" show integrationAnswers;
 import "../model/reaction.dart";
@@ -23,15 +25,16 @@ class Transcript {
 
   /// [chat] walked off its thread in order. A turn opener carrying a mode that
   /// differs from the running one leads with a [ModeRow]. A compaction boundary
-  /// is said after the message it covers, and a goal's change after the message
-  /// its record names. A reply that ended with `end_turn` is not a row: it is
+  /// is said after the message it covers, and a change to the chat's tracked
+  /// work after the message its record names. A reply that ended with `end_turn` is not a row: it is
   /// on the log, not the page. Nor is a reaction: it shows on the message it
   /// answers.
-  factory Transcript.of(String chatId, Chat chat, {String? compactFailure}) {
+  factory Transcript.of(String chatId, Chat chat, {Phrase? compactFailure}) {
     final rows = <TranscriptRow>[];
     var on = false;
     final byBoundary = {for (final c in chat.compactions) c.upToMessageId: c};
     final goals = chat.goals.groupListsBy((g) => g.afterMessageId);
+    final plans = chat.planMarks.groupListsBy((p) => p.afterMessageId);
     final reactions = reactionsOn(chat.messages);
     final answers = integrationAnswers(chat.messages);
     // What a running turn appends to: the newest message that is not a
@@ -63,6 +66,9 @@ class Transcript {
       for (final (i, mark) in (goals[m.id] ?? const <GoalMark>[]).indexed) {
         rows.add(GoalRow(mark, key: "goal:${m.id}:$i"));
       }
+      for (final (i, mark) in (plans[m.id] ?? const <PlanMark>[]).indexed) {
+        rows.add(PlanRow(mark, key: "plan:${m.id}:$i"));
+      }
     }
     if (compactFailure != null) rows.add(CompactionFailedRow(compactFailure));
     return Transcript(chatId, rows);
@@ -78,6 +84,53 @@ sealed class TranscriptRow {
   const TranscriptRow();
 
   String get key;
+}
+
+/// A row saying a change to the chat's tracked work, drawn in the reply's
+/// gutter: its label, the glyph beside it, and the detail it opens.
+abstract interface class WorkRow implements TranscriptRow {
+  TranscriptGlyph get glyph;
+  bool get isError;
+  String label(Translations tr);
+  ActivityDetail detail(Translations tr);
+}
+
+/// A [WorkRow] for one kind of tracked work: the change's label as the
+/// detail's title, the glyph of how it got there, and the status after — or
+/// what the command found, where nothing moved. A kind supplies its own
+/// words, glyph and sections.
+abstract class WorkMarkRow<C extends WorkChange> implements WorkRow {
+  const WorkMarkRow({required this.key});
+
+  @override
+  final String key;
+
+  /// The change this row records.
+  C get change;
+
+  /// The change as the detail's title.
+  String title(Translations tr);
+
+  /// The status the change leaves, worded.
+  Phrase statusWord(Translations tr);
+
+  /// The sections the detail opens to.
+  List<DetailSection> sections(Translations tr);
+
+  @override
+  ActivityDetail detail(Translations tr) => ActivityDetail(
+    title: title(tr),
+    glyph: glyph,
+    status: DetailStatus(
+      // An answer changed nothing, so there is no "now" to name: the status
+      // after would lie about work that still stands.
+      !change.changesWork
+          ? tr.transcript.noChange
+          : tr.transcript.nowStatus(status: statusWord(tr).said(tr)),
+      isError: isError,
+    ),
+    sections: sections(tr),
+  );
 }
 
 final class MessageRow extends TranscriptRow {
@@ -166,12 +219,12 @@ final class CompactionRow extends TranscriptRow {
   String get key => "compaction:$after";
 }
 
-/// The divider an automatic compaction would have left, saying why it did
-/// not — at the end of the thread.
+/// The divider a compaction would have left, saying why it did not — at the
+/// end of the thread.
 final class CompactionFailedRow extends TranscriptRow {
   const CompactionFailedRow(this.reason);
 
-  final String reason;
+  final Phrase reason;
 
   static final text = Phrase(
     (tr) => tr.transcript.couldNotCompactTheConversation,
@@ -184,13 +237,13 @@ final class CompactionFailedRow extends TranscriptRow {
 /// A change to the chat's goal, where the log says it happened: one label
 /// opening the goal's prompt and where the goal stood after it. See "Goals" in
 /// `packages/entoli_core/lib/model/goals.md`.
-final class GoalRow extends TranscriptRow {
-  const GoalRow(this.mark, {required this.key});
+final class GoalRow extends WorkMarkRow<GoalChange> {
+  const GoalRow(this.mark, {required super.key});
 
   final GoalMark mark;
 
   @override
-  final String key;
+  GoalChange get change => mark.change;
 
   static Phrase _statusWord(GoalStatus? status) => switch (status) {
     GoalStatus.active => Phrase((tr) => tr.transcript.active),
@@ -200,52 +253,48 @@ final class GoalRow extends TranscriptRow {
     null => Phrase((tr) => tr.transcript.noGoal),
   };
 
+  @override
+  String title(Translations tr) => mark.change.label.said(tr);
+
+  @override
+  Phrase statusWord(Translations tr) => _statusWord(mark.change.statusAfter);
+
+  @override
   String label(Translations tr) => tr.transcript.changeObjective(
-    change: goalChangeLabel(mark.change).said(tr),
+    change: title(tr),
     objective: mark.objective,
   );
 
+  @override
   bool get isError => mark.change == GoalChange.blocked;
 
   /// The status it leaves, but for the two that say how it got there.
+  @override
   TranscriptGlyph get glyph => switch (mark.change) {
     GoalChange.resumed => TranscriptGlyph.goalResumed,
     GoalChange.cleared => TranscriptGlyph.goalCleared,
     // Nothing moved; the icon says the command was heard and answered.
-    final change when !change.changesGoal => TranscriptGlyph.info,
-    final change => goalGlyph(goalStatusAfter(change)!),
+    final change when !change.changesWork => TranscriptGlyph.info,
+    final change => goalGlyph(change.statusAfter!),
   };
 
-  ActivityDetail detail(Translations tr) => ActivityDetail(
-    title: goalChangeLabel(mark.change).said(tr),
-    glyph: glyph,
-    status: DetailStatus(
-      // An answer changed nothing, so there is no "now" to name: "no goal"
-      // over a goal that still stands would be the one lie this could tell.
-      !mark.change.changesGoal
-          ? tr.transcript.noChange
-          : tr.transcript.nowStatus(
-              status: _statusWord(goalStatusAfter(mark.change)).said(tr),
-            ),
-      isError: isError,
+  @override
+  List<DetailSection> sections(Translations tr) => [
+    DetailSection(label: tr.transcript.objective, body: mark.objective),
+    DetailSection(
+      label: switch (mark.change) {
+        GoalChange.met || GoalChange.blocked => tr.transcript.reviewer,
+        _ => tr.transcript.why,
+      },
+      body: mark.reason,
     ),
-    sections: [
-      DetailSection(label: tr.transcript.objective, body: mark.objective),
+    // A command that changed nothing sent the model no kickoff.
+    if (mark.change.changesWork)
       DetailSection(
-        label: switch (mark.change) {
-          GoalChange.met || GoalChange.blocked => tr.transcript.reviewer,
-          _ => tr.transcript.why,
-        },
-        body: mark.reason,
+        label: tr.transcript.goalPrompt,
+        body: goalKickoff(mark.objective),
       ),
-      // A command that changed nothing sent the model no kickoff.
-      if (mark.change.changesGoal)
-        DetailSection(
-          label: tr.transcript.goalPrompt,
-          body: goalKickoff(mark.objective),
-        ),
-    ],
-  );
+  ];
 }
 
 TranscriptGlyph goalGlyph(GoalStatus status) => switch (status) {
@@ -254,6 +303,65 @@ TranscriptGlyph goalGlyph(GoalStatus status) => switch (status) {
   GoalStatus.met => TranscriptGlyph.goalMet,
   GoalStatus.blocked => TranscriptGlyph.goalBlocked,
 };
+
+TranscriptGlyph planGlyph(PlanStatus status) => switch (status) {
+  PlanStatus.active => TranscriptGlyph.plan,
+  PlanStatus.paused => TranscriptGlyph.goalPaused,
+  PlanStatus.done => TranscriptGlyph.goalMet,
+  PlanStatus.cleared => TranscriptGlyph.goalCleared,
+};
+
+/// A change to the chat's plan, where the log says it happened: one label
+/// opening where the plan stood after it and why. See "Plans" in
+/// `packages/entoli_core/lib/model/goals.md`.
+final class PlanRow extends WorkMarkRow<PlanChange> {
+  const PlanRow(this.mark, {required super.key});
+
+  final PlanMark mark;
+
+  @override
+  PlanChange get change => mark.change;
+
+  static Phrase _statusWord(PlanStatus status) => switch (status) {
+    PlanStatus.active => Phrase((tr) => tr.transcript.active),
+    PlanStatus.paused => Phrase((tr) => tr.transcript.paused),
+    PlanStatus.done => Phrase((tr) => tr.transcript.done),
+    PlanStatus.cleared => Phrase((tr) => tr.transcript.cleared),
+  };
+
+  String get _name => mark.title ?? planFileName;
+
+  @override
+  String title(Translations tr) => mark.change.label.said(tr);
+
+  @override
+  Phrase statusWord(Translations tr) => _statusWord(mark.change.statusAfter!);
+
+  @override
+  String label(Translations tr) => tr.transcript.changeObjective(
+    change: title(tr),
+    // A command that changed nothing says what it found, not a plan it never
+    // found.
+    objective: !mark.change.changesWork ? (mark.reason ?? _name) : _name,
+  );
+
+  @override
+  bool get isError => false;
+
+  @override
+  TranscriptGlyph get glyph => switch (mark.change) {
+    PlanChange.resumed => TranscriptGlyph.goalResumed,
+    // Nothing moved; the icon says the command was heard and answered.
+    final change when !change.changesWork => TranscriptGlyph.info,
+    final change => planGlyph(change.statusAfter!),
+  };
+
+  @override
+  List<DetailSection> sections(Translations tr) => [
+    DetailSection(label: tr.transcript.plan, body: _name),
+    DetailSection(label: tr.transcript.why, body: mark.reason),
+  ];
+}
 
 /// What a delete asks first, worded by whether anything is left: the last
 /// thread at a branch takes the rest of the conversation with it, which is a

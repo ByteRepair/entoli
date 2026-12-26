@@ -12,7 +12,7 @@ import "connections.dart";
 import "meeting.dart";
 import "peers.dart";
 import "signaling/lan_signaler.dart" show SignalingException;
-import "signaling/relay_signaler.dart";
+import "signaling/tokens.dart";
 
 /// Reaching a device already paired, and being reached by one: one attempt
 /// per device at a time, each route tried in turn until one connects it.
@@ -129,7 +129,7 @@ class Redial {
       throw SignalingException("$deviceId was never paired here");
     }
     final meeting = Reconnect(attempt, secret);
-    final token = RelaySignaler.roomFor(secret);
+    final token = ReconnectToken.of(secret);
     Object failure = const SignalingException(
       "no known address or relay for this device",
     );

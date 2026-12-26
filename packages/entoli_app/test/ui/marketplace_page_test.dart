@@ -384,24 +384,32 @@ Frame it, from upstream.
   });
 
   testWidgets("the sidebar opens it from its tile", (tester) async {
-    await pumpMarket(
-      tester,
-      bodies: {
-        indexPath(CompletionKind.skill): [utf8.encode("{}")],
-        indexPath(CompletionKind.agent): [utf8.encode("{}")],
-      },
-      child: Scaffold(
-        drawer: const Drawer(child: Sidebar()),
-        appBar: AppBar(
-          leading: Builder(
-            builder: (context) => IconButton(
-              icon: const Icon(Icons.menu),
-              onPressed: () => Scaffold.of(context).openDrawer(),
+    network.bodies.addAll({
+      indexPath(CompletionKind.skill): [utf8.encode("{}")],
+      indexPath(CompletionKind.agent): [utf8.encode("{}")],
+    });
+    app = TestApp.create(marketplaceClient: network);
+    await tester.runAsync(
+      () => app!.container.read(botAvatarPresetsProvider.future),
+    );
+    await tester.runAsync(
+      () => app!.pump(
+        tester,
+        Scaffold(
+          drawer: Drawer(child: Sidebar(data: app!.sidebarData)),
+          appBar: AppBar(
+            leading: Builder(
+              builder: (context) => IconButton(
+                icon: const Icon(Icons.menu),
+                onPressed: () => Scaffold.of(context).openDrawer(),
+              ),
             ),
           ),
         ),
+        settle: false,
       ),
     );
+    await settleIo(tester, least: 10);
     await tester.tap(find.byIcon(Icons.menu));
     await settleIo(tester);
     await tester.tap(find.widgetWithText(ListTile, "Marketplace"));

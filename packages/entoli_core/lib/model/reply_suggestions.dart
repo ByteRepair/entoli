@@ -7,8 +7,10 @@ import "formatting.dart" show safeCut;
 import "app_settings.dart";
 import "models.dart";
 import "reaction.dart" show Reactions;
-import "goal.dart" show GoalSet, goalCommandOf;
-import "wired_skill.dart" show answeredByModel, wiredSkillFromText;
+import "goal.dart" show GoalCommand, GoalSet;
+import "plan.dart" show PlanCommand;
+import "shell.dart" show shellBypassCommand;
+import "wired_skill.dart" show WiredSkill, answeredByModel, wiredSkillFromText;
 
 /// The replies suggested under one answer, a `callEvent` keyed by the answer's
 /// id so an older build or peer still reads the log.
@@ -199,16 +201,22 @@ ${shown.join("\n\n")}""";
     return "$who:\n$cut";
   }
 
-  /// [text] as the model is shown it: a goal's objective rather than the
-  /// command, and nothing of a command no model answered.
+  /// [text] as the model is shown it: a goal's objective for a set, what a
+  /// resume is worded as, and nothing of a command no model answered.
   static String? _userSaid(String text) {
-    if (!answeredByModel(text)) return null;
-    return switch (wiredSkillFromText(text)) {
-      null => text,
-      final wired => switch (goalCommandOf(wired.arguments)) {
+    final wired = wiredSkillFromText(text);
+    if (wired == null) return shellBypassCommand(text) == null ? text : null;
+    return switch (wired) {
+      (skill: WiredSkill.goal, :final arguments) => switch (GoalCommand.parse(
+        arguments,
+      )) {
         GoalSet(:final objective) => objective,
-        _ => null,
+        final command => command.modelText,
       },
+      (skill: WiredSkill.plan, :final arguments) => PlanCommand.parse(
+        arguments,
+      ).modelText,
+      _ => null,
     };
   }
 }

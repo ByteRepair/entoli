@@ -38,26 +38,27 @@ one after another, each started when the one before is done or skipped; a step
 is done when its setting is picked, so the page has no Next. A failure offers
 Retry, or a Skip that lasts the launch; a step with no `whenSkipped` offers
 Retry alone, and the page is not left until it is done. A step subclass says
-what it is called, when it is done, how it is started, and where it has got; a
-`DownloadSetupStep` reads the last from the download catalog it installs
-through, and its line under the bar is "Downloading" or "Unpacking" and that
-name. The tour is three pages, and a page is added only when what it says cannot
-ride one already there. The intro says what the app is as one point at a time
-under the name — the points step to the next every few seconds in a slot of
-their own height, none while motion is off or the page is covered — and on a
-desktop the space under it offers the import cards: one `CheckboxCard` per
-`ImportSource` from `importSourcesProvider` (Claude, Codex, T3Code,
-Antigravity), each with its `ProviderLogoMark`. The first page's forward button
-is `Skip` while nothing is ticked and `Next` once something is, which opens
-`ImportPage` (`import_page.dart`, the same page Settings > Data has) for the
-ticked tools and walks on to the model page when that page closes, however it
-was left, so the forward button never dead-ends on the review; the phones show
-no cards and keep `Next`. The model page holds Next until some
-model is reachable and a default is picked, and picks nothing itself: its rows
-are the services a plan someone pays for answers through (`welcomeProviders`),
-grouped by how they are reached — sign-in, API key, or a model on this device
-— each carrying the service's `ProviderLogoMark` and a tick where a provider
-answering it is already configured. A service is connected as its kind is — a CLI by
+what it is called, what sits under the title, when it is done, how it is
+started, and where it has got; a `DownloadSetupStep` reads the last from the
+download catalog it installs through, and its line under the bar is
+"Downloading" or "Unpacking" and that name. The tour is three pages, and a page
+is added only when what it says cannot ride one already there. The intro says
+what the app is as one point at a time under the name — the points step to the
+next every few seconds in a slot of their own height, none while motion is off
+or the page is covered — and on a desktop the space under it offers the import
+cards: one `CheckboxCard` per `ImportSource` from `importSourcesProvider`
+(Claude, Codex, T3Code, Antigravity), each with its `ProviderLogoMark`. The
+first page's forward button is `Skip` while nothing is ticked and `Next` once
+something is, which opens `ImportPage` (`import_page.dart`, the same page
+Settings > Data has) for the ticked tools and walks on to the model page when
+that page closes, however it was left, so the forward button never dead-ends on
+the review; the phones show no cards and keep `Next`. The model page holds Next
+until some model is reachable and a default is picked, and picks nothing itself:
+its rows are the services a plan someone pays for answers through
+(`welcomeProviders`), grouped by how they are reached — sign-in, API key, or
+the local rows, On This Device and More Options — each service carrying its
+`ProviderLogoMark` and a tick where a provider answering it is already
+configured. A service is connected as its kind is — a CLI by
 `connectCli`, installed if Entoli has no copy of it, which is the one place a
 program is installed (no first-run step does it ahead of time), and signed in if
 it is not (`showCliSignIn`: a `CliSignInDialog` over a `CliAccount` of its own,

@@ -24,16 +24,27 @@ class _Children implements ChatSubAgents {
   bool _waits(String id) => slots.waiting.any((wait) => wait.id == id);
 
   /// Each one asked, by id: what it was last asked, which the list shows of
-  /// one at work, and its room, to stop.
-  final _asked = <String, ({RunningSubAgent info, ChatRoom room})>{};
+  /// one at work, and its room, to stop, and whose turn in a room started it.
+  final _asked =
+      <String, ({RunningSubAgent info, ChatRoom room, String? owner})>{};
 
-  Iterable<String> get askedIds => _asked.keys;
+  Iterable<String> askedIdsOf(String? owner) => _asked.entries
+      .where((entry) => entry.value.owner == owner)
+      .map((entry) => entry.key);
+
+  bool _askedBy(String id, String? owner) {
+    final asked = _asked[id];
+    return asked != null && asked.owner == owner;
+  }
+
+  bool isAsked(String id) => _asked.containsKey(id);
 
   void asked(
     _SubAgent sub, {
     required String callId,
     required String prompt,
     bool background = false,
+    String? owner,
   }) {
     _asked[sub.id] = (
       info: RunningSubAgent(
@@ -44,19 +55,58 @@ class _Children implements ChatSubAgents {
         background: background,
       ),
       room: sub.room,
+      owner: owner,
     );
   }
 
+  /// The call [callId] went on waiting on [sub] after the turn that made it
+  /// answered it as one in the background: its answer is the inbox's when it
+  /// lands, and the list says so.
+  void backgrounded(
+    _SubAgent sub, {
+    required String callId,
+    required String prompt,
+  }) {
+    asked(sub, callId: callId, prompt: prompt, background: true);
+    list(sub.id);
+  }
+
+  /// What each running call of this conversation can be stopped or moved to
+  /// the background through, by the call it answers.
+  final _actions = <String, TurnAction>{};
+
+  /// [action] is the call [TurnAction.callId]'s, while it runs.
+  void attached(TurnAction action) => _actions[action.callId] = action;
+
+  /// What the user may do to the sub-agent call [callId] while it runs; null
+  /// where nothing of that call is still working.
+  @override
+  CallControls? actionOf(String callId) {
+    final action = _actions[callId];
+    if (action != null) {
+      if (action.canStop || action.canBackground) return action;
+      _actions.remove(callId);
+    }
+    // One carried on after a restart, or listed without a call of this turn's
+    // behind it: what there is is the chat's to stop.
+    final listed = running.value.firstWhereOrNull((a) => a.callId == callId);
+    return listed == null ? null : _ListedCall(this, listed);
+  }
+
   /// Sub-agent [id], where [_parent] started it: in [conversation], or
-  /// asked since.
-  Future<_SubAgent?> reopen(String id, List<Message> conversation) async =>
-      _asked.containsKey(id) || taskIds(conversation).contains(id)
+  /// asked since, and by [owner] where the parent is a room.
+  Future<_SubAgent?> reopen(
+    String id,
+    List<Message> conversation, {
+    String? owner,
+  }) async =>
+      _askedBy(id, owner) || taskIds(conversation, owner: owner).contains(id)
       ? _registry._reopen(_parent.child(id))
       : null;
 
   /// [sub], cut off answering [asked], answering it to the end.
-  Future<Answer> carryOn(_SubAgent sub, Message asked) {
-    this.asked(sub, callId: asked.id, prompt: asked.plainText);
+  Future<Answer> carryOn(_SubAgent sub, Message asked, {String? owner}) {
+    this.asked(sub, callId: asked.id, prompt: asked.plainText, owner: owner);
     return sub.room.resumeAnswering(asked.id);
   }
 
@@ -76,17 +126,18 @@ class _Children implements ChatSubAgents {
         for (final part in message.parts.whereType<ToolResultPart>())
           part.result.callId: part.result,
     };
-    final answered = results.keys.toSet();
+    // Only a call answered as one in the background left work to carry on: a
+    // foreground call was waited on, and an Omada member's is foreground.
     final tasks = [
       for (final message in conversation)
         for (final part in message.parts.whereType<ToolCallPart>())
           if (part.toolCall.name == taskToolName &&
-              answered.contains(part.toolCall.id))
+              results[part.toolCall.id]?.backgrounded == true)
             part.toolCall,
     ];
     for (final task in tasks) {
       final sub = await reopen(task.id, conversation);
-      if (sub?.cutOff case final asked? when answered.contains(asked.id)) {
+      if (sub?.cutOff case final asked? when results.containsKey(asked.id)) {
         this.asked(
           sub!,
           callId: asked.id,
@@ -100,28 +151,20 @@ class _Children implements ChatSubAgents {
           () => sub.room.resumeAnswering(asked.id),
         );
       } else if (sub == null || !sub.wasAsked(task.id)) {
-        await _askAgain(task, results[task.id]!, sub);
+        await _askAgain(task, sub);
       }
     }
   }
 
-  /// [task], a call started in the background — answered so — whose
-  /// sub-agent never began it, still waiting for a place when the app went,
-  /// asked again. A wait stopped is written down as it ends, so only one the
-  /// app's going cut off is here.
-  Future<void> _askAgain(
-    ToolCall task,
-    ToolResult answer,
-    _SubAgent? opened,
-  ) async {
-    // Started in the background, as the call asked: anything else was
-    // answered, or refused, where it was made.
-    if (answer.returnCode != 0) return;
+  /// [task], a call answered as one in the background whose sub-agent never
+  /// began it, still waiting for a place when the app went, asked again. A
+  /// wait stopped is written down as it ends, so only one the app's going
+  /// cut off is here.
+  Future<void> _askAgain(ToolCall task, _SubAgent? opened) async {
     final args = decodeArgs(task.argumentsJson);
     if (args case {
       "agent": final String agent,
       "prompt": final String prompt,
-      "background": true,
     }) {
       await _startAgain(task.id, agent, prompt, opened);
     }
@@ -206,9 +249,11 @@ class _Children implements ChatSubAgents {
     );
   }
 
-  /// What sub-agent [id] is answering now, where it is at work.
-  RunningSubAgent? at(String id) =>
-      running.value.firstWhereOrNull((r) => r.id == id);
+  /// What sub-agent [id] is answering now, where it is at work, and owned by
+  /// [owner] where the parent is a room.
+  RunningSubAgent? at(String id, {String? owner}) => _askedBy(id, owner)
+      ? running.value.firstWhereOrNull((r) => r.id == id)
+      : null;
 
   /// Sub-agent [id]'s room started or stopped working, or its wait for a
   /// place began or ended: listed while either holds, being work it was
@@ -221,6 +266,8 @@ class _Children implements ChatSubAgents {
     final asked = _asked[id];
     final listed = asked != null && (asked.room.state.isRunning || _waits(id));
     running.value = listed ? [...rest, asked.info] : rest;
+    // A call nothing can be done to any more leaves no handle behind.
+    if (!listed) _actions.remove(asked?.info.callId);
   }
 
   /// Only a chat's holds any: every sub-agent in the chat, at any depth,
@@ -260,6 +307,7 @@ class _Children implements ChatSubAgents {
   /// Its chat is gone: no wait is given a place, and nothing is listed.
   void close() {
     slots.close();
+    _actions.clear();
     running.value = const [];
   }
 
@@ -284,4 +332,27 @@ class _Children implements ChatSubAgents {
     if (room == null || !room.state.isRunning) return;
     await room.abort();
   }
+}
+
+/// A sub-agent listed at work whose call is the chat's to stop: one carried
+/// on after a restart, or one started in the background.
+final class _ListedCall implements CallControls {
+  _ListedCall(this._children, this.listed);
+
+  final _Children _children;
+  final RunningSubAgent listed;
+
+  /// The user's stop reaches any sub-agent listed in the room, whichever
+  /// member's turn started it.
+  @override
+  bool get canStop => _children.isAsked(listed.id);
+
+  @override
+  bool get canBackground => false;
+
+  @override
+  Future<void> stop() => _children.stop(listed.id);
+
+  @override
+  Future<bool> background() async => false;
 }

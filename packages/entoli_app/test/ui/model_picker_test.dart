@@ -120,6 +120,7 @@ void main() {
     ModelChoice standsFor = (providerId: null, modelId: null),
     ModelRoleKeys keys = defaultRole,
     String? offLabel = "None",
+    String? unsetLabel,
     List<LlmProviderConfig> providers = const [testProvider],
     List<ModelOption>? listed,
   }) async {
@@ -133,6 +134,7 @@ void main() {
         body: ModelPicker(
           choice: choice,
           offLabel: offLabel,
+          unsetLabel: unsetLabel,
           standsFor: standsFor,
           slot: modelRoles.slotOf(keys),
           onChanged: (c) => reported = c,
@@ -608,5 +610,15 @@ void main() {
     expect(find.text("Using Test · qwen-2.5"), findsOneWidget);
     await openModelCatalog(tester);
     expect(catalogLabels(tester), contains("Default (Test · qwen-2.5)"));
+  });
+
+  testWidgets("an unsetLabel names storing nothing, over the default wording", (
+    tester,
+  ) async {
+    await pump(tester, unsetLabel: "Chat's model");
+
+    expect(fieldText(tester), "Chat's model");
+    await openModelCatalog(tester);
+    expect(catalogLabels(tester), contains("Chat's model"));
   });
 }

@@ -64,7 +64,6 @@ void main() {
   late _Presenter presenter;
   late _Turns turns;
   late _Editor editor;
-  late int listChanges;
   late IntentRegistry registry;
 
   setUp(() {
@@ -80,7 +79,6 @@ void main() {
     presenter = _Presenter();
     turns = _Turns();
     editor = _Editor();
-    listChanges = 0;
     registry = IntentRegistry(
       ChatIntentAction.over(
         ChatIntents(
@@ -90,7 +88,6 @@ void main() {
           turns: turns,
           presenter: presenter,
           editor: editor,
-          onListChanged: () => listChanges++,
         ),
       ),
     );
@@ -162,7 +159,7 @@ void main() {
     },
   );
 
-  test("newChat makes a chat in the project and tells the sidebar", () async {
+  test("newChat makes a chat in the project", () async {
     await repo.createProject("work");
 
     final made = await perform("newChat", {"project": "work"}) as Map;
@@ -170,7 +167,6 @@ void main() {
     final stored = (await repo.listChats()).single;
     expect(made["id"], stored.id);
     expect(stored.project, "work");
-    expect(listChanges, 1);
   });
 
   test("openChat shows the chat, and refuses one that is gone", () async {

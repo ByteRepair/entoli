@@ -9,6 +9,7 @@ import "../../model/shell.dart";
 import "../../model/shell_command_analysis.dart";
 import "../../model/shell_job.dart" show backgroundLog;
 import "../../model/tool_arg.dart";
+import "../../model/turn_action.dart";
 import "../approval_gate.dart";
 import "../background_jobs.dart";
 import "../builtin_options.dart";
@@ -326,6 +327,11 @@ class BashTool extends AgentTool {
         "The turn was stopped before this command ran.",
       );
     }
+    if (turn.preempted) {
+      return const ShellResult.failed(
+        "This command was not executed: a new message was read first.",
+      );
+    }
     // The model's own bound for this command, capped at what the chat allows:
     // a small model's estimate of a build is as likely to be too short as too
     // long, and a cap is the only one that is never wrong.
@@ -336,33 +342,75 @@ class BashTool extends AgentTool {
           ? turn.options.commandTimeout.inMilliseconds.clamp(0, cap)
           : requested.clamp(0, cap),
     );
+    // One shell, whatever the call runs as: only the script's timeout, whether
+    // it is the chat's command, and a restart differ between the shapes.
+    ShellRun start(
+      String script, {
+      required Duration timeout,
+      required bool oneShot,
+      required bool restart,
+    }) => turn.shell.start(
+      script,
+      cwd: turn.workspace,
+      home: turn.projectWorkspace,
+      timeout: timeout,
+      environment: turn.environment,
+      oneShot: oneShot,
+      restart: restart,
+      project: turn.project,
+      sandbox: sandbox,
+      readOnly: turn.readOnlyDirs,
+    );
+    final restart = boolArg(call.argumentsJson, "restart");
     final jobs = turn.backgroundJobs;
-    if (jobs != null && boolArg(call.argumentsJson, "background")) {
-      return _startBackground(turn, jobs, call.id, command, sandbox, standing);
+    if (jobs == null) {
+      // No jobs on this shell — a sub-agent's, or a guest that cannot leave a
+      // run going: the command is the shell's own.
+      return turn.perform(
+        ShellAction(
+          call.id,
+          start(
+            command,
+            timeout: timeout,
+            oneShot: offer.oneShot,
+            restart: restart,
+          ),
+        ),
+      );
     }
-    final result = await turn.track(
-      call,
-      turn.shell.start(
-        command,
-        cwd: turn.workspace,
-        home: turn.projectWorkspace,
-        timeout: timeout,
-        environment: turn.environment,
-        oneShot: offer.oneShot,
-        restart: boolArg(call.argumentsJson, "restart"),
-        project: turn.project,
-        sandbox: sandbox,
-        readOnly: turn.readOnlyDirs,
+    // One path for a command the chat waits on and one it leaves running: the
+    // same job, the waiting the only difference.
+    final background = boolArg(call.argumentsJson, "background");
+    // The path the shell sees, as a saved result's is: absolute, so a `tail`
+    // after a `cd` still finds it, and the guest's inside one.
+    final log = shellPath(
+      backgroundLog(call.id),
+      workspace: turn.workspace,
+      projectWorkspace: turn.projectWorkspace,
+      guestRoot: turn.shell.guestRoot,
+    );
+    final action = await jobs.start(
+      command,
+      callId: call.id,
+      workspace: turn.workspace,
+      startIn: standing == turn.workspace ? null : standing,
+      logPath: log,
+      blocking: !background,
+      timeout: background ? null : timeout,
+      spawn: (script) => start(
+        script,
+        timeout: BackgroundJobs.timeout,
+        oneShot: background,
+        restart: !background && restart,
       ),
     );
-    return result.timedOut && !offer.oneShot && offer.background
-        ? _pointedAtTheBackground(result)
-        : result;
+    if (background) return action.backgroundAnswer;
+    final result = await turn.perform(action);
+    return result.timedOut ? _pointedAtTheBackground(result) : result;
   }
 
   /// A timed-out [result], told where a run that long goes. Claude Code moves
-  /// such a command to the background; here it was killed, since the chat's
-  /// shell is one process every later command waits behind, so the model is
+  /// such a command to the background; here it was killed, so the model is
   /// told how to run it again.
   static ShellResult _pointedAtTheBackground(ShellResult result) =>
       result.copyWith(
@@ -371,54 +419,6 @@ class BashTool extends AgentTool {
             "something that takes this long, start it again with "
             "`background: true`: you are told when it ends.",
       );
-
-  /// Start [command] as a background job and answer with where it went. A
-  /// one-shot run, so its own shell is all it holds; its streams are its log
-  /// and nothing, which is what lets a `toolbox run` or a server in it stop
-  /// holding anything open.
-  Future<ShellResult> _startBackground(
-    Turn turn,
-    ChatJobs jobs,
-    String callId,
-    String command,
-    CommandSandbox? sandbox,
-    String standing,
-  ) async {
-    final job = await jobs.start(
-      command,
-      callId: callId,
-      workspace: turn.workspace,
-      startIn: standing == turn.workspace ? null : standing,
-      spawn: (script) => turn.shell.start(
-        script,
-        cwd: turn.workspace,
-        home: turn.projectWorkspace,
-        timeout: BackgroundJobs.timeout,
-        environment: turn.environment,
-        oneShot: true,
-        project: turn.project,
-        sandbox: sandbox,
-        readOnly: turn.readOnlyDirs,
-      ),
-    );
-    // The path the shell sees, as a saved result's is: absolute, so a `tail`
-    // after a `cd` still finds it, and the guest's inside one.
-    final log = shellPath(
-      backgroundLog(callId),
-      workspace: turn.workspace,
-      projectWorkspace: turn.projectWorkspace,
-      guestRoot: turn.shell.guestRoot,
-    );
-    return ShellResult(
-      returnCode: 0,
-      jobId: job.id,
-      output:
-          "Started in the background as job ${job.id}: `$stopToolName` with "
-          "that number stops it and everything it started. Its output goes "
-          "to $log: read it with `tail` or the read tool. You are told "
-          "how it ended when it exits, even after this turn is over.",
-    );
-  }
 }
 
 /// `bash` for an agent that only looks: a command runs only where the parse

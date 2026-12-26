@@ -134,4 +134,69 @@ void main() {
     );
     expect(find.text("Used tool: bash"), findsOneWidget);
   });
+
+  testWidgets("a running call's drawer offers Stop and Run in the background", (
+    tester,
+  ) async {
+    const running = ToolCall(
+      id: "c1",
+      name: "bash",
+      argumentsJson: '{"command":"npm run dev"}',
+    );
+    final app = TestApp.create();
+    addTearDown(app.dispose);
+    final chatId = await io(tester, () async {
+      final chat = await app.repo.createChat();
+      await app.repo.append(
+        chat.state.id,
+        recordsOf([
+          Message(
+            id: "m1",
+            role: MessageRole.assistant,
+            createdAt: DateTime(2026),
+            parts: const [MessagePart.toolCall(toolCall: running)],
+          ),
+        ]),
+      );
+      return chat.state.id;
+    });
+    await app.pump(
+      tester,
+      Scaffold(
+        body: ActivityRunView(
+          activity: const BashActivity(),
+          run: Run(chatId: chatId, callId: "c1", call: running, result: null),
+        ),
+      ),
+      settle: false,
+    );
+    await settleIo(tester);
+
+    // The call the chat is waiting on: a job whose end the call answers.
+    final jobs = app.backend.jobsOf(chatId);
+    jobs.jobs.value = [
+      const ShellJob(
+        id: 1,
+        callId: "c1",
+        command: "npm run dev",
+        logPath: "/w/l",
+        pid: 7,
+        blocking: true,
+      ),
+    ];
+    await tester.pump();
+
+    await tester.tap(find.text("Using tool: bash"));
+    await tester.pump();
+    // The drawer opens over the chat, whose room reads its view as the task
+    // runs: whatever the call can do comes from there.
+    await settleIo(tester);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text("Stop"), findsOneWidget);
+    expect(find.text("Run in the background"), findsOneWidget);
+
+    await tester.tap(find.text("Run in the background"));
+    await tester.pump();
+    expect(jobs.backgrounded, ["c1"]);
+  });
 }

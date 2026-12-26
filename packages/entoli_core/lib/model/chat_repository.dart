@@ -9,6 +9,7 @@ import "config.dart";
 import "confined_workspace.dart";
 import "log.dart";
 import "agent_backend.dart";
+import "agent_definition.dart";
 import "app_settings.dart";
 import "builtin_project.dart";
 import "chat_card_states.dart";
@@ -17,8 +18,11 @@ import "chat_meta.dart";
 import "chat_store.dart";
 import "chat_title.dart";
 import "documents.dart";
+import "draft_files.dart";
 import "goal.dart";
+import "keyed_queue.dart";
 import "models.dart";
+import "plan.dart";
 import "permission.dart";
 import "project.dart";
 import "wired_skill.dart";
@@ -42,8 +46,8 @@ sealed class RepoEvent {
   const RepoEvent();
 }
 
-/// The chats this device mirrors from a paired one: reads answer from the mirror
-/// and writes complete once the home device echoes them back.
+/// The chats this device mirrors from a paired one: reads answer from the
+/// mirror and writes complete once the home device answers them.
 abstract interface class RemoteChats {
   /// The mirror's head, or null where [chatId] is not a mirror.
   ChatState? stateOf(String chatId);
@@ -53,6 +57,18 @@ abstract interface class RemoteChats {
   Future<void> saveMeta(String chatId, ChatMeta meta);
   Future<void> retitle(String chatId, String title);
   Future<void> delete(String chatId);
+}
+
+/// A write to a mirrored chat the home device did not take: it no longer has
+/// that chat, refused the change, or never answered. The reason is what a
+/// notice shows; the call ends without the write.
+class RemoteWriteFailed implements Exception {
+  const RemoteWriteFailed(this.reason);
+
+  final String reason;
+
+  @override
+  String toString() => reason;
 }
 
 class Appended extends RepoEvent {
@@ -148,6 +164,14 @@ class ChatRepository {
   final ServerPrompts serverPrompts;
 
   late final _write = RenameWriter(_config.fs);
+
+  /// Draft saves for one chat take turns, so one's cleanup cannot remove the
+  /// files another just wrote.
+  final _drafts = KeyedQueue();
+
+  /// A mirrored chat's draft, kept in memory while the app runs since a mirror
+  /// has no state of its own on disk.
+  final _mirrorDrafts = <String, Draft>{};
 
   /// The skills and agents a turn in [project] can name.
   PromptLibrary libraryOf(String? project) => _libraryFor(project);
@@ -364,11 +388,14 @@ class ChatRepository {
     );
     // A stored chat's title is [retitle]'s to change, and its pull requests
     // [setPullRequests]': callers hold a copy from before the last of either.
+    // Its draft is [setDraft]'s for the same reason.
     final written = await _update(
       state.id,
       (saved) => anchored.copyWith(
         title: saved?.title ?? state.title,
         pullRequests: saved?.pullRequests ?? state.pullRequests,
+        draft: saved == null ? state.draft : saved.draft,
+        draftFiles: saved == null ? state.draftFiles : saved.draftFiles,
       ),
     );
     return written!;
@@ -378,6 +405,95 @@ class ChatRepository {
   /// the chat may have been renamed or deleted meanwhile.
   Future<void> setPullRequests(String chatId, List<PullRequest> found) =>
       _update(chatId, (saved) => saved?.copyWith(pullRequests: found));
+
+  /// What the composer held when [chatId] was left; an empty draft clears the
+  /// saved one and the files it held. A mirrored chat has no state of its own,
+  /// so its draft is kept in memory rather than written.
+  Future<void> setDraft(String chatId, Draft draft) => _drafts.run(
+    chatId,
+    () async {
+      if (isMirrored(chatId)) {
+        if (draftIsEmpty(draft)) {
+          _mirrorDrafts.remove(chatId);
+        } else {
+          _mirrorDrafts[chatId] = draft;
+        }
+        return;
+      }
+      final files = <DraftFile>[];
+      final (:text, :attachments) = draft;
+      final empty = draftIsEmpty(draft);
+      try {
+        for (final a in attachments) {
+          final resource = await _store.saveDraftResource(
+            chatId,
+            a.filename,
+            a.bytes,
+          );
+          if (resource == null) {
+            await _dropDraftFiles(chatId, files);
+            return;
+          }
+          files.add(draftFileOf(a, resource));
+        }
+        final old = <DraftFile>[];
+        // A draft is this device's alone: nothing else in the app reads it from
+        // a state change, and broadcasting one would rescan the sidebar and
+        // mark an offline copy as edited.
+        final written = await _store.updateState(chatId, (saved) {
+          if (saved == null) return null;
+          final had =
+              (saved.draft ?? "").isNotEmpty || saved.draftFiles.isNotEmpty;
+          if (empty && !had) return null;
+          old.addAll(saved.draftFiles);
+          return saved.copyWith(draft: empty ? null : text, draftFiles: files);
+        });
+        if (written == null) {
+          await _dropDraftFiles(chatId, files);
+          return;
+        }
+        final keep = {for (final f in files) f.resource};
+        await _dropDraftFiles(chatId, draftFilesReplaced(old, keep));
+      } catch (_) {
+        await _dropDraftFiles(chatId, files);
+        rethrow;
+      }
+    },
+  );
+
+  Future<void> _dropDraftFiles(String chatId, List<DraftFile> files) =>
+      dropDraftFiles(
+        files,
+        (f) => _store.deleteDraftResource(chatId, f.resource),
+        "could not remove a draft file of $chatId",
+      );
+
+  /// What [setDraft] saved with [chatId] left in its composer; null when it
+  /// held nothing or the chat is gone.
+  Future<Draft?> loadDraft(String chatId) => _drafts.run(chatId, () async {
+    if (isMirrored(chatId)) return _mirrorDrafts[chatId];
+    final state = await loadState(chatId);
+    if (state == null) return null;
+    final text = state.draft ?? "";
+    if (text.isEmpty && state.draftFiles.isEmpty) return null;
+    final attachments = <Attachment>[];
+    for (final f in state.draftFiles) {
+      try {
+        final bytes = await _store.readDraftResource(chatId, f.resource);
+        if (bytes == null) continue;
+        attachments.add(
+          Attachment(filename: f.filename, mimeType: f.mimeType, bytes: bytes),
+        );
+      } catch (e) {
+        logFailure("draft", "could not read a draft file of $chatId", e);
+      }
+    }
+    final loaded = (text: text, attachments: attachments);
+    return draftIsEmpty(loaded) ? null : loaded;
+  });
+
+  /// Wait for the draft writes queued so far, so a teardown can let them land.
+  Future<void> flushDrafts() => _drafts.done;
 
   /// [ChatStore.updateState], and the word of it; the whole state, which is what
   /// a mirror is sent.
@@ -488,7 +604,7 @@ class ChatRepository {
     var said = text;
     if (wiredSkillFromText(text) case final wired?) {
       if (wired.skill != WiredSkill.goal) return null;
-      if (goalCommandOf(wired.arguments) case GoalSet(:final objective)) {
+      if (GoalCommand.parse(wired.arguments) case GoalSet(:final objective)) {
         said = objective;
       } else {
         return null;
@@ -517,9 +633,16 @@ class ChatRepository {
   }
 
   /// Make what this device holds of a paired device's chat what it was told,
-  /// without reporting it as a change.
+  /// without reporting it as a change. The copy's draft is this device's, so
+  /// the home's never replaces it.
   Future<void> saveCopy(ChatState state, ChatMeta meta) async {
-    await _store.saveState(state);
+    final saved = await _store.loadState(state.id);
+    await _store.saveState(
+      state.copyWith(
+        draft: saved?.draft,
+        draftFiles: saved?.draftFiles ?? const [],
+      ),
+    );
     final local = await _store.loadMeta(state.id);
     local.takeNewer(meta, yielding: true);
     await _store.saveMeta(state.id, local);
@@ -547,6 +670,13 @@ class ChatRepository {
   }
 
   Future<ChatState?> loadState(String chatId) => _store.loadState(chatId);
+
+  /// Reports a chat written straight to the store, as an imported share is,
+  /// the way a save would, so everything following [changes] sees it.
+  Future<void> reportStored(String chatId) async {
+    final state = await loadState(chatId);
+    if (state != null) _changes.add(StateChanged(state));
+  }
 
   /// The chat's raw log, in order; the sync layer streams these to a mirror
   /// following from where it already is.
@@ -582,6 +712,7 @@ class ChatRepository {
     bool mayDecline = false,
     SteerInbox? steers,
     GoalReader? goal,
+    PlanReader? plan,
   }) async* {
     if (replaces && conversation.isChat) {
       await _backend.resetSession(conversation);
@@ -593,7 +724,12 @@ class ChatRepository {
       compactions: compactions,
       participant: participant,
       mayDecline: mayDecline,
-      settings: await _turnSettings(conversation.chatId, goal: goal),
+      settings: await _turnSettings(
+        conversation.chatId,
+        participant: participant,
+        goal: goal,
+        plan: plan,
+      ),
       steers: steers,
     );
   }
@@ -607,30 +743,51 @@ class ChatRepository {
     required String participant,
     SteerInbox? steers,
     GoalReader? goal,
+    PlanReader? plan,
   }) async* {
     yield* _backend.resumeTurn(
       conversation,
       history: history,
       compactions: compactions,
       participant: participant,
-      settings: await _turnSettings(conversation.chatId, goal: goal),
+      settings: await _turnSettings(
+        conversation.chatId,
+        participant: participant,
+        goal: goal,
+        plan: plan,
+      ),
       steers: steers,
     );
   }
 
-  /// The context chat [chatId]'s model reads, held to Total Context.
-  Future<int> contextWindowOf(String chatId) async {
+  /// The context chat [chatId]'s model reads, held to Total Context: the
+  /// window of [participant]'s preferred LLM where it names one, else the
+  /// chat's model's.
+  Future<int> contextWindowOf(String chatId, {String? participant}) async {
     final settings = _settings();
+    final meta = await loadMeta(chatId);
+    final project = participant == null ? null : await projectOf(chatId);
     return settings.contextWindow(
       _backend.contextWindowOf(
-        chatModelOf(await loadMeta(chatId), settings, here: _modelHere),
+        _modelFor(
+          meta: meta,
+          settings: settings,
+          project: project,
+          participant: participant,
+        ),
       ),
     );
   }
 
   /// Whether [used] tokens reach the Auto Compact share of chat [chatId]'s window.
-  Future<bool> fillsContext(String chatId, int used) async {
-    final limit = _settings().compactsAt(await contextWindowOf(chatId));
+  Future<bool> fillsContext(
+    String chatId,
+    int used, {
+    String? participant,
+  }) async {
+    final limit = _settings().compactsAt(
+      await contextWindowOf(chatId, participant: participant),
+    );
     return limit != null && used >= limit;
   }
 
@@ -647,7 +804,9 @@ class ChatRepository {
       conversation,
       history: history,
       compactions: compactions,
-      settings: await _turnSettings(conversation.chatId),
+      // The viewer is the room's agent, so the summarizer runs on its
+      // preferred LLM where it has one.
+      settings: await _turnSettings(conversation.chatId, participant: viewer),
       instructions: instructions,
       viewer: viewer,
     );
@@ -660,10 +819,16 @@ class ChatRepository {
     ConversationCompaction marker,
   ) => _rethread(conversation, ChatRecord.compactionOf(marker));
 
-  /// The chat's own choice wins, else the app default, else whatever the backend
-  /// picks; never mix halves. A built-in project's spec answers for its profile,
-  /// memory and workspace, with the chat's takes on top.
-  Future<TurnSettings> _turnSettings(String chatId, {GoalReader? goal}) async {
+  /// The agent's preferred LLM wins where it is available, then the chat's own
+  /// choice, else the app default, else whatever the backend picks; never mix
+  /// halves. A built-in project's spec answers for its profile, memory and
+  /// workspace, with the chat's takes on top.
+  Future<TurnSettings> _turnSettings(
+    String chatId, {
+    String? participant,
+    GoalReader? goal,
+    PlanReader? plan,
+  }) async {
     final settings = _settings();
     // Hiding the composer is not the only way a turn starts: a resume, a
     // paired device or a trigger reaches here too.
@@ -687,9 +852,8 @@ class ChatRepository {
     final folder = _foldersOf(project).of(projectSettings.projectFolder);
     // Whether Omada runs, resolved once by [omadaFor]: a built-in's answer is
     // its spec, a user project's its toggle, and the default project's is
-    // false; when on, the `task` relay has no job left.
+    // false.
     final omada = omadaFor(project, projectOmada: projectSettings.omada);
-    if (omada) disabled.add(AgentCapability.task);
     // The instructions the turn runs under, resolved by
     // [BuiltinProject.turnInstructions] for a built-in and
     // [BuiltinProject.turnInstructionsForUserProject] for a user project.
@@ -705,7 +869,12 @@ class ChatRepository {
       // device's again.
       disabled.add(AgentCapability.trigger);
     }
-    final model = chatModelOf(meta, settings, here: _modelHere);
+    final model = _modelFor(
+      meta: meta,
+      settings: settings,
+      project: project,
+      participant: participant,
+    );
     return TurnSettings(
       model: model.modelId,
       provider: model.providerId,
@@ -734,6 +903,7 @@ class ChatRepository {
       projectFolder: folder,
       policy: () => _policyOf(chatId, folder),
       goal: goal,
+      plan: plan,
       turnMaxSteps: projectSettings.turnMaxSteps ?? settings.turnMaxSteps,
       responseLength: settings.responseLength,
       capResponseLength: settings.capResponseLength,
@@ -743,6 +913,24 @@ class ChatRepository {
       madeUsingEntoli: settings.madeUsingEntoli,
     );
   }
+
+  /// The model [participant] runs on: its preferred LLM where it is available,
+  /// else the chat's own choice through [chatModelOf].
+  ModelChoice _modelFor({
+    required ChatMeta meta,
+    required AppSettings settings,
+    required String? project,
+    String? participant,
+  }) =>
+      (participant == null
+          ? null
+          : preferredModelOf(
+              participant: participant,
+              library: libraryOf(project),
+              settings: settings,
+              here: _modelHere,
+            )) ??
+      chatModelOf(meta, settings, here: _modelHere);
 
   /// [chatId]'s permissions as the settings say now, the reader a turn's gate calls
   /// per call.
@@ -948,8 +1136,14 @@ class ChatRepository {
   /// Stop everything running in [chatId], its sub-agents included.
   Future<void> abortChat(String chatId) => _backend.abortChat(chatId);
 
-  Future<void> deleteChat(String id) =>
-      isMirrored(id) ? remote!.delete(id) : deleteHere(id);
+  Future<void> deleteChat(String id) async {
+    if (isMirrored(id)) {
+      await remote!.delete(id);
+      _mirrorDrafts.remove(id);
+    } else {
+      await deleteHere(id);
+    }
+  }
 
   /// What this device holds of [id]: the chat, or the copy of a paired device's.
   Future<void> deleteHere(String id) async {
@@ -1119,6 +1313,27 @@ ModelChoice chatModelOf(
     modelId: settings.defaultModelId,
     providerId: settings.defaultProviderId,
   );
+}
+
+/// The model agent [participant] prefers, where [library] holds its file and
+/// its `metadata: preferred-llm` names a model that can run [here]; null
+/// otherwise, so the chat's own model stands.
+ModelChoice? preferredModelOf({
+  required String participant,
+  required PromptLibrary library,
+  required AppSettings settings,
+  bool Function(ModelChoice pick) here = _everywhere,
+}) {
+  if (!AgentDefinition.mayPreferLlm(participant)) return null;
+  final preferred = AgentDefinition.of(
+    library.find(CompletionKind.agent, participant),
+  ).preferredLlm;
+  if (preferred == null) return null;
+  final choice = (
+    providerId: settings.providerNow(preferred.providerId),
+    modelId: preferred.modelId,
+  );
+  return here(choice) ? choice : null;
 }
 
 bool _everywhere(ModelChoice _) => true;

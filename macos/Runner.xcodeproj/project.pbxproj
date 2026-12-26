@@ -23,7 +23,9 @@
 /* Begin PBXBuildFile section */
 		F01CE1B00000000000000031 /* AppleFmChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01CE1B00000000000000030 /* AppleFmChannel.swift */; };
 		F01CE1B00000000000000041 /* EntoliMLX.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F01CE1B00000000000000040 /* EntoliMLX.xcframework */; };
+		F01CE1B00000000000000044 /* EntoliMedia.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F01CE1B00000000000000043 /* EntoliMedia.xcframework */; };
 		F01CE1B00000000000000042 /* EntoliMLX.xcframework in Bundle Framework */ = {isa = PBXBuildFile; fileRef = F01CE1B00000000000000040 /* EntoliMLX.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		F01CE1B00000000000000045 /* EntoliMedia.xcframework in Bundle Framework */ = {isa = PBXBuildFile; fileRef = F01CE1B00000000000000043 /* EntoliMedia.xcframework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		331C80D8294CF71000263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C80D7294CF71000263BE5 /* RunnerTests.swift */; };
 		335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 335BBD1A22A9A15E00E9071D /* GeneratedPluginRegistrant.swift */; };
 		33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC10F02044A3C60003C045 /* AppDelegate.swift */; };
@@ -63,6 +65,7 @@
 			dstSubfolderSpec = 10;
 			files = (
 				F01CE1B00000000000000042 /* EntoliMLX.xcframework in Bundle Framework */,
+				F01CE1B00000000000000045 /* EntoliMedia.xcframework in Bundle Framework */,
 			);
 			name = "Bundle Framework";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -72,6 +75,7 @@
 /* Begin PBXFileReference section */
 		F01CE1B00000000000000030 /* AppleFmChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppleFmChannel.swift; path = ../ios/Runner/AppleFmChannel.swift; sourceTree = SOURCE_ROOT; };
 		F01CE1B00000000000000040 /* EntoliMLX.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = EntoliMLX.xcframework; path = ../tool/apple/mlx/dist/EntoliMLX.xcframework; sourceTree = SOURCE_ROOT; };
+		F01CE1B00000000000000043 /* EntoliMedia.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = EntoliMedia.xcframework; path = ../tool/media/dist/EntoliMedia.xcframework; sourceTree = SOURCE_ROOT; };
 		331C80D5294CF71000263BE5 /* RunnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RunnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		331C80D7294CF71000263BE5 /* RunnerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunnerTests.swift; sourceTree = "<group>"; };
 		333000ED22D3DE5D00554162 /* Warnings.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Warnings.xcconfig; sourceTree = "<group>"; };
@@ -112,6 +116,7 @@
 			files = (
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
 				F01CE1B00000000000000041 /* EntoliMLX.xcframework in Frameworks */,
+				F01CE1B00000000000000044 /* EntoliMedia.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -203,6 +208,7 @@
 			isa = PBXGroup;
 			children = (
 				F01CE1B00000000000000040 /* EntoliMLX.xcframework */,
+				F01CE1B00000000000000043 /* EntoliMedia.xcframework */,
 			);
 			name = Frameworks;
 			sourceTree = "<group>";

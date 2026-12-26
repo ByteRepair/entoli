@@ -1,10 +1,10 @@
 import "dart:async";
 import "dart:convert";
 
-import "package:crypto/crypto.dart" as slow;
 import "package:entoli_core/model/sync/relay_signaling.dart";
 
 import "../../tls.dart";
+import "tokens.dart";
 
 /// The joiner-or-host half of a relay pairing: both sides dial the same
 /// user-supplied WebSocket endpoint and join the same room, derived from the
@@ -34,15 +34,9 @@ class RelaySignaler implements RelaySignaling {
   final _decoded = StreamController<Map<String, dynamic>>.broadcast();
   StreamSubscription<Object?>? _sub;
 
-  /// The room token for a pairing secret: 12 bytes of its SHA-256, so nobody
-  /// without the secret finds the room.
-  static String roomFor(String psk) {
-    final digest = slow.sha256.convert(utf8.encode(psk)).bytes;
-    return base64Url
-        .encode(digest.sublist(0, 12))
-        .replaceAll("=", "")
-        .toLowerCase();
-  }
+  /// The room token for a pairing secret: twelve bytes of its SHA-256, so
+  /// nobody without the secret finds the room.
+  static String roomFor(String psk) => tokenOf(psk);
 
   /// Joins [room] as [role] ("i" or "j") and starts relaying.
   static Future<RelaySignaler> connect({

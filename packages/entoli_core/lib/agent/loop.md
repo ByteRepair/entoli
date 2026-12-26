@@ -17,7 +17,9 @@ which is `local.py`'s; see "Running the commands" in
 
 Everything else has diverged, and one divergence is the protocol rather than a
 detail. It exits when the model replies with no tool calls — the reply text is
-the answer — or when it hits the step limit. This is the native API contract
+the answer — or when it hits the step limit, which can be turned off under
+Settings > LLMs > Turns so only the model's stop or the user ends it. This is
+the native API contract
 models are trained on (text-only message = finished answer, tool calls =
 continue), which works reliably across model sizes. The codebase previously
 used mini-swe-agent's `COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT` marker as the
@@ -29,20 +31,22 @@ tool call
 is a format error it retries — so the one behaviour the old name would have
 predicted is the one this does backwards.
 
-The exceptions are work known to be unfinished, by a tool or by the provider.
-Before a reply with no tool call ends the turn, the loop asks the tools it
+The exceptions are work known to be unfinished, by the plan, by a tool or by
+the provider. Before a reply with no tool call ends the turn, and while no goal
+stands, the loop reads the plan once (`PlanStop.read`: its state first, then
+`PLAN.md`, then the state again, so a `/plan pause` or `/plan clear` mid-turn
+is read here): where `PLAN.md` has work left and the plan is active — approved
+and its work taken, or with no record, a task in progress — the plan's
+tasks-left note is the first answer, where the turn was handed the plan's
+tools; `plan_done` says what is left. Failing that, the loop asks the tools it
 offered (`AgentTool.beforeStop`), and failing them reads the reply's
 `LlmStop`; the first answer goes in as a `<system-notification>` steer and the
 turn carries on — at most `maxStopNudges` (two) times a turn, and never on the
-last step: the budget is the loop's, what is unfinished is the tool's or the
-provider's.
-
-The tools' is the plan's today:
-where `PLAN.md` has a task in progress (`planUnderWay`) — approved and its
-work taken — a stop is in the middle rather than an answer, and `plan_done`
-says what is left. A model that stopped to report progress
-was the "why did you stop?" every long task ended in; one that means to stop
-still can, and one that needs the user asks with `ask_user`. See "The plan" in `packages/entoli_core/lib/agent/tools/AGENTS.md`.
+last step: the budget is the loop's, what is unfinished is the plan's, the
+tool's or the provider's. A model that stopped to report progress was the "why
+did you stop?" every long task ended in; one that means to stop still can, and
+one that needs the user asks with `ask_user`. See "The plan" in
+`packages/entoli_core/lib/agent/tools/AGENTS.md`.
 
 The provider's is `LlmStop.unfinished`: a reply the model itself labelled as
 not its answer. Only Codex CLI can say so — its messages carry a `phase`, and
@@ -52,7 +56,9 @@ nothing guesses it from the words: a model that announces work and stops is
 the prompt's to prevent ("Finishing a turn" says a reply either acts or ends).
 
 Past those, a goal. Where the chat has an active one (see "Goals" in
-`packages/entoli_core/lib/model/goals.md`), the stop is put to `GoalReviewer`:
+`packages/entoli_core/lib/model/goals.md`) — the one work a stop reads, since a
+goal that is active takes it over from the plan's tasks-left note — the stop is
+put to `GoalReviewer`:
 one call, no tools, a text digest of the conversation's last 40,000 characters —
 text because the reviewer may be another provider, and a transcript of tool
 calls it was never offered is a request some refuse. The model is the classifier
@@ -61,8 +67,9 @@ the turn's own, as OpenCode's is. Short of the goal, the reason and the next
 step go in as a `<system-notification>` steer and the turn carries on; met or
 blocked goes out as a `GoalEvent` — the room logs it, the turn never writes the
 goal — and the turn ends. A send-back is not one of `maxStopNudges`: the step
-limit is what bounds them, each being a step, and the last step is never sent
-back. A review with no usable verdict ends the turn as a stop did before goals,
+limit, when set, is what bounds them, each being a step, and the last step is
+never sent back. Off, they run until the goal settles or the user stops the
+turn. A review with no usable verdict ends the turn as a stop did before goals,
 and leaves the goal active. The goal is read again after the review, so a pause
 the user made while the reviewer read stands.
 
@@ -108,10 +115,11 @@ A message that starts with `!` is a command, and `BuiltinBackend._runBypass`
 runs it and ends the turn. No model call, no tools, no approval — the user typed
 the command, so there is nobody to ask and nothing to classify. The check comes
 before the model is resolved, which is what makes `!ls` work in a chat with no
-provider configured at all. It runs in the chat's own persistent shell — the
-one the agent's commands use — in the same workspace and under the same
-`commandTimeout`, so a `cd` the user ran stands for the next thing either of
-them does, and a cwd note lands in the turn the same way. Stop kills it:
+provider configured at all. It runs as a command of the chat's own — the same
+state and workspace the agent's commands get, under `maxCommandTimeout` (the
+ten minutes a user who typed it is there to stop) — so a `cd` the user ran
+stands for the next thing either of them does, and a cwd note lands in the turn
+the same way. Stop kills it:
 `_RunningTurns` holds a stop callback rather than a `BuiltinAgent`, so a
 command's `kill` and an agent's `cancel` are the same thing to it.
 

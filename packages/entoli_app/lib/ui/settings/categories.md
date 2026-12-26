@@ -44,11 +44,12 @@ drawn only where `Project.sandboxed` says the project's device enforces one —
 this device's picked `Confinement`, or the paired device's own answer (see
 "A paired device's project, while it is open" in
 `packages/entoli_app/lib/data/sync/mirroring.md`): the switch and its grants on the
-Terminal, project and chat pages, and a rule's "What it can write to" with what
-its row says of it. Windows, the phones and a Linux guest see none
+Terminal, project and chat pages, and a rule's sandbox questions — what it can
+write to, and network access — with what its row says of them. Windows, the
+phones and a Linux guest see none
 of them, since none would change anything; a rule synced from a machine that
-does keeps its folders when edited here, the form not asking rather than
-resetting. The rules (`PermissionRulesSection`) and the Sandbox switch with its
+does keeps its folders and network grant when edited here, the form not asking
+rather than resetting. The rules (`PermissionRulesSection`) and the Sandbox switch with its
 grants (`SandboxSettings`) take the level they show, so a project's page draws
 the same at its own, where each switch inherits the default project's until set.
 **On-device** is the model that answers without a network — the pick, what it

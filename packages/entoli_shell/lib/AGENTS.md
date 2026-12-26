@@ -83,46 +83,35 @@ neither the directory nor the reason, and the cwds the app hands the shell are
 its own laid-out paths that may legitimately be missing: a project workspace
 before its first chat — the startup tools' install runs in one — or one a user
 deleted from the Files app. So `_spawnInGroup` makes it before `Process.start`,
-in the one place both the one-shot and the persistent paths spawn through.
+in the one place every run spawns through.
 
-**The commands run in one shell per chat, and its state is machine state the
-conversation builds on.** A fresh subshell per command made a `cd` or an
+**Each command is a shell of its own, and the chat's state is what its trap
+wrote down.** A fresh subshell per command with nothing kept made a `cd` or an
 `export` a private joke: the model moved the shell in one command, and the next
-command was back in the workspace having heard nothing. So a chat has one
-non-interactive shell — the agent's `bash` and the user's `!` share it, and it
-is keyed by the chat's own workspace, which is unique to the chat — and what one
-command did to the directory or the environment stands for the next.
+was back in the workspace having heard nothing. The chat still keeps that
+state, but in a directory of its workspace now — `.entoli-shell/cwd` and
+`.entoli-shell/env` (`export -p` text) — because a command is a process that
+ends: one run's output goes to a job's log and its call may be left running,
+so the shell cannot be a process every later command queues behind. The script
+sources what is there and `cd`s to it; an `EXIT` trap writes both back, and an
+`INT` trap writes them and exits 130. A guest's standing directory is a guest
+path, kept and restored the same way. `restart` drops both; a change in what
+the shell runs under (its driver's command or the composed environment) drops
+what was exported, as a respawn used to. A sandboxed run follows and reports
+the directory but keeps its exports its own, and a sub-agent's one-shot keeps
+neither. `Shell.standingIn` and the composer's bar read the same directory.
 
-Each command crosses as one base64 line on the shell's stdin: the raw script
-never touches the wire, so a multi-line command, a quote or a `read` in it
-cannot steal the next line of the queue. The dispatcher decodes the line and
-evaluates it **in the shell itself** — a subshell would undo the point — and
-then prints a sentinel naming the command's exit code and the directory the
-shell is now in. The sentinel carries a token unique to the shell's life, so a
-command's output cannot forge the end of a run, and the run completes on the
-sentinel rather than on the pipe closing. That is the answer to the old hazard:
-a child in a session of its own — a daemon started with `setsid`, anything a
-`nohup` left behind — holds the pipe open after the shell is gone, and held it
-open forever, so a run waited on the pipe was a turn nothing could finish. The
-sentinel makes the run end when the command does; what the escaped child can
-still delay is the settling of a run whose shell _died_, and that is bounded by
-a grace on the process's exit rather than waited on.
-
-Stopping a command is a `SIGINT` to the process group — a Ctrl-C, not a murder —
-and a non-interactive shell dies on that signal unless it is told otherwise,
-which is load-bearing: the dispatcher traps the interrupt so the shell waits for
-the interrupted command to go, reports its 130, and keeps whatever state it had.
-A trap on `EXIT` is the other end: a command that runs `exit` takes the shell
-down with it, and the trap is what says how it went — the code and the directory
-— before the pipe closes. A stop the command ignores is wedging the shell, and a
-grace past it kills the group for real, the shell coming back cold on the next
-command. A timeout escalates whichever way: what a non-interactive shell starts
-in the background ignores the interrupt, and a timed-out `npm install` that only
-lost its shell keeps downloading — so the kill lands the moment the command's
-own sentinel comes, the interrupt spent and the grace unable to reach any
-sooner, or at the end of the grace where the command never answered at all. The
-group is the reason the shell is spawned under `setsid` where that exists —
-learned by trying it, not by probing first.
+**A stop is a Ctrl-C first.** `kill()` sends `SIGINT` to the process group and
+`SIGKILL` after a grace, so the `INT` trap runs: the interrupted shell exits
+130 with its output so far, the directory it had moved to stands, and a stop the
+command ignores is killed. A timeout is the same interrupt, worded as one, and
+it takes the group with it once the shell has answered — a background child
+that ignored the interrupt would otherwise keep running. This is what the
+dispatcher's traps do on iOS (`IshShell`), which still runs the chat's commands
+in one persistent emulated shell per chat: booting the guest per command is not
+an option there. The dispatcher script, its sentinel and the base64 line
+(`dispatcherScript`, `dispatcherMarker` in `model/shell.dart`) are the iSH
+shell's; `LocalShell` has no session any more.
 
 **The command's label is the model's own word for it.** `bash` takes an optional
 `description`, five to ten words on what the command does, and the reply draws
@@ -142,17 +131,17 @@ minutes, and `maxCommandTimeout` is the most one may name, ten — Claude Code's
 the chat that prompted the change had 25 commands hit it, mostly builds and CI
 waits. The user's `!` gets the ten: they typed it and are there to stop it.
 
-A command killed at its timeout keeps what it printed — the session shell's
-interrupt and the one-shot kill both hand back the output so far — and
-`ShellResult.timedOut` says that is why it stopped. Here Claude Code and this
+A command killed at its timeout keeps what it printed — the interrupt hands
+back the output so far — and `ShellResult.timedOut` says that is why it
+stopped. Here Claude Code and this
 part ways on purpose: Claude Code moves a timed-out command to the background
 and lets it run, reporting
 `Command did not complete within its 120s timeout and was moved to the background (ID: …)`.
-Every Claude Code command is a process of its own, so stopping waiting is free;
-here a chat's commands run in one shell, and a command left running in it is one
-every later command waits behind. So it is killed, as before, and `bash` adds to
-a timed-out result, where background jobs are offered, that something that long
-goes in again with `background: true`. The descriptions say it ahead:
+A command here could be left running too, now that it is a job of its own, but a
+timed-out command is still killed and `bash` adds to its result, where
+background jobs are offered, that something that long goes in again with
+`background: true` — the model's own bound is what it chose, and a command that
+ran past it has already cost the turn the wait. The descriptions say it ahead:
 `command`'s that the whole output comes back and is saved past the limit, so
 `| tail` buys nothing and a pipeline killed at the timeout loses all `tail` was
 holding — 14 of that chat's 21 empty timeouts were pipes into `tail` or `head` —
@@ -169,9 +158,11 @@ turn's opening move is un-noted, the model having run the `cd` itself. The
 composer's bar watches the same directory live while a `!` command is being
 typed, and a tap copies it out.
 
-What a shell is spawned with — its command and environment — is fingerprinted,
-and a change respawns the shell cold: a variable added in settings, or a Linux
-installed or deleted, reaches the next command rather than the next launch.
+What a shell is spawned with — its command and environment — is fingerprinted
+in `.entoli-shell/fingerprint`, and a change drops what commands exported, as a
+respawn used to: a variable added in settings, or a Linux installed or deleted,
+reaches the next command rather than the next launch — the first one after the
+app starts too, since the fingerprint is on disk.
 
 **What the sandbox takes on Linux** is 6.12, whose Landlock (ABI 6) scopes
 signals, and unprivileged user namespaces: Landlock's network rules name ports
@@ -184,21 +175,13 @@ hides the ones something listens on that would run a command for whoever asks
 (`hide_brokers`). CI lifts the restriction, so the helper's tests run there
 and fail, rather than skip, where it does not work.
 
-**A sandboxed command still moves the chat.** Under the sandbox every command is
-a confined subshell of its own (see "Approvals" in
-`packages/entoli_core/lib/agent/approvals.md`), so it cannot stand in the session
-shell — and it used to start in the workspace whatever the session shell had
-been moved to, which gave a chat two working directories, the model told of one
-and standing in the other half the time. So `LocalShell` keeps one directory per
-chat on the host (`standingIn`): a confined run starts there and ends by
-printing where it finished after a marker unique to the run, cut from the output
-and reported as the result's `ShellResult.cwd`, the same field the session
-shell's sentinel fills; the session shell's sentinel updates the same place; and
-the session shell `cd`s to it before a command when a confined run moved the
-chat since. Exports, aliases and functions stay each confined run's own, which
-is what the tool description says. A restart or a shell that died puts the chat
-back in the workspace. A guest keeps none of this: its `pwd` is a guest path and
-it has no confined subshell.
+**A sandboxed command still moves the chat.** A confined run (see "Approvals"
+in `packages/entoli_core/lib/agent/approvals.md`) follows and reports the chat's
+directory, and keeps its exports its own — which is what the tool description
+says. It starts where the chat stands (`Shell.standingIn`, read from `.entoli-shell/cwd`)
+and its trap writes where it finished to its token's file, which the shell takes
+as the chat's standing directory when the run ends. A guest's `pwd` is a guest
+path, and is kept and restored the same way.
 
 Sub-agents run `oneShot` instead: a fresh subshell per command, no state, no
 sharing. A fan-out of workers wants concurrency rather than a terminal, and a
@@ -211,13 +194,13 @@ is not told a state it cannot keep.
 it where a callback is handed to it, reporting each change at `watchInterval`'s
 pace — a hundred milliseconds, the last value inside an interval being the one
 sent, since what the block shows is the tail as it is now. What it reports is a
-tail of the output, newlines kept, never the sentinel: the dispatcher's marker
-can arrive split across chunks, so anything from the last place `\n@@E` could be
-forming is held out of the live view until the next chunk proves it was ordinary
-output. The final result is unchanged — the whole output, sentinel stripped —
-and the block on screen is gone the moment the pair completes, the conversation
-keeping only the pair. Nothing here is persisted and a sub-agent's commands are
-not watched, the callback being null where the agent is one.
+tail of the output, newlines kept. A run also hands its chunks to a listener
+keeping a copy (`ChunkedRun.chunks`) — a blocking job's log, so moving it to the
+background leaves the whole of what it printed there. The final result is the
+whole output, and the block on screen is gone the moment the pair completes,
+the conversation keeping only the pair. Nothing here is persisted and a
+sub-agent's commands are not watched, the callback being null where the agent is
+one.
 
 ## Bundled tools
 

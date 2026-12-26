@@ -6,7 +6,8 @@ import "package:entoli_core/model/chat_log.dart";
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/keyed_queue.dart";
 import "package:entoli_core/model/log.dart";
-import "package:entoli_core/model/models.dart" show ChatState;
+import "package:entoli_core/model/models.dart"
+    show ChatState, ChatStateWithoutDraft;
 import "package:entoli_core/model/project_settings.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart";
@@ -173,7 +174,7 @@ class OfflineHome {
     final files = await folder.files();
     return SyncMessage.copyIndex(
       requestId: request.requestId,
-      state: await _repo.loadState(chatId),
+      state: (await _repo.loadState(chatId))?.withoutDraft,
       meta: await _repo.loadMeta(chatId),
       settings: _repo.projectSettings(folder.project).shared,
       instructions: await _repo.projectInstructions(folder.project),

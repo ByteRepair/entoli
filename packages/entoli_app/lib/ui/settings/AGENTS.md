@@ -211,8 +211,8 @@ optional pair, used only by auto mode, and off by default.
 `settings.json`'s `environment` is what every command runs under, and where a
 provider that names its key rather than holding it looks. It is read off disk
 when used rather than captured at startup, so an edit applies to the next
-command — and reaches a persistent shell by respawning it, since a command
-already running keeps what it started with. Settings wins over the process's
+command — and drops what commands before it exported (`.entoli-shell/env`),
+since a command already running keeps what it started with. Settings wins over the process's
 own environment, but a key already exported is found without having to be
 pasted in. A project carries the same list of its own in `project.json`,
 edited from its settings page, and a name set there wins over one set in
@@ -415,8 +415,9 @@ directly.
 
 The libraries are Flutter's own `showLicensePage`, not a list kept here. The
 registry already holds every package that ships, and the app adds its own
-AGPL (`registerAppLicence`, the entry the welcome tour shows) and the bundled
-font and voice licences to it — see "How a reply is set" in
+AGPL (`registerAppLicence`, the entry the welcome tour shows), the bundled
+media libraries' notices (FFmpeg's LGPL text and source offer among them) and
+the bundled font and voice licences to it — see "How a reply is set" in
 `packages/entoli_core/lib/view/chat/widgets/AGENTS.md` and "What listens and
 what speaks" in `packages/entoli_voice/lib/AGENTS.md`, both of which were written against a licence page that did not
 exist yet. The bundled skills join them one entry per skill that carries its

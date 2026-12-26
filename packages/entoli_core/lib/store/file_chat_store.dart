@@ -16,18 +16,26 @@ import "zip.dart" show archiveOf;
 import "../model/chat_log.dart";
 import "../model/chat_meta.dart";
 import "../model/documents.dart";
+import "../model/draft_files.dart";
 import "../model/chat_store.dart";
 import "../model/models.dart";
 import "../model/plan.dart" show planFileName;
-import "../model/artifact_style.dart";
+import "../model/artifact.dart";
 import "../model/project.dart";
 
 class FileChatStore implements ChatStore {
-  FileChatStore(this.config, {this.deleteTree, ReadOnlyDirs? readOnlyDirs})
-    : _write = RenameWriter(config.fs),
-      _readOnly = readOnlyDirs ?? ReadOnlyDirs.none();
+  FileChatStore(
+    this.config, {
+    this.deleteTree,
+    ReadOnlyDirs? readOnlyDirs,
+    this.revisions,
+  }) : _write = RenameWriter(config.fs),
+       _readOnly = readOnlyDirs ?? ReadOnlyDirs.none();
 
   final AppConfig config;
+
+  /// Bumped after each artifact publish so an open viewer reloads.
+  final ArtifactRevisions? revisions;
 
   FileSystem get _fs => config.fs;
 
@@ -416,6 +424,40 @@ class FileChatStore implements ChatStore {
   }
 
   @override
+  Future<String?> saveDraftResource(
+    String chatId,
+    String filename,
+    Uint8List bytes,
+  ) => _changes.run(chatId, () async {
+    final located = await _locate(chatId);
+    if (located == null) return null;
+    return DraftFiles(
+      _fs,
+      config.draftDir(chatId, project: located.project),
+    ).save(filename, bytes);
+  });
+
+  @override
+  Future<Uint8List?> readDraftResource(String chatId, String resource) =>
+      _changes.run(chatId, () async {
+        final project = await projectOf(chatId);
+        return DraftFiles(
+          _fs,
+          config.draftDir(chatId, project: project),
+        ).readResource(resource);
+      });
+
+  @override
+  Future<void> deleteDraftResource(String chatId, String resource) =>
+      _changes.run(chatId, () async {
+        final project = await projectOf(chatId);
+        await DraftFiles(
+          _fs,
+          config.draftDir(chatId, project: project),
+        ).deleteResource(resource);
+      });
+
+  @override
   Future<ChatMeta> loadMeta(String chatId) async => ChatMeta.parse(
     await _readOrNull(
       config.metaFile(chatId, project: await projectOf(chatId)),
@@ -504,6 +546,9 @@ class FileChatStore implements ChatStore {
       config.artifactDir(chatId, artifactId, project: project),
       sourceDir,
       entryFile,
+      project: project,
+      chatId: chatId,
+      artifactId: artifactId,
     );
     return artifactId;
   }
@@ -516,19 +561,33 @@ class FileChatStore implements ChatStore {
     String entryFile, {
     String? project,
   }) async {
+    final id = p.basename(artifactId);
+    if (id != artifactId || id.isEmpty) return;
     project = project ?? await projectOf(chatId);
-    final target = config.artifactDir(chatId, artifactId, project: project);
+    final target = config.artifactDir(chatId, id, project: project);
     final dir = _fs.directory(target);
     if (dir.existsSync()) await dir.delete(recursive: true);
-    await _publish(target, sourceDir, entryFile);
+    await _publish(
+      target,
+      sourceDir,
+      entryFile,
+      project: project,
+      chatId: chatId,
+      artifactId: id,
+    );
   }
 
   /// Copies [source] — a directory, or a file standing for its parent — into
-  /// [target], then writes the base stylesheet into the entry file; see
-  /// "Artifacts" in `packages/entoli_core/lib/agent/AGENTS.md`. A missing entry
-  /// file is logged, since nothing downstream would otherwise say why an
-  /// artifact opened unstyled.
-  Future<void> _publish(String target, String source, String entryFile) async {
+  /// [target] and bumps [revisions]; see "Artifacts" in
+  /// `packages/entoli_core/lib/agent/AGENTS.md`. A missing entry file is logged.
+  Future<void> _publish(
+    String target,
+    String source,
+    String entryFile, {
+    required String? project,
+    required String chatId,
+    required String artifactId,
+  }) async {
     if (_fs.file(source).existsSync()) source = p.dirname(source);
     await _fs.directory(target).create(recursive: true);
     await _copyDir(_fs.directory(source), target, links: false);
@@ -541,7 +600,13 @@ class FileChatStore implements ChatStore {
       );
       return;
     }
-    await file.writeAsString(injectBaseStyles(await file.readAsString()));
+    revisions?.bump(
+      ArtifactRevisions.key(
+        project: project,
+        chatId: chatId,
+        artifactId: artifactId,
+      ),
+    );
   }
 
   @override
@@ -593,8 +658,7 @@ class FileChatStore implements ChatStore {
 
 /// A link is never followed, which a link back up would make endless: it is
 /// copied as the link, or with [links] false left out — for an artifact, where
-/// what one points at is the workspace's. A share would then offer it, and the
-/// stylesheet written into an entry file that is one would land there.
+/// what one points at is the workspace's.
 Future<void> _copyDir(
   Directory source,
   String target, {

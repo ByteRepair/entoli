@@ -4,10 +4,12 @@ import "package:collection/collection.dart" show ListExtensions;
 import "package:entoli_core/model/chat_log.dart" show ChatRecord, PartRecord;
 import "package:entoli_core/model/chat_repository.dart";
 import "package:entoli_core/model/log.dart";
-import "package:entoli_core/model/models.dart" show ArtifactPart, ChatState;
+import "package:entoli_core/model/models.dart"
+    show ArtifactPart, ChatState, ChatStateWithoutDraft;
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/store/chat_files.dart" show ChatFiles;
 
+import "artifact_bytes.dart";
 import "chat_resources.dart";
 import "follows.dart";
 import "paired_chats.dart";
@@ -23,6 +25,11 @@ class ChatMirroring implements SyncFeature {
 
   final SyncHost _host;
   final PairedChats _chats;
+
+  /// A mirrored chat's artifact was re-published at its home device; the
+  /// cached zip is already dropped, so a mounted copy can fetch it fresh.
+  final _republished = StreamController<RepublishedArtifact>.broadcast();
+  Stream<RepublishedArtifact> get artifactRepublished => _republished.stream;
 
   /// The chats followed across reconnects; each is asked for again, from
   /// where its mirror is, whenever its device lists it anew.
@@ -124,27 +131,63 @@ class ChatMirroring implements SyncFeature {
   /// Records already held are kept up to where the home device says its own
   /// follow from: a resume asks from the line this mirror got to, so what
   /// follows is the tail.
-  void _onSnapshot(LivePeer peer, SyncChatSnapshot snapshot) => _chats.change(
-    peer.deviceId,
-    snapshot.chatId,
-    (mirror) => mirror
-      ..state = snapshot.state
-      ..meta = snapshot.meta
-      ..cardStates = snapshot.cardStates
-      ..answered(fromLine: snapshot.fromLine, totalLines: snapshot.totalLines),
-  );
+  void _onSnapshot(LivePeer peer, SyncChatSnapshot snapshot) {
+    final mirror = _chats.change(
+      peer.deviceId,
+      snapshot.chatId,
+      (mirror) => mirror
+        ..state = snapshot.state
+        ..meta = snapshot.meta
+        ..cardStates = snapshot.cardStates
+        ..answered(
+          fromLine: snapshot.fromLine,
+          totalLines: snapshot.totalLines,
+        ),
+    );
+    if (mirror == null) return;
+    // A zip missing from the cache either never came or its refresh failed
+    // before a disconnect; re-announcing it lets a mounted copy retry.
+    final missing = {
+      for (final artifactId in _artifactsIn(mirror.records))
+        if (!_chats.byteCache.has(
+          snapshot.chatId,
+          ChatResources.artifactName(artifactId),
+        ))
+          artifactId,
+    };
+    _announceArtifacts(snapshot.chatId, missing);
+  }
 
   void _onAppend(LivePeer peer, SyncRecordAppend append) {
     final chatId = append.chatId;
-    _chats.change(peer.deviceId, chatId, (m) => m.appended(append.records));
+    final mirror = _chats.change(
+      peer.deviceId,
+      chatId,
+      (m) => m.appended(append.records),
+    );
+    if (mirror == null) return;
     // A re-publish names its artifact again; a zip fetched before that is
-    // stale, and this is where a mirror can tell.
-    for (final record in append.records) {
-      if (record case PartRecord(part: ArtifactPart(:final artifactId))) {
-        _chats.byteCache.dropResource(
-          chatId,
-          ChatResources.artifactName(artifactId),
-        );
+    // stale, and this is where a mirror can tell. One event per artifact.
+    final republished = _artifactsIn(append.records);
+    for (final artifactId in republished) {
+      _chats.byteCache.dropResource(
+        chatId,
+        ChatResources.artifactName(artifactId),
+      );
+    }
+    _announceArtifacts(chatId, republished);
+  }
+
+  static Set<String> _artifactsIn(Iterable<ChatRecord> records) => {
+    for (final record in records)
+      if (record case PartRecord(part: ArtifactPart(:final artifactId)))
+        artifactId,
+  };
+
+  void _announceArtifacts(String chatId, Set<String> artifactIds) {
+    for (final artifactId in artifactIds) {
+      if (!_republished.isClosed) {
+        _republished.add((chatId: chatId, artifactId: artifactId));
       }
     }
   }
@@ -224,7 +267,7 @@ class ChatMirroring implements SyncFeature {
       peer.send(
         SyncMessage.chatSnapshot(
           chatId: chatId,
-          state: state,
+          state: state.withoutDraft,
           meta: meta,
           cardStates: cardStates,
           fromLine: from,
@@ -252,7 +295,7 @@ class ChatMirroring implements SyncFeature {
       case StateChanged(:final state):
         peers.toSubscribers(
           state.id,
-          SyncMessage.stateDiff(chatId: state.id, state: state),
+          SyncMessage.stateDiff(chatId: state.id, state: state.withoutDraft),
         );
       case MetaChanged(:final chatId, :final meta):
         peers.toSubscribers(
@@ -303,5 +346,8 @@ class ChatMirroring implements SyncFeature {
     _ => 0,
   };
 
-  void dispose() => _follows.clear();
+  Future<void> dispose() async {
+    _follows.clear();
+    await _republished.close();
+  }
 }

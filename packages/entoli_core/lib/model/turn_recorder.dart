@@ -182,6 +182,7 @@ class TurnRecorder {
       case InfoEvent():
       // The room's to write, as a record beside the reply rather than a part.
       case GoalEvent():
+      case PlanEvent():
       case DoneEvent():
         break;
     }

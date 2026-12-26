@@ -433,6 +433,7 @@ void main() {
           caps: AgentCapabilities.forTurn(
             commands: true,
             disabled: {AgentCapability.ask, AgentCapability.webSearch},
+            media: false,
           ),
         ),
       );

@@ -7,6 +7,7 @@ import "../chat_repository.dart";
 import "../l10n/translation.dart";
 import "../log.dart";
 import "../models.dart";
+import "../prompt_library.dart" show nameOf;
 import "loading.dart";
 import "rewrites.dart";
 import "room_command.dart";
@@ -39,13 +40,16 @@ final class Compactions implements RoomCommand {
   final Future<void> Function(Message prompt) _open;
 
   /// Refused while a turn runs, since a compaction mid-turn rewrites the
-  /// session underneath it.
+  /// session underneath it. The refusal is said as the chat's compaction
+  /// failure, where it stays seen after the running reply has text.
   @override
   Future<void> sent(String arguments) async {
     final chat = _view.chat;
     if (chat == null) return;
     if (_view.isRunning) {
-      return _view.status(englishWords.transcript.waitBeforeCompacting);
+      return _view.compactionFailed(
+        Phrase((tr) => tr.transcript.waitBeforeCompacting),
+      );
     }
     await _open(
       _repo.composeUserPrompt(
@@ -81,23 +85,24 @@ final class Compactions implements RoomCommand {
     required String? instructions,
     bool recheck = false,
     bool Function()? stopped,
+    String? viewer,
   }) async {
     final chat = _view.chat;
     if (chat == null) return null;
-    final outcome = await _summarize(chat, instructions);
+    final outcome = await _summarize(chat, instructions, viewer: viewer);
     if (_view.isClosed || (recheck && _view.isRunning)) return null;
     // A stop does not reach the summarizer: a command stopped meanwhile
     // lands nothing.
     if (stopped?.call() ?? false) return null;
     switch (outcome) {
       case NotCompacted(:final reason):
-        if (recheck) _view.show(_view.state.copyWith(compactFailure: reason));
+        if (recheck) _view.compactionFailed(Verbatim(reason));
         return reason;
       case Compacted(:final marker):
         await _rewrites.make(
           (repo) => repo.appendCompaction(_conversation, marker),
         );
-        _view.show(_view.state.copyWith(clearCompactFailure: true));
+        _view.compactionFailed(null);
         return null;
     }
   }
@@ -106,15 +111,20 @@ final class Compactions implements RoomCommand {
   /// the model's window; [used] overrides the last reply's record.
   Future<void> ifFull({int? used}) async {
     await _loading.done;
-    final reading =
-        used ??
-        _view.chat?.messages
-            .lastWhereOrNull((m) => m.role == MessageRole.assistant)
-            ?.context
-            ?.total;
+    final current = _view.chat;
+    if (current == null) return;
+    final last = current.messages.lastWhereOrNull(
+      (m) => m.role == MessageRole.assistant,
+    );
+    final author = nameOf(last?.author);
+    final reading = used ?? last?.context?.total;
     // Read before the guards: the turn that asks for this is settling still.
     if (reading == null ||
-        !await _repo.fillsContext(_conversation.chatId, reading)) {
+        !await _repo.fillsContext(
+          _conversation.chatId,
+          reading,
+          participant: author,
+        )) {
       return;
     }
     final chat = _view.chat;
@@ -125,17 +135,21 @@ final class Compactions implements RoomCommand {
         chat.messages.lastOrNull?.id) {
       return;
     }
-    await _compact(instructions: null, recheck: true);
+    await _compact(instructions: null, recheck: true, viewer: author);
   }
 
-  Future<CompactOutcome> _summarize(Chat chat, String? instructions) async {
+  Future<CompactOutcome> _summarize(
+    Chat chat,
+    String? instructions, {
+    String? viewer,
+  }) async {
     try {
       return await _repo.compact(
         _conversation,
         history: chat.messages,
         compactions: chat.compactions,
         instructions: instructions,
-        viewer: _lead(chat),
+        viewer: viewer ?? _lead(chat),
       );
     } catch (e) {
       logFailure("compact", "compact failed for ${_conversation.chatId}", e);

@@ -59,10 +59,17 @@ each under `model/room/`:
   reads the same write off disk. A query, `reset` and `dispose` act on
   nothing read, and are outside the rule; a call's event (`CallNotes.event`)
   goes on the log at once and waits only to show it.
-- **`RoomCommand`** — a `/skill` the room runs as code. `GoalChanges` and
-  `Compactions` are the two, each holding both moments a command has: sent,
-  and a turn opening on it. Adding one is a class and its line in
-  `ChatRoom._command`.
+- **`RoomCommand`** — a `/skill` the room runs as code. `GoalChanges`,
+  `PlanChanges` and `Compactions` are the three, each holding both moments a
+  command has: sent, and a turn opening on it. Adding one is a class and its
+  line in `ChatRoom._command`.
+- **`TrackedWork`** — the base a chat's tracked work extends: the goal and the
+  plan kinds share its verb dispatch (what a command does is the command's,
+  `WorkCommand.onWork`), its record-after-a-message write, fold and answered
+  row. **`TrackedWorks`** holds the two and wires each to the other, so the
+  newest takes the chat over: a mark that starts work writes the other kind's
+  clear in the same append. The room talks to it for both. See "Tracked
+  work" in `packages/entoli_core/lib/model/goals.md`.
 - **`ThreadChanges`**, **`Background`** — moving between threads; and what
   was left running, listed and told to the agent when it ends.
 - **`Rewrites`** — the changes that replace the conversation whole (a
@@ -83,10 +90,10 @@ each under `model/room/`:
   it. `SoloSettings` is a room of one.
 
 A piece is named in the plural for the things it keeps or makes (`Turns`,
-`Steers`, `Answers`, `HeldStops`, `Withdrawals`, `GoalChanges`, `Compactions`,
-`Rewrites`, `CallNotes`, `TurnWaits`, `RoomReactions`, `IntegrationAnswers`,
-`ThreadChanges`), or in the singular for the one thing it is (`Floor`,
-`Sitting`, `Opening`, `Loading`, `Background`).
+`Steers`, `Answers`, `HeldStops`, `Withdrawals`, `GoalChanges`, `PlanChanges`,
+`Compactions`, `Rewrites`, `CallNotes`, `TurnWaits`, `RoomReactions`,
+`IntegrationAnswers`, `ThreadChanges`), or in the singular for the one thing it
+is (`Floor`, `Sitting`, `Opening`, `Loading`, `Background`).
 
 The user is not a class: nothing in the room calls them. Their verbs are the
 room's public methods, reached through `TurnDriver`.
@@ -126,8 +133,9 @@ file in a session of its own, and every reply names its author.
   participant answering is told the user wants that agent to do the work,
   and hands it over with `task` — a sub-agent, headless and off the record,
   its output readable by its delegator alone. In a direct chat that is every
-  mention but Athena's own; in an Omada chat there is none, every agent
-  being a participant, and `task` is dropped.
+  mention but Athena's own. In an Omada chat every library agent is a
+  participant, so mentions talk to members and none delegates; members may
+  still call `task` for foreground sub-agents that stay their own.
 - **What a participant may use is its own.** A participant's turn and a
   sub-agent's both run as the agent's `AgentDefinition`, so its `tools:` list
   holds in either role; see "Tools per agent" in
@@ -299,24 +307,39 @@ is not speaking is queued from the start.
 each kind and opens or closes the whole of it; open, the steers and then the
 queued says follow, each kind under its label.
 
-**The tray offers the same three things on every row.** A steer can be sent
-after the turn instead (`queueSteer`), a queued say said into the running turn
-now (`steerQueued`); either can be taken back into the composer (`withdrawSay`,
-its files read back from the chat's `resources/` where sending saved them and
-deleted there, ahead of anything typed since; a resend saves its own) or removed
-(`removeSay`, its files deleted). A steer is not on the log, so nothing is
-written. A queued say is, so it is written down as taken back before its turn
-(`RetractRecord`, `Retraction.beforeItsTurn`): the projection skips it and the
-page draws no row for it. Sent now, the steer is a copy under an id of its own,
-since the queued one stays on the log. Unsent says left by a stop or a failure
-are no longer waiting, and are drawn in the conversation, which the next turn
-reads.
+**A steered say can be read at the step the turn is on now.** `steerNow` asks
+the turn whose inbox holds the say to read the box (`SteerInbox.preempt()`):
+what it is blocked on ends — the running command or sub-agent is moved to the
+background, the model stream it is streaming is cut, the calls left in the
+message are answered `notExecuted` — and the box is taken at the step that
+follows. Not offered while the room is `waitingOnYou`, and on a turn whose
+shell cannot leave a job running a command is waited on as before.
 
-A mirror sends the queue flag with the prompt (`SyncPromptSend.queue`); an
-older home device ignores it and queues everything. The tray is the home
-device's view state and is not sent, so on a mirror a steer shows nothing
-until it lands in the reply, and a queued say is drawn in the conversation as
-it lands.
+**A steer's row offers four things.** Read now (`steerNow`), sent after the
+turn instead (`queueSteer`), taken back into the composer (`withdrawSay`, its
+files read back from the chat's `resources/` where sending saved them and
+deleted there, ahead of anything typed since; a resend saves its own) or
+removed (`removeSay`, its files deleted). A steered say is not on the log, so
+none of that is written. A queued say's row offers three — sent at the next
+step (`steerQueued`, a copy under an id of its own since the queued one stays
+on the log), taken back, removed — and being on the log it is written down as
+taken back before its turn (`RetractRecord`, `Retraction.beforeItsTurn`): the
+projection skips it and the page draws no row for it. Unsent says left by a
+stop or a failure are no longer waiting, and are drawn in the conversation,
+which the next turn reads.
+
+**What a call offers is in the view, not the host.** `ChatViewState.actions`
+maps a call id to its `CallControls` — a command the chat waits on or a
+sub-agent answering it — filled by `Background.list()` from the running jobs
+and sub-agents. A card reads the one map for Stop and Run in the background,
+on this device and on a mirror alike; there is no host method to stop one.
+
+A mirror sends the queue flag with the prompt (`SyncPromptSend.queue`), is
+sent the steered says with the turn's state (`SyncTurnState.steering`) and the
+commands the turn waits on (`SyncTurnState.calls` — blocking jobs, which no log
+carries), and so builds `CallControls` for them over `callStop` and
+`callBackground`; a steered say is read with `steerNow`. A queued say is drawn
+in the conversation as it lands.
 
 **Abort stops the room whole.** Every running turn is ended `aborted`, the
 queue of unsaid says is dropped, and the schedule is cleared — whatever

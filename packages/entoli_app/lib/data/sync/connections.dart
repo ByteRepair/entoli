@@ -12,12 +12,14 @@ import "package:entoli_core/model/sync/peer_link.dart";
 import "package:entoli_core/model/sync/protocol.dart";
 import "package:entoli_core/model/sync/relay_signaling.dart";
 
+import "crypto.dart";
 import "framing.dart";
 import "handshake.dart";
 import "meeting.dart";
 import "peers.dart";
 import "signaling/lan_signaler.dart";
 import "signaling/relay_signaler.dart";
+import "signaling/tokens.dart";
 
 /// Sends the answer to an offer back the way the offer came.
 typedef Reply = FutureOr<void> Function(String answer);
@@ -41,6 +43,7 @@ typedef Negotiation =
 class PeerConnections {
   PeerConnections({
     required this.identity,
+    required this.crypto,
     required this.registry,
     required this._settings,
     required this._turnPassword,
@@ -57,6 +60,7 @@ class PeerConnections {
   });
 
   final SyncIdentity identity;
+  final SyncCrypto crypto;
   final DeviceRegistry registry;
   final AppSettings Function() _settings;
 
@@ -116,7 +120,7 @@ class PeerConnections {
     for (final device in devices) {
       final secret = await registry.pairingSecret(device.id);
       if (secret != null) {
-        _reconnects[RelaySignaler.roomFor(secret)] = (
+        _reconnects[ReconnectToken.of(secret)] = (
           deviceId: device.id,
           psk: secret,
         );
@@ -155,17 +159,16 @@ class PeerConnections {
 
   /// Whether a device holding [psk] would be let in again. False after a
   /// revoke, which is the whole point of one.
-  bool admits(String psk) =>
-      _reconnects.containsKey(RelaySignaler.roomFor(psk));
+  bool admits(String psk) => _reconnects.containsKey(ReconnectToken.of(psk));
 
   void _allowReconnect(String deviceId, String psk) {
-    final token = RelaySignaler.roomFor(psk);
+    final token = ReconnectToken.of(psk);
     _reconnects[token] = (deviceId: deviceId, psk: psk);
     server?.allowReconnect(token);
   }
 
   void refuseReconnect(String psk) {
-    final token = RelaySignaler.roomFor(psk);
+    final token = ReconnectToken.of(psk);
     _reconnects.remove(token);
     server?.refuseReconnect(token);
   }
@@ -298,7 +301,7 @@ class PeerConnections {
     String? address,
   }) async {
     final psk = meeting.psk;
-    final handshake = Handshake(identity, pairingSecret: psk, name: deviceName);
+    final handshake = Handshake(crypto, pairingSecret: psk, name: deviceName);
     SecureChannel? channel;
     try {
       channel = await SecureChannel.open(

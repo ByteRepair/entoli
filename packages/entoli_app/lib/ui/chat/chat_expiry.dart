@@ -38,5 +38,4 @@ Future<void> checkChatExpiry(
     container.read(selectedChatIdProvider.notifier).select(null);
     await repo.deleteChat(chatId);
   }
-  container.invalidate(chatListProvider);
 }

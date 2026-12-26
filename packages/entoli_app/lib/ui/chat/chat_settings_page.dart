@@ -18,6 +18,7 @@ import "../../providers.dart";
 import "../settings/llm_settings.dart" show ApproveModeChoice;
 import "../settings/scoped.dart";
 import "../settings/terminal_settings.dart" show SandboxSettings;
+import "../settings/permissions_section.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "../widgets/destructive_button.dart";
 import "../widgets/enabled_rows.dart";
@@ -116,11 +117,14 @@ class _ChatSettingsPageState extends ConsumerState<ChatSettingsPage> {
     }
   }
 
-  /// The pages go first, so nothing is left open on a chat that is gone.
+  /// The pages close once the chat is gone: a refused delete leaves this page
+  /// up to say so.
   Future<void> _delete() async {
     final editor = ref.read(chatSettingsEditorProvider);
-    Navigator.of(context).popUntil((route) => route.isFirst);
-    await guarded(context, () => editor.delete(widget.chatId));
+    await guarded(context, () async {
+      await editor.delete(widget.chatId);
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+    });
   }
 
   @override
@@ -358,7 +362,13 @@ class ChatSettingsFields extends ConsumerWidget {
         ],
         SectionHeader(tr.chat.agent),
         ApproveModeChoice(at: at),
-        if (!mirrored) SandboxSettings(at: at),
+        if (!mirrored) ...[
+          SandboxSettings(at: at),
+          PermissionRulesSection(
+            at: at,
+            description: tr.settings.standingRulesConsultedBeforeThe,
+          ),
+        ],
         const Divider(),
         SectionHeader(tr.catalog.memory),
         // On stores nothing, the chat following the project, and off stores

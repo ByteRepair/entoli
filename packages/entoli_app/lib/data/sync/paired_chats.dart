@@ -7,7 +7,7 @@ import "package:entoli_core/model/models.dart"
 import "package:entoli_core/model/project.dart" show ProjectRef;
 import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
 import "package:entoli_core/model/sync/protocol.dart"
-    show SyncAsk, SyncChatSnapshot;
+    show SyncAsk, SyncChatSnapshot, SyncSteering;
 import "package:entoli_core/store/chat_files.dart" show ChatFiles;
 import "package:flutter/foundation.dart";
 
@@ -111,6 +111,8 @@ class MirrorChat {
   String? status;
   String? retry;
   List<RunningSubAgent> runningSubAgents = const [];
+  List<SyncSteering> steering = const [];
+  List<String> calls = const [];
 
   final Map<String, List<ChatRecord>> subAgents = {};
 
@@ -127,6 +129,7 @@ class RemoteChatEntry {
     required this.deviceName,
     required this.state,
     required this.online,
+    this.running = false,
     this.omada = false,
     this.kept = false,
     this.local = false,
@@ -137,6 +140,9 @@ class RemoteChatEntry {
   final String deviceName;
   final ChatState state;
   final bool online;
+
+  /// Whether a turn runs in it on its home device.
+  final bool running;
 
   /// Whether the chat's project runs Omada on its home device.
   final bool omada;
@@ -162,6 +168,7 @@ class RemoteChatEntry {
       other.deviceId == deviceId &&
       other.deviceName == deviceName &&
       other.online == online &&
+      other.running == running &&
       other.omada == omada &&
       other.kept == kept &&
       other.local == local &&
@@ -173,6 +180,7 @@ class RemoteChatEntry {
     deviceId,
     deviceName,
     online,
+    running,
     omada,
     kept,
     local,
@@ -234,16 +242,19 @@ class PairedChats {
 
   /// Apply [change] to the mirror [peerId] is talking about, and tell whoever
   /// is watching. The ownership check is here rather than in each caller: a
-  /// peer may only speak about the chats it is the home device for.
-  void change(
+  /// peer may only speak about the chats it is the home device for. Answers
+  /// the mirror where the peer owned the chat, null where it did not.
+  MirrorChat? change(
     String peerId,
     String chatId,
     void Function(MirrorChat mirror) change,
   ) {
-    if (!isOf(peerId, chatId)) return;
-    change(_mirrors[chatId]!);
+    if (!isOf(peerId, chatId)) return null;
+    final mirror = _mirrors[chatId]!;
+    change(mirror);
     relist();
     touch(chatId);
+    return mirror;
   }
 
   /// A fresh listing from [peer]. Mirrors of it not in the list go; those in
@@ -310,6 +321,16 @@ class PairedChats {
     if (!listEquals(next, entries.value)) entries.value = next;
   }
 
+  String _nameOf(MirrorChat mirror) =>
+      _peers.states.value[mirror.peerId]?.name ?? mirror.deviceName;
+
+  /// The name the book has for the device holding mirrored [chatId], or the
+  /// mirror's creation-time name; null where [chatId] is not a mirror.
+  String? deviceNameOf(String chatId) => switch (_mirrors[chatId]) {
+    final mirror? => _nameOf(mirror),
+    null => null,
+  };
+
   RemoteChatEntry _entryOf(MirrorChat mirror) {
     final chatId = mirror.state.id;
     final copy = offline.copyOf(chatId);
@@ -321,9 +342,10 @@ class PairedChats {
       // through [PeerState], and every row it names follows at the next
       // rebuild it lands in. The mirror's creation name is the fallback
       // for a device that is not in the book.
-      deviceName: _peers.states.value[mirror.peerId]?.name ?? mirror.deviceName,
+      deviceName: _nameOf(mirror),
       state: local ? copy!.head : mirror.state,
       online: _peers.hasLive(mirror.peerId),
+      running: mirror.running,
       omada:
           _omadaProjects[mirror.peerId]?.contains(mirror.state.project) ??
           false,

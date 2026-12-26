@@ -5,7 +5,7 @@ import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 import "package:entoli_core/agent/mcp/auth/mcp_sign_in.dart" show McpClient;
 import "package:entoli_core/model/agent_face.dart";
 import "package:entoli_core/model/cards/mcp_setup.dart";
-import "package:entoli_core/model/plan.dart" show PlanSection;
+import "package:entoli_core/model/plan.dart" show PlanDocument;
 import "package:entoli_core/model/room/room_state.dart" show ChatViewState;
 import "package:entoli_core/model/shell_job.dart" show ShellJob;
 import "package:entoli_core/model/sub_agents.dart" show RunningSubAgent;
@@ -13,7 +13,6 @@ import "package:entoli_core/transcript/activity.dart" show LiveMessage;
 import "package:entoli_core/transcript/host.dart";
 
 import "../providers.dart";
-import "chat_controller.dart" show chatSubAgentsProvider;
 import "devices/chat.dart";
 import "devices/device.dart" show Access;
 import "settings/mcp_servers.dart" show mcpSetupsProvider;
@@ -32,7 +31,7 @@ class AppTranscriptHost implements TranscriptHost {
       chatViewProvider(chatId);
 
   @override
-  ProviderListenable<AsyncValue<List<PlanSection>?>> plan(String chatId) =>
+  ProviderListenable<AsyncValue<PlanDocument?>> plan(String chatId) =>
       planProvider(chatId);
 
   @override
@@ -44,12 +43,6 @@ class AppTranscriptHost implements TranscriptHost {
     String chatId,
     String id,
   ) => chatViewProvider(chatId).select((v) => v.runningSubAgents[id]);
-
-  @override
-  Future<void> stopSubAgent(String chatId, String id) =>
-      _ref.read(chatRepositoryProvider).isMirrored(chatId)
-      ? _ref.read(syncHubProvider).stopSubAgentRemote(chatId, id)
-      : _ref.read(chatSubAgentsProvider(chatId)).stop(id);
 
   @override
   ProviderListenable<AsyncValue<AgentFace?>> face({
@@ -66,10 +59,6 @@ class AppTranscriptHost implements TranscriptHost {
   @override
   ProviderListenable<AsyncValue<String>> jobLog(String chatId, ShellJob job) =>
       _jobLogProvider((chatId: chatId, job: job));
-
-  @override
-  Future<void> stopJob(String chatId, int jobId) =>
-      _ref.read(agentBackendProvider).jobsOf(chatId).stop(jobId);
 
   @override
   String workspaceDir(String chatId, {String? project}) =>

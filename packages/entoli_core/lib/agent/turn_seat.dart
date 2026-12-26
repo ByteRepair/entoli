@@ -54,13 +54,14 @@ final class SubAgentSeat extends TurnSeat {
   final int depth;
   final int maxDepth;
 
-  /// An agent with a `tools:` list starts none: one it started would run
-  /// past that list.
+  /// An agent with a `tools:` list starts none — one it started would run
+  /// past that list — which `BuiltinAgent._offered` withholds for this seat
+  /// as it does the chat's.
   @override
   AgentCapabilities offered(
     AgentCapabilities turn, {
     required AgentDefinition agent,
-  }) => turn.unattended(delegates: depth < maxDepth && agent.tools == null);
+  }) => turn.unattended(delegates: depth < maxDepth);
 
   @override
   bool get attended => false;

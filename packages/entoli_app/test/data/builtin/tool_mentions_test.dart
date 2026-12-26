@@ -75,6 +75,7 @@ AgentCapabilities _with({
   commands: commands,
   disabled: disabled,
   browser: browser,
+  media: true,
 );
 
 Iterable<String> _strings(Object? value) sync* {

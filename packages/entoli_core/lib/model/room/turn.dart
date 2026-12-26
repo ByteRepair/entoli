@@ -61,6 +61,8 @@ abstract interface class TurnRoom {
 
   void goalMoved(Turn turn, GoalEvent event);
 
+  void planMoved(Turn turn, PlanEvent event);
+
   /// [turn] is over, written down, with [reason] — null where it was
   /// interrupted and its log left open.
   Future<void> ended(Turn turn, TurnEnd? reason);
@@ -270,6 +272,8 @@ final class Turn {
         _noteFailure(event);
       case GoalEvent():
         _room.goalMoved(this, event);
+      case PlanEvent():
+        _room.planMoved(this, event);
       case ContextEvent(
         :final usage,
         :final provider,
@@ -431,6 +435,10 @@ final class Turns {
 
   Message? withdrawSteer(String id) =>
       _byReply.values.map((t) => t.steers.withdraw(id)).nonNulls.firstOrNull;
+
+  /// The turn whose inbox still holds the steer [id]; null where none does.
+  Turn? holdingSteer(String id) =>
+      _byReply.values.firstWhereOrNull((t) => t.steers.holds(id));
 
   /// Completes with the last [TurnEnd] when every turn in flight now is over
   /// — a fan-out settles as one. Null where nothing is running.

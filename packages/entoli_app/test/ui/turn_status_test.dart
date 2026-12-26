@@ -3,6 +3,9 @@ import "dart:async";
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:entoli_core/model/agent_backend.dart";
+import "package:entoli_core/model/l10n/translation.dart" show englishWords;
+import "package:entoli_core/transcript/transcript.dart"
+    show CompactionFailedRow;
 import "package:entoli_app/app/chat_controller.dart";
 import "package:entoli_app/ui/chat/chat_page.dart";
 import "package:entoli_app/ui/chat/widgets/composer.dart";
@@ -79,5 +82,24 @@ void main() {
     // the news.
     expect(trouble, findsOneWidget);
     expect(find.text("Thinking"), findsNothing);
+  });
+
+  testWidgets("a refused /compact is said though the reply already has text", (
+    tester,
+  ) async {
+    final id = await heldTurn(
+      tester,
+      app,
+      event: const TextDelta("Part of the reply."),
+      until: find.textContaining("Part of the reply."),
+    );
+    final controller = app.container.read(chatControllerProvider(id).notifier);
+    unawaited(controller.send("/compact"));
+
+    final reason = find.text(englishWords.transcript.waitBeforeCompacting);
+    await pumpUntil(tester, reason);
+
+    expect(reason, findsOneWidget);
+    expect(find.text(CompactionFailedRow.text.english), findsOneWidget);
   });
 }

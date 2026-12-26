@@ -7,6 +7,8 @@ import "package:flutter_test/flutter_test.dart";
 import "package:path/path.dart" as p;
 import "package:super_sliver_list/super_sliver_list.dart";
 import "package:entoli_core/view/chat/plan_page.dart";
+import "package:entoli_core/model/cards/plan_card.dart";
+import "package:entoli_core/view/chat/cards/card_frame.dart";
 import "package:entoli_app/data/sync/sync_hub.dart";
 import "package:entoli_core/model/agent_backend.dart";
 import "package:entoli_core/model/app_settings.dart";
@@ -562,7 +564,10 @@ void main() {
       // The drawer is the frame's, as the shell has it.
       await openEmpty(
         tester,
-        page: const SidePanelFrame(panel: Sidebar(), child: ChatPage()),
+        page: SidePanelFrame(
+          panel: Sidebar(data: app.sidebarData),
+          child: const ChatPage(),
+        ),
       );
 
       await pick(tester, "work");
@@ -1973,9 +1978,8 @@ void main() {
     });
   });
 
-  testWidgets("a presented plan shows its tasks, their details, and a page", (
-    tester,
-  ) async {
+  testWidgets("a presented plan shows the plan as it was put, and the page "
+      "shows the one on disk", (tester) async {
     final chat = await io(tester, () async {
       final chat = await app.repo.createChat(title: "planned");
       final full = chat.copyWith(
@@ -1991,11 +1995,18 @@ void main() {
             role: MessageRole.assistant,
             createdAt: DateTime(2026, 1, 1, 0, 1),
             parts: [
-              const ToolCallPart(
+              ToolCallPart(
                 toolCall: ToolCall(
                   id: "pp-1",
                   name: presentPlanToolName,
                   argumentsJson: '{"title": "The fix"}',
+                  card: PlanCard(
+                    title: "The fix",
+                    plan:
+                        "# Plan\n\n## Tasks\n\n- [x] read the parser\n"
+                        "  Start at `parse.dart`.\n- [ ] fix the header\n"
+                        "  Keep the old entry point.\n",
+                  ).card,
                 ),
               ),
               ToolResultPart(
@@ -2010,52 +2021,58 @@ void main() {
         ],
       );
       await app.writeChat(full);
+      // The file moved on after the plan was put: the card keeps what the
+      // user was shown, and the plan's page reads this.
       final workspace = app.config.workspaceDir(chat.state.id);
       await Directory(workspace).create(recursive: true);
       await File(p.join(workspace, planFileName)).writeAsString(
         "# Plan\n\n## Tasks\n\n- [x] read the parser\n"
-        "  Start at `parse.dart`.\n- [ ] fix the header\n  Keep the old entry point.\n",
+        "  Start at `parse.dart`.\n- [x] fix the header too\n"
+        "  Keep the old entry point.\n",
       );
       return full;
     });
 
     await open(tester, chat.state.id);
-    // The plan is read off disk after the page is up, so the composer being
-    // there says nothing about it: wait for the plan rather than for the tree
-    // to go quiet, which a loaded machine outlasts.
+    // The bar's button waits on the file, so it being there says the plan has
+    // been read; the card draws its snapshot at once.
+    final barButton = find.descendant(
+      of: find.byType(AppBar),
+      matching: find.byIcon(Icons.checklist),
+    );
     await settleUntil(
       tester,
-      () => tester.any(find.text("1 of 2 tasks done")),
+      () => tester.any(barButton),
       what: "the plan to be read",
     );
 
-    expect(find.text("The fix"), findsOneWidget);
-    expect(find.text("1 of 2 tasks done"), findsOneWidget);
-    // As wide as the reply it sits in, less the gutter the reply's text keeps.
     final bubble = find.byType(MessageBubble).last;
-    expect(
-      tester
-          .getSize(find.descendant(of: bubble, matching: find.byType(Card)))
-          .width,
-      greaterThanOrEqualTo(tester.getSize(bubble).width - 24),
-    );
+    Finder inBubble(Finder matching) =>
+        find.descendant(of: bubble, matching: matching);
+    expect(inBubble(find.byType(CardFrame)), findsOneWidget);
+    expect(inBubble(find.text("The fix")), findsOneWidget);
+    expect(inBubble(find.text("1 of 2 tasks done")), findsOneWidget);
+    expect(inBubble(find.text("2. fix the header")), findsOneWidget);
     expect(find.text("Keep the old entry point."), findsNothing);
     await tester.tap(find.text("2. fix the header"));
     await settleIo(tester);
     expect(find.text("Keep the old entry point."), findsOneWidget);
 
-    final button = find.descendant(
-      of: find.byType(AppBar),
-      matching: find.byIcon(Icons.checklist),
-    );
-    expect(button, findsOneWidget);
-    await tester.tap(button);
+    // The card's button opens the plan as the file has it now.
+    await tester.tap(inBubble(find.byIcon(Icons.open_in_full)));
     await settleIo(tester);
     expect(find.byType(PlanPage), findsOneWidget);
     expect(
       find.descendant(
         of: find.byType(PlanPage),
-        matching: find.text("1. read the parser"),
+        matching: find.text("2. fix the header too"),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(PlanPage),
+        matching: find.text("2 of 2 tasks done"),
       ),
       findsOneWidget,
     );

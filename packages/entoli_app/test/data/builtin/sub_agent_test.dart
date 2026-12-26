@@ -164,12 +164,16 @@ void main() {
             required conversation,
             required compactions,
             required parentChat,
+            required participant,
+            required omada,
           }) => rooms.delegationFor(
             ref,
             project: project,
             conversation: conversation,
             compactions: compactions,
             parentChat: parentChat,
+            participant: participant,
+            omada: omada,
             sessions: ChildSessions(
               repo,
               _RoomChats(chatRoom),
@@ -210,16 +214,23 @@ void main() {
     });
   }
 
-  /// What the chat's turn hands work to, as the backend would build it.
-  Delegation delegation({
+  /// What the chat's turn hands work to, as the backend would build it, each
+  /// call waited to its answer as a foreground one is.
+  _Answered delegation({
     ConversationRef? ref,
     List<Message> conversation = const [],
-  }) => backend.delegation!(
-    ref ?? chat,
-    project: null,
-    conversation: conversation,
-    compactions: const [],
-    parentChat: null,
+    String participant = "athena",
+    bool omada = false,
+  }) => _Answered(
+    backend.delegation!(
+      ref ?? chat,
+      project: null,
+      conversation: conversation,
+      compactions: const [],
+      parentChat: null,
+      participant: participant,
+      omada: omada,
+    ),
   );
 
   Future<List<Message>> transcript(String id) async =>
@@ -365,6 +376,27 @@ void main() {
 
       expect(result.returnCode, -1);
       expect(result.exceptionInfo, contains("No sub-agent is called s1"));
+    });
+
+    test("an Omada member's sub-agent stays theirs, and foreground", () async {
+      await wire([
+        [saidOnly("one")],
+      ]);
+      final mine = delegation(participant: "general", omada: true);
+      final result = await mine.start(
+        id: "s1",
+        agent: "general",
+        prompt: "look",
+        background: true,
+      );
+      expect(result.output, "one");
+
+      final theirs = await delegation(
+        participant: "athena",
+        omada: true,
+      ).message("s1", "hi", callId: "m1");
+      expect(theirs.returnCode, -1);
+      expect(theirs.exceptionInfo, contains("No sub-agent is called s1"));
     });
 
     test("runs under its agent's own tools", () async {
@@ -1821,6 +1853,7 @@ void main() {
                 callId: id,
                 returnCode: 0,
                 output: startedInBackground(id, "general"),
+                backgrounded: true,
               ),
             ),
           ],
@@ -2003,6 +2036,7 @@ void main() {
                 callId: "s1",
                 returnCode: 0,
                 output: startedInBackground("s1", "general"),
+                backgrounded: true,
               ),
             ),
             MessagePart.toolCall(
@@ -2329,6 +2363,7 @@ void main() {
                 callId: "s1",
                 returnCode: 0,
                 output: startedInBackground("s1", "general"),
+                backgrounded: true,
               ),
             ),
           ],
@@ -2344,4 +2379,163 @@ void main() {
       expect(report.failed, isFalse);
     });
   });
+
+  group("a call that can be moved to the background", () {
+    Delegation raw({String participant = "athena", bool omada = false}) =>
+        backend.delegation!(
+          chat,
+          project: null,
+          conversation: const [],
+          compactions: const [],
+          parentChat: null,
+          participant: participant,
+          omada: omada,
+        );
+
+    test(
+      "an Omada member's call is theirs to stop, and not another's",
+      () async {
+        await wire([
+          [saidOnly("one")],
+        ]);
+        final hold = client.holds[0] = Completer<void>();
+        final action = await raw(
+          participant: "general",
+          omada: true,
+        ).start(id: "s1", agent: "general", prompt: "look");
+        await working("s1");
+
+        expect(action.canStop, isTrue);
+        expect(action.canBackground, isFalse);
+        expect(rooms.of(chatId).actionOf("s1")?.canStop, isTrue);
+
+        final theirs = await raw(omada: true).stop("s1");
+        expect(theirs.returnCode, -1);
+        expect(theirs.exceptionInfo, contains("No sub-agent is called s1"));
+
+        await action.stop();
+        hold.complete();
+        await action.result;
+      },
+    );
+
+    test(
+      "a foreground call moved midway answers at once, and reports once",
+      () async {
+        await wire([
+          [saidOnly("s1 done")],
+        ]);
+        final hold = client.holds[0] = Completer<void>();
+        final action = await raw().start(
+          id: "s1",
+          agent: "general",
+          prompt: "run",
+        );
+        await working("s1");
+        expect(action.canBackground, isTrue);
+        expect(action.canStop, isTrue);
+        final reported = repo
+            .inboxOf(chat)
+            .posted
+            .where((r) => r is SubAgentReport)
+            .cast<SubAgentReport>()
+            .first;
+
+        expect(await action.background(), isTrue);
+        final answer = await action.result;
+        expect(answer.backgrounded, isTrue);
+        expect(answer.output, startedInBackground("s1", "general"));
+        expect(action.canBackground, isFalse);
+        expect(rooms.of(chatId).running.value.single.background, isTrue);
+
+        hold.complete();
+        final report = await reported;
+        expect(report.callId, "s1");
+        expect(report.output, contains("s1 done"));
+        await TrackedDisk.atRest();
+        expect(
+          repo
+              .inboxOf(chat)
+              .unheard
+              .whereType<SubAgentReport>()
+              .map((r) => r.callId),
+          ["s1"],
+        );
+      },
+    );
+
+    test(
+      "stopping a foreground call answers it without stopping the turn",
+      () async {
+        await wire([
+          [saidOnly("halfway")],
+          [saidOnly("s1 done")],
+        ]);
+        final hold = client.holds[0] = Completer<void>();
+        final action = await raw().start(
+          id: "s1",
+          agent: "general",
+          prompt: "run",
+        );
+        await working("s1");
+
+        await action.stop();
+        hold.complete();
+        final answer = await action.result;
+        expect(answer.returnCode, -1);
+        expect(answer.exceptionInfo, contains("stopped"));
+      },
+    );
+  });
+}
+
+/// A turn's delegation as the tests ask it: each call answers with what the
+/// call waits on, as a foreground `task` or `send_message` does.
+class _Answered {
+  _Answered(this._inner);
+
+  final Delegation _inner;
+
+  bool get startsSessions => _inner.startsSessions;
+
+  bool get hasParent => _inner.hasParent;
+
+  Future<ShellResult> start({
+    required String id,
+    required String agent,
+    required String prompt,
+    bool fork = false,
+    bool background = false,
+  }) async => (await _inner.start(
+    id: id,
+    agent: agent,
+    prompt: prompt,
+    fork: fork,
+    background: background,
+  )).result;
+
+  Future<ShellResult> message(
+    String to,
+    String text, {
+    required String callId,
+    bool background = false,
+  }) async => (await _inner.message(
+    to,
+    text,
+    callId: callId,
+    background: background,
+  )).result;
+
+  Future<ChatState> startSession({
+    required String title,
+    required String prompt,
+    bool fork = false,
+  }) => _inner.startSession(title: title, prompt: prompt, fork: fork);
+
+  Future<ShellResult> stop(String id) => _inner.stop(id);
+
+  Future<ShellResult?> resume(String id, {required String callId}) =>
+      _inner.resume(id, callId: callId);
+
+  Future<void> cancel() => _inner.cancel();
 }

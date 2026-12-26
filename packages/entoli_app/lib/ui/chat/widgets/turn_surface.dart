@@ -1,19 +1,22 @@
 import "package:flutter/material.dart";
+import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:entoli_core/model/goal.dart" show ChatGoals;
 import "package:entoli_core/model/models.dart";
+import "package:entoli_core/model/plan.dart" show ChatPlans;
 import "package:entoli_core/model/room/room_state.dart";
 import "package:entoli_core/model/todo.dart" show ChatTodos;
+import "package:entoli_core/transcript/host.dart" show transcriptHostProvider;
 import "package:entoli_core/transcript/turn_driver.dart";
 
 import "../../../app/turn_surface.dart";
 import "approval_prompts.dart";
 import "browser_strip.dart";
-import "goal_strip.dart";
 import "question_panel.dart";
 import "resume_bar.dart";
 import "running_strip.dart";
 import "todo_strip.dart";
 import "waiting_tray.dart";
+import "work_strip.dart";
 
 /// Everything a turn puts on screen above whatever is used to answer it. The
 /// question panel is [TurnQuestions], beside this rather than in it: the chat
@@ -57,7 +60,15 @@ class TurnSurface extends StatelessWidget {
           queued: view.queued,
           onQueue: notifier.queueSteer,
           onSteer: notifier.steerQueued,
+          onSteerNow: notifier.steerNow,
           canSteer: (say) => notifier.steers(say.plainText),
+          // Read now is not offered while the turn is waiting on the user —
+          // for an answer, or on an approval banner — since what it is
+          // blocked on is then the user's to answer, not the step's to cut.
+          canSteerNow: (_) =>
+              view.roomPhase == RoomPhase.agentSpeaking &&
+              surface.approvals.isEmpty,
+          canEdit: notifier.waitingEditable,
           onWithdraw: (id) async {
             final said = await notifier.withdrawSay(id);
             if (said != null) onWithdrawn(said);
@@ -65,8 +76,30 @@ class TurnSurface extends StatelessWidget {
           onRemove: notifier.removeSay,
         ),
         TodoStrip(list: chat?.todos),
-        GoalStrip(goal: chat?.goal, onCommand: notifier.send),
+        if (chat != null) _WorkStrip(chat: chat, onCommand: notifier.send),
       ],
+    );
+  }
+}
+
+/// [WorkStrip] with the plan's progress read off `PLAN.md` through the app's
+/// [planProvider], which reads again whenever a plan write or record lands.
+class _WorkStrip extends ConsumerWidget {
+  const _WorkStrip({required this.chat, required this.onCommand});
+
+  final Chat chat;
+  final ValueChanged<String> onCommand;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final document = ref
+        .watch(ref.read(transcriptHostProvider).plan(chat.state.id))
+        .value;
+    return WorkStrip(
+      goal: chat.goal,
+      plan: chat.planState,
+      progress: document?.progress,
+      onCommand: onCommand,
     );
   }
 }

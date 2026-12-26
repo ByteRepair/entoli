@@ -3,6 +3,7 @@ import "conversation_ref.dart";
 import "models.dart" show ChatState, ConversationCompaction, Message, ToolCall;
 import "shell.dart" show ShellResult;
 import "tool_arg.dart";
+import "turn_action.dart";
 
 /// The name a sub-agent sends to, to reach whoever started it.
 const parentAddress = "parent";
@@ -21,8 +22,8 @@ String? waitsOn(ToolCall call) => switch (call.name) {
 /// What one turn may hand to other conversations, and how it reaches them: the
 /// port the `task`, `send_message`, `start_session` and `stop` tools speak to.
 abstract interface class Delegation {
-  /// Whether this conversation may start sub-sessions: a chat's turn, never a
-  /// sub-agent's or a sub-session's.
+  /// Whether this conversation may start sub-sessions: a chat's turn outside
+  /// an Omada room, never a sub-agent's or a sub-session's.
   bool get startsSessions;
 
   /// Whether another conversation started this one, so it has a parent to
@@ -30,9 +31,10 @@ abstract interface class Delegation {
   bool get hasParent;
 
   /// Start sub-agent [id] as `@`[agent] on [prompt], over a copy of this
-  /// conversation where it [fork]s; the answer returns, or reaches this
-  /// conversation's inbox in the [background].
-  Future<ShellResult> start({
+  /// conversation where it [fork]s. What answers the call is the action's
+  /// result: its answer, or the started-in-the-background fact where
+  /// [background] or its handle's [TurnAction.background] leaves it running.
+  Future<TurnAction> start({
     required String id,
     required String agent,
     required String prompt,
@@ -42,7 +44,7 @@ abstract interface class Delegation {
 
   /// Say [text] to [to], a sub-agent or sub-session this conversation started,
   /// or [parentAddress]; [callId] names the message in a sub-agent's transcript.
-  Future<ShellResult> message(
+  Future<TurnAction> message(
     String to,
     String text, {
     required String callId,
@@ -68,7 +70,9 @@ abstract interface class Delegation {
 
 /// What [ref]'s turn hands work to, for a turn in [project] whose conversation is
 /// [conversation], summarized as far as [compactions] go; [parentChat] is the
-/// chat that started [ref]'s chat as a sub-session, if one did.
+/// chat that started [ref]'s chat as a sub-session, if one did. [participant]
+/// is who answers the turn, which scopes a room's sub-agents to its member;
+/// [omada] is whether the project runs as a team room.
 typedef DelegationFactory =
     Delegation Function(
       ConversationRef ref, {
@@ -76,4 +80,6 @@ typedef DelegationFactory =
       required List<Message> conversation,
       required List<ConversationCompaction> compactions,
       required String? parentChat,
+      required String participant,
+      required bool omada,
     });

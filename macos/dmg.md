@@ -60,10 +60,11 @@ volume laid out by `dmg-layout.applescript` run against it — had its
 (deliberately named nothing like `.DS_Store`: Finder parses the file only in
 the volume it is copied into). The background that session bound is committed
 beside it: `dmg-background.tiff`, two images per screen scale merged by
-`tiffutil -cathidpicheck` from `dmg-background.swift`'s renders — which types
-`cookie.svg`'s `bgGrad` stops, and is the authoring tool the pair of them
-regenerate from; a single 2x PNG once rendered unscaled and cropped, which is
-why the layering. `make-dmg.sh` copies the pair into the staging volume
+`tiffutil -cathidpicheck` from `dmg-background.swift`'s renders — which takes
+Deep sunset's colours from `cookie.svg` (its dark blue and mid blue, darkened
+at the bottom for the white copy, with the cyan and the bottom-corner pink as
+glows) and is the authoring tool the pair of them regenerate from; a single 2x
+PNG once rendered unscaled and cropped, which is why the layering. `make-dmg.sh` copies the pair into the staging volume
 (`.DS_Store`, `.background/background.tiff`), stages the bundle's `.icns` as
 `.VolumeIcon.icns` — found in the bundle rather than named, the `.icon`
 package being the authority for that string, with an absent one a line and

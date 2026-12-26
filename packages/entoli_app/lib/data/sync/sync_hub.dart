@@ -30,6 +30,7 @@ import "chat_resources.dart";
 import "chat_writes.dart";
 import "cloud/cloud_sync.dart";
 import "copy_transfers.dart";
+import "crypto.dart";
 import "driven_turns.dart";
 import "offline_chats.dart";
 import "paired_chats.dart";
@@ -65,6 +66,7 @@ export "signaling/pairing_payload.dart"
 class SyncHub implements ArtifactBytes {
   SyncHub({
     required this.identity,
+    required this.crypto,
     required this.registry,
     required AppSettings Function() settings,
     String? Function()? turnPassword,
@@ -84,6 +86,7 @@ class SyncHub implements ArtifactBytes {
     );
     _signaling = SyncPairing(
       identity: identity,
+      crypto: crypto,
       registry: registry,
       settings: settings,
       turnPassword: turnPassword,
@@ -101,6 +104,10 @@ class SyncHub implements ArtifactBytes {
   }
 
   final SyncIdentity identity;
+
+  /// This device's libsodium state; sync's cryptography all comes from it.
+  final SyncCrypto crypto;
+
   final DeviceRegistry registry;
 
   /// The user's own devices meeting through iCloud, where this build can.
@@ -278,7 +285,9 @@ class SyncHub implements ArtifactBytes {
     SyncChatStart() ||
     SyncTurnResume() ||
     SyncTurnAbort() ||
-    SyncSubAgentStop() ||
+    SyncCallStop() ||
+    SyncCallBackground() ||
+    SyncSteerNow() ||
     SyncApprovalRespond() ||
     SyncQuestionsRespond() ||
     SyncEditResend() ||
@@ -357,6 +366,8 @@ class SyncHub implements ArtifactBytes {
       _chats.transfers.progress;
   ValueListenable<Map<String, int>> get mirrorLoads => _chats.loads;
   Stream<String> get mirrorUpdates => _chats.updates;
+  Stream<RepublishedArtifact> get artifactRepublished =>
+      _mirroring.artifactRepublished;
   SyncByteCache get byteCache => _chats.byteCache;
   ValueNotifier<Set<String>> get servedChats => _peers.servedChats;
 
@@ -413,8 +424,12 @@ class SyncHub implements ArtifactBytes {
 
   Future<void> resumeRemote(String chatId) => _turns.resume(chatId);
   Future<void> abortRemote(String chatId) => _turns.abort(chatId);
-  Future<void> stopSubAgentRemote(String chatId, String agentId) =>
-      _turns.stopSubAgent(chatId, agentId);
+  Future<void> stopCallRemote(String chatId, String callId) =>
+      _turns.stopCall(chatId, callId);
+  Future<void> backgroundCallRemote(String chatId, String callId) =>
+      _turns.backgroundCall(chatId, callId);
+  Future<void> steerNowRemote(String chatId, String messageId) =>
+      _turns.steerNow(chatId, messageId);
   Future<void> respondRemoteApproval(
     String chatId,
     String approvalId,
@@ -450,6 +465,8 @@ class SyncHub implements ArtifactBytes {
     String? status,
     String? retry,
     List<RunningSubAgent> subAgents = const [],
+    List<SyncSteering> steering = const [],
+    List<String> calls = const [],
   }) => _turns.publish(
     chatId,
     running: running,
@@ -458,6 +475,8 @@ class SyncHub implements ArtifactBytes {
     status: status,
     retry: retry,
     subAgents: subAgents,
+    steering: steering,
+    calls: calls,
   );
 
   /// Any message straight to the chat's home device, for a test of what that
@@ -582,10 +601,11 @@ class SyncHub implements ArtifactBytes {
     // reads it.
     await _peers.dispose();
     await _offline.settled();
-    _mirroring.dispose();
+    await _mirroring.dispose();
     _projects.dispose();
     await _chats.dispose();
     await _subAgents.dispose();
     await _signaling.dispose();
+    crypto.dispose();
   }
 }

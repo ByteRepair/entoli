@@ -1,6 +1,6 @@
 import "dart:async";
 
-import "package:flutter/foundation.dart" show ValueListenable;
+import "package:flutter/foundation.dart" show ValueListenable, ValueNotifier;
 
 import "app_settings.dart" show AppSettings, ImageQuality, ReasoningEffort;
 import "ask.dart";
@@ -10,6 +10,7 @@ import "builtin_project.dart";
 import "chat_log.dart";
 import "goal.dart";
 import "model_capability.dart";
+import "plan.dart";
 import "models.dart";
 import "permission.dart";
 import "provider_usage.dart";
@@ -232,6 +233,21 @@ class SteerEvent extends AgentEvent {
 class SteerInbox {
   final List<Message> _pending = [];
   bool _closed = false;
+  final ValueNotifier<int> _preempts = ValueNotifier(0);
+
+  /// How many times the user has asked for the box to be read now rather than
+  /// at the next step boundary: the turn ends what it is blocked on and reads
+  /// it. A change is a request.
+  ValueListenable<int> get preempts => _preempts;
+
+  /// Ask the turn this box belongs to to read it at the step it is on, ending
+  /// whatever it is blocked on. False once the turn is over: what it never
+  /// read is queued after it.
+  bool preempt() {
+    if (_closed) return false;
+    _preempts.value++;
+    return true;
+  }
 
   /// False once the turn is over, when the say has to be queued instead.
   bool offer(Message message) {
@@ -241,6 +257,9 @@ class SteerInbox {
   }
 
   List<Message> get pending => List.unmodifiable(_pending);
+
+  /// Whether the say [id] is still waiting to be read here.
+  bool holds(String id) => _pending.any((m) => m.id == id);
 
   Message? withdraw(String id) {
     final at = _pending.indexWhere((m) => m.id == id);
@@ -267,6 +286,17 @@ class GoalEvent extends AgentEvent {
   const GoalEvent(this.change, this.objective, {this.reason});
   final GoalChange change;
   final String objective;
+  final String? reason;
+}
+
+/// The turn moved the chat's plan: activated by Go, or done when its last task
+/// was ticked. The room writes it to the log as a `plan` record after the
+/// reply, its [title] naming the plan the mark is about. See "Plans" in
+/// `packages/entoli_core/lib/model/goals.md`.
+class PlanEvent extends AgentEvent {
+  const PlanEvent(this.change, {this.title, this.reason});
+  final PlanChange change;
+  final String? title;
   final String? reason;
 }
 
@@ -445,8 +475,7 @@ class TurnSettings {
 
   /// How many model calls this turn may make before it stops. The app's own
   /// answer for the level that resolved the turn — a project's own, else the
-  /// app default, else the backend's. The backend's [BuiltinOptions.stepLimit]
-  /// is the floor this can only name a value for, not widen.
+  /// app default, else the backend's. `0` removes the limit.
   final int? turnMaxSteps;
 
   /// The user's Maximum response length, and whether it caps every reply
@@ -463,6 +492,10 @@ class TurnSettings {
   /// a clear mid-turn lands before the next review; null is a turn with no room
   /// behind it.
   final GoalReader? goal;
+
+  /// The chat's plan, read the same way: a pause or a clear mid-turn lands
+  /// before the next nudge.
+  final PlanReader? plan;
 
   const TurnSettings({
     this.memory = MemorySettings.off,
@@ -491,6 +524,7 @@ class TurnSettings {
     this.madeUsingEntoli = AppSettings.defaultMadeUsingEntoli,
     this.policy = noPolicy,
     this.goal,
+    this.plan,
   });
 }
 
@@ -728,10 +762,10 @@ abstract class AgentBackend {
   /// Release resources for a chat (keeps on-disk data).
   Future<void> disposeChat(String chatId);
 
-  /// End the chat's persistent shell in [project]'s workspace, where the
-  /// shell runs one: the chat is leaving that project, and its shell is
-  /// standing in the directory that moves out from under it. The chat's
-  /// session and running turn are kept — a move is not a delete.
+  /// Forget what the chat's shell kept in [project]'s workspace, where the
+  /// shell runs: the chat is leaving that project, and the state it stands on
+  /// is in a directory that moves out from under it. The chat's session and
+  /// running turn are kept — a move is not a delete.
   void closeChatShell(String chatId, {required String? project});
 
   Future<List<ModelOption>> models();

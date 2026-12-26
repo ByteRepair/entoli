@@ -2,6 +2,7 @@ import "ask.dart";
 import "l10n/translation.dart";
 import "models.dart";
 import "tool_arg.dart";
+import "work.dart";
 
 /// The tool names, here rather than beside the schemas so every reader that
 /// recognises a call by name — the dispatch, a test, a sync peer, the chat
@@ -10,6 +11,216 @@ const planAddToolName = "plan_add";
 const planNextToolName = "plan_next";
 const planDoneToolName = "plan_done";
 const presentPlanToolName = "present_plan";
+
+/// Where a plan stands; only [active] is carried on at a stop. The tasks
+/// themselves are `PLAN.md`'s; this is the lifecycle the user owns. [cleared]
+/// is kept as a tombstone so a cleared plan is not mistaken for one never
+/// started.
+enum PlanStatus {
+  active,
+  paused,
+  done,
+  cleared;
+
+  /// What the strip and the plan page call this state: "Plan paused".
+  Phrase get label => switch (this) {
+    PlanStatus.active => Phrase((tr) => tr.transcript.planActive),
+    PlanStatus.paused => Phrase((tr) => tr.transcript.planPaused),
+    PlanStatus.done => Phrase((tr) => tr.transcript.planDone),
+    PlanStatus.cleared => Phrase((tr) => tr.transcript.planCleared),
+  };
+}
+
+/// What a `plan` record moved the plan to, and what its row calls it; an
+/// extension because the change enum lives in `models.dart`, under these.
+extension PlanChangeLifecycle on PlanChange {
+  /// Where this change leaves the plan, or null where it moved nothing.
+  PlanStatus? get statusAfter => switch (this) {
+    PlanChange.activated || PlanChange.resumed => PlanStatus.active,
+    PlanChange.paused => PlanStatus.paused,
+    PlanChange.done => PlanStatus.done,
+    PlanChange.cleared => PlanStatus.cleared,
+    // Nothing moved, so there is no status to leave it in; [PlanState.of]
+    // reads this as no change.
+    PlanChange.answered => null,
+  };
+
+  Phrase get label => switch (this) {
+    PlanChange.activated => Phrase((tr) => tr.transcript.planStarted),
+    PlanChange.resumed => Phrase((tr) => tr.transcript.planResumed),
+    PlanChange.paused => PlanStatus.paused.label,
+    PlanChange.done => PlanStatus.done.label,
+    PlanChange.cleared => PlanStatus.cleared.label,
+    PlanChange.answered => Phrase((tr) => tr.transcript.planAnswered),
+  };
+}
+
+/// A chat's plan as it stands, the fold of the `plan` records on the thread
+/// ([PlanState.of]), so a restart rebuilds it and a rewind takes it away.
+class PlanState implements WorkState {
+  const PlanState({this.title, this.status = PlanStatus.active, this.reason});
+
+  /// The plan's title, from `present_plan`; null where none was named. Marks
+  /// about another title move nothing.
+  final String? title;
+
+  final PlanStatus status;
+
+  /// Why it stands where it does: the user pausing it, or the work ending.
+  final String? reason;
+
+  /// The plan [marks] leave: activation starts one, a clear ends it, and a
+  /// mark about another title, or after a clear, moves nothing.
+  static PlanState? of(Iterable<PlanMark> marks) {
+    PlanState? state;
+    for (final mark in marks) {
+      if (!mark.change.changesWork) continue;
+      final starts = mark.change.startsWork;
+      if (!starts &&
+          (state == null || state.isCleared || state.title != mark.title)) {
+        continue;
+      }
+      final status = mark.change.statusAfter!;
+      state = PlanState(
+        title: mark.title,
+        status: status,
+        reason: status == PlanStatus.active ? null : mark.reason,
+      );
+    }
+    return state;
+  }
+
+  @override
+  bool get isActive => status == PlanStatus.active;
+
+  bool get isPaused => status == PlanStatus.paused;
+
+  bool get isCleared => status == PlanStatus.cleared;
+
+  /// This plan while it stands, or null once cleared: a cleared plan's file is
+  /// kept, and its commands answer as for none.
+  PlanState? get live => isCleared ? null : this;
+
+  /// Where the plan stands, in one line: "Plan active: Ship it".
+  String headline(Translations tr) => tr.model.statusObjective(
+    objective: title ?? tr.transcript.plan,
+    status: status.label.said(tr),
+  );
+
+  /// Where a plan stands, as an answered row says it; none, and a cleared
+  /// plan, answer as none.
+  static String answerOf(PlanState? plan) {
+    final live = plan?.live;
+    return live == null ? "No plan is underway" : live.headline(englishWords);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is PlanState &&
+      other.title == title &&
+      other.status == status &&
+      other.reason == reason;
+
+  @override
+  int get hashCode => Object.hash(title, status, reason);
+}
+
+extension ChatPlans on Chat {
+  PlanState? get planState => PlanState.of(planMarks);
+}
+
+/// The chat's plan as a turn reaches it, read at every stop so a pause or a
+/// clear mid-turn lands before the next nudge.
+typedef PlanReader = PlanState? Function();
+
+/// What the model reads in place of `/plan resume`; worded from the log by the
+/// projection, so a reload and a resend read the same.
+const planResumedText =
+    "The user resumed the plan set earlier in this conversation. Carry on with "
+    "its tasks in $planFileName until every one is done, calling "
+    "$planDoneToolName as each is finished, and finish with a reply that shows "
+    "what you checked.";
+
+sealed class PlanCommand
+    implements WorkCommand<PlanState, PlanChange, String?> {
+  const PlanCommand();
+
+  /// The command [arguments] names; a word that is not a verb shows where the
+  /// plan stands, so a mistyped verb leaves a row rather than doing anything.
+  static PlanCommand parse(String arguments) =>
+      switch (arguments.trim().toLowerCase()) {
+        "pause" => const PlanPause(),
+        "resume" => const PlanResume(),
+        final word when workClearWords.contains(word) => const PlanClear(),
+        _ => const PlanShow(),
+      };
+
+  /// The message that sends this command — the inverse of [parse].
+  @override
+  String get text;
+
+  @override
+  String? get modelText => null;
+}
+
+class PlanShow extends PlanCommand {
+  const PlanShow();
+
+  @override
+  String get text => "/plan";
+
+  @override
+  WorkStep<PlanChange, String?> onWork(PlanState? work) => const WorkAnswers();
+}
+
+class PlanPause extends PlanCommand {
+  const PlanPause();
+
+  @override
+  String get text => "/plan pause";
+
+  @override
+  WorkStep<PlanChange, String?> onWork(PlanState? work) =>
+      work != null && work.isActive
+      ? WorkMoves(PlanChange.paused, (
+          detail: work.title,
+          reason: workPausedReason,
+        ))
+      : const WorkAnswers();
+}
+
+class PlanResume extends PlanCommand {
+  const PlanResume();
+
+  @override
+  String get text => "/plan resume";
+
+  @override
+  String get modelText => planResumedText;
+
+  /// Only a paused plan resumes: an active or finished one is answered.
+  @override
+  WorkStep<PlanChange, String?> onWork(PlanState? work) =>
+      work != null && work.isPaused
+      ? WorkStarts(PlanChange.resumed, (
+          detail: work.title,
+          reason: null,
+        ), tooEarly: englishWords.transcript.waitBeforeResumingPlan)
+      : const WorkAnswers();
+}
+
+/// `/plan clear`, and the words for it.
+class PlanClear extends PlanCommand {
+  const PlanClear();
+
+  @override
+  String get text => "/plan clear";
+
+  @override
+  WorkStep<PlanChange, String?> onWork(PlanState? work) => work == null
+      ? const WorkAnswers()
+      : WorkMoves(PlanChange.cleared, (detail: work.title, reason: null));
+}
 
 /// The calls that can have changed the plan by the time their result lands:
 /// the plan tools, and the file tools the model edits `PLAN.md` with.
@@ -73,6 +284,9 @@ class PlanTask {
   /// How the task will be done, as markdown, dedented; empty where the task
   /// has none.
   final String details;
+
+  /// The task as the model and the chat read it: "2. Check the log".
+  String get label => "$index. $text";
 }
 
 enum PlanTaskStatus { pending, inProgress, done }
@@ -92,17 +306,14 @@ final _bullet = RegExp(r"^[-*]\s+(.*)$");
 final _marker = RegExp(r"^\[([ xX~])\]\s*(.*)$");
 final _markerOnly = RegExp(r"\[[ xX~]\]");
 final _hashes = RegExp(r"^#+\s*");
+final _indent = RegExp(r"^\s");
+final _bulletHead = RegExp(r"^([-*]\s+)");
 
 /// How far a task's details are indented under its line: a markdown list
 /// item's continuation.
 const _detailIndent = "  ";
 
-/// The plan's tasks, grouped under the headings they sat under; liberal,
-/// because the file is also the model's own writing: a bare bullet counts as
-/// pending, a task before any heading sits under the default one, and a heading
-/// with no tasks under it is not a section.
-List<PlanSection> planSectionsFrom(String? text) {
-  if (text == null) return const [];
+List<PlanSection> _sectionsFrom(String text) {
   final sections = <PlanSection>[];
   var heading = planDefaultSection;
   var tasks = <PlanTask>[];
@@ -133,8 +344,7 @@ List<PlanSection> planSectionsFrom(String? text) {
   }
 
   for (final line in text.split("\n")) {
-    if (open != null &&
-        (line.trim().isEmpty || line.startsWith(RegExp(r"\s")))) {
+    if (open != null && (line.trim().isEmpty || _indent.hasMatch(line))) {
       details.add(line);
       continue;
     }
@@ -150,10 +360,6 @@ List<PlanSection> planSectionsFrom(String? text) {
   closeSection();
   return sections;
 }
-
-List<PlanTask> planTasksFrom(String? text) => [
-  for (final section in planSectionsFrom(text)) ...section.tasks,
-];
 
 String _dedent(List<String> lines) => [
   for (final line in lines)
@@ -183,130 +389,154 @@ String _dedent(List<String> lines) => [
   return (status: PlanTaskStatus.pending, text: plain);
 }
 
-(int done, int total) planProgress(String? text) =>
-    progressOf(planTasksFrom(text));
+/// A `PLAN.md`: the tasks a plan holds, and the line edits that move them. The
+/// file is also the model's own writing — see "The plan (PLAN.md)" in
+/// `packages/entoli_core/lib/agent/tools/AGENTS.md` — so reading it is liberal
+/// and every edit rewrites one line, the rest of the file standing.
+class PlanDocument {
+  PlanDocument(this.text);
 
-(int done, int total) progressOf(List<PlanTask> tasks) =>
-    (tasks.where((t) => t.status == PlanTaskStatus.done).length, tasks.length);
+  /// No file yet: what the tools edit before the model has written one.
+  static final empty = PlanDocument("");
 
-(int done, int total) sectionsProgress(List<PlanSection> sections) =>
-    progressOf([for (final s in sections) ...s.tasks]);
+  /// [text] as a chat's plan, or null where there is none to show: no file,
+  /// or one that holds no tasks.
+  static PlanDocument? of(String? text) {
+    if (text == null) return null;
+    final plan = PlanDocument(text);
+    return plan.tasks.isEmpty ? null : plan;
+  }
 
-PlanTask? planNext(String? text) => planTasksFrom(
-  text,
-).where((t) => t.status == PlanTaskStatus.pending).firstOrNull;
+  /// The file's markdown, as `PLAN.md` holds it or as an edit just left it.
+  final String text;
 
-PlanTask? planInProgress(String? text) => planTasksFrom(
-  text,
-).where((t) => t.status == PlanTaskStatus.inProgress).firstOrNull;
+  /// The plan's tasks, grouped under the headings they sat under; liberal,
+  /// because the file is also the model's own writing: a bare bullet counts as
+  /// pending, a task before any heading sits under the default one, and a
+  /// heading with no tasks under it is not a section.
+  late final List<PlanSection> sections = _sectionsFrom(text);
+
+  /// Every task, in the file's order — the numbering the tools speak.
+  late final List<PlanTask> tasks = [
+    for (final section in sections) ...section.tasks,
+  ];
+
+  /// How many tasks are done, of how many.
+  late final (int done, int total) progress = (
+    tasks.where((t) => t.status == PlanTaskStatus.done).length,
+    tasks.length,
+  );
+
+  /// The first task not yet done, or null where every one is.
+  PlanTask? get next => _first(PlanTaskStatus.pending);
+
+  /// The first task being worked on, or null where none is.
+  PlanTask? get inProgress => _first(PlanTaskStatus.inProgress);
+
+  PlanTask? _first(PlanTaskStatus status) =>
+      tasks.where((t) => t.status == status).firstOrNull;
+
+  /// [task] as the model named it — a number or the start of the task's text —
+  /// matched against the plan's tasks; null where nothing matches or several
+  /// do, since the caller refuses rather than guesses.
+  PlanTask? find(String task) {
+    final trimmed = task.trim();
+    if (trimmed.isEmpty) return null;
+    final n = int.tryParse(trimmed);
+    if (n != null) return n < 1 || n > tasks.length ? null : tasks[n - 1];
+    final needle = trimmed.toLowerCase();
+    final hits = tasks
+        .where((t) => t.text.toLowerCase().startsWith(needle))
+        .toList();
+    return hits.length == 1 ? hits.single : null;
+  }
+
+  /// The tasks whose text holds [task], what a refusal names when [find]
+  /// matched nothing, kept beside the matcher so the two cannot drift apart.
+  List<PlanTask> candidates(String task) {
+    final needle = task.trim().toLowerCase();
+    if (needle.isEmpty) return const [];
+    return tasks.where((t) => t.text.toLowerCase().contains(needle)).toList();
+  }
+
+  /// This plan with [task] added to the end of [section], with [details]
+  /// indented under it, creating the heading where neither the section nor the
+  /// file exists yet; the rest of the file stands, since the prose in it is not
+  /// ours to rewrite.
+  PlanDocument add(String task, {String? section, String details = ""}) {
+    final named = section?.trim() ?? "";
+    final heading = named.isEmpty ? planDefaultSection : named;
+    final entry = [
+      "- [ ] ${task.trim()}",
+      for (final line in details.trim().split("\n"))
+        if (details.trim().isNotEmpty)
+          line.trim().isEmpty ? "" : "$_detailIndent${line.trimRight()}",
+    ];
+    if (text.trim().isEmpty) {
+      return PlanDocument("# Plan\n\n## $heading\n\n${entry.join("\n")}\n");
+    }
+    final lines = text.split("\n");
+    var at = -1;
+    for (var i = 0; i < lines.length; i++) {
+      if (lines[i].trim() != "## $heading") continue;
+      // The section runs to the next heading; the task goes after whatever it
+      // holds, ahead of the blank lines that close it.
+      at = i + 1;
+      while (at < lines.length && !lines[at].startsWith("#")) {
+        at++;
+      }
+      while (at > i + 1 && lines[at - 1].trim().isEmpty) {
+        at--;
+      }
+      // A section with nothing in it yet keeps the blank line under its
+      // heading.
+      if (at == i + 1) {
+        final rest = lines.sublist(at).skipWhile((l) => l.trim().isEmpty);
+        return PlanDocument(
+          [...lines.sublist(0, at), "", ...entry, "", ...rest].join("\n"),
+        );
+      }
+      break;
+    }
+    // A section nobody wrote yet is opened at the end, so the task is not
+    // filed under whatever heading came before it.
+    if (at < 0) {
+      return PlanDocument(
+        "${text.trimRight()}\n\n## $heading\n\n${entry.join("\n")}\n",
+      );
+    }
+    return PlanDocument(
+      [...lines.sublist(0, at), ...entry, ...lines.sublist(at)].join("\n"),
+    );
+  }
+
+  /// This plan with the task at [index] (1-based, as [tasks] numbers them) set
+  /// to [status]; only that line's marker is rewritten, and null means no such
+  /// task.
+  PlanDocument? mark(int index, PlanTaskStatus status) {
+    final lines = text.split("\n");
+    var at = 0;
+    for (var i = 0; i < lines.length; i++) {
+      if (_taskLine(lines[i]) == null) continue;
+      at++;
+      if (at != index) continue;
+      final marker = switch (status) {
+        PlanTaskStatus.pending => "[ ]",
+        PlanTaskStatus.inProgress => "[~]",
+        PlanTaskStatus.done => "[x]",
+      };
+      lines[i] = _markerOnly.hasMatch(lines[i])
+          ? lines[i].replaceFirst(_markerOnly, marker)
+          : lines[i].replaceFirst(_bulletHead, "\$1$marker ");
+      return PlanDocument(lines.join("\n"));
+    }
+    return null;
+  }
+}
 
 /// Whether a tool named [toolName] can change the plan; a `bash` that rewrites
 /// it is not among them, as [planRevision] says.
 bool writesPlan(String toolName) => _planWriters.contains(toolName);
-
-/// Whether a plan is under way: a task in progress, where a reply with no tool
-/// call is a stop in the middle.
-bool planUnderWay(String? text) =>
-    planTasksFrom(text).any((t) => t.status == PlanTaskStatus.inProgress);
-
-/// [task] as the model named it — a number or the start of the task's text —
-/// matched against the plan's tasks; null where nothing matches or several do,
-/// since the caller refuses rather than guesses.
-PlanTask? planFind(String? text, String task) {
-  final tasks = planTasksFrom(text);
-  final trimmed = task.trim();
-  if (trimmed.isEmpty) return null;
-  final n = int.tryParse(trimmed);
-  if (n != null) return n < 1 || n > tasks.length ? null : tasks[n - 1];
-  final needle = trimmed.toLowerCase();
-  final hits = tasks
-      .where((t) => t.text.toLowerCase().startsWith(needle))
-      .toList();
-  return hits.length == 1 ? hits.single : null;
-}
-
-/// The tasks whose text holds [task], what a refusal names when [planFind]
-/// matched nothing, kept beside the matcher so the two cannot drift apart.
-List<PlanTask> planCandidates(String? text, String task) {
-  final needle = task.trim().toLowerCase();
-  if (needle.isEmpty) return const [];
-  return planTasksFrom(
-    text,
-  ).where((t) => t.text.toLowerCase().contains(needle)).toList();
-}
-
-/// Add [task] to the end of [section], with [details] indented under it,
-/// creating the heading where neither the section nor the file exists yet; the
-/// rest of the file stands, since the prose in it is not ours to rewrite.
-String planAddTask(
-  String? text,
-  String task, {
-  String? section,
-  String details = "",
-}) {
-  final body = text ?? "";
-  final named = section?.trim() ?? "";
-  final heading = named.isEmpty ? planDefaultSection : named;
-  final entry = [
-    "- [ ] ${task.trim()}",
-    for (final line in details.trim().split("\n"))
-      if (details.trim().isNotEmpty)
-        line.trim().isEmpty ? "" : "$_detailIndent${line.trimRight()}",
-  ];
-  if (body.trim().isEmpty) {
-    return "# Plan\n\n## $heading\n\n${entry.join("\n")}\n";
-  }
-  final lines = body.split("\n");
-  var at = -1;
-  for (var i = 0; i < lines.length; i++) {
-    if (lines[i].trim() != "## $heading") continue;
-    // The section runs to the next heading; the task goes after whatever it
-    // holds, ahead of the blank lines that close it.
-    at = i + 1;
-    while (at < lines.length && !lines[at].startsWith("#")) {
-      at++;
-    }
-    while (at > i + 1 && lines[at - 1].trim().isEmpty) {
-      at--;
-    }
-    // A section with nothing in it yet keeps the blank line under its
-    // heading.
-    if (at == i + 1) {
-      final rest = lines.sublist(at).skipWhile((l) => l.trim().isEmpty);
-      return [...lines.sublist(0, at), "", ...entry, "", ...rest].join("\n");
-    }
-    break;
-  }
-  // A section nobody wrote yet is opened at the end, so the task is not
-  // filed under whatever heading came before it.
-  if (at < 0) {
-    return "${body.trimRight()}\n\n## $heading\n\n${entry.join("\n")}\n";
-  }
-  return [...lines.sublist(0, at), ...entry, ...lines.sublist(at)].join("\n");
-}
-
-/// Set the task at [index] (1-based, as [planTasksFrom] numbers them) to
-/// [status]; only that line's marker is rewritten, and null means no such task.
-String? planMark(String? text, int index, PlanTaskStatus status) {
-  if (text == null) return null;
-  final lines = text.split("\n");
-  var at = 0;
-  for (var i = 0; i < lines.length; i++) {
-    if (_taskLine(lines[i]) == null) continue;
-    at++;
-    if (at != index) continue;
-    final marker = switch (status) {
-      PlanTaskStatus.pending => "[ ]",
-      PlanTaskStatus.inProgress => "[~]",
-      PlanTaskStatus.done => "[x]",
-    };
-    lines[i] = _markerOnly.hasMatch(lines[i])
-        ? lines[i].replaceFirst(_markerOnly, marker)
-        : lines[i].replaceFirst(RegExp(r"^([-*]\s+)"), "\$1$marker ");
-    return lines.join("\n");
-  }
-  return null;
-}
 
 /// The `plan_add` tool's result; no index is claimed, since where the task went
 /// is a section's end, not necessarily the plan's, and the numbers the model

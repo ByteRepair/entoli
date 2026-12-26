@@ -136,51 +136,54 @@ void main() {
     },
   );
 
-  test("a reconnect's token goes to the peer and to nobody else", () async {
-    // A scan finds another Entoli and something answering 200 to anything;
-    // neither can prove it holds the token.
-    final stranger = SignalingRoutes();
-    addTearDown(stranger.close);
-    final bodies = <String, String>{};
-    client = LanSignaler(
-      probeTimeout: const Duration(milliseconds: 100),
-      client: MockClient((request) async {
-        final address = "${request.url.host}:${request.url.port}";
-        bodies[address] = "${bodies[address] ?? ""}${request.body}";
-        if (address == "192.168.1.8:47921") {
-          return http.Response(jsonEncode({"proof": "x", "sdp": "x"}), 200);
-        }
-        final routes = {"192.168.1.9:47921": stranger, ...lan}[address]!;
-        final reply = await routes.handle(
-          SignalingRequest(
-            request.method,
-            request.url.path,
-            body: request.body,
-          ),
-        );
-        return http.Response(reply.body, reply.status);
-      }),
-    );
-    // A "." is outside base64url, so no nonce or proof can contain it.
-    const token = "the.token";
-    host.allowReconnect(token);
-    answerWith("v=0 answer");
+  test(
+    "a reconnect's token is in no request, and only its host answers",
+    () async {
+      // A scan finds another Entoli and something answering 200 to anything;
+      // neither can prove it holds the token.
+      final stranger = SignalingRoutes();
+      addTearDown(stranger.close);
+      final bodies = <String, String>{};
+      client = LanSignaler(
+        probeTimeout: const Duration(milliseconds: 100),
+        client: MockClient((request) async {
+          final address = "${request.url.host}:${request.url.port}";
+          bodies[address] = "${bodies[address] ?? ""}${request.body}";
+          if (address == "192.168.1.8:47921") {
+            return http.Response(jsonEncode({"proof": "x", "sdp": "x"}), 200);
+          }
+          final routes = {"192.168.1.9:47921": stranger, ...lan}[address]!;
+          final reply = await routes.handle(
+            SignalingRequest(
+              request.method,
+              request.url.path,
+              body: request.body,
+            ),
+          );
+          return http.Response(reply.body, reply.status);
+        }),
+      );
+      // A "." is outside base64url, so no nonce or proof can contain it.
+      const token = "the.token";
+      host.allowReconnect(token);
+      answerWith("v=0 answer");
 
-    final result = await client.exchange(
-      addresses: [
-        "192.168.1.8:47921",
-        "192.168.1.9:47921",
-        "192.168.1.5:47921",
-      ],
-      token: token,
-      offer: () async => "v=0 offer",
-    );
+      final result = await client.exchange(
+        addresses: [
+          "192.168.1.8:47921",
+          "192.168.1.9:47921",
+          "192.168.1.5:47921",
+        ],
+        token: token,
+        offer: () async => "v=0 offer",
+      );
 
-    expect(result.address, "192.168.1.5:47921");
-    expect(bodies["192.168.1.8:47921"], isNot(contains(token)));
-    expect(bodies["192.168.1.9:47921"], isNot(contains(token)));
-    expect(bodies["192.168.1.5:47921"], contains(token));
-  });
+      expect(result.address, "192.168.1.5:47921");
+      for (final body in bodies.values) {
+        expect(body, isNot(contains(token)));
+      }
+    },
+  );
 
   test("a peer too old to have the probe is a version mismatch", () async {
     client = LanSignaler(

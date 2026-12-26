@@ -2,7 +2,7 @@ import "package:flutter/material.dart";
 
 import "../../../transcript/transcript.dart";
 import "../../translation.dart";
-import "goal_mark_row.dart";
+import "mark_row.dart";
 import "markdown_link.dart" show openMarkdownLink;
 import "message_text.dart";
 import "omada_separator.dart";
@@ -20,7 +20,7 @@ class TranscriptRowView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => switch (row) {
     final ModeRow row => ConversationSeparator(text: row.text(context.tr)),
-    final GoalRow row => GoalMarkRow(row: row),
+    final WorkRow row => MarkRow(row),
     CompactionRow(:final summary) => ConversationSeparator(
       text: CompactionRow.text.said(context.tr),
       body: MarkdownMessageText(
@@ -30,7 +30,7 @@ class TranscriptRowView extends StatelessWidget {
     ),
     CompactionFailedRow(:final reason) => ConversationSeparator(
       text: CompactionFailedRow.text.said(context.tr),
-      body: ErrorMessageText(reason),
+      body: ErrorMessageText(reason.said(context.tr)),
     ),
     final MessageRow row => message(row),
   };

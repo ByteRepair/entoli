@@ -9,6 +9,7 @@ import "package:entoli_core/model/conversation_ref.dart";
 import "package:entoli_core/model/config.dart";
 import "package:entoli_core/store/file_chat_store.dart";
 import "package:entoli_core/model/agent_backend.dart" show TurnSettings;
+import "package:entoli_core/model/agent_definition.dart";
 import "package:entoli_core/model/app_settings.dart";
 import "package:entoli_core/model/chat_meta.dart";
 import "package:entoli_core/model/chat_log.dart";
@@ -42,6 +43,7 @@ void main() {
     AppSettings settings, {
     PromptLibrary? library,
     ProjectFolders projectFolders = const ProjectFolders.none(),
+    bool Function(ModelChoice pick)? modelHere,
   }) => ChatRepository(
     FileChatStore(config),
     backend,
@@ -49,7 +51,35 @@ void main() {
     config,
     libraryFor: library == null ? null : (_) => library,
     projectFolders: (_) => projectFolders,
+    modelHere: modelHere ?? (_) => true,
   );
+
+  /// An agent whose file names [choice] as its preferred LLM.
+  PromptDocument agentWithPreferred(String name, ModelChoice choice) =>
+      AgentDefinition.of(
+        PromptDocument.parse(
+          CompletionKind.agent,
+          name,
+          "---\ndescription: d\n---\n\nBody.",
+        ),
+      ).withPreferredLlm(choice).document!;
+
+  /// A repo whose chat default is Anthropic and whose custom agent
+  /// `researcher` prefers `ollama-cloud/qwen-2.5`.
+  ChatRepository researcherRepo({bool Function(ModelChoice pick)? modelHere}) =>
+      repoWith(
+        AppSettings(
+          defaultProviderId: "anthropic",
+          defaultModelId: "claude-sonnet-4",
+        ),
+        library: PromptLibrary([
+          agentWithPreferred("researcher", (
+            providerId: "ollama-cloud",
+            modelId: "qwen-2.5",
+          )),
+        ]),
+        modelHere: modelHere,
+      );
 
   /// A chat that is on disk, the way one is by the time a prompt is sent.
   Future<Chat> savedChat(ChatRepository repo) async {
@@ -119,6 +149,91 @@ void main() {
 
     expect(backend.prompts.single.settings.provider, "ollama-cloud");
     expect(backend.prompts.single.settings.model, "qwen-2.5");
+  });
+
+  test("an agent's preferred LLM wins over the chat's model", () async {
+    final repo = researcherRepo();
+    final chat = await savedChat(repo);
+    pinChatModel(
+      chat.state.id,
+      provider: "anthropic",
+      model: "claude-sonnet-4",
+    );
+
+    await repo
+        .sendPrompt(
+          participant: "researcher",
+          ConversationRef.chat(chat.state.id),
+          userMessage("hi"),
+        )
+        .toList();
+
+    expect(backend.prompts.single.settings.provider, "ollama-cloud");
+    expect(backend.prompts.single.settings.model, "qwen-2.5");
+  });
+
+  test(
+    "a preferred LLM that is not available falls back to the chat's model",
+    () async {
+      final repo = researcherRepo(
+        modelHere: (pick) => pick.providerId != "ollama-cloud",
+      );
+      final chat = await savedChat(repo);
+
+      await repo
+          .sendPrompt(
+            participant: "researcher",
+            ConversationRef.chat(chat.state.id),
+            userMessage("hi"),
+          )
+          .toList();
+
+      expect(backend.prompts.single.settings.provider, "anthropic");
+      expect(backend.prompts.single.settings.model, "claude-sonnet-4");
+    },
+  );
+
+  test(
+    "an agent's preferred LLM sets the window its turns are measured against",
+    () async {
+      final repo = researcherRepo();
+      final chat = await savedChat(repo);
+      backend.windowHolder["claude-sonnet-4"] = 200000;
+      backend.windowHolder["qwen-2.5"] = 32000;
+
+      expect(await repo.contextWindowOf(chat.state.id), 200000);
+      expect(
+        await repo.contextWindowOf(chat.state.id, participant: "researcher"),
+        32000,
+      );
+
+      final unavailable = researcherRepo(
+        modelHere: (pick) => pick.providerId == "anthropic",
+      );
+      expect(
+        await unavailable.contextWindowOf(
+          chat.state.id,
+          participant: "researcher",
+        ),
+        200000,
+      );
+    },
+  );
+
+  test("compaction runs on the room's preferred LLM", () async {
+    final repo = researcherRepo();
+    final chat = await savedChat(repo);
+
+    await repo.compact(
+      ConversationRef.chat(chat.state.id),
+      history: const [],
+      compactions: const [],
+      instructions: null,
+      viewer: "researcher",
+    );
+
+    expect(backend.compactionCalls.single.settings.provider, "ollama-cloud");
+    expect(backend.compactionCalls.single.settings.model, "qwen-2.5");
   });
 
   test("a chat's own Thinking wins over the app's", () async {
@@ -343,7 +458,7 @@ void main() {
       expect(team.profile, isNotNull);
       expect(team.memory.autoMemory, isTrue);
       expect(team.sharedWorkspace, isTrue);
-      expect(team.disabled, {AgentCapability.task});
+      expect(team.disabled, isEmpty);
       // It ships the room's note, and reads the user's instruction files on
       // top of it.
       expect(team.bundledInstructions, myTeamNote);
@@ -430,7 +545,7 @@ void main() {
     );
 
     test(
-      "an Omada-on project drops the task tool; an off one keeps it",
+      "an Omada-on project runs the room note and keeps the task tool",
       () async {
         await repoWith(AppSettings()).createProject("team");
         // What the project settings page writes when Omada is flipped on.
@@ -450,7 +565,7 @@ void main() {
             .toList();
         final onSettings = backend.prompts.last.settings;
         expect(onSettings.bundledInstructions, myTeamNote);
-        expect(onSettings.disabled, contains(AgentCapability.task));
+        expect(onSettings.disabled, isEmpty);
         expect(onSettings.omada, isTrue);
 
         final off = await repo.createChat();
@@ -503,7 +618,7 @@ void main() {
     );
 
     test(
-      "a turn in My Team runs the room note and drops the task tool",
+      "a turn in My Team runs the room note and keeps the task tool",
       () async {
         final repo = repoWith(AppSettings());
         final chat = await repo.createChat(project: "my-team");
@@ -519,7 +634,7 @@ void main() {
 
         final settings = backend.prompts.single.settings;
         expect(settings.project, "my-team");
-        expect(settings.disabled, contains(AgentCapability.task));
+        expect(settings.disabled, isEmpty);
         expect(settings.bundledInstructions, myTeamNote);
         expect(settings.includesUserInstructions, isTrue);
       },
@@ -550,7 +665,7 @@ void main() {
             .toList();
 
         final settings = backend.prompts.single.settings;
-        expect(settings.disabled, isNot(contains(AgentCapability.task)));
+        expect(settings.omada, isFalse);
         expect(settings.bundledInstructions, contains("anonymous chat"));
       },
     );

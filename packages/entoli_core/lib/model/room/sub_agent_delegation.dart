@@ -10,6 +10,7 @@ class _TurnDelegation implements Delegation {
     required this.project,
     required this.conversation,
     required this.compactions,
+    this.owner,
     this.parent,
     this.sessions,
   });
@@ -19,6 +20,11 @@ class _TurnDelegation implements Delegation {
   final String? project;
   final List<Message> conversation;
   final List<ConversationCompaction> compactions;
+
+  /// Who answers a chat's turn, which owns the sub-agents its `task` starts;
+  /// null on a sub-agent's own turn, whose conversation is already its own.
+  final String? owner;
+
   final _Parent? parent;
   final SubSessions? sessions;
 
@@ -33,8 +39,14 @@ class _TurnDelegation implements Delegation {
   _Children get _children => _registry._childrenOf(_ref);
 
   /// Only a chat's sub-agents run in the background: a sub-agent's report
-  /// would reach nobody once the sub-agent had finished.
-  bool get _runsInBackground => _ref.isChat;
+  /// would reach nobody once the sub-agent had finished. An Omada room has
+  /// none: its owner is the member whose turn it is.
+  bool get _runsInBackground => _ref.isChat && owner == null;
+
+  /// How a stop under way ends a sub-agent: the app going away leaves it to
+  /// be carried on, the user's stop does not.
+  Stop get _how =>
+      _registry._leaving || _children.interrupts ? Stop.interrupt : Stop.abort;
 
   @override
   bool get startsSessions => sessions != null;
@@ -43,7 +55,7 @@ class _TurnDelegation implements Delegation {
   bool get hasParent => parent != null;
 
   @override
-  Future<ShellResult> start({
+  Future<TurnAction> start({
     required String id,
     required String agent,
     required String prompt,
@@ -59,30 +71,39 @@ class _TurnDelegation implements Delegation {
   }
 
   @override
-  Future<ShellResult> message(
+  Future<TurnAction> message(
     String to,
     String text, {
     required String callId,
     bool background = false,
   }) async {
-    if (to == parentAddress && parent != null) return parent!.tell(text);
+    if (to == parentAddress && parent != null) {
+      return SettledAction(callId, await parent!.tell(text));
+    }
     if (await _reopenChild(to) case final sub?) {
-      if (_children.at(to) case final working? when sub.room.state.isRunning) {
-        return _steer(sub, working, callId: callId, text: text);
+      if (_children.at(to, owner: owner) case final working?
+          when sub.room.state.isRunning) {
+        return SettledAction(
+          callId,
+          _steer(sub, working, callId: callId, text: text),
+        );
       }
       return _ask(sub, callId: callId, text: text, background: background);
     }
     final sessions = this.sessions;
     if (sessions != null && await sessions.has(to)) {
       await sessions.message(to, text);
-      return ShellResult(
-        returnCode: 0,
-        output:
-            "Sent to sub-session $to. How its turn ends reaches you as a "
-            "report.",
+      return SettledAction(
+        callId,
+        ShellResult(
+          returnCode: 0,
+          output:
+              "Sent to sub-session $to. How its turn ends reaches you as a "
+              "report.",
+        ),
       );
     }
-    return ShellResult.failed(await _unknown(to));
+    return SettledAction(callId, ShellResult.failed(await _unknown(to)));
   }
 
   /// [text] to [sub], at work answering [working]: read at its next step,
@@ -131,7 +152,7 @@ class _TurnDelegation implements Delegation {
   @override
   Future<ShellResult> stop(String id) async {
     if (_started.contains(id)) {
-      if (_children.at(id) == null) {
+      if (_children.at(id, owner: owner) == null) {
         return ShellResult(returnCode: 0, output: "Sub-agent $id is idle.");
       }
       await _children.stop(id);
@@ -154,41 +175,44 @@ class _TurnDelegation implements Delegation {
     final sub = await _reopenChild(id);
     if (sub == null) return null;
     if (sub.cutOff case final asked? when asked.id == callId) {
-      return _waitFor(sub, callId, () => _children.carryOn(sub, asked));
+      return _waitFor(
+        sub,
+        callId,
+        () => _children.carryOn(sub, asked, owner: owner),
+      );
     }
     // Finished as the turn waiting on it was cut off.
     return (await sub.answered(callId))?.resultFor(sub.who);
   }
 
-  /// [text] said to [sub] as the call [callId], and its answer as the
-  /// call's result — or, in the [background], word that it started, the
-  /// answer posted to this conversation's inbox when it lands.
-  Future<ShellResult> _ask(
+  /// [sub] asked what [text] says as [callId]: the one start path, whether
+  /// the call waits on the answer or leaves it in the background. What
+  /// answers the call is the action's result.
+  TurnAction _ask(
     _SubAgent sub, {
     required String callId,
     required String text,
     required bool background,
-  }) async {
-    if (_stopped) return _notAsked(sub);
+  }) {
+    if (_stopped) return SettledAction(callId, _notAsked(sub));
     final inBackground = background && _runsInBackground;
     _children.asked(
       sub,
       callId: callId,
       prompt: text,
       background: inBackground,
+      owner: owner,
     );
-    if (!inBackground) {
-      return _waitFor(
-        sub,
-        callId,
-        () => sub.inTurn(callId, () => sub.ask(callId, text)),
-      );
-    }
-    _children.inBackground(sub, callId, text, () => sub.ask(callId, text));
-    return ShellResult(
-      returnCode: 0,
-      output: startedInBackground(sub.id, sub.agent),
+    final action = _SubAgentAction(
+      this,
+      sub,
+      callId: callId,
+      text: text,
+      inBackground: inBackground,
     );
+    _children.attached(action);
+    inBackground ? action._startInBackground() : action._wait();
+    return action;
   }
 
   /// [answer] as the result of a call that waits on [sub], whom this turn's
@@ -214,11 +238,15 @@ class _TurnDelegation implements Delegation {
 
   /// The ids of the sub-agents this conversation started: transcripts are
   /// kept by id alone, whoever started them, so one is this conversation's
-  /// only where it started it — this run, or in a `task` it holds.
-  Set<String> get _started => {..._children.askedIds, ...taskIds(conversation)};
+  /// only where it started it — this run, or in a `task` it holds. In a team
+  /// room a member owns only the `task`s its own replies made.
+  Set<String> get _started => {
+    ..._children.askedIdsOf(owner),
+    ...taskIds(conversation, owner: owner),
+  };
 
   Future<_SubAgent?> _reopenChild(String id) =>
-      _children.reopen(id, conversation);
+      _children.reopen(id, conversation, owner: owner);
 
   Future<String> _unknown(String id) async {
     final known = [..._started, ...?await sessions?.ids()];
@@ -233,12 +261,137 @@ class _TurnDelegation implements Delegation {
   @override
   Future<void> cancel() async {
     _stopped = true;
-    final how = _registry._leaving || _children.interrupts
-        ? Stop.interrupt
-        : Stop.abort;
     final waited = [..._waitedOn];
     _waitedOn.clear();
-    await Future.wait(waited.map((wait) => wait.stop(how)));
+    await Future.wait(waited.map((wait) => wait.stop(_how)));
+  }
+}
+
+/// A call waiting on [sub]: foreground it answers with what the sub-agent
+/// answers, background it answers at once and the report reaches the inbox
+/// when the answer lands. Either way it is one start, so moving the call
+/// between them asks the sub-agent once.
+final class _SubAgentAction implements TurnAction {
+  _SubAgentAction(
+    this._delegation,
+    this._sub, {
+    required this.callId,
+    required this.text,
+    required this.inBackground,
+  });
+
+  final _TurnDelegation _delegation;
+  final _SubAgent _sub;
+
+  @override
+  final String callId;
+
+  /// What it was asked.
+  final String text;
+
+  /// Whether the call has been answered as one in the background — started
+  /// there, or moved there since: its answer is the inbox's when it lands.
+  bool inBackground;
+
+  final _answer = Completer<ShellResult>();
+  _Wait? _held;
+
+  @override
+  bool get canStop =>
+      _delegation._children.at(_sub.id, owner: _delegation.owner) != null;
+
+  @override
+  bool get canBackground =>
+      _delegation._runsInBackground && !inBackground && !_answer.isCompleted;
+
+  @override
+  Future<ShellResult> get result => _answer.future;
+
+  /// What the call answers with once it is moved to the background.
+  ShellResult get backgroundAnswer => ShellResult(
+    returnCode: 0,
+    output: startedInBackground(_sub.id, _sub.agent),
+    backgrounded: true,
+  );
+
+  @override
+  ValueListenable<String?>? get output => null;
+
+  /// The foreground's: the turn waits on it, and its stop stops the
+  /// sub-agent's turn for the call.
+  void _wait() {
+    final wait = _Wait(_sub, callId);
+    _held = wait;
+    _delegation._waitedOn.add(wait);
+    _sub
+        .inTurn(callId, () => _sub.ask(callId, text))
+        .then(
+          (answer) {
+            _settled(wait);
+            try {
+              if (_answer.isCompleted) {
+                // Moved to the background while it ran: the inbox hears how
+                // it ended.
+                _delegation._children.report(_sub, callId, answer);
+              } else {
+                _answer.complete(answer.resultFor(_sub.who));
+              }
+            } catch (e) {
+              logFailure("subagents", "no answer for ${_sub.id}", e);
+              if (!_answer.isCompleted) {
+                _answer.complete(ShellResult.failed("$e"));
+              }
+            }
+          },
+          onError: (Object e) {
+            _settled(wait);
+            if (!_answer.isCompleted) {
+              _answer.complete(ShellResult.failed("$e"));
+            }
+          },
+        );
+  }
+
+  void _settled(_Wait wait) {
+    _delegation._waitedOn.remove(wait);
+    if (_held == wait) _held = null;
+    wait.over();
+  }
+
+  /// The background's: the report goes to the inbox, and the call is
+  /// answered at once.
+  void _startInBackground() {
+    _delegation._children.inBackground(
+      _sub,
+      callId,
+      text,
+      () => _sub.ask(callId, text),
+    );
+    if (!_answer.isCompleted) _answer.complete(backgroundAnswer);
+  }
+
+  @override
+  Future<bool> background() async {
+    if (!canBackground) return false;
+    inBackground = true;
+    _delegation._children.backgrounded(_sub, callId: callId, prompt: text);
+    // The turn's stop no longer reaches it: it is the chat's sub-agent now,
+    // and what it answers is the inbox's.
+    final wait = _held;
+    if (wait != null) _settled(wait);
+    if (!_answer.isCompleted) _answer.complete(backgroundAnswer);
+    return true;
+  }
+
+  @override
+  Future<void> stop() async {
+    // Answered as the background's: the sub-agent is the chat's to stop.
+    if (inBackground) {
+      if (canStop) await _delegation._children.stop(_sub.id);
+      return;
+    }
+    final wait = _held;
+    if (wait != null) await wait.stop(_delegation._how);
   }
 }
 
@@ -250,10 +403,13 @@ String startedInBackground(String id, String agent) =>
     "more.";
 
 /// The ids of the `task` calls in [conversation]: the sub-agents it started.
-Set<String> taskIds(List<Message> conversation) => {
+/// With [owner], only those in a reply [owner] wrote, an Omada member's own
+/// sub-agents.
+Set<String> taskIds(List<Message> conversation, {String? owner}) => {
   for (final message in conversation)
-    for (final part in message.parts.whereType<ToolCallPart>())
-      if (part.toolCall.name == taskToolName) part.toolCall.id,
+    if (owner == null || nameOf(message.author) == owner)
+      for (final part in message.parts.whereType<ToolCallPart>())
+        if (part.toolCall.name == taskToolName) part.toolCall.id,
 };
 
 /// A call waiting on [sub]'s answer, which the turn that made it stops.
@@ -273,6 +429,6 @@ final class _Wait {
 
   void over() {
     sub.room.heldStops.drop(callId);
-    _over.complete();
+    if (!_over.isCompleted) _over.complete();
   }
 }

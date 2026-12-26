@@ -5,7 +5,7 @@ import "package:flutter_riverpod/misc.dart" show ProviderListenable;
 
 import "../model/agent_face.dart";
 import "../model/cards/mcp_setup.dart";
-import "../model/plan.dart" show PlanSection;
+import "../model/plan.dart" show PlanDocument;
 import "../model/room/room_state.dart" show ChatViewState;
 import "../model/shell_job.dart" show ShellJob;
 import "../model/sub_agents.dart" show RunningSubAgent;
@@ -25,8 +25,8 @@ abstract interface class TranscriptHost {
   /// The chat as it stands, which a background job and an open detail follow.
   ProviderListenable<ChatViewState> view(String chatId);
 
-  /// The chat's `PLAN.md`, parsed; null where it has none.
-  ProviderListenable<AsyncValue<List<PlanSection>?>> plan(String chatId);
+  /// The chat's `PLAN.md`; null where it has none, or it holds no tasks.
+  ProviderListenable<AsyncValue<PlanDocument?>> plan(String chatId);
 
   /// Sub-agent [call]'s transcript, as a detail follows it.
   ProviderListenable<LiveMessage> subAgent(SubAgentCall call);
@@ -36,8 +36,6 @@ abstract interface class TranscriptHost {
     String chatId,
     String id,
   );
-
-  Future<void> stopSubAgent(String chatId, String id);
 
   /// The face of member [name] in [project]; null where it has none.
   ProviderListenable<AsyncValue<AgentFace?>> face({
@@ -53,8 +51,6 @@ abstract interface class TranscriptHost {
 
   /// The end of running [job]'s log as it grows.
   ProviderListenable<AsyncValue<String>> jobLog(String chatId, ShellJob job);
-
-  Future<void> stopJob(String chatId, int jobId);
 
   /// Where chat [chatId]'s commands ran: a job's whole log is there, and the
   /// viewer's Files open it.
