@@ -267,6 +267,7 @@ class PermissionRule {
     required this.pattern,
     this.decision,
     this.unconfined = false,
+    this.network = false,
     this.writes = const [],
     this.origin,
   });
@@ -290,22 +291,24 @@ class PermissionRule {
   final PermissionDecision? decision;
 
   /// What a matching `bash` command may touch once it runs, whoever decided it
-  /// runs: no Landlock at all, or the turn's grant plus [writes], independent
-  /// of [decision]; other tools ignore both.
+  /// runs: no Landlock at all, the network beyond localhost, or the turn's
+  /// grant plus [writes], independent of [decision]; other tools ignore them.
   final bool unconfined;
+  final bool network;
   final List<String> writes;
 
   /// Whether a rule for [tool] can shape the sandbox: only a command runs in
   /// one.
   static bool takesSandbox(String tool) => tool == bashToolName || tool == "*";
 
-  /// Whether [unconfined] and [writes] mean anything here: a blocked command
-  /// never runs.
+  /// Whether [unconfined], [network] and [writes] mean anything here: a blocked
+  /// command never runs.
   bool get setsSandbox =>
       takesSandbox(tool) && decision != PermissionDecision.deny;
 
   bool get saysNothing =>
-      decision == null && !(setsSandbox && (unconfined || writes.isNotEmpty));
+      decision == null &&
+      !(setsSandbox && (unconfined || network || writes.isNotEmpty));
 
   /// Which tier carried this rule, stamped when a turn's settings are composed
   /// and not persisted, so a rule moved between files is stamped anew; null on
@@ -319,6 +322,7 @@ class PermissionRule {
         ? null
         : _decision(json["decision"] as String?),
     unconfined: json["unconfined"] == true,
+    network: json["network"] == true,
     writes: [
       for (final w in (json["sandboxWrites"] as List<dynamic>? ?? const []))
         if (w is String) w,
@@ -333,6 +337,7 @@ class PermissionRule {
     "pattern": pattern,
     if (decision != null) "decision": decision!.name,
     if (unconfined) "unconfined": true,
+    if (network) "network": true,
     if (writes.isNotEmpty) "sandboxWrites": writes,
   };
 
@@ -341,6 +346,7 @@ class PermissionRule {
     pattern: pattern,
     decision: decision,
     unconfined: unconfined,
+    network: network,
     writes: writes,
     origin: origin ?? this.origin,
   );
@@ -356,6 +362,7 @@ class PermissionRule {
         },
         decision: decision,
         unconfined: unconfined,
+        network: network,
         writes: [for (final w in writes) resolve(w)],
         origin: origin,
       );
@@ -368,30 +375,36 @@ class PermissionRule {
       other.pattern == pattern &&
       other.decision == decision &&
       other.unconfined == unconfined &&
+      other.network == network &&
       other.writes.length == writes.length &&
       other.writes.toSet().containsAll(writes);
 
   @override
-  int get hashCode => Object.hash(tool, pattern, decision, unconfined);
+  int get hashCode => Object.hash(tool, pattern, decision, unconfined, network);
 
   @override
   String toString() =>
-      "$decision${unconfined ? " unconfined" : ""} $tool $pattern";
+      "$decision${unconfined ? " unconfined" : ""}"
+      "${network ? " network" : ""} $tool $pattern";
 }
 
 /// The sandbox the rules set for one run of [segments]; confinement is per run,
-/// so the run is unconfined only where every segment that could use the freedom
-/// matches an unconfined rule, and a segment the parse proves reads only
-/// (`podman ps | head`) does not hold it confined. Only grants combine here.
-({bool unconfined, List<String> writes}) rulesSandbox(
+/// so the run is unconfined or networked only where every segment that could
+/// use the freedom matches a rule granting it, and a segment the parse proves
+/// reads only (`podman ps | head`) does not hold it back. Only grants combine
+/// here.
+({bool unconfined, bool network, List<String> writes}) rulesSandbox(
   List<PermissionRule> rules,
   List<String> segments,
 ) {
   var matched = false;
   var unconfined = true;
+  var networkMatched = false;
+  var network = true;
   final writes = <String>{};
   for (final segment in segments) {
     var segmentUnconfined = false;
+    var segmentNetwork = false;
     final subject = _subjectOf(segment);
     if (subject != null) {
       for (final rule in rules) {
@@ -399,6 +412,7 @@ class PermissionRule {
           continue;
         }
         if (rule.unconfined) segmentUnconfined = true;
+        if (rule.network) segmentNetwork = true;
         writes.addAll(rule.writes);
       }
     }
@@ -407,8 +421,17 @@ class PermissionRule {
     } else if (!readsOnly(segment)) {
       unconfined = false;
     }
+    if (segmentNetwork) {
+      networkMatched = true;
+    } else if (!readsOnly(segment)) {
+      network = false;
+    }
   }
-  return (unconfined: matched && unconfined, writes: writes.toList());
+  return (
+    unconfined: matched && unconfined,
+    network: networkMatched && network,
+    writes: writes.toList(),
+  );
 }
 
 /// Reads a persisted rule list; entries that do not parse are skipped rather
@@ -689,6 +712,7 @@ PermissionRule? ruleFromApproval(ToolApproval? approval) {
         tool: bashToolName,
         pattern: _commandPrefix(command.trim()),
         decision: PermissionDecision.allow,
+        network: approval.network,
       );
     case "read" || "write" || "edit":
       final path = approval.argumentsText ?? "";

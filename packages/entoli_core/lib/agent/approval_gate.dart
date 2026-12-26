@@ -207,10 +207,11 @@ class ApprovalGate {
       analysis.modelableSegments ?? const [],
     );
     if (ruled.unconfined) return null;
+    final granted = ruled.network ? sandbox.copyWith(network: true) : sandbox;
     return ruled.writes.isEmpty
-        ? sandbox
-        : sandbox.copyWith(
-            extraWrites: [...sandbox.extraWrites, ...ruled.writes],
+        ? granted
+        : granted.copyWith(
+            extraWrites: [...granted.extraWrites, ...ruled.writes],
           );
   }
 
@@ -256,7 +257,7 @@ class ApprovalGate {
     // Whether a sandbox holds the command: its own, or the OS's on the app.
     final held = sandbox != null || (analysis != null && shell.heldByOs);
     // The OS's holds nothing back from the network.
-    final online = sandbox == null || exit != null;
+    final online = sandbox == null || exit != null || sandbox.network;
     // No mode judges a held command, so a rule that could match a part it
     // cannot read has to stand here.
     bool hides(PermissionDecision decision) =>

@@ -173,6 +173,14 @@ class _PermissionRuleDialogState extends State<PermissionRuleDialog> {
                     onSubmitted: (_) => _save(),
                   ),
                 ],
+                if (_draft.scope != RuleScope.anywhere)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(tr.settings.networkAccess),
+                    subtitle: Text(tr.settings.networkAccessHelp),
+                    value: _draft.network,
+                    onChanged: (on) => setState(() => _draft.network = on),
+                  ),
               ],
               if (problem != null && problem.english.isNotEmpty) ...[
                 const SizedBox(height: 16),

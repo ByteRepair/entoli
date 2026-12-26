@@ -18,6 +18,7 @@ import "../../providers.dart";
 import "../settings/llm_settings.dart" show ApproveModeChoice;
 import "../settings/scoped.dart";
 import "../settings/terminal_settings.dart" show SandboxSettings;
+import "../settings/permissions_section.dart";
 import "package:entoli_core/view/widgets/busy.dart";
 import "../widgets/destructive_button.dart";
 import "../widgets/enabled_rows.dart";
@@ -358,7 +359,13 @@ class ChatSettingsFields extends ConsumerWidget {
         ],
         SectionHeader(tr.chat.agent),
         ApproveModeChoice(at: at),
-        if (!mirrored) SandboxSettings(at: at),
+        if (!mirrored) ...[
+          SandboxSettings(at: at),
+          PermissionRulesSection(
+            at: at,
+            description: tr.settings.standingRulesConsultedBeforeThe,
+          ),
+        ],
         const Divider(),
         SectionHeader(tr.catalog.memory),
         // On stores nothing, the chat following the project, and off stores
