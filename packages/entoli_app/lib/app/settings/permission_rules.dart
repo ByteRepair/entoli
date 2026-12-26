@@ -162,7 +162,7 @@ class PermissionRuleDraft {
       pattern: pattern.trim(),
       decision: decision,
       unconfined: scope == RuleScope.anywhere,
-      network: takesScope && network,
+      network: takesScope && scope != RuleScope.anywhere && network,
       writes: scope == RuleScope.folders ? folderList : const [],
     );
   }

@@ -237,13 +237,9 @@ class BashTool extends AgentTool {
     );
     // Nothing is asked for where no sandbox would hold the run: it is off, or
     // a no-sandbox rule covers the command.
-    final asked = confined == null
+    final exit = confined == null
         ? null
         : SandboxExit.askedBy(call.argumentsJson, offered: exits);
-    // A rule's network grant already gives the command what this asks for.
-    final exit = asked == SandboxExit.network && confined!.network
-        ? null
-        : asked;
     final sandbox = exit == null ? confined : exit.from(confined!);
     final outcome = GateOutcome();
     yield* turn.gate.decide(

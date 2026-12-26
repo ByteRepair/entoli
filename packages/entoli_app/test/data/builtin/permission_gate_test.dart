@@ -907,6 +907,32 @@ void main() {
       expect(results(events).decidedBy, PermissionSource.sandbox);
     });
 
+    test("a network rule still shows the exit on the banner", () async {
+      final events = await agentOver(
+        FakeLlmClient([
+          [
+            bashCall("git push origin main", extra: {"network": true}),
+          ],
+          [finish],
+        ]),
+        approveMode: ApproveMode.ask,
+        approvals: [ApprovalResponse.alwaysAllowProject],
+        permissions: [
+          const PermissionRule(
+            tool: "bash",
+            pattern: "git push *",
+            decision: PermissionDecision.ask,
+            network: true,
+          ),
+        ],
+      ).run(userMessage("go")).toList();
+      expect(
+        events.whereType<ApprovalRequestEvent>().single.approval.network,
+        isTrue,
+      );
+      expect(shell.sandboxes.single!.network, isTrue);
+    });
+
     test(
       "a segment the network rule does not match keeps the run offline",
       () async {

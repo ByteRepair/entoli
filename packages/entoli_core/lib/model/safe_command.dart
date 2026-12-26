@@ -385,6 +385,24 @@ bool readsOnly(String segment) {
   return profile.modelable && profile.reach == SegmentReach.nonModifying;
 }
 
+/// Whether [segment] could reach a host: not proven non-modifying, or a git
+/// command that asks a remote (`git ls-remote`, `git remote show`) though it
+/// writes nothing — "reads only" is not "offline". With [profile] supplied,
+/// [segment] need not be profiled again.
+bool reachesNetwork(String segment, [SegmentProfile? profile]) {
+  final read = profile ?? profileSegment(segment);
+  if (!read.modelable || read.reach != SegmentReach.nonModifying) return true;
+  final words = plainCommand(segment)?.words;
+  if (words == null || words.isEmpty || words.first.toLowerCase() != "git") {
+    return false;
+  }
+  final git = _gitWords(words);
+  if (git.length < 2) return false;
+  final sub = git[1].toLowerCase();
+  return sub == "ls-remote" ||
+      (sub == "remote" && git.length > 2 && git[2].toLowerCase() == "show");
+}
+
 /// Whether `git` [words] are a plain use of one of [subcommands]: no `-c`
 /// (configuration in the command decides what later git tools run), no
 /// guarded argument, and no bare name after `branch` or `tag` — `git branch

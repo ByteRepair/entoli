@@ -17,7 +17,7 @@ import "safe_command.dart"
         fetchFamilyPrograms,
         fetchUrls,
         profileSegment,
-        readsOnly;
+        reachesNetwork;
 import "shell.dart" show bashToolName, pathInside;
 import "sandbox_exit.dart";
 import "shell_command_analysis.dart"
@@ -416,14 +416,17 @@ class PermissionRule {
         writes.addAll(rule.writes);
       }
     }
+    final profile = profileSegment(segment);
+    final reads =
+        profile.modelable && profile.reach == SegmentReach.nonModifying;
     if (segmentUnconfined) {
       matched = true;
-    } else if (!readsOnly(segment)) {
+    } else if (!reads) {
       unconfined = false;
     }
     if (segmentNetwork) {
       networkMatched = true;
-    } else if (!readsOnly(segment)) {
+    } else if (reachesNetwork(segment, profile)) {
       network = false;
     }
   }
@@ -699,7 +702,8 @@ PermissionRule? ruleFromApproval(ToolApproval? approval) {
       // one: the standing answer is the same `webfetch *` a webfetch banner
       // writes.
       final segments = ShellCommandAnalysis.parse(command).modelableSegments;
-      if (segments != null &&
+      if (!approval.network &&
+          segments != null &&
           segments.length == 1 &&
           profileSegment(segments.single).reach == SegmentReach.network) {
         return const PermissionRule(

@@ -533,6 +533,17 @@ void main() {
       expect(rule.pattern, "git push *");
       expect(rule.decision, PermissionDecision.allow);
       expect(rule.network, isTrue);
+
+      final fetch = ruleFromApproval(
+        ToolApproval(
+          id: "a",
+          toolName: "bash",
+          argumentsText: "curl https://example.com/data.json",
+          network: true,
+        ),
+      );
+      expect(fetch!.tool, "bash");
+      expect(fetch.network, isTrue);
     });
   });
 
@@ -803,6 +814,14 @@ void main() {
       expect(
         rulesSandbox([networked], ["git push origin", "touch x"]).network,
         isFalse,
+      );
+      expect(
+        rulesSandbox(
+          [networked],
+          ["git push origin", "git ls-remote origin"],
+        ).network,
+        isFalse,
+        reason: "a read-only git command can still reach a remote",
       );
       expect(rulesSandbox([networked], ["npm install"]).network, isFalse);
       expect(rulesSandbox([networked], const []).network, isFalse);
