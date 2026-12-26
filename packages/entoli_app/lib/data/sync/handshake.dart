@@ -20,13 +20,13 @@ import "crypto.dart";
 ///
 /// `v` is the highest protocol version each side speaks and `min` the oldest;
 /// both use the highest they share, so a build that only adds what an older
-/// one ignores still connects to one that has not updated yet. The agreed
-/// version is signed with the transcript.
+/// one ignores still connects to one that has not updated yet. Both sides'
+/// ranges and the agreed version are signed with the transcript.
 ///
 /// Every cryptographic step is libsodium's: ephemeral `crypto_kx` keypairs are
-/// exchanged, each side signs the transcript — the agreed version, both
-/// ephemeral keys and both identity keys, in fixed role order — with its
-/// Ed25519 identity key (`crypto_sign`), and both derive the channel keys
+/// exchanged, each side signs the transcript — both version ranges, the agreed
+/// version, both ephemeral keys and both identity keys, in fixed role order —
+/// with its Ed25519 identity key (`crypto_sign`), and both derive the channel keys
 /// with `crypto_kx` and a BLAKE2b hash keyed by the pairing secret. The
 /// pairing secret never crossed the network — it came in the QR or the typed
 /// code — so a machine in the middle that substitutes its own ephemeral keys
@@ -89,19 +89,20 @@ class Handshake {
     final sodium = crypto.sodium;
     final eph = sodium.crypto.kx.keyPair();
     try {
-      Map<String, Object> hello() => {
+      Map<String, Object> header() => {
         "v": version,
         "min": minVersion,
         "role": initiator ? "i" : "j",
+      };
+      Map<String, Object> hello() => {
+        ...header(),
         "id": crypto.id,
         "pk": crypto.publicKeyB64,
         "eph": base64Encode(eph.publicKey),
         "name": name,
       };
-      Future<({Map<String, dynamic> json, int agreed})> receive({
-        bool hello = true,
-        int? agreed,
-      }) async {
+      Future<({Map<String, dynamic> json, int agreed, int low, int high})>
+      receive({bool hello = true, int? agreed}) async {
         final line = utf8.decode(
           await reader.next().timeout(timeout, onTimeout: _timedOut),
         );
@@ -115,15 +116,7 @@ class Handshake {
           // Said back before giving up, so the other side reads a mismatch
           // too rather than waiting out its timeout. It may be gone already.
           try {
-            await raw.send(
-              utf8.encode(
-                jsonEncode({
-                  "v": version,
-                  "min": minVersion,
-                  "role": initiator ? "i" : "j",
-                }),
-              ),
-            );
+            await raw.send(utf8.encode(jsonEncode(header())));
           } catch (_) {}
           rethrow;
         }
@@ -156,11 +149,17 @@ class Handshake {
       );
 
       // Fixed order by role, so both sides hash the same bytes — local
-      // first would have each side signing its own ordering. The agreed
-      // version is first after the context, so a peer cannot be talked into
-      // another one unnoticed.
+      // first would have each side signing its own ordering. Both advertised
+      // version ranges and the agreed version are first after the context, so
+      // rewriting a range to force another version fails the signature.
+      final initiatorRange = initiator
+          ? "$minVersion-$version"
+          : "${received.low}-${received.high}";
+      final joinerRange = initiator
+          ? "${received.low}-${received.high}"
+          : "$minVersion-$version";
       final transcript = Uint8List.fromList([
-        ...utf8.encode("$_sigContext:$agreed"),
+        ...utf8.encode("$_sigContext:$initiatorRange:$joinerRange:$agreed"),
         ...(initiator ? eph.publicKey : remoteEph),
         ...(initiator ? remoteEph : eph.publicKey),
         ...(initiator ? crypto.publicKey : remotePk),
@@ -185,9 +184,7 @@ class Handshake {
         await raw.send(
           utf8.encode(
             jsonEncode({
-              "v": version,
-              "min": minVersion,
-              "role": "i",
+              ...header(),
               "sig": base64Encode(crypto.sign(transcript)),
             }),
           ),
@@ -289,13 +286,15 @@ class Handshake {
   ///
   /// The version range is read first, so a peer this build cannot agree with
   /// is told it is a mismatch before anything about the message's shape is
-  /// looked at.
-  ({Map<String, dynamic> json, int agreed}) parse(
+  /// looked at. Returns the message, the version agreed, and the range its
+  /// sender claimed.
+  ({Map<String, dynamic> json, int agreed, int low, int high}) parse(
     String line, {
     bool hello = true,
   }) {
     final json = jsonDecode(line) as Map<String, dynamic>;
-    final agreed = _agreedWith(json);
+    final theirs = _rangeOf(json);
+    final agreed = _agreedWith(theirs);
     for (final field in [
       "role",
       if (hello) ...["id", "pk", "eph"],
@@ -304,16 +303,13 @@ class Handshake {
         throw HandshakeException("handshake message missing $field");
       }
     }
-    return (json: json, agreed: agreed);
+    return (json: json, agreed: agreed, low: theirs.low, high: theirs.high);
   }
 
   /// The range of protocol versions a message says its sender speaks: `v` is
   /// its highest, `min` its oldest, and a build that sends no `min` speaks
   /// only its `v`.
   ({int low, int high}) _rangeOf(Map<String, dynamic> json) {
-    if (!json.containsKey("v")) {
-      throw const HandshakeException("handshake message missing v");
-    }
     final high = json["v"];
     final low = json["min"] ?? high;
     if (high is! int || low is! int || low > high) {
@@ -322,10 +318,9 @@ class Handshake {
     return (low: low, high: high);
   }
 
-  /// The highest version both this build and [json]'s sender speak, or a
-  /// mismatch where their ranges do not meet.
-  int _agreedWith(Map<String, dynamic> json) {
-    final theirs = _rangeOf(json);
+  /// The highest version both this build and [theirs] speak, or a mismatch
+  /// where the ranges do not meet.
+  int _agreedWith(({int low, int high}) theirs) {
     final high = theirs.high < version ? theirs.high : version;
     final low = theirs.low > minVersion ? theirs.low : minVersion;
     if (low > high) {
@@ -344,14 +339,11 @@ class Handshake {
   /// oracle for and one online guess per connection attempt.
   static String formatSas(List<int> bytes) {
     const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-    final ten = List<int>.filled(10, 0);
-    for (var i = 0; i < bytes.length && i < 10; i++) {
-      ten[i] = bytes[i];
-    }
     String word(int at) {
-      final bits = ten
-          .sublist(at, at + 5)
-          .fold(0, (held, b) => (held << 8) | b);
+      var bits = 0;
+      for (var i = at; i < at + 5; i++) {
+        bits = (bits << 8) | (i < bytes.length ? bytes[i] : 0);
+      }
       return [
         for (var shift = 35; shift >= 0; shift -= 5)
           alphabet[(bits >> shift) & 31],

@@ -90,14 +90,14 @@ class ChatWrites implements RemoteChats, SyncFeature {
     String chatId,
     SyncMessage Function(String requestId) message,
   ) async {
-    final host = _chats.mirrorInUse(chatId)?.deviceName ?? "The chat's device";
     final reply = await _host.requests.reply(
       _chats.hostOf(chatId),
       chatId,
       message,
     );
-    if (reply == null) throw RemoteWriteFailed("$host did not answer.");
-    if (!reply.ok) throw RemoteWriteFailed("$host refused the change.");
+    String name() => _chats.deviceNameOf(chatId) ?? "The chat's device";
+    if (reply == null) throw RemoteWriteFailed("${name()} did not answer.");
+    if (!reply.ok) throw RemoteWriteFailed("${name()} refused the change.");
   }
 
   // ------------------------------------------------------- the home device

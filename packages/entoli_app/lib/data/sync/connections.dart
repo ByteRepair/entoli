@@ -340,7 +340,6 @@ class PeerConnections {
         deviceName: (peerDevice?.name.isNotEmpty ?? false)
             ? peerDevice!.name
             : peer.name,
-        protocolVersion: handshake.agreedVersion!,
         onClose: () => _onPeerGone(deviceId),
       );
       final hello = _pump(live, channel);

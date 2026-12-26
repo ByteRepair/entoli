@@ -31,9 +31,9 @@ message. Three plaintext messages:
     joiner -> initiator  {"v","min","role":"j", ...same..., "sig"}
     initiator -> joiner  {"v","min","role":"i","sig"}
 
-Both sides sign the transcript (the agreed version, both ephemeral keys, both
-identity keys, in fixed role order) with their Ed25519 identity key
-(`crypto_sign`). Channel keys are `crypto_kx` over the two ephemeral X25519
+Both sides sign the transcript (both version ranges, the agreed version, both
+ephemeral keys, both identity keys, in fixed role order) with their Ed25519
+identity key (`crypto_sign`). Channel keys are `crypto_kx` over the two ephemeral X25519
 keys, under a BLAKE2b hash keyed by the pairing secret
 (`crypto_generichash`); the pairing secret never crossed the network. The SAS
 (sixteen base32 characters in four groups, eighty bits) is derived beside the
@@ -52,9 +52,9 @@ before anything else.** `SyncIdentity.protocolVersion` is the highest, bumped
 by any change an older build could not read; `minProtocolVersion` is the
 oldest it still speaks, raised with it when this build can no longer speak the
 older one at all. The two devices use the highest version both ranges contain,
-and the agreed version is signed with the transcript, so a build that only
-adds what an older one ignores still connects to a device that has not updated
-yet. `parse` reads the range before any other field, so a peer whose range
+and both ranges and the agreed version are signed with the transcript, so a
+build that only adds what an older one ignores still connects to a device that
+has not updated yet. `parse` reads the range before any other field, so a peer whose range
 does not meet ours is told it is a mismatch rather than what field it lacks;
 the side that finds it sends back a bare `{"v","min","role"}` before giving
 up, so the other side refuses too instead of timing out. Both throw

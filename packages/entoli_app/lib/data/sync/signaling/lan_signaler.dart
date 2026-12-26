@@ -36,25 +36,33 @@ class LanSignaler {
     Duration timeout = const Duration(seconds: 45),
   }) async {
     Object? last;
-    String? offerSdp;
+    String? prepared;
     final heard = <_Probed>{};
     final made = token.isEmpty ? null : SignalingRoutes.probeFor(token);
     await for (final (address, probed) in Stream.fromFutures(
-      addresses.toSet().map((address) => _probe(address, token, made)),
+      addresses.toSet().map((address) => _probe(address, made)),
     )) {
       heard.add(probed);
       if (probed != _Probed.ok) continue;
-      offerSdp ??= await offer();
+      if (prepared == null) {
+        final sdp = await offer();
+        prepared = jsonEncode({
+          if (code.isNotEmpty) "code": code,
+          if (made != null) ...{
+            "nonce": made.probe["nonce"]!,
+            "proof": SignalingRoutes.offerProof(
+              token,
+              made.probe["nonce"]!,
+              sdp,
+            ),
+          },
+          "sdp": sdp,
+        });
+      }
+      final offerBody = prepared;
       try {
         return (
-          answer: await _exchange(
-            address,
-            code,
-            token,
-            made?.probe["nonce"] ?? "",
-            offerSdp,
-            timeout,
-          ),
+          answer: await _exchange(address, offerBody, timeout),
           address: address,
         );
       } catch (error) {
@@ -83,16 +91,15 @@ class LanSignaler {
   }
 
   /// The address and what it answered: [_Probed.ok] only from a host that
-  /// proved it holds [token], where there is one.
+  /// proved it holds the token [made] was probed for, where there is one.
   // shortcut: the timeout abandons the connect rather than cancelling it, so
   // a dead address holds a socket until the OS gives up; fine at a /24.
   Future<(String, _Probed)> _probe(
     String address,
-    String token,
     ({Map<String, String> probe, bool Function(Object?) isAnswer})? made,
   ) async {
     try {
-      if (token.isEmpty || made == null) {
+      if (made == null) {
         final response = await client
             .get(Uri.parse("http://$address${SignalingRoutes.healthPath}"))
             .timeout(probeTimeout);
@@ -119,10 +126,7 @@ class LanSignaler {
 
   Future<String> _exchange(
     String address,
-    String code,
-    String token,
-    String nonce,
-    String offerSdp,
+    String body,
     Duration timeout,
   ) async {
     final uri = Uri.parse("http://$address${SignalingRoutes.offerPath}");
@@ -130,14 +134,7 @@ class LanSignaler {
         .post(
           uri,
           headers: const {"content-type": "application/json"},
-          body: jsonEncode({
-            if (code.isNotEmpty) "code": code,
-            if (token.isNotEmpty) ...{
-              "nonce": nonce,
-              "proof": SignalingRoutes.offerProof(token, nonce, offerSdp),
-            },
-            "sdp": offerSdp,
-          }),
+          body: body,
         )
         .timeout(timeout);
     if (response.statusCode != 200) {

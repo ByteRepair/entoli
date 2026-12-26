@@ -18,18 +18,19 @@ void main() {
     String nonce = "n1",
     String sdp = "v=0 offer",
     String method = "POST",
-    bool proof = true,
+    bool rawToken = false,
+    String? proof,
   }) => routes.handle(
     SignalingRequest(
       method,
       "/entoli/offer",
       body: jsonEncode({
         "code": ?code,
-        if (token != null && proof) ...{
+        if (token != null && rawToken) "token": token,
+        if (proof != null || (token != null && !rawToken)) ...{
           "nonce": nonce,
-          "proof": SignalingRoutes.offerProof(token, nonce, sdp),
+          "proof": proof ?? SignalingRoutes.offerProof(token!, nonce, sdp),
         },
-        if (token != null && !proof) "token": token,
         "sdp": sdp,
       }),
     ),
@@ -85,28 +86,15 @@ void main() {
 
     // The raw token is no longer what an offer carries.
     routes.allowReconnect("tok");
-    expect((await offer(token: "tok", proof: false)).status, 403);
+    expect((await offer(token: "tok", rawToken: true)).status, 403);
   });
 
   test("a proof for another offer or nonce is refused", () async {
     routes.allowReconnect("tok");
     answerWith("v=0 answer");
 
-    Future<SignalingReply> attempt(String proof, String sdp) => routes.handle(
-      SignalingRequest(
-        "POST",
-        "/entoli/offer",
-        body: jsonEncode({"nonce": "n1", "proof": proof, "sdp": sdp}),
-      ),
-    );
-
-    expect(
-      (await attempt(
-        SignalingRoutes.offerProof("tok", "n1", "one"),
-        "two",
-      )).status,
-      403,
-    );
+    final other = SignalingRoutes.offerProof("tok", "n1", "one");
+    expect((await offer(proof: other, sdp: "two")).status, 403);
     expect((await offer(token: "tok", nonce: "n1")).status, 200);
   });
 
@@ -115,17 +103,9 @@ void main() {
     answerWith("v=0 answer");
     final captured = SignalingRoutes.offerProof("tok", "n1", "a:b");
 
-    Future<SignalingReply> send(String nonce, String sdp) => routes.handle(
-      SignalingRequest(
-        "POST",
-        SignalingRoutes.offerPath,
-        body: jsonEncode({"nonce": nonce, "proof": captured, "sdp": sdp}),
-      ),
-    );
-
-    expect((await send("n1:a", "b")).status, 403);
+    expect((await offer(proof: captured, nonce: "n1:a", sdp: "b")).status, 403);
     // The offer it really proved still goes through.
-    expect((await send("n1", "a:b")).status, 200);
+    expect((await offer(proof: captured, nonce: "n1", sdp: "a:b")).status, 200);
   });
 
   test("a reconnect token dials without a pairing window open", () async {

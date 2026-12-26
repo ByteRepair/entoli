@@ -176,12 +176,16 @@ class SignalingRoutes {
     final body = jsonDecode(request.body) as Map<String, dynamic>;
     final sdp = body["sdp"] as String?;
     if (sdp == null) return const SignalingReply(403);
-    final byCode = _code != null && _code!.isNotEmpty && body["code"] == _code;
-    final nonce = body["nonce"];
-    final claim = body["proof"];
-    final byToken = byCode || nonce is! String || claim is! String
-        ? null
-        : _tokenFor(nonce, sdp, claim);
+    final code = _code;
+    final byCode = code != null && code.isNotEmpty && body["code"] == code;
+    String? byToken;
+    if (!byCode) {
+      final nonce = body["nonce"];
+      final claim = body["proof"];
+      if (nonce is String && claim is String) {
+        byToken = _tokenFor(nonce, sdp, claim);
+      }
+    }
     if (!byCode && byToken == null) return const SignalingReply(403);
 
     final id = "${_nextId++}";
