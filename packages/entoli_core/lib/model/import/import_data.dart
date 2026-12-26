@@ -123,3 +123,9 @@ String importTextOf(Object? raw, {Set<String>? blocks}) {
   if (raw is Map && raw["text"] is String) return raw["text"] as String;
   return "";
 }
+
+/// [text] with the harness blocks [block] matches removed and the ends
+/// trimmed: a wrapper a tool puts round its own words in a user message, which
+/// are not the user's.
+String withoutBlocks(String text, RegExp block) =>
+    text.replaceAll(block, "").trim();

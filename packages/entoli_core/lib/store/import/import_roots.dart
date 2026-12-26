@@ -1,6 +1,7 @@
 import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
+import "../../model/import/import_context.dart";
 import "../../model/shell.dart" show pathInside, pathsOverlap;
 
 /// Finds the folders the import sources read, and refuses every path that is
@@ -9,6 +10,16 @@ import "../../model/shell.dart" show pathInside, pathsOverlap;
 /// directory itself or the filesystem's root.
 class ImportRoots {
   ImportRoots(this.fs, this.home, {this.excluded = const [], this.issues});
+
+  /// The roots of a run: the machine's filesystem and home, the folders no
+  /// import may read, and where a stat that threw is reported.
+  factory ImportRoots.of(ImportContext context, {List<String>? issues}) =>
+      ImportRoots(
+        context.fs,
+        context.home,
+        excluded: context.excludedRoots,
+        issues: issues,
+      );
 
   final FileSystem fs;
   final String home;

@@ -669,15 +669,12 @@ void main() {
       // What Codex leaves after closing: the header says WAL, and the -wal and
       // -shm are gone. Opened read-only that is CANTOPEN.
       final dbPath = p.join(home, ".codex", "state_5.sqlite");
-      final db = sqlite.sqlite3.open(dbPath);
-      try {
+      createDb(dbPath, (db) {
         db
           ..execute("PRAGMA journal_mode = WAL")
           ..execute("UPDATE threads SET title = 'Wal thread'")
           ..execute("PRAGMA wal_checkpoint(TRUNCATE)");
-      } finally {
-        db.dispose();
-      }
+      });
       for (final suffix in const ["-wal", "-shm"]) {
         final side = File("$dbPath$suffix");
         if (side.existsSync()) side.deleteSync();
@@ -1187,6 +1184,13 @@ void main() {
             "conv-2",
             "Desktop chat",
             jsonEncode(["file://$other"]),
+          ])
+          // A URI with a host names no path here: it is skipped, not thrown
+          // out of the read.
+          ..execute("INSERT INTO conversation_summaries VALUES (?, ?, ?)", [
+            "conv-3",
+            "Remote workspace",
+            jsonEncode(["file://somehost/proj"]),
           ]);
       });
 

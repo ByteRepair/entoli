@@ -1,6 +1,7 @@
 import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
+import "../../model/formatting.dart" show nonBlank;
 import "../../model/import/import_data.dart";
 import "../../model/import/import_source.dart";
 import "../../model/import/import_tool.dart";
@@ -31,12 +32,7 @@ class CodexImportSource extends ImportSource {
   @override
   Future<ImportData> read() async {
     final rootIssues = <String>[];
-    final roots = ImportRoots(
-      context.fs,
-      context.home,
-      excluded: context.excludedRoots,
-      issues: rootIssues,
-    );
+    final roots = ImportRoots.of(context, issues: rootIssues);
     final root = _root(roots, rootIssues);
     final data = ImportData(tool: tool, root: root);
     final chats = data.issuesOf(ImportKind.chats)..addAll(rootIssues);
@@ -173,8 +169,7 @@ class CodexImportSource extends ImportSource {
           title: switch (row["title"]) {
             final String title when title.trim().isNotEmpty => title.trim(),
             _ => switch (row["first_user_message"]) {
-              final String message when message.trim().isNotEmpty =>
-                titleOfText(message),
+              final String message => _titleOfMessage(message),
               _ => null,
             },
           },
@@ -223,16 +218,14 @@ class CodexImportSource extends ImportSource {
           payload["type"] == "message") {
         final role = payload["role"];
         if (role != "user" && role != "assistant") continue;
-        final text = _withoutContext(
-          importTextOf(
-            payload["content"],
-            blocks: const {"input_text", "output_text", "text"},
-          ),
+        final fromUser = role == "user";
+        final raw = importTextOf(
+          payload["content"],
+          blocks: const {"input_text", "output_text", "text"},
         );
+        final text = fromUser ? withoutBlocks(raw, _context) : raw.trim();
         if (text.isEmpty) continue;
-        messages.add(
-          ImportedMessage(fromUser: role == "user", text: text, at: at),
-        );
+        messages.add(ImportedMessage(fromUser: fromUser, text: text, at: at));
       }
     }
     if (messages.isEmpty) return null;
@@ -255,12 +248,17 @@ class CodexImportSource extends ImportSource {
 
   /// Codex puts the folder, shell and instructions it runs under into user
   /// messages as tagged blocks; they are the harness's words, not the user's.
-  static String _withoutContext(String text) => text
-      .replaceAll(
-        RegExp(r"<(environment_context|user_instructions)>[\s\S]*?</\1>"),
-        "",
-      )
-      .trim();
+  static final _context = RegExp(
+    r"<(environment_context|user_instructions)>[\s\S]*?</\1>",
+    caseSensitive: false,
+  );
+
+  /// [message] as a title where it says anything once the harness's own
+  /// blocks are off it; null where it was only those.
+  static String? _titleOfMessage(String message) {
+    final words = withoutBlocks(message, _context);
+    return words.isEmpty ? null : nonBlank(titleOfText(words));
+  }
 
   Future<Map<String, Object?>> _toml(
     String path,

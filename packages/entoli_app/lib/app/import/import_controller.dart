@@ -76,13 +76,10 @@ class ImportController extends Notifier<ImportState> {
       clearReport: true,
       clearError: true,
     );
-    for (final source in state.sources) {
-      source.forget();
-    }
   }
 
   void select(ImportSelection selection) =>
-      state = state.copyWith(selection: selection);
+      state = state.copyWith(selection: selection, clearError: true);
 
   /// Scans the ticked sources and keeps the result, so the review page can
   /// show what each source found.
@@ -201,7 +198,7 @@ Future<ToolReport> _importTool(
         "could not import ${importKind.name} from ${source.tool.label}",
         e,
       );
-      kinds.add(KindReport(kind: importKind, failed: 1, issues: ["$e"]));
+      kinds.add(KindReport(kind: importKind, issues: ["$e"]));
     }
   }
 

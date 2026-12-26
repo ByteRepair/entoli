@@ -248,11 +248,8 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, "Scan"));
     await settleIo(tester);
 
-    expect(
-      find.textContaining("Bad state: claude scan failed"),
-      findsOneWidget,
-    );
     final issue = find.textContaining("Bad state: claude scan failed");
+    expect(issue, findsOneWidget);
     expect(
       find.ancestor(of: issue, matching: find.byType(ErrorMessageText)),
       findsOneWidget,

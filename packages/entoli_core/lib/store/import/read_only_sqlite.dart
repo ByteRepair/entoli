@@ -18,6 +18,13 @@ String? pickSqlName(Set<String> names, List<String> candidates) {
 String sqlColumn(String? column, String alias) =>
     column == null ? "NULL AS $alias" : '"$column" AS $alias';
 
+/// One `path` of [column]'s JSON, under [alias]: NULL where the column is not
+/// there, or a row's value is not JSON.
+String sqlJson(String? column, String path, String alias) => column == null
+    ? "NULL AS $alias"
+    : "CASE WHEN json_valid(\"$column\") THEN "
+          "json_extract(\"$column\", '$path') END AS $alias";
+
 /// The one place an import source opens a SQLite database, composed into every
 /// source that reads one rather than inherited or copied. The user's file is
 /// never opened in place and their directory never written: [open] copies the
@@ -30,13 +37,16 @@ class ReadOnlySqlite {
   final String tempDir;
 
   /// [path] open for reading, or null where it is not there or will not open;
-  /// [issues] gets one line saying why.
+  /// [issues] gets one line saying why. [name] is how that line names the
+  /// file, for a source that keeps one file name in more than one folder.
   Future<ReadOnlySqliteHandle?> open(
     String path, {
     List<String>? issues,
+    String? name,
   }) async {
     final source = fs.file(path);
     if (!source.existsSync()) return null;
+    final label = name ?? p.basename(path);
     String? copy;
     try {
       final dir = fs.directory(tempDir);
@@ -46,11 +56,14 @@ class ReadOnlySqlite {
         "${DateTime.now().microsecondsSinceEpoch}-${p.basename(path)}",
       );
       await source.copy(copy);
-      // The -wal holds rows not yet checkpointed. The -shm is SQLite's own
-      // index of it and is rebuilt from the -wal, so it is not copied — a
-      // stale one is worse than none.
-      final wal = fs.file("$path-wal");
-      if (wal.existsSync()) await wal.copy("$copy-wal");
+      // The -wal holds rows not yet checkpointed, and a hot -journal holds a
+      // write that did not finish. The -shm is SQLite's own index of the -wal
+      // and is rebuilt from it, so it is not copied — a stale one is worse
+      // than none.
+      for (final suffix in const ["-wal", "-journal"]) {
+        final side = fs.file("$path$suffix");
+        if (side.existsSync()) await side.copy("$copy$suffix");
+      }
       // Read-write on our own copy, then query_only: SQLite refuses to read a
       // WAL database read-only without a -shm beside it, which is the state
       // every modern Codex and T3Code database is in once closed.
@@ -58,12 +71,13 @@ class ReadOnlySqlite {
       try {
         db.execute("PRAGMA query_only = ON");
       } catch (_) {
-        // A read-only connection refuses no read; the pragma is belt to that.
+        // The copy is ours in tempDir; the pragma is belt to the read-only
+        // queries the import makes.
       }
-      return ReadOnlySqliteHandle._(db, fs, copy, p.basename(path), issues);
+      return ReadOnlySqliteHandle._(db, fs, copy, label, issues);
     } catch (e) {
       if (copy != null) _delete(fs, copy);
-      issues?.add("could not open ${p.basename(path)}: ${_said(e)}");
+      issues?.add("could not open $label: ${_said(e)}");
       return null;
     }
   }
@@ -83,9 +97,11 @@ class ReadOnlySqlite {
 
 /// A SQLite exception as one line: its message, without the statement or the
 /// stack that follows it.
-String sqliteSaid(Object error) => _said(error);
-
-String _said(Object error) => "$error".split("\n").first.trim();
+String _said(Object error) {
+  final said = "$error";
+  final newline = said.indexOf("\n");
+  return (newline < 0 ? said : said.substring(0, newline)).trim();
+}
 
 /// One database opened from its copy; closed, the copy goes.
 class ReadOnlySqliteHandle {
@@ -104,30 +120,22 @@ class ReadOnlySqliteHandle {
   /// The user's own file name, for an issue line — never the scratch copy's.
   final String _name;
   final List<String>? _issues;
-  bool _reported = false;
+  final _reported = <String>{};
 
   /// The names of the tables the database holds, or null where it cannot be
   /// read — already one issue line, so the caller stops rather than reporting
   /// a missing table on top.
-  Set<String>? tables() {
-    try {
-      return {
-        for (final row in _db.select(
-          "SELECT name FROM sqlite_master WHERE type = 'table'",
-        ))
-          if (row["name"] is String) row["name"] as String,
-      };
-    } catch (e) {
-      _failed(e);
-      return null;
-    }
-  }
+  Set<String>? tables() =>
+      _names("SELECT name FROM sqlite_master WHERE type = 'table'");
 
   /// The columns of [table], or null where it cannot be read.
-  Set<String>? columnsOf(String table) {
+  Set<String>? columnsOf(String table) =>
+      _names('PRAGMA table_info("${table.replaceAll('"', '""')}")');
+
+  Set<String>? _names(String sql) {
     try {
       return {
-        for (final row in _db.select("PRAGMA table_info($table)"))
+        for (final row in _db.select(sql))
           if (row["name"] is String) row["name"] as String,
       };
     } catch (e) {
@@ -139,14 +147,10 @@ class ReadOnlySqliteHandle {
   /// [sql]'s rows, or empty where the query fails — an older schema, a table
   /// that is not there. The caller is expected to have checked [tables] or
   /// [columnsOf] where it matters.
-  List<Map<String, Object?>> rows(
-    String sql, [
-    List<Object?> parameters = const [],
-  ]) {
+  List<Map<String, Object?>> rows(String sql) {
     try {
       return [
-        for (final row in _db.select(sql, parameters))
-          Map<String, Object?>.from(row),
+        for (final row in _db.select(sql)) Map<String, Object?>.from(row),
       ];
     } catch (e) {
       _failed(e);
@@ -154,12 +158,11 @@ class ReadOnlySqliteHandle {
     }
   }
 
-  /// One failure per database, however many queries follow it: the first line
-  /// says the file cannot be read and the rest would only repeat it.
+  /// Each distinct failure once: a query that fails and the ones after it are
+  /// one line, where a different failure says something new.
   void _failed(Object error) {
-    if (_reported) return;
-    _reported = true;
-    _issues?.add("could not read $_name: ${sqliteSaid(error)}");
+    final said = _said(error);
+    if (_reported.add(said)) _issues?.add("could not read $_name: $said");
   }
 
   void close() {

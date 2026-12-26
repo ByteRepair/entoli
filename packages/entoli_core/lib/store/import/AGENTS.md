@@ -24,7 +24,7 @@ or a path outside those. Never write in the tool's directory: SQLite is
 copied to `tempDir` and opened there (`ReadOnlySqlite`) — on our own copy,
 read-write with `query_only` on, since SQLite refuses a WAL database read-only
 with no `-shm` beside it, which is what every closed Codex and T3Code
-database is. A failure is reported once per database, not per query. Every
+database is. Each distinct failure is one line, not one per query. Every
 parse is tolerant — a bad line is skipped and counted, an unknown type
 ignored, a missing field not an error — and a failure is an issue line against
 the kind it belongs to, not a throw. Only words, instruction files, skills,
@@ -100,8 +100,9 @@ second run skips what it took.
   session it came from: the provider thread's `payload_json.nativeThreadRef.
   nativeId` is that session's own id, so a Codex rollout T3Code ran is
   imported once by whichever source runs first (Codex is listed before
-  T3Code). `orchestration_v2_legacy_imports` names only the thread, and the
-  provider session beside it is the fallback for those.
+  T3Code). T3Code's own `provider_session_id` handle is not that id and is
+  never taken for one; `orchestration_v2_legacy_imports` names only the thread,
+  and an older schema's session column, where it has one, is the other origin.
 - Not read: attachments, branches, tool activity, and settings beyond MCP.
 
 ## Antigravity (`~/.gemini/antigravity`, and the CLI's `~/.gemini/antigravity-cli`)
@@ -115,8 +116,10 @@ second run skips what it took.
   the `<ADDITIONAL_METADATA>` and `<USER_SETTINGS_CHANGE>` blocks beside it
   are the CLI's. `created_at` is the step's time. `conversation_summaries.db`'s
   `conversation_summaries` gives the title and the `workspace_uris` (`file://`
-  URIs) by `conversation_id`; `history.jsonl` and `annotations/<uuid>.pbtxt`
-  are the fallbacks.
+  URIs; one with a host names no path here and is skipped) by
+  `conversation_id`; `history.jsonl` and `annotations/<uuid>.pbtxt` are the
+  fallbacks. A `brain/<id>` folder in the app's store that has nothing to read
+  does not shadow the CLI's copy of the same id.
 - MCP: `~/.gemini/config/mcp_config.json` and workspace
   `.agents/mcp_config.json`; an empty config file is not an error.
 - Not read: Entoli's own isolated CLI account under

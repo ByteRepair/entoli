@@ -2,6 +2,7 @@ import "dart:convert";
 
 import "package:path/path.dart" as p;
 
+import "../../model/formatting.dart" show nonBlank;
 import "../../model/import/import_data.dart";
 import "../../model/import/import_source.dart";
 import "../../model/import/import_tool.dart";
@@ -30,12 +31,7 @@ class AntigravityImportSource extends ImportSource {
   @override
   Future<ImportData> read() async {
     final rootIssues = <String>[];
-    final roots = ImportRoots(
-      context.fs,
-      context.home,
-      excluded: context.excludedRoots,
-      issues: rootIssues,
-    );
+    final roots = ImportRoots.of(context, issues: rootIssues);
     // The app's store first, then the CLI's; a machine may have both.
     final found = <String>[
       for (final relative in const [
@@ -45,14 +41,14 @@ class AntigravityImportSource extends ImportSource {
         ?roots.underHome(relative),
     ];
     final data = ImportData(tool: tool, root: found.firstOrNull);
-    final chats = data.issuesOf(ImportKind.chats)..addAll(rootIssues);
+    data.issuesOf(ImportKind.chats).addAll(rootIssues);
     if (found.isEmpty) return data;
     final files = ImportFiles(context.fs);
     final mcp = data.issuesOf(ImportKind.mcpServers);
     final seen = <String>{};
 
     for (final root in found) {
-      await _readRoot(root, files, roots, chats, data, seen);
+      await _readRoot(root, files, roots, data, seen);
     }
 
     final configHome = roots.underHome(".gemini/config");
@@ -80,10 +76,13 @@ class AntigravityImportSource extends ImportSource {
     String root,
     ImportFiles files,
     ImportRoots roots,
-    List<String> chats,
     ImportData data,
     Set<String> seen,
   ) async {
+    final chats = data.issuesOf(ImportKind.chats);
+    final conversations = files.dirsIn(p.join(root, "brain"), issues: chats);
+    if (conversations.isEmpty) return;
+
     final history = <String, Map<String, Object?>>{};
     for (final line in await files.jsonl(
       p.join(root, "history.jsonl"),
@@ -94,14 +93,11 @@ class AntigravityImportSource extends ImportSource {
           line["conversation_id"]?.toString();
       if (id != null && id.isNotEmpty) history[id] = line;
     }
-    final summaries = await _summariesOf(root, chats, roots);
+    final summaries = await _summariesOf(root, chats);
 
-    for (final conversation in files.dirsIn(
-      p.join(root, "brain"),
-      issues: chats,
-    )) {
+    for (final conversation in conversations) {
       final id = p.basename(conversation.path);
-      if (!seen.add(id)) continue;
+      if (seen.contains(id)) continue;
       final logs = p.join(conversation.path, ".system_generated", "logs");
       String? transcript;
       for (final name in const ["transcript_full.jsonl", "transcript.jsonl"]) {
@@ -135,23 +131,24 @@ class AntigravityImportSource extends ImportSource {
         }
       }
       if (messages.isEmpty) continue;
+      // Only a conversation this root could read claims the id, so a bare
+      // folder in the app's store cannot shadow the CLI's copy of it.
+      if (!seen.add(id)) continue;
 
       final entry = history[id];
       final summary = summaries[id];
-      final display = entry?["display"]?.toString().trim() ?? "";
-      final title = display.isNotEmpty
-          ? display
-          : (summary?.title ?? await _annotationTitle(root, id, files, chats));
+      final title =
+          summary?.title ??
+          nonBlank(entry?["display"]?.toString() ?? "") ??
+          await _annotationTitle(root, id, files, chats);
       final workspace = entry?["workspace"]?.toString();
       data.conversations.add(
         ImportedConversation(
           sourceId: id,
-          title: title != null && title.isNotEmpty
-              ? title
-              : importTitleOf(messages),
+          title: title ?? importTitleOf(messages),
           messages: messages,
           projectFolder:
-              summary?.workspace ??
+              _workspaceOf(summary?.workspace, roots) ??
               (workspace == null ? null : roots.allowed(workspace)),
           createdAt: importTimestampOf(entry) ?? messages.first.at,
         ),
@@ -164,11 +161,11 @@ class AntigravityImportSource extends ImportSource {
   Future<Map<String, _Summary>> _summariesOf(
     String root,
     List<String> issues,
-    ImportRoots roots,
   ) async {
     final db = await sqlite.open(
       p.join(root, "conversation_summaries.db"),
       issues: issues,
+      name: "${p.basename(root)}/conversation_summaries.db",
     );
     if (db == null) return const {};
     try {
@@ -193,10 +190,9 @@ class AntigravityImportSource extends ImportSource {
       )) {
         final id = row["id"]?.toString();
         if (id == null || id.isEmpty) continue;
-        final title = row["title"]?.toString().trim();
         out[id] = _Summary(
-          title == null || title.isEmpty ? null : title,
-          _workspaceOf(row["workspace"], roots),
+          nonBlank(row["title"]?.toString() ?? ""),
+          row["workspace"]?.toString(),
         );
       }
       return out;
@@ -213,19 +209,18 @@ class AntigravityImportSource extends ImportSource {
     ImportFiles files,
     List<String> issues,
   ) async {
-    final path = p.join(root, "annotations", "$id.pbtxt");
-    if (!context.fs.file(path).existsSync()) return null;
-    final raw = await files.text(path, issues: issues);
+    final raw = await files.text(
+      p.join(root, "annotations", "$id.pbtxt"),
+      issues: issues,
+    );
     if (raw == null) return null;
-    final match = RegExp(r'title:\s*"((?:[^"\\]|\\.)*)"').firstMatch(raw);
-    final title = match?.group(1)?.trim();
-    return title == null || title.isEmpty ? null : title;
+    return nonBlank(_annotation.firstMatch(raw)?.group(1) ?? "");
   }
 
   /// The first workspace folder of a conversation that this run may read,
   /// from the JSON array of `file://` URIs the summaries database keeps.
-  static String? _workspaceOf(Object? raw, ImportRoots roots) {
-    if (raw is! String || raw.trim().isEmpty) return null;
+  static String? _workspaceOf(String? raw, ImportRoots roots) {
+    if (raw == null || raw.trim().isEmpty) return null;
     Object? decoded;
     try {
       decoded = jsonDecode(raw);
@@ -233,41 +228,57 @@ class AntigravityImportSource extends ImportSource {
       decoded = raw;
     }
     for (final value in decoded is List ? decoded : [decoded]) {
-      if (value is! String || value.trim().isEmpty) continue;
-      final uri = Uri.tryParse(value);
-      final String path;
-      if (uri != null && uri.isScheme("file")) {
-        path = uri.toFilePath();
-      } else if (value.startsWith("/")) {
-        path = value;
-      } else {
-        continue;
-      }
+      if (value is! String) continue;
+      final path = _pathOf(value);
+      if (path == null) continue;
       final allowed = roots.allowed(path);
       if (allowed != null) return allowed;
     }
     return null;
   }
 
+  /// [value] as a folder on this machine: a `file://` URI without a host, or
+  /// a plain path. Null for anything else — `file://server/…` names no path
+  /// here.
+  static String? _pathOf(String value) {
+    if (value.trim().isEmpty) return null;
+    final uri = Uri.tryParse(value);
+    if (uri != null && uri.isScheme("file")) {
+      if (uri.host.isNotEmpty) return null;
+      try {
+        return uri.toFilePath();
+      } on UnsupportedError {
+        return null;
+      }
+    }
+    return value.startsWith("/") ? value : null;
+  }
+
+  static final _annotation = RegExp(r'title:\s*"((?:[^"\\]|\\.)*)"');
+
+  static final _request = RegExp(
+    r"<USER_REQUEST>([\s\S]*?)</USER_REQUEST>",
+    caseSensitive: false,
+  );
+
+  static final _metadata = RegExp(
+    r"<(ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>[\s\S]*?</\1>",
+    caseSensitive: false,
+  );
+
+  static final _tags = RegExp(
+    r"</?(USER_REQUEST|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>",
+    caseSensitive: false,
+  );
+
   /// The user's words as the CLI wrote them: its `<USER_REQUEST>` wrapper and
   /// the metadata steps beside it are the tool's, not the user's.
   static String _userText(String text) {
-    final request = RegExp(
-      r"<USER_REQUEST>([\s\S]*?)</USER_REQUEST>",
-    ).firstMatch(text);
-    final body = request?.group(1) ?? text;
-    return body
-        .replaceAll(
-          RegExp(r"<(ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>[\s\S]*?</\1>"),
-          "",
-        )
-        .replaceAll(
-          RegExp(
-            r"</?(USER_REQUEST|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>",
-          ),
-          "",
-        )
-        .trim();
+    final requests = _request.allMatches(text);
+    final body = requests.isEmpty
+        ? text
+        : requests.map((match) => match.group(1)!.trim()).join("\n\n");
+    return withoutBlocks(body, _metadata).replaceAll(_tags, "").trim();
   }
 }
 
@@ -275,5 +286,8 @@ class _Summary {
   const _Summary(this.title, this.workspace);
 
   final String? title;
+
+  /// The raw `workspace_uris` value, decoded only for a conversation that is
+  /// kept.
   final String? workspace;
 }

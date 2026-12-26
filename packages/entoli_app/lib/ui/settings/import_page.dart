@@ -205,7 +205,15 @@ class _Review extends StatelessWidget {
                   label: tool.tool.label,
                   subtitle: _scanLine(context, tool),
                 ),
-                for (final issue in tool.issues) _issueLine(context, issue),
+                if (tool.issues.isNotEmpty)
+                  SelectionArea(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final issue in tool.issues) _issueLine(issue),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
@@ -384,20 +392,27 @@ Widget _failures(BuildContext context, ToolReport tool) {
             style: theme.textTheme.bodySmall,
           ),
         ),
-        for (final issue in kind.issues) _issueLine(context, issue, indent: 14),
+        if (kind.issues.isNotEmpty)
+          SelectionArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final issue in kind.issues) _issueLine(issue, indent: 14),
+              ],
+            ),
+          ),
       ],
     ],
   );
 }
 
-/// A line about what an import could not read or write: the chat's error red,
-/// in a selection area so the text can be copied out.
-Widget _issueLine(BuildContext context, String issue, {double indent = 34}) =>
-    Padding(
-      padding: EdgeInsets.only(left: indent, top: 2),
-      child: _errorLine(issue),
-    );
+/// A line about what an import could not read or write: the chat's error red.
+Widget _issueLine(String issue, {double indent = 34}) => Padding(
+  padding: EdgeInsets.only(left: indent, top: 2),
+  child: ErrorMessageText(issue),
+);
 
+/// One error on its own, selectable so the text can be copied out.
 Widget _errorLine(String text) => SelectionArea(child: ErrorMessageText(text));
 
 String _kindLabel(BuildContext context, ImportKind kind) {

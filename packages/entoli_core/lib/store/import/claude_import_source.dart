@@ -1,6 +1,7 @@
 import "package:file/file.dart";
 import "package:path/path.dart" as p;
 
+import "../../model/formatting.dart" show nonBlank;
 import "../../model/import/import_data.dart";
 import "../../model/import/import_source.dart";
 import "../../model/import/import_tool.dart";
@@ -25,12 +26,7 @@ class ClaudeImportSource extends ImportSource {
   @override
   Future<ImportData> read() async {
     final rootIssues = <String>[];
-    final roots = ImportRoots(
-      context.fs,
-      context.home,
-      excluded: context.excludedRoots,
-      issues: rootIssues,
-    );
+    final roots = ImportRoots.of(context, issues: rootIssues);
     final root = roots.underHome(".claude");
     final data = ImportData(tool: tool, root: root);
     final chats = data.issuesOf(ImportKind.chats)..addAll(rootIssues);
@@ -161,29 +157,25 @@ class ClaudeImportSource extends ImportSource {
     DateTime? createdAt;
     for (final record in records) {
       if (cwd == null && record["cwd"] is String) {
-        final value = record["cwd"] as String;
-        if (value.trim().isNotEmpty) cwd = value;
+        cwd = nonBlank(record["cwd"] as String);
       }
-      if (record["type"] == "summary" &&
-          record["summary"] is String &&
-          (record["summary"] as String).trim().isNotEmpty) {
-        summary = record["summary"] as String;
+      final type = record["type"];
+      if (type == "summary" && record["summary"] is String) {
+        summary = nonBlank(record["summary"] as String) ?? summary;
       }
-      if (record["type"] == "custom-title" &&
-          record["customTitle"] is String &&
-          (record["customTitle"] as String).trim().isNotEmpty) {
-        custom = (record["customTitle"] as String).trim();
+      if (type == "custom-title" && record["customTitle"] is String) {
+        custom = nonBlank(record["customTitle"] as String) ?? custom;
       }
     }
     for (final record in ordered) {
       final type = record["type"];
+      final fromUser = type == "user";
       final at = importTimestampOf(record);
       createdAt ??= at;
-      final text = _withoutReminders(_textOf(record));
+      final raw = _textOf(record);
+      final text = fromUser ? withoutBlocks(raw, _reminder) : raw.trim();
       if (text.isEmpty) continue;
-      messages.add(
-        ImportedMessage(fromUser: type == "user", text: text, at: at),
-      );
+      messages.add(ImportedMessage(fromUser: fromUser, text: text, at: at));
     }
     if (messages.isEmpty) return null;
     String? folder;
@@ -255,9 +247,10 @@ class ClaudeImportSource extends ImportSource {
 
   /// Claude Code injects a `<system-reminder>` block into a user message for
   /// its own harness; it is not something the user said.
-  static String _withoutReminders(String text) => text
-      .replaceAll(RegExp(r"<system-reminder>[\s\S]*?</system-reminder>"), "")
-      .trim();
+  static final _reminder = RegExp(
+    r"<system-reminder>[\s\S]*?</system-reminder>",
+    caseSensitive: false,
+  );
 
   /// Claude names a project folder by its path with `/` written as `-`; only
   /// believed where a folder really is at the path that gives.
